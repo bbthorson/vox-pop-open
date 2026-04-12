@@ -37,7 +37,7 @@ const getHandler = async (req: NextRequest, { params }: { params: Promise<{ hand
             viewType: 'ActorView'
         });
     } else {
-        // Requester is someone else or anonymous -> Return PublicProfileDto
+        // Requester is someone else -> Return PublicProfileDto
         return NextResponse.json({
             success: true,
             user: PublicProfileDtoSchema.parse(targetUser),

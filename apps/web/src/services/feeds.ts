@@ -199,7 +199,7 @@ export class FeedService {
                     if (replyDate > existing.lastReplyDate) existing.lastReplyDate = replyDate;
                     if (replyDate < existing.firstReplyAt) existing.firstReplyAt = replyDate;
                 } else {
-                    // Extract phone number from author profile (hydrated for anonymous users via includePrivateData)
+                    // Extract phone number from author profile (hydrated for lite users via includePrivateData)
                     const authorWithPhone = reply.author as ProfileViewBasic & { phoneNumber?: string };
                     repliersMap.set(authorId, {
                         profile: {

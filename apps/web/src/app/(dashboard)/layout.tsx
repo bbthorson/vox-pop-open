@@ -58,9 +58,9 @@ export default async function DashboardLayout({
     return redirect(getRedirectPath(null, { error: 'invalid_profile' }));
   }
 
-  // If the user doc doesn't exist (e.g. anonymous session cookie leaked through),
-  // clear the stale cookie to break the loop: middleware passes (cookie exists) →
-  // layout rejects (no profile) → redirect to /login → back to /dashboard → loop.
+  // If the user doc doesn't exist, clear the stale cookie to break the loop:
+  // middleware passes (cookie exists) → layout rejects (no profile) → redirect
+  // to /login → back to /dashboard → loop.
   if (!userProfile) {
     cookieStore.delete(SESSION_COOKIE_NAME);
     return redirect(getRedirectPath(null));

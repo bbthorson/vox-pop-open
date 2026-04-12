@@ -128,9 +128,9 @@ const PersonListItem = memo(function PersonListItem({
     isSelected,
     onSelect,
 }: PersonListItemProps) {
-    const isAnonymous = !replier.profile.handle;
+    const isLiteUser = !replier.profile.handle;
     const displayName = replier.profile.handle || replier.phoneNumber || 'Anonymous';
-    const initials = isAnonymous && replier.phoneNumber
+    const initials = isLiteUser && replier.phoneNumber
         ? '#'
         : getInitials(displayName);
 
@@ -148,7 +148,7 @@ const PersonListItem = memo(function PersonListItem({
             <Avatar className="h-9 w-9 flex-shrink-0">
                 <AvatarFallback className={cn(
                     "text-xs font-medium",
-                    isAnonymous
+                    isLiteUser
                         ? "bg-muted text-muted-foreground"
                         : "bg-primary/10 text-primary"
                 )}>
@@ -163,7 +163,7 @@ const PersonListItem = memo(function PersonListItem({
                 )}>
                     {replier.profile.handle || 'Anonymous'}
                 </h3>
-                {isAnonymous && replier.phoneNumber && (
+                {isLiteUser && replier.phoneNumber && (
                     <p className="text-xs text-muted-foreground flex items-center gap-1">
                         <Phone className="h-3 w-3" />
                         {replier.phoneNumber}

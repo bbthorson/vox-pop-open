@@ -151,8 +151,6 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
   const [emailToVerify, setEmailToVerify] = useState<string | null>(null);
   // A ref to hold the reCAPTCHA verifier instance.
   const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
-  // State to track if the current user is anonymous.
-  const [isAnonymous, setIsAnonymous] = useState(false);
   // State to track where to redirect after successful login
   const [redirectPath, setRedirectPath] = useState<string | null>(null);
   // State to track dev login auto-sequence
@@ -172,11 +170,6 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
   const { auth, authService, authenticatedApi, user, logout } = useAuth();
 
   useEffect(() => {
-    if (user) {
-      // Track anonymous state in both directions so the OTP handler
-      // knows whether to attempt linkWithCredential or signInWithCredential.
-      setIsAnonymous(user.isAnonymous);
-    }
     if (auth) {
       // Initialize the reCAPTCHA verifier if it doesn't exist yet.
       if (!recaptchaVerifierRef.current) {
@@ -191,7 +184,7 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
         });
       }
     }
-  }, [auth, user]);
+  }, [auth]);
 
   // Effect to handle Magic Link verification on mount
   useEffect(() => {
@@ -286,7 +279,7 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
       isRedirectingRef.current = true;
       console.log('[LoginWidget] Redirecting via window.location.href to:', redirectPath);
       window.location.href = redirectPath;
-    } else if (user && !user.isAnonymous && !isLoading && currentStep === 'enterPhone' && !authService?.isSignInWithEmailLink(window.location.href)) {
+    } else if (user && !isLoading && currentStep === 'enterPhone' && !authService?.isSignInWithEmailLink(window.location.href)) {
       // NOTE: Added check for authService?.isSignInWithEmailLink to avoid redirecting too early during magic link verify
       // If the user is already logged in and lands on this page, we must ensure
       // the server-side session is valid before redirecting.
@@ -421,7 +414,7 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
 
   /**
    * Handles the submission of the OTP form.
-   * Verifies the OTP and signs the user in or links the new credential to an anonymous account.
+   * Verifies the OTP and signs the user in.
    */
   const handleOtpSubmit = useCallback(async (data: z.infer<typeof otpSchema>) => {
     if (!confirmationResult) {
@@ -437,26 +430,7 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
     setIsLoading(true);
     setGlobalError(null);
     try {
-      // If the user was anonymous, link the new phone credential to the existing anonymous account.
-      if (isAnonymous && user) {
-        try {
-          const credential = authService.createPhoneCredential(confirmationResult.verificationId, data.otp);
-          await authService.linkWithCredential(user, credential);
-        } catch (linkErr: unknown) {
-          const linkCode = (linkErr as { code?: string })?.code;
-          if (linkCode === 'auth/credential-already-in-use') {
-            // Phone already belongs to an existing account.
-            // Abandon the anonymous account and sign in directly via the
-            // original confirmationResult (preserves emulator session context).
-            await confirmationResult.confirm(data.otp);
-          } else {
-            throw linkErr;
-          }
-        }
-      } else {
-        // Otherwise, sign in with the OTP.
-        await confirmationResult.confirm(data.otp);
-      }
+      await confirmationResult.confirm(data.otp);
 
       const currentUser = authService.currentUser;
       if (!currentUser) {
@@ -523,7 +497,7 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
       toast.error(errorMessage, { description: 'OTP Verification Failed' });
       setIsLoading(false);
     }
-  }, [confirmationResult, authService, authenticatedApi, isAnonymous, user, otpForm, onLoginSuccess, paramMode, paramOrigin, paramRedirect]);
+  }, [confirmationResult, authService, authenticatedApi, user, otpForm, onLoginSuccess, paramMode, paramOrigin, paramRedirect]);
 
   const handleReplierInfoSubmit = useCallback(async (data: z.infer<typeof replierInfoSchema>) => {
     setIsLoading(true);

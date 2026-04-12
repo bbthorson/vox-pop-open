@@ -47,7 +47,7 @@ export function AuthGate({
     const { setBearerToken, setBottomDotAction, recaptchaRef } = useTwoDotsAuth();
 
     // Determine initial phase based on auth state and embed mode
-    const isReturningUser = user && !user.isAnonymous && !!user.phoneNumber;
+    const isReturningUser = user && !!user.phoneNumber;
     const [phase, setPhase] = useState<AuthGatePhase>(() => {
         if (isEmbed) return 'popup-prompt';
         return isReturningUser ? 'confirm' : 'dialpad';
@@ -258,8 +258,6 @@ export function AuthGate({
     // Handle OTP verification.
     // Uses confirmationResult.confirm(code) which atomically handles both
     // new phone numbers (creates account) and existing ones (signs in).
-    // No linkWithCredential — avoids the consumed-session bug where a failed
-    // link attempt invalidates the verification session.
     const handleVerifyOtp = useCallback(async (code: string) => {
         if (!confirmationRef.current) return;
         setError(null);

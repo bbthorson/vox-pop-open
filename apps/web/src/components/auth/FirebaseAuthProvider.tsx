@@ -89,10 +89,7 @@ export const FirebaseAuthProvider = ({ children }: { children: React.ReactNode }
   useEffect(() => {
     if (!firebaseAuth) return;
     const unsubscribe = onIdTokenChanged(firebaseAuth, async (currentUser) => {
-      // Skip anonymous users — they only exist for Storage upload permissions
-      // on public prompt pages. Creating a session cookie for an anonymous UID
-      // causes redirect loops (no Firestore profile → dashboard rejects → login).
-      if (currentUser && !currentUser.isAnonymous) {
+      if (currentUser) {
         try {
           await authenticatedApi.post('/auth/session');
         } catch (err) {

@@ -31,7 +31,7 @@ export function PublicPageHeaderAction() {
 
   if (loading) return null;
 
-  if (user && !user.isAnonymous) {
+  if (user) {
     return (
       <Button variant="ghost" size="icon" asChild title="My Dashboard" aria-label="My Dashboard">
         <Link href="/dashboard">

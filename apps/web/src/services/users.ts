@@ -159,8 +159,8 @@ export class UserService {
     const refs = uniqueUids.map(uid => this.db.collection('users').doc(uid));
 
     const profiles: ProfileView[] = [];
-    // Map to store UIDs that need phone number lookup (anonymous users)
-    const anonymousUserIds: string[] = [];
+    // Map to store UIDs that need phone number lookup (lite users without handles)
+    const liteUserIds: string[] = [];
 
     try {
       const snapshots = await this.db.getAll(...refs);
@@ -179,7 +179,7 @@ export class UserService {
 
           // If fetching private data and handle is missing/empty, mark for phone number lookup
           if (options.includePrivateData && !profile.handle) {
-            anonymousUserIds.push(profile.id);
+            liteUserIds.push(profile.id);
           }
         } else {
           logger.error(`[UserService] Schema validation failed for UID ${doc.id}:`, result.error);
@@ -193,7 +193,7 @@ export class UserService {
 
           // Fallback usually has no handle, so check that too
           if (options.includePrivateData && !fallbackProfile.handle) {
-            anonymousUserIds.push(fallbackProfile.id);
+            liteUserIds.push(fallbackProfile.id);
           }
         }
       }
@@ -210,15 +210,15 @@ export class UserService {
       throw error;
     }
 
-    // If we need to fetch private data for anonymous users
-    if (options.includePrivateData && anonymousUserIds.length > 0) {
+    // If we need to fetch private data for lite users (phone number lookup)
+    if (options.includePrivateData && liteUserIds.length > 0) {
       try {
         // Firebase Admin fetchUsers (batch) - supports up to 100
         // We might need to chunk this if > 100, but unlikely for a single page render usually. 
         // But for safety, let's chunk it.
         const authChunks = [];
-        for (let i = 0; i < anonymousUserIds.length; i += 100) {
-          authChunks.push(anonymousUserIds.slice(i, i + 100));
+        for (let i = 0; i < liteUserIds.length; i += 100) {
+          authChunks.push(liteUserIds.slice(i, i + 100));
         }
 
         const phoneMap = new Map<string, string>();
@@ -234,7 +234,7 @@ export class UserService {
 
         // Hydrate profiles with phone numbers
         for (const profile of profiles) {
-          if (anonymousUserIds.includes(profile.id)) {
+          if (liteUserIds.includes(profile.id)) {
             const phone = phoneMap.get(profile.id);
             if (phone) {
               profile.phoneNumber = phone;

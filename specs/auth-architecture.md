@@ -61,8 +61,6 @@ Phone numbers are stored **only in Firebase Auth** (never in Firestore). For ad 
 
 The on-site flow uses `confirmationResult.confirm(code)` as a single atomic operation. This handles both new phone numbers (creates an account) and existing ones (signs into the existing account) without branching logic.
 
-**Anonymous users:** Anonymous Firebase Auth accounts may exist for Storage upload permissions on public prompt pages. The `onIdTokenChanged` listener in `FirebaseAuthProvider` skips session cookie creation for anonymous users to prevent redirect loops (no Firestore profile → dashboard rejects → login → loop). When an anonymous user completes phone OTP, `LoginWidget` attempts `linkWithCredential` to upgrade the account; if the phone already belongs to another account, it falls back to `confirmationResult.confirm()` and abandons the anonymous account.
-
 **`claim-replies` endpoint:** Still available at `POST /users/claim-replies` for migrating replies from embed flows or other scenarios where replies may be submitted under a temporary UID.
 
 ## Session Management
@@ -77,7 +75,6 @@ The on-site flow uses `confirmationResult.confirm(code)` as a single atomic oper
 
 ### Client-side session sync (`FirebaseAuthProvider`)
 - An `onIdTokenChanged` listener calls `POST /auth/session` whenever Firebase refreshes the ID token, keeping the `__session` cookie alive
-- Anonymous users are excluded from session sync to prevent redirect loops
 - LoginWidget also calls `POST /auth/session` explicitly during the OTP/magic-link flow — both calls are idempotent
 
 ### Protection chain
