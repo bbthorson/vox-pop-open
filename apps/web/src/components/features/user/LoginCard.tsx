@@ -11,7 +11,7 @@ export default function LoginCard() {
     const isReturning = searchParams.get('redirect') !== null;
 
     return (
-        <Card className="w-full max-w-md sm:max-w-lg shadow-xl">
+        <Card className="w-full max-w-md shadow-xl">
             <CardHeader className="text-center">
                 <h1 ref={headingRef} tabIndex={-1} className="text-3xl sm:text-4xl font-bold tracking-tight">
                     {isReturning ? 'Welcome back' : 'Sign in'}

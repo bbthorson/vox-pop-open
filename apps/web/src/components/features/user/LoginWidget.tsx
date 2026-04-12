@@ -23,17 +23,13 @@ import { useAuth } from '../../auth/FirebaseAuthProvider';
 import type { ProfileView } from 'shared/types';
 import { getRedirectPath } from '@/lib/navigation';
 import { APP_CONFIG } from '@/config/app';
-import CountryCodeSelect, { type CountryCode } from '../../ui/CountryCodeSelect';
+import CountryCodeSelect, { type CountryCode, getMaxDigits } from '../../ui/CountryCodeSelect';
 import { api, ApiError } from '@/lib/api/client';
 
-// Schema for validating the phone number input.
 // Schema for validating the input (phone or email).
+// Phone digit count is validated dynamically per country code in the submit handler.
 const loginSchema = z.object({
-  identifier: z.string().refine((val) => {
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    const phoneRegex = /^\d{10}$/;
-    return emailRegex.test(val) || phoneRegex.test(val);
-  }, "Enter a valid 10-digit phone number or email address"),
+  identifier: z.string().min(1, "This field is required"),
 });
 
 // Validate redirect URLs: only allow relative paths to prevent open redirects.
@@ -63,11 +59,20 @@ const getValidatedPopupOrigin = (rawOrigin: string | null): string => {
 
 // Schema for validating the OTP input.
 const otpSchema = z.object({
-  otp: z.string().length(6, 'OTP must be 6 digits'),
+  otp: z.string().length(6, 'Code must be 6 digits'),
 });
 
 // Default country code for phone numbers (extensible via CountryCodeSelect).
 const DEFAULT_COUNTRY_CODE: CountryCode = '+1';
+
+/** Format a US phone number string as (555) 123-4567. For non-US, returns digits as-is. */
+function formatPhoneInput(digits: string, code: CountryCode): string {
+  if (code !== '+1') return digits;
+  const d = digits.replace(/\D/g, '').slice(0, 10);
+  if (d.length <= 3) return d;
+  if (d.length <= 6) return `(${d.slice(0, 3)}) ${d.slice(3)}`;
+  return `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`;
+}
 
 /**
  * Maps common email domains to their webmail URLs.
@@ -149,6 +154,9 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
   const [verifiedPhoneNumber, setVerifiedPhoneNumber] = useState<string | null>(null);
   // Stores the email for magic link flow.
   const [emailToVerify, setEmailToVerify] = useState<string | null>(null);
+  // When magic link lands but localStorage email is missing, prompt in-page
+  const [needsMagicLinkEmail, setNeedsMagicLinkEmail] = useState(false);
+  const [magicLinkEmailInput, setMagicLinkEmailInput] = useState('');
   // A ref to hold the reCAPTCHA verifier instance.
   const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
   // State to track where to redirect after successful login
@@ -159,6 +167,10 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
   const isRedirectingRef = useRef(false);
   // Country code for phone input (US-only for now, extensible later)
   const [countryCode, setCountryCode] = useState<CountryCode>(DEFAULT_COUNTRY_CODE);
+  // Show loading spinner while checking if user is already authenticated
+  const [isCheckingAuth, setIsCheckingAuth] = useState(false);
+  // Resend cooldown timer (seconds remaining)
+  const [resendCooldown, setResendCooldown] = useState(0);
 
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -195,9 +207,11 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
         setIsLoading(true);
         let email = window.localStorage.getItem('emailForSignIn');
         if (!email) {
-          // If email is missing from local storage, we should ask the user for it.
-          // For now, we can prompt or handle it gracefully.
-          email = window.prompt('Please provide your email for confirmation');
+          // Email missing from localStorage (private browsing or different device).
+          // Show an in-page form instead of a jarring window.prompt().
+          setNeedsMagicLinkEmail(true);
+          setIsLoading(false);
+          return;
         }
 
         if (email) {
@@ -268,6 +282,45 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
     verifyMagicLink();
   }, [auth, authService, authenticatedApi, onLoginSuccess, paramMode, paramOrigin, paramRedirect]);
 
+  // Handle magic link email confirmation when localStorage is empty
+  const handleMagicLinkEmailConfirm = useCallback(async () => {
+    if (!magicLinkEmailInput.trim() || !authService) return;
+    setIsLoading(true);
+    setGlobalError(null);
+    try {
+      await authService.signInWithMagicLink(magicLinkEmailInput.trim(), window.location.href);
+      window.localStorage.removeItem('emailForSignIn');
+      setNeedsMagicLinkEmail(false);
+
+      const currentUser = authService.currentUser;
+      if (currentUser) {
+        await authenticatedApi.post('/auth/session');
+        toast.success('Successfully signed in with email!');
+        const userDocRef = doc(db, 'users', currentUser.uid);
+        const userDocSnap = await getDoc(userDocRef);
+        setCurrentStep('completed');
+        if (userDocSnap.exists()) {
+          const userProfile = userDocSnap.data() as ProfileView;
+          const returnUrl = paramRedirect;
+          const finalRedirect = isValidRedirect(returnUrl) ? returnUrl : getRedirectPath(userProfile);
+          onLoginSuccess?.(userProfile);
+          setRedirectPath(finalRedirect!);
+        } else {
+          const newUser: Partial<ProfileView> = { id: currentUser.uid, handle: "", createdAt: new Date() };
+          await setDoc(userDocRef, newUser);
+          const returnUrl = paramRedirect;
+          setRedirectPath(returnUrl && isValidRedirect(returnUrl) ? `/onboard?redirect=${encodeURIComponent(returnUrl)}` : '/onboard');
+        }
+      }
+    } catch (error) {
+      console.error('Error confirming magic link email:', error);
+      setGlobalError('Failed to sign in. The link may have expired.');
+      toast.error('Sign-in failed');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [magicLinkEmailInput, authService, authenticatedApi, onLoginSuccess, paramRedirect]);
+
   // Effect to handle redirection after successful login and auth state update.
   // Uses window.location.href (full page navigation) instead of router.push
   // to guarantee the fresh __session cookie is included in the request.
@@ -285,6 +338,7 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
       // the server-side session is valid before redirecting.
       // This prevents a redirect loop if the session cookie is missing/expired.
       if (isRedirectingRef.current) return;
+      setIsCheckingAuth(true);
       const syncSessionAndRedirect = async () => {
         try {
           // 1. Attempt to refresh/create the session cookie
@@ -311,6 +365,7 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
           console.error("Error syncing session or checking profile", e);
           // If session sync fails (e.g., invalid token) or profile check fails,
           // log the user out to break the potential redirect loop.
+          setIsCheckingAuth(false);
           await logout();
         }
       };
@@ -338,9 +393,16 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
   const handlePhoneSubmit = useCallback(async (data: z.infer<typeof loginSchema>): Promise<boolean> => {
     setIsLoading(true);
     setGlobalError(null);
-    const input = data.identifier;
+    const input = data.identifier.replace(/\D/g, ''); // Strip formatting
 
-    // Phone Number Logic
+    // Validate digit count for selected country
+    const expectedDigits = getMaxDigits(countryCode);
+    if (input.length !== expectedDigits) {
+      setGlobalError(`Enter a valid ${expectedDigits}-digit phone number`);
+      setIsLoading(false);
+      return false;
+    }
+
     // Ensure reCAPTCHA is initialized.
     if (!recaptchaVerifierRef.current) {
       console.error('RecaptchaVerifier not initialized');
@@ -359,14 +421,13 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
     try {
       // Send OTP to the formatted phone number.
       const fullPhoneNumber = `${countryCode}${input}`;
-      console.log('Auth settings:', auth.settings);
       const confirmation = await authService.signInWithPhoneNumber(fullPhoneNumber, recaptchaVerifierRef.current)
         .catch((error) => {
           console.error('LoginWidget: Error sending OTP:', error);
           const firebaseError = error as { code?: string; message?: string };
           const errorMessage = firebaseError.code === 'auth/too-many-requests'
             ? 'Too many requests. Please try again later.'
-            : firebaseError.message || 'Failed to send OTP. Please try again.';
+            : firebaseError.message || 'Failed to send code. Please try again.';
           setGlobalError(errorMessage);
           toast.error(errorMessage);
           throw error;
@@ -375,7 +436,8 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
       // Store confirmation result and move to the OTP verification step.
       setConfirmationResult(confirmation);
       setVerifiedPhoneNumber(fullPhoneNumber);
-      toast.success('OTP Sent!', { description: `An OTP has been sent to ${fullPhoneNumber}.` });
+      toast.success('Code sent!', { description: `A verification code has been sent to ${fullPhoneNumber}.` });
+      setResendCooldown(30);
       setCurrentStep('verifyOtp');
       return true;
     } catch (error) {
@@ -390,7 +452,14 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
   const handleEmailSubmit = useCallback(async (data: z.infer<typeof loginSchema>): Promise<boolean> => {
     setIsLoading(true);
     setGlobalError(null);
-    const input = data.identifier;
+    const input = data.identifier.trim();
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(input)) {
+      setGlobalError('Enter a valid email address');
+      setIsLoading(false);
+      return false;
+    }
 
     if (!authService) return false;
     try {
@@ -418,7 +487,7 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
    */
   const handleOtpSubmit = useCallback(async (data: z.infer<typeof otpSchema>) => {
     if (!confirmationResult) {
-      setGlobalError('OTP context lost. Please re-enter your phone number.');
+      setGlobalError('Verification expired. Please re-enter your phone number.');
       setCurrentStep('enterPhone');
       return;
     }
@@ -492,9 +561,9 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
     } catch (error) {
       console.error('[OTP] Error verifying OTP:', error);
       const firebaseError = error as { message?: string };
-      const errorMessage = firebaseError.message || 'Invalid OTP or an error occurred.';
+      const errorMessage = firebaseError.message || 'Invalid code or an error occurred.';
       setGlobalError(errorMessage);
-      toast.error(errorMessage, { description: 'OTP Verification Failed' });
+      toast.error(errorMessage, { description: 'Verification failed' });
       setIsLoading(false);
     }
   }, [confirmationResult, authService, authenticatedApi, user, otpForm, onLoginSuccess, paramMode, paramOrigin, paramRedirect]);
@@ -606,6 +675,13 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
     }
   };
 
+  // Resend cooldown countdown
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setTimeout(() => setResendCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [resendCooldown]);
+
   // Step progress indicator
   const stepProgress = (() => {
     switch (currentStep) {
@@ -623,8 +699,16 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
       {/* This container is used by Firebase to render the reCAPTCHA widget. */}
       <div id="recaptcha-container"></div>
 
-      {/* Step progress dots */}
-      {currentStep !== 'completed' && currentStep !== 'error' && (
+      {/* Loading state while checking existing auth */}
+      {isCheckingAuth && (
+        <div className="flex flex-col items-center justify-center py-8 space-y-4">
+          <Loader2 className="h-12 w-12 animate-spin text-primary" />
+          <p className="text-muted-foreground">Checking your session...</p>
+        </div>
+      )}
+
+      {/* Step progress dots (hidden for email flow which has fewer steps) */}
+      {!isCheckingAuth && currentStep !== 'completed' && currentStep !== 'error' && currentStep !== 'enterEmail' && currentStep !== 'emailSent' && (
         <div className="flex items-center justify-center gap-2 mb-6" role="progressbar" aria-valuenow={stepProgress} aria-valuemin={0} aria-valuemax={totalSteps} aria-label="Login progress">
           {Array.from({ length: totalSteps }, (_, i) => (
             <div
@@ -637,8 +721,35 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
         </div>
       )}
 
+      {/* Magic link email confirmation (when localStorage is missing) */}
+      {needsMagicLinkEmail && (
+        <div className="space-y-4">
+          <div className="text-center space-y-2">
+            <Mail className="h-10 w-10 text-primary mx-auto" />
+            <h3 className="text-lg font-medium">Confirm your email</h3>
+            <p className="text-sm text-muted-foreground">
+              Please enter the email address you used to sign in.
+            </p>
+          </div>
+          <div className="relative">
+            <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
+            <Input
+              placeholder="user@example.com"
+              value={magicLinkEmailInput}
+              onChange={(e) => setMagicLinkEmailInput(e.target.value)}
+              className="pl-10"
+              autoFocus
+            />
+          </div>
+          {globalError && <p className="text-sm text-destructive text-center">{globalError}</p>}
+          <Button onClick={handleMagicLinkEmailConfirm} disabled={isLoading || !magicLinkEmailInput.trim()} className="w-full">
+            {isLoading ? <Loader2 className="animate-spin h-5 w-5" /> : 'Confirm'}
+          </Button>
+        </div>
+      )}
+
       {/* Step 1a: Phone Entry */}
-      {currentStep === 'enterPhone' && (
+      {currentStep === 'enterPhone' && !isCheckingAuth && (
         <Form {...loginForm}>
           <form onSubmit={loginForm.handleSubmit(handlePhoneSubmit)} className="space-y-6">
             <FormField
@@ -654,7 +765,19 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
                         onChange={setCountryCode}
                         className="shrink-0"
                       />
-                      <Input id="identifier" placeholder="(555) 123-4567" {...field} className="flex-1" />
+                      <Input
+                        id="identifier"
+                        placeholder="(555) 123-4567"
+                        {...field}
+                        onChange={(e) => {
+                          const raw = e.target.value.replace(/\D/g, '');
+                          const maxDigits = getMaxDigits(countryCode);
+                          const capped = raw.slice(0, maxDigits);
+                          field.onChange(formatPhoneInput(capped, countryCode));
+                        }}
+                        className="flex-1"
+                        inputMode="tel"
+                      />
                     </div>
                   </FormControl>
                   <FormMessage />
@@ -663,7 +786,7 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
             />
             <div className="space-y-2">
               <Button type="submit" disabled={isLoading} className="w-full">
-                {isLoading ? <Loader2 className="animate-spin h-5 w-5" /> : 'Send OTP'}
+                {isLoading ? <Loader2 className="animate-spin h-5 w-5" /> : 'Send code'}
               </Button>
               <button
                 type="button"
@@ -734,6 +857,12 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
                 Use phone instead
               </button>
             </div>
+            <p className="text-[10px] text-muted-foreground text-center">
+              Protected by reCAPTCHA{' '}
+              <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" className="underline">Privacy</a>
+              {' · '}
+              <a href="https://policies.google.com/terms" target="_blank" rel="noopener noreferrer" className="underline">Terms</a>
+            </p>
           </form>
         </Form>
       )}
@@ -782,7 +911,7 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
               onClick={() => setCurrentStep('enterPhone')}
               className="w-full"
             >
-              <ArrowLeft className="h-4 w-4 mr-2" /> Back to Login
+              <ArrowLeft className="h-4 w-4 mr-2" /> Back
             </Button>
           </div>
         );
@@ -817,9 +946,22 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
                 <ArrowLeft className="h-4 w-4 mr-2" /> Back
               </Button>
               <Button type="submit" disabled={isLoading} className="w-full">
-                {isLoading ? <Loader2 className="animate-spin h-5 w-5" /> : 'Verify & Sign In'}
+                {isLoading ? <Loader2 className="animate-spin h-5 w-5" /> : 'Verify'}
               </Button>
             </div>
+            <button
+              type="button"
+              disabled={resendCooldown > 0 || isLoading}
+              className="w-full text-sm text-muted-foreground hover:text-foreground transition-colors py-2 disabled:opacity-50 disabled:cursor-not-allowed"
+              onClick={() => {
+                if (verifiedPhoneNumber) {
+                  const digits = verifiedPhoneNumber.replace(/^\+\d+/, '');
+                  handlePhoneSubmit({ identifier: digits });
+                }
+              }}
+            >
+              {resendCooldown > 0 ? `Resend code in ${resendCooldown}s` : 'Resend code'}
+            </button>
           </form>
         </Form>
       )}
@@ -829,9 +971,9 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
         <Form {...replierInfoForm}>
           <form onSubmit={replierInfoForm.handleSubmit(handleReplierInfoSubmit)} className="space-y-4">
             <div className="text-center mb-6">
-              <h3 className="text-xl font-semibold">Almost there!</h3>
+              <h3 className="text-xl font-semibold">What should we call you?</h3>
               <p className="text-sm text-muted-foreground mt-1">
-                Share a bit about yourself so the creator knows who&apos;s replying.
+                Share your name so the creator knows who&apos;s replying.
               </p>
             </div>
             <FormField
@@ -861,15 +1003,34 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
               )}
             />
             <div className="flex gap-2 pt-2">
-              <Button type="button" variant="ghost" onClick={() => handleReplierInfoSubmit({ displayName: 'Anonymous', bio: '' })} className="w-full">
+              <Button type="button" variant="ghost" onClick={() => handleReplierInfoSubmit({ displayName: 'Anonymous', bio: '' })} className="w-full text-muted-foreground" title="You'll appear as Anonymous">
                 Skip
               </Button>
               <Button type="submit" disabled={isLoading} className="w-full">
                 {isLoading ? <Loader2 className="animate-spin h-5 w-5" /> : 'Continue'}
               </Button>
             </div>
+            <p className="text-[11px] text-muted-foreground text-center">
+              Skipping will show you as &quot;Anonymous&quot;
+            </p>
           </form>
         </Form>
+      )}
+
+      {/* Error fallback */}
+      {currentStep === 'error' && (
+        <div className="flex flex-col items-center justify-center py-8 space-y-4 text-center">
+          <p className="text-destructive font-medium">{globalError || 'Something went wrong.'}</p>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setGlobalError(null);
+              setCurrentStep('enterPhone');
+            }}
+          >
+            Try again
+          </Button>
+        </div>
       )}
 
       {/* Step 3: Completed / Loading state */}
