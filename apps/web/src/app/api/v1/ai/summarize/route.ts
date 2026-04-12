@@ -1,3 +1,6 @@
+/**
+ * @proprietary Tier 2 — AI summarization endpoint. Requires Vertex AI.
+ */
 import { NextRequest, NextResponse } from 'next/server';
 import { protectedRoute } from '@/lib/api/protectedRoute';
 import { z } from 'zod';

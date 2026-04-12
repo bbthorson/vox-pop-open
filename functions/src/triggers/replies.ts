@@ -1,3 +1,7 @@
+/**
+ * @proprietary Tier 2 — Reply triggers for AI enrichment, voice isolation,
+ * and push notifications. Requires Gemini + ElevenLabs API keys.
+ */
 import { onDocumentCreated, onDocumentUpdated } from "firebase-functions/v2/firestore";
 import * as logger from "firebase-functions/logger";
 import * as admin from "firebase-admin";

@@ -1,3 +1,6 @@
+/**
+ * @proprietary Tier 2 — Requires ELEVENLABS_API_KEY. Gated to creator_pro tier.
+ */
 import {ElevenLabsClient} from "@elevenlabs/elevenlabs-js";
 import * as admin from "firebase-admin";
 import * as logger from "firebase-functions/logger";

@@ -1,3 +1,7 @@
+/**
+ * @proprietary Tier 2 — Prompt triggers for AI transcription and labeling.
+ * Requires GEMINI_API_KEY.
+ */
 import { onDocumentCreated, onDocumentUpdated } from "firebase-functions/v2/firestore";
 import * as logger from "firebase-functions/logger";
 import { db } from "../admin";

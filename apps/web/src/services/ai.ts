@@ -1,3 +1,7 @@
+/**
+ * @proprietary Tier 2 — Requires Google Vertex AI (GCLOUD_PROJECT env var).
+ * Not part of the open-source core. See FEATURES.md for tier details.
+ */
 import { VertexAI } from '@google-cloud/vertexai';
 import logger from '@/lib/logger';
 

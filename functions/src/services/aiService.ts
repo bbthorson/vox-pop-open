@@ -1,3 +1,7 @@
+/**
+ * @proprietary Tier 2 — Requires GEMINI_API_KEY. Provides transcription,
+ * sentiment analysis, engagement scoring, and tag generation.
+ */
 import {GoogleGenAI} from "@google/genai";
 import * as admin from "firebase-admin";
 import * as logger from "firebase-functions/logger";
