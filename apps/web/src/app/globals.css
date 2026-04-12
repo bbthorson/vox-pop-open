@@ -1,0 +1,345 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 222 47% 11%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 47% 11%;
+    /* Primary: Warm Coral - friendly, energetic, voice-forward */
+    --primary: 12 92% 58%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 30 20% 96%;
+    --secondary-foreground: 222 47% 11.2%;
+    --muted: 30 15% 96%;
+    --muted-foreground: 215.4 16.3% 46.9%;
+    /* Accent: Golden orange for CTAs and gradients */
+    --accent: 35 100% 50%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 30 20% 90%;
+    --input: 30 20% 90%;
+    /* Ring matches primary for cohesion */
+    --ring: 12 92% 58%;
+    --radius: 0.75rem;
+
+    /* Enhanced color palette */
+    --success: 158 64% 42%;
+    --success-foreground: 158 64% 97%;
+    --warning: 38 92% 50%;
+    --warning-foreground: 48 96% 89%;
+    --info: 199 89% 48%;
+    --info-foreground: 204 94% 94%;
+  }
+
+  .dark {
+    --background: 224 71% 4%;
+    --foreground: 210 40% 98%;
+    --card: 224 71% 4%;
+    --card-foreground: 210 40% 98%;
+    --popover: 224 71% 4%;
+    --popover-foreground: 210 40% 98%;
+    /* Slightly lighter coral for dark mode visibility */
+    --primary: 14 90% 62%;
+    --primary-foreground: 0 0% 10%;
+    --secondary: 220 25% 14%;
+    --secondary-foreground: 210 40% 98%;
+    --muted: 220 25% 14%;
+    --muted-foreground: 215 20.2% 65.1%;
+    /* Warm accent for dark mode */
+    --accent: 38 100% 55%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 62.8% 45%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 220 25% 18%;
+    --input: 220 25% 18%;
+    --ring: 14 90% 62%;
+
+    /* Enhanced color palette for dark mode */
+    --success: 158 60% 50%;
+    --success-foreground: 158 60% 97%;
+    --warning: 38 92% 56%;
+    --warning-foreground: 48 96% 12%;
+    --info: 199 89% 56%;
+    --info-foreground: 204 94% 12%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--font-rubik), -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-feature-settings: 'cv01', 'cv02', 'cv03', 'cv04';
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-arvo);
+    /* Add letter-spacing or weight adjustments here if needed */
+  }
+
+  /* Enhanced focus styles for accessibility */
+  *:focus-visible {
+    @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+  }
+
+  ::-webkit-scrollbar-track {
+    @apply bg-transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    @apply bg-border rounded-full;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-muted-foreground/50;
+  }
+}
+
+@layer utilities {
+
+  /* Fade In Animation */
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+
+    to {
+      opacity: 1;
+    }
+  }
+
+  .animate-fade-in {
+    animation: fade-in 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  /* Slide Up Animation */
+  @keyframes slide-up {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .animate-slide-up {
+    animation: slide-up 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  /* Scale In Animation */
+  @keyframes scale-in {
+    from {
+      opacity: 0;
+      transform: scale(0.95);
+    }
+
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  .animate-scale-in {
+    animation: scale-in 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  /* Pulse Opacity */
+  @keyframes pulse-opacity {
+
+    0%,
+    100% {
+      opacity: 1;
+    }
+
+    50% {
+      opacity: 0.5;
+    }
+  }
+
+  .animate-pulse-opacity {
+    animation: pulse-opacity 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+
+  /* Shimmer for loading states */
+  @keyframes shimmer {
+    0% {
+      background-position: -1000px 0;
+    }
+
+    100% {
+      background-position: 1000px 0;
+    }
+  }
+
+  .animate-shimmer {
+    animation: shimmer 2s infinite;
+    background: linear-gradient(to right,
+        hsl(var(--muted)) 0%,
+        hsl(var(--accent)) 50%,
+        hsl(var(--muted)) 100%);
+    background-size: 1000px 100%;
+  }
+
+  /* Breathing Glow (for recording indicator) */
+  [data-recording="true"] {
+    border-radius: var(--radius);
+    animation: breathing-glow 3s infinite ease-in-out;
+  }
+
+  @keyframes breathing-glow {
+    0% {
+      box-shadow: 0 0 0 0 hsl(var(--primary) / 0);
+    }
+
+    50% {
+      box-shadow: 0 0 30px 5px hsl(var(--primary) / 0.3);
+    }
+
+    100% {
+      box-shadow: 0 0 0 0 hsl(var(--primary) / 0);
+    }
+  }
+
+  /* Smooth transitions */
+  .transition-all-smooth {
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  /* =========================================================================
+   * VOX POP Rotary Loading Animation (2.4s total)
+   *
+   * Timeline:
+   *   0–100ms   fade in letters at circle positions
+   *   100–700ms hold circle (rotary dial visible)
+   *   700–900ms dial winds -25°
+   *   900–1300ms letters collapse to VOX/POP grid, dial unwinds
+   *   1300–1600ms hold wordmark (readable)
+   *   1600–1900ms letters fade out
+   *   1700–2200ms dots grow from O positions
+   *   2200–2400ms dots settle (overshoot bounce)
+   * ========================================================================= */
+
+  .voxpop-rotary {
+    animation: voxpop-dial 2.4s ease-in-out forwards;
+  }
+
+  .voxpop-letter {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    font-family: var(--font-arvo), 'Arvo', serif;
+    font-weight: 700;
+    font-size: 1.25rem;
+    line-height: 1;
+    color: hsl(var(--foreground));
+    opacity: 0;
+    pointer-events: none;
+    animation: voxpop-collapse 2.4s ease-in-out forwards;
+  }
+
+  .voxpop-dot {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    border: 2px solid hsl(var(--border));
+    background: hsl(var(--muted) / 0.3);
+    opacity: 0;
+    pointer-events: none;
+    animation: voxpop-dot-reveal 2.4s ease-out forwards;
+  }
+
+  /* Container rotation — subtle dial-winding during collapse */
+  /* 0-29% still, 29-38% wind to -25°, 38-54% unwind back */
+  @keyframes voxpop-dial {
+    0%, 29% { transform: rotate(0deg); }
+    38%     { transform: rotate(-25deg); }
+    54%, 100% { transform: rotate(0deg); }
+  }
+
+  /* Letters: fade in at circle → hold → translate to grid → hold → fade out */
+  @keyframes voxpop-collapse {
+    /* 0-4%: invisible at circle position */
+    0% {
+      opacity: 0;
+      transform: translate(-50%, -50%) translate(var(--vp-cx), var(--vp-cy));
+    }
+    /* 4%=100ms: fade in */
+    4% {
+      opacity: 1;
+      transform: translate(-50%, -50%) translate(var(--vp-cx), var(--vp-cy));
+    }
+    /* 29%=700ms: hold circle */
+    29% {
+      opacity: 1;
+      transform: translate(-50%, -50%) translate(var(--vp-cx), var(--vp-cy));
+    }
+    /* 54%=1300ms: arrived at grid */
+    54% {
+      opacity: 1;
+      transform: translate(-50%, -50%) translate(var(--vp-gx), var(--vp-gy));
+    }
+    /* 67%=1600ms: hold wordmark */
+    67% {
+      opacity: 1;
+      transform: translate(-50%, -50%) translate(var(--vp-gx), var(--vp-gy));
+    }
+    /* 79%=1900ms: faded out */
+    79% {
+      opacity: 0;
+      transform: translate(-50%, -50%) translate(var(--vp-gx), var(--vp-gy));
+    }
+    100% {
+      opacity: 0;
+      transform: translate(-50%, -50%) translate(var(--vp-gx), var(--vp-gy));
+    }
+  }
+
+  /* Dots: appear at O grid position → scale up to full dot size */
+  @keyframes voxpop-dot-reveal {
+    /* 0-71%=1700ms: invisible */
+    0%, 71% {
+      opacity: 0;
+      transform: translate(-50%, -50%) translate(0px, var(--vp-gy)) scale(0);
+    }
+    /* 83%=2000ms: growing */
+    83% {
+      opacity: 1;
+      transform: translate(-50%, -50%) translate(0px, var(--vp-dot-y)) scale(0.6);
+    }
+    /* 92%=2200ms: overshoot */
+    92% {
+      opacity: 1;
+      transform: translate(-50%, -50%) translate(0px, var(--vp-dot-y)) scale(1.05);
+    }
+    /* 96-100%: settle */
+    96%, 100% {
+      opacity: 1;
+      transform: translate(-50%, -50%) translate(0px, var(--vp-dot-y)) scale(1);
+    }
+  }
+}

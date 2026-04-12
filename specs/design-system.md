@@ -1,0 +1,106 @@
+# Spec: Design System & UI Patterns
+
+## Goal
+Establish a professional, high-density "Dashboard" architecture inspired by modern dev tools (Linear, Vercel, Jules).
+
+## Visual Principles
+* **Density:** Use full screen width. No constrained "phone frames."
+* **Navigation:** Sidebar for dashboard, clean header for public pages.
+* **Materials:** Use `backdrop-blur`, subtle borders (`border-border/50`), and deep navy/zinc backgrounds instead of heavy shadows.
+* **Data-First:** Tables and grids over "cards" and animations.
+
+## 1. Global Styles ("Deep Navy" Theme)
+**File:** `src/app/globals.css`
+
+The application uses a custom Tailwind theme defined in `globals.css`.
+- **Light Mode:** Clean white/gray scale.
+- **Dark Mode:** Deep navy/zinc (not pure black).
+- **Primary Color:** A vibrant blue (`221 83% 53%`).
+
+## 2. Mobile Interaction Pattern: Stacked Views
+
+On mobile screens (`< md`), clicking a list item (e.g., a Prompt) should NOT trigger a full page navigation.
+
+Instead, it should open a `Sheet` (Slide-over) or a sliding pane containing the detail view.
+
+**Behavior:**
+- **Prompts List:** The root view.
+- **Replies List:** Slides in over the prompts list.
+- **Reply Detail:** Slides in over the replies list.
+
+**Rationale:** For an audio-heavy app, this is crucial. If a user is listening to a queue of replies on the main list, navigating away to see details would stop the audio. By using a slide-over pane, you can keep the audio player (which could live in the global layout) persistent and uninterrupted while they drill into details.
+
+## 3. Animations
+
+The application uses specific animations to enhance user feedback without being distracting.
+
+### Breathing Glow
+**Trigger:** `data-recording="true"` attribute.
+**Description:** A red, breathing box-shadow animation used to indicate an active recording state. It is applied to containers (e.g., in `FocusLayout`) to provide a clear visual cue that the application is currently capturing audio.
+**Implementation:** Defined in `globals.css` as `@keyframes breathing-glow` and applied via the `[data-recording="true"]` selector.
+
+## 4. Dashboard Controls
+
+To maintain a consistent and high-density view across both mobile and desktop environments, dashboard controls should follow this pattern:
+
+*   **Unified Component:** Use a single control component for both mobile and desktop layouts (e.g., `DashboardControls`).
+*   **Filtering:** Use a dropdown (`Select`) component for filtering options instead of multiple buttons. This conserves space on mobile screens and provides a clean interface on desktop.
+*   **Search:** Place the search input adjacent to the filter dropdown.
+*   **Layout:**
+    *   Search Input (Flexible width)
+    *   Filter Dropdown (Fixed width)
+
+## 5. Branding: Two Dots
+
+The Vox Pop brand identity is built around **two dots** — representing two people in async conversation. The dots are disconnected (async, not real-time) but paired, like the circles of a phone handset or tin cans on a string.
+
+### Visual Metaphor
+
+The two dots are the UI. On the public prompt page (`/@handle/promptId`), the page **is** the brand:
+- **Top dot**: Listen to the prompt (audio playback with progress ring)
+- **Bottom dot**: Record your reply (mic → recording → send)
+- **Connection line**: Prompt title and author between the dots
+
+### Animation Sequence
+
+1. **Entry**: Two dots slide in from opposite sides (top-left, bottom-right) and settle vertically
+2. **Auth mode**: Dots shrink to 64px icon size, dial pad appears in the connection area between them — reframing sign-up as "dialing in"
+3. **Success — Dots Merge**: After a successful reply, both dots fade/scale out and a single larger "merged dot" (1.3× size) springs in at center. This represents the prompter and replier being aligned/connected. The merged dot shows:
+   - Brief checkmark "Sent!" (1.5s)
+   - CTA: "Create your profile" for new users, or "Reply sent" for returning users
+   - Below: "See more from @{handle}" link
+   - "Send another reply" resets back to the two-dot state
+
+### URL Scheme
+
+- `/@brad` — Public profile (user's prompts)
+- `/@brad/prompt-slug` — Public prompt page (two-dots layout)
+- `/@brad:@sara` — Private DM thread (authenticated, never shared publicly)
+
+The **colon** (`:`) is a brandable URL delimiter unique to Vox Pop — two dots, two people, async connection. Future work: explore using symbols in URLs to distinguish public posts/replies vs DMs.
+
+### Components
+
+- `TwoDotsLayout` — Animation container, orchestrates two-dot ↔ merged-dot transitions via `AnimatePresence`
+- `TwoDotsAuthContext` — Shared state bus: auth gate, merge state, reCAPTCHA verifier
+- `ListenDot` — Audio playback UI (progress ring, play/pause, mini waveform)
+- `ReplyDot` — Recording UI (idle → recording → review → send → success)
+- `MergedDotSuccess` — Post-submission merged dot with success animation and CTA
+- `AuthGate` — Phone OTP dial pad (phone entry → OTP verification)
+- `Dot` — Shared circular container with `filled`/`empty` variants and Framer Motion `layoutId`
+
+### Canvas and CSS Variables
+
+The Canvas API cannot resolve CSS variable references like `hsl(var(--primary))`. When using Canvas (e.g., `AudioVisualizer`), resolve CSS variables at runtime:
+
+```typescript
+const raw = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim();
+const color = `hsl(${raw})`; // "12 92% 58%" → "hsl(12 92% 58%)"
+```
+
+## 6. General Styling Rules
+
+- **Text sizes**: Use standard Tailwind only (`text-xs`, `text-sm`, `text-base`, `text-lg`). Never use `text-[Npx]`.
+- **Colors**: Use CSS variables via Tailwind (`text-primary`, `bg-success`, `text-destructive`, `bg-warning`). Never hardcode colors like `text-green-600` or `bg-red-500`.
+- **Z-index layers**: 10 (panels), 20 (side overlays), 30 (sticky headers, mobile panes), 40 (sidebars), 50 (modals/dialogs/dropdowns).
+- **Panel headers**: Always `h-12` with `PanelHeader` component.

@@ -1,0 +1,87 @@
+# Testing Strategy
+
+## Overview
+Our testing strategy focuses on ensuring critical user flows work reliably while maintaining a fast development loop. We use a combination of manual verification with Firebase Emulators and automated unit/integration tests.
+
+## Levels of Testing
+
+### 1. Manual Verification (Emulator)
+This is our primary method for testing complex flows like Authentication and Onboarding.
+-   **Tools**: Firebase Emulators (Auth, Firestore, Storage, Functions).
+-   **Command**: `npm run dev:emulators`
+-   **Key Flows**:
+    -   **Phone Auth**: Verified using the `/test-login` page.
+    -   **Onboarding**: Verified by creating a new user and completing the profile setup.
+
+### 2. Unit Tests
+Used for testing utility functions, hooks, and isolated logic.
+-   **Tools**: Vitest.
+-   **Command**: `npm run test`
+-   **Scope**:
+    -   `src/lib/utils.ts`
+    -   Zod schemas in `shared/types.ts`
+    -   Custom hooks (e.g., `use-badge-counts.ts`)
+
+### 3. Integration Tests
+Used for testing API routes and backend logic.
+-   **Tools**: Vitest + Firebase Emulator.
+-   **Scope**:
+    -   API Routes (`src/app/api/...`)
+    -   Cloud Functions (tested via emulator triggers).
+
+## Authentication Testing
+We use a dedicated "Service Layer" pattern to make auth testable.
+-   **`AuthService`**: An interface that abstracts Firebase Auth.
+-   **`FirebaseAuthService`**: The real implementation.
+-   **Mocking**: In tests, we can mock `AuthService` to simulate login states without hitting the real Firebase Auth service.
+
+### Phone Auth Verification
+Since phone auth involves external providers (SMS), we verify it manually in the emulator:
+1.  Go to `/test-login`.
+2.  Enter a phone number.
+3.  Check emulator logs for the OTP.
+4.  Enter OTP to login.
+
+## CI/CD
+-   **Linting**: `npm run lint` runs on every commit.
+-   **Type Checking**: `npm run typecheck` ensures type safety.
+-   **Build**: `npm run build` verifies the app builds successfully.
+
+## Emulator Testing (Dashboard UI)
+
+To test the dashboard with real data against Firebase emulators:
+
+1. **Start emulators** (in a separate terminal):
+   ```bash
+   npx firebase emulators:start --only auth,firestore,storage
+   ```
+
+2. **Start the dev server**:
+   ```bash
+   npm run dev -w @vox-pop/web
+   ```
+   Ensure `NEXT_PUBLIC_USE_FIREBASE_EMULATOR=true` is set in `apps/web/.env.local`.
+
+3. **Log in as the test user**:
+   ```bash
+   curl -X POST http://localhost:3000/api/auth/dev-login
+   ```
+   This creates a session cookie for `devtester` (uid: `dev-test-user-001`).
+   The cookie is `httpOnly` — it won't appear in `document.cookie` but is sent with requests.
+
+4. **Seed test data**:
+   ```bash
+   curl http://localhost:3000/api/seed
+   ```
+   Seeds 3 prompts, 6 replies, and 3 CRM records for the test user.
+
+5. **Browse the dashboard** at `http://localhost:3000/dashboard/prompts`.
+
+**Key routes:**
+- Prompts (inbox): `/dashboard/prompts`
+- People (CRM): `/dashboard/people`
+- `/dashboard` redirects to `/dashboard/prompts`
+
+**Notes:**
+- Dev login and seed routes are NOT versioned (they live at `/api/auth/dev-login` and `/api/seed`, not under `/api/v1/`).
+- The emulator banner ("Running in emulator mode") appears at the bottom of the page when connected.

@@ -1,0 +1,103 @@
+import { notFound, redirect } from 'next/navigation';
+import { Metadata } from 'next';
+import { getCachedHandleResolution } from '@/services/feeds';
+import { getCachedPromptData } from '@/services/prompts';
+import { PublicPrompt } from '@/components/public/PublicPrompt';
+import { APP_CONFIG } from '@/config/app';
+
+interface PublicPromptPageProps {
+  params: Promise<{
+    handle: string;
+    promptId: string;
+  }>;
+  searchParams: Promise<{ mode?: string }>;
+}
+
+export async function generateMetadata({ params }: PublicPromptPageProps): Promise<Metadata> {
+  const { promptId, handle: rawHandle } = await params;
+  let handle = rawHandle;
+
+  if (handle) {
+    handle = decodeURIComponent(handle).toLowerCase().replace(/^@/, '');
+  }
+
+  try {
+    const prompt = await getCachedPromptData(promptId);
+    if (!prompt) {
+      return { title: 'Prompt Not Found | Vox Pop' };
+    }
+
+    const resolution = await getCachedHandleResolution(handle);
+    const displayName = resolution?.type === 'user'
+      ? resolution.profile.displayName
+      : resolution?.type === 'org'
+        ? resolution.org.record.name
+        : 'someone';
+
+    const title = `${prompt.record.title} | Vox Pop`;
+    const description = prompt.record.description || `Record a voice reply to ${displayName}'s prompt.`;
+
+    const promptUrl = `${APP_CONFIG.BASE_URL}/@${handle}/${promptId}`;
+    const oembedUrl = `${APP_CONFIG.BASE_URL}/api/oembed?url=${encodeURIComponent(promptUrl)}&format=json`;
+
+    return {
+      title,
+      description,
+      openGraph: { title, description, type: 'article' },
+      twitter: { card: 'summary_large_image', title, description },
+      alternates: {
+        types: { 'application/json+oembed': oembedUrl },
+      },
+    };
+  } catch {
+    return { title: 'Vox Pop' };
+  }
+}
+
+export default async function PublicPromptPage({ params, searchParams }: PublicPromptPageProps) {
+  const { promptId, handle: rawHandle } = await params;
+  const { mode } = await searchParams;
+  let handle = rawHandle;
+
+  if (handle) {
+    handle = decodeURIComponent(handle).toLowerCase().replace(/^@/, '');
+  }
+
+  const resolution = await getCachedHandleResolution(handle);
+  if (!resolution) {
+    notFound();
+  }
+
+  const prompt = await getCachedPromptData(promptId);
+  if (!prompt) {
+    notFound();
+  }
+
+  if (resolution.type === 'user') {
+    const user = resolution.profile;
+
+    // Verify the prompt belongs to this user
+    if (prompt.record.authorId !== user.id) {
+      notFound();
+    }
+
+    // Canonicalize URL
+    if (user.handle && handle !== user.handle.toLowerCase()) {
+      redirect(`/${user.handle}/${promptId}`);
+    }
+
+    return <PublicPrompt user={user} prompt={prompt} mode={mode} />;
+  }
+
+  // Org handle — verify the prompt belongs to this org
+  const org = resolution.org;
+  if (prompt.record.orgId !== org.record.id) {
+    notFound();
+  }
+
+  // For org prompts, the PublicPrompt component needs a user-like profile.
+  // Use the prompt's author profile (already hydrated on the prompt view).
+  return <PublicPrompt user={prompt.author} prompt={prompt} mode={mode} />;
+}
+
+export const revalidate = 60;

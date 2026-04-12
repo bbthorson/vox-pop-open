@@ -1,0 +1,204 @@
+'use client';
+
+import React, { memo, useCallback } from 'react';
+import Link from 'next/link';
+import type { ReplyView } from 'shared/types';
+import { MessageSquare, ArrowLeft, ArrowRight, Archive, Trash2, RotateCcw } from 'lucide-react';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { PanelHeader } from '@/components/layout/PanelHeader';
+import { getInitials } from '@/lib/utils/get-initials';
+import AudioPlayer from '@/components/audio/DynamicAudioPlayer';
+import { NotesField } from '../NotesField';
+import { api } from '@/lib/api/client';
+
+interface ReplyDetailPanelProps {
+    reply: ReplyView | null;
+    onBack: () => void;
+    onStatusChange?: (replyId: string, status: 'live' | 'archived' | 'deleted') => void;
+}
+
+export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, onStatusChange }: ReplyDetailPanelProps) {
+    const replyId = reply?.record.id;
+
+    const handleSaveNotes = useCallback(async (notes: string) => {
+        if (!replyId) return;
+
+        try {
+            await api.post(`/replies/${replyId}/notes`, { notes });
+        } catch (error) {
+            console.error('[ReplyDetailPanel] Error saving notes:', error);
+            throw error;
+        }
+    }, [replyId]);
+
+    if (!reply) {
+        return (
+            <div className="flex h-full items-center justify-center bg-background border-l border-border/50">
+                <EmptyState
+                    icon={MessageSquare}
+                    title="No Reply Selected"
+                    description="Select a reply from the list to view details."
+                />
+            </div>
+        );
+    }
+
+    const handle = reply.author.handle || reply.author.phoneNumber || 'Anonymous';
+    const initials = getInitials(handle, 1);
+    const joinDate = reply.author.createdAt ? new Date(reply.author.createdAt).toLocaleDateString() : null;
+    const isArchived = reply.record.status === 'archived';
+
+    return (
+        <div className="flex flex-col h-full bg-background w-full border-l border-border">
+            {/* Header with back button */}
+            <PanelHeader
+                title="Reply Detail"
+                left={
+                    <button
+                        onClick={onBack}
+                        className="lg:hidden p-2 -ml-2 rounded-full hover:bg-accent"
+                        aria-label="Back to replies"
+                    >
+                        <ArrowLeft className="h-5 w-5" />
+                    </button>
+                }
+                right={onStatusChange ? (
+                    <div className="flex items-center gap-1">
+                        {isArchived ? (
+                            <button
+                                type="button"
+                                onClick={() => onStatusChange(reply.record.id, 'live')}
+                                className="p-1.5 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                                aria-label="Restore reply"
+                                title="Restore"
+                            >
+                                <RotateCcw className="h-4 w-4" />
+                            </button>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={() => onStatusChange(reply.record.id, 'archived')}
+                                className="p-1.5 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                                aria-label="Archive reply"
+                                title="Archive"
+                            >
+                                <Archive className="h-4 w-4" />
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => onStatusChange(reply.record.id, 'deleted')}
+                            className="p-1.5 rounded hover:bg-accent text-destructive hover:text-destructive transition-colors cursor-pointer"
+                            aria-label="Delete reply"
+                            title="Delete"
+                        >
+                            <Trash2 className="h-4 w-4" />
+                        </button>
+                    </div>
+                ) : undefined}
+            />
+
+            <div className="flex-1 overflow-y-auto">
+                {/* Archived Banner */}
+                {isArchived && (
+                    <div className="px-5 py-2 bg-muted/50 border-b border-border text-sm text-muted-foreground flex items-center justify-between">
+                        <span>This reply is archived</span>
+                        {onStatusChange && (
+                            <button
+                                type="button"
+                                onClick={() => onStatusChange(reply.record.id, 'live')}
+                                className="text-primary hover:underline text-sm cursor-pointer"
+                            >
+                                Restore
+                            </button>
+                        )}
+                    </div>
+                )}
+                {/* Compact Profile Card */}
+                <div className="px-5 py-4 border-b border-border">
+                    <div className="flex items-center gap-3">
+                        <Avatar className="h-11 w-11 flex-shrink-0">
+                            <AvatarFallback className="text-sm font-semibold bg-primary/10 text-primary">
+                                {initials}
+                            </AvatarFallback>
+                        </Avatar>
+                        <div className="flex-1 min-w-0">
+                            <h3 className="font-semibold text-base">{handle}</h3>
+                            <p className="text-xs text-muted-foreground">
+                                {reply.author.handle ? 'Verified User' : 'Phone User'}
+                                {joinDate && ` · Joined ${joinDate}`}
+                            </p>
+                        </div>
+                    </div>
+                    {reply.author.handle && (
+                        <Link
+                            href={`/dashboard?tab=people&person=${encodeURIComponent(reply.author.handle)}`}
+                            className="inline-flex items-center gap-1 mt-2 text-xs text-primary hover:underline"
+                        >
+                            View in People
+                            <ArrowRight className="h-3 w-3" />
+                        </Link>
+                    )}
+                </div>
+
+                <div className="p-5 space-y-5">
+                    {/* Audio Player */}
+                    <div className="p-4 bg-secondary/10 rounded-xl border border-border/50">
+                        <AudioPlayer
+                            audioUrl={reply.record.audioUrl}
+                            peaks={reply.record.waveformPeaks}
+                            variant="default"
+                            height={48}
+                        />
+                    </div>
+
+                    {/* Transcription */}
+                    <div>
+                        <h4 className="font-semibold mb-2 text-xs uppercase tracking-wider text-muted-foreground">Transcription</h4>
+                        <div className="p-3 rounded-lg bg-secondary/30 text-sm leading-relaxed border border-border/50">
+                            {reply.transcription || (
+                                <span className="text-muted-foreground italic">No transcription available yet.</span>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* AI Insights (if available) */}
+                    {(reply.sentiment || reply.energyLevel || reply.engagementScore) && (
+                        <div>
+                            <h4 className="font-semibold mb-2 text-xs uppercase tracking-wider text-muted-foreground">Insights</h4>
+                            <div className="flex flex-wrap gap-2">
+                                {reply.sentiment && (
+                                    <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-muted text-muted-foreground">
+                                        {reply.sentiment}
+                                    </span>
+                                )}
+                                {reply.energyLevel && (
+                                    <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-muted text-muted-foreground">
+                                        {reply.energyLevel} Energy
+                                    </span>
+                                )}
+                                {reply.engagementScore && (
+                                    <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-muted text-muted-foreground">
+                                        Engagement: {reply.engagementScore}/10
+                                    </span>
+                                )}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Reply Notes */}
+                    <div>
+                        <h4 className="font-semibold mb-2 text-xs uppercase tracking-wider text-muted-foreground">Reply Notes</h4>
+                        <NotesField
+                            key={replyId}
+                            initialValue={reply.record.notes || ''}
+                            onSave={handleSaveNotes}
+                            placeholder="Add private notes about this reply..."
+                        />
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+});

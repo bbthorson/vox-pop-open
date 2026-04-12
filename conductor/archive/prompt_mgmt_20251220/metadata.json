@@ -1,0 +1,8 @@
+{
+  "track_id": "prompt_mgmt_20251220",
+  "type": "feature",
+  "status": "new",
+  "created_at": "2025-12-20T11:45:00Z",
+  "updated_at": "2025-12-20T11:45:00Z",
+  "description": "Enhance Prompt Management: Add the ability for creators to archive or delete old prompts from the dashboard, ensuring a cleaner management experience."
+}

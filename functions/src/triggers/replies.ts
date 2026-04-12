@@ -1,0 +1,388 @@
+import { onDocumentCreated, onDocumentUpdated } from "firebase-functions/v2/firestore";
+import * as logger from "firebase-functions/logger";
+import * as admin from "firebase-admin";
+import { ReplyRecordSchema } from "@vox-pop/shared";
+import { db } from "../admin";
+import { aiService } from "../services/aiService";
+import { voiceIsolationService } from "../services/voiceIsolationService";
+import { computePeaks } from "../services/waveformService";
+
+export const onReplyCreated = onDocumentCreated(
+    "replies/{replyId}",
+    async (event) => {
+        const snapshot = event.data;
+        if (!snapshot) {
+            logger.log("No data associated with the event");
+            return;
+        }
+        const reply = snapshot.data();
+        const replyId = event.params.replyId;
+
+        const parseResult = ReplyRecordSchema.safeParse(reply);
+        if (!parseResult.success) {
+            logger.error(
+                `Reply data for ${replyId} failed validation:`,
+                parseResult.error,
+            );
+            return;
+        }
+        const validReply = parseResult.data;
+
+        const { promptId, authorId } = validReply;
+
+        const promptRef = db.collection("prompts").doc(promptId);
+        const promptDoc = await promptRef.get();
+
+        const recipientUserId = promptDoc.exists ? promptDoc.data()?.authorId : null;
+
+        logger.log(
+            `[onReplyCreated] New reply ${replyId} from ${authorId} for ` +
+            `recipient ${recipientUserId}`,
+        );
+
+        if (!recipientUserId) {
+            logger.log("Reply has no recipientUserId, skipping notification.");
+            return;
+        }
+
+        const recipientUserRef = db
+            .collection("users")
+            .doc(recipientUserId);
+
+        try {
+            const recipientUserDoc = await recipientUserRef.get();
+
+            if (!recipientUserDoc.exists) {
+                logger.log(
+                    "[onReplyCreated] Recipient user document " +
+                    `${recipientUserId} not found.`,
+                );
+                return;
+            }
+
+            const recipientUserData = recipientUserDoc.data();
+            const fcmDoc = await db.collection("users").doc(recipientUserId)
+                .collection("private_data").doc("fcm").get();
+            const tokens: string[] = fcmDoc.exists ? (fcmDoc.data()?.tokens || []) : [];
+            const currentUnreadCount = recipientUserData?.unreadReplyCount || 0;
+            const newUnreadCount = currentUnreadCount + 1;
+
+            await recipientUserRef.update({
+                unreadReplyCount: admin.firestore.FieldValue.increment(1),
+                lastSeenAt: admin.firestore.FieldValue.serverTimestamp(),
+            });
+            logger.log(
+                "[onReplyCreated] Updated unread count for user " +
+                `${recipientUserId} to ${newUnreadCount}`,
+            );
+
+            if (tokens.length === 0) {
+                logger.log(
+                    "[onReplyCreated] No FCM tokens found for user " +
+                    `${recipientUserId}.`,
+                );
+                return;
+            }
+
+            const senderSnap = await db.collection("users").doc(validReply.authorId).get();
+            const senderDoc = senderSnap.exists ? senderSnap.data() : null;
+            const senderName = senderDoc?.handle || senderDoc?.displayName || "Someone";
+            const notificationTitle = `New reply from ${senderName}`;
+            const notificationBody = "Reply to your prompt";
+            const baseUrl = process.env.APP_BASE_URL || process.env.NEXT_PUBLIC_BASE_URL || "https://voxpop.phonicfactory.com";
+            const handle = encodeURIComponent(recipientUserData?.handle || "");
+            const clickUrl =
+                `${baseUrl}/@${handle}` +
+                `/${encodeURIComponent(validReply.promptId || "")}`;
+
+            const payload = {
+                notification: {
+                    title: notificationTitle,
+                    body: notificationBody,
+                    icon: "/icons/icon-192x192.png",
+                    badge: newUnreadCount.toString(),
+                },
+                data: {
+                    url: clickUrl,
+                    replyId: replyId,
+                },
+            };
+
+            logger.log(
+                "[onReplyCreated] Sending notification payload:",
+                payload,
+                "to tokens:",
+                tokens,
+            );
+
+            const fcmMessage = {
+                notification: payload.notification,
+                data: payload.data,
+                tokens: tokens,
+            };
+
+            const response = await admin.messaging().sendEachForMulticast(fcmMessage);
+            if (response.failureCount > 0) {
+                const tokensToRemove: Promise<admin.firestore.WriteResult>[] = [];
+                response.responses.forEach((resp, idx) => {
+                    if (!resp.success) {
+                        const error = resp.error;
+                        logger.error(
+                            "[onReplyCreated] Failure sending notification to " +
+                            `${tokens[idx]}:`,
+                            error,
+                        );
+                        if (
+                            error &&
+                            (error.code === "messaging/invalid-registration-token" ||
+                                error.code === "messaging/registration-token-not-registered")
+                        ) {
+                            const fcmRef = recipientUserRef.collection("private_data").doc("fcm");
+                            tokensToRemove.push(
+                                fcmRef.update({
+                                    tokens: admin.firestore.FieldValue.arrayRemove(
+                                        tokens[idx],
+                                    ),
+                                }),
+                            );
+                        }
+                    }
+                });
+                if (tokensToRemove.length > 0) {
+                    await Promise.all(tokensToRemove);
+                    logger.log("[onReplyCreated] Stale tokens cleaned up.");
+                }
+            }
+        } catch (error) {
+            logger.error(
+                "[onReplyCreated] A critical error occurred for user " +
+                `${recipientUserId}:`,
+                error,
+            );
+        }
+    },
+);
+
+export const trackNewReplier = onDocumentCreated(
+    "replies/{replyId}",
+    async (event) => {
+        const snapshot = event.data;
+        if (!snapshot) {
+            logger.log("No data associated with the event");
+            return;
+        }
+        const replyId = event.params.replyId;
+
+        const parseResult = ReplyRecordSchema.safeParse(snapshot.data());
+        if (!parseResult.success) {
+            logger.error(
+                `[trackNewReplier] Reply data for ${replyId} failed validation:`,
+                parseResult.error,
+            );
+            return;
+        }
+        const { promptId, authorId } = parseResult.data;
+
+        const promptDoc = await db.collection("prompts").doc(promptId).get();
+        const recipientUserId = promptDoc.exists ? promptDoc.data()?.authorId : null;
+
+        if (!recipientUserId || !authorId || recipientUserId === authorId) {
+            logger.log(
+                "[trackNewReplier] Reply is missing data or is a self-reply, " +
+                "skipping replier tracking.",
+            );
+            return;
+        }
+
+        const authorRef = db.collection("users").doc(recipientUserId);
+        const replierRef = authorRef.collection("repliers").doc(authorId);
+
+        try {
+            // Use a transaction to atomically check + create replier doc + increment count
+            await db.runTransaction(async (transaction) => {
+                const replierDoc = await transaction.get(replierRef);
+
+                if (!replierDoc.exists) {
+                    logger.log(
+                        `[trackNewReplier] New unique replier ${authorId} for ` +
+                        `author ${recipientUserId}.`,
+                    );
+
+                    const replierUserDoc = await transaction.get(
+                        db.collection("users").doc(authorId),
+                    );
+
+                    transaction.set(replierRef, {
+                        handle: replierUserDoc.data()?.handle || replierUserDoc.data()?.displayName,
+                        firstReplyAt: admin.firestore.FieldValue.serverTimestamp(),
+                    });
+                    transaction.update(authorRef, {
+                        newReplierCount: admin.firestore.FieldValue.increment(1),
+                    });
+                    logger.log(
+                        "[trackNewReplier] Incremented new replier count for author " +
+                        `${recipientUserId}`,
+                    );
+                }
+            });
+        } catch (error) {
+            logger.error(
+                "[trackNewReplier] Failed to process replier tracking for " +
+                `reply ${replyId}:`,
+                error,
+            );
+        }
+    },
+);
+
+export const markRepliesAsRead = onDocumentUpdated(
+    "replies/{replyId}",
+    async (event) => {
+        const before = event.data?.before.data();
+        const after = event.data?.after.data();
+
+        if (!before || !after) {
+            logger.log("[markRepliesAsRead] No data associated with the event");
+            return;
+        }
+
+        const beforeReadBy = before.readBy || [];
+        const afterReadBy = after.readBy || [];
+
+        if (afterReadBy.length > beforeReadBy.length) {
+            const newReader = afterReadBy.find(
+                (id: string) => !beforeReadBy.includes(id),
+            );
+            if (newReader) {
+                try {
+                    await db.collection("users").doc(newReader).update({
+                        unreadReplyCount: admin.firestore.FieldValue.increment(-1),
+                    });
+                    logger.log(
+                        `[markRepliesAsRead] Decremented unread count for user ${newReader}`,
+                    );
+                } catch (error) {
+                    logger.error(
+                        "[markRepliesAsRead] Failed to decrement unread count for " +
+                        `user ${newReader}:`,
+                        error,
+                    );
+                }
+            }
+        }
+    },
+);
+
+/** Paid tiers that unlock voice isolation (external API cost). */
+const VOICE_ISOLATION_TIERS = new Set(["creator_pro"]);
+
+/**
+ * Look up the prompt author's tier. Returns "free" if anything goes wrong.
+ */
+async function getPromptAuthorTier(promptId: string): Promise<string> {
+    try {
+        const promptDoc = await db.collection("prompts").doc(promptId).get();
+        const authorId = promptDoc.data()?.authorId;
+        if (!authorId) return "free";
+        const userDoc = await db.collection("users").doc(authorId).get();
+        return userDoc.data()?.tier || "free";
+    } catch (err) {
+        logger.warn("[getPromptAuthorTier] Failed to look up tier, defaulting to free:", err);
+        return "free";
+    }
+}
+
+export const transcribeAndScore = onDocumentCreated(
+    {
+        document: "replies/{replyId}",
+        memory: "1GiB",
+        timeoutSeconds: 300,
+        secrets: ["GEMINI_API_KEY", "ELEVENLABS_API_KEY"],
+    },
+    async (event) => {
+        const snapshot = event.data;
+        if (!snapshot) {
+            logger.log("No data associated with the event");
+            return;
+        }
+        const replyId = event.params.replyId;
+        const replyData = snapshot.data();
+
+        if (!replyData.audioUrl) {
+            logger.log(`Reply ${replyId} has no audioUrl, skipping AI.`);
+            return;
+        }
+
+        if (replyData.aiStatus === "complete" || replyData.aiStatus === "pending") {
+            return;
+        }
+
+        // Set pending status
+        await snapshot.ref.update({ aiStatus: "pending" });
+
+        const updateData: Record<string, unknown> = {};
+
+        // Voice isolation for paid tiers — clean audio before transcription
+        let audioUrlForTranscription = replyData.audioUrl;
+        let storagePathForTranscription = replyData.storagePath;
+
+        const tier = await getPromptAuthorTier(replyData.promptId);
+        if (VOICE_ISOLATION_TIERS.has(tier) && process.env.ELEVENLABS_API_KEY) {
+            try {
+                logger.log(`[transcribeAndScore] Prompt author is ${tier}, running voice isolation for reply ${replyId}`);
+                const isolation = await voiceIsolationService.isolateVoice(
+                    replyData.audioUrl,
+                    replyData.storagePath,
+                );
+                updateData.enhancedAudioUrl = isolation.enhancedAudioUrl;
+                updateData.enhancedStoragePath = isolation.enhancedStoragePath;
+                // Use enhanced audio for transcription
+                storagePathForTranscription = isolation.enhancedStoragePath;
+                audioUrlForTranscription = isolation.enhancedAudioUrl;
+                logger.log(`[transcribeAndScore] Voice isolation complete for reply ${replyId}`);
+            } catch (err) {
+                logger.warn(`[transcribeAndScore] Voice isolation failed for reply ${replyId}, falling back to original audio:`, err);
+                // Non-fatal — continue with original audio
+            }
+        }
+
+        // Run AI enrichment + waveform in parallel
+        const [aiResult, peaksResult] = await Promise.allSettled([
+            aiService.enrichAudio(
+                audioUrlForTranscription,
+                storagePathForTranscription,
+                true,
+            ),
+            computePeaks(replyData.audioUrl, replyData.storagePath),
+        ]);
+
+        if (aiResult.status === "fulfilled") {
+            Object.assign(updateData, {
+                transcription: aiResult.value.transcription,
+                sentiment: aiResult.value.sentiment,
+                energyLevel: aiResult.value.energyLevel,
+                engagementScore: aiResult.value.engagementScore,
+                aiLabels: aiResult.value.tags,
+                aiSummary: aiResult.value.summary,
+                notes: aiResult.value.summary,
+                aiStatus: "complete",
+            });
+            logger.log(`AI analysis complete for reply ${replyId}`);
+        } else {
+            logger.error(`Error processing AI for reply ${replyId}:`, aiResult.reason);
+            Object.assign(updateData, {
+                aiStatus: "error",
+                aiError: (aiResult.reason as Error).message || "Unknown error",
+            });
+        }
+
+        if (peaksResult.status === "fulfilled" && peaksResult.value) {
+            updateData.waveformPeaks = peaksResult.value;
+            logger.log(`Waveform peaks computed for reply ${replyId}: ${peaksResult.value.length} bins`);
+        } else if (peaksResult.status === "rejected") {
+            logger.warn(`Waveform computation failed for reply ${replyId}:`, peaksResult.reason);
+        }
+
+        await snapshot.ref.update(updateData);
+    },
+);

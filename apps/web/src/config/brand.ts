@@ -1,0 +1,91 @@
+/**
+ * Brand constants for Vox Pop.
+ *
+ * Single source of truth for brand identity across the web app.
+ * Used by server-side image generation (OG images) where CSS variables
+ * can't be resolved, and as reference for other platforms.
+ *
+ * ## Color Authority
+ *
+ * The CSS variables in globals.css are the canonical color definitions.
+ * The hex values below are precise conversions from those HSL values.
+ * If globals.css changes, update these hex values to match.
+ *
+ * ## Cross-Platform Sync
+ *
+ * - **Cloud Functions** (videoService.ts): Maintains its own BRAND copy
+ *   using FFmpeg `0x` format. Must be updated manually.
+ * - **Mobile** (apps/mobile/src/theme.ts): Light-mode hex values.
+ *   Must be updated manually.
+ */
+
+// =============================================================================
+// Colors
+// =============================================================================
+
+/**
+ * Light-mode hex colors derived from globals.css HSL variables.
+ *
+ * These are used for OG images, which always render in dark mode
+ * (dark background + light text) regardless of user preference.
+ */
+export const BRAND_COLORS = {
+    /** Primary coral — hsl(12 92% 58%) */
+    primary: '#F65831',
+    /** Dark background — hsl(224 71% 4%) */
+    bgDark: '#0A0F1A',
+    /** Light text — white */
+    textLight: '#FFFFFF',
+    /** Muted text — used for descriptions, secondary info */
+    textMuted: '#999999',
+    /** Subtle text — used for CTAs, tertiary info */
+    textSubtle: '#666666',
+    /** Border — connection lines, dividers on dark bg */
+    border: '#333333',
+    /** Border light — empty dot outlines on dark bg */
+    borderLight: '#444444',
+} as const;
+
+// =============================================================================
+// Fonts
+// =============================================================================
+
+/**
+ * Font families used across the brand.
+ *
+ * Web: loaded via next/font/google in layout.tsx
+ * OG images: loaded from public/fonts/ via fetch
+ * Cloud Functions: bundled in functions/assets/fonts/
+ */
+export const BRAND_FONTS = {
+    /** Heading font — used for titles, h1-h6 */
+    heading: 'Arvo',
+    /** Body font — used for all other text */
+    body: 'Rubik',
+    /** Public font file paths (relative to web app root) */
+    files: {
+        heading: '/fonts/Arvo-Bold.ttf',
+        body: '/fonts/Rubik-Regular.ttf',
+    },
+} as const;
+
+// =============================================================================
+// Z-Index Layers
+// =============================================================================
+
+/**
+ * Z-index layer system documented in CLAUDE.md.
+ * Use these instead of hardcoded z-index values.
+ */
+export const Z_LAYERS = {
+    /** Panels, base content overlays */
+    panels: 10,
+    /** Side overlays, slide-out panels */
+    sideOverlay: 20,
+    /** Sticky headers, mobile panes */
+    stickyHeader: 30,
+    /** Sidebars */
+    sidebar: 40,
+    /** Modals, dialogs, dropdowns, toasts */
+    modal: 50,
+} as const;

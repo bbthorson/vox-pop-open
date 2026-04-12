@@ -1,0 +1,45 @@
+'use server';
+
+import { NextRequest, NextResponse } from 'next/server';
+import { withErrorHandler } from '@/lib/api/withErrorHandler';
+import { verifyOrigin } from '@/lib/api/security';
+import { ensureSessionCookie } from '@/lib/api/session-management';
+import { SESSION_COOKIE_NAME } from '@/lib/constants';
+import { rateLimit, RATE_LIMITS } from '@/lib/api/rate-limit';
+
+/**
+ * Creates or refreshes a session cookie.
+ * @param {NextRequest} request - The incoming request.
+ * @returns {Promise<Response>} A response object.
+ */
+async function postHandler(request: NextRequest) {
+    // CSRF: verifyOrigin auto-skips Bearer requests (which session creation uses),
+    // but still protects against cookie-only CSRF attacks.
+    const csrfResult = verifyOrigin(request);
+    if (csrfResult) return csrfResult;
+
+    // Rate limit: 20 requests per minute by IP
+    // This protects the expensive adminAuth.createSessionCookie operation from abuse
+    const rateLimitResult = await rateLimit(request, RATE_LIMITS.burst);
+    if (rateLimitResult) return rateLimitResult;
+
+    return ensureSessionCookie(request);
+}
+
+/**
+ * Deletes the session cookie when a user signs out.
+ * Must be POST to enforce CSRF checks (GET logout is vulnerable to cross-site attacks).
+ * @param {NextRequest} request - The incoming request.
+ * @returns {Promise<Response>} A response object.
+ */
+async function deleteHandler(request: NextRequest) {
+    const csrfResult = verifyOrigin(request);
+    if (csrfResult) return csrfResult;
+
+    const response = NextResponse.json({ status: 'success' });
+    response.cookies.delete(SESSION_COOKIE_NAME);
+    return response;
+}
+
+export const POST = withErrorHandler(postHandler);
+export const DELETE = withErrorHandler(deleteHandler);

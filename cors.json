@@ -1,0 +1,25 @@
+[
+  {
+    "origin": [
+      "http://localhost:9002",
+      "http://localhost:3000",
+      "https://vox-pop-simple--vox-pop-simple.us-central1.hosted.app",
+      "https://vox-pop--vox-pop-simple.us-east4.hosted.app",
+      "https://voxpop.phonicfactory.com",
+      "https://www.voxpop.phonicfactory.com"
+    ],
+    "method": [
+      "GET",
+      "PUT",
+      "POST",
+      "DELETE",
+      "HEAD",
+      "OPTIONS"
+    ],
+    "maxAgeSeconds": 3600,
+    "responseHeader": [
+      "Content-Type",
+      "Access-Control-Allow-Origin"
+    ]
+  }
+]

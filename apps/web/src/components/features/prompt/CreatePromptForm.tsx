@@ -1,0 +1,231 @@
+"use client";
+
+import React from "react";
+import { usePromptCreation } from "@/hooks/use-prompt-creation";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Dot } from "@/components/ui/Dot";
+import { RecordingContent, type RecordPhase } from "@/components/audio/RecordingContent";
+import { AlertCircle, Loader2 } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { TIMING } from "@/config/timing";
+
+interface CreatePromptFormProps {
+  onRecordingStatusChange?: (isRecording: boolean) => void;
+  /** Called instead of router.push('/dashboard') when in overlay mode */
+  onNavigateAway?: () => void;
+}
+
+export default function CreatePromptForm({
+  onRecordingStatusChange,
+  onNavigateAway,
+}: CreatePromptFormProps = {}) {
+  const { state, actions } = usePromptCreation({ onNavigateAway });
+  const [permissionError, setPermissionError] = React.useState<string | null>(null);
+
+  const {
+    audioBlob,
+    isLoading,
+    title,
+    description,
+    error,
+    promptSubmitted,
+  } = state;
+  const {
+    setAudioBlob,
+    setTitle,
+    setDescription,
+    handleSubmitPrompt,
+  } = actions;
+
+  // --- Draft Persistence ---
+  React.useEffect(() => {
+    const savedDraft = sessionStorage.getItem("createPromptDraft");
+    if (savedDraft) {
+      try {
+        const { title: savedTitle, description: savedDescription } = JSON.parse(savedDraft);
+        if (savedTitle) setTitle(savedTitle);
+        if (savedDescription) setDescription(savedDescription);
+      } catch (e) {
+        console.error("Failed to parse draft:", e);
+      }
+    }
+    import("idb-keyval").then(async ({ get }) => {
+      const savedAudio = await get("createPromptAudioDraft");
+      if (savedAudio && savedAudio instanceof Blob) {
+        setAudioBlob(savedAudio);
+      }
+    });
+  }, [setTitle, setDescription, setAudioBlob]);
+
+  React.useEffect(() => {
+    const timer = setTimeout(() => {
+      sessionStorage.setItem("createPromptDraft", JSON.stringify({ title, description }));
+    }, TIMING.NOTES_DEBOUNCE);
+    return () => clearTimeout(timer);
+  }, [title, description]);
+
+  React.useEffect(() => {
+    if (audioBlob) {
+      import("idb-keyval").then(({ set }) => set("createPromptAudioDraft", audioBlob));
+    }
+  }, [audioBlob]);
+
+  React.useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (audioBlob || title || description) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [audioBlob, title, description]);
+
+  const [isRecording, setIsRecording] = React.useState(false);
+  const [recordPhase, setRecordPhase] = React.useState<RecordPhase>('idle');
+  const [recordingSeconds, setRecordingSeconds] = React.useState(0);
+
+  const formatTime = (seconds: number) => {
+    const m = Math.floor(seconds / 60);
+    const s = seconds % 60;
+    return `${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
+  };
+
+  // --- Submit ---
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await handleSubmitPrompt();
+  };
+
+  if (promptSubmitted) return null;
+
+  const canSubmit = !!audioBlob && title.trim().length >= 3 && !isLoading && !isRecording;
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      className="w-full max-w-lg mx-auto px-4 py-8 space-y-8 animate-fade-in"
+      data-testid="create-prompt-container"
+    >
+      {/* Heading */}
+      <h1 className="text-2xl font-bold text-center">New Prompt</h1>
+
+      {/* Errors */}
+      {error && (
+        <Alert variant="destructive">
+          <AlertTitle>Error</AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+      {permissionError && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Microphone Access Denied</AlertTitle>
+          <AlertDescription>
+            <span>{permissionError}</span>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {/* Record Dot */}
+      <div className="flex flex-col items-center gap-4">
+        <Dot variant="filled" className="w-44 h-44 md:w-56 md:h-56">
+          <RecordingContent
+            onRecordingComplete={(blob) => setAudioBlob(blob)}
+            onDiscard={() => setAudioBlob(null)}
+            hasRecording={!!audioBlob}
+            audioBlob={audioBlob}
+            onRecordingStatusChange={(recording) => {
+              setIsRecording(recording);
+              onRecordingStatusChange?.(recording);
+            }}
+            onPermissionError={(err) => setPermissionError(err)}
+            onPhaseChange={setRecordPhase}
+            onRecordingSecondsChange={setRecordingSeconds}
+          />
+        </Dot>
+        <div className="text-center">
+          {recordPhase === 'recording' && isRecording && (
+            <p className="text-lg font-mono font-semibold text-destructive tabular-nums" aria-live="polite">
+              {formatTime(recordingSeconds)}
+            </p>
+          )}
+          <p className="text-sm text-muted-foreground" aria-live="polite">
+            {recordPhase === 'recording'
+              ? 'Speak clearly. Tap to stop.'
+              : recordPhase === 'review'
+                ? 'Tap play to preview, or re-record.'
+                : 'Tap to record your prompt.'}
+          </p>
+        </div>
+      </div>
+
+      {/* Title */}
+      <div className="space-y-2">
+        <Label htmlFor="title">
+          Title <span className="text-destructive">*</span>
+        </Label>
+        <Input
+          id="title"
+          data-testid="prompt-title-input"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="E.g., What inspired you to start your business?"
+          maxLength={100}
+          className={cn(
+            title.length > 0 && title.length < 3 && "border-destructive focus-visible:ring-destructive"
+          )}
+          aria-invalid={title.length > 0 && title.length < 3}
+        />
+        <div className="flex justify-between">
+          {title.length > 0 && title.length < 3 ? (
+            <p className="text-sm text-destructive" role="alert">At least 3 characters</p>
+          ) : <span />}
+          <span className={cn("text-xs", title.length >= 90 ? "text-warning" : "text-muted-foreground")}>
+            {title.length}/100
+          </span>
+        </div>
+      </div>
+
+      {/* Description */}
+      <div className="space-y-2">
+        <Label htmlFor="description">Description (optional)</Label>
+        <Textarea
+          id="description"
+          data-testid="prompt-description-input"
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          placeholder="Add context about your prompt..."
+          maxLength={500}
+          className="min-h-[80px] resize-none"
+        />
+        <div className="flex justify-end">
+          <span className={cn("text-xs", description.length >= 450 ? "text-warning" : "text-muted-foreground")}>
+            {description.length}/500
+          </span>
+        </div>
+      </div>
+
+      {/* Submit */}
+      <Button
+        type="submit"
+        data-testid="prompt-submit-button"
+        disabled={!canSubmit}
+        className="w-full h-12 text-base"
+      >
+        {isLoading ? (
+          <>
+            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            Creating...
+          </>
+        ) : (
+          "Create Prompt"
+        )}
+      </Button>
+    </form>
+  );
+}

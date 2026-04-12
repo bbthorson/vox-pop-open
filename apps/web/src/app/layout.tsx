@@ -1,0 +1,87 @@
+import './globals.css';
+import { Rubik, Arvo } from 'next/font/google';
+import { ThemeProvider } from 'next-themes';
+
+import { cn } from '@/lib/utils';
+import ClientProviders from '@/components/layout/ClientProviders';
+import AppLayout from '@/components/layout/AppLayout';
+import type { Metadata, Viewport } from 'next';
+
+const fontSans = Rubik({
+  subsets: ['latin'],
+  variable: '--font-rubik',
+});
+
+const fontHeading = Arvo({
+  subsets: ['latin'],
+  variable: '--font-arvo',
+  weight: ['400', '700'],
+});
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
+    { media: '(prefers-color-scheme: dark)', color: '#0f172a' },
+  ],
+};
+
+export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000'),
+  title: {
+    default: 'Vox Pop',
+    template: '%s | Vox Pop',
+  },
+  description: 'The voice of the people. Share your thoughts and listen to others.',
+  manifest: '/manifest.json',
+  icons: {
+    icon: [
+      { url: '/favicon.svg', type: 'image/svg+xml' },
+      { url: '/favicon.ico', sizes: 'any' },
+    ],
+    apple: '/icons/icon-192x192.png',
+  },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: 'Vox Pop',
+  },
+};
+
+/**
+ * The root layout for the entire application.
+ * This component wraps all pages and provides a consistent layout and structure.
+ * It also includes the FirebaseAuthProvider to make the user's authentication state
+ * available to all components in the application.
+ *
+ * @param {{ children: React.ReactNode }} props - The props for the component.
+ * @returns {React.ReactElement} The root layout component.
+ */
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <html lang="en" className={cn(fontSans.variable, fontHeading.variable)} suppressHydrationWarning>
+      <body>
+        <main>
+          {/* The ClientProviders component wraps the app with necessary context providers:
+              - FirebaseAuthProvider (Authentication)
+              - ServiceWorkerRegister (PWA)
+              - MobileMenuProvider (UI state)
+              - NotificationManager (Notifications)
+              - ErrorBoundary (Global error handling)
+              - Toaster (Toast notifications)
+          */}
+          <ClientProviders>
+            <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
+              <AppLayout>
+                {children}
+              </AppLayout>
+            </ThemeProvider>
+          </ClientProviders>
+        </main>
+      </body>
+    </html>
+  );
+}

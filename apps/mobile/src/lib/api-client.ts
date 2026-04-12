@@ -1,0 +1,145 @@
+import auth from '@react-native-firebase/auth';
+
+const HOST = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000';
+const BASE = `${HOST}/api/v1`;
+
+async function getAuthHeaders(): Promise<Record<string, string>> {
+    const user = auth().currentUser;
+    if (!user) return {};
+    const token = await user.getIdToken();
+    return { Authorization: `Bearer ${token}` };
+}
+
+class ApiError extends Error {
+    status: number;
+    constructor(message: string, status: number) {
+        super(message);
+        this.name = 'ApiError';
+        this.status = status;
+    }
+}
+
+async function handleResponse<T>(response: Response): Promise<T> {
+    if (!response.ok) {
+        const body = await response.text();
+        let message: string;
+        try {
+            const json = JSON.parse(body);
+            message = json.message || json.error || `Request failed: ${response.status}`;
+        } catch {
+            message = body || `Request failed: ${response.status}`;
+        }
+        throw new ApiError(message, response.status);
+    }
+    return response.json();
+}
+
+/**
+ * Core request function. Auto-prepends the versioned API base path.
+ * Paths should be relative, e.g. '/prompts', '/users/me'.
+ */
+async function request<T>(
+    path: string,
+    options: RequestInit = {},
+    retry = true,
+): Promise<T> {
+    const authHeaders = await getAuthHeaders();
+    const url = `${BASE}${path}`;
+
+    const response = await fetch(url, {
+        ...options,
+        headers: {
+            'Content-Type': 'application/json',
+            ...authHeaders,
+            ...options.headers,
+        },
+    });
+
+    // Auto-retry once on 401 with a forced token refresh.
+    // Capped at 1 retry to avoid hammering the server on revoked tokens.
+    if (response.status === 401 && retry && auth().currentUser) {
+        const freshToken = await auth().currentUser!.getIdToken(true);
+        const retryResponse = await fetch(url, {
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${freshToken}`,
+                ...options.headers,
+            },
+        });
+        return handleResponse<T>(retryResponse);
+    }
+
+    return handleResponse<T>(response);
+}
+
+/**
+ * Centralized API client for the mobile app.
+ *
+ * All paths are relative to /api/v1, e.g.:
+ *   apiClient.get('/prompts')        → GET  /api/v1/prompts
+ *   apiClient.post('/replies', body) → POST /api/v1/replies
+ */
+export const apiClient = {
+    /** GET without auth headers — for public endpoints that don't require authentication. */
+    async getPublic<T>(path: string): Promise<T> {
+        const url = `${BASE}${path}`;
+        const res = await fetch(url, {
+            headers: { 'Content-Type': 'application/json' },
+        });
+        if (!res.ok) throw new Error(`API error: ${res.status}`);
+        return res.json();
+    },
+
+    get<T>(path: string): Promise<T> {
+        return request<T>(path, { method: 'GET' });
+    },
+
+    post<T>(path: string, body?: unknown): Promise<T> {
+        return request<T>(path, {
+            method: 'POST',
+            body: body ? JSON.stringify(body) : undefined,
+        });
+    },
+
+    patch<T>(path: string, body?: unknown): Promise<T> {
+        return request<T>(path, {
+            method: 'PATCH',
+            body: body ? JSON.stringify(body) : undefined,
+        });
+    },
+
+    delete<T>(path: string): Promise<T> {
+        return request<T>(path, { method: 'DELETE' });
+    },
+
+    async postMultipart<T>(path: string, formData: FormData): Promise<T> {
+        const authHeaders = await getAuthHeaders();
+        const url = `${BASE}${path}`;
+
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: {
+                ...authHeaders,
+                // Do NOT set Content-Type — fetch sets it with the boundary for multipart
+            },
+            body: formData,
+        });
+
+        if (response.status === 401 && auth().currentUser) {
+            const freshToken = await auth().currentUser!.getIdToken(true);
+            const retryResponse = await fetch(url, {
+                method: 'POST',
+                headers: {
+                    Authorization: `Bearer ${freshToken}`,
+                },
+                body: formData,
+            });
+            return handleResponse<T>(retryResponse);
+        }
+
+        return handleResponse<T>(response);
+    },
+};
+
+export { ApiError };

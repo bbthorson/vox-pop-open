@@ -1,0 +1,183 @@
+import { ImageResponse } from 'next/og';
+import { getCachedUserProfileData } from '@/services/feeds';
+import { APP_CONFIG } from '@/config/app';
+import { BRAND_COLORS, BRAND_FONTS } from '@/config/brand';
+import { getInitials } from '@/lib/utils/get-initials';
+
+export const runtime = 'nodejs';
+export const alt = `${APP_CONFIG.NAME} profile`;
+export const size = { width: 1200, height: 630 };
+export const contentType = 'image/png';
+
+/**
+ * Dynamic OG image for the public profile page.
+ *
+ * Layout: Dark background with large avatar dot, display name,
+ * handle, prompt count, and brand CTA.
+ *
+ * Fonts served from public/fonts/ (shared with video service branding).
+ */
+export default async function OgImage({
+    params,
+}: {
+    params: Promise<{ handle: string }>;
+}) {
+    const { handle: rawHandle } = await params;
+    const handle = decodeURIComponent(rawHandle).toLowerCase().replace(/^@/, '');
+
+    const baseUrl = APP_CONFIG.BASE_URL;
+    const [arvoData, rubikData] = await Promise.all([
+        fetch(`${baseUrl}${BRAND_FONTS.files.heading}`).then(r => r.arrayBuffer()),
+        fetch(`${baseUrl}${BRAND_FONTS.files.body}`).then(r => r.arrayBuffer()),
+    ]);
+
+    let displayName: string | null = null;
+    let bio: string | null = null;
+    let promptCount = 0;
+    let initials = getInitials(handle);
+
+    try {
+        const profileData = await getCachedUserProfileData(handle);
+        if (profileData?.profileUser) {
+            const user = profileData.profileUser;
+            displayName = user.displayName || null;
+            bio = user.bio || null;
+            initials = getInitials(user.displayName || handle);
+            promptCount = profileData.allPromptsWithReplies?.filter(
+                p => p.record.status === 'live'
+            ).length || 0;
+        }
+    } catch {
+        // Fall back to defaults
+    }
+
+    if (bio && bio.length > 80) bio = bio.slice(0, 79) + '…';
+
+    return new ImageResponse(
+        (
+            <div
+                style={{
+                    width: '100%',
+                    height: '100%',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor: BRAND_COLORS.bgDark,
+                    fontFamily: 'Rubik',
+                    padding: '60px',
+                }}
+            >
+                {/* Large avatar dot */}
+                <div
+                    style={{
+                        width: '120px',
+                        height: '120px',
+                        borderRadius: '50%',
+                        backgroundColor: BRAND_COLORS.primary,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: '44px',
+                        fontWeight: 700,
+                        color: BRAND_COLORS.textLight,
+                        fontFamily: 'Arvo',
+                        marginBottom: '28px',
+                    }}
+                >
+                    {initials}
+                </div>
+
+                {/* Display name (only if different from handle) */}
+                {displayName && (
+                    <div
+                        style={{
+                            fontSize: '36px',
+                            fontWeight: 700,
+                            color: BRAND_COLORS.textLight,
+                            fontFamily: 'Arvo',
+                            marginBottom: '8px',
+                        }}
+                    >
+                        {displayName}
+                    </div>
+                )}
+
+                {/* Handle */}
+                <div
+                    style={{
+                        fontSize: displayName ? '22px' : '36px',
+                        color: displayName ? BRAND_COLORS.primary : BRAND_COLORS.textLight,
+                        fontWeight: displayName ? 600 : 700,
+                        fontFamily: displayName ? 'Rubik' : 'Arvo',
+                        marginBottom: bio ? '16px' : '24px',
+                    }}
+                >
+                    @{handle}
+                </div>
+
+                {/* Bio */}
+                {bio && (
+                    <div
+                        style={{
+                            fontSize: '18px',
+                            color: BRAND_COLORS.textMuted,
+                            textAlign: 'center',
+                            lineHeight: 1.4,
+                            maxWidth: '700px',
+                            marginBottom: '24px',
+                        }}
+                    >
+                        {bio}
+                    </div>
+                )}
+
+                {/* Prompt count + CTA */}
+                <div
+                    style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '32px',
+                        marginTop: '8px',
+                    }}
+                >
+                    {promptCount > 0 && (
+                        <div
+                            style={{
+                                fontSize: '18px',
+                                color: BRAND_COLORS.textSubtle,
+                            }}
+                        >
+                            {promptCount} {promptCount === 1 ? 'prompt' : 'prompts'}
+                        </div>
+                    )}
+                    <div
+                        style={{
+                            fontSize: '18px',
+                            color: BRAND_COLORS.textSubtle,
+                        }}
+                    >
+                        {APP_CONFIG.DOMAIN}
+                    </div>
+                </div>
+            </div>
+        ),
+        {
+            ...size,
+            fonts: [
+                {
+                    name: 'Arvo',
+                    data: arvoData,
+                    style: 'normal',
+                    weight: 700,
+                },
+                {
+                    name: 'Rubik',
+                    data: rubikData,
+                    style: 'normal',
+                    weight: 400,
+                },
+            ],
+        },
+    );
+}

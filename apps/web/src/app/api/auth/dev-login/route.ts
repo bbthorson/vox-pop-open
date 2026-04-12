@@ -1,0 +1,127 @@
+import { NextResponse } from 'next/server';
+import { getAdminAuth, getAdminDb } from '@/lib/firebase/admin';
+import { SESSION_COOKIE_NAME, SESSION_DURATION_SECONDS } from '@/lib/constants';
+import { firestore } from 'firebase-admin';
+
+// Test user configuration
+const TEST_USER = {
+    uid: 'dev-test-user-001',
+    handle: 'devtester',
+    displayName: 'Dev Test User',
+    phoneNumber: '+15555555555',
+};
+
+/**
+ * Dev Login Endpoint
+ * 
+ * Creates a session cookie for a test user WITHOUT requiring Firebase client auth.
+ * This enables AI browser testing and local development without SMS/email verification.
+ * 
+ * SECURITY: Only works when Firebase Auth Emulator is active.
+ */
+export async function POST() {
+    // Security check: Only allow in development with emulator flag enabled
+    // We check NEXT_PUBLIC_USE_FIREBASE_EMULATOR because FIREBASE_AUTH_EMULATOR_HOST
+    // is set dynamically by admin.ts only when getAdminApp() is called.
+    const useEmulators = process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR === 'true';
+    const isDev = process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test';
+
+    if (!isDev || !useEmulators) {
+        console.warn('[dev-login] Attempted access without emulator mode - blocked');
+        return new NextResponse('Not Found', { status: 404 });
+    }
+
+    try {
+        const adminAuth = getAdminAuth();
+        const db = getAdminDb();
+
+        // Step 1: Create or get the test user in Firebase Auth
+        let user;
+        try {
+            user = await adminAuth.getUser(TEST_USER.uid);
+        } catch {
+            // User doesn't exist, create them
+            user = await adminAuth.createUser({
+                uid: TEST_USER.uid,
+                phoneNumber: TEST_USER.phoneNumber,
+                displayName: TEST_USER.displayName,
+            });
+            console.log('[dev-login] Created test user:', user.uid);
+        }
+
+        // Step 2: Create user profile in Firestore if it doesn't exist
+        const userDocRef = db.collection('users').doc(TEST_USER.uid);
+        const userDoc = await userDocRef.get();
+
+        if (!userDoc.exists) {
+            await userDocRef.set({
+                id: TEST_USER.uid,
+                handle: TEST_USER.handle,
+                createdAt: firestore.Timestamp.now(),
+            });
+            // Store PII in private subcollection only
+            await db.collection('users').doc(TEST_USER.uid)
+                .collection('private_data').doc('profile')
+                .set({ phoneNumber: TEST_USER.phoneNumber }, { merge: true });
+            console.log('[dev-login] Created user profile in Firestore');
+        }
+
+        // Step 3: Create a custom token
+        const customToken = await adminAuth.createCustomToken(TEST_USER.uid);
+
+        // Step 4: Exchange custom token for ID token via emulator REST API
+        // The emulator provides a REST endpoint for this
+        const emulatorHost = process.env.FIREBASE_AUTH_EMULATOR_HOST;
+
+        const signInResponse = await fetch(
+            `http://${emulatorHost}/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=fake-api-key`,
+            {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    token: customToken,
+                    returnSecureToken: true,
+                }),
+            }
+        );
+
+        if (!signInResponse.ok) {
+            const errorText = await signInResponse.text();
+            console.error('[dev-login] Failed to exchange token:', errorText);
+            throw new Error('Failed to exchange custom token for ID token');
+        }
+
+        const signInData = await signInResponse.json();
+        const idToken = signInData.idToken;
+
+        // Step 5: Create session cookie
+        const sessionCookie = await adminAuth.createSessionCookie(idToken, {
+            expiresIn: SESSION_DURATION_SECONDS * 1000,
+        });
+
+        // Step 6: Set cookie and return success with custom token for client-side auth
+        const response = NextResponse.json({
+            status: 'success',
+            customToken,
+            user: {
+                uid: TEST_USER.uid,
+                handle: TEST_USER.handle,
+            },
+        });
+
+        response.cookies.set(SESSION_COOKIE_NAME, sessionCookie, {
+            maxAge: SESSION_DURATION_SECONDS,
+            httpOnly: true,
+            secure: false, // Dev mode, no HTTPS required
+            path: '/',
+            sameSite: 'lax',
+        });
+
+        console.log('[dev-login] Successfully logged in as test user');
+        return response;
+
+    } catch (error) {
+        console.error('[dev-login] Error:', error);
+        return new NextResponse('Internal Server Error', { status: 500 });
+    }
+}

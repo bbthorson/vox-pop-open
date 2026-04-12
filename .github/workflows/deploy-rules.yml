@@ -1,0 +1,25 @@
+name: Deploy Rules
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - 'firestore.rules'
+      - 'storage.rules'
+      - 'firebase.json'
+      - '.github/workflows/deploy-rules.yml'
+
+jobs:
+  deploy_rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Firebase Tools
+        run: npm install -g firebase-tools
+
+      - name: Deploy Rules
+        run: firebase deploy --only firestore:rules,storage --project vox-pop-simple
+        env:
+          FIREBASE_SERVICE_ACCOUNT_VOX_POP_SIMPLE: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_VOX_POP_SIMPLE }}

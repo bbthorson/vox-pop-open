@@ -1,0 +1,38 @@
+# Vox Pop Project Context
+
+## Project Overview
+
+Vox Pop is an engagement and productivity tool for content creators and podcasters. It enables creators to capture high-quality audio responses from their audience.
+
+**Tech Stack:**
+*   **Frontend (Web):** Next.js (App Router), React, Tailwind CSS, Shadcn/UI (`apps/web`).
+*   **Frontend (Mobile):** Expo React Native (`apps/mobile`).
+*   **Backend:** Firebase (Authentication, Firestore, Storage, Cloud Functions).
+*   **AI:** Gemini Pro 1.5 (Transcription, Summarization).
+*   **Testing:** Vitest, Playwright.
+*   **Operations:** Winston (Logging), Firestore-based Rate Limiting.
+*   **Validation:** Zod (shared schemas across web and functions).
+
+## Core Philosophy & Agent Guidelines
+*   **Vibe Limit:** Functional > Perfect. Ship it. Getting it working takes priority over complex abstractions.
+*   **Docs Rule:** Complex code requires comments.
+*   **Public-First API:** Build APIs as if they are for public consumption. Ensure proper Zod validation always.
+
+## Agent Navigation Guide (Specs Reference)
+
+Please use your `view_file` tool to read these specific architectural documents when working in their domains:
+
+*   **Architecture & REST APIs:** Read `specs/architecture.md`
+*   **Database & Firestore Model:** Read `specs/data-model.md`
+*   **Background Jobs & Triggers:** Read `specs/cloud-functions.md`
+*   **Authentication & Identity:** Read `specs/auth-architecture.md`
+*   **React & Next.js Patterns:** Read `specs/frontend-patterns.md`
+*   **Design System & UI Theme:** Read `specs/design-system.md`
+*   **Testing Strategy (Emulators):** Read `specs/testing-strategy.md`
+
+---
+
+## Quick Start
+*   **Install Dependencies:** `npm install`
+*   **Development Server:** `npm run dev`
+*   **With Emulators:** `npx firebase emulators:start --only auth,firestore,functions,storage --project demo-vox-pop`

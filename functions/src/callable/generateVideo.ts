@@ -1,0 +1,159 @@
+import { onCall, HttpsError } from "firebase-functions/v2/https";
+import * as logger from "firebase-functions/logger";
+import { db } from "../admin";
+import { generateWaveformVideo } from "../services/videoService";
+import type { AspectRatio } from "../services/videoService";
+
+/**
+ * HTTPS Callable: Generate a social share video for a prompt or reply.
+ *
+ * Callable from the Next.js API route or directly from a client.
+ *
+ * @param data.entityType - "prompt" or "reply"
+ * @param data.entityId - The Firestore document ID
+ * @param data.aspectRatio - Optional, defaults to "9:16"
+ *
+ * @returns { videoUrl, storagePath } on success
+ */
+export const generateSocialVideo = onCall(
+    {
+        memory: "2GiB",
+        timeoutSeconds: 120,
+        // Allow larger audio files to be processed
+        maxInstances: 10,
+    },
+    async (request) => {
+        // 1. Auth check
+        if (!request.auth) {
+            throw new HttpsError("unauthenticated", "Must be signed in");
+        }
+        const uid = request.auth.uid;
+
+        // 2. Validate input
+        const { entityType, entityId, aspectRatio = "9:16" } = request.data as {
+            entityType?: string;
+            entityId?: string;
+            aspectRatio?: AspectRatio;
+        };
+
+        if (!entityType || !["prompt", "reply"].includes(entityType)) {
+            throw new HttpsError(
+                "invalid-argument",
+                "entityType must be 'prompt' or 'reply'",
+            );
+        }
+        if (!entityId) {
+            throw new HttpsError("invalid-argument", "entityId is required");
+        }
+        if (!["9:16", "1:1", "16:9"].includes(aspectRatio)) {
+            throw new HttpsError(
+                "invalid-argument",
+                "aspectRatio must be '9:16', '1:1', or '16:9'",
+            );
+        }
+
+        // 3. Fetch entity and verify ownership
+        const collection = entityType === "prompt" ? "prompts" : "replies";
+        const docRef = db.collection(collection).doc(entityId);
+        const doc = await docRef.get();
+
+        if (!doc.exists) {
+            throw new HttpsError("not-found", `${entityType} not found`);
+        }
+
+        const data = doc.data()!;
+
+        // Verify ownership: for prompts, check authorId; for replies, check authorId
+        if (data.authorId !== uid) {
+            throw new HttpsError(
+                "permission-denied",
+                "You can only generate videos for your own content",
+            );
+        }
+
+        // 4. Check for cached video
+        if (data.socialVideoUrl && data.socialVideoStatus === "complete") {
+            logger.log("[generateSocialVideo] Returning cached video", {
+                entityType,
+                entityId,
+            });
+            return {
+                videoUrl: data.socialVideoUrl,
+                storagePath: data.socialVideoStoragePath,
+                cached: true,
+            };
+        }
+
+        // 5. Get title and handle for overlays
+        let title: string;
+        let handle: string;
+
+        if (entityType === "prompt") {
+            title = data.title || "Voice Prompt";
+            const userDoc = await db.collection("users").doc(uid).get();
+            handle = userDoc.data()?.handle || "anonymous";
+        } else {
+            // For replies, get the parent prompt's title and the replier's handle
+            const promptDoc = await db.collection("prompts").doc(data.promptId).get();
+            title = promptDoc.data()?.title || "Voice Reply";
+            const userDoc = await db.collection("users").doc(uid).get();
+            handle = userDoc.data()?.handle || "anonymous";
+        }
+
+        // 6. Mark as pending
+        await docRef.update({ socialVideoStatus: "pending" });
+
+        try {
+            // 7. Generate the video
+            logger.log("[generateSocialVideo] Starting generation", {
+                entityType,
+                entityId,
+                aspectRatio,
+            });
+
+            const result = await generateWaveformVideo({
+                audioUrl: data.audioUrl,
+                storagePath: data.storagePath,
+                title,
+                handle,
+                aspectRatio,
+            });
+
+            // 8. Update Firestore with the result
+            await docRef.update({
+                socialVideoUrl: result.videoUrl,
+                socialVideoStoragePath: result.storagePath,
+                socialVideoStatus: "complete",
+                socialVideoSourceAudio: data.audioUrl || data.storagePath,
+            });
+
+            logger.log("[generateSocialVideo] Complete", {
+                entityType,
+                entityId,
+                videoUrl: result.videoUrl,
+            });
+
+            return {
+                videoUrl: result.videoUrl,
+                storagePath: result.storagePath,
+                cached: false,
+            };
+        } catch (error) {
+            logger.error("[generateSocialVideo] Failed", {
+                entityType,
+                entityId,
+                error,
+            });
+
+            await docRef.update({
+                socialVideoStatus: "error",
+                socialVideoError: (error as Error).message || "Unknown error",
+            });
+
+            throw new HttpsError(
+                "internal",
+                "Video generation failed. Please try again.",
+            );
+        }
+    },
+);

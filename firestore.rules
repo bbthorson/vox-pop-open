@@ -1,0 +1,149 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper function to check if a user is the owner of a document
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    // Users collection
+    match /users/{userId} {
+      // A user can be created if they are authenticated and their UID matches.
+      // We explicitly BAN writing phoneNumber to public docs to prevent PII leaks.
+      allow create: if isOwner(userId) && !('phoneNumber' in request.resource.data);
+
+      // Allow authenticated users to read profiles. Public pages use Admin SDK (server-side).
+      allow read: if request.auth != null;
+
+      // Only the owner can update their profile.
+      // Updates must not contain phoneNumber.
+      // Updates must not change the handle (handle changes must use the /api/users/update endpoint).
+      // We verify essential schema fields exist in the final document state.
+      allow update: if isOwner(userId)
+                    && request.resource.data.keys().hasAll(['id', 'createdAt'])
+                    && !('phoneNumber' in request.resource.data)
+                    && request.resource.data.handle == resource.data.handle
+                    && request.resource.data.createdAt is timestamp;
+
+      // Deleting users should be handled by a server-side process (Admin SDK).
+      allow delete: if false;
+
+      // Private Data Subcollection (e.g., FCM tokens, email settings)
+      match /private_data/{docId} {
+        allow read, write: if isOwner(userId);
+      }
+    }
+
+    // Prompts - Root Collection
+    match /prompts/{promptId} {
+      // Helper to check if the prompt belongs to an org the user is a member of
+      function isOrgPrompt() {
+        // If authorId is not the user's UID, check if it is an Org ID where user is a member.
+        // Note: This requires a read, so we should be careful. 
+        // For MVP/Simplicity: We assume 'authorId' is either UserUID or OrgID.
+        // We check if "authorId" is an org the user is a member of.
+        return exists(/databases/$(database)/documents/organizations/$(resource.data.authorId)/members/$(request.auth.uid));
+      }
+
+      // Allow read if:
+      // 1. Prompt is live (public)
+      // 2. User is the author (Personal)
+      // 3. User is a member of the authoring Organization (Org)
+      allow read: if (resource.data.status == 'live') 
+                  || (request.auth != null && (resource.data.authorId == request.auth.uid || isOrgPrompt()));
+
+      // WRITES BLOCKED: All prompt creation/editing must go through the API (Server SDK).
+      allow create, update, delete: if false;
+    }
+
+    // Replies - Root Collection
+    match /replies/{replyId} {
+      // Helper to check if the reply belongs to a prompt owned by the user or their org
+      // This is tricky because Reply doesn't store "promptOwnerId". 
+      // It stores "authorId" (replier) and "promptId".
+      // To check prompt ownership, we'd need to read the prompt, which costs an extra read.
+      
+      // For "Inbox" read access (seeing replies to MY prompts):
+      // The query usually filters by 'promptId'.
+      // But security rules filter *documents*.
+      
+      // We can allow reading a reply if:
+      // 1. It is public/live.
+      // 2. I am the author of the REPLY (I sent it).
+      // 3. I am the author of the PROMPT (I received it). -> This requires reading the Prompt.
+      
+      // COST NOTE: isPromptOwner() calls get() per reply document read.
+      // Listing N replies triggers N extra prompt reads (N+1 pattern).
+      // This is acceptable at current scale but should be restructured if
+      // reply volume grows significantly (e.g. denormalize promptAuthorId onto replies).
+      function isPromptOwner() {
+         let prompt = get(/databases/$(database)/documents/prompts/$(resource.data.promptId)).data;
+         return prompt.authorId == request.auth.uid 
+             || exists(/databases/$(database)/documents/organizations/$(prompt.authorId)/members/$(request.auth.uid));
+      }
+
+      allow read: if (resource.data.status == 'live') 
+                  || (request.auth != null && (resource.data.authorId == request.auth.uid || isPromptOwner()));
+
+      // WRITES BLOCKED: All reply creation must go through the API (Server SDK).
+      allow create, update, delete: if false;
+    }
+
+    // Handles collection for unique handle constraints.
+    match /handles/{handle} {
+      // Anyone can check if a handle exists.
+      allow read: if true;
+
+      // Handles must be between 3 and 20 characters, alphanumeric.
+      // Only an authenticated user can create a handle document for themselves.
+      allow create: if isOwner(request.resource.data.uid)
+                    && handle.size() >= 3 && handle.size() <= 20
+                    && handle.matches('^[a-z0-9_]+$');
+
+      // Disallow updates to prevent users from changing the UID associated with a handle.
+      allow update: if false;
+    }
+
+    // Activities collection — server-side only (Admin SDK bypasses rules)
+    match /activities/{activityId} {
+      allow read, write: if false;
+    }
+
+
+    // Organizations Collection
+    match /organizations/{orgId} {
+      function isMember() {
+        return request.auth != null && exists(/databases/$(database)/documents/organizations/$(orgId)/members/$(request.auth.uid));
+      }
+      function isOrgAdmin() {
+        return request.auth != null && get(/databases/$(database)/documents/organizations/$(orgId)/members/$(request.auth.uid)).data.role in ['owner', 'admin'];
+      }
+
+      // Members can read the org details
+      allow read: if isMember();
+      
+      // Valid authenticated users can create organizations
+      allow create: if request.auth != null;
+      
+      // Only admins can update organization details
+      allow update: if isOrgAdmin();
+
+      // Members Subcollection
+      match /members/{memberId} {
+        // Members can see who else is in the org
+        allow read: if isMember();
+
+        // Admins can manage members. Users can remove themselves (leave).
+        allow write: if isOrgAdmin() || (request.auth.uid == memberId && request.method == 'delete');
+      }
+
+      // Invites Subcollection
+      match /invites/{inviteId} {
+        // Admins can read and manage invites
+        allow read, write: if isOrgAdmin();
+      }
+    }
+  }
+}

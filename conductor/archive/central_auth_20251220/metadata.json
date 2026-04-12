@@ -1,0 +1,8 @@
+{
+  "track_id": "central_auth_20251220",
+  "type": "feature",
+  "status": "new",
+  "created_at": "2025-12-20T12:55:00Z",
+  "updated_at": "2025-12-20T12:55:00Z",
+  "description": "Implement Centralized Phone Auth for Embeds: Create a secure, popup-based authentication flow for third-party embeds that enables cross-site user sessions and leverages the network effect."
+}
