@@ -9,6 +9,7 @@ import { userService } from '../src/services/users';
 import { apiClient } from '../src/lib/api-client';
 import { notificationService } from '../src/services/notifications';
 import { colors, radius, fonts, spacing } from '../src/theme';
+import CallForwardingSetup from '../src/components/CallForwardingSetup';
 
 const HANDLE_CHECK_DEBOUNCE = 500;
 
@@ -297,6 +298,11 @@ export default function SettingsScreen() {
                                 />
                             )}
                         </View>
+
+                        <View style={styles.separator} />
+
+                        {/* Call Forwarding */}
+                        <CallForwardingSetup />
 
                         <View style={styles.separator} />
 
