@@ -140,6 +140,15 @@ export class HydrationService {
             isDeleted: false,
             isVerified: false,
             readBy: [],
+            // AI Enrichment — lift from record to view
+            transcription: record.transcription,
+            sentiment: record.sentiment,
+            energyLevel: record.energyLevel,
+            engagementScore: record.engagementScore,
+            aiStatus: record.aiStatus,
+            aiError: record.aiError,
+            aiSummary: record.aiSummary,
+            aiLabels: record.aiLabels,
         };
     }
 
