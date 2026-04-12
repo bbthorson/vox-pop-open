@@ -355,6 +355,12 @@ export function AuthGate({
                             onCountryCodeChange={setSelectedCountryCode}
                             onDigitsChange={handleDigitsChange}
                         />
+                        <p className="text-[10px] text-muted-foreground mt-2">
+                            Protected by reCAPTCHA{' '}
+                            <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" className="underline">Privacy</a>
+                            {' · '}
+                            <a href="https://policies.google.com/terms" target="_blank" rel="noopener noreferrer" className="underline">Terms</a>
+                        </p>
                     </motion.div>
                 )}
 

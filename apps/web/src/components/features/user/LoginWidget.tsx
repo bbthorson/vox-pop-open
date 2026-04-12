@@ -688,6 +688,12 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
                 Dev Login (555-555-5555)
               </Button>
             )}
+            <p className="text-[10px] text-muted-foreground text-center">
+              Protected by reCAPTCHA{' '}
+              <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" className="underline">Privacy</a>
+              {' · '}
+              <a href="https://policies.google.com/terms" target="_blank" rel="noopener noreferrer" className="underline">Terms</a>
+            </p>
           </form>
         </Form>
       )}

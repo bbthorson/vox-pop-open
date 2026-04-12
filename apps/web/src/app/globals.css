@@ -71,6 +71,10 @@
   }
 }
 
+/* Hide the floating reCAPTCHA badge — required text attribution is shown inline instead.
+   See: https://developers.google.com/recaptcha/docs/faq#id-like-to-hide-the-recaptcha-badge.-what-is-allowed */
+.grecaptcha-badge { visibility: hidden !important; }
+
 @layer base {
   * {
     @apply border-border;
