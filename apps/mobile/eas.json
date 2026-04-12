@@ -5,16 +5,7 @@
   },
   "build": {
     "base": {
-      "node": "22.16.0",
-      "env": {
-        "EXPO_PUBLIC_FIREBASE_API_KEY": "AIzaSyAj5mL3xZuxcMWI-yE7QNy8MnytYKWYuZA",
-        "EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN": "vox-pop-simple.firebaseapp.com",
-        "EXPO_PUBLIC_FIREBASE_PROJECT_ID": "vox-pop-simple",
-        "EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET": "vox-pop-simple.firebasestorage.app",
-        "EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID": "606365996287",
-        "EXPO_PUBLIC_FIREBASE_APP_ID": "1:606365996287:android:1df4872234fb608e6e28ca",
-        "EXPO_PUBLIC_API_URL": "https://vox-pop--vox-pop-simple.us-east4.hosted.app"
-      }
+      "node": "22.16.0"
     },
     "development": {
       "extends": "base",
