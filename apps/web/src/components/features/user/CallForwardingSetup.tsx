@@ -1,0 +1,431 @@
+'use client';
+
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Phone, CheckCircle, AlertCircle, Loader2, Copy, PhoneForwarded, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { api } from '@/lib/api/client';
+import { StepProgressBar } from '@/components/ui/step-progress-bar';
+
+type WizardStep = 'idle' | 'phone-input' | 'tier-select' | 'instructions' | 'verifying' | 'verified' | 'failed';
+
+interface ForwardingConfig {
+    phoneNumber: string;
+    lineType: string | null;
+    carrier: string | null;
+    tier: 'free' | 'paid';
+    voxpopNumber: string;
+    verificationStatus: string;
+    verificationAttempts: number;
+    failureReason: string | null;
+    enabled: boolean;
+}
+
+interface ForwardingInstructions {
+    carrier: { id: string; name: string } | null;
+    steps: string[];
+    isKnownCarrier: boolean;
+}
+
+interface SetupResponse {
+    config: ForwardingConfig;
+    instructions: ForwardingInstructions;
+}
+
+const STEP_PROGRESS: Record<WizardStep, number> = {
+    'idle': 0,
+    'phone-input': 20,
+    'tier-select': 40,
+    'instructions': 60,
+    'verifying': 80,
+    'verified': 100,
+    'failed': 80,
+};
+
+export default function CallForwardingSetup() {
+    const [step, setStep] = useState<WizardStep>('idle');
+    const [phone, setPhone] = useState('');
+    const [loading, setLoading] = useState(false);
+    const [initialLoading, setInitialLoading] = useState(true);
+    const [config, setConfig] = useState<ForwardingConfig | null>(null);
+    const [instructions, setInstructions] = useState<ForwardingInstructions | null>(null);
+    const [lineInfo, setLineInfo] = useState<{ lineType: string | null; carrier: string | null } | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+    // Load existing config on mount
+    useEffect(() => {
+        (async () => {
+            try {
+                const res = await api.get<{ data: ForwardingConfig }>('/users/me/call-forwarding');
+                setConfig(res.data);
+                if (res.data.verificationStatus === 'verified' && res.data.enabled) {
+                    setStep('verified');
+                } else if (res.data.verificationStatus === 'failed') {
+                    setStep('failed');
+                } else if (res.data.verificationStatus === 'verifying') {
+                    setStep('verifying');
+                } else {
+                    setStep('instructions');
+                }
+            } catch {
+                // No config — show idle
+                setStep('idle');
+            } finally {
+                setInitialLoading(false);
+            }
+        })();
+    }, []);
+
+    // Polling for verification result
+    useEffect(() => {
+        if (step !== 'verifying') {
+            if (pollRef.current) clearInterval(pollRef.current);
+            return;
+        }
+
+        let elapsed = 0;
+        pollRef.current = setInterval(async () => {
+            elapsed += 3000;
+            if (elapsed > 60000) {
+                clearInterval(pollRef.current!);
+                setStep('failed');
+                setError('Verification timed out. Your carrier may not have forwarded the call.');
+                return;
+            }
+            try {
+                const res = await api.get<{ data: ForwardingConfig }>('/users/me/call-forwarding');
+                setConfig(res.data);
+                if (res.data.verificationStatus === 'verified') {
+                    clearInterval(pollRef.current!);
+                    setStep('verified');
+                    toast.success('Call forwarding verified!');
+                } else if (res.data.verificationStatus === 'failed') {
+                    clearInterval(pollRef.current!);
+                    setStep('failed');
+                    setError(res.data.failureReason || 'Verification failed');
+                }
+            } catch {
+                // Continue polling
+            }
+        }, 3000);
+
+        return () => {
+            if (pollRef.current) clearInterval(pollRef.current);
+        };
+    }, [step]);
+
+    const handleCheckPhone = useCallback(async () => {
+        const digits = phone.replace(/\D/g, '');
+        if (digits.length < 10) {
+            setError('Please enter a valid phone number.');
+            return;
+        }
+
+        setLoading(true);
+        setError(null);
+        try {
+            const e164 = digits.startsWith('1') ? `+${digits}` : `+1${digits}`;
+            const res = await api.get<{ data: { lineType: string | null; carrier: string | null } }>(
+                `/users/me/phone-lookup?phone=${encodeURIComponent(e164)}`,
+            );
+            setLineInfo(res.data);
+            setStep('tier-select');
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Failed to check phone number');
+        } finally {
+            setLoading(false);
+        }
+    }, [phone]);
+
+    const handleSetupForwarding = useCallback(async (tier: 'free' | 'paid') => {
+        const digits = phone.replace(/\D/g, '');
+        const e164 = digits.startsWith('1') ? `+${digits}` : `+1${digits}`;
+
+        setLoading(true);
+        setError(null);
+        try {
+            const res = await api.post<{ data: SetupResponse }>('/users/me/call-forwarding', {
+                phoneNumber: e164,
+                tier,
+            });
+            setConfig(res.data.config);
+            setInstructions(res.data.instructions);
+            setStep('instructions');
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Failed to setup forwarding');
+        } finally {
+            setLoading(false);
+        }
+    }, [phone]);
+
+    const handleVerify = useCallback(async () => {
+        setLoading(true);
+        setError(null);
+        try {
+            await api.post('/users/me/call-forwarding/verify');
+            setStep('verifying');
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Failed to start verification');
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    const handleRemove = useCallback(async () => {
+        setLoading(true);
+        try {
+            await api.delete('/users/me/call-forwarding');
+            setConfig(null);
+            setInstructions(null);
+            setLineInfo(null);
+            setPhone('');
+            setStep('idle');
+            toast.success('Call forwarding removed.');
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Failed to remove');
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    const copyToClipboard = useCallback((text: string) => {
+        navigator.clipboard.writeText(text);
+        toast.success('Copied to clipboard');
+    }, []);
+
+    if (initialLoading) {
+        return (
+            <div className="flex items-center gap-2 text-muted-foreground text-sm">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Loading...
+            </div>
+        );
+    }
+
+    return (
+        <div className="space-y-4">
+            <div className="flex items-start gap-3">
+                <PhoneForwarded className="h-5 w-5 text-muted-foreground mt-0.5 flex-shrink-0" />
+                <div>
+                    <p className="text-sm font-medium text-foreground">Call Forwarding</p>
+                    <p className="text-xs text-muted-foreground">Forward missed calls to your VoxPop inbox</p>
+                </div>
+            </div>
+
+            {step !== 'idle' && step !== 'verified' && (
+                <div className="relative">
+                    <StepProgressBar value={STEP_PROGRESS[step]} aria-label="Setup progress" className="relative h-1 rounded-full" />
+                </div>
+            )}
+
+            {error && (
+                <div className="p-3 bg-destructive/10 text-destructive text-sm rounded-md flex items-start gap-2">
+                    <AlertCircle className="h-4 w-4 mt-0.5 flex-shrink-0" />
+                    {error}
+                </div>
+            )}
+
+            {/* Idle — Start button */}
+            {step === 'idle' && (
+                <Button variant="outline" size="sm" onClick={() => { setStep('phone-input'); setError(null); }}>
+                    <Phone className="h-4 w-4 mr-2" />
+                    Set Up Call Forwarding
+                </Button>
+            )}
+
+            {/* Phone Input */}
+            {step === 'phone-input' && (
+                <div className="space-y-3">
+                    <p className="text-sm text-muted-foreground">
+                        Enter the phone number you want to forward to VoxPop.
+                    </p>
+                    <div className="flex gap-2">
+                        <div className="flex items-center px-3 border rounded-md bg-muted text-sm h-9">+1</div>
+                        <Input
+                            type="tel"
+                            placeholder="(555) 123-4567"
+                            value={phone}
+                            onChange={(e) => setPhone(e.target.value)}
+                            maxLength={14}
+                            className="h-9"
+                            autoFocus
+                        />
+                    </div>
+                    <div className="flex gap-2">
+                        <Button size="sm" onClick={handleCheckPhone} disabled={loading}>
+                            {loading ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : null}
+                            Check My Number
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => { setStep('idle'); setError(null); }}>
+                            Cancel
+                        </Button>
+                    </div>
+                </div>
+            )}
+
+            {/* Tier Select */}
+            {step === 'tier-select' && lineInfo && (
+                <div className="space-y-3">
+                    {lineInfo.carrier && (
+                        <p className="text-sm text-muted-foreground">
+                            Carrier: <span className="font-medium text-foreground">{lineInfo.carrier}</span>
+                            {lineInfo.lineType && <> &middot; {lineInfo.lineType}</>}
+                        </p>
+                    )}
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        <button
+                            onClick={() => handleSetupForwarding('free')}
+                            disabled={loading}
+                            className="p-4 rounded-lg border border-border hover:border-primary/50 text-left transition-colors"
+                        >
+                            <p className="text-sm font-medium text-foreground">Free</p>
+                            <p className="text-xs text-muted-foreground mt-1">
+                                Shared number. Works with most US carriers. Requires verification.
+                            </p>
+                        </button>
+
+                        <button
+                            onClick={() => handleSetupForwarding('paid')}
+                            disabled={loading}
+                            className="p-4 rounded-lg border border-border hover:border-primary/50 text-left transition-colors"
+                        >
+                            <p className="text-sm font-medium text-foreground">
+                                Dedicated Number
+                                <span className="text-xs text-muted-foreground ml-1">~$1.15/mo</span>
+                            </p>
+                            <p className="text-xs text-muted-foreground mt-1">
+                                Your own VoxPop number. Most reliable. Works with all carriers.
+                            </p>
+                        </button>
+                    </div>
+
+                    {loading && (
+                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                            Setting up...
+                        </div>
+                    )}
+
+                    <Button size="sm" variant="ghost" onClick={() => setStep('phone-input')}>
+                        Back
+                    </Button>
+                </div>
+            )}
+
+            {/* Instructions */}
+            {step === 'instructions' && (instructions || config) && (
+                <div className="space-y-3">
+                    <p className="text-sm text-muted-foreground">
+                        Follow these steps to forward your calls, then verify the setup.
+                    </p>
+
+                    {config?.voxpopNumber && (
+                        <div className="flex items-center gap-2 p-2 bg-muted rounded-md">
+                            <code className="text-xs font-mono flex-1 select-all">{config.voxpopNumber}</code>
+                            <button
+                                onClick={() => copyToClipboard(config.voxpopNumber)}
+                                className="text-muted-foreground hover:text-foreground"
+                            >
+                                <Copy className="h-3.5 w-3.5" />
+                            </button>
+                        </div>
+                    )}
+
+                    <ol className="space-y-2 text-sm">
+                        {(instructions?.steps || []).map((step, i) => (
+                            <li key={i} className="flex gap-2">
+                                <span className="text-muted-foreground flex-shrink-0">{i + 1}.</span>
+                                <span>{step}</span>
+                            </li>
+                        ))}
+                    </ol>
+
+                    <div className="flex gap-2">
+                        <Button size="sm" onClick={handleVerify} disabled={loading}>
+                            {loading ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : null}
+                            I&apos;ve Done This — Verify Now
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={handleRemove} disabled={loading}>
+                            Cancel Setup
+                        </Button>
+                    </div>
+                </div>
+            )}
+
+            {/* Verifying */}
+            {step === 'verifying' && (
+                <div className="space-y-3">
+                    <div className="flex items-center gap-3 p-4 rounded-lg border border-primary/20 bg-primary/5">
+                        <Loader2 className="h-5 w-5 animate-spin text-primary flex-shrink-0" />
+                        <div>
+                            <p className="text-sm font-medium text-foreground">Calling your phone...</p>
+                            <p className="text-xs text-muted-foreground">
+                                Let it ring and forward to VoxPop. This may take up to 30 seconds.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Verified */}
+            {step === 'verified' && config && (
+                <div className="space-y-3">
+                    <div className="p-3 rounded-lg border border-success/20 bg-success/5 flex items-center gap-3">
+                        <CheckCircle className="h-5 w-5 text-success flex-shrink-0" />
+                        <div>
+                            <p className="text-sm font-medium text-success">Forwarding Active</p>
+                            <p className="text-xs text-muted-foreground">
+                                {config.phoneNumber} &rarr; {config.voxpopNumber}
+                                {config.tier === 'paid' && ' (dedicated)'}
+                            </p>
+                        </div>
+                    </div>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        className="text-destructive border-destructive/30 hover:bg-destructive/10"
+                        onClick={handleRemove}
+                        disabled={loading}
+                    >
+                        <Trash2 className="h-3.5 w-3.5 mr-1" />
+                        Remove Forwarding
+                    </Button>
+                </div>
+            )}
+
+            {/* Failed */}
+            {step === 'failed' && (
+                <div className="space-y-3">
+                    <div className="p-3 rounded-lg border border-destructive/20 bg-destructive/5 flex items-start gap-3">
+                        <AlertCircle className="h-5 w-5 text-destructive flex-shrink-0 mt-0.5" />
+                        <div>
+                            <p className="text-sm font-medium text-destructive">Verification Failed</p>
+                            <p className="text-xs text-muted-foreground mt-1">
+                                {config?.failureReason || error || 'Your carrier may not support the forwarding header needed for the free tier.'}
+                            </p>
+                        </div>
+                    </div>
+                    <div className="flex gap-2">
+                        <Button size="sm" onClick={() => { setError(null); setStep('instructions'); }}>
+                            Try Again
+                        </Button>
+                        {config?.tier === 'free' && (
+                            <Button size="sm" variant="outline" onClick={async () => {
+                                await handleRemove();
+                                setStep('tier-select');
+                            }}>
+                                Upgrade to Dedicated Number
+                            </Button>
+                        )}
+                        <Button size="sm" variant="ghost" onClick={handleRemove} disabled={loading}>
+                            Remove
+                        </Button>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}

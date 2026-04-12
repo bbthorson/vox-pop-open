@@ -2,6 +2,7 @@ import { userService } from '@/services/users';
 import { promptService } from '@/services/prompts';
 import { replyService } from '@/services/replies';
 import { sendCallerInviteSms } from './sms';
+import { findUserByForwardedPhone, findUserByDedicatedNumber } from './forwarding';
 import logger from '@/lib/logger';
 import type { IvrResponse, IncomingCallContext, DigitInputContext, RecordingCompleteContext } from './types';
 
@@ -20,13 +21,38 @@ export function extractHandleFromSipUri(address: string): string {
 
 export class IvrService {
     /**
+     * Resolve user from incoming call context.
+     * Priority: SIP URI → dedicated number (paid) → ForwardedFrom (free) → null.
+     */
+    async resolveUserFromCall(ctx: IncomingCallContext): Promise<{ id: string } | null> {
+        // 1. SIP URI routing (existing path)
+        if (ctx.toAddress.startsWith('sip:')) {
+            const handle = extractHandleFromSipUri(ctx.toAddress);
+            return userService.getUserData(handle);
+        }
+
+        // 2. Dedicated number routing (paid tier)
+        if (ctx.calledNumber) {
+            const uid = await findUserByDedicatedNumber(ctx.calledNumber);
+            if (uid) return userService.getUserDataByUid(uid);
+        }
+
+        // 3. ForwardedFrom routing (free tier)
+        if (ctx.forwardedFrom) {
+            const uid = await findUserByForwardedPhone(ctx.forwardedFrom);
+            if (uid) return userService.getUserDataByUid(uid);
+        }
+
+        // 4. Fallback: try the toAddress as a handle (backward compat)
+        return userService.getUserData(ctx.toAddress);
+    }
+
+    /**
      * Step 1: Incoming call — VoxPop greeting, resolve user, play their prompt, present menu.
      * If no gather input received, falls through to record against inbox.
      */
     async handleIncomingCall(ctx: IncomingCallContext): Promise<IvrResponse> {
-        const handle = extractHandleFromSipUri(ctx.toAddress);
-
-        const profile = await userService.getUserData(handle);
+        const profile = await this.resolveUserFromCall(ctx);
         if (!profile) {
             return [
                 { type: 'say', text: 'The number you have reached is not available.' },

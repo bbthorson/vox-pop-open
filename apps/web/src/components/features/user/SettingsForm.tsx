@@ -27,6 +27,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { api } from '@/lib/api/client';
 import { APP_CONFIG } from '@/config/app';
+import CallForwardingSetup from './CallForwardingSetup';
 
 const ProfileSchema = z.object({
   handle: z.string()
@@ -573,6 +574,11 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
             </div>
           )}
         </div>
+      </SettingsGroup>
+
+      {/* Call Forwarding Group */}
+      <SettingsGroup title="Call Forwarding" description="Forward missed calls to your VoxPop inbox">
+        <CallForwardingSetup />
       </SettingsGroup>
 
       {/* Connected Accounts Group */}

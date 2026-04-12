@@ -16,7 +16,10 @@ export type IvrResponse = IvrAction[];
 
 /** Parsed incoming call context, extracted from provider-specific request params */
 export interface IncomingCallContext {
-    toAddress: string;      // raw SIP URI or phone number
+    toAddress: string;          // raw SIP URI or phone number
+    forwardedFrom?: string;     // ForwardedFrom header — originating phone for free tier routing
+    calledNumber?: string;      // Called — the Twilio number that received the call (paid tier routing)
+    callerPhoneNumber?: string; // From — caller's phone number (E.164)
 }
 
 export interface DigitInputContext {
