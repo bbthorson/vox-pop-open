@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { NextResponse } from 'next/server';
+
 import { createTestRequest, createParams, parseResponse, MOCK_RATE_LIMITS } from '@/test/api-helpers';
 
 vi.mock('server-only', () => ({}));
@@ -22,8 +22,8 @@ const mockRevokeRefreshTokens = vi.fn();
 
 vi.mock('@/lib/firebase/admin', () => ({
   getAdminDb: () => ({
-    collection: vi.fn((name: string) => ({
-      doc: vi.fn((id: string) => ({
+    collection: vi.fn(() => ({
+      doc: vi.fn(() => ({
         get: mockGet,
         update: mockUpdate,
         delete: mockDelete,

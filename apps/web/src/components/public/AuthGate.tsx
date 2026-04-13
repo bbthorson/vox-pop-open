@@ -216,7 +216,7 @@ export function AuthGate({
         } finally {
             setIsProcessing(false);
         }
-    }, [authService]);
+    }, [authService, recaptchaRef]);
 
     // Track dial pad digit changes — only update context when mode transitions
     const currentModeRef = useRef<'cancel' | 'dial'>('cancel');

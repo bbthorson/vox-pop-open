@@ -31,7 +31,7 @@ describe('PeopleClient', () => {
 
     it('renders empty states correctly', () => {
         render(<PeopleClient {...mockProps} />, { wrapper: Wrapper });
-        expect(screen.getByText(/No Contacts Yet/i)).toBeDefined();
+        expect(screen.getByText(/Your audience lives here/i)).toBeDefined();
         // Middle and right panels are dynamically loaded — they show loading skeletons
         // in the test environment, so we check the layout rendered
         expect(screen.getByTestId('mock-three-pane')).toBeDefined();
