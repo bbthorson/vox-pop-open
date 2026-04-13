@@ -66,8 +66,8 @@ describe('POST /api/v1/users/me/call-forwarding/verify', () => {
       phoneNumber: '+15551234567', voxpopNumber: '+15559876543',
       verificationStatus: 'pending', verificationAttempts: 0,
     } as never);
-    vi.mocked(updateVerificationStatus).mockResolvedValue(undefined);
-    vi.mocked(placeVerificationCall).mockResolvedValue(undefined);
+    vi.mocked(updateVerificationStatus).mockResolvedValue(undefined as any);
+    vi.mocked(placeVerificationCall).mockResolvedValue(undefined as any);
 
     const req = createTestRequest('/api/v1/users/me/call-forwarding/verify', { method: 'POST' });
     const res = await POST(req, createParams({}));
@@ -83,7 +83,7 @@ describe('POST /api/v1/users/me/call-forwarding/verify', () => {
       phoneNumber: '+15551234567', voxpopNumber: '+15559876543',
       verificationStatus: 'pending', verificationAttempts: 0,
     } as never);
-    vi.mocked(updateVerificationStatus).mockResolvedValue(undefined);
+    vi.mocked(updateVerificationStatus).mockResolvedValue(undefined as any);
     vi.mocked(placeVerificationCall).mockRejectedValue(new Error('Twilio error'));
 
     const req = createTestRequest('/api/v1/users/me/call-forwarding/verify', { method: 'POST' });

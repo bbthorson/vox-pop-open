@@ -11,7 +11,7 @@ import { GET } from './route';
 describe('GET /api/v1/atproto/client-metadata.json', () => {
   it('returns AT Proto client metadata', async () => {
     const req = new NextRequest('http://localhost/api/v1/atproto/client-metadata.json');
-    const res = await GET(req);
+    const res = await (GET as any)(req);
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(data.client_name).toBe('VoxPop');

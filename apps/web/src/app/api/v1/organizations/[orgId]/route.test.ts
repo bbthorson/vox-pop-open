@@ -31,7 +31,7 @@ describe('GET /api/v1/organizations/:orgId', () => {
   beforeEach(() => vi.clearAllMocks());
 
   it('returns 401 when unauthenticated', async () => {
-    vi.mocked(getAuthenticatedUid).mockResolvedValue(null);
+    vi.mocked(getAuthenticatedUid).mockResolvedValue(null as any);
     const req = createTestRequest('/api/v1/organizations/org-1');
     const res = await GET(req, createParams({ orgId: 'org-1' }));
     expect(res.status).toBe(401);
@@ -47,8 +47,8 @@ describe('GET /api/v1/organizations/:orgId', () => {
 
   it('returns 404 when org not found', async () => {
     vi.mocked(getAuthenticatedUid).mockResolvedValue('user-1');
-    vi.mocked(organizationService.assertOrgRole).mockResolvedValue(undefined);
-    vi.mocked(organizationService.getOrganization).mockResolvedValue(null);
+    vi.mocked(organizationService.assertOrgRole).mockResolvedValue(undefined as any);
+    vi.mocked(organizationService.getOrganization).mockResolvedValue(null as any);
     const req = createTestRequest('/api/v1/organizations/org-1');
     const res = await GET(req, createParams({ orgId: 'org-1' }));
     expect(res.status).toBe(404);
@@ -56,7 +56,7 @@ describe('GET /api/v1/organizations/:orgId', () => {
 
   it('returns org details for members', async () => {
     vi.mocked(getAuthenticatedUid).mockResolvedValue('user-1');
-    vi.mocked(organizationService.assertOrgRole).mockResolvedValue(undefined);
+    vi.mocked(organizationService.assertOrgRole).mockResolvedValue(undefined as any);
     vi.mocked(organizationService.getOrganization).mockResolvedValue({ id: 'org-1', name: 'Test' } as never);
     const req = createTestRequest('/api/v1/organizations/org-1');
     const res = await GET(req, createParams({ orgId: 'org-1' }));
@@ -79,7 +79,7 @@ describe('PATCH /api/v1/organizations/:orgId', () => {
 
   it('returns 409 when slug is taken', async () => {
     vi.mocked(getAuthenticatedUid).mockResolvedValue('user-1');
-    vi.mocked(organizationService.assertOrgRole).mockResolvedValue(undefined);
+    vi.mocked(organizationService.assertOrgRole).mockResolvedValue(undefined as any);
     vi.mocked(organizationService.getOrganizationBySlug).mockResolvedValue({ record: { id: 'other-org' } } as never);
     const req = createTestRequest('/api/v1/organizations/org-1', { method: 'PATCH', body: { slug: 'taken' } });
     const res = await PATCH(req, createParams({ orgId: 'org-1' }));
@@ -88,7 +88,7 @@ describe('PATCH /api/v1/organizations/:orgId', () => {
 
   it('updates org successfully', async () => {
     vi.mocked(getAuthenticatedUid).mockResolvedValue('user-1');
-    vi.mocked(organizationService.assertOrgRole).mockResolvedValue(undefined);
+    vi.mocked(organizationService.assertOrgRole).mockResolvedValue(undefined as any);
     vi.mocked(organizationService.updateOrganization).mockResolvedValue({ id: 'org-1', name: 'Updated' } as never);
     const req = createTestRequest('/api/v1/organizations/org-1', { method: 'PATCH', body: { name: 'Updated' } });
     const res = await PATCH(req, createParams({ orgId: 'org-1' }));

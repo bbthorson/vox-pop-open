@@ -46,7 +46,7 @@ describe('POST /api/v1/organizations/:orgId/invites', () => {
 
   it('returns 400 for invalid email', async () => {
     vi.mocked(getAuthenticatedUid).mockResolvedValue('user-1');
-    vi.mocked(organizationService.assertOrgRole).mockResolvedValue(undefined);
+    vi.mocked(organizationService.assertOrgRole).mockResolvedValue(undefined as any);
     const req = createTestRequest('/api/v1/organizations/org-1/invites', {
       method: 'POST', body: { email: 'not-email', role: 'member' },
     });
@@ -56,7 +56,7 @@ describe('POST /api/v1/organizations/:orgId/invites', () => {
 
   it('creates invite successfully', async () => {
     vi.mocked(getAuthenticatedUid).mockResolvedValue('user-1');
-    vi.mocked(organizationService.assertOrgRole).mockResolvedValue(undefined);
+    vi.mocked(organizationService.assertOrgRole).mockResolvedValue(undefined as any);
     const inviteRecord = { id: 'inv-1', email: 'test@example.com', role: 'member' };
     vi.mocked(organizationService.createInvite).mockResolvedValue(inviteRecord as never);
     vi.mocked(hydrationService.hydrateInvite).mockResolvedValue(inviteRecord as never);
