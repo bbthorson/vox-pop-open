@@ -11,6 +11,7 @@ export default defineConfig({
         exclude: ['**/node_modules/**', '**/scripts/**', '**/dist/**', 'e2e/**', 'functions/**'],
         alias: {
             '@': path.resolve(__dirname, './src'),
+            '@vox-pop/shared': path.resolve(__dirname, '../../packages/shared'),
             'shared': path.resolve(__dirname, '../../packages/shared'),
         },
         env: {

@@ -51,7 +51,7 @@ export const POST = protectedRoute(async (_req: NextRequest, { uid }) => {
             config.voxpopNumber,
             callbackUrl,
         );
-    } catch (err) {
+    } catch {
         await updateVerificationStatus(uid, 'failed', 'Failed to place test call');
         return NextResponse.json(
             { status: 'error', message: 'Failed to place test call. Check Twilio configuration.' },

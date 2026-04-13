@@ -21,7 +21,7 @@ describe('POST /api/v1/utils/parse-rss', () => {
     const req = createTestRequest('/api/v1/utils/parse-rss', {
       method: 'POST', body: { url: 'not-a-url' },
     });
-    const res = await POST(req);
+    const res = await (POST as any)(req);
     expect(res.status).toBe(400);
   });
 
@@ -30,7 +30,7 @@ describe('POST /api/v1/utils/parse-rss', () => {
     const req = createTestRequest('/api/v1/utils/parse-rss', {
       method: 'POST', body: { url: 'https://example.com/feed.xml' },
     });
-    const res = await POST(req);
+    const res = await (POST as any)(req);
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(data).toMatchObject({ status: 'success' });

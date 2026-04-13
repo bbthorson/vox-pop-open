@@ -11,7 +11,7 @@ vi.mock('@/lib/firebase/admin', () => ({
   getAdminAuth: vi.fn(),
 }));
 
-import { ivrService, serializeIvrResponse } from '@/services/ivr';
+import { ivrService } from '@/services/ivr';
 import { POST } from './route';
 
 describe('POST /api/v1/webhooks/sip/handle-input', () => {

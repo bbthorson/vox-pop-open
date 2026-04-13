@@ -37,7 +37,7 @@ const mockOrgQuery = { empty: true };
 vi.mock('@/lib/firebase/admin', () => ({
   getAdminDb: () => ({
     collection: vi.fn((name: string) => ({
-      doc: vi.fn((id: string) => {
+      doc: vi.fn(() => {
         if (name === 'handles') return mockHandleRef;
         if (name === 'users') return mockUserRef;
         return { get: vi.fn().mockResolvedValue({ exists: false }), collection: vi.fn(() => ({ doc: vi.fn(() => ({ get: vi.fn().mockResolvedValue({ exists: false }), set: vi.fn() })) })) };

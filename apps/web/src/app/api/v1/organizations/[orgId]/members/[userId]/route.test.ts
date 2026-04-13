@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { createTestRequest, createParams, parseResponse, MOCK_RATE_LIMITS } from '@/test/api-helpers';
+import { createTestRequest, createParams, MOCK_RATE_LIMITS } from '@/test/api-helpers';
 import { ForbiddenError } from 'shared/errors';
 
 vi.mock('server-only', () => ({}));
@@ -41,7 +41,7 @@ describe('PATCH /api/v1/organizations/:orgId/members/:userId', () => {
 
   it('returns 400 for invalid role', async () => {
     vi.mocked(getAuthenticatedUid).mockResolvedValue('user-1');
-    vi.mocked(organizationService.assertOrgRole).mockResolvedValue(undefined);
+    vi.mocked(organizationService.assertOrgRole).mockResolvedValue(undefined as any);
     const req = createTestRequest('/api/v1/organizations/org-1/members/user-2', {
       method: 'PATCH', body: { role: 'superadmin' },
     });
@@ -51,8 +51,8 @@ describe('PATCH /api/v1/organizations/:orgId/members/:userId', () => {
 
   it('updates role successfully', async () => {
     vi.mocked(getAuthenticatedUid).mockResolvedValue('user-1');
-    vi.mocked(organizationService.assertOrgRole).mockResolvedValue(undefined);
-    vi.mocked(organizationService.updateMemberRole).mockResolvedValue(undefined);
+    vi.mocked(organizationService.assertOrgRole).mockResolvedValue(undefined as any);
+    vi.mocked(organizationService.updateMemberRole).mockResolvedValue(undefined as any);
     const req = createTestRequest('/api/v1/organizations/org-1/members/user-2', {
       method: 'PATCH', body: { role: 'admin' },
     });
@@ -66,8 +66,8 @@ describe('DELETE /api/v1/organizations/:orgId/members/:userId', () => {
 
   it('allows self-removal (leave org)', async () => {
     vi.mocked(getAuthenticatedUid).mockResolvedValue('user-1');
-    vi.mocked(organizationService.assertOrgRole).mockResolvedValue(undefined);
-    vi.mocked(organizationService.removeMember).mockResolvedValue(undefined);
+    vi.mocked(organizationService.assertOrgRole).mockResolvedValue(undefined as any);
+    vi.mocked(organizationService.removeMember).mockResolvedValue(undefined as any);
     const req = createTestRequest('/api/v1/organizations/org-1/members/user-1', { method: 'DELETE' });
     const res = await DELETE(req, createParams({ orgId: 'org-1', userId: 'user-1' }));
     expect(res.status).toBe(200);

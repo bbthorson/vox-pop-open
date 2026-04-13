@@ -68,7 +68,7 @@
     "zod": "^3.24.1"
   },
   "devDependencies": {
-    "@eslint/eslintrc": "^3.3.3",
+    "@eslint/eslintrc": "^3.3.5",
     "@eslint/js": "^9.39.2",
     "@firebase/rules-unit-testing": "^5.0.0",
     "@next/bundle-analyzer": "^16.2.1",

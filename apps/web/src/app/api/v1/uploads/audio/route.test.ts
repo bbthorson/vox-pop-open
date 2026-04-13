@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { createTestRequest, createParams, parseResponse, MOCK_RATE_LIMITS } from '@/test/api-helpers';
+import { createTestRequest, createParams, MOCK_RATE_LIMITS } from '@/test/api-helpers';
 
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/api/rate-limit', () => ({
@@ -21,7 +21,7 @@ vi.mock('@/services/storage', () => ({
 }));
 
 import { getAuthenticatedUid } from '@/lib/api/auth-helper';
-import { StorageService } from '@/services/storage';
+import { } from '@/services/storage';
 import { POST } from './route';
 
 describe('POST /api/v1/uploads/audio', () => {

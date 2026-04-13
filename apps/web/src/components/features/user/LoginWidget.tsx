@@ -205,7 +205,7 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
       if (authService.isSignInWithEmailLink(window.location.href)) {
         console.log('[LoginWidget] Detected Magic Link sign-in');
         setIsLoading(true);
-        let email = window.localStorage.getItem('emailForSignIn');
+        const email = window.localStorage.getItem('emailForSignIn');
         if (!email) {
           // Email missing from localStorage (private browsing or different device).
           // Show an in-page form instead of a jarring window.prompt().
@@ -447,7 +447,7 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
     } finally {
       setIsLoading(false);
     }
-  }, [auth, authService, countryCode]);
+  }, [authService, countryCode]);
 
   const handleEmailSubmit = useCallback(async (data: z.infer<typeof loginSchema>): Promise<boolean> => {
     setIsLoading(true);
@@ -566,7 +566,7 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
       toast.error(errorMessage, { description: 'Verification failed' });
       setIsLoading(false);
     }
-  }, [confirmationResult, authService, authenticatedApi, user, otpForm, onLoginSuccess, paramMode, paramOrigin, paramRedirect]);
+  }, [confirmationResult, authService, authenticatedApi, otpForm, onLoginSuccess, paramMode, paramOrigin, paramRedirect]);
 
   const handleReplierInfoSubmit = useCallback(async (data: z.infer<typeof replierInfoSchema>) => {
     setIsLoading(true);

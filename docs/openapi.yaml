@@ -828,3 +828,31 @@ paths:
           description: Unauthorized
         "429":
           description: Rate limit exceeded
+  /api/v1/users/me/call-forwarding:
+    get:
+      summary: Get user's call forwarding settings
+      responses:
+        '200':
+          description: Call forwarding settings retrieved successfully
+    post:
+      summary: Create or update call forwarding settings
+      responses:
+        '200':
+          description: Call forwarding settings created or updated successfully
+    delete:
+      summary: Delete user's call forwarding settings
+      responses:
+        '200':
+          description: Call forwarding settings deleted successfully
+  /api/v1/users/me/call-forwarding/verify:
+    post:
+      summary: Verify call forwarding
+      responses:
+        '200':
+          description: Call forwarding verification initiated
+  /api/v1/webhooks/sip/verify-callback:
+    post:
+      summary: Verify SIP webhook callback
+      responses:
+        '200':
+          description: Verified

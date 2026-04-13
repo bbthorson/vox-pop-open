@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-img-element */
 'use client';
 
 import React from 'react';
@@ -50,6 +51,8 @@ export function PromptCard({
                 {(authorName || authorHandle) && (
                     <div className="flex items-center gap-2 mb-3">
                         {authorAvatarUrl ? (
+
+
                             <img
                                 src={authorAvatarUrl}
                                 alt=""

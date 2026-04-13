@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createTestRequest, createParams, MOCK_RATE_LIMITS } from '@/test/api-helpers';
-import { NotFoundError, ForbiddenError } from 'shared/errors';
+import { } from 'shared/errors';
 
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/api/rate-limit', () => ({

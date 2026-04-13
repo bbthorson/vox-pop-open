@@ -39,7 +39,7 @@ describe('GET /api/v1/organizations/:orgId/members', () => {
 
   it('returns members list', async () => {
     vi.mocked(getAuthenticatedUid).mockResolvedValue('user-1');
-    vi.mocked(organizationService.assertOrgRole).mockResolvedValue(undefined);
+    vi.mocked(organizationService.assertOrgRole).mockResolvedValue(undefined as any);
     vi.mocked(organizationService.getMembers).mockResolvedValue([{ uid: 'user-1', role: 'owner' }] as never);
     const req = createTestRequest('/api/v1/organizations/org-1/members');
     const res = await GET(req, createParams({ orgId: 'org-1' }));
@@ -64,7 +64,7 @@ describe('POST /api/v1/organizations/:orgId/members', () => {
 
   it('returns 400 for invalid body', async () => {
     vi.mocked(getAuthenticatedUid).mockResolvedValue('user-1');
-    vi.mocked(organizationService.assertOrgRole).mockResolvedValue(undefined);
+    vi.mocked(organizationService.assertOrgRole).mockResolvedValue(undefined as any);
     const req = createTestRequest('/api/v1/organizations/org-1/members', {
       method: 'POST', body: { userId: '', role: 'superadmin' },
     });
@@ -74,7 +74,7 @@ describe('POST /api/v1/organizations/:orgId/members', () => {
 
   it('adds member successfully', async () => {
     vi.mocked(getAuthenticatedUid).mockResolvedValue('user-1');
-    vi.mocked(organizationService.assertOrgRole).mockResolvedValue(undefined);
+    vi.mocked(organizationService.assertOrgRole).mockResolvedValue(undefined as any);
     vi.mocked(organizationService.addMember).mockResolvedValue({ uid: 'user-2', role: 'member' } as never);
     const req = createTestRequest('/api/v1/organizations/org-1/members', {
       method: 'POST', body: { userId: 'user-2', role: 'member' },
