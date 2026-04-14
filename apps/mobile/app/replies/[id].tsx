@@ -1,15 +1,17 @@
-import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Share as RNShare } from 'react-native';
 import { useLocalSearchParams, Stack } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useMemo, useCallback } from 'react';
-import { FileText } from 'lucide-react-native';
+import { FileText, Share2 } from 'lucide-react-native';
 import type { ReplyView } from '@vox-pop/shared';
 import AudioPlayer from '../../src/components/AudioPlayer';
 import InsightBadge from '../../src/components/InsightBadge';
 import { NotesField } from '../../src/components/NotesField';
 import EmptyState from '../../src/components/EmptyState';
 import { replyService } from '../../src/services/replies';
+import { APP_CONFIG } from '../../src/config/app';
 import { colors, radius, fonts, spacing } from '../../src/theme';
+import { getEngagementScoreColor } from '../../src/lib/engagement';
 
 export default function ReplyDetailScreen() {
     const { id } = useLocalSearchParams<{ id: string }>();
@@ -25,6 +27,17 @@ export default function ReplyDetailScreen() {
         if (!id) return;
         await replyService.updateNotes(id, notes);
     }, [id]);
+
+    const handleShareAudio = useCallback(async () => {
+        if (!reply?.record.audioUrl) return;
+        const audioUrl = reply.record.enhancedAudioUrl || reply.record.audioUrl;
+        const proxyUrl = `${APP_CONFIG.BASE_URL}/api/v1/audio?url=${encodeURIComponent(audioUrl)}`;
+        try {
+            await RNShare.share({ url: proxyUrl, message: proxyUrl });
+        } catch {
+            // User cancelled
+        }
+    }, [reply]);
 
     const formatDate = (date: unknown) => {
         if (typeof date === 'string') return new Date(date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -76,9 +89,15 @@ export default function ReplyDetailScreen() {
                         duration={reply.duration ? reply.duration * 1000 : undefined}
                         peaks={reply.record.waveformPeaks}
                     />
-                    {reply.record.enhancedAudioUrl && (
-                        <Text style={styles.enhancedLabel}>Enhanced audio</Text>
-                    )}
+                    <View style={styles.audioActions}>
+                        {reply.record.enhancedAudioUrl && (
+                            <Text style={styles.enhancedLabel}>Enhanced audio</Text>
+                        )}
+                        <TouchableOpacity onPress={handleShareAudio} style={styles.shareButton}>
+                            <Share2 size={14} color={colors.mutedForeground} />
+                            <Text style={styles.shareButtonText}>Share audio</Text>
+                        </TouchableOpacity>
+                    </View>
                 </View>
             )}
 
@@ -109,7 +128,10 @@ export default function ReplyDetailScreen() {
                             />
                         )}
                         {reply.engagementScore != null && (
-                            <InsightBadge label={`Score: ${reply.engagementScore}/10`} />
+                            <InsightBadge
+                                label={`Score: ${reply.engagementScore}/10`}
+                                variant={reply.engagementScore >= 7 ? 'positive' : reply.engagementScore <= 3 ? 'negative' : 'default'}
+                            />
                         )}
                     </View>
                 </View>
@@ -196,11 +218,25 @@ const styles = StyleSheet.create({
         color: colors.mutedForeground,
         fontStyle: 'italic',
     },
+    audioActions: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginTop: 4,
+    },
     enhancedLabel: {
         fontSize: fonts.xs,
         color: colors.primary,
-        marginTop: 4,
         fontWeight: '500',
+    },
+    shareButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+    },
+    shareButtonText: {
+        fontSize: fonts.xs,
+        color: colors.mutedForeground,
     },
     badgeRow: {
         flexDirection: 'row',

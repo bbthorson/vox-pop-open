@@ -10,6 +10,7 @@ import { Archive, Trash2, RotateCcw, MoreVertical, Check, TrendingUp } from 'luc
 import type { ReplyView } from '@vox-pop/shared';
 import AudioPlayer from './AudioPlayer';
 import { colors, fonts, radius, spacing } from '../theme';
+import { getEngagementScoreColor } from '../lib/engagement';
 
 interface ReplyListItemProps {
   reply: ReplyView;
@@ -140,12 +141,15 @@ export function ReplyListItem({
             <Text style={[styles.authorName, !reply.isRead && styles.authorNameUnread]}>
               {reply.author?.displayName || 'Unknown'}
             </Text>
-            {reply.engagementScore != null && (
-              <View style={styles.scoreBadge}>
-                <TrendingUp size={10} color={colors.primary} />
-                <Text style={styles.scoreText}>{reply.engagementScore}</Text>
-              </View>
-            )}
+            {reply.engagementScore != null && (() => {
+              const scoreColor = getEngagementScoreColor(reply.engagementScore);
+              return (
+                <View style={[styles.scoreBadge, { backgroundColor: scoreColor.bg }]}>
+                  <TrendingUp size={10} color={scoreColor.text} />
+                  <Text style={[styles.scoreText, { color: scoreColor.text }]}>{reply.engagementScore}</Text>
+                </View>
+              );
+            })()}
           </View>
           <View style={styles.headerRight}>
             {isArchived && (
