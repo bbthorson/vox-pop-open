@@ -1,10 +1,11 @@
-import { memo, useState, useRef, useEffect, Fragment } from 'react';
+import { memo, useState, useRef, useEffect, useCallback, Fragment } from 'react';
 import type { ReplyView } from 'shared/types';
 import { Play, Pause, TrendingUp, MoreVertical, Archive, Trash2, RotateCcw, CheckSquare } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { getInitials } from '@/lib/utils/get-initials';
 import { TIMING } from '@/config/timing';
+import { DASHBOARD_CONFIG, getAudioProxyUrl } from '@/config/dashboard';
 import Link from 'next/link';
 
 interface ReplyListItemProps {
@@ -61,6 +62,15 @@ export const ReplyListItem = memo(function ReplyListItem({
 
     const [menuOpen, setMenuOpen] = useState(false);
     const menuRef = useRef<HTMLDivElement>(null);
+    const preloadedRef = useRef(false);
+
+    // Pre-warm the audio proxy cache on hover so playback starts faster
+    const preloadAudio = useCallback(() => {
+        if (preloadedRef.current || !reply.record.audioUrl) return;
+        preloadedRef.current = true;
+        const url = getAudioProxyUrl(reply.record.enhancedAudioUrl || reply.record.audioUrl);
+        fetch(url, { credentials: 'same-origin', redirect: 'manual' }).catch(() => {});
+    }, [reply.record.audioUrl, reply.record.enhancedAudioUrl]);
 
     // Close menu on outside click
     useEffect(() => {
@@ -91,6 +101,7 @@ export const ReplyListItem = memo(function ReplyListItem({
                     !reply.isRead && !isSelected && "bg-muted/50",
                     isArchived && "opacity-60"
                 )}
+                onMouseEnter={preloadAudio}
             >
                 {/* Primary Action - Covers entire card */}
                 <button
@@ -165,7 +176,14 @@ export const ReplyListItem = memo(function ReplyListItem({
                         </div>
                         <div className="flex items-center gap-1 pointer-events-auto">
                             {reply.engagementScore && (
-                                <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                                <div className={cn(
+                                    "flex items-center gap-1 text-xs",
+                                    reply.engagementScore >= DASHBOARD_CONFIG.ENGAGEMENT_SCORE.HIGH_THRESHOLD
+                                        ? "text-emerald-600 dark:text-emerald-400"
+                                        : reply.engagementScore <= DASHBOARD_CONFIG.ENGAGEMENT_SCORE.LOW_THRESHOLD
+                                            ? "text-orange-600 dark:text-orange-400"
+                                            : "text-muted-foreground"
+                                )}>
                                     <TrendingUp className="h-3 w-3" />
                                     {reply.engagementScore}/10
                                 </div>

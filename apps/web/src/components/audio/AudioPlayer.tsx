@@ -46,7 +46,7 @@ const AudioPlayer = memo(({
   const [isLoading, setIsLoading] = useState(false);
   const [hasError, setHasError] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
+  const [duration, setDuration] = useState(audioDuration ?? 0);
   const [playbackRate, setPlaybackRate] = useState(1);
   const [isActivated, setIsActivated] = useState(false);
   const isMountedRef = useRef(true);
@@ -176,6 +176,7 @@ const AudioPlayer = memo(({
   };
 
   const formatTime = (seconds: number) => {
+    if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
     const minutes = Math.floor(seconds / 60);
     const remainingSeconds = Math.floor(seconds % 60);
     return `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`;

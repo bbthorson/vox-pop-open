@@ -3,7 +3,7 @@
 import React, { memo, useCallback } from 'react';
 import Link from 'next/link';
 import type { ReplyView } from 'shared/types';
-import { MessageSquare, ArrowLeft, ArrowRight, Archive, Trash2, RotateCcw } from 'lucide-react';
+import { MessageSquare, ArrowLeft, ArrowRight, Archive, Trash2, RotateCcw, Download } from 'lucide-react';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { PanelHeader } from '@/components/layout/PanelHeader';
@@ -11,6 +11,7 @@ import { getInitials } from '@/lib/utils/get-initials';
 import AudioPlayer from '@/components/audio/DynamicAudioPlayer';
 import { NotesField } from '../NotesField';
 import { api } from '@/lib/api/client';
+import { getAudioProxyUrl } from '@/config/dashboard';
 
 interface ReplyDetailPanelProps {
     reply: ReplyView | null;
@@ -148,9 +149,24 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                         <AudioPlayer
                             audioUrl={reply.record.audioUrl}
                             peaks={reply.record.waveformPeaks}
+                            audioDuration={reply.duration}
                             variant="default"
                             height={48}
                         />
+                        {reply.record.audioUrl && (
+                            <div className="flex justify-end mt-2">
+                                <a
+                                    href={getAudioProxyUrl(reply.record.enhancedAudioUrl || reply.record.audioUrl)}
+                                    download
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                                >
+                                    <Download className="h-3.5 w-3.5" />
+                                    Download audio
+                                </a>
+                            </div>
+                        )}
                     </div>
 
                     {/* Transcription */}

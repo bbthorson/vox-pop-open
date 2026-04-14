@@ -42,6 +42,31 @@ Since phone auth involves external providers (SMS), we verify it manually in the
 3.  Check emulator logs for the OTP.
 4.  Enter OTP to login.
 
+## Running Tests
+
+**Important:** Always run vitest through the workspace, not from the monorepo root with full paths:
+```bash
+# Correct — runs from apps/web with proper alias resolution
+npm run test -w @vox-pop/web
+
+# Also correct — run specific test files
+npm run test -w @vox-pop/web -- src/components/audio/AudioPlayer.test.tsx
+
+# WRONG — path aliases (@/) won't resolve
+npx vitest run apps/web/src/components/audio/AudioPlayer.test.tsx
+```
+
+## Test Coverage Areas
+
+| Area | Location | Coverage |
+|------|----------|----------|
+| API Routes | `src/app/api/**/*.test.ts` | All v1 endpoints (auth, prompts, replies, people, audio, etc.) |
+| Services | `src/services/*.test.ts` | Prompts, replies, RSS, users |
+| Components | `src/components/**/*.test.tsx` | AudioPlayer, UI primitives, login widgets, dashboard |
+| Config/Utils | `src/config/*.test.ts`, `src/lib/*.test.ts` | Dashboard config, storage client, master account |
+| Hooks | `src/hooks/*.test.ts` | Dashboard data, prompt creation |
+| E2E | `e2e/*.spec.ts` | Auth, dashboard protection, layout, performance |
+
 ## CI/CD
 -   **Linting**: `npm run lint` runs on every commit.
 -   **Type Checking**: `npm run typecheck` ensures type safety.
