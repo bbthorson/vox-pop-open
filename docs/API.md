@@ -24,13 +24,6 @@ The public spec covers standard CRUD for:
 
 These endpoints are **not** in the public OpenAPI spec. They power proprietary features, infrastructure, or internal tooling.
 
-### AI (Proprietary)
-
-#### `POST /api/v1/ai/summarize`
-Summarizes text using Vertex AI. Rate limited to 10 req/15 min per user.
-- **Body:** `{ text: string }`
-- **Returns:** `{ success, summary }`
-
 ### Inbox
 
 #### `GET /api/v1/inbox`

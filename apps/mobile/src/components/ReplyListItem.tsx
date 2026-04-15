@@ -157,6 +157,15 @@ export function ReplyListItem({
                 <Text style={styles.archivedBadgeText}>Archived</Text>
               </View>
             )}
+            {reply.record.aiStatus === 'skipped_too_short' && (
+              <View style={styles.archivedBadge}>
+                <Text style={styles.archivedBadgeText}>
+                  {typeof reply.duration === 'number'
+                    ? `Too short · ${reply.duration.toFixed(1)}s`
+                    : 'Too short'}
+                </Text>
+              </View>
+            )}
             <Text style={styles.date}>{formatDate(reply.record.createdAt)}</Text>
             <TouchableOpacity
               onPress={() => setMenuOpen(!menuOpen)}

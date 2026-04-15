@@ -281,6 +281,14 @@ export const markRepliesAsRead = onDocumentUpdated(
 const VOICE_ISOLATION_TIERS = new Set(["creator_pro"]);
 
 /**
+ * Minimum audio duration (seconds) required to run AI transcription.
+ * Replies shorter than this are marked `aiStatus: "skipped_too_short"` — they're
+ * almost always accidental taps, pocket submissions, or sub-second hangup spam
+ * that aren't worth the Gemini call or a transcript.
+ */
+const MIN_TRANSCRIBE_DURATION_SEC = 3;
+
+/**
  * Look up the prompt author's tier. Returns "free" if anything goes wrong.
  */
 async function getPromptAuthorTier(promptId: string): Promise<string> {
@@ -317,7 +325,11 @@ export const transcribeAndScore = onDocumentCreated(
             return;
         }
 
-        if (replyData.aiStatus === "complete" || replyData.aiStatus === "pending") {
+        if (
+            replyData.aiStatus === "complete" ||
+            replyData.aiStatus === "pending" ||
+            replyData.aiStatus === "skipped_too_short"
+        ) {
             return;
         }
 
@@ -350,41 +362,55 @@ export const transcribeAndScore = onDocumentCreated(
             }
         }
 
-        // Run AI enrichment + waveform in parallel
-        const [aiResult, peaksResult] = await Promise.allSettled([
-            aiService.enrichAudio(
+        // Waveform runs first so we know the duration before deciding whether
+        // to pay for a Gemini call. Peaks + duration are written in either
+        // branch below.
+        const waveform = await computePeaks(replyData.audioUrl, replyData.storagePath).catch((err) => {
+            logger.warn(`Waveform computation failed for reply ${replyId}:`, err);
+            return null;
+        });
+
+        if (waveform) {
+            updateData.waveformPeaks = waveform.peaks;
+            updateData.audioDurationSec = waveform.durationSec;
+            logger.log(`Waveform peaks computed for reply ${replyId}: ${waveform.peaks.length} bins, duration=${waveform.durationSec.toFixed(2)}s`);
+        }
+
+        // Duration gate: skip AI for clips under the threshold. Still persist
+        // waveform + duration so the UI can render "Too short · Xs".
+        if (waveform && waveform.durationSec < MIN_TRANSCRIBE_DURATION_SEC) {
+            logger.log(`Reply ${replyId} is ${waveform.durationSec.toFixed(2)}s (< ${MIN_TRANSCRIBE_DURATION_SEC}s); skipping AI enrichment.`);
+            await snapshot.ref.update({
+                ...updateData,
+                aiStatus: "skipped_too_short",
+            });
+            return;
+        }
+
+        // Normal path — run AI enrichment.
+        try {
+            const aiResult = await aiService.enrichAudio(
                 audioUrlForTranscription,
                 storagePathForTranscription,
                 true,
-            ),
-            computePeaks(replyData.audioUrl, replyData.storagePath),
-        ]);
-
-        if (aiResult.status === "fulfilled") {
+            );
             Object.assign(updateData, {
-                transcription: aiResult.value.transcription,
-                sentiment: aiResult.value.sentiment,
-                energyLevel: aiResult.value.energyLevel,
-                engagementScore: aiResult.value.engagementScore,
-                aiLabels: aiResult.value.tags,
-                aiSummary: aiResult.value.summary,
-                notes: aiResult.value.summary,
+                transcription: aiResult.transcription,
+                sentiment: aiResult.sentiment,
+                energyLevel: aiResult.energyLevel,
+                engagementScore: aiResult.engagementScore,
+                aiLabels: aiResult.tags,
+                aiSummary: aiResult.summary,
+                notes: aiResult.summary,
                 aiStatus: "complete",
             });
             logger.log(`AI analysis complete for reply ${replyId}`);
-        } else {
-            logger.error(`Error processing AI for reply ${replyId}:`, aiResult.reason);
+        } catch (err) {
+            logger.error(`Error processing AI for reply ${replyId}:`, err);
             Object.assign(updateData, {
                 aiStatus: "error",
-                aiError: (aiResult.reason as Error).message || "Unknown error",
+                aiError: (err as Error).message || "Unknown error",
             });
-        }
-
-        if (peaksResult.status === "fulfilled" && peaksResult.value) {
-            updateData.waveformPeaks = peaksResult.value;
-            logger.log(`Waveform peaks computed for reply ${replyId}: ${peaksResult.value.length} bins`);
-        } else if (peaksResult.status === "rejected") {
-            logger.warn(`Waveform computation failed for reply ${replyId}:`, peaksResult.reason);
         }
 
         await snapshot.ref.update(updateData);

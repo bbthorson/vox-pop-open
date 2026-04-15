@@ -140,6 +140,8 @@ export class HydrationService {
             isDeleted: false,
             isVerified: false,
             readBy: [],
+            // Audio duration (seconds) — populated by the transcribeAndScore trigger
+            duration: record.audioDurationSec,
             // AI Enrichment — lift from record to view
             transcription: record.transcription,
             sentiment: record.sentiment,

@@ -168,6 +168,14 @@ export const ReplyListItem = memo(function ReplyListItem({
                                     {isArchived && (
                                         <span className="text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded">Archived</span>
                                     )}
+                                    {reply.record.aiStatus === 'skipped_too_short' && (
+                                        <span
+                                            className="text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded"
+                                            title="Audio is too short to transcribe"
+                                        >
+                                            Too short{typeof reply.duration === 'number' ? ` · ${reply.duration.toFixed(1)}s` : ''}
+                                        </span>
+                                    )}
                                 </div>
                                 <p className="text-xs text-muted-foreground">
                                     {formatDistanceToNow(reply.record.createdAt, { addSuffix: true })}

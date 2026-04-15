@@ -1,11 +1,17 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { aiService } from "./services/aiService";
+import { computePeaks } from "./services/waveformService";
 
 // Mock AI Service
 vi.mock("./services/aiService", () => ({
   aiService: {
     enrichAudio: vi.fn(),
   },
+}));
+
+// Mock Waveform Service — used by the duration gate in transcribeAndScore.
+vi.mock("./services/waveformService", () => ({
+  computePeaks: vi.fn(),
 }));
 
 // Mock firebase-admin
@@ -22,6 +28,7 @@ vi.mock("firebase-admin", () => {
     doc: mockDoc,
   }));
   return {
+    apps: [],
     initializeApp: vi.fn(),
     firestore: vi.fn(() => ({
       collection: mockCollection,
@@ -79,6 +86,11 @@ describe("Cloud Function Triggers", () => {
         params: { replyId: "reply-123" },
       };
 
+      (computePeaks as any).mockResolvedValue({
+        peaks: [0.1, 0.5, 0.3],
+        durationSec: 10,
+      });
+
       (aiService.enrichAudio as any).mockResolvedValue({
         transcription: "Mocked transcript",
         sentiment: "Positive",
@@ -98,6 +110,61 @@ describe("Cloud Function Triggers", () => {
         transcription: "Mocked transcript",
         aiStatus: "complete",
       }));
+    });
+
+    it("should skip AI and mark skipped_too_short when audio is under the threshold", async () => {
+      const replyData = {
+        audioUrl: "https://example.com/audio.webm",
+        storagePath: "replies/short.webm",
+      };
+      const event = {
+        data: {
+          data: () => replyData,
+          ref: { update: mockUpdate },
+        },
+        params: { replyId: "reply-short" },
+      };
+
+      (computePeaks as any).mockResolvedValue({
+        peaks: [0.1, 0.2],
+        durationSec: 1.4,
+      });
+
+      // @ts-expect-error - simulating firestore event
+      await transcribeAndScore.run(event);
+
+      // Gemini should not be called for short audio
+      expect(aiService.enrichAudio).not.toHaveBeenCalled();
+
+      // Final update should carry the skipped state plus waveform + duration
+      const skipUpdate = mockUpdate.mock.calls.find(
+        (call) => call[0]?.aiStatus === "skipped_too_short",
+      );
+      if (!skipUpdate) throw new Error("Expected an update with aiStatus=skipped_too_short");
+      expect(skipUpdate[0]).toMatchObject({
+        aiStatus: "skipped_too_short",
+        audioDurationSec: 1.4,
+        waveformPeaks: [0.1, 0.2],
+      });
+    });
+
+    it("should be idempotent for replies already marked skipped_too_short", async () => {
+      const event = {
+        data: {
+          data: () => ({
+            audioUrl: "https://example.com/audio.webm",
+            aiStatus: "skipped_too_short",
+          }),
+          ref: { update: mockUpdate },
+        },
+        params: { replyId: "reply-already-skipped" },
+      };
+
+      // @ts-expect-error - simulating firestore event
+      await transcribeAndScore.run(event);
+
+      expect(computePeaks).not.toHaveBeenCalled();
+      expect(aiService.enrichAudio).not.toHaveBeenCalled();
     });
   });
 

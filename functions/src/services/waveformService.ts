@@ -7,19 +7,26 @@ import * as path from "path";
 import * as os from "os";
 import { resolveStorageLocation } from "../utils/storage";
 
+export interface WaveformResult {
+    /** Normalized peak values (0–1) for visualization. */
+    peaks: number[];
+    /** Duration of the decoded audio in seconds (derived from PCM buffer length). */
+    durationSec: number;
+}
+
 /**
- * Compute waveform peaks from an audio file stored in Cloud Storage.
+ * Compute waveform peaks and duration from an audio file stored in Cloud Storage.
  *
  * Uses ffmpeg (pre-installed in Cloud Functions runtime) to decode audio to
  * raw 16-bit PCM mono at 8kHz, then computes RMS amplitude per bin.
  *
- * @returns Array of normalized peak values (0–1), or null on failure.
+ * @returns Peaks array + duration in seconds, or null on failure.
  */
 export async function computePeaks(
     audioUrl?: string,
     storagePath?: string,
     numBins = 200,
-): Promise<number[] | null> {
+): Promise<WaveformResult | null> {
     const location = resolveStorageLocation(audioUrl, storagePath);
     if (!location) {
         logger.warn("[waveformService] Could not resolve storage location");
@@ -55,6 +62,10 @@ export async function computePeaks(
             return null;
         }
 
+        // Duration is derived directly from the PCM buffer: samples / sampleRate.
+        // The ffmpeg args below fix sampleRate at 8000 Hz mono.
+        const durationSec = samples.length / 8000;
+
         // Compute RMS per bin
         const effectiveBins = Math.min(numBins, samples.length);
         const samplesPerBin = Math.floor(samples.length / effectiveBins);
@@ -74,10 +85,13 @@ export async function computePeaks(
         // Normalize to 0–1 and round
         const maxPeak = Math.max(...peaks);
         if (maxPeak === 0) {
-            return peaks.map(() => 0);
+            return { peaks: peaks.map(() => 0), durationSec };
         }
 
-        return peaks.map((p) => Math.round((p / maxPeak) * 100) / 100);
+        return {
+            peaks: peaks.map((p) => Math.round((p / maxPeak) * 100) / 100),
+            durationSec,
+        };
     } catch (error) {
         logger.error("[waveformService] Peak computation failed:", error);
         return null;

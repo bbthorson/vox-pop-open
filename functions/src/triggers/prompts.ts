@@ -110,8 +110,8 @@ export const onPromptCreatedTranscription = onDocumentCreated(
         }
 
         if (peaksResult.status === "fulfilled" && peaksResult.value) {
-            updateData.waveformPeaks = peaksResult.value;
-            logger.log(`Waveform peaks computed for prompt ${promptId}: ${peaksResult.value.length} bins`);
+            updateData.waveformPeaks = peaksResult.value.peaks;
+            logger.log(`Waveform peaks computed for prompt ${promptId}: ${peaksResult.value.peaks.length} bins, duration=${peaksResult.value.durationSec.toFixed(2)}s`);
         } else if (peaksResult.status === "rejected") {
             logger.warn(`Waveform computation failed for prompt ${promptId}:`, peaksResult.reason);
         }

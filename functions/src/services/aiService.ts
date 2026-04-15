@@ -6,6 +6,16 @@ import {GoogleGenAI} from "@google/genai";
 import * as admin from "firebase-admin";
 import * as logger from "firebase-functions/logger";
 
+/**
+ * Default Gemini model used for transcription + enrichment.
+ * Override with the GEMINI_MODEL env var (functions/.env or Firebase params)
+ * without changing code. Flash-Lite is tuned for cheap audio transcription
+ * and light classification. Preview model as of 2026-04 — bump to the GA
+ * alias when Google publishes it.
+ * https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite-preview
+ */
+const DEFAULT_GEMINI_MODEL = "gemini-3.1-flash-lite-preview";
+
 export interface AIAnalysisResult {
   transcription: string;
   sentiment?: "Positive" | "Negative" | "Neutral";
@@ -113,7 +123,7 @@ export class AIService {
     `;
 
     const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
+      model: process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL,
       contents: [
         {
           role: "user",
