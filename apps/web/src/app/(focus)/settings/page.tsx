@@ -1,8 +1,7 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { getAdminAuth, isUsingEmulator } from '@/lib/firebase/admin';
+import { verifySessionCookie } from '@/lib/auth/session-verifier';
 import { serverProxy } from '@/lib/api/server-proxy';
-import { organizationService } from '@/services/organizations';
 import { getRedirectPath } from '@/lib/navigation';
 import { SESSION_COOKIE_NAME } from '@/lib/constants';
 import SettingsForm from '@/components/features/user/SettingsForm';
@@ -15,8 +14,8 @@ export default async function SettingsPage() {
 
   let currentUserId: string;
   try {
-    const decodedToken = await getAdminAuth().verifySessionCookie(sessionCookie!, !isUsingEmulator());
-    currentUserId = decodedToken.uid;
+    const session = await verifySessionCookie(sessionCookie!);
+    currentUserId = session.uid;
   } catch (error) {
     console.error('Error verifying session cookie:', error);
     return redirect(getRedirectPath(null));
@@ -27,7 +26,7 @@ export default async function SettingsPage() {
       console.error('Error fetching user data:', error);
       return null;
     }),
-    organizationService.getUserOrganizations(currentUserId).catch(() => []),
+    serverProxy.organizations.getUserOrganizations(currentUserId).catch(() => []),
   ]);
 
   if (!profileUser) {

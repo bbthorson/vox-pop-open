@@ -1,6 +1,6 @@
 import { redirect, notFound } from 'next/navigation';
 import { Metadata } from 'next';
-import { getCachedUserProfileData, getCachedHandleResolution, getCachedOrgProfileData } from '@/services/feeds';
+import { serverProxy } from '@/lib/api/server-proxy';
 import { PublicProfile } from '@/components/public/PublicProfile';
 import { OrgPublicProfile } from '@/components/public/OrgPublicProfile';
 import { APP_CONFIG } from '@/config/app';
@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: UserProfilePageProps): Promis
   }
 
   try {
-    const resolution = await getCachedHandleResolution(handle);
+    const resolution = await serverProxy.feeds.getCachedHandleResolution(handle);
 
     if (!resolution) {
       return { title: 'Not Found | Vox Pop' };
@@ -68,7 +68,7 @@ export default async function UserProfilePage({ params }: UserProfilePageProps) 
   }
 
   try {
-    const resolution = await getCachedHandleResolution(handle);
+    const resolution = await serverProxy.feeds.getCachedHandleResolution(handle);
 
     if (!resolution) {
       notFound();
@@ -76,7 +76,7 @@ export default async function UserProfilePage({ params }: UserProfilePageProps) 
 
     if (resolution.type === 'user') {
       // Existing user profile flow
-      const profileData = await getCachedUserProfileData(handle);
+      const profileData = await serverProxy.feeds.getCachedUserProfileData(handle);
 
       if (!profileData || !profileData.profileUser) {
         notFound();
@@ -91,7 +91,7 @@ export default async function UserProfilePage({ params }: UserProfilePageProps) 
     }
 
     // Org profile flow
-    const orgData = await getCachedOrgProfileData(handle);
+    const orgData = await serverProxy.feeds.getCachedOrgProfileData(handle);
 
     if (!orgData) {
       notFound();

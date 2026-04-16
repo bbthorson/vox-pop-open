@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { getAdminAuth, isUsingEmulator } from '@/lib/firebase/admin';
+import { verifySessionCookie } from '@/lib/auth/session-verifier';
 import { serverProxy } from '@/lib/api/server-proxy';
 import { getRedirectPath } from '@/lib/navigation';
 import { SESSION_COOKIE_NAME } from '@/lib/constants';
@@ -14,8 +14,8 @@ export default async function OnboardPage() {
 
   let currentUserId: string;
   try {
-    const decodedToken = await getAdminAuth().verifySessionCookie(sessionCookie, !isUsingEmulator());
-    currentUserId = decodedToken.uid;
+    const session = await verifySessionCookie(sessionCookie);
+    currentUserId = session.uid;
   } catch (error) {
     console.error('Error verifying session cookie:', error);
     return redirect('/login');

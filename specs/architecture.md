@@ -7,7 +7,17 @@
 ## Data Model (AT Protocol Style)
 *   **Records (`...Record`):** Raw data in Firestore (source of truth). Contains *only* user input, timestamps, and owner IDs.
 *   **Views (`...View`):** Hydrated data for UI. Contains the Record, plus Author profile, counts, and viewer states.
-*   **Hydration:** MUST use `HydrationService` (`src/services/hydration.ts`) in the service layer to convert Records to Views. Never hydrate in loops.
+*   **Hydration:** MUST use `HydrationService` (`src/services/hydration.ts`) in the service layer to convert Records to Views. Never hydrate in loops — batch-fetch authors/counts once, then zip, to avoid N+1 Firestore reads.
+
+    ```typescript
+    // ❌ Wrong — N+1 reads, one per record
+    const views = await Promise.all(
+      records.map(r => hydrationService.hydratePrompt(r))
+    );
+
+    // ✅ Right — single batched call
+    const views = await hydrationService.hydratePrompts(records);
+    ```
 *   **Canonical URIs:** All social objects (Prompts, Messages) are addressable via a canonical URI (e.g., `at://<user-did>/<collection>/<record-id>`).
 
 ## API Data Flow
@@ -66,7 +76,6 @@ import { rateLimit, RATE_LIMITS } from '@/lib/api/rate-limit';
 const rateLimitResult = await rateLimit(req, RATE_LIMITS.write); // 10 req/15min
 if (rateLimitResult) return rateLimitResult;
 ```
-Do NOT use `checkRateLimit()` — it is deprecated.
 
 **IP extraction:** Uses the rightmost `X-Forwarded-For` IP (set by the trusted reverse proxy). Rejects private/loopback IPs.
 

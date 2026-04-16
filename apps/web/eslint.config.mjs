@@ -21,6 +21,33 @@ const config = [
             "@typescript-eslint/no-unsafe-function-type": "warn",
             "@typescript-eslint/no-empty-object-type": "warn"
         }
+    },
+    // Decoupling boundary: Server Components must not import from `services/*` directly.
+    // All data access goes through `serverProxy`. See specs/decoupling-migration.md.
+    {
+        files: [
+            "src/app/**/page.tsx",
+            "src/app/**/layout.tsx",
+            "src/app/**/opengraph-image.tsx",
+            "src/app/**/twitter-image.tsx",
+            "src/app/**/icon.tsx",
+            "src/app/**/apple-icon.tsx",
+            "src/app/**/not-found.tsx",
+        ],
+        rules: {
+            "no-restricted-imports": ["error", {
+                patterns: [
+                    {
+                        group: ["@/services/*", "@/services"],
+                        message: "Server Components must use `serverProxy` from '@/lib/api/server-proxy' instead of importing from '@/services/*'. See specs/decoupling-migration.md."
+                    },
+                    {
+                        group: ["firebase-admin", "firebase-admin/*", "@/lib/firebase/admin"],
+                        message: "Server Components must not import `firebase-admin` or the admin wrapper directly. Use `verifySessionCookie` from '@/lib/auth/session-verifier' for sessions; any other admin need should be exposed through a portable interface. See specs/decoupling-migration.md."
+                    }
+                ]
+            }]
+        }
     }
 ];
 

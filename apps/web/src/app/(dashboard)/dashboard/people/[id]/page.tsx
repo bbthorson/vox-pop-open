@@ -1,6 +1,6 @@
 import React from 'react';
 import { notFound } from 'next/navigation';
-import { getAdminAuth, isUsingEmulator } from '@/lib/firebase/admin';
+import { verifySessionCookie } from '@/lib/auth/session-verifier';
 import { serverProxy } from '@/lib/api/server-proxy';
 import ReplierDetail from '@/components/features/user/ReplierDetail';
 import { Button } from '@/components/ui/button';
@@ -23,8 +23,8 @@ export default async function ListenerPage({ params }: ListenerPageProps) {
 
     let currentUserId: string;
     try {
-        const decodedToken = await getAdminAuth().verifySessionCookie(sessionCookie, !isUsingEmulator());
-        currentUserId = decodedToken.uid;
+        const session = await verifySessionCookie(sessionCookie);
+        currentUserId = session.uid;
     } catch {
         redirect('/login');
     }

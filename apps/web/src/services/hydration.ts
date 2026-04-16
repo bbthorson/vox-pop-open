@@ -3,54 +3,28 @@ import { ReplyRecord, ReplyView, ProfileView, PromptView, PromptRecordSchema } f
 import { OrganizationRecord, OrganizationMemberRecord, OrgInviteRecord } from 'shared/types/records';
 import { OrganizationView, OrganizationMemberView, OrgInviteView } from 'shared/types/views';
 import { PromptDocument } from 'shared/types/storage';
-import { userService } from './users';
-import { getAdminDb } from '@/lib/firebase/admin';
-import { firestore } from 'firebase-admin';
-import DataLoader from 'dataloader';
-import { cache } from 'react';
 import { NotFoundError } from 'shared/errors';
+import { HydrationDependencies, firebaseHydrationDependencies } from './hydration-dependencies';
 
-// --- Loaders ---
-
-const getUserLoader = cache(() => new DataLoader<string, ProfileView | null>(async (ids) => {
-    const users = await userService.getUsersByIds([...ids]);
-    const map = new Map(users.map(u => [u.id, u]));
-    return ids.map(id => map.get(id) || null);
-}));
-
-const getPromptLoader = cache(() => new DataLoader<string, PromptDocument | null>(async (ids) => {
-    const db = getAdminDb();
-    const uniqueIds = [...new Set(ids)];
-
-    // Create DocumentReferences for each ID
-    const refs = uniqueIds.map(id => db.collection('prompts').doc(id));
-
-    // fetch all documents in parallel using getAll (direct key lookup)
-    const snapshots = await db.getAll(...refs);
-
-    const map = new Map<string, PromptDocument>();
-    snapshots.forEach(snap => {
-        if (snap.exists) {
-            // Cast to PromptDocument because we are loading from DB which has computed fields
-            map.set(snap.id, snap.data() as PromptDocument);
-        }
-    });
-
-    return ids.map(id => map.get(id) || null);
-}));
-
+/**
+ * HydrationService converts raw Records and Documents into hydrated Views
+ * (Record + author profile + computed fields) for the UI.
+ *
+ * Data access is delegated to a `HydrationDependencies` interface that is
+ * injected at construction. The default dependency binding is Firestore-backed
+ * (`firebaseHydrationDependencies`). Alternative implementations (Postgres,
+ * in-memory for tests) can be supplied without touching any code in this file.
+ *
+ * This decoupling is Phase-2 groundwork — see `specs/decoupling-migration.md`.
+ */
 export class HydrationService {
-    private db: FirebaseFirestore.Firestore;
-
-    constructor() {
-        this.db = getAdminDb();
-    }
+    constructor(private readonly deps: HydrationDependencies = firebaseHydrationDependencies) {}
 
     // --- Prompt Hydration ---
 
     /**
      * Hydrates a PromptDocument into a PromptView.
-     * Uses DataLoader for efficient batched author fetching.
+     * Uses the injected dependency's batched user loader for author fetching.
      *
      * @param document - The PromptDocument to hydrate (includes computed fields like replyCount).
      * @param prefetchedAuthor - Optional pre-fetched author profile to avoid redundant lookups.
@@ -61,8 +35,7 @@ export class HydrationService {
         if (prefetchedAuthor && prefetchedAuthor.id === document.authorId) {
             authorView = prefetchedAuthor;
         } else {
-            // Use DataLoader for batched fetching within the request
-            const loaded = await getUserLoader().load(document.authorId);
+            const loaded = await this.deps.loadUser(document.authorId);
             if (!loaded) {
                 throw new NotFoundError(`Author not found for prompt: ${document.id}`);
             }
@@ -90,7 +63,7 @@ export class HydrationService {
 
     /**
      * Hydrates multiple PromptDocuments into PromptViews.
-     * Batches author lookups via DataLoader for N+1 prevention.
+     * Batches author lookups via the dependency's loader for N+1 prevention.
      */
     async hydratePrompts(documents: PromptDocument[], prefetchedAuthor?: ProfileView): Promise<PromptView[]> {
         if (!documents.length) return [];
@@ -100,15 +73,16 @@ export class HydrationService {
     // --- Reply Hydration ---
 
     /**
-     * Hydrates a single ReplyRecord into a ReplyView using DataLoaders.
+     * Hydrates a single ReplyRecord into a ReplyView using the injected loaders.
      */
     async hydrateReply(record: ReplyRecord, knownRecipient?: ProfileView, preloadedAuthor?: ProfileView): Promise<ReplyView | null> {
         let author: ProfileView | null | undefined = preloadedAuthor;
         if (!author) {
-            author = await getUserLoader().load(record.authorId);
+            author = await this.deps.loadUser(record.authorId);
         }
 
-        // Fallback for missing author
+        // Fallback for missing author — synthetic stub so callers still render
+        const now = new Date();
         const safeAuthor = author || {
             id: record.authorId,
             handle: 'Unknown User',
@@ -119,15 +93,15 @@ export class HydrationService {
             stats: { followers: 0, following: 0, prompts: 0 },
             unreadReplyCount: 0,
             newReplierCount: 0,
-            createdAt: firestore.Timestamp.now().toDate(),
-            updatedAt: firestore.Timestamp.now().toDate(),
+            createdAt: now,
+            updatedAt: now,
         } as unknown as ProfileView;
 
         let recipient = knownRecipient;
         if (!recipient) {
-            const prompt = await getPromptLoader().load(record.promptId);
+            const prompt = await this.deps.loadPrompt(record.promptId);
             if (!prompt) return null; // Orphaned reply
-            recipient = await getUserLoader().load(prompt.authorId) || undefined;
+            recipient = await this.deps.loadUser(prompt.authorId) || undefined;
         }
 
         if (!recipient) return null; // Missing recipient
@@ -155,7 +129,7 @@ export class HydrationService {
     }
 
     /**
-     * Hydrates a list of ReplyRecords into ReplyViews using DataLoaders.
+     * Hydrates a list of ReplyRecords into ReplyViews.
      */
     async hydrateReplies(records: ReplyRecord[], options?: { includePrivateData?: boolean }): Promise<ReplyView[]> {
         if (!records.length) return [];
@@ -163,7 +137,7 @@ export class HydrationService {
         let authorMap: Map<string, ProfileView> | undefined;
         if (options?.includePrivateData) {
             const authorIds = records.map(r => r.authorId);
-            const profiles = await userService.getUsersByIds(authorIds, { includePrivateData: true });
+            const profiles = await this.deps.getUsersByIds(authorIds, { includePrivateData: true });
             authorMap = new Map(profiles.map(p => [p.id, p]));
         }
 
@@ -180,7 +154,7 @@ export class HydrationService {
         let authorMap: Map<string, ProfileView> | undefined;
         if (options?.includePrivateData) {
             const authorIds = records.map(r => r.authorId);
-            const profiles = await userService.getUsersByIds(authorIds, { includePrivateData: true });
+            const profiles = await this.deps.getUsersByIds(authorIds, { includePrivateData: true });
             authorMap = new Map(profiles.map(p => [p.id, p]));
         }
 
@@ -194,8 +168,7 @@ export class HydrationService {
     // --- Organization Hydration ---
 
     async hydrateOrganization(record: OrganizationRecord, currentUserRole?: 'owner' | 'admin' | 'member'): Promise<OrganizationView> {
-        const snapshot = await this.db.collection(`organizations/${record.id}/members`).count().get();
-        const memberCount = snapshot.data().count;
+        const memberCount = await this.deps.countOrgMembers(record.id);
 
         return {
             record,
@@ -209,8 +182,7 @@ export class HydrationService {
         return Promise.all(records.map(async (r) => {
             let role: 'owner' | 'admin' | 'member' | undefined = undefined;
             if (currentUserId) {
-                const doc = await this.db.collection(`organizations/${r.id}/members`).doc(currentUserId).get();
-                if (doc.exists) role = doc.data()?.role;
+                role = await this.deps.getOrgMemberRole(r.id, currentUserId);
             }
             return this.hydrateOrganization(r, role);
         }));
@@ -219,7 +191,7 @@ export class HydrationService {
     // --- Member Hydration ---
 
     async hydrateMember(record: OrganizationMemberRecord): Promise<OrganizationMemberView> {
-        const loaded = await getUserLoader().load(record.userId);
+        const loaded = await this.deps.loadUser(record.userId);
         if (!loaded) throw new NotFoundError(`User profile not found for member ${record.userId}`);
 
         return {
@@ -235,12 +207,12 @@ export class HydrationService {
     // --- Invite Hydration ---
 
     async hydrateInvite(record: OrgInviteRecord, prefetchedOrgName?: string): Promise<OrgInviteView> {
-        const inviterProfile = await getUserLoader().load(record.invitedBy);
-        
+        const inviterProfile = await this.deps.loadUser(record.invitedBy);
+
         let orgName: string = prefetchedOrgName || '';
         if (!orgName) {
-            const orgDoc = await this.db.collection('organizations').doc(record.orgId).get();
-            orgName = orgDoc.exists ? orgDoc.data()?.name || 'Unknown Organization' : 'Unknown Organization';
+            const loaded = await this.deps.getOrgName(record.orgId);
+            orgName = loaded || 'Unknown Organization';
         }
 
         return {
@@ -256,4 +228,3 @@ export class HydrationService {
 }
 
 export const hydrationService = new HydrationService();
-

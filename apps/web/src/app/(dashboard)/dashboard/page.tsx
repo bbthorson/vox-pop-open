@@ -1,12 +1,11 @@
 import { cookies } from 'next/headers';
-import { getAdminAuth, isUsingEmulator } from '@/lib/firebase/admin';
+import { verifySessionCookie } from '@/lib/auth/session-verifier';
 import { serverProxy } from '@/lib/api/server-proxy';
 import { SESSION_COOKIE_NAME } from '@/lib/constants';
 import type { ReplyView } from 'shared/types';
 import { toReplyViewPublic } from 'shared/types';
 import { HydrationBoundary, dehydrate, QueryClient } from '@tanstack/react-query';
 import { UnifiedDashboardClient } from '@/components/features/dashboard/UnifiedDashboardClient';
-import { organizationService } from '@/services/organizations';
 
 interface PageProps {
   searchParams?: Promise<{ [key: string]: string | string[] | undefined }>;
@@ -19,9 +18,9 @@ export default async function DashboardPage(props: PageProps) {
   const personId = typeof searchParams?.person === 'string' ? searchParams.person : undefined;
 
   const sessionCookie = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
-  const decodedToken = await getAdminAuth().verifySessionCookie(sessionCookie!, !isUsingEmulator());
-  const currentUserId = decodedToken.uid;
-  const currentOrg = (decodedToken.currentOrg as string) || null;
+  const session = await verifySessionCookie(sessionCookie!);
+  const currentUserId = session.uid;
+  const currentOrg = (session.currentOrg as string) || null;
 
   // Fetch prompts, people, and user's orgs in parallel
   const [prompts, enrichedRepliers, userOrgs] = await Promise.all([
@@ -29,7 +28,7 @@ export default async function DashboardPage(props: PageProps) {
       ? serverProxy.prompts.getPromptsForOrgContext(currentOrg)
       : serverProxy.prompts.getPromptsForUser(currentUserId),
     serverProxy.feeds.getPeopleList(currentUserId, currentOrg),
-    organizationService.getUserOrganizations(currentUserId),
+    serverProxy.organizations.getUserOrganizations(currentUserId),
   ]);
 
   // Build org options for the context switcher

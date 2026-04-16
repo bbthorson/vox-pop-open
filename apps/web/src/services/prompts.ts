@@ -1,11 +1,8 @@
 import 'server-only';
 import { cache } from 'react';
-import { getAdminDb } from '@/lib/firebase/admin';
-import { PromptRecordSchema } from 'shared/types';
-import { hydrationService } from './hydration';
 import { PromptView, PromptRecord } from 'shared/types';
-import { PromptDocumentSchema } from 'shared/types/storage';
-import { firestore } from 'firebase-admin';
+import { hydrationService } from './hydration';
+import { PromptDependencies, firebasePromptDependencies, PromptQueryOptions } from './prompts-dependencies';
 import { z } from 'zod';
 import logger from '@/lib/logger';
 
@@ -22,21 +19,18 @@ const CreatePromptSchema = z.object({
 
 export type CreatePromptInput = z.infer<typeof CreatePromptSchema>;
 
+/**
+ * PromptService is the business-logic layer for prompts: validation, hydration,
+ * activity logging, cursor pagination. Data access is delegated to an injected
+ * `PromptDependencies` binding (defaulting to Firestore-backed).
+ *
+ * This service has zero Firebase imports — coupling to the store lives in
+ * `prompts-dependencies.ts`. See `specs/decoupling-migration.md`.
+ */
 export class PromptService {
-  private _db?: FirebaseFirestore.Firestore;
-
-  constructor(db?: FirebaseFirestore.Firestore) {
-    if (db) {
-      this._db = db;
-    }
-  }
-
-  private get db(): FirebaseFirestore.Firestore {
-    if (!this._db) {
-      this._db = getAdminDb();
-    }
-    return this._db;
-  }
+  constructor(
+    private readonly deps: PromptDependencies = firebasePromptDependencies,
+  ) {}
 
   /**
    * Fetches all prompts created by a specific user.
@@ -58,49 +52,27 @@ export class PromptService {
   async getPromptsForUser(userId: string, limit: number = 20, lastPromptId?: string, publicOnly: boolean = false): Promise<PromptView[]> {
     logger.info(`[PromptService] Fetching prompts for user: ${userId}, limit: ${limit}, lastPromptId: ${lastPromptId}, publicOnly: ${publicOnly}`);
     try {
-      const promptsRef = this.db.collection('prompts');
-      let q = promptsRef.where('authorId', '==', userId);
+      const options: PromptQueryOptions = {
+        status: publicOnly ? 'live' : 'live-or-archived',
+        limit,
+        cursorPromptId: lastPromptId,
+      };
+      const documents = await this.deps.queryByAuthor(userId, options);
 
-      if (publicOnly) {
-        q = q.where('status', '==', 'live');
-      } else {
-        // Exclude deleted prompts by default
-        q = q.where('status', 'in', ['live', 'archived']);
-      }
-
-      q = q.orderBy('createdAt', 'desc').limit(limit);
-
-      if (lastPromptId) {
-        const lastDocSnap = await promptsRef.doc(lastPromptId).get();
-        if (lastDocSnap.exists) {
-          q = q.startAfter(lastDocSnap);
-        }
-      }
-
-      const querySnapshot = await q.get();
-
-      // Optimize: Fetch author profile once and pass it to hydrator
+      // Optimize: fetch the author profile once and pass it to the hydrator.
+      // Dynamic import avoids the circular dependency with users service.
       const { userService } = await import('@/services/users');
       const authorProfile = await userService.getUserDataByUid(userId);
 
       const prompts = await Promise.all(
-        querySnapshot.docs.map(async (doc) => {
-          const promptData = doc.data();
-          // Use PromptDocumentSchema for validation of stored documents (AppView)
-          const result = PromptDocumentSchema.safeParse({ id: doc.id, ...promptData });
-
-          if (!result.success) {
-            logger.error(`[PromptService] Schema validation failed for prompt ${doc.id}:`, JSON.stringify(result.error.format(), null, 2));
-            return null;
-          }
-
+        documents.map(async (doc) => {
           try {
-            return await hydrationService.hydratePrompt(result.data, authorProfile || undefined);
+            return await hydrationService.hydratePrompt(doc, authorProfile || undefined);
           } catch (error) {
             logger.error(`[PromptService] Failed to hydrate prompt ${doc.id}:`, error);
             return null;
           }
-        })
+        }),
       ).then(results => results.filter((p): p is PromptView => p !== null));
 
       logger.info(`[PromptService] Found ${prompts.length} prompts for user: ${userId}`);
@@ -119,45 +91,24 @@ export class PromptService {
   async getPromptsForOrgContext(orgId: string, limit: number = 20, lastPromptId?: string, publicOnly: boolean = false): Promise<PromptView[]> {
     logger.info(`[PromptService] Fetching prompts for org context: ${orgId}, limit: ${limit}`);
     try {
-      const promptsRef = this.db.collection('prompts');
-      let q = promptsRef.where('orgId', '==', orgId);
-
-      if (publicOnly) {
-        q = q.where('status', '==', 'live');
-      } else {
-        q = q.where('status', 'in', ['live', 'archived']);
-      }
-
-      q = q.orderBy('createdAt', 'desc').limit(limit);
-
-      if (lastPromptId) {
-        const lastDocSnap = await promptsRef.doc(lastPromptId).get();
-        if (lastDocSnap.exists) {
-          q = q.startAfter(lastDocSnap);
-        }
-      }
-
-      const querySnapshot = await q.get();
+      const options: PromptQueryOptions = {
+        status: publicOnly ? 'live' : 'live-or-archived',
+        limit,
+        cursorPromptId: lastPromptId,
+      };
+      const documents = await this.deps.queryByOrg(orgId, options);
 
       // Don't pre-fetch a single author — each prompt may have a different author.
       // DataLoader in hydrationService batches the author lookups efficiently.
       const prompts = await Promise.all(
-        querySnapshot.docs.map(async (doc) => {
-          const promptData = doc.data();
-          const result = PromptDocumentSchema.safeParse({ id: doc.id, ...promptData });
-
-          if (!result.success) {
-            logger.error(`[PromptService] Schema validation failed for prompt ${doc.id}:`, JSON.stringify(result.error.format(), null, 2));
-            return null;
-          }
-
+        documents.map(async (doc) => {
           try {
-            return await hydrationService.hydratePrompt(result.data);
+            return await hydrationService.hydratePrompt(doc);
           } catch (error) {
             logger.error(`[PromptService] Failed to hydrate prompt ${doc.id}:`, error);
             return null;
           }
-        })
+        }),
       ).then(results => results.filter((p): p is PromptView => p !== null));
 
       logger.info(`[PromptService] Found ${prompts.length} prompts for org: ${orgId}`);
@@ -175,21 +126,12 @@ export class PromptService {
    */
   async getPromptData(promptId: string): Promise<PromptView | null> {
     try {
-      const promptRef = this.db.collection('prompts').doc(promptId);
-      const docSnap = await promptRef.get();
-
-      if (!docSnap.exists) {
+      const document = await this.deps.getDocumentById(promptId);
+      if (!document) {
         logger.warn(`[PromptService] Prompt data not found at prompts/${promptId}`);
         return null;
       }
-      const promptData = docSnap.data();
-      if (!promptData) {
-        logger.warn(`[PromptService] Prompt data is undefined for prompts/${promptId}`);
-        return null;
-      }
-      // Use PromptDocumentSchema for parsing stored documents
-      const promptDocument = PromptDocumentSchema.parse({ id: docSnap.id, ...promptData });
-      return await hydrationService.hydratePrompt(promptDocument);
+      return await hydrationService.hydratePrompt(document);
     } catch (error) {
       logger.error(`[PromptService] Error fetching prompt data for prompts/${promptId}:`, error);
       throw error;
@@ -203,16 +145,12 @@ export class PromptService {
    */
   async getPromptRecord(promptId: string): Promise<PromptRecord | null> {
     try {
-      const promptRef = this.db.collection('prompts').doc(promptId);
-      const promptDoc = await promptRef.get();
-
-      if (!promptDoc.exists) {
+      const record = await this.deps.getRecordById(promptId);
+      if (!record) {
         logger.warn(`[PromptService] Prompt record not found with id: ${promptId}`);
         return null;
       }
-      const promptData = promptDoc.data();
-      // Returns pure Record (no computed fields)
-      return PromptRecordSchema.parse({ id: promptDoc.id, ...promptData });
+      return record;
     } catch (error) {
       logger.error(`[PromptService] Error fetching prompt record for id ${promptId}:`, error);
       throw error;
@@ -227,8 +165,8 @@ export class PromptService {
     const validation = CreatePromptSchema.safeParse(input);
 
     if (!validation.success) {
-      // Throw a structured error that can be caught by the API handler
-      // For simplicity in this refactor, we serialize the error
+      // Throw a structured error that can be caught by the API handler.
+      // For simplicity in this refactor, we serialize the error.
       const errorMap = validation.error.flatten().fieldErrors;
       throw new Error(`Validation failed: ${JSON.stringify(errorMap)}`);
     }
@@ -237,31 +175,30 @@ export class PromptService {
   }
 
   async createPrompt(promptData: Partial<PromptRecord>) {
-    const promptsRef = this.db.collection('prompts');
-    const docRef = promptData.id ? promptsRef.doc(promptData.id) : promptsRef.doc();
-    const now = firestore.Timestamp.now();
+    const id = promptData.id || this.deps.newPromptId();
+    const now = this.deps.now();
 
     const finalData = {
       ...promptData,
-      id: docRef.id,
+      id,
       createdAt: promptData.createdAt || now,
       status: promptData.status || 'live',
       replyCount: 0,
-    };
+    } as PromptRecord & { replyCount: number };
 
-    await docRef.set(finalData);
+    await this.deps.savePrompt(finalData);
 
-    // Create Activity
+    // Log activity alongside prompt creation. Keeping this as separate
+    // persistence calls (rather than a shared transaction) matches the
+    // current behavior and keeps the dep interface minimal.
     if (finalData.authorId) {
-      const activityRef = this.db.collection('activities').doc();
-      const activity = {
-        id: activityRef.id,
+      await this.deps.saveActivity({
+        id: this.deps.newActivityId(),
         type: 'Create',
         actor: finalData.authorId,
-        object: { ...finalData, id: docRef.id },
+        object: finalData,
         createdAt: now,
-      };
-      await activityRef.set(activity);
+      });
     }
 
     return finalData;
@@ -273,11 +210,7 @@ export class PromptService {
    * @param status - The new status.
    */
   async updatePromptStatus(promptId: string, status: 'live' | 'archived') {
-    const promptRef = this.db.collection('prompts').doc(promptId);
-
-    // Check if exists first? Or just update and let it fail if not found (though update won't throw on missing doc usually, set w/ merge might create?)
-    // Firestore `update` fails if doc doesn't exist.
-    await promptRef.update({ status });
+    await this.deps.updatePrompt(promptId, { status });
   }
 
   /**
@@ -286,17 +219,15 @@ export class PromptService {
    * @param updates - The fields to update.
    */
   async updatePrompt(promptId: string, updates: Partial<PromptRecord>) {
-    const promptRef = this.db.collection('prompts').doc(promptId);
-    await promptRef.update(updates);
+    await this.deps.updatePrompt(promptId, updates);
   }
 
   /**
-   * Permanently deletes a prompt from Firestore.
+   * Soft-deletes a prompt (status -> 'deleted').
    * @param promptId - The ID of the prompt to delete.
    */
   async deletePrompt(promptId: string) {
-    const promptRef = this.db.collection('prompts').doc(promptId);
-    await promptRef.update({ status: 'deleted' });
+    await this.deps.updatePrompt(promptId, { status: 'deleted' as PromptRecord['status'] });
   }
 }
 

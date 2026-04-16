@@ -1,6 +1,5 @@
 import { ImageResponse } from 'next/og';
-import { getCachedUserData } from '@/services/users';
-import { getCachedPromptData } from '@/services/prompts';
+import { serverProxy } from '@/lib/api/server-proxy';
 import { APP_CONFIG } from '@/config/app';
 import { BRAND_COLORS, BRAND_FONTS } from '@/config/brand';
 import { getInitials } from '@/lib/utils/get-initials';
@@ -38,8 +37,8 @@ export default async function OgImage({
 
     try {
         const [user, prompt] = await Promise.all([
-            getCachedUserData(handle),
-            getCachedPromptData(promptId),
+            serverProxy.users.getCachedUserData(handle),
+            serverProxy.prompts.getCachedPromptData(promptId),
         ]);
 
         if (prompt) {
