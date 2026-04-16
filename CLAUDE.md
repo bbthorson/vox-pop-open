@@ -14,14 +14,14 @@ Vox Pop is an engagement and productivity tool for content creators and podcaste
 *   **Validation:** Zod (shared schemas across web and functions).
 
 ## Core Philosophy & Agent Guidelines
-*   **Vibe Limit:** Functional > Perfect. Ship it. Getting it working takes priority over complex abstractions.
+*   **Vibe Limit:** Functional > Perfect. Ship it. Getting it working takes priority over complex abstractions. *Exception:* type safety and input validation are non-negotiable — the Zod/no-raw-casts rules below sit above the vibe line.
 *   **Docs Rule:** Complex code requires comments.
 *   **Public-First API:** Build APIs as if they are for public consumption. Ensure proper Zod validation always.
 *   **Auth Hygiene:** Never manually construct Bearer headers in components. Use `authenticatedApi` (from `useAuth()`) for authenticated requests, `api` for public ones. Token handling is a transport concern, not a component concern. See `specs/auth-architecture.md` for details.
 
 ## Agent Navigation Guide (Specs Reference)
 
-Please use your `view_file` tool to read these specific architectural documents when working in their domains:
+Read these specific architectural documents when working in their domains:
 
 *   **Architecture & REST APIs:** Read `specs/architecture.md`
 *   **Database & Firestore Model:** Read `specs/data-model.md`
@@ -29,6 +29,10 @@ Please use your `view_file` tool to read these specific architectural documents 
 *   **Authentication & Identity:** Read `specs/auth-architecture.md`
 *   **React & Next.js Patterns:** Read `specs/frontend-patterns.md`
 *   **Design System & UI Theme:** Read `specs/design-system.md`
+*   **Audio Pipeline (record → upload → AI):** Read `specs/audio-pipeline.md`
+*   **Mobile App (Expo / React Native):** Read `specs/mobile-app.md`
+*   **AT Protocol Lexicon Alignment:** Read `specs/lexicons.md`
+*   **Decoupling Migration (core/hosted split):** Read `specs/decoupling-migration.md`
 *   **Testing Strategy (Emulators):** Read `specs/testing-strategy.md`
 *   **Signed URL Migration:** Read `specs/signed-url-migration.md`
 *   **Upload Scanning Plan:** Read `specs/upload-scanning.md`

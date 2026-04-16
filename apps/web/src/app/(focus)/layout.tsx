@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { getAdminAuth, isUsingEmulator } from '@/lib/firebase/admin';
+import { verifySessionCookie } from '@/lib/auth/session-verifier';
 import { getRedirectPath } from '@/lib/navigation';
 import { SESSION_COOKIE_NAME } from '@/lib/constants';
 
@@ -23,7 +23,7 @@ export default async function FocusLayout({
 
   // Verify the session is valid
   try {
-    await getAdminAuth().verifySessionCookie(sessionCookie, !isUsingEmulator());
+    await verifySessionCookie(sessionCookie);
   } catch (error) {
     console.error('Invalid session cookie in focus layout:', error);
     return redirect(getRedirectPath(null));

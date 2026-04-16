@@ -1,7 +1,6 @@
 import { notFound, redirect } from 'next/navigation';
 import { Metadata } from 'next';
-import { getCachedHandleResolution } from '@/services/feeds';
-import { getCachedPromptData } from '@/services/prompts';
+import { serverProxy } from '@/lib/api/server-proxy';
 import { PublicPrompt } from '@/components/public/PublicPrompt';
 import { APP_CONFIG } from '@/config/app';
 
@@ -22,12 +21,12 @@ export async function generateMetadata({ params }: PublicPromptPageProps): Promi
   }
 
   try {
-    const prompt = await getCachedPromptData(promptId);
+    const prompt = await serverProxy.prompts.getCachedPromptData(promptId);
     if (!prompt) {
       return { title: 'Prompt Not Found | Vox Pop' };
     }
 
-    const resolution = await getCachedHandleResolution(handle);
+    const resolution = await serverProxy.feeds.getCachedHandleResolution(handle);
     const displayName = resolution?.type === 'user'
       ? resolution.profile.displayName
       : resolution?.type === 'org'
@@ -63,12 +62,12 @@ export default async function PublicPromptPage({ params, searchParams }: PublicP
     handle = decodeURIComponent(handle).toLowerCase().replace(/^@/, '');
   }
 
-  const resolution = await getCachedHandleResolution(handle);
+  const resolution = await serverProxy.feeds.getCachedHandleResolution(handle);
   if (!resolution) {
     notFound();
   }
 
-  const prompt = await getCachedPromptData(promptId);
+  const prompt = await serverProxy.prompts.getCachedPromptData(promptId);
   if (!prompt) {
     notFound();
   }

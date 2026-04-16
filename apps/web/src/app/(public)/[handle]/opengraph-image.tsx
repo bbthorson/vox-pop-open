@@ -1,5 +1,5 @@
 import { ImageResponse } from 'next/og';
-import { getCachedUserProfileData } from '@/services/feeds';
+import { serverProxy } from '@/lib/api/server-proxy';
 import { APP_CONFIG } from '@/config/app';
 import { BRAND_COLORS, BRAND_FONTS } from '@/config/brand';
 import { getInitials } from '@/lib/utils/get-initials';
@@ -37,7 +37,7 @@ export default async function OgImage({
     let initials = getInitials(handle);
 
     try {
-        const profileData = await getCachedUserProfileData(handle);
+        const profileData = await serverProxy.feeds.getCachedUserProfileData(handle);
         if (profileData?.profileUser) {
             const user = profileData.profileUser;
             displayName = user.displayName || null;

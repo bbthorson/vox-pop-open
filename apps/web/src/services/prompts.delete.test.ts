@@ -4,86 +4,59 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('server-only', () => { return {}; });
 
 import { PromptService } from './prompts';
-
-// Mock dependencies
-vi.mock('@/lib/firebase/admin', () => ({
-  getAdminDb: vi.fn(),
-  getAdminAuth: vi.fn(),
-}));
+import { PromptDependencies } from './prompts-dependencies';
 
 vi.mock('@/services/users', () => ({
   userService: {
     getUserDataByUid: vi.fn().mockResolvedValue({ id: 'user1', handle: 'user1' }),
-  }
+  },
 }));
 
-// Mock hydration service
 vi.mock('./hydration', () => ({
   hydrationService: {
     hydratePrompt: vi.fn().mockResolvedValue({ id: 'hydrated-prompt' }),
-  }
+  },
 }));
 
 describe('PromptService.deletePrompt', () => {
   let promptService: PromptService;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let mockDb: any;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let mockCollection: any;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let mockQuery: any;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let mockDoc: any;
+  let mockDeps: PromptDependencies;
 
   beforeEach(() => {
-    mockDoc = {
-      update: vi.fn().mockResolvedValue({}),
-      delete: vi.fn().mockResolvedValue({}),
+    mockDeps = {
+      queryByAuthor: vi.fn().mockResolvedValue([]),
+      queryByOrg: vi.fn().mockResolvedValue([]),
+      getDocumentById: vi.fn(),
+      getRecordById: vi.fn(),
+      newPromptId: vi.fn().mockReturnValue('new-id'),
+      savePrompt: vi.fn().mockResolvedValue(undefined),
+      updatePrompt: vi.fn().mockResolvedValue(undefined),
+      newActivityId: vi.fn().mockReturnValue('new-activity-id'),
+      saveActivity: vi.fn().mockResolvedValue(undefined),
+      now: vi.fn().mockReturnValue(new Date()),
     };
 
-    mockQuery = {
-      where: vi.fn().mockReturnThis(),
-      orderBy: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockReturnThis(),
-      startAfter: vi.fn().mockReturnThis(),
-      get: vi.fn().mockResolvedValue({ docs: [] }),
-    };
-
-    mockCollection = {
-      doc: vi.fn().mockReturnValue(mockDoc),
-      where: vi.fn().mockReturnValue(mockQuery),
-    };
-
-    mockDb = {
-      collection: vi.fn().mockImplementation((name: string) => {
-        if (name === 'prompts') return mockCollection;
-        return { doc: vi.fn() };
-      }),
-    };
-
-    promptService = new PromptService(mockDb);
+    promptService = new PromptService(mockDeps);
   });
 
-  it('should soft delete a prompt document (update status to deleted)', async () => {
+  it('should soft delete a prompt (update status to deleted)', async () => {
     const promptId = 'prompt-to-delete';
 
     await promptService.deletePrompt(promptId);
 
-    expect(mockDb.collection).toHaveBeenCalledWith('prompts');
-    expect(mockCollection.doc).toHaveBeenCalledWith(promptId);
-    expect(mockDoc.update).toHaveBeenCalledWith({ status: 'deleted' });
-    expect(mockDoc.delete).not.toHaveBeenCalled();
+    expect(mockDeps.updatePrompt).toHaveBeenCalledWith(promptId, { status: 'deleted' });
   });
 
-  it('should exclude deleted prompts when fetching user prompts', async () => {
+  it('should request non-deleted prompts when fetching user prompts', async () => {
     const userId = 'user1';
-
 
     await promptService.getPromptsForUser(userId);
 
-    // Verify query construction
-    expect(mockDb.collection).toHaveBeenCalledWith('prompts');
-    expect(mockCollection.where).toHaveBeenCalledWith('authorId', '==', userId);
-    expect(mockQuery.where).toHaveBeenCalledWith('status', 'in', ['live', 'archived']);
+    // Service delegates the status filter to the dependency via options; we
+    // assert the contract rather than the Firestore-level query shape.
+    expect(mockDeps.queryByAuthor).toHaveBeenCalledWith(
+      userId,
+      expect.objectContaining({ status: 'live-or-archived' }),
+    );
   });
 });

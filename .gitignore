@@ -76,4 +76,5 @@ implementation_plan.md
 .gemini/
 gha-creds-*.json
 packages/shared/dist/
+packages/core/dist/
 functions/scripts/test-output*
