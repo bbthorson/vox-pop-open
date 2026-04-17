@@ -111,6 +111,16 @@ Audit of the 15 service files in `apps/web/src/services/` (see audit methodology
 3. Move the 3 "Medium" files — cleans up once hydration is DI-able.
 4. Tackle `users.ts` and `replies.ts` last, per-transaction-method.
 
+**DI-ported as of Phase 2.5 bake** (zero Firebase imports in the service file; data access delegated to a `*-dependencies.ts` binding):
+
+- `hydration.ts` — keystone port.
+- `prompts.ts` — first Medium-tier port (template).
+- `organizations.ts` — Task A, commit `3113056`.
+- `replies.ts` — Task B, commit `61d96da`. Includes the first named-transaction dep method.
+- `users.ts` — Task C, commit `631f961`. Firebase Auth abstracted; TDZ-safe circular-dep injection on `promptService` via lazy getter.
+
+**Not yet ported** (still hold direct Firebase imports or external-API coupling): `feeds.ts` (pure orchestration but calls `userService` directly — see Task D), `storage.ts`, `rss.ts`, `ivr/*`, `sms.ts`, `twilio-numbers.ts`, `adapters/twilio.ts`. These are blocked on Task D (service-to-service DI) or are out of scope.
+
 ## What's Already Done
 
 - **`serverProxy`** ([server-proxy.ts](../apps/web/src/lib/api/server-proxy.ts)) — the seam between Server Components and the service layer. Today it forwards; eventually it swaps to HTTP.
@@ -120,6 +130,9 @@ Audit of the 15 service files in `apps/web/src/services/` (see audit methodology
 - **`SessionVerifier` abstraction** ([session-verifier.ts](../apps/web/src/lib/auth/session-verifier.ts)) — Server Components and core code verify sessions through a portable interface rather than calling Firebase Admin directly. ESLint enforces no `firebase-admin` imports in Server Components.
 - **`HydrationService` uses dependency injection** ([hydration.ts](../apps/web/src/services/hydration.ts), [hydration-dependencies.ts](../apps/web/src/services/hydration-dependencies.ts)) — the keystone data-access blocker. DataLoaders and Firestore queries live in a `HydrationDependencies` binding; the service itself has zero Firebase imports. This is the template for porting Medium-tier services.
 - **`PromptService` uses dependency injection** ([prompts.ts](../apps/web/src/services/prompts.ts), [prompts-dependencies.ts](../apps/web/src/services/prompts-dependencies.ts)) — first Medium-tier service ported. All 11 methods now delegate to a `PromptDependencies` interface; Zod schema validation and logging stay in the service layer, data access lives in the dependency binding. Proves the hydration pattern generalizes to a "normal" business-logic service.
+- **`OrganizationService` uses dependency injection** ([organizations.ts](../apps/web/src/services/organizations.ts), [organizations-dependencies.ts](../apps/web/src/services/organizations-dependencies.ts)) — Task A. 16 methods ported; the `createOrganization` batch write splits into sequential `saveOrganization` + `saveMember` calls (matches the `createPrompt` + `saveActivity` split). `acceptInvite` kept as orchestration, not a transaction — sequential service calls match the original non-atomic behavior. Commit: `3113056`.
+- **`ReplyService` uses dependency injection** ([replies.ts](../apps/web/src/services/replies.ts), [replies-dependencies.ts](../apps/web/src/services/replies-dependencies.ts)) — Task B. The one atomic operation (`createReplyTransaction`) is collapsed into a single named dep method `createReplyWithCounterIncrement(reply, activity)` rather than exposing a generic `runTransaction`; the activity record travels with the reply so both write or neither writes. Legacy-`visibility` filter and Firestore `IN`-query chunking moved into the deps. Commit: `61d96da`.
+- **`UserService` uses dependency injection** ([users.ts](../apps/web/src/services/users.ts), [users-dependencies.ts](../apps/web/src/services/users-dependencies.ts)) — Task C. Firebase Auth abstracted as a single narrow method `getPhoneNumbersForUids`. The handle-swap transaction is collapsed into `deps.updateUserProfile`, which internally performs the atomic claim/release. The circular dep on `promptService` is resolved via a **lazy getter pattern**: the constructor accepts an optional `PromptServiceLike` override, and the private `prompts` getter reads the module-level singleton at call time rather than at constructor-default-value time — the latter triggers the TDZ bug documented in "Module-load pitfall". Commit: `631f961`.
 - **`@vox-pop/core` workspace scaffolded** ([packages/core/](../packages/core/)) — empty, with `package.json` that intentionally excludes `firebase` and `firebase-admin`. Structural home for code that migrates during Phase 2.
 - **REST-only (no Server Actions)** — all logic lives in `apps/web/src/app/api/*`, which is where it needs to be when core is extracted.
 - **Versioned routes** — `/api/v1/` is already in place; `/api/` is already understood as internal tooling.
@@ -191,12 +204,14 @@ A step-by-step guide for continuing the migration. Each task is self-contained �
 
 1. `git pull` latest master.
 2. `cd apps/web && npm run build` — confirm production build is green. (Do NOT rely on `tsc --noEmit` alone; it does not catch module-load-time TDZ bugs, which we hit once already in this migration.)
-3. `cd apps/web && npx vitest run` — confirm unit tests pass (248 at last commit).
+3. `cd apps/web && npx vitest run` — confirm unit tests pass (254 at last commit, up from 248 after Task C added 6 new UserService tests).
 4. If either fails, STOP and investigate before layering more changes on top.
 
 ### Task A — Port `organizations.ts` to the DI pattern
 
-**Status:** Not started. Recommended first task when resuming.
+**Status:** Done. Commit `3113056`.
+
+**What landed vs. plan:** followed the plan 1:1. One minor deviation — the plan suggested exposing `newMemberId` alongside `newOrganizationId`/`newInviteId`, but member docs are keyed on the caller's `userId` (not a generated ID), so no `newMemberId` was added.
 
 **Effort:** 1.5–2 hours. Mechanical — the pattern is already proven.
 
@@ -220,7 +235,9 @@ A step-by-step guide for continuing the migration. Each task is self-contained �
 
 ### Task B — Port `replies.ts` to the DI pattern
 
-**Status:** Not started. Do AFTER Task A AND after the previous deploy has baked at least a day.
+**Status:** Done. Commit `61d96da`.
+
+**What landed vs. plan:** followed the "recommended approach" — the transaction is bundled as `deps.createReplyWithCounterIncrement(reply, activity)`. The activity record now travels into the dep alongside the reply, so both write atomically or neither writes (previously the activity `t.set` was conditional inside the transaction body). The ownership check spanning reply → prompt → author was extracted as a shared service-level helper `assertOwnsAllReplies`, used by both `bulkUpdateStatus` and `bulkMarkRead`. Tests rewritten to mock `ReplyDependencies` instead of a fake Firestore — same behavioral coverage at a simpler abstraction level.
 
 **Effort:** 2–3 hours. Most of it straightforward; one method has real complexity.
 
@@ -243,7 +260,24 @@ A step-by-step guide for continuing the migration. Each task is self-contained �
 
 ### Task C — Port `users.ts` to the DI pattern
 
-**Status:** Not started. Hardest service. Do LAST in Medium/Hard tier.
+**Status:** Done. Commit `631f961`.
+
+**What landed vs. plan:** all three design decisions followed the plan. Firebase Auth is a single narrow `getPhoneNumbersForUids(uids): Map`. The handle-swap transaction is collapsed into `deps.updateUserProfile`. The circular dep uses the lazy-getter pattern:
+
+```typescript
+constructor(
+  private readonly deps: UserDependencies = firebaseUserDependencies,
+  promptServiceOverride?: PromptServiceLike,
+) {
+  this._prompts = promptServiceOverride;
+}
+
+private get prompts(): PromptServiceLike {
+  return this._prompts ?? modulePromptService;
+}
+```
+
+One refinement: `ensureUserStub` returns a `boolean` so `ensureUserExists` can gate the General Inbox prompt creation on the "was just created" signal — the order invariant (user first, then prompt) is preserved and now asserted by a test. Tests expanded from 2 to 6 cases (inbox creation order, handle lowercase normalization, ConflictError propagation, phone-number enrichment, two pre-existing coverage cases retained).
 
 **Effort:** 3–4 hours.
 
