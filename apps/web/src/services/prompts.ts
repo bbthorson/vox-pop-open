@@ -3,7 +3,7 @@ import { cache } from 'react';
 import { PromptView, PromptRecord } from 'shared/types';
 import { hydrationService } from './hydration';
 import { PromptDependencies, firebasePromptDependencies, PromptQueryOptions } from './prompts-dependencies';
-import type { CoreServices } from './core-services';
+import type { CoreServices } from '@vox-pop/core/services/core-services';
 import { firebaseCoreServices } from './core-services-firebase';
 import { z } from 'zod';
 import logger from '@/lib/logger';

@@ -5,7 +5,7 @@ vi.mock('server-only', () => { return {}; });
 
 import { PromptService } from './prompts';
 import { PromptDependencies } from './prompts-dependencies';
-import type { CoreServices } from './core-services';
+import type { CoreServices } from '@vox-pop/core/services/core-services';
 import type { PromptDocument } from 'shared/types/storage';
 
 // Hydration is referenced at module scope (not via CoreServices) — still mocked here.

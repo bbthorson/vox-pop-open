@@ -28,6 +28,9 @@
       ],
       "shared/*": [
         "../../packages/shared/*"
+      ],
+      "@vox-pop/core/*": [
+        "../../packages/core/*"
       ]
     },
     "types": [

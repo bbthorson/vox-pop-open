@@ -134,7 +134,7 @@ Audit of the 15 service files in `apps/web/src/services/` (see audit methodology
 - **`ReplyService` uses dependency injection** ([replies.ts](../apps/web/src/services/replies.ts), [replies-dependencies.ts](../apps/web/src/services/replies-dependencies.ts)) — Task B. The one atomic operation (`createReplyTransaction`) is collapsed into a single named dep method `createReplyWithCounterIncrement(reply, activity)` rather than exposing a generic `runTransaction`; the activity record travels with the reply so both write or neither writes. Legacy-`visibility` filter and Firestore `IN`-query chunking moved into the deps. Commit: `61d96da`.
 - **`CoreServices` DI container for service-to-service calls** ([core-services.ts](../apps/web/src/services/core-services.ts), [core-services-firebase.ts](../apps/web/src/services/core-services-firebase.ts)) — Task D prototype. Pure type-only contract interfaces aggregated as a `CoreServices` object, injected into core-destined services via constructor. Proven out on `FeedService`, which previously imported five peer-service singletons directly; the class body now has zero runtime imports of peer services. Binding layer owns RSC `cache()` wrapping so contracts stay caching-agnostic.
 - **`UserService` uses dependency injection** ([users.ts](../apps/web/src/services/users.ts), [users-dependencies.ts](../apps/web/src/services/users-dependencies.ts)) — Task C. Firebase Auth abstracted as a single narrow method `getPhoneNumbersForUids`. The handle-swap transaction is collapsed into `deps.updateUserProfile`, which internally performs the atomic claim/release. The circular dep on `promptService` is resolved via a **lazy getter pattern**: the constructor accepts an optional `PromptServiceLike` override, and the private `prompts` getter reads the module-level singleton at call time rather than at constructor-default-value time — the latter triggers the TDZ bug documented in "Module-load pitfall". Commit: `631f961`.
-- **`@vox-pop/core` workspace scaffolded** ([packages/core/](../packages/core/)) — empty, with `package.json` that intentionally excludes `firebase` and `firebase-admin`. Structural home for code that migrates during Phase 2.
+- **`@vox-pop/core` workspace live** ([packages/core/](../packages/core/)) — `package.json` intentionally excludes `firebase` and `firebase-admin`. As of E.1, houses `services/feeds.ts` (FeedService class) and `services/core-services.ts` (CoreServices contracts). Apps/web consumes it via workspace symlink with tsconfig path mapping (`@vox-pop/core/*`). Firebase-wired composition stays in `apps/web/`.
 - **REST-only (no Server Actions)** — all logic lives in `apps/web/src/app/api/*`, which is where it needs to be when core is extracted.
 - **Versioned routes** — `/api/v1/` is already in place; `/api/` is already understood as internal tooling.
 
@@ -350,18 +350,28 @@ The class body imports only `type { CoreServices }` and `shared/types` — zero 
 - ✅ Pattern documented here.
 - ✅ `hydration-dependencies.ts` retrofit — userService calls now go through `firebaseCoreServices.users.getUsersByIds` so peer-service access is uniform across the binding layer.
 - ✅ `prompts.ts` retrofit — the dynamic `await import('@/services/users')` is gone; `this.services.users.getUserDataByUid()` replaces it. **Required the lazy-getter pattern**: `PromptService` participates in a `prompts → core-services-firebase → prompts` module cycle, so `firebaseCoreServices` cannot appear as a default constructor parameter value (would TDZ when the `promptService` singleton is constructed at module load). The getter defers resolution to method-call time. This reproduced the exact failure mode documented in "Module-load pitfall" below — the build breaks with "Failed to collect page data", not a TypeScript error. `npm run build` caught it; `tsc --noEmit` did not.
-- ☐ `feeds.ts` physically moved to `packages/core/` — Task E.1.
+- ✅ `feeds.ts` physically moved to `packages/core/` — Task E.1 landed.
 
-**Task E is now fully unblocked.**
+**Task E is now underway** — E.1 done, E.2 (storage/rss) and E.3 (hydration + ported Medium/Hard services) remain.
 
 ### Task E — File moves into `packages/core/`
 
-**Status:** Blocked on Task D.
+**Status:** Underway. E.1 landed.
 
-Once Task D has a working prototype, move the already-portable files one at a time:
-1. `feeds.ts` (proves the pattern).
-2. `storage.ts`, `rss.ts` (external API, simple).
-3. `hydration.ts`, `prompts.ts`, (and eventually `organizations.ts`, `replies.ts`, `users.ts` once A/B/C land).
+Move the already-portable files one at a time:
+1. ✅ **`feeds.ts`** — landed. `FeedService` class and `CoreServices` contracts live in [`packages/core/services/`](../packages/core/services/). The `feedService` singleton, React `cache()` helpers, and the Firebase-wired `CoreServices` binding stay in [`apps/web/src/services/feeds.ts`](../apps/web/src/services/feeds.ts) as the composition layer. Consumer import paths (`@/services/feeds`) unchanged — zero callsite churn. Winston logging in the core class was replaced with `console` (a portable `LoggerContract` can be threaded through `CoreServices` later if multiple core services need structured logging). `RssSummary` type inlined in `core-services.ts` until `rss.ts` moves in E.2.
+2. ☐ `storage.ts`, `rss.ts` — E.2. External API only; both are standalone (no peer-service references). When `rss.ts` moves, collapse the inlined `RssSummary` type in `core-services.ts` back to a clean import.
+3. ☐ `hydration.ts` class + `HydrationService` surface — E.3. Needs `hydration-dependencies.ts` to be split into a type-only interface file (stays in core) and the Firestore binding (stays in apps/web).
+4. ☐ `prompts.ts`, `organizations.ts`, `replies.ts`, `users.ts` class definitions — E.4. Same split pattern as hydration. These form a cluster because they reference each other via module-scope `promptService`/`userService`/`hydrationService` singletons; they need to move together (or be rewritten to use `CoreServices` for those references too, expanding the contracts further).
+
+### E.1 workspace plumbing (reference for future moves)
+
+Established during Task E.1 — subsequent moves can follow the same shape:
+- `packages/core/package.json` depends on `@vox-pop/shared: *`.
+- `packages/core/tsconfig.json` path-maps `shared/*` → `../shared/*` so type imports from shared resolve.
+- `apps/web/package.json` depends on `@vox-pop/core: *`.
+- `apps/web/tsconfig.json` path-maps `@vox-pop/core/*` → `../../packages/core/*` so Next.js's bundler resolves core source files directly (matching the shared-package pattern).
+- Core source files are plain `.ts` (no `'server-only'`, no `@/` aliases, no Winston). Composition files in `apps/web/` add those concerns.
 
 Each move updates all import sites in `apps/web/` from `@/services/*` to `@vox-pop/core/*`. Low blast radius per file, but wide surface if attempted all at once.
 
