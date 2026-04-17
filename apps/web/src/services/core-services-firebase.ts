@@ -40,6 +40,7 @@ export const firebaseCoreServices: CoreServices = {
     users: {
         getUserData: (handle) => userService.getUserData(handle),
         getUserDataByUid: cachedGetUserDataByUid,
+        getUsersByIds: (uids, options) => userService.getUsersByIds(uids, options),
     },
     organizations: {
         getOrganizationBySlug: (slug, currentUserId) =>

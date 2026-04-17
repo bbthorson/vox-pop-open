@@ -64,6 +64,12 @@ export interface PromptServiceContract {
 export interface UserServiceContract {
     getUserData(handle: string): Promise<ProfileView | null>;
     getUserDataByUid(uid: string): Promise<ProfileView | null>;
+    /**
+     * Batch variant — used by hydration DataLoaders and batch enrichment.
+     * When `includePrivateData` is set, the binding may also enrich lite
+     * users (no handle) with phone numbers from the identity provider.
+     */
+    getUsersByIds(uids: string[], options?: { includePrivateData?: boolean }): Promise<ProfileView[]>;
 }
 
 export interface OrganizationServiceContract {

@@ -195,7 +195,7 @@ These are deliberately unresolved. The spec should be updated when they're decid
 - **Mobile app openness.** `apps/mobile` is currently in the monorepo. Open-source alongside core, keep closed, or split its own repo? Not urgent; decide when core is extracted.
 - **RSS feed output.** Today `(public)/feeds/[handle]/rss/route.ts` renders RSS as a Route Handler backed by direct service calls. Whether this stays a render-layer concern or becomes a core API concern (or a separate feed service) depends on where podcast strategy lands — distribution-only, ingestion-only, or both.
 - **Billing and entitlement enforcement.** Core doesn't know about paid tiers. Hosted does. Where exactly does a "this feature requires a hosted subscription" check live? Likely in hosted's enrichment subscriber, rejecting work for accounts without entitlements — but needs a concrete design.
-- **Service-to-service dependency injection (Phase 2.5).** ~~Needs a design pass before file moves can begin.~~ **Resolved**: the `CoreServices` DI container pattern is prototyped on `feeds.ts` — see Task D. `hydration-dependencies.ts` and the `prompts → users` dynamic import still need retrofit before full unblocking of Task E.
+- **Service-to-service dependency injection (Phase 2.5).** ~~Needs a design pass before file moves can begin.~~ **Resolved**: the `CoreServices` DI container pattern is prototyped on `feeds.ts` and retrofitted into `hydration-dependencies.ts` and `prompts.ts`. See Task D.
 
 ## Resumption Playbook
 
@@ -348,11 +348,11 @@ The class body imports only `type { CoreServices }` and `shared/types` — zero 
 
 - ✅ `feeds.ts` runs through `CoreServices`. The `FeedService` class has zero runtime imports of peer services; the single Firebase seam is the default parameter.
 - ✅ Pattern documented here.
-- ☐ `feeds.ts` physically moved to `packages/core/`. Blocked only on the move itself now (Task E.1).
-- ☐ `hydration-dependencies.ts` retrofit (`hydrateReplies` calls `userService.getUsersByIds`). The retrofit is mechanical: add `UserServiceContract.getUsersByIds` to the contract, pass `CoreServices` into the hydration dependencies. ~1-2h.
-- ☐ `prompts.ts` retrofit of the dynamic `import('./users')` in `getPromptsForUser`. Replace with a `UserServiceContract` call via `CoreServices`. ~1h.
+- ✅ `hydration-dependencies.ts` retrofit — userService calls now go through `firebaseCoreServices.users.getUsersByIds` so peer-service access is uniform across the binding layer.
+- ✅ `prompts.ts` retrofit — the dynamic `await import('@/services/users')` is gone; `this.services.users.getUserDataByUid()` replaces it. **Required the lazy-getter pattern**: `PromptService` participates in a `prompts → core-services-firebase → prompts` module cycle, so `firebaseCoreServices` cannot appear as a default constructor parameter value (would TDZ when the `promptService` singleton is constructed at module load). The getter defers resolution to method-call time. This reproduced the exact failure mode documented in "Module-load pitfall" below — the build breaks with "Failed to collect page data", not a TypeScript error. `npm run build` caught it; `tsc --noEmit` did not.
+- ☐ `feeds.ts` physically moved to `packages/core/` — Task E.1.
 
-**Effort remaining:** roughly 2–4 hours to retrofit hydration-deps + prompts, then Task E can unblock.
+**Task E is now fully unblocked.**
 
 ### Task E — File moves into `packages/core/`
 

@@ -3,6 +3,8 @@ import { cache } from 'react';
 import { PromptView, PromptRecord } from 'shared/types';
 import { hydrationService } from './hydration';
 import { PromptDependencies, firebasePromptDependencies, PromptQueryOptions } from './prompts-dependencies';
+import type { CoreServices } from './core-services';
+import { firebaseCoreServices } from './core-services-firebase';
 import { z } from 'zod';
 import logger from '@/lib/logger';
 
@@ -28,9 +30,29 @@ export type CreatePromptInput = z.infer<typeof CreatePromptSchema>;
  * `prompts-dependencies.ts`. See `specs/decoupling-migration.md`.
  */
 export class PromptService {
+  private readonly _services?: CoreServices;
+
   constructor(
     private readonly deps: PromptDependencies = firebasePromptDependencies,
-  ) {}
+    services?: CoreServices,
+  ) {
+    this._services = services;
+  }
+
+  /**
+   * Lazy accessor for CoreServices. PromptService participates in a module
+   * cycle via `core-services-firebase.ts` (which imports `promptService` to
+   * build the `CoreServices.prompts` binding). Reading `firebaseCoreServices`
+   * as a default parameter expression would evaluate at constructor-call
+   * time — i.e., when `promptService = new PromptService()` runs at module
+   * load, while core-services-firebase is still mid-loading → TDZ. The
+   * getter defers the read until method-call time, by which point every
+   * module has finished loading. See the "Module-load pitfall" section in
+   * specs/decoupling-migration.md.
+   */
+  private get services(): CoreServices {
+    return this._services ?? firebaseCoreServices;
+  }
 
   /**
    * Fetches all prompts created by a specific user.
@@ -59,10 +81,11 @@ export class PromptService {
       };
       const documents = await this.deps.queryByAuthor(userId, options);
 
-      // Optimize: fetch the author profile once and pass it to the hydrator.
-      // Dynamic import avoids the circular dependency with users service.
-      const { userService } = await import('@/services/users');
-      const authorProfile = await userService.getUserDataByUid(userId);
+      // Fetch the author profile once and pass it to the hydrator.
+      // The users/prompts/hydration cycle is now broken by the CoreServices
+      // indirection — see core-services.ts and the "Module-load pitfall"
+      // section in specs/decoupling-migration.md.
+      const authorProfile = await this.services.users.getUserDataByUid(userId);
 
       const prompts = await Promise.all(
         documents.map(async (doc) => {

@@ -2,7 +2,7 @@ import 'server-only';
 import { cache } from 'react';
 import DataLoader from 'dataloader';
 import { getAdminDb } from '@/lib/firebase/admin';
-import { userService } from './users';
+import { firebaseCoreServices } from './core-services-firebase';
 import { PromptDocument } from 'shared/types/storage';
 import { ProfileView } from 'shared/types';
 
@@ -48,8 +48,12 @@ export interface HydrationDependencies {
 
 // DataLoaders are wrapped in `cache()` so each render pass gets its own
 // loader instance, scoping the batch window to a single request.
+//
+// User batch fetches route through the CoreServices binding rather than
+// calling `userService` directly — this keeps peer-service access flowing
+// through the Phase 2.5 DI seam (see core-services.ts).
 const getUserLoader = cache(() => new DataLoader<string, ProfileView | null>(async (ids) => {
-    const users = await userService.getUsersByIds([...ids]);
+    const users = await firebaseCoreServices.users.getUsersByIds([...ids]);
     const map = new Map(users.map(u => [u.id, u]));
     return ids.map(id => map.get(id) || null);
 }));
@@ -93,5 +97,5 @@ export const firebaseHydrationDependencies: HydrationDependencies = {
         return (doc.data()?.name as string) || null;
     },
 
-    getUsersByIds: (ids, options) => userService.getUsersByIds(ids, options),
+    getUsersByIds: (ids, options) => firebaseCoreServices.users.getUsersByIds(ids, options),
 };
