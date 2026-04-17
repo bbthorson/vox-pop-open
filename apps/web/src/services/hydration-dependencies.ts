@@ -3,55 +3,29 @@ import { cache } from 'react';
 import DataLoader from 'dataloader';
 import { getAdminDb } from '@/lib/firebase/admin';
 import { firebaseCoreServices } from './core-services-firebase';
-import { PromptDocument } from 'shared/types/storage';
-import { ProfileView } from 'shared/types';
+import type { PromptDocument } from 'shared/types/storage';
+import type { ProfileView } from 'shared/types';
+import type { HydrationDependencies } from '@vox-pop/core/services/hydration-dependencies';
+
+// Re-export the interface so apps/web consumers can continue to import it
+// from `@/services/hydration-dependencies` if needed.
+export type { HydrationDependencies };
 
 /**
- * HydrationDependencies is the portable interface that the HydrationService
- * uses to access the underlying data store. The default implementation is
- * Firestore-backed; alternative implementations (Postgres, in-memory for
- * tests) can be plugged in during Phase 2 of the decoupling migration.
+ * Firestore-backed implementation of `HydrationDependencies`. Lives in
+ * apps/web because it imports `firebase-admin` (via getAdminDb) and the
+ * Firebase-wired `CoreServices` binding. The interface itself lives in
+ * `packages/core/services/hydration-dependencies.ts`.
  *
- * This interface keeps the HydrationService body free of direct Firestore
- * calls. See `specs/decoupling-migration.md`.
+ * **DataLoader caching:** the per-render loaders are wrapped in React's
+ * `cache()` so each render pass gets its own loader instance, scoping
+ * the batch window to a single request.
  *
- * **Batching contract:** `loadUser` and `loadPrompt` are expected to batch
- * requests within a single render pass (N+1 prevention). The Firebase
- * implementation uses `DataLoader` wrapped in React's `cache()` for this;
- * alternative implementations must preserve equivalent per-request batching.
+ * User batch fetches route through `firebaseCoreServices.users.getUsersByIds`
+ * rather than calling `userService` directly — this keeps peer-service
+ * access flowing through the Phase 2.5 DI seam.
  */
-export interface HydrationDependencies {
-    /** Loads a single user profile by UID. Batched per render pass. */
-    loadUser(id: string): Promise<ProfileView | null>;
 
-    /** Loads a single prompt document (record + computed fields). Batched per render pass. */
-    loadPrompt(id: string): Promise<PromptDocument | null>;
-
-    /** Total member count for an organization. */
-    countOrgMembers(orgId: string): Promise<number>;
-
-    /** Role of a specific user in an org, or undefined if not a member. */
-    getOrgMemberRole(orgId: string, userId: string): Promise<'owner' | 'admin' | 'member' | undefined>;
-
-    /** Human-readable org name by ID, or null if missing. */
-    getOrgName(orgId: string): Promise<string | null>;
-
-    /**
-     * Batch-fetch user profiles, with option to include private data. Separate
-     * from `loadUser` because private-data fetches must not share a cache with
-     * public-data fetches.
-     */
-    getUsersByIds(ids: string[], options?: { includePrivateData?: boolean }): Promise<ProfileView[]>;
-}
-
-// --- Firestore-backed default implementation ---
-
-// DataLoaders are wrapped in `cache()` so each render pass gets its own
-// loader instance, scoping the batch window to a single request.
-//
-// User batch fetches route through the CoreServices binding rather than
-// calling `userService` directly — this keeps peer-service access flowing
-// through the Phase 2.5 DI seam (see core-services.ts).
 const getUserLoader = cache(() => new DataLoader<string, ProfileView | null>(async (ids) => {
     const users = await firebaseCoreServices.users.getUsersByIds([...ids]);
     const map = new Map(users.map(u => [u.id, u]));
