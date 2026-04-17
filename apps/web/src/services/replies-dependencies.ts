@@ -57,6 +57,14 @@ export interface ReplyDependencies {
     /** Fetch a single reply record by ID, or null if missing. */
     getReplyById(replyId: string): Promise<ReplyRecord | null>;
 
+    /**
+     * Batch fetch reply records by ID. Result is positionally aligned with
+     * the input — `null` at indices where the reply is missing or fails
+     * schema validation. Callers that need only the found subset should
+     * filter out nulls.
+     */
+    getRepliesByIds(replyIds: string[]): Promise<Array<ReplyRecord | null>>;
+
     // --- Writes ---
 
     /** Generate a new unique reply ID without creating the document. */
@@ -98,6 +106,13 @@ export interface ReplyDependencies {
 }
 
 // --- Firestore-backed default implementation ---
+
+/**
+ * Firestore write batches are capped at 500 operations per commit. Bulk
+ * methods chunk against this limit rather than hoping callers don't exceed
+ * it.
+ */
+const FIRESTORE_BATCH_LIMIT = 500;
 
 function repliesCollection() {
     return getAdminDb().collection('replies');
@@ -197,6 +212,14 @@ export const firebaseReplyDependencies: ReplyDependencies = {
         return parseReplyDoc(doc);
     },
 
+    async getRepliesByIds(replyIds) {
+        if (replyIds.length === 0) return [];
+        // `getAll` returns docs in input order. Single RPC instead of N.
+        const refs = replyIds.map(id => repliesCollection().doc(id));
+        const snapshots = await getAdminDb().getAll(...refs);
+        return snapshots.map(snap => (snap.exists ? parseReplyDoc(snap) : null));
+    },
+
     newReplyId() {
         return repliesCollection().doc().id;
     },
@@ -207,11 +230,17 @@ export const firebaseReplyDependencies: ReplyDependencies = {
 
     async bulkUpdateReplies(replyIds, updates) {
         if (replyIds.length === 0) return;
-        const batch = getAdminDb().batch();
-        for (const id of replyIds) {
-            batch.update(repliesCollection().doc(id), updates);
+        // Firestore batches cap at 500 ops; chunk to stay safe for large
+        // bulk actions. Serial commits (not parallel) so failures surface
+        // with clear ordering.
+        for (let i = 0; i < replyIds.length; i += FIRESTORE_BATCH_LIMIT) {
+            const chunk = replyIds.slice(i, i + FIRESTORE_BATCH_LIMIT);
+            const batch = getAdminDb().batch();
+            for (const id of chunk) {
+                batch.update(repliesCollection().doc(id), updates);
+            }
+            await batch.commit();
         }
-        await batch.commit();
     },
 
     async markReplyRead(replyId, userId) {
@@ -222,13 +251,16 @@ export const firebaseReplyDependencies: ReplyDependencies = {
 
     async bulkMarkRepliesRead(replyIds, userId) {
         if (replyIds.length === 0) return;
-        const batch = getAdminDb().batch();
-        for (const id of replyIds) {
-            batch.update(repliesCollection().doc(id), {
-                readBy: firestore.FieldValue.arrayUnion(userId),
-            });
+        for (let i = 0; i < replyIds.length; i += FIRESTORE_BATCH_LIMIT) {
+            const chunk = replyIds.slice(i, i + FIRESTORE_BATCH_LIMIT);
+            const batch = getAdminDb().batch();
+            for (const id of chunk) {
+                batch.update(repliesCollection().doc(id), {
+                    readBy: firestore.FieldValue.arrayUnion(userId),
+                });
+            }
+            await batch.commit();
         }
-        await batch.commit();
     },
 
     newActivityId() {

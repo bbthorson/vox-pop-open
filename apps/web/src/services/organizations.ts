@@ -65,10 +65,9 @@ export class OrganizationService {
         };
         const validatedMember = OrganizationMemberRecordSchema.parse(memberData);
 
-        // Sequential writes rather than a batch: matches the createPrompt +
-        // saveActivity split in prompts.ts and keeps the deps surface minimal.
-        await this.deps.saveOrganization(validatedOrg);
-        await this.deps.saveMember(validatedMember);
+        // Atomic: a partial write here would orphan the organization (no owner
+        // can administer it) AND claim the slug, so retries hit conflicts.
+        await this.deps.createOrganizationWithOwner(validatedOrg, validatedMember);
 
         return validatedOrg;
     }

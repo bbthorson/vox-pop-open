@@ -134,7 +134,7 @@ export class ReplyService {
      * it orchestrates across services.
      */
     private async assertOwnsAllReplies(replyIds: string[], authenticatedUid: string): Promise<void> {
-        const replies = await Promise.all(replyIds.map(id => this.deps.getReplyById(id)));
+        const replies = await this.deps.getRepliesByIds(replyIds);
         const validReplies = replies.filter((r): r is ReplyRecord => r !== null);
         if (validReplies.length !== replyIds.length) {
             throw new NotFoundError('One or more replies not found.');

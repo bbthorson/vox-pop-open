@@ -30,6 +30,17 @@ export interface OrganizationDependencies {
     /** Persist an organization record (upsert). */
     saveOrganization(record: OrganizationRecord): Promise<void>;
 
+    /**
+     * Atomically create an organization together with its owner member record.
+     * Both writes succeed or neither does — preventing orphaned organizations
+     * (org exists, no one can access it because no members). Use this instead
+     * of sequential `saveOrganization` + `saveMember` for initial creation.
+     */
+    createOrganizationWithOwner(
+        org: OrganizationRecord,
+        owner: OrganizationMemberRecord,
+    ): Promise<void>;
+
     /** Fetch an organization by ID, or null if missing. */
     getOrganizationById(orgId: string): Promise<OrganizationRecord | null>;
 
@@ -110,6 +121,14 @@ export const firebaseOrganizationDependencies: OrganizationDependencies = {
 
     async saveOrganization(record) {
         await orgsCollection().doc(record.id).set(record);
+    },
+
+    async createOrganizationWithOwner(org, owner) {
+        const db = getAdminDb();
+        const batch = db.batch();
+        batch.set(orgsCollection().doc(org.id), org);
+        batch.set(membersCollection(org.id).doc(owner.userId), owner);
+        await batch.commit();
     },
 
     async getOrganizationById(orgId) {

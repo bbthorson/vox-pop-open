@@ -26,6 +26,7 @@ function makeMockDeps(): ReplyDependencies {
         queryByPromptId: vi.fn().mockResolvedValue([]),
         queryByPromptIds: vi.fn().mockResolvedValue([]),
         getReplyById: vi.fn().mockResolvedValue(null),
+        getRepliesByIds: vi.fn().mockResolvedValue([]),
         newReplyId: vi.fn().mockReturnValue('reply-new-id'),
         updateReply: vi.fn().mockResolvedValue(undefined),
         bulkUpdateReplies: vi.fn().mockResolvedValue(undefined),
