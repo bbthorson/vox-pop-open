@@ -1,29 +1,39 @@
 import 'server-only';
 import { cache } from 'react';
-import { type Replier, type EnrichedReplier, type PromptWithReplies, type ProfileViewBasic, ProfileView, type PromptView, type OrganizationView } from 'shared/types';
-import { promptService, PromptService } from '@/services/prompts';
-import { userService, UserService, getCachedUserByUid } from '@/services/users';
-import { organizationService } from '@/services/organizations';
-import { rssService, type RssSummary } from '@/services/rss';
-import { replyService } from '@/services/replies';
+import {
+    type Replier,
+    type EnrichedReplier,
+    type PromptWithReplies,
+    type ProfileViewBasic,
+    ProfileView,
+    type PromptView,
+    type OrganizationView,
+    type ReplyView,
+} from 'shared/types';
 import logger from '@/lib/logger';
+import type { CoreServices } from './core-services';
+import { firebaseCoreServices } from './core-services-firebase';
+import type { RssSummary } from './rss';
 
 /** Result of resolving a handle — either a user or an organization */
 export type HandleResolution =
     | { type: 'user'; profile: ProfileView }
     | { type: 'org'; org: OrganizationView };
 
+/**
+ * FeedService composes prompts, users, organizations, replies, and RSS
+ * feeds into the shapes consumed by the dashboard, people list, and public
+ * profile pages. It has no data access of its own — every cross-service
+ * call flows through the injected `CoreServices` contract (Phase 2.5 DI
+ * container). See `specs/decoupling-migration.md` — Task D.
+ *
+ * The class body has zero runtime imports of sibling services; the only
+ * Firebase-touching line is the constructor default, which is the single
+ * controlled seam that splits when this file physically moves to
+ * `packages/core/`.
+ */
 export class FeedService {
-    private promptService: PromptService;
-    private userService: UserService;
-
-    constructor(
-        pService?: PromptService,
-        uService?: UserService
-    ) {
-        this.promptService = pService || promptService;
-        this.userService = uService || userService;
-    }
+    constructor(private readonly services: CoreServices = firebaseCoreServices) {}
 
     calculateRepliersFromPrompts(promptsWithReplies: PromptWithReplies[]): Replier[] {
         logger.info(`[FeedService] Calculating repliers from ${promptsWithReplies.length} prompts.`);
@@ -32,7 +42,6 @@ export class FeedService {
 
             for (const prompt of promptsWithReplies) {
                 for (const reply of prompt.replies) {
-                    // Use reply.author.handle
                     const senderHandle = reply.author?.handle;
 
                     if (senderHandle) {
@@ -86,7 +95,7 @@ export class FeedService {
     ) {
         let targetUser: ProfileView | null;
         if (typeof targetUserOrId === 'string') {
-            targetUser = await getCachedUserByUid(targetUserOrId);
+            targetUser = await this.services.users.getUserDataByUid(targetUserOrId);
         } else {
             targetUser = targetUserOrId;
         }
@@ -96,7 +105,7 @@ export class FeedService {
         const isOwner = viewerId === targetUser.id;
         const publicOnly = !isOwner;
 
-        const prompts = await this.promptService.getPromptsForUser(targetUser.id, limit, lastPromptId, publicOnly);
+        const prompts = await this.services.prompts.getPromptsForUser(targetUser.id, limit, lastPromptId, publicOnly);
 
         // Refactored to avoid N+1 queries. Replies are now fetched by the client on demand.
         // We maintain the `promptsWithReplies` structure with empty replies for backward compatibility.
@@ -122,13 +131,13 @@ export class FeedService {
             return null;
         }
 
-        const profileUser = await this.userService.getUserData(handle);
+        const profileUser = await this.services.users.getUserData(handle);
         if (!profileUser) {
             return null;
         }
 
         // Use getUserFeed for consistency, assuming public viewer (null)
-        const feedData = await this.getUserFeed(profileUser.id, null, 100); // Default to 100 for now
+        const feedData = await this.getUserFeed(profileUser.id, null, 100);
         if (!feedData) return null;
 
         return {
@@ -139,7 +148,6 @@ export class FeedService {
     }
 
     async getUserProfileDataByUid(uid: string) {
-        // Use getUserFeed for consistency, assuming public viewer (null)
         const feedData = await this.getUserFeed(uid, null, 100);
         if (!feedData) return null;
 
@@ -164,7 +172,6 @@ export class FeedService {
         }
 
         try {
-            // Use getUserFeed with viewerId = userId (owner)
             const feedData = await this.getUserFeed(userOrId, userId, limit, lastPromptId);
             if (!feedData) return null;
 
@@ -236,17 +243,16 @@ export class FeedService {
      * @param orgId - If provided, scopes to prompts in this org context.
      */
     async getPeopleList(userId: string, orgId?: string | null): Promise<EnrichedReplier[]> {
-        // Fetch prompts based on context: org-scoped or personal
         const [user, prompts] = await Promise.all([
-            getCachedUserByUid(userId),
+            this.services.users.getUserDataByUid(userId),
             orgId
-                ? this.promptService.getPromptsForOrgContext(orgId, 100, undefined, false)
-                : this.promptService.getPromptsForUser(userId, 100, undefined, false),
+                ? this.services.prompts.getPromptsForOrgContext(orgId, 100, undefined, false)
+                : this.services.prompts.getPromptsForUser(userId, 100, undefined, false),
         ]);
         if (!user) return [];
 
         const promptIds = prompts.map(p => p.record.id);
-        const repliesMap = await replyService.getRepliesForPrompts(promptIds, user);
+        const repliesMap = await this.services.replies.getRepliesForPrompts(promptIds, user);
 
         const promptsWithReplies: PromptWithReplies[] = prompts.map((prompt) => {
             const replies = repliesMap.get(prompt.record.id) || [];
@@ -261,19 +267,19 @@ export class FeedService {
      * Used when a person is selected in the People tab.
      * @param orgId - If provided, scopes to prompts in this org context.
      */
-    async getPersonReplies(userId: string, personHandle: string, orgId?: string | null): Promise<{ replies: import('shared/types').ReplyView[], promptTitles: Record<string, string> }> {
+    async getPersonReplies(userId: string, personHandle: string, orgId?: string | null): Promise<{ replies: ReplyView[], promptTitles: Record<string, string> }> {
         const [user, prompts] = await Promise.all([
-            getCachedUserByUid(userId),
+            this.services.users.getUserDataByUid(userId),
             orgId
-                ? this.promptService.getPromptsForOrgContext(orgId, 100, undefined, false)
-                : this.promptService.getPromptsForUser(userId, 100, undefined, false),
+                ? this.services.prompts.getPromptsForOrgContext(orgId, 100, undefined, false)
+                : this.services.prompts.getPromptsForUser(userId, 100, undefined, false),
         ]);
         if (!user) return { replies: [], promptTitles: {} };
         const promptIds = prompts.map(p => p.record.id);
-        const repliesMap = await replyService.getRepliesForPrompts(promptIds, user);
+        const repliesMap = await this.services.replies.getRepliesForPrompts(promptIds, user);
 
         const promptTitles: Record<string, string> = {};
-        const personReplies: import('shared/types').ReplyView[] = [];
+        const personReplies: ReplyView[] = [];
 
         for (const prompt of prompts) {
             const replies = repliesMap.get(prompt.record.id) || [];
@@ -300,25 +306,22 @@ export class FeedService {
      */
     async getPeopleData(userId: string, orgId?: string | null) {
         const [user, prompts] = await Promise.all([
-            getCachedUserByUid(userId),
+            this.services.users.getUserDataByUid(userId),
             orgId
-                ? this.promptService.getPromptsForOrgContext(orgId, 100, undefined, false)
-                : this.promptService.getPromptsForUser(userId, 100, undefined, false),
+                ? this.services.prompts.getPromptsForOrgContext(orgId, 100, undefined, false)
+                : this.services.prompts.getPromptsForUser(userId, 100, undefined, false),
         ]);
         if (!user) return null;
 
-        // Batch fetch replies for all prompts
         const promptIds = prompts.map(p => p.record.id);
-        const repliesMap = await replyService.getRepliesForPrompts(promptIds, user);
+        const repliesMap = await this.services.replies.getRepliesForPrompts(promptIds, user);
 
         const promptsWithReplies: PromptWithReplies[] = prompts.map((prompt) => {
             const replies = repliesMap.get(prompt.record.id) || [];
             return { ...prompt, replies };
         });
 
-        // Calculate enriched repliers with full profile data
         const enrichedRepliers = this.calculateEnrichedRepliersFromPrompts(promptsWithReplies);
-        // Keep legacy repliers for backward compatibility
         const repliers = this.calculateRepliersFromPrompts(promptsWithReplies);
 
         return {
@@ -328,19 +331,18 @@ export class FeedService {
             enrichedRepliers,
         };
     }
+
     /**
      * Resolves a handle to either a user profile or an organization.
      * Tries users first (preserving existing behavior), then falls back to org slugs.
      */
     async resolveHandle(handle: string): Promise<HandleResolution | null> {
-        // Try user handle first
-        const user = await this.userService.getUserData(handle);
+        const user = await this.services.users.getUserData(handle);
         if (user) {
             return { type: 'user', profile: user };
         }
 
-        // Fall back to org slug
-        const org = await organizationService.getOrganizationBySlug(handle);
+        const org = await this.services.organizations.getOrganizationBySlug(handle);
         if (org) {
             return { type: 'org', org };
         }
@@ -357,14 +359,13 @@ export class FeedService {
         prompts: PromptView[];
         rssSummary: RssSummary | null;
     } | null> {
-        const org = await organizationService.getOrganizationBySlug(slug);
+        const org = await this.services.organizations.getOrganizationBySlug(slug);
         if (!org) return null;
 
-        // Fetch prompts and RSS in parallel
         const [prompts, rssSummary] = await Promise.all([
-            this.promptService.getPromptsForOrgContext(org.record.id, 100, undefined, true),
+            this.services.prompts.getPromptsForOrgContext(org.record.id, 100, undefined, true),
             org.record.rssFeedUrl
-                ? rssService.parseFeed(org.record.rssFeedUrl, 20)
+                ? this.services.rss.parseFeed(org.record.rssFeedUrl, 20)
                 : Promise.resolve(null),
         ]);
 

@@ -132,6 +132,7 @@ Audit of the 15 service files in `apps/web/src/services/` (see audit methodology
 - **`PromptService` uses dependency injection** ([prompts.ts](../apps/web/src/services/prompts.ts), [prompts-dependencies.ts](../apps/web/src/services/prompts-dependencies.ts)) — first Medium-tier service ported. All 11 methods now delegate to a `PromptDependencies` interface; Zod schema validation and logging stay in the service layer, data access lives in the dependency binding. Proves the hydration pattern generalizes to a "normal" business-logic service.
 - **`OrganizationService` uses dependency injection** ([organizations.ts](../apps/web/src/services/organizations.ts), [organizations-dependencies.ts](../apps/web/src/services/organizations-dependencies.ts)) — Task A. 16 methods ported; the `createOrganization` batch write splits into sequential `saveOrganization` + `saveMember` calls (matches the `createPrompt` + `saveActivity` split). `acceptInvite` kept as orchestration, not a transaction — sequential service calls match the original non-atomic behavior. Commit: `3113056`.
 - **`ReplyService` uses dependency injection** ([replies.ts](../apps/web/src/services/replies.ts), [replies-dependencies.ts](../apps/web/src/services/replies-dependencies.ts)) — Task B. The one atomic operation (`createReplyTransaction`) is collapsed into a single named dep method `createReplyWithCounterIncrement(reply, activity)` rather than exposing a generic `runTransaction`; the activity record travels with the reply so both write or neither writes. Legacy-`visibility` filter and Firestore `IN`-query chunking moved into the deps. Commit: `61d96da`.
+- **`CoreServices` DI container for service-to-service calls** ([core-services.ts](../apps/web/src/services/core-services.ts), [core-services-firebase.ts](../apps/web/src/services/core-services-firebase.ts)) — Task D prototype. Pure type-only contract interfaces aggregated as a `CoreServices` object, injected into core-destined services via constructor. Proven out on `FeedService`, which previously imported five peer-service singletons directly; the class body now has zero runtime imports of peer services. Binding layer owns RSC `cache()` wrapping so contracts stay caching-agnostic.
 - **`UserService` uses dependency injection** ([users.ts](../apps/web/src/services/users.ts), [users-dependencies.ts](../apps/web/src/services/users-dependencies.ts)) — Task C. Firebase Auth abstracted as a single narrow method `getPhoneNumbersForUids`. The handle-swap transaction is collapsed into `deps.updateUserProfile`, which internally performs the atomic claim/release. The circular dep on `promptService` is resolved via a **lazy getter pattern**: the constructor accepts an optional `PromptServiceLike` override, and the private `prompts` getter reads the module-level singleton at call time rather than at constructor-default-value time — the latter triggers the TDZ bug documented in "Module-load pitfall". Commit: `631f961`.
 - **`@vox-pop/core` workspace scaffolded** ([packages/core/](../packages/core/)) — empty, with `package.json` that intentionally excludes `firebase` and `firebase-admin`. Structural home for code that migrates during Phase 2.
 - **REST-only (no Server Actions)** — all logic lives in `apps/web/src/app/api/*`, which is where it needs to be when core is extracted.
@@ -194,7 +195,7 @@ These are deliberately unresolved. The spec should be updated when they're decid
 - **Mobile app openness.** `apps/mobile` is currently in the monorepo. Open-source alongside core, keep closed, or split its own repo? Not urgent; decide when core is extracted.
 - **RSS feed output.** Today `(public)/feeds/[handle]/rss/route.ts` renders RSS as a Route Handler backed by direct service calls. Whether this stays a render-layer concern or becomes a core API concern (or a separate feed service) depends on where podcast strategy lands — distribution-only, ingestion-only, or both.
 - **Billing and entitlement enforcement.** Core doesn't know about paid tiers. Hosted does. Where exactly does a "this feature requires a hosted subscription" check live? Likely in hosted's enrichment subscriber, rejecting work for accounts without entitlements — but needs a concrete design.
-- **Service-to-service dependency injection (Phase 2.5).** See Task D in the Resumption Playbook. Moving files into `packages/core/` requires abstracting cross-service calls (`feeds → userService`, `hydration-deps → userService`, etc.), otherwise core gains transitive Firebase dependencies. Needs a design pass before file moves can begin.
+- **Service-to-service dependency injection (Phase 2.5).** ~~Needs a design pass before file moves can begin.~~ **Resolved**: the `CoreServices` DI container pattern is prototyped on `feeds.ts` — see Task D. `hydration-dependencies.ts` and the `prompts → users` dynamic import still need retrofit before full unblocking of Task E.
 
 ## Resumption Playbook
 
@@ -302,23 +303,56 @@ One refinement: `ensureUserStub` returns a `boolean` so `ensureUserExists` can g
 - `ensureUserExists` creates a "General Inbox" prompt via `promptService.createPrompt`. Order matters: user written, THEN prompt. Must remain that order post-refactor.
 - Handle swap is a data-integrity hotspot. Add an integration test that exercises concurrent handle claims if one doesn't exist.
 
-### Task D — Design decision: service-to-service DI (Phase 2.5)
+### Task D — Service-to-service DI (Phase 2.5)
 
-**Status:** Blocked on design. Required before ANY file moves to `packages/core/`.
+**Status:** Prototype landed. `feeds.ts` now runs through a `CoreServices` DI container; class body is Firebase-free at the module-graph level. Full rollout to `hydration-deps.ts`, the prompts→users dynamic import, and eventual `packages/core/` placement still pending.
 
 **The problem:** core-side services still need to call other services. `feeds` calls `userService`; `hydration-deps` calls `userService`; `promptService` dynamically imports `userService`. If the callee lives in `apps/web/` and imports `firebase-admin`, core gains a transitive Firebase dependency via the call — breaking the Firebase-free invariant even though `packages/core/package.json` looks clean.
 
-**Three approaches:**
+**Three approaches considered:**
 
 1. **Atomic migration.** Only move to core when every service in the dependency graph has been ported to DI. Coordinates well but requires finishing all of A/B/C first.
-2. **DI container at the boundary.** Core exposes a `CoreContext` interface holding references to all abstracted services. Each core service takes `CoreContext` via constructor. `apps/web/` creates the concrete `CoreContext` wiring up Firebase-backed implementations. Tests pass mock contexts. Most flexible; most plumbing.
+2. **DI container at the boundary.** Core exposes a `CoreServices` interface holding references to all abstracted services. Each core service takes `CoreServices` via constructor. `apps/web/` creates the concrete `CoreServices` wiring up Firebase-backed implementations. Tests pass mock contexts. Most flexible; most plumbing. **(Chosen)**
 3. **Explicit adapter shims.** Core declares per-service interfaces it expects; `apps/web/` provides bindings. Between (1) and (2) in complexity.
 
-**Recommended:** option 2 (DI container). Prototype it on `feeds.ts` (pure orchestration, lowest risk) before retrofitting the others.
+#### The pattern (as prototyped on `feeds.ts`)
 
-**Effort:** ~1 day to design + prototype on one service. 1–2 additional days to retrofit others.
+Two new files, side-by-side with the `*-dependencies.ts` files introduced by Tasks A/B/C:
 
-**Exit criteria:** `feeds.ts` successfully running from `packages/core/` with dependencies injected from `apps/web/`. Pattern documented in this spec.
+- [`core-services.ts`](../apps/web/src/services/core-services.ts) — pure type-only contracts. Declares one narrow interface per peer service (`PromptServiceContract`, `UserServiceContract`, `OrganizationServiceContract`, `ReplyServiceContract`, `RssServiceContract`) plus the `CoreServices` aggregate. **Crucially: no runtime imports of sibling service modules.** Importing this file pulls in zero `firebase-admin`.
+- [`core-services-firebase.ts`](../apps/web/src/services/core-services-firebase.ts) — the wiring binding. Imports the concrete `promptService`, `userService`, etc. singletons and exposes them as `firebaseCoreServices: CoreServices`. Wraps hot RSC lookups (currently just `getUserDataByUid`) with React `cache()` so that caching is a binding concern, not a service-contract concern.
+
+Core-destined services (starting with `feeds.ts`) take a `CoreServices` constructor parameter:
+
+```typescript
+export class FeedService {
+  constructor(private readonly services: CoreServices = firebaseCoreServices) {}
+  // ...
+  async resolveHandle(handle: string) {
+    const user = await this.services.users.getUserData(handle);
+    // ...
+  }
+}
+```
+
+The class body imports only `type { CoreServices }` and `shared/types` — zero runtime deps on peer services. The only Firebase-touching line in `feeds.ts` is the default parameter `= firebaseCoreServices`; that line is the **single controlled seam** that splits cleanly when the file physically moves: class goes to `packages/core/`, singleton construction stays in `apps/web/`.
+
+#### Design principles
+
+- **Narrow contracts, expanded on demand.** Each `*ServiceContract` contains only the methods an existing core caller uses. Don't mirror entire service surfaces speculatively — expand when a new caller needs a new method.
+- **Contract file is type-only.** `core-services.ts` has no runtime imports of `./prompts`, `./users`, etc. If it did, importing the contracts would transitively pull in Firebase, defeating the point.
+- **Binding owns caching.** React `cache()` wraps live in `core-services-firebase.ts`. The contracts (`getUserDataByUid`) stay caching-agnostic so alternate bindings (Postgres, in-memory test doubles) aren't forced to reimplement RSC dedup.
+- **Tests construct their own `CoreServices`.** No need to mock `firebase-admin` or `getAdminDb`. See `replies.test.ts` and `users.test.ts` for the pattern — the same shape applies to core-service tests.
+
+#### Exit criteria — progress
+
+- ✅ `feeds.ts` runs through `CoreServices`. The `FeedService` class has zero runtime imports of peer services; the single Firebase seam is the default parameter.
+- ✅ Pattern documented here.
+- ☐ `feeds.ts` physically moved to `packages/core/`. Blocked only on the move itself now (Task E.1).
+- ☐ `hydration-dependencies.ts` retrofit (`hydrateReplies` calls `userService.getUsersByIds`). The retrofit is mechanical: add `UserServiceContract.getUsersByIds` to the contract, pass `CoreServices` into the hydration dependencies. ~1-2h.
+- ☐ `prompts.ts` retrofit of the dynamic `import('./users')` in `getPromptsForUser`. Replace with a `UserServiceContract` call via `CoreServices`. ~1h.
+
+**Effort remaining:** roughly 2–4 hours to retrofit hydration-deps + prompts, then Task E can unblock.
 
 ### Task E — File moves into `packages/core/`
 
