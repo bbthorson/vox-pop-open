@@ -5,21 +5,8 @@ vi.mock('server-only', () => { return {}; });
 
 import { ReplyService } from './replies';
 import type { ReplyDependencies } from './replies-dependencies';
-import { hydrationService } from './hydration';
-import { userService } from './users';
+import type { CoreServices } from '@vox-pop/core/services/core-services';
 import { NotFoundError } from 'shared/errors';
-
-vi.mock('./hydration', () => ({
-    hydrationService: {
-        hydrateReply: vi.fn(),
-    },
-}));
-
-vi.mock('./users', () => ({
-    userService: {
-        ensureUserExists: vi.fn(),
-    },
-}));
 
 function makeMockDeps(): ReplyDependencies {
     return {
@@ -38,19 +25,32 @@ function makeMockDeps(): ReplyDependencies {
     };
 }
 
+/**
+ * Minimal CoreServices mock — only fields ReplyService touches in the
+ * createReplyTransaction path. Cast via unknown so tests don't have to stub
+ * every contract surface.
+ */
+function makeMockServices() {
+    const hydrateReply = vi.fn().mockImplementation((r: unknown) => Promise.resolve(r));
+    const ensureUserExists = vi.fn().mockResolvedValue(undefined);
+    return {
+        services: {
+            hydration: { hydrateReply },
+            users: { ensureUserExists },
+        } as unknown as CoreServices,
+        hydrateReply,
+        ensureUserExists,
+    };
+}
+
 describe('ReplyService', () => {
     let replyService: ReplyService;
     let mockDeps: ReplyDependencies;
 
     beforeEach(() => {
         mockDeps = makeMockDeps();
-        replyService = new ReplyService(mockDeps);
-
-        vi.clearAllMocks();
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (hydrationService.hydrateReply as any).mockImplementation((r: any) => Promise.resolve(r));
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (userService.ensureUserExists as any).mockResolvedValue(true);
+        const { services } = makeMockServices();
+        replyService = new ReplyService(mockDeps, services);
     });
 
     afterEach(() => {

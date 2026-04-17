@@ -5,18 +5,7 @@ vi.mock('server-only', () => { return {}; });
 
 import { PromptService } from './prompts';
 import { PromptDependencies } from './prompts-dependencies';
-
-vi.mock('@/services/users', () => ({
-  userService: {
-    getUserDataByUid: vi.fn().mockResolvedValue({ id: 'user1', handle: 'user1' }),
-  },
-}));
-
-vi.mock('./hydration', () => ({
-  hydrationService: {
-    hydratePrompt: vi.fn().mockResolvedValue({ id: 'hydrated-prompt' }),
-  },
-}));
+import type { CoreServices } from '@vox-pop/core/services/core-services';
 
 describe('PromptService.deletePrompt', () => {
   let promptService: PromptService;
@@ -36,7 +25,18 @@ describe('PromptService.deletePrompt', () => {
       now: vi.fn().mockReturnValue(new Date()),
     };
 
-    promptService = new PromptService(mockDeps);
+    // Minimal CoreServices mock — only fields PromptService exercises in this
+    // test's two paths (deletePrompt + getPromptsForUser).
+    const mockServices = {
+      users: {
+        getUserDataByUid: vi.fn().mockResolvedValue({ id: 'user1', handle: 'user1' }),
+      },
+      hydration: {
+        hydratePrompt: vi.fn().mockResolvedValue({ id: 'hydrated-prompt' }),
+      },
+    } as unknown as CoreServices;
+
+    promptService = new PromptService(mockDeps, mockServices);
   });
 
   it('should soft delete a prompt (update status to deleted)', async () => {
