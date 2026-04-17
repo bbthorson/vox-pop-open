@@ -1,4 +1,4 @@
-import { getAdminDb } from '@/lib/firebase/admin';
+import 'server-only';
 import {
     OrganizationRecord,
     OrganizationRecordSchema,
@@ -9,10 +9,28 @@ import {
 } from 'shared/types/records';
 import type { OrganizationView, OrganizationMemberView, OrgInviteView } from 'shared/types/views';
 import { hydrationService } from './hydration';
-import * as admin from 'firebase-admin';
+import {
+    OrganizationDependencies,
+    firebaseOrganizationDependencies,
+} from './organizations-dependencies';
 
-class OrganizationService {
-    private db = getAdminDb();
+/**
+ * OrganizationService is the business-logic layer for organizations, members,
+ * and invites: validation, hydration, role enforcement. Data access is
+ * delegated to an injected `OrganizationDependencies` binding (defaulting to
+ * Firestore-backed).
+ *
+ * This service has zero Firebase imports — coupling to the store lives in
+ * `organizations-dependencies.ts`. See `specs/decoupling-migration.md`.
+ *
+ * Hydration is intentionally referenced at module scope (not injected) because
+ * of a module-load cycle between hydration/users/prompts. See the "Module-load
+ * pitfall" section of the migration spec.
+ */
+export class OrganizationService {
+    constructor(
+        private readonly deps: OrganizationDependencies = firebaseOrganizationDependencies,
+    ) {}
 
     // =========================================================================
     // Organization CRUD
@@ -21,14 +39,17 @@ class OrganizationService {
     /**
      * Creates a new organization and adds the creator as the owner.
      */
-    async createOrganization(ownerId: string, data: { name: string; slug: string; avatarUrl?: string; rssFeedUrl?: string; websiteUrl?: string; description?: string }): Promise<OrganizationRecord> {
-        const orgRef = this.db.collection('organizations').doc();
-        const now = admin.firestore.Timestamp.now();
+    async createOrganization(
+        ownerId: string,
+        data: { name: string; slug: string; avatarUrl?: string; rssFeedUrl?: string; websiteUrl?: string; description?: string },
+    ): Promise<OrganizationRecord> {
+        const id = this.deps.newOrganizationId();
+        const now = this.deps.now();
 
         const orgData = {
-            id: orgRef.id,
+            id,
             ownerId,
-            createdAt: now as unknown as Date,
+            createdAt: now,
             domainVerified: false,
             tier: 'business' as const,
             ...data,
@@ -36,20 +57,18 @@ class OrganizationService {
 
         const validatedOrg = OrganizationRecordSchema.parse(orgData);
 
-        const memberRef = this.db.collection(`organizations/${orgRef.id}/members`).doc(ownerId);
         const memberData: OrganizationMemberRecord = {
-            orgId: orgRef.id,
+            orgId: id,
             userId: ownerId,
             role: 'owner',
-            joinedAt: now as unknown as Date,
+            joinedAt: now,
         };
+        const validatedMember = OrganizationMemberRecordSchema.parse(memberData);
 
-        OrganizationMemberRecordSchema.parse(memberData);
-
-        const batch = this.db.batch();
-        batch.set(orgRef, validatedOrg);
-        batch.set(memberRef, memberData);
-        await batch.commit();
+        // Sequential writes rather than a batch: matches the createPrompt +
+        // saveActivity split in prompts.ts and keeps the deps surface minimal.
+        await this.deps.saveOrganization(validatedOrg);
+        await this.deps.saveMember(validatedMember);
 
         return validatedOrg;
     }
@@ -58,9 +77,8 @@ class OrganizationService {
      * Partially updates an organization. Only admin+ can call this.
      */
     async updateOrganization(orgId: string, data: Record<string, unknown>): Promise<OrganizationRecord> {
-        const orgRef = this.db.collection('organizations').doc(orgId);
-        const doc = await orgRef.get();
-        if (!doc.exists) throw new Error('Organization not found');
+        const existing = await this.deps.getOrganizationById(orgId);
+        if (!existing) throw new Error('Organization not found');
 
         // Filter out undefined values
         const updates: Record<string, unknown> = {};
@@ -68,23 +86,23 @@ class OrganizationService {
             if (value !== undefined) updates[key] = value;
         }
 
-        await orgRef.update(updates);
+        await this.deps.updateOrganization(orgId, updates as Partial<OrganizationRecord>);
 
-        const updated = await orgRef.get();
-        return OrganizationRecordSchema.parse(updated.data());
+        const updated = await this.deps.getOrganizationById(orgId);
+        if (!updated) throw new Error('Organization not found after update');
+        return updated;
     }
 
     /**
      * Retrieves an organization by its ID, hydrated as a View.
      */
     async getOrganization(orgId: string, currentUserId?: string): Promise<OrganizationView | null> {
-        const doc = await this.db.collection('organizations').doc(orgId).get();
-        if (!doc.exists) return null;
-        
-        const record = OrganizationRecordSchema.parse(doc.data());
+        const record = await this.deps.getOrganizationById(orgId);
+        if (!record) return null;
+
         let role = undefined;
         if (currentUserId) {
-            role = await this.getMemberRole(orgId, currentUserId) || undefined;
+            role = (await this.deps.getMemberRole(orgId, currentUserId)) || undefined;
         }
         return hydrationService.hydrateOrganization(record, role);
     }
@@ -93,16 +111,12 @@ class OrganizationService {
      * Retrieves an organization by its slug, hydrated as a View.
      */
     async getOrganizationBySlug(slug: string, currentUserId?: string): Promise<OrganizationView | null> {
-        const snapshot = await this.db.collection('organizations')
-            .where('slug', '==', slug)
-            .limit(1)
-            .get();
+        const record = await this.deps.getOrganizationBySlug(slug);
+        if (!record) return null;
 
-        if (snapshot.empty) return null;
-        const record = OrganizationRecordSchema.parse(snapshot.docs[0].data());
         let role = undefined;
         if (currentUserId) {
-            role = await this.getMemberRole(record.id, currentUserId) || undefined;
+            role = (await this.deps.getMemberRole(record.id, currentUserId)) || undefined;
         }
         return hydrationService.hydrateOrganization(record, role);
     }
@@ -111,22 +125,8 @@ class OrganizationService {
      * Retrieves all organizations a user is a member of, hydrated as Views.
      */
     async getUserOrganizations(userId: string): Promise<OrganizationView[]> {
-        const membersSnapshot = await this.db.collectionGroup('members')
-            .where('userId', '==', userId)
-            .get();
-
-        if (membersSnapshot.empty) return [];
-
-        const orgIds = membersSnapshot.docs.map(doc => doc.data().orgId);
-        if (orgIds.length === 0) return [];
-
-        const refs = orgIds.map(id => this.db.collection('organizations').doc(id));
-        const orgDocs = await this.db.getAll(...refs);
-
-        const records = orgDocs
-            .filter(doc => doc.exists)
-            .map(doc => OrganizationRecordSchema.parse(doc.data()));
-            
+        const records = await this.deps.getOrganizationsForMember(userId);
+        if (records.length === 0) return [];
         return hydrationService.hydrateOrganizations(records, userId);
     }
 
@@ -138,24 +138,26 @@ class OrganizationService {
      * Check if a user is a member of an organization.
      */
     async isMember(orgId: string, userId: string): Promise<boolean> {
-        const doc = await this.db.collection(`organizations/${orgId}/members`).doc(userId).get();
-        return doc.exists;
+        const role = await this.deps.getMemberRole(orgId, userId);
+        return role !== null;
     }
 
     /**
      * Get a member's role in an organization. Returns null if not a member.
      */
     async getMemberRole(orgId: string, userId: string): Promise<'owner' | 'admin' | 'member' | null> {
-        const doc = await this.db.collection(`organizations/${orgId}/members`).doc(userId).get();
-        if (!doc.exists) return null;
-        return doc.data()?.role ?? null;
+        return this.deps.getMemberRole(orgId, userId);
     }
 
     /**
      * Asserts the user has one of the allowed roles. Throws if not.
      */
-    async assertOrgRole(orgId: string, userId: string, allowedRoles: ('owner' | 'admin' | 'member')[]): Promise<'owner' | 'admin' | 'member'> {
-        const role = await this.getMemberRole(orgId, userId);
+    async assertOrgRole(
+        orgId: string,
+        userId: string,
+        allowedRoles: ('owner' | 'admin' | 'member')[],
+    ): Promise<'owner' | 'admin' | 'member'> {
+        const role = await this.deps.getMemberRole(orgId, userId);
         if (!role || !allowedRoles.includes(role)) {
             throw new Error('Insufficient permissions');
         }
@@ -166,31 +168,32 @@ class OrganizationService {
      * Lists all members of an organization, hydrated as Views.
      */
     async getMembers(orgId: string): Promise<OrganizationMemberView[]> {
-        const snapshot = await this.db.collection(`organizations/${orgId}/members`).get();
-        const records = snapshot.docs.map(doc => OrganizationMemberRecordSchema.parse(doc.data()));
+        const records = await this.deps.listMembers(orgId);
         return hydrationService.hydrateMembers(records);
     }
 
     /**
      * Adds a user as a member of an organization.
      */
-    async addMember(orgId: string, userId: string, role: 'admin' | 'member', invitedBy?: string): Promise<OrganizationMemberRecord> {
-        const memberRef = this.db.collection(`organizations/${orgId}/members`).doc(userId);
-
-        // Check if already a member
-        const existing = await memberRef.get();
-        if (existing.exists) throw new Error('User is already a member');
+    async addMember(
+        orgId: string,
+        userId: string,
+        role: 'admin' | 'member',
+        invitedBy?: string,
+    ): Promise<OrganizationMemberRecord> {
+        const existingRole = await this.deps.getMemberRole(orgId, userId);
+        if (existingRole !== null) throw new Error('User is already a member');
 
         const memberData: OrganizationMemberRecord = {
             orgId,
             userId,
             role,
-            joinedAt: admin.firestore.Timestamp.now() as unknown as Date,
+            joinedAt: this.deps.now(),
             invitedBy,
         };
 
         const validated = OrganizationMemberRecordSchema.parse(memberData);
-        await memberRef.set(validated);
+        await this.deps.saveMember(validated);
         return validated;
     }
 
@@ -198,24 +201,22 @@ class OrganizationService {
      * Updates a member's role. Cannot change the owner's role.
      */
     async updateMemberRole(orgId: string, userId: string, role: 'admin' | 'member'): Promise<void> {
-        const memberRef = this.db.collection(`organizations/${orgId}/members`).doc(userId);
-        const doc = await memberRef.get();
-        if (!doc.exists) throw new Error('Member not found');
-        if (doc.data()?.role === 'owner') throw new Error('Cannot change owner role');
+        const currentRole = await this.deps.getMemberRole(orgId, userId);
+        if (currentRole === null) throw new Error('Member not found');
+        if (currentRole === 'owner') throw new Error('Cannot change owner role');
 
-        await memberRef.update({ role });
+        await this.deps.updateMemberRole(orgId, userId, role);
     }
 
     /**
      * Removes a member from an organization. Owner cannot be removed.
      */
     async removeMember(orgId: string, userId: string): Promise<void> {
-        const memberRef = this.db.collection(`organizations/${orgId}/members`).doc(userId);
-        const doc = await memberRef.get();
-        if (!doc.exists) throw new Error('Member not found');
-        if (doc.data()?.role === 'owner') throw new Error('Cannot remove the owner');
+        const currentRole = await this.deps.getMemberRole(orgId, userId);
+        if (currentRole === null) throw new Error('Member not found');
+        if (currentRole === 'owner') throw new Error('Cannot remove the owner');
 
-        await memberRef.delete();
+        await this.deps.deleteMember(orgId, userId);
     }
 
     // =========================================================================
@@ -225,26 +226,29 @@ class OrganizationService {
     /**
      * Creates an invite for a user to join an organization.
      */
-    async createInvite(orgId: string, data: { email: string; role: 'admin' | 'member'; invitedBy: string }): Promise<OrgInviteRecord> {
-        const inviteRef = this.db.collection(`organizations/${orgId}/invites`).doc();
-        const now = admin.firestore.Timestamp.now();
+    async createInvite(
+        orgId: string,
+        data: { email: string; role: 'admin' | 'member'; invitedBy: string },
+    ): Promise<OrgInviteRecord> {
+        const id = this.deps.newInviteId(orgId);
+        const now = this.deps.now();
 
-        // Invite expires in 7 days
-        const expiresAt = new admin.firestore.Timestamp(now.seconds + 7 * 24 * 60 * 60, 0);
+        // Invite expires in 7 days.
+        const expiresAt = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
 
         const inviteData: OrgInviteRecord = {
-            id: inviteRef.id,
+            id,
             orgId,
             email: data.email,
             role: data.role,
             invitedBy: data.invitedBy,
             status: 'pending',
-            createdAt: now as unknown as Date,
-            expiresAt: expiresAt as unknown as Date,
+            createdAt: now,
+            expiresAt,
         };
 
         const validated = OrgInviteRecordSchema.parse(inviteData);
-        await inviteRef.set(validated);
+        await this.deps.saveInvite(validated);
         return validated;
     }
 
@@ -252,47 +256,41 @@ class OrganizationService {
      * Retrieves an invite by ID, hydrated as a View.
      */
     async getInvite(orgId: string, inviteId: string): Promise<OrgInviteView | null> {
-        const doc = await this.db.collection(`organizations/${orgId}/invites`).doc(inviteId).get();
-        if (!doc.exists) return null;
-        const record = OrgInviteRecordSchema.parse(doc.data());
+        const record = await this.deps.getInviteById(orgId, inviteId);
+        if (!record) return null;
         return hydrationService.hydrateInvite(record);
     }
 
     /**
      * Accepts an invite: marks it accepted and adds the user as a member.
+     * Reads invite → checks expiry → writes member → updates invite.
+     * This is orchestration, not a transaction — sequential service calls
+     * match the existing non-atomic behavior.
      */
     async acceptInvite(orgId: string, inviteId: string, userId: string): Promise<OrganizationMemberRecord> {
-        const inviteRef = this.db.collection(`organizations/${orgId}/invites`).doc(inviteId);
-        const inviteDoc = await inviteRef.get();
-
-        if (!inviteDoc.exists) throw new Error('Invite not found');
-        const invite = OrgInviteRecordSchema.parse(inviteDoc.data());
-
+        const invite = await this.deps.getInviteById(orgId, inviteId);
+        if (!invite) throw new Error('Invite not found');
         if (invite.status !== 'pending') throw new Error('Invite is no longer valid');
 
-        // Check expiry
-        const now = new Date();
+        // Check expiry.
+        const now = this.deps.now();
         if (invite.expiresAt < now) {
-            await inviteRef.update({ status: 'expired' });
+            await this.deps.updateInviteStatus(orgId, inviteId, 'expired');
             throw new Error('Invite has expired');
         }
 
-        // Add member and mark invite accepted atomically
-        const memberRef = this.db.collection(`organizations/${orgId}/members`).doc(userId);
         const memberData: OrganizationMemberRecord = {
             orgId,
             userId,
             role: invite.role,
-            joinedAt: admin.firestore.Timestamp.now() as unknown as Date,
+            joinedAt: now,
             invitedBy: invite.invitedBy,
         };
 
         const validated = OrganizationMemberRecordSchema.parse(memberData);
 
-        const batch = this.db.batch();
-        batch.set(memberRef, validated);
-        batch.update(inviteRef, { status: 'accepted' });
-        await batch.commit();
+        await this.deps.saveMember(validated);
+        await this.deps.updateInviteStatus(orgId, inviteId, 'accepted');
 
         return validated;
     }
@@ -301,12 +299,11 @@ class OrganizationService {
      * Revokes a pending invite.
      */
     async revokeInvite(orgId: string, inviteId: string): Promise<void> {
-        const inviteRef = this.db.collection(`organizations/${orgId}/invites`).doc(inviteId);
-        const doc = await inviteRef.get();
-        if (!doc.exists) throw new Error('Invite not found');
-        if (doc.data()?.status !== 'pending') throw new Error('Can only revoke pending invites');
+        const invite = await this.deps.getInviteById(orgId, inviteId);
+        if (!invite) throw new Error('Invite not found');
+        if (invite.status !== 'pending') throw new Error('Can only revoke pending invites');
 
-        await inviteRef.update({ status: 'revoked' });
+        await this.deps.updateInviteStatus(orgId, inviteId, 'revoked');
     }
 }
 
