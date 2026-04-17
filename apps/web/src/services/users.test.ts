@@ -1,79 +1,155 @@
 import { vi, describe, it, expect, beforeEach } from 'vitest';
-vi.mock('server-only', () => ({})); // Mock server-only before imports
+vi.mock('server-only', () => ({}));
 
-import { userService } from './users';
-import { promptService } from '@/services/prompts';
+import { UserService } from './users';
+import type { UserDependencies } from './users-dependencies';
+import { ConflictError } from 'shared/errors';
 
-// Mock dependencies
-vi.mock('@/services/prompts', () => ({
-  promptService: {
-    getPromptRecord: vi.fn(),
-    createPrompt: vi.fn(),
-  }
-}));
+function makeMockDeps(overrides: Partial<UserDependencies> = {}): UserDependencies {
+    return {
+        resolveHandle: vi.fn().mockResolvedValue(null),
+        findProfileByHandleField: vi.fn().mockResolvedValue(null),
+        findProfileByUsernameField: vi.fn().mockResolvedValue(null),
+        getProfileByUid: vi.fn().mockResolvedValue(null),
+        getProfilesByIds: vi.fn().mockResolvedValue([]),
+        getUserRecordByUid: vi.fn().mockResolvedValue(null),
+        listAllHandles: vi.fn().mockResolvedValue([]),
+        getPhoneNumbersForUids: vi.fn().mockResolvedValue(new Map()),
+        ensureUserStub: vi.fn().mockResolvedValue(false),
+        updateUserProfile: vi.fn().mockResolvedValue(undefined),
+        now: vi.fn().mockReturnValue(new Date('2026-04-17T00:00:00Z')),
+        ...overrides,
+    };
+}
 
-vi.mock('@/lib/firebase/admin', () => {
-  const mockDb = {
-    collection: vi.fn(() => ({
-      doc: vi.fn(() => ({
-        get: vi.fn(() => Promise.resolve({ exists: false })),
-        set: vi.fn(() => Promise.resolve()),
-        collection: vi.fn(() => ({
-          doc: vi.fn(() => ({
-            get: vi.fn(() => Promise.resolve({ exists: false }))
-          }))
-        }))
-      })),
-      where: vi.fn(() => ({ limit: vi.fn(() => ({ get: vi.fn(() => Promise.resolve({ empty: true })) })) }))
-    })),
-    runTransaction: vi.fn(),
-  };
-  return {
-    getAdminDb: () => mockDb,
-    getAdminAuth: () => ({}),
-  };
-});
+function makeMockPromptService() {
+    return {
+        getPromptRecord: vi.fn().mockResolvedValue(null),
+        createPrompt: vi.fn().mockResolvedValue(undefined),
+    };
+}
 
-
-describe('UserService SIP Integration', () => {
-  const uid = 'test-uid-sip';
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it('ensureUserExists should create General Inbox prompt if missing', async () => {
-    // Mock user missing
-    // Mock user missing
-
-    // Mock getPromptRecord returning null (missing)
-    vi.mocked(promptService.getPromptRecord).mockResolvedValue(null);
-
-    // We need to access the db instance mocked inside users.ts, but users.ts creates its own instance via getAdminDb.
-    // The mock above for getAdminDb handles it.
-
-    await userService.ensureUserExists(uid);
-
-    expect(promptService.getPromptRecord).toHaveBeenCalledWith(`inbox_${uid}`);
-    expect(promptService.createPrompt).toHaveBeenCalledWith(expect.objectContaining({
-      id: `inbox_${uid}`,
-      title: 'General Inbox',
-      status: 'archived',
-      authorId: uid
-    }));
-  });
-
-  it('ensureUserExists should NOT create General Inbox prompt if already exists', async () => {
-    // Mock user missing
-    // Mock user missing
-
-    // Mock getPromptRecord returning existing record
+describe('UserService', () => {
+    let deps: UserDependencies;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    vi.mocked(promptService.getPromptRecord).mockResolvedValue({ id: `inbox_${uid}` } as any);
+    let prompts: any;
+    let userService: UserService;
 
-    await userService.ensureUserExists(uid);
+    beforeEach(() => {
+        deps = makeMockDeps();
+        prompts = makeMockPromptService();
+        userService = new UserService(deps, prompts);
+    });
 
-    expect(promptService.getPromptRecord).toHaveBeenCalledWith(`inbox_${uid}`);
-    expect(promptService.createPrompt).not.toHaveBeenCalled();
-  });
+    describe('ensureUserExists', () => {
+        it('creates a General Inbox prompt when the user stub is newly created', async () => {
+            const uid = 'test-uid-sip';
+            vi.mocked(deps.ensureUserStub).mockResolvedValue(true);
+
+            await userService.ensureUserExists(uid);
+
+            expect(deps.ensureUserStub).toHaveBeenCalledWith(uid);
+            expect(prompts.getPromptRecord).toHaveBeenCalledWith(`inbox_${uid}`);
+            expect(prompts.createPrompt).toHaveBeenCalledWith(expect.objectContaining({
+                id: `inbox_${uid}`,
+                title: 'General Inbox',
+                status: 'archived',
+                authorId: uid,
+            }));
+        });
+
+        it('does not create a General Inbox prompt when the user already exists', async () => {
+            const uid = 'existing-uid';
+            vi.mocked(deps.ensureUserStub).mockResolvedValue(false);
+
+            await userService.ensureUserExists(uid);
+
+            expect(deps.ensureUserStub).toHaveBeenCalledWith(uid);
+            expect(prompts.getPromptRecord).not.toHaveBeenCalled();
+            expect(prompts.createPrompt).not.toHaveBeenCalled();
+        });
+
+        it('does not create a duplicate inbox when one already exists for a new stub', async () => {
+            const uid = 'new-uid-with-existing-inbox';
+            vi.mocked(deps.ensureUserStub).mockResolvedValue(true);
+            prompts.getPromptRecord.mockResolvedValue({ id: `inbox_${uid}` });
+
+            await userService.ensureUserExists(uid);
+
+            expect(prompts.createPrompt).not.toHaveBeenCalled();
+        });
+
+        it('writes the user before the prompt (order invariant)', async () => {
+            const calls: string[] = [];
+            vi.mocked(deps.ensureUserStub).mockImplementation(async () => {
+                calls.push('ensureUserStub');
+                return true;
+            });
+            prompts.getPromptRecord.mockImplementation(async () => {
+                calls.push('getPromptRecord');
+                return null;
+            });
+            prompts.createPrompt.mockImplementation(async () => {
+                calls.push('createPrompt');
+            });
+
+            await userService.ensureUserExists('uid-order-test');
+
+            expect(calls).toEqual(['ensureUserStub', 'getPromptRecord', 'createPrompt']);
+        });
+    });
+
+    describe('updateUserProfile', () => {
+        it('lowercases the handle before delegating to deps', async () => {
+            await userService.updateUserProfile('uid-1', { handle: 'CamelCaseHandle' });
+
+            expect(deps.updateUserProfile).toHaveBeenCalledWith('uid-1', expect.objectContaining({
+                handle: 'camelcasehandle',
+            }));
+        });
+
+        it('surfaces ConflictError from the deps layer when a handle is already taken', async () => {
+            vi.mocked(deps.updateUserProfile).mockRejectedValue(
+                new ConflictError('Handle is already taken'),
+            );
+
+            await expect(
+                userService.updateUserProfile('uid-1', { handle: 'taken' }),
+            ).rejects.toBeInstanceOf(ConflictError);
+        });
+    });
+
+    describe('getUsersByIds', () => {
+        it('returns profiles directly when private data is not requested', async () => {
+            const profiles = [
+                { id: 'u1', handle: 'alice' },
+                { id: 'u2', handle: '' },
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            ] as any;
+            vi.mocked(deps.getProfilesByIds).mockResolvedValue(profiles);
+
+            const result = await userService.getUsersByIds(['u1', 'u2']);
+
+            expect(result).toEqual(profiles);
+            expect(deps.getPhoneNumbersForUids).not.toHaveBeenCalled();
+        });
+
+        it('enriches lite users (no handle) with phone numbers when private data is requested', async () => {
+            const profiles = [
+                { id: 'u1', handle: 'alice', phoneNumber: undefined },
+                { id: 'u2', handle: '', phoneNumber: undefined },
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            ] as any;
+            vi.mocked(deps.getProfilesByIds).mockResolvedValue(profiles);
+            vi.mocked(deps.getPhoneNumbersForUids).mockResolvedValue(
+                new Map([['u2', '+15551234567']]),
+            );
+
+            const result = await userService.getUsersByIds(['u1', 'u2'], { includePrivateData: true });
+
+            expect(deps.getPhoneNumbersForUids).toHaveBeenCalledWith(['u2']);
+            expect(result[0].phoneNumber).toBeUndefined();
+            expect(result[1].phoneNumber).toBe('+15551234567');
+        });
+    });
 });
