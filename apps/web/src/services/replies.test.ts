@@ -4,69 +4,46 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 vi.mock('server-only', () => { return {}; });
 
 import { ReplyService } from './replies';
+import type { ReplyDependencies } from './replies-dependencies';
 import { hydrationService } from './hydration';
 import { userService } from './users';
-
-// Mock dependencies
-vi.mock('@/lib/firebase/admin', () => ({
-    getAdminDb: vi.fn(),
-}));
+import { NotFoundError } from 'shared/errors';
 
 vi.mock('./hydration', () => ({
     hydrationService: {
         hydrateReply: vi.fn(),
-    }
+    },
 }));
 
 vi.mock('./users', () => ({
     userService: {
         ensureUserExists: vi.fn(),
-    }
+    },
 }));
 
-// Mock firebase-admin
-vi.mock('firebase-admin', () => ({
-    firestore: {
-        FieldValue: {
-            increment: (n: number) => ({ method: 'increment', value: n }),
-            serverTimestamp: () => ({ method: 'serverTimestamp' }),
-        },
-        Timestamp: {
-            now: () => new Date(),
-        }
-    }
-}));
+function makeMockDeps(): ReplyDependencies {
+    return {
+        queryByPromptId: vi.fn().mockResolvedValue([]),
+        queryByPromptIds: vi.fn().mockResolvedValue([]),
+        getReplyById: vi.fn().mockResolvedValue(null),
+        newReplyId: vi.fn().mockReturnValue('reply-new-id'),
+        updateReply: vi.fn().mockResolvedValue(undefined),
+        bulkUpdateReplies: vi.fn().mockResolvedValue(undefined),
+        markReplyRead: vi.fn().mockResolvedValue(undefined),
+        bulkMarkRepliesRead: vi.fn().mockResolvedValue(undefined),
+        newActivityId: vi.fn().mockReturnValue('activity-new-id'),
+        createReplyWithCounterIncrement: vi.fn().mockResolvedValue(undefined),
+        now: vi.fn().mockReturnValue(new Date('2026-04-17T00:00:00Z')),
+    };
+}
 
 describe('ReplyService', () => {
     let replyService: ReplyService;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let mockDb: any;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let mockTransaction: any;
+    let mockDeps: ReplyDependencies;
 
     beforeEach(() => {
-        mockTransaction = {
-            get: vi.fn(),
-            set: vi.fn(),
-            update: vi.fn(),
-        };
-
-        mockDb = {
-            collection: vi.fn(() => ({
-                doc: vi.fn((id) => ({
-                    id: id || 'new-id',
-                    get: vi.fn().mockResolvedValue({
-                        exists: true,
-                        data: () => ({})
-                    })
-                })),
-            })),
-            runTransaction: vi.fn(async (callback) => {
-                return await callback(mockTransaction);
-            }),
-        };
-
-        replyService = new ReplyService(mockDb);
+        mockDeps = makeMockDeps();
+        replyService = new ReplyService(mockDeps);
 
         vi.clearAllMocks();
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -80,54 +57,46 @@ describe('ReplyService', () => {
     });
 
     describe('createReplyTransaction', () => {
-        it('should run a transaction that saves the reply and increments prompt count', async () => {
+        it('delegates the atomic write to deps.createReplyWithCounterIncrement with the validated reply and an activity record', async () => {
             const input = {
                 promptId: 'prompt-123',
                 audioUrl: 'https://example.com/audio.webm',
             };
             const userId = 'user-456';
 
-            // Mock prompt exists check in transaction
-            mockTransaction.get.mockResolvedValue({ exists: true });
-
             await replyService.createReplyTransaction(userId, input);
 
-            // Verify transaction was run
-            expect(mockDb.runTransaction).toHaveBeenCalled();
+            expect(mockDeps.createReplyWithCounterIncrement).toHaveBeenCalledTimes(1);
+            const [reply, activity] = vi.mocked(mockDeps.createReplyWithCounterIncrement).mock.calls[0];
 
-            // Verify prompt check
-            expect(mockTransaction.get).toHaveBeenCalled();
+            expect(reply).toMatchObject({
+                id: 'reply-new-id',
+                promptId: input.promptId,
+                authorId: userId,
+                audioUrl: input.audioUrl,
+                status: 'live',
+            });
 
-            // Verify reply creation (set)
-            expect(mockTransaction.set).toHaveBeenCalledWith(
-                expect.objectContaining({ id: expect.any(String) }), // The reply ref
-                expect.objectContaining({ // The reply data
-                    promptId: input.promptId,
-                    authorId: userId,
-                    audioUrl: input.audioUrl,
-                    status: 'live'
-                })
-            );
-
-            // Verify prompt update (increment)
-            expect(mockTransaction.update).toHaveBeenCalledWith(
-                expect.objectContaining({ id: 'prompt-123' }), // The prompt ref
-                expect.objectContaining({
-                    replyCount: expect.objectContaining({ method: 'increment', value: 1 }),
-                    lastReplyAt: expect.objectContaining({ method: 'serverTimestamp' })
-                })
-            );
+            // Atomicity contract: activity must travel with the reply so that
+            // it's either both written or neither written.
+            expect(activity).toMatchObject({
+                id: 'activity-new-id',
+                type: 'Reply',
+                actor: userId,
+                object: reply,
+            });
         });
 
-        it('should throw if prompt does not exist', async () => {
+        it('propagates NotFoundError when deps reports the prompt does not exist', async () => {
             const input = {
                 promptId: 'prompt-missing',
                 audioUrl: 'https://example.com/audio.webm',
             };
             const userId = 'user-456';
 
-            // Mock prompt DOES NOT exist
-            mockTransaction.get.mockResolvedValue({ exists: false });
+            vi.mocked(mockDeps.createReplyWithCounterIncrement).mockRejectedValue(
+                new NotFoundError('Prompt prompt-missing does not exist.'),
+            );
 
             await expect(replyService.createReplyTransaction(userId, input))
                 .rejects
