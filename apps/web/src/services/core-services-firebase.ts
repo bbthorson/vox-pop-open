@@ -6,15 +6,16 @@ import { userService } from './users';
 import { organizationService } from './organizations';
 import { replyService } from './replies';
 import { rssService } from './rss';
+import { hydrationService } from './hydration';
 
 /**
  * Firebase-wired implementation of the `CoreServices` interface.
  *
  * This file is the single place where core-service wiring touches the
- * concrete Firebase-backed singletons. Core-destined files (e.g., `feeds.ts`)
- * depend only on the contract interfaces in `core-services.ts` and receive
- * this binding via constructor injection. When those files physically move
- * to `packages/core/`, the import of this module stays in `apps/web/`.
+ * concrete Firebase-backed singletons. Core-destined files depend only on
+ * the contract interfaces in `core-services.ts` and receive this binding
+ * via constructor injection. When those files physically move to
+ * `packages/core/`, the import of this module stays in `apps/web/`.
  *
  * ## RSC caching
  *
@@ -31,16 +32,34 @@ import { rssService } from './rss';
 const cachedGetUserDataByUid = cache((uid: string) => userService.getUserDataByUid(uid));
 
 export const firebaseCoreServices: CoreServices = {
+    hydration: {
+        hydratePrompt: (document, prefetchedAuthor) =>
+            hydrationService.hydratePrompt(document, prefetchedAuthor),
+        hydrateReply: (record, knownRecipient, preloadedAuthor) =>
+            hydrationService.hydrateReply(record, knownRecipient, preloadedAuthor),
+        hydrateRepliesWithRecipient: (records, recipient, options) =>
+            hydrationService.hydrateRepliesWithRecipient(records, recipient, options),
+        hydrateOrganization: (record, currentUserRole) =>
+            hydrationService.hydrateOrganization(record, currentUserRole),
+        hydrateOrganizations: (records, currentUserId) =>
+            hydrationService.hydrateOrganizations(records, currentUserId),
+        hydrateMembers: (records) => hydrationService.hydrateMembers(records),
+        hydrateInvite: (record, prefetchedOrgName) =>
+            hydrationService.hydrateInvite(record, prefetchedOrgName),
+    },
     prompts: {
         getPromptsForUser: (userId, limit, lastPromptId, publicOnly) =>
             promptService.getPromptsForUser(userId, limit, lastPromptId, publicOnly),
         getPromptsForOrgContext: (orgId, limit, lastPromptId, publicOnly) =>
             promptService.getPromptsForOrgContext(orgId, limit, lastPromptId, publicOnly),
+        getPromptRecord: (promptId) => promptService.getPromptRecord(promptId),
+        createPrompt: (input) => promptService.createPrompt(input),
     },
     users: {
         getUserData: (handle) => userService.getUserData(handle),
         getUserDataByUid: cachedGetUserDataByUid,
         getUsersByIds: (uids, options) => userService.getUsersByIds(uids, options),
+        ensureUserExists: (uid) => userService.ensureUserExists(uid),
     },
     organizations: {
         getOrganizationBySlug: (slug, currentUserId) =>

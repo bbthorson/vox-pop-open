@@ -8,7 +8,8 @@ import {
     OrgInviteRecordSchema,
 } from 'shared/types/records';
 import type { OrganizationView, OrganizationMemberView, OrgInviteView } from 'shared/types/views';
-import { hydrationService } from './hydration';
+import type { CoreServices } from '@vox-pop/core/services/core-services';
+import { firebaseCoreServices } from './core-services-firebase';
 import {
     OrganizationDependencies,
     firebaseOrganizationDependencies,
@@ -18,19 +19,33 @@ import {
  * OrganizationService is the business-logic layer for organizations, members,
  * and invites: validation, hydration, role enforcement. Data access is
  * delegated to an injected `OrganizationDependencies` binding (defaulting to
- * Firestore-backed).
+ * Firestore-backed). Peer-service access flows through the injected
+ * `CoreServices` (Phase 2.5 DI container).
  *
  * This service has zero Firebase imports — coupling to the store lives in
  * `organizations-dependencies.ts`. See `specs/decoupling-migration.md`.
- *
- * Hydration is intentionally referenced at module scope (not injected) because
- * of a module-load cycle between hydration/users/prompts. See the "Module-load
- * pitfall" section of the migration spec.
  */
 export class OrganizationService {
+    private readonly _services?: CoreServices;
+
     constructor(
         private readonly deps: OrganizationDependencies = firebaseOrganizationDependencies,
-    ) {}
+        services?: CoreServices,
+    ) {
+        this._services = services;
+    }
+
+    /**
+     * Lazy accessor for CoreServices. `firebaseCoreServices` cannot appear as
+     * a default parameter expression because
+     * `core-services-firebase.ts` imports `organizationService` from this
+     * module — reading the binding at construction time would TDZ. The
+     * getter defers resolution to method-call time. See the "Module-load
+     * pitfall" section in specs/decoupling-migration.md.
+     */
+    private get services(): CoreServices {
+        return this._services ?? firebaseCoreServices;
+    }
 
     // =========================================================================
     // Organization CRUD
@@ -103,7 +118,7 @@ export class OrganizationService {
         if (currentUserId) {
             role = (await this.deps.getMemberRole(orgId, currentUserId)) || undefined;
         }
-        return hydrationService.hydrateOrganization(record, role);
+        return this.services.hydration.hydrateOrganization(record, role);
     }
 
     /**
@@ -117,7 +132,7 @@ export class OrganizationService {
         if (currentUserId) {
             role = (await this.deps.getMemberRole(record.id, currentUserId)) || undefined;
         }
-        return hydrationService.hydrateOrganization(record, role);
+        return this.services.hydration.hydrateOrganization(record, role);
     }
 
     /**
@@ -126,7 +141,7 @@ export class OrganizationService {
     async getUserOrganizations(userId: string): Promise<OrganizationView[]> {
         const records = await this.deps.getOrganizationsForMember(userId);
         if (records.length === 0) return [];
-        return hydrationService.hydrateOrganizations(records, userId);
+        return this.services.hydration.hydrateOrganizations(records, userId);
     }
 
     // =========================================================================
@@ -168,7 +183,7 @@ export class OrganizationService {
      */
     async getMembers(orgId: string): Promise<OrganizationMemberView[]> {
         const records = await this.deps.listMembers(orgId);
-        return hydrationService.hydrateMembers(records);
+        return this.services.hydration.hydrateMembers(records);
     }
 
     /**
@@ -257,7 +272,7 @@ export class OrganizationService {
     async getInvite(orgId: string, inviteId: string): Promise<OrgInviteView | null> {
         const record = await this.deps.getInviteById(orgId, inviteId);
         if (!record) return null;
-        return hydrationService.hydrateInvite(record);
+        return this.services.hydration.hydrateInvite(record);
     }
 
     /**

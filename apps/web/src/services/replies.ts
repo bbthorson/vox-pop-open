@@ -4,9 +4,8 @@ import type { ReplyView, ReplyRecord, ProfileView } from 'shared/types';
 import { NotFoundError, ForbiddenError } from 'shared/errors';
 import logger from '@/lib/logger';
 
-import { hydrationService } from './hydration';
-import { userService } from './users';
-import { promptService } from './prompts';
+import type { CoreServices } from '@vox-pop/core/services/core-services';
+import { firebaseCoreServices } from './core-services-firebase';
 import {
     ReplyDependencies,
     firebaseReplyDependencies,
@@ -15,19 +14,31 @@ import {
 /**
  * ReplyService is the business-logic layer for replies: validation, hydration,
  * ownership enforcement, search. Data access is delegated to an injected
- * `ReplyDependencies` binding (defaulting to Firestore-backed).
+ * `ReplyDependencies` binding; peer-service access flows through the
+ * injected `CoreServices` (Phase 2.5 DI container).
  *
  * This service has zero Firebase imports — coupling to the store lives in
  * `replies-dependencies.ts`. See `specs/decoupling-migration.md`.
- *
- * Hydration, userService, promptService are referenced at module scope (not
- * injected) to respect the module-load cycle documented in the migration
- * spec's "Module-load pitfall" section.
  */
 export class ReplyService {
+    private readonly _services?: CoreServices;
+
     constructor(
         private readonly deps: ReplyDependencies = firebaseReplyDependencies,
-    ) {}
+        services?: CoreServices,
+    ) {
+        this._services = services;
+    }
+
+    /**
+     * Lazy accessor for CoreServices — the getter defers the
+     * `firebaseCoreServices` read to method-call time so the module-load
+     * cycle through core-services-firebase doesn't TDZ. See the
+     * "Module-load pitfall" section in specs/decoupling-migration.md.
+     */
+    private get services(): CoreServices {
+        return this._services ?? firebaseCoreServices;
+    }
 
     async getRepliesForPrompt(
         userId: string,
@@ -57,7 +68,7 @@ export class ReplyService {
             includeArchived: options?.includeArchived,
         });
 
-        const validReplies = await hydrationService.hydrateRepliesWithRecipient(records, recipient, { includePrivateData: isAuthor });
+        const validReplies = await this.services.hydration.hydrateRepliesWithRecipient(records, recipient, { includePrivateData: isAuthor });
         logger.info(`[ReplyService] Found ${validReplies.length} replies for prompt: ${prompt.id}`);
         return validReplies;
     }
@@ -78,7 +89,7 @@ export class ReplyService {
         });
 
         // In CRM context, the recipient IS the author of these prompts, so we include private data.
-        const hydrated = await hydrationService.hydrateRepliesWithRecipient(allRecords, recipient, { includePrivateData: true });
+        const hydrated = await this.services.hydration.hydrateRepliesWithRecipient(allRecords, recipient, { includePrivateData: true });
 
         const map = new Map<string, ReplyView[]>();
         hydrated.forEach(reply => {
@@ -102,7 +113,7 @@ export class ReplyService {
         const reply = await this.deps.getReplyById(replyId);
         if (!reply) throw new NotFoundError(`Reply ${replyId} not found.`);
 
-        const prompt = await promptService.getPromptRecord(reply.promptId);
+        const prompt = await this.services.prompts.getPromptRecord(reply.promptId);
         if (!prompt) throw new NotFoundError(`Parent prompt not found.`);
         if (prompt.authorId !== authenticatedUid) throw new ForbiddenError('You do not own the prompt for this reply.');
 
@@ -141,7 +152,7 @@ export class ReplyService {
         }
 
         const promptIds = [...new Set(validReplies.map(r => r.promptId))];
-        const prompts = await Promise.all(promptIds.map(id => promptService.getPromptRecord(id)));
+        const prompts = await Promise.all(promptIds.map(id => this.services.prompts.getPromptRecord(id)));
         for (const prompt of prompts) {
             if (!prompt) throw new NotFoundError('Parent prompt not found.');
             if (prompt.authorId !== authenticatedUid) throw new ForbiddenError('You do not own all prompts for these replies.');
@@ -158,13 +169,13 @@ export class ReplyService {
         dateTo?: Date;
         readStatus?: 'read' | 'unread' | 'all';
     }): Promise<ReplyView[]> {
-        const user = await userService.getUserDataByUid(userId);
+        const user = await this.services.users.getUserDataByUid(userId);
         if (!user) throw new NotFoundError('User not found.');
 
-        // Dynamic import preserved from the pre-DI version to keep the
-        // user → prompt → reply call chain loose at module-load time.
-        const { getPromptsForUser } = await import('./prompts').then(m => ({ getPromptsForUser: m.promptService.getPromptsForUser.bind(m.promptService) }));
-        const prompts = await getPromptsForUser(userId, 100, undefined, false);
+        // Peer-service access flows through CoreServices — the dynamic
+        // import this replaced existed only to break the old module cycle,
+        // which the DI seam now handles naturally.
+        const prompts = await this.services.prompts.getPromptsForUser(userId, 100, undefined, false);
         let promptIds = prompts.map(p => p.record.id);
 
         if (filters?.promptId) {
@@ -217,7 +228,7 @@ export class ReplyService {
     async createReplyTransaction(userId: string, input: { promptId: string; audioUrl: string }) {
         // 1. Ensure User Profile Exists.
         // If the user doesn't exist (e.g. phone auth in widget), create a stub user.
-        await userService.ensureUserExists(userId);
+        await this.services.users.ensureUserExists(userId);
 
         // 2. Construct Candidate ReplyRecord.
         const replyId = this.deps.newReplyId();
@@ -254,7 +265,7 @@ export class ReplyService {
         // 5. AI enrichment is handled by Cloud Functions (single source of
         // truth), so no explicit trigger is fired here.
 
-        return hydrationService.hydrateReply(validRecord);
+        return this.services.hydration.hydrateReply(validRecord);
     }
 
     async getReplyRecord(replyId: string): Promise<ReplyRecord | null> {

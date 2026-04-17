@@ -2,7 +2,8 @@ import 'server-only';
 import { cache } from 'react';
 import type { UserRecord, ProfileView } from 'shared/types';
 import { NotFoundError } from 'shared/errors';
-import { promptService as modulePromptService } from '@/services/prompts';
+import type { CoreServices } from '@vox-pop/core/services/core-services';
+import { firebaseCoreServices } from './core-services-firebase';
 import logger from '@/lib/logger';
 import {
     UpdateProfileDto,
@@ -15,47 +16,36 @@ export type { UpdateProfileDto } from './users-dependencies';
 const DEFAULT_SYSTEM_GREETING_URL = 'https://storage.googleapis.com/voxpop-public/defaults/inbox-greeting.mp3';
 
 /**
- * Narrow view of PromptService that UserService depends on. Kept explicit so
- * the circular dep between users and prompts travels through a minimal
- * interface rather than the full service surface.
- */
-interface PromptServiceLike {
-    getPromptRecord(promptId: string): Promise<unknown | null>;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    createPrompt(input: any): Promise<unknown>;
-}
-
-/**
  * UserService is the business-logic layer for users: handle resolution,
  * profile hydration, onboarding, and handle-swap orchestration. Data access
- * is delegated to an injected `UserDependencies` binding (defaulting to
- * Firestore + Firebase Auth backed).
+ * is delegated to an injected `UserDependencies` binding; peer-service
+ * access (e.g., creating the General Inbox prompt in `ensureUserExists`)
+ * flows through the injected `CoreServices` (Phase 2.5 DI container).
  *
  * This service has zero Firebase imports — coupling to the store lives in
  * `users-dependencies.ts`. See `specs/decoupling-migration.md`.
  *
- * Circular dependency: users → prompts → users (via `ensureUserExists`
- * creating a General Inbox prompt). Resolved via a lazy getter that reads
- * `modulePromptService` at method-call time rather than as a constructor
- * default value — the latter triggers a TDZ bug during module load. See
- * the "Module-load pitfall" section of the migration spec.
+ * Circular dependency: users → prompts → users. Resolved by the
+ * `CoreServices` lazy-getter pattern — the binding is read at method-call
+ * time rather than as a constructor default value, which would TDZ during
+ * module load. See the "Module-load pitfall" section of the migration spec.
  */
 export class UserService {
-    private readonly _prompts?: PromptServiceLike;
+    private readonly _services?: CoreServices;
 
     constructor(
         private readonly deps: UserDependencies = firebaseUserDependencies,
-        promptServiceOverride?: PromptServiceLike,
+        services?: CoreServices,
     ) {
-        this._prompts = promptServiceOverride;
+        this._services = services;
     }
 
     /**
-     * Lazy accessor for PromptService — see class doc for why this MUST NOT
-     * appear as a default parameter value.
+     * Lazy accessor for CoreServices — MUST NOT appear as a default
+     * parameter expression.
      */
-    private get prompts(): PromptServiceLike {
-        return this._prompts ?? modulePromptService;
+    private get services(): CoreServices {
+        return this._services ?? firebaseCoreServices;
     }
 
     async getUserData(handle: string): Promise<ProfileView | null> {
@@ -149,9 +139,9 @@ export class UserService {
 
         try {
             const inboxId = `inbox_${uid}`;
-            const inboxPrompt = await this.prompts.getPromptRecord(inboxId);
+            const inboxPrompt = await this.services.prompts.getPromptRecord(inboxId);
             if (!inboxPrompt) {
-                await this.prompts.createPrompt({
+                await this.services.prompts.createPrompt({
                     id: inboxId,
                     title: 'General Inbox',
                     description: 'System prompt for SIP voicemails',

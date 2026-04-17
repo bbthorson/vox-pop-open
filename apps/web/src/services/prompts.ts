@@ -1,7 +1,6 @@
 import 'server-only';
 import { cache } from 'react';
 import { PromptView, PromptRecord } from 'shared/types';
-import { hydrationService } from './hydration';
 import { PromptDependencies, firebasePromptDependencies, PromptQueryOptions } from './prompts-dependencies';
 import type { CoreServices } from '@vox-pop/core/services/core-services';
 import { firebaseCoreServices } from './core-services-firebase';
@@ -90,7 +89,7 @@ export class PromptService {
       const prompts = await Promise.all(
         documents.map(async (doc) => {
           try {
-            return await hydrationService.hydratePrompt(doc, authorProfile || undefined);
+            return await this.services.hydration.hydratePrompt(doc, authorProfile || undefined);
           } catch (error) {
             logger.error(`[PromptService] Failed to hydrate prompt ${doc.id}:`, error);
             return null;
@@ -126,7 +125,7 @@ export class PromptService {
       const prompts = await Promise.all(
         documents.map(async (doc) => {
           try {
-            return await hydrationService.hydratePrompt(doc);
+            return await this.services.hydration.hydratePrompt(doc);
           } catch (error) {
             logger.error(`[PromptService] Failed to hydrate prompt ${doc.id}:`, error);
             return null;
@@ -154,7 +153,7 @@ export class PromptService {
         logger.warn(`[PromptService] Prompt data not found at prompts/${promptId}`);
         return null;
       }
-      return await hydrationService.hydratePrompt(document);
+      return await this.services.hydration.hydratePrompt(document);
     } catch (error) {
       logger.error(`[PromptService] Error fetching prompt data for prompts/${promptId}:`, error);
       throw error;
