@@ -3,6 +3,7 @@ vi.mock('server-only', () => ({}));
 
 import { UserService } from './users';
 import type { UserDependencies } from './users-dependencies';
+import type { CoreServices } from '@vox-pop/core/services/core-services';
 import { ConflictError } from 'shared/errors';
 
 function makeMockDeps(overrides: Partial<UserDependencies> = {}): UserDependencies {
@@ -22,10 +23,20 @@ function makeMockDeps(overrides: Partial<UserDependencies> = {}): UserDependenci
     };
 }
 
-function makeMockPromptService() {
-    return {
+/**
+ * Minimal CoreServices mock — only populates fields UserService actually
+ * touches. Cast through `unknown` so tests don't have to stub every contract.
+ */
+function makeMockServices() {
+    const prompts = {
         getPromptRecord: vi.fn().mockResolvedValue(null),
         createPrompt: vi.fn().mockResolvedValue(undefined),
+        getPromptsForUser: vi.fn(),
+        getPromptsForOrgContext: vi.fn(),
+    };
+    return {
+        services: { prompts } as unknown as CoreServices,
+        prompts,
     };
 }
 
@@ -37,8 +48,9 @@ describe('UserService', () => {
 
     beforeEach(() => {
         deps = makeMockDeps();
-        prompts = makeMockPromptService();
-        userService = new UserService(deps, prompts);
+        const mock = makeMockServices();
+        prompts = mock.prompts;
+        userService = new UserService(deps, mock.services);
     });
 
     describe('ensureUserExists', () => {
