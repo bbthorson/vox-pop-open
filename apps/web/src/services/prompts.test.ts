@@ -5,29 +5,23 @@ vi.mock('server-only', () => { return {}; });
 
 import { PromptService } from './prompts';
 import { PromptDependencies } from './prompts-dependencies';
+import type { CoreServices } from '@vox-pop/core/services/core-services';
 import type { PromptDocument } from 'shared/types/storage';
 
-// Mock hydration and users as module-level mocks (users is dynamically imported
-// inside PromptService to break a circular dependency).
+// Hydration is referenced at module scope (not via CoreServices) — still mocked here.
 vi.mock('./hydration', () => ({
   hydrationService: {
     hydratePrompt: vi.fn(),
   },
 }));
 
-vi.mock('@/services/users', () => ({
-  userService: {
-    getUserDataByUid: vi.fn(),
-    getUserRecordByUid: vi.fn(),
-  },
-}));
-
 import { hydrationService } from './hydration';
-import { userService } from '@/services/users';
 
 describe('PromptService', () => {
   let promptService: PromptService;
   let mockDeps: PromptDependencies;
+  let mockServices: CoreServices;
+  let getUserDataByUidMock: ReturnType<typeof vi.fn>;
   let fakeDocuments: PromptDocument[];
 
   beforeEach(() => {
@@ -66,13 +60,34 @@ describe('PromptService', () => {
       now: vi.fn().mockReturnValue(new Date()),
     };
 
-    promptService = new PromptService(mockDeps);
+    getUserDataByUidMock = vi.fn().mockResolvedValue({ id: 'user1', handle: 'user1' });
+    mockServices = {
+      prompts: {
+        getPromptsForUser: vi.fn(),
+        getPromptsForOrgContext: vi.fn(),
+      },
+      users: {
+        getUserData: vi.fn(),
+        getUserDataByUid: getUserDataByUidMock,
+        getUsersByIds: vi.fn(),
+      },
+      organizations: {
+        getOrganizationBySlug: vi.fn(),
+      },
+      replies: {
+        getRepliesForPrompts: vi.fn(),
+      },
+      rss: {
+        parseFeed: vi.fn(),
+      },
+    };
+
+    promptService = new PromptService(mockDeps, mockServices);
 
     vi.clearAllMocks();
     (hydrationService.hydratePrompt as ReturnType<typeof vi.fn>).mockResolvedValue({ id: 'hydrated' });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (userService.getUserDataByUid as any).mockResolvedValue({ id: 'user1', handle: 'user1' });
-    // Re-wire queryByAuthor after clearAllMocks stripped the resolved value above
+    // Re-wire resolved values after clearAllMocks stripped them above
+    getUserDataByUidMock.mockResolvedValue({ id: 'user1', handle: 'user1' });
     (mockDeps.queryByAuthor as ReturnType<typeof vi.fn>).mockResolvedValue(fakeDocuments);
   });
 
@@ -84,9 +99,9 @@ describe('PromptService', () => {
     const userId = 'user1';
     await promptService.getPromptsForUser(userId);
 
-    // Verify user fetched once
-    expect(userService.getUserDataByUid).toHaveBeenCalledTimes(1);
-    expect(userService.getUserDataByUid).toHaveBeenCalledWith(userId);
+    // Verify user fetched once via the injected CoreServices
+    expect(getUserDataByUidMock).toHaveBeenCalledTimes(1);
+    expect(getUserDataByUidMock).toHaveBeenCalledWith(userId);
 
     // Verify hydrationService.hydratePrompt called for each prompt with the author profile
     expect(hydrationService.hydratePrompt).toHaveBeenCalledTimes(2);
