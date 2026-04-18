@@ -23,6 +23,7 @@ import {
     SheetDescription,
 } from '@/components/ui/sheet';
 import { api } from '@/lib/api/client';
+import { cn } from '@/lib/utils';
 import { APP_CONFIG } from '@/config/app';
 import type { ProfileView } from 'shared/types';
 import type { DashboardTab } from '@/components/features/dashboard/UnifiedDashboardClient';
@@ -178,8 +179,19 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </div>
     );
 
+    // Editorial register — scoped to creator public pages (profile + prompt).
+    // Login, marketing, and other (public) routes stay on the workspace register
+    // until explicitly migrated. See specs/design-system.md dual-register section.
+    const isEditorialPublic = variant === 'public' && !!publicHandle;
+
     const mainContent = (
-        <Shell variant={variant} className={isDashboard ? 'flex-row' : ''}>
+        <Shell
+            variant={variant}
+            className={cn(
+                isDashboard ? 'flex-row' : '',
+                isEditorialPublic && 'theme-editorial'
+            )}
+        >
             {/* Sidebar - Only for dashboard */}
             {isDashboard && <AppSidebar />}
 

@@ -13,6 +13,7 @@ export default {
       fontFamily: {
         sans: ["var(--font-rubik)", "sans-serif"],
         heading: ["var(--font-arvo)", "serif"],
+        serif: ["var(--font-arvo)", "serif"],
       },
       colors: {
         background: 'hsl(var(--background))',
@@ -57,6 +58,17 @@ export default {
           DEFAULT: 'hsl(var(--info))',
           foreground: 'hsl(var(--info-foreground))'
         },
+        ink: {
+          strong: 'hsl(var(--ink-strong))',
+          muted: 'hsl(var(--ink-muted))',
+          subtle: 'hsl(var(--ink-subtle))',
+        },
+        surface: {
+          raised: 'hsl(var(--surface-raised))',
+          sunken: 'hsl(var(--surface-sunken))',
+        },
+        rule: 'hsl(var(--rule))',
+        'accent-warm': 'hsl(var(--accent-warm))',
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',
         ring: 'hsl(var(--ring))',
@@ -66,6 +78,19 @@ export default {
         lg: 'var(--radius)',
         md: 'calc(var(--radius) - 2px)',
         sm: 'calc(var(--radius) - 4px)'
+      },
+      maxWidth: {
+        prose: '62ch',
+        editorial: '72rem',
+      },
+      letterSpacing: {
+        editorial: '-0.01em',
+      },
+      lineHeight: {
+        editorial: '1.25',
+      },
+      boxShadow: {
+        editorial: 'var(--shadow-editorial)',
       },
       keyframes: {
         'accordion-down': {
