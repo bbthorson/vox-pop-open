@@ -103,8 +103,9 @@ export const firebasePromptDependencies: PromptDependencies = {
         // in organizations-dependencies.getOrganizationsForMember and
         // users-dependencies.getProfilesByIds.
         const snapshots: FirebaseFirestore.DocumentSnapshot[] = [];
+        const collection = db.collection('prompts');
         for (let i = 0; i < promptIds.length; i += FIRESTORE_GETALL_LIMIT) {
-            const refs = promptIds.slice(i, i + FIRESTORE_GETALL_LIMIT).map(id => db.collection('prompts').doc(id));
+            const refs = promptIds.slice(i, i + FIRESTORE_GETALL_LIMIT).map(id => collection.doc(id));
             const chunk = await db.getAll(...refs);
             snapshots.push(...chunk);
         }
