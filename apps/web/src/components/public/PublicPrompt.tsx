@@ -1,101 +1,309 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { ProfileView, PromptView } from 'shared/types';
 import { APP_CONFIG } from '@/config/app';
-import { TwoDotsAuthProvider } from './TwoDotsAuthContext';
+import { Share2 } from 'lucide-react';
+import { useAuth } from '@/components/auth/FirebaseAuthProvider';
+import { RecaptchaVerifier } from '@/lib/firebase/client';
+
+import { TwoDotsAuthProvider, useTwoDotsAuth } from './TwoDotsAuthContext';
 import { TwoDotsLayout } from './TwoDotsLayout';
 import { ListenDot } from './ListenDot';
 import { ReplyDot } from './ReplyDot';
 import { PromptCard } from './PromptCard';
+import { AuthGateSheet } from './AuthGateSheet';
+import { MergedDotSuccess } from './MergedDotSuccess';
+import { DotMark } from '@/components/public/dots/DotMark';
+import { DotPair } from '@/components/public/dots/DotPair';
+import {
+    EditorialDisplay,
+    EditorialLede,
+    EditorialMeta,
+} from '@/components/public/typography';
 
 interface PublicPromptProps {
-  user: ProfileView;
-  prompt: PromptView;
-  mode?: string;
+    user: ProfileView;
+    prompt: PromptView;
+    mode?: string;
 }
 
 /**
- * PublicPrompt — Two-dots layout for the public prompt page.
+ * PublicPrompt — the public prompt page.
  *
- * The page is the brand: two circles (listen + reply) connected by
- * a line with the prompt info. See CLAUDE.md "Branding: Two Dots".
+ * Non-embed surfaces render an editorial layout: serif hero, DotPair in
+ * stacked arrangement, inline share affordance, and a merged-dot success
+ * state. Auth lives in a bottom sheet (AuthGateSheet).
  *
- * Wraps everything in TwoDotsAuthProvider so ReplyDot can trigger
- * the inline auth gate (dial pad) in the connection area.
+ * Embed mode continues to use the legacy TwoDotsLayout while the embed
+ * viewport constraints get their own redesign pass.
  *
- * The @handle and share button live in the header (via PublicPromptHeaderActions),
- * not in this component.
+ * Card mode returns the static PromptCard for OG-style preview contexts.
  */
 export function PublicPrompt({ user, prompt, mode }: PublicPromptProps) {
-  const isEmbed = mode === 'embed';
-  const isCard = mode === 'card';
+    const isEmbed = mode === 'embed';
+    const isCard = mode === 'card';
 
-  if (isCard) {
-    const promptUrl = `${APP_CONFIG.BASE_URL}/@${user.handle}/${prompt.record.id}`;
-    return (
-      <PromptCard
-        title={prompt.record.title}
-        description={prompt.record.description}
-        authorName={user.displayName || undefined}
-        authorHandle={user.handle || undefined}
-        authorAvatarUrl={user.avatarUrl || undefined}
-        hasAudio={!!prompt.record.audioUrl}
-        promptUrl={promptUrl}
-      />
-    );
-  }
-
-  return (
-    <>
-      {/* Structured data for SEO */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify({
-            '@context': 'https://schema.org',
-            '@type': 'Question',
-            name: prompt.record.title,
-            text: prompt.record.description,
-            dateCreated: prompt.record.createdAt,
-            author: {
-              '@type': 'Person',
-              name: user.displayName || user.handle,
-              url: `${APP_CONFIG.BASE_URL}/@${user.handle}`,
-            },
-          }),
-        }}
-      />
-
-      <TwoDotsAuthProvider>
-        <TwoDotsLayout
-          title={prompt.record.title}
-          description={prompt.record.description}
-          isEmbed={isEmbed}
-          hasExternalFooter={!isEmbed}
-          creatorHandle={user.handle || undefined}
-          creatorDisplayName={user.displayName || undefined}
-          listenContent={
-            prompt.record.audioUrl ? (
-              <ListenDot
-                audioUrl={prompt.record.audioUrl}
-                peaks={prompt.record.waveformPeaks}
-              />
-            ) : (
-              <div className="text-sm text-muted-foreground text-center">
-                Text-only prompt
-              </div>
-            )
-          }
-          replyContent={
-            <ReplyDot
-              promptId={prompt.record.id}
-              hostName={user.displayName || user.handle || undefined}
-              isEmbed={isEmbed}
+    if (isCard) {
+        const promptUrl = `${APP_CONFIG.BASE_URL}/@${user.handle}/${prompt.record.id}`;
+        return (
+            <PromptCard
+                title={prompt.record.title}
+                description={prompt.record.description}
+                authorName={user.displayName || undefined}
+                authorHandle={user.handle || undefined}
+                authorAvatarUrl={user.avatarUrl || undefined}
+                hasAudio={!!prompt.record.audioUrl}
+                promptUrl={promptUrl}
             />
-          }
+        );
+    }
+
+    // Structured data shared across embed + editorial layouts.
+    const ldJson = (
+        <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{
+                __html: JSON.stringify({
+                    '@context': 'https://schema.org',
+                    '@type': 'Question',
+                    name: prompt.record.title,
+                    text: prompt.record.description,
+                    dateCreated: prompt.record.createdAt,
+                    author: {
+                        '@type': 'Person',
+                        name: user.displayName || user.handle,
+                        url: `${APP_CONFIG.BASE_URL}/@${user.handle}`,
+                    },
+                }),
+            }}
         />
-      </TwoDotsAuthProvider>
-    </>
-  );
+    );
+
+    if (isEmbed) {
+        return (
+            <>
+                {ldJson}
+                <TwoDotsAuthProvider>
+                    <TwoDotsLayout
+                        title={prompt.record.title}
+                        description={prompt.record.description}
+                        isEmbed
+                        hasExternalFooter={false}
+                        creatorHandle={user.handle || undefined}
+                        creatorDisplayName={user.displayName || undefined}
+                        listenContent={
+                            prompt.record.audioUrl ? (
+                                <ListenDot
+                                    audioUrl={prompt.record.audioUrl}
+                                    peaks={prompt.record.waveformPeaks}
+                                />
+                            ) : (
+                                <div className="text-sm text-muted-foreground text-center">
+                                    Text-only prompt
+                                </div>
+                            )
+                        }
+                        replyContent={
+                            <ReplyDot
+                                promptId={prompt.record.id}
+                                hostName={user.displayName || user.handle || undefined}
+                                isEmbed
+                            />
+                        }
+                    />
+                </TwoDotsAuthProvider>
+            </>
+        );
+    }
+
+    return (
+        <>
+            {ldJson}
+            <TwoDotsAuthProvider>
+                <EditorialPublicPrompt user={user} prompt={prompt} />
+            </TwoDotsAuthProvider>
+        </>
+    );
+}
+
+// =============================================================================
+// Editorial layout (non-embed)
+// =============================================================================
+
+function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: PromptView }) {
+    const { auth } = useAuth();
+    const { mergeState, resetMerge, recaptchaRef, setRecaptchaReady } = useTwoDotsAuth();
+    const isMerged = mergeState !== null;
+
+    // Eagerly initialize invisible reCAPTCHA so the Google script is ready
+    // before the user hits the auth sheet. Moved out of the legacy
+    // TwoDotsLayout so editorial pages still get the same preload win.
+    useEffect(() => {
+        if (!auth || recaptchaRef.current) return;
+
+        let cancelled = false;
+        const init = async () => {
+            try {
+                const verifier = new RecaptchaVerifier(auth, 'recaptcha-preload', {
+                    size: 'invisible',
+                    callback: () => {},
+                    'expired-callback': () => {
+                        // Do NOT recreate — Firebase fetches a fresh token on next use.
+                    },
+                });
+                await verifier.render();
+                if (cancelled) {
+                    try { verifier.clear(); } catch { /* already cleared */ }
+                    return;
+                }
+                recaptchaRef.current = verifier;
+                setRecaptchaReady(true);
+            } catch (err) {
+                console.error('Failed to pre-initialize reCAPTCHA:', err);
+            }
+        };
+
+        init();
+
+        return () => {
+            cancelled = true;
+            try { recaptchaRef.current?.clear(); } catch { /* may already be cleared */ }
+            recaptchaRef.current = null;
+            setRecaptchaReady(false);
+        };
+    }, [auth, recaptchaRef, setRecaptchaReady]);
+
+    const promptUrl =
+        typeof window !== 'undefined' ? window.location.href : '';
+
+    const handleShare = async () => {
+        const shareData = {
+            title: prompt.record.title || 'Vox Pop',
+            text: 'Listen and respond on Vox Pop',
+            url: promptUrl,
+        };
+        if (typeof navigator !== 'undefined' && navigator.share && navigator.canShare?.(shareData)) {
+            try {
+                await navigator.share(shareData);
+            } catch {
+                /* user cancelled */
+            }
+        } else if (typeof navigator !== 'undefined') {
+            try {
+                await navigator.clipboard.writeText(promptUrl);
+            } catch {
+                /* ignore */
+            }
+        }
+    };
+
+    return (
+        <div className="relative flex flex-col items-center justify-center w-full flex-grow px-6 py-10 md:py-14">
+            {/* Invisible reCAPTCHA preload target */}
+            <div id="recaptcha-preload" />
+
+            <AnimatePresence mode="popLayout">
+                {isMerged ? (
+                    <motion.div
+                        key="merged"
+                        className="flex w-full flex-col items-center justify-center flex-grow"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        transition={{ duration: 0.3 }}
+                    >
+                        <MergedDotSuccess
+                            dotSize={240}
+                            isNewUser={mergeState.isNewUser}
+                            creatorHandle={user.handle || undefined}
+                            creatorDisplayName={user.displayName || undefined}
+                            onSendAnother={resetMerge}
+                        />
+                    </motion.div>
+                ) : (
+                    <motion.div
+                        key="idle"
+                        className="w-full max-w-editorial mx-auto flex flex-col items-center gap-10"
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: 0.3 }}
+                    >
+                        {/* Hero band */}
+                        <div className="flex flex-col items-center text-center gap-4 max-w-prose">
+                            <EditorialMeta>A prompt from @{user.handle}</EditorialMeta>
+                            <EditorialDisplay as="h1">
+                                {prompt.record.title}
+                            </EditorialDisplay>
+                            {prompt.record.description && (
+                                <EditorialLede>
+                                    {prompt.record.description}
+                                </EditorialLede>
+                            )}
+                        </div>
+
+                        {/* Dots band — stacked variant with editorial token treatment */}
+                        <div className="w-full max-w-md">
+                            <DotPair
+                                variant="stacked"
+                                listen={
+                                    <DotMark
+                                        variant="filled"
+                                        tone="primary"
+                                        size={220}
+                                        label="LISTEN"
+                                        layoutId="listen-dot"
+                                    >
+                                        {prompt.record.audioUrl ? (
+                                            <ListenDot
+                                                audioUrl={prompt.record.audioUrl}
+                                                peaks={prompt.record.waveformPeaks}
+                                            />
+                                        ) : (
+                                            <div className="text-sm text-ink-muted text-center px-4">
+                                                Text-only prompt
+                                            </div>
+                                        )}
+                                    </DotMark>
+                                }
+                                reply={
+                                    <DotMark
+                                        variant="ring"
+                                        tone="accent-warm"
+                                        size={220}
+                                        label="REPLY"
+                                        layoutId="reply-dot"
+                                    >
+                                        <ReplyDot
+                                            promptId={prompt.record.id}
+                                            hostName={user.displayName || user.handle || undefined}
+                                        />
+                                    </DotMark>
+                                }
+                            />
+                        </div>
+
+                        {/* Action band — inline editorial share row */}
+                        <div className="w-full max-w-prose">
+                            <div className="flex items-center justify-between border-t border-rule/60 pt-4">
+                                <EditorialMeta>Share this prompt</EditorialMeta>
+                                <button
+                                    onClick={handleShare}
+                                    className="inline-flex items-center gap-2 text-sm text-ink-muted hover:text-ink-strong transition-colors"
+                                    aria-label="Share this prompt"
+                                >
+                                    <Share2 className="h-4 w-4" />
+                                    <span>Share</span>
+                                </button>
+                            </div>
+                        </div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
+
+            {/* Auth gate bottom sheet — always mounted, opens on reply submission */}
+            <AuthGateSheet isEmbed={false} />
+        </div>
+    );
 }
