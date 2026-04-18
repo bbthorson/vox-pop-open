@@ -242,7 +242,7 @@ Expected impact, from [the scoping analysis in the PR thread](#):
 
 **Carried-over cleanups** (small, not Phase-3-specific but tracked here rather than lost):
 
-- ☐ Add FIRESTORE_GETALL_LIMIT chunking to [firebasePromptDependencies.getRecordsByIds](../apps/web/src/services/prompts-dependencies.ts) and [firebaseReplyDependencies.getRepliesByIds](../apps/web/src/services/replies-dependencies.ts) for consistency with organizations-dependencies.ts and users-dependencies.ts. Missed when the batch methods were added; Firestore's getAll caps at 1000 refs per call. Practically unreachable today (bounded by UI selection sizes) but worth squaring the consistency.
+- ✅ FIRESTORE_GETALL_LIMIT chunking added to [firebasePromptDependencies.getRecordsByIds](../apps/web/src/services/prompts-dependencies.ts) and [firebaseReplyDependencies.getRepliesByIds](../apps/web/src/services/replies-dependencies.ts) for consistency with organizations-dependencies.ts and users-dependencies.ts.
 
 ### Phase 4 — Core Extraction
 

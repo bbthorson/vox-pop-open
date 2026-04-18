@@ -14,6 +14,14 @@ export type {
 
 // --- Firestore-backed default implementation ---
 
+/**
+ * Firestore `db.getAll()` accepts at most 1000 document references per call.
+ * Bulk fetches chunk against this limit rather than hoping callers don't
+ * exceed it. Same constant + pattern as organizations-dependencies.ts and
+ * users-dependencies.ts.
+ */
+const FIRESTORE_GETALL_LIMIT = 1000;
+
 async function applyListQuery(
     base: FirebaseFirestore.Query,
     options: PromptQueryOptions | undefined,
@@ -87,9 +95,21 @@ export const firebasePromptDependencies: PromptDependencies = {
     async getRecordsByIds(promptIds) {
         if (promptIds.length === 0) return [];
         const db = getAdminDb();
-        // `getAll` returns docs in input order — single RPC instead of N.
-        const refs = promptIds.map(id => db.collection('prompts').doc(id));
-        const snapshots = await db.getAll(...refs);
+
+        // `getAll` caps at 1000 refs per call; chunk for safety. Practically
+        // unreachable in bulk ownership checks today (bounded by UI selection
+        // sizes), but the binding is the right place to handle the cap so
+        // future callers don't have to remember. Matches the chunking used
+        // in organizations-dependencies.getOrganizationsForMember and
+        // users-dependencies.getProfilesByIds.
+        const snapshots: FirebaseFirestore.DocumentSnapshot[] = [];
+        const collection = db.collection('prompts');
+        for (let i = 0; i < promptIds.length; i += FIRESTORE_GETALL_LIMIT) {
+            const refs = promptIds.slice(i, i + FIRESTORE_GETALL_LIMIT).map(id => collection.doc(id));
+            const chunk = await db.getAll(...refs);
+            snapshots.push(...chunk);
+        }
+
         return snapshots.map(snap => {
             if (!snap.exists) return null;
             const data = snap.data();
