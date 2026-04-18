@@ -150,7 +150,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     // Public page detection — extract @handle from URL
     // Prompt page: /@brad/prompt-id or /brad/prompt-id (two segments)
     // Profile page: /@brad or /brad (one segment, excluding known app routes)
-    const KNOWN_ROUTES = ['login', 'dev-login', 'dev-dots', 'growth', 'pricing', 'open', 'docs', 'auth', 'api', 'privacy', 'terms'];
+    const KNOWN_ROUTES = ['login', 'dev-login', 'growth', 'pricing', 'open', 'docs', 'auth', 'api', 'privacy', 'terms'];
     const publicPromptMatch = !isDashboard && !isFocus && pathname
         ? pathname.match(/^\/@([^/]+)\/(.+)$/) || pathname.match(/^\/([^/]+)\/(.+)$/)
         : null;

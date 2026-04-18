@@ -28,7 +28,8 @@ Read these specific architectural documents when working in their domains:
 *   **Background Jobs & Triggers:** Read `specs/cloud-functions.md`
 *   **Authentication & Identity:** Read `specs/auth-architecture.md`
 *   **React & Next.js Patterns:** Read `specs/frontend-patterns.md`
-*   **Design System & UI Theme:** Read `specs/design-system.md`
+*   **Design System & UI Theme (Workspace):** Read `specs/design-system.md`
+*   **Editorial Register (Public Pages):** Read `specs/design-system-public.md`
 *   **Audio Pipeline (record → upload → AI):** Read `specs/audio-pipeline.md`
 *   **Mobile App (Expo / React Native):** Read `specs/mobile-app.md`
 *   **AT Protocol Lexicon Alignment:** Read `specs/lexicons.md`
