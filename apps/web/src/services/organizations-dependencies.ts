@@ -13,6 +13,13 @@ export type { OrganizationDependencies };
 
 // --- Firestore-backed default implementation ---
 
+/**
+ * Firestore `db.getAll()` accepts at most 1000 document references per call.
+ * Bulk fetches chunk against this limit rather than hoping callers don't
+ * exceed it.
+ */
+const FIRESTORE_GETALL_LIMIT = 1000;
+
 function orgsCollection() {
     return getAdminDb().collection('organizations');
 }
@@ -68,10 +75,17 @@ export const firebaseOrganizationDependencies: OrganizationDependencies = {
             .filter((id): id is string => Boolean(id));
         if (orgIds.length === 0) return [];
 
-        const refs = orgIds.map(id => orgsCollection().doc(id));
-        const orgDocs = await db.getAll(...refs);
+        // `getAll` caps at 1000 refs per call; chunk for safety. Practically
+        // unreachable (no user is in 1000+ orgs today), but the binding is
+        // the right place to handle the provider limit.
+        const allDocs: FirebaseFirestore.DocumentSnapshot[] = [];
+        for (let i = 0; i < orgIds.length; i += FIRESTORE_GETALL_LIMIT) {
+            const refs = orgIds.slice(i, i + FIRESTORE_GETALL_LIMIT).map(id => orgsCollection().doc(id));
+            const chunk = await db.getAll(...refs);
+            allDocs.push(...chunk);
+        }
 
-        return orgDocs
+        return allDocs
             .filter(doc => doc.exists)
             .map(doc => OrganizationRecordSchema.parse(doc.data()));
     },

@@ -18,6 +18,13 @@ export type {
 
 // --- Firestore-backed default implementation ---
 
+/**
+ * Firestore `db.getAll()` accepts at most 1000 document references per call.
+ * Bulk fetches chunk against this limit rather than hoping callers don't
+ * exceed it.
+ */
+const FIRESTORE_GETALL_LIMIT = 1000;
+
 function usersCollection() {
     return getAdminDb().collection('users');
 }
@@ -109,8 +116,15 @@ export const firebaseUserDependencies: UserDependencies = {
     async getProfilesByIds(uids) {
         if (uids.length === 0) return [];
         const uniqueUids = Array.from(new Set(uids));
-        const refs = uniqueUids.map(uid => usersCollection().doc(uid));
-        const snapshots = await getAdminDb().getAll(...refs);
+        const db = getAdminDb();
+
+        // `getAll` caps at 1000 refs per call; chunk for safety.
+        const snapshots: FirebaseFirestore.DocumentSnapshot[] = [];
+        for (let i = 0; i < uniqueUids.length; i += FIRESTORE_GETALL_LIMIT) {
+            const refs = uniqueUids.slice(i, i + FIRESTORE_GETALL_LIMIT).map(uid => usersCollection().doc(uid));
+            const chunk = await db.getAll(...refs);
+            snapshots.push(...chunk);
+        }
 
         const profiles: ProfileView[] = [];
         for (const doc of snapshots) {

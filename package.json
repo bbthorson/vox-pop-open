@@ -11,7 +11,7 @@
     "dev": "npm run dev -w @vox-pop/web",
     "build": "npm run build -w @vox-pop/web",
     "test": "npm run test -w @vox-pop/web",
-    "lint": "npm run lint -w @vox-pop/web",
+    "lint": "npm run lint -w @vox-pop/web && npm run lint -w @vox-pop/core && npm run lint -w @vox-pop/hosted",
     "typecheck": "npm run typecheck --workspaces"
   },
   "devDependencies": {

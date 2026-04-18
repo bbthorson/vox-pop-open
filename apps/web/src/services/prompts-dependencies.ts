@@ -84,6 +84,28 @@ export const firebasePromptDependencies: PromptDependencies = {
         return PromptRecordSchema.parse({ id: docSnap.id, ...data });
     },
 
+    async getRecordsByIds(promptIds) {
+        if (promptIds.length === 0) return [];
+        const db = getAdminDb();
+        // `getAll` returns docs in input order — single RPC instead of N.
+        const refs = promptIds.map(id => db.collection('prompts').doc(id));
+        const snapshots = await db.getAll(...refs);
+        return snapshots.map(snap => {
+            if (!snap.exists) return null;
+            const data = snap.data();
+            if (!data) return null;
+            const parsed = PromptRecordSchema.safeParse({ id: snap.id, ...data });
+            if (!parsed.success) {
+                logger.error(
+                    `[prompts-deps] Schema validation failed for prompt ${snap.id}:`,
+                    JSON.stringify(parsed.error.format(), null, 2),
+                );
+                return null;
+            }
+            return parsed.data;
+        });
+    },
+
     newPromptId() {
         return getAdminDb().collection('prompts').doc().id;
     },

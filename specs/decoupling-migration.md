@@ -134,7 +134,9 @@ Audit of the 15 service files in `apps/web/src/services/` (see audit methodology
 - **`ReplyService` uses dependency injection** ([replies.ts](../apps/web/src/services/replies.ts), [replies-dependencies.ts](../apps/web/src/services/replies-dependencies.ts)) — Task B. The one atomic operation (`createReplyTransaction`) is collapsed into a single named dep method `createReplyWithCounterIncrement(reply, activity)` rather than exposing a generic `runTransaction`; the activity record travels with the reply so both write or neither writes. Legacy-`visibility` filter and Firestore `IN`-query chunking moved into the deps. Commit: `61d96da`.
 - **`CoreServices` DI container for service-to-service calls** ([core-services.ts](../apps/web/src/services/core-services.ts), [core-services-firebase.ts](../apps/web/src/services/core-services-firebase.ts)) — Task D prototype. Pure type-only contract interfaces aggregated as a `CoreServices` object, injected into core-destined services via constructor. Proven out on `FeedService`, which previously imported five peer-service singletons directly; the class body now has zero runtime imports of peer services. Binding layer owns RSC `cache()` wrapping so contracts stay caching-agnostic.
 - **`UserService` uses dependency injection** ([users.ts](../apps/web/src/services/users.ts), [users-dependencies.ts](../apps/web/src/services/users-dependencies.ts)) — Task C. Firebase Auth abstracted as a single narrow method `getPhoneNumbersForUids`. The handle-swap transaction is collapsed into `deps.updateUserProfile`, which internally performs the atomic claim/release. The circular dep on `promptService` is resolved via a **lazy getter pattern**: the constructor accepts an optional `PromptServiceLike` override, and the private `prompts` getter reads the module-level singleton at call time rather than at constructor-default-value time — the latter triggers the TDZ bug documented in "Module-load pitfall". Commit: `631f961`.
-- **`@vox-pop/core` workspace live** ([packages/core/](../packages/core/)) — `package.json` intentionally excludes `firebase` and `firebase-admin`. Task E complete: houses all business-logic service definitions (feeds, rss, hydration, prompts, users, replies, organizations, storage), matching `*-dependencies.ts` interface files, and the `core-services.ts` DI container contracts. Apps/web consumes it via workspace symlink with tsconfig path mapping (`@vox-pop/core/*`). Firebase-wired bindings and singleton composition stay in `apps/web/`.
+- **`@vox-pop/core` workspace live** ([packages/core/](../packages/core/)) — `package.json` intentionally excludes `firebase` and `firebase-admin`. Task E complete: houses all business-logic service definitions (feeds, rss, hydration, prompts, users, replies, organizations, storage), matching `*-dependencies.ts` interface files, and the `core-services.ts` DI container contracts. Apps/web consumes it via workspace symlink with tsconfig path mapping (`@vox-pop/core/*`). Firebase-wired bindings and singleton composition stay in `apps/web/`. ESLint boundary ([`packages/core/eslint.config.mjs`](../packages/core/eslint.config.mjs)) bans firebase / firebase-admin / `apps/web` imports.
+- **`@vox-pop/hosted` workspace scaffolded** ([packages/hosted/](../packages/hosted/)) — structural home for the enrichment tier. Empty at Phase 2 landing; the AI pipeline physically lives in [`functions/`](../functions/) today and already carries zero `apps/web` imports. ESLint boundary bans `apps/web` / `apps/mobile` imports (firebase is allowed — the core/hosted asymmetry).
+- **`EventPublisher` interface defined** ([packages/core/events/event-publisher.ts](../packages/core/events/event-publisher.ts)) — names the core→hosted event contract without committing to a transport. Default implementation is `noopEventPublisher` because today's topology fires enrichment events via Firestore triggers directly. Becomes load-bearing when Phase 4 (core extraction) or a second hosted subscriber forces the transport decision (pub/sub, webhooks, LISTEN/NOTIFY — the "Event mechanism post-Firestore" open question below).
 - **REST-only (no Server Actions)** — all logic lives in `apps/web/src/app/api/*`, which is where it needs to be when core is extracted.
 - **Versioned routes** — `/api/v1/` is already in place; `/api/` is already understood as internal tooling.
 
@@ -158,11 +160,24 @@ State: monorepo, in-process calls, seam exists via `serverProxy`. Core and hoste
 
 **Entry:** Phase 1 complete. **Exit:** `packages/core/` and `packages/hosted/` exist as separate workspaces; Firebase imports are restricted to `packages/hosted/` and infrastructure glue.
 
-- Introduce `packages/core/` and `packages/hosted/` workspaces.
-- Define the interfaces (`PromptRepository`, `ReplyRepository`, `UserRepository`, `TokenVerifier`, `BlobStore`, `EventPublisher`).
-- Move service code into `packages/core/`, keeping Firebase implementations as the default bindings.
-- Move transcription/denoising/scoring into `packages/hosted/`.
-- Wire up the ESLint `no-restricted-imports` rules that enforce the boundary.
+**Status: complete.**
+
+Done:
+- ✅ `packages/core/` workspace live — all in-scope business-logic services moved in (Task E).
+- ✅ `packages/hosted/` workspace scaffolded ([packages/hosted/](../packages/hosted/)) — placeholder with README and ESLint boundary, mirroring the pre-Task-A shape of `packages/core/`.
+- ✅ Interfaces defined:
+  - `PromptRepository`, `ReplyRepository`, `UserRepository` → the `*-dependencies.ts` files in `packages/core/services/`.
+  - `BlobStore` → [`packages/core/services/storage-dependencies.ts`](../packages/core/services/storage-dependencies.ts).
+  - `TokenVerifier` → [`SessionVerifier`](../apps/web/src/lib/auth/session-verifier.ts); Firebase Admin impl default, generic OIDC possible. Same role under a different name.
+  - `EventPublisher` → [`packages/core/events/event-publisher.ts`](../packages/core/events/event-publisher.ts). Named but not yet wired; `noopEventPublisher` is the current default, because today's topology fires events via Firestore triggers directly without an explicit `publish` call from core.
+- ✅ ESLint boundary wired:
+  - `packages/core/eslint.config.mjs` bans firebase, firebase-admin, and `apps/web` imports.
+  - `packages/hosted/eslint.config.mjs` bans `apps/web` / `apps/mobile` imports (firebase is allowed — that's the core/hosted asymmetry).
+  - Root `lint` script covers all three workspaces (web, core, hosted).
+
+**Deferred — tracked but not Phase-2-blocking:**
+
+Physical relocation of the AI pipeline (`functions/src/{services,triggers,callable}`) into `packages/hosted/`. `functions/` today already carries zero imports from `apps/web/` — it's architecturally the hosted tier, just at a non-canonical path. The spec's Phase 2 bullet "Move transcription/denoising/scoring into `packages/hosted/`" is a physical relocation that's sensitive to Firebase Functions deployment (note the `bundled-shared` indirection in `functions/package.json`). It's a focused follow-up task, not a Phase 2 blocker, and it naturally aligns with either Phase 4 (core extraction) or a future switch to Cloud Run.
 
 ### Phase 3 — HTTP Cutover (Flag-Gated)
 
