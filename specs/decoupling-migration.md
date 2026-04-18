@@ -183,9 +183,29 @@ Physical relocation of the AI pipeline (`functions/src/{services,triggers,callab
 
 **Entry:** Phase 2 complete. **Exit:** `serverProxy` can be flipped from in-process to HTTP `fetch` via a deployment flag; staging runs in HTTP mode without regression.
 
+#### Phase 3.0 — Endpoint Gap Fill (pre-flight)
+
+A scoping pass on `serverProxy` ([`apps/web/src/lib/api/server-proxy.ts`](../apps/web/src/lib/api/server-proxy.ts)) turned up ~10 methods that had no 1:1 `/api/v1/*` endpoint — mostly aggregated profile payloads, public-profile prompts, and handle resolution. The pre-flight pass **built those endpoints first** so the actual flag-flip becomes pure plumbing.
+
+Landed:
+- ✅ `GET /api/v1/handles` — sitemap consumer
+- ✅ `GET /api/v1/resolve/{handle}` — user-or-org resolution
+- ✅ `GET /api/v1/users/{handle}/prompts` — public/owner-aware prompt list (accepts handle OR uid; service falls back)
+- ✅ `GET /api/v1/users/{handle}/profile` — aggregated profile payload (covers both `getUserProfileData` and `getUserProfileDataByUid`)
+- ✅ `GET /api/v1/users/me/organizations` — authenticated user's orgs
+- ✅ `GET /api/v1/organizations/slug/{slug}` — org by slug
+- ✅ `GET /api/v1/organizations/slug/{slug}/profile` — aggregated org-profile payload
+- ✅ `GET /api/v1/organizations/{orgId}/prompts` — org-context prompts (member-only)
+
+Every new endpoint returns `{ success: true, data: <exact shape the serverProxy method returns> }` so the future HTTP impl is a pure deserialize. Happy-path + key-branch tests added for each. Docs extended in [`docs/API.md`](../docs/API.md).
+
+#### Phase 3.1 — HTTP serverProxy impl (actual flag-flip)
+
 - `serverProxy` gains an alternative implementation that calls `/api/v1/*` over HTTP.
-- Flag (env var) switches between implementations.
-- Staging runs HTTP mode; observe for latency, auth, and caching regressions before cutting over.
+- Flag (env var, e.g., `SERVER_PROXY_TRANSPORT=inprocess|http`) switches between implementations.
+- Auth: Server Components forward the session cookie via the `Cookie:` header — same-origin call, so no CSRF/SameSite issues until Phase 4 splits the origin.
+- Caching: React `cache()` wraps the fetch call instead of the service call — same mechanics.
+- Staging runs HTTP mode; observe for latency (10–50ms × 3–10 calls per RSC render), auth, and caching regressions before cutting over.
 
 **Carried-over cleanups** (small, not Phase-3-specific but tracked here rather than lost):
 

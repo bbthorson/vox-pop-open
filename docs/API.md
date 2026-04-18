@@ -148,6 +148,36 @@ Returns line type and carrier info for a phone number (Twilio Lookup v2). Used d
 #### `POST /api/v1/webhooks/sip/record`
 Twilio webhook callbacks for SIP/IVR flows. Not callable by clients.
 
+### Phase 3 Preparation — serverProxy-parity read endpoints
+
+Built ahead of the Phase 3 HTTP cutover ([specs/decoupling-migration.md](../specs/decoupling-migration.md)) so that the `serverProxy` abstraction has a 1:1 HTTP mapping for every Server Component call. Response shape is `{ success: true, data: <exact shape the corresponding service method returns> }` so the future HTTP `serverProxy` impl is a pure deserialize.
+
+#### `GET /api/v1/handles`
+Returns every public handle (doc IDs of the `handles` collection). Used by the sitemap generator. Public.
+
+#### `GET /api/v1/resolve/{handle}`
+Resolves a handle string to either `{ type: 'user', profile }` or `{ type: 'org', org }`, or `null` if unresolved. Public.
+
+#### `GET /api/v1/users/{handle}/prompts`
+Lists a user's prompts. Accepts handle or UID on the path (service falls back). Visibility-aware: owner sees live + archived, everyone else sees only live.
+- **Query:** `?limit=20&cursor=<promptId>`
+
+#### `GET /api/v1/users/{handle}/profile`
+Aggregated profile-page payload — `{ profileUser, allPromptsWithReplies, repliers }`. Public.
+
+#### `GET /api/v1/users/me/organizations`
+Lists every organization the authenticated user is a member of, hydrated as OrganizationViews. Auth-required.
+
+#### `GET /api/v1/organizations/slug/{slug}`
+Resolves an organization by its public slug. Public; auth-optional — if present, `currentUserRole` reflects membership.
+
+#### `GET /api/v1/organizations/slug/{slug}/profile`
+Aggregated org-profile-page payload — `{ org, prompts, rssSummary }`. Public.
+
+#### `GET /api/v1/organizations/{orgId}/prompts`
+Lists prompts in an org context. Auth-required; requester must be a member.
+- **Query:** `?limit=20&cursor=<promptId>&publicOnly=false`
+
 ### Admin & Dev
 
 | Endpoint | Purpose |
