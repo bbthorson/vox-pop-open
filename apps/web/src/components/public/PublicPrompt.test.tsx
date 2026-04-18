@@ -8,17 +8,53 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-// Mock the auth context provider to be a passthrough
+// Mock the auth context — the editorial path's EditorialPublicPrompt calls
+// useAuth() for its reCAPTCHA preload effect. Returning `auth: null` short-
+// circuits the effect, and the rest of the mock matches the hook's shape
+// in case other code paths reach for it.
+vi.mock('@/components/auth/FirebaseAuthProvider', () => ({
+  useAuth: () => ({
+    auth: null,
+    user: null,
+    loading: false,
+    authService: null,
+    authenticatedApi: { getToken: vi.fn(), post: vi.fn(), get: vi.fn(), raw: vi.fn() },
+    logout: vi.fn(),
+    loginWithToken: vi.fn(),
+  }),
+}));
+
+// Mock Firebase client — PublicPrompt imports RecaptchaVerifier directly;
+// without this mock the firebase SDK tries to initialize and throws
+// "Missing App configuration value: projectId".
+vi.mock('@/lib/firebase/client', () => ({
+  RecaptchaVerifier: vi.fn(),
+}));
+
+// Mock the two-dots auth context. Extended shape covers the fields the
+// editorial prompt page reads (mergeState, recaptchaRef, resetMerge,
+// setRecaptchaReady) so destructuring doesn't blow up.
 vi.mock('./TwoDotsAuthContext', () => ({
   TwoDotsAuthProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   useTwoDotsAuth: () => ({
     authGate: { isActive: false, handlers: null },
     requestAuth: vi.fn(),
     dismissAuth: vi.fn(),
+    bearerToken: null,
+    setBearerToken: vi.fn(),
+    bottomDotAction: null,
+    setBottomDotAction: vi.fn(),
+    recaptchaRef: { current: null },
+    recaptchaReady: false,
+    setRecaptchaReady: vi.fn(),
+    mergeState: null,
+    setMergeState: vi.fn(),
+    resetMerge: vi.fn(),
   }),
 }));
 
-// Mock sub-components so the test focuses on PublicPrompt's composition logic
+// Legacy TwoDotsLayout — only hit when `mode="embed"`. Kept as a
+// passthrough so the embed-mode tests can still inspect composition.
 vi.mock('./TwoDotsLayout', () => ({
   TwoDotsLayout: ({ title, description, listenContent, replyContent }: {
     title: string;
@@ -31,6 +67,35 @@ vi.mock('./TwoDotsLayout', () => ({
       <div data-testid="reply-content">{replyContent}</div>
     </div>
   ),
+}));
+
+// DotMark / DotPair — passthrough so ListenDot/ReplyDot mocks inside them
+// are still discoverable via their test IDs.
+vi.mock('./dots/DotMark', () => ({
+  DotMark: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
+}));
+
+vi.mock('./dots/DotPair', () => ({
+  DotPair: ({ listen, reply, between }: {
+    listen: React.ReactNode;
+    reply: React.ReactNode;
+    between?: React.ReactNode;
+  }) => (
+    <div data-testid="dot-pair">
+      <div>{listen}</div>
+      {between ? <div>{between}</div> : null}
+      <div>{reply}</div>
+    </div>
+  ),
+}));
+
+// AuthGateSheet + MergedDotSuccess — out of scope for composition tests.
+vi.mock('./AuthGateSheet', () => ({
+  AuthGateSheet: () => null,
+}));
+
+vi.mock('./MergedDotSuccess', () => ({
+  MergedDotSuccess: () => null,
 }));
 
 vi.mock('./ListenDot', () => ({
@@ -86,8 +151,14 @@ describe('PublicPrompt', () => {
     expect(jsonLd.author.url).toContain('/@testuser');
   });
 
-  it('passes title and description to TwoDotsLayout', () => {
+  it('renders the prompt title and description in the editorial hero', () => {
     render(<PublicPrompt user={mockUser} prompt={mockPrompt} />);
+    expect(screen.getByText('Test Prompt')).toBeDefined();
+    expect(screen.getByText('Test Description')).toBeDefined();
+  });
+
+  it('routes embed mode through the legacy TwoDotsLayout', () => {
+    render(<PublicPrompt user={mockUser} prompt={mockPrompt} mode="embed" />);
     const layout = screen.getByTestId('two-dots-layout');
     expect(layout.getAttribute('data-title')).toBe('Test Prompt');
     expect(layout.getAttribute('data-description')).toBe('Test Description');
