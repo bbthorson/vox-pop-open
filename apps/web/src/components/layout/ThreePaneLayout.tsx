@@ -36,11 +36,13 @@ export function ThreePaneLayout({
         </div>
       )}
 
-      {/* Pane 2: Middle — always mounted on tablet+, conditionally on mobile */}
+      {/* Pane 2: Middle — always mounted on tablet+, conditionally on mobile.
+          Uses surface-raised so the three-pane reads cool-sunken → raised →
+          cool-sunken across the row, guiding the eye to the active list. */}
       {(isDesktop || activeMobilePane === 'middle' || activeMobilePane === 'left') && (
         <div
           className={cn(
-            "flex-col border-r border-border bg-background h-full",
+            "flex-col border-r border-border bg-surface-raised h-full",
             "w-full md:flex-1 lg:w-[380px] xl:w-[420px] lg:flex-none",
             activeMobilePane === 'middle' ? "flex absolute inset-0 z-30 md:static md:flex" : "hidden md:flex"
           )}
