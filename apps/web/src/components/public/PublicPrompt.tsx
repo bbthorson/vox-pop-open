@@ -7,6 +7,7 @@ import { APP_CONFIG } from '@/config/app';
 import { Share2 } from 'lucide-react';
 import { useAuth } from '@/components/auth/FirebaseAuthProvider';
 import { RecaptchaVerifier } from '@/lib/firebase/client';
+import { jsonLd } from '@/lib/utils/json-ld';
 
 import { TwoDotsAuthProvider, useTwoDotsAuth } from './TwoDotsAuthContext';
 import { TwoDotsLayout } from './TwoDotsLayout';
@@ -61,11 +62,13 @@ export function PublicPrompt({ user, prompt, mode }: PublicPromptProps) {
     }
 
     // Structured data shared across embed + editorial layouts.
+    // Use jsonLd() to escape `<` — user-controlled fields (title, description,
+    // displayName) could otherwise inject a closing </script> and break out.
     const ldJson = (
         <script
             type="application/ld+json"
             dangerouslySetInnerHTML={{
-                __html: JSON.stringify({
+                __html: jsonLd({
                     '@context': 'https://schema.org',
                     '@type': 'Question',
                     name: prompt.record.title,
@@ -175,27 +178,37 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
         };
     }, [auth, recaptchaRef, setRecaptchaReady]);
 
-    const promptUrl =
-        typeof window !== 'undefined' ? window.location.href : '';
+    // Canonical URL — derived from config + prompt, not window.location, so
+    // query strings (utm params, ?mode=embed, etc.) don't leak into shares.
+    const promptUrl = `${APP_CONFIG.BASE_URL}/@${user.handle}/${prompt.record.id}`;
 
     const handleShare = async () => {
+        if (typeof navigator === 'undefined') return;
+
         const shareData = {
             title: prompt.record.title || 'Vox Pop',
             text: 'Listen and respond on Vox Pop',
             url: promptUrl,
         };
-        if (typeof navigator !== 'undefined' && navigator.share && navigator.canShare?.(shareData)) {
+
+        // Older Safari supports navigator.share without navigator.canShare —
+        // only gate on canShare when it exists.
+        const canUseShare =
+            !!navigator.share && (!navigator.canShare || navigator.canShare(shareData));
+
+        if (canUseShare) {
             try {
                 await navigator.share(shareData);
+                return;
             } catch {
-                /* user cancelled */
+                /* user cancelled — fall through to clipboard */
             }
-        } else if (typeof navigator !== 'undefined') {
-            try {
-                await navigator.clipboard.writeText(promptUrl);
-            } catch {
-                /* ignore */
-            }
+        }
+
+        try {
+            await navigator.clipboard?.writeText(promptUrl);
+        } catch {
+            /* ignore */
         }
     };
 
