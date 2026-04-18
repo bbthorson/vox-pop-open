@@ -222,11 +222,11 @@ Expected impact, from [the scoping analysis in the PR thread](#):
 
 **Required before the flag-flip:**
 
-1. **Pre-flip instrumentation.** Wrap each serverProxy method (both in-process and HTTP impls) with timing logs that capture p50/p95/p99 per-method. Aggregate per page render too (correlation ID from request).
+1. ✅ **Pre-flip instrumentation.** Landed in PR #299 (`ed69857`). `withTiming(name, fn)` helper in [`apps/web/src/lib/api/server-proxy-timing.ts`](../apps/web/src/lib/api/server-proxy-timing.ts) wraps all 17 `serverProxy` methods and emits Winston log lines of the shape `[serverProxy] { method, durationMs, status, renderId }`. `renderId` is memoized per RSC render via React `cache()` so per-page aggregation groups correctly.
 
-2. **Baseline capture.** Run production traffic with in-process mode and the new instrumentation for ≥24h. Record per-method p95 latencies and per-page (dashboard, public profile, org profile, people/CRM) server-render times. **This is the floor.**
+2. 🕑 **Baseline capture.** **In progress** — waiting on ≥24h of production traffic after PR #299's deploy. Query Cloud Logging for `jsonPayload.message = "[serverProxy]"` and roll up per-method p95 + per-page p95 (group by `jsonPayload.renderId`, sum per-render durations, take p95 across renders). The four target pages are dashboard, public profile (`/@handle`), org profile, and People/CRM. Those numbers become the floor the next step compares against.
 
-3. **Flip in staging.** Same instrumentation, HTTP mode. Compare per-method p95 shift and per-page server-render p95 shift.
+3. ☐ **Flip in staging.** Same instrumentation, HTTP mode. Compare per-method p95 shift and per-page server-render p95 shift.
 
 4. **Rollback criteria** (hard thresholds — if any hit, flip back):
    - Any per-method p95 delta > +30ms
