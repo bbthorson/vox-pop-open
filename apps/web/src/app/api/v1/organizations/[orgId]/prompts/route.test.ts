@@ -49,4 +49,24 @@ describe('GET /api/v1/organizations/:orgId/prompts', () => {
     const body = await res.json();
     expect(body.data).toHaveLength(1);
   });
+
+  it('returns 400 on invalid limit (e.g. limit=0 would otherwise crash nextCursor)', async () => {
+    vi.mocked(getAuthenticatedUid).mockResolvedValue('user-1');
+    vi.mocked(organizationService.isMember).mockResolvedValue(true);
+    const req = createTestRequest('/api/v1/organizations/org-1/prompts?limit=0');
+    const res = await GET(req, createParams({ orgId: 'org-1' }));
+    expect(res.status).toBe(400);
+    expect(promptService.getPromptsForOrgContext).not.toHaveBeenCalled();
+  });
+
+  it('returns nextCursor=null when zero prompts are returned (empty-page guard)', async () => {
+    vi.mocked(getAuthenticatedUid).mockResolvedValue('user-1');
+    vi.mocked(organizationService.isMember).mockResolvedValue(true);
+    vi.mocked(promptService.getPromptsForOrgContext).mockResolvedValue([]);
+    const req = createTestRequest('/api/v1/organizations/org-1/prompts');
+    const res = await GET(req, createParams({ orgId: 'org-1' }));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.nextCursor).toBeNull();
+  });
 });
