@@ -6,12 +6,60 @@
 import { Mic, Play, Share2 } from 'lucide-react';
 import { DotMark } from '@/components/public/dots/DotMark';
 import { DotPair } from '@/components/public/dots/DotPair';
+import { EditorialDivider } from '@/components/public/EditorialDivider';
+import { EditorialPromptCard } from '@/components/public/EditorialPromptCard';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import type { PromptView } from 'shared/types';
 import {
     EditorialDisplay,
     EditorialTitle,
     EditorialLede,
     EditorialMeta,
 } from '@/components/public/typography';
+
+// Mock data for the profile preview section. Keeps the harness self-contained
+// so we can verify layout without hitting Firestore. The `as unknown as
+// PromptView` cast bypasses the full PromptView schema (which has 20+ fields);
+// EditorialPromptCard only reads a small subset, so mocking the shape manually
+// here is fine for a dev-only page.
+const mockPrompt = (overrides: {
+    id: string;
+    title: string;
+    description?: string;
+    hasAudio?: boolean;
+    replyCount: number;
+}): PromptView =>
+    ({
+        record: {
+            id: overrides.id,
+            title: overrides.title,
+            description: overrides.description ?? null,
+            audioUrl: overrides.hasAudio ? 'about:blank' : null,
+        },
+        author: { handle: 'bradthorson', displayName: 'Brad Thorson' },
+        replyCount: overrides.replyCount,
+    }) as unknown as PromptView;
+
+const MOCK_PROMPTS: PromptView[] = [
+    mockPrompt({
+        id: 'prompt-featured',
+        title: "What's the worst first-date story you can bear to share?",
+        description: 'Keep it short and weird. Bonus points for the recovery arc.',
+        hasAudio: true,
+        replyCount: 12,
+    }),
+    mockPrompt({
+        id: 'prompt-2',
+        title: 'Tell me about the last song that made you cry.',
+        description: 'Extra credit if you can still sing it.',
+        replyCount: 3,
+    }),
+    mockPrompt({
+        id: 'prompt-3',
+        title: 'One thing you believed at 18 that you now find embarrassing.',
+        replyCount: 0,
+    }),
+];
 
 export default function DevDotsPage() {
     return (
@@ -144,6 +192,91 @@ export default function DevDotsPage() {
                                 </button>
                             </div>
                         </div>
+                    </div>
+                </section>
+
+                <section>
+                    <EditorialTitle>Profile page preview (editorial)</EditorialTitle>
+                    <div className="mt-8 grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-10 md:gap-16">
+                        {/* Identity rail */}
+                        <aside className="flex flex-col items-center md:items-start text-center md:text-left gap-5">
+                            <div
+                                className="rounded-full overflow-hidden border border-rule/60 bg-surface-raised shadow-editorial"
+                                style={{ width: 160, height: 160 }}
+                            >
+                                <Avatar className="h-full w-full">
+                                    <AvatarFallback className="text-3xl font-heading font-bold text-ink-strong bg-surface-sunken">
+                                        BT
+                                    </AvatarFallback>
+                                </Avatar>
+                            </div>
+
+                            <div className="flex flex-col gap-2 max-w-prose">
+                                <EditorialMeta>@bradthorson</EditorialMeta>
+                                <EditorialDisplay as="h1" className="max-w-full">
+                                    Brad Thorson
+                                </EditorialDisplay>
+                                <EditorialLede className="mt-2">
+                                    Audio-first conversations with my listeners. Recording
+                                    the weirder side of everyday stories.
+                                </EditorialLede>
+                            </div>
+
+                            <div className="mt-2 flex items-center gap-2" aria-hidden="true">
+                                <DotMark variant="filled" tone="primary" size={14} className="shadow-none" />
+                                <span className="h-px w-6 bg-rule/60" />
+                                <DotMark variant="ring" tone="accent-warm" size={14} className="shadow-none" />
+                            </div>
+                        </aside>
+
+                        {/* Prompt stream */}
+                        <section className="flex flex-col gap-6">
+                            <div className="flex items-baseline justify-between">
+                                <EditorialTitle as="h2">Open lines</EditorialTitle>
+                                <EditorialMeta>3 prompts</EditorialMeta>
+                            </div>
+
+                            <EditorialDivider
+                                ornament={
+                                    <div className="flex items-center gap-1.5" aria-hidden="true">
+                                        <DotMark variant="filled" tone="primary" size={6} className="shadow-none" />
+                                        <DotMark variant="ring" tone="accent-warm" size={6} className="shadow-none" />
+                                    </div>
+                                }
+                            />
+
+                            <div className="flex flex-col gap-6">
+                                <EditorialPromptCard
+                                    prompt={MOCK_PROMPTS[0]}
+                                    handle="bradthorson"
+                                    variant="featured"
+                                />
+                                <EditorialPromptCard
+                                    prompt={MOCK_PROMPTS[1]}
+                                    handle="bradthorson"
+                                    variant="compact"
+                                />
+                                <EditorialPromptCard
+                                    prompt={MOCK_PROMPTS[2]}
+                                    handle="bradthorson"
+                                    variant="compact"
+                                />
+                            </div>
+                        </section>
+                    </div>
+                </section>
+
+                <section>
+                    <EditorialTitle>Profile · empty state</EditorialTitle>
+                    <div className="mt-6 flex flex-col items-center gap-4 py-12 text-center">
+                        <div className="flex items-center gap-2 opacity-60" aria-hidden="true">
+                            <DotMark variant="ghost" tone="muted" size={28} className="shadow-none" />
+                            <DotMark variant="ghost" tone="muted" size={28} className="shadow-none" />
+                        </div>
+                        <EditorialTitle as="p">No prompts yet</EditorialTitle>
+                        <EditorialLede className="text-ink-muted">
+                            @bradthorson hasn&apos;t opened any lines. Check back soon.
+                        </EditorialLede>
                     </div>
                 </section>
 
