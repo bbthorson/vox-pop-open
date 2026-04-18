@@ -53,6 +53,7 @@ export const firebaseCoreServices: CoreServices = {
         getPromptsForOrgContext: (orgId, limit, lastPromptId, publicOnly) =>
             promptService.getPromptsForOrgContext(orgId, limit, lastPromptId, publicOnly),
         getPromptRecord: (promptId) => promptService.getPromptRecord(promptId),
+        getPromptRecordsByIds: (ids) => promptService.getPromptRecordsByIds(ids),
         createPrompt: (input) => promptService.createPrompt(input),
     },
     users: {
