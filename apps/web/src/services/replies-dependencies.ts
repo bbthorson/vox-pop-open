@@ -135,8 +135,9 @@ export const firebaseReplyDependencies: ReplyDependencies = {
         // unreachable in bulk ownership checks today (bounded by UI selection
         // sizes), but the binding is the right place to handle the cap.
         const snapshots: FirebaseFirestore.DocumentSnapshot[] = [];
+        const collection = repliesCollection();
         for (let i = 0; i < replyIds.length; i += FIRESTORE_GETALL_LIMIT) {
-            const refs = replyIds.slice(i, i + FIRESTORE_GETALL_LIMIT).map(id => repliesCollection().doc(id));
+            const refs = replyIds.slice(i, i + FIRESTORE_GETALL_LIMIT).map(id => collection.doc(id));
             const chunk = await db.getAll(...refs);
             snapshots.push(...chunk);
         }
