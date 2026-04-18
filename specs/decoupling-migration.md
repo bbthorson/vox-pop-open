@@ -183,9 +183,62 @@ Physical relocation of the AI pipeline (`functions/src/{services,triggers,callab
 
 **Entry:** Phase 2 complete. **Exit:** `serverProxy` can be flipped from in-process to HTTP `fetch` via a deployment flag; staging runs in HTTP mode without regression.
 
+#### Phase 3.0 — Endpoint Gap Fill (pre-flight)
+
+A scoping pass on `serverProxy` ([`apps/web/src/lib/api/server-proxy.ts`](../apps/web/src/lib/api/server-proxy.ts)) turned up ~10 methods that had no 1:1 `/api/v1/*` endpoint — mostly aggregated profile payloads, public-profile prompts, and handle resolution. The pre-flight pass **built those endpoints first** so the actual flag-flip becomes pure plumbing.
+
+Landed:
+- ✅ `GET /api/v1/handles` — sitemap consumer
+- ✅ `GET /api/v1/resolve/{handle}` — user-or-org resolution
+- ✅ `GET /api/v1/users/{handle}/prompts` — public/owner-aware prompt list (accepts handle OR uid; service falls back)
+- ✅ `GET /api/v1/users/{handle}/profile` — aggregated profile payload (covers both `getUserProfileData` and `getUserProfileDataByUid`)
+- ✅ `GET /api/v1/users/me/organizations` — authenticated user's orgs
+- ✅ `GET /api/v1/organizations/slug/{slug}` — org by slug
+- ✅ `GET /api/v1/organizations/slug/{slug}/profile` — aggregated org-profile payload
+- ✅ `GET /api/v1/organizations/{orgId}/prompts` — org-context prompts (member-only)
+
+Every new endpoint returns `{ success: true, data: <exact shape the serverProxy method returns> }` so the future HTTP impl is a pure deserialize. Happy-path + key-branch tests added for each. Docs extended in [`docs/API.md`](../docs/API.md).
+
+#### Phase 3.1 — HTTP serverProxy impl (actual flag-flip)
+
 - `serverProxy` gains an alternative implementation that calls `/api/v1/*` over HTTP.
-- Flag (env var) switches between implementations.
+- Flag (env var, e.g., `SERVER_PROXY_TRANSPORT=inprocess|http`) switches between implementations.
+- Auth: Server Components forward the session cookie via the `Cookie:` header — same-origin call, so no CSRF/SameSite issues until Phase 4 splits the origin.
+- Caching: React `cache()` wraps the fetch call instead of the service call — same mechanics.
 - Staging runs HTTP mode; observe for latency, auth, and caching regressions before cutting over.
+
+#### Phase 3.1 — Performance testing plan (must run, not optional)
+
+Expected impact, from [the scoping analysis in the PR thread](#):
+
+| Topology | Per-call overhead | Per-page (3–4 calls after React cache dedup) |
+| :--- | :--- | :--- |
+| In-process (today) | ~0ms | baseline |
+| HTTP, same Next.js process (Phase 3.1) | +5–15ms | +30–60ms server render |
+| HTTP, separate deployment same region (Phase 4) | +10–25ms | +60–100ms |
+| HTTP, cross-region (Phase 4 misconfig) | +50–200ms | **+150–800ms — unacceptable** |
+
+**The real risk isn't per-call overhead — it's waterfalls.** Every sequential serverProxy call compounds. Need to confirm no accidentally-serial chains hide behind the abstraction.
+
+**Required before the flag-flip:**
+
+1. **Pre-flip instrumentation.** Wrap each serverProxy method (both in-process and HTTP impls) with timing logs that capture p50/p95/p99 per-method. Aggregate per page render too (correlation ID from request).
+
+2. **Baseline capture.** Run production traffic with in-process mode and the new instrumentation for ≥24h. Record per-method p95 latencies and per-page (dashboard, public profile, org profile, people/CRM) server-render times. **This is the floor.**
+
+3. **Flip in staging.** Same instrumentation, HTTP mode. Compare per-method p95 shift and per-page server-render p95 shift.
+
+4. **Rollback criteria** (hard thresholds — if any hit, flip back):
+   - Any per-method p95 delta > +30ms
+   - Any page-level p95 server-render delta > +100ms
+   - Any auth regression (401s on pages that previously rendered)
+   - Any caching regression (e.g., cache miss rate on `getCachedUserByUid` increases — would indicate React `cache()` isn't wrapping correctly across the HTTP boundary)
+
+5. **Waterfall audit.** Before the flag-flip, grep for sequential `await serverProxy.*` patterns in RSC pages and confirm they're genuinely dependent (not parallelizable with `Promise.all`). Any found waterfalls should be parallelized before HTTP mode, not after.
+
+6. **Gradual rollout.** Flag shouldn't be binary 0%→100% in production. Options: per-user (cookie-based cohort), per-page (flag per route segment), or percentage rollout via env var. Pick one and note in this spec before executing.
+
+**Do NOT flip the flag in production without completing steps 1–5.** Phase 3.1 isn't "done" until measurements confirm the regressions list is empty.
 
 **Carried-over cleanups** (small, not Phase-3-specific but tracked here rather than lost):
 
