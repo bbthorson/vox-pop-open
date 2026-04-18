@@ -9,63 +9,114 @@ import {
     Tooltip,
     TooltipContent,
     TooltipTrigger,
-} from "@/components/ui/tooltip"
+} from '@/components/ui/tooltip';
 
+/**
+ * Sidebar nav content. Icons only at md; icons + labels at lg+.
+ * Labels render via a responsive inline span — no JS branching — so the
+ * sidebar expands purely via CSS when the viewport grows.
+ */
 export function SidebarContent() {
     const { activeTab, switchTab } = useDashboardTab();
 
     return (
-        <div className="flex flex-col items-center w-full h-full py-4">
-            {/* Logo / Brand */}
-            <div className="mb-8" data-testid="sidebar-logo">
-                <Image src="/favicon.svg" alt={APP_CONFIG.NAME} width={40} height={40} className="w-10 h-10" />
+        <div className="flex flex-col w-full h-full py-4 px-2 lg:px-3">
+            {/* Logo + wordmark */}
+            <div
+                className="mb-8 flex items-center gap-2 px-2 h-10"
+                data-testid="sidebar-logo"
+            >
+                <Image
+                    src="/favicon.svg"
+                    alt={APP_CONFIG.NAME}
+                    width={36}
+                    height={36}
+                    className="w-9 h-9 shrink-0"
+                />
+                <span className="hidden lg:inline font-heading font-bold text-base text-foreground">
+                    {APP_CONFIG.NAME}
+                </span>
             </div>
 
-            {/* Main Nav */}
-            <nav className="flex-1 w-full flex flex-col items-center gap-4">
+            {/* Main nav */}
+            <nav className="flex-1 w-full flex flex-col gap-1">
                 {NAV_ITEMS.map((item) => {
                     const isActive = activeTab === item.tab;
 
-                    return (
-                        <Tooltip key={item.tab}>
-                            <TooltipTrigger asChild>
-                                <button
-                                    type="button"
-                                    aria-label={item.label}
-                                    aria-current={isActive ? 'page' : undefined}
-                                    onClick={() => switchTab(item.tab)}
-                                    data-testid={`sidebar-nav-link-${item.label.toLowerCase()}`}
-                                    className={cn(
-                                        "group flex items-center justify-center p-3 rounded-xl transition-all duration-200",
-                                        isActive
-                                            ? "bg-primary/10 text-primary"
-                                            : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                                    )}
-                                >
-                                    <item.icon className={cn("w-6 h-6", isActive && "stroke-[2.5px]")} />
-                                </button>
-                            </TooltipTrigger>
-                            <TooltipContent side="right">
+                    const button = (
+                        <button
+                            key={item.tab}
+                            type="button"
+                            aria-label={item.label}
+                            aria-current={isActive ? 'page' : undefined}
+                            onClick={() => switchTab(item.tab)}
+                            data-testid={`sidebar-nav-link-${item.label.toLowerCase()}`}
+                            className={cn(
+                                'group relative flex items-center rounded-lg transition-colors duration-150 w-full',
+                                // Icon-only at md, icon + label at lg+
+                                'justify-center lg:justify-start gap-0 lg:gap-3',
+                                'h-10 lg:h-9 px-0 lg:px-3',
+                                isActive
+                                    ? 'bg-primary/10 text-primary'
+                                    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                            )}
+                        >
+                            {/* Left accent bar — shows only on lg+ when active */}
+                            {isActive && (
+                                <span
+                                    aria-hidden="true"
+                                    className="hidden lg:block absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-full bg-primary"
+                                />
+                            )}
+                            <item.icon
+                                className={cn('w-5 h-5 shrink-0', isActive && 'stroke-[2.25px]')}
+                            />
+                            <span
+                                className={cn(
+                                    'hidden lg:inline text-sm font-medium',
+                                    isActive ? 'text-primary' : 'text-foreground/80'
+                                )}
+                            >
                                 {item.label}
-                            </TooltipContent>
-                        </Tooltip>
+                            </span>
+                        </button>
+                    );
+
+                    // Tooltip only wraps the button at md (icon-only mode).
+                    // At lg+ the label is visible, so no tooltip needed.
+                    return (
+                        <div key={item.tab} className="lg:contents">
+                            <Tooltip>
+                                <TooltipTrigger asChild>{button}</TooltipTrigger>
+                                <TooltipContent side="right" className="lg:hidden">
+                                    {item.label}
+                                </TooltipContent>
+                            </Tooltip>
+                        </div>
                     );
                 })}
             </nav>
 
-            {/* Bottom Actions */}
-            <div className="mt-auto flex flex-col items-center gap-4 pb-4">
-                {/* Future: Profile link or other utility */}
-            </div>
+            {/* Bottom actions — reserved for future profile/org switcher */}
+            <div className="mt-auto" />
         </div>
     );
 }
 
+/**
+ * AppSidebar — persistent dashboard rail.
+ *
+ * Responsive sizing:
+ * - md (768–1023px): 64px icon-only rail, tooltips on hover
+ * - lg+ (1024px+): 200px labeled rail with a left-accent bar on active item
+ *
+ * Hidden entirely on mobile (<md) — mobile uses MobileBottomNav instead.
+ */
 export function AppSidebar() {
     return (
         <aside
             data-testid="sidebar-container"
-            className="hidden md:flex w-16 lg:w-[72px] flex-shrink-0 border-r border-border bg-muted/20 flex-col items-center z-40 h-dvh sticky top-0 left-0"
+            className="hidden md:flex w-16 lg:w-[200px] flex-shrink-0 border-r border-border bg-muted/20 flex-col z-40 h-dvh sticky top-0 left-0 transition-[width] duration-200"
         >
             <SidebarContent />
         </aside>

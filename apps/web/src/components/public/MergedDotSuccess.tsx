@@ -1,32 +1,36 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React from 'react';
+import { motion } from 'framer-motion';
 import { Check, UserPlus } from 'lucide-react';
-import { Dot } from '@/components/ui/Dot';
 import Link from 'next/link';
+import { DotMark } from '@/components/public/dots/DotMark';
+import {
+    EditorialTitle,
+    EditorialLede,
+    EditorialMeta,
+} from '@/components/public/typography';
 
 interface MergedDotSuccessProps {
-    /** Size of the merged dot in pixels */
+    /** Size of the merged dot in pixels. */
     dotSize: number;
-    /** Whether the user authenticated during this session */
+    /** Whether the user authenticated during this session. */
     isNewUser: boolean;
-    /** Creator handle for "See more" link */
+    /** Creator handle for the "See more" link. */
     creatorHandle?: string;
-    /** Creator display name for "See more" link */
+    /** Creator display name for the "See more" link. */
     creatorDisplayName?: string;
-    /** Called when "Send another" is clicked */
+    /** Called when "Send another" is clicked. */
     onSendAnother: () => void;
 }
 
 /**
- * MergedDotSuccess — Content shown after the two dots merge on successful reply.
+ * MergedDotSuccess — the merged-dot confirmation shown after a reply is sent.
  *
- * Shows a brief checkmark success animation, then transitions to a CTA:
- * - New users: "Create your profile" button
- * - Returning users: "Reply sent" confirmation
- *
- * Below the dot: link to the creator's profile page.
+ * Editorial layout: a single large DotMark (with a checkmark interior)
+ * stacked above a serif confirmation line, with secondary actions below.
+ * Replaces the previous pattern that stuffed both the dot and the CTA
+ * inside one circle.
  */
 export function MergedDotSuccess({
     dotSize,
@@ -35,102 +39,86 @@ export function MergedDotSuccess({
     creatorDisplayName,
     onSendAnother,
 }: MergedDotSuccessProps) {
-    const [showCta, setShowCta] = useState(false);
-
-    // Transition from checkmark to CTA after a brief delay
-    useEffect(() => {
-        const timer = setTimeout(() => setShowCta(true), 1500);
-        return () => clearTimeout(timer);
-    }, []);
-
     const creatorName = creatorDisplayName || (creatorHandle ? `@${creatorHandle}` : null);
 
     return (
         <motion.div
-            className="flex flex-col items-center gap-4"
-            initial={{ scale: 0.3, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ type: 'spring', stiffness: 200, damping: 22, delay: 0.15 }}
+            className="flex flex-col items-center gap-6 text-center max-w-prose mx-auto"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ type: 'spring', stiffness: 180, damping: 22 }}
         >
-            {/* Merged dot */}
-            <Dot
-                variant="filled"
-                style={{ width: dotSize, height: dotSize }}
+            {/* Merged dot — ghost-toned with a confident checkmark */}
+            <DotMark
+                variant="ghost"
+                tone="muted"
+                size={dotSize}
+                layoutId="merged-dot"
             >
-                <AnimatePresence mode="wait">
-                    {!showCta ? (
-                        /* Phase 1: Checkmark success */
-                        <motion.div
-                            key="checkmark"
-                            className="flex flex-col items-center gap-2"
-                            initial={{ opacity: 0, scale: 0.5 }}
-                            animate={{ opacity: 1, scale: 1 }}
-                            exit={{ opacity: 0, scale: 0.8 }}
-                            transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-                        >
-                            <div className="w-16 h-16 rounded-full bg-success/20 flex items-center justify-center">
-                                <Check className="h-8 w-8 text-success" />
-                            </div>
-                            <span className="text-sm font-medium text-foreground">Sent!</span>
-                        </motion.div>
-                    ) : (
-                        /* Phase 2: CTA */
-                        <motion.div
-                            key="cta"
-                            className="flex flex-col items-center gap-3 px-4"
-                            initial={{ opacity: 0, y: 8 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ duration: 0.3 }}
-                        >
-                            {isNewUser ? (
-                                <>
-                                    <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
-                                        <UserPlus className="h-5 w-5 text-primary" />
-                                    </div>
-                                    <p className="text-sm text-muted-foreground text-center leading-snug">
-                                        Want to ask your own questions?
-                                    </p>
-                                    <Link
-                                        href="/settings"
-                                        className="px-5 py-2 rounded-full bg-primary text-primary-foreground text-sm font-medium shadow-md hover:bg-primary/90 transition-colors"
-                                    >
-                                        Create your profile
-                                    </Link>
-                                </>
-                            ) : (
-                                <>
-                                    <div className="w-12 h-12 rounded-full bg-success/20 flex items-center justify-center">
-                                        <Check className="h-6 w-6 text-success" />
-                                    </div>
-                                    <span className="text-sm font-medium text-foreground">Reply sent</span>
-                                </>
-                            )}
-                            <button
-                                onClick={onSendAnother}
-                                className="text-xs text-primary hover:underline mt-1"
-                            >
-                                Send another reply
-                            </button>
-                        </motion.div>
-                    )}
-                </AnimatePresence>
-            </Dot>
-
-            {/* "See more from @handle" link */}
-            {creatorHandle && (
                 <motion.div
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    transition={{ delay: 0.4 }}
+                    className="flex items-center justify-center"
+                    initial={{ scale: 0.6, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    transition={{ type: 'spring', stiffness: 240, damping: 20, delay: 0.2 }}
                 >
-                    <Link
-                        href={`/@${creatorHandle}`}
-                        className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+                    <div
+                        className="rounded-full bg-primary/10 flex items-center justify-center"
+                        style={{ width: dotSize * 0.34, height: dotSize * 0.34 }}
                     >
-                        See more from {creatorName}
-                    </Link>
+                        <Check
+                            className="text-primary"
+                            style={{ width: dotSize * 0.18, height: dotSize * 0.18 }}
+                        />
+                    </div>
                 </motion.div>
-            )}
+            </DotMark>
+
+            {/* Confirmation copy */}
+            <div className="flex flex-col items-center gap-2">
+                <EditorialTitle>Thanks — your voice is in.</EditorialTitle>
+                {creatorName && (
+                    <EditorialLede className="text-ink-muted">
+                        {creatorName} will hear it next.
+                    </EditorialLede>
+                )}
+            </div>
+
+            {/* Secondary actions */}
+            <div className="flex flex-col items-center gap-3">
+                {isNewUser ? (
+                    <Link
+                        href="/settings"
+                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-primary text-primary-foreground text-sm font-medium shadow-md hover:bg-primary/90 transition-colors"
+                    >
+                        <UserPlus className="h-4 w-4" />
+                        Create your profile
+                    </Link>
+                ) : null}
+
+                <div className="flex items-center gap-5 text-sm">
+                    <button
+                        onClick={onSendAnother}
+                        className="text-ink-muted hover:text-ink-strong transition-colors"
+                    >
+                        Send another reply
+                    </button>
+                    {creatorHandle && (
+                        <>
+                            <span className="text-ink-subtle" aria-hidden="true">·</span>
+                            <Link
+                                href={`/@${creatorHandle}`}
+                                className="text-ink-muted hover:text-ink-strong transition-colors"
+                            >
+                                See more from {creatorName}
+                            </Link>
+                        </>
+                    )}
+                </div>
+
+                <EditorialMeta className="mt-1 text-ink-subtle">
+                    Your response is private
+                </EditorialMeta>
+            </div>
         </motion.div>
     );
 }

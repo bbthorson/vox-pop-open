@@ -1,5 +1,34 @@
 # Frontend Patterns
 
+## Dual-Register Styling
+
+The app has two coexisting visual registers — **Workspace** (dashboard, auth, settings) and **Editorial** (creator public pages). Both are defined in `apps/web/src/app/globals.css`; the Editorial register is a scoped overlay applied via a `.theme-editorial` class.
+
+### How the scope is applied
+
+`AppLayout` (`apps/web/src/components/layout/AppLayout.tsx`) computes `isEditorialPublic = variant === 'public' && !!publicHandle` and passes `theme-editorial` through to `Shell`'s className. The class overrides a narrow slice of CSS variables for all descendants — consumers never branch on register, they just consume the token.
+
+```tsx
+// In AppLayout
+const isEditorialPublic = variant === 'public' && !!publicHandle;
+
+return (
+    <Shell
+        variant={variant}
+        className={cn(isDashboard && 'flex-row', isEditorialPublic && 'theme-editorial')}
+    >
+        {/* chrome + children all inherit the register's tokens */}
+    </Shell>
+);
+```
+
+### Rules
+
+- Editorial applies **only** when `publicHandle` is set. Login, onboard, focus routes stay workspace.
+- Never mix the two in a single page. If a route is ambiguous, decide the register first.
+- Consumers reference tokens (`bg-background`, `text-ink-strong`, `border-rule`) — not hex values or raw HSL.
+- For authoring details (tokens, typography, dot vocabulary) see `specs/design-system-public.md`.
+
 ## Server-Side Hydration Pattern
 
 Dashboard pages use server components to fetch data and hydrate React Query cache, avoiding client-side loading spinners:

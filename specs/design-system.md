@@ -1,5 +1,21 @@
 # Spec: Design System & UI Patterns
 
+## Registers
+
+Vox Pop runs two coexisting visual registers:
+
+| Register      | Applies to                                              | Feel                                                      |
+| ------------- | ------------------------------------------------------- | --------------------------------------------------------- |
+| **Workspace** | `/dashboard`, onboarding, settings, login/focus         | Dense-pro, Linear/Vercel-inspired, utilitarian            |
+| **Editorial** | Creator public pages (`/@handle`, `/@handle/promptId`)  | Warm paper, serif display, generous whitespace, magazine  |
+
+Both registers share one token foundation (`:root` CSS variables in `globals.css`). The Editorial register is a scoped overlay applied via a `.theme-editorial` class on `Shell`, toggled by `AppLayout` when `publicHandle` is truthy. It overrides a narrow slice of tokens (`--background`, `--primary`, `--radius`, etc.) and adds its own ink/surface/rule ramp. Dashboard pages never receive this class.
+
+- **This doc** covers the Workspace register.
+- **Editorial register**: see `specs/design-system-public.md` for tokens, typography, dot vocabulary, and component inventory.
+
+Never apply editorial tokens inside `/dashboard` routes. Never apply workspace tokens to creator public pages. The `PanelHeader` title switched to Arvo is the only sanctioned crossover — a subtle editorial nod within workspace density.
+
 ## Goal
 Establish a professional, high-density "Dashboard" architecture inspired by modern dev tools (Linear, Vercel, Jules).
 
@@ -81,13 +97,16 @@ The **colon** (`:`) is a brandable URL delimiter unique to Vox Pop — two dots,
 
 ### Components
 
-- `TwoDotsLayout` — Animation container, orchestrates two-dot ↔ merged-dot transitions via `AnimatePresence`
-- `TwoDotsAuthContext` — Shared state bus: auth gate, merge state, reCAPTCHA verifier
-- `ListenDot` — Audio playback UI (progress ring, play/pause, mini waveform)
-- `ReplyDot` — Recording UI (idle → recording → review → send → success)
-- `MergedDotSuccess` — Post-submission merged dot with success animation and CTA
-- `AuthGate` — Phone OTP dial pad (phone entry → OTP verification)
-- `Dot` — Shared circular container with `filled`/`empty` variants and Framer Motion `layoutId`
+- `DotMark` (`components/public/dots/DotMark.tsx`) — Canonical circle primitive. `variant` × `tone` API. Replaces the legacy `components/ui/Dot.tsx` on public pages.
+- `DotPair` (`components/public/dots/DotPair.tsx`) — Spatial arrangement primitive. `stacked` (current brand) and `orbit` (editorial evolution).
+- `TwoDotsAuthContext` — Shared state bus: auth gate, merge state, reCAPTCHA verifier.
+- `ListenDot` — Audio playback UI (progress ring, play/pause, RadialBlob).
+- `ReplyDot` — Recording state machine (idle → recording → review → send → success).
+- `MergedDotSuccess` — Editorial success layout (merged DotMark + serif line + secondary actions).
+- `AuthGate` — Phone OTP flow (phone entry → OTP verification).
+- `AuthGateSheet` — Bottom-sheet wrapper around `AuthGate` used on the editorial prompt page.
+- `TwoDotsLayout` — Legacy vertical composition. **Deprecated on editorial pages** — still used by `?mode=embed` until that viewport path gets its own pass.
+- `Dot` (`components/ui/Dot.tsx`) — Legacy circle container. **Deprecated on editorial pages**; kept for embed + back-compat callers.
 
 ### Canvas and CSS Variables
 

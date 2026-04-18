@@ -30,7 +30,14 @@
  * (dark background + light text) regardless of user preference.
  */
 export const BRAND_COLORS = {
-    /** Primary coral — hsl(12 92% 58%) */
+    /**
+     * Primary coral — hsl(12 92% 58%).
+     * This is the canonical brand coral used for OG images, mobile, and
+     * cross-platform contexts. The `.theme-editorial` register on public
+     * web pages uses a slightly deeper expression (hsl(12 86% 55%)) that
+     * reads better against warm paper; it is the same brand color in a
+     * different context, not a second brand.
+     */
     primary: '#F65831',
     /** Dark background — hsl(224 71% 4%) */
     bgDark: '#0A0F1A',
