@@ -189,7 +189,7 @@ Physical relocation of the AI pipeline (`functions/src/{services,triggers,callab
 
 **Carried-over cleanups** (small, not Phase-3-specific but tracked here rather than lost):
 
-- ☐ Add `FIRESTORE_GETALL_LIMIT` chunking to [`firebasePromptDependencies.getRecordsByIds`](../apps/web/src/services/prompts-dependencies.ts) for consistency with `organizations-dependencies.ts` and `users-dependencies.ts`. Missed when the batch method was added in the post-Task-E hardening round; Firestore's `getAll` caps at 1000 refs per call. Practically unreachable today (ownership checks iterate over at most `new Set(replyIds)` distinct prompt IDs, bounded by the UI's bulk-action selection size) but worth squaring the consistency.
+- ☐ Add FIRESTORE_GETALL_LIMIT chunking to [firebasePromptDependencies.getRecordsByIds](../apps/web/src/services/prompts-dependencies.ts) and [firebaseReplyDependencies.getRepliesByIds](../apps/web/src/services/replies-dependencies.ts) for consistency with organizations-dependencies.ts and users-dependencies.ts. Missed when the batch methods were added; Firestore's getAll caps at 1000 refs per call. Practically unreachable today (bounded by UI selection sizes) but worth squaring the consistency.
 
 ### Phase 4 — Core Extraction
 
