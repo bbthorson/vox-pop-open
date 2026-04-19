@@ -1,0 +1,109 @@
+---
+name: port-serverproxy-method
+description: Port one serverProxy method from in-process to HTTP transport, as part of the Phase 3.1 step 2 decoupling migration. Use when the user asks to "port <method> to HTTP", "add HTTP transport for <method>", or otherwise extend `apps/web/src/lib/api/server-proxy-http.ts` to cover another method from `server-proxy-inprocess.ts`. Handles the URL/cache/allowNull decision, adds the test block, and runs the verification commands.
+---
+
+# Port a serverProxy method to HTTP
+
+One serverProxy method at a time gets lifted from the in-process impl onto the HTTP transport. This skill handles the wiring — read the prereqs below, then follow the steps in order.
+
+## Prerequisites (hard checks — do not skip)
+
+1. The HTTP transport infrastructure exists. Verify by reading the first 10 lines of [`apps/web/src/lib/api/server-proxy-http.ts`](../../../apps/web/src/lib/api/server-proxy-http.ts). If the file is missing, STOP — the step 2 branch (`feat/phase3-http-transport` or its merged form) hasn't landed yet.
+2. The method exists on `inprocessImpl` in [`apps/web/src/lib/api/server-proxy-inprocess.ts`](../../../apps/web/src/lib/api/server-proxy-inprocess.ts). If it doesn't, STOP — `serverProxy`'s surface is the contract; HTTP can only port what's already there.
+3. The method is a **read** (GET-style). If the original service method mutates state, this skill does not apply — mutation transport needs separate design (CSRF, idempotency keys, etc.).
+
+If any prereq fails, explain what's missing and stop. Don't partially wire.
+
+## Inputs
+
+- **Method identifier**: `<namespace>.<methodName>` — e.g., `feeds.getCachedUserProfileData`, `users.getCachedUserByUid`. The user usually says this directly. If they say just a method name, find its namespace by grepping `server-proxy-inprocess.ts`.
+
+## Step 1 — Resolve the method signature
+
+Read `server-proxy-inprocess.ts` and find the line that defines the method. Capture:
+- The parameter list (name + type of each arg).
+- The return type: `Awaited<ReturnType<InprocessImpl['<ns>']['<method>']>>` — this is the exact type you'll pass to `getJson<T>()`. Do NOT re-derive the type by hand; reuse the `Awaited<ReturnType<...>>` pattern the file already uses (see `ResolveHandleResult`, `UserProfileDataResult`).
+
+## Step 2 — Find the parity endpoint
+
+Parity endpoints live under [`apps/web/src/app/api/v1/`](../../../apps/web/src/app/api/v1/). Use Glob with a pattern that matches the method's domain — e.g., for `feeds.getCachedUserProfileData`, try `apps/web/src/app/api/v1/users/**/profile/route.ts`. If no obvious match, grep `api/v1` for a route whose handler calls the same service method.
+
+From the route handler, extract:
+- **HTTP method** — must be `GET`. If `POST`/`PATCH`/`DELETE`, stop (mutation — out of scope).
+- **Path template** — e.g., `/api/v1/users/[handle]/profile` → use `/api/v1/users/${encodeURIComponent(handle)}/profile` in the impl.
+- **Query params** — if the handler reads from `req.nextUrl.searchParams`, append them as URL-encoded query string. Skip optional params not present in the inprocess method's call site.
+- **Not-found behavior** — critical:
+  - If the handler returns `NextResponse.json({ success: true, data: null }, { status: 200 })` on not-found → **no** `allowNull` option needed; the null flows through the happy path.
+  - If the handler returns `NextResponse.json({ success: false, ... }, { status: 404 })` on not-found → **pass `{ allowNull: true }`** to `getJson<T>()` so 404 maps to `null` instead of throwing.
+  - If the handler returns 404 with `{ success: false }` but the in-process method **throws** on not-found, do NOT use `allowNull` — the HTTP impl should throw too, for parity.
+
+## Step 3 — Decide the `cache()` wrap
+
+- Method name starts with `getCached*` → wrap the impl body in `cache(async (...) => ...)`. This gives per-render dedup via React's `cache()`.
+- Otherwise → don't wrap. The plain async function is fine.
+
+Cache key is the argument list — tests that share args across cases will share a cached Promise. When adding tests, use unique arguments per case.
+
+## Step 4 — Add the impl entry
+
+Edit `apps/web/src/lib/api/server-proxy-http.ts`:
+
+1. Add a `type <Name>Result = Awaited<ReturnType<InprocessImpl['<ns>']['<method>']>>;` alias at the top (alongside existing aliases).
+2. Add the method to `httpImpl.<ns>` (create the namespace key if new):
+   ```ts
+   <method>: cache(async (<param>: <type>): Promise<<Name>Result> => {
+       return getJson<<Name>Result>(
+           `/api/v1/.../${encodeURIComponent(<param>)}/...`,
+           { allowNull: true }, // omit if endpoint returns 200 with null data
+       );
+   }),
+   ```
+3. If this is a new namespace, the partial-type check (`PartialHttpImpl`) allows it automatically.
+
+Do NOT change `server-proxy.ts` (the router). It already includes a `pick()` line for every method — when the HTTP impl is defined, the router picks it up automatically via the `httpImpl.<ns>?.<method>` optional access.
+
+## Step 5 — Add the test block
+
+Edit `apps/web/src/lib/api/server-proxy-http.test.ts`. Add a new `describe('httpImpl.<ns>.<method>', ...)` block with these cases (model on the existing `getCachedHandleResolution` or `getCachedUserProfileData` blocks):
+
+1. **Happy path** — 200 response with data, cookie forwarded, verify URL + headers + cache directive + return value.
+2. **URL encoding** — call with a value containing spaces or special chars, verify `encodeURIComponent` is applied.
+3. **404 maps to null** — ONLY if `allowNull: true`. Verify `res.status === 404` returns `null` without hitting the body.
+4. **Non-ok response (500)** — verify it throws `/HTTP 500/`.
+5. **Non-success body on 200** — verify it throws `/non-success body/`.
+6. **Localhost → http://** — verify dev protocol detection.
+7. **No cookie** — verify the `cookie` header is omitted when the request has no cookie.
+
+Use a unique handle/arg per case so the `cache()` mock doesn't conflate them.
+
+## Step 6 — Verify
+
+Run these, in this order, from `apps/web/`:
+
+1. `npx tsc --noEmit` — must be clean apart from pre-existing errors. If new errors reference your changes, fix before proceeding.
+2. `npx vitest run src/lib/api/server-proxy-http.test.ts` — must pass all new cases + existing.
+
+If both pass, the code-level work is done.
+
+## Step 7 — Suggest preview verification to the user
+
+Do NOT run preview verification yourself unless the user asks. Suggest it: "To verify end-to-end, set `SERVER_PROXY_TRANSPORT=http` in `.claude/launch.json`'s env block, restart the dev server, and hit the RSC page that uses this method. The stack trace should include `server-proxy-http.ts:<line>` in error output or timing logs."
+
+Identify which RSC page uses the method by grepping `apps/web/src/app` for `serverProxy.<ns>.<method>`.
+
+## Output to the user
+
+At the end, report:
+- Which file(s) changed, with line counts.
+- Whether typecheck + tests pass.
+- The suggested preview URL for manual verification.
+- Any caveats encountered (missing parity endpoint, unexpected 404 semantics, etc.).
+
+## Common gotchas
+
+- **Cookie forwarding is automatic.** `getJson` reads `headers().get('cookie')` and forwards it — no per-method auth config needed.
+- **React `cache()` memoizes rejected promises.** Two test cases using the same arg will both see the first case's thrown error. Always use unique args across tests that throw.
+- **`getCached*` methods wrap `cache()` at the service layer in the original codebase.** Don't try to reuse that wrap in the HTTP impl — add a fresh `cache()` at the HTTP method level so HTTP-mode has its own per-render dedup.
+- **Don't add a timeout to `fetch()`.** The outer RSC render will time out, and React's cache memoizes the rejection. Adding a timeout here would mask genuine slowness in staging bake.
+- **Endpoint's response shape must be `{ success: true, data: T }`.** If an endpoint returns data at the top level (no wrapper), it's an older style — either update the endpoint to the wrapper style or special-case the impl (but prefer updating the endpoint for consistency).
