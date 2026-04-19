@@ -42,7 +42,7 @@ export const RATE_LIMITS = {
  * Loopback and private-range IPs are rejected so attackers can't
  * claim internal addresses to share a single rate-limit bucket.
  */
-function extractClientIp(req: NextRequest): string {
+export function extractClientIp(req: NextRequest): string {
     const forwarded = req.headers.get('x-forwarded-for');
     if (!forwarded) return 'unknown';
 
