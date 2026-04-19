@@ -15,6 +15,11 @@ interface DialPadProps {
     onCountryCodeChange?: (code: CountryCode) => void;
     /** Called with the full E.164 number and completion state. */
     onDigitsChange?: (digits: string, isComplete: boolean) => void;
+    /**
+     * Seeds the input on first render (e.g. a `?phone=` deep-link).
+     * Only read on mount — subsequent prop changes are ignored.
+     */
+    initialDigits?: string;
 }
 /**
  * DialPad — Phone-style keypad for entering a phone number.
@@ -30,8 +35,12 @@ export function DialPad({
     countryCode = '+1',
     onCountryCodeChange,
     onDigitsChange,
+    initialDigits,
 }: DialPadProps) {
-    const [digits, setDigits] = useState('');
+    // Seed once on mount — ignore prop changes after that.
+    const [digits, setDigits] = useState(() =>
+        (initialDigits || '').replace(/\D/g, '').slice(0, getMaxDigits(countryCode))
+    );
 
     const maxDigits = getMaxDigits(countryCode);
 
