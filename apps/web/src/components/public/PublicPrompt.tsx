@@ -112,6 +112,7 @@ export function PublicPrompt({ user, prompt, mode }: PublicPromptProps) {
                             <ReplyDot
                                 promptId={prompt.record.id}
                                 hostName={user.displayName || user.handle || undefined}
+                                creatorHandle={user.handle || undefined}
                                 isEmbed
                             />
                         }

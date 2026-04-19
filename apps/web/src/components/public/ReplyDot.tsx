@@ -9,7 +9,7 @@ import { RadialBlob } from '@/components/audio/RadialBlob';
 import { uploadAudio, getReplyStoragePath } from '@/lib/storage-client';
 import { useAuth } from '@/components/auth/FirebaseAuthProvider';
 import { useTwoDotsAuth } from './TwoDotsAuthContext';
-import { createAuthenticatedApi } from '@/lib/api/authenticated-client';
+import { APP_CONFIG } from '@/config/app';
 
 type ReplyPhase = 'idle' | 'recording' | 'review' | 'authenticating' | 'sending' | 'success';
 
@@ -18,6 +18,11 @@ interface ReplyDotProps {
     hostName?: string;
     /** Whether this is running inside an off-site embed */
     isEmbed?: boolean;
+    /**
+     * Creator handle — required in embed mode so we can redirect the
+     * top frame to the prompt page after the pending upload lands.
+     */
+    creatorHandle?: string;
 }
 
 /**
@@ -38,6 +43,7 @@ export function ReplyDot({
     promptId,
     hostName = 'the creator',
     isEmbed = false,
+    creatorHandle,
 }: ReplyDotProps) {
     const [phase, setPhase] = useState<ReplyPhase>('idle');
     const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
@@ -48,7 +54,7 @@ export function ReplyDot({
     const { containerRef, size: dotSize } = useContainerSize();
 
     const { user, authService, authenticatedApi } = useAuth();
-    const { requestAuth, dismissAuth, bearerToken, setMergeState, mergeState } = useTwoDotsAuth();
+    const { requestAuth, dismissAuth, setMergeState, mergeState } = useTwoDotsAuth();
     const didAuthThisSession = useRef(false);
 
     // Cleanup audio URL and playback on unmount
@@ -73,9 +79,11 @@ export function ReplyDot({
     });
 
     const needsAuth = useCallback((): boolean => {
-        if (isEmbed) return !bearerToken;
+        // Embed never auths in the iframe — it uploads anonymously and
+        // hands off to the prompt page on voxpop.com where OTP happens.
+        if (isEmbed) return false;
         return !user || !user.phoneNumber;
-    }, [user, isEmbed, bearerToken]);
+    }, [user, isEmbed]);
 
     const handleTapToRecord = () => {
         startRecording();
@@ -118,21 +126,63 @@ export function ReplyDot({
         setIsPlayingBack(true);
     };
 
-    // Submit the reply (called after auth or directly if already authenticated).
-    // `directToken` is passed from the embed popup auth callback to avoid the
-    // React state race condition where bearerToken hasn't updated yet.
-    const submitReply = useCallback(async (directToken?: string) => {
+    // ─── Embed path: anonymous upload + top-frame redirect ──────────────────
+    //
+    // Record → accept → POST to /uploads/pending (anonymous, rate-limited) →
+    // top frame navigates to voxpop.com/@handle/promptId?pending=xxx, where
+    // OTP + reply submission happen on our origin. No popup, no postMessage,
+    // no cross-origin auth state.
+    const submitPendingEmbed = useCallback(async () => {
+        if (!audioBlob) return;
+        if (!creatorHandle) {
+            setError('Cannot continue from this embed — missing creator handle.');
+            setPhase('review');
+            return;
+        }
+
+        setPhase('sending');
+        setError(null);
+
+        try {
+            const formData = new FormData();
+            formData.append('file', audioBlob, 'reply.webm');
+            formData.append('promptId', promptId);
+
+            const res = await fetch(`${APP_CONFIG.BASE_URL}/api/v1/uploads/pending`, {
+                method: 'POST',
+                body: formData,
+            });
+
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                throw new Error(err.message || 'Upload failed');
+            }
+
+            const { pendingId } = (await res.json()) as { pendingId: string };
+            const target = `${APP_CONFIG.BASE_URL}/@${creatorHandle}/${promptId}?pending=${encodeURIComponent(pendingId)}`;
+
+            // Navigate the top frame. In cross-origin iframes we need a user
+            // gesture (which we have — the accept tap). `_top` is honoured by
+            // every browser we care about; `allow-top-navigation-by-user-activation`
+            // covers sandboxed iframes.
+            try {
+                window.top!.location.href = target;
+            } catch {
+                window.open(target, '_top');
+            }
+        } catch (err: unknown) {
+            console.error('Error uploading pending reply:', err);
+            setError((err as Error).message || 'Failed to send reply.');
+            setPhase('review');
+        }
+    }, [audioBlob, creatorHandle, promptId]);
+
+    // ─── On-site path: existing direct-upload + authenticated reply ─────────
+    const submitReply = useCallback(async () => {
         if (!audioBlob) return;
 
-        // For embed flow with a direct/popup token, create a one-shot authenticated client.
-        // For on-site flow, use the context-provided authenticatedApi (backed by Firebase Auth).
-        const embedToken = directToken || bearerToken;
-        const authApi = (isEmbed && embedToken)
-            ? createAuthenticatedApi({ getToken: async () => embedToken })
-            : authenticatedApi;
-
-        // Verify we can get a token before switching to sending phase
-        const token = await authApi.getToken(true);
+        // Verify we can get a token before switching to sending phase.
+        const token = await authenticatedApi.getToken(true);
         if (!token) {
             setError('Not authenticated. Please sign in and try again.');
             setPhase('review');
@@ -144,37 +194,14 @@ export function ReplyDot({
         dismissAuth();
 
         try {
-            let downloadUrl: string;
+            const currentUser = authService?.currentUser;
+            if (!currentUser) throw new Error('Not authenticated');
+            const storagePath = getReplyStoragePath(promptId, currentUser.uid);
+            const result = await uploadAudio(audioBlob, storagePath);
 
-            if (isEmbed && embedToken) {
-                // Embed: upload via API proxy (no Firebase Storage access in cross-origin iframe)
-                const formData = new FormData();
-                formData.append('file', audioBlob, 'reply.webm');
-
-                const uploadRes = await authApi.raw('/uploads/audio', {
-                    method: 'POST',
-                    body: formData,
-                });
-
-                if (!uploadRes.ok) {
-                    const err = await uploadRes.json().catch(() => ({}));
-                    throw new Error(err.message || 'Upload failed');
-                }
-
-                const uploadData = await uploadRes.json();
-                downloadUrl = uploadData.audioUrl;
-            } else {
-                // On-site: upload directly to Firebase Storage
-                const currentUser = authService?.currentUser;
-                if (!currentUser) throw new Error('Not authenticated');
-                const storagePath = getReplyStoragePath(promptId, currentUser.uid);
-                const result = await uploadAudio(audioBlob, storagePath);
-                downloadUrl = result.url;
-            }
-
-            await authApi.post('/replies', {
+            await authenticatedApi.post('/replies', {
                 promptId,
-                audioUrl: downloadUrl,
+                audioUrl: result.url,
                 isNew: true,
             });
 
@@ -185,7 +212,7 @@ export function ReplyDot({
             setError((err as Error).message || 'Failed to send reply.');
             setPhase('review');
         }
-    }, [audioBlob, authService, authenticatedApi, promptId, dismissAuth, isEmbed, bearerToken, setMergeState]);
+    }, [audioBlob, authService, authenticatedApi, promptId, dismissAuth, setMergeState]);
 
     // Keep a ref to the latest submitReply so the requestAuth callback
     // always invokes the current version (avoids stale closure).
@@ -195,13 +222,17 @@ export function ReplyDot({
     const handleAccept = useCallback(async () => {
         if (!audioBlob) return;
 
+        // Embed: hand off to voxpop.com via the pending-upload flow.
+        if (isEmbed) {
+            await submitPendingEmbed();
+            return;
+        }
+
         if (needsAuth()) {
             setPhase('authenticating');
             didAuthThisSession.current = true;
             requestAuth(
-                // Token is passed directly from embed popup auth to avoid
-                // React state race condition with bearerToken.
-                (token?: string) => submitReplyRef.current(token),
+                () => submitReplyRef.current(),
                 () => {
                     setPhase('review');
                     dismissAuth();
@@ -211,7 +242,7 @@ export function ReplyDot({
         }
 
         await submitReply();
-    }, [audioBlob, needsAuth, requestAuth, submitReply, dismissAuth]);
+    }, [audioBlob, isEmbed, submitPendingEmbed, needsAuth, requestAuth, submitReply, dismissAuth]);
 
     // When merge is reset (user clicked "Send another"), go back to idle
     useEffect(() => {
