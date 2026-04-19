@@ -21,7 +21,7 @@ describe('GET /api/v1/handles', () => {
   it('returns the list of handles under `data`', async () => {
     vi.mocked(userService.getAllPublicHandles).mockResolvedValue(['alice', 'bob']);
     const req = new NextRequest('http://localhost/api/v1/handles');
-    const res = await GET(req);
+    const res = await GET(req, {});
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body).toEqual({ success: true, data: ['alice', 'bob'] });

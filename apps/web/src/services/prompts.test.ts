@@ -44,6 +44,7 @@ describe('PromptService', () => {
       queryByOrg: vi.fn().mockResolvedValue([]),
       getDocumentById: vi.fn(),
       getRecordById: vi.fn(),
+      getRecordsByIds: vi.fn().mockResolvedValue([]),
       newPromptId: vi.fn().mockReturnValue('generated-id'),
       savePrompt: vi.fn().mockResolvedValue(undefined),
       updatePrompt: vi.fn().mockResolvedValue(undefined),
