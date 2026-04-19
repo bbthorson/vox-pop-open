@@ -10,5 +10,5 @@
  * See https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html#output-encoding-for-html-contexts
  */
 export function jsonLd(data: unknown): string {
-    return JSON.stringify(data).replace(/</g, '\\u003c');
+    return (JSON.stringify(data) ?? '').replace(/</g, '\\u003c');
 }
