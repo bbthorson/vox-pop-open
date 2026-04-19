@@ -757,7 +757,7 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
           to mount immediately rather than wait for an exit animation. */}
       <AnimatePresence>
         {/* Step 1a: Phone Entry — DialPad-driven */}
-        {currentStep === 'enterPhone' && !isCheckingAuth && (
+        {currentStep === 'enterPhone' && !isCheckingAuth && !needsMagicLinkEmail && (
           <motion.div key="enterPhone" {...PHASE_TRANSITION} className="space-y-6">
             <DialPad
               error={globalError}
