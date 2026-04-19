@@ -18,10 +18,12 @@ const fontHeading = Arvo({
   weight: ['400', '700'],
 });
 
+// Browser-chrome color — shown in mobile address bars and PWA splash.
+// Sources of truth: brand.ts (hex) and manifest.json. Keep the three aligned.
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
-    { media: '(prefers-color-scheme: dark)', color: '#0f172a' },
+    { media: '(prefers-color-scheme: light)', color: '#F65831' },
+    { media: '(prefers-color-scheme: dark)', color: '#0A0F1A' },
   ],
 };
 

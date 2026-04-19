@@ -237,27 +237,16 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
                 ) : (
                     <motion.div
                         key="idle"
-                        className="w-full max-w-editorial mx-auto flex flex-col items-center gap-10"
+                        className="w-full max-w-editorial mx-auto flex flex-col items-center gap-8"
                         initial={{ opacity: 0, y: 8 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0 }}
                         transition={{ duration: 0.3 }}
                     >
-                        {/* Hero band */}
-                        <div className="flex flex-col items-center text-center gap-4 max-w-prose">
-                            <EditorialMeta>A prompt from @{user.handle}</EditorialMeta>
-                            <EditorialDisplay as="h1">
-                                {prompt.record.title}
-                            </EditorialDisplay>
-                            {prompt.record.description && (
-                                <EditorialLede>
-                                    {prompt.record.description}
-                                </EditorialLede>
-                            )}
-                        </div>
-
-                        {/* Dots band — stacked variant with editorial token treatment */}
-                        <div className="w-full max-w-md">
+                        {/* Dots band — meta + title + lede sit between the two dots,
+                            echoing the original Two Dots brand gesture while keeping
+                            the editorial typography. */}
+                        <div className="w-full max-w-xl">
                             <DotPair
                                 variant="stacked"
                                 listen={
@@ -293,6 +282,21 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
                                             hostName={user.displayName || user.handle || undefined}
                                         />
                                     </DotMark>
+                                }
+                                between={
+                                    <div className="flex flex-col items-center gap-3 py-2">
+                                        <EditorialMeta>
+                                            A prompt from @{user.handle}
+                                        </EditorialMeta>
+                                        <EditorialDisplay as="h1">
+                                            {prompt.record.title}
+                                        </EditorialDisplay>
+                                        {prompt.record.description && (
+                                            <EditorialLede>
+                                                {prompt.record.description}
+                                            </EditorialLede>
+                                        )}
+                                    </div>
                                 }
                             />
                         </div>

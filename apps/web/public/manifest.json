@@ -31,8 +31,8 @@
   "start_url": "/",
   "display": "standalone",
   "scope": "/",
-  "background_color": "#0f172a",
-  "theme_color": "#ff6600",
+  "background_color": "#0A0F1A",
+  "theme_color": "#F65831",
   "orientation": "portrait-primary",
   "gcm_sender_id": "103953800507",
   "shortcuts": [
