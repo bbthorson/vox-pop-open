@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { ProfileView, PromptView } from 'shared/types';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { getInitials } from '@/lib/utils/get-initials';
+import { jsonLd } from '@/lib/utils/json-ld';
 import { APP_CONFIG } from '@/config/app';
 import { TIMING } from '@/config/timing';
 
@@ -40,10 +41,13 @@ export function PublicProfile({ user, prompts }: PublicProfileProps) {
 
     return (
         <div className="w-full max-w-editorial mx-auto px-6 py-10 md:py-14">
+            {/* Structured data for SEO. Use jsonLd() to escape `<` in user-
+                controlled fields (displayName, bio, handle) — JSON.stringify
+                alone does not escape `</script>` and would allow XSS. */}
             <script
                 type="application/ld+json"
                 dangerouslySetInnerHTML={{
-                    __html: JSON.stringify({
+                    __html: jsonLd({
                         '@context': 'https://schema.org',
                         '@type': 'Person',
                         name: displayName,

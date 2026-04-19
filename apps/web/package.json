@@ -12,7 +12,9 @@
     "depcheck": "depcheck",
     "test": "vitest",
     "test:e2e": "playwright test",
-    "dev:emulators": "firebase emulators:start --only functions,firestore,auth,storage,hosting,apphosting --import=../../firebase-data --export-on-exit"
+    "dev:emulators": "firebase emulators:start --only functions,firestore,auth,storage,hosting,apphosting --import=../../firebase-data --export-on-exit",
+    "dev:full": "firebase emulators:exec --only functions,firestore,auth,storage,hosting,apphosting --import=../../firebase-data --export-on-exit 'node src/scripts/seed-dev-data.mjs && npm run dev'",
+    "seed:dev": "node src/scripts/seed-dev-data.mjs"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^7.3.4",
