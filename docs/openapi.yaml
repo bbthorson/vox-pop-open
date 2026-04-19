@@ -495,8 +495,10 @@ paths:
     post:
       summary: Create a reply
       description: |
-        Creates a new audio reply to a prompt.
-        Upload audio first via `POST /api/v1/uploads/audio`, then pass the returned `audioUrl`.
+        Creates a new audio reply to a prompt. Two input shapes, exactly one must be present:
+
+        - **On-site flow:** upload audio first via `POST /api/v1/uploads/audio`, then pass the returned `audioUrl`.
+        - **Embed-redirect flow:** the iframe already POSTed to `POST /api/v1/uploads/pending`; pass the returned `pendingUploadId` instead of `audioUrl`. The server resolves the pending record, enforces prompt-scope + expiry, creates the reply, and consumes the pending doc.
       tags: [Replies]
       security:
         - BearerAuth: []
@@ -506,13 +508,17 @@ paths:
           application/json:
             schema:
               type: object
-              required: [promptId, audioUrl]
+              required: [promptId]
               properties:
                 promptId:
                   type: string
                 audioUrl:
                   type: string
                   format: uri
+                  description: Canonical URL from `/uploads/audio`. Mutually exclusive with `pendingUploadId`.
+                pendingUploadId:
+                  type: string
+                  description: Id from `/uploads/pending`. Mutually exclusive with `audioUrl`.
       responses:
         "200":
           description: Reply created
@@ -654,6 +660,55 @@ paths:
           description: Missing file, unsupported type, or file too large
         "401":
           description: Unauthorized
+        "429":
+          description: Rate limit exceeded
+
+  /api/v1/uploads/pending:
+    post:
+      summary: Upload pending audio (anonymous, for embed-redirect flow)
+      description: |
+        Unauthenticated audio upload used by the off-domain embed. The embed
+        iframe uploads the recorded blob here (bound to a specific `promptId`),
+        then redirects the top frame to `/@{handle}/{promptId}?pending={pendingId}`.
+        The authenticated `POST /api/v1/replies` endpoint consumes the pending
+        record on reply creation.
+
+        Rate limited to 5 requests per hour per IP. Max file size: 25 MB,
+        minimum 512 B. Supported types match `/uploads/audio`. The `promptId`
+        must resolve to a live prompt. Pending records expire after 10 minutes.
+      tags: [Uploads]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, promptId]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Audio file (max 25 MB, min 512 B)
+                promptId:
+                  type: string
+                  description: ID of the live prompt this upload is for
+      responses:
+        "200":
+          description: Upload accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pendingId]
+                properties:
+                  pendingId:
+                    type: string
+                    description: Opaque id to pass via `?pending=` on the prompt page
+                    example: pend_38b4b7a2-7c95-4a90-9b6a-12d0f0a7e8c8
+        "400":
+          description: Missing file or promptId, unsupported type, size out of bounds
+        "404":
+          description: Prompt not found or not accepting replies
         "429":
           description: Rate limit exceeded
 

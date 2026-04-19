@@ -45,9 +45,9 @@ Unified login UI presenting both phone OTP and email magic link options. The def
 - Existing user without handle → `/onboard`
 - New user → inline replier info form → `/dashboard`
 
-### Embed Flow (TwoDots with `isEmbed`)
+### Embed Flow (pending-upload redirect)
 
-The embed uses the same `ReplyDot` + `AuthGate` components with `isEmbed={true}`. Auth is handled via popup (see "Embedded Widget Auth" section above) rather than inline reCAPTCHA + OTP, avoiding cross-origin iframe restrictions.
+The embed iframe does not authenticate in place. `ReplyDot` with `isEmbed={true}` skips the auth dance entirely: on submit, it POSTs the recorded blob to `POST /api/v1/uploads/pending` (anonymous) and navigates the top frame to `voxpop.com/@handle/promptId?pending=<id>`. All auth + reply creation runs on our origin from there. See "Embedded Widget Auth" below for the full protocol.
 
 ### FirebaseAuthProvider (`components/auth/FirebaseAuthProvider.tsx`)
 
@@ -87,17 +87,44 @@ The on-site flow uses `confirmationResult.confirm(code)` as a single atomic oper
 - `getAuthenticatedUid()` checks `Authorization: Bearer` header first, then `__session` cookie
 - Used by all protected API routes
 
-## Embedded Widget Auth
+## Embedded Widget Auth — pending-upload + top-frame redirect
 
-The embeddable widget uses a **popup** strategy to avoid third-party cookie and reCAPTCHA issues in cross-origin iframes:
+The embeddable widget **never authenticates inside the iframe**. Recording happens in the iframe; everything after handoff runs on `voxpop.com` as the top-level page.
 
-1. Widget renders in iframe on external site
-2. If auth is needed, opens a popup to `voxpop.com/login?mode=popup&origin=...`
-3. User completes phone OTP or magic link in the popup
-4. Popup sends the Firebase ID token back to the iframe via `postMessage`
-5. The token is passed **directly** to the submission callback (not via React state) to avoid the state race condition where `setBearerToken` hasn't re-rendered yet
+1. Widget renders in an iframe on an external site (voxpop.com origin, cross-origin sandbox).
+2. User records audio — no auth required.
+3. On "Accept", iframe POSTs the blob + `promptId` to `POST /api/v1/uploads/pending`. This endpoint is **unauthenticated** but hardened: rate-limited by IP, MIME allowlist, 25 MB cap, 512 B floor, and the `promptId` must resolve to a live prompt.
+4. Server stores the object at `pending/{pendingId}.{ext}` and writes `pending_uploads/{pendingId}` with a 10-minute TTL.
+5. Iframe navigates the top frame to `voxpop.com/@handle/promptId?pending={pendingId}` via `window.top.location.href` (user-gesture-backed navigation survives the cross-origin sandbox; `window.open(url, '_top')` is the fallback).
+6. Top-frame prompt page reads `?pending=...`, auto-opens the auth sheet.
+7. User completes phone OTP on our domain (no popup, no postMessage, no cross-origin reCAPTCHA concerns).
+8. Post-auth, the page calls `POST /api/v1/replies` with `{promptId, pendingUploadId}`. Server resolves the pending record (prompt-scope + expiry enforced), creates the reply, and consumes the pending doc.
 
-For the embed flow, a one-shot `authenticatedApi` is created from the direct token rather than using the context-provided instance.
+### Why not popup/postMessage?
+
+Earlier iterations used a popup flow (`?mode=popup`) with `window.opener.postMessage`. That approach was removed because:
+
+- Popup blockers are aggressive on mobile and in some desktop configurations.
+- Safari ITP partitions 3rd-party cookies, breaking Firebase session cookies cross-origin.
+- reCAPTCHA's domain-key check refuses to render cleanly in cross-origin iframes.
+- The multi-window state model (token via postMessage, merged state via context) was complex and race-prone.
+
+Pending-upload + redirect sidesteps all of these: the only cross-origin surface is a single unauthenticated POST; auth state lives only on `voxpop.com` as top-level.
+
+### Abuse surface on `POST /api/v1/uploads/pending`
+
+- Unauthenticated — rate-limited by IP (`RATE_LIMITS.sensitive`, 5/hr).
+- Content-type allowlist matches `/uploads/audio`; no reason to be more permissive for anonymous.
+- `promptId` must resolve to a live prompt; random POSTs fail before storage write.
+- Pending records bound to `promptId` at write time; binding later refuses a mismatch.
+- 10-minute TTL caps how long any upload occupies storage.
+- `ipHash` (SHA-256, truncated) is retained for forensics without storing the raw IP.
+
+Accepted risk: anyone with a `?pending=...` URL can bind the upload to their own authenticated uid. Mitigated by UUID-shaped ids + 10-minute TTL. If abuse shows up, add IP-scope binding on reply submission.
+
+### TTL cleanup
+
+The `pending_uploads.expiresAt` field is a Firestore Timestamp — add a TTL policy on that field via the Firebase console or `firestore.indexes.json` so Firestore auto-deletes expired docs. Orphaned storage objects are swept by a small scheduled function (Phase 4 follow-up, tracked separately).
 
 ## Client-Side Token Handling
 
@@ -142,19 +169,11 @@ interface TokenProvider {
 
 The `FirebaseAuthProvider` creates an `authenticatedApi` instance backed by Firebase Auth. When migrating to DID-based auth (AT Protocol), implement a new `TokenProvider` that returns DID credentials — no other code changes needed.
 
-### Embed Flow Exception
-
-In the embed/iframe flow, tokens arrive via `postMessage` from a popup window — not from Firebase Auth on the current page. For this case, create a one-shot `authenticatedApi` with the direct token:
-
-```typescript
-const embedApi = createAuthenticatedApi({ getToken: async () => popupToken });
-```
-
 ## reCAPTCHA Initialization
 
-The invisible reCAPTCHA verifier is **eagerly initialized** in `TwoDotsLayout` (not in `AuthGate`) so the Google reCAPTCHA script loads in the background while the user is listening or recording. The verifier is shared via `TwoDotsAuthContext` and consumed by `AuthGate` when the user reaches the phone auth step.
+The invisible reCAPTCHA verifier is **eagerly initialized** in `EditorialPublicPrompt` (not in `AuthGate`) so the Google reCAPTCHA script loads in the background while the user is listening or recording. The verifier is shared via `TwoDotsAuthContext` and consumed by `AuthGate` when the user reaches the phone auth step.
 
-This avoids a noticeable delay between entering a phone number and receiving the OTP, since the reCAPTCHA script (~200KB) would otherwise need to load on-demand.
+This avoids a noticeable delay between entering a phone number and receiving the OTP, since the reCAPTCHA script (~200KB) would otherwise need to load on-demand. The embed iframe does not initialize reCAPTCHA — auth happens on our top-level domain after the pending-upload redirect.
 
 **Key files:**
 - `TwoDotsLayout.tsx` — creates `RecaptchaVerifier` on mount, stores in context

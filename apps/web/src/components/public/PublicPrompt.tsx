@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useSearchParams } from 'next/navigation';
 import { ProfileView, PromptView } from 'shared/types';
 import { APP_CONFIG } from '@/config/app';
 import { Share2 } from 'lucide-react';
@@ -112,6 +113,7 @@ export function PublicPrompt({ user, prompt, mode }: PublicPromptProps) {
                             <ReplyDot
                                 promptId={prompt.record.id}
                                 hostName={user.displayName || user.handle || undefined}
+                                creatorHandle={user.handle || undefined}
                                 isEmbed
                             />
                         }
@@ -136,9 +138,79 @@ export function PublicPrompt({ user, prompt, mode }: PublicPromptProps) {
 // =============================================================================
 
 function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: PromptView }) {
-    const { auth } = useAuth();
-    const { mergeState, resetMerge, recaptchaRef, setRecaptchaReady } = useTwoDotsAuth();
+    const { auth, authenticatedApi, user: authedUser } = useAuth();
+    const {
+        mergeState,
+        setMergeState,
+        resetMerge,
+        recaptchaRef,
+        setRecaptchaReady,
+        requestAuth,
+        dismissAuth,
+    } = useTwoDotsAuth();
     const isMerged = mergeState !== null;
+
+    // Embed-redirect handoff: an off-domain iframe uploaded audio and
+    // navigated the top frame here with `?pending=<pendingId>`. We auto-open
+    // the auth sheet; when the user completes OTP we submit the reply with
+    // `pendingUploadId`, which the server binds to the authenticated uid.
+    const searchParams = useSearchParams();
+    const pendingUploadId = searchParams.get('pending');
+    const [pendingError, setPendingError] = useState<string | null>(null);
+    const didTriggerPendingAuth = useRef(false);
+
+    const clearPendingParam = useCallback(() => {
+        if (typeof window === 'undefined') return;
+        const url = new URL(window.location.href);
+        url.searchParams.delete('pending');
+        window.history.replaceState(null, '', url.toString());
+    }, []);
+
+    const submitPendingReply = useCallback(
+        async (id: string) => {
+            try {
+                await authenticatedApi.post('/replies', {
+                    promptId: prompt.record.id,
+                    pendingUploadId: id,
+                });
+                clearPendingParam();
+                // Treat as a new-user session only if there was no prior
+                // authed user on the page — they likely just OTP'd in from
+                // the embed-redirect landing.
+                setMergeState({
+                    phase: 'merging',
+                    isNewUser: !authedUser?.phoneNumber,
+                });
+            } catch (err: unknown) {
+                const msg = (err as Error).message || 'Failed to send reply.';
+                setPendingError(msg);
+                clearPendingParam();
+            }
+        },
+        [authenticatedApi, prompt.record.id, clearPendingParam, setMergeState, authedUser]
+    );
+
+    useEffect(() => {
+        if (!pendingUploadId || didTriggerPendingAuth.current) return;
+        didTriggerPendingAuth.current = true;
+
+        requestAuth(
+            // onAuthenticated — submit the pending reply, then trigger merge.
+            () => {
+                void submitPendingReply(pendingUploadId).then(() => {
+                    // Merge-state is set by setMergeState in submitPendingReply
+                    // only on success; dismiss the sheet either way.
+                    dismissAuth();
+                });
+            },
+            // onCancel — drop the param so refreshing the page doesn't
+            // re-open the sheet. The pending upload expires via TTL.
+            () => {
+                clearPendingParam();
+                dismissAuth();
+            }
+        );
+    }, [pendingUploadId, requestAuth, dismissAuth, submitPendingReply, clearPendingParam]);
 
     // Eagerly initialize invisible reCAPTCHA so the Google script is ready
     // before the user hits the auth sheet. Moved out of the legacy
@@ -214,6 +286,21 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
 
     return (
         <div className="relative flex flex-col items-center justify-center w-full flex-grow px-6 py-10 md:py-14">
+            {/* Pending-upload failure banner — shown if the handoff from the
+                embed iframe didn't succeed (expired TTL, mismatched prompt,
+                network failure during submit). */}
+            {pendingError && (
+                <div
+                    role="alert"
+                    className="mb-6 w-full max-w-prose rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm text-destructive"
+                >
+                    <strong className="font-heading font-bold">
+                        Couldn&apos;t finish your reply.
+                    </strong>{' '}
+                    {pendingError} Please record again.
+                </div>
+            )}
+
             {/* Invisible reCAPTCHA preload target */}
             <div id="recaptcha-preload" />
 
@@ -320,7 +407,7 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
             </AnimatePresence>
 
             {/* Auth gate bottom sheet — always mounted, opens on reply submission */}
-            <AuthGateSheet isEmbed={false} />
+            <AuthGateSheet />
         </div>
     );
 }

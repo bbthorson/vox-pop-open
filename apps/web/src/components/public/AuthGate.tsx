@@ -2,11 +2,9 @@
 
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Check, Phone, ExternalLink, Loader2 } from 'lucide-react';
+import { Check, Phone } from 'lucide-react';
 import { useAuth } from '@/components/auth/FirebaseAuthProvider';
 import { type ConfirmationResult } from '@/lib/firebase/client';
-import { APP_CONFIG } from '@/config/app';
-import { TIMING } from '@/config/timing';
 import { useTwoDotsAuth } from './TwoDotsAuthContext';
 import { DialPad } from './DialPad';
 import { OtpInput } from './OtpInput';
@@ -17,41 +15,37 @@ type AuthGatePhase =
     | 'dialpad'     // Enter phone number
     | 'otp'         // Enter verification code
     | 'verifying'   // Completing auth + session
-    | 'ready'       // Auth complete, proceed with action
-    | 'popup-prompt'   // Embed: show "Sign in" button
-    | 'popup-waiting'; // Embed: waiting for popup auth to complete
+    | 'ready';      // Auth complete, proceed with action
 
 interface AuthGateProps {
-    /** Called when auth is complete and the user is verified. Receives the token in embed flow. */
-    onAuthenticated: (token?: string) => void;
-    /** Called when user wants to cancel auth and go back */
+    /** Called when auth is complete and the user is verified. */
+    onAuthenticated: () => void;
+    /** Called when user wants to cancel auth and go back. */
     onCancel: () => void;
-    /** Whether this is running inside an off-site embed */
-    isEmbed?: boolean;
 }
 
 /**
- * AuthGate — Authentication flow for the two-dots layout.
+ * AuthGate — on-site phone-OTP auth for the public prompt page.
  *
- * On-site: Inline dial pad + OTP in the connection area.
- * Embed: Opens a popup to voxpop.com/login for auth, receives
- * token back via postMessage. This avoids third-party cookie
- * and reCAPTCHA issues in cross-origin iframes.
+ * Rendered inside `AuthGateSheet` (a bottom sheet) when the user wants to
+ * submit a reply. Handles returning users (confirm), new users (dialpad →
+ * OTP), and session creation. The phases slide up/down via Framer Motion.
+ *
+ * Off-domain embed auth used to happen here too (via a popup flow) — that
+ * was replaced by the embed-redirect flow (see `ReplyDot` embed path +
+ * `POST /api/v1/uploads/pending`), so this component is on-site only.
  */
 export function AuthGate({
     onAuthenticated,
     onCancel,
-    isEmbed = false,
 }: AuthGateProps) {
     const { user, authService, authenticatedApi } = useAuth();
-    const { setBearerToken, setBottomDotAction, recaptchaRef } = useTwoDotsAuth();
+    const { setBottomDotAction, recaptchaRef } = useTwoDotsAuth();
 
-    // Determine initial phase based on auth state and embed mode
     const isReturningUser = user && !!user.phoneNumber;
-    const [phase, setPhase] = useState<AuthGatePhase>(() => {
-        if (isEmbed) return 'popup-prompt';
-        return isReturningUser ? 'confirm' : 'dialpad';
-    });
+    const [phase, setPhase] = useState<AuthGatePhase>(() =>
+        isReturningUser ? 'confirm' : 'dialpad'
+    );
 
     const [error, setError] = useState<string | null>(null);
     const [phoneNumber, setPhoneNumber] = useState<string | null>(null);
@@ -59,99 +53,12 @@ export function AuthGate({
     const [selectedCountryCode, setSelectedCountryCode] = useState<CountryCode>('+1');
 
     const confirmationRef = useRef<ConfirmationResult | null>(null);
-    const popupRef = useRef<Window | null>(null);
-    const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const pendingDialRef = useRef<string | null>(null);
 
-    // reCAPTCHA verifier is pre-initialized by TwoDotsLayout and shared via context.
-    // This ensures the Google reCAPTCHA script loads while the user is recording,
-    // not when they reach the auth gate.
+    // reCAPTCHA verifier is pre-initialized by EditorialPublicPrompt and shared
+    // via context so the Google script is ready before the sheet opens.
 
-    // Listen for postMessage from popup (embed flow)
-    useEffect(() => {
-        if (!isEmbed) return;
-
-        const expectedOrigin = new URL(APP_CONFIG.BASE_URL).origin;
-
-        const handleMessage = (event: MessageEvent) => {
-            // Validate origin — only accept from our own domain
-            if (event.origin !== expectedOrigin) return;
-
-            const data = event.data;
-            if (data?.type !== 'vox-pop-auth-success') return;
-            if (typeof data.token !== 'string' || !data.token) return;
-
-            // Store the Bearer token in context
-            setBearerToken(data.token);
-
-            // Clean up popup
-            if (popupRef.current && !popupRef.current.closed) {
-                popupRef.current.close();
-            }
-            popupRef.current = null;
-            if (pollRef.current) {
-                clearInterval(pollRef.current);
-                pollRef.current = null;
-            }
-
-            setPhase('ready');
-            // Pass token directly to avoid React state race condition —
-            // setBearerToken hasn't re-rendered yet when this fires.
-            onAuthenticated(data.token);
-        };
-
-        window.addEventListener('message', handleMessage);
-        return () => window.removeEventListener('message', handleMessage);
-    }, [isEmbed, setBearerToken, onAuthenticated]);
-
-    // Cleanup on unmount — close popup and stop polling
-    useEffect(() => {
-        return () => {
-            if (pollRef.current) clearInterval(pollRef.current);
-            if (popupRef.current && !popupRef.current.closed) {
-                popupRef.current.close();
-            }
-        };
-    }, []);
-
-    // Open popup for embed auth
-    const handleOpenPopup = useCallback(() => {
-        setError(null);
-        const origin = encodeURIComponent(window.location.origin);
-        const popupUrl = `${APP_CONFIG.BASE_URL}/login?mode=popup&origin=${origin}`;
-
-        const popup = window.open(
-            popupUrl,
-            'vox-pop-auth',
-            'width=480,height=700,menubar=no,toolbar=no,location=yes,status=no',
-        );
-
-        if (!popup) {
-            setError('Popup blocked. Please allow popups for this site.');
-            return;
-        }
-
-        popupRef.current = popup;
-        setPhase('popup-waiting');
-
-        // Poll to detect if popup was closed without completing auth
-        pollRef.current = setInterval(() => {
-            if (popup.closed) {
-                if (pollRef.current) {
-                    clearInterval(pollRef.current);
-                    pollRef.current = null;
-                }
-                // Only go back if we haven't received the auth message
-                setPhase((current) => {
-                    if (current === 'popup-waiting') return 'popup-prompt';
-                    return current;
-                });
-                popupRef.current = null;
-            }
-        }, TIMING.POPUP_CLOSED_POLL);
-    }, []);
-
-    // Create session cookie after successful auth (on-site flow only).
+    // Create session cookie after successful auth.
     // authenticatedApi uses authService.currentUser internally, so it always
     // gets the live user — not stale React state.
     const createSession = useCallback(async () => {
@@ -304,7 +211,7 @@ export function AuthGate({
     return (
         <div className="w-full h-full flex-grow flex flex-col items-center justify-center">
             <AnimatePresence mode="wait">
-                {/* CONFIRM — Returning user with phone (on-site only) */}
+                {/* CONFIRM — Returning user with phone */}
                 {phase === 'confirm' && user?.phoneNumber && (
                     <motion.div
                         key="confirm"
@@ -340,7 +247,7 @@ export function AuthGate({
                     </motion.div>
                 )}
 
-                {/* DIAL PAD — Enter phone number (on-site only) */}
+                {/* DIAL PAD — Enter phone number */}
                 {phase === 'dialpad' && (
                     <motion.div
                         key="dialpad"
@@ -364,7 +271,7 @@ export function AuthGate({
                     </motion.div>
                 )}
 
-                {/* OTP — Enter verification code (on-site only) */}
+                {/* OTP — Enter verification code */}
                 {phase === 'otp' && (
                     <motion.div
                         key="otp"
@@ -382,53 +289,6 @@ export function AuthGate({
                                 setError(null);
                             }}
                         />
-                    </motion.div>
-                )}
-
-                {/* POPUP PROMPT — "Sign in to reply" button (embed only) */}
-                {phase === 'popup-prompt' && (
-                    <motion.div
-                        key="popup-prompt"
-                        initial={{ opacity: 0, y: 8 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -8 }}
-                        className="flex flex-col items-center gap-3"
-                    >
-                        <p className="text-xs text-muted-foreground text-center">
-                            Sign in to send your reply
-                        </p>
-                        <motion.button
-                            type="button"
-                            onClick={handleOpenPopup}
-                            className="flex items-center gap-2 px-5 py-2.5 rounded-full bg-primary text-primary-foreground text-sm font-medium shadow-md"
-                            whileHover={{ scale: 1.02 }}
-                            whileTap={{ scale: 0.98 }}
-                        >
-                            <Phone className="h-4 w-4" />
-                            Sign in with phone
-                            <ExternalLink className="h-3 w-3 opacity-60" />
-                        </motion.button>
-                        {error && (
-                            <p className="text-xs text-destructive text-center max-w-[220px]">
-                                {error}
-                            </p>
-                        )}
-                    </motion.div>
-                )}
-
-                {/* POPUP WAITING — Spinner while popup is open (embed only) */}
-                {phase === 'popup-waiting' && (
-                    <motion.div
-                        key="popup-waiting"
-                        initial={{ opacity: 0, y: 8 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -8 }}
-                        className="flex flex-col items-center gap-3"
-                    >
-                        <Loader2 className="h-8 w-8 text-primary animate-spin" />
-                        <p className="text-xs text-muted-foreground text-center">
-                            Complete sign-in in the popup...
-                        </p>
                     </motion.div>
                 )}
 

@@ -6,9 +6,9 @@ import type { RecaptchaVerifier } from '@/lib/firebase/client';
 interface AuthGateState {
     /** Whether the auth gate is currently showing */
     isActive: boolean;
-    /** Callbacks set by ReplyDot, consumed by TwoDotsLayout */
+    /** Callbacks set by ReplyDot / EditorialPublicPrompt, consumed by AuthGateSheet */
     handlers: {
-        onAuthenticated: (token?: string) => void;
+        onAuthenticated: () => void;
         onCancel: () => void;
     } | null;
 }
@@ -30,50 +30,47 @@ export interface MergeState {
 
 interface TwoDotsAuthContextValue {
     authGate: AuthGateState;
-    /** Called by ReplyDot to show the auth gate. onAuthenticated receives the token when available (embed flow). */
-    requestAuth: (onAuthenticated: (token?: string) => void, onCancel: () => void) => void;
-    /** Called when auth completes or is cancelled */
+    /** Called to show the auth gate. */
+    requestAuth: (onAuthenticated: () => void, onCancel: () => void) => void;
+    /** Called when auth completes or is cancelled. */
     dismissAuth: () => void;
-    /** Bearer token received from popup auth (embed flow) */
-    bearerToken: string | null;
-    /** Store a Bearer token from popup auth */
-    setBearerToken: (token: string) => void;
-    /** Current bottom dot action (set by AuthGate, read by TwoDotsLayout) */
+    /** Current bottom dot action (set by AuthGate, read by AuthGateSheet) */
     bottomDotAction: BottomDotAction | null;
-    /** Called by AuthGate to update what the bottom dot does */
+    /** Called by AuthGate to update what the bottom dot does. */
     setBottomDotAction: (action: BottomDotAction | null) => void;
-    /** Shared reCAPTCHA verifier — initialized eagerly by TwoDotsLayout, consumed by AuthGate */
+    /** Shared reCAPTCHA verifier — initialized eagerly by EditorialPublicPrompt, consumed by AuthGate. */
     recaptchaRef: React.MutableRefObject<RecaptchaVerifier | null>;
-    /** Whether the reCAPTCHA verifier is ready */
+    /** Whether the reCAPTCHA verifier is ready. */
     recaptchaReady: boolean;
-    /** Mark reCAPTCHA as ready (called after initialization) */
+    /** Mark reCAPTCHA as ready (called after initialization). */
     setRecaptchaReady: (ready: boolean) => void;
-    /** Merge animation state — dots combine after successful reply */
+    /** Merge animation state — dots combine after successful submission. */
     mergeState: MergeState | null;
-    /** Trigger the dots-merge animation after successful submission */
+    /** Trigger the dots-merge animation after successful submission. */
     setMergeState: (state: MergeState | null) => void;
-    /** Reset from merged state back to two-dot idle */
+    /** Reset from merged state back to two-dot idle. */
     resetMerge: () => void;
 }
 
 const TwoDotsAuthContext = createContext<TwoDotsAuthContextValue | null>(null);
 
 /**
- * Provider that coordinates auth state between ReplyDot and TwoDotsLayout.
+ * Provider that coordinates auth state across the editorial prompt page.
  *
- * ReplyDot calls `requestAuth()` when a user needs to authenticate.
- * TwoDotsLayout reads `authGate` to show/hide the AuthGate component
- * and adjust dot sizing.
+ * `requestAuth()` is called by whoever needs to gate a reply submission
+ * behind auth — today that's `ReplyDot` (on-site path) and
+ * `EditorialPublicPrompt` (embed-redirect pending-handoff). `AuthGateSheet`
+ * reads `authGate` to show/hide the bottom sheet.
  *
- * In embed mode, `bearerToken` holds the Firebase ID token received
- * from the popup auth window, used as Bearer auth for API calls.
+ * (Historical note: `bearerToken`/`setBearerToken` lived here to ferry
+ * embed popup-auth tokens. The popup flow was removed in the
+ * embed-redirect redesign — pending uploads + top-frame nav replaced it.)
  */
 export function TwoDotsAuthProvider({ children }: { children: React.ReactNode }) {
     const [authGate, setAuthGate] = useState<AuthGateState>({
         isActive: false,
         handlers: null,
     });
-    const [bearerToken, setBearerTokenState] = useState<string | null>(null);
     const [bottomDotAction, setBottomDotAction] = useState<BottomDotAction | null>(null);
     const recaptchaRef = useRef<RecaptchaVerifier | null>(null);
     const [recaptchaReady, setRecaptchaReady] = useState(false);
@@ -83,7 +80,7 @@ export function TwoDotsAuthProvider({ children }: { children: React.ReactNode })
         setMergeState(null);
     }, []);
 
-    const requestAuth = useCallback((onAuthenticated: (token?: string) => void, onCancel: () => void) => {
+    const requestAuth = useCallback((onAuthenticated: () => void, onCancel: () => void) => {
         setAuthGate({
             isActive: true,
             handlers: { onAuthenticated, onCancel },
@@ -95,16 +92,10 @@ export function TwoDotsAuthProvider({ children }: { children: React.ReactNode })
         setBottomDotAction(null);
     }, []);
 
-    const setBearerToken = useCallback((token: string) => {
-        setBearerTokenState(token);
-    }, []);
-
     const value = useMemo(() => ({
         authGate,
         requestAuth,
         dismissAuth,
-        bearerToken,
-        setBearerToken,
         bottomDotAction,
         setBottomDotAction,
         recaptchaRef,
@@ -113,7 +104,7 @@ export function TwoDotsAuthProvider({ children }: { children: React.ReactNode })
         mergeState,
         setMergeState,
         resetMerge,
-    }), [authGate, requestAuth, dismissAuth, bearerToken, setBearerToken, bottomDotAction, recaptchaReady, mergeState, resetMerge]);
+    }), [authGate, requestAuth, dismissAuth, bottomDotAction, recaptchaReady, mergeState, resetMerge]);
 
     return (
         <TwoDotsAuthContext.Provider value={value}>

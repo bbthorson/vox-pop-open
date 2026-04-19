@@ -9,15 +9,25 @@ import { toReplyViewPublic } from 'shared/types';
 import { promptService } from '@/services/prompts';
 import { getAuthenticatedUid } from '@/lib/api/auth-helper';
 import { rateLimit, RATE_LIMITS } from '@/lib/api/rate-limit';
+import {
+  consumePendingUpload,
+  resolvePendingUpload,
+} from '@/services/pending-uploads';
 
 export const dynamic = 'force-dynamic';
 
-// Validate input body, but we construct the full ReplyRecord for final validation
+// Create-reply accepts EITHER `audioUrl` (on-domain flow: client has already
+// uploaded via the authenticated /uploads/audio endpoint) OR `pendingUploadId`
+// (embed-redirect flow: the iframe uploaded anonymously to /uploads/pending
+// before redirecting the top frame here). Exactly one must be present.
 const CreateReplyRequestSchema = z.object({
   promptId: z.string(),
-  // userId is removed from body, strictly derived from session
-  audioUrl: z.string().url(),
-});
+  audioUrl: z.string().url().optional(),
+  pendingUploadId: z.string().optional(),
+}).refine(
+  (data) => !!data.audioUrl !== !!data.pendingUploadId,
+  { message: 'Provide exactly one of audioUrl or pendingUploadId' }
+);
 
 /**
  * GET /api/replies?promptId={id}
@@ -85,9 +95,35 @@ export const POST = protectedRoute(async (req, { uid }) => {
     return NextResponse.json({ status: 'error', message: 'Invalid request body', issues: validation.error.issues }, { status: 400 });
   }
 
-  const { promptId, audioUrl } = validation.data;
+  const { promptId, audioUrl: directAudioUrl, pendingUploadId } = validation.data;
+
+  // Resolve which audioUrl to use for the reply. For the pending-upload path,
+  // we look up the record (which includes a prompt-scope check) and use its
+  // stored audioUrl; the pending row is deleted only after the reply is
+  // successfully created so a transient failure preserves the upload.
+  let audioUrl: string;
+  if (pendingUploadId) {
+    const pending = await resolvePendingUpload(pendingUploadId, promptId);
+    if (!pending) {
+      return NextResponse.json(
+        { status: 'error', message: 'Pending upload not found, expired, or does not match this prompt' },
+        { status: 404 }
+      );
+    }
+    audioUrl = pending.audioUrl;
+  } else {
+    // Refined schema guarantees audioUrl is present when pendingUploadId is not.
+    audioUrl = directAudioUrl!;
+  }
 
   // 2. Delegate to Service — errors (NotFoundError, etc.) caught by protectedRoute
   const hydratedReply = await replyService.createReplyTransaction(uid, { promptId, audioUrl });
+
+  // Consume the pending record after a successful reply. Fire-and-forget:
+  // TTL sweep catches any orphans if this fails.
+  if (pendingUploadId) {
+    void consumePendingUpload(pendingUploadId);
+  }
+
   return NextResponse.json({ success: true, reply: hydratedReply ? toReplyViewPublic(hydratedReply) : null });
 }, { rateLimit: RATE_LIMITS.write });

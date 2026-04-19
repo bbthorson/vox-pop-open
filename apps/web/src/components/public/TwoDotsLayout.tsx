@@ -286,7 +286,6 @@ export function TwoDotsLayout({
                     <AuthGate
                       onAuthenticated={authGate.handlers.onAuthenticated}
                       onCancel={authGate.handlers.onCancel}
-                      isEmbed={isEmbed}
                     />
                   </motion.div>
                 ) : (
