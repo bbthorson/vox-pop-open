@@ -403,7 +403,7 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
             </AnimatePresence>
 
             {/* Auth gate bottom sheet — always mounted, opens on reply submission */}
-            <AuthGateSheet isEmbed={false} />
+            <AuthGateSheet />
         </div>
     );
 }

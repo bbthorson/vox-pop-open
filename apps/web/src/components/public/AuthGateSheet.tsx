@@ -13,10 +13,6 @@ import { Loader2 } from 'lucide-react';
 import { AuthGate } from './AuthGate';
 import { useTwoDotsAuth } from './TwoDotsAuthContext';
 
-interface AuthGateSheetProps {
-    isEmbed?: boolean;
-}
-
 /**
  * AuthGateSheet — bottom-sheet wrapper for AuthGate.
  *
@@ -28,7 +24,7 @@ interface AuthGateSheetProps {
  * the `dialpad` phase and digits are complete, it publishes a `dial`
  * action that we surface as the sheet's primary footer button.
  */
-export function AuthGateSheet({ isEmbed = false }: AuthGateSheetProps) {
+export function AuthGateSheet() {
     const { authGate, bottomDotAction } = useTwoDotsAuth();
 
     const handlers = authGate.handlers;
@@ -58,7 +54,6 @@ export function AuthGateSheet({ isEmbed = false }: AuthGateSheetProps) {
                         <AuthGate
                             onAuthenticated={handlers.onAuthenticated}
                             onCancel={handlers.onCancel}
-                            isEmbed={isEmbed}
                         />
                     )}
                 </div>
