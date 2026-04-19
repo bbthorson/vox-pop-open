@@ -1,5 +1,6 @@
 import 'server-only';
 import { cache } from 'react';
+import { headers } from 'next/headers';
 import logger, { correlationId } from '@/lib/logger';
 
 /**
@@ -14,6 +15,24 @@ import logger, { correlationId } from '@/lib/logger';
  * lifecycle — they aren't routed through `withErrorHandler`.
  */
 const getRenderId = cache(() => correlationId());
+
+/**
+ * Request-scoped route/pathname. Read once per render via `cache()` so
+ * repeated `serverProxy` calls in the same render share one header read.
+ *
+ * The `x-pathname` header is injected by `middleware.ts` on every
+ * `NextResponse.next()` branch. Non-page RSC contexts that bypass
+ * middleware (or fail to set it) fall through to 'unknown' — the
+ * aggregation query treats that as a no-op bucket.
+ */
+const getRoute = cache(async (): Promise<string> => {
+    try {
+        const h = await headers();
+        return h.get('x-pathname') ?? 'unknown';
+    } catch {
+        return 'unknown';
+    }
+});
 
 /**
  * Wraps a `serverProxy` method with timing instrumentation. Logs method
@@ -36,6 +55,7 @@ export function withTiming<Args extends unknown[], Result>(
     return async (...args: Args): Promise<Result> => {
         const start = performance.now();
         const renderId = getRenderId();
+        const route = await getRoute();
         let status: 'ok' | 'error' = 'ok';
         try {
             return await fn(...args);
@@ -49,6 +69,7 @@ export function withTiming<Args extends unknown[], Result>(
                 durationMs,
                 status,
                 renderId,
+                route,
             });
         }
     };

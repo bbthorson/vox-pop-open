@@ -17,6 +17,13 @@ vi.mock('react', async () => {
     };
 });
 
+// `next/headers` is only available inside a Next request context. In
+// vitest we return a fake async `headers()` whose Map-like result yields
+// a known pathname, so the route label is deterministic.
+vi.mock('next/headers', () => ({
+    headers: async () => new Map([['x-pathname', '/test-route']]),
+}));
+
 // vi.mock factories are hoisted to the top of the file, so any shared
 // state (like mockLoggerInfo) must be declared via vi.hoisted() to be
 // available when the factory runs.
@@ -53,6 +60,7 @@ describe('withTiming', () => {
             method: 'test.method',
             status: 'ok',
             renderId: 'test-render-id',
+            route: '/test-route',
         });
         expect(typeof meta.durationMs).toBe('number');
         expect(meta.durationMs).toBeGreaterThanOrEqual(0);

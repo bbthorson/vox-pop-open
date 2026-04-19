@@ -25,9 +25,19 @@ const EMBEDDABLE_PATTERN = /^\/[^/]+\/[^/]+$/;
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
+  // Clone request headers and inject x-pathname so downstream RSCs can
+  // read the current route via `headers()`. Next.js doesn't expose the
+  // pathname to server components natively; middleware injection is the
+  // canonical pattern. Downstream consumer: `getRoute()` in
+  // `lib/api/server-proxy-timing.ts`, which tags [serverProxy] log
+  // entries so Cloud Logging rollups can segment per page.
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set('x-pathname', pathname);
+  const forwardRequest = { request: { headers: requestHeaders } };
+
   // Public/static routes still need X-Frame-Options
   if (PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
-    const response = NextResponse.next();
+    const response = NextResponse.next(forwardRequest);
     response.headers.set('X-Frame-Options', 'DENY');
     return response;
   }
@@ -38,7 +48,7 @@ export function middleware(request: NextRequest) {
   // Check if the route is protected
   const isProtected = PROTECTED_PREFIXES.some((prefix) => pathname.startsWith(prefix));
   if (!isProtected) {
-    const response = NextResponse.next();
+    const response = NextResponse.next(forwardRequest);
     if (!isEmbeddable) {
       response.headers.set('X-Frame-Options', 'DENY');
     }
@@ -58,7 +68,7 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  const response = NextResponse.next();
+  const response = NextResponse.next(forwardRequest);
   response.headers.set('X-Frame-Options', 'DENY');
   return response;
 }
