@@ -50,7 +50,10 @@ describe('LoginWidget unified flow', () => {
 
     it('should start on phone entry by default', () => {
         render(<LoginWidget />);
-        expect(screen.getByLabelText(/Phone Number/i)).toBeDefined();
+        // DialPad renders its own prompt text + numeric keys instead of a
+        // labeled <Input>. Presence of the "1" key + "Use email instead"
+        // link is enough to assert the phone phase is mounted.
+        expect(screen.getByRole('button', { name: '1' })).toBeDefined();
         expect(screen.getByText('Use email instead')).toBeDefined();
     });
 
@@ -67,6 +70,6 @@ describe('LoginWidget unified flow', () => {
         render(<LoginWidget />);
         await user.click(screen.getByText('Use email instead'));
         await user.click(screen.getByText('Use phone instead'));
-        expect(screen.getByLabelText(/Phone Number/i)).toBeDefined();
+        expect(screen.getByRole('button', { name: '1' })).toBeDefined();
     });
 });
