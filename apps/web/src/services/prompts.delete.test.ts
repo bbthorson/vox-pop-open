@@ -17,7 +17,7 @@ describe('PromptService.deletePrompt', () => {
       queryByOrg: vi.fn().mockResolvedValue([]),
       getDocumentById: vi.fn(),
       getRecordById: vi.fn(),
-      getRecordsByIds: vi.fn().mockResolvedValue([]),
+      getRecordsByIds: vi.fn().mockImplementation(async (ids: string[]) => ids.map(() => null)),
       newPromptId: vi.fn().mockReturnValue('new-id'),
       savePrompt: vi.fn().mockResolvedValue(undefined),
       updatePrompt: vi.fn().mockResolvedValue(undefined),
