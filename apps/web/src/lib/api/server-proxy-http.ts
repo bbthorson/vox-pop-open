@@ -2,7 +2,7 @@ import 'server-only';
 import { cache } from 'react';
 import { headers } from 'next/headers';
 import { z } from 'zod';
-import { HandleResolutionSchema, UserProfileDataSchema } from 'shared/types';
+import { HandleResolutionSchema, PromptViewSchema, UserProfileDataSchema } from 'shared/types';
 import { APP_CONFIG } from '@/config/app';
 import type { InprocessImpl } from './server-proxy-inprocess';
 
@@ -117,6 +117,7 @@ async function getJson<S extends z.ZodTypeAny>(
 
 type ResolveHandleResult = Awaited<ReturnType<InprocessImpl['feeds']['getCachedHandleResolution']>>;
 type UserProfileDataResult = Awaited<ReturnType<InprocessImpl['feeds']['getCachedUserProfileData']>>;
+type PromptDataResult = Awaited<ReturnType<InprocessImpl['prompts']['getCachedPromptData']>>;
 
 /**
  * HTTP-backed serverProxy methods. Shape is a partial of `InprocessImpl` —
@@ -140,6 +141,21 @@ export const httpImpl: PartialHttpImpl = {
             return getJson(
                 `/api/v1/users/${encodeURIComponent(handle)}/profile`,
                 UserProfileDataSchema.nullable(),
+                { allowNull: true },
+            );
+        }),
+    },
+    prompts: {
+        getCachedPromptData: cache(async (promptId: string): Promise<PromptDataResult> => {
+            // Endpoint returns 404 on not-found AND on non-live prompts for
+            // non-owners; in-process counterpart returns null for not-found.
+            // Using the widest PromptViewSchema because it accepts both the
+            // owner response (full view) and the non-owner response
+            // (PromptViewPublic — narrower, but all owner-only fields are
+            // optional in the wider schema so it parses fine).
+            return getJson(
+                `/api/v1/prompts/${encodeURIComponent(promptId)}`,
+                PromptViewSchema.nullable(),
                 { allowNull: true },
             );
         }),
