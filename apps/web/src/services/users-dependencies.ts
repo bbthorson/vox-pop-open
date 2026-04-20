@@ -1,7 +1,7 @@
 import 'server-only';
 import { getAdminDb, getAdminAuth } from '@/lib/firebase/admin';
 import { firestore } from 'firebase-admin';
-import { UserRecordSchema, ProfileViewSchema } from 'shared/types';
+import { UserRecordSchema, ProfileViewSchema, ProfileViewBasicSchema } from 'shared/types';
 import type { ProfileView } from 'shared/types';
 import { ConflictError } from 'shared/errors';
 import logger from '@/lib/logger';
@@ -45,6 +45,26 @@ function fallbackProfile(userData: FirebaseFirestore.DocumentData, id: string, e
         id,
         stats: userData.stats || { followers: 0, following: 0, prompts: 0 },
         ...(extras ?? {}),
+    } as unknown as ProfileView;
+}
+
+/**
+ * Basic-shape fallback used by the batch `getProfilesByIds` path. Mirrors
+ * `fallbackProfile` but explicitly omits PII and admin fields — used when
+ * Basic-schema parsing fails on a legacy user doc so that a schema gap in a
+ * single record cannot reopen the PII leak the batch path is there to close.
+ */
+function basicFallbackProfile(userData: FirebaseFirestore.DocumentData, id: string): ProfileView {
+    return {
+        id,
+        handle: userData.handle,
+        displayName: userData.displayName,
+        avatarUrl: userData.avatarUrl,
+        bio: userData.bio,
+        stats: userData.stats || { followers: 0, following: 0, prompts: 0 },
+        badges: userData.badges,
+        isVerified: userData.isVerified,
+        createdAt: userData.createdAt,
     } as unknown as ProfileView;
 }
 
@@ -132,18 +152,38 @@ export const firebaseUserDependencies: UserDependencies = {
             const userData = doc.data();
             if (!userData) continue;
 
-            // NOTE: batch lookup does not filter deactivated accounts — matches
-            // existing behavior where deactivated users can still appear in
-            // hydrated lists (e.g., historical reply authors).
-            const result = ProfileViewSchema.safeParse({ ...userData, id: doc.id });
+            // Hydration-layer narrowing: batch lookup is the default feeder
+            // for `loadUser` (hydrating author/recipient across every
+            // PromptView / ReplyView), so it MUST NOT admit PII or admin
+            // fields. Explicit field selection + ProfileViewBasicSchema
+            // ensures email/phoneNumber/lastSeenAt/unreadReplyCount/settings/
+            // blockedUsers/followers/following/reportCount/isBanned never
+            // cross the hydration boundary. Callers that legitimately need
+            // more fields (self profile on /users/me, phone enrichment for
+            // lite repliers in CRM) use dedicated paths.
+            //
+            // NOTE: batch lookup does not filter deactivated accounts —
+            // matches existing behavior where deactivated users can still
+            // appear in hydrated lists (e.g., historical reply authors).
+            const result = ProfileViewBasicSchema.safeParse({
+                id: doc.id,
+                handle: userData.handle,
+                displayName: userData.displayName,
+                avatarUrl: userData.avatarUrl,
+                bio: userData.bio,
+                stats: userData.stats,
+                badges: userData.badges,
+                isVerified: userData.isVerified,
+                createdAt: userData.createdAt,
+            });
             if (result.success) {
-                profiles.push(result.data);
+                profiles.push(result.data as ProfileView);
             } else {
                 logger.error(
                     `[users-deps] Schema validation failed for UID ${doc.id}:`,
                     JSON.stringify(result.error.format(), null, 2),
                 );
-                profiles.push(fallbackProfile(userData, doc.id));
+                profiles.push(basicFallbackProfile(userData, doc.id));
             }
         }
         return profiles;
