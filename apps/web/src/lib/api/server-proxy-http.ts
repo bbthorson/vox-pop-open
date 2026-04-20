@@ -2,6 +2,7 @@ import 'server-only';
 import { cache } from 'react';
 import { headers } from 'next/headers';
 import { z } from 'zod';
+import { HandleResolutionSchema, UserProfileDataSchema } from 'shared/types';
 import { APP_CONFIG } from '@/config/app';
 import type { InprocessImpl } from './server-proxy-inprocess';
 
@@ -19,15 +20,20 @@ import type { InprocessImpl } from './server-proxy-inprocess';
  * Template for porting a new method:
  * 1. Confirm the parity endpoint exists under `/api/v1/*` and returns
  *    `{ success: true, data: <exact shape the serverProxy method returns> }`.
- * 2. Check how the endpoint signals "not found". Two patterns are in play:
- *    a. 200 with `{ success: true, data: null }` — use `getJson<T | null>()`.
- *    b. 404 with `{ success: false, error: '...' }` — use `getJson<T>(path,
- *       { allowNull: true })`, which maps 404 back to `null` so the return
- *       shape matches the in-process impl.
- * 3. Add an entry to `httpImpl` using `getJson<T>(path)`. Wrap in `cache()`
- *    if the original method is `getCached*` (request-scoped dedup).
- * 4. Add a unit test in `server-proxy-http.test.ts`.
- * 5. Verify both flag states in preview — see `specs/decoupling-migration.md
+ * 2. Make sure a shared Zod schema exists for the return payload (see
+ *    `packages/shared/types/views.ts` for the Handle/UserProfileData
+ *    template). If not, add one — the inner `data` is schema-validated, not
+ *    cast, so every ported method owns a runtime schema.
+ * 3. Check how the endpoint signals "not found". Two patterns are in play:
+ *    a. 200 with `{ success: true, data: null }` — pass `Schema.nullable()`.
+ *    b. 404 with `{ success: false, error: '...' }` — pass `Schema.nullable()`
+ *       AND `{ allowNull: true }`; the option maps 404 back to `null` so the
+ *       return shape matches the in-process impl.
+ * 4. Add an entry to `httpImpl` calling `getJson(path, schema, options?)`.
+ *    Wrap in `cache()` if the original method is `getCached*`
+ *    (request-scoped dedup).
+ * 5. Add a unit test in `server-proxy-http.test.ts`.
+ * 6. Verify both flag states in preview — see `specs/decoupling-migration.md
  *    § Phase 3.1 step 2`.
  */
 
@@ -42,13 +48,9 @@ interface GetJsonOptions {
 
 /**
  * Runtime-validated envelope shape all `/api/v1/*` parity endpoints use.
- * Validating the envelope (not just casting) catches API contract breaks at
- * the transport layer instead of letting them surface as downstream
- * runtime errors. `data` intentionally stays `z.unknown()`: the full Zod
- * schemas for each service return type don't exist yet, so we pair the
- * envelope check with a typed `as T` cast on the payload. When service
- * schemas land (see CLAUDE.md § Validation: Zod shared schemas), this
- * helper should accept a caller-supplied schema for `data`.
+ * The envelope is deliberately agnostic about `data`'s shape — callers of
+ * `getJson` supply a Zod schema for the payload so envelope drift and
+ * payload drift are both caught at the transport layer.
  */
 const EnvelopeSchema = z.object({
     success: z.boolean(),
@@ -56,7 +58,16 @@ const EnvelopeSchema = z.object({
     error: z.unknown().optional(),
 });
 
-async function getJson<T>(path: string, options: GetJsonOptions = {}): Promise<T> {
+// `S extends z.ZodTypeAny` (rather than `z.ZodType<T>`) matters: schemas with
+// `.default()` or `.transform()` have input != output types, which breaks the
+// invariant `Input = Output = T` that `z.ZodType<T>` imposes. Letting the
+// caller pass any Zod schema and inferring the output from it keeps the
+// validation contract intact without wedging the callsite.
+async function getJson<S extends z.ZodTypeAny>(
+    path: string,
+    schema: S,
+    options: GetJsonOptions = {},
+): Promise<z.infer<S>> {
     // Base URL is read from `APP_CONFIG.BASE_URL` (backed by
     // `NEXT_PUBLIC_BASE_URL`) — a controlled config value, NEVER from
     // incoming request headers. Reading the host from `Host` /
@@ -75,7 +86,16 @@ async function getJson<T>(path: string, options: GetJsonOptions = {}): Promise<T
         cache: 'no-store',
     });
     if (res.status === 404 && options.allowNull) {
-        return null as T;
+        // Run the caller's schema against `null` so `allowNull` is only
+        // honored when the schema actually accepts null. A developer who
+        // passes `allowNull: true` with a non-nullable schema (e.g.
+        // `z.string()`) gets a clear error here instead of a runtime null
+        // leaking past a type that forbids it downstream.
+        const parsed = schema.safeParse(null);
+        if (!parsed.success) {
+            throw new Error(`serverProxy HTTP allowNull=true on ${path} but schema rejects null: ${parsed.error.message}`);
+        }
+        return parsed.data;
     }
     if (!res.ok) {
         throw new Error(`serverProxy HTTP ${res.status} on ${path}`);
@@ -88,7 +108,11 @@ async function getJson<T>(path: string, options: GetJsonOptions = {}): Promise<T
     if (!envelope.data.success) {
         throw new Error(`serverProxy HTTP non-success body on ${path}: ${JSON.stringify(envelope.data.error ?? null)}`);
     }
-    return envelope.data.data as T;
+    const parsed = schema.safeParse(envelope.data.data);
+    if (!parsed.success) {
+        throw new Error(`serverProxy HTTP invalid data on ${path}: ${parsed.error.message}`);
+    }
+    return parsed.data;
 }
 
 type ResolveHandleResult = Awaited<ReturnType<InprocessImpl['feeds']['getCachedHandleResolution']>>;
@@ -106,11 +130,18 @@ export type PartialHttpImpl = {
 export const httpImpl: PartialHttpImpl = {
     feeds: {
         getCachedHandleResolution: cache(async (handle: string): Promise<ResolveHandleResult> => {
-            return getJson<ResolveHandleResult>(`/api/v1/resolve/${encodeURIComponent(handle)}`);
+            return getJson(
+                `/api/v1/resolve/${encodeURIComponent(handle)}`,
+                HandleResolutionSchema.nullable(),
+            );
         }),
         getCachedUserProfileData: cache(async (handle: string): Promise<UserProfileDataResult> => {
             // Endpoint returns 404 on not-found; in-process counterpart returns null.
-            return getJson<UserProfileDataResult>(`/api/v1/users/${encodeURIComponent(handle)}/profile`, { allowNull: true });
+            return getJson(
+                `/api/v1/users/${encodeURIComponent(handle)}/profile`,
+                UserProfileDataSchema.nullable(),
+                { allowNull: true },
+            );
         }),
     },
 };

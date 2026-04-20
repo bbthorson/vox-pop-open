@@ -44,9 +44,13 @@ describe('httpImpl.feeds.getCachedHandleResolution', () => {
     });
 
     it('GETs the parity endpoint with cookie forwarded and returns body.data', async () => {
+        // Mock fixture satisfies `HandleResolutionSchema`: discriminant + a
+        // minimal valid `ProfileView` (only `id` is strictly required). Zod
+        // fills `.default(0)` fields (unread/newReplier counts) on parse;
+        // expectations include those defaults.
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true,
-            json: async () => ({ success: true, data: { type: 'user', uid: 'u1' } }),
+            json: async () => ({ success: true, data: { type: 'user', profile: { id: 'u1' } } }),
         });
         global.fetch = fetchMock as unknown as typeof fetch;
 
@@ -57,7 +61,10 @@ describe('httpImpl.feeds.getCachedHandleResolution', () => {
         expect(url).toBe('https://app.example.com/api/v1/resolve/alice');
         expect(init.headers).toEqual({ cookie: '__session=session-token' });
         expect(init.cache).toBe('no-store');
-        expect(result).toEqual({ type: 'user', uid: 'u1' });
+        expect(result).toEqual({
+            type: 'user',
+            profile: { id: 'u1', unreadReplyCount: 0, newReplierCount: 0 },
+        });
     });
 
     it('url-encodes the handle', async () => {
@@ -128,6 +135,19 @@ describe('httpImpl.feeds.getCachedHandleResolution', () => {
         await expect(httpImpl.feeds!.getCachedHandleResolution!('weirdshape')).rejects.toThrow(/malformed envelope/);
     });
 
+    it('throws when the inner data fails schema validation (Zod validation)', async () => {
+        // Envelope is well-formed but the payload doesn't match
+        // `HandleResolutionSchema` — missing the `profile`/`org` field next to
+        // a valid discriminant. Previously this would silently cast through
+        // `as T`; now it must surface at the transport layer.
+        global.fetch = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ success: true, data: { type: 'user' /* no profile */ } }),
+        }) as unknown as typeof fetch;
+
+        await expect(httpImpl.feeds!.getCachedHandleResolution!('partialpayload')).rejects.toThrow(/invalid data/);
+    });
+
     it('omits cookie header when request has none', async () => {
         mockHeaders.mockResolvedValue(cookieOnly(null));
         const fetchMock = vi.fn().mockResolvedValue({
@@ -156,10 +176,18 @@ describe('httpImpl.feeds.getCachedUserProfileData', () => {
     });
 
     it('GETs /api/v1/users/{handle}/profile with cookie forwarded', async () => {
+        // Mock fixture satisfies `UserProfileDataSchema`: `profileUser` is
+        // a minimal valid `ProfileView` (only `id` required), and the two
+        // array fields are empty (matches the in-process impl which returns
+        // empty `replies`/`repliers` by design). Zod fills `.default(0)`
+        // fields on parse, so the returned profile includes those defaults.
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true,
             status: 200,
-            json: async () => ({ success: true, data: { profile: { handle: 'dana' }, prompts: [] } }),
+            json: async () => ({
+                success: true,
+                data: { profileUser: { id: 'dana_uid' }, allPromptsWithReplies: [], repliers: [] },
+            }),
         });
         global.fetch = fetchMock as unknown as typeof fetch;
 
@@ -169,14 +197,21 @@ describe('httpImpl.feeds.getCachedUserProfileData', () => {
         expect(url).toBe('https://app.example.com/api/v1/users/dana/profile');
         expect(init.headers).toEqual({ cookie: '__session=profile-session' });
         expect(init.cache).toBe('no-store');
-        expect(result).toEqual({ profile: { handle: 'dana' }, prompts: [] });
+        expect(result).toEqual({
+            profileUser: { id: 'dana_uid', unreadReplyCount: 0, newReplierCount: 0 },
+            allPromptsWithReplies: [],
+            repliers: [],
+        });
     });
 
     it('url-encodes the handle', async () => {
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true,
             status: 200,
-            json: async () => ({ success: true, data: {} }),
+            json: async () => ({
+                success: true,
+                data: { profileUser: { id: 'drwho_uid' }, allPromptsWithReplies: [], repliers: [] },
+            }),
         });
         global.fetch = fetchMock as unknown as typeof fetch;
 
@@ -223,7 +258,10 @@ describe('httpImpl.feeds.getCachedUserProfileData', () => {
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true,
             status: 200,
-            json: async () => ({ success: true, data: {} }),
+            json: async () => ({
+                success: true,
+                data: { profileUser: { id: 'anon_uid' }, allPromptsWithReplies: [], repliers: [] },
+            }),
         });
         global.fetch = fetchMock as unknown as typeof fetch;
 

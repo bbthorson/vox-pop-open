@@ -23,7 +23,7 @@ If any prereq fails, explain what's missing and stop. Don't partially wire.
 
 Read `server-proxy-inprocess.ts` and find the line that defines the method. Capture:
 - The parameter list (name + type of each arg).
-- The return type: `Awaited<ReturnType<InprocessImpl['<ns>']['<method>']>>` — this is the exact type you'll pass to `getJson<T>()`. Do NOT re-derive the type by hand; reuse the `Awaited<ReturnType<...>>` pattern the file already uses (see `ResolveHandleResult`, `UserProfileDataResult`).
+- The return type: `Awaited<ReturnType<InprocessImpl['<ns>']['<method>']>>` — the method's annotated return type. Do NOT re-derive the type by hand; reuse the `Awaited<ReturnType<...>>` pattern the file already uses (see `ResolveHandleResult`, `UserProfileDataResult`). `getJson` infers its return type from the schema you pass, so this alias is primarily documentation — it should match the schema's `z.infer<>` output.
 
 ## Step 2 — Find the parity endpoint
 
@@ -49,17 +49,19 @@ Cache key is the argument list — tests that share args across cases will share
 
 Edit `apps/web/src/lib/api/server-proxy-http.ts`:
 
-1. Add a `type <Name>Result = Awaited<ReturnType<InprocessImpl['<ns>']['<method>']>>;` alias at the top (alongside existing aliases).
-2. Add the method to `httpImpl.<ns>` (create the namespace key if new):
+1. Confirm (or add) a shared Zod schema for the return payload in `packages/shared/types/views.ts`. The inner `data` is runtime-validated via `schema.safeParse`, NOT cast — every ported method must supply a schema. Follow the pattern of `HandleResolutionSchema` / `UserProfileDataSchema` (export both `<Name>Schema` and `type <Name> = z.infer<typeof <Name>Schema>`).
+2. Add a `type <Name>Result = Awaited<ReturnType<InprocessImpl['<ns>']['<method>']>>;` alias at the top (alongside existing aliases) — useful as inline documentation; `getJson` infers its return from the schema itself.
+3. Add the method to `httpImpl.<ns>` (create the namespace key if new):
    ```ts
    <method>: cache(async (<param>: <type>): Promise<<Name>Result> => {
-       return getJson<<Name>Result>(
+       return getJson(
            `/api/v1/.../${encodeURIComponent(<param>)}/...`,
-           { allowNull: true }, // omit if endpoint returns 200 with null data
+           <Name>Schema.nullable(),        // `.nullable()` if the service can return null
+           { allowNull: true },            // omit if endpoint returns 200 with null data
        );
    }),
    ```
-3. If this is a new namespace, the partial-type check (`PartialHttpImpl`) allows it automatically.
+4. If this is a new namespace, the partial-type check (`PartialHttpImpl`) allows it automatically.
 
 Do NOT change `server-proxy.ts` (the router). It already includes a `pick()` line for every method — when the HTTP impl is defined, the router picks it up automatically via the `httpImpl.<ns>?.<method>` optional access.
 
@@ -103,7 +105,7 @@ At the end, report:
 ## Common gotchas
 
 - **Base URL comes from `APP_CONFIG.BASE_URL`, never from request headers.** `getJson` deliberately ignores `Host` / `X-Forwarded-Host` on the incoming request — those are attacker-controllable and would enable SSRF / Host Header Injection that exfiltrates the forwarded session cookie. Do NOT "fix" this by reading headers; change the config env var (`NEXT_PUBLIC_BASE_URL`) instead.
-- **Envelope is Zod-validated at runtime, but `data` is cast.** `getJson` validates `{ success, data, error }` with Zod. The inner `data` type is a `as T` cast because shared Zod schemas for service return types don't exist yet. When they do (see CLAUDE.md § Validation), `getJson` should accept a caller-supplied schema for `data`. Until then, malformed payloads won't be caught at this layer — but envelope drift will.
+- **Envelope AND `data` are Zod-validated.** `getJson` validates `{ success, data, error }` and then `safeParse`s the inner `data` with the caller-supplied schema. Per CLAUDE.md § Validation, every ported method MUST pass a schema — no `as T` casts. If a shared schema doesn't exist yet for your method's return type, add one in `packages/shared/types/` before wiring the HTTP impl. A 200 response with `success: true` but a shape mismatch throws `/invalid data/`.
 - **Cookie forwarding is automatic.** `getJson` reads `headers().get('cookie')` and forwards it — no per-method auth config needed.
 - **React `cache()` memoizes rejected promises.** Two test cases using the same arg will both see the first case's thrown error. Always use unique args across tests that throw.
 - **`getCached*` methods wrap `cache()` at the service layer in the original codebase.** Don't try to reuse that wrap in the HTTP impl — add a fresh `cache()` at the HTTP method level so HTTP-mode has its own per-render dedup.
