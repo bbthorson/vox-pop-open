@@ -19,23 +19,24 @@ vi.mock('react', () => ({
 const { mockHeaders } = vi.hoisted(() => ({ mockHeaders: vi.fn() }));
 vi.mock('next/headers', () => ({ headers: mockHeaders }));
 
+// Pin `APP_CONFIG.BASE_URL` to a known value so assertions on the fetched
+// URL don't depend on the test-runner's environment.
+vi.mock('@/config/app', () => ({
+    APP_CONFIG: { BASE_URL: 'https://app.example.com' },
+}));
+
 import { httpImpl } from './server-proxy-http';
+
+const cookieOnly = (value: string | null) => ({
+    get: (name: string) => (name.toLowerCase() === 'cookie' ? value : null),
+});
 
 describe('httpImpl.feeds.getCachedHandleResolution', () => {
     const originalFetch = global.fetch;
 
     beforeEach(() => {
         mockHeaders.mockReset();
-        // Default: typical RSC render on App Hosting.
-        mockHeaders.mockResolvedValue({
-            get: (name: string) => {
-                const lower = name.toLowerCase();
-                if (lower === 'host') return 'example.com';
-                if (lower === 'x-forwarded-proto') return 'https';
-                if (lower === 'cookie') return '__session=session-token';
-                return null;
-            },
-        });
+        mockHeaders.mockResolvedValue(cookieOnly('__session=session-token'));
     });
 
     afterEach(() => {
@@ -53,7 +54,7 @@ describe('httpImpl.feeds.getCachedHandleResolution', () => {
 
         expect(fetchMock).toHaveBeenCalledTimes(1);
         const [url, init] = fetchMock.mock.calls[0];
-        expect(url).toBe('https://example.com/api/v1/resolve/alice');
+        expect(url).toBe('https://app.example.com/api/v1/resolve/alice');
         expect(init.headers).toEqual({ cookie: '__session=session-token' });
         expect(init.cache).toBe('no-store');
         expect(result).toEqual({ type: 'user', uid: 'u1' });
@@ -69,7 +70,33 @@ describe('httpImpl.feeds.getCachedHandleResolution', () => {
         await httpImpl.feeds!.getCachedHandleResolution!('name with spaces');
 
         const [url] = fetchMock.mock.calls[0];
-        expect(url).toBe('https://example.com/api/v1/resolve/name%20with%20spaces');
+        expect(url).toBe('https://app.example.com/api/v1/resolve/name%20with%20spaces');
+    });
+
+    it('ignores spoofed Host / X-Forwarded-Host headers on the incoming request', async () => {
+        // Attacker-controlled headers must NOT influence the fetch destination.
+        // Base URL comes from `APP_CONFIG.BASE_URL` (static config), not from
+        // `headers()`.
+        mockHeaders.mockResolvedValue({
+            get: (name: string) => {
+                const lower = name.toLowerCase();
+                if (lower === 'host') return 'evil.com';
+                if (lower === 'x-forwarded-host') return 'evil.com';
+                if (lower === 'cookie') return '__session=victim-session';
+                return null;
+            },
+        });
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ success: true, data: null }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.feeds!.getCachedHandleResolution!('spoofy');
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://app.example.com/api/v1/resolve/spoofy');
+        expect(url).not.toContain('evil.com');
     });
 
     it('throws when the response is not ok', async () => {
@@ -91,30 +118,18 @@ describe('httpImpl.feeds.getCachedHandleResolution', () => {
         await expect(httpImpl.feeds!.getCachedHandleResolution!('carol')).rejects.toThrow(/non-success body/);
     });
 
-    it('uses http:// for localhost hosts (dev)', async () => {
-        mockHeaders.mockResolvedValue({
-            get: (name: string) => {
-                const lower = name.toLowerCase();
-                if (lower === 'host') return 'localhost:3000';
-                return null;
-            },
-        });
-        const fetchMock = vi.fn().mockResolvedValue({
+    it('throws when the envelope is malformed (Zod validation)', async () => {
+        // e.g., endpoint accidentally returns a bare array or a wrong shape.
+        global.fetch = vi.fn().mockResolvedValue({
             ok: true,
-            json: async () => ({ success: true, data: null }),
-        });
-        global.fetch = fetchMock as unknown as typeof fetch;
+            json: async () => [1, 2, 3],
+        }) as unknown as typeof fetch;
 
-        await httpImpl.feeds!.getCachedHandleResolution!('dev');
-
-        const [url] = fetchMock.mock.calls[0];
-        expect(url).toBe('http://localhost:3000/api/v1/resolve/dev');
+        await expect(httpImpl.feeds!.getCachedHandleResolution!('weirdshape')).rejects.toThrow(/malformed envelope/);
     });
 
     it('omits cookie header when request has none', async () => {
-        mockHeaders.mockResolvedValue({
-            get: (name: string) => (name.toLowerCase() === 'host' ? 'example.com' : null),
-        });
+        mockHeaders.mockResolvedValue(cookieOnly(null));
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true,
             json: async () => ({ success: true, data: null }),
@@ -133,15 +148,7 @@ describe('httpImpl.feeds.getCachedUserProfileData', () => {
 
     beforeEach(() => {
         mockHeaders.mockReset();
-        mockHeaders.mockResolvedValue({
-            get: (name: string) => {
-                const lower = name.toLowerCase();
-                if (lower === 'host') return 'example.com';
-                if (lower === 'x-forwarded-proto') return 'https';
-                if (lower === 'cookie') return '__session=profile-session';
-                return null;
-            },
-        });
+        mockHeaders.mockResolvedValue(cookieOnly('__session=profile-session'));
     });
 
     afterEach(() => {
@@ -159,7 +166,7 @@ describe('httpImpl.feeds.getCachedUserProfileData', () => {
         const result = await httpImpl.feeds!.getCachedUserProfileData!('dana');
 
         const [url, init] = fetchMock.mock.calls[0];
-        expect(url).toBe('https://example.com/api/v1/users/dana/profile');
+        expect(url).toBe('https://app.example.com/api/v1/users/dana/profile');
         expect(init.headers).toEqual({ cookie: '__session=profile-session' });
         expect(init.cache).toBe('no-store');
         expect(result).toEqual({ profile: { handle: 'dana' }, prompts: [] });
@@ -176,7 +183,7 @@ describe('httpImpl.feeds.getCachedUserProfileData', () => {
         await httpImpl.feeds!.getCachedUserProfileData!('dr. who');
 
         const [url] = fetchMock.mock.calls[0];
-        expect(url).toBe('https://example.com/api/v1/users/dr.%20who/profile');
+        expect(url).toBe('https://app.example.com/api/v1/users/dr.%20who/profile');
     });
 
     it('returns null on 404 (endpoint signals not-found via status)', async () => {
@@ -211,27 +218,8 @@ describe('httpImpl.feeds.getCachedUserProfileData', () => {
         await expect(httpImpl.feeds!.getCachedUserProfileData!('malformed')).rejects.toThrow(/non-success body/);
     });
 
-    it('uses http:// for localhost hosts (dev)', async () => {
-        mockHeaders.mockResolvedValue({
-            get: (name: string) => (name.toLowerCase() === 'host' ? 'localhost:3000' : null),
-        });
-        const fetchMock = vi.fn().mockResolvedValue({
-            ok: true,
-            status: 200,
-            json: async () => ({ success: true, data: {} }),
-        });
-        global.fetch = fetchMock as unknown as typeof fetch;
-
-        await httpImpl.feeds!.getCachedUserProfileData!('devprof');
-
-        const [url] = fetchMock.mock.calls[0];
-        expect(url).toBe('http://localhost:3000/api/v1/users/devprof/profile');
-    });
-
     it('omits cookie header when request has none', async () => {
-        mockHeaders.mockResolvedValue({
-            get: (name: string) => (name.toLowerCase() === 'host' ? 'example.com' : null),
-        });
+        mockHeaders.mockResolvedValue(cookieOnly(null));
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true,
             status: 200,

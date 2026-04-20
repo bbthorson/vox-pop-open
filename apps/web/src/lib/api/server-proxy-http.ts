@@ -1,6 +1,8 @@
 import 'server-only';
 import { cache } from 'react';
 import { headers } from 'next/headers';
+import { z } from 'zod';
+import { APP_CONFIG } from '@/config/app';
 import type { InprocessImpl } from './server-proxy-inprocess';
 
 /**
@@ -38,15 +40,35 @@ interface GetJsonOptions {
     allowNull?: boolean;
 }
 
+/**
+ * Runtime-validated envelope shape all `/api/v1/*` parity endpoints use.
+ * Validating the envelope (not just casting) catches API contract breaks at
+ * the transport layer instead of letting them surface as downstream
+ * runtime errors. `data` intentionally stays `z.unknown()`: the full Zod
+ * schemas for each service return type don't exist yet, so we pair the
+ * envelope check with a typed `as T` cast on the payload. When service
+ * schemas land (see CLAUDE.md § Validation: Zod shared schemas), this
+ * helper should accept a caller-supplied schema for `data`.
+ */
+const EnvelopeSchema = z.object({
+    success: z.boolean(),
+    data: z.unknown().optional(),
+    error: z.unknown().optional(),
+});
+
 async function getJson<T>(path: string, options: GetJsonOptions = {}): Promise<T> {
+    // Base URL is read from `APP_CONFIG.BASE_URL` (backed by
+    // `NEXT_PUBLIC_BASE_URL`) — a controlled config value, NEVER from
+    // incoming request headers. Reading the host from `Host` /
+    // `X-Forwarded-Host` would let an attacker spoof the destination and
+    // exfiltrate forwarded session cookies (SSRF / Host Header Injection).
+    // The in-process Next.js server is always reachable at the canonical
+    // public URL on Firebase App Hosting; self-hosters set this to their
+    // own deployment's URL.
+    const base = APP_CONFIG.BASE_URL;
     const h = await headers();
-    const host = h.get('x-forwarded-host') ?? h.get('host');
-    if (!host) {
-        throw new Error('serverProxy HTTP: request is missing Host header');
-    }
-    const proto = h.get('x-forwarded-proto') ?? (host.startsWith('localhost') ? 'http' : 'https');
     const cookie = h.get('cookie');
-    const res = await fetch(`${proto}://${host}${path}`, {
+    const res = await fetch(`${base}${path}`, {
         headers: cookie ? { cookie } : {},
         // Rely on React `cache()` at each method for per-render dedup.
         // `no-store` avoids Next's Data Cache layering another cache on top.
@@ -58,11 +80,15 @@ async function getJson<T>(path: string, options: GetJsonOptions = {}): Promise<T
     if (!res.ok) {
         throw new Error(`serverProxy HTTP ${res.status} on ${path}`);
     }
-    const body = (await res.json()) as { success: boolean; data: T; error?: unknown };
-    if (!body.success) {
-        throw new Error(`serverProxy HTTP non-success body on ${path}: ${JSON.stringify(body.error ?? null)}`);
+    const raw = await res.json();
+    const envelope = EnvelopeSchema.safeParse(raw);
+    if (!envelope.success) {
+        throw new Error(`serverProxy HTTP malformed envelope on ${path}: ${envelope.error.message}`);
     }
-    return body.data;
+    if (!envelope.data.success) {
+        throw new Error(`serverProxy HTTP non-success body on ${path}: ${JSON.stringify(envelope.data.error ?? null)}`);
+    }
+    return envelope.data.data as T;
 }
 
 type ResolveHandleResult = Awaited<ReturnType<InprocessImpl['feeds']['getCachedHandleResolution']>>;

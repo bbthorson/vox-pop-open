@@ -102,6 +102,8 @@ At the end, report:
 
 ## Common gotchas
 
+- **Base URL comes from `APP_CONFIG.BASE_URL`, never from request headers.** `getJson` deliberately ignores `Host` / `X-Forwarded-Host` on the incoming request — those are attacker-controllable and would enable SSRF / Host Header Injection that exfiltrates the forwarded session cookie. Do NOT "fix" this by reading headers; change the config env var (`NEXT_PUBLIC_BASE_URL`) instead.
+- **Envelope is Zod-validated at runtime, but `data` is cast.** `getJson` validates `{ success, data, error }` with Zod. The inner `data` type is a `as T` cast because shared Zod schemas for service return types don't exist yet. When they do (see CLAUDE.md § Validation), `getJson` should accept a caller-supplied schema for `data`. Until then, malformed payloads won't be caught at this layer — but envelope drift will.
 - **Cookie forwarding is automatic.** `getJson` reads `headers().get('cookie')` and forwards it — no per-method auth config needed.
 - **React `cache()` memoizes rejected promises.** Two test cases using the same arg will both see the first case's thrown error. Always use unique args across tests that throw.
 - **`getCached*` methods wrap `cache()` at the service layer in the original codebase.** Don't try to reuse that wrap in the HTTP impl — add a fresh `cache()` at the HTTP method level so HTTP-mode has its own per-render dedup.
