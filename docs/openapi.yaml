@@ -382,6 +382,47 @@ paths:
           description: Unauthorized
 
   /api/v1/prompts/{promptId}:
+    get:
+      summary: Get a prompt by id
+      description: |
+        Returns a prompt with an owner-aware projection:
+        - The owner gets the full `PromptView` (analytics, moderation, AI
+          enrichment, transcription).
+        - Anyone else gets `PromptViewPublic` — the same shape stripped of
+          owner-only enrichment fields.
+
+        Non-live prompts (archived/deleted/draft) are visible only to the
+        owner; for non-owners they 404 to avoid leaking existence.
+
+        Auth is optional — cookie-based sessions and Bearer tokens both
+        work; no credentials means anonymous viewer.
+      tags: [Prompts]
+      security:
+        - {}
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: promptId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Prompt (owner gets full view, everyone else gets public projection)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    description: PromptView (owner) or PromptViewPublic (non-owner)
+        "404":
+          description: Prompt not found (includes non-live prompts for non-owners)
+        "429":
+          description: Rate limit exceeded
     delete:
       summary: Delete a prompt
       description: |
