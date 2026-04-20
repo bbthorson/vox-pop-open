@@ -224,15 +224,34 @@ Expected impact, from [the scoping analysis in the PR thread](#):
 
 1. ✅ **Pre-flip instrumentation.** Landed in PR #299 (`ed69857`). `withTiming(name, fn)` helper in [`apps/web/src/lib/api/server-proxy-timing.ts`](../apps/web/src/lib/api/server-proxy-timing.ts) wraps all 17 `serverProxy` methods and emits Winston log lines of the shape `[serverProxy] { method, durationMs, status, renderId }`. `renderId` is memoized per RSC render via React `cache()` so per-page aggregation groups correctly.
 
-2. 🕑 **Baseline capture.** **In progress** — waiting on ≥24h of production traffic after PR #299's deploy. Query Cloud Logging for `jsonPayload.message = "[serverProxy]"` and roll up per-method p95 + per-page p95 (group by `jsonPayload.renderId`, sum per-render durations, take p95 across renders). The four target pages are dashboard, public profile (`/@handle`), org profile, and People/CRM. Those numbers become the floor the next step compares against.
+2. ✅ **Baseline captured.** Window: 2026-04-18T17:11Z → 2026-04-19T17:05Z (23h 54m). Cloud Logging query `jsonPayload.message = "[serverProxy]"` yielded **508 entries, 255 unique renders, 0 errors**. Per-method and per-render p95 rolled up using nearest-rank; renders classified by method composition.
 
-3. ☐ **Flip in staging.** Same instrumentation, HTTP mode. Compare per-method p95 shift and per-page server-render p95 shift.
+   **Reliable baselines (n ≥ 30):**
+
+   | Scope | n | p50 | **p95** | p99 | Source |
+   |---|---:|---:|---:|---:|:---|
+   | `feeds.getCachedHandleResolution` | 313 | 202ms | **744ms** | 1245ms | method |
+   | `prompts.getCachedPromptData` | 171 | 60ms | **308ms** | 2217ms | method |
+   | prompt-share-preview render total | 156 | 255ms | **1272ms** | 4543ms | renderId sum |
+   | handle-only render total | 92 | 363ms | **1065ms** | 1480ms | renderId sum |
+   | all renders pooled | 255 | 266ms | **1282ms** | 2024ms | renderId sum |
+
+   **Coverage gap — undersampled or zero-traffic methods.** 7 methods observed with n < 30 (`getPeopleList`, `getPromptsForUser`, `getUserOrganizations`, `getCachedUserByUid`, `getCachedUserProfileData`, `getRepliesForPrompt`, `getPromptData`). 9 methods had zero traffic in the window (`getCachedOrgProfileData`, `getUserProfileDataByUid`, `getMembers`, `getOrganization`, `getOrganizationBySlug`, `getPromptsForOrgContext`, `getAllPublicHandles`, `getCachedUserData`, `getUserDataByUid`). Dashboard, org-profile, and full-prompt-page renders had insufficient samples to classify. Baseline is reliable only for the public handle→prompt flow.
+
+   **Decision (2026-04-19): partial baseline is enough to unblock step 3 implementation. Hard thresholds below apply only to covered scopes; thresholds for the remaining methods/pages are locked during staging bake (step 3), not up front.** Route-level instrumentation is a follow-up — captured as an open cleanup, not blocking.
+
+3. ☐ **Flip in staging.** Same instrumentation, HTTP mode. Compare per-method p95 shift and per-page server-render p95 shift. Drive synthetic traffic (scripted crawler or playwright run) to cover dashboard / org-profile / People routes that had zero production samples, and lock their rollback thresholds from the staging numbers before production flip.
 
 4. **Rollback criteria** (hard thresholds — if any hit, flip back):
-   - Any per-method p95 delta > +30ms
-   - Any page-level p95 server-render delta > +100ms
-   - Any auth regression (401s on pages that previously rendered)
-   - Any caching regression (e.g., cache miss rate on `getCachedUserByUid` increases — would indicate React `cache()` isn't wrapping correctly across the HTTP boundary)
+   - **Locked from baseline (2026-04-19):**
+     - `feeds.getCachedHandleResolution` p95 > **774ms** (baseline 744ms + 30ms)
+     - `prompts.getCachedPromptData` p95 > **338ms** (baseline 308ms + 30ms)
+     - prompt-share-preview render total p95 > **1372ms** (baseline 1272ms + 100ms)
+     - handle-only render total p95 > **1165ms** (baseline 1065ms + 100ms)
+     - all-renders-pooled p95 > **1382ms** (baseline 1282ms + 100ms)
+   - **To be locked during staging bake** (applies to all undersampled and zero-traffic methods): +30ms per-method delta vs. staging-observed HTTP-mode baseline; +100ms per-page delta.
+   - Any auth regression (401s on pages that previously rendered).
+   - Any caching regression (e.g., cache miss rate on `getCachedUserByUid` increases — would indicate React `cache()` isn't wrapping correctly across the HTTP boundary).
 
 5. **Waterfall audit.** Before the flag-flip, grep for sequential `await serverProxy.*` patterns in RSC pages and confirm they're genuinely dependent (not parallelizable with `Promise.all`). Any found waterfalls should be parallelized before HTTP mode, not after.
 
