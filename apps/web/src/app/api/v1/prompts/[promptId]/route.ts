@@ -42,9 +42,13 @@ const getHandler = async (
     const viewerUid = await getAuthenticatedUid(req);
     const isOwner = viewerUid !== null && viewerUid === prompt.record.authorId;
 
-    // Non-live prompts are owner-only. Return 404 (not 403) for non-owners
+    // Non-live OR private prompts are owner-only. `visibility` is checked
+    // alongside `status` so that a future 'private' visibility (today the
+    // hydration path only produces 'public' or 'archived', but the schema
+    // accepts 'private'/'unlisted') can't leak via a status=live +
+    // visibility=private combination. Return 404 (not 403) for non-owners
     // so the endpoint doesn't leak the promptId's existence.
-    if (!isOwner && prompt.record.status !== 'live') {
+    if (!isOwner && (prompt.record.status !== 'live' || prompt.visibility === 'private')) {
         return NextResponse.json({ success: false, error: 'Prompt not found' }, { status: 404 });
     }
 

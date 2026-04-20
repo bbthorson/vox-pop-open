@@ -45,18 +45,39 @@ const mockPromptService = promptService as Mocked<typeof promptService>;
 // Build a plausible PromptView with every owner-only field populated so the
 // projection has something to strip. The route casts through the service's
 // declared return type, so `as never` is used to keep test ergonomics loose.
-const makePrompt = (overrides: Partial<{ authorId: string; status: string }> = {}) => ({
+const makePrompt = (overrides: Partial<{ authorId: string; status: string; visibility: string }> = {}) => ({
     record: {
         id: 'p1',
         authorId: overrides.authorId ?? 'owner-uid',
         status: overrides.status ?? 'live',
         title: 'Test prompt',
     },
-    author: { id: overrides.authorId ?? 'owner-uid', handle: 'owner' },
+    // Full ProfileViewAdmin-shaped author: the hydration path today parses
+    // user docs through the widest profile schema, so author objects arrive
+    // carrying PII and admin fields. The public projection must strip them.
+    author: {
+        id: overrides.authorId ?? 'owner-uid',
+        handle: 'owner',
+        displayName: 'Owner Name',
+        avatarUrl: 'https://example.com/a.jpg',
+        bio: 'hi',
+        stats: { followers: 10, following: 5, prompts: 3 },
+        isVerified: false,
+        // PII / admin fields that must never reach a non-owner response.
+        email: 'owner@example.com',
+        phoneNumber: '+15555550100',
+        lastSeenAt: new Date('2026-04-01'),
+        unreadReplyCount: 7,
+        newReplierCount: 2,
+        settings: { notifications: true, theme: 'dark' },
+        blockedUsers: ['bad-actor'],
+        reportCount: 0,
+        isBanned: false,
+    },
     replyCount: 3,
     likeCount: 1,
-    visibility: 'public',
-    // Owner-only fields — presence here is the point of the stripping test.
+    visibility: overrides.visibility ?? 'public',
+    // Owner-only prompt-level fields — presence here is the point of the stripping test.
     analytics: { views: 100, listens: 50 },
     moderation: { flagged: false },
     aiScore: 0.87,
@@ -96,7 +117,7 @@ describe('GET /api/v1/prompts/[promptId]', () => {
         // Public fields preserved
         expect(body.data.record.id).toBe('p1');
         expect(body.data.replyCount).toBe(3);
-        // Owner-only fields stripped
+        // Owner-only prompt fields stripped
         expect(body.data.analytics).toBeUndefined();
         expect(body.data.moderation).toBeUndefined();
         expect(body.data.aiScore).toBeUndefined();
@@ -104,6 +125,59 @@ describe('GET /api/v1/prompts/[promptId]', () => {
         expect(body.data.aiSummary).toBeUndefined();
         expect(body.data.aiStatus).toBeUndefined();
         expect(body.data.transcription).toBeUndefined();
+    });
+
+    it('narrows the author to ProfileViewBasic (no PII or admin fields)', async () => {
+        mockGetAuthenticatedUid.mockResolvedValue(null);
+        mockPromptService.getPromptData.mockResolvedValue(makePrompt() as never);
+
+        const res = await GET(req(), params());
+        const body = await res.json();
+
+        expect(res.status).toBe(200);
+        // Basic fields preserved
+        expect(body.data.author.id).toBe('owner-uid');
+        expect(body.data.author.handle).toBe('owner');
+        expect(body.data.author.displayName).toBe('Owner Name');
+        expect(body.data.author.avatarUrl).toBe('https://example.com/a.jpg');
+        expect(body.data.author.stats).toEqual({ followers: 10, following: 5, prompts: 3 });
+        // PII stripped
+        expect(body.data.author.email).toBeUndefined();
+        expect(body.data.author.phoneNumber).toBeUndefined();
+        expect(body.data.author.lastSeenAt).toBeUndefined();
+        expect(body.data.author.unreadReplyCount).toBeUndefined();
+        expect(body.data.author.newReplierCount).toBeUndefined();
+        expect(body.data.author.settings).toBeUndefined();
+        // Admin fields stripped
+        expect(body.data.author.blockedUsers).toBeUndefined();
+        expect(body.data.author.reportCount).toBeUndefined();
+        expect(body.data.author.isBanned).toBeUndefined();
+    });
+
+    it('returns 404 for a non-owner on a private prompt even when status is live', async () => {
+        mockGetAuthenticatedUid.mockResolvedValue('other-uid');
+        mockPromptService.getPromptData.mockResolvedValue(
+            makePrompt({ status: 'live', visibility: 'private' }) as never,
+        );
+
+        const res = await GET(req(), params());
+        expect(res.status).toBe(404);
+    });
+
+    it('returns the full view for the owner on a private prompt (owner can see their own)', async () => {
+        mockGetAuthenticatedUid.mockResolvedValue('owner-uid');
+        mockPromptService.getPromptData.mockResolvedValue(
+            makePrompt({ status: 'live', visibility: 'private' }) as never,
+        );
+
+        const res = await GET(req(), params());
+        const body = await res.json();
+
+        expect(res.status).toBe(200);
+        expect(body.data.visibility).toBe('private');
+        expect(body.data.aiSummary).toBe('A nice prompt');
+        // Owner responses preserve the full author shape (no narrowing).
+        expect(body.data.author.email).toBe('owner@example.com');
     });
 
     it('returns the public projection for a non-owner authenticated viewer on a live prompt', async () => {
