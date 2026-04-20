@@ -86,10 +86,16 @@ async function getJson<S extends z.ZodTypeAny>(
         cache: 'no-store',
     });
     if (res.status === 404 && options.allowNull) {
-        // Caller must pass a nullable schema when using `allowNull`; the cast
-        // is safe for that contract. Validated cases still go through
-        // `schema.safeParse` below.
-        return null as z.infer<S>;
+        // Run the caller's schema against `null` so `allowNull` is only
+        // honored when the schema actually accepts null. A developer who
+        // passes `allowNull: true` with a non-nullable schema (e.g.
+        // `z.string()`) gets a clear error here instead of a runtime null
+        // leaking past a type that forbids it downstream.
+        const parsed = schema.safeParse(null);
+        if (!parsed.success) {
+            throw new Error(`serverProxy HTTP allowNull=true on ${path} but schema rejects null: ${parsed.error.message}`);
+        }
+        return parsed.data;
     }
     if (!res.ok) {
         throw new Error(`serverProxy HTTP ${res.status} on ${path}`);
