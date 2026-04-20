@@ -2,7 +2,7 @@ import 'server-only';
 import { cache } from 'react';
 import { headers } from 'next/headers';
 import { z } from 'zod';
-import { HandleResolutionSchema, PromptViewSchema, UserProfileDataSchema } from 'shared/types';
+import { HandleResolutionSchema, OrganizationViewSchema, OrgProfileDataSchema, PromptViewSchema, UserProfileDataSchema } from 'shared/types';
 import { APP_CONFIG } from '@/config/app';
 import type { InprocessImpl } from './server-proxy-inprocess';
 
@@ -117,7 +117,16 @@ async function getJson<S extends z.ZodTypeAny>(
 
 type ResolveHandleResult = Awaited<ReturnType<InprocessImpl['feeds']['getCachedHandleResolution']>>;
 type UserProfileDataResult = Awaited<ReturnType<InprocessImpl['feeds']['getCachedUserProfileData']>>;
-type PromptDataResult = Awaited<ReturnType<InprocessImpl['prompts']['getCachedPromptData']>>;
+// Both `getPromptData` and `getCachedPromptData` resolve to the same
+// `PromptView | null`, so one alias serves both HTTP impls.
+type PromptDataResult = Awaited<ReturnType<InprocessImpl['prompts']['getPromptData']>>;
+type UserProfileDataByUidResult = Awaited<ReturnType<InprocessImpl['feeds']['getUserProfileDataByUid']>>;
+type AllPublicHandlesResult = Awaited<ReturnType<InprocessImpl['users']['getAllPublicHandles']>>;
+type OrganizationBySlugResult = Awaited<ReturnType<InprocessImpl['organizations']['getOrganizationBySlug']>>;
+type UserOrganizationsResult = Awaited<ReturnType<InprocessImpl['organizations']['getUserOrganizations']>>;
+type PromptsForUserResult = Awaited<ReturnType<InprocessImpl['prompts']['getPromptsForUser']>>;
+type PromptsForOrgContextResult = Awaited<ReturnType<InprocessImpl['prompts']['getPromptsForOrgContext']>>;
+type OrgProfileDataResult = Awaited<ReturnType<InprocessImpl['feeds']['getCachedOrgProfileData']>>;
 
 /**
  * HTTP-backed serverProxy methods. Shape is a partial of `InprocessImpl` —
@@ -128,24 +137,67 @@ export type PartialHttpImpl = {
     [K in keyof InprocessImpl]?: Partial<InprocessImpl[K]>;
 };
 
+/**
+ * Append numeric/string query params to a path, skipping `undefined`. Keeps
+ * call sites readable when only a subset of params is set.
+ */
+function withQuery(path: string, params: Record<string, string | number | boolean | undefined>): string {
+    const qs = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) {
+        if (value !== undefined) qs.set(key, String(value));
+    }
+    const s = qs.toString();
+    return s ? `${path}?${s}` : path;
+}
+
 export const httpImpl: PartialHttpImpl = {
-    feeds: {
-        getCachedHandleResolution: cache(async (handle: string): Promise<ResolveHandleResult> => {
+    prompts: {
+        getPromptsForUser: async (
+            userId: string,
+            limit: number = 20,
+            lastPromptId?: string,
+            // In-process flag exists but the endpoint derives `publicOnly`
+            // server-side from viewer identity (`!isOwner`). The caller's
+            // value is intentionally ignored here — the endpoint is
+            // authoritative for visibility, so an RSC render can't trick
+            // the transport into requesting another user's private prompts.
+            _publicOnly: boolean = false,
+        ): Promise<PromptsForUserResult> => {
+            // Endpoint path param is `handle`, but `userService.getUserData`
+            // has a UID fallback so passing a uid in that slot works.
+            const path = withQuery(`/api/v1/users/${encodeURIComponent(userId)}/prompts`, {
+                limit,
+                cursor: lastPromptId,
+            });
+            return getJson(path, z.array(PromptViewSchema));
+        },
+        getPromptsForOrgContext: async (
+            orgId: string,
+            limit: number = 20,
+            lastPromptId?: string,
+            publicOnly: boolean = false,
+        ): Promise<PromptsForOrgContextResult> => {
+            // Auth-required endpoint (protectedRoute, member-only). Unlike
+            // the user-prompts endpoint, `publicOnly` IS an accepted query
+            // param here — the service caller can choose live-only or
+            // live-or-archived explicitly.
+            const path = withQuery(`/api/v1/organizations/${encodeURIComponent(orgId)}/prompts`, {
+                limit,
+                cursor: lastPromptId,
+                publicOnly,
+            });
+            return getJson(path, z.array(PromptViewSchema));
+        },
+        getPromptData: async (promptId: string): Promise<PromptDataResult> => {
+            // Shares `/api/v1/prompts/{id}` with the cached twin. No React
+            // cache() wrap here — the twin wraps; this variant exists for
+            // callers that explicitly want to skip per-render dedup.
             return getJson(
-                `/api/v1/resolve/${encodeURIComponent(handle)}`,
-                HandleResolutionSchema.nullable(),
-            );
-        }),
-        getCachedUserProfileData: cache(async (handle: string): Promise<UserProfileDataResult> => {
-            // Endpoint returns 404 on not-found; in-process counterpart returns null.
-            return getJson(
-                `/api/v1/users/${encodeURIComponent(handle)}/profile`,
-                UserProfileDataSchema.nullable(),
+                `/api/v1/prompts/${encodeURIComponent(promptId)}`,
+                PromptViewSchema.nullable(),
                 { allowNull: true },
             );
-        }),
-    },
-    prompts: {
+        },
         getCachedPromptData: cache(async (promptId: string): Promise<PromptDataResult> => {
             // Endpoint returns 404 on not-found AND on non-live prompts for
             // non-owners; in-process counterpart returns null for not-found.
@@ -159,5 +211,77 @@ export const httpImpl: PartialHttpImpl = {
                 { allowNull: true },
             );
         }),
+    },
+    feeds: {
+        getCachedHandleResolution: cache(async (handle: string): Promise<ResolveHandleResult> => {
+            return getJson(
+                `/api/v1/resolve/${encodeURIComponent(handle)}`,
+                HandleResolutionSchema.nullable(),
+            );
+        }),
+        getUserProfileDataByUid: async (uid: string): Promise<UserProfileDataByUidResult> => {
+            // Same endpoint as the handle-based variant — `/api/v1/users/{handle}/profile`
+            // accepts a UID in the handle slot (service has a UID fallback).
+            // No cache() wrap because the method name doesn't carry the
+            // `getCached*` prefix; callers wanting dedup should use the
+            // cached twin.
+            return getJson(
+                `/api/v1/users/${encodeURIComponent(uid)}/profile`,
+                UserProfileDataSchema.nullable(),
+                { allowNull: true },
+            );
+        },
+        getCachedUserProfileData: cache(async (handle: string): Promise<UserProfileDataResult> => {
+            // Endpoint returns 404 on not-found; in-process counterpart returns null.
+            return getJson(
+                `/api/v1/users/${encodeURIComponent(handle)}/profile`,
+                UserProfileDataSchema.nullable(),
+                { allowNull: true },
+            );
+        }),
+        getCachedOrgProfileData: cache(async (slug: string): Promise<OrgProfileDataResult> => {
+            // Endpoint returns 404 when the slug doesn't resolve; in-process
+            // counterpart returns null. Aggregated payload: org + live
+            // prompts + RSS summary (all sourced server-side).
+            return getJson(
+                `/api/v1/organizations/slug/${encodeURIComponent(slug)}/profile`,
+                OrgProfileDataSchema.nullable(),
+                { allowNull: true },
+            );
+        }),
+    },
+    users: {
+        getAllPublicHandles: async (): Promise<AllPublicHandlesResult> => {
+            // No params, no cache wrap. Sitemap-style enumeration.
+            return getJson(
+                `/api/v1/handles`,
+                z.array(z.string()),
+            );
+        },
+    },
+    organizations: {
+        getOrganizationBySlug: async (slug: string, _currentUserId?: string): Promise<OrganizationBySlugResult> => {
+            // The `currentUserId` arg in the in-process signature is ignored
+            // here — the endpoint derives the viewer from the forwarded
+            // session cookie, so callers who pass a uid can only "see as
+            // themselves". This is a deliberate tightening: the HTTP path
+            // can't be tricked into producing another user's `currentUserRole`.
+            return getJson(
+                `/api/v1/organizations/slug/${encodeURIComponent(slug)}`,
+                OrganizationViewSchema.nullable(),
+                { allowNull: true },
+            );
+        },
+        getUserOrganizations: async (_userId: string): Promise<UserOrganizationsResult> => {
+            // Endpoint is `/users/me/organizations` — userId is derived from
+            // the session cookie server-side, so the arg is ignored. Matches
+            // the canonical behavior: you can only list the orgs for
+            // yourself. First authenticated port: requires a valid session
+            // cookie to forward, or the endpoint 401s.
+            return getJson(
+                `/api/v1/users/me/organizations`,
+                z.array(OrganizationViewSchema),
+            );
+        },
     },
 };
