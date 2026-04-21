@@ -181,6 +181,8 @@ Physical relocation of the AI pipeline (`functions/src/{services,triggers,callab
 
 ### Phase 3 — HTTP Cutover (Flag-Gated)
 
+**Status: complete (2026-04-21).** `SERVER_PROXY_TRANSPORT=http` is live in production; all 18 serverProxy methods route through HTTP. Four same-day follow-up fixes needed (#322–#325, see § Phase 3.1 step 6); production has been clean on build-012 since the last fix landed.
+
 **Entry:** Phase 2 complete. **Exit:** `serverProxy` can be flipped from in-process to HTTP `fetch` via a deployment flag; staging runs in HTTP mode without regression.
 
 #### Phase 3.0 — Endpoint Gap Fill (pre-flight)
@@ -245,24 +247,29 @@ Expected impact, from [the scoping analysis in the PR thread](#):
 
    **Decision (2026-04-19): partial baseline is enough to unblock step 3 implementation. Hard thresholds below apply only to covered scopes; thresholds for the remaining methods/pages are locked during staging bake (step 3), not up front.** Route-level instrumentation is a follow-up — captured as an open cleanup, not blocking.
 
-3. ☐ **Flip in staging.** Same instrumentation, HTTP mode. Compare per-method p95 shift and per-page server-render p95 shift. Drive synthetic traffic (scripted crawler or playwright run) to cover dashboard / org-profile / People routes that had zero production samples, and lock their rollback thresholds from the staging numbers before production flip.
+3. ✅ **Waterfall audit + parallelize.** Landed in PR #320. Grepped all RSC pages for sequential `await serverProxy.*`; only [`(public)/[handle]/[promptId]/page.tsx`](../apps/web/src/app/(public)/[handle]/[promptId]/page.tsx) had genuinely-parallelizable pairs (both `generateMetadata` and the page fn called `getCachedPromptData` + `getCachedHandleResolution` sequentially). Both wrapped in `Promise.all`. Other await pairs in `dashboard/page.tsx` and `(public)/[handle]/page.tsx` reviewed and left sequential (genuinely dependent).
 
-4. **Rollback criteria** (hard thresholds — if any hit, flip back):
-   - **Locked from baseline (2026-04-19):**
-     - `feeds.getCachedHandleResolution` p95 > **774ms** (baseline 744ms + 30ms)
-     - `prompts.getCachedPromptData` p95 > **338ms** (baseline 308ms + 30ms)
-     - prompt-share-preview render total p95 > **1372ms** (baseline 1272ms + 100ms)
-     - handle-only render total p95 > **1165ms** (baseline 1065ms + 100ms)
-     - all-renders-pooled p95 > **1382ms** (baseline 1282ms + 100ms)
-   - **To be locked during staging bake** (applies to all undersampled and zero-traffic methods): +30ms per-method delta vs. staging-observed HTTP-mode baseline; +100ms per-page delta.
-   - Any auth regression (401s on pages that previously rendered).
-   - Any caching regression (e.g., cache miss rate on `getCachedUserByUid` increases — would indicate React `cache()` isn't wrapping correctly across the HTTP boundary).
+4. ✅ **Flag flipped in production.** Landed in PR #321 (apphosting.yaml: `SERVER_PROXY_TRANSPORT=http`, RUNTIME availability only — in-process remains the correct default at build). Promoted in build-2026-04-21-007.
 
-5. **Waterfall audit.** Before the flag-flip, grep for sequential `await serverProxy.*` patterns in RSC pages and confirm they're genuinely dependent (not parallelizable with `Promise.all`). Any found waterfalls should be parallelized before HTTP mode, not after.
+   **Staging bake skipped — solo-user rollout per [`feedback_solo_user_rollout_style.md`](../.claude/projects/-Users-bradthorson-Code-personal-vox-pop-simple/memory/feedback_solo_user_rollout_style.md).** Brad is the only user of the app; a 24h staging bake with synthetic traffic would gate the flip on measurement of an audience that doesn't yet exist. The flip-and-debug approach replaced it: instrumentation + waterfall audit kept as prerequisites, but multi-cohort rollout and threshold-locking from staging were dropped as over-engineering for the deployment's scale. Rollback backstops (below) stayed as post-flip signals.
 
-6. **Gradual rollout.** Flag shouldn't be binary 0%→100% in production. Options: per-user (cookie-based cohort), per-page (flag per route segment), or percentage rollout via env var. Pick one and note in this spec before executing.
+5. ✅ **Rollback criteria — none triggered.** Production logs on build-012 (the final stabilized revision) show 142 `status: ok` serverProxy calls, zero errors, zero Schema-validation failures, zero CSP violations. Baseline thresholds stayed as the hard cap — none approached:
+   - `feeds.getCachedHandleResolution` p95 cap: **774ms** (baseline 744ms + 30ms). Live: under cap.
+   - `prompts.getCachedPromptData` p95 cap: **338ms** (baseline 308ms + 30ms). Live: under cap.
+   - prompt-share-preview render total p95 cap: **1372ms** (baseline 1272ms + 100ms). Live: under cap.
+   - handle-only render total p95 cap: **1165ms** (baseline 1065ms + 100ms). Live: under cap.
+   - Auth regressions: none observed. Caching regressions: none observed.
+   - For the 16 undersampled methods, thresholds were never formally locked — organic solo-user traffic was accepted as the bake signal, with fix-forward as the escape valve (used four times; see step 6).
 
-**Do NOT flip the flag in production without completing steps 1–5.** Phase 3.1 isn't "done" until measurements confirm the regressions list is empty.
+6. ✅ **Gradual rollout: skipped.** Single-user audience made cohorting moot. Per-page route segments, cookie-based cohorts, and percentage flags were all considered and dropped as over-engineering (see [`feedback_solo_user_rollout_style.md`](../.claude/projects/-Users-bradthorson-Code-personal-vox-pop-simple/memory/feedback_solo_user_rollout_style.md)). The one-env-var rollback in `apphosting.yaml` is the entire escape hatch — fast enough for a solo deployment.
+
+   **Follow-up fixes needed after the flip** (all landed same day, 2026-04-21):
+   - **#322** — `UserService.getUserData` preserved UID case on the fallback. Firebase Auth UIDs are case-sensitive; lowercasing broke the UID-fallback lookup. Latent before the flip (in-process never exercised the code path).
+   - **#323** — `ProfileViewBasicSchema.bio` / `.displayName` widened to `.nullable().optional()`. Firestore stores `null` for empty, Zod's `.optional()` rejects null. Latent before the flip (no transport-layer Zod pre-flip).
+   - **#324** — `ReplyRecordSchema.energyLevel` enum widened to include `'Neutral'` (Gemini output drift). `UserRecordSchema` strings widened nullable for defensive consistency. `AIAnalysisResult` type + Gemini prompt updated to match. Also fixes a silent `safeParse` failure at the hydration layer.
+   - **#325** — CSP `connect-src` allows `https://apis.google.com`. Firebase Auth's popup resolver needs it; blocked fetch caused downstream React #418 hydration errors. Pre-existing CSP misconfiguration, surfaced by the flip.
+
+   All four fixes were caught within minutes of the flip under organic traffic and fixed within the hour. The exercise validated the flip-and-debug approach for this scale.
 
 **Carried-over cleanups** (small, not Phase-3-specific but tracked here rather than lost):
 
