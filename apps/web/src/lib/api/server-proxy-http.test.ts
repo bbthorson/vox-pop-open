@@ -890,3 +890,140 @@ describe('httpImpl.users.getAllPublicHandles', () => {
         await expect(httpImpl.users!.getAllPublicHandles!()).rejects.toThrow(/HTTP 500/);
     });
 });
+
+// Minimal ProfileView-shaped fixture. `id` is the only strictly required
+// field on `ProfileViewBasic` / `ProfileView*`. Everything else is optional
+// on the admin-tier schema, so this shape parses through all three
+// tiers the endpoint might return.
+const aValidUserView = (overrides: Record<string, unknown> = {}) => ({
+    id: 'u-fixture',
+    handle: 'alice',
+    displayName: 'Alice',
+    ...overrides,
+});
+
+describe('httpImpl.users.getCachedUserByUid', () => {
+    const originalFetch = global.fetch;
+
+    beforeEach(() => {
+        mockHeaders.mockReset();
+        mockHeaders.mockResolvedValue(cookieOnly('__session=user-by-uid-session'));
+    });
+
+    afterEach(() => {
+        global.fetch = originalFetch;
+    });
+
+    it('GETs /api/v1/users/{uid} with cookie forwarded and returns body.data', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ success: true, data: aValidUserView({ id: 'uid-1' }) }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        const result = await httpImpl.users!.getCachedUserByUid!('uid-1');
+
+        const [url, init] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://app.example.com/api/v1/users/uid-1');
+        expect(init.headers).toEqual({ cookie: '__session=user-by-uid-session' });
+        expect(result?.id).toBe('uid-1');
+    });
+
+    it('returns null on 404', async () => {
+        global.fetch = vi.fn().mockResolvedValue({
+            ok: false,
+            status: 404,
+            json: async () => ({ success: false, error: 'User not found' }),
+        }) as unknown as typeof fetch;
+
+        const result = await httpImpl.users!.getCachedUserByUid!('uid-missing');
+        expect(result).toBeNull();
+    });
+
+    it('throws on 500', async () => {
+        global.fetch = vi.fn().mockResolvedValue({
+            ok: false,
+            status: 500,
+            json: async () => ({}),
+        }) as unknown as typeof fetch;
+
+        await expect(httpImpl.users!.getCachedUserByUid!('uid-boom')).rejects.toThrow(/HTTP 500/);
+    });
+});
+
+describe('httpImpl.users.getCachedUserData', () => {
+    const originalFetch = global.fetch;
+
+    beforeEach(() => {
+        mockHeaders.mockReset();
+        mockHeaders.mockResolvedValue(cookieOnly('__session=user-data-session'));
+    });
+
+    afterEach(() => {
+        global.fetch = originalFetch;
+    });
+
+    it('GETs /api/v1/users/{handle} and url-encodes the handle', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ success: true, data: aValidUserView({ handle: 'dr. who' }) }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.users!.getCachedUserData!('dr. who');
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://app.example.com/api/v1/users/dr.%20who');
+    });
+
+    it('returns null on 404', async () => {
+        global.fetch = vi.fn().mockResolvedValue({
+            ok: false,
+            status: 404,
+            json: async () => ({ success: false, error: 'User not found' }),
+        }) as unknown as typeof fetch;
+
+        const result = await httpImpl.users!.getCachedUserData!('ghost');
+        expect(result).toBeNull();
+    });
+});
+
+describe('httpImpl.users.getUserDataByUid', () => {
+    const originalFetch = global.fetch;
+
+    beforeEach(() => {
+        mockHeaders.mockReset();
+        mockHeaders.mockResolvedValue(cookieOnly('__session=user-data-nc-session'));
+    });
+
+    afterEach(() => {
+        global.fetch = originalFetch;
+    });
+
+    it('GETs /api/v1/users/{uid} and is NOT cache()-wrapped', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ success: true, data: aValidUserView({ id: 'uid-nc' }) }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        // Call twice with the same arg — without cache(), both hit fetch.
+        await httpImpl.users!.getUserDataByUid!('uid-nc');
+        await httpImpl.users!.getUserDataByUid!('uid-nc');
+
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://app.example.com/api/v1/users/uid-nc');
+    });
+
+    it('returns null on 404', async () => {
+        global.fetch = vi.fn().mockResolvedValue({
+            ok: false,
+            status: 404,
+            json: async () => ({ success: false, error: 'User not found' }),
+        }) as unknown as typeof fetch;
+
+        const result = await httpImpl.users!.getUserDataByUid!('uid-nc-missing');
+        expect(result).toBeNull();
+    });
+});

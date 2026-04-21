@@ -197,6 +197,7 @@ Landed:
 - ✅ `GET /api/v1/organizations/slug/{slug}/profile` — aggregated org-profile payload
 - ✅ `GET /api/v1/organizations/{orgId}/prompts` — org-context prompts (member-only)
 - ✅ `GET /api/v1/prompts/{promptId}` — single prompt with owner-aware projection. Returns full `PromptView` to the owner, stripped `PromptViewPublic` to everyone else; non-live prompts 404 for non-owners. Parity endpoint for `serverProxy.prompts.getCachedPromptData`. Introduces the Record/View layering pattern to prompts (mirrors `ReplyViewPublic` / `toReplyViewPublic`). Older `/api/v1/prompts/public/{handle}/{promptId}` stays put for existing mobile callers; new RSC paths and HTTP transport use the single-id form.
+- ✅ `GET /api/v1/users/{handle}` — single user profile, owner-aware. Self viewer gets the full `ProfileView` (incl. PII + settings); everyone else gets a `ProfileViewBasic`-shaped projection via `toProfileViewBasic`. Accepts handle or uid in the slot (service's UID fallback). Parity endpoint for `serverProxy.users.getCachedUserByUid`, `getCachedUserData`, and `getUserDataByUid` — one endpoint, three service methods. Previous prototype under this path used a non-canonical `{success, user, viewType}` shape and wasn't consumed by app code; restructured to the canonical `{success, data}` shape.
 
 Every new endpoint returns `{ success: true, data: <exact shape the serverProxy method returns> }` so the future HTTP impl is a pure deserialize. Happy-path + key-branch tests added for each. Docs extended in [`docs/API.md`](../docs/API.md).
 
