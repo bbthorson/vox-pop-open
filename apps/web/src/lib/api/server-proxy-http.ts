@@ -2,7 +2,7 @@ import 'server-only';
 import { cache } from 'react';
 import { headers } from 'next/headers';
 import { z } from 'zod';
-import { HandleResolutionSchema, OrganizationViewSchema, OrgProfileDataSchema, PromptViewSchema, UserProfileDataSchema } from 'shared/types';
+import { HandleResolutionSchema, OrganizationViewSchema, OrgProfileDataSchema, ProfileViewSchema, PromptViewSchema, UserProfileDataSchema } from 'shared/types';
 import { APP_CONFIG } from '@/config/app';
 import type { InprocessImpl } from './server-proxy-inprocess';
 
@@ -122,6 +122,9 @@ type UserProfileDataResult = Awaited<ReturnType<InprocessImpl['feeds']['getCache
 type PromptDataResult = Awaited<ReturnType<InprocessImpl['prompts']['getPromptData']>>;
 type UserProfileDataByUidResult = Awaited<ReturnType<InprocessImpl['feeds']['getUserProfileDataByUid']>>;
 type AllPublicHandlesResult = Awaited<ReturnType<InprocessImpl['users']['getAllPublicHandles']>>;
+type UserByUidResult = Awaited<ReturnType<InprocessImpl['users']['getCachedUserByUid']>>;
+type UserDataResult = Awaited<ReturnType<InprocessImpl['users']['getCachedUserData']>>;
+type UserDataByUidResult = Awaited<ReturnType<InprocessImpl['users']['getUserDataByUid']>>;
 type OrganizationBySlugResult = Awaited<ReturnType<InprocessImpl['organizations']['getOrganizationBySlug']>>;
 type UserOrganizationsResult = Awaited<ReturnType<InprocessImpl['organizations']['getUserOrganizations']>>;
 type PromptsForUserResult = Awaited<ReturnType<InprocessImpl['prompts']['getPromptsForUser']>>;
@@ -256,6 +259,35 @@ export const httpImpl: PartialHttpImpl = {
             return getJson(
                 `/api/v1/handles`,
                 z.array(z.string()),
+            );
+        },
+        // Three methods below all hit the same `/api/v1/users/{handle}`
+        // endpoint. Endpoint accepts handle OR uid in the slot (service's
+        // UID fallback) and returns an owner-aware projection: self
+        // viewer gets the full profile, non-self viewer gets a stripped
+        // ProfileViewBasic shape. Both parse through `ProfileViewSchema`
+        // (admin-tier) because all extensions above Basic are optional.
+        getCachedUserByUid: cache(async (uid: string): Promise<UserByUidResult> => {
+            return getJson(
+                `/api/v1/users/${encodeURIComponent(uid)}`,
+                ProfileViewSchema.nullable(),
+                { allowNull: true },
+            );
+        }),
+        getCachedUserData: cache(async (handle: string): Promise<UserDataResult> => {
+            return getJson(
+                `/api/v1/users/${encodeURIComponent(handle)}`,
+                ProfileViewSchema.nullable(),
+                { allowNull: true },
+            );
+        }),
+        getUserDataByUid: async (uid: string): Promise<UserDataByUidResult> => {
+            // Non-cached variant — twins above wrap; this one exists for
+            // callers that want to skip per-render dedup.
+            return getJson(
+                `/api/v1/users/${encodeURIComponent(uid)}`,
+                ProfileViewSchema.nullable(),
+                { allowNull: true },
             );
         },
     },

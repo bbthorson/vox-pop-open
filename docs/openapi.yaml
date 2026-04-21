@@ -113,23 +113,30 @@ paths:
 
   /api/v1/users/{handle}:
     get:
-      summary: Get public profile
+      summary: Get a user profile by handle or uid
       description: |
-        Returns a user profile by handle.
-        - Anonymous callers receive a `PublicProfileDto`.
-        - Authenticated callers viewing their own profile receive a full `ActorView`.
+        Returns a user profile with an owner-aware projection:
+        - Self viewer (`viewer.uid === profile.id`) gets the full profile
+          including PII (email, phone, lastSeen, reply counts, settings).
+        - Everyone else gets a `ProfileViewBasic`-shaped projection —
+          PII and admin fields stripped.
+
+        Auth is optional. The `{handle}` slot accepts a handle or a raw
+        UID (service falls back to UID lookup).
       tags: [Users]
-      security: []
+      security:
+        - {}
+        - BearerAuth: []
       parameters:
         - in: path
           name: handle
           required: true
           schema:
             type: string
-          description: User handle (e.g. `brad`)
+          description: User handle (e.g. `brad`) or raw UID
       responses:
         "200":
-          description: User profile
+          description: User profile (self gets full view, others get basic projection)
           content:
             application/json:
               schema:
@@ -137,11 +144,9 @@ paths:
                 properties:
                   success:
                     type: boolean
-                  user:
+                  data:
                     type: object
-                  viewType:
-                    type: string
-                    enum: [ActorView, PublicProfileDto]
+                    description: ProfileView (self) or ProfileViewBasic (non-self)
         "404":
           description: User not found
 
