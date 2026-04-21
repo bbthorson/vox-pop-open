@@ -313,6 +313,137 @@ const aValidOrgView = (overrides: { record?: Record<string, unknown>; [key: stri
     };
 };
 
+// Minimal ReplyView-shaped fixture. `ReplyView.record` only requires the
+// `ReplyRecord` keys; rest are optional. Author/recipient need `id`.
+const aValidReplyView = (overrides: { record?: Record<string, unknown>; [key: string]: unknown } = {}) => {
+    const { record: recordOverride = {}, ...rest } = overrides;
+    return {
+        record: {
+            id: 'r-fixture',
+            promptId: 'p-fixture',
+            authorId: 'u-replier',
+            audioUrl: 'https://example.com/a.mp3',
+            createdAt: new Date('2026-04-20T00:00:00Z'),
+            ...recordOverride,
+        },
+        author: { id: 'u-replier', handle: 'replier' },
+        recipient: { id: 'u-owner', handle: 'owner' },
+        isRead: false,
+        isDeleted: false,
+        isVerified: false,
+        readBy: [],
+        ...rest,
+    };
+};
+
+describe('httpImpl.replies.getRepliesForPrompt', () => {
+    const originalFetch = global.fetch;
+
+    beforeEach(() => {
+        mockHeaders.mockReset();
+        mockHeaders.mockResolvedValue(cookieOnly('__session=replies-session'));
+    });
+
+    afterEach(() => {
+        global.fetch = originalFetch;
+    });
+
+    it('GETs /api/v1/prompts/{promptId}/replies with no query params by default', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ success: true, data: [aValidReplyView()] }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        const result = await httpImpl.replies!.getRepliesForPrompt!('p-42', 'viewer-uid');
+
+        const [url, init] = fetchMock.mock.calls[0];
+        // No query params appended when options is undefined.
+        expect(url).toBe('https://app.example.com/api/v1/prompts/p-42/replies');
+        expect(init.headers).toEqual({ cookie: '__session=replies-session' });
+        expect(result).toHaveLength(1);
+    });
+
+    it('appends includeArchived=true when the option is set', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ success: true, data: [] }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.replies!.getRepliesForPrompt!('p-42', 'viewer-uid', { includeArchived: true });
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://app.example.com/api/v1/prompts/p-42/replies?includeArchived=true');
+    });
+
+    it('url-encodes the promptId', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ success: true, data: [] }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.replies!.getRepliesForPrompt!('weird id/value', null);
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://app.example.com/api/v1/prompts/weird%20id%2Fvalue/replies');
+    });
+
+    it('ignores the viewerUid arg (endpoint derives viewer from session cookie)', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ success: true, data: [] }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.replies!.getRepliesForPrompt!('p-42', 'arbitrary-uid-ignored');
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://app.example.com/api/v1/prompts/p-42/replies');
+        expect(url).not.toContain('arbitrary-uid-ignored');
+    });
+
+    it('accepts the public (stripped) reply shape — ReplyView extras are optional', async () => {
+        // The endpoint returns `ReplyViewPublic[]` for non-author viewers,
+        // which `.omit()`s listenerPhoneNumber / authorRating / authorTags
+        // / authorNotes. The widest `ReplyViewSchema` on the wire accepts
+        // those responses because all the omitted fields are `.optional()`
+        // in the full schema. This test guards that one-schema-for-both
+        // decision.
+        global.fetch = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ success: true, data: [aValidReplyView()] }),
+            // Deliberately no authorRating / authorNotes / listenerPhoneNumber.
+        }) as unknown as typeof fetch;
+
+        const result = await httpImpl.replies!.getRepliesForPrompt!('p-42', null);
+
+        expect(result).toHaveLength(1);
+        expect(result[0].authorNotes).toBeUndefined();
+    });
+
+    it('returns an empty list when the endpoint returns []', async () => {
+        global.fetch = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ success: true, data: [] }),
+        }) as unknown as typeof fetch;
+
+        const result = await httpImpl.replies!.getRepliesForPrompt!('p-empty', null);
+        expect(result).toEqual([]);
+    });
+
+    it('throws on 500', async () => {
+        global.fetch = vi.fn().mockResolvedValue({
+            ok: false,
+            status: 500,
+            json: async () => ({}),
+        }) as unknown as typeof fetch;
+
+        await expect(httpImpl.replies!.getRepliesForPrompt!('p-boom', null)).rejects.toThrow(/HTTP 500/);
+    });
+});
+
 describe('httpImpl.prompts.getCachedPromptData', () => {
     const originalFetch = global.fetch;
 
