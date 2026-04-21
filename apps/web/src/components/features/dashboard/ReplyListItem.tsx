@@ -2,7 +2,7 @@ import { memo, useState, useRef, useEffect, useCallback, Fragment } from 'react'
 import type { ReplyView } from 'shared/types';
 import { Play, Pause, TrendingUp, MoreVertical, Archive, Trash2, RotateCcw, CheckSquare } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
-import { cn } from '@/lib/utils';
+import { cn, formatDuration } from '@/lib/utils';
 import { getInitials } from '@/lib/utils/get-initials';
 import { TIMING } from '@/config/timing';
 import { DASHBOARD_CONFIG, getAudioProxyUrl } from '@/config/dashboard';
@@ -20,16 +20,6 @@ interface ReplyListItemProps {
     isChecked?: boolean;
     onToggleCheck?: (id: string) => void;
     highlightText?: string;
-}
-
-/** Format audio duration (seconds) as a compact chip — "7s" under a minute, "1:23" above. */
-function formatDuration(sec: number): string {
-    if (!Number.isFinite(sec) || sec < 0) return '';
-    const totalSeconds = Math.round(sec);
-    if (totalSeconds < 60) return `${totalSeconds}s`;
-    const mins = Math.floor(totalSeconds / 60);
-    const rem = totalSeconds % 60;
-    return `${mins}:${rem.toString().padStart(2, '0')}`;
 }
 
 function HighlightedText({ text, highlight }: { text: string; highlight: string }) {
@@ -316,7 +306,7 @@ export const ReplyListItem = memo(function ReplyListItem({
                                     className="text-xs text-muted-foreground shrink-0 tabular-nums"
                                     title={`${reply.duration.toFixed(1)}s`}
                                 >
-                                    {formatDuration(reply.duration)}
+                                    {formatDuration(reply.duration, { compact: true })}
                                 </span>
                             )}
                         </div>
