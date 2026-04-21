@@ -10,7 +10,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Dot } from "@/components/ui/Dot";
 import { RecordingContent, type RecordPhase } from "@/components/audio/RecordingContent";
 import { AlertCircle, Loader2 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, formatDuration } from "@/lib/utils";
 import { TIMING } from "@/config/timing";
 
 interface CreatePromptFormProps {
@@ -89,11 +89,6 @@ export default function CreatePromptForm({
   const [recordPhase, setRecordPhase] = React.useState<RecordPhase>('idle');
   const [recordingSeconds, setRecordingSeconds] = React.useState(0);
 
-  const formatTime = (seconds: number) => {
-    const m = Math.floor(seconds / 60);
-    const s = seconds % 60;
-    return `${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
-  };
 
   // --- Submit ---
   const handleSubmit = async (e: React.FormEvent) => {
@@ -151,7 +146,7 @@ export default function CreatePromptForm({
         <div className="text-center">
           {recordPhase === 'recording' && isRecording && (
             <p className="text-lg font-mono font-semibold text-destructive tabular-nums" aria-live="polite">
-              {formatTime(recordingSeconds)}
+              {formatDuration(recordingSeconds, { floor: true, padMinutes: true })}
             </p>
           )}
           <p className="text-sm text-muted-foreground" aria-live="polite">

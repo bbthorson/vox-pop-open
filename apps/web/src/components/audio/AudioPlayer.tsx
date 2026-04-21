@@ -4,7 +4,7 @@ import React, { useRef, useEffect, useState, useMemo, memo } from 'react';
 import { Button } from '@/components/ui/button';
 import { Play, Pause, Loader2, AlertCircle, VolumeX } from 'lucide-react';
 import type WaveSurfer from 'wavesurfer.js';
-import { cn } from '@/lib/utils';
+import { cn, formatDuration } from '@/lib/utils';
 import { toast } from 'sonner';
 
 export type AudioPlayerVariant = 'default' | 'bubble' | 'minimal';
@@ -175,12 +175,6 @@ const AudioPlayer = memo(({
     setPlaybackRate(nextRate);
   };
 
-  const formatTime = (seconds: number) => {
-    if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
-    const minutes = Math.floor(seconds / 60);
-    const remainingSeconds = Math.floor(seconds % 60);
-    return `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`;
-  };
 
   // If no source is available (legacy prompt with empty audioUrl)
   if (!source && !isLoading) {
@@ -236,7 +230,7 @@ const AudioPlayer = memo(({
           aria-valuemin={0}
           aria-valuemax={duration}
           aria-valuenow={currentTime}
-          aria-valuetext={`${formatTime(currentTime)} of ${formatTime(duration)}`}
+          aria-valuetext={`${formatDuration(currentTime, { floor: true })} of ${formatDuration(duration, { floor: true })}`}
           onKeyDown={(e) => {
             if (!wavesurferRef.current || isLoading || hasError) return;
 
@@ -345,7 +339,7 @@ const AudioPlayer = memo(({
           {isLoading ? (
             <span className="text-muted-foreground/50">-:-- / -:--</span>
           ) : (
-            <>{formatTime(currentTime)} / {formatTime(duration)}</>
+            <>{formatDuration(currentTime, { floor: true })} / {formatDuration(duration, { floor: true })}</>
           )}
         </div>
       </div>

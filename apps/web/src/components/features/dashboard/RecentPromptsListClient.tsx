@@ -17,6 +17,7 @@ import { useAuth } from '@/components/auth/FirebaseAuthProvider';
 import { Button } from '@/components/ui/button';
 
 import { EmptyState } from '@/components/ui/EmptyState';
+import { DotMark } from '@/components/public/dots/DotMark';
 import { PanelHeader } from '@/components/layout/PanelHeader';
 import { TIMING } from '@/config/timing';
 import { useDashboardSearch } from '@/contexts/DashboardSearchContext';
@@ -341,16 +342,40 @@ export function RecentPromptsListClient({ userId, selectedPromptId, initialPromp
 
       <div className="flex-1 overflow-y-auto">
         {prompts.length === 0 && filteredPrompts.length === 0 ? (
-           <div className="p-4 flex flex-col items-center justify-center h-full text-center">
-            <EmptyState
-              icon={MessageSquare}
-              title="No Prompts Yet"
-              description="Create your first voice prompt to get started."
-            />
-            <Button asChild className="mt-4" size="sm">
+          <div className="p-8 flex flex-col items-center justify-center h-full text-center gap-5">
+            {/* DotPair ornament — subtle nod to the two-dots brand without
+                pulling editorial typography into the workspace register. */}
+            <div
+              className="flex items-center gap-2 opacity-60"
+              aria-hidden="true"
+            >
+              <DotMark
+                variant="ring"
+                tone="primary"
+                size={28}
+                className="shadow-none"
+              />
+              <div className="h-px w-5 bg-border" />
+              <DotMark
+                variant="ring"
+                tone="accent-warm"
+                size={28}
+                className="shadow-none"
+              />
+            </div>
+            <div className="space-y-1.5 max-w-[18rem]">
+              <h3 className="font-heading font-bold text-base text-foreground">
+                No prompts yet
+              </h3>
+              <p className="text-sm text-muted-foreground leading-relaxed">
+                Record a prompt and share the link — audio replies will land
+                here as your listeners tap in.
+              </p>
+            </div>
+            <Button asChild size="sm">
               <Link href="/dashboard/new">
                 <Plus className="mr-2 h-4 w-4" />
-                Create Prompt
+                Create your first prompt
               </Link>
             </Button>
           </div>
