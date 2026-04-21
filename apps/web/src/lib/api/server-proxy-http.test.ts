@@ -845,6 +845,180 @@ describe('httpImpl.organizations.getUserOrganizations (first authenticated port)
     });
 });
 
+// Minimal OrganizationMemberView-shaped fixture. OrganizationMemberRecord
+// requires `orgId`, `userId`, `role`, `joinedAt` — all populated here so
+// the fixture parses without relying on optional-field-only defaults.
+const aValidOrgMemberView = (overrides: { record?: Record<string, unknown>; [key: string]: unknown } = {}) => {
+    const { record: recordOverride = {}, ...rest } = overrides;
+    return {
+        record: {
+            orgId: 'org-fixture',
+            userId: 'u-member',
+            role: 'member' as const,
+            joinedAt: new Date('2026-04-20T00:00:00Z'),
+            ...recordOverride,
+        },
+        profile: { id: 'u-member', handle: 'member-handle' },
+        ...rest,
+    };
+};
+
+describe('httpImpl.organizations.getOrganization', () => {
+    const originalFetch = global.fetch;
+
+    beforeEach(() => {
+        mockHeaders.mockReset();
+        mockHeaders.mockResolvedValue(cookieOnly('__session=org-by-id-session'));
+    });
+
+    afterEach(() => {
+        global.fetch = originalFetch;
+    });
+
+    it('GETs /api/v1/organizations/{orgId} with cookie forwarded', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ success: true, data: aValidOrgView({ record: { id: 'org-42' } }) }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        const result = await httpImpl.organizations!.getOrganization!('org-42');
+
+        const [url, init] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://app.example.com/api/v1/organizations/org-42');
+        expect(init.headers).toEqual({ cookie: '__session=org-by-id-session' });
+        expect(result?.record.id).toBe('org-42');
+    });
+
+    it('url-encodes the orgId', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ success: true, data: null }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.organizations!.getOrganization!('weird id/value');
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://app.example.com/api/v1/organizations/weird%20id%2Fvalue');
+    });
+
+    it('ignores the optional currentUserId arg (endpoint uses session cookie)', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ success: true, data: aValidOrgView({ record: { id: 'org-42' } }) }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.organizations!.getOrganization!('org-42', 'arbitrary-uid-ignored');
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://app.example.com/api/v1/organizations/org-42');
+        expect(url).not.toContain('arbitrary-uid-ignored');
+    });
+
+    it('returns null on 404 (not-found)', async () => {
+        global.fetch = vi.fn().mockResolvedValue({
+            ok: false,
+            status: 404,
+            json: async () => ({ status: 'error', message: 'Not found' }),
+        }) as unknown as typeof fetch;
+
+        const result = await httpImpl.organizations!.getOrganization!('org-missing');
+        expect(result).toBeNull();
+    });
+
+    it('throws on 403 (non-member) — NOT swallowed to null, since caller has no right to read', async () => {
+        // `getOrganization` is a protected endpoint. A 403 from `assertOrgRole`
+        // is semantically "you shouldn't be asking", not "doesn't exist" —
+        // swallowing it would leak org existence. Bubble as error.
+        global.fetch = vi.fn().mockResolvedValue({
+            ok: false,
+            status: 403,
+            json: async () => ({ status: 'error', message: 'Forbidden' }),
+        }) as unknown as typeof fetch;
+
+        await expect(httpImpl.organizations!.getOrganization!('org-forbidden')).rejects.toThrow(/HTTP 403/);
+    });
+
+    it('throws on 401 (no session / missing cookie)', async () => {
+        global.fetch = vi.fn().mockResolvedValue({
+            ok: false,
+            status: 401,
+            json: async () => ({ success: false, error: 'Unauthorized' }),
+        }) as unknown as typeof fetch;
+
+        await expect(httpImpl.organizations!.getOrganization!('org-42')).rejects.toThrow(/HTTP 401/);
+    });
+});
+
+describe('httpImpl.organizations.getMembers', () => {
+    const originalFetch = global.fetch;
+
+    beforeEach(() => {
+        mockHeaders.mockReset();
+        mockHeaders.mockResolvedValue(cookieOnly('__session=org-members-session'));
+    });
+
+    afterEach(() => {
+        global.fetch = originalFetch;
+    });
+
+    it('GETs /api/v1/organizations/{orgId}/members and returns the member array', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({
+                success: true,
+                data: [
+                    aValidOrgMemberView({ record: { userId: 'u-a', role: 'owner' } }),
+                    aValidOrgMemberView({ record: { userId: 'u-b', role: 'member' } }),
+                ],
+            }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        const result = await httpImpl.organizations!.getMembers!('org-42');
+
+        const [url, init] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://app.example.com/api/v1/organizations/org-42/members');
+        expect(init.headers).toEqual({ cookie: '__session=org-members-session' });
+        expect(result).toHaveLength(2);
+        expect(result[0].record.role).toBe('owner');
+    });
+
+    it('returns an empty array when the org has no members', async () => {
+        // An empty org list is a valid response — should NOT throw.
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ success: true, data: [] }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        const result = await httpImpl.organizations!.getMembers!('org-empty');
+        expect(result).toEqual([]);
+    });
+
+    it('throws on 403 (non-member)', async () => {
+        global.fetch = vi.fn().mockResolvedValue({
+            ok: false,
+            status: 403,
+            json: async () => ({ status: 'error', message: 'Forbidden' }),
+        }) as unknown as typeof fetch;
+
+        await expect(httpImpl.organizations!.getMembers!('org-forbidden')).rejects.toThrow(/HTTP 403/);
+    });
+
+    it('throws on 401 (no session)', async () => {
+        global.fetch = vi.fn().mockResolvedValue({
+            ok: false,
+            status: 401,
+            json: async () => ({ success: false, error: 'Unauthorized' }),
+        }) as unknown as typeof fetch;
+
+        await expect(httpImpl.organizations!.getMembers!('org-42')).rejects.toThrow(/HTTP 401/);
+    });
+});
+
 describe('httpImpl.users.getAllPublicHandles', () => {
     const originalFetch = global.fetch;
 

@@ -2,7 +2,7 @@ import 'server-only';
 import { cache } from 'react';
 import { headers } from 'next/headers';
 import { z } from 'zod';
-import { HandleResolutionSchema, OrganizationViewSchema, OrgProfileDataSchema, ProfileViewSchema, PromptViewSchema, UserProfileDataSchema } from 'shared/types';
+import { HandleResolutionSchema, OrganizationMemberViewSchema, OrganizationViewSchema, OrgProfileDataSchema, ProfileViewSchema, PromptViewSchema, UserProfileDataSchema } from 'shared/types';
 import { APP_CONFIG } from '@/config/app';
 import type { InprocessImpl } from './server-proxy-inprocess';
 
@@ -126,6 +126,8 @@ type UserByUidResult = Awaited<ReturnType<InprocessImpl['users']['getCachedUserB
 type UserDataResult = Awaited<ReturnType<InprocessImpl['users']['getCachedUserData']>>;
 type UserDataByUidResult = Awaited<ReturnType<InprocessImpl['users']['getUserDataByUid']>>;
 type OrganizationBySlugResult = Awaited<ReturnType<InprocessImpl['organizations']['getOrganizationBySlug']>>;
+type OrganizationResult = Awaited<ReturnType<InprocessImpl['organizations']['getOrganization']>>;
+type OrgMembersResult = Awaited<ReturnType<InprocessImpl['organizations']['getMembers']>>;
 type UserOrganizationsResult = Awaited<ReturnType<InprocessImpl['organizations']['getUserOrganizations']>>;
 type PromptsForUserResult = Awaited<ReturnType<InprocessImpl['prompts']['getPromptsForUser']>>;
 type PromptsForOrgContextResult = Awaited<ReturnType<InprocessImpl['prompts']['getPromptsForOrgContext']>>;
@@ -292,6 +294,34 @@ export const httpImpl: PartialHttpImpl = {
         },
     },
     organizations: {
+        getOrganization: async (orgId: string, _currentUserId?: string): Promise<OrganizationResult> => {
+            // Protected route (member-only). 403 if non-member (surfaced as
+            // thrown error), 404 if not found (mapped to null). The in-process
+            // counterpart returns null ONLY for not-found; the HTTP variant
+            // maps a 404 envelope to null to match that contract. A 403 is
+            // NOT swallowed because it indicates the caller shouldn't be
+            // reading this org at all; letting it throw is the correct
+            // semantic.
+            //
+            // `_currentUserId` is ignored — the endpoint uses the session
+            // cookie for both membership assertion and the `currentUserRole`
+            // projection on the view.
+            return getJson(
+                `/api/v1/organizations/${encodeURIComponent(orgId)}`,
+                OrganizationViewSchema.nullable(),
+                { allowNull: true },
+            );
+        },
+        getMembers: async (orgId: string): Promise<OrgMembersResult> => {
+            // Protected route (member-only). In-process returns
+            // `OrganizationMemberView[]` (never null); HTTP mirrors that,
+            // so no `allowNull` here — a 404 would be unexpected and
+            // should throw.
+            return getJson(
+                `/api/v1/organizations/${encodeURIComponent(orgId)}/members`,
+                z.array(OrganizationMemberViewSchema),
+            );
+        },
         getOrganizationBySlug: async (slug: string, _currentUserId?: string): Promise<OrganizationBySlugResult> => {
             // The `currentUserId` arg in the in-process signature is ignored
             // here — the endpoint derives the viewer from the forwarded
