@@ -63,9 +63,9 @@ export default async function PublicPromptPage({ params, searchParams }: PublicP
     handle = decodeURIComponent(handle).toLowerCase().replace(/^@/, '');
   }
 
-  const [resolution, prompt] = await Promise.all([
-    serverProxy.feeds.getCachedHandleResolution(handle),
+  const [prompt, resolution] = await Promise.all([
     serverProxy.prompts.getCachedPromptData(promptId),
+    serverProxy.feeds.getCachedHandleResolution(handle),
   ]);
   if (!resolution) {
     notFound();
