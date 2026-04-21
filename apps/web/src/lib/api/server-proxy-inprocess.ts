@@ -36,7 +36,7 @@ export const inprocessImpl = {
             const prompt = await promptService.getPromptData(promptId);
             if (!prompt) return [];
 
-            const isAuthor = viewerUid !== null && viewerUid === prompt.author.id;
+            const isAuthor = viewerUid !== null && viewerUid === prompt.record.authorId;
 
             // Non-live prompts return an empty list for non-authors so the
             // method doesn't leak reply existence on archived / deleted /
