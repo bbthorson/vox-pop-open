@@ -2,7 +2,7 @@ import 'server-only';
 import { cache } from 'react';
 import { headers } from 'next/headers';
 import { z } from 'zod';
-import { HandleResolutionSchema, OrganizationMemberViewSchema, OrganizationViewSchema, OrgProfileDataSchema, ProfileViewSchema, PromptViewSchema, ReplyViewSchema, UserProfileDataSchema } from 'shared/types';
+import { EnrichedReplierSchema, HandleResolutionSchema, OrganizationMemberViewSchema, OrganizationViewSchema, OrgProfileDataSchema, ProfileViewSchema, PromptViewSchema, ReplyViewSchema, UserProfileDataSchema } from 'shared/types';
 import { APP_CONFIG } from '@/config/app';
 import type { InprocessImpl } from './server-proxy-inprocess';
 
@@ -133,6 +133,7 @@ type PromptsForUserResult = Awaited<ReturnType<InprocessImpl['prompts']['getProm
 type PromptsForOrgContextResult = Awaited<ReturnType<InprocessImpl['prompts']['getPromptsForOrgContext']>>;
 type OrgProfileDataResult = Awaited<ReturnType<InprocessImpl['feeds']['getCachedOrgProfileData']>>;
 type RepliesForPromptResult = Awaited<ReturnType<InprocessImpl['replies']['getRepliesForPrompt']>>;
+type PeopleListResult = Awaited<ReturnType<InprocessImpl['feeds']['getPeopleList']>>;
 
 /**
  * HTTP-backed serverProxy methods. Shape is a partial of `InprocessImpl` —
@@ -241,6 +242,19 @@ export const httpImpl: PartialHttpImpl = {
         }),
     },
     feeds: {
+        getPeopleList: async (
+            _userId: string,
+            orgId?: string | null,
+        ): Promise<PeopleListResult> => {
+            // Auth-required endpoint — user is derived from session cookie.
+            // The `_userId` arg in the serverProxy signature is kept for the
+            // in-process shim; ignored here. `orgId` is a real query param:
+            // `null`/missing = personal context, string = org context.
+            const path = withQuery(`/api/v1/people/list`, {
+                orgId: orgId ?? undefined,
+            });
+            return getJson(path, z.array(EnrichedReplierSchema));
+        },
         getCachedHandleResolution: cache(async (handle: string): Promise<ResolveHandleResult> => {
             return getJson(
                 `/api/v1/resolve/${encodeURIComponent(handle)}`,

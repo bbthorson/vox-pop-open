@@ -665,6 +665,106 @@ describe('httpImpl.feeds.getUserProfileDataByUid', () => {
     });
 });
 
+describe('httpImpl.feeds.getPeopleList', () => {
+    const originalFetch = global.fetch;
+
+    const anEnrichedReplier = (overrides: Record<string, unknown> = {}) => ({
+        profile: { id: 'replier-1', handle: 'replier-one' },
+        totalReplies: 3,
+        lastReplyDate: '2026-04-20T00:00:00.000Z',
+        firstReplyAt: '2026-04-10T00:00:00.000Z',
+        ...overrides,
+    });
+
+    beforeEach(() => {
+        mockHeaders.mockReset();
+        mockHeaders.mockResolvedValue(cookieOnly('__session=people-session'));
+    });
+
+    afterEach(() => {
+        global.fetch = originalFetch;
+    });
+
+    it('GETs /api/v1/people/list with cookie forwarded and no orgId in query (personal context)', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ success: true, data: [anEnrichedReplier()] }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        const result = await httpImpl.feeds!.getPeopleList!('user-1');
+
+        const [url, init] = fetchMock.mock.calls[0];
+        // No query params — personal context implied.
+        expect(url).toBe('https://app.example.com/api/v1/people/list');
+        expect(init.headers).toEqual({ cookie: '__session=people-session' });
+        expect(result).toHaveLength(1);
+        expect(result[0].profile.id).toBe('replier-1');
+    });
+
+    it('appends orgId as a query param when provided', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ success: true, data: [] }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.feeds!.getPeopleList!('user-1', 'org-42');
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://app.example.com/api/v1/people/list?orgId=org-42');
+    });
+
+    it('omits orgId from query when passed null (personal context)', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ success: true, data: [] }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.feeds!.getPeopleList!('user-1', null);
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://app.example.com/api/v1/people/list');
+        expect(url).not.toContain('orgId');
+    });
+
+    it('ignores the userId arg (endpoint derives viewer from session)', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ success: true, data: [] }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.feeds!.getPeopleList!('arbitrary-uid-ignored');
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://app.example.com/api/v1/people/list');
+        expect(url).not.toContain('arbitrary-uid-ignored');
+    });
+
+    it('returns an empty array when the user has no repliers', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ success: true, data: [] }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        const result = await httpImpl.feeds!.getPeopleList!('user-1');
+        expect(result).toEqual([]);
+    });
+
+    it('throws on 401 (no session / missing cookie)', async () => {
+        global.fetch = vi.fn().mockResolvedValue({
+            ok: false,
+            status: 401,
+            json: async () => ({ success: false, error: 'Unauthorized' }),
+        }) as unknown as typeof fetch;
+
+        await expect(httpImpl.feeds!.getPeopleList!('user-1')).rejects.toThrow(/HTTP 401/);
+    });
+});
+
 describe('httpImpl.feeds.getCachedOrgProfileData', () => {
     const originalFetch = global.fetch;
 
