@@ -82,7 +82,7 @@ const getHandler = async (
     // just `(promptId, viewerUid, options?)`.
     const replies = await replyService.getRepliesForPrompt(
         viewerUid ?? '',
-        { id: prompt.record.id, authorId: prompt.author.id, status: prompt.record.status },
+        { id: prompt.record.id, authorId: prompt.record.authorId, status: prompt.record.status },
         prompt.author,
         { includeArchived },
     );
