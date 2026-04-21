@@ -21,21 +21,58 @@ import { getAuthenticatedUid } from '@/lib/api/auth-helper';
 import { feedService } from '@/services/feeds';
 import { GET } from './route';
 
+const mockedGetAuth = vi.mocked(getAuthenticatedUid);
+const mockedGetPeopleList = vi.mocked(feedService.getPeopleList);
+
 describe('GET /api/v1/people/list', () => {
-  beforeEach(() => vi.clearAllMocks());
+    beforeEach(() => vi.clearAllMocks());
 
-  it('returns 401 when unauthenticated', async () => {
-    vi.mocked(getAuthenticatedUid).mockResolvedValue(null);
-    const req = createTestRequest('/api/v1/people/list');
-    const res = await GET(req, createParams({}));
-    expect(res.status).toBe(401);
-  });
+    it('returns 401 when unauthenticated', async () => {
+        mockedGetAuth.mockResolvedValue(null);
+        const req = createTestRequest('/api/v1/people/list');
+        const res = await GET(req, createParams({}));
+        expect(res.status).toBe(401);
+    });
 
-  it('returns enriched people list', async () => {
-    vi.mocked(getAuthenticatedUid).mockResolvedValue('user-1');
-    vi.mocked(feedService.getPeopleList).mockResolvedValue([]);
-    const req = createTestRequest('/api/v1/people/list');
-    const res = await GET(req, createParams({}));
-    expect(res.status).toBe(200);
-  });
+    it('returns {success, data: EnrichedReplier[]} when authenticated (personal context)', async () => {
+        mockedGetAuth.mockResolvedValue('user-1');
+        mockedGetPeopleList.mockResolvedValue([
+            {
+                profile: { id: 'replier-1', handle: 'replier-one' },
+                totalReplies: 3,
+                lastReplyDate: '2026-04-20T00:00:00.000Z',
+                firstReplyAt: '2026-04-10T00:00:00.000Z',
+            },
+        ]);
+        const req = createTestRequest('/api/v1/people/list');
+        const res = await GET(req, createParams({}));
+        const body = await res.json();
+
+        expect(res.status).toBe(200);
+        expect(body.success).toBe(true);
+        expect(body.data).toHaveLength(1);
+        expect(body.data[0].profile.id).toBe('replier-1');
+        // No orgId in the query means personal context (null).
+        expect(mockedGetPeopleList).toHaveBeenCalledWith('user-1', null);
+    });
+
+    it('passes orgId through to the service when present in the query string', async () => {
+        mockedGetAuth.mockResolvedValue('user-1');
+        mockedGetPeopleList.mockResolvedValue([]);
+        const req = createTestRequest('/api/v1/people/list?orgId=org-42');
+        const res = await GET(req, createParams({}));
+
+        expect(res.status).toBe(200);
+        expect(mockedGetPeopleList).toHaveBeenCalledWith('user-1', 'org-42');
+    });
+
+    it('treats an empty orgId query param as personal (null) context', async () => {
+        mockedGetAuth.mockResolvedValue('user-1');
+        mockedGetPeopleList.mockResolvedValue([]);
+        const req = createTestRequest('/api/v1/people/list?orgId=');
+        const res = await GET(req, createParams({}));
+
+        expect(res.status).toBe(200);
+        expect(mockedGetPeopleList).toHaveBeenCalledWith('user-1', null);
+    });
 });
