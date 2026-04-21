@@ -24,7 +24,7 @@ export const dynamic = 'force-dynamic';
  * the Phase 3.1 HTTP transport migration.
  */
 export const GET = protectedRoute(async (req: NextRequest, { uid }) => {
-    const { searchParams } = new URL(req.url);
+    const { searchParams } = req.nextUrl;
     const orgIdRaw = searchParams.get('orgId');
     // Treat missing or empty as null (personal context). Matches the
     // service signature's `orgId?: string | null`.
