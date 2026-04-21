@@ -48,7 +48,15 @@ const nextConfig = {
           "style-src 'self' 'unsafe-inline'",
           "img-src 'self' data: blob: https://firebasestorage.googleapis.com https://picsum.photos https://www.gstatic.com https://www.googletagmanager.com",
           "font-src 'self'",
-          "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com wss://*.firebaseio.com https://firebasestorage.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.google.com https://www.gstatic.com https://www.googletagmanager.com https://www.google-analytics.com",
+          // `https://apis.google.com` is needed for Firebase Auth's popup
+          // resolver — it does a runtime `fetch()` to
+          // `apis.google.com/js/api.js` on dashboard load. `apis.google.com`
+          // is a bare domain (NOT a subdomain of googleapis.com, despite the
+          // similar name), so `https://*.googleapis.com` does not cover it.
+          // Without this, the fetch is blocked, Firebase Auth client init
+          // stalls, and the dashboard hydrates with a tree that disagrees
+          // with the server render → React #418.
+          "connect-src 'self' https://apis.google.com https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com wss://*.firebaseio.com https://firebasestorage.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.google.com https://www.gstatic.com https://www.googletagmanager.com https://www.google-analytics.com",
           "frame-src 'self' https://*.firebaseapp.com https://www.google.com https://www.gstatic.com",
           "media-src 'self' blob: https://firebasestorage.googleapis.com",
           "worker-src 'self' blob:",
