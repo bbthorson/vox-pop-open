@@ -463,6 +463,58 @@ paths:
         "429":
           description: Rate limit exceeded
 
+  /api/v1/prompts/{promptId}/replies:
+    get:
+      summary: List replies for a prompt
+      description: |
+        Returns the replies for a prompt with owner-aware projection:
+        - The prompt's author gets full `ReplyView[]` including CRM
+          fields (`authorRating`, `authorTags`, `authorNotes`,
+          `record.notes`, `listenerPhoneNumber`).
+        - Everyone else gets `ReplyViewPublic[]` — same shape stripped
+          of those private fields via `toReplyViewPublic`.
+
+        Non-live prompts (archived/deleted/draft) return an empty array
+        for non-authors; the author always sees their own replies
+        regardless of status. Missing prompts also return `[]` rather
+        than 404, matching the in-process contract.
+
+        Auth is optional.
+      tags: [Replies]
+      security:
+        - {}
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: promptId
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: includeArchived
+          schema:
+            type: boolean
+          description: Include archived replies (default false)
+      responses:
+        "200":
+          description: Reply list (author gets full view, others get public projection)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      description: ReplyView (author) or ReplyViewPublic (non-author)
+        "400":
+          description: Invalid query parameters
+        "429":
+          description: Rate limit exceeded
+
   /api/v1/prompts/{promptId}/status:
     patch:
       summary: Update prompt status

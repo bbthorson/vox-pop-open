@@ -2,7 +2,7 @@ import 'server-only';
 import { cache } from 'react';
 import { headers } from 'next/headers';
 import { z } from 'zod';
-import { HandleResolutionSchema, OrganizationMemberViewSchema, OrganizationViewSchema, OrgProfileDataSchema, ProfileViewSchema, PromptViewSchema, UserProfileDataSchema } from 'shared/types';
+import { HandleResolutionSchema, OrganizationMemberViewSchema, OrganizationViewSchema, OrgProfileDataSchema, ProfileViewSchema, PromptViewSchema, ReplyViewSchema, UserProfileDataSchema } from 'shared/types';
 import { APP_CONFIG } from '@/config/app';
 import type { InprocessImpl } from './server-proxy-inprocess';
 
@@ -132,6 +132,7 @@ type UserOrganizationsResult = Awaited<ReturnType<InprocessImpl['organizations']
 type PromptsForUserResult = Awaited<ReturnType<InprocessImpl['prompts']['getPromptsForUser']>>;
 type PromptsForOrgContextResult = Awaited<ReturnType<InprocessImpl['prompts']['getPromptsForOrgContext']>>;
 type OrgProfileDataResult = Awaited<ReturnType<InprocessImpl['feeds']['getCachedOrgProfileData']>>;
+type RepliesForPromptResult = Awaited<ReturnType<InprocessImpl['replies']['getRepliesForPrompt']>>;
 
 /**
  * HTTP-backed serverProxy methods. Shape is a partial of `InprocessImpl` —
@@ -156,6 +157,28 @@ function withQuery(path: string, params: Record<string, string | number | boolea
 }
 
 export const httpImpl: PartialHttpImpl = {
+    replies: {
+        getRepliesForPrompt: async (
+            promptId: string,
+            _viewerUid: string | null,
+            options?: { includeArchived?: boolean },
+        ): Promise<RepliesForPromptResult> => {
+            // Endpoint derives the viewer from the session cookie, does the
+            // prompt + author orchestration server-side, and returns the
+            // owner-aware projection (full `ReplyView[]` for author,
+            // `ReplyViewPublic[]` for everyone else). The `_viewerUid` arg
+            // stays in the signature so the inprocess shim can use it, but
+            // it's ignored here.
+            //
+            // Wire schema is `ReplyViewSchema` (the wider, author-side
+            // shape) — every CRM field it adds over `ReplyViewPublic` is
+            // `.optional()`, so a stripped public response parses fine.
+            const path = withQuery(`/api/v1/prompts/${encodeURIComponent(promptId)}/replies`, {
+                includeArchived: options?.includeArchived,
+            });
+            return getJson(path, z.array(ReplyViewSchema));
+        },
+    },
     prompts: {
         getPromptsForUser: async (
             userId: string,

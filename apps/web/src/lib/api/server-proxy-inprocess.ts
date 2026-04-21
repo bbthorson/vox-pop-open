@@ -4,6 +4,7 @@ import { feedService, getCachedUserProfileData, getCachedHandleResolution, getCa
 import { replyService } from '@/services/replies';
 import { userService, getCachedUserByUid, getCachedUserData } from '@/services/users';
 import { organizationService } from '@/services/organizations';
+import { toReplyViewPublic, type ReplyView } from 'shared/types';
 
 /**
  * In-process `serverProxy` implementation — direct service-layer calls, no
@@ -20,7 +21,37 @@ export const inprocessImpl = {
         getCachedPromptData: (...args: Parameters<typeof getCachedPromptData>) => getCachedPromptData(...args),
     },
     replies: {
-        getRepliesForPrompt: (...args: Parameters<typeof replyService.getRepliesForPrompt>) => replyService.getRepliesForPrompt(...args),
+        // Adapts the simplified `(promptId, viewerUid, options?)` serverProxy
+        // signature to `replyService.getRepliesForPrompt`'s 4-arg service
+        // contract. The service stays pure business logic; orchestration
+        // (prompt lookup, recipient derivation, owner-aware projection)
+        // lives here and in the HTTP endpoint so both transports behave
+        // identically: author gets full `ReplyView[]` with CRM fields;
+        // everyone else gets `ReplyViewPublic[]`.
+        getRepliesForPrompt: async (
+            promptId: string,
+            viewerUid: string | null,
+            options?: { includeArchived?: boolean },
+        ): Promise<ReplyView[]> => {
+            const prompt = await promptService.getPromptData(promptId);
+            if (!prompt) return [];
+
+            const isAuthor = viewerUid !== null && viewerUid === prompt.record.authorId;
+
+            // Non-live prompts return an empty list for non-authors so the
+            // method doesn't leak reply existence on archived / deleted /
+            // draft prompts.
+            if (!isAuthor && prompt.record.status !== 'live') return [];
+
+            const replies = await replyService.getRepliesForPrompt(
+                viewerUid ?? '',
+                { id: prompt.record.id, authorId: prompt.record.authorId, status: prompt.record.status },
+                prompt.author,
+                options,
+            );
+
+            return isAuthor ? replies : replies.map(toReplyViewPublic);
+        },
     },
     feeds: {
         getPeopleList: (...args: Parameters<typeof feedService.getPeopleList>) => feedService.getPeopleList(...args),

@@ -46,12 +46,11 @@ export default async function DashboardPage(props: PageProps) {
   if (promptId) {
     prompt = await serverProxy.prompts.getPromptData(promptId);
     if (prompt) {
-      const promptForService = {
-        id: prompt.record.id,
-        authorId: prompt.author.id,
-        status: prompt.record.status,
-      };
-      replies = await serverProxy.replies.getRepliesForPrompt(currentUserId, promptForService, prompt.author);
+      // Simplified signature (post-Phase-3.1-A3): the method now takes
+      // just `(promptId, viewerUid)` — orchestration (prompt lookup,
+      // recipient derivation, owner-aware projection) moved into the
+      // transport layer so HTTP and in-process behave identically.
+      replies = await serverProxy.replies.getRepliesForPrompt(promptId, currentUserId);
     }
   }
 
