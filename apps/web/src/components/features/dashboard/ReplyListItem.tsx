@@ -22,6 +22,15 @@ interface ReplyListItemProps {
     highlightText?: string;
 }
 
+/** Format audio duration (seconds) as a compact chip — "7s" under a minute, "1:23" above. */
+function formatDuration(sec: number): string {
+    if (!Number.isFinite(sec) || sec < 0) return '';
+    if (sec < 60) return `${Math.round(sec)}s`;
+    const mins = Math.floor(sec / 60);
+    const rem = Math.round(sec - mins * 60);
+    return `${mins}:${rem.toString().padStart(2, '0')}`;
+}
+
 function HighlightedText({ text, highlight }: { text: string; highlight: string }) {
     if (!highlight || highlight.length < 2) return <>{text}</>;
 
@@ -119,12 +128,13 @@ export const ReplyListItem = memo(function ReplyListItem({
 
                 {/* Content Layer — z-10 above the full-card button; z-30 when menu open to let dropdown escape */}
                 <div className={cn("relative pointer-events-none", menuOpen ? "z-30" : "z-10")}>
-                    <div className="flex items-start justify-between mb-1">
-                        <div className="flex items-center gap-2.5">
+                    {/* Row 1: avatar | handle · timestamp | right actions */}
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
                             {/* Checkbox or Avatar */}
                             {isMultiSelectMode ? (
                                 <div className={cn(
-                                    "w-8 h-8 rounded flex items-center justify-center border-2 transition-colors pointer-events-auto",
+                                    "w-8 h-8 shrink-0 rounded flex items-center justify-center border-2 transition-colors pointer-events-auto",
                                     isChecked
                                         ? "bg-primary border-primary text-primary-foreground"
                                         : "border-muted-foreground/40 text-transparent hover:border-primary/60"
@@ -133,7 +143,7 @@ export const ReplyListItem = memo(function ReplyListItem({
                                 </div>
                             ) : (
                                 <div className={cn(
-                                    "w-8 h-8 rounded-full flex items-center justify-center font-semibold text-xs",
+                                    "w-8 h-8 shrink-0 rounded-full flex items-center justify-center font-semibold text-xs",
                                     isSelected
                                         ? "bg-primary text-primary-foreground"
                                         : "bg-muted text-muted-foreground"
@@ -141,45 +151,46 @@ export const ReplyListItem = memo(function ReplyListItem({
                                     {initial}
                                 </div>
                             )}
-                            <div>
-                                <div className="flex items-center gap-1.5">
-                                    {reply.author.handle ? (
-                                        <Link
-                                            href={`/dashboard?tab=people&person=${encodeURIComponent(reply.author.handle)}`}
-                                            className={cn(
-                                                "text-sm hover:underline pointer-events-auto",
-                                                !reply.isRead ? "font-semibold text-foreground" : "font-medium text-foreground/90"
-                                            )}
-                                            onClick={(e) => e.stopPropagation()}
-                                        >
-                                            {handle}
-                                        </Link>
-                                    ) : (
-                                        <h4 className={cn(
-                                            "text-sm",
+                            <div className="flex items-center gap-1.5 min-w-0">
+                                {reply.author.handle ? (
+                                    <Link
+                                        href={`/dashboard?tab=people&person=${encodeURIComponent(reply.author.handle)}`}
+                                        className={cn(
+                                            "text-sm hover:underline pointer-events-auto truncate",
                                             !reply.isRead ? "font-semibold text-foreground" : "font-medium text-foreground/90"
-                                        )}>
-                                            {handle}
-                                        </h4>
-                                    )}
-                                    {!reply.isRead && (
-                                        <span className="w-2 h-2 rounded-full bg-primary flex-shrink-0" title="New" />
-                                    )}
-                                    {isArchived && (
-                                        <span className="text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded">Archived</span>
-                                    )}
-                                    {reply.record.aiStatus === 'skipped_too_short' && (
-                                        <span
-                                            className="text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded"
-                                            title="Audio is too short to transcribe"
-                                        >
-                                            Too short{typeof reply.duration === 'number' ? ` · ${reply.duration.toFixed(1)}s` : ''}
-                                        </span>
-                                    )}
-                                </div>
-                                <p className="text-xs text-muted-foreground">
-                                    {formatDistanceToNow(reply.record.createdAt, { addSuffix: true })}
-                                </p>
+                                        )}
+                                        onClick={(e) => e.stopPropagation()}
+                                    >
+                                        {handle}
+                                    </Link>
+                                ) : (
+                                    <h4 className={cn(
+                                        "text-sm truncate",
+                                        !reply.isRead ? "font-semibold text-foreground" : "font-medium text-foreground/90"
+                                    )}>
+                                        {handle}
+                                    </h4>
+                                )}
+                                {!reply.isRead && (
+                                    <span className="w-2 h-2 rounded-full bg-primary flex-shrink-0" title="New" />
+                                )}
+                                {isArchived && (
+                                    <span className="text-[10px] uppercase tracking-wide text-muted-foreground bg-muted px-1.5 py-0.5 rounded shrink-0">
+                                        Archived
+                                    </span>
+                                )}
+                                {reply.record.aiStatus === 'skipped_too_short' && (
+                                    <span
+                                        className="text-[10px] uppercase tracking-wide text-muted-foreground bg-muted px-1.5 py-0.5 rounded shrink-0"
+                                        title="Audio is too short to transcribe"
+                                    >
+                                        Too short
+                                    </span>
+                                )}
+                                {/* Timestamp — inline on row 1, collapses the old two-row header */}
+                                <span className="text-xs text-muted-foreground shrink-0 ml-0.5" title={new Date(reply.record.createdAt).toLocaleString()}>
+                                    · {formatDistanceToNow(reply.record.createdAt, { addSuffix: false })}
+                                </span>
                             </div>
                         </div>
                         <div className="flex items-center gap-1 pointer-events-auto">
@@ -291,13 +302,23 @@ export const ReplyListItem = memo(function ReplyListItem({
                         </div>
                     </div>
                     {reply.transcription && (
-                        <p className="text-sm text-muted-foreground line-clamp-2 ml-10 pointer-events-auto select-text">
-                            {highlightText ? (
-                                <HighlightedText text={reply.transcription} highlight={highlightText} />
-                            ) : (
-                                reply.transcription
+                        <div className="flex items-center justify-between gap-3 ml-10 pointer-events-auto">
+                            <p className="text-sm text-muted-foreground line-clamp-1 flex-1 min-w-0 select-text">
+                                {highlightText ? (
+                                    <HighlightedText text={reply.transcription} highlight={highlightText} />
+                                ) : (
+                                    reply.transcription
+                                )}
+                            </p>
+                            {typeof reply.duration === 'number' && (
+                                <span
+                                    className="text-xs text-muted-foreground shrink-0 tabular-nums"
+                                    title={`${reply.duration.toFixed(1)}s`}
+                                >
+                                    {formatDuration(reply.duration)}
+                                </span>
                             )}
-                        </p>
+                        </div>
                     )}
                 </div>
             </div>
