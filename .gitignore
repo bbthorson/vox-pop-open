@@ -78,3 +78,9 @@ gha-creds-*.json
 packages/shared/dist/
 packages/core/dist/
 functions/scripts/test-output*
+
+# Claude Code agent worktrees — transient scratch directories the
+# subagent tool creates when it needs an isolated copy of the repo.
+# Git would otherwise treat them as untracked directories in every
+# session, cluttering `git status`.
+.claude/worktrees/
