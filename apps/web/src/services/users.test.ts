@@ -131,6 +131,43 @@ describe('UserService', () => {
         });
     });
 
+    describe('getUserData', () => {
+        it('preserves case on UID fallback — Firebase UIDs are case-sensitive', async () => {
+            // Regression for the Phase 3.1 dashboard outage: `getPromptsForUser`
+            // over HTTP hits `/api/v1/users/[handle]/prompts`, which passes the
+            // raw UID to `getUserData`. If the fallback lowercases the UID,
+            // the lookup 404s for any mixed-case Firebase Auth UID.
+            const mixedCaseUid = 'sLhaGagvW5NEw6Vc4BMtdyuBlTb2';
+            const matchingProfile = { id: mixedCaseUid, handle: null };
+            vi.mocked(deps.resolveHandle).mockResolvedValue(null);
+            vi.mocked(deps.findProfileByHandleField).mockResolvedValue(null);
+            vi.mocked(deps.findProfileByUsernameField).mockResolvedValue(null);
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            vi.mocked(deps.getProfileByUid).mockImplementation(async (uid: string) =>
+                uid === mixedCaseUid ? (matchingProfile as any) : null,
+            );
+
+            const result = await userService.getUserData(mixedCaseUid);
+
+            expect(deps.getProfileByUid).toHaveBeenCalledWith(mixedCaseUid);
+            expect(result).toEqual(matchingProfile);
+        });
+
+        it('still lowercases the handle lookups', async () => {
+            // Ensure the case-preservation fix doesn't regress handle-casing
+            // behavior. `@Brad` and `@brad` must still resolve the same way.
+            vi.mocked(deps.resolveHandle).mockResolvedValue('uid-from-handle');
+            vi.mocked(deps.getProfileByUid).mockResolvedValue(
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                { id: 'uid-from-handle', handle: 'brad' } as any,
+            );
+
+            await userService.getUserData('Brad');
+
+            expect(deps.resolveHandle).toHaveBeenCalledWith('brad');
+        });
+    });
+
     describe('getUsersByIds', () => {
         it('returns profiles directly when private data is not requested', async () => {
             const profiles = [
