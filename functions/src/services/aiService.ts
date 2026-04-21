@@ -19,7 +19,10 @@ const DEFAULT_GEMINI_MODEL = "gemini-3.1-flash-lite-preview";
 export interface AIAnalysisResult {
   transcription: string;
   sentiment?: "Positive" | "Negative" | "Neutral";
-  energyLevel?: "High" | "Low";
+  // Matches the widened ReplyRecordSchema enum. Gemini returns "Neutral"
+  // for flat-affect replies; the storage schema accepts it, so the
+  // AIAnalysisResult contract must too.
+  energyLevel?: "High" | "Low" | "Neutral";
   engagementScore?: number;
   tags: string[];
   summary: string;
@@ -105,7 +108,7 @@ export class AIService {
       `{
         "transcription": "The full text transcription",
         "sentiment": "Positive" | "Negative" | "Neutral",
-        "energyLevel": "High" | "Low",
+        "energyLevel": "High" | "Low" | "Neutral",
         "engagementScore": number (1-10),
         "tags": ["tag1", "tag2"],
         "summary": "A brief summary"
