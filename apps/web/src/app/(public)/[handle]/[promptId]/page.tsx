@@ -21,12 +21,13 @@ export async function generateMetadata({ params }: PublicPromptPageProps): Promi
   }
 
   try {
-    const prompt = await serverProxy.prompts.getCachedPromptData(promptId);
+    const [prompt, resolution] = await Promise.all([
+      serverProxy.prompts.getCachedPromptData(promptId),
+      serverProxy.feeds.getCachedHandleResolution(handle),
+    ]);
     if (!prompt) {
       return { title: 'Prompt Not Found | Vox Pop' };
     }
-
-    const resolution = await serverProxy.feeds.getCachedHandleResolution(handle);
     const displayName = resolution?.type === 'user'
       ? resolution.profile.displayName
       : resolution?.type === 'org'
@@ -62,12 +63,13 @@ export default async function PublicPromptPage({ params, searchParams }: PublicP
     handle = decodeURIComponent(handle).toLowerCase().replace(/^@/, '');
   }
 
-  const resolution = await serverProxy.feeds.getCachedHandleResolution(handle);
+  const [prompt, resolution] = await Promise.all([
+    serverProxy.prompts.getCachedPromptData(promptId),
+    serverProxy.feeds.getCachedHandleResolution(handle),
+  ]);
   if (!resolution) {
     notFound();
   }
-
-  const prompt = await serverProxy.prompts.getCachedPromptData(promptId);
   if (!prompt) {
     notFound();
   }
