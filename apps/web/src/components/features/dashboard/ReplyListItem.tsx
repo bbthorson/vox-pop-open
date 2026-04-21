@@ -25,9 +25,10 @@ interface ReplyListItemProps {
 /** Format audio duration (seconds) as a compact chip — "7s" under a minute, "1:23" above. */
 function formatDuration(sec: number): string {
     if (!Number.isFinite(sec) || sec < 0) return '';
-    if (sec < 60) return `${Math.round(sec)}s`;
-    const mins = Math.floor(sec / 60);
-    const rem = Math.round(sec - mins * 60);
+    const totalSeconds = Math.round(sec);
+    if (totalSeconds < 60) return `${totalSeconds}s`;
+    const mins = Math.floor(totalSeconds / 60);
+    const rem = totalSeconds % 60;
     return `${mins}:${rem.toString().padStart(2, '0')}`;
 }
 
