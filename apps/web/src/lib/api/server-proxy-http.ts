@@ -295,8 +295,8 @@ export const httpImpl: PartialHttpImpl = {
     },
     organizations: {
         getOrganization: async (orgId: string, _currentUserId?: string): Promise<OrganizationResult> => {
-            // Protected route (member-only). 403 if non-member, 404 if not
-            // found — both are surfaced as thrown errors. The in-process
+            // Protected route (member-only). 403 if non-member (surfaced as
+            // thrown error), 404 if not found (mapped to null). The in-process
             // counterpart returns null ONLY for not-found; the HTTP variant
             // maps a 404 envelope to null to match that contract. A 403 is
             // NOT swallowed because it indicates the caller shouldn't be
