@@ -53,22 +53,6 @@ vi.mock('./TwoDotsAuthContext', () => ({
   }),
 }));
 
-// Legacy TwoDotsLayout — only hit when `mode="embed"`. Kept as a
-// passthrough so the embed-mode tests can still inspect composition.
-vi.mock('./TwoDotsLayout', () => ({
-  TwoDotsLayout: ({ title, description, listenContent, replyContent }: {
-    title: string;
-    description?: string;
-    listenContent: React.ReactNode;
-    replyContent: React.ReactNode;
-  }) => (
-    <div data-testid="two-dots-layout" data-title={title} data-description={description}>
-      <div data-testid="listen-content">{listenContent}</div>
-      <div data-testid="reply-content">{replyContent}</div>
-    </div>
-  ),
-}));
-
 // DotMark / DotPair — passthrough so ListenDot/ReplyDot mocks inside them
 // are still discoverable via their test IDs.
 vi.mock('./dots/DotMark', () => ({
@@ -157,11 +141,26 @@ describe('PublicPrompt', () => {
     expect(screen.getByText('Test Description')).toBeDefined();
   });
 
-  it('routes embed mode through the legacy TwoDotsLayout', () => {
-    render(<PublicPrompt user={mockUser} prompt={mockPrompt} mode="embed" />);
-    const layout = screen.getByTestId('two-dots-layout');
-    expect(layout.getAttribute('data-title')).toBe('Test Prompt');
-    expect(layout.getAttribute('data-description')).toBe('Test Description');
+  it('renders the editorial embed composition in embed mode', () => {
+    const { container } = render(
+      <PublicPrompt user={mockUser} prompt={mockPrompt} mode="embed" />
+    );
+
+    // Embed wrapper carries the editorial theme class so the warm-paper
+    // tokens resolve — AppLayout's embed branch does not put it on Shell.
+    const themed = container.querySelector('.theme-editorial');
+    expect(themed).not.toBeNull();
+
+    // Same DotPair composition as the non-embed editorial layout — DotMark
+    // + title + lede + handle meta. Title and description still render.
+    expect(screen.getByTestId('dot-pair')).toBeDefined();
+    expect(screen.getByText('Test Prompt')).toBeDefined();
+    expect(screen.getByText('Test Description')).toBeDefined();
+    expect(screen.getByText('@testuser')).toBeDefined();
+
+    // No AuthGateSheet mount point, no "A prompt from" editorial meta —
+    // those belong to the full-page flow, not the chromeless embed.
+    expect(screen.queryByText(/A prompt from/)).toBeNull();
   });
 
   it('renders ListenDot when audioUrl exists', () => {

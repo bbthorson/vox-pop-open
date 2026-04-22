@@ -84,9 +84,19 @@ export function DotMark({
         ? { width: size, height: size, ...style }
         : style ?? {};
 
+    // Only enable Framer's `layout` animation when `layoutId` is provided.
+    // The two features only make sense together here (shared-element
+    // transitions across the merge-state swap in `EditorialPublicPrompt`).
+    // With fluid sizing (`size-[clamp(...)]` via className), leaving
+    // `layout` on unconditionally causes a vmin tick to retrigger layout
+    // measurement, which cancels inner enter-animations — most visibly
+    // the ReplyDot mic button, which stalled at opacity ~0.1 in embed
+    // mode before this gate was added.
+    const enableLayoutAnim = !!layoutId;
+
     return (
         <motion.div
-            layout
+            layout={enableLayoutAnim}
             layoutId={layoutId}
             className={cn(
                 'rounded-full relative overflow-hidden flex items-center justify-center transition-colors',
