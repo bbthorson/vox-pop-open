@@ -83,10 +83,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     //     stalling at opacity ~0.1) and causes a visible render churn.
     //   - After mount, useEffect reads the actual search param and flips
     //     isEmbed if needed. One re-render, no hydration mismatch.
+    //   - `pathname` is in the dep array so client-side navigation (e.g.
+    //     leaving an embed page while AppLayout stays mounted) re-evaluates
+    //     the current URL rather than keeping stale embed state.
     const [mode, setMode] = useState<string | null>(null);
     useEffect(() => {
         setMode(getSearchParam('mode'));
-    }, []);
+    }, [pathname]);
     const isEmbed = mode === 'embed' || mode === 'card';
 
     // Determine variant based on path
@@ -94,9 +97,19 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     const isFocus = ['/prompts/new', '/onboard', '/settings', '/login'].some(path => pathname?.startsWith(path));
     const variant = isDashboard ? 'dashboard' : isFocus ? 'focus' : 'public';
 
-    // Dashboard tab state — lives here so sidebar + mobile nav can access it
-    const initialTab = getSearchParam('tab') === 'people' ? 'people' : 'prompts';
-    const [activeTab, setActiveTab] = useState<DashboardTab>(initialTab);
+    // Dashboard tab state — lives here so sidebar + mobile nav can access it.
+    // Same two-phase pattern as `mode` above: SSR always sees 'prompts' (no
+    // window), so we default to 'prompts' and let a mount effect mirror the
+    // URL's `?tab=` param. Without this, loading `/dashboard?tab=people`
+    // directly would hit the same React #418 hydration mismatch that `mode`
+    // did. `pathname` in deps keeps the tab in sync on client navigations
+    // (e.g. back button out and into a ?tab=people URL); same-pathname
+    // tab switches are driven by `switchTab` below, which updates state
+    // alongside the URL so the effect is a no-op there.
+    const [activeTab, setActiveTab] = useState<DashboardTab>('prompts');
+    useEffect(() => {
+        setActiveTab(getSearchParam('tab') === 'people' ? 'people' : 'prompts');
+    }, [pathname]);
 
     const switchTab = useCallback((tab: DashboardTab) => {
         setActiveTab(tab);
