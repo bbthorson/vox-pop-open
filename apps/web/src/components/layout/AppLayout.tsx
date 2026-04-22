@@ -73,7 +73,20 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
     // Embed/card mode — when loaded inside the <vox-pop-prompt> widget iframe
     // or as a compact card, strip all chrome and just show content.
-    const mode = getSearchParam('mode');
+    //
+    // Two-phase detection to avoid SSR/CSR hydration mismatch:
+    //   - SSR has no `window`, so `getSearchParam('mode')` returns null →
+    //     isEmbed=false. The server always renders the full-chrome tree.
+    //   - First client render must match SSR (isEmbed=false), otherwise React
+    //     throws away the hydrated tree and rebuilds from scratch — which
+    //     disrupts Framer Motion enter-animations (observed as ReplyDot mic
+    //     stalling at opacity ~0.1) and causes a visible render churn.
+    //   - After mount, useEffect reads the actual search param and flips
+    //     isEmbed if needed. One re-render, no hydration mismatch.
+    const [mode, setMode] = useState<string | null>(null);
+    useEffect(() => {
+        setMode(getSearchParam('mode'));
+    }, []);
     const isEmbed = mode === 'embed' || mode === 'card';
 
     // Determine variant based on path
