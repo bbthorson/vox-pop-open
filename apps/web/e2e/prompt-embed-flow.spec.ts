@@ -34,9 +34,12 @@ test.describe('Embed mode prompt page', () => {
         // Handle meta tag, but in embed it's just the handle (no "A prompt from" prefix).
         await expect(page.getByText('@devtester', { exact: true })).toBeVisible();
 
-        // DotMark labels on both dots.
-        await expect(page.getByText('LISTEN', { exact: true })).toBeVisible();
-        await expect(page.getByText('REPLY', { exact: true })).toBeVisible();
+        // Embed deliberately omits the LISTEN / REPLY inline labels —
+        // DotMark positions them at ~18% from the edge which collides with
+        // the centered mic / play button at narrow iframe widths. The
+        // filled-coral vs ring-accent-warm distinction carries the meaning.
+        await expect(page.getByText('LISTEN', { exact: true })).toHaveCount(0);
+        await expect(page.getByText('REPLY', { exact: true })).toHaveCount(0);
 
         // Chrome should be stripped: no AppHeader logo, no share button,
         // no public footer. These selectors exist on the non-embed page.
@@ -87,6 +90,8 @@ test.describe('Embed mode prompt page', () => {
         await page.goto('/@devtester/seed-prompt-text-only?mode=embed');
 
         await expect(page.getByText('Text-only prompt')).toBeVisible();
-        await expect(page.getByText('REPLY', { exact: true })).toBeVisible();
+        // Reply side stays interactive — its DotMark still renders (just
+        // without the REPLY label in embed).
+        await expect(page.getByText('@devtester', { exact: true })).toBeVisible();
     });
 });

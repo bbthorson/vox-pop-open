@@ -148,11 +148,16 @@ function EmbedPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Prompt
             <div className="w-full max-w-md">
                 <DotPair
                     listen={
+                        // Embed doesn't render the LISTEN / REPLY labels —
+                        // DotMark positions them inside the dot at ~18% from
+                        // the edge, which collides with the centered mic /
+                        // play content when dots are under ~170px. Filled-
+                        // coral vs ring-accent-warm already carries the
+                        // meaning at narrow iframe widths.
                         <DotMark
                             variant="filled"
                             tone="primary"
-                            className="size-[clamp(6rem,20vmin,12rem)]"
-                            label="LISTEN"
+                            className="size-[clamp(7rem,25vmin,11rem)]"
                         >
                             {prompt.record.audioUrl ? (
                                 <ListenDot
@@ -170,8 +175,7 @@ function EmbedPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Prompt
                         <DotMark
                             variant="ring"
                             tone="accent-warm"
-                            className="size-[clamp(6rem,20vmin,12rem)]"
-                            label="REPLY"
+                            className="size-[clamp(7rem,25vmin,11rem)]"
                         >
                             <ReplyDot
                                 promptId={prompt.record.id}
@@ -427,15 +431,17 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
                             the editorial typography.
 
                             Dot sizing: fluid via `vmin` so both axes of the viewport
-                            contribute. Floor at 7rem keeps the mic / waveform legible,
-                            cap at 14rem keeps the hero balanced on wide desktops. */}
+                            contribute. 8rem floor keeps the dots substantial on
+                            mobile portrait (where 22vmin bottomed out at 112px
+                            and felt too cramped per the post-launch review);
+                            14rem cap keeps the hero balanced on wide desktops. */}
                         <div className="w-full max-w-xl">
                             <DotPair
                                 listen={
                                     <DotMark
                                         variant="filled"
                                         tone="primary"
-                                        className="size-[clamp(7rem,22vmin,14rem)]"
+                                        className="size-[clamp(8rem,28vmin,14rem)]"
                                         label="LISTEN"
                                         layoutId="listen-dot"
                                     >
@@ -455,7 +461,7 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
                                     <DotMark
                                         variant="ring"
                                         tone="accent-warm"
-                                        className="size-[clamp(7rem,22vmin,14rem)]"
+                                        className="size-[clamp(8rem,28vmin,14rem)]"
                                         label="REPLY"
                                         layoutId="reply-dot"
                                     >
