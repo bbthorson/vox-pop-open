@@ -285,7 +285,24 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
     };
 
     return (
-        <div className="relative flex flex-col items-center justify-center w-full flex-grow px-6 py-10 md:py-14">
+        <div className="relative flex flex-col items-center justify-center w-full flex-1 min-h-0 px-6 py-4 md:py-8">
+            {/* Share — top-right of the content area. Absolute so it doesn't
+                steal vertical space from the dots + hero. Hidden in merged
+                state via the conditional below. */}
+            {!isMerged && (
+                <button
+                    onClick={handleShare}
+                    className="absolute top-2 right-4 md:top-4 md:right-6 z-10 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs text-ink-muted hover:text-ink-strong hover:bg-surface-sunken/60 transition-colors"
+                    aria-label="Share this prompt"
+                    data-testid="public-prompt-share-button"
+                >
+                    <Share2 className="h-4 w-4" />
+                    <span className="hidden sm:inline font-heading uppercase tracking-[0.12em]">
+                        Share
+                    </span>
+                </button>
+            )}
+
             {/* Pending-upload failure banner — shown if the handoff from the
                 embed iframe didn't succeed (expired TTL, mismatched prompt,
                 network failure during submit). */}
@@ -324,7 +341,7 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
                 ) : (
                     <motion.div
                         key="idle"
-                        className="w-full max-w-editorial mx-auto flex flex-col items-center gap-8"
+                        className="w-full max-w-editorial mx-auto flex flex-col items-center"
                         initial={{ opacity: 0, y: 8 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0 }}
@@ -332,14 +349,18 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
                     >
                         {/* Dots band — meta + title + lede sit between the two dots,
                             echoing the original Two Dots brand gesture while keeping
-                            the editorial typography. */}
+                            the editorial typography.
+
+                            Dot sizing: fluid via `vmin` so both axes of the viewport
+                            contribute. Floor at 7rem keeps the mic / waveform legible,
+                            cap at 14rem keeps the hero balanced on wide desktops. */}
                         <div className="w-full max-w-xl">
                             <DotPair
                                 listen={
                                     <DotMark
                                         variant="filled"
                                         tone="primary"
-                                        size={220}
+                                        className="size-[clamp(7rem,22vmin,14rem)]"
                                         label="LISTEN"
                                         layoutId="listen-dot"
                                     >
@@ -359,7 +380,7 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
                                     <DotMark
                                         variant="ring"
                                         tone="accent-warm"
-                                        size={220}
+                                        className="size-[clamp(7rem,22vmin,14rem)]"
                                         label="REPLY"
                                         layoutId="reply-dot"
                                     >
@@ -370,11 +391,19 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
                                     </DotMark>
                                 }
                                 between={
-                                    <div className="flex flex-col items-center gap-3 py-2">
+                                    <div className="flex flex-col items-center gap-2 py-1">
                                         <EditorialMeta>
                                             A prompt from @{user.handle}
                                         </EditorialMeta>
-                                        <EditorialDisplay as="h1">
+                                        {/* Override EditorialDisplay's 2rem floor — on
+                                            the prompt hero we compete with two dots
+                                            plus a footer in 100dvh, so the title has
+                                            to yield on short viewports. Keeps the
+                                            4vw+1rem fluid midpoint and 2.75rem ceiling. */}
+                                        <EditorialDisplay
+                                            as="h1"
+                                            className="text-[clamp(1.5rem,4vw+1rem,2.75rem)]"
+                                        >
                                             {prompt.record.title}
                                         </EditorialDisplay>
                                         {prompt.record.description && (
@@ -385,21 +414,6 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
                                     </div>
                                 }
                             />
-                        </div>
-
-                        {/* Action band — inline editorial share row */}
-                        <div className="w-full max-w-prose">
-                            <div className="flex items-center justify-between border-t border-rule/60 pt-4">
-                                <EditorialMeta>Share this prompt</EditorialMeta>
-                                <button
-                                    onClick={handleShare}
-                                    className="inline-flex items-center gap-2 text-sm text-ink-muted hover:text-ink-strong transition-colors"
-                                    aria-label="Share this prompt"
-                                >
-                                    <Share2 className="h-4 w-4" />
-                                    <span>Share</span>
-                                </button>
-                            </div>
                         </div>
                     </motion.div>
                 )}

@@ -44,9 +44,12 @@ test.describe('Editorial prompt page', () => {
         await expect(page.getByText('LISTEN', { exact: true })).toBeVisible();
         await expect(page.getByText('REPLY', { exact: true })).toBeVisible();
 
-        // Inline share affordance, not the old floating button.
-        await expect(page.getByText('Share this prompt')).toBeVisible();
-        await expect(page.getByRole('button', { name: /share/i })).toBeVisible();
+        // Share affordance — top-right floating button on the content area.
+        // The label "Share" is hidden on narrow viewports (sm:inline), so
+        // match by aria-label via role+name.
+        await expect(
+            page.getByRole('button', { name: 'Share this prompt' })
+        ).toBeVisible();
     });
 
     test('shows the text-only fallback when the prompt has no audio', async ({ page }) => {

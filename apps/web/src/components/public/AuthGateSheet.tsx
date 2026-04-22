@@ -38,7 +38,13 @@ export function AuthGateSheet() {
         >
             <SheetContent
                 side="bottom"
-                className="mx-auto w-full sm:max-w-md rounded-t-2xl border-t pb-8 pt-6 max-h-[90vh] overflow-y-auto"
+                // Radix renders the sheet through a portal under <body>, which
+                // is outside the `.theme-editorial` scope that AppLayout puts
+                // on Shell. Apply the class directly here so editorial tokens
+                // (text-ink-*, border-accent-warm, etc.) resolve inside the
+                // sheet. Safe to always apply — AuthGateSheet is only mounted
+                // on editorial public pages.
+                className="theme-editorial mx-auto w-full sm:max-w-md rounded-t-2xl border-t pb-8 pt-6 max-h-[90vh] overflow-y-auto"
             >
                 <SheetHeader className="text-center">
                     <SheetTitle className="font-heading text-xl text-ink-strong">
