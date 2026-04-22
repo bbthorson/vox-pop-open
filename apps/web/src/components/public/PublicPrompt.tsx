@@ -335,7 +335,6 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
                             the editorial typography. */}
                         <div className="w-full max-w-xl">
                             <DotPair
-                                variant="stacked"
                                 listen={
                                     <DotMark
                                         variant="filled"

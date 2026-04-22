@@ -98,7 +98,7 @@ The **colon** (`:`) is a brandable URL delimiter unique to Vox Pop — two dots,
 ### Components
 
 - `DotMark` (`components/public/dots/DotMark.tsx`) — Canonical circle primitive. `variant` × `tone` API. Replaces the legacy `components/ui/Dot.tsx` on public pages.
-- `DotPair` (`components/public/dots/DotPair.tsx`) — Spatial arrangement primitive. `stacked` (current brand) and `orbit` (editorial evolution).
+- `DotPair` (`components/public/dots/DotPair.tsx`) — Spatial arrangement primitive. Vertical column (listen · between · reply). An `orbit` variant shipped in PR #301 and was removed as dead code.
 - `TwoDotsAuthContext` — Shared state bus: auth gate, merge state, reCAPTCHA verifier.
 - `ListenDot` — Audio playback UI (progress ring, play/pause, RadialBlob).
 - `ReplyDot` — Recording state machine (idle → recording → review → send → success).

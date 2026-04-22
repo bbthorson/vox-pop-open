@@ -62,12 +62,11 @@ Every public-page circle should be a `DotMark` — not a bare `<div className="r
 
 ### DotPair
 
-Spatial arrangement.
+Spatial arrangement: vertical column, listen dot on top, reply dot on bottom, optional `between` slot rendered on the connector with hairlines above and below.
 
-- `stacked` — vertical column with a hairline connector between. Current brand, used on the editorial prompt page.
-- `orbit` — listen dot offset upper-left, reply dot lower-right, curved dashed arc between. Editorial evolution; available but not the default yet.
+Pass `listen`, `reply`, and optional `between` slots. `between` reads as the prompt copy on the editorial prompt page — meta tag, serif title, lede.
 
-Pass `listen`, `reply`, and optional `between` slots. `between` renders on the connector in `stacked` and below the pair in `orbit`.
+An `orbit` variant (asymmetric diagonal arrangement with a curved arc) shipped alongside `stacked` in PR #301 and was removed as dead code in a later cleanup. If a future marketing surface wants an asymmetric, signature composition of the two-dots mark, bring it back at that point with the context to tune it.
 
 ## 5. Component inventory
 
