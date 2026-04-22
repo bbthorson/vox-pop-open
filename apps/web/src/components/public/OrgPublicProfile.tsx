@@ -139,7 +139,7 @@ export function OrgPublicProfile({ org, prompts, rssSummary }: OrgPublicProfileP
                                 className="mt-1 inline-flex items-center gap-1.5 text-sm text-ink-muted hover:text-ink-strong transition-colors"
                             >
                                 <Globe className="h-3.5 w-3.5" />
-                                {new URL(record.websiteUrl).hostname}
+{record.websiteUrl.replace(/^https?:\/\//, '').split('/')[0]}
                             </a>
                         )}
                     </div>
