@@ -34,7 +34,7 @@ export function DotPair({ listen, reply, between, className }: DotPairProps) {
     return (
         <div className={cn('flex flex-col items-center w-full', className)}>
             <div className="shrink-0">{listen}</div>
-            {between !== undefined && (
+            {between && (
                 <div className="flex flex-col items-center py-3 w-full">
                     <div className="w-px h-4 bg-rule/60 shrink-0" />
                     <div className="text-center py-2 px-2 max-w-prose">{between}</div>
