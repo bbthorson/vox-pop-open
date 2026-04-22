@@ -292,7 +292,7 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
             {!isMerged && (
                 <button
                     onClick={handleShare}
-                    className="absolute top-2 right-4 md:top-4 md:right-6 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs text-ink-muted hover:text-ink-strong hover:bg-surface-sunken/60 transition-colors"
+                    className="absolute top-2 right-4 md:top-4 md:right-6 z-10 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs text-ink-muted hover:text-ink-strong hover:bg-surface-sunken/60 transition-colors"
                     aria-label="Share this prompt"
                     data-testid="public-prompt-share-button"
                 >
