@@ -184,19 +184,37 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     // until explicitly migrated. See specs/design-system.md dual-register section.
     const isEditorialPublic = variant === 'public' && !!publicHandle;
 
+    // Public prompt pages (/@handle/promptId) lock to viewport height so the
+    // dots + prompt hero scale into available space rather than pushing the
+    // footer below the fold. Profile pages (/@handle) scroll normally for
+    // their prompt stream, so the strict lock is only for prompt pages.
+    const isPublicPromptPage = variant === 'public' && !!publicPromptMatch;
+
     const mainContent = (
         <Shell
             variant={variant}
             className={cn(
                 isDashboard ? 'flex-row' : '',
-                isEditorialPublic && 'theme-editorial'
+                isEditorialPublic && 'theme-editorial',
+                isPublicPromptPage && 'h-dvh overflow-hidden'
             )}
         >
             {/* Sidebar - Only for dashboard */}
             {isDashboard && <AppSidebar />}
 
-            {/* Main Content Area */}
-            <div className={isDashboard ? "flex-1 flex flex-col min-w-0" : "flex-1 flex flex-col"}>
+            {/* Main Content Area
+               On prompt pages, add `min-h-0` so this flex child can shrink
+               below its intrinsic content height — the classic flexbox
+               min-height:auto gotcha. Without it, the inner column grows to
+               header + main + footer natural size (ignoring the parent's
+               strict `h-dvh` cap), pushing the footer below the fold even
+               with `overflow-hidden` on Shell. */}
+            <div
+                className={cn(
+                    isDashboard ? "flex-1 flex flex-col min-w-0" : "flex-1 flex flex-col",
+                    isPublicPromptPage && "min-h-0"
+                )}
+            >
                 <AppHeader
                     variant={variant}
                     showSettings={isDashboard}
@@ -212,14 +230,20 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
                 {/* Workspace / Main
                    Dashboard: fixed-height, overflow hidden for the three-pane scroll areas.
-                   Public/Focus: flex-grow to fill remaining space after header. */}
+                   Public prompt: flex-1 + min-h-0 so children can honor the parent's
+                     strict h-dvh constraint (flex-grow alone lets content push past dvh).
+                     overflow-hidden keeps the footer pinned even when the hero is
+                     taller than the available main space at extreme short viewports
+                     (<640px) — content clips symmetrically via justify-center rather
+                     than pushing the footer below the fold.
+                   Public profile / other: flex-grow, content can scroll. */}
                 <main
                     data-testid="layout-main"
                     className={
                         isDashboard
                             ? "flex-1 overflow-hidden relative pb-16 md:pb-0"
-                            : publicPromptMatch
-                                ? "flex-grow flex flex-col items-center justify-center"
+                            : isPublicPromptPage
+                                ? "flex-1 min-h-0 overflow-hidden flex flex-col items-center justify-center"
                                 : "flex-grow"
                     }
                 >
