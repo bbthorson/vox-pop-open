@@ -1,5 +1,31 @@
 # Spec: Editorial Register (Public Pages)
 
+<!-- Canonical editorial tokens. Values are HSL triplets consumed via hsl(var(--X))
+     in Tailwind. Dark "newsprint on espresso" variants live in apps/web/src/app/globals.css. -->
+```yaml
+register: editorial
+scope: .theme-editorial            # Applied by AppLayout when publicHandle is truthy
+foundation: apps/web/src/app/globals.css
+colors:
+  primary: "12 86% 55%"            # Editorial coral (register expression of brand #F65831)
+  accentWarm: "20 75% 55%"         # Terracotta — reply dot
+  background: "34 36% 97%"         # Warm paper
+  foreground: "20 20% 14%"         # Warm ink
+  inkStrong: "20 25% 12%"
+  inkMuted: "25 14% 32%"
+  inkSubtle: "25 14% 55%"
+  surfaceRaised: "0 0% 100%"
+  surfaceSunken: "30 25% 94%"
+  rule: "28 18% 78%"
+typography:
+  sans: Rubik                      # --font-rubik, body
+  serif: Arvo                      # --font-arvo, all headings/display
+radius: 1rem
+maxWidth:
+  prose: 62ch
+  editorial: 72rem
+```
+
 The editorial register is the warm-paper visual system scoped to creator public pages — `/@handle` and `/@handle/promptId`. It shares the workspace token foundation defined in `globals.css` but overrides a narrow slice via a `.theme-editorial` class. Dashboard pages never use this register.
 
 Pair with `specs/design-system.md` — that doc governs the workspace register.
