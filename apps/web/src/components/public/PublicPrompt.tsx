@@ -426,22 +426,30 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
                         exit={{ opacity: 0 }}
                         transition={{ duration: 0.3 }}
                     >
-                        {/* Dots band — meta + title + lede sit between the two dots,
+                        {/* Dots band — title + lede sit between the two dots,
                             echoing the original Two Dots brand gesture while keeping
                             the editorial typography.
 
-                            Dot sizing: fluid via `vmin` so both axes of the viewport
-                            contribute. 8rem floor keeps the dots substantial on
-                            mobile portrait (where 22vmin bottomed out at 112px
-                            and felt too cramped per the post-launch review);
-                            14rem cap keeps the hero balanced on wide desktops. */}
-                        <div className="w-full max-w-xl">
+                            Layout: stacked on mobile (narrow width, tall viewport
+                            suits a column), side-by-side on md+ (short desktop
+                            windows were clipping dots and the horizontal "phone
+                            cans across a table" gesture reinforces the brand).
+
+                            Dot sizing: `dvmin`, not `vmin` — static vmin doesn't
+                            retract when iOS Safari's URL bar collapses, so dots
+                            overshoot the visible viewport. Mobile floor is 10rem
+                            (8rem/128px read cramped in field review); desktop
+                            floor bumps to 12rem because horizontal frees vertical
+                            space, and cap lifts to 18rem so wide desktops get
+                            hero-scale dots. */}
+                        <div className="w-full max-w-xl md:max-w-none">
                             <DotPair
+                                orientation="responsive"
                                 listen={
                                     <DotMark
                                         variant="filled"
                                         tone="primary"
-                                        className="size-[clamp(8rem,28vmin,14rem)]"
+                                        className="size-[clamp(10rem,32dvmin,14rem)] md:size-[clamp(12rem,22dvmin,18rem)]"
                                         label="LISTEN"
                                         layoutId="listen-dot"
                                     >
@@ -461,7 +469,7 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
                                     <DotMark
                                         variant="ring"
                                         tone="accent-warm"
-                                        className="size-[clamp(8rem,28vmin,14rem)]"
+                                        className="size-[clamp(10rem,32dvmin,14rem)] md:size-[clamp(12rem,22dvmin,18rem)]"
                                         label="REPLY"
                                         layoutId="reply-dot"
                                     >
@@ -473,9 +481,6 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
                                 }
                                 between={
                                     <div className="flex flex-col items-center gap-2 py-1">
-                                        <EditorialMeta>
-                                            A prompt from @{user.handle}
-                                        </EditorialMeta>
                                         {/* Override EditorialDisplay's 2rem floor — on
                                             the prompt hero we compete with two dots
                                             plus a footer in 100dvh, so the title has

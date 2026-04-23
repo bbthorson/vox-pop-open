@@ -8,7 +8,6 @@ import { DotMark } from '@/components/public/dots/DotMark';
 import {
     EditorialTitle,
     EditorialLede,
-    EditorialMeta,
 } from '@/components/public/typography';
 
 interface MergedDotSuccessProps {
@@ -75,7 +74,7 @@ export function MergedDotSuccess({
 
             {/* Confirmation copy */}
             <div className="flex flex-col items-center gap-2">
-                <EditorialTitle>Thanks — your voice is in.</EditorialTitle>
+                <EditorialTitle>Thanks — we got it.</EditorialTitle>
                 {creatorName && (
                     <EditorialLede className="text-ink-muted">
                         {creatorName} will hear it next.
@@ -114,10 +113,6 @@ export function MergedDotSuccess({
                         </>
                     )}
                 </div>
-
-                <EditorialMeta className="mt-1 text-ink-subtle">
-                    Your response is private
-                </EditorialMeta>
             </div>
         </motion.div>
     );
