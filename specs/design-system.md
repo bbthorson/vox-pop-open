@@ -1,5 +1,33 @@
 # Spec: Design System & UI Patterns
 
+<!-- Canonical workspace tokens. Values are HSL triplets consumed via hsl(var(--X))
+     in Tailwind. Dark-mode variants live in apps/web/src/app/globals.css. -->
+```yaml
+register: workspace
+foundation: apps/web/src/app/globals.css
+colors:
+  primary: "12 92% 58%"         # Warm coral
+  accent: "35 100% 50%"         # Golden orange
+  background: "0 0% 100%"
+  foreground: "222 47% 11%"
+  destructive: "0 84.2% 60.2%"
+  success: "158 64% 42%"
+  warning: "38 92% 50%"
+  info: "199 89% 48%"
+typography:
+  sans: Rubik                   # --font-rubik, body + UI
+  heading: Arvo                 # --font-arvo, headings + PanelHeader title
+radius: 0.75rem
+panelHeader:
+  height: 3rem                  # h-12
+zIndex:
+  panel: 10
+  sideOverlay: 20
+  stickyHeader: 30
+  sidebar: 40
+  modal: 50
+```
+
 ## Registers
 
 Vox Pop runs two coexisting visual registers:

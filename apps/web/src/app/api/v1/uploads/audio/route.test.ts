@@ -1,5 +1,23 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createTestRequest, createParams, MOCK_RATE_LIMITS } from '@/test/api-helpers';
+import type { NextRequest } from 'next/server';
+
+/**
+ * Attach a pre-built FormData to a NextRequest, bypassing its body-stream
+ * parser. Constructing `new NextRequest(url, { body: formData })` in jsdom
+ * works for the request object itself, but `await req.formData()` hangs
+ * indefinitely when the FormData carries a File — the multipart stream
+ * parser never resolves in this environment (undici + jsdom interaction).
+ * Stubbing the method on the instance gives us the parsed FormData the
+ * route expects without going through the broken path.
+ */
+function stubFormData(req: NextRequest, formData: FormData): NextRequest {
+  Object.defineProperty(req, 'formData', {
+    configurable: true,
+    value: async () => formData,
+  });
+  return req;
+}
 
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/api/rate-limit', () => ({
@@ -31,7 +49,10 @@ describe('POST /api/v1/uploads/audio', () => {
     vi.mocked(getAuthenticatedUid).mockResolvedValue(null);
     const formData = new FormData();
     formData.append('file', new File(['audio data'], 'test.m4a', { type: 'audio/mp4' }));
-    const req = createTestRequest('/api/v1/uploads/audio', { method: 'POST', formData });
+    const req = stubFormData(
+      createTestRequest('/api/v1/uploads/audio', { method: 'POST', formData }),
+      formData,
+    );
     const res = await POST(req, createParams({}));
     expect(res.status).toBe(401);
   });
@@ -39,7 +60,10 @@ describe('POST /api/v1/uploads/audio', () => {
   it('returns 400 when file is missing', async () => {
     vi.mocked(getAuthenticatedUid).mockResolvedValue('user-1');
     const formData = new FormData();
-    const req = createTestRequest('/api/v1/uploads/audio', { method: 'POST', formData });
+    const req = stubFormData(
+      createTestRequest('/api/v1/uploads/audio', { method: 'POST', formData }),
+      formData,
+    );
     const res = await POST(req, createParams({}));
     expect(res.status).toBe(400);
   });
@@ -48,7 +72,10 @@ describe('POST /api/v1/uploads/audio', () => {
     vi.mocked(getAuthenticatedUid).mockResolvedValue('user-1');
     const formData = new FormData();
     formData.append('file', new File(['data'], 'test.exe', { type: 'application/x-msdownload' }));
-    const req = createTestRequest('/api/v1/uploads/audio', { method: 'POST', formData });
+    const req = stubFormData(
+      createTestRequest('/api/v1/uploads/audio', { method: 'POST', formData }),
+      formData,
+    );
     const res = await POST(req, createParams({}));
     expect(res.status).toBe(400);
   });

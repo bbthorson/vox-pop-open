@@ -1,26 +1,17 @@
 # Dashboard Route Group `(dashboard)`
 
-This directory contains the **Authenticated Route Group** for the application. All routes within this folder share a common layout and require user authentication.
+Authenticated routes that share the workspace `AppLayout` (sidebar, top bar, org switcher). `layout.tsx` verifies the session and redirects unauthenticated users to `/login`.
 
-## Layout
+## Routes
 
-The layout is defined in `layout.tsx` and wraps all child pages with the `AppLayout` component. This provides:
-- **Authentication Check**: Redirects unauthenticated users to `/login`.
-- **App Bar**: A consistent top navigation bar (Left-aligned logo, "New Prompt" / "Settings" buttons).
-- **Structure**: Standard page container and styling.
-
-## Routes & Domain Mapping
-
-| Route | Directory | Description |
+| Route | File | What it does |
 | :--- | :--- | :--- |
-| `/dashboard` | `dashboard` | The main user feed and overview. |
-| `/prompts` | `prompts` | **(Formerly Vox)** Displays prompts and their replies. |
-| `/listeners` | `listeners` | **(Formerly Pop)** Displays listener engagement and stats. |
-| `/onboard` | `onboard` | The user onboarding flow. |
-| `/settings` | `settings` | User profile and application settings. |
-| `/new-prompt` | `new-prompt` | The flow for creating a new prompt. |
+| `/dashboard` | `dashboard/page.tsx` | The unified dashboard — prompts list, replies, and people, driven by query params (`?promptId=`, `?replyId=`, `?tab=people&person=`). |
+| `/dashboard/prompts` | `dashboard/prompts/page.tsx` | Legacy redirect → `/dashboard` (preserves `promptId` + `replyId`). Kept for old inbound links. |
+| `/dashboard/people` | `dashboard/people/page.tsx` | Legacy redirect → `/dashboard?tab=people` (preserves `person`). Same reason. |
 
-## Key Concepts
+Deep-linking to a specific prompt, reply, or person is always done via query params on `/dashboard` — never via a nested route. If you find yourself reaching for `/dashboard/people/[id]` or similar, add a query param instead.
 
-- **Prompts (Vox)**: The content creators make.
-- **Listeners (Pop)**: The audience engaging with the content.
+## Elsewhere
+
+Other authenticated surfaces (onboarding, settings, prompt creation) live in the `(focus)` route group — they use a distraction-free layout, not the workspace chrome.

@@ -144,17 +144,23 @@ export default function CreatePromptForm({
           />
         </Dot>
         <div className="text-center">
-          {recordPhase === 'recording' && isRecording && (
-            <p className="text-lg font-mono font-semibold text-destructive tabular-nums" aria-live="polite">
-              {formatDuration(recordingSeconds, { floor: true, padMinutes: true })}
-            </p>
-          )}
+          {/* Fixed-height timer slot — always occupies space so the helper
+              text below (and everything after it) doesn't jump when recording
+              starts or stops. h-7 matches the text-lg line-height. */}
+          <p
+            className="h-7 text-lg font-mono font-semibold text-destructive tabular-nums"
+            aria-live="polite"
+          >
+            {recordPhase === 'recording' && isRecording
+              ? formatDuration(recordingSeconds, { floor: true, padMinutes: true })
+              : ''}
+          </p>
           <p className="text-sm text-muted-foreground" aria-live="polite">
             {recordPhase === 'recording'
               ? 'Speak clearly. Tap to stop.'
               : recordPhase === 'review'
                 ? 'Tap play to preview, or re-record.'
-                : 'Tap to record your prompt.'}
+                : 'Tap to record.'}
           </p>
         </div>
       </div>
@@ -188,13 +194,13 @@ export default function CreatePromptForm({
 
       {/* Description */}
       <div className="space-y-2">
-        <Label htmlFor="description">Description (optional)</Label>
+        <Label htmlFor="description">Description</Label>
         <Textarea
           id="description"
           data-testid="prompt-description-input"
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          placeholder="Add context about your prompt..."
+          placeholder="Add context (optional)..."
           maxLength={500}
           className="min-h-[80px] resize-none"
         />
@@ -215,10 +221,10 @@ export default function CreatePromptForm({
         {isLoading ? (
           <>
             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            Creating...
+            Publishing...
           </>
         ) : (
-          "Create Prompt"
+          "Publish"
         )}
       </Button>
     </form>
