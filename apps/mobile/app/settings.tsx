@@ -15,9 +15,9 @@ const HANDLE_CHECK_DEBOUNCE = 500;
 
 interface Profile {
     handle?: string | null;
-    displayName?: string;
+    displayName?: string | null;
     avatarUrl?: string | null;
-    bio?: string;
+    bio?: string | null;
     phoneNumber?: string | null;
     email?: string;
 }
@@ -215,7 +215,7 @@ export default function SettingsScreen() {
     const handle = profile?.handle || user?.displayName || 'user';
     const phone = profile?.phoneNumber || user?.phoneNumber;
     const displayName = profile?.displayName || (user?.displayName ?? undefined);
-    const bio = profile?.bio;
+    const bio = profile?.bio ?? undefined;
     const sipAddress = handle ? `${handle}@${APP_CONFIG.SIP_DOMAIN}` : null;
     const isHandleMissing = !profile?.handle;
 
