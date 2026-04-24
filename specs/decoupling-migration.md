@@ -16,6 +16,19 @@ Three tiers:
 
 The dividing line between core and hosted: **core is the social layer** (who posted what, who is allowed to see it, how to serve the audio bytes). **Hosted is anything that turns audio into data or audio into the product surface.**
 
+### Organizations — in open core
+
+Organizations (multi-user teams with role-based membership, org-owned prompts, public org profile pages) are a **social-layer primitive**, not a paid product feature. They live in `@vox-pop/core` alongside users/prompts/replies and move to the public repo with the rest of core in Phase 4b.
+
+Reasoning:
+- `PromptRecord.orgId` is already first-class in the shared schema; fracturing the data model so core-only deployments can't express org-owned prompts would push complexity onto every self-hoster.
+- The moat is the hosted AI tier (transcription, voice isolation, scoring, social video), not user-management primitives. Basic teams/groups are table-stakes for a social product.
+- Industry pattern across open-core SaaS (Sentry, Mattermost, GitLab): basic team primitives are open; **advanced governance** is paid. Follow the same line here.
+
+What stays proprietary around orgs: SSO/SAML, audit logs + retention, SCIM provisioning, advanced role matrix / custom roles, compliance features. These enrich — rather than replace — the open-core org primitives, and live in `packages/hosted/` when they're built.
+
+**On AT Protocol**: AT Proto has no native org primitive; orgs are a Vox Pop app-specific extension. Same category as private replies — a social-layer concept the protocol doesn't model, accepted as federation-lossy if Phase 5 ever happens. Centralized deployments (including self-hosters) work fine; federated consumers would see the individual author and not the org association. Consistent with the existing "federation deferred indefinitely" posture.
+
 Client-tier openness is deliberately staggered:
 - **`apps/embed`** is open-source from Phase 4b. It's a reference iframe client — small surface, high value to contributors and self-hosters, no active product iteration. Carved out of `apps/web` during Phase 4b.
 - **`apps/web`** (dashboard + marketing) stays closed for now. The dashboard is still the active product-iteration surface; open-sourcing too early freezes decisions that are still in motion. Revisit when it stabilizes.
