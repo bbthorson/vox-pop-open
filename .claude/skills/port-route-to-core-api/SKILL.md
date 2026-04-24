@@ -151,7 +151,7 @@ PR body should include:
 After push, wait ~60s then:
 
 ```bash
-gh api repos/bbthorson/vox-pop/pulls/<N>/comments --jq '.[] | {path, line, body: (.body | .[0:400])}'
+gh api repos/<owner>/<repo>/pulls/<N>/comments --jq '.[] | {path, line, body: (.body | .[0:400])}'
 ```
 
 For each comment:
