@@ -308,7 +308,7 @@ Expected impact, from [the scoping analysis in the PR thread](#):
   - `functions/` — **permanently proprietary**. This is the product (transcription, voice isolation, scoring, social video).
 - **Preserve during Phase 4** so Phase 4b stays mechanical:
   - Keep public docs in plain markdown under `docs/` (don't re-home them into `apps/web/src/app/docs` as MDX).
-  - Move `/api/oembed` with the rest of `/api/v1/*` when the route tree relocates to core-api.
+  - Move /api/oembed (preserving its top-level path) to the core-api service alongside the /api/v1/* route tree.
   - When touching `apps/web/src/components/public/*`, avoid adding deep `apps/web` couplings (dashboard-specific hooks, closed-tier state) — those components are the seed of `packages/embed-ui/`.
 
 ### Phase 5 — AT Protocol Federation (Deferred)
