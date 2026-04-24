@@ -11,10 +11,16 @@ Three tiers:
 | Tier | Role | Source |
 | :--- | :--- | :--- |
 | **Core** | Prompts, replies, users, auth, signed URLs. Owns the database. Exposes a public REST API. | Open source |
-| **Hosted** | Transcription, denoising, scoring, SIP ingestion, future consumer products (voicemail replacement). Consumes events from core; writes results back via core's API. | Closed source |
-| **Clients** | `apps/web`, `apps/mobile`, embed widget. Pure API consumers of core. | Mixed (web/embed open, mobile TBD) |
+| **Hosted** | Transcription, denoising, scoring, SIP ingestion, future consumer products (voicemail replacement). Consumes events from core; writes results back via core's API. | **Permanently closed — this IS the product.** |
+| **Clients** | `apps/embed` (iframe target), `apps/web` (dashboard + marketing), `apps/mobile` (iOS/Android). Pure API consumers of core. | `apps/embed` open; `apps/web` and `apps/mobile` closed for now. |
 
 The dividing line between core and hosted: **core is the social layer** (who posted what, who is allowed to see it, how to serve the audio bytes). **Hosted is anything that turns audio into data or audio into the product surface.**
+
+Client-tier openness is deliberately staggered:
+- **`apps/embed`** is open-source from Phase 4b. It's a reference iframe client — small surface, high value to contributors and self-hosters, no active product iteration. Carved out of `apps/web` during Phase 4b.
+- **`apps/web`** (dashboard + marketing) stays closed for now. The dashboard is still the active product-iteration surface; open-sourcing too early freezes decisions that are still in motion. Revisit when it stabilizes.
+- **`apps/mobile`** stays closed for now, same rationale. Reassess alongside the Kotlin-native-voicemail rearchitecture.
+- **Long term**, all three client apps' interfaces are open-sourceable. Only the hosted enrichment services are *permanently* proprietary.
 
 ## Self-Hostability Commitment
 
@@ -38,19 +44,28 @@ Concretely:
 Stay in a single repository (`vox-pop-simple`) for now, but establish the core/hosted boundary as a **workspace** boundary today. When the time comes to open-source, extraction is mechanical (`git subtree split` + CI/CD split), not a rewrite.
 
 ```
-vox-pop-simple/
+vox-pop-simple/              # private monorepo today
   apps/
-    web/          # client
-    mobile/       # client
+    core-api/                # open — Hono HTTP service. Created in Phase 4a.
+    embed/                   # open — iframe client (Vite + React). Created in Phase 4b.
+    web/                     # closed — dashboard + marketing (Next.js).
+    mobile/                  # closed — iOS/Android (Expo).
   packages/
-    core/         # open-core service (no Firebase imports)
-    hosted/       # closed enrichment service (Firebase OK)
-    shared/       # types/schemas both sides agree on
+    core/                    # open — service tier (no Firebase imports).
+    embed-ui/                # open — shared UI components used by apps/embed and apps/web.
+    hosted/                  # closed — enrichment tier (empty today; see functions/).
+    shared/                  # open — types and Zod schemas.
+  functions/                 # closed — current physical home of hosted; stays put in Phase 4.
 ```
+
+Post-extraction (Phase 4b, via `git subtree split`):
+- **Public repo** (e.g. `vox-pop-core`): `packages/core/`, `apps/core-api/`, `packages/embed-ui/`, `packages/shared/`, `apps/embed/`, `docs/`, GitHub Pages site.
+- **Private repo** (stays `vox-pop-simple`): `apps/web/`, `apps/mobile/`, `functions/` (or `packages/hosted/`). Consumes the public packages via workspace references (if the public repo is checked out locally — fastest inner loop) or as versioned dependencies published to GitHub Packages. **Exact strategy deferred to Phase 4b** — the right answer depends on whether lockstep changes between public and private code are frequent (favors workspace refs) or rare (favors versioned publish).
 
 Enforcement:
 - `packages/core/` has `firebase-admin` and `firebase/*` banned via ESLint `no-restricted-imports`.
 - `packages/hosted/` imports from `packages/core/` only through its public `index.ts`.
+- `packages/embed-ui/` has the same Firebase ban as core (it's open-source client code; must run against any core-compatible backend, not just Firebase Auth).
 - Cross-boundary communication in-process today; via HTTP / pub/sub later.
 
 ## Interface Between Core and Hosted
@@ -279,10 +294,22 @@ Expected impact, from [the scoping analysis in the PR thread](#):
 
 **Entry:** Phase 3 stable in production. **Exit:** core runs as its own deployment; hosted runs as a separate deployment; both can be deployed independently.
 
-- Split core into a dedicated service (Cloud Run, separate Next.js API-only app, or equivalent).
-- Hosted remains as Cloud Functions (or migrates to its own service).
-- `apps/web` becomes a pure client of core's public API.
-- When ready, `git subtree split` core into its own public repo.
+- Split core into a dedicated service: **`apps/core-api/` built with [Hono](https://hono.dev), deployed as a second Firebase App Hosting backend.** App Hosting has first-class Hono support, so we reuse the existing CI/CD, Cloud Logging, and `apphosting.yaml` patterns. Next.js is deliberately NOT used — core-api serves only JSON, no RSC/routing/rendering, and Next.js's runtime footprint (~100MB+) dwarfs Hono's (~15MB) for a service that does none of Next's work. Self-hosters can run the same Hono service on any Node-compatible target (Cloud Run, Docker, Cloudflare Workers, bare Node).
+- Hosted remains as Cloud Functions (`functions/`). It stays physically put; relocation to `packages/hosted/` is deferred until hosted needs a different runtime (Cloud Run, GPU workloads, etc.).
+- `apps/web`, `apps/mobile`, and the embed all become pure clients of core's HTTP API. All three stay in the private monorepo during Phase 4.
+- **Phase 4b — open-source cut** (lands after Phase 4 stabilizes):
+  - `git subtree split` extracts `packages/core/`, `packages/shared/`, `packages/embed-ui/`, and `apps/embed/` into a public repo.
+  - `apps/embed/` is a new Vite + React static app carved out of `apps/web/src/components/public/*`. Shared UI moves into `packages/embed-ui/` so `apps/web` keeps consuming it without being open-sourced.
+  - `/api/oembed` stays with core as an API-tier JSON endpoint (it's discovery, not iframe content — the two are coupled by URL config, not shared code).
+  - Companion **GitHub Pages site** on the public repo: landing page, API reference rendered from [`docs/openapi.yaml`](../docs/openapi.yaml) (via Redoc or Swagger UI), embed how-to + code samples, contributor docs.
+- Closed-source tiers (staying in the private monorepo):
+  - `apps/web` — dashboard + marketing. Open-source deferred until the dashboard stabilizes.
+  - `apps/mobile` — same rationale; reassess alongside the Kotlin-voicemail rearchitecture.
+  - `functions/` — **permanently proprietary**. This is the product (transcription, voice isolation, scoring, social video).
+- **Preserve during Phase 4** so Phase 4b stays mechanical:
+  - Keep public docs in plain markdown under `docs/` (don't re-home them into `apps/web/src/app/docs` as MDX).
+  - Move /api/oembed (preserving its top-level path) to the core-api service alongside the /api/v1/* route tree.
+  - When touching `apps/web/src/components/public/*`, avoid adding deep `apps/web` couplings (dashboard-specific hooks, closed-tier state). Stronger guardrail: pass all impure dependencies (API clients, auth state, navigation) in via **props or a generic context defined inside the component file itself** — so the component's interface is portable to `packages/embed-ui/` without importing `apps/web` hooks.
 
 ### Phase 5 — AT Protocol Federation (Deferred)
 
@@ -295,7 +322,7 @@ These are deliberately unresolved. The spec should be updated when they're decid
 - **Database portability target.** Postgres is the obvious canonical alternative to Firestore, but which library (pg, Prisma, Drizzle, Kysely)? Decision deferred until someone actually writes the second implementation.
 - **Event mechanism post-Firestore.** Firestore triggers work today. For self-hosters on Postgres, the options are webhook callbacks, pub/sub via NATS/Redis, or a LISTEN/NOTIFY abstraction. Decision deferred.
 - **Licensing.** Open-core projects vary from MIT (Sentry) to AGPL (Mattermost) to source-available-only (BSL). Needs its own decision, ideally before the first external contributor.
-- **Mobile app openness.** `apps/mobile` is currently in the monorepo. Open-source alongside core, keep closed, or split its own repo? Not urgent; decide when core is extracted.
+- **Mobile app openness.** ~~`apps/mobile` is currently in the monorepo. Open-source alongside core, keep closed, or split its own repo? Not urgent; decide when core is extracted.~~ **Resolved (2026-04-23): `apps/mobile` stays closed for now**, in the private monorepo alongside `apps/web`. Same rationale: product iteration is still active, so open-sourcing would freeze decisions that are in motion. Long-term target is open — revisit after the Kotlin-native-voicemail rearchitecture settles. See the End State table for the per-client openness map.
 - **RSS feed output.** Today `(public)/feeds/[handle]/rss/route.ts` renders RSS as a Route Handler backed by direct service calls. Whether this stays a render-layer concern or becomes a core API concern (or a separate feed service) depends on where podcast strategy lands — distribution-only, ingestion-only, or both.
 - **Billing and entitlement enforcement.** Core doesn't know about paid tiers. Hosted does. Where exactly does a "this feature requires a hosted subscription" check live? Likely in hosted's enrichment subscriber, rejecting work for accounts without entitlements — but needs a concrete design.
 - **Service-to-service dependency injection (Phase 2.5).** ~~Needs a design pass before file moves can begin.~~ **Resolved**: the `CoreServices` DI container pattern is prototyped on `feeds.ts` and retrofitted into `hydration-dependencies.ts` and `prompts.ts`. See Task D.
