@@ -60,7 +60,7 @@ vox-pop-simple/              # private monorepo today
 
 Post-extraction (Phase 4b, via `git subtree split`):
 - **Public repo** (e.g. `vox-pop-core`): `packages/core/`, `apps/core-api/`, `packages/embed-ui/`, `packages/shared/`, `apps/embed/`, `docs/`, GitHub Pages site.
-- **Private repo** (stays `vox-pop-simple`): `apps/web/`, `apps/mobile/`, `functions/` (or `packages/hosted/`). Consumes the public packages as npm externals.
+- **Private repo** (stays `vox-pop-simple`): `apps/web/`, `apps/mobile/`, `functions/` (or `packages/hosted/`). Consumes the public packages via workspace references (if the public repo is checked out locally — fastest inner loop) or as versioned dependencies published to GitHub Packages. **Exact strategy deferred to Phase 4b** — the right answer depends on whether lockstep changes between public and private code are frequent (favors workspace refs) or rare (favors versioned publish).
 
 Enforcement:
 - `packages/core/` has `firebase-admin` and `firebase/*` banned via ESLint `no-restricted-imports`.
@@ -309,7 +309,7 @@ Expected impact, from [the scoping analysis in the PR thread](#):
 - **Preserve during Phase 4** so Phase 4b stays mechanical:
   - Keep public docs in plain markdown under `docs/` (don't re-home them into `apps/web/src/app/docs` as MDX).
   - Move /api/oembed (preserving its top-level path) to the core-api service alongside the /api/v1/* route tree.
-  - When touching `apps/web/src/components/public/*`, avoid adding deep `apps/web` couplings (dashboard-specific hooks, closed-tier state) — those components are the seed of `packages/embed-ui/`.
+  - When touching `apps/web/src/components/public/*`, avoid adding deep `apps/web` couplings (dashboard-specific hooks, closed-tier state). Stronger guardrail: pass all impure dependencies (API clients, auth state, navigation) in via **props or a generic context defined inside the component file itself** — so the component's interface is portable to `packages/embed-ui/` without importing `apps/web` hooks.
 
 ### Phase 5 — AT Protocol Federation (Deferred)
 
