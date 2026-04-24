@@ -6,8 +6,13 @@ rootDirectory: apps/web
 # See https://firebase.google.com/docs/app-hosting/configure#cloud-run
 runConfig:
   minInstances: 0
+  # Cloud Run requires startupProbe.timeoutSeconds <= periodSeconds. Total
+  # startup window stays at failureThreshold × periodSeconds = 300s (5 min),
+  # which is plenty for Next.js + Firebase Admin cold starts. The previous
+  # 240s timeout exceeded the 30s period and was a latent misconfig (from the
+  # App Hosting default template) — see PR #336 discussion.
   startupProbe:
-    timeoutSeconds: 240
+    timeoutSeconds: 10
     periodSeconds: 30
     failureThreshold: 10
   livenessProbe:
