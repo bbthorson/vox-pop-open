@@ -46,6 +46,7 @@ Stay in a single repository (`vox-pop-simple`) for now, but establish the core/h
 ```
 vox-pop-simple/              # private monorepo today
   apps/
+    core-api/                # open — Hono HTTP service. Created in Phase 4a.
     embed/                   # open — iframe client (Vite + React). Created in Phase 4b.
     web/                     # closed — dashboard + marketing (Next.js).
     mobile/                  # closed — iOS/Android (Expo).
@@ -58,7 +59,7 @@ vox-pop-simple/              # private monorepo today
 ```
 
 Post-extraction (Phase 4b, via `git subtree split`):
-- **Public repo** (e.g. `vox-pop-core`): `packages/core/`, `packages/embed-ui/`, `packages/shared/`, `apps/embed/`, `docs/`, GitHub Pages site.
+- **Public repo** (e.g. `vox-pop-core`): `packages/core/`, `apps/core-api/`, `packages/embed-ui/`, `packages/shared/`, `apps/embed/`, `docs/`, GitHub Pages site.
 - **Private repo** (stays `vox-pop-simple`): `apps/web/`, `apps/mobile/`, `functions/` (or `packages/hosted/`). Consumes the public packages as npm externals.
 
 Enforcement:
@@ -293,7 +294,7 @@ Expected impact, from [the scoping analysis in the PR thread](#):
 
 **Entry:** Phase 3 stable in production. **Exit:** core runs as its own deployment; hosted runs as a separate deployment; both can be deployed independently.
 
-- Split core into a dedicated service (Cloud Run, separate Next.js API-only app, or equivalent).
+- Split core into a dedicated service: **`apps/core-api/` built with [Hono](https://hono.dev), deployed as a second Firebase App Hosting backend.** App Hosting has first-class Hono support, so we reuse the existing CI/CD, Cloud Logging, and `apphosting.yaml` patterns. Next.js is deliberately NOT used — core-api serves only JSON, no RSC/routing/rendering, and Next.js's runtime footprint (~100MB+) dwarfs Hono's (~15MB) for a service that does none of Next's work. Self-hosters can run the same Hono service on any Node-compatible target (Cloud Run, Docker, Cloudflare Workers, bare Node).
 - Hosted remains as Cloud Functions (`functions/`). It stays physically put; relocation to `packages/hosted/` is deferred until hosted needs a different runtime (Cloud Run, GPU workloads, etc.).
 - `apps/web`, `apps/mobile`, and the embed all become pure clients of core's HTTP API. All three stay in the private monorepo during Phase 4.
 - **Phase 4b — open-source cut** (lands after Phase 4 stabilizes):
