@@ -310,6 +310,12 @@ Expected impact, from [the scoping analysis in the PR thread](#):
   - Keep public docs in plain markdown under `docs/` (don't re-home them into `apps/web/src/app/docs` as MDX).
   - Move /api/oembed (preserving its top-level path) to the core-api service alongside the /api/v1/* route tree.
   - When touching `apps/web/src/components/public/*`, avoid adding deep `apps/web` couplings (dashboard-specific hooks, closed-tier state). Stronger guardrail: pass all impure dependencies (API clients, auth state, navigation) in via **props or a generic context defined inside the component file itself** — so the component's interface is portable to `packages/embed-ui/` without importing `apps/web` hooks.
+- **Post-4a follow-ups** (named but not blocking — clean up once core-api is stable):
+  - **Split service accounts.** core-api and apps/web currently share `ADMIN_SERVICE_ACCOUNT_JSON`. Post-flip, split into two Firebase service accounts with narrower IAM scopes (core-api: Firestore + Firebase Auth read/write; apps/web: session-cookie verify only). Smaller blast radius per compromise; independent rotation; cleaner audit trail.
+  - **Split rate-limit Firestore collections.** Both backends currently write to the same `rate_limits` collection keyed by IP, so a burst on one deployment's origin affects the other. Post-flip, give each backend its own collection for independent limits and separable observability.
+  - **CSP per origin.** core-api gets a narrower CSP than apps/web (API-tier: no inline scripts, no third-party embeds). Cloning apps/web's policy verbatim is too permissive; tighten after the flip proves stable.
+  - **Migrate apps/web from Winston to pino.** core-api uses pino from its first real-endpoint PR; apps/web keeps Winston today but should migrate for server-side structured-logging consistency. Not urgent (Winston works); worth doing before external contributors arrive.
+  - **Mobile observability.** `apps/mobile` logging is currently `console`. Wire up Sentry or Crashlytics with structured breadcrumbs when mobile iteration resumes. Separate from the pino migration — React Native's logging story is fundamentally different from server-side Node.
 
 ### Phase 5 — AT Protocol Federation (Deferred)
 
