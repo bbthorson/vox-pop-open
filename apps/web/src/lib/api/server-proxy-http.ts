@@ -1,9 +1,10 @@
 import 'server-only';
 import { cache } from 'react';
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { z } from 'zod';
 import { EnrichedReplierSchema, HandleResolutionSchema, OrganizationMemberViewSchema, OrganizationViewSchema, OrgProfileDataSchema, ProfileViewSchema, PromptViewSchema, ReplyViewSchema, UserProfileDataSchema } from 'shared/types';
 import { APP_CONFIG } from '@/config/app';
+import { SESSION_COOKIE_NAME } from '@/lib/constants';
 import type { InprocessImpl } from './server-proxy-inprocess';
 
 /**
@@ -68,19 +69,43 @@ async function getJson<S extends z.ZodTypeAny>(
     schema: S,
     options: GetJsonOptions = {},
 ): Promise<z.infer<S>> {
-    // Base URL is read from `APP_CONFIG.BASE_URL` (backed by
-    // `NEXT_PUBLIC_BASE_URL`) — a controlled config value, NEVER from
-    // incoming request headers. Reading the host from `Host` /
-    // `X-Forwarded-Host` would let an attacker spoof the destination and
-    // exfiltrate forwarded session cookies (SSRF / Host Header Injection).
-    // The in-process Next.js server is always reachable at the canonical
-    // public URL on Firebase App Hosting; self-hosters set this to their
-    // own deployment's URL.
-    const base = APP_CONFIG.BASE_URL;
+    // Base URL: if CORE_API_BASE_URL is set, route to the standalone core-api
+    // backend (Phase 4a step C — transport flip). When unset, falls back to
+    // APP_CONFIG.BASE_URL (same-origin; the historical Phase 3.1 behavior).
+    //
+    // NEVER read the host from incoming request headers — that's an SSRF /
+    // Host Header Injection vector. Both env vars are controlled config.
+    const base = process.env.CORE_API_BASE_URL || APP_CONFIG.BASE_URL;
+
+    // Auth: forward the session cookie value in an `Authorization: Bearer`
+    // header. core-api's SessionVerifier accepts either an ID token or a
+    // session cookie under this header; apps/web's getAuthenticatedUid is
+    // now widened to do the same, so same-origin fallback still works.
+    //
+    // Cookie forwarding (the old mechanism) is dropped here — when we're
+    // calling core-api cross-origin, browsers wouldn't attach the
+    // apps/web session cookie anyway, and Authorization: Bearer is the
+    // portable transport.
     const h = await headers();
-    const cookie = h.get('cookie');
+    const authFromHeader = h.get('authorization');
+    let authHeader: string | null = authFromHeader;
+    if (!authHeader) {
+        // No upstream Authorization — pull the session cookie value and
+        // re-wrap it as a Bearer token. In the RSC context, `cookies()`
+        // returns the incoming cookie store.
+        try {
+            const cookieStore = await cookies();
+            const sessionCookie = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+            if (sessionCookie) {
+                authHeader = `Bearer ${sessionCookie}`;
+            }
+        } catch {
+            // cookies() can throw in some edge contexts — silent fallthrough.
+        }
+    }
+
     const res = await fetch(`${base}${path}`, {
-        headers: cookie ? { cookie } : {},
+        headers: authHeader ? { authorization: authHeader } : {},
         // Rely on React `cache()` at each method for per-render dedup.
         // `no-store` avoids Next's Data Cache layering another cache on top.
         cache: 'no-store',

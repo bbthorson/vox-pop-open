@@ -16,8 +16,14 @@ vi.mock('react', () => ({
     },
 }));
 
-const { mockHeaders } = vi.hoisted(() => ({ mockHeaders: vi.fn() }));
-vi.mock('next/headers', () => ({ headers: mockHeaders }));
+const { mockHeaders, mockCookies } = vi.hoisted(() => ({
+    mockHeaders: vi.fn(),
+    mockCookies: vi.fn(),
+}));
+vi.mock('next/headers', () => ({
+    headers: mockHeaders,
+    cookies: mockCookies,
+}));
 
 // Pin `APP_CONFIG.BASE_URL` to a known value so assertions on the fetched
 // URL don't depend on the test-runner's environment.
@@ -25,10 +31,152 @@ vi.mock('@/config/app', () => ({
     APP_CONFIG: { BASE_URL: 'https://app.example.com' },
 }));
 
+vi.mock('@/lib/constants', () => ({
+    SESSION_COOKIE_NAME: '__session',
+}));
+
 import { httpImpl } from './server-proxy-http';
 
-const cookieOnly = (value: string | null) => ({
-    get: (name: string) => (name.toLowerCase() === 'cookie' ? value : null),
+/**
+ * Test helper: fake `next/headers`'s `headers()` result. We only ever read
+ * `get('authorization')` or `get('cookie')` from within server-proxy-http,
+ * so returning null for everything else is fine.
+ */
+const fakeHeaders = (authValue: string | null = null) => ({
+    get: (name: string) => (name.toLowerCase() === 'authorization' ? authValue : null),
+});
+
+/**
+ * Test helper: fake `cookies()` result. Reads `__session` (per the
+ * SESSION_COOKIE_NAME mock above) and returns the provided cookie value,
+ * or null for other names.
+ */
+const fakeCookies = (sessionValue: string | null = null) => ({
+    get: (name: string) =>
+        name === '__session' && sessionValue !== null ? { value: sessionValue } : undefined,
+});
+
+/**
+ * The old transport forwarded `Cookie: __session=...`. The new one reads
+ * the session cookie value and re-wraps as `Authorization: Bearer ...`.
+ * This helper gives tests the equivalent setup — the mock call below
+ * simulates "viewer has a valid session cookie, no explicit Authorization
+ * header present".
+ *
+ * The string passed is the COOKIE VALUE (what used to live after the
+ * `__session=` in the old test fixtures).
+ */
+const sessionPresent = (sessionCookieValue: string) => {
+    mockHeaders.mockResolvedValue(fakeHeaders(null));
+    mockCookies.mockResolvedValue(fakeCookies(sessionCookieValue));
+};
+
+/**
+ * No session + no Authorization header — anonymous RSC render.
+ */
+const sessionAbsent = () => {
+    mockHeaders.mockResolvedValue(fakeHeaders(null));
+    mockCookies.mockResolvedValue(fakeCookies(null));
+};
+
+/**
+ * Shim for legacy tests that used `cookieOnly(...)`. Takes the full
+ * `__session=value` cookie-header string form; extracts the value and
+ * wires up both the headers (no auth) + cookies (session present)
+ * mocks the same way the production transport reads them.
+ */
+const cookieOnly = (value: string | null) => {
+    if (value === null) {
+        sessionAbsent();
+    } else {
+        // Accept either `__session=x` or just `x`.
+        const match = value.match(/__session=(.*)/);
+        const sessionValue = match ? match[1] : value;
+        sessionPresent(sessionValue);
+    }
+    return fakeHeaders(null);
+};
+
+describe('CORE_API_BASE_URL transport flip', () => {
+    const originalFetch = global.fetch;
+    const originalCoreApiBaseUrl = process.env.CORE_API_BASE_URL;
+
+    beforeEach(() => {
+        mockHeaders.mockReset();
+        mockCookies.mockReset();
+    });
+
+    afterEach(() => {
+        global.fetch = originalFetch;
+        if (originalCoreApiBaseUrl === undefined) {
+            delete process.env.CORE_API_BASE_URL;
+        } else {
+            process.env.CORE_API_BASE_URL = originalCoreApiBaseUrl;
+        }
+    });
+
+    it('defaults to APP_CONFIG.BASE_URL when CORE_API_BASE_URL is unset', async () => {
+        delete process.env.CORE_API_BASE_URL;
+        sessionPresent('flip-test-default');
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ success: true, data: null }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.feeds!.getCachedHandleResolution!('default-base');
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://app.example.com/api/v1/resolve/default-base');
+    });
+
+    it('routes to CORE_API_BASE_URL when set (Phase 4a flip)', async () => {
+        process.env.CORE_API_BASE_URL = 'https://core-api.example.com';
+        sessionPresent('flip-test-core');
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ success: true, data: null }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.feeds!.getCachedHandleResolution!('core-base');
+
+        const [url, init] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://core-api.example.com/api/v1/resolve/core-base');
+        expect(init.headers).toEqual({ authorization: 'Bearer flip-test-core' });
+    });
+
+    it('prefers an explicit upstream Authorization header over the session cookie', async () => {
+        // When apps/web's RSC is called with an Authorization header already
+        // set (e.g., mobile client's Firebase ID token hitting RSC), forward
+        // it as-is rather than replacing with the session cookie.
+        mockHeaders.mockResolvedValue(fakeHeaders('Bearer id-token-xyz'));
+        mockCookies.mockResolvedValue(fakeCookies('ignored-session'));
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ success: true, data: null }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.feeds!.getCachedHandleResolution!('mobile');
+
+        const [, init] = fetchMock.mock.calls[0];
+        expect(init.headers).toEqual({ authorization: 'Bearer id-token-xyz' });
+    });
+
+    it('omits Authorization when no session cookie and no upstream auth', async () => {
+        sessionAbsent();
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ success: true, data: null }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.feeds!.getCachedHandleResolution!('anon-flip');
+
+        const [, init] = fetchMock.mock.calls[0];
+        expect(init.headers).toEqual({});
+    });
 });
 
 describe('httpImpl.feeds.getCachedHandleResolution', () => {
@@ -59,7 +207,7 @@ describe('httpImpl.feeds.getCachedHandleResolution', () => {
         expect(fetchMock).toHaveBeenCalledTimes(1);
         const [url, init] = fetchMock.mock.calls[0];
         expect(url).toBe('https://app.example.com/api/v1/resolve/alice');
-        expect(init.headers).toEqual({ cookie: '__session=session-token' });
+        expect(init.headers).toEqual({ authorization: 'Bearer session-token' });
         expect(init.cache).toBe('no-store');
         expect(result).toEqual({
             type: 'user',
@@ -195,7 +343,7 @@ describe('httpImpl.feeds.getCachedUserProfileData', () => {
 
         const [url, init] = fetchMock.mock.calls[0];
         expect(url).toBe('https://app.example.com/api/v1/users/dana/profile');
-        expect(init.headers).toEqual({ cookie: '__session=profile-session' });
+        expect(init.headers).toEqual({ authorization: 'Bearer profile-session' });
         expect(init.cache).toBe('no-store');
         expect(result).toEqual({
             profileUser: { id: 'dana_uid', unreadReplyCount: 0, newReplierCount: 0 },
@@ -360,7 +508,7 @@ describe('httpImpl.replies.getRepliesForPrompt', () => {
         const [url, init] = fetchMock.mock.calls[0];
         // No query params appended when options is undefined.
         expect(url).toBe('https://app.example.com/api/v1/prompts/p-42/replies');
-        expect(init.headers).toEqual({ cookie: '__session=replies-session' });
+        expect(init.headers).toEqual({ authorization: 'Bearer replies-session' });
         expect(result).toHaveLength(1);
     });
 
@@ -468,7 +616,7 @@ describe('httpImpl.prompts.getCachedPromptData', () => {
 
         const [url, init] = fetchMock.mock.calls[0];
         expect(url).toBe('https://app.example.com/api/v1/prompts/p-happy');
-        expect(init.headers).toEqual({ cookie: '__session=prompt-session' });
+        expect(init.headers).toEqual({ authorization: 'Bearer prompt-session' });
         expect(init.cache).toBe('no-store');
         expect(result?.record.id).toBe('p-happy');
     });
@@ -587,7 +735,7 @@ describe('httpImpl.prompts.getPromptData', () => {
         expect(fetchMock).toHaveBeenCalledTimes(2);
         const [url, init] = fetchMock.mock.calls[0];
         expect(url).toBe('https://app.example.com/api/v1/prompts/p-nc-happy');
-        expect(init.headers).toEqual({ cookie: '__session=prompt-nc-session' });
+        expect(init.headers).toEqual({ authorization: 'Bearer prompt-nc-session' });
     });
 
     it('returns null on 404', async () => {
@@ -697,7 +845,7 @@ describe('httpImpl.feeds.getPeopleList', () => {
         const [url, init] = fetchMock.mock.calls[0];
         // No query params — personal context implied.
         expect(url).toBe('https://app.example.com/api/v1/people/list');
-        expect(init.headers).toEqual({ cookie: '__session=people-session' });
+        expect(init.headers).toEqual({ authorization: 'Bearer people-session' });
         expect(result).toHaveLength(1);
         expect(result[0].profile.id).toBe('replier-1');
     });
@@ -868,7 +1016,7 @@ describe('httpImpl.prompts.getPromptsForUser', () => {
 
         const [url, init] = fetchMock.mock.calls[0];
         expect(url).toBe('https://app.example.com/api/v1/users/uid-1/prompts?limit=20');
-        expect(init.headers).toEqual({ cookie: '__session=ppl-session' });
+        expect(init.headers).toEqual({ authorization: 'Bearer ppl-session' });
         expect(result).toHaveLength(1);
     });
 
@@ -1047,7 +1195,7 @@ describe('httpImpl.organizations.getUserOrganizations (first authenticated port)
 
         const [url, init] = fetchMock.mock.calls[0];
         expect(url).toBe('https://app.example.com/api/v1/users/me/organizations');
-        expect(init.headers).toEqual({ cookie: '__session=me-orgs-session' });
+        expect(init.headers).toEqual({ authorization: 'Bearer me-orgs-session' });
         expect(result).toHaveLength(2);
     });
 
@@ -1117,7 +1265,7 @@ describe('httpImpl.organizations.getOrganization', () => {
 
         const [url, init] = fetchMock.mock.calls[0];
         expect(url).toBe('https://app.example.com/api/v1/organizations/org-42');
-        expect(init.headers).toEqual({ cookie: '__session=org-by-id-session' });
+        expect(init.headers).toEqual({ authorization: 'Bearer org-by-id-session' });
         expect(result?.record.id).toBe('org-42');
     });
 
@@ -1212,7 +1360,7 @@ describe('httpImpl.organizations.getMembers', () => {
 
         const [url, init] = fetchMock.mock.calls[0];
         expect(url).toBe('https://app.example.com/api/v1/organizations/org-42/members');
-        expect(init.headers).toEqual({ cookie: '__session=org-members-session' });
+        expect(init.headers).toEqual({ authorization: 'Bearer org-members-session' });
         expect(result).toHaveLength(2);
         expect(result[0].record.role).toBe('owner');
     });
@@ -1330,7 +1478,7 @@ describe('httpImpl.users.getCachedUserByUid', () => {
 
         const [url, init] = fetchMock.mock.calls[0];
         expect(url).toBe('https://app.example.com/api/v1/users/uid-1');
-        expect(init.headers).toEqual({ cookie: '__session=user-by-uid-session' });
+        expect(init.headers).toEqual({ authorization: 'Bearer user-by-uid-session' });
         expect(result?.id).toBe('uid-1');
     });
 
