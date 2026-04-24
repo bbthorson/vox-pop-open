@@ -109,6 +109,7 @@ Editorial-only components in `apps/web/src/components/public/`:
 Legacy files kept for `?mode=embed` and `?mode=card`:
 
 - `TwoDotsLayout.tsx`, `ListenDot.tsx`, `ReplyDot.tsx`, `PromptCard.tsx`, `PromptRow.tsx` — still used by embed and card-mode surfaces. Do not delete.
+- **These files are the seed of `packages/embed-ui/`** (see [`decoupling-migration.md`](decoupling-migration.md) § Phase 4b). When touching them, avoid introducing deep couplings to `apps/web` — no dashboard hooks, no closed-tier state, no `apps/web/src/config/*` references beyond the design tokens. They'll be extracted as an open-source package during Phase 4b; keeping them portable in-place makes the move mechanical.
 
 ## 6. Spacing and rhythm
 
