@@ -131,3 +131,10 @@ env:
     value: "http"
     availability:
       - RUNTIME
+  # Phase 4a transport flip: route serverProxy HTTP calls to the standalone
+  # core-api App Hosting backend instead of same-origin /api/v1/*. Unset to
+  # roll back to same-origin behavior.
+  - variable: CORE_API_BASE_URL
+    value: "https://vox-pop-core-api--vox-pop-simple.us-east4.hosted.app"
+    availability:
+      - RUNTIME
