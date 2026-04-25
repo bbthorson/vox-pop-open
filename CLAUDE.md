@@ -5,7 +5,7 @@
 Vox Pop is an engagement and productivity tool for content creators and podcasters. It enables creators to capture high-quality audio responses from their audience.
 
 **Tech Stack:**
-*   **Open-core API:** Hono (`apps/core-api`) + firebase-admin. Standalone deployment on Firebase App Hosting; serves `/api/v1/*` for both apps/web RSC and direct mobile/embed clients.
+*   **Open-core API:** Hono (`apps/core-api`) + firebase-admin. Standalone deployment on Firebase App Hosting; serves `/api/v1/*` for both apps/web RSC and direct mobile/embed clients. **Deploys from the public mirror** (`bbthorson/vox-pop-core`), not this repo — auto-synced via `.github/workflows/sync-public-core.yml` when commits to master touch `apps/core-api/`, `packages/core/`, or `packages/shared/`. See `docs/4b-carveout-runbook.md` § "keeping the public repo in sync".
 *   **Frontend (Web):** Next.js (App Router), React, Tailwind CSS, Shadcn/UI (`apps/web`). Pure HTTP client of `apps/core-api` post-flip via `serverProxy` + `CORE_API_BASE_URL`.
 *   **Frontend (Mobile):** Expo React Native (`apps/mobile`).
 *   **Backend services:** Firebase (Auth, Firestore, Storage, Cloud Functions).

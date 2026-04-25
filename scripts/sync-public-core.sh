@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+#
+# Sync apps/core-api, packages/core, packages/shared from this private repo
+# (bbthorson/vox-pop) to the public mirror at bbthorson/vox-pop-core. Pushing
+# to the public main triggers App Hosting to redeploy the vox-pop-core-api
+# backend.
+#
+# Usage:
+#   ./scripts/sync-public-core.sh
+#
+# Prerequisites:
+#   - Local clone of the public repo at $VOX_POP_CORE_PATH
+#     (defaults to ~/Code/personal/vox-pop-core).
+#   - Push access to bbthorson/vox-pop-core. Uses HTTPS via gh-cached creds
+#     by default; override with `git remote set-url core-public ...` for SSH.
+#
+# Mechanism: `git subtree push` extracts each subdir's history into a
+# detached branch on the public remote, then we `git subtree merge` each one
+# back at the right prefix on the public main. See
+# docs/4b-carveout-runbook.md § "keeping the public repo in sync" for the
+# manual breakdown.
+#
+# This script is the manual fallback. Normal flow is automatic:
+# .github/workflows/sync-public-core.yml runs on every push to master that
+# touches one of the three subtrees.
+
+set -euo pipefail
+
+PUBLIC_REPO_PATH=${VOX_POP_CORE_PATH:-$HOME/Code/personal/vox-pop-core}
+PUBLIC_REMOTE_URL=${VOX_POP_CORE_REMOTE:-https://github.com/bbthorson/vox-pop-core.git}
+SUBTREES=(apps/core-api packages/core packages/shared)
+PRIVATE_REPO_PATH=$(git -C "$(dirname "$0")/.." rev-parse --show-toplevel)
+
+if [[ ! -d "$PUBLIC_REPO_PATH/.git" ]]; then
+    echo "✗ public repo not found at $PUBLIC_REPO_PATH" >&2
+    echo "  set VOX_POP_CORE_PATH or clone:" >&2
+    echo "    git clone $PUBLIC_REMOTE_URL $PUBLIC_REPO_PATH" >&2
+    exit 1
+fi
+
+cd "$PRIVATE_REPO_PATH"
+
+# Ensure the private repo has a 'core-public' remote pointing at the public mirror.
+if ! git remote get-url core-public >/dev/null 2>&1; then
+    echo "→ adding remote 'core-public' → $PUBLIC_REMOTE_URL"
+    git remote add core-public "$PUBLIC_REMOTE_URL"
+fi
+
+for prefix in "${SUBTREES[@]}"; do
+    branch="sync-${prefix//\//-}"
+    echo "→ subtree push $prefix → core-public/$branch"
+    git subtree push --prefix="$prefix" core-public "$branch"
+done
+
+cd "$PUBLIC_REPO_PATH"
+git fetch origin
+git checkout main
+git pull origin main
+
+for prefix in "${SUBTREES[@]}"; do
+    branch="sync-${prefix//\//-}"
+    echo "→ subtree merge origin/$branch into $prefix"
+    if ! git subtree merge --prefix="$prefix" -m "sync: $prefix from private master" "origin/$branch"; then
+        echo "✗ merge conflict in $prefix — resolve manually then re-run" >&2
+        exit 1
+    fi
+done
+
+git push origin main
+echo "✓ public repo synced; App Hosting will redeploy vox-pop-core-api"

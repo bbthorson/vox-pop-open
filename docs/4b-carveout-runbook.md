@@ -163,20 +163,51 @@ git branch -D 4b-split-core-api 4b-split-pkg-core 4b-split-pkg-shared
 
 The split branches were one-shot scratch refs.
 
-## Future: keeping the public repo in sync
+## Keeping the public repo in sync (production deploy path)
 
-When you change `apps/core-api/`, `packages/core/`, or `packages/shared/` in the private repo, push those commits to the public repo:
+The `vox-pop-core-api` App Hosting backend deploys from **the public repo** (`bbthorson/vox-pop-core`), not from this private repo. The public repo's root has a self-contained `package-lock.json` that resolves the `apps/core-api` workspace cleanly; the private monorepo's hoisted lockfile causes App Hosting build failures when the backend's `rootDirectory` is set to a sub-app. See `docs/decoupling-migration.md` § Phase 4b for the deeper rationale.
+
+Two ways to sync — the workflow handles 99% of cases automatically; the script is the manual fallback.
+
+### Automatic (default): `.github/workflows/sync-public-core.yml`
+
+Triggered on every push to `master` whose changes touch one of the three subtrees. Clones the public repo, runs `git subtree pull --squash` for each subtree from the private remote, and pushes to public `main`. App Hosting picks up the push and rebuilds `vox-pop-core-api`.
+
+Setup (one-time):
+1. Create a fine-grained PAT scoped to `bbthorson/vox-pop-core` with **`Contents: read/write`**.
+2. On the private repo: Settings → Secrets and variables → Actions → New repository secret → name `PUBLIC_REPO_TOKEN`, value = the PAT.
+
+Manual trigger: Actions → "Sync core to public mirror" → Run workflow.
+
+### Manual fallback: `scripts/sync-public-core.sh`
+
+Use when you need to force a sync (e.g., the workflow was disabled, or you want to verify locally before pushing). Requires a local clone of the public repo at `~/Code/personal/vox-pop-core/` (override with `VOX_POP_CORE_PATH=...`).
 
 ```bash
-cd ~/Code/personal/vox-pop-simple
-git subtree push --prefix=apps/core-api git@github.com:bbthorson/vox-pop-core.git apps-core-api-sync
-git subtree push --prefix=packages/core   git@github.com:bbthorson/vox-pop-core.git pkg-core-sync
-git subtree push --prefix=packages/shared git@github.com:bbthorson/vox-pop-core.git pkg-shared-sync
+./scripts/sync-public-core.sh
 ```
 
-Then in the public repo, merge each `*-sync` branch into `main` (or open them as PRs first, your call).
+Underneath, this is just:
+
+```bash
+git remote add core-public https://github.com/bbthorson/vox-pop-core.git  # one-time
+git subtree push --prefix=apps/core-api    core-public sync-apps-core-api
+git subtree push --prefix=packages/core    core-public sync-packages-core
+git subtree push --prefix=packages/shared  core-public sync-packages-shared
+# then in the public repo:
+git subtree merge --prefix=apps/core-api   -m "sync: apps/core-api"   origin/sync-apps-core-api
+git subtree merge --prefix=packages/core   -m "sync: packages/core"   origin/sync-packages-core
+git subtree merge --prefix=packages/shared -m "sync: packages/shared" origin/sync-packages-shared
+git push origin main
+```
 
 `git subtree push` is fairly heavy — it re-walks history every time. For frequent updates, switch to a `git filter-repo` based mirror script. Not needed yet at solo-developer cadence.
+
+### Files at the public repo root
+
+The public repo has a root `apphosting.yaml` (with `rootDirectory: apps/core-api` + the env block) that **shadows** the `apps/core-api/apphosting.yaml` carried in by the subtree split. App Hosting uses the root one because the backend is configured with `rootDirectory: /`. The lower file is kept for parity with the private monorepo's source tree but is unused at deploy time.
+
+Root-level public-repo files (`apphosting.yaml`, root `package.json`, `tsconfig.json`, etc.) are **not** part of the auto-sync. They're managed by direct commits to the public repo (which Brad makes on the rare occasions they need to change).
 
 ## What's NOT in the carve-out (yet)
 

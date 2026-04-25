@@ -1,0 +1,69 @@
+name: Sync core to public mirror
+
+# Auto-syncs apps/core-api, packages/core, packages/shared from this private
+# repo to bbthorson/vox-pop-core when commits to master touch any of them.
+# Pushing to the public main triggers App Hosting to redeploy
+# vox-pop-core-api. See docs/4b-carveout-runbook.md.
+#
+# Requires repo secret `PUBLIC_REPO_TOKEN` — fine-grained PAT scoped to
+# bbthorson/vox-pop-core with `Contents: read/write` permission.
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'apps/core-api/**'
+      - 'packages/core/**'
+      - 'packages/shared/**'
+  workflow_dispatch: # allow manual trigger from the Actions UI
+
+concurrency:
+  group: sync-public-core
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clone public mirror
+        env:
+          PUBLIC_TOKEN: ${{ secrets.PUBLIC_REPO_TOKEN }}
+        run: |
+          if [ -z "$PUBLIC_TOKEN" ]; then
+            echo "::error::PUBLIC_REPO_TOKEN secret is not set"
+            exit 1
+          fi
+          git clone "https://x-access-token:${PUBLIC_TOKEN}@github.com/bbthorson/vox-pop-core.git" public
+
+      - name: Configure git identity in public clone
+        working-directory: public
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Add private remote (read-only via auto-provided GITHUB_TOKEN)
+        working-directory: public
+        env:
+          PRIVATE_TOKEN: ${{ github.token }}
+        run: |
+          git remote add private "https://x-access-token:${PRIVATE_TOKEN}@github.com/bbthorson/vox-pop.git"
+          git fetch private master
+
+      - name: Subtree-pull each subdirectory
+        working-directory: public
+        run: |
+          for prefix in apps/core-api packages/core packages/shared; do
+            echo "→ subtree pull $prefix from private/master"
+            # --squash collapses the synced range into a single merge commit
+            # in the public repo; full granular history stays in the private
+            # source-of-truth.
+            git subtree pull --prefix="$prefix" private master --squash \
+              -m "sync: $prefix from private master ($GITHUB_SHA)" || {
+                echo "::error::subtree pull conflict in $prefix — resolve manually"
+                exit 1
+              }
+          done
+
+      - name: Push public main
+        working-directory: public
+        run: git push origin main
