@@ -1,7 +1,11 @@
 # AT Protocol Lexicon Alignment
 
+> **Heads-up (2026-04-25):** Lexicons live in **open-core**. This file (and the `lexicons/` directory it will move into in Phase 4c) is the source of truth for the AT Protocol record shapes Vox Pop publishes. See [`4c-atproto-prompts.md`](4c-atproto-prompts.md) for the in-progress phase that introduces actual JSON lexicon files + a publisher in `packages/core`.
+>
+> **Scoping decision:** Phase 4c ships **Prompts + Profile** lexicons and a publisher. **Replies are deferred** — they carry AI-enriched fields (transcription, sentiment, engagement scores) populated by the closed-tier `functions/`. Publishing them faithfully would leak premium output for free; a public-projection lexicon design is needed first.
+
 ## Overview
-This document maps the current Vox Pop data model to hypothetical AT Protocol Lexicons. This ensures that our architecture remains compatible with future decentralization and interoperability.
+This document maps the current Vox Pop data model to AT Protocol Lexicons — the canonical schemas for federated record types. Maintaining alignment ensures our architecture stays compatible with decentralization and interoperability work.
 
 ## 1. com.voxpop.audio.prompt
 Maps to our `PromptRecord`.
