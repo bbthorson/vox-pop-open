@@ -11,7 +11,7 @@ Vox Pop follows an **open-core** model with a clean code-level split between the
 - **Open core (MIT, public)** — `apps/core-api/` + `packages/core/` + `packages/shared/`. The HTTP API surface, business logic, and data shapes. Self-hostable on any Firebase-compatible stack.
 - **Hosted only (closed, this monorepo)** — `apps/web/`, `apps/mobile/`, `functions/`. Dashboard UI, mobile client, AI enrichment (transcription, voice isolation, scoring), IVR / call-forwarding, and the embed widget for third-party sites.
 
-After Phase 4b lands, the open-core code lives in its own repo at [github.com/bbthorson/vox-pop-core](https://github.com/bbthorson/vox-pop-core); this monorepo continues to host the closed tiers and consumes the open-core packages via workspace reference. See [`docs/4b-carveout-runbook.md`](docs/4b-carveout-runbook.md) for the carve-out procedure and [`specs/decoupling-migration.md`](specs/decoupling-migration.md) § Phase 4b for the strategic context.
+**Phase 4a is complete** (April 2026) — every open-core endpoint serves out of `apps/core-api`, with apps/web routing through it via `serverProxy` + `CORE_API_BASE_URL`. **Phase 4b is in progress** — the MIT license + carve-out runbook are in-tree; the actual `git subtree split` into [github.com/bbthorson/vox-pop-core](https://github.com/bbthorson/vox-pop-core) is the remaining manual step. Once 4b runs, this monorepo continues to host the closed tiers and consumes the open-core packages via workspace reference. See [`docs/4b-carveout-runbook.md`](docs/4b-carveout-runbook.md) for the carve-out procedure and [`specs/decoupling-migration.md`](specs/decoupling-migration.md) § Phase 4b for the strategic context.
 
 See [FEATURES.md](FEATURES.md) for the per-feature openness map.
 

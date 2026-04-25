@@ -2,6 +2,13 @@
 
 This document outlines the long-term plans and future features for Vox Pop.
 
+## Phase status (architecture migration)
+
+- **Phase 4a — Core API extraction:** ✅ Complete (April 2026). All `/api/v1/*` endpoints ported from `apps/web` to the standalone `apps/core-api` Hono service. Bearer-token auth bridge, transport flip via `CORE_API_BASE_URL`. See [`specs/decoupling-migration.md`](specs/decoupling-migration.md) for the full play-by-play.
+- **Phase 4b — Open-source carve-out:** 🚧 In progress. License decision (MIT) + per-directory LICENSE files landed; the actual `git subtree split` into [github.com/bbthorson/vox-pop-core](https://github.com/bbthorson/vox-pop-core) is a manual one-shot tracked in [`docs/4b-carveout-runbook.md`](docs/4b-carveout-runbook.md).
+- **Phase 4c — AT Protocol prompt publishing (open-core):** 🗓 Planned. Lexicon JSON files + a pure `promptRecordToLexicon` transformation in `packages/core`; apps/web does the actual `repo.putRecord`. Replies deferred. See [`specs/4c-atproto-prompts.md`](specs/4c-atproto-prompts.md).
+- **Phase 5 — AT Protocol federation:** Deferred indefinitely. Reading other PDS records into our AppView is a separate design pass.
+
 ## Future Features
 
 ### Gemini AI Integration
