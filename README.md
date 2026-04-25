@@ -2,67 +2,163 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-Vox Pop is an engagement and productivity tool for content creators, podcasters, and communities. It allows creators to capture high-quality audio responses from their audience, streamline their workflow, and engage directly with their most dedicated listeners.
+Vox Pop is an engagement and productivity tool for content creators, podcasters, and communities. It captures high-quality audio responses from an audience and gives creators a CRM-style workspace to triage, transcribe, and reply.
 
-## Open-Core Model
+## Open-Core Architecture
 
-Vox Pop follows an **open-core** model. The base platform for recording and receiving voice messages is open source and self-hostable. Premium features (AI transcription, voice isolation, etc.) are layered on top through the hosted application and paid tiers. See [FEATURES.md](FEATURES.md) for the full tier breakdown.
+Vox Pop follows an **open-core** model with a clean code-level split between the open and hosted tiers:
+
+- **Open core (MIT, public)** — `apps/core-api/` + `packages/core/` + `packages/shared/`. The HTTP API surface, business logic, and data shapes. Self-hostable on any Firebase-compatible stack.
+- **Hosted only (closed, this monorepo)** — `apps/web/`, `apps/mobile/`, `functions/`. Dashboard UI, mobile client, AI enrichment (transcription, voice isolation, scoring), IVR / call-forwarding, and the embed widget for third-party sites.
+
+After Phase 4b lands, the open-core code lives in its own repo at [github.com/bbthorson/vox-pop-core](https://github.com/bbthorson/vox-pop-core); this monorepo continues to host the closed tiers and consumes the open-core packages via workspace reference. See [`docs/4b-carveout-runbook.md`](docs/4b-carveout-runbook.md) for the carve-out procedure and [`specs/decoupling-migration.md`](specs/decoupling-migration.md) § Phase 4b for the strategic context.
+
+See [FEATURES.md](FEATURES.md) for the per-feature openness map.
+
+## Architecture
+
+Two backends, one shared Firestore data plane:
+
+```
+Browser / Mobile / Embed
+     │
+     ▼
+apps/web (Next.js)              apps/core-api (Hono)
+  ├─ App Router pages              ├─ /api/v1/* — JSON API
+  ├─ RSC / serverProxy ────────────┤  (auth-gated read+write)
+  ├─ Auth-session cookies          └─ Firebase-wired bindings
+  ├─ IVR / Twilio (closed tier)
+  ├─ atproto OAuth callbacks
+  └─ Embed widget assets
+
+                   ▲                            ▲
+                   └─── shared session store ───┘
+                              │
+                              ▼
+                  Firebase (Auth + Firestore + Storage)
+                              │
+                              ▼
+                    functions/ (closed tier)
+                    AI enrichment: transcribe,
+                    score, voice-isolate
+```
+
+`apps/core-api` is a standalone [Hono](https://hono.dev) service — no Next.js, no React, no framework runtime overhead. Self-hosters can deploy it to Cloud Run, Docker, Cloudflare Workers, or any Node-compatible target.
+
+`apps/web` is a pure HTTP client of `apps/core-api` for the API surface (post Phase 4a transport flip), plus the closed-tier surfaces (dashboard, IVR, OAuth callbacks, embed assets) that stay first-party.
 
 ## Tech Stack
 
-- **Frontend (Web):** Next.js (App Router), React, Tailwind CSS
-- **Frontend (Mobile):** Expo (React Native), TypeScript
-- **UI Components:** Shadcn/UI, Radix UI
-- **Backend:** Firebase (Authentication [Phone + Magic Link], Firestore, Storage, Cloud Functions)
-- **AI Integration:** Google Gemini 1.5 Flash (Audio Transcription & Summarization)
-- **Logging/Ops:** Winston (Structured Logging), Custom API Rate Limiting
-- **Testing:** Vitest (Unit/Component), Playwright (E2E)
-- **Shared Types:** Zod for type-safe data validation (Records, Views, DTOs).
+- **Open-core API:** Hono + firebase-admin (`apps/core-api`).
+- **Web UI:** Next.js (App Router), React, Tailwind, Shadcn/UI (`apps/web`).
+- **Mobile:** Expo (React Native), TypeScript (`apps/mobile`).
+- **Backend services:** Firebase (Auth, Firestore, Storage, Cloud Functions).
+- **AI (closed tier):** Google Gemini 1.5 Flash (transcription, summarization).
+- **Logging:** pino (`core-api`), Winston (`apps/web` — migrating to pino post-4a).
+- **Validation:** Zod across packages — `Records`, `Views`, request/response codecs all defined once in `packages/shared`.
+- **Testing:** Vitest (unit + component), Playwright (E2E).
 
 ## Getting Started
 
-Follow these steps to set up the project locally.
-
 ### Prerequisites
 
-- Node.js (Version 22, as specified in `.nvmrc`)
-- npm (or your preferred package manager)
-- A Firebase project
+- Node.js 22 (see `.nvmrc`)
+- npm
+- A Firebase project (or use the local emulators — see below)
 
-### Installation
+### Install
 
-1.  **Clone the repository:**
-    ```bash
-    git clone https://github.com/bbthorson/vox-pop-simple.git
-    cd vox-pop-simple
-    ```
+```bash
+git clone https://github.com/bbthorson/vox-pop-simple.git
+cd vox-pop-simple
+npm install
+```
 
-2.  **Install dependencies:**
-    ```bash
-    npm install
-    ```
+### Environment
 
-3.  **Set up environment variables:**
-    Copy the example env files and fill in your Firebase project values:
-    ```bash
-    cp apps/web/.env.example apps/web/.env.local
-    ```
-    See `apps/web/.env.example` and `functions/.env.example` for all required variables. You can get Firebase config values from your Firebase project settings.
+Copy the example env files and fill in your Firebase project values:
 
-4.  **Run the development server:**
-    *   **Web App:** `npm run dev` (runs the web workspace)
-    *   **Mobile App:** `cd apps/mobile && npm start`
-    
-    The web app will start at `http://localhost:9002`.
+```bash
+cp apps/web/.env.example apps/web/.env.local
+```
+
+See `apps/web/.env.example` and `functions/.env.example` for all required variables.
+
+### Run
+
+```bash
+# Web app (Next.js dashboard) — http://localhost:9002
+npm run dev
+
+# Core API (Hono) — http://localhost:8080
+npm run dev -w @vox-pop/core-api
+
+# Mobile app
+cd apps/mobile && npm start
+```
+
+### With Firebase emulators (preferred for development)
+
+```bash
+npx firebase emulators:start --only auth,firestore,functions,storage --project demo-vox-pop
+
+# Then in separate terminals:
+npm run dev
+VOXPOP_USE_EMULATOR=true npm run dev -w @vox-pop/core-api
+```
+
+## Verification
+
+```bash
+# core-api
+npm run typecheck -w @vox-pop/core-api
+npm run lint -w @vox-pop/core-api
+npm run test -w @vox-pop/core-api -- --run
+npm run build -w @vox-pop/core-api      # esbuild; bundle stays < 500kb
+
+# apps/web
+npm run lint -w @vox-pop/web
+npm run test -w @vox-pop/web -- --run
+npm run build -w @vox-pop/web
+```
 
 ## Documentation
 
-- **[Project Context & Rules](GEMINI.md):** The single source of truth for architecture, workflow rules, and coding standards.
-- **[Design System](specs/design-system.md):** Specifications for UI components and styling.
-- **[Authentication Architecture](specs/auth-architecture.md):** Details on the authentication flow and architecture.
-- **[Data Model](specs/data-model.md):** Details on the application's data structure and relationships.
-- **[Testing Strategy](specs/testing-strategy.md):** Overview of the testing approach, tools, and methodologies.
+### Architecture & engineering
+
+- **[`specs/architecture.md`](specs/architecture.md)** — Two-backend topology, request paths, error shapes.
+- **[`specs/decoupling-migration.md`](specs/decoupling-migration.md)** — Phase-by-phase migration plan that landed the apps/web ↔ core-api split.
+- **[`specs/data-model.md`](specs/data-model.md)** — Firestore collections, schemas, index requirements.
+- **[`specs/auth-architecture.md`](specs/auth-architecture.md)** — Bearer-token + session-cookie flow, dual verification.
+- **[`specs/cloud-functions.md`](specs/cloud-functions.md)** — Background jobs and triggers.
+- **[`specs/audio-pipeline.md`](specs/audio-pipeline.md)** — Record → upload → AI enrichment.
+
+### Frontend & UI
+
+- **[`specs/frontend-patterns.md`](specs/frontend-patterns.md)** — React + Next.js conventions.
+- **[`specs/design-system.md`](specs/design-system.md)** — Workspace UI design system.
+- **[`specs/design-system-public.md`](specs/design-system-public.md)** — Editorial register for public pages.
+- **[`specs/mobile-app.md`](specs/mobile-app.md)** — Expo / React Native patterns.
+
+### Operations
+
+- **[`specs/testing-strategy.md`](specs/testing-strategy.md)** — Emulator-first testing approach.
+- **[`specs/signed-url-migration.md`](specs/signed-url-migration.md)** — Audio object access strategy.
+- **[`specs/upload-scanning.md`](specs/upload-scanning.md)** — Anti-abuse for anonymous uploads.
+- **[`specs/lexicons.md`](specs/lexicons.md)** — AT Protocol lexicon alignment.
+- **[`docs/4b-carveout-runbook.md`](docs/4b-carveout-runbook.md)** — Step-by-step open-source carve-out (Phase 4b).
+- **[`docs/openapi.yaml`](docs/openapi.yaml)** — OpenAPI 3.0 spec for `/api/v1/*`.
+
+### Project meta
+
+- **[`CLAUDE.md`](CLAUDE.md) / [`GEMINI.md`](GEMINI.md)** — Engineering rules + agent navigation guide.
+- **[`FEATURES.md`](FEATURES.md)** — Per-feature openness map (open-core vs hosted).
+- **[`CONTRIBUTING.md`](CONTRIBUTING.md)** — Contribution workflow.
+- **[`SECURITY.md`](SECURITY.md)** — Security disclosure process.
+- **[`roadmap.md`](roadmap.md)** — Forward-looking work.
 
 ## License
 
-MIT - see [LICENSE](LICENSE) for details.
+MIT — see [LICENSE](LICENSE) at the repo root.
+
+The open-core directories (`apps/core-api/`, `packages/core/`, `packages/shared/`) carry their own MIT `LICENSE` files so the license travels cleanly with the [Phase 4b subtree split](docs/4b-carveout-runbook.md) into the public [vox-pop-core](https://github.com/bbthorson/vox-pop-core) repo. The closed-tier directories (`apps/web/`, `apps/mobile/`, `functions/`) are governed by the root MIT license today; per [FEATURES.md](FEATURES.md), they're "Tier 2: Proprietary (Hosted App)" in intent and may receive their own restrictive licenses in a follow-up.
