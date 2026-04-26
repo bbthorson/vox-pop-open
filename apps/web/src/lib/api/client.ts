@@ -6,9 +6,34 @@
  *   import { api, ApiError } from '@/lib/api/client';
  *   const data = await api.get<UserProfile>('/users/me');
  *   const result = await api.post('/replies', { promptId, audioUrl });
+ *
+ * @see specs/client-caller-split.md (Option B phase 1) for the env-var-
+ *      gated cross-origin transport.
  */
 
-const BASE = '/api/v1';
+const BASE_PATH = '/api/v1';
+
+/**
+ * Resolve the API base URL for browser-side fetches.
+ *
+ * Phase 1 of the client-caller-split: when NEXT_PUBLIC_CORE_API_BASE_URL is
+ * set (build-time inlined by Next.js), the browser bundle fetches
+ * `/api/v1/*` cross-origin to the standalone core-api backend. When unset
+ * (default), fetches use a relative path that resolves to the apps/web
+ * origin — today's behavior, kept as a safe fallback.
+ *
+ * Server-side RSC traffic uses CORE_API_BASE_URL via serverProxy and is
+ * unaffected by this resolution.
+ *
+ * Exported for unit tests; production code reads BASE below.
+ */
+export function resolveBase(
+    coreApiBaseUrl: string | undefined = process.env.NEXT_PUBLIC_CORE_API_BASE_URL,
+): string {
+    return coreApiBaseUrl ? `${coreApiBaseUrl}${BASE_PATH}` : BASE_PATH;
+}
+
+const BASE = resolveBase();
 const BASE_UNVERSIONED = '/api';
 
 export class ApiError extends Error {
