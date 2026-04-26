@@ -32,6 +32,31 @@ const nextConfig = {
   },
 
   async headers() {
+    // CSP `connect-src` allowlist. The core-api origin (when set via
+    // NEXT_PUBLIC_CORE_API_BASE_URL) is appended dynamically so the policy
+    // stays aligned with apps/web/src/lib/api/client.ts:resolveBase. If the
+    // env var is unset (today's default), connect-src omits core-api and the
+    // client also resolves BASE to a relative path — both halves of the
+    // client-caller-split flip stay in lockstep. See specs/client-caller-split.md
+    // and specs/auth-end-state.md.
+    const coreApiBaseUrl = process.env.NEXT_PUBLIC_CORE_API_BASE_URL;
+    const connectSrc = [
+      "'self'",
+      'https://apis.google.com',
+      'https://*.googleapis.com',
+      'https://*.firebaseio.com',
+      'https://*.firebaseapp.com',
+      'wss://*.firebaseio.com',
+      'https://firebasestorage.googleapis.com',
+      'https://identitytoolkit.googleapis.com',
+      'https://securetoken.googleapis.com',
+      'https://www.google.com',
+      'https://www.gstatic.com',
+      'https://www.googletagmanager.com',
+      'https://www.google-analytics.com',
+      coreApiBaseUrl,
+    ].filter(Boolean).join(' ');
+
     const sharedHeaders = [
       { key: 'X-Content-Type-Options', value: 'nosniff' },
       { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
@@ -56,7 +81,7 @@ const nextConfig = {
           // Without this, the fetch is blocked, Firebase Auth client init
           // stalls, and the dashboard hydrates with a tree that disagrees
           // with the server render → React #418.
-          "connect-src 'self' https://apis.google.com https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com wss://*.firebaseio.com https://firebasestorage.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.google.com https://www.gstatic.com https://www.googletagmanager.com https://www.google-analytics.com",
+          `connect-src ${connectSrc}`,
           "frame-src 'self' https://*.firebaseapp.com https://www.google.com https://www.gstatic.com",
           "media-src 'self' blob: https://firebasestorage.googleapis.com",
           "worker-src 'self' blob:",

@@ -36,6 +36,41 @@ export function resolveBase(
 const BASE = resolveBase();
 const BASE_UNVERSIONED = '/api';
 
+/**
+ * Paths that must always resolve to the apps/web origin even when
+ * NEXT_PUBLIC_CORE_API_BASE_URL is set (i.e. the rest of the client is
+ * fetching cross-origin to core-api).
+ *
+ *   - `/auth/session`: the `__session` cookie used by RSC's
+ *     `verifySessionCookie()` is per-origin by browser design. Setting it
+ *     from a cross-origin response would scope it to core-api's origin,
+ *     where apps/web's RSC could never read it. Until/unless core-api
+ *     and apps/web share a cookie domain (see specs/auth-end-state.md
+ *     phase 4), `/auth/session` stays same-origin.
+ *
+ * Match is exact-or-subpath on the path-only portion: `/auth/session`,
+ * `/auth/session/foo`, and `/auth/session?refresh=true` all qualify;
+ * `/auth/session-other` does not.
+ */
+const SAME_ORIGIN_PATHS = ['/auth/session'] as const;
+
+/**
+ * Returns true if `path` belongs to the same-origin carve-out.
+ *
+ * Strips query strings and URL fragments before matching so that
+ * `/auth/session?refresh=true` is correctly treated as `/auth/session`.
+ *
+ * Exported for unit tests.
+ */
+export function isSameOriginPath(path: string): boolean {
+    const purePath = path.split(/[?#]/)[0];
+    return SAME_ORIGIN_PATHS.some((p) => purePath === p || purePath.startsWith(`${p}/`));
+}
+
+function effectiveBase(path: string, base: string = BASE): string {
+    return isSameOriginPath(path) ? BASE_PATH : base;
+}
+
 export class ApiError extends Error {
     status: number;
     constructor(status: number, message: string) {
@@ -53,7 +88,7 @@ async function request<T>(path: string, options?: RequestInit, base: string = BA
         headers['Content-Type'] = 'application/json';
     }
 
-    const res = await fetch(`${base}${path}`, {
+    const res = await fetch(`${effectiveBase(path, base)}${path}`, {
         ...options,
         headers: { ...headers, ...(options?.headers as Record<string, string>) },
     });
@@ -84,10 +119,12 @@ export const api = {
 
     /**
      * For special cases (FormData uploads, custom headers) that need raw fetch
-     * but still want the /api/v1 base path.
+     * but still want the /api/v1 base path. Honors the same-origin carve-out
+     * (e.g. /auth/session) so any future raw caller stays consistent with
+     * `request()` above.
      */
     raw: (path: string, init?: RequestInit) =>
-        fetch(`${BASE}${path}`, init),
+        fetch(`${effectiveBase(path)}${path}`, init),
 
     /**
      * For dev/internal routes under /api that don't use the /api/v1 prefix.

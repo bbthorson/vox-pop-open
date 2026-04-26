@@ -1,8 +1,8 @@
 # Client-side `/api/v1/*` caller split — decision spec
 
-**Status:** decision pending. Design doc for B-3 sub-goal #6 of the decoupling-migration deep audit (`memory/project_migration_current_state.md` § "TODO after re-flip is done").
+**Status:** Option B approved 2026-04-26. Phase 1 ([apps#371](https://github.com/bbthorson/vox-pop/pull/371)) and phase 2 attempt ([apps#372](https://github.com/bbthorson/vox-pop/pull/372)) shipped; phase 2 hit a CSP+`/auth/session` carve-out gap and is being fixed in phase 2.1 (in flight). Phase 4+ (handler retirement, auth-cookie domain consolidation) is detailed in [`specs/auth-end-state.md`](auth-end-state.md). This file documents the original decision; the auth-end-state spec is the live roadmap.
 
-**Recommendation:** Option B (full flip, except `/auth/session`). Phased rollout via env-var gate, keep apps/web as a fallback during burn-in.
+**Recommendation (kept for record):** Option B (full flip, except `/auth/session`). Phased rollout via env-var gate, keep apps/web as a fallback during burn-in.
 
 ## Why this decision matters
 
