@@ -58,12 +58,23 @@ const getHandler = async (req: NextRequest) => {
 
   // 3. Determine Viewer (for potential visibility checks)
   const viewerId = await getAuthenticatedUid(req);
+  const isOwner = !!viewerId && viewerId === prompt.record.authorId;
 
-  // Map prompt to the shape expected by ReplyService
+  // Visibility gate. Mirrors apps/core-api/src/routes/replies.ts:117 — return
+  // 404 unless owner OR (status='live' AND not private). Without this, the
+  // status mapping below conflates `visibility` with `status` and lets
+  // non-owners read replies on private prompts (flagged by Gemini on PR #364).
+  if (!isOwner && (prompt.record.status !== 'live' || prompt.visibility === 'private')) {
+    return NextResponse.json({ status: 'error', message: 'Prompt not found' }, { status: 404 });
+  }
+
+  // Map prompt to the shape expected by ReplyService. Use the actual `status`
+  // field; `visibility` is a separate concept (public/private) and the gate
+  // above already covers the private case.
   const promptForReplyService = {
     id: prompt.record.id,
     authorId: prompt.author.id,
-    status: prompt.visibility === 'archived' ? 'archived' : 'live'
+    status: prompt.record.status,
   };
 
   // 4. Fetch Replies
