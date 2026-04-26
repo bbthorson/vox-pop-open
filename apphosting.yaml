@@ -134,7 +134,12 @@ env:
   # Phase 4a transport flip: route serverProxy HTTP calls to the standalone
   # core-api App Hosting backend instead of same-origin /api/v1/*. Unset to
   # roll back to same-origin behavior.
-  - variable: CORE_API_BASE_URL
-    value: "https://vox-pop-core-api--vox-pop-simple.us-east4.hosted.app"
-    availability:
-      - RUNTIME
+  #
+  # ROLLED BACK 2026-04-26 — apps/web /api/v1/people/list (and likely other
+  # endpoints) were never ported during Phase 4a. With CORE_API_BASE_URL set,
+  # all serverProxy traffic hits core-api and unported endpoints 404. Need
+  # to audit + port missing endpoints before re-enabling this var.
+  # - variable: CORE_API_BASE_URL
+  #   value: "https://vox-pop-core-api--vox-pop-simple.us-east4.hosted.app"
+  #   availability:
+  #     - RUNTIME
