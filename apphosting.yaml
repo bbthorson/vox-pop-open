@@ -151,12 +151,14 @@ env:
   # CLIENT-side counterpart inlined by Next.js at build time (hence the
   # NEXT_PUBLIC_ prefix and BUILD availability).
   #
-  # Default UNSET in phase 1 (today): clients still fetch same-origin to
-  # apps/web's `/api/v1/*` Route Handlers. Phase 2 flips this on after a
-  # 24h burn-in window. CORS allowlist for the resulting cross-origin
-  # requests lives in apps/core-api/src/app.ts.
-  # - variable: NEXT_PUBLIC_CORE_API_BASE_URL
-  #   value: "https://vox-pop-core-api--vox-pop-simple.us-east4.hosted.app"
-  #   availability:
-  #     - BUILD
-  #     - RUNTIME
+  # Phase 2 ON 2026-04-26: clients now fetch cross-origin to core-api.
+  # CORS allowlist on core-api at apps/core-api/apphosting.yaml ::
+  # ALLOWED_ORIGINS. Rollback: comment this block + redeploy; apps/web's
+  # /api/v1/* Route Handlers are still in place to catch fallback traffic
+  # (phase 3 — handler retirement — comes after a 24h burn-in confirms
+  # phase 2 is stable).
+  - variable: NEXT_PUBLIC_CORE_API_BASE_URL
+    value: "https://vox-pop-core-api--vox-pop-simple.us-east4.hosted.app"
+    availability:
+      - BUILD
+      - RUNTIME
