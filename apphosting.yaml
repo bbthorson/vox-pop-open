@@ -131,34 +131,30 @@ env:
     value: "http"
     availability:
       - RUNTIME
-  # Phase 4a transport flip: route serverProxy HTTP calls to the standalone
-  # core-api App Hosting backend instead of same-origin /api/v1/*. Unset to
-  # roll back to same-origin behavior.
-  #
-  # Re-enabled 2026-04-26 after PRs #364 + #365 closed the gap (~9 endpoints
-  # missed during the original Phase 4a batch ports — see commit 86585a3 for
-  # the rollback that surfaced the issue, and project_migration_current_state
-  # memory's "Re-flip blockers" history).
+  # Server-side serverProxy → core-api transport (Phase 4a). Originally
+  # enabled 2026-04-26 with the App Hosting default URL; phase 2.5
+  # retargeted to the api.phonicfactory.com custom domain. Both URLs route
+  # to the same Cloud Run backend; the custom domain is the long-term home
+  # (specs/auth-end-state.md). Unset to roll back to same-origin behavior
+  # (apps/web's /api/v1/* handlers still serve as fallback until phase 4.x).
   - variable: CORE_API_BASE_URL
-    value: "https://vox-pop-core-api--vox-pop-simple.us-east4.hosted.app"
+    value: "https://api.phonicfactory.com"
     availability:
       - RUNTIME
-  # Client-caller-split phase 2 flip — see specs/client-caller-split.md.
-  # Setting this var causes apps/web's BROWSER bundle (apps/web/src/lib/api/
-  # client.ts:resolveBase) to fetch /api/v1/* cross-origin to core-api
-  # instead of same-origin to apps/web. CORE_API_BASE_URL above is the
-  # SERVER-side counterpart used by serverProxy in RSC; this var is the
-  # CLIENT-side counterpart inlined by Next.js at build time (hence the
-  # NEXT_PUBLIC_ prefix and BUILD availability).
+  # Client-side BASE — apps/web's BROWSER bundle (apps/web/src/lib/api/
+  # client.ts:resolveBase) fetches /api/v1/* cross-origin to this URL.
+  # CSP `connect-src` in apps/web/next.config.mjs reads the same env var
+  # so the policy stays in sync with BASE — phase 2.1 (PR #374) closed
+  # the CSP-and-BASE-can-drift gap that broke the original phase 2 attempt.
+  # /auth/session stays same-origin via the carve-out in
+  # client.ts:isSameOriginPath until phase 4 moves it to core-api with a
+  # shared cookie domain (specs/auth-end-state.md).
   #
-  # Phase 2 ON 2026-04-26: clients now fetch cross-origin to core-api.
-  # CORS allowlist on core-api at apps/core-api/apphosting.yaml ::
-  # ALLOWED_ORIGINS. Rollback: comment this block + redeploy; apps/web's
-  # /api/v1/* Route Handlers are still in place to catch fallback traffic
-  # (phase 3 — handler retirement — comes after a 24h burn-in confirms
-  # phase 2 is stable).
+  # Phase 2.5 (2026-04-26): retargeted from the App Hosting default URL
+  # to api.phonicfactory.com — same backend, custom domain. Rollback:
+  # comment this block + redeploy.
   - variable: NEXT_PUBLIC_CORE_API_BASE_URL
-    value: "https://vox-pop-core-api--vox-pop-simple.us-east4.hosted.app"
+    value: "https://api.phonicfactory.com"
     availability:
       - BUILD
       - RUNTIME
