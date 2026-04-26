@@ -10,7 +10,7 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { api } from '@/lib/api/client';
+import { useAuth } from '@/components/auth/FirebaseAuthProvider';
 import { cn } from '@/lib/utils';
 
 interface OrgOption {
@@ -32,19 +32,20 @@ interface OrgContextSwitcherProps {
  */
 export function OrgContextSwitcher({ currentOrgId, orgs }: OrgContextSwitcherProps) {
     const router = useRouter();
+    const { authenticatedApi } = useAuth();
 
     const handleSwitch = useCallback(async (orgId: string | null) => {
         if (orgId === currentOrgId) return;
 
         try {
-            await api.post('/api/v1/users/switch-org', { orgId });
+            await authenticatedApi.post('/users/switch-org', { orgId });
             // Force a hard reload to pick up new custom claims
             // (claims are in the session cookie, which is refreshed on page load)
             router.refresh();
         } catch (err) {
             console.error('[OrgContextSwitcher] Failed to switch org:', err);
         }
-    }, [currentOrgId, router]);
+    }, [authenticatedApi, currentOrgId, router]);
 
     // Don't render if user has fewer than 2 orgs
     if (orgs.length < 2) return null;
