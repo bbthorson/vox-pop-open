@@ -163,6 +163,16 @@ git branch -D 4b-split-core-api 4b-split-pkg-core 4b-split-pkg-shared
 
 The split branches were one-shot scratch refs.
 
+## Editing discipline (read this first)
+
+**ALWAYS edit on private master, never on the public repo.** The auto-sync mirror only goes private → public. If you commit to public directly:
+
+- Public diverges from private; the next port PR's auto-sync may conflict.
+- You'll need a manual `git checkout core-public/main -- <files>` reconciliation pass back into private (we did this once for Phase 4c — see commit `6faebbe` for the shape, and the `feedback_edit_on_private_only.md` memory).
+
+The exceptions where editing on public is necessary (cosmetic, infrequent):
+- Root-level scaffolding the carve-out doesn't bring (root `apphosting.yaml`, root `package.json` `start` script, CI workflow). These live only on public; the auto-sync doesn't touch them.
+
 ## Keeping the public repo in sync (production deploy path)
 
 The `vox-pop-core-api` App Hosting backend deploys from **the public repo** (`bbthorson/vox-pop-core`), not from this private repo. The public repo's root has a self-contained `package-lock.json` that resolves the `apps/core-api` workspace cleanly; the private monorepo's hoisted lockfile causes App Hosting build failures when the backend's `rootDirectory` is set to a sub-app. See `docs/decoupling-migration.md` § Phase 4b for the deeper rationale.
@@ -171,7 +181,9 @@ Two ways to sync — the workflow handles 99% of cases automatically; the script
 
 ### Automatic (default): `.github/workflows/sync-public-core.yml`
 
-Triggered on every push to `master` whose changes touch one of the three subtrees. Clones the public repo, runs `git subtree pull --squash` for each subtree from the private remote, and pushes to public `main`. App Hosting picks up the push and rebuilds `vox-pop-core-api`.
+Triggered on every push to `master` whose changes touch one of the three subtrees. Clones private (full history), `git subtree push` each subtree to per-prefix sync branches on the public remote, then clones public and `git subtree merge` each sync branch into `main`. App Hosting picks up the push and rebuilds `vox-pop-core-api`.
+
+(Earlier this used `git subtree pull --squash` for cleaner public history, but it conflicted when a human had previously run the manual script. The current push+merge mechanism matches the script exactly so the two paths are interchangeable. Public history has slightly noisier merge commits as a result — acceptable trade-off.)
 
 Setup (one-time):
 1. Create a fine-grained PAT scoped to `bbthorson/vox-pop-core` with **`Contents: read/write`**.
