@@ -17,7 +17,6 @@ One /api/v1/* endpoint at a time lifts from apps/web's Next.js Route Handler int
 1. `apps/core-api` scaffold exists (PR #336 merged). Verify by reading the first 20 lines of [`apps/core-api/src/app.ts`](../../../apps/core-api/src/app.ts). If missing, STOP — the scaffold has to land first.
 2. The Firebase bootstrap + middleware port exists (PR #339 merged). Verify by reading [`apps/core-api/src/lib/firebase-admin.ts`](../../../apps/core-api/src/lib/firebase-admin.ts). If missing, STOP — middleware has to land first.
 3. The parity endpoint exists at `apps/web/src/app/api/v1/...`. If the endpoint itself doesn't exist yet in apps/web, this skill does NOT apply — that's a new-endpoint design task, not a port.
-4. The endpoint is a **read** (GET) or has a read path. Mutation ports (POST/PATCH/DELETE) need the auth bridge PR to land first; until then, only GETs.
 
 If any prereq fails, explain what's missing and stop.
 
@@ -26,16 +25,37 @@ If any prereq fails, explain what's missing and stop.
 - **Route identifier**: the apps/web path, e.g. `/api/v1/resolve/[handle]`, `/api/v1/prompts/[promptId]`. User usually says this directly.
 - **Or a method identifier** from serverProxy (e.g., `feeds.resolveHandle`) — translate to the apps/web route by reading `server-proxy-http.ts` for the URL template it uses.
 
+## Step 0 — Verify the ledger row
+
+Open [`specs/api-ledger.md`](../../../specs/api-ledger.md) and find the row for the `(method, path)` you're about to port. **The expected status is `gap`** (apps/web has it, core-api does not). If the row is missing entirely, or its status is something else (`parity`, `web-only-by-design`, `web-only-deferred`, `core-only`), STOP and resolve the discrepancy with the user before proceeding. See `memory/feedback_port_audit_method_level.md` for why batch-level tracking failed and per-method tracking is required.
+
+If the row exists and is `gap`, read its `notes` and `request schema` columns — they often capture context the parity handler does not show inline (e.g. owner-aware projection rules, rate-limit class, idempotency expectations).
+
+**Cross-check before trusting the ledger.** Run
+
+```sh
+grep -nE "^export (const|(async )?function) (GET|POST|PATCH|DELETE|PUT)" apps/web/src/app/api/v1/<path>/route.ts
+```
+
+and confirm the method export actually exists on the line cited in the row. If apps/web reports something contradictory — the file doesn't export the method the ledger says, or the method exists but isn't in the ledger — STOP. The ledger has drifted and needs a re-audit before any new port lands.
+
+**Update the ledger as part of the port PR.** In the same commit that adds the Hono route, edit the matching row:
+
+- Flip `status` from `gap` to `parity`.
+- Fill in the `core-api file` column with the new path + line number (e.g. `apps/core-api/src/routes/foo.ts:42`).
+- Adjust `request schema` / `response shape` if your port intentionally diverges (rare — usually parity is the goal).
+
 ## Step 1 — Read the parity handler
 
 Read `apps/web/src/app/api/v1/<path>/route.ts`. Capture:
 
-- **HTTP method** (must be GET for now).
+- **HTTP method** (GET / POST / PATCH / DELETE).
 - **Path template** including param names.
 - **Query params** — which `searchParams.get(...)` calls are made; Zod schema if any.
+- **Body schema** (mutations) — which Zod schema validates the JSON or FormData payload.
 - **Service calls** — which `promptService.X`, `userService.Y`, `feedService.Z`, etc.
 - **Response shape** — typically `{ success: true, data: T }` with 404 for not-found cases.
-- **Any auth reads** — `getAuthenticatedUid(req)`. For PR #N (pre-auth-bridge), treat these as always null (anonymous viewer). Flag in the route comment that owner-aware projection activates after the auth bridge lands.
+- **Auth requirement** — does the apps/web handler call `getAuthenticatedUid(req)` and 401 on null (bearer-required), or branch on the result for owner-aware projection (bearer-optional)? This drives middleware choice in Step 5.
 
 ## Step 2 — Map transitive service dependencies
 
@@ -98,7 +118,8 @@ Conventions:
 - Rate limit preset matches apps/web's (read/write/auth/hourly/sensitive/burst/standard).
 - Nested routes: for `/api/v1/users/:handle/prompts`, the route file owns the path tail (`/:handle/prompts`) and `app.ts` mounts it at `/api/v1/users`.
 - Not-found semantics: if the service returns `null` and the endpoint should 404, return `c.json({ success: false, error: 'Not found' }, 404)`. Matches apps/web's pattern.
-- Auth read: until the bearer-token bridge PR lands, hard-code `viewerUid = null`. Add a comment `// TODO(auth-bridge): read viewer from Authorization header` so the grep path is obvious when that PR arrives.
+- Auth middleware: apply `requireAuth()` for bearer-required routes or `optionalAuth()` for bearer-optional / owner-aware projection. Both live in [`apps/core-api/src/middleware/auth.ts`](../../../apps/core-api/src/middleware/auth.ts) and verify Firebase ID tokens or session cookies under `Authorization: Bearer …`.
+- Auth read inside the handler: `const viewerUid = c.get('viewerUid');` — type is `string` after `requireAuth()` (use `!` to assert), `string | null` after `optionalAuth()`. See `apps/core-api/src/routes/prompts.ts:102` for the canonical owner-aware branching pattern.
 
 ## Step 6 — Register in app.ts
 
@@ -134,9 +155,9 @@ All four must be clean. If typecheck fails on a `shared/*` or `@vox-pop/core/*` 
 ```bash
 git checkout -b feat/core-api-<endpoint-name>
 git add apps/core-api/
-git commit -m "feat(core-api): GET /api/v1/<path>"
+git commit -m "feat(core-api): <METHOD> /api/v1/<path>"
 git push -u origin HEAD
-gh pr create --draft --base master --title "feat(core-api): GET /api/v1/<path>" --body "..."
+gh pr create --draft --base master --title "feat(core-api): <METHOD> /api/v1/<path>" --body "..."
 ```
 
 PR body should include:
@@ -187,7 +208,7 @@ Report:
 - **Error-handler status cast uses `ContentfulStatusCode`.** Not a hand-enumerated union. `ServiceError` subclasses include 429, 500, etc. that a short union omits. See `apps/core-api/src/middleware/error-handler.ts`.
 - **HydrationService has a keystone-shaped dep tree.** Almost every "real" service method hits hydration (hydratePrompt, hydrateOrganization, hydrateReply). Expect your first endpoint in a new domain (prompts, replies) to pull in the hydration-dep method too — don't budget as if only the direct service is needed.
 - **PromptService.getPromptData uses `services.hydration.hydratePrompt`.** Which calls `this.deps.loadUser(authorId)`. So to port `/api/v1/prompts/{id}`, you need `loadUser` implemented in `hydration-dependencies.ts`. Plan the binding expansion accordingly.
-- **Owner-aware projection is blocked until the auth bridge PR.** Endpoints like `/api/v1/prompts/{id}` and `/api/v1/users/{handle}/prompts` branch on `viewerUid`. Port with `viewerUid = null` hard-coded (anonymous viewer) until the auth middleware lands; the behavior matches an un-authenticated apps/web call today.
+- **Owner-aware projection.** Endpoints like `/api/v1/prompts/{id}` and `/api/v1/users/{handle}/prompts` branch on `viewerUid`. Use `optionalAuth()` middleware and read `c.get('viewerUid')` (`string | null`); branch on `viewerUid !== null && viewerUid === record.authorId` for the owner-only fields. Reference: `apps/core-api/src/routes/prompts.ts:102` (`/prompts/[promptId]`) and `apps/core-api/src/routes/users-prompts.ts:37` (`/users/[handle]/prompts`).
 - **esbuild is the build tool, not tsc.** `npm run build -w @vox-pop/core-api` runs `node esbuild.config.mjs`, which bundles the workspace deps (`@vox-pop/core`, `@vox-pop/shared`) inline. `tsc` is used only for typecheck (`tsc --noEmit`). If you find yourself adding a tsc-emit step, you've gone off-script.
 - **No React `cache()` wrappers.** Apps/web wraps some peer-service lookups with `cache()` for RSC per-render dedup. Core-api isn't an RSC runtime — don't copy those wrappers. If a single endpoint surfaces an N+1, reintroduce request-scoped batching via Hono context at that point.
 - **Don't use the GitHub web UI "commit suggestion" button.** It's anchor-sensitive and has corrupted files twice on this project by replacing the wrong line. Always apply Gemini's suggestions manually via `Edit` on your branch.

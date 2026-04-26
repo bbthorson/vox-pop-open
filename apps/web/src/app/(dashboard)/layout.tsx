@@ -47,9 +47,6 @@ export default async function DashboardLayout({
     return redirect(getRedirectPath(null));
   }
 
-  // TODO(decoupling): Replace direct service call with API fetch when frontend/backend are split
-  // We use serverProxy to deduplicate this
-  // Firestore read with child pages that need the same user profile.
   let userProfile;
   try {
     userProfile = await serverProxy.users.getCachedUserByUid(currentUserId);
