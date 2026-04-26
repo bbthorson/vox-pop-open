@@ -1,6 +1,6 @@
 # `/api/v1/*` Ledger — apps/web ↔ apps/core-api
 
-**Status:** built 2026-04-26 from a method-by-method audit of both backends. **72 unique `(method, path)` pairs.** This is the canonical inventory; the `port-route-to-core-api` skill (Step 0) requires every port to verify the row here before any code is written.
+**Status:** built 2026-04-26 from a method-by-method audit of both backends. **71 unique `(method, path)` pairs.** This is the canonical inventory; the `port-route-to-core-api` skill (Step 0) requires every port to verify the row here before any code is written.
 
 ## Why this exists
 
@@ -74,8 +74,7 @@ Sorted by `path`, then `method`.
 | parity | POST | /api/v1/replies/update-author-data | `apps/web/src/app/api/v1/replies/update-author-data/route.ts:16` | `apps/core-api/src/routes/replies.ts:442` | bearer-required | `UpdateAuthorDataRequestSchema` | `{ status: 'success' }` | Owner-only CRM annotations |
 | parity | POST | /api/v1/replies/[replyId]/read | `apps/web/src/app/api/v1/replies/[replyId]/read/route.ts:8` | `apps/core-api/src/routes/replies.ts:285` | bearer-required | none | `{ success: true }` | Idempotent arrayUnion |
 | parity | PATCH | /api/v1/replies/[replyId]/status | `apps/web/src/app/api/v1/replies/[replyId]/status/route.ts:9` | `apps/core-api/src/routes/replies.ts:243` | bearer-required | `UpdateReplyStatusRequestSchema` | `{ status: 'success' }` | Owner-only |
-| parity | PATCH | /api/v1/replies/[replyId]/notes | `apps/web/src/app/api/v1/replies/[replyId]/notes/route.ts:14` | `apps/core-api/src/routes/replies.ts:382` | bearer-required | `NoteSchema` | `{ success: true }` | Owner-only |
-| core-only | POST | /api/v1/replies/[replyId]/notes | — | `apps/core-api/src/routes/replies.ts:381` | bearer-required | `NoteSchema` | `{ success: true }` | Verb alias added during port; **no apps/web counterpart, no known caller**. Candidate for removal during the security-gap sweep |
+| parity | PATCH | /api/v1/replies/[replyId]/notes | `apps/web/src/app/api/v1/replies/[replyId]/notes/route.ts:14` | `apps/core-api/src/routes/replies.ts:378` | bearer-required | `NoteSchema` | `{ success: true }` | Owner-only |
 | parity | GET | /api/v1/resolve/[handle] | `apps/web/src/app/api/v1/resolve/[handle]/route.ts:18` | `apps/core-api/src/routes/resolve.ts:26` | public | none | `{ success: true, data: HandleResolution \| null }` | User-or-org resolution |
 | parity | POST | /api/v1/uploads/audio | `apps/web/src/app/api/v1/uploads/audio/route.ts:26` | `apps/core-api/src/routes/uploads-audio.ts:45` | bearer-required | `multipart/form-data` | `{ audioUrl }` | 25 MB max; allowed: m4a/mp4/mpeg/webm/ogg/wav |
 | parity | POST | /api/v1/uploads/pending | `apps/web/src/app/api/v1/uploads/pending/route.ts:46` | `apps/core-api/src/routes/uploads-pending.ts:43` | public | `multipart/form-data` | `{ pendingId }` | Anonymous embed-redirect; rate-limit `sensitive`; 10-min TTL |
@@ -107,19 +106,17 @@ Sorted by `path`, then `method`.
 | `parity` | 55 | Both backends serve. Core-api is source of truth post-flip. |
 | `web-only-by-design` | 12 | Auth/session, csp-report, IVR (4 call-forwarding + 1 phone-lookup), 4 SIP webhooks. |
 | `web-only-deferred` | 4 | Atproto OAuth — reclassified 2026-04-26, port deferred but not by-design-permanent. |
-| `core-only` | 1 | POST `/replies/[replyId]/notes` — verb alias added during port; no apps/web counterpart and no known caller. |
+| `core-only` | 0 | (was 1 — POST `/replies/[replyId]/notes` verb alias removed 2026-04-26.) |
 | `gap` | 0 | Re-flip baseline as of 2026-04-26. |
-| **total** | **72** | |
+| **total** | **71** | |
 
 ## Audit findings worth surfacing
 
-1. **`core-only` POST `/replies/[replyId]/notes`** — registered at `apps/core-api/src/routes/replies.ts:381` alongside the PATCH at `:382`, both pointing to `handleNotesUpdate`. Apps/web has only PATCH at `apps/web/src/app/api/v1/replies/[replyId]/notes/route.ts:14`. No client uses POST. Consider removing in the security-gap-sweep follow-up to reduce attack surface.
+1. ~~**`core-only` POST `/replies/[replyId]/notes`** verb alias~~ — REMOVED 2026-04-26 (PR after #366/#367). Only PATCH remains at `apps/core-api/src/routes/replies.ts:378`, matching apps/web's parity. The `core-only` row is gone from the table.
 
-2. **GET `/api/v1/replies` private-prompt visibility check** — flagged by Gemini on PR #364. Owner-aware projection logic exists; core-api's implementation at `apps/core-api/src/routes/replies.ts:80` returns 404 when the prompt is private and viewer is not owner. apps/web's parity handler at `apps/web/src/app/api/v1/replies/route.ts:36` shares the same logic via `getAuthenticatedUid`. Cross-check during the deeper audit (B-3 sub-goal #4).
+2. **GET `/api/v1/replies` private-prompt visibility** — apps/web side fixed in PR #367 (commit `c9d45d5`). core-api's gate at `apps/core-api/src/routes/replies.ts:80` was already correct. Both backends now 404 non-owners on private prompts. Originally flagged by Gemini on PR #364.
 
 3. **Atproto reclassification** — these were originally tagged `web-only-by-design` in `memory/project_browser_origin_endpoints_stay.md`, but Brad reclassified 2026-04-26: should eventually move to core-api. Status `web-only-deferred` reflects this, not a permanent design.
-
-4. **POST verb on `/replies/[replyId]/notes`** is the only new "core-only" surface introduced by the port. All other deltas are explainable by the design rules above.
 
 ## Not yet captured
 
