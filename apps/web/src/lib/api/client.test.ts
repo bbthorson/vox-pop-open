@@ -68,4 +68,28 @@ describe('isSameOriginPath', () => {
     it('returns false for the empty string', () => {
         expect(isSameOriginPath('')).toBe(false);
     });
+
+    // IVR (call-forwarding, phone-lookup) intentionally stays apps/web-only;
+    // atproto isn't ported to core-api yet. All three families must resolve
+    // same-origin even when the rest of the client points at core-api.
+    it('returns true for /users/me/call-forwarding (and verify sub-route)', () => {
+        expect(isSameOriginPath('/users/me/call-forwarding')).toBe(true);
+        expect(isSameOriginPath('/users/me/call-forwarding/verify')).toBe(true);
+    });
+
+    it('returns true for /users/me/phone-lookup with a query string', () => {
+        expect(isSameOriginPath('/users/me/phone-lookup?phone=%2B15555550100')).toBe(true);
+    });
+
+    it('returns true for /atproto sub-routes', () => {
+        expect(isSameOriginPath('/atproto/authorize')).toBe(true);
+        expect(isSameOriginPath('/atproto/disconnect')).toBe(true);
+    });
+
+    it('does not falsely match siblings of the new carve-outs', () => {
+        // Guards against naive startsWith — /users/me/phone (no -lookup)
+        // and /atproto-foo are not in the carve-out.
+        expect(isSameOriginPath('/users/me/phone')).toBe(false);
+        expect(isSameOriginPath('/atproto-public')).toBe(false);
+    });
 });

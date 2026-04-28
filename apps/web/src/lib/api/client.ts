@@ -47,12 +47,22 @@ const BASE_UNVERSIONED = '/api';
  *     where apps/web's RSC could never read it. Until/unless core-api
  *     and apps/web share a cookie domain (see specs/auth-end-state.md
  *     phase 4), `/auth/session` stays same-origin.
+ *   - `/users/me/call-forwarding`, `/users/me/phone-lookup`: IVR endpoints
+ *     that intentionally stay hosted-only and are NOT ported to the
+ *     open-core service.
+ *   - `/atproto`: AT Protocol routes still live in apps/web; eventual move
+ *     to core-api is tracked in specs/4c-atproto-prompts.md.
  *
  * Match is exact-or-subpath on the path-only portion: `/auth/session`,
  * `/auth/session/foo`, and `/auth/session?refresh=true` all qualify;
  * `/auth/session-other` does not.
  */
-const SAME_ORIGIN_PATHS = ['/auth/session'] as const;
+const SAME_ORIGIN_PATHS = [
+    '/auth/session',
+    '/users/me/call-forwarding',
+    '/users/me/phone-lookup',
+    '/atproto',
+] as const;
 
 /**
  * Returns true if `path` belongs to the same-origin carve-out.
