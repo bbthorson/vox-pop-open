@@ -35,10 +35,6 @@ vi.mock('./ReplyListItem', () => ({
     ),
 }));
 
-vi.mock('./ShareVideoButton', () => ({
-    ShareVideoButton: () => null,
-}));
-
 vi.mock('./ReplyList', () => ({
     ReplyList: ({ replies, onSelect }: { replies: ReplyView[], onSelect: (r: ReplyView) => void }) => (
         <div data-testid="reply-list">
