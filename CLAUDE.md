@@ -26,6 +26,7 @@ Vox Pop is an engagement and productivity tool for content creators and podcaste
 Read these specific architectural documents when working in their domains:
 
 *   **Architecture & REST APIs (two-backend topology):** Read `specs/architecture.md`
+*   **Data Separation (three-tier doors/enrichments/clients model — what goes in core-api vs tier 2 vs apps/web):** Read `specs/data-separation.md`
 *   **Decoupling Migration (apps/web ↔ apps/core-api split — Phase 4a complete):** Read `specs/decoupling-migration.md`
 *   **Database & Firestore Model:** Read `specs/data-model.md`
 *   **Background Jobs & Triggers:** Read `specs/cloud-functions.md`

@@ -1,0 +1,357 @@
+# Data Separation: A Three-Tier Hub-and-Spoke Architecture
+
+> **Status:** Draft, under review. Codifies the architectural model for *what goes where* in the Vox Pop codebase. Companion to [`architecture.md`](architecture.md) (server-side topology) and [`decoupling-migration.md`](decoupling-migration.md) (the migration that got us here).
+> **Owner:** Brad.
+> **Supersedes:** [`drafts/apps-web-service-shim-retirement.md`](drafts/apps-web-service-shim-retirement.md) (the "pure-HTTP apps/web" target is wrong — see §10).
+
+---
+
+## 1. Principle
+
+**The system is a hub-and-spoke: core-api is the canonical record store at the hub. Doors are channel-specific producers. Enrichments are derived-data producers. Clients are readers. Open-source is the hub; the spokes are hosted / commercial.**
+
+Three tiers, each with a clear role:
+
+| Tier | What it owns | Open-source? |
+|---|---|---|
+| **Tier 1 — core-api** | Canonical records: prompts, replies, public profiles. Identity primitives. Visibility rules. The minimum surface required for an open-source Vox Pop instance. | ✅ open |
+| **Tier 2 — hosted services** | (a) **Doors** — channel-specific adapters that translate inbound input into canonical core-api writes. (b) **Enrichments** — derived/computed data over canonical records (transcription, denoising, AI tags, CRM notes, identity-merge state). | ❌ commercial |
+| **Tier 3 — clients** | UI surfaces that read tier 1 + tier 2 and render views: the web dashboard, public pages, mobile app, embed widget, future third-party AT Proto clients. Each client may also embed a *door* for content creation. | mixed |
+
+Replaces the earlier "primitive + apps/web enrichment" two-tier framing, which conflated *doors* (input adapters) with *enrichments* (derived processors) and put both in apps/web.
+
+---
+
+## 2. The Doors Abstraction
+
+A **door** is anything that converts channel-specific input into a canonical core-api write. The reply-creation pathway is intentionally omni-channel — multiple doors funnel into the same hub.
+
+Today and near-term:
+
+| Door | Channel | Identity proof | Physical location |
+|---|---|---|---|
+| **Web** | Browser, authenticated user records audio in the dashboard | Session cookie / AT Proto OAuth | apps/web (recording UI + audio upload endpoint) |
+| **Embed** | Browser on a third-party website embeds a recorder | Anonymous / guest / per-prompt token | apps/web today (test on homepage); eventually apps/embed/ |
+| **Phone (IVR)** | Caller dials a Twilio number, leaves a voicemail | Phone number + optional CNAM | apps/web today; future apps/telephony/ |
+| **Mobile** | Mobile app user records audio | Session cookie / AT Proto OAuth | apps/mobile |
+| **API** (future) | Programmatic POST | Bearer token | core-api itself, or an api-gateway door |
+
+### Why the abstraction matters
+
+1. **Heterogeneous identity proofs converge on one record contract.** Every door has its own way to identify the replier (session, phone, anonymous-with-attribution, bearer token). core-api's `POST /api/v1/replies` accepts a normalized "this is who claimed to leave this reply" envelope, regardless of door. Each door owns its own identity-proof step.
+
+2. **Logical doors don't always need a physical service.** The web door is mostly frontend code + a core-api endpoint — no middleware layer. The phone door is a real backend service because Twilio is a real backend protocol. Don't reify every door into its own deployable; only when channel infrastructure demands it.
+
+3. **Doors are an extension point.** Adding a Discord bot, a kiosk integration, an SMS-only reply path = "write a new door that produces canonical Reply records." Open-source story: self-hosters can run whichever doors they want; the canonical store is the same.
+
+---
+
+## 3. The Enrichments Pattern
+
+An **enrichment** is anything that computes derived state from canonical records — transcription, denoising, AI tags, CRM notes, identity-merge state, search indices, social-video generation. Enrichments are always *post-record*, never *pre-record*.
+
+### Async/event-driven by default
+
+Enrichments fire from a Firestore-trigger or pub/sub event when a new record lands in core-api. They never block a door's response to the caller/replier. The door's job ends when the canonical record is written; enrichers pick up from there.
+
+```
+Door (e.g., phone) → core-api: POST /api/v1/replies → 200 to door
+                              ↓ (Firestore write triggers fire)
+                              ├─ enrichment/audio (transcription, denoising)
+                              ├─ enrichment/ai (tags, summaries)
+                              └─ search-indexing
+```
+
+This is the AT Proto PDS → AppView pattern: write canonical record, broadcast event, derive state asynchronously.
+
+### Storage: namespaced collections in the same Firestore
+
+Derived data lives in a sibling collection namespace, NOT in canonical record fields. core-api's `replies/{id}` document contains only canonical fields. `enrichments/replies/{id}` contains transcripts, AI tags, denoised-audio URLs, etc.
+
+```
+Firestore (project: vox-pop-simple)
+├── prompts/                          ← canonical (tier 1 writes)
+├── replies/                          ← canonical (tier 1 writes)
+├── users/                            ← canonical (tier 1 writes)
+└── enrichments/
+    ├── replies/{replyId}             ← derived (tier 2 writes)
+    └── people/{personId}             ← derived (tier 2 writes, CRM + phone + merge state)
+```
+
+**Why this and not a separate Firestore database:**
+
+- **Schema purity** — core-api's documents have only canonical fields. Self-hosters running just core-api see clean records with no phantom null fields like `transcript: null`.
+- **One Firestore, one project, one set of credentials.** No multi-database juggling, no second backup pipeline.
+- **Security rules** scope `/enrichments/**` to a hosted-service-account claim; core-api's service account is denied write access to the namespace. One rules file, two namespaces.
+- **Cascade-on-delete via Cloud Function trigger** — when `replies/{id}` is deleted in core-api, a trigger in `functions/` deletes `enrichments/replies/{id}`. No cross-project coordination.
+- **Easy graduation path for self-hosters** — drop the `enrichments/` namespace and you have a clean Firestore. Fork-and-modify is straightforward.
+
+**Versus the write-back model** (hosted writes derived fields back onto canonical records via core-api's REST API): rejected. Self-hosters end up with a schema full of paid-tier-only fields. The namespace approach gives the same operational simplicity without that cost.
+
+### Read path
+
+Tier-3 clients (web dashboard, mobile app) compose views by reading from both namespaces. Today this happens in apps/web's service layer via `serverProxy`. Long-term it could move to a tier-2 *view service* if the orchestration grows complex, but a service-layer fanout-and-merge is fine for now.
+
+---
+
+## 4. Clients (Tier 3)
+
+Clients are read-side surfaces that render views. Each client may also embed a *door* — these are different roles, and it's worth being explicit:
+
+| Client | Role: client | Role: door |
+|---|---|---|
+| apps/web dashboard | Renders creator's data (prompts, replies, people) | Web door: creator's audio-recording UI |
+| apps/web `/(public)/*` | Renders public profile pages, public prompt pages (audience-facing) | Embed door (test integration on homepage today) |
+| apps/mobile | Renders feed, prompt detail, people list | Mobile door: mobile audio recorder |
+| apps/embed/ (future) | n/a (it's a door, not a viewer) | Embed door: iframe loaded by third-party sites |
+| Future third-party AT Proto clients | Read core-api directly | (depends on the client) |
+
+**Clients only read from tier 1 + tier 2.** They never write directly to Firestore. Writes go through core-api's REST API (for canonical) or hosted service REST APIs (for tier-2-owned state like CRM notes).
+
+**Public pages and the dashboard stay in apps/web** — same Next.js process, different routing groups (`(public)` vs `(dashboard)`). They share too much UI to be worth splitting.
+
+**Embed widget stays in apps/web for now**, graduates to `apps/embed/` when it goes to production (different production characteristics: aggressive CDN caching, versioned URLs, tiny bundle, no React).
+
+---
+
+## 5. Directory Layout
+
+```
+apps/
+├── core-api/           tier 1 — Hono, open-source. Canonical record store + identity.
+├── telephony/          tier 2 — Hono (new). Phone door: Twilio webhooks, CNAM, SMS,
+│                              call-forwarding setup. First concrete tier-2 backend.
+├── web/                tier 3 — Next.js. Dashboard + public pages + web-door (recording UI).
+└── mobile/             tier 3 — Expo. Mobile views + mobile-door.
+
+(future apps/ entries, as they emerge)
+├── identity/           tier 2 — people/CRM/merge service, when it deserves its own deployable.
+├── embed/              tier 3 — embed-widget bundle, when it graduates.
+└── billing/            tier 2 — Stripe + subscriptions, when monetization goes live.
+
+functions/              tier 2 — Cloud Functions. ASYNC, event-driven enrichers
+                              (transcription, denoising, AI tags, scoring, social video).
+                              HTTP-style synchronous work goes to apps/<service>/ instead.
+
+packages/
+├── core/               Shared library for tier 1 (service classes, schemas).
+├── shared/             Shared types + Zod schemas (records, views) used across all tiers.
+└── hosted/             Shared library for tier-2 services (NOT a deployment target).
+```
+
+### Why each tier-2 deployable is its own `apps/*` entry, not subdirectories of one `apps/hosted/`
+
+Telephony specifically:
+- **External dependency** — Twilio is a real backend dependency with its own credentials and webhook signature verification.
+- **Latency budget** — sub-second TwiML responses; can't share a pool with batch enrichment.
+- **Bursty load** — a viral prompt could mean thousands of concurrent calls; needs independent autoscaling.
+- **Security boundary** — webhook handlers are public endpoints; scoped credentials limit blast radius.
+- **Deployment cadence** — telephony hotfixes shouldn't coordinate with identity-service deploys.
+
+Same logic applies to future tier-2 services. The pattern: one coherent deployable per `apps/*`, mirroring how `apps/core-api/`, `apps/web/`, `apps/mobile/` are organized today.
+
+### functions/ vs apps/<tier-2-service>/
+
+| | functions/ | apps/<tier-2-service>/ |
+|---|---|---|
+| Trigger | Firestore event, pub/sub, scheduled | HTTP request (webhook, REST call) |
+| Latency | Async; minutes to seconds OK | Synchronous; sub-second for real-time doors |
+| Examples | Transcription pipeline, AI tagging, social-video generation | Twilio webhook, identity merge requests, billing webhooks |
+
+Both are tier 2. They differ in runtime, not in tier.
+
+---
+
+## 6. Placement Heuristics
+
+When deciding where a new endpoint or service belongs, ask in order:
+
+1. **Is it a canonical record write** (creating/updating prompts, replies, public profile fields)? → core-api (tier 1).
+2. **Is it channel-specific input that produces a canonical record write** (Twilio webhook, embed-widget submission, mobile recorder)? → a *door* (tier 2 if real backend, tier 3 if mostly frontend).
+3. **Is it derived/computed state over canonical records** (transcription, AI tags, search indices, CRM notes, identity merges, billing state)? → an *enrichment* (tier 2, async via functions/ OR synchronous via apps/<service>/).
+4. **Is it a read/render surface** for the creator or audience? → a *client* (tier 3, usually apps/web or apps/mobile).
+
+### Quick reference
+
+| Concern | Tier | Location |
+|---|---|---|
+| Prompt records, reply records, public profiles | 1 | apps/core-api |
+| Handle resolution, AT Proto OAuth, identity primitives | 1 | apps/core-api |
+| Visibility rules | 1 | apps/core-api |
+| Twilio webhooks (IVR phone door) | 2 | apps/telephony (future), today in apps/web |
+| Embed widget door | 2 (logical) / 3 (physical) | apps/web today, apps/embed/ when production |
+| Transcription, denoising, AI tags | 2 (async) | functions/ |
+| CRM notes, identity-merge state, phone-replier mapping | 2 | apps/identity/ (future), today in apps/web |
+| Push token registration | 2 | apps/web today (small surface) |
+| Billing / subscription state | 2 | apps/billing/ (future) |
+| Dashboard (creator) UI | 3 | apps/web `/(dashboard)/*` |
+| Public profile / prompt pages (audience) | 3 | apps/web `/(public)/*` |
+| Mobile UI + mobile door | 3 | apps/mobile |
+| Web recording UI (web door) | 3 (physical) / 2 (logical) | apps/web |
+
+---
+
+## 7. AT Proto Boundaries
+
+**Replies are NOT published to the AT Proto firehose.** Only prompts are (Phase 4c, [`4c-atproto-prompts.md`](4c-atproto-prompts.md)).
+
+Reasons:
+- Reply audio is heavyweight; AT Proto isn't optimized for large blob distribution.
+- Reply content is the creator's commercial value; broadcasting it to anyone subscribed to the firehose erodes the product.
+- Some replies are private (per visibility rules); they can never go on a public firehose.
+
+### Publishing vs Events — name them differently
+
+| | Publishing | Events |
+|---|---|---|
+| What | Full content distribution to AT Proto subscribers via public firehose | Lightweight signals ("new reply on prompt X", "reply count = 12") |
+| Audience | Anyone subscribed to the firehose, including third-party clients | Internal — tier-2 enrichers, tier-3 clients knowing when to refresh |
+| Replies | ❌ Don't publish | ✅ Emit events |
+| Prompts | ✅ Publish (Phase 4c) | ✅ Also emit events |
+
+Events fire on any canonical write in tier 1 and fan out to:
+- Tier-2 enrichers (start transcription)
+- Push-notification service (alert the creator)
+- Tier-3 clients via subscription (refresh the dashboard)
+
+This is the internal nervous system. It's NOT the AT Proto firehose. Third parties don't see it.
+
+---
+
+## 8. Identity & Merging
+
+Every door produces a different identity proof. The system has to either treat them as separate persons forever, or have a way to say "this phone caller is the same person as this AT Proto user."
+
+### The matrix
+
+| Pattern | Mechanism | Pro | Con |
+|---|---|---|---|
+| **Auto-merge on signup** | New web user provides phone at signup → silent merge | Zero friction | Retroactive privacy leak — creator sees Sarah's anonymous calls were Sarah |
+| **Manual link** | User does explicit phone-ownership verification flow | Clean consent | Users won't bother; identities stay fragmented |
+| **Creator-mediated soft link** | Dashboard surfaces "likely same person, combine?" suggestions | Creator does the work, plausible-consent story | Less automated, requires UX |
+
+### Recommended approach
+
+**Manual link as the system-of-record + creator-mediated suggestions as a UX layer.**
+
+- System-level merges happen ONLY when the replier proves ownership of their phone number (or other identity proof their door used) via a verification step. This is consent-driven on the replier's side.
+- Dashboard CRM may *suggest* merges to the creator ("this anonymous caller might be @sarah.bsky.social — combine in your CRM?"). Creator-side combinations are a CRM-only concept; they don't propagate to tier 1.
+
+### Where it lives
+
+An *identity / people service* in tier 2 (eventually `apps/identity/`, today distributed across apps/web). Absorbs:
+- Phone-number ↔ person mappings.
+- CRM notes per (creator, person).
+- Merge / linkage requests + their consent state.
+- Person-level aggregates.
+
+### Gnarly bits
+
+- **Retroactive vs prospective merge.** When the merge happens, previous anonymous replies retroactively show as "from Sarah." This is meaningful (otherwise the merge is empty), but the creator dashboard should *surface* the merge as a transparent affordance ("Sarah linked her phone — these 3 previous replies are now attributed to her account"). No silent rewrites.
+- **AT Proto publishing.** Identity linkage proofs stay in tier 2 — they're never published to the AT Proto firehose. The resulting Reply attribution in tier 1 is canonical; Sarah's atproto record (when she publishes one) just says "@sarah authored these replies." Nobody outside the system knows she was once "anonymous +1-555-1234."
+- **Reverse direction (account deletion).** See §9.
+
+---
+
+## 9. GDPR / Deletion
+
+**User owns their replies.** When an authenticated replier deletes their account, their replies disappear.
+
+| Case | Default |
+|---|---|
+| **Authenticated replier** (web/mobile/API/atproto-linked) | Cascade-delete: account deletion removes all replies authored by that user. Tier-1 cascade triggers tier-2 cleanup via the deletion-event firehose. |
+| **Anonymous replier** (phone caller who never signed up, embed visitor) | Two paths: <br>**(a)** Explicit deletion via verified identity proof (SMS code to the phone number, or the embed-widget's session token) — the tier-2 verification service issues a verified-deletion-request, tier 1 honors it. <br>**(b)** Auto-purge after a retention window (TBD; 90 days or a year, set by privacy policy). |
+| **Merge case** (anonymous → authenticated) | Anonymous record collapses into authenticated record at merge time. The user can then delete normally. |
+
+### Creator-side affordance
+
+When a replier deletes, the creator shouldn't see content silently vanish. Tombstone affordance: *"[Reply deleted by replier]"* preserves history (a reply existed at this timestamp) without retaining the content. Same pattern Slack/Discord use.
+
+### Where the deletion logic lives
+
+- Tier 1 owns the actual records, so the cascade delete is a tier-1 endpoint.
+- The identity verification step before deletion (SMS code, phone proof) is door-specific and lives in the tier-2 service that owns that channel (apps/telephony for phone, apps/web for embed). Tier 2 issues a verified-deletion-request → tier 1 honors it.
+
+---
+
+## 10. Relationship to Service-Shim Retirement
+
+[`drafts/apps-web-service-shim-retirement.md`](drafts/apps-web-service-shim-retirement.md) is superseded by this spec. Its goal — *"apps/web becomes a pure HTTP client of core-api"* — is wrong under this model:
+
+- apps/web is a tier-3 client AND embeds a tier-3-physical/tier-2-logical web door. It legitimately has frontend orchestration that's neither tier-2 backend code nor pure HTTP-pass-through.
+- The IVR services in `apps/web/src/services/ivr/` aren't shims to retire — they're tier-2 telephony code in the wrong directory. The right move is to **relocate** them to `apps/telephony/`, not delete them.
+- `server-proxy-inprocess.ts` and `apps/web/src/services/*` continue to exist as the orchestration layer that fans out tier-1 + tier-2 reads. They get HTTP-ified internally (read tier 1 over HTTP, read tier-2-owned collections over HTTP or Firestore), but the orchestration *itself* is legitimate.
+
+The retirement draft's effort estimate also no longer applies — the work is *relocation*, not deletion, and the size depends on the IVR refactor's design.
+
+Action: leave the retirement draft in place for now as a historical artifact; mark its status as superseded.
+
+---
+
+## 11. Per-Feature Classification
+
+Re-applying the heuristics from §6 to existing endpoints. Status as of 2026-05-14:
+
+| Feature | Today | Target | Notes |
+|---|---|---|---|
+| `/api/v1/prompts/*` | core-api | ✅ correct | Canonical |
+| `/api/v1/replies/*` | core-api + apps/web notes field | hybrid | Notes split into `enrichments/replies/{id}.notes` (tier 2) |
+| `/api/v1/people/*` | apps/web-only (post-#380, post-#384) | hybrid | Base list in core-api; enrichment (phone, CRM, merge) in tier-2 identity service |
+| `/api/v1/organizations/{org}` (public record) | apps/web | core-api | Public org record is canonical |
+| `/api/v1/organizations/{org}/members` | apps/web | apps/web | Membership management is hosted-tier (or apps/identity later) |
+| `/api/v1/users/me/call-forwarding/*` | apps/web | apps/web (config UI) + apps/telephony (storage) | Setup UI stays in dashboard; state owned by telephony |
+| `/api/v1/users/me/phone-lookup` | apps/web | apps/telephony | Move with the IVR relocation |
+| `/api/v1/webhooks/sip/*` | apps/web | **apps/telephony** | First concrete relocation target |
+| `/api/v1/notifications/*` (FCM tokens) | apps/web | apps/web | Tiny surface; doesn't warrant own service |
+| `/api/v1/atproto/*` | apps/web | apps/web (session-cookie-coupled) | Auth flow lives with the cookie |
+| `/api/v1/auth/session` | apps/web | apps/web (per-origin cookie) | Per [`auth-architecture.md`](auth-architecture.md) |
+| `/api/v1/webhooks/twilio/*` (any non-SIP) | n/a | apps/telephony | When/if more webhooks appear |
+| `/oembed`, RSS feeds | apps/web | apps/web (tier-3 read path) | They read tier 1; no enrichment fetch needed for these |
+
+### Active migration candidates
+
+In rough priority order:
+
+1. **Reply notes split** — small, contained, demonstrates the namespace pattern. Move `notes` field out of `replies/{id}` into `enrichments/replies/{id}`. Apps/web's reply-detail view fetches both, merges.
+2. **People primitive split** — move base list (public profiles + reply aggregates) to core-api; keep phone/CRM/merge in tier 2 (apps/web for now). Unblocks mobile having parity.
+3. **Organizations primitive split** — public org record to core-api; membership management stays apps/web.
+4. **IVR relocation to apps/telephony** — single biggest piece. Independently shippable.
+
+---
+
+## 12. Migration Playbook
+
+Converting an existing apps/web-only feature into a hybrid:
+
+1. **Define the primitive.** What's the minimal shape any open-core consumer would want? Strip per-viewer fields, hosted-tier fields, derived state. Zod schema in `packages/shared/types/`.
+2. **Add the core-api endpoint** for the primitive. Route handler, service binding in `core-services-firebase.ts`, tests.
+3. **Move enrichment state into `enrichments/<resource>/{id}`** Firestore namespace. Update Firestore security rules to scope writes.
+4. **Update apps/web's tier-3 service layer** to: (a) HTTP fetch primitive from core-api, (b) Firestore-read or HTTP-fetch enrichment, (c) merge before returning to UI.
+5. **Don't touch `server-proxy-http.ts`** for hybrid methods. Hybrid methods are not pure pass-throughs; they stay routed through `inprocessImpl` because the orchestration lives in apps/web.
+6. **Update the dispatcher (`server-proxy.ts`).** If the method was previously in `httpImpl`, remove it (pattern matches hotfix #384). Mobile gets core-api directly for the primitive.
+
+Worked example: see the people split outline in §11 candidate #2.
+
+---
+
+## 13. Open Questions
+
+- **Read-path latency.** Two Firestore reads per record (canonical + enrichments) means ~2× the per-record read cost. Probably fine in practice (Firestore parallel reads are cheap), but worth measuring on real data once we have it.
+- **Where does identity-merge logic live initially?** The "people" enrichment service is a future apps/identity/, but for now this code can sit in apps/web. Question: when does it earn its own deployable? Probably when there's enough surface (phone-merge + email-merge + atproto-merge + creator-CRM-merge UI) to be tedious as part of apps/web.
+- **Embed widget physical home.** Stays in apps/web (test homepage today). When does it graduate to apps/embed/? Trigger: real third-party site embeds → versioning + caching matter → carve out.
+- **API door (programmatic POST).** Do we expose `POST /api/v1/replies` directly on core-api (with a bearer token) and call that "the API door," or build a separate apps/api-gateway/? Probably the former — core-api's REST surface already accepts programmatic calls.
+- **Backpressure on partial enrichment failure.** If core-api primitive fetch succeeds but enrichment read fails, serve partial-with-null enrichment or 500? Probably partial-with-null for resilience; needs a per-feature call.
+
+---
+
+## 14. Decision Log
+
+- **2026-05-14** — Drafted in response to the production dashboard outage (hotfix #384), which exposed that PR #380's "X is apps/web-only" framing was too blunt. Initial draft used a two-tier "primitive + enrichment" model.
+- **2026-05-14** — Rewrote end-to-end with the three-tier doors/enrichments/clients model after architectural discussion. Decisions:
+  - **Three tiers, not two.** Doors and enrichments are different kinds of tier-2 thing.
+  - **Namespaced Firestore collections** for derived data (`enrichments/`), not write-back to canonical records. Reverses earlier `packages/hosted/README.md` framing.
+  - **One `apps/*` deployable per coherent tier-2 service** (apps/telephony as first concrete one), not a monolithic apps/hosted/.
+  - **Replies don't publish to AT Proto firehose**; events do, publishing doesn't.
+  - **Manual link for identity merging**, with creator-mediated CRM suggestions as a UX layer.
+  - **Authenticated repliers cascade-delete; anonymous repliers via verified deletion or retention window.**
+- Supersedes [`drafts/apps-web-service-shim-retirement.md`](drafts/apps-web-service-shim-retirement.md). The retirement draft's "pure-HTTP apps/web" target is wrong under the new model.
