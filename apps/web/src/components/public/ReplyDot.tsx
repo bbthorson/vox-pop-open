@@ -128,8 +128,8 @@ export function ReplyDot({
 
     // ─── Embed path: anonymous upload + top-frame redirect ──────────────────
     //
-    // Record → accept → POST to /uploads/pending (anonymous, rate-limited) →
-    // top frame navigates to voxpop.com/@handle/promptId?pending=xxx, where
+    // Record → accept → POST to /audio/upload-pending (anonymous, rate-limited)
+    // → top frame navigates to voxpop.com/@handle/promptId?pending=xxx, where
     // OTP + reply submission happen on our origin. No popup, no postMessage,
     // no cross-origin auth state.
     const submitPendingEmbed = useCallback(async () => {
@@ -148,7 +148,7 @@ export function ReplyDot({
             formData.append('file', audioBlob, 'reply.webm');
             formData.append('promptId', promptId);
 
-            const res = await fetch(`${APP_CONFIG.BASE_URL}/api/v1/uploads/pending`, {
+            const res = await fetch(`${APP_CONFIG.BASE_URL}/api/v1/audio/upload-pending`, {
                 method: 'POST',
                 body: formData,
             });

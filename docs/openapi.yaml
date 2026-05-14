@@ -25,7 +25,7 @@ info:
     ## Creating Content (Two-Step Flow)
     Vox Pop uses a two-step upload flow for audio content:
 
-    1. **Upload audio** → `POST /api/v1/uploads/audio` (multipart form data) → returns `{ audioUrl }`.
+    1. **Upload audio** → `POST /api/v1/audio/upload` (multipart form data) → returns `{ audioUrl }`.
     2. **Create prompt or reply** → `POST /api/v1/prompts` or `POST /api/v1/replies` with the `audioUrl` from step 1.
 
     This separation allows clients to show upload progress independently from record creation, retry uploads without duplicating records, and reuse audio across multiple operations.
@@ -342,7 +342,7 @@ paths:
       summary: Create a prompt
       description: |
         Creates a new audio prompt. Supports idempotency via the `Idempotency-Key` header.
-        Upload audio first via `POST /api/v1/uploads/audio`, then pass the returned `audioUrl`.
+        Upload audio first via `POST /api/v1/audio/upload`, then pass the returned `audioUrl`.
       tags: [Prompts]
       security:
         - BearerAuth: []
@@ -595,8 +595,8 @@ paths:
       description: |
         Creates a new audio reply to a prompt. Two input shapes, exactly one must be present:
 
-        - **On-site flow:** upload audio first via `POST /api/v1/uploads/audio`, then pass the returned `audioUrl`.
-        - **Embed-redirect flow:** the iframe already POSTed to `POST /api/v1/uploads/pending`; pass the returned `pendingUploadId` instead of `audioUrl`. The server resolves the pending record, enforces prompt-scope + expiry, creates the reply, and consumes the pending doc.
+        - **On-site flow:** upload audio first via `POST /api/v1/audio/upload`, then pass the returned `audioUrl`.
+        - **Embed-redirect flow:** the iframe already POSTed to `POST /api/v1/audio/upload-pending`; pass the returned `pendingUploadId` instead of `audioUrl`. The server resolves the pending record, enforces prompt-scope + expiry, creates the reply, and consumes the pending doc.
       tags: [Replies]
       security:
         - BearerAuth: []
@@ -613,10 +613,10 @@ paths:
                 audioUrl:
                   type: string
                   format: uri
-                  description: Canonical URL from `/uploads/audio`. Mutually exclusive with `pendingUploadId`.
+                  description: Canonical URL from `/audio/upload`. Mutually exclusive with `pendingUploadId`.
                 pendingUploadId:
                   type: string
-                  description: Id from `/uploads/pending`. Mutually exclusive with `audioUrl`.
+                  description: Id from `/audio/upload-pending`. Mutually exclusive with `audioUrl`.
       responses:
         "200":
           description: Reply created
@@ -719,9 +719,15 @@ paths:
         "429":
           description: Rate limit exceeded
 
-  # ── Uploads ───────────────────────────────────────────────────────────
+  # ── Audio storage ─────────────────────────────────────────────────────
+  #
+  # All audio storage operations (upload + anonymous-pending upload + signed-
+  # URL proxy) live under /api/v1/audio. The legacy /api/v1/uploads/* paths
+  # were folded here in the open-core cleanup; the proxy at /api/v1/audio
+  # stays as a transport primitive (serves prompts/, replies/, and generic
+  # audio/ storage prefixes).
 
-  /api/v1/uploads/audio:
+  /api/v1/audio/upload:
     post:
       summary: Upload audio
       description: |
@@ -761,7 +767,7 @@ paths:
         "429":
           description: Rate limit exceeded
 
-  /api/v1/uploads/pending:
+  /api/v1/audio/upload-pending:
     post:
       summary: Upload pending audio (anonymous, for embed-redirect flow)
       description: |
@@ -772,7 +778,7 @@ paths:
         record on reply creation.
 
         Rate limited to 5 requests per hour per IP. Max file size: 25 MB,
-        minimum 512 B. Supported types match `/uploads/audio`. The `promptId`
+        minimum 512 B. Supported types match `/audio/upload`. The `promptId`
         must resolve to a live prompt. Pending records expire after 10 minutes.
       tags: [Uploads]
       requestBody:

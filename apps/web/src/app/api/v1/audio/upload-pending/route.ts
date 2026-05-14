@@ -23,9 +23,10 @@ const MAX_SIZE = 25 * 1024 * 1024; // 25MB
 const MIN_SIZE = 512; // reject obviously-empty payloads
 
 /**
- * POST /api/v1/uploads/pending
+ * POST /api/v1/audio/upload-pending
  *
- * Anonymous audio upload used by off-domain embeds. The flow:
+ * Anonymous audio upload used by off-domain embeds. Replaces the legacy
+ * `POST /api/v1/uploads/pending`. The flow:
  *   1. iframe records audio and POSTs here with `promptId` + `file`.
  *   2. We rate-limit by IP, validate size + MIME + prompt existence,
  *      store the object to `pending/{id}.{ext}`, and write a

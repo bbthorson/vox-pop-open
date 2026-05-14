@@ -17,8 +17,8 @@ import {
 export const dynamic = 'force-dynamic';
 
 // Create-reply accepts EITHER `audioUrl` (on-domain flow: client has already
-// uploaded via the authenticated /uploads/audio endpoint) OR `pendingUploadId`
-// (embed-redirect flow: the iframe uploaded anonymously to /uploads/pending
+// uploaded via the authenticated /audio/upload endpoint) OR `pendingUploadId`
+// (embed-redirect flow: the iframe uploaded anonymously to /audio/upload-pending
 // before redirecting the top frame here). Exactly one must be present.
 const CreateReplyRequestSchema = z.object({
   promptId: z.string(),

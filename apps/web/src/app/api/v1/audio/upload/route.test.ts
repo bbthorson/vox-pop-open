@@ -42,7 +42,7 @@ import { getAuthenticatedUid } from '@/lib/api/auth-helper';
 import { } from '@/services/storage';
 import { POST } from './route';
 
-describe('POST /api/v1/uploads/audio', () => {
+describe('POST /api/v1/audio/upload', () => {
   beforeEach(() => vi.clearAllMocks());
 
   it('returns 401 when unauthenticated', async () => {
@@ -50,7 +50,7 @@ describe('POST /api/v1/uploads/audio', () => {
     const formData = new FormData();
     formData.append('file', new File(['audio data'], 'test.m4a', { type: 'audio/mp4' }));
     const req = stubFormData(
-      createTestRequest('/api/v1/uploads/audio', { method: 'POST', formData }),
+      createTestRequest('/api/v1/audio/upload', { method: 'POST', formData }),
       formData,
     );
     const res = await POST(req, createParams({}));
@@ -61,7 +61,7 @@ describe('POST /api/v1/uploads/audio', () => {
     vi.mocked(getAuthenticatedUid).mockResolvedValue('user-1');
     const formData = new FormData();
     const req = stubFormData(
-      createTestRequest('/api/v1/uploads/audio', { method: 'POST', formData }),
+      createTestRequest('/api/v1/audio/upload', { method: 'POST', formData }),
       formData,
     );
     const res = await POST(req, createParams({}));
@@ -73,7 +73,7 @@ describe('POST /api/v1/uploads/audio', () => {
     const formData = new FormData();
     formData.append('file', new File(['data'], 'test.exe', { type: 'application/x-msdownload' }));
     const req = stubFormData(
-      createTestRequest('/api/v1/uploads/audio', { method: 'POST', formData }),
+      createTestRequest('/api/v1/audio/upload', { method: 'POST', formData }),
       formData,
     );
     const res = await POST(req, createParams({}));

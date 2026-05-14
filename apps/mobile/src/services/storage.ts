@@ -17,7 +17,7 @@ export const storageService = {
             name: 'recording.m4a',
         } as unknown as Blob);
 
-        const result = await apiClient.postMultipart<UploadResponse>('/uploads/audio', formData);
+        const result = await apiClient.postMultipart<UploadResponse>('/audio/upload', formData);
         return result.audioUrl;
     },
 };

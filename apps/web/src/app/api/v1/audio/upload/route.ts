@@ -19,9 +19,10 @@ const ALLOWED_TYPES = new Set([
 const MAX_SIZE = 25 * 1024 * 1024; // 25MB
 
 /**
- * POST /api/uploads/audio
- * Accepts multipart/form-data with a "file" field.
- * Returns { audioUrl: string }
+ * POST /api/v1/audio/upload
+ *
+ * Authenticated multipart audio upload. Accepts `file` field, returns
+ * `{ audioUrl: string }`. Replaces the legacy `POST /api/v1/uploads/audio`.
  */
 export const POST = protectedRoute(async (req: NextRequest, { uid }) => {
     const formData = await req.formData();
