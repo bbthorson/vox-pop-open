@@ -127,13 +127,41 @@ export async function rateLimit(req: NextRequest, options: RateLimitOptions, cus
             );
         }
     } catch (error: unknown) {
+        // Discriminate per-bucket contention from systemic Firestore failure.
+        // Mirrors the logic in apps/core-api/src/middleware/rate-limit.ts —
+        // keep these two files in lockstep until apps/web is fully ported
+        // off this limiter.
+        //
+        // Firestore grpc error codes:
+        //   - ABORTED (10) / FAILED_PRECONDITION (9): per-bucket transaction
+        //     contention. The Admin SDK already retried internally; if it
+        //     bubbled up, many concurrent writers are hammering the SAME
+        //     bucket — which is what rate limiting is for. Fail CLOSED (429).
+        //   - Everything else: systemic. Count toward circuit breaker.
+        //
+        // Per-bucket contention does NOT increment the global failure counter:
+        // one aggressive caller hammering their own bucket must not trip the
+        // circuit and fail-open the limiter for everyone.
+        const code = (error as { code?: number | string } | null)?.code;
+        const isPerRequest = code === 10 || code === 'ABORTED' || code === 9 || code === 'FAILED_PRECONDITION';
+
+        if (isPerRequest) {
+            logger.warn(`[RateLimit] Transaction contention on ${key} — failing closed (429)`, error);
+            return NextResponse.json(
+                { status: 'error', message: options.message || 'Too many requests' },
+                { status: 429 }
+            );
+        }
+
         consecutiveFailures++;
         if (consecutiveFailures >= CIRCUIT_FAILURE_THRESHOLD) {
             circuitOpenUntil = Date.now() + CIRCUIT_COOLDOWN_MS;
-            logger.error(`[RateLimit] Circuit breaker opened after ${CIRCUIT_FAILURE_THRESHOLD} failures — cooling down ${CIRCUIT_COOLDOWN_MS / 1000}s`, error);
+            logger.error(`[RateLimit] Circuit breaker opened after ${CIRCUIT_FAILURE_THRESHOLD} systemic failures — cooling down ${CIRCUIT_COOLDOWN_MS / 1000}s`, error);
         } else {
-            logger.error('[RateLimit] Error during rate check:', error);
+            logger.error('[RateLimit] Systemic Firestore error during rate check:', error);
         }
+        // Fail-OPEN on systemic errors only — a Firestore outage shouldn't
+        // take the whole API down.
     }
 
     return null;
