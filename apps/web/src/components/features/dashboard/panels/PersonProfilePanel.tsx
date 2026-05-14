@@ -11,7 +11,7 @@ import { getInitials } from '@/lib/utils/get-initials';
 import { NotesField } from '../NotesField';
 import { TIMING } from '@/config/timing';
 import type { EnrichedReplier } from 'shared/types';
-import { api } from '@/lib/api/client';
+import { useAuth } from '@/components/auth/FirebaseAuthProvider';
 
 const EMPTY_TAGS: string[] = [];
 
@@ -28,11 +28,12 @@ export function PersonProfilePanel({ person }: PersonProfilePanelProps) {
     const [newTag, setNewTag] = useState('');
     const handle = person?.profile.handle;
     const queryClient = useQueryClient();
+    const { authenticatedApi } = useAuth();
 
     const { data: crmData } = useQuery({
         queryKey: ['crm-notes', handle],
         queryFn: async (): Promise<CrmNotesData> => {
-            const data = await api.get<{ notes?: string; tags?: string[] }>(`/people/${encodeURIComponent(handle!)}/notes`);
+            const data = await authenticatedApi.get<{ notes?: string; tags?: string[] }>(`/people/${encodeURIComponent(handle!)}/notes`);
             return { notes: data.notes || '', tags: data.tags || [] };
         },
         enabled: !!handle,
@@ -44,12 +45,12 @@ export function PersonProfilePanel({ person }: PersonProfilePanelProps) {
 
     const handleSaveNotes = useCallback(async (newNotes: string) => {
         if (!handle) return;
-        await api.post(`/people/${encodeURIComponent(handle)}/notes`, { notes: newNotes });
+        await authenticatedApi.post(`/people/${encodeURIComponent(handle)}/notes`, { notes: newNotes });
         queryClient.setQueryData<CrmNotesData>(['crm-notes', handle], prev => ({
             notes: newNotes,
             tags: prev?.tags ?? [],
         }));
-    }, [handle, queryClient]);
+    }, [handle, queryClient, authenticatedApi]);
 
     const handleAddTag = useCallback(async () => {
         if (!handle || !newTag.trim()) return;
@@ -59,8 +60,8 @@ export function PersonProfilePanel({ person }: PersonProfilePanelProps) {
             tags: updatedTags,
         }));
         setNewTag('');
-        await api.post(`/people/${encodeURIComponent(handle)}/notes`, { tags: updatedTags });
-    }, [handle, newTag, tags, queryClient]);
+        await authenticatedApi.post(`/people/${encodeURIComponent(handle)}/notes`, { tags: updatedTags });
+    }, [handle, newTag, tags, queryClient, authenticatedApi]);
 
     const handleRemoveTag = useCallback(async (tagToRemove: string) => {
         if (!handle) return;
@@ -69,8 +70,8 @@ export function PersonProfilePanel({ person }: PersonProfilePanelProps) {
             notes: prev?.notes ?? '',
             tags: updatedTags,
         }));
-        await api.post(`/people/${encodeURIComponent(handle)}/notes`, { tags: updatedTags });
-    }, [handle, tags, queryClient]);
+        await authenticatedApi.post(`/people/${encodeURIComponent(handle)}/notes`, { tags: updatedTags });
+    }, [handle, tags, queryClient, authenticatedApi]);
 
     if (!person) {
         return (

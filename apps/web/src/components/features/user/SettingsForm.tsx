@@ -66,7 +66,7 @@ export interface OrgOption {
 }
 
 export default function SettingsForm({ initialData, organizations = [] }: { initialData: ProfileView; organizations?: OrgOption[] }) {
-  const { user: authUser, logout: firebaseLogout, auth, authService } = useAuth();
+  const { user: authUser, logout: firebaseLogout, auth, authService, authenticatedApi } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -123,7 +123,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
     setHandleStatus('checking');
     handleCheckTimerRef.current = setTimeout(async () => {
       try {
-        const data = await api.get<{ available: boolean }>(`/handles/check?handle=${encodeURIComponent(handle)}`);
+        const data = await authenticatedApi.get<{ available: boolean }>(`/handles/check?handle=${encodeURIComponent(handle)}`);
         setHandleStatus(data.available ? 'available' : 'taken');
       } catch {
         setHandleStatus('idle');
@@ -133,7 +133,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
     return () => {
       if (handleCheckTimerRef.current) clearTimeout(handleCheckTimerRef.current);
     };
-  }, [handle, initialData.handle]);
+  }, [handle, initialData.handle, authenticatedApi]);
 
   // Avatar state
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
@@ -190,7 +190,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
   const handleDeleteAccount = useCallback(async () => {
     setDeleteLoading(true);
     try {
-      await api.post('/users/me/delete', { confirm: true });
+      await authenticatedApi.post('/users/me/delete', { confirm: true });
       toast.success('Account deactivated.');
       await firebaseLogout();
       router.push('/');
@@ -201,7 +201,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
       setDeleteLoading(false);
       setDeleteDialogOpen(false);
     }
-  }, [firebaseLogout, router]);
+  }, [firebaseLogout, router, authenticatedApi]);
 
   const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -239,7 +239,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
         newAvatarUrl = await getDownloadURL(storageRef);
       }
 
-      await api.patch('/users/me', {
+      await authenticatedApi.patch('/users/me', {
         handle: data.handle,
         bio: data.bio,
         ...(data.email && { email: data.email }),

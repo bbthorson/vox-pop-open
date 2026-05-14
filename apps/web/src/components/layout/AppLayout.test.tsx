@@ -11,6 +11,18 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
+// Mock useAuth — AppLayout consumes authenticatedApi for the settings overlay fetch.
+vi.mock('@/components/auth/FirebaseAuthProvider', () => ({
+  useAuth: () => ({
+    authenticatedApi: {
+      get: vi.fn(),
+      post: vi.fn(),
+      patch: vi.fn(),
+      delete: vi.fn(),
+    },
+  }),
+}));
+
 // Mock child components to isolate AppLayout testing
 let sidebarMountCount = 0;
 vi.mock('@/components/layout/AppSidebar', () => ({

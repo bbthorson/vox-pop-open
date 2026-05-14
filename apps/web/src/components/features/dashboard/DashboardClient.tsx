@@ -11,7 +11,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { MessageSquare } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TIMING } from '@/config/timing';
-import { api } from '@/lib/api/client';
+import { useAuth } from '@/components/auth/FirebaseAuthProvider';
 
 import { useDashboardData } from '@/hooks/use-dashboard-data';
 import { useReplyStatusMutation } from '@/hooks/use-reply-status';
@@ -34,6 +34,7 @@ export function DashboardClient({ leftPane, activePromptId, initialReplyId }: Da
     const { activePrompt: prompt, replies } = useDashboardData({ activePromptId, showArchived });
     const router = useRouter();
     const queryClient = useQueryClient();
+    const { authenticatedApi } = useAuth();
     const [selectedReplyId, setSelectedReplyId] = useState<string | null>(initialReplyId || null);
 
     // Reply status mutation
@@ -66,10 +67,10 @@ export function DashboardClient({ leftPane, activePromptId, initialReplyId }: Da
     useEffect(() => {
         queryClient.prefetchQuery({
             queryKey: ['people-list'],
-            queryFn: () => api.get<{ enrichedRepliers: EnrichedReplier[] }>('/people/list'),
+            queryFn: () => authenticatedApi.get<{ enrichedRepliers: EnrichedReplier[] }>('/people/list'),
             staleTime: TIMING.STALE_TIME.PEOPLE_LIST,
         });
-    }, [queryClient]);
+    }, [queryClient, authenticatedApi]);
 
     // Reset selected reply when prompt changes
     useEffect(() => {

@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { api } from '@/lib/api/client';
+import { useAuth } from '@/components/auth/FirebaseAuthProvider';
 import type { ReplyView } from 'shared/types';
 import { TIMING } from '@/config/timing';
 import { useDebounce } from './use-debounce';
@@ -19,6 +19,7 @@ interface SearchResponse {
 }
 
 export function useReplySearch() {
+  const { authenticatedApi } = useAuth();
   const [searchQuery, setSearchQuery] = useState('');
   const [filters, setFilters] = useState<SearchFilters>({});
   const [isSearchActive, setIsSearchActive] = useState(false);
@@ -38,7 +39,7 @@ export function useReplySearch() {
 
   const { data, isLoading, isFetching } = useQuery({
     queryKey: ['reply-search', debouncedQuery, filters],
-    queryFn: () => api.get<SearchResponse>(`/replies/search?${queryParams}`),
+    queryFn: () => authenticatedApi.get<SearchResponse>(`/replies/search?${queryParams}`),
     enabled: isSearchActive && debouncedQuery.length >= 2,
     staleTime: TIMING.STALE_TIME.SEARCH,
   });

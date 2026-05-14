@@ -1,36 +1,11 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import type { PromptView, ReplyView } from 'shared/types';
 import { useMemo } from 'react';
-import { api } from '@/lib/api/client';
+import { useAuth } from '@/components/auth/FirebaseAuthProvider';
 
 interface PromptPage {
     data: PromptView[];
     nextCursor: string | null;
-}
-
-// API Fetchers
-async function fetchPrompts({ pageParam, query }: { pageParam?: string; query?: string }): Promise<PromptPage> {
-    const params = new URLSearchParams({ limit: '20' });
-    if (pageParam) params.set('cursor', pageParam);
-    if (query) params.set('q', query);
-
-    return api.get<PromptPage>(`/prompts?${params.toString()}`);
-}
-
-async function fetchReplies(promptId: string, includeArchived = false) {
-    const params = new URLSearchParams({ promptId });
-    if (includeArchived) params.set('includeArchived', 'true');
-    const data = await api.get<{ replies: ReplyView[] }>(`/replies?${params.toString()}`);
-    return data.replies;
-}
-
-async function fetchSinglePrompt(promptId: string) {
-    try {
-        const data = await api.get<{ prompt: PromptView }>(`/prompts/${promptId}`);
-        return data.prompt;
-    } catch {
-        return null;
-    }
 }
 
 interface UseDashboardDataProps {
@@ -40,7 +15,8 @@ interface UseDashboardDataProps {
 }
 
 export function useDashboardData({ searchQuery = '', activePromptId, showArchived = false }: UseDashboardDataProps = {}) {
-    
+    const { authenticatedApi } = useAuth();
+
     // 1. Prompts Query
     // Note: RecentPromptsListClient's onSnapshot listener writes into this cache
     // via queryClient.setQueryData(['prompts', '']). This hook reads from cache
@@ -53,7 +29,12 @@ export function useDashboardData({ searchQuery = '', activePromptId, showArchive
         isLoading: isLoadingPrompts,
     } = useInfiniteQuery({
         queryKey: ['prompts', searchQuery],
-        queryFn: ({ pageParam }) => fetchPrompts({ pageParam, query: searchQuery }),
+        queryFn: ({ pageParam }) => {
+            const params = new URLSearchParams({ limit: '20' });
+            if (pageParam) params.set('cursor', pageParam);
+            if (searchQuery) params.set('q', searchQuery);
+            return authenticatedApi.get<PromptPage>(`/prompts?${params.toString()}`);
+        },
         getNextPageParam: (lastPage) => lastPage.nextCursor,
         initialPageParam: undefined as string | undefined,
         refetchOnMount: false,
@@ -66,12 +47,20 @@ export function useDashboardData({ searchQuery = '', activePromptId, showArchive
     // 2. Deep Linked Prompt Query (if not in list)
     const { data: deepLinkedPrompt } = useQuery({
         queryKey: ['prompt', activePromptId],
-        queryFn: () => activePromptId ? fetchSinglePrompt(activePromptId) : null,
+        queryFn: async () => {
+            if (!activePromptId) return null;
+            try {
+                const data = await authenticatedApi.get<{ prompt: PromptView }>(`/prompts/${activePromptId}`);
+                return data.prompt;
+            } catch {
+                return null;
+            }
+        },
         enabled: !!activePromptId && !allPrompts.find(p => p.record.id === activePromptId),
     });
 
     // Resolve the full prompt object
-    const activePrompt = useMemo(() => 
+    const activePrompt = useMemo(() =>
         allPrompts.find(p => p.record.id === activePromptId) || deepLinkedPrompt || null,
     [allPrompts, activePromptId, deepLinkedPrompt]);
 
@@ -82,7 +71,13 @@ export function useDashboardData({ searchQuery = '', activePromptId, showArchive
         refetch: refetchReplies
     } = useQuery({
         queryKey: ['replies', activePromptId, showArchived],
-        queryFn: () => activePromptId ? fetchReplies(activePromptId, showArchived) : [],
+        queryFn: async () => {
+            if (!activePromptId) return [];
+            const params = new URLSearchParams({ promptId: activePromptId });
+            if (showArchived) params.set('includeArchived', 'true');
+            const data = await authenticatedApi.get<{ replies: ReplyView[] }>(`/replies?${params.toString()}`);
+            return data.replies;
+        },
         enabled: !!activePromptId,
     });
 

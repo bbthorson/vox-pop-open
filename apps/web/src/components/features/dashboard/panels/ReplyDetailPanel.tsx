@@ -10,7 +10,7 @@ import { PanelHeader } from '@/components/layout/PanelHeader';
 import { getInitials } from '@/lib/utils/get-initials';
 import AudioPlayer from '@/components/audio/DynamicAudioPlayer';
 import { NotesField } from '../NotesField';
-import { api } from '@/lib/api/client';
+import { useAuth } from '@/components/auth/FirebaseAuthProvider';
 import { getAudioProxyUrl } from '@/config/dashboard';
 
 interface ReplyDetailPanelProps {
@@ -21,17 +21,18 @@ interface ReplyDetailPanelProps {
 
 export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, onStatusChange }: ReplyDetailPanelProps) {
     const replyId = reply?.record.id;
+    const { authenticatedApi } = useAuth();
 
     const handleSaveNotes = useCallback(async (notes: string) => {
         if (!replyId) return;
 
         try {
-            await api.post(`/replies/${replyId}/notes`, { notes });
+            await authenticatedApi.post(`/replies/${replyId}/notes`, { notes });
         } catch (error) {
             console.error('[ReplyDetailPanel] Error saving notes:', error);
             throw error;
         }
-    }, [replyId]);
+    }, [replyId, authenticatedApi]);
 
     if (!reply) {
         return (

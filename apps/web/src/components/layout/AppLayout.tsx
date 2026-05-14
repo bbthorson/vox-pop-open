@@ -22,7 +22,7 @@ import {
     SheetTitle,
     SheetDescription,
 } from '@/components/ui/sheet';
-import { api } from '@/lib/api/client';
+import { useAuth } from '@/components/auth/FirebaseAuthProvider';
 import { cn } from '@/lib/utils';
 import { APP_CONFIG } from '@/config/app';
 import type { ProfileView } from 'shared/types';
@@ -139,6 +139,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     // =========================================================================
     // Dashboard overlay state — New Prompt & Settings as sheet panels
     // =========================================================================
+    const { authenticatedApi } = useAuth();
     const [overlay, setOverlay] = useState<DashboardOverlay>(null);
     const [settingsData, setSettingsData] = useState<ProfileView | null>(null);
     const [settingsLoading, setSettingsLoading] = useState(false);
@@ -149,12 +150,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         // Fetch settings data when opening settings overlay
         if (target === 'settings' && !settingsData) {
             setSettingsLoading(true);
-            api.get<ProfileView>('/users/me')
+            authenticatedApi.get<ProfileView>('/users/me')
                 .then(data => setSettingsData(data))
                 .catch(err => console.error('Failed to load settings:', err))
                 .finally(() => setSettingsLoading(false));
         }
-    }, [settingsData]);
+    }, [settingsData, authenticatedApi]);
 
     const closeOverlay = useCallback(() => {
         setOverlay(null);

@@ -12,7 +12,7 @@ import { PanelHeader } from '@/components/layout/PanelHeader';
 import { Skeleton } from '@/components/ui/skeleton';
 import { getInitials } from '@/lib/utils/get-initials';
 import { TIMING } from '@/config/timing';
-import { api } from '@/lib/api/client';
+import { useAuth } from '@/components/auth/FirebaseAuthProvider';
 import type { EnrichedReplier, ReplyView } from 'shared/types';
 
 interface PersonRepliesData {
@@ -31,9 +31,10 @@ export function PersonSignalsPanel({
     personHandle,
     onBack,
 }: PersonSignalsPanelProps) {
+    const { authenticatedApi } = useAuth();
     const { data: repliesData, isLoading } = useQuery({
         queryKey: ['person-replies', personHandle],
-        queryFn: () => api.get<PersonRepliesData>(`/people/${encodeURIComponent(personHandle!)}/replies`),
+        queryFn: () => authenticatedApi.get<PersonRepliesData>(`/people/${encodeURIComponent(personHandle!)}/replies`),
         enabled: !!personHandle,
         staleTime: TIMING.STALE_TIME.PERSON_REPLIES,
     });

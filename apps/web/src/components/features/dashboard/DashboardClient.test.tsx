@@ -51,6 +51,21 @@ vi.mock('next/navigation', () => ({
     useRouter: () => ({ push: vi.fn() })
 }));
 
+// Mock useAuth — DashboardClient + the dashboard hooks consume authenticatedApi.
+// Resolve get() to an empty PromptPage so the real useInfiniteQuery in
+// useDashboardData (the test uses a real QueryClient, not a mocked one) can
+// call getNextPageParam without crashing on undefined.
+vi.mock('@/components/auth/FirebaseAuthProvider', () => ({
+    useAuth: () => ({
+        authenticatedApi: {
+            get: vi.fn().mockResolvedValue({ data: [], nextCursor: null, replies: [] }),
+            post: vi.fn().mockResolvedValue({}),
+            patch: vi.fn().mockResolvedValue({}),
+            delete: vi.fn().mockResolvedValue({}),
+        },
+    }),
+}));
+
 describe('DashboardClient', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 

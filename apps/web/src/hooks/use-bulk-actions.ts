@@ -1,12 +1,13 @@
 import { useState, useCallback } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { api } from '@/lib/api/client';
+import { useAuth } from '@/components/auth/FirebaseAuthProvider';
 import { toast } from 'sonner';
 
 type BulkAction = 'markRead' | 'archive' | 'delete' | 'restore';
 
 export function useBulkActions() {
   const queryClient = useQueryClient();
+  const { authenticatedApi } = useAuth();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isMultiSelectMode, setIsMultiSelectMode] = useState(false);
 
@@ -42,7 +43,7 @@ export function useBulkActions() {
   const bulkMutation = useMutation({
     mutationFn: async ({ action }: { action: BulkAction }) => {
       const replyIds = [...selectedIds];
-      await api.post('/replies/bulk-action', { replyIds, action });
+      await authenticatedApi.post('/replies/bulk-action', { replyIds, action });
       return { count: replyIds.length, action };
     },
     onSuccess: ({ count, action }) => {

@@ -21,7 +21,7 @@ import {
 import { toast } from 'sonner';
 import { ShareVideoDialog } from './ShareVideoDialog';
 import { useQueryClient } from '@tanstack/react-query';
-import { api } from '@/lib/api/client';
+import { useAuth } from '@/components/auth/FirebaseAuthProvider';
 import { APP_CONFIG } from '@/config/app';
 import { TIMING } from '@/config/timing';
 interface PromptActionBarProps {
@@ -35,6 +35,7 @@ interface PromptActionBarProps {
  */
 export function PromptActionBar({ prompt, size = 'compact' }: PromptActionBarProps) {
     const queryClient = useQueryClient();
+    const { authenticatedApi } = useAuth();
     const [copiedLink, setCopiedLink] = useState(false);
     const [copiedEmbed, setCopiedEmbed] = useState(false);
     const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
@@ -74,7 +75,7 @@ export function PromptActionBar({ prompt, size = 'compact' }: PromptActionBarPro
         setIsUpdatingStatus(true);
         try {
             const newStatus = isActive ? 'archived' : 'live';
-            await api.patch(`/prompts/${prompt.record.id}/status`, { status: newStatus });
+            await authenticatedApi.patch(`/prompts/${prompt.record.id}/status`, { status: newStatus });
 
             queryClient.invalidateQueries({ queryKey: ['prompts'] });
             queryClient.invalidateQueries({ queryKey: ['activePrompt'] });

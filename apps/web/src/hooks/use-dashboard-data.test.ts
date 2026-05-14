@@ -10,6 +10,18 @@ vi.mock('@tanstack/react-query', () => ({
   useQueryClient: vi.fn(),
 }));
 
+// Mock useAuth — this hook needs authenticatedApi from context.
+vi.mock('@/components/auth/FirebaseAuthProvider', () => ({
+  useAuth: () => ({
+    authenticatedApi: {
+      get: vi.fn(),
+      post: vi.fn(),
+      patch: vi.fn(),
+      delete: vi.fn(),
+    },
+  }),
+}));
+
 describe('useDashboardData', () => {
   beforeEach(() => {
     vi.clearAllMocks();

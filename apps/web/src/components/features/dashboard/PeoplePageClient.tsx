@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { PeopleClient } from '@/components/features/dashboard/PeopleClient';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TIMING } from '@/config/timing';
-import { api } from '@/lib/api/client';
+import { useAuth } from '@/components/auth/FirebaseAuthProvider';
 import type { EnrichedReplier } from 'shared/types';
 
 interface PeopleListData {
@@ -15,18 +15,15 @@ interface PeoplePageClientProps {
   initialPersonId?: string;
 }
 
-async function fetchPeopleList() {
-  return api.get<PeopleListData>('/people/list');
-}
-
 export function PeoplePageClient({ initialPersonId }: PeoplePageClientProps) {
+  const { authenticatedApi } = useAuth();
 
   // Data is pre-populated via server-side HydrationBoundary.
   // This query reads from cache on first render (no spinner),
   // and refetches when staleTime expires.
   const { data, isLoading } = useQuery({
     queryKey: ['people-list'],
-    queryFn: fetchPeopleList,
+    queryFn: () => authenticatedApi.get<PeopleListData>('/people/list'),
     staleTime: TIMING.STALE_TIME.PEOPLE_LIST,
   });
 

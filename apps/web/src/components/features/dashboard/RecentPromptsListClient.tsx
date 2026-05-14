@@ -23,7 +23,6 @@ import { TIMING } from '@/config/timing';
 import { useDashboardSearch } from '@/contexts/DashboardSearchContext';
 
 import { toast } from 'sonner';
-import { api } from '@/lib/api/client';
 
 import {
 
@@ -130,19 +129,19 @@ export function RecentPromptsListClient({ userId, selectedPromptId, initialPromp
   const [filter, setFilter] = useState<'all' | 'live' | 'archived'>('all');
   const { searchQuery } = useDashboardSearch();
   const queryClient = useQueryClient();
-  const { user: authUser, loading: authLoading } = useAuth();
+  const { user: authUser, loading: authLoading, authenticatedApi } = useAuth();
 
   // Prefetch replies into TanStack cache on hover for instant transitions
   const handlePrefetchReplies = useCallback((promptId: string) => {
     queryClient.prefetchQuery({
       queryKey: ['replies', promptId, false],
       queryFn: async () => {
-        const data = await api.get<{ replies: unknown[] }>(`/replies?promptId=${promptId}`);
+        const data = await authenticatedApi.get<{ replies: unknown[] }>(`/replies?promptId=${promptId}`);
         return data.replies;
       },
       staleTime: TIMING.STALE_TIME.REPLIES_PREFETCH, // Don't re-prefetch within 30s
     });
-  }, [queryClient]);
+  }, [queryClient, authenticatedApi]);
 
 
   const [isDeleting, setIsDeleting] = useState(false);
@@ -252,7 +251,7 @@ export function RecentPromptsListClient({ userId, selectedPromptId, initialPromp
 
     try {
 
-      await api.patch(`/prompts/${promptId}/status`, { status: newStatus });
+      await authenticatedApi.patch(`/prompts/${promptId}/status`, { status: newStatus });
 
 
 
@@ -266,7 +265,7 @@ export function RecentPromptsListClient({ userId, selectedPromptId, initialPromp
 
     }
 
-  }, []);
+  }, [authenticatedApi]);
 
 
 
@@ -279,7 +278,7 @@ export function RecentPromptsListClient({ userId, selectedPromptId, initialPromp
 
     setIsDeleting(true);
     try {
-      await api.delete(`/prompts/${promptToDelete.record.id}`);
+      await authenticatedApi.delete(`/prompts/${promptToDelete.record.id}`);
 
       toast.success('Prompt deleted');
       setPromptToDelete(null);

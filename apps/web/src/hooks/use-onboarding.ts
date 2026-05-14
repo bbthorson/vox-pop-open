@@ -6,12 +6,12 @@ import { db, doc, getDoc } from '@/lib/firebase/client';
 import { toast } from 'sonner';
 import { getRedirectPath } from '@/lib/navigation';
 import type { ProfileView } from 'shared/types';
-import { api, ApiError } from '@/lib/api/client';
+import { ApiError } from '@/lib/api/client';
 
 export type WizardStep = 'identity' | 'profile';
 
 export function useOnboarding() {
-  const { user } = useAuth();
+  const { user, authenticatedApi } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -59,7 +59,7 @@ export function useOnboarding() {
 
     setIsSubmitting(true);
     try {
-      await api.post('/handles/claim', { handle });
+      await authenticatedApi.post('/handles/claim', { handle });
       setStep('profile');
     } catch (err) {
       if (err instanceof ApiError) {
@@ -70,14 +70,14 @@ export function useOnboarding() {
     } finally {
       setIsSubmitting(false);
     }
-  }, [handle]);
+  }, [handle, authenticatedApi]);
 
   const handleProfileSubmit = useCallback(async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
     try {
       // 1. Save profile
-      await api.patch('/users/me', { displayName, bio });
+      await authenticatedApi.patch('/users/me', { displayName, bio });
 
       // 2. Redirect to dashboard
       router.push('/dashboard');
@@ -90,7 +90,7 @@ export function useOnboarding() {
     } finally {
       setIsSubmitting(false);
     }
-  }, [displayName, bio, router]);
+  }, [displayName, bio, router, authenticatedApi]);
 
   return {
     step,

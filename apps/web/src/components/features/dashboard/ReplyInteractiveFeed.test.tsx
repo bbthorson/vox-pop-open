@@ -74,11 +74,24 @@ vi.mock('sonner', () => ({
     }
 }));
 
-// Mock api client
+// Mock api client (kept for any residual same-origin callsites)
 vi.mock('@/lib/api/client', () => ({
     api: {
         patch: vi.fn().mockResolvedValue({}),
     },
+}));
+
+// Mock useAuth — the reply hooks (use-reply-status, use-bulk-actions) consume
+// authenticatedApi post auth-hygiene sweep.
+vi.mock('@/components/auth/FirebaseAuthProvider', () => ({
+    useAuth: () => ({
+        authenticatedApi: {
+            get: vi.fn().mockResolvedValue({}),
+            post: vi.fn().mockResolvedValue({}),
+            patch: vi.fn().mockResolvedValue({}),
+            delete: vi.fn().mockResolvedValue({}),
+        },
+    }),
 }));
 
 describe('ReplyInteractiveFeed', () => {
