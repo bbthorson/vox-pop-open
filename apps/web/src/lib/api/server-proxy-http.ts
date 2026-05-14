@@ -2,7 +2,7 @@ import 'server-only';
 import { cache } from 'react';
 import { cookies, headers } from 'next/headers';
 import { z } from 'zod';
-import { EnrichedReplierSchema, HandleResolutionSchema, OrganizationMemberViewSchema, OrganizationViewSchema, OrgProfileDataSchema, ProfileViewSchema, PromptViewSchema, ReplyViewSchema, UserProfileDataSchema } from 'shared/types';
+import { HandleResolutionSchema, OrganizationViewSchema, ProfileViewSchema, PromptViewSchema, ReplyViewSchema, UserProfileDataSchema } from 'shared/types';
 import { APP_CONFIG } from '@/config/app';
 import { SESSION_COOKIE_NAME } from '@/lib/constants';
 import type { InprocessImpl } from './server-proxy-inprocess';
@@ -150,15 +150,9 @@ type AllPublicHandlesResult = Awaited<ReturnType<InprocessImpl['users']['getAllP
 type UserByUidResult = Awaited<ReturnType<InprocessImpl['users']['getCachedUserByUid']>>;
 type UserDataResult = Awaited<ReturnType<InprocessImpl['users']['getCachedUserData']>>;
 type UserDataByUidResult = Awaited<ReturnType<InprocessImpl['users']['getUserDataByUid']>>;
-type OrganizationBySlugResult = Awaited<ReturnType<InprocessImpl['organizations']['getOrganizationBySlug']>>;
-type OrganizationResult = Awaited<ReturnType<InprocessImpl['organizations']['getOrganization']>>;
-type OrgMembersResult = Awaited<ReturnType<InprocessImpl['organizations']['getMembers']>>;
 type UserOrganizationsResult = Awaited<ReturnType<InprocessImpl['organizations']['getUserOrganizations']>>;
 type PromptsForUserResult = Awaited<ReturnType<InprocessImpl['prompts']['getPromptsForUser']>>;
-type PromptsForOrgContextResult = Awaited<ReturnType<InprocessImpl['prompts']['getPromptsForOrgContext']>>;
-type OrgProfileDataResult = Awaited<ReturnType<InprocessImpl['feeds']['getCachedOrgProfileData']>>;
 type RepliesForPromptResult = Awaited<ReturnType<InprocessImpl['replies']['getRepliesForPrompt']>>;
-type PeopleListResult = Awaited<ReturnType<InprocessImpl['feeds']['getPeopleList']>>;
 
 /**
  * HTTP-backed serverProxy methods. Shape is a partial of `InprocessImpl` —
@@ -225,23 +219,6 @@ export const httpImpl: PartialHttpImpl = {
             });
             return getJson(path, z.array(PromptViewSchema));
         },
-        getPromptsForOrgContext: async (
-            orgId: string,
-            limit: number = 20,
-            lastPromptId?: string,
-            publicOnly: boolean = false,
-        ): Promise<PromptsForOrgContextResult> => {
-            // Auth-required endpoint (protectedRoute, member-only). Unlike
-            // the user-prompts endpoint, `publicOnly` IS an accepted query
-            // param here — the service caller can choose live-only or
-            // live-or-archived explicitly.
-            const path = withQuery(`/api/v1/organizations/${encodeURIComponent(orgId)}/prompts`, {
-                limit,
-                cursor: lastPromptId,
-                publicOnly,
-            });
-            return getJson(path, z.array(PromptViewSchema));
-        },
         getPromptData: async (promptId: string): Promise<PromptDataResult> => {
             // Shares `/api/v1/prompts/{id}` with the cached twin. No React
             // cache() wrap here — the twin wraps; this variant exists for
@@ -267,19 +244,6 @@ export const httpImpl: PartialHttpImpl = {
         }),
     },
     feeds: {
-        getPeopleList: async (
-            _userId: string,
-            orgId?: string | null,
-        ): Promise<PeopleListResult> => {
-            // Auth-required endpoint — user is derived from session cookie.
-            // The `_userId` arg in the serverProxy signature is kept for the
-            // in-process shim; ignored here. `orgId` is a real query param:
-            // `null`/missing = personal context, string = org context.
-            const path = withQuery(`/api/v1/people/list`, {
-                orgId: orgId ?? undefined,
-            });
-            return getJson(path, z.array(EnrichedReplierSchema));
-        },
         getCachedHandleResolution: cache(async (handle: string): Promise<ResolveHandleResult> => {
             return getJson(
                 `/api/v1/resolve/${encodeURIComponent(handle)}`,
@@ -303,16 +267,6 @@ export const httpImpl: PartialHttpImpl = {
             return getJson(
                 `/api/v1/users/${encodeURIComponent(handle)}/profile`,
                 UserProfileDataSchema.nullable(),
-                { allowNull: true },
-            );
-        }),
-        getCachedOrgProfileData: cache(async (slug: string): Promise<OrgProfileDataResult> => {
-            // Endpoint returns 404 when the slug doesn't resolve; in-process
-            // counterpart returns null. Aggregated payload: org + live
-            // prompts + RSS summary (all sourced server-side).
-            return getJson(
-                `/api/v1/organizations/slug/${encodeURIComponent(slug)}/profile`,
-                OrgProfileDataSchema.nullable(),
                 { allowNull: true },
             );
         }),
@@ -356,46 +310,6 @@ export const httpImpl: PartialHttpImpl = {
         },
     },
     organizations: {
-        getOrganization: async (orgId: string, _currentUserId?: string): Promise<OrganizationResult> => {
-            // Protected route (member-only). 403 if non-member (surfaced as
-            // thrown error), 404 if not found (mapped to null). The in-process
-            // counterpart returns null ONLY for not-found; the HTTP variant
-            // maps a 404 envelope to null to match that contract. A 403 is
-            // NOT swallowed because it indicates the caller shouldn't be
-            // reading this org at all; letting it throw is the correct
-            // semantic.
-            //
-            // `_currentUserId` is ignored — the endpoint uses the session
-            // cookie for both membership assertion and the `currentUserRole`
-            // projection on the view.
-            return getJson(
-                `/api/v1/organizations/${encodeURIComponent(orgId)}`,
-                OrganizationViewSchema.nullable(),
-                { allowNull: true },
-            );
-        },
-        getMembers: async (orgId: string): Promise<OrgMembersResult> => {
-            // Protected route (member-only). In-process returns
-            // `OrganizationMemberView[]` (never null); HTTP mirrors that,
-            // so no `allowNull` here — a 404 would be unexpected and
-            // should throw.
-            return getJson(
-                `/api/v1/organizations/${encodeURIComponent(orgId)}/members`,
-                z.array(OrganizationMemberViewSchema),
-            );
-        },
-        getOrganizationBySlug: async (slug: string, _currentUserId?: string): Promise<OrganizationBySlugResult> => {
-            // The `currentUserId` arg in the in-process signature is ignored
-            // here — the endpoint derives the viewer from the forwarded
-            // session cookie, so callers who pass a uid can only "see as
-            // themselves". This is a deliberate tightening: the HTTP path
-            // can't be tricked into producing another user's `currentUserRole`.
-            return getJson(
-                `/api/v1/organizations/slug/${encodeURIComponent(slug)}`,
-                OrganizationViewSchema.nullable(),
-                { allowNull: true },
-            );
-        },
         getUserOrganizations: async (_userId: string): Promise<UserOrganizationsResult> => {
             // Endpoint is `/users/me/organizations` — userId is derived from
             // the session cookie server-side, so the arg is ignored. Matches
