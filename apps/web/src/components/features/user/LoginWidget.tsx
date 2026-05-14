@@ -926,7 +926,16 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
                   <FormControl>
                     <div className="relative">
                       <KeyRound className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-                      <Input id="otp" placeholder="123456" {...field} className="pl-10 text-center tracking-widest" maxLength={6} />
+                      <Input
+                        id="otp"
+                        placeholder="123456"
+                        {...field}
+                        className="pl-10 text-center tracking-widest"
+                        maxLength={6}
+                        autoComplete="one-time-code"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                      />
                     </div>
                   </FormControl>
                   <FormMessage />

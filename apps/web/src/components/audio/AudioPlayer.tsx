@@ -9,6 +9,13 @@ import { toast } from 'sonner';
 
 export type AudioPlayerVariant = 'default' | 'bubble' | 'minimal';
 
+export interface AudioPlayerMediaSession {
+  title: string;
+  artist?: string;
+  album?: string;
+  artwork?: MediaImage[];
+}
+
 interface AudioPlayerProps {
   audioUrl?: string;
   audioBlob?: Blob;
@@ -21,6 +28,28 @@ interface AudioPlayerProps {
   height?: number;
   waveColor?: string;
   progressColor?: string;
+  /** When set, this player claims the browser's MediaSession on play —
+   *  enables lockscreen controls, hardware media keys, and audio survival
+   *  through screen lock. Only one player can own MediaSession at a time. */
+  mediaSession?: AudioPlayerMediaSession;
+}
+
+// Module-scope singleton: identity of the AudioPlayer currently driving the
+// browser's MediaSession. Each instance compares its own token against this
+// to decide whether to mirror playback state.
+let currentMediaSessionOwner: object | null = null;
+
+const MEDIA_SESSION_ACTIONS: MediaSessionAction[] = [
+  'play', 'pause', 'seekbackward', 'seekforward', 'seekto',
+];
+
+function clearGlobalMediaSession() {
+  if (!('mediaSession' in navigator)) return;
+  navigator.mediaSession.playbackState = 'none';
+  navigator.mediaSession.metadata = null;
+  for (const action of MEDIA_SESSION_ACTIONS) {
+    try { navigator.mediaSession.setActionHandler(action, null); } catch { /* unsupported action — ignore */ }
+  }
 }
 
 /**
@@ -39,6 +68,7 @@ const AudioPlayer = memo(({
   height = 48,
   waveColor = 'hsl(var(--border))',
   progressColor = 'hsl(var(--primary))',
+  mediaSession,
 }: AudioPlayerProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const wavesurferRef = useRef<WaveSurfer | null>(null);
@@ -50,6 +80,12 @@ const AudioPlayer = memo(({
   const [playbackRate, setPlaybackRate] = useState(1);
   const [isActivated, setIsActivated] = useState(false);
   const isMountedRef = useRef(true);
+  // Stable identity used to determine if this instance currently owns the global MediaSession.
+  const mediaSessionTokenRef = useRef<object>({});
+  // Latest mediaSession prop captured in a ref so the long-lived ws event handlers
+  // installed below always see the current value without re-subscribing.
+  const mediaSessionRef = useRef(mediaSession);
+  mediaSessionRef.current = mediaSession;
 
   // Determine the source to play
   const source = useMemo(() => {
@@ -115,10 +151,62 @@ const AudioPlayer = memo(({
           }
         });
 
-        ws.on('play', () => { if (isMounted) setIsPlaying(true); });
-        ws.on('pause', () => { if (isMounted) setIsPlaying(false); });
-        ws.on('finish', () => { if (isMounted) setIsPlaying(false); });
-        ws.on('timeupdate', (time) => { if (isMounted) setCurrentTime(time); });
+        const isOwner = () => currentMediaSessionOwner === mediaSessionTokenRef.current;
+
+        ws.on('play', () => {
+          if (!isMounted) return;
+          setIsPlaying(true);
+          const meta = mediaSessionRef.current;
+          if (!meta || !('mediaSession' in navigator)) return;
+          // Claim global MediaSession ownership; the previous owner stops mirroring
+          // its state because its isOwner() check now returns false.
+          currentMediaSessionOwner = mediaSessionTokenRef.current;
+          try {
+            navigator.mediaSession.metadata = new MediaMetadata({
+              title: meta.title,
+              artist: meta.artist ?? '',
+              album: meta.album ?? '',
+              artwork: meta.artwork ?? [],
+            });
+          } catch { /* MediaMetadata construction can throw on invalid artwork URLs — ignore */ }
+          navigator.mediaSession.setActionHandler('play', () => ws.play());
+          navigator.mediaSession.setActionHandler('pause', () => ws.pause());
+          navigator.mediaSession.setActionHandler('seekbackward', (d) => ws.skip(-(d.seekOffset ?? 15)));
+          navigator.mediaSession.setActionHandler('seekforward', (d) => ws.skip(d.seekOffset ?? 15));
+          try {
+            navigator.mediaSession.setActionHandler('seekto', (d) => {
+              if (typeof d.seekTime === 'number') ws.setTime(d.seekTime);
+            });
+          } catch { /* 'seekto' unsupported on some platforms — ignore */ }
+          navigator.mediaSession.playbackState = 'playing';
+        });
+        ws.on('pause', () => {
+          if (!isMounted) return;
+          setIsPlaying(false);
+          if (isOwner() && 'mediaSession' in navigator) {
+            navigator.mediaSession.playbackState = 'paused';
+          }
+        });
+        ws.on('finish', () => {
+          if (!isMounted) return;
+          setIsPlaying(false);
+          if (isOwner() && 'mediaSession' in navigator) {
+            navigator.mediaSession.playbackState = 'none';
+          }
+        });
+        ws.on('timeupdate', (time) => {
+          if (!isMounted) return;
+          setCurrentTime(time);
+          if (isOwner() && 'mediaSession' in navigator && navigator.mediaSession.setPositionState) {
+            try {
+              navigator.mediaSession.setPositionState({
+                duration: ws.getDuration() || 0,
+                position: time,
+                playbackRate: ws.getPlaybackRate(),
+              });
+            } catch { /* setPositionState throws if duration/position invalid — ignore */ }
+          }
+        });
         ws.on('decode', (d) => { if (isMounted) setDuration(d); });
 
         ws.on('error', (err) => {
@@ -140,6 +228,10 @@ const AudioPlayer = memo(({
 
     return () => {
       isMounted = false;
+      if (currentMediaSessionOwner === mediaSessionTokenRef.current) {
+        clearGlobalMediaSession();
+        currentMediaSessionOwner = null;
+      }
       if (wavesurferRef.current) {
         wavesurferRef.current.destroy();
         wavesurferRef.current = null;

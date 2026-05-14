@@ -211,3 +211,51 @@ const user = await getCachedUserByUid(userId);
 ## Bundle Analysis
 
 Run `npm run analyze -w @vox-pop/web` to generate a bundle visualization. Requires `ANALYZE=true` env var (the script sets it automatically).
+
+## PWA & Service Worker
+
+The app installs as a PWA. Three moving parts:
+
+1. **Manifest** (`apps/web/public/manifest.json`) — `name`, icons, `start_url`, `theme_color`, and `shortcuts` (Dashboard at `/dashboard/prompts`, New Prompt at `/prompts/new`). Shortcuts surface on installed-app long-press (Android) and 3D-touch (iOS).
+
+2. **Service worker** (`apps/web/src/sw-template.js`, generated to `apps/web/public/sw.js`) — handles offline page fallback, static asset caching, and FCM background push notifications. Regenerated on every `npm run dev` / `npm run build` by `apps/web/src/scripts/generate-sw.js`, which substitutes `NEXT_PUBLIC_FIREBASE_*` env vars into the template. The FCM init is guarded by a config-presence check (`hasFirebaseConfig`) so dev environments without Firebase env vars don't break SW evaluation — without this guard, `firebase.initializeApp({apiKey: "", ...})` throws and the SW silently fails to register, killing installability.
+
+3. **Registration** (`apps/web/src/components/ServiceWorkerRegister.tsx`, mounted in `ClientProviders`) — checks `document.readyState === "complete"` and calls the handler directly if so; otherwise attaches a `load` listener with `{ once: true }`. Without the readyState branch, the listener attaches *after* `load` already fired and SW never registers in production — don't "simplify" this back to a bare `addEventListener("load", ...)`.
+
+Update notifications surface via Sonner toast ("A new version is ready / Refresh"). The Refresh action posts `{ type: 'SKIP_WAITING' }` to the waiting SW, listens for `controllerchange`, and reloads.
+
+## Create-Prompt Speech-to-Text Autofill
+
+When a creator records a prompt audio on `/prompts/new`, the Web Speech API runs in parallel with `MediaRecorder` to transcribe the recording live. When the user stops, two things happen:
+
+1. **Description** (`apps/web/src/components/features/prompt/CreatePromptForm.tsx`) — populated with the final transcript. **Always replaces silently** on every stop, per product spec. A user-typed draft will be overwritten if they re-record.
+2. **Title** — only filled when Chrome's on-device Prompt API (`window.LanguageModel`, Gemini Nano) is available. The helper at `apps/web/src/lib/ai/generate-prompt-title.ts` summarizes the transcript into a question-style title under 60 chars. On browsers without the Prompt API (Firefox, Safari, older Chrome, missing model download) the title stays blank — we deliberately do **not** fall back to a server-side LLM.
+
+The STT lifecycle is owned by `apps/web/src/hooks/use-speech-recognition.ts`:
+- `start()` / `stop()` mirror the audio recorder's state via a `useEffect` watching `isRecording`
+- `onFinal` fires once when the engine emits its `end` event, receiving the accumulated finalized transcript (interim fragments excluded)
+- Errors (`no-speech`, `network`, `not-allowed`) are swallowed — the audio recording is the source of truth, STT is best-effort
+
+Browser support:
+- **Chrome (desktop + Android)**: ✅ uses Google's server-side STT (audio leaves the device)
+- **Safari (desktop + iOS 14.5+)**: ✅ on-device STT
+- **Firefox**: ❌ no support — feature gracefully no-ops, recording still works, user types description by hand
+
+Not wired for reply recording (`ReplyDot`) — intentional. Replies are typically short and emotional; pre-filling forms doesn't apply.
+
+## Audio Playback & MediaSession
+
+`AudioPlayer.tsx` accepts an optional `mediaSession` prop:
+
+```tsx
+<AudioPlayer
+  audioUrl={...}
+  mediaSession={{ title: prompt.record.title, artist: prompt.author.displayName }}
+/>
+```
+
+When set, the player claims the global `navigator.mediaSession` on play — populates lockscreen metadata, wires action handlers for play/pause/seek-back/seek-forward/seek-to, and mirrors playback position via `setPositionState` so the lockscreen scrubber stays accurate. Audio survives screen lock; hardware media keys, Bluetooth, and car controls all work.
+
+Because MediaSession is a browser-global singleton, `AudioPlayer` uses a module-scoped `currentMediaSessionOwner` token: whichever instance most recently emitted `play` becomes the owner, and previous owners check ownership via identity comparison before mirroring state. Cleanup on unmount only clears the global if this instance is still the owner — otherwise it would stomp on whatever player took over.
+
+Current call sites: `ReplyDetailPanel` (reply audio), `ReplyListPanel` and `ReplyInteractiveFeed` (prompt audio). When adding a new playback surface, pass a `mediaSession` prop with a meaningful `title` (the user-visible label on the lockscreen) and `artist` (typically the speaker or "Vox Pop reply" / "Vox Pop prompt").

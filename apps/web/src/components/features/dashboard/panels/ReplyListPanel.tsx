@@ -209,6 +209,10 @@ export const ReplyListPanel = memo(function ReplyListPanel({
                                     audioUrl={prompt.record.audioUrl}
                                     peaks={prompt.record.waveformPeaks}
                                     key={prompt.record.id}
+                                    mediaSession={{
+                                        title: prompt.record.title,
+                                        artist: prompt.author.displayName || prompt.author.handle || 'Vox Pop',
+                                    }}
                                 />
                             </div>
                         )}

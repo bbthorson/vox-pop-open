@@ -25,35 +25,41 @@ export default function ServiceWorkerRegister() {
   }, [canInstall, promptInstall, dismiss]);
 
   useEffect(() => {
-    if (typeof window !== "undefined" && "serviceWorker" in navigator) {
+    if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
 
-      const handleSW = async () => {
-        try {
-          const registration = await navigator.serviceWorker.register("/sw.js");
-          console.log("Service worker registered:", registration);
+    const handleSW = async () => {
+      try {
+        const registration = await navigator.serviceWorker.register("/sw.js");
+        console.log("Service worker registered:", registration);
 
-          // Check if there's an update waiting
-          if (registration.waiting) {
-            promptNewVersion(registration);
-          }
-
-          // Detect when a new SW is found
-          registration.onupdatefound = () => {
-            const newWorker = registration.installing;
-            if (newWorker) {
-              newWorker.onstatechange = () => {
-                if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                  promptNewVersion(registration);
-                }
-              };
-            }
-          };
-        } catch (err) {
-          console.error("Service worker registration failed:", err);
+        // Check if there's an update waiting
+        if (registration.waiting) {
+          promptNewVersion(registration);
         }
-      };
 
-      window.addEventListener("load", handleSW);
+        // Detect when a new SW is found
+        registration.onupdatefound = () => {
+          const newWorker = registration.installing;
+          if (newWorker) {
+            newWorker.onstatechange = () => {
+              if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                promptNewVersion(registration);
+              }
+            };
+          }
+        };
+      } catch (err) {
+        console.error("Service worker registration failed:", err);
+      }
+    };
+
+    // If the document already finished loading by the time this effect runs
+    // (common with React mounting after `load`), call the handler directly —
+    // otherwise the `load` event has already fired and will never fire again.
+    if (document.readyState === "complete") {
+      handleSW();
+    } else {
+      window.addEventListener("load", handleSW, { once: true });
     }
   }, []);
 

@@ -12,6 +12,8 @@ import { RecordingContent, type RecordPhase } from "@/components/audio/Recording
 import { AlertCircle, Loader2 } from "lucide-react";
 import { cn, formatDuration } from "@/lib/utils";
 import { TIMING } from "@/config/timing";
+import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
+import { generatePromptTitle } from "@/lib/ai/generate-prompt-title";
 
 interface CreatePromptFormProps {
   onRecordingStatusChange?: (isRecording: boolean) => void;
@@ -89,6 +91,25 @@ export default function CreatePromptForm({
   const [recordPhase, setRecordPhase] = React.useState<RecordPhase>('idle');
   const [recordingSeconds, setRecordingSeconds] = React.useState(0);
 
+  // --- Speech-to-text autofill ---
+  // Capture the transcript live alongside MediaRecorder. When recording stops,
+  // populate the description (always replace, per product spec) and try the
+  // Chrome on-device Prompt API for a title — gracefully no-ops if unsupported.
+  const { supported: sttSupported, isListening, start: startSTT, stop: stopSTT } =
+    useSpeechRecognition({
+      onFinal: (transcript) => {
+        setDescription(transcript);
+        generatePromptTitle(transcript).then((generated) => {
+          if (generated) setTitle(generated);
+        });
+      },
+    });
+
+  React.useEffect(() => {
+    if (!sttSupported) return;
+    if (isRecording && !isListening) startSTT();
+    if (!isRecording && isListening) stopSTT();
+  }, [isRecording, isListening, sttSupported, startSTT, stopSTT]);
 
   // --- Submit ---
   const handleSubmit = async (e: React.FormEvent) => {

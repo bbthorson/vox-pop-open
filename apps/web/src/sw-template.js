@@ -11,8 +11,15 @@ const firebaseConfig = {
   messagingSenderId: "",
   appId: "",
 };
-firebase.initializeApp(firebaseConfig);
-const messaging = firebase.messaging();
+// Skip Firebase Messaging init when config is unpopulated (e.g. local dev without
+// .env.local). Without this guard, `firebase.initializeApp({apiKey: "", ...})`
+// throws and the SW fails to evaluate — blocking installability and PWA shortcuts.
+const hasFirebaseConfig = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
+let messaging = null;
+if (hasFirebaseConfig) {
+  firebase.initializeApp(firebaseConfig);
+  messaging = firebase.messaging();
+}
 
 // --- PWA Asset Caching ---
 const STATIC_CACHE_NAME = 'voxpop-static-v2';
@@ -112,17 +119,19 @@ self.addEventListener('fetch', (event) => {
 });
 
 // --- FCM Push Notifications ---
-messaging.onBackgroundMessage((payload) => {
-  console.log('[sw.js] Received background message ', payload);
-  const notificationTitle = payload.notification?.title || 'New Message';
-  const notificationOptions = {
-    body: payload.notification?.body || 'You have a new audio recording.',
-    icon: payload.notification?.icon || '/icons/icon-192x192.png',
-    data: payload.data
-  };
-  self.registration.showNotification(notificationTitle, notificationOptions)
-    .catch(err => console.error('[sw.js] Error showing notification:', err));
-});
+if (messaging) {
+  messaging.onBackgroundMessage((payload) => {
+    console.log('[sw.js] Received background message ', payload);
+    const notificationTitle = payload.notification?.title || 'New Message';
+    const notificationOptions = {
+      body: payload.notification?.body || 'You have a new audio recording.',
+      icon: payload.notification?.icon || '/icons/icon-192x192.png',
+      data: payload.data
+    };
+    self.registration.showNotification(notificationTitle, notificationOptions)
+      .catch(err => console.error('[sw.js] Error showing notification:', err));
+  });
+}
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();

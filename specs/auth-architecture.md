@@ -61,6 +61,8 @@ Phone numbers are stored **only in Firebase Auth** (never in Firestore). For ad 
 
 The on-site flow uses `confirmationResult.confirm(code)` as a single atomic operation. This handles both new phone numbers (creates an account) and existing ones (signs into the existing account) without branching logic.
 
+**OTP autofill:** The OTP `<Input>` in `LoginWidget.tsx` declares `autoComplete="one-time-code"` and `inputMode="numeric"`. iOS Safari surfaces the incoming SMS code as a one-tap suggestion above the keyboard; Android Chrome benefits from the same hint. Full WebOTP API integration (Chrome-on-Android auto-fill without a tap) is **not** yet wired — it would require the Firebase phone-auth SMS template to embed the `@yourdomain.com #123456` origin signature. Investigate Firebase template customization before scoping that work.
+
 **`claim-replies` endpoint:** Still available at `POST /users/claim-replies` for migrating replies from embed flows or other scenarios where replies may be submitted under a temporary UID.
 
 ## Session Management

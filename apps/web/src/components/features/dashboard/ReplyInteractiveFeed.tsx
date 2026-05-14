@@ -139,6 +139,10 @@ export function ReplyInteractiveFeed({ prompt, replies }: ReplyInteractiveFeedPr
                                         peaks={prompt.record.waveformPeaks}
                                         // key changes when prompt changes to reset player state
                                         key={prompt.record.id}
+                                        mediaSession={{
+                                            title: prompt.record.title,
+                                            artist: prompt.author.displayName || prompt.author.handle || 'Vox Pop',
+                                        }}
                                     />
                                 </div>
                             )}

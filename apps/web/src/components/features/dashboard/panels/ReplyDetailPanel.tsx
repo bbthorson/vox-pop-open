@@ -153,6 +153,10 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                             audioDuration={reply.duration}
                             variant="default"
                             height={48}
+                            mediaSession={{
+                                title: reply.author.displayName || handle,
+                                artist: 'Vox Pop reply',
+                            }}
                         />
                         {reply.record.audioUrl && (
                             <div className="flex justify-end mt-2">
