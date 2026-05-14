@@ -26,9 +26,10 @@ These endpoints are **not** in the public OpenAPI spec. They power proprietary f
 
 ### Inbox
 
-#### `GET /api/v1/inbox`
-Server-composed view: fetches all replies across all of a user's prompts, sorted by date descending. Returns hydrated `ReplyView[]`.
+#### `GET /api/v1/users/me/inbox`
+Apps/web-private composed view: fetches all replies across all of a user's prompts, sorted by date descending. Returns hydrated `ReplyView[]`.
 - **Query:** `?includeArchived=true` to include archived replies.
+- **Note:** This endpoint exists only in apps/web. Core-api exposes the primitives (`/users`, `/prompts`, `/replies`); the inbox composition lives here because "inbox" is a UI concept, not a resource. Other clients (mobile, etc.) compose the same view client-side.
 
 ### Reply Lifecycle
 

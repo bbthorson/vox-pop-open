@@ -29,12 +29,12 @@ import { promptService } from '@/services/prompts';
 import { replyService } from '@/services/replies';
 import { GET } from './route';
 
-describe('GET /api/v1/inbox', () => {
+describe('GET /api/v1/users/me/inbox', () => {
   beforeEach(() => vi.clearAllMocks());
 
   it('returns 401 when unauthenticated', async () => {
     vi.mocked(getAuthenticatedUid).mockResolvedValue(null);
-    const req = createTestRequest('/api/v1/inbox');
+    const req = createTestRequest('/api/v1/users/me/inbox');
     const res = await GET(req, createParams({}));
     expect(res.status).toBe(401);
   });
@@ -44,7 +44,7 @@ describe('GET /api/v1/inbox', () => {
     vi.mocked(userService.getUserDataByUid).mockResolvedValue({ uid: 'user-1', handle: 'brad' } as never);
     vi.mocked(promptService.getPromptsForUser).mockResolvedValue([{ record: { id: 'p-1' } }] as never);
     vi.mocked(replyService.getRepliesForPrompts).mockResolvedValue(new Map());
-    const req = createTestRequest('/api/v1/inbox');
+    const req = createTestRequest('/api/v1/users/me/inbox');
     const res = await GET(req, createParams({}));
     expect(res.status).toBe(200);
   });

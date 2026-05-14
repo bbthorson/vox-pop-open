@@ -5,7 +5,10 @@ import type { ReplyView } from '@vox-pop/shared';
 
 type ReplyStatus = 'live' | 'archived' | 'deleted';
 
-const QUERY_KEY = ['inbox'];
+// Replies are keyed by promptId (`['replies', promptId]`). Optimistic
+// updates iterate every reply cache via setQueriesData so we don't need
+// to know which prompt's cache holds the target reply.
+const QUERY_KEY = ['replies'];
 
 /**
  * Mutation hook for changing a reply's status with optimistic cache updates.
@@ -21,9 +24,11 @@ export function useReplyStatus() {
     onMutate: async ({ replyId, status }) => {
       await queryClient.cancelQueries({ queryKey: QUERY_KEY });
 
-      const previous = queryClient.getQueryData<ReplyView[]>(QUERY_KEY);
+      // Snapshot every reply cache for rollback. `getQueriesData` returns
+      // `[queryKey, data][]` for every cache matching the prefix.
+      const previous = queryClient.getQueriesData<ReplyView[]>({ queryKey: QUERY_KEY });
 
-      queryClient.setQueryData<ReplyView[]>(QUERY_KEY, (old) => {
+      queryClient.setQueriesData<ReplyView[]>({ queryKey: QUERY_KEY }, (old) => {
         if (!old) return old;
         return old.map((r): ReplyView =>
           r.record.id === replyId
@@ -37,7 +42,9 @@ export function useReplyStatus() {
 
     onError: (_err, _vars, context) => {
       if (context?.previous) {
-        queryClient.setQueryData(QUERY_KEY, context.previous);
+        for (const [key, data] of context.previous) {
+          queryClient.setQueryData(key, data);
+        }
       }
       toast('Failed to update reply');
     },

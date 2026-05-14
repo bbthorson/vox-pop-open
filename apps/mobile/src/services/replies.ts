@@ -1,10 +1,6 @@
 import { apiClient } from '../lib/api-client';
 import type { ReplyView } from '@vox-pop/shared';
 
-interface InboxResponse {
-    replies: ReplyView[];
-}
-
 interface CreateReplyResponse {
     success: boolean;
     reply: { id: string };
@@ -25,10 +21,22 @@ interface SearchRepliesResponse {
 
 type BulkAction = 'markRead' | 'archive' | 'delete' | 'restore';
 
+interface RepliesForPromptResponse {
+    replies: ReplyView[];
+}
+
 export const replyService = {
-    /** Fetch all replies to the authenticated user's prompts (inbox). */
-    async getInbox(): Promise<ReplyView[]> {
-        const res = await apiClient.get<InboxResponse>('/inbox');
+    /**
+     * Fetch all replies to a single prompt.
+     *
+     * Replaces the old inbox-fetch-then-filter pattern: the prompt detail
+     * screen used to load every reply across every prompt and filter
+     * client-side. This goes directly to `/replies?promptId=X` instead.
+     */
+    async getRepliesForPrompt(promptId: string, includeArchived = false): Promise<ReplyView[]> {
+        const params = new URLSearchParams({ promptId });
+        if (includeArchived) params.set('includeArchived', 'true');
+        const res = await apiClient.get<RepliesForPromptResponse>(`/replies?${params.toString()}`);
         return res.replies || [];
     },
 

@@ -39,10 +39,13 @@ export default function PromptDetailScreen() {
     const [showRecorder, setShowRecorder] = useState(false);
     const [submitting, setSubmitting] = useState(false);
 
-    // React Query: fetch inbox
-    const { data: allReplies = [], isLoading, error, refetch } = useQuery({
-        queryKey: ['inbox'],
-        queryFn: () => replyService.getInbox(),
+    // React Query: fetch replies for this prompt directly. Previously
+    // this fetched the entire inbox and filtered client-side, which was
+    // O(all-replies) per prompt-detail view.
+    const { data: promptRepliesRaw = [], isLoading, error, refetch } = useQuery({
+        queryKey: ['replies', id],
+        queryFn: () => replyService.getRepliesForPrompt(id as string, true),
+        enabled: !!id,
     });
 
     // Fetch user profile for share URL
@@ -65,9 +68,10 @@ export default function PromptDetailScreen() {
         }
     }, [profile, id]);
 
-    // Filter replies for this prompt
+    // Filter + sort replies in-memory. The list comes from /replies?promptId=
+    // so no cross-prompt filter is needed.
     const promptReplies = useMemo(() => {
-        let filtered = allReplies.filter((r) => r.record.promptId === id);
+        let filtered = promptRepliesRaw;
 
         // Apply filter
         if (filter === 'unread') {
@@ -90,14 +94,12 @@ export default function PromptDetailScreen() {
         }
 
         // Sort newest first
-        filtered.sort((a, b) => {
+        return [...filtered].sort((a, b) => {
             const dateA = typeof a.record.createdAt === 'string' ? new Date(a.record.createdAt) : a.record.createdAt;
             const dateB = typeof b.record.createdAt === 'string' ? new Date(b.record.createdAt) : b.record.createdAt;
             return (dateB as Date).getTime() - (dateA as Date).getTime();
         });
-
-        return filtered;
-    }, [allReplies, id, filter, debouncedSearch]);
+    }, [promptRepliesRaw, filter, debouncedSearch]);
 
     const handlePlaybackComplete = useCallback(
         async (reply: ReplyView) => {

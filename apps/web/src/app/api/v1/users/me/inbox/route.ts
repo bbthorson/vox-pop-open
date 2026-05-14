@@ -9,9 +9,16 @@ import { toReplyViewPublic } from 'shared/types';
 export const dynamic = 'force-dynamic';
 
 /**
- * GET /api/inbox
- * Returns all replies to the authenticated user's prompts, sorted by date descending.
- * Server-composed: fetches prompts → batch-queries replies → returns hydrated ReplyViews.
+ * GET /api/v1/users/me/inbox
+ *
+ * Apps/web-private composed view: all replies to the authenticated user's
+ * prompts, sorted descending. Server-composed: identity → prompts → batch
+ * replies → hydrated ReplyViews.
+ *
+ * This composition lives here (not on core-api) because "inbox" is a UI
+ * concept, not a resource. Core-api exposes the primitives; apps/web
+ * composes the view. Mobile clients that want similar semantics compose
+ * the same way client-side.
  */
 export const GET = protectedRoute(async (req: NextRequest, { uid }) => {
     // 1. Get user profile (needed as recipient for reply hydration)

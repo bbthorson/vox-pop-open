@@ -5,7 +5,10 @@ import { toast } from './useToast';
 
 type BulkAction = 'markRead' | 'archive' | 'delete' | 'restore';
 
-const QUERY_KEY = ['inbox'];
+// Replies are now keyed by promptId (`['replies', promptId]`); invalidating
+// the `['replies']` prefix clears every cached prompt's replies after a
+// bulk action, which is the safe default.
+const QUERY_KEY = ['replies'];
 
 export function useBulkActions() {
   const queryClient = useQueryClient();
