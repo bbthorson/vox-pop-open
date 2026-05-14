@@ -1,7 +1,4 @@
 import * as Notifications from 'expo-notifications';
-import * as Device from 'expo-device';
-import { Platform } from 'react-native';
-import { apiClient } from '../lib/api-client';
 
 Notifications.setNotificationHandler({
     handleNotification: async () => ({
@@ -13,58 +10,22 @@ Notifications.setNotificationHandler({
     }),
 });
 
-async function getExpoPushToken(): Promise<string | null> {
-    if (!Device.isDevice) {
-        console.error('Push notifications require a physical device');
-        return null;
-    }
-
-    const { status: existingStatus } = await Notifications.getPermissionsAsync();
-    let finalStatus = existingStatus;
-
-    if (existingStatus !== 'granted') {
-        const { status } = await Notifications.requestPermissionsAsync();
-        finalStatus = status;
-    }
-
-    if (finalStatus !== 'granted') {
-        return null;
-    }
-
-    if (Platform.OS === 'android') {
-        await Notifications.setNotificationChannelAsync('default', {
-            name: 'default',
-            importance: Notifications.AndroidImportance.MAX,
-        });
-    }
-
-    const tokenData = await Notifications.getExpoPushTokenAsync({
-        projectId: '01041414-ac1a-4f37-9170-0ea84c58470e',
-    });
-    return tokenData.data;
-}
-
-let registeredToken: string | null = null;
-
+/**
+ * Push-notification token registration is a UI/UX layer concern, not an
+ * open-core primitive — it doesn't fit the "audio prompts + replies"
+ * scope of @vox-pop/core-api. The `/notifications/*` endpoints were
+ * moved out of core-api; this stub stays so the existing call sites
+ * don't break while the mobile app is being rewritten. Once the mobile
+ * rewrite chooses a push strategy (Expo Push API direct, or talking to
+ * a hosted-product backend that owns user-token mapping), wire it in
+ * here.
+ */
 export const notificationService = {
     async registerForPushNotifications(): Promise<void> {
-        try {
-            const token = await getExpoPushToken();
-            if (!token) return;
-            await apiClient.post('/notifications/register-token', { token });
-            registeredToken = token;
-        } catch (err) {
-            console.error('Failed to register push token', err);
-        }
+        // No-op: mobile push registration is not wired during the rewrite.
     },
 
     async unregisterPushNotifications(): Promise<void> {
-        try {
-            if (!registeredToken) return;
-            await apiClient.post('/notifications/disable-token', { token: registeredToken });
-            registeredToken = null;
-        } catch (err) {
-            console.error('Failed to unregister push token', err);
-        }
+        // No-op: mobile push registration is not wired during the rewrite.
     },
 };

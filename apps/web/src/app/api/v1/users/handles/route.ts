@@ -6,11 +6,13 @@ import { rateLimit, RATE_LIMITS } from '@/lib/api/rate-limit';
 export const dynamic = 'force-dynamic';
 
 /**
- * GET /api/v1/handles
+ * GET /api/v1/users/handles
+ *
  * Returns every public handle (doc IDs of the handles collection).
  *
  * Used by the sitemap generator to enumerate user profile URLs. Public —
- * no auth required; rate-limited by IP.
+ * no auth required; rate-limited by IP. Replaces the legacy
+ * `GET /api/v1/handles` endpoint.
  */
 const getHandler = async (req: NextRequest) => {
     const rateLimitResult = await rateLimit(req, RATE_LIMITS.read);

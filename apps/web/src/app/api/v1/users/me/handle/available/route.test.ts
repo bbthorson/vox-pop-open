@@ -28,12 +28,12 @@ vi.mock('@/lib/firebase/admin', () => ({
 import { getAuthenticatedUid } from '@/lib/api/auth-helper';
 import { GET } from './route';
 
-describe('GET /api/v1/handles/check', () => {
+describe('GET /api/v1/users/me/handle/available', () => {
   beforeEach(() => vi.clearAllMocks());
 
   it('returns 401 when unauthenticated', async () => {
     vi.mocked(getAuthenticatedUid).mockResolvedValue(null);
-    const req = createTestRequest('/api/v1/handles/check?handle=brad');
+    const req = createTestRequest('/api/v1/users/me/handle/available?candidate=brad');
     const res = await GET(req, createParams({}));
     expect(res.status).toBe(401);
   });
@@ -41,7 +41,7 @@ describe('GET /api/v1/handles/check', () => {
   it('returns available true when handle is free', async () => {
     vi.mocked(getAuthenticatedUid).mockResolvedValue('user-1');
     mockDocGet.mockResolvedValue({ exists: false });
-    const req = createTestRequest('/api/v1/handles/check?handle=newhandle');
+    const req = createTestRequest('/api/v1/users/me/handle/available?candidate=newhandle');
     const res = await GET(req, createParams({}));
     const { status, data } = await parseResponse(res);
     expect(status).toBe(200);

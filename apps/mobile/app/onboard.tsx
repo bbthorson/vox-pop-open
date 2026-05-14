@@ -91,7 +91,7 @@ export default function OnboardingScreen() {
         setLoading(true);
         setHandleError('');
         try {
-            await apiClient.post('/handles/claim', { handle: cleaned });
+            await apiClient.post('/users/me/handle', { handle: cleaned });
             setCurrentStep(1); // → permissions
         } catch (error: unknown) {
             const message = error instanceof Error ? error.message : 'Failed to claim handle';

@@ -75,7 +75,7 @@ export default function SettingsScreen() {
         setHandleStatus('checking');
         handleCheckTimer.current = setTimeout(async () => {
             try {
-                const data = await apiClient.get<{ available: boolean }>(`/handles/check?handle=${encodeURIComponent(trimmed)}`);
+                const data = await apiClient.get<{ available: boolean }>(`/users/me/handle/available?candidate=${encodeURIComponent(trimmed)}`);
                 setHandleStatus(data.available ? 'available' : 'taken');
             } catch {
                 setHandleStatus('idle');

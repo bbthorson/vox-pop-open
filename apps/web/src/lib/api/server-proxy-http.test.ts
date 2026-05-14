@@ -1410,7 +1410,7 @@ describe('httpImpl.users.getAllPublicHandles', () => {
         global.fetch = originalFetch;
     });
 
-    it('GETs /api/v1/handles and returns an array of strings', async () => {
+    it('GETs /api/v1/users/handles and returns an array of strings', async () => {
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true,
             json: async () => ({ success: true, data: ['alice', 'bob', 'carol'] }),
@@ -1420,7 +1420,7 @@ describe('httpImpl.users.getAllPublicHandles', () => {
         const result = await httpImpl.users!.getAllPublicHandles!();
 
         const [url] = fetchMock.mock.calls[0];
-        expect(url).toBe('https://app.example.com/api/v1/handles');
+        expect(url).toBe('https://app.example.com/api/v1/users/handles');
         expect(result).toEqual(['alice', 'bob', 'carol']);
     });
 

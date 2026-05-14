@@ -218,16 +218,16 @@ paths:
         "429":
           description: Rate limit exceeded
 
-  /api/v1/handles/check:
+  /api/v1/users/me/handle/available:
     get:
       summary: Check handle availability
-      description: Checks whether a handle is available to claim.
+      description: Checks whether a candidate handle is available to claim.
       tags: [Users]
       security:
         - BearerAuth: []
       parameters:
         - in: query
-          name: handle
+          name: candidate
           required: true
           schema:
             type: string
@@ -251,7 +251,7 @@ paths:
         "401":
           description: Unauthorized
 
-  /api/v1/handles/claim:
+  /api/v1/users/me/handle:
     post:
       summary: Claim a handle
       description: |

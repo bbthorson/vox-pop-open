@@ -1,4 +1,3 @@
-import { apiClient } from '../lib/api-client';
 import type { ReplyView } from '@vox-pop/shared';
 
 export interface EnrichedReplier {
@@ -9,39 +8,36 @@ export interface EnrichedReplier {
     lastReplyDate: string;
 }
 
-interface PeopleListResponse {
-    people: EnrichedReplier[];
-}
-
-interface PersonRepliesResponse {
-    replies: ReplyView[];
-}
-
 interface PersonNotes {
     notes: string;
     tags: string[];
 }
 
+/**
+ * The People tab is hosted-product UX, not an open-core primitive — `/people/*`
+ * was moved off `@vox-pop/core-api`. This shim keeps the existing call sites
+ * compiling while the mobile rewrite figures out where this view's data
+ * actually comes from (composed client-side from /users + /replies, or
+ * fetched from a hosted-product backend).
+ */
 export const peopleService = {
-    /** Fetch the list of people who have replied to the user's prompts. */
+    /** Stub: returns an empty list until the mobile rewrite picks a data source. */
     async getPeopleList(): Promise<EnrichedReplier[]> {
-        const res = await apiClient.get<PeopleListResponse>('/people/list');
-        return res.people || [];
+        return [];
     },
 
-    /** Fetch all replies from a specific person. */
-    async getPersonReplies(handle: string): Promise<ReplyView[]> {
-        const res = await apiClient.get<PersonRepliesResponse>(`/people/${encodeURIComponent(handle)}/replies`);
-        return res.replies || [];
+    /** Stub: returns an empty list until the mobile rewrite picks a data source. */
+    async getPersonReplies(_handle: string): Promise<ReplyView[]> {
+        return [];
     },
 
-    /** Fetch notes and tags for a person. */
-    async getPersonNotes(handle: string): Promise<PersonNotes> {
-        return apiClient.get<PersonNotes>(`/people/${encodeURIComponent(handle)}/notes`);
+    /** Stub: returns empty notes until the mobile rewrite picks a data source. */
+    async getPersonNotes(_handle: string): Promise<PersonNotes> {
+        return { notes: '', tags: [] };
     },
 
-    /** Update notes and tags for a person. */
-    async updatePersonNotes(handle: string, notes: string, tags: string[]): Promise<void> {
-        await apiClient.post(`/people/${encodeURIComponent(handle)}/notes`, { notes, tags });
+    /** Stub: no-op until the mobile rewrite picks a data source. */
+    async updatePersonNotes(_handle: string, _notes: string, _tags: string[]): Promise<void> {
+        // No-op.
     },
 };

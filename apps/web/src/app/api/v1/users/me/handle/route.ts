@@ -14,8 +14,15 @@ const ClaimHandleSchema = z.object({
 });
 
 /**
- * POST /api/handles/claim
- * Claims a handle for the authenticated user.
+ * POST /api/v1/users/me/handle
+ *
+ * Claim or re-affirm the authenticated user's handle. Atomic transaction:
+ *   - Reserves the `handles/{handle}` doc
+ *   - Cross-checks the org-slug namespace
+ *   - Updates the user-doc pointer
+ *   - Best-effort: ensures default-org membership after commit
+ *
+ * Replaces `POST /api/v1/handles/claim`.
  */
 export const POST = protectedRoute(async (req: NextRequest, { uid }) => {
     const body = await req.json();

@@ -86,12 +86,15 @@ Accepts a pending invite. Requires authentication.
 Switches the user's active org context by updating Firebase Auth custom claims. Pass null to switch back to personal context.
 - **Body:** `{ orgId: string | null }`
 
-### Onboarding
+### RSS
 
-#### `POST /api/v1/onboarding/import-rss`
-Validates and parses an RSS feed URL, returns podcast metadata for preview during onboarding. Rate limited to 10 req/min.
+#### `POST /api/v1/rss/parse`
+Validates and parses an RSS/Atom feed URL, returns normalized podcast metadata + the first 3 items (preview). Replaces both the legacy `/api/v1/onboarding/import-rss` and `/api/v1/utils/parse-rss`. Public; rate limited per IP.
+- **Body:** `{ url: string }`
 
-### Notifications (Push Infra)
+### Notifications (Push Infra) — apps/web only
+
+Push token registration is hosted-product UX, not an open-core primitive — `/notifications/*` was removed from `@vox-pop/core-api`.
 
 #### `POST /api/v1/notifications/register-token`
 Registers an FCM push token for the authenticated user.
@@ -121,7 +124,9 @@ Marks a reply as read for the authenticated user.
 #### `POST /api/v1/users/badges/read`
 Clears unread badge count for the authenticated user.
 
-### People / CRM (Proprietary)
+### People / CRM (apps/web only)
+
+People-tab endpoints are hosted-product CRM features — `/people/*` was removed from `@vox-pop/core-api`. The endpoints below are served by apps/web's same-origin route handlers.
 
 #### `GET /api/v1/people/list`
 Lightweight contact list: returns `{ enrichedRepliers }` for the CRM sidebar. Avoids sending full reply payloads on every page load.
@@ -153,8 +158,18 @@ Twilio webhook callbacks for SIP/IVR flows. Not callable by clients.
 
 Built ahead of the Phase 3 HTTP cutover ([specs/decoupling-migration.md](../specs/decoupling-migration.md)) so that the `serverProxy` abstraction has a 1:1 HTTP mapping for every Server Component call. Response shape is `{ success: true, data: <exact shape the corresponding service method returns> }` so the future HTTP `serverProxy` impl is a pure deserialize.
 
-#### `GET /api/v1/handles`
-Returns every public handle (doc IDs of the `handles` collection). Used by the sitemap generator. Public.
+#### `GET /api/v1/users/handles`
+Returns every public handle (doc IDs of the `handles` collection). Used by the sitemap generator. Public. Replaces the legacy `/api/v1/handles` endpoint.
+
+#### `POST /api/v1/users/me/handle`
+Claims or re-affirms the authenticated user's handle. Replaces `/api/v1/handles/claim`.
+- **Body:** `{ handle: string }` (3-20 chars, lowercased, alphanumeric + underscore)
+- **Returns:** `{ success: true, handle, domain }` on success; 409 with `{ status: 'error', message }` if the handle is taken.
+
+#### `GET /api/v1/users/me/handle/available`
+Handle availability check for the authenticated user. Replaces `/api/v1/handles/check`. Query param renamed `handle` → `candidate`.
+- **Query:** `?candidate=<proposedHandle>`
+- **Returns:** `{ available: true }` (free), `{ available: true, owned: true }` (already yours), or `{ available: false, reason: 'invalid' | 'taken' }`.
 
 #### `GET /api/v1/resolve/{handle}`
 Resolves a handle string to either `{ type: 'user', profile }` or `{ type: 'org', org }`, or `null` if unresolved. Public.
@@ -187,5 +202,4 @@ Lists prompts in an org context. Auth-required; requester must be a member.
 | `/api/seed` | Seeds test data (dev only) |
 | `/api/auth/dev-login` | Dev environment auth bypass |
 | `/api/auth/e2e-login` | E2E test auth bypass |
-| `/api/v1/utils/parse-rss` | Internal RSS parsing utility |
 | `/api/v1/replies/update-author-data` | Backfill/data maintenance |

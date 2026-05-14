@@ -51,19 +51,19 @@ vi.mock('@/lib/firebase/admin', () => ({
 import { getAuthenticatedUid } from '@/lib/api/auth-helper';
 import { POST } from './route';
 
-describe('POST /api/v1/handles/claim', () => {
+describe('POST /api/v1/users/me/handle', () => {
   beforeEach(() => vi.clearAllMocks());
 
   it('returns 401 when unauthenticated', async () => {
     vi.mocked(getAuthenticatedUid).mockResolvedValue(null);
-    const req = createTestRequest('/api/v1/handles/claim', { method: 'POST', body: { handle: 'brad' } });
+    const req = createTestRequest('/api/v1/users/me/handle', { method: 'POST', body: { handle: 'brad' } });
     const res = await POST(req, createParams({}));
     expect(res.status).toBe(401);
   });
 
   it('returns 400 for invalid handle format', async () => {
     vi.mocked(getAuthenticatedUid).mockResolvedValue('user-1');
-    const req = createTestRequest('/api/v1/handles/claim', { method: 'POST', body: { handle: 'AB' } });
+    const req = createTestRequest('/api/v1/users/me/handle', { method: 'POST', body: { handle: 'AB' } });
     const res = await POST(req, createParams({}));
     expect(res.status).toBe(400);
   });
@@ -79,7 +79,7 @@ describe('POST /api/v1/handles/claim', () => {
       return fn(t);
     });
 
-    const req = createTestRequest('/api/v1/handles/claim', { method: 'POST', body: { handle: 'brad' } });
+    const req = createTestRequest('/api/v1/users/me/handle', { method: 'POST', body: { handle: 'brad' } });
     const res = await POST(req, createParams({}));
     const { status, data } = await parseResponse(res);
     expect(status).toBe(200);
@@ -96,7 +96,7 @@ describe('POST /api/v1/handles/claim', () => {
       return fn(t);
     });
 
-    const req = createTestRequest('/api/v1/handles/claim', { method: 'POST', body: { handle: 'taken' } });
+    const req = createTestRequest('/api/v1/users/me/handle', { method: 'POST', body: { handle: 'taken' } });
     const res = await POST(req, createParams({}));
     expect(res.status).toBe(409);
   });

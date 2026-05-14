@@ -15,12 +15,12 @@ vi.mock('@/services/users', () => ({
 import { userService } from '@/services/users';
 import { GET } from './route';
 
-describe('GET /api/v1/handles', () => {
+describe('GET /api/v1/users/handles', () => {
   beforeEach(() => vi.clearAllMocks());
 
   it('returns the list of handles under `data`', async () => {
     vi.mocked(userService.getAllPublicHandles).mockResolvedValue(['alice', 'bob']);
-    const req = new NextRequest('http://localhost/api/v1/handles');
+    const req = new NextRequest('http://localhost/api/v1/users/handles');
     const res = await GET(req, {});
     expect(res.status).toBe(200);
     const body = await res.json();

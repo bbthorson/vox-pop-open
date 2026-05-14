@@ -59,7 +59,7 @@ export function useOnboarding() {
 
     setIsSubmitting(true);
     try {
-      await authenticatedApi.post('/handles/claim', { handle });
+      await authenticatedApi.post('/users/me/handle', { handle });
       setStep('profile');
     } catch (err) {
       if (err instanceof ApiError) {

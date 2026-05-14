@@ -321,7 +321,7 @@ export const httpImpl: PartialHttpImpl = {
         getAllPublicHandles: async (): Promise<AllPublicHandlesResult> => {
             // No params, no cache wrap. Sitemap-style enumeration.
             return getJson(
-                `/api/v1/handles`,
+                `/api/v1/users/handles`,
                 z.array(z.string()),
             );
         },

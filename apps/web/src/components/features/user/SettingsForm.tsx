@@ -123,7 +123,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
     setHandleStatus('checking');
     handleCheckTimerRef.current = setTimeout(async () => {
       try {
-        const data = await authenticatedApi.get<{ available: boolean }>(`/handles/check?handle=${encodeURIComponent(handle)}`);
+        const data = await authenticatedApi.get<{ available: boolean }>(`/users/me/handle/available?candidate=${encodeURIComponent(handle)}`);
         setHandleStatus(data.available ? 'available' : 'taken');
       } catch {
         setHandleStatus('idle');
