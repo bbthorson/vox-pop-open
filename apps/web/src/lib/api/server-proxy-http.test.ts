@@ -554,21 +554,20 @@ describe('httpImpl.replies.getRepliesForPrompt', () => {
 
     it('accepts the public (stripped) reply shape — ReplyView extras are optional', async () => {
         // The endpoint returns `ReplyViewPublic[]` for non-author viewers,
-        // which `.omit()`s listenerPhoneNumber / authorRating / authorTags
-        // / authorNotes. The widest `ReplyViewSchema` on the wire accepts
-        // those responses because all the omitted fields are `.optional()`
-        // in the full schema. This test guards that one-schema-for-both
-        // decision.
+        // which `.omit()`s listenerPhoneNumber / authorRating / authorTags.
+        // The widest `ReplyViewSchema` on the wire accepts those responses
+        // because all the omitted fields are `.optional()` in the full
+        // schema. This test guards that one-schema-for-both decision.
         global.fetch = vi.fn().mockResolvedValue({
             ok: true,
             json: async () => ({ success: true, data: [aValidReplyView()] }),
-            // Deliberately no authorRating / authorNotes / listenerPhoneNumber.
+            // Deliberately no authorRating / authorTags / listenerPhoneNumber.
         }) as unknown as typeof fetch;
 
         const result = await httpImpl.replies!.getRepliesForPrompt!('p-42', null);
 
         expect(result).toHaveLength(1);
-        expect(result[0].authorNotes).toBeUndefined();
+        expect(result[0].authorRating).toBeUndefined();
     });
 
     it('returns an empty list when the endpoint returns []', async () => {
