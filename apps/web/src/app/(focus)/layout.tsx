@@ -3,11 +3,14 @@ import { redirect } from 'next/navigation';
 import { verifySessionCookie } from '@/lib/auth/session-verifier';
 import { getRedirectPath } from '@/lib/navigation';
 import { SESSION_COOKIE_NAME } from '@/lib/constants';
+import AuthenticatedProviders from '@/components/layout/AuthenticatedProviders';
 
 
 /**
- * Layout for focus/distraction-free pages (onboarding, new prompt).
- * Uses server-side auth for consistent behavior without flash.
+ * Layout for focus/distraction-free pages (onboarding, new prompt, settings).
+ * Uses server-side auth for consistent behavior without flash. Wraps children
+ * in `AuthenticatedProviders` so `useAuth()` returns real values here —
+ * settings + new-prompt + onboarding all need the live auth context.
  */
 export default async function FocusLayout({
   children
@@ -30,8 +33,8 @@ export default async function FocusLayout({
   }
 
   return (
-    <>
+    <AuthenticatedProviders>
       {children}
-    </>
+    </AuthenticatedProviders>
   );
 }

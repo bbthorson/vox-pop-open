@@ -38,8 +38,69 @@ interface FirebaseAuthContextType {
   loginWithToken: (token: string) => Promise<void>; // Function to sign the user in with a custom token.
 }
 
-// Create the React context for Firebase authentication.
-const FirebaseAuthContext = createContext<FirebaseAuthContextType | undefined>(undefined);
+/**
+ * Stub context value used when `useAuth()` is called outside of a mounted
+ * `FirebaseAuthProvider` — e.g. on public-profile pages which deliberately
+ * skip the auth provider to avoid loading the full Firebase SDK on
+ * anonymous routes.
+ *
+ * Read accesses for the simple sentinels (`user`, `loading`) return values
+ * that match the "not signed in, not loading" state. The heavy Firebase
+ * SDK handles (`app`, `auth`, `db`, `storage`) are throwing proxies — any
+ * property access produces a clear, named error message instead of a
+ * silent `TypeError: Cannot read properties of null`. Method calls
+ * (`logout`, `loginWithToken`) throw too. If you see one of these errors,
+ * a component that needs auth is rendered under a route group that
+ * intentionally doesn't provide it — wrap the route in
+ * `<AuthenticatedProviders>` (see `components/layout/AuthenticatedProviders.tsx`)
+ * or move the component to an auth-providing route.
+ */
+
+function throwingHandle<T>(name: string): T {
+  return new Proxy({}, {
+    get(_, prop) {
+      throw new Error(
+        `useAuth().${name}.${String(prop)} accessed but no <FirebaseAuthProvider> is mounted on this route. ` +
+          `Wrap the route in <AuthenticatedProviders> (see components/layout/AuthenticatedProviders.tsx) ` +
+          `or move the consumer to an auth-providing route.`,
+      );
+    },
+  }) as T;
+}
+
+const stubAuthenticatedApi: AuthenticatedApi = createAuthenticatedApi({
+  // Always returning null means `getTokenOrThrow` throws a clear ApiError
+  // on every call — no other behavior needed.
+  getToken: async () => null,
+});
+
+const stubContextValue: FirebaseAuthContextType = {
+  user: null,
+  loading: false,
+  app: throwingHandle<FirebaseApp>('app'),
+  auth: throwingHandle<Auth>('auth'),
+  authService: null,
+  authenticatedApi: stubAuthenticatedApi,
+  db: throwingHandle<Firestore>('db'),
+  storage: throwingHandle<FirebaseStorage>('storage'),
+  logout: async () => {
+    throw new Error(
+      'useAuth().logout() called but no <FirebaseAuthProvider> is mounted on this route — wrap in <AuthenticatedProviders>.',
+    );
+  },
+  loginWithToken: async () => {
+    throw new Error(
+      'useAuth().loginWithToken() called but no <FirebaseAuthProvider> is mounted on this route — wrap in <AuthenticatedProviders>.',
+    );
+  },
+};
+
+// Create the React context for Firebase authentication. Defaulting to the
+// stub (rather than `undefined`) means `useAuth()` works even on routes that
+// deliberately skip the heavy provider — the stub returns "not signed in"
+// state and throws clear errors only if a consumer actually tries to make
+// authenticated calls. See the `stubContextValue` doc above.
+const FirebaseAuthContext = createContext<FirebaseAuthContextType>(stubContextValue);
 
 /**
  * Provides the Firebase authentication context to its children.
@@ -157,12 +218,17 @@ export const FirebaseAuthProvider = ({ children }: { children: React.ReactNode }
 
 /**
  * Custom hook to access the Firebase authentication context.
- * @returns The Firebase authentication context.
+ *
+ * Safe to call from any route — when no `FirebaseAuthProvider` is mounted
+ * above the caller, returns a stub value with `user: null`, `loading: false`,
+ * and methods/api that throw informative errors if invoked. This lets the
+ * always-mounted shell components (e.g., `AppLayout`) read auth state on
+ * routes that intentionally skip the heavy provider (anonymous public
+ * profile pages) without crashing — the dashboard-gated buttons that
+ * actually call `authenticatedApi.*` never render on those routes.
+ *
+ * @returns The Firebase authentication context (real or stub).
  */
 export const useAuth = () => {
-  const context = useContext(FirebaseAuthContext);
-  if (context === undefined) {
-    throw new Error('useAuth must be used within a FirebaseAuthProvider');
-  }
-  return context;
+  return useContext(FirebaseAuthContext);
 };

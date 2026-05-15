@@ -4,6 +4,7 @@ import { verifySessionCookie } from '@/lib/auth/session-verifier';
 import { serverProxy } from '@/lib/api/server-proxy';
 import { getRedirectPath } from '@/lib/navigation';
 import { SESSION_COOKIE_NAME } from '@/lib/constants';
+import AuthenticatedProviders from '@/components/layout/AuthenticatedProviders';
 
 /**
  * Dashboard layout — server-side auth gate for the (dashboard) route group.
@@ -69,8 +70,8 @@ export default async function DashboardLayout({
   }
 
   return (
-    <>
+    <AuthenticatedProviders>
       {children}
-    </>
+    </AuthenticatedProviders>
   );
 }
