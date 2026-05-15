@@ -7,6 +7,7 @@ import { ThreePaneLayout } from '@/components/layout/ThreePaneLayout';
 import { ReplyListPanel } from './panels/ReplyListPanel';
 import { PeoplePageClient } from './PeoplePageClient';
 import { RecentPromptsListClient } from './RecentPromptsListClient';
+import { RepliesTab } from './RepliesTab';
 import type { ReplyView, PromptView } from 'shared/types';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { MessageSquare } from 'lucide-react';
@@ -24,7 +25,7 @@ const ReplyDetailPanel = dynamic(
     { loading: () => <RightPaneSkeleton /> }
 );
 
-export type DashboardTab = 'prompts' | 'people';
+export type DashboardTab = 'prompts' | 'people' | 'replies';
 
 interface OrgOption {
     id: string;
@@ -39,6 +40,10 @@ interface UnifiedDashboardClientProps {
     activePromptId?: string | null;
     initialReplyId?: string;
     initialPersonId?: string;
+    /** URL-passed status filter for the Replies tab (validated by page.tsx). */
+    initialFeedStatus?: 'live' | 'archived' | 'all';
+    /** URL-passed read-state filter for the Replies tab (validated by page.tsx). */
+    initialFeedReadStatus?: 'all' | 'read' | 'unread';
     currentOrgId?: string | null;
     orgOptions?: OrgOption[];
 }
@@ -49,6 +54,8 @@ export function UnifiedDashboardClient({
     activePromptId,
     initialReplyId,
     initialPersonId,
+    initialFeedStatus,
+    initialFeedReadStatus,
     currentOrgId = null,
     orgOptions = [],
 }: UnifiedDashboardClientProps) {
@@ -71,6 +78,15 @@ export function UnifiedDashboardClient({
                     initialPrompts={initialPrompts}
                     activePromptId={activePromptId}
                     initialReplyId={initialReplyId}
+                />
+            </div>
+            <div className={activeTab === 'replies' ? 'h-full' : 'hidden'}>
+                <RepliesTab
+                    initialReplyId={initialReplyId}
+                    initialPromptId={activePromptId ?? null}
+                    initialStatus={initialFeedStatus}
+                    initialReadStatus={initialFeedReadStatus}
+                    initialPrompts={initialPrompts}
                 />
             </div>
             <div className={activeTab === 'people' ? 'h-full' : 'hidden'}>

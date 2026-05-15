@@ -6,6 +6,7 @@ import type { ReplyView } from 'shared/types';
 import { toReplyViewPublic } from 'shared/types';
 import { HydrationBoundary, dehydrate, QueryClient } from '@tanstack/react-query';
 import { UnifiedDashboardClient } from '@/components/features/dashboard/UnifiedDashboardClient';
+import { replyFeedFilterKey } from '@/hooks/use-reply-feed';
 
 interface PageProps {
   searchParams?: Promise<{ [key: string]: string | string[] | undefined }>;
@@ -16,19 +17,48 @@ export default async function DashboardPage(props: PageProps) {
   const promptId = typeof searchParams?.promptId === 'string' ? searchParams.promptId : undefined;
   const replyId = typeof searchParams?.replyId === 'string' ? searchParams.replyId : undefined;
   const personId = typeof searchParams?.person === 'string' ? searchParams.person : undefined;
+  const tab = typeof searchParams?.tab === 'string' ? searchParams.tab : undefined;
+  // Replies tab is the default landing (no `?tab=` param) and the explicit
+  // `?tab=replies` selection. Server-hydrate the feed first page for both so
+  // the inbox renders instant without a client roundtrip.
+  const shouldHydrateRepliesFeed = tab === undefined || tab === 'replies';
+
+  // Pull non-default filter params off the URL so the server hydrates with
+  // the same filter the client hook builds on first render. Without this, a
+  // shared link like `?tab=replies&status=archived` would seed the default
+  // cache key but the client would ask for the archived one, missing the
+  // hydration and firing an immediate refetch.
+  const rawStatus = typeof searchParams?.status === 'string' ? searchParams.status : undefined;
+  const feedStatus: 'live' | 'archived' | 'all' =
+    rawStatus === 'archived' || rawStatus === 'all' ? rawStatus : 'live';
+  const rawReadStatus =
+    typeof searchParams?.readStatus === 'string' ? searchParams.readStatus : undefined;
+  const feedReadStatus: 'all' | 'read' | 'unread' =
+    rawReadStatus === 'read' || rawReadStatus === 'unread' ? rawReadStatus : 'all';
 
   const sessionCookie = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
   const session = await verifySessionCookie(sessionCookie!);
   const currentUserId = session.uid;
   const currentOrg = (session.currentOrg as string) || null;
 
-  // Fetch prompts, people, and user's orgs in parallel
-  const [prompts, enrichedRepliers, userOrgs] = await Promise.all([
+  // Fetch prompts, people, user's orgs, AND (conditionally) the first page
+  // of the replies feed — all in parallel.
+  const [prompts, enrichedRepliers, userOrgs, repliesFeedFirstPage] = await Promise.all([
     currentOrg
       ? serverProxy.prompts.getPromptsForOrgContext(currentOrg)
       : serverProxy.prompts.getPromptsForUser(currentUserId),
     serverProxy.feeds.getPeopleList(currentUserId, currentOrg),
     serverProxy.organizations.getUserOrganizations(currentUserId),
+    shouldHydrateRepliesFeed
+      ? serverProxy.replies.getFeed(
+          {
+            status: feedStatus,
+            readStatus: feedReadStatus,
+            promptId: promptId ?? undefined,
+          },
+          { limit: 20 },
+        )
+      : Promise.resolve(null),
   ]);
 
   // Build org options for the context switcher
@@ -65,6 +95,23 @@ export default async function DashboardPage(props: PageProps) {
     queryClient.setQueryData(['replies', promptId, false], replies.map(toReplyViewPublic));
   }
 
+  // Hydrate the replies-feed first page when landing on the Replies tab.
+  // The cache key + page shape exactly match `useReplyFeed`'s
+  // `useInfiniteQuery` contract — `replyFeedFilterKey` builds a stable
+  // projection so the client's identical default-filter call hits the cache
+  // instead of firing a network request on first render.
+  if (repliesFeedFirstPage) {
+    const key = replyFeedFilterKey({
+      promptId: promptId ?? null,
+      status: feedStatus,
+      readStatus: feedReadStatus,
+    });
+    queryClient.setQueryData(['replies-feed', key], {
+      pages: [repliesFeedFirstPage],
+      pageParams: [undefined],
+    });
+  }
+
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
       <UnifiedDashboardClient
@@ -73,6 +120,8 @@ export default async function DashboardPage(props: PageProps) {
         activePromptId={promptId}
         initialReplyId={replyId}
         initialPersonId={personId}
+        initialFeedStatus={feedStatus}
+        initialFeedReadStatus={feedReadStatus}
         currentOrgId={currentOrg}
         orgOptions={orgOptions}
       />

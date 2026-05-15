@@ -108,7 +108,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     // alongside the URL so the effect is a no-op there.
     const [activeTab, setActiveTab] = useState<DashboardTab>('prompts');
     useEffect(() => {
-        setActiveTab(getSearchParam('tab') === 'people' ? 'people' : 'prompts');
+        const t = getSearchParam('tab');
+        setActiveTab(t === 'people' ? 'people' : t === 'replies' ? 'replies' : 'prompts');
     }, [pathname]);
 
     const switchTab = useCallback((tab: DashboardTab) => {
