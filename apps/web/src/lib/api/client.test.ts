@@ -29,7 +29,8 @@ describe('resolveBase', () => {
 
 describe('isSameOriginPath', () => {
     // /auth/session must always be same-origin (per-origin cookie, see
-    // specs/auth-end-state.md). Other paths flip with NEXT_PUBLIC_CORE_API_BASE_URL.
+    // specs/auth-architecture.md § Cross-Origin Topology). Other paths flip
+    // with NEXT_PUBLIC_CORE_API_BASE_URL.
 
     it('returns true for the exact /auth/session path', () => {
         expect(isSameOriginPath('/auth/session')).toBe(true);

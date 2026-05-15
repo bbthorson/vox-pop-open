@@ -32,9 +32,12 @@ npm run dev
 ```
 apps/web/          — Next.js web application
 apps/mobile/       — Expo React Native app
+apps/core-api/     — Hono open-core API service
 functions/         — Firebase Cloud Functions
+packages/core/     — Open-core service interfaces + classes
 packages/shared/   — Shared types, Zod schemas, errors
-specs/             — Architecture documentation
+specs/             — Internal architecture / design intent
+docs/              — External / operational reference (this file lives here)
 ```
 
 ## Development Workflow

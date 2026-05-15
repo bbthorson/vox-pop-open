@@ -137,8 +137,8 @@ env:
   # so the policy stays in sync with BASE — phase 2.1 (PR #374) closed
   # the CSP-and-BASE-can-drift gap that broke the original phase 2 attempt.
   # /auth/session stays same-origin via the carve-out in
-  # client.ts:isSameOriginPath until phase 4 moves it to core-api with a
-  # shared cookie domain (specs/auth-end-state.md).
+  # client.ts:isSameOriginPath; the cross-origin topology is documented in
+  # specs/auth-architecture.md § Cross-Origin Topology.
   #
   # Phase 2.5 (2026-04-26): retargeted from the App Hosting default URL
   # to api.phonicfactory.com — same backend, custom domain. Rollback:

@@ -13,7 +13,7 @@ Vox Pop follows an **open-core** model with a clean code-level split between the
 
 **Phase 4a is complete** (April 2026) — every open-core endpoint serves out of `apps/core-api`, with apps/web routing through it via `serverProxy` + `CORE_API_BASE_URL`. **Phase 4b is in progress** — the MIT license + carve-out runbook are in-tree; the actual `git subtree split` into [github.com/bbthorson/vox-pop-core](https://github.com/bbthorson/vox-pop-core) is the remaining manual step. Once 4b runs, this monorepo continues to host the closed tiers and consumes the open-core packages via workspace reference. See [`docs/4b-carveout-runbook.md`](docs/4b-carveout-runbook.md) for the carve-out procedure and [`specs/decoupling-migration.md`](specs/decoupling-migration.md) § Phase 4b for the strategic context.
 
-See [FEATURES.md](FEATURES.md) for the per-feature openness map.
+See [FEATURES.md](docs/FEATURES.md) for the per-feature openness map.
 
 ## Architecture
 
@@ -151,14 +151,14 @@ npm run build -w @vox-pop/web
 
 ### Project meta
 
-- **[`CLAUDE.md`](CLAUDE.md) / [`GEMINI.md`](GEMINI.md)** — Engineering rules + agent navigation guide.
-- **[`FEATURES.md`](FEATURES.md)** — Per-feature openness map (open-core vs hosted).
-- **[`CONTRIBUTING.md`](CONTRIBUTING.md)** — Contribution workflow.
-- **[`SECURITY.md`](SECURITY.md)** — Security disclosure process.
-- **[`roadmap.md`](roadmap.md)** — Forward-looking work.
+- **[`CLAUDE.md`](CLAUDE.md)** — Engineering rules + agent navigation guide.
+- **[`docs/FEATURES.md`](docs/FEATURES.md)** — Per-feature openness map (open-core vs hosted).
+- **[`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)** — Contribution workflow.
+- **[`docs/SECURITY.md`](docs/SECURITY.md)** — Security disclosure process.
+- **[`docs/roadmap.md`](docs/roadmap.md)** — Forward-looking work.
 
 ## License
 
 MIT — see [LICENSE](LICENSE) at the repo root.
 
-The open-core directories (`apps/core-api/`, `packages/core/`, `packages/shared/`) carry their own MIT `LICENSE` files so the license travels cleanly with the [Phase 4b subtree split](docs/4b-carveout-runbook.md) into the public [vox-pop-core](https://github.com/bbthorson/vox-pop-core) repo. The closed-tier directories (`apps/web/`, `apps/mobile/`, `functions/`) are governed by the root MIT license today; per [FEATURES.md](FEATURES.md), they're "Tier 2: Proprietary (Hosted App)" in intent and may receive their own restrictive licenses in a follow-up.
+The open-core directories (`apps/core-api/`, `packages/core/`, `packages/shared/`) carry their own MIT `LICENSE` files so the license travels cleanly with the [Phase 4b subtree split](docs/4b-carveout-runbook.md) into the public [vox-pop-core](https://github.com/bbthorson/vox-pop-core) repo. The closed-tier directories (`apps/web/`, `apps/mobile/`, `functions/`) are governed by the root MIT license today; per [FEATURES.md](docs/FEATURES.md), they're "Tier 2: Proprietary (Hosted App)" in intent and may receive their own restrictive licenses in a follow-up.

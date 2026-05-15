@@ -4,7 +4,7 @@
 
 ## Tier
 
-<!-- Which tier does this change affect? See FEATURES.md -->
+<!-- Which tier does this change affect? See docs/FEATURES.md -->
 - [ ] Tier 1 (Open Core)
 - [ ] Tier 2 (Proprietary / AI)
 - [ ] Tier 3 (Organization)

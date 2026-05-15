@@ -13,7 +13,7 @@ What problem does this solve?
 How should it work?
 
 **Tier**
-Does this belong in the open-source core (Tier 1) or the hosted platform (Tier 2/3)? See [FEATURES.md](../../FEATURES.md).
+Does this belong in the open-source core (Tier 1) or the hosted platform (Tier 2/3)? See [FEATURES.md](../../docs/FEATURES.md).
 
 **Alternatives considered**
 Any other approaches you've thought about.

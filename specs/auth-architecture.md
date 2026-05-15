@@ -89,6 +89,37 @@ The on-site flow uses `confirmationResult.confirm(code)` as a single atomic oper
 - `getAuthenticatedUid()` checks `Authorization: Bearer` header first, then `__session` cookie
 - Used by all protected API routes
 
+## Cross-Origin Topology
+
+apps/web (`voxpop.phonicfactory.com`) and apps/core-api (`api.phonicfactory.com`) live on sibling subdomains. The shape we landed on:
+
+### Tokens in flight
+
+| Mechanism | Issued by | Used by | Lifetime |
+| :-- | :-- | :-- | :-- |
+| Firebase ID token (bearer) | Firebase Auth client SDK | `authenticatedApi` for all `/api/v1/*` calls | 1h, auto-refreshed by Firebase |
+| `__session` cookie | `POST /api/v1/auth/session` (set with `Domain=.phonicfactory.com`) | apps/web RSC `verifySessionCookie()` gate; also accepted as a bearer-credential value by both backends | 5d (Firebase session-cookie default) |
+
+Both [apps/web/src/lib/api/auth-helper.ts](apps/web/src/lib/api/auth-helper.ts) and [apps/core-api/src/lib/auth/session-verifier.ts](apps/core-api/src/lib/auth/session-verifier.ts) accept either an ID token or a session cookie under `Authorization: Bearer <value>`. The cookie sync runs every time Firebase Auth state changes ([apps/web/src/components/auth/FirebaseAuthProvider.tsx:94](apps/web/src/components/auth/FirebaseAuthProvider.tsx:94)).
+
+**Why two mechanisms?** RSC server-side cannot read `Authorization` headers from a `next/navigation` page load — only cookies. So apps/web syncs the bearer-token state into a cookie, which RSC then reads.
+
+### Surface map
+
+| Surface | Auth | Notes |
+| :-- | :-- | :-- |
+| **apps/web RSC** (server-side) | `__session` cookie via `verifySessionCookie()` | Cookie domain `.phonicfactory.com`, so it's sent to both `voxpop.phonicfactory.com` and `api.phonicfactory.com`. |
+| **apps/web client** (browser) | `Authorization: Bearer <firebase-id-token>` to `api.phonicfactory.com` | Standard Firebase Auth flow; bearer is the durable interface. |
+| **apps/mobile** (Expo native) | `Authorization: Bearer <firebase-id-token>` to `api.phonicfactory.com` | Bearer-only; no cookies. CORS does not apply to native fetches. |
+| **apps/embed** (third-party iframe) | Anonymous via `/uploads/pending`, OR bearer for authenticated replies | Same `api.phonicfactory.com`. |
+| **Self-hosters** | Pluggable `TokenVerifier` interface in core-api | Wire Firebase / Auth0 / DID / their own. apps/web is the closed half — they bring their own auth-issuance frontend. |
+
+### Why the design holds
+
+1. **Cookie scoping.** A cookie set with `Domain=.phonicfactory.com; Path=/; HttpOnly; Secure; SameSite=None` is sent on requests to any subdomain of `phonicfactory.com`. Browsers allow a cross-origin response to set such a cookie when CORS `credentials: true` is in play and the request was made with `credentials: 'include'`.
+2. **Bearer is the durable contract.** Web (browser), web (RSC, via cookie value forwarded as Bearer for backend-to-backend calls), mobile, and embed all hit core-api with `Authorization: Bearer <something>`. Today it's a Firebase ID token; long term it could be a DID-based JWT (see `specs/4c-atproto-prompts.md`'s "Strategic Alignment Notes"). Swapping the issuer is a `TokenProvider` swap on the client and a `TokenVerifier` swap on the server — the wire contract is unchanged.
+3. **One source of truth for the API.** `/auth/session` lives in core-api, so the public mirror represents the full public API surface. Self-hosters get the same shape.
+
 ## Embedded Widget Auth — pending-upload + top-frame redirect
 
 The embeddable widget **never authenticates inside the iframe**. Recording happens in the iframe; everything after handoff runs on `voxpop.com` as the top-level page.

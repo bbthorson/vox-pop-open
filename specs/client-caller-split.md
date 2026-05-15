@@ -1,6 +1,6 @@
 # Client-side `/api/v1/*` caller split — decision spec
 
-**Status:** Option B approved 2026-04-26. Phase 1 ([apps#371](https://github.com/bbthorson/vox-pop/pull/371)) and phase 2 attempt ([apps#372](https://github.com/bbthorson/vox-pop/pull/372)) shipped; phase 2 hit a CSP+`/auth/session` carve-out gap and is being fixed in phase 2.1 (in flight). Phase 4+ (handler retirement, auth-cookie domain consolidation) is detailed in [`specs/auth-end-state.md`](auth-end-state.md). This file documents the original decision; the auth-end-state spec is the live roadmap.
+**Status:** Option B approved 2026-04-26 and shipped through Phase 4+ (handler retirement, auth-cookie domain consolidation on `.phonicfactory.com`). The current auth topology is documented in [`specs/auth-architecture.md`](auth-architecture.md) § Cross-Origin Topology. This file is retained as the historical decision record.
 
 **Recommendation (kept for record):** Option B (full flip, except `/auth/session`). Phased rollout via env-var gate, keep apps/web as a fallback during burn-in.
 

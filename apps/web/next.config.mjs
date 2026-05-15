@@ -38,7 +38,7 @@ const nextConfig = {
     // env var is unset (today's default), connect-src omits core-api and the
     // client also resolves BASE to a relative path — both halves of the
     // client-caller-split flip stay in lockstep. See specs/client-caller-split.md
-    // and specs/auth-end-state.md.
+    // and specs/auth-architecture.md § Cross-Origin Topology.
     const coreApiBaseUrl = process.env.NEXT_PUBLIC_CORE_API_BASE_URL;
     const connectSrc = [
       "'self'",

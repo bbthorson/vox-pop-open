@@ -45,8 +45,8 @@ const BASE_UNVERSIONED = '/api';
  *     `verifySessionCookie()` is per-origin by browser design. Setting it
  *     from a cross-origin response would scope it to core-api's origin,
  *     where apps/web's RSC could never read it. Until/unless core-api
- *     and apps/web share a cookie domain (see specs/auth-end-state.md
- *     phase 4), `/auth/session` stays same-origin.
+ *     and apps/web share a cookie domain (see specs/auth-architecture.md
+ *     § Cross-Origin Topology), `/auth/session` stays same-origin.
  *   - `/users/me/call-forwarding`, `/users/me/phone-lookup`: IVR endpoints
  *     that intentionally stay hosted-only and are NOT ported to the
  *     open-core service.

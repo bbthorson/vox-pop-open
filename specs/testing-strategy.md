@@ -72,6 +72,14 @@ npx vitest run apps/web/src/components/audio/AudioPlayer.test.tsx
 -   **Type Checking**: `npm run typecheck` ensures type safety.
 -   **Build**: `npm run build` verifies the app builds successfully.
 
+## Embed Reply Flow (manual)
+
+The `EmbedWidget` reply flow involves anonymous Firebase Auth → audio upload → phone-number verification for identity linking. Two notes that don't apply to the on-site flow above:
+
+-   **Firebase Auth test numbers** (for real Firebase Auth, not the emulator): phone `+1 555-555-5555`, code `123456`. Use these to verify the link step without sending real SMS. In dev mode (`NODE_ENV=development`), the widget UI surfaces a tip with these credentials.
+-   **CORS prerequisite**: anonymous Storage uploads fail unless the bucket has CORS configured for your local origin. Run `node apps/web/src/scripts/apply-cors.js` to apply `cors.json`, and confirm `cors.json` lists `http://localhost:3000` (or your dev port).
+-   **Troubleshooting "Credential already in use"**: repeated tests with the same test number can trip this when the anonymous user tries to link to an existing phone account. Clear local storage/cookies to start with a fresh anonymous user.
+
 ## Emulator Testing (Dashboard UI)
 
 To test the dashboard with real data against Firebase emulators:
