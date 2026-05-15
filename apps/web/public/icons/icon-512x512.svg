@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <!-- Orange circle background -->
-  <circle cx="256" cy="256" r="240" fill="#ff6600"/>
+  <circle cx="256" cy="256" r="240" fill="#F65831"/>
 
   <!-- White speech bubble body -->
   <rect x="96" y="105" width="320" height="265" rx="52" ry="52" fill="white"/>
@@ -8,10 +8,8 @@
   <!-- Speech bubble tail (bottom-left, smooth) -->
   <path d="M 150 345 Q 120 390, 95 410 Q 145 385, 200 360 Z" fill="white"/>
 
-  <!-- Waveform bars (5 bars, symmetric, vertically centered in bubble) -->
-  <rect x="178" y="218" width="24" height="64" rx="12" fill="#ff6600"/>
-  <rect x="216" y="188" width="24" height="124" rx="12" fill="#ff6600"/>
-  <rect x="254" y="163" width="24" height="174" rx="12" fill="#ff6600"/>
-  <rect x="292" y="188" width="24" height="124" rx="12" fill="#ff6600"/>
-  <rect x="330" y="218" width="24" height="64" rx="12" fill="#ff6600"/>
+  <!-- Waveform bars (3 bars, matching dashboard logo / favicon.svg; centered on bubble) -->
+  <rect x="172" y="198" width="40" height="80"  rx="20" fill="#F65831"/>
+  <rect x="236" y="158" width="40" height="160" rx="20" fill="#F65831"/>
+  <rect x="300" y="198" width="40" height="80"  rx="20" fill="#F65831"/>
 </svg>
