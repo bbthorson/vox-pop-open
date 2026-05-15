@@ -92,6 +92,46 @@ export function PublicProfile({ user, prompts }: PublicProfileProps) {
                         {user.bio && (
                             <EditorialLede className="mt-2">{user.bio}</EditorialLede>
                         )}
+                        {(user.website || (user.links && user.links.length > 0) || user.bluesky) && (
+                            <ul className="mt-3 flex flex-col gap-1.5 text-sm">
+                                {user.website && (
+                                    <li>
+                                        <a
+                                            href={user.website}
+                                            target="_blank"
+                                            rel="noopener noreferrer me"
+                                            className="text-accent-warm hover:underline underline-offset-2 break-all"
+                                        >
+                                            {user.website.replace(/^https?:\/\//, '').replace(/\/$/, '')}
+                                        </a>
+                                    </li>
+                                )}
+                                {user.links?.map((link) => (
+                                    <li key={`${link.label}:${link.url}`}>
+                                        <a
+                                            href={link.url}
+                                            target="_blank"
+                                            rel="noopener noreferrer me"
+                                            className="text-accent-warm hover:underline underline-offset-2 break-all"
+                                        >
+                                            {link.label}
+                                        </a>
+                                    </li>
+                                ))}
+                                {user.bluesky && (
+                                    <li>
+                                        <a
+                                            href={`https://bsky.app/profile/${user.bluesky.handle}`}
+                                            target="_blank"
+                                            rel="noopener noreferrer me"
+                                            className="text-accent-warm hover:underline underline-offset-2 break-all"
+                                        >
+                                            @{user.bluesky.handle} on Bluesky
+                                        </a>
+                                    </li>
+                                )}
+                            </ul>
+                        )}
                     </div>
 
                     {/* Ornament — DotPair hint echoing the brand */}

@@ -9,7 +9,7 @@ import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { LogOut, User, Camera, Loader2, AlertCircle, Phone, CheckCircle, ChevronDown, ChevronUp, Globe, Trash2, AlertTriangle, Building2 } from 'lucide-react';
+import { LogOut, User, Camera, Loader2, AlertCircle, Phone, CheckCircle, ChevronDown, ChevronUp, Globe, Trash2, AlertTriangle, Building2, Link as LinkIcon, X } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -22,19 +22,30 @@ import {
 import { EnableNotificationsButton } from '@/components/notifications/NotificationManager';
 import { toast } from 'sonner';
 import Image from 'next/image';
-import { useForm } from 'react-hook-form';
+import { useForm, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { api } from '@/lib/api/client';
 import { APP_CONFIG } from '@/config/app';
 import CallForwardingSetup from './CallForwardingSetup';
+import { ProfilePreview } from './ProfilePreview';
 
+// Only fields that appear on the public profile live in this schema — the
+// "Save public profile" button writes exactly these. Operational fields like
+// `email` are handled by their own (auto-save) inputs in the "How you reach
+// Vox Pop" group so they can't piggyback on stale `defaultValues` here.
 const ProfileSchema = z.object({
   handle: z.string()
     .min(3, 'Handle must be at least 3 characters')
     .regex(/^[a-z0-9_]+$/, 'Only lowercase letters, numbers, and underscores'),
+  displayName: z.string().max(50, 'Display name must be under 50 characters').optional().default(''),
   bio: z.string().max(500, 'Bio must be under 500 characters').optional().default(''),
-  email: z.string().email('Enter a valid email address').optional().or(z.literal('')),
+  website: z.union([z.string().url('Enter a valid URL (https://…)'), z.literal('')]).optional().default(''),
+  links: z.array(z.object({
+    label: z.string().min(1, 'Label required').max(40, 'Label too long'),
+    url: z.string().url('Enter a valid URL'),
+  })).max(5, 'Up to 5 links').default([]),
+  showBlueskyPublicly: z.boolean().optional().default(false),
 });
 
 type ProfileFormData = z.infer<typeof ProfileSchema>;
@@ -57,6 +68,10 @@ function SettingsGroup({ title, description, children }: {
   );
 }
 
+function HelpText({ children }: { children: React.ReactNode }) {
+  return <p className="text-xs text-muted-foreground mt-1">{children}</p>;
+}
+
 export interface OrgOption {
   id: string;
   name: string;
@@ -75,7 +90,6 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
   const [atprotoLoading, setAtprotoLoading] = useState(false);
   const [atprotoConnected, setAtprotoConnected] = useState(!!initialData.bluesky?.handle);
 
-  // Show toast on return from AT Proto OAuth callback
   useEffect(() => {
     const atprotoStatus = searchParams.get('atproto');
     if (atprotoStatus === 'connected') {
@@ -97,20 +111,31 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
     watch,
     formState: { isSubmitting, errors },
     setValue,
+    control,
   } = useForm<ProfileFormData>({
     resolver: zodResolver(ProfileSchema),
     defaultValues: {
       handle: defaultHandle,
+      displayName: initialData.displayName || '',
       bio: initialData.bio || '',
-      email: initialData.email || '',
+      website: initialData.website || '',
+      links: initialData.links || [],
+      showBlueskyPublicly: initialData.showBlueskyPublicly ?? false,
     },
   });
 
-  const handle = watch('handle');
+  const { fields: linkFields, append: appendLink, remove: removeLink } = useFieldArray({
+    control,
+    name: 'links',
+  });
+
+  // Watch every field so the preview re-renders per-keystroke.
+  const watched = watch();
 
   // Debounced handle availability check
   const [handleStatus, setHandleStatus] = useState<'idle' | 'checking' | 'available' | 'taken'>('idle');
   const handleCheckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const handle = watched.handle;
 
   useEffect(() => {
     if (handleCheckTimerRef.current) clearTimeout(handleCheckTimerRef.current);
@@ -159,7 +184,6 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
     setAtprotoLoading(true);
     try {
       const data = await api.post<{ url: string }>('/atproto/authorize', { handle: atprotoHandle.trim() });
-      // Full page redirect to the PDS authorization page
       window.location.href = data.url;
     } catch (err) {
       console.error('AT Proto authorize error:', err);
@@ -228,21 +252,22 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
     }
 
     try {
-      let newAvatarUrl = undefined;
+      let newAvatarUrl: string | undefined = undefined;
 
       if (avatarFile) {
         const fileExt = avatarFile.name.split('.').pop() || 'png';
         const storageRef = ref(storage, `avatars/${authUser.uid}_${Date.now()}.${fileExt}`);
-        await uploadBytes(storageRef, avatarFile, {
-          contentType: avatarFile.type
-        });
+        await uploadBytes(storageRef, avatarFile, { contentType: avatarFile.type });
         newAvatarUrl = await getDownloadURL(storageRef);
       }
 
       await authenticatedApi.patch('/users/me', {
         handle: data.handle,
+        displayName: data.displayName,
         bio: data.bio,
-        ...(data.email && { email: data.email }),
+        website: data.website || '',
+        links: data.links,
+        showBlueskyPublicly: data.showBlueskyPublicly,
         ...(newAvatarUrl && { avatarUrl: newAvatarUrl }),
       });
 
@@ -338,47 +363,79 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
         </div>
       )}
 
-      {/* Profile Group */}
-      <SettingsGroup title="Profile" description="Your public identity on Vox Pop">
-        {/* Avatar */}
-        <div className="flex items-center gap-4">
-          <div className="relative group cursor-pointer flex-shrink-0" onClick={() => fileInputRef.current?.click()}>
-            {displayAvatar ? (
-              <Image
-                src={displayAvatar}
-                alt="Avatar"
-                width={64}
-                height={64}
-                className="rounded-full object-cover h-16 w-16 border-2 border-border"
-              />
-            ) : (
-              <div className="h-16 w-16 rounded-full bg-secondary flex items-center justify-center border-2 border-border">
-                <User className="h-7 w-7 text-muted-foreground" />
-              </div>
-            )}
-            <div className="absolute inset-0 bg-black/40 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-              <Camera className="h-4 w-4 text-white" />
-            </div>
-            <input
-              type="file"
-              ref={fileInputRef}
-              className="hidden"
-              accept="image/*"
-              onChange={handleAvatarChange}
-            />
-          </div>
-          <div className="min-w-0">
-            <p className="text-sm font-medium text-foreground">
-              {handle ? `${APP_CONFIG.DOMAIN}/@${handle}` : 'Set your handle below'}
-            </p>
-            {phoneNumber && (
-              <p className="text-xs text-muted-foreground">{phoneNumber}</p>
-            )}
-          </div>
-        </div>
+      {/* Live public profile preview — sticky on lg+ inside the main column.
+          On mobile it just sits inline above the first section. */}
+      <div className="lg:sticky lg:top-4 lg:z-10">
+        <ProfilePreview
+          handle={watched.handle}
+          displayName={watched.displayName}
+          bio={watched.bio}
+          avatarUrl={initialData.avatarUrl}
+          avatarFile={avatarFile}
+          website={watched.website}
+          links={watched.links}
+          bluesky={initialData.bluesky}
+          showBlueskyPublicly={watched.showBlueskyPublicly}
+        />
+      </div>
 
-        {/* Form Fields */}
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+        {/* =========================================================
+            Group 1 — How others see you
+            ========================================================= */}
+        <SettingsGroup
+          title="How others see you"
+          description="Everything in this section appears on your public profile."
+        >
+          {/* Avatar */}
+          <div>
+            <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Photo</label>
+            <div className="flex items-center gap-4">
+              <div className="relative group cursor-pointer flex-shrink-0" onClick={() => fileInputRef.current?.click()}>
+                {displayAvatar ? (
+                  <Image
+                    src={displayAvatar}
+                    alt="Avatar"
+                    width={64}
+                    height={64}
+                    className="rounded-full object-cover h-16 w-16 border-2 border-border"
+                  />
+                ) : (
+                  <div className="h-16 w-16 rounded-full bg-secondary flex items-center justify-center border-2 border-border">
+                    <User className="h-7 w-7 text-muted-foreground" />
+                  </div>
+                )}
+                <div className="absolute inset-0 bg-black/40 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                  <Camera className="h-4 w-4 text-white" />
+                </div>
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  className="hidden"
+                  accept="image/*"
+                  onChange={handleAvatarChange}
+                />
+              </div>
+              <HelpText>Click the avatar to upload. Up to 5MB. Visible to everyone.</HelpText>
+            </div>
+          </div>
+
+          <div>
+            <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Display name</label>
+            <Input
+              {...register('displayName')}
+              data-testid="settings-displayname-input"
+              className="bg-background"
+              placeholder="Your name"
+            />
+            <HelpText>
+              Shown at the top of your public page. Falls back to your @handle when empty.
+            </HelpText>
+            {errors.displayName && (
+              <p className="text-xs text-destructive mt-1">{errors.displayName.message}</p>
+            )}
+          </div>
+
           <div>
             <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Handle</label>
             <div className="relative">
@@ -404,6 +461,9 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
                 <AlertCircle className="absolute right-3 top-2.5 h-4 w-4 text-destructive" />
               )}
             </div>
+            <HelpText>
+              Your public URL is <span className="font-mono text-foreground">{APP_CONFIG.DOMAIN}/@{handle || 'yourhandle'}</span>. Lowercase letters, numbers, underscores.
+            </HelpText>
             {errors.handle && (
               <p className="text-xs text-destructive mt-1">{errors.handle.message}</p>
             )}
@@ -419,45 +479,144 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
             <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Bio</label>
             <Textarea
               {...register('bio')}
-              placeholder="Tell us about yourself..."
+              placeholder="A short blurb introducing yourself…"
               data-testid="settings-bio-input"
               className="resize-none text-sm bg-background"
               rows={3}
             />
+            <HelpText>Up to 500 characters. Sits under your name on your public page.</HelpText>
             {errors.bio && (
               <p className="text-xs text-destructive mt-1">{errors.bio.message}</p>
             )}
           </div>
 
           <div>
-            <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Email</label>
+            <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Website</label>
             <Input
-              {...register('email')}
-              type="email"
-              placeholder="you@example.com"
-              data-testid="settings-email-input"
+              {...register('website')}
+              type="url"
+              placeholder="https://example.com"
+              data-testid="settings-website-input"
               className="bg-background"
             />
-            <p className="text-xs text-muted-foreground mt-1">Optional. Used for account recovery and org invites.</p>
-            {errors.email && (
-              <p className="text-xs text-destructive mt-1">{errors.email.message}</p>
+            <HelpText>Optional. Surfaced as a link under your bio.</HelpText>
+            {errors.website && (
+              <p className="text-xs text-destructive mt-1">{errors.website.message}</p>
             )}
+          </div>
+
+          <div>
+            <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Links</label>
+            <div className="space-y-2">
+              {linkFields.map((field, index) => (
+                <div key={field.id} className="flex gap-2 items-start">
+                  <Input
+                    {...register(`links.${index}.label`)}
+                    placeholder="Label"
+                    className="bg-background flex-shrink-0 max-w-[140px]"
+                  />
+                  <Input
+                    {...register(`links.${index}.url`)}
+                    type="url"
+                    placeholder="https://…"
+                    className="bg-background flex-1"
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => removeLink(index)}
+                    aria-label="Remove link"
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
+              ))}
+              {linkFields.length < 5 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => appendLink({ label: '', url: '' })}
+                >
+                  <LinkIcon className="h-3.5 w-3.5 mr-1.5" />
+                  Add link
+                </Button>
+              )}
+            </div>
+            <HelpText>Up to 5 labeled links (e.g. &ldquo;Podcast&rdquo;, &ldquo;YouTube&rdquo;).</HelpText>
+            {errors.links?.root && (
+              <p className="text-xs text-destructive mt-1">{errors.links.root.message}</p>
+            )}
+          </div>
+
+          {/* Bluesky public-display toggle — only meaningful when Bluesky is linked */}
+          <div className="pt-2 border-t border-border">
+            <label className="flex items-start gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                {...register('showBlueskyPublicly')}
+                disabled={!initialData.bluesky?.handle}
+                className="mt-1 h-4 w-4 rounded border-border accent-primary"
+                data-testid="settings-show-bluesky-input"
+              />
+              <div>
+                <p className="text-sm font-medium text-foreground">Show my Bluesky on my public profile</p>
+                <HelpText>
+                  {initialData.bluesky?.handle
+                    ? <>When enabled, <span className="font-mono">@{initialData.bluesky.handle}</span> appears under your bio with a link to your Bluesky page.</>
+                    : <>Link a Bluesky identity in <em>Connections</em> below, then come back here to toggle this on.</>}
+                </HelpText>
+              </div>
+            </label>
           </div>
 
           <Button type="submit" disabled={isSubmitting || handleStatus === 'taken'} className="w-full" data-testid="settings-save-button">
             {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-            {isSubmitting ? 'Saving...' : 'Save Profile'}
+            {isSubmitting ? 'Saving...' : 'Save public profile'}
           </Button>
-        </form>
-      </SettingsGroup>
+        </SettingsGroup>
+      </form>
 
-      {/* Phone & Notifications Group */}
-      <SettingsGroup title="Phone & Notifications" description="How you sign in and get notified">
+      {/* =========================================================
+          Group 2 — How you reach Vox Pop
+          (Operational — not shown publicly. Phone, notifications,
+          call forwarding, email.)
+          ========================================================= */}
+      <SettingsGroup
+        title="How you reach Vox Pop"
+        description="Sign-in, notifications, and call routing. None of this appears on your public profile."
+      >
+        {/* Email — private */}
+        <div>
+          <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Email</label>
+          <Input
+            defaultValue={initialData.email || ''}
+            onBlur={async (e) => {
+              const value = e.target.value;
+              if (!value || value === initialData.email) return;
+              try {
+                await authenticatedApi.patch('/users/me', { email: value });
+                toast.success('Email saved.');
+              } catch (err) {
+                toast.error((err as Error).message || 'Failed to save email.');
+              }
+            }}
+            type="email"
+            placeholder="you@example.com"
+            data-testid="settings-email-input"
+            className="bg-background"
+          />
+          <HelpText>Private. Used for account recovery and org invites only.</HelpText>
+        </div>
+
+        <div className="h-px bg-border" />
+
         {/* Notifications */}
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-sm font-medium text-foreground">Push Notifications</p>
-            <p className="text-xs text-muted-foreground">Get notified about new replies</p>
+            <p className="text-sm font-medium text-foreground">Push notifications</p>
+            <HelpText>Browser alerts when someone replies to one of your prompts.</HelpText>
           </div>
           <EnableNotificationsButton />
         </div>
@@ -470,8 +629,8 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
               <div className="flex items-start gap-3">
                 <Phone className="h-5 w-5 text-muted-foreground mt-0.5 flex-shrink-0" />
                 <div>
-                  <p className="text-sm font-medium text-foreground">Link Phone Number</p>
-                  <p className="text-xs text-muted-foreground">Sign in from the mobile app with your phone</p>
+                  <p className="text-sm font-medium text-foreground">Link phone number</p>
+                  <HelpText>Sign in from the mobile app with your phone number.</HelpText>
                 </div>
               </div>
 
@@ -483,7 +642,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
 
               {linkStep === 'idle' && (
                 <Button variant="outline" size="sm" onClick={() => setLinkStep('phone')}>
-                  Add Phone Number
+                  Add phone number
                 </Button>
               )}
 
@@ -504,7 +663,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
                   <div className="flex gap-2">
                     <Button size="sm" onClick={handleSendLinkOtp} disabled={linkLoading}>
                       {linkLoading ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : null}
-                      Send Code
+                      Send code
                     </Button>
                     <Button size="sm" variant="ghost" onClick={() => { setLinkStep('idle'); setLinkError(null); }}>
                       Cancel
@@ -529,7 +688,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
                   <div className="flex gap-2">
                     <Button size="sm" onClick={handleVerifyAndLinkPhone} disabled={linkLoading || linkOtp.length !== 6}>
                       {linkLoading ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : null}
-                      Link Phone
+                      Link phone
                     </Button>
                     <Button size="sm" variant="ghost" onClick={() => { setLinkStep('phone'); setLinkOtp(''); setLinkError(null); }}>
                       Different number
@@ -546,10 +705,35 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
             <div className="h-px bg-border" />
             <div className="p-3 rounded-lg border border-success/20 bg-success/5 flex items-center gap-3">
               <CheckCircle className="h-5 w-5 text-success flex-shrink-0" />
-              <p className="text-sm text-success">Phone number linked! You can now sign in with your phone on the mobile app.</p>
+              <p className="text-sm text-success">Phone number linked. You can now sign in with your phone on the mobile app.</p>
             </div>
           </>
         )}
+
+        {phoneNumber && (
+          <>
+            <div className="h-px bg-border" />
+            <div className="flex items-start gap-3">
+              <Phone className="h-5 w-5 text-muted-foreground mt-0.5 flex-shrink-0" />
+              <div>
+                <p className="text-sm font-medium text-foreground">Phone on file</p>
+                <p className="text-xs text-muted-foreground font-mono">{phoneNumber}</p>
+                <HelpText>Used for sign-in. Never shown publicly.</HelpText>
+              </div>
+            </div>
+          </>
+        )}
+
+        <div className="h-px bg-border" />
+
+        {/* Call Forwarding — nested operational wizard */}
+        <div>
+          <p className="text-sm font-medium text-foreground mb-1">Call forwarding</p>
+          <HelpText>Forward missed personal calls to your Vox Pop inbox. Private routing only — your phone number is not exposed publicly.</HelpText>
+          <div className="mt-3">
+            <CallForwardingSetup />
+          </div>
+        </div>
 
         {/* Advanced — SIP */}
         <div className="h-px bg-border" />
@@ -559,14 +743,14 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
             className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors w-full"
           >
             {showAdvanced ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-            Advanced
+            Advanced — SIP address
           </button>
 
           {showAdvanced && (
             <div className="mt-4 space-y-4 animate-in fade-in slide-in-from-top-2 duration-200">
               <div className="p-4 rounded-lg border border-border bg-muted/30 space-y-2">
                 <p className="text-sm font-medium text-foreground">SIP Address</p>
-                <p className="text-xs text-muted-foreground">Use this in a VoIP softphone to receive calls to your Vox Pop inbox.</p>
+                <HelpText>Use this in a VoIP softphone to receive calls to your Vox Pop inbox.</HelpText>
                 <code className="block w-full p-2 bg-background rounded text-xs font-mono select-all border">
                   sip:{handle || 'username'}@{APP_CONFIG.DOMAIN}
                 </code>
@@ -576,23 +760,24 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
         </div>
       </SettingsGroup>
 
-      {/* Call Forwarding Group */}
-      <SettingsGroup title="Call Forwarding" description="Forward missed calls to your VoxPop inbox">
-        <CallForwardingSetup />
-      </SettingsGroup>
-
-      {/* Connected Accounts Group */}
-      <SettingsGroup title="Connected Accounts" description="Link external services to your profile">
+      {/* =========================================================
+          Group 3 — Connections
+          (Linked identities + org memberships.)
+          ========================================================= */}
+      <SettingsGroup
+        title="Connections"
+        description="Identities and teams you're linked to. Bluesky surfaces publicly only when you opt in above."
+      >
         <div className="space-y-3">
           <div className="flex items-center gap-3">
             <Globe className="h-5 w-5 text-muted-foreground flex-shrink-0" />
             <div>
               <p className="text-sm font-medium text-foreground">AT Protocol / Bluesky</p>
-              <p className="text-xs text-muted-foreground">
+              <HelpText>
                 {atprotoConnected && initialData.bluesky?.handle
-                  ? `Connected as @${initialData.bluesky.handle}`
-                  : 'Link your decentralized identity'}
-              </p>
+                  ? <>Connected as @{initialData.bluesky.handle}. Toggle &ldquo;Show my Bluesky&rdquo; above to surface it publicly.</>
+                  : 'Link your decentralized identity. By default it stays private — you choose whether to surface it on your public profile.'}
+              </HelpText>
             </div>
           </div>
 
@@ -632,39 +817,42 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
                   Connect
                 </Button>
               </div>
-              <p className="text-xs text-muted-foreground">
-                Enter your Bluesky handle to link your AT Protocol identity.
-              </p>
             </div>
           )}
         </div>
+
+        {organizations.length > 0 && (
+          <>
+            <div className="h-px bg-border" />
+            <div className="space-y-3">
+              <div>
+                <p className="text-sm font-medium text-foreground">Organizations</p>
+                <HelpText>Teams and communities you belong to. Membership is shown on team pages, not your personal profile.</HelpText>
+              </div>
+              {organizations.map((org) => (
+                <div key={org.id} className="flex items-center gap-3">
+                  <div className="h-9 w-9 rounded-full bg-secondary flex items-center justify-center flex-shrink-0 border border-border">
+                    {org.avatarUrl ? (
+                      <Image src={org.avatarUrl} alt={org.name} width={36} height={36} className="rounded-full object-cover" />
+                    ) : (
+                      <Building2 className="h-4 w-4 text-muted-foreground" />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium text-foreground truncate">{org.name}</p>
+                    <p className="text-xs text-muted-foreground">@{org.slug} &middot; {org.role}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
       </SettingsGroup>
 
-      {/* Organizations Group */}
-      {organizations.length > 0 && (
-        <SettingsGroup title="Organizations" description="Teams and communities you belong to">
-          <div className="space-y-3">
-            {organizations.map((org) => (
-              <div key={org.id} className="flex items-center gap-3">
-                <div className="h-9 w-9 rounded-full bg-secondary flex items-center justify-center flex-shrink-0 border border-border">
-                  {org.avatarUrl ? (
-                    <Image src={org.avatarUrl} alt={org.name} width={36} height={36} className="rounded-full object-cover" />
-                  ) : (
-                    <Building2 className="h-4 w-4 text-muted-foreground" />
-                  )}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-foreground truncate">{org.name}</p>
-                  <p className="text-xs text-muted-foreground">@{org.slug} &middot; {org.role}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </SettingsGroup>
-      )}
-
-      {/* Account Group */}
-      <SettingsGroup title="Account">
+      {/* =========================================================
+          Group 4 — Account
+          ========================================================= */}
+      <SettingsGroup title="Account" description="Sign out or close your Vox Pop account.">
         <Button
           onClick={handleLogout}
           variant="ghost"
@@ -672,7 +860,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
           className="w-full text-destructive hover:text-destructive hover:bg-destructive/10"
         >
           <LogOut className="mr-2 h-4 w-4" />
-          Log Out
+          Log out
         </Button>
 
         <div className="h-px bg-border" />
@@ -681,8 +869,8 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
           <div className="flex items-center gap-3">
             <Trash2 className="h-5 w-5 text-muted-foreground flex-shrink-0" />
             <div>
-              <p className="text-sm font-medium text-foreground">Delete Account</p>
-              <p className="text-xs text-muted-foreground">Deactivate your account and release your handle</p>
+              <p className="text-sm font-medium text-foreground">Delete account</p>
+              <HelpText>Deactivates your account and releases your handle. Your prompts and replies stay visible, unlinked from a profile.</HelpText>
             </div>
           </div>
           <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
