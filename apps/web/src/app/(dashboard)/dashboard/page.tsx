@@ -112,6 +112,30 @@ export default async function DashboardPage(props: PageProps) {
     });
   }
 
+  // Deep-link recovery: when the URL carries `?replyId=` and the reply
+  // isn't on the first seeded feed page, hydrate `['reply', replyId]` so
+  // the detail pane paints instantly without the client having to fall
+  // through to a fetch. Skips the round-trip entirely for the common case
+  // where the reply *is* on the first page. Matches the fallback query in
+  // `RepliesTab.tsx` (same key, same shape).
+  if (replyId && shouldHydrateRepliesFeed) {
+    const inFirstPage = repliesFeedFirstPage?.replies.some(
+      (r) => r.record.id === replyId,
+    );
+    if (!inFirstPage) {
+      try {
+        const fallback = await serverProxy.replies.getById(replyId);
+        // null = 404 (gone) or 403 (forbidden) on the server. Seeding null
+        // means the client's `useQuery` skips its fetch and renders the
+        // empty detail-pane state immediately.
+        queryClient.setQueryData(['reply', replyId], fallback);
+      } catch {
+        // Don't let a single-reply lookup failure block dashboard render —
+        // the client will retry on mount.
+      }
+    }
+  }
+
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
       <UnifiedDashboardClient

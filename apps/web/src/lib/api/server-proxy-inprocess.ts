@@ -7,7 +7,7 @@ import { userService, getCachedUserByUid, getCachedUserData } from '@/services/u
 import { organizationService } from '@/services/organizations';
 import { toReplyViewPublic, type ReplyView, ReplyViewSchema } from 'shared/types';
 import type { ReplyFeedFilters } from '@vox-pop/core/services/replies';
-import { coreApiFetch, withQuery } from './core-api-fetch';
+import { coreApiFetch, CoreApiFetchError, withQuery } from './core-api-fetch';
 
 /**
  * Convert a Date to ISO string, returning undefined for missing or Invalid
@@ -112,6 +112,44 @@ export const inprocessImpl = {
                     nextCursor: z.string().nullable(),
                 }),
             );
+        },
+        /**
+         * Single-reply lookup. HTTP-fetches `/api/v1/replies/{replyId}` from
+         * core-api. Used to recover the detail pane when the URL deep-links
+         * to a reply that has already scrolled past the loaded feed pages —
+         * `useReplyFeed` is cursor-paginated and `find()` over the loaded
+         * pages misses anything further back.
+         *
+         * Mirrors the `getFeed` envelope shape: returns the parsed
+         * `ReplyView` on success, `null` on 404 (so callers can branch on a
+         * "not found" without try/catch). 403 (foreign-owned private prompt)
+         * still throws because that's an unexpected state for a deep-link
+         * the user just clicked — surfacing it loudly is correct.
+         */
+        getById: async (replyId: string): Promise<ReplyView | null> => {
+            try {
+                const { reply } = await coreApiFetch(
+                    `/api/v1/replies/${encodeURIComponent(replyId)}`,
+                    z.object({
+                        success: z.literal(true),
+                        // Same ReplyViewSchema-accepts-public-shape trick the
+                        // feed orchestrator uses: the endpoint strips
+                        // owner-only fields server-side, but those slots are
+                        // optional on the wider schema so parsing succeeds.
+                        reply: ReplyViewSchema,
+                    }),
+                );
+                return reply;
+            } catch (err) {
+                // `coreApiFetch` throws CoreApiFetchError on non-2xx with
+                // the upstream status as a structured field. Map 404 to
+                // `null` here so the deep-link hook can render a "this
+                // reply is gone" state instead of an error toast.
+                if (err instanceof CoreApiFetchError && err.status === 404) {
+                    return null;
+                }
+                throw err;
+            }
         },
     },
     feeds: {

@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState, Suspense } from 'react';
 import dynamic from 'next/dynamic';
+import { useQuery } from '@tanstack/react-query';
 import { TwoPaneLayout } from '@/components/layout/TwoPaneLayout';
 import { ReplyFeedPanel } from './panels/ReplyFeedPanel';
 import { ReplyFeedFilters } from './ReplyFeedFilters';
@@ -12,6 +13,8 @@ import {
     type FeedReadFilter,
 } from '@/hooks/use-reply-feed';
 import { useReplyStatusMutation } from '@/hooks/use-reply-status';
+import { useAuth } from '@/components/auth/FirebaseAuthProvider';
+import { ApiError } from '@/lib/api/client';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { PromptView, ReplyView } from 'shared/types';
 
@@ -214,7 +217,41 @@ export function RepliesTab({
         return () => window.removeEventListener('popstate', onPopState);
     }, []);
 
-    const selectedReply = replies.find((r) => r.record.id === selectedReplyId) ?? null;
+    // Feed-page lookup first. When `selectedReplyId` deep-links to a reply
+    // past the loaded page(s), `find()` returns nothing — fall back to a
+    // single-reply fetch keyed under `['reply', id]`. SSR may have already
+    // hydrated that key in `page.tsx`, in which case the first paint is
+    // instant; otherwise the query fires once on mount.
+    const inFeedReply = replies.find((r) => r.record.id === selectedReplyId) ?? null;
+    const { authenticatedApi } = useAuth();
+    const fallbackReplyQuery = useQuery({
+        queryKey: ['reply', selectedReplyId],
+        // Only fetch when (a) an id is selected and (b) it's not already in
+        // the loaded feed pages. Avoids a redundant round-trip for the
+        // common case of selecting a reply visible in the list.
+        enabled: Boolean(selectedReplyId) && !inFeedReply,
+        queryFn: async (): Promise<ReplyView | null> => {
+            try {
+                const res = await authenticatedApi.get<{ success: true; reply: ReplyView }>(
+                    `/replies/${encodeURIComponent(selectedReplyId!)}`,
+                );
+                return res.reply;
+            } catch (err) {
+                // 404 (gone) and 403 (forbidden private prompt) both render
+                // the same empty-state in the detail pane. Don't bubble as
+                // errors — the deep-link was just stale.
+                if (err instanceof ApiError && (err.status === 404 || err.status === 403)) {
+                    return null;
+                }
+                throw err;
+            }
+        },
+        // The reply view is stable for the lifetime of the page in nearly
+        // all cases (status flips are pushed through the mutation cache).
+        // Don't refetch on mount — `page.tsx` may have seeded the cache.
+        refetchOnMount: false,
+    });
+    const selectedReply = inFeedReply ?? fallbackReplyQuery.data ?? null;
 
     return (
         <>

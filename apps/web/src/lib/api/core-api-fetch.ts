@@ -18,6 +18,24 @@ import { SESSION_COOKIE_NAME } from '@/lib/constants';
 const FETCH_TIMEOUT_MS = 15_000;
 
 /**
+ * Thrown by `coreApiFetch` when the upstream response is non-2xx. Carries
+ * the HTTP status and request path so callers can branch structurally
+ * (`err instanceof CoreApiFetchError && err.status === 404`) instead of
+ * regex-matching the message — message format is for humans / logs, not
+ * for control flow.
+ */
+export class CoreApiFetchError extends Error {
+    constructor(
+        public readonly status: number,
+        public readonly path: string,
+        message: string,
+    ) {
+        super(message);
+        this.name = 'CoreApiFetchError';
+    }
+}
+
+/**
  * HTTP fetch helper for **hybrid orchestrators** living in
  * `server-proxy-inprocess.ts` — i.e. tier-3 service-layer methods that
  * compose a view by reading from core-api over HTTP (and, eventually, from
@@ -114,7 +132,9 @@ export async function coreApiFetch<S extends z.ZodTypeAny>(
         // flood logs or balloon memory. `.catch` guards against networks
         // that hang up before the body lands.
         const errorBody = await res.text().then((t) => t.slice(0, 1000)).catch(() => '');
-        throw new Error(
+        throw new CoreApiFetchError(
+            res.status,
+            path,
             `coreApiFetch ${res.status} on ${path}${errorBody ? `: ${errorBody}` : ''}`,
         );
     }

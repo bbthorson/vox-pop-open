@@ -48,6 +48,7 @@ export const serverProxy: InprocessImpl = {
         // gain an enrichment merge leg when reply notes split (per
         // specs/data-separation.md). Stays on inprocessImpl per §12.5.
         getFeed: wrap('replies.getFeed', inprocessImpl.replies.getFeed),
+        getById: wrap('replies.getById', inprocessImpl.replies.getById),
     },
     feeds: {
         getPeopleList: wrap('feeds.getPeopleList', inprocessImpl.feeds.getPeopleList),

@@ -55,7 +55,7 @@ vi.mock('@/lib/constants', () => ({
 }));
 
 import { inprocessImpl } from './server-proxy-inprocess';
-import { withQuery } from './core-api-fetch';
+import { CoreApiFetchError, withQuery } from './core-api-fetch';
 
 const fakeHeaders = (authValue: string | null = null) => ({
     get: (name: string) => (name.toLowerCase() === 'authorization' ? authValue : null),
@@ -314,6 +314,108 @@ describe('inprocessImpl.replies.getFeed', () => {
             expect(msg).toContain('XXX');
             expect(msg.length).toBeLessThan(2000);
         }
+    });
+});
+
+describe('inprocessImpl.replies.getById', () => {
+    const originalFetch = global.fetch;
+    const originalCoreApiBaseUrl = process.env.CORE_API_BASE_URL;
+
+    beforeEach(() => {
+        mockHeaders.mockReset();
+        mockCookies.mockReset();
+        mockHeaders.mockResolvedValue(fakeHeaders(null));
+        mockCookies.mockResolvedValue(fakeCookies('session-token'));
+    });
+
+    afterEach(() => {
+        global.fetch = originalFetch;
+        if (originalCoreApiBaseUrl === undefined) {
+            delete process.env.CORE_API_BASE_URL;
+        } else {
+            process.env.CORE_API_BASE_URL = originalCoreApiBaseUrl;
+        }
+    });
+
+    it('GETs /api/v1/replies/:replyId and returns the parsed ReplyView', async () => {
+        const fakeReply = makeFakeReply({ id: 'r-deep' });
+        const fetchMock = setupFetchOk({ success: true, reply: fakeReply });
+
+        const result = await inprocessImpl.replies.getById('r-deep');
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://app.example.com/api/v1/replies/r-deep');
+        expect(result?.record.id).toBe('r-deep');
+    });
+
+    it('URL-encodes replyId so a Firestore doc id with slashes round-trips safely', async () => {
+        const fetchMock = setupFetchOk({ success: true, reply: makeFakeReply() });
+
+        await inprocessImpl.replies.getById('weird/id with spaces');
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toContain('/api/v1/replies/weird%2Fid%20with%20spaces');
+    });
+
+    it('returns null on 404 so the hook can render a "gone" state', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: false,
+            status: 404,
+            text: async () => '{"status":"error","message":"Reply not found"}',
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        const result = await inprocessImpl.replies.getById('r-missing');
+
+        expect(result).toBeNull();
+    });
+
+    it('throws on 403 (foreign-owned private prompt) — unexpected for a deep-link', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: false,
+            status: 403,
+            text: async () => '{"status":"error","message":"Forbidden"}',
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await expect(inprocessImpl.replies.getById('r-forbidden')).rejects.toThrow(
+            /coreApiFetch 403/,
+        );
+    });
+
+    it('the non-404 throw is a CoreApiFetchError carrying structured status + path', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: false,
+            status: 403,
+            text: async () => '{"status":"error","message":"Forbidden"}',
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        // Catch shape so the assertion fails clearly if a plain Error sneaks
+        // out — the contract callers depend on is `instanceof CoreApiFetchError`.
+        try {
+            await inprocessImpl.replies.getById('r-structured');
+            expect.fail('expected throw');
+        } catch (err) {
+            expect(err).toBeInstanceOf(CoreApiFetchError);
+            expect((err as CoreApiFetchError).status).toBe(403);
+            expect((err as CoreApiFetchError).path).toBe('/api/v1/replies/r-structured');
+        }
+    });
+
+    it('throws on schema mismatch', async () => {
+        setupFetchOk({ success: true, reply: { not: 'a-reply' } });
+
+        await expect(inprocessImpl.replies.getById('r-bad')).rejects.toThrow(/invalid response/);
+    });
+
+    it('forwards the session cookie as Bearer (same auth path as getFeed)', async () => {
+        const fetchMock = setupFetchOk({ success: true, reply: makeFakeReply() });
+
+        await inprocessImpl.replies.getById('r-auth');
+
+        const [, init] = fetchMock.mock.calls[0];
+        expect(init.headers).toEqual({ authorization: 'Bearer session-token' });
     });
 });
 
