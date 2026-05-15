@@ -3,13 +3,10 @@
   "configurations": [
     {
       "name": "web",
-      "runtimeExecutable": "/Users/bradthorson/.nvm/versions/node/v20.17.0/bin/node",
-      "runtimeArgs": ["/Users/bradthorson/.nvm/versions/node/v20.17.0/bin/npm", "run", "dev", "-w", "@vox-pop/web"],
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev", "-w", "@vox-pop/web"],
       "port": 3000,
-      "autoPort": true,
-      "env": {
-        "PATH": "/Users/bradthorson/.nvm/versions/node/v20.17.0/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-      }
+      "autoPort": true
     }
   ]
 }
