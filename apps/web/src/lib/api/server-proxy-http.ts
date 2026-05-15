@@ -13,10 +13,11 @@ import type { InprocessImpl } from './server-proxy-inprocess';
  * Same-origin fetch forwards the session cookie via the `Cookie:` header so
  * authenticated endpoints pick up the same session the RSC render has.
  *
- * Not every method is ported yet — this object is `Partial<InprocessImpl>`
- * shaped. The router in [server-proxy.ts](./server-proxy.ts) falls back to
- * the in-process impl for un-ported methods, so the HTTP transport can roll
- * out one method at a time behind the `SERVER_PROXY_TRANSPORT=http` flag.
+ * Not every method is here — this object is `Partial<InprocessImpl>`
+ * shaped. Methods absent from `httpImpl` are bound to `inprocessImpl` by
+ * the router in [server-proxy.ts](./server-proxy.ts). See
+ * [specs/data-separation.md](../../../../../specs/data-separation.md) for
+ * which methods are HTTP-bound vs hybrid (apps/web orchestration).
  *
  * Template for porting a new method:
  * 1. Confirm the parity endpoint exists under `/api/v1/*` and returns
@@ -176,7 +177,11 @@ function withQuery(path: string, params: Record<string, string | number | boolea
     return s ? `${path}?${s}` : path;
 }
 
-export const httpImpl: PartialHttpImpl = {
+// `satisfies` (not `:`) preserves the literal shape so consumers can index
+// into `httpImpl.prompts.getPromptData` (etc.) without `!` non-null
+// assertions — the compiler knows exactly which methods exist while still
+// checking shape compatibility with `PartialHttpImpl`.
+export const httpImpl = {
     replies: {
         getRepliesForPrompt: async (
             promptId: string,
@@ -322,4 +327,4 @@ export const httpImpl: PartialHttpImpl = {
             );
         },
     },
-};
+} satisfies PartialHttpImpl;

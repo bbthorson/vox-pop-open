@@ -943,24 +943,6 @@ describe('httpImpl.organizations.getUserOrganizations (first authenticated port)
     });
 });
 
-// Minimal OrganizationMemberView-shaped fixture. OrganizationMemberRecord
-// requires `orgId`, `userId`, `role`, `joinedAt` — all populated here so
-// the fixture parses without relying on optional-field-only defaults.
-const aValidOrgMemberView = (overrides: { record?: Record<string, unknown>; [key: string]: unknown } = {}) => {
-    const { record: recordOverride = {}, ...rest } = overrides;
-    return {
-        record: {
-            orgId: 'org-fixture',
-            userId: 'u-member',
-            role: 'member' as const,
-            joinedAt: new Date('2026-04-20T00:00:00Z'),
-            ...recordOverride,
-        },
-        profile: { id: 'u-member', handle: 'member-handle' },
-        ...rest,
-    };
-};
-
 describe('httpImpl.users.getAllPublicHandles', () => {
     const originalFetch = global.fetch;
 

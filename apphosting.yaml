@@ -123,20 +123,10 @@ env:
     value: "vox-pop-simple"
     availability:
       - RUNTIME
-  # Phase 3.1 cutover: `serverProxy` dispatches through HTTP fetch to
-  # `/api/v1/*` parity endpoints instead of in-process service calls.
-  # Flip `value` to "inprocess" and redeploy to roll back.
-  # See specs/decoupling-migration.md § Phase 3.1.
-  - variable: SERVER_PROXY_TRANSPORT
-    value: "http"
-    availability:
-      - RUNTIME
-  # Server-side serverProxy → core-api transport (Phase 4a). Originally
-  # enabled 2026-04-26 with the App Hosting default URL; phase 2.5
-  # retargeted to the api.phonicfactory.com custom domain. Both URLs route
-  # to the same Cloud Run backend; the custom domain is the long-term home
-  # (specs/auth-end-state.md). Unset to roll back to same-origin behavior
-  # (apps/web's /api/v1/* handlers still serve as fallback until phase 4.x).
+  # Server-side serverProxy → core-api transport. Each serverProxy method is
+  # explicitly bound to either HTTP (calls this base URL) or in-process
+  # (apps/web's service layer); see apps/web/src/lib/api/server-proxy.ts.
+  # See specs/data-separation.md for the routing rule.
   - variable: CORE_API_BASE_URL
     value: "https://api.phonicfactory.com"
     availability:

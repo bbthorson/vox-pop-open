@@ -1,4 +1,3 @@
-/* eslint-disable no-console */
 /**
  * Seeds the local Firebase emulator with a known dev fixture so Claude and
  * Playwright can hit real editorial pages end-to-end.

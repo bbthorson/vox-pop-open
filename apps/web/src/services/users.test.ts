@@ -142,8 +142,8 @@ describe('UserService', () => {
             vi.mocked(deps.resolveHandle).mockResolvedValue(null);
             vi.mocked(deps.findProfileByHandleField).mockResolvedValue(null);
             vi.mocked(deps.findProfileByUsernameField).mockResolvedValue(null);
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
             vi.mocked(deps.getProfileByUid).mockImplementation(async (uid: string) =>
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
                 uid === mixedCaseUid ? (matchingProfile as any) : null,
             );
 
