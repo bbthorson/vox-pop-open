@@ -44,6 +44,10 @@ export const serverProxy: InprocessImpl = {
     },
     replies: {
         getRepliesForPrompt: wrap('replies.getRepliesForPrompt', httpImpl.replies.getRepliesForPrompt),
+        // Hybrid orchestrator — HTTP-fetches the core-api primitive, will
+        // gain an enrichment merge leg when reply notes split (per
+        // specs/data-separation.md). Stays on inprocessImpl per §12.5.
+        getFeed: wrap('replies.getFeed', inprocessImpl.replies.getFeed),
     },
     feeds: {
         getPeopleList: wrap('feeds.getPeopleList', inprocessImpl.feeds.getPeopleList),

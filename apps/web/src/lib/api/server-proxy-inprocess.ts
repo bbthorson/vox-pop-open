@@ -1,10 +1,24 @@
 import 'server-only';
+import { z } from 'zod';
 import { promptService, getCachedPromptData } from '@/services/prompts';
 import { feedService, getCachedUserProfileData, getCachedHandleResolution, getCachedOrgProfileData } from '@/services/feeds';
 import { replyService } from '@/services/replies';
 import { userService, getCachedUserByUid, getCachedUserData } from '@/services/users';
 import { organizationService } from '@/services/organizations';
-import { toReplyViewPublic, type ReplyView } from 'shared/types';
+import { toReplyViewPublic, type ReplyView, ReplyViewSchema } from 'shared/types';
+import type { ReplyFeedFilters } from '@vox-pop/core/services/replies';
+import { coreApiFetch, withQuery } from './core-api-fetch';
+
+/**
+ * Convert a Date to ISO string, returning undefined for missing or Invalid
+ * Date inputs. Defends the orchestrator URL-builders against malformed Date
+ * filters — `Invalid Date.toISOString()` throws RangeError, which would
+ * surface as an opaque client crash instead of just omitting the filter.
+ */
+function toIsoIfValid(d: Date | undefined): string | undefined {
+    if (!d || Number.isNaN(d.getTime())) return undefined;
+    return d.toISOString();
+}
 
 /**
  * In-process `serverProxy` implementation — direct service-layer calls, no
@@ -51,6 +65,53 @@ export const inprocessImpl = {
             );
 
             return isAuthor ? replies : replies.map(toReplyViewPublic);
+        },
+        /**
+         * Cross-prompt reply feed — paginated, reverse-chronological. Hybrid
+         * orchestrator per `specs/data-separation.md` §12: HTTP-fetches the
+         * canonical primitive from core-api's `/replies/feed`. Today there's
+         * no enrichment merge step because reply enrichments
+         * (`enrichments/replies/{id}`) haven't been split out yet (spec's
+         * active migration candidate #1). When they are, this method gains a
+         * Firestore-read leg for the enrichment fields and merges before
+         * returning.
+         *
+         * Lives in `inprocessImpl` (not `server-proxy-http.ts`) deliberately:
+         * orchestration is apps/web's job; the HTTP transport is reserved
+         * for pure pass-throughs.
+         */
+        getFeed: async (
+            filters?: ReplyFeedFilters,
+            pagination?: { limit?: number; cursor?: string | null },
+        ): Promise<{ replies: ReplyView[]; nextCursor: string | null }> => {
+            const path = withQuery('/api/v1/replies/feed', {
+                limit: pagination?.limit,
+                cursor: pagination?.cursor ?? undefined,
+                promptId: filters?.promptId,
+                status: filters?.status,
+                readStatus: filters?.readStatus,
+                // Dates are serialized as ISO so they round-trip through the
+                // URLSearchParams encoding; the endpoint's Zod refine accepts
+                // any `Date.parse`-compatible string. Validity-check before
+                // serializing — `Invalid Date.toISOString()` throws
+                // RangeError, which would surface as an opaque client error
+                // instead of just omitting the filter.
+                dateFrom: toIsoIfValid(filters?.dateFrom),
+                dateTo: toIsoIfValid(filters?.dateTo),
+            });
+            return coreApiFetch(
+                path,
+                z.object({
+                    // Endpoint returns `ReplyViewPublic[]` — owner-only fields
+                    // (record.notes, listenerPhoneNumber) are stripped at the
+                    // route layer. ReplyViewSchema accepts the stripped shape
+                    // because those fields are optional on the wider schema;
+                    // matching the same trick `replies.getRepliesForPrompt`
+                    // uses in `server-proxy-http.ts`.
+                    replies: z.array(ReplyViewSchema),
+                    nextCursor: z.string().nullable(),
+                }),
+            );
         },
     },
     feeds: {
