@@ -8,6 +8,7 @@ import { ReplyListPanel } from './panels/ReplyListPanel';
 import { PeoplePageClient } from './PeoplePageClient';
 import { RecentPromptsListClient } from './RecentPromptsListClient';
 import { RepliesTab } from './RepliesTab';
+import { PerformanceTab } from './PerformanceTab';
 import type { ReplyView, PromptView } from 'shared/types';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { MessageSquare } from 'lucide-react';
@@ -25,7 +26,7 @@ const ReplyDetailPanel = dynamic(
     { loading: () => <RightPaneSkeleton /> }
 );
 
-export type DashboardTab = 'prompts' | 'people' | 'replies';
+export type DashboardTab = 'prompts' | 'people' | 'replies' | 'performance';
 
 interface OrgOption {
     id: string;
@@ -87,6 +88,12 @@ export function UnifiedDashboardClient({
                     initialStatus={initialFeedStatus}
                     initialReadStatus={initialFeedReadStatus}
                     initialPrompts={initialPrompts}
+                />
+            </div>
+            <div className={activeTab === 'performance' ? 'h-full' : 'hidden'}>
+                <PerformanceTab
+                    initialPrompts={initialPrompts}
+                    activePromptId={activePromptId ?? null}
                 />
             </div>
             <div className={activeTab === 'people' ? 'h-full' : 'hidden'}>

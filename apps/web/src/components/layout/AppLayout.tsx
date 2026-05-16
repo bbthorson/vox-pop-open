@@ -109,7 +109,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     const [activeTab, setActiveTab] = useState<DashboardTab>('prompts');
     useEffect(() => {
         const t = getSearchParam('tab');
-        setActiveTab(t === 'people' ? 'people' : t === 'replies' ? 'replies' : 'prompts');
+        setActiveTab(
+            t === 'people' ? 'people'
+                : t === 'replies' ? 'replies'
+                    : t === 'performance' ? 'performance'
+                        : 'prompts',
+        );
     }, [pathname]);
 
     const switchTab = useCallback((tab: DashboardTab) => {

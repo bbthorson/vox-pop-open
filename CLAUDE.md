@@ -42,6 +42,7 @@ Read these specific architectural documents when working in their domains:
 *   **Signed URL Migration:** Read `specs/signed-url-migration.md`
 *   **Upload Scanning Plan:** Read `specs/upload-scanning.md`
 *   **Open-Source Carve-Out Runbook (Phase 4b):** Read `docs/4b-carveout-runbook.md`
+*   **Feature Gates (pre-beta paid-feature registry):** Read `docs/feature-gates.md` whenever building a feature that should be paid-gated — add an entry, ship ungated, gates go in via one consolidated pass before beta.
 
 ---
 

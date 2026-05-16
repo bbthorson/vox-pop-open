@@ -1,4 +1,4 @@
-import { MessageSquare, Users, Inbox } from 'lucide-react';
+import { MessageSquare, Users, Inbox, BarChart3 } from 'lucide-react';
 import type { DashboardTab } from '@/components/features/dashboard/UnifiedDashboardClient';
 
 export interface NavItem {
@@ -21,6 +21,12 @@ export const NAV_ITEMS: NavItem[] = [
         icon: Inbox,
         tab: 'replies',
         href: '/dashboard?tab=replies',
+    },
+    {
+        label: 'Performance',
+        icon: BarChart3,
+        tab: 'performance',
+        href: '/dashboard?tab=performance',
     },
     {
         label: 'People',
