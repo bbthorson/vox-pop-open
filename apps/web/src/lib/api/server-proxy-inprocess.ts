@@ -103,9 +103,9 @@ export const inprocessImpl = {
                 path,
                 z.object({
                     // Endpoint returns `ReplyViewPublic[]` — owner-only fields
-                    // (record.notes, listenerPhoneNumber) are stripped at the
-                    // route layer. ReplyViewSchema accepts the stripped shape
-                    // because those fields are optional on the wider schema;
+                    // (top-level `notes`, `listenerPhoneNumber`) are stripped
+                    // at the route layer. ReplyViewSchema accepts the stripped
+                    // shape because those fields are optional on the wider schema;
                     // matching the same trick `replies.getRepliesForPrompt`
                     // uses in `server-proxy-http.ts`.
                     replies: z.array(ReplyViewSchema),

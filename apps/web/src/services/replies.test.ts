@@ -24,6 +24,9 @@ function makeMockDeps(): ReplyDependencies {
         newActivityId: vi.fn().mockReturnValue('activity-new-id'),
         createReplyWithCounterIncrement: vi.fn().mockResolvedValue(undefined),
         now: vi.fn().mockReturnValue(new Date('2026-04-17T00:00:00Z')),
+        getReplyEnrichmentById: vi.fn().mockResolvedValue(null),
+        getReplyEnrichmentsByIds: vi.fn().mockResolvedValue(new Map()),
+        updateReplyEnrichment: vi.fn().mockResolvedValue(undefined),
     };
 }
 

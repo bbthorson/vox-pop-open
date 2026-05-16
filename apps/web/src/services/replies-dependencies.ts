@@ -1,8 +1,8 @@
 import 'server-only';
 import { getAdminDb } from '@/lib/firebase/admin';
 import { firestore } from 'firebase-admin';
-import { ReplyRecordSchema } from 'shared/types';
-import type { ReplyRecord } from 'shared/types';
+import { ReplyRecordSchema, ReplyEnrichmentRecordSchema } from 'shared/types';
+import type { ReplyRecord, ReplyEnrichmentRecord } from 'shared/types';
 import { NotFoundError } from 'shared/errors';
 import logger from '@/lib/logger';
 import type {
@@ -83,6 +83,29 @@ function parseReplyDoc(doc: FirebaseFirestore.DocumentSnapshot | FirebaseFiresto
             `[replies-deps] Schema validation failed for reply ${doc.id}:`,
             JSON.stringify(parsed.error.format(), null, 2),
         );
+        return null;
+    }
+    return parsed.data;
+}
+
+/**
+ * Reply enrichments live in a sibling namespace from canonical records —
+ * see specs/data-separation.md § 3. Path: `enrichments/replies/items/{id}`.
+ * Mirrors `replyEnrichmentsCollection()` in the core-api binding.
+ */
+function replyEnrichmentsCollection() {
+    return getAdminDb().collection('enrichments').doc('replies').collection('items');
+}
+
+function parseReplyEnrichmentDoc(doc: FirebaseFirestore.DocumentSnapshot): ReplyEnrichmentRecord | null {
+    const data = doc.data();
+    if (!data) return null;
+    const parsed = ReplyEnrichmentRecordSchema.safeParse({ id: doc.id, ...data });
+    if (!parsed.success) {
+        logger.error('[replies-deps] schema validation failed for reply enrichment', {
+            docId: doc.id,
+            issues: parsed.error.format(),
+        });
         return null;
     }
     return parsed.data;
@@ -302,5 +325,37 @@ export const firebaseReplyDependencies: ReplyDependencies = {
 
     now() {
         return new Date();
+    },
+
+    // --- Reply Enrichments (sibling namespace: enrichments/replies/items/{id}) ---
+    //
+    // Per-reply CRM data owned by the prompt author. See specs/data-separation.md § 3.
+
+    async getReplyEnrichmentById(replyId) {
+        const doc = await replyEnrichmentsCollection().doc(replyId).get();
+        if (!doc.exists) return null;
+        return parseReplyEnrichmentDoc(doc);
+    },
+
+    async getReplyEnrichmentsByIds(replyIds) {
+        const map = new Map<string, ReplyEnrichmentRecord>();
+        if (replyIds.length === 0) return map;
+
+        // Firestore getAll caps at 1000 refs per call.
+        const refs = replyIds.map((id) => replyEnrichmentsCollection().doc(id));
+        for (let i = 0; i < refs.length; i += FIRESTORE_GETALL_LIMIT) {
+            const chunk = refs.slice(i, i + FIRESTORE_GETALL_LIMIT);
+            const docs = await getAdminDb().getAll(...chunk);
+            for (const doc of docs) {
+                if (!doc.exists) continue;
+                const parsed = parseReplyEnrichmentDoc(doc);
+                if (parsed) map.set(doc.id, parsed);
+            }
+        }
+        return map;
+    },
+
+    async updateReplyEnrichment(replyId, updates) {
+        await replyEnrichmentsCollection().doc(replyId).set(updates, { merge: true });
     },
 };

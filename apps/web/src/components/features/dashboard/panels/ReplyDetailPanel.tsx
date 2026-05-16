@@ -213,7 +213,7 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                         <h4 className="font-semibold mb-2 text-xs uppercase tracking-wider text-muted-foreground">Reply Notes</h4>
                         <NotesField
                             key={replyId}
-                            initialValue={reply.record.notes || ''}
+                            initialValue={reply.notes || ''}
                             onSave={handleSaveNotes}
                             placeholder="Add private notes about this reply..."
                         />

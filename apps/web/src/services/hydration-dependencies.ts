@@ -72,4 +72,12 @@ export const firebaseHydrationDependencies: HydrationDependencies = {
     },
 
     getUsersByIds: (ids, options) => firebaseCoreServices.users.getUsersByIds(ids, options),
+
+    async getReplyEnrichmentsByIds(replyIds) {
+        // Delegate to the reply-deps binding (apps/web mirror) — owns the
+        // `enrichments/replies/items/{id}` namespace + schema validation.
+        // See specs/data-separation.md § 3.
+        const { firebaseReplyDependencies } = await import('./replies-dependencies');
+        return firebaseReplyDependencies.getReplyEnrichmentsByIds(replyIds);
+    },
 };

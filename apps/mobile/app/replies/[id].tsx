@@ -161,7 +161,7 @@ export default function ReplyDetailScreen() {
             <View style={styles.section}>
                 <Text style={styles.sectionTitle}>Notes</Text>
                 <NotesField
-                    value={reply.record.notes || ''}
+                    value={reply.notes || ''}
                     onSave={handleSaveNotes}
                     placeholder="Add private notes about this reply..."
                 />

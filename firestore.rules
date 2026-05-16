@@ -84,11 +84,23 @@ service cloud.firestore {
              || exists(/databases/$(database)/documents/organizations/$(prompt.authorId)/members/$(request.auth.uid));
       }
 
-      allow read: if (resource.data.status == 'live') 
+      allow read: if (resource.data.status == 'live')
                   || (request.auth != null && (resource.data.authorId == request.auth.uid || isPromptOwner()));
 
       // WRITES BLOCKED: All reply creation must go through the API (Server SDK).
       allow create, update, delete: if false;
+    }
+
+    // Reply enrichments — per-reply CRM data owned by the prompt author.
+    // Sibling namespace to canonical `replies/`, see specs/data-separation.md § 3.
+    // Path: enrichments/replies/items/{replyId}.
+    //
+    // CLIENT WRITES BLOCKED: all writes go through core-api's auth-checked
+    // endpoints (PATCH /api/v1/replies/:id/notes). Reads also blocked from
+    // clients — enrichment data is only ever surfaced via core-api's
+    // hydrator, never read directly by browsers.
+    match /enrichments/replies/items/{replyId} {
+      allow read, write: if false;
     }
 
     // Handles collection for unique handle constraints.

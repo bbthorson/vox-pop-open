@@ -60,8 +60,12 @@ classDiagram
         +promptId: string
         +authorId: string
         +audioUrl: string
-        +notes: string
         +transcription: string
+    }
+
+    class ReplyEnrichmentRecord {
+        +id: string
+        +notes: string
     }
 
     %% Relationships
@@ -69,6 +73,7 @@ classDiagram
     UserRecord "1" -- "n" PromptRecord : Creates (authorId)
     UserRecord "1" -- "n" ReplyRecord : Creates (authorId)
     PromptRecord "1" -- "n" ReplyRecord : Receives (promptId)
+    ReplyRecord "1" -- "0..1" ReplyEnrichmentRecord : Enriched by (same id, sibling namespace)
 ```
 
 ### 1. User
