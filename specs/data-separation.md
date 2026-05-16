@@ -66,24 +66,26 @@ This is the AT Proto PDS → AppView pattern: write canonical record, broadcast 
 
 ### Storage: namespaced collections in the same Firestore
 
-Derived data lives in a sibling collection namespace, NOT in canonical record fields. core-api's `replies/{id}` document contains only canonical fields. `enrichments/replies/{id}` contains transcripts, AI tags, denoised-audio URLs, etc.
+Derived data lives in a sibling collection namespace, NOT in canonical record fields. core-api's `replies/{id}` document contains only canonical fields. The enrichments namespace contains transcripts, AI tags, denoised-audio URLs, per-author CRM notes, etc.
 
 ```
 Firestore (project: vox-pop-simple)
-├── prompts/                          ← canonical (tier 1 writes)
-├── replies/                          ← canonical (tier 1 writes)
-├── users/                            ← canonical (tier 1 writes)
+├── prompts/                                     ← canonical (tier 1 writes)
+├── replies/                                     ← canonical (tier 1 writes)
+├── users/                                       ← canonical (tier 1 writes)
 └── enrichments/
-    ├── replies/{replyId}             ← derived (tier 2 writes)
-    └── people/{personId}             ← derived (tier 2 writes, CRM + phone + merge state)
+    ├── replies/items/{replyId}                  ← derived (tier 2 writes)
+    └── people/items/{personId}                  ← derived (tier 2 writes, CRM + phone + merge state)
 ```
+
+**On the `items/` segment:** Firestore paths strictly alternate `collection/doc/collection/doc/...`. The `enrichments/` prefix is a logical namespace; under it we need a doc-level partition (`replies`, `people`, …) and then an `items` sub-collection to hold the actual records. `enrichments/replies/{id}` (3 segments) isn't a valid Firestore path because `replies` would need to be a doc, not a collection. The `items/` segment is the necessary collection slot so the path resolves as `enrichments` (collection) → `replies` (doc) → `items` (collection) → `{id}` (doc).
 
 **Why this and not a separate Firestore database:**
 
 - **Schema purity** — core-api's documents have only canonical fields. Self-hosters running just core-api see clean records with no phantom null fields like `transcript: null`.
 - **One Firestore, one project, one set of credentials.** No multi-database juggling, no second backup pipeline.
 - **Security rules** scope `/enrichments/**` to a hosted-service-account claim; core-api's service account is denied write access to the namespace. One rules file, two namespaces.
-- **Cascade-on-delete via Cloud Function trigger** — when `replies/{id}` is deleted in core-api, a trigger in `functions/` deletes `enrichments/replies/{id}`. No cross-project coordination.
+- **Cascade-on-delete via Cloud Function trigger** — when `replies/{id}` is deleted in core-api, a trigger in `functions/` deletes `enrichments/replies/items/{id}`. No cross-project coordination.
 - **Easy graduation path for self-hosters** — drop the `enrichments/` namespace and you have a clean Firestore. Fork-and-modify is straightforward.
 
 **Versus the write-back model** (hosted writes derived fields back onto canonical records via core-api's REST API): rejected. Self-hosters end up with a schema full of paid-tier-only fields. The namespace approach gives the same operational simplicity without that cost.
@@ -295,7 +297,7 @@ Re-applying the heuristics from §6 to existing endpoints. Status as of 2026-05-
 | Feature | Today | Target | Notes |
 |---|---|---|---|
 | `/api/v1/prompts/*` | core-api | ✅ correct | Canonical |
-| `/api/v1/replies/*` | core-api + apps/web notes field | hybrid | Notes split into `enrichments/replies/{id}.notes` (tier 2) |
+| `/api/v1/replies/*` | core-api + apps/web notes field | hybrid | Notes split into `enrichments/replies/items/{id}.notes` (tier 2) |
 | `/api/v1/people/*` | apps/web-only (post-#380, post-#384) | hybrid | Base list in core-api; enrichment (phone, CRM, merge) in tier-2 identity service |
 | `/api/v1/organizations/{org}` (public record) | apps/web | core-api | Public org record is canonical |
 | `/api/v1/organizations/{org}/members` | apps/web | apps/web | Membership management is hosted-tier (or apps/identity later) |
@@ -312,7 +314,7 @@ Re-applying the heuristics from §6 to existing endpoints. Status as of 2026-05-
 
 In rough priority order:
 
-1. **Reply notes split** — small, contained, demonstrates the namespace pattern. Move `notes` field out of `replies/{id}` into `enrichments/replies/{id}`. Apps/web's reply-detail view fetches both, merges.
+1. **Reply notes split** — small, contained, demonstrates the namespace pattern. Move `notes` field out of `replies/{id}` into `enrichments/replies/items/{id}`. Apps/web's reply-detail view fetches both, merges.
 2. **People primitive split** — move base list (public profiles + reply aggregates) to core-api; keep phone/CRM/merge in tier 2 (apps/web for now). Unblocks mobile having parity.
 3. **Organizations primitive split** — public org record to core-api; membership management stays apps/web.
 4. **IVR relocation to apps/telephony** — single biggest piece. Independently shippable.

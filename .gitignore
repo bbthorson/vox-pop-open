@@ -59,7 +59,13 @@ test.env
 # Generated service worker (built from src/sw-template.js via generate-sw.js)
 apps/web/public/sw.js
 
-/scripts
+# Top-level /scripts is mostly local dev tooling that shouldn't be tracked,
+# but a few real artifacts live there. The `/*` form is required so the
+# `!` allow-list entries can re-include specific files — `!` doesn't work
+# under a directory excluded with a bare `/scripts` pattern.
+/scripts/*
+!/scripts/sync-public-core.sh
+!/scripts/migrate-reply-notes-to-enrichments.ts
 
 # log files
 *.log
