@@ -36,7 +36,7 @@ if (typeof window !== 'undefined') {
     window.requestAnimationFrame = vi.fn((cb) => setTimeout(cb, 0) as unknown as number);
     window.cancelAnimationFrame = vi.fn((id) => clearTimeout(id));
 
-    // Mock matchMedia for components that use useMediaQuery (TwoPaneLayout
+    // Mock matchMedia for components that use useMediaQuery (WorkspaceLayout
     // et al.). Default to "doesn't match" so tests see the mobile breakpoint
     // path by default; tests that need desktop layout can override per-test.
     if (!window.matchMedia) {

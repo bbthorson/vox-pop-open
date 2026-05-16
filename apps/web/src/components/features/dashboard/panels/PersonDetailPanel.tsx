@@ -1,0 +1,327 @@
+'use client';
+
+import React, { useState, useCallback } from 'react';
+import Link from 'next/link';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+    ArrowLeft, MessageSquare, Users, Calendar, Clock, ExternalLink,
+    Phone, X, Plus,
+} from 'lucide-react';
+import { formatDistanceToNow, format } from 'date-fns';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { PanelHeader } from '@/components/layout/PanelHeader';
+import { Skeleton } from '@/components/ui/skeleton';
+import { getInitials } from '@/lib/utils/get-initials';
+import { TIMING } from '@/config/timing';
+import { useAuth } from '@/components/auth/FirebaseAuthProvider';
+import { NotesField } from '../NotesField';
+import type { EnrichedReplier, ReplyView } from 'shared/types';
+
+interface PersonRepliesData {
+    replies: ReplyView[];
+    promptTitles: Record<string, string>;
+}
+
+interface CrmNotesData {
+    notes: string;
+    tags: string[];
+}
+
+const EMPTY_TAGS: string[] = [];
+
+interface PersonDetailPanelProps {
+    person: EnrichedReplier | null;
+    onBack?: () => void;
+}
+
+/**
+ * Per-person detail pane for the People tab — folds today's PersonSignalsPanel
+ * (activity timeline) and PersonProfilePanel (contact info + tags + notes)
+ * into a single scrollable detail surface. Matches the 2-pane shell the
+ * Replies and Performance tabs already use.
+ */
+export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
+    const { authenticatedApi } = useAuth();
+    const queryClient = useQueryClient();
+    const [newTag, setNewTag] = useState('');
+    const handle = person?.profile.handle ?? null;
+
+    const { data: repliesData, isLoading: isLoadingReplies } = useQuery({
+        queryKey: ['person-replies', handle],
+        queryFn: () => authenticatedApi.get<PersonRepliesData>(`/people/${encodeURIComponent(handle!)}/replies`),
+        enabled: !!handle,
+        staleTime: TIMING.STALE_TIME.PERSON_REPLIES,
+    });
+
+    const { data: crmData } = useQuery({
+        queryKey: ['crm-notes', handle],
+        queryFn: async (): Promise<CrmNotesData> => {
+            const data = await authenticatedApi.get<{ notes?: string; tags?: string[] }>(
+                `/people/${encodeURIComponent(handle!)}/notes`,
+            );
+            return { notes: data.notes || '', tags: data.tags || [] };
+        },
+        enabled: !!handle,
+        staleTime: TIMING.STALE_TIME.CRM_NOTES,
+    });
+
+    const replies = repliesData?.replies ?? [];
+    const promptTitles = repliesData?.promptTitles ?? {};
+    const notes = crmData?.notes ?? '';
+    const tags = crmData?.tags ?? EMPTY_TAGS;
+
+    const handleSaveNotes = useCallback(async (newNotes: string) => {
+        if (!handle) return;
+        await authenticatedApi.post(`/people/${encodeURIComponent(handle)}/notes`, { notes: newNotes });
+        queryClient.setQueryData<CrmNotesData>(['crm-notes', handle], prev => ({
+            notes: newNotes,
+            tags: prev?.tags ?? [],
+        }));
+    }, [handle, queryClient, authenticatedApi]);
+
+    const handleAddTag = useCallback(async () => {
+        const trimmed = newTag.trim();
+        // Skip duplicate adds — same tag re-submitted is a no-op rather than
+        // an array with two copies.
+        if (!handle || !trimmed || tags.includes(trimmed)) {
+            setNewTag('');
+            return;
+        }
+        const updatedTags = [...tags, trimmed];
+        queryClient.setQueryData<CrmNotesData>(['crm-notes', handle], prev => ({
+            notes: prev?.notes ?? '',
+            tags: updatedTags,
+        }));
+        setNewTag('');
+        await authenticatedApi.post(`/people/${encodeURIComponent(handle)}/notes`, { tags: updatedTags });
+    }, [handle, newTag, tags, queryClient, authenticatedApi]);
+
+    const handleRemoveTag = useCallback(async (tagToRemove: string) => {
+        if (!handle) return;
+        const updatedTags = tags.filter(t => t !== tagToRemove);
+        queryClient.setQueryData<CrmNotesData>(['crm-notes', handle], prev => ({
+            notes: prev?.notes ?? '',
+            tags: updatedTags,
+        }));
+        await authenticatedApi.post(`/people/${encodeURIComponent(handle)}/notes`, { tags: updatedTags });
+    }, [handle, tags, queryClient, authenticatedApi]);
+
+    if (!person) {
+        return (
+            <div className="flex h-full items-center justify-center p-8 bg-background">
+                <EmptyState
+                    icon={Users}
+                    title="Select a Contact"
+                    description="Choose someone from the list to view their profile + activity."
+                />
+            </div>
+        );
+    }
+
+    const { profile } = person;
+    const initials = getInitials(profile.handle);
+    const lastReplyDate = new Date(person.lastReplyDate);
+    const firstReplyDate = new Date(person.firstReplyAt);
+    const joinDate = profile.createdAt ? format(new Date(profile.createdAt), 'MMM d, yyyy') : 'Unknown';
+
+    return (
+        <div className="flex flex-col h-full bg-background w-full">
+            <PanelHeader
+                title="Contact"
+                left={
+                    <button
+                        type="button"
+                        onClick={onBack}
+                        className="md:hidden p-1 -ml-1 rounded hover:bg-accent"
+                        aria-label="Go back to people list"
+                    >
+                        <ArrowLeft className="h-4 w-4" />
+                    </button>
+                }
+            />
+
+            <div className="flex-1 overflow-y-auto">
+                {/* Profile header */}
+                <div className="px-6 pt-6 pb-5 text-center border-b border-border">
+                    <Avatar className="h-20 w-20 mx-auto mb-3">
+                        <AvatarFallback className="text-2xl font-semibold bg-primary/10 text-primary">
+                            {initials}
+                        </AvatarFallback>
+                    </Avatar>
+                    <h2 className="font-semibold text-xl">{profile.handle || 'Anonymous'}</h2>
+                    {!profile.handle && person.phoneNumber && (
+                        <p className="text-sm text-muted-foreground mt-0.5 flex items-center justify-center gap-1.5">
+                            <Phone className="h-3.5 w-3.5" />
+                            {person.phoneNumber}
+                        </p>
+                    )}
+                    {profile.bio && (
+                        <p className="text-sm text-muted-foreground mt-1">{profile.bio}</p>
+                    )}
+                </div>
+
+                {/* Contact info */}
+                <section className="px-6 py-4 border-b border-border" aria-labelledby="person-contact-heading">
+                    <h3 id="person-contact-heading" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
+                        Contact info
+                    </h3>
+                    <div className="space-y-2.5 text-sm">
+                        {person.phoneNumber && (
+                            <ContactRow icon={Phone} label="Phone" value={person.phoneNumber} />
+                        )}
+                        <ContactRow icon={Calendar} label="Joined" value={joinDate} />
+                        <ContactRow icon={MessageSquare} label="Total replies" value={String(person.totalReplies)} />
+                        <ContactRow icon={Calendar} label="First contact" value={format(firstReplyDate, 'MMM d, yyyy')} />
+                        <ContactRow icon={Clock} label="Last active" value={formatDistanceToNow(lastReplyDate, { addSuffix: true })} />
+                    </div>
+                </section>
+
+                {/* Tags */}
+                <section className="px-6 py-4 border-b border-border" aria-labelledby="person-tags-heading">
+                    <h3 id="person-tags-heading" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
+                        Tags
+                    </h3>
+                    <div className="flex flex-wrap gap-1.5 mb-2">
+                        {tags.map(tag => (
+                            <span
+                                key={tag}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary"
+                            >
+                                {tag}
+                                <button
+                                    type="button"
+                                    onClick={() => handleRemoveTag(tag)}
+                                    className="hover:bg-primary/20 rounded-full p-0.5"
+                                    aria-label={`Remove tag ${tag}`}
+                                >
+                                    <X className="h-3 w-3" />
+                                </button>
+                            </span>
+                        ))}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                        <input
+                            type="text"
+                            value={newTag}
+                            onChange={(e) => setNewTag(e.target.value)}
+                            onKeyDown={(e) => e.key === 'Enter' && handleAddTag()}
+                            placeholder="Add tag..."
+                            className="flex-1 px-2 py-1 text-xs rounded border border-border bg-background focus:ring-1 focus:ring-ring outline-none"
+                        />
+                        <button
+                            type="button"
+                            onClick={handleAddTag}
+                            disabled={!newTag.trim()}
+                            className="p-1 rounded hover:bg-accent text-muted-foreground disabled:opacity-50"
+                            aria-label="Add tag"
+                        >
+                            <Plus className="h-3.5 w-3.5" />
+                        </button>
+                    </div>
+                </section>
+
+                {/* Notes */}
+                <section className="px-6 py-4 border-b border-border" aria-labelledby="person-notes-heading">
+                    <h3 id="person-notes-heading" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
+                        Notes
+                    </h3>
+                    <NotesField
+                        // `profile.id` is guaranteed unique; using `handle`
+                        // would collapse all anonymous contacts to a single
+                        // key and leave NotesField with stale state across
+                        // them.
+                        key={person.profile.id}
+                        initialValue={notes}
+                        onSave={handleSaveNotes}
+                        placeholder="Add notes about this contact..."
+                    />
+                </section>
+
+                {/* Activity timeline */}
+                <section aria-labelledby="person-activity-heading">
+                    <div className="px-6 py-2.5 border-b border-border bg-muted/30 flex items-center justify-between">
+                        <h3 id="person-activity-heading" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                            Activity
+                        </h3>
+                        {!isLoadingReplies && (
+                            <span className="text-xs text-muted-foreground tabular-nums">{replies.length}</span>
+                        )}
+                    </div>
+
+                    {isLoadingReplies ? (
+                        <div className="p-4 space-y-3">
+                            {[1, 2, 3].map(i => (
+                                <div key={i} className="space-y-1.5">
+                                    <Skeleton className="h-3 w-32" />
+                                    <Skeleton className="h-4 w-full" />
+                                </div>
+                            ))}
+                        </div>
+                    ) : replies.length === 0 ? (
+                        <div className="flex flex-col items-center justify-center p-8">
+                            <EmptyState
+                                icon={MessageSquare}
+                                title="No activity"
+                                description="No replies from this contact yet."
+                            />
+                        </div>
+                    ) : (
+                        replies.map((reply) => {
+                            const promptTitle = promptTitles[reply.record.promptId] || 'Unknown prompt';
+                            return (
+                                <ActivityTimelineItem
+                                    key={reply.record.id}
+                                    reply={reply}
+                                    promptTitle={promptTitle}
+                                />
+                            );
+                        })
+                    )}
+                </section>
+            </div>
+        </div>
+    );
+}
+
+function ContactRow({ icon: Icon, label, value }: { icon: React.ElementType; label: string; value: string }) {
+    return (
+        <div className="flex items-center gap-3">
+            <Icon className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
+            <span className="text-muted-foreground">{label}</span>
+            <span className="ml-auto font-medium">{value}</span>
+        </div>
+    );
+}
+
+/**
+ * Activity timeline item — clicking opens the reply in the cross-prompt
+ * Replies feed, scoped to the originating prompt. Phase 6 retires the
+ * Prompts tab so links point at `?tab=replies` directly.
+ */
+function ActivityTimelineItem({ reply, promptTitle }: { reply: ReplyView; promptTitle: string }) {
+    return (
+        <Link
+            href={`/dashboard?tab=replies&promptId=${reply.record.promptId}&replyId=${reply.record.id}`}
+            className="block px-6 py-3 border-b border-border/50 hover:bg-accent/50 transition-colors group"
+        >
+            <div className="flex items-start justify-between gap-2 mb-1">
+                <div className="min-w-0 flex-1">
+                    <p className="text-xs text-muted-foreground flex items-center gap-1">
+                        Re: <span className="font-medium text-foreground/80 truncate">{promptTitle}</span>
+                        <ExternalLink className="h-3 w-3 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0" />
+                    </p>
+                </div>
+                <span className="text-xs text-muted-foreground whitespace-nowrap flex-shrink-0">
+                    {formatDistanceToNow(reply.record.createdAt, { addSuffix: true })}
+                </span>
+            </div>
+            {reply.transcription && (
+                <p className="text-sm text-muted-foreground line-clamp-2">{reply.transcription}</p>
+            )}
+            {!reply.isRead && (
+                <span className="inline-block mt-1 w-2 h-2 rounded-full bg-primary" title="Unread" />
+            )}
+        </Link>
+    );
+}

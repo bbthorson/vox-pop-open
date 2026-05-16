@@ -2,18 +2,13 @@
 
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import dynamic from 'next/dynamic';
-import { ThreePaneLayout } from '@/components/layout/ThreePaneLayout';
+import { WorkspaceLayout } from '@/components/layout/WorkspaceLayout';
 import { PeopleListPanel } from './panels/PeopleListPanel';
 import type { EnrichedReplier } from 'shared/types';
 import { Skeleton } from '@/components/ui/skeleton';
 
-const PersonSignalsPanel = dynamic(
-    () => import('./panels/PersonSignalsPanel').then(m => m.PersonSignalsPanel),
-    { loading: () => <PanelSkeleton /> }
-);
-
-const PersonProfilePanel = dynamic(
-    () => import('./panels/PersonProfilePanel').then(m => m.PersonProfilePanel),
+const PersonDetailPanel = dynamic(
+    () => import('./panels/PersonDetailPanel').then(m => m.PersonDetailPanel),
     { loading: () => <PanelSkeleton /> }
 );
 
@@ -57,7 +52,7 @@ export function PeopleClient({ enrichedRepliers, initialPersonId }: PeopleClient
         window.history.pushState(null, '', `/dashboard${qs ? `?${qs}` : ''}`);
     }, []);
 
-    // Sync state from URL on browser back/forward
+    // Sync state from URL on browser back/forward.
     useEffect(() => {
         const onPopState = () => {
             const params = new URLSearchParams(window.location.search);
@@ -67,37 +62,24 @@ export function PeopleClient({ enrichedRepliers, initialPersonId }: PeopleClient
         return () => window.removeEventListener('popstate', onPopState);
     }, []);
 
-    // Get selected person
     const selectedPerson = useMemo(() =>
         enrichedRepliers.find(r => (r.profile.handle || r.profile.id) === selectedPersonId) || null,
         [enrichedRepliers, selectedPersonId]);
 
-    // Determine mobile active pane
-    let activeMobilePane: 'left' | 'middle' | 'right' = 'left';
-    if (selectedPersonId) {
-        activeMobilePane = 'middle';
-    }
-
     return (
-        <ThreePaneLayout
-            activeMobilePane={activeMobilePane}
-            leftPane={
+        <WorkspaceLayout
+            activeMobilePane={selectedPerson ? 'detail' : 'list'}
+            listPane={
                 <PeopleListPanel
                     enrichedRepliers={enrichedRepliers}
                     selectedPersonId={selectedPersonId || undefined}
                     onSelectPerson={handleSelectPerson}
                 />
             }
-            middlePane={
-                <PersonSignalsPanel
+            detailPane={
+                <PersonDetailPanel
                     person={selectedPerson}
-                    personHandle={selectedPerson?.profile.handle || null}
                     onBack={handleClearPerson}
-                />
-            }
-            rightPane={
-                <PersonProfilePanel
-                    person={selectedPerson}
                 />
             }
         />

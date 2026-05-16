@@ -98,35 +98,44 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     const variant = isDashboard ? 'dashboard' : isFocus ? 'focus' : 'public';
 
     // Dashboard tab state — lives here so sidebar + mobile nav can access it.
-    // Same two-phase pattern as `mode` above: SSR always sees 'prompts' (no
-    // window), so we default to 'prompts' and let a mount effect mirror the
+    // Same two-phase pattern as `mode` above: SSR always sees 'replies' (no
+    // window), so we default to 'replies' and let a mount effect mirror the
     // URL's `?tab=` param. Without this, loading `/dashboard?tab=people`
     // directly would hit the same React #418 hydration mismatch that `mode`
-    // did. `pathname` in deps keeps the tab in sync on client navigations
-    // (e.g. back button out and into a ?tab=people URL); same-pathname
-    // tab switches are driven by `switchTab` below, which updates state
-    // alongside the URL so the effect is a no-op there.
-    const [activeTab, setActiveTab] = useState<DashboardTab>('prompts');
+    // did. `pathname` in deps keeps the tab in sync on client navigations.
+    //
+    // `?tab=prompts` is a permanent legacy alias for `?tab=replies` (the
+    // Prompts tab retired in phase 6); we rewrite the URL in place so the
+    // alias doesn't keep round-tripping on every navigation.
+    const [activeTab, setActiveTab] = useState<DashboardTab>('replies');
     useEffect(() => {
         const t = getSearchParam('tab');
+        if (t === 'prompts') {
+            const params = new URLSearchParams(window.location.search);
+            params.set('tab', 'replies');
+            window.history.replaceState(null, '', `/dashboard?${params.toString()}`);
+            setActiveTab('replies');
+            return;
+        }
         setActiveTab(
             t === 'people' ? 'people'
-                : t === 'replies' ? 'replies'
-                    : t === 'performance' ? 'performance'
-                        : 'prompts',
+                : t === 'performance' ? 'performance'
+                    : 'replies',
         );
     }, [pathname]);
 
     const switchTab = useCallback((tab: DashboardTab) => {
         setActiveTab(tab);
-        // Preserve existing URL params (promptId, replyId, person) when switching tabs
+        // Preserve existing URL params (promptId, replyId, person) when switching tabs.
+        // Replies is the default tab — strip `?tab=replies` from the URL so
+        // the landing URL stays clean.
         const params = new URLSearchParams(window.location.search);
-        if (tab !== 'prompts') params.set('tab', tab);
+        if (tab !== 'replies') params.set('tab', tab);
         else params.delete('tab');
         const qs = params.toString();
         // Use native history API to update URL without triggering Next.js
         // server-side re-render (router.replace would re-execute the page
-        // server component and refetch all data)
+        // server component and refetch all data).
         window.history.replaceState(null, '', `/dashboard${qs ? `?${qs}` : ''}`);
     }, []);
 

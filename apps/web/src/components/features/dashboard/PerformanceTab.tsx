@@ -3,7 +3,7 @@
 import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { PromptView } from 'shared/types';
-import { TwoPaneLayout } from '@/components/layout/TwoPaneLayout';
+import { WorkspaceLayout } from '@/components/layout/WorkspaceLayout';
 import { useDashboardData } from '@/hooks/use-dashboard-data';
 import { PerformanceListPanel } from './panels/PerformanceListPanel';
 import { PerformanceDetailPanel } from './panels/PerformanceDetailPanel';
@@ -83,7 +83,7 @@ export function PerformanceTab({ initialPrompts, activePromptId: initialPromptId
     }, []);
 
     return (
-        <TwoPaneLayout
+        <WorkspaceLayout
             activeMobilePane={selectedPrompt ? 'detail' : 'list'}
             listPane={
                 <PerformanceListPanel

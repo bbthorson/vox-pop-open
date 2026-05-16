@@ -3,23 +3,20 @@ import { describe, it, expect, vi } from 'vitest';
 import Loading from './loading';
 import React from 'react';
 
-// Mock ThreePaneLayout to verify panes are rendered
-vi.mock('@/components/layout/ThreePaneLayout', () => ({
-    ThreePaneLayout: ({ leftPane, middlePane, rightPane }: { leftPane: React.ReactNode; middlePane: React.ReactNode; rightPane: React.ReactNode }) => (
-        <div data-testid="mock-three-pane">
-            <div data-testid="left-slot">{leftPane}</div>
-            <div data-testid="middle-slot">{middlePane}</div>
-            <div data-testid="right-slot">{rightPane}</div>
+vi.mock('@/components/layout/WorkspaceLayout', () => ({
+    WorkspaceLayout: ({ listPane, detailPane }: { listPane: React.ReactNode; detailPane: React.ReactNode }) => (
+        <div data-testid="mock-two-pane">
+            <div data-testid="list-slot">{listPane}</div>
+            <div data-testid="detail-slot">{detailPane}</div>
         </div>
     )
 }));
 
 describe('Dashboard Loading', () => {
-    it('renders three skeleton panes', () => {
+    it('renders the 2-pane skeleton shell', () => {
         render(<Loading />);
-        expect(screen.getByTestId('mock-three-pane')).toBeDefined();
-        expect(screen.getByTestId('left-slot')).toBeDefined();
-        expect(screen.getByTestId('middle-slot')).toBeDefined();
-        expect(screen.getByTestId('right-slot')).toBeDefined();
+        expect(screen.getByTestId('mock-two-pane')).toBeDefined();
+        expect(screen.getByTestId('list-slot')).toBeDefined();
+        expect(screen.getByTestId('detail-slot')).toBeDefined();
     });
 });

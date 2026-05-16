@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState, Suspense } from 'react';
 import dynamic from 'next/dynamic';
 import { useQuery } from '@tanstack/react-query';
-import { TwoPaneLayout } from '@/components/layout/TwoPaneLayout';
+import { WorkspaceLayout } from '@/components/layout/WorkspaceLayout';
 import { ReplyFeedPanel } from './panels/ReplyFeedPanel';
 import { ReplyFeedFilters } from './ReplyFeedFilters';
 import {
@@ -255,7 +255,7 @@ export function RepliesTab({
 
     return (
         <>
-            <TwoPaneLayout
+            <WorkspaceLayout
                 activeMobilePane={selectedReplyId ? 'detail' : 'list'}
                 listPane={
                     <ReplyFeedPanel

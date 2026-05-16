@@ -1,0 +1,127 @@
+import React from 'react';
+import { render, screen, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { EnrichedReplier, ProfileView, ReplyView } from 'shared/types';
+import { PersonDetailPanel } from './PersonDetailPanel';
+
+vi.mock('@/lib/firebase/client', () => ({
+    app: undefined,
+    auth: { onAuthStateChanged: vi.fn(), currentUser: null },
+    db: {},
+}));
+
+const mockGet = vi.fn();
+const mockPost = vi.fn();
+vi.mock('@/components/auth/FirebaseAuthProvider', () => ({
+    useAuth: () => ({
+        user: { uid: 'viewer-1' },
+        loading: false,
+        authenticatedApi: { get: mockGet, post: mockPost, patch: vi.fn() },
+    }),
+}));
+
+// NotesField does its own debounce + save; just stub it to its initialValue
+// so this test focuses on the panel structure rather than re-asserting notes.
+vi.mock('../NotesField', () => ({
+    NotesField: ({ initialValue }: { initialValue: string }) => (
+        <div data-testid="notes-field">{initialValue}</div>
+    ),
+}));
+
+function makePerson(): EnrichedReplier {
+    return {
+        profile: {
+            id: 'p-1',
+            handle: 'alice',
+            displayName: 'Alice',
+            bio: 'audio enthusiast',
+            createdAt: new Date('2025-12-01'),
+        } as unknown as ProfileView,
+        totalReplies: 7,
+        firstReplyAt: new Date('2026-01-15').toISOString(),
+        lastReplyDate: new Date('2026-05-10').toISOString(),
+        phoneNumber: null,
+    } as unknown as EnrichedReplier;
+}
+
+function Wrapper({ children }: { children: React.ReactNode }) {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+}
+
+describe('PersonDetailPanel', () => {
+    beforeEach(() => {
+        mockGet.mockReset();
+        mockPost.mockReset();
+    });
+
+    it('renders the empty state when no person is selected', () => {
+        render(<PersonDetailPanel person={null} />, { wrapper: Wrapper });
+
+        expect(screen.getByText('Select a Contact')).toBeDefined();
+    });
+
+    it('renders profile header + contact info + sections when a person is selected', async () => {
+        // First call: /people/:handle/replies → empty activity. Second call:
+        // /people/:handle/notes → notes + tags. Order matters because both
+        // useQuery hooks fire on mount.
+        mockGet.mockImplementation(async (path: string) => {
+            if (path.includes('/replies')) return { replies: [], promptTitles: {} };
+            if (path.includes('/notes')) return { notes: 'first impression: great voice', tags: ['lead', 'follow-up'] };
+            return {};
+        });
+
+        render(<PersonDetailPanel person={makePerson()} />, { wrapper: Wrapper });
+
+        // Header: handle + bio.
+        expect(await screen.findByText('alice')).toBeDefined();
+        expect(screen.getByText('audio enthusiast')).toBeDefined();
+
+        // Contact info section labels.
+        expect(screen.getByText('Total replies')).toBeDefined();
+        expect(screen.getByText('First contact')).toBeDefined();
+
+        // Tags rendered from the notes query.
+        await waitFor(() => expect(screen.getByText('lead')).toBeDefined());
+        expect(screen.getByText('follow-up')).toBeDefined();
+
+        // Notes field renders with the seeded value via the stub.
+        expect(screen.getByTestId('notes-field')).toHaveTextContent('first impression: great voice');
+    });
+
+    it('renders the activity timeline pointing at the Replies tab (not the retired Prompts tab)', async () => {
+        const reply: ReplyView = {
+            record: {
+                id: 'r-1',
+                promptId: 'p-42',
+                authorId: 'p-1',
+                createdAt: new Date('2026-05-10'),
+                audioUrl: '',
+                status: 'live',
+            },
+            isRead: true,
+            isDeleted: false,
+            transcription: 'A short transcript',
+        } as unknown as ReplyView;
+
+        mockGet.mockImplementation(async (path: string) => {
+            if (path.includes('/replies')) return { replies: [reply], promptTitles: { 'p-42': 'My great prompt' } };
+            if (path.includes('/notes')) return { notes: '', tags: [] };
+            return {};
+        });
+
+        render(<PersonDetailPanel person={makePerson()} />, { wrapper: Wrapper });
+
+        // Timeline row shows the prompt title.
+        const promptLabel = await screen.findByText('My great prompt');
+        expect(promptLabel).toBeDefined();
+
+        // Link target is the Replies tab — Phase 6 retires ?tab=prompts.
+        const link = promptLabel.closest('a');
+        expect(link).not.toBeNull();
+        expect(link?.getAttribute('href')).toContain('?tab=replies');
+        expect(link?.getAttribute('href')).toContain('promptId=p-42');
+        expect(link?.getAttribute('href')).toContain('replyId=r-1');
+    });
+});

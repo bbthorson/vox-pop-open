@@ -9,7 +9,7 @@ interface DashboardTabContextValue {
 }
 
 const DashboardTabContext = createContext<DashboardTabContextValue>({
-  activeTab: 'prompts',
+  activeTab: 'replies',
   switchTab: () => {},
 });
 

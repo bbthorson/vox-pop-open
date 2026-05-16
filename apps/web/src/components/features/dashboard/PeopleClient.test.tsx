@@ -4,13 +4,11 @@ import { PeopleClient } from './PeopleClient';
 import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-// Mock ThreePaneLayout
-vi.mock('@/components/layout/ThreePaneLayout', () => ({
-    ThreePaneLayout: ({ leftPane, middlePane, rightPane }: { leftPane: React.ReactNode; middlePane: React.ReactNode; rightPane: React.ReactNode }) => (
-        <div data-testid="mock-three-pane">
-            <div data-testid="left-slot">{leftPane}</div>
-            <div data-testid="middle-slot">{middlePane}</div>
-            <div data-testid="right-slot">{rightPane}</div>
+vi.mock('@/components/layout/WorkspaceLayout', () => ({
+    WorkspaceLayout: ({ listPane, detailPane }: { listPane: React.ReactNode; detailPane: React.ReactNode }) => (
+        <div data-testid="mock-two-pane">
+            <div data-testid="list-slot">{listPane}</div>
+            <div data-testid="detail-slot">{detailPane}</div>
         </div>
     )
 }));
@@ -29,11 +27,10 @@ describe('PeopleClient', () => {
         enrichedRepliers: [],
     };
 
-    it('renders empty states correctly', () => {
+    it('renders the 2-pane shell with empty state copy in the list slot', () => {
         render(<PeopleClient {...mockProps} />, { wrapper: Wrapper });
         expect(screen.getByText(/Your audience lives here/i)).toBeDefined();
-        // Middle and right panels are dynamically loaded — they show loading skeletons
-        // in the test environment, so we check the layout rendered
-        expect(screen.getByTestId('mock-three-pane')).toBeDefined();
+        // Detail pane is dynamically loaded; the layout shell renders synchronously.
+        expect(screen.getByTestId('mock-two-pane')).toBeDefined();
     });
 });

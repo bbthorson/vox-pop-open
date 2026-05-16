@@ -4,7 +4,7 @@ import * as React from 'react';
 import { cn } from '@/lib/utils';
 import { useMediaQuery } from '@/hooks/use-media-query';
 
-interface TwoPaneLayoutProps {
+interface WorkspaceLayoutProps {
     listPane: React.ReactNode;
     detailPane: React.ReactNode;
     activeMobilePane?: 'list' | 'detail';
@@ -15,12 +15,12 @@ const PANE_DEPTH = { list: 0, detail: 1 } as const;
 const SLIDE_IN_RIGHT = 'animate-in slide-in-from-right duration-200 ease-[cubic-bezier(0.4,0,0.2,1)]';
 const SLIDE_IN_LEFT = 'animate-in slide-in-from-left duration-200 ease-[cubic-bezier(0.4,0,0.2,1)]';
 
-export function TwoPaneLayout({
+export function WorkspaceLayout({
     listPane,
     detailPane,
     activeMobilePane = 'list',
     className,
-}: TwoPaneLayoutProps) {
+}: WorkspaceLayoutProps) {
     const isMd = useMediaQuery('(min-width: 768px)');
 
     const prevActiveRef = React.useRef(activeMobilePane);
