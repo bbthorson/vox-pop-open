@@ -3,6 +3,7 @@ import { cache } from 'react';
 import DataLoader from 'dataloader';
 import { getAdminDb } from '@/lib/firebase/admin';
 import { firebaseCoreServices } from './core-services-firebase';
+import { firebaseReplyDependencies } from './replies-dependencies';
 import type { PromptDocument } from 'shared/types/storage';
 import type { ProfileView } from 'shared/types';
 import type { HydrationDependencies } from '@vox-pop/core/services/hydration-dependencies';
@@ -73,11 +74,8 @@ export const firebaseHydrationDependencies: HydrationDependencies = {
 
     getUsersByIds: (ids, options) => firebaseCoreServices.users.getUsersByIds(ids, options),
 
-    async getReplyEnrichmentsByIds(replyIds) {
-        // Delegate to the reply-deps binding (apps/web mirror) — owns the
-        // `enrichments/replies/items/{id}` namespace + schema validation.
-        // See specs/data-separation.md § 3.
-        const { firebaseReplyDependencies } = await import('./replies-dependencies');
-        return firebaseReplyDependencies.getReplyEnrichmentsByIds(replyIds);
-    },
+    // Delegate to the reply-deps binding (apps/web mirror) — owns the
+    // `enrichments/replies/items/{id}` namespace + schema validation.
+    // See specs/data-separation.md § 3.
+    getReplyEnrichmentsByIds: (replyIds) => firebaseReplyDependencies.getReplyEnrichmentsByIds(replyIds),
 };
