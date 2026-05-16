@@ -1,17 +1,18 @@
 # Architecture & Data Flow
 
-## Server-Side Topology
+## Three-Tier Topology
 
-Two server-side deployments share the REST API conventions described below. Both host Hono/Next handlers against the same Firestore and the same service classes from `@vox-pop/core`.
+Vox Pop is organized into three architectural tiers — see [`data-separation.md`](data-separation.md) for the full model. This doc covers conventions that apply to whichever HTTP-serving deployable you're touching; the data-separation spec covers *what* lives where.
 
-| Deployment | Runtime | Role | API prefix |
+| Tier | Owns | Open source | Today's deployables |
 | :--- | :--- | :--- | :--- |
-| **`apps/web`** | Next.js on Firebase App Hosting | RSC UI for dashboard, public pages, embed iframe. Also hosts `/api/v1/*` today. | `/api/v1/*` (being migrated out) |
-| **`apps/core-api`** | Hono on Firebase App Hosting (second backend) | Standalone service exposing `/api/v1/*` for all clients (apps/web RSC, mobile, embed). Phase 4a deployment target. | `/api/v1/*` |
+| **Tier 1 — core-api** | Canonical records (prompts, replies, public profiles), identity primitives, visibility rules | ✅ Open | `apps/core-api/` (Hono on Firebase App Hosting) |
+| **Tier 2 — hosted services** | Doors (channel adapters) AND enrichments (derived data over canonical records) | ❌ Commercial | `functions/` (Cloud Functions, async/event-driven); future `apps/telephony/`, `apps/identity/`, `apps/billing/` for real-time HTTP work |
+| **Tier 3 — clients** | UI surfaces that read tier 1 + tier 2 and render views | Mixed | `apps/web/` (dashboard + public pages + the web-recording door), `apps/mobile/`, future `apps/embed/` |
 
-During Phase 4a, each `/api/v1/*` route is ported from `apps/web/src/app/api/v1/<path>/route.ts` to `apps/core-api/src/routes/<name>.ts`. Both handlers remain live in parallel until the flip flag (`CORE_API_BASE_URL` in apps/web) routes all traffic to core-api. See [`decoupling-migration.md`](decoupling-migration.md) § Phase 4 for the full migration.
+Phase 4a (apps/web → apps/core-api migration) completed 2026-04-21; see [`decoupling-migration.md`](decoupling-migration.md) for the migration history. apps/web no longer hosts canonical `/api/v1/*` routes that mirror core-api — the surviving routes there are apps/web-only (auth, atproto OAuth, CSP, notifications, webhooks, IVR config, plus a few hybrid orchestration endpoints).
 
-**Implication for writing handlers in either tier:** the API conventions below (error shapes, versioned routes, Zod validation, rate limiting, request-id propagation) apply identically to both deployments. Patterns established in apps/web's handlers are mirrored in core-api; the two tiers should stay shape-compatible so the flip is a routing change, not a contract change.
+**Implication for writing handlers in any tier:** the API conventions below (error shapes, versioned routes, Zod validation, rate limiting, request-id propagation) apply identically across all HTTP-serving deployables. Patterns established in core-api are the canonical reference; tier-2 services and apps/web mirror them.
 
 ## Routing Strategy (Web)
 *   `(public)`: Public pages (e.g., `/[handle]` for replying).
@@ -20,7 +21,8 @@ During Phase 4a, each `/api/v1/*` route is ported from `apps/web/src/app/api/v1/
 ## Data Model (AT Protocol Style)
 *   **Records (`...Record`):** Raw data in Firestore (source of truth). Contains *only* user input, timestamps, and owner IDs.
 *   **Views (`...View`):** Hydrated data for UI. Contains the Record, plus Author profile, counts, and viewer states.
-*   **Hydration:** MUST use `HydrationService` (`src/services/hydration.ts`) in the service layer to convert Records to Views. Never hydrate in loops — batch-fetch authors/counts once, then zip, to avoid N+1 Firestore reads.
+*   **Enrichment Records (`...EnrichmentRecord`):** Tier-2-owned derived state, stored in a sibling Firestore namespace at `enrichments/<resource>/items/{id}`. Lifted into the matching View at hydration time when the viewer has authoring privileges. See [`data-separation.md`](data-separation.md) § 3 for the storage strategy.
+*   **Hydration:** MUST use `HydrationService` (`packages/core/services/hydration.ts`) to convert Records to Views. Never hydrate in loops — batch-fetch authors/counts/enrichments once, then zip, to avoid N+1 Firestore reads. The hydrator's `includePrivateData` flag controls whether enrichments are fetched (only true for author-tier viewers).
 
     ```typescript
     // ❌ Wrong — N+1 reads, one per record
@@ -45,13 +47,14 @@ During Phase 4a, each `/api/v1/*` route is ported from `apps/web/src/app/api/v1/
 
 ## Schema Conventions
 The shared types follow a **Record/View** pattern:
-- **Records** (`types/records.ts`): Raw Firestore document shapes. Field names match exactly.
-- **Views** (`types/views.ts`): Hydrated, client-facing shapes that embed records and add computed fields.
-- **API Codecs** (`api-codecs.ts`): Request/response validation schemas for API routes. 
+- **Records** (`packages/shared/types/records.ts`): Raw Firestore document shapes for canonical (tier-1) data. Field names match exactly.
+- **Enrichment Records** (`packages/shared/types/records.ts`, `*EnrichmentRecord` suffix): Tier-2 derived-data document shapes. Stored at `enrichments/<resource>/items/{id}`. Separate from canonical records to keep the open-core schema clean.
+- **Views** (`packages/shared/types/views.ts`): Hydrated, client-facing shapes that embed canonical records, add computed fields, and lift author-only enrichment fields to the top level (only populated when the viewer has authoring privileges).
+- **API Codecs** (`packages/shared/api-codecs.ts`): Request/response validation schemas for API routes.
 
 ## Security Headers
 
-**apps/web** — configured in `apps/web/next.config.mjs` (headers) and `apps/web/src/middleware.ts` (X-Frame-Options). Applies to both the UI surface and the `/api/v1/*` routes still hosted in apps/web during Phase 4a.
+**apps/web** — configured in `apps/web/next.config.mjs` (headers) and `apps/web/src/middleware.ts` (X-Frame-Options). Applies to the UI surface and the apps/web-only `/api/v1/*` routes (auth, atproto OAuth, notifications, webhooks, etc.) that didn't migrate to core-api.
 
 | Header | Value | Notes |
 | :--- | :--- | :--- |
@@ -62,7 +65,7 @@ The shared types follow a **Record/View** pattern:
 | Referrer-Policy | strict-origin-when-cross-origin | |
 | Permissions-Policy | camera=(), microphone=(self), geolocation=() | |
 
-**apps/core-api** — no HTML rendering, so the CSP / X-Frame-Options / Permissions-Policy needs are different. A narrower CSP (API-tier: no inline scripts, no third-party embeds) is a Post-4a Follow-up per [`decoupling-migration.md`](decoupling-migration.md) — apps/web's policy is too permissive to clone verbatim to the API origin.
+**apps/core-api** and future tier-2 services (`apps/telephony/` etc.) — no HTML rendering, so the CSP / X-Frame-Options / Permissions-Policy needs are different. A narrower CSP (API-tier: no inline scripts, no third-party embeds) is a Post-4a Follow-up per [`decoupling-migration.md`](decoupling-migration.md) — apps/web's policy is too permissive to clone verbatim to the API origin.
 
 ## Response Shapes
 
@@ -131,4 +134,4 @@ app.get('/some/path', rateLimit(RATE_LIMITS.read), async (c) => { ... });
 
 ## Audio Proxy (Signed URLs)
 
-`GET /api/v1/audio?url={encodedAudioUrl}` generates time-limited signed URLs for stored audio files. Validates the storage path prefix (`audio/`, `prompts/`, `replies/`) and checks prompt existence for reply audio. Returns a 302 redirect to the signed URL (1-hour expiry). Hosted in apps/web today; ports to apps/core-api during Phase 4a (first endpoint to touch the storage binding). See [`signed-url-migration.md`](signed-url-migration.md) for the full migration plan.
+`GET /api/v1/audio?url={encodedAudioUrl}` generates time-limited signed URLs for stored audio files. Validates the storage path prefix (`audio/`, `prompts/`, `replies/`) and checks prompt existence for reply audio. Returns a 302 redirect to the signed URL (1-hour expiry). Lives in apps/core-api. See [`signed-url-migration.md`](signed-url-migration.md) for the migration history.
