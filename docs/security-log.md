@@ -1,3 +1,13 @@
+# Security Incident Log
+
+Chronological record of security vulnerabilities discovered and fixed in Vox Pop. Each entry captures the vulnerability, what we learned, and the preventive measure applied.
+
+Read this before adding new write endpoints, new public reads, new third-party integrations, or new auth surfaces — there's usually a relevant prior incident.
+
+> Previously lived at `.jules/sentinel.md` (Jules AI assistant config). Moved to `docs/` so the institutional knowledge is tool-agnostic.
+
+---
+
 ## 2024-12-18 - Missing Rate Limiting on Write Operations
 **Vulnerability:** The `POST /api/prompts` endpoint was missing rate limiting, allowing potential abuse via rapid prompt creation.
 **Learning:** While `onboard` had rate limiting, other write endpoints like `prompts` were missed. This highlights the importance of auditing all write endpoints, not just the initial entry point.
