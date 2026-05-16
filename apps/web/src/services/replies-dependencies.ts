@@ -5,7 +5,15 @@ import { ReplyRecordSchema } from 'shared/types';
 import type { ReplyRecord } from 'shared/types';
 import { NotFoundError } from 'shared/errors';
 import logger from '@/lib/logger';
-import type { ReplyDependencies } from '@vox-pop/core/services/replies-dependencies';
+import type {
+    ReplyDependencies,
+    AggregateDeltaAccumulator,
+} from '@vox-pop/core/services/replies-dependencies';
+import {
+    sentimentKey,
+    promptAggregateUpdate,
+    computeAggregateDelta,
+} from '@vox-pop/core/services/replies-dependencies';
 
 // Re-export so apps/web callers can import the interface from the same path.
 export type {
@@ -13,6 +21,8 @@ export type {
     ReplyQueryOptions,
     ReplyActivityRecord,
 } from '@vox-pop/core/services/replies-dependencies';
+
+const increment = (delta: number) => firestore.FieldValue.increment(delta);
 
 // --- Firestore-backed default implementation ---
 
@@ -162,6 +172,85 @@ export const firebaseReplyDependencies: ReplyDependencies = {
             }
             await batch.commit();
         }
+    },
+
+    async updateReplyStatusWithAggregates(prevReply, nextStatus) {
+        const db = getAdminDb();
+        await db.runTransaction(async t => {
+            const replyRef = repliesCollection().doc(prevReply.id);
+            const replyDoc = await t.get(replyRef);
+            if (!replyDoc.exists) {
+                throw new NotFoundError(`Reply ${prevReply.id} not found.`);
+            }
+            const currentReplyData = replyDoc.data() ?? {};
+            const currentStatus = (currentReplyData.status as string | undefined) ?? 'live';
+
+            t.update(replyRef, { status: nextStatus });
+
+            const aggregateDelta = computeAggregateDelta(
+                currentStatus,
+                nextStatus,
+                currentReplyData.aiStatus,
+                currentReplyData.sentiment,
+                currentReplyData.engagementScore,
+                increment,
+            );
+            if (!aggregateDelta) return;
+
+            const promptRef = promptsCollection().doc(prevReply.promptId);
+            t.update(promptRef, aggregateDelta);
+        });
+    },
+
+    async bulkUpdateRepliesStatusWithAggregates(prevReplies, nextStatus) {
+        if (prevReplies.length === 0) return;
+
+        const deltasByPrompt = new Map<string, AggregateDeltaAccumulator>();
+        for (const prev of prevReplies) {
+            const wasLive = prev.status === 'live';
+            const isLive = nextStatus === 'live';
+            if (wasLive === isLive) continue;
+            if (prev.aiStatus !== 'complete') continue;
+            if (typeof prev.engagementScore !== 'number') continue;
+            const sk = sentimentKey(prev.sentiment);
+            if (!sk) continue;
+
+            const sign = isLive ? 1 : -1;
+            const acc = deltasByPrompt.get(prev.promptId) ?? {
+                sumDelta: 0,
+                countDelta: 0,
+                positive: 0,
+                neutral: 0,
+                negative: 0,
+            };
+            acc.sumDelta += sign * prev.engagementScore;
+            acc.countDelta += sign;
+            acc[sk] += sign;
+            deltasByPrompt.set(prev.promptId, acc);
+        }
+
+        const db = getAdminDb();
+        let writesInBatch = 0;
+        let batch = db.batch();
+        const commits: Promise<unknown>[] = [];
+        const flush = () => {
+            if (writesInBatch > 0) commits.push(batch.commit());
+            batch = db.batch();
+            writesInBatch = 0;
+        };
+
+        for (const prev of prevReplies) {
+            batch.update(repliesCollection().doc(prev.id), { status: nextStatus });
+            writesInBatch++;
+            if (writesInBatch >= FIRESTORE_BATCH_LIMIT) flush();
+        }
+        for (const [promptId, d] of deltasByPrompt) {
+            batch.update(promptsCollection().doc(promptId), promptAggregateUpdate(d, increment));
+            writesInBatch++;
+            if (writesInBatch >= FIRESTORE_BATCH_LIMIT) flush();
+        }
+        flush();
+        await Promise.all(commits);
     },
 
     async markReplyRead(replyId, userId) {

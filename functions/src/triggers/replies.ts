@@ -413,6 +413,44 @@ export const transcribeAndScore = onDocumentCreated(
             });
         }
 
-        await snapshot.ref.update(updateData);
+        // Success path bundles the reply update with a per-prompt aggregate
+        // bump in a transaction so the two stay consistent under concurrent
+        // writes and re-runs. The transaction re-reads the reply's current
+        // aiStatus + status so it can short-circuit double-counts (a backfill
+        // that flips error→complete and re-fires this path must not increment
+        // twice) and respect status flips that happened during enrichment.
+        if (updateData.aiStatus === "complete") {
+            const engagementScore = updateData.engagementScore as number | undefined;
+            const sentiment = updateData.sentiment as string | undefined;
+            const sentimentKey = sentiment === "Positive" ? "positive"
+                : sentiment === "Negative" ? "negative"
+                : sentiment === "Neutral" ? "neutral"
+                : null;
+            const promptRef = db.collection("prompts").doc(replyData.promptId);
+
+            await db.runTransaction(async (t) => {
+                const replyDoc = await t.get(snapshot.ref);
+                const currentReplyData = replyDoc.data();
+                const prevAiStatus = currentReplyData?.aiStatus;
+                const currentStatus = currentReplyData?.status ?? "live";
+
+                t.update(snapshot.ref, updateData);
+
+                // Idempotency: a reply that already completed enrichment must
+                // not double-increment if this path fires again.
+                if (prevAiStatus === "complete") return;
+                // Aggregates count live replies only; flip path handles the rest.
+                if (currentStatus !== "live") return;
+                if (typeof engagementScore !== "number" || !sentimentKey) return;
+
+                t.update(promptRef, {
+                    engagementScoreSum: admin.firestore.FieldValue.increment(engagementScore),
+                    engagementScoreCount: admin.firestore.FieldValue.increment(1),
+                    [`sentimentCounts.${sentimentKey}`]: admin.firestore.FieldValue.increment(1),
+                });
+            });
+        } else {
+            await snapshot.ref.update(updateData);
+        }
     },
 );
