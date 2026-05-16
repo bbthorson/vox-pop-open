@@ -1,52 +1,23 @@
 'use client';
 
 import React, { useMemo, useState, useCallback, useEffect } from 'react';
-import { usePathname } from 'next/navigation';
-import dynamic from 'next/dynamic';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
 import Shell from '@/components/layout/Shell';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { AppSidebar } from '@/components/layout/AppSidebar';
 import { MobileBottomNav } from '@/components/layout/MobileBottomNav';
 import AppFooter from '@/components/layout/AppFooter';
 import { Button } from '@/components/ui/button';
-import { Plus, Loader2 } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { PublicPromptHeaderHandle, PublicPageHeaderAction } from '@/components/public/PublicPromptHeaderActions';
 import { PermissionCheckModal } from '@/components/features/user/PermissionCheckModal';
 import { HeaderSearchBar } from '@/components/layout/HeaderSearchBar';
 import { DashboardSearchProvider } from '@/contexts/DashboardSearchContext';
 import { DashboardTabProvider } from '@/contexts/DashboardTabContext';
-import {
-    Sheet,
-    SheetContent,
-    SheetHeader,
-    SheetTitle,
-    SheetDescription,
-} from '@/components/ui/sheet';
-import { useAuth } from '@/components/auth/FirebaseAuthProvider';
 import { cn } from '@/lib/utils';
 import { APP_CONFIG } from '@/config/app';
-import type { ProfileView } from 'shared/types';
 import type { DashboardTab } from '@/components/features/dashboard/UnifiedDashboardClient';
-
-// Dynamic imports for overlay content (keep out of dashboard initial bundle)
-const NewPromptContainer = dynamic(
-    () => import('@/components/features/prompt/NewPromptContainer'),
-    { loading: () => <OverlayLoading /> }
-);
-const SettingsForm = dynamic(
-    () => import('@/components/features/user/SettingsForm'),
-    { loading: () => <OverlayLoading /> }
-);
-
-function OverlayLoading() {
-    return (
-        <div className="flex items-center justify-center py-12">
-            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-        </div>
-    );
-}
-
-type DashboardOverlay = 'new-prompt' | 'settings' | null;
 
 /**
  * Client-side layout wrapper that persists across route changes.
@@ -55,8 +26,14 @@ type DashboardOverlay = 'new-prompt' | 'settings' | null;
  * This allows the shell/header/sidebar to remain mounted when navigating
  * between different route groups, preventing unnecessary re-renders.
  *
- * When on the dashboard, "New Prompt" and "Settings" open as sheet overlays
- * so the dashboard stays mounted underneath — no route change, no re-fetch.
+ * "New Prompt" and "Settings" buttons navigate to dedicated focus-group
+ * pages (`/prompts/new`, `/settings`) rather than opening sheet overlays.
+ * The previous overlay design relied on `authenticatedApi` from `useAuth()`
+ * here in AppLayout, but AppLayout is mounted *above* `FirebaseAuthProvider`
+ * (which lives in the route-group layouts to keep anonymous routes lean —
+ * see PR #397). That mismatch meant the overlay's data fetch always saw
+ * the stub auth context and threw "Not authenticated". Routing to the
+ * dedicated pages keeps auth fetches inside the auth-providing tree.
  */
 /**
  * Read a search param from the URL without useSearchParams().
@@ -70,6 +47,7 @@ function getSearchParam(name: string): string | null {
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
     const pathname = usePathname();
+    const router = useRouter();
 
     // Embed/card mode — when loaded inside the <vox-pop-prompt> widget iframe
     // or as a compact card, strip all chrome and just show content.
@@ -152,42 +130,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     );
 
     // =========================================================================
-    // Dashboard overlay state — New Prompt & Settings as sheet panels
+    // Header-action navigation: dedicated pages instead of sheet overlays.
+    //
+    // `goToSettings` is a callback (passed through AppHeader.onSettingsClick),
+    // so it stays as router.push. The "New Prompt" entries are direct anchors,
+    // so they render as <Link> via the Button/asChild pattern — preserves
+    // middle-click, target=_blank, and URL-on-hover.
     // =========================================================================
-    const { authenticatedApi } = useAuth();
-    const [overlay, setOverlay] = useState<DashboardOverlay>(null);
-    const [settingsData, setSettingsData] = useState<ProfileView | null>(null);
-    const [settingsLoading, setSettingsLoading] = useState(false);
-
-    const openOverlay = useCallback((target: DashboardOverlay) => {
-        setOverlay(target);
-
-        // Fetch settings data when opening settings overlay
-        if (target === 'settings' && !settingsData) {
-            setSettingsLoading(true);
-            authenticatedApi.get<ProfileView>('/users/me')
-                .then(data => setSettingsData(data))
-                .catch(err => console.error('Failed to load settings:', err))
-                .finally(() => setSettingsLoading(false));
-        }
-    }, [settingsData, authenticatedApi]);
-
-    const closeOverlay = useCallback(() => {
-        setOverlay(null);
-    }, []);
-
-    // Invalidate cached settings data when overlay closes (user may have changed profile)
-    const handleSettingsClose = useCallback(() => {
-        setSettingsData(null);
-        closeOverlay();
-    }, [closeOverlay]);
-
-    // Close overlay if user navigates away from dashboard
-    useEffect(() => {
-        if (!isDashboard && overlay) {
-            setOverlay(null);
-        }
-    }, [isDashboard, overlay]);
+    const goToSettings = useCallback(() => router.push('/settings'), [router]);
 
     // Public page detection — extract @handle from URL
     // Prompt page: /@brad/prompt-id or /brad/prompt-id (two segments)
@@ -210,13 +160,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     );
     const dashboardActions = (
         <div className="hidden md:block">
-            <Button
-                size="sm"
-                data-testid="header-new-prompt-button"
-                onClick={() => openOverlay('new-prompt')}
-            >
-                <Plus className="mr-2 h-4 w-4" />
-                New Prompt
+            <Button size="sm" asChild data-testid="header-new-prompt-button">
+                <Link href="/prompts/new">
+                    <Plus className="mr-2 h-4 w-4" />
+                    New Prompt
+                </Link>
             </Button>
         </div>
     );
@@ -267,7 +215,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                         publicHandle ? <PublicPageHeaderAction /> :
                         undefined
                     }
-                    onSettingsClick={isDashboard ? () => openOverlay('settings') : undefined}
+                    onSettingsClick={isDashboard ? goToSettings : undefined}
                 />
 
                 {/* Workspace / Main
@@ -314,14 +262,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
                 {/* Mobile FAB - New Prompt (above bottom nav) */}
                 {isDashboard && (
-                    <button
-                        onClick={() => openOverlay('new-prompt')}
+                    <Link
+                        href="/prompts/new"
                         className="md:hidden fixed right-4 bottom-20 z-40 h-14 w-14 rounded-full bg-primary text-primary-foreground shadow-lg flex items-center justify-center active:scale-95 transition-transform"
                         data-testid="mobile-fab-new-prompt"
                         aria-label="New Prompt"
                     >
                         <Plus className="h-6 w-6" />
-                    </button>
+                    </Link>
                 )}
 
                 {/* Mobile Navigation - Only for dashboard */}
@@ -330,48 +278,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
             {/* Global Modals */}
             {isDashboard && <PermissionCheckModal />}
-
-            {/* ============================================================= */}
-            {/* Dashboard Overlay Sheets                                       */}
-            {/* ============================================================= */}
-
-            {/* New Prompt Sheet */}
-            <Sheet open={overlay === 'new-prompt'} onOpenChange={(open) => !open && closeOverlay()}>
-                <SheetContent side="right" className="w-full sm:max-w-lg overflow-y-auto">
-                    <SheetHeader>
-                        <SheetTitle>New Prompt</SheetTitle>
-                        <SheetDescription>
-                            Record a question or topic for others to reply to.
-                        </SheetDescription>
-                    </SheetHeader>
-                    <div className="mt-4">
-                        <NewPromptContainer onNavigateAway={closeOverlay} />
-                    </div>
-                </SheetContent>
-            </Sheet>
-
-            {/* Settings Sheet */}
-            <Sheet open={overlay === 'settings'} onOpenChange={(open) => !open && handleSettingsClose()}>
-                <SheetContent side="right" className="w-full sm:max-w-lg overflow-y-auto">
-                    <SheetHeader>
-                        <SheetTitle>Settings</SheetTitle>
-                        <SheetDescription>
-                            Manage your profile and preferences.
-                        </SheetDescription>
-                    </SheetHeader>
-                    <div className="mt-4">
-                        {settingsLoading ? (
-                            <OverlayLoading />
-                        ) : settingsData ? (
-                            <SettingsForm initialData={settingsData} />
-                        ) : (
-                            <p className="text-sm text-muted-foreground text-center py-8">
-                                Failed to load settings. Please try again.
-                            </p>
-                        )}
-                    </div>
-                </SheetContent>
-            </Sheet>
         </Shell>
     );
 

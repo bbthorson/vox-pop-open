@@ -5,22 +5,15 @@ import { usePathname } from 'next/navigation';
 import React, { useEffect } from 'react';
 
 // Mock next/navigation
+// Stable router mock so tests that want to assert on push/replace calls can
+// reach the same vi.fn instances across re-renders. Without a module-scoped
+// object, `useRouter()` returns a fresh `{push, replace}` on every invocation
+// and the spies recorded across calls aren't comparable.
+const mockRouter = { replace: vi.fn(), push: vi.fn() };
 vi.mock('next/navigation', () => ({
   usePathname: vi.fn(),
-  useRouter: () => ({ replace: vi.fn() }),
+  useRouter: () => mockRouter,
   useSearchParams: () => new URLSearchParams(),
-}));
-
-// Mock useAuth — AppLayout consumes authenticatedApi for the settings overlay fetch.
-vi.mock('@/components/auth/FirebaseAuthProvider', () => ({
-  useAuth: () => ({
-    authenticatedApi: {
-      get: vi.fn(),
-      post: vi.fn(),
-      patch: vi.fn(),
-      delete: vi.fn(),
-    },
-  }),
 }));
 
 // Mock child components to isolate AppLayout testing
