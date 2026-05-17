@@ -36,6 +36,7 @@ vi.mock('@/lib/constants', () => ({
 }));
 
 import { httpImpl } from './server-proxy-http';
+import { CoreApiFetchError } from './core-api-fetch';
 
 /**
  * Test helper: fake `next/headers`'s `headers()` result. We only ever read
@@ -1122,5 +1123,648 @@ describe('httpImpl.users.getUserDataByUid', () => {
 
         const result = await httpImpl.users!.getUserDataByUid!('uid-nc-missing');
         expect(result).toBeNull();
+    });
+});
+
+function aValidMemberView(userId: string) {
+    return {
+        record: {
+            orgId: 'org-1',
+            userId,
+            role: 'member',
+            joinedAt: '2026-04-15T12:00:00Z',
+        },
+        profile: { id: userId, handle: `${userId}-h` },
+    };
+}
+
+function aValidEnrichedReplier(id: string) {
+    return {
+        profile: { id, handle: `${id}-h` },
+        totalReplies: 1,
+        firstReplyAt: '2026-04-15T12:00:00Z',
+        lastReplyDate: '2026-04-15T12:00:00Z',
+    };
+}
+
+describe('httpImpl.organizations.getOrganization', () => {
+    const originalFetch = global.fetch;
+
+    beforeEach(() => {
+        mockHeaders.mockReset();
+        mockHeaders.mockResolvedValue(cookieOnly('__session=org-get-session'));
+    });
+
+    afterEach(() => {
+        global.fetch = originalFetch;
+    });
+
+    it('GETs /api/v1/organizations/:orgId with the session cookie forwarded', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ success: true, data: aValidOrgView({ record: { id: 'org-1' } }) }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.organizations!.getOrganization!('org-1');
+
+        const [url, init] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://app.example.com/api/v1/organizations/org-1');
+        expect(init.headers).toEqual({ authorization: 'Bearer org-get-session' });
+    });
+
+    it('URL-encodes the orgId', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ success: true, data: aValidOrgView({ record: { id: 'org-x' } }) }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.organizations!.getOrganization!('org/with spaces');
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toContain('/api/v1/organizations/org%2Fwith%20spaces');
+    });
+
+    it('returns null on 404', async () => {
+        global.fetch = vi.fn().mockResolvedValue({
+            ok: false,
+            status: 404,
+            json: async () => ({ success: false, error: 'Organization not found' }),
+        }) as unknown as typeof fetch;
+
+        const result = await httpImpl.organizations!.getOrganization!('org-gone');
+        expect(result).toBeNull();
+    });
+
+    it('throws on 403 (non-member)', async () => {
+        global.fetch = vi.fn().mockResolvedValue({
+            ok: false,
+            status: 403,
+            json: async () => ({ success: false, error: 'Not a member' }),
+        }) as unknown as typeof fetch;
+
+        await expect(httpImpl.organizations!.getOrganization!('org-1')).rejects.toThrow(/HTTP 403/);
+    });
+});
+
+describe('httpImpl.organizations.getOrganizationBySlug', () => {
+    const originalFetch = global.fetch;
+
+    beforeEach(() => {
+        mockHeaders.mockReset();
+        mockHeaders.mockResolvedValue(cookieOnly('__session=slug-session'));
+    });
+
+    afterEach(() => {
+        global.fetch = originalFetch;
+    });
+
+    it('GETs /api/v1/organizations/slug/:slug and returns the org', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ success: true, data: aValidOrgView({ record: { id: 'org-1', slug: 'acme' } }) }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        const result = await httpImpl.organizations!.getOrganizationBySlug!('acme');
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://app.example.com/api/v1/organizations/slug/acme');
+        expect(result?.record.slug).toBe('acme');
+    });
+
+    it('returns null on 404', async () => {
+        global.fetch = vi.fn().mockResolvedValue({
+            ok: false,
+            status: 404,
+            json: async () => ({ success: false, error: 'Organization not found' }),
+        }) as unknown as typeof fetch;
+
+        const result = await httpImpl.organizations!.getOrganizationBySlug!('ghost');
+        expect(result).toBeNull();
+    });
+});
+
+describe('httpImpl.organizations.getMembers', () => {
+    const originalFetch = global.fetch;
+
+    beforeEach(() => {
+        mockHeaders.mockReset();
+        mockHeaders.mockResolvedValue(cookieOnly('__session=members-session'));
+    });
+
+    afterEach(() => {
+        global.fetch = originalFetch;
+    });
+
+    it('GETs /api/v1/organizations/:orgId/members and returns the array', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({
+                success: true,
+                data: [aValidMemberView('u-1'), aValidMemberView('u-2')],
+            }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        const result = await httpImpl.organizations!.getMembers!('org-1');
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://app.example.com/api/v1/organizations/org-1/members');
+        expect(result).toHaveLength(2);
+    });
+
+    it('throws on 403 (non-member)', async () => {
+        global.fetch = vi.fn().mockResolvedValue({
+            ok: false,
+            status: 403,
+            json: async () => ({ success: false, error: 'Not a member' }),
+        }) as unknown as typeof fetch;
+
+        await expect(httpImpl.organizations!.getMembers!('org-1')).rejects.toThrow(/HTTP 403/);
+    });
+});
+
+describe('httpImpl.prompts.getPromptsForOrgContext', () => {
+    const originalFetch = global.fetch;
+
+    beforeEach(() => {
+        mockHeaders.mockReset();
+        mockHeaders.mockResolvedValue(cookieOnly('__session=org-prompts-session'));
+    });
+
+    afterEach(() => {
+        global.fetch = originalFetch;
+    });
+
+    it('GETs /api/v1/organizations/:orgId/prompts with default limit', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ success: true, data: [aValidPromptView()] }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.prompts!.getPromptsForOrgContext!('org-1');
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://app.example.com/api/v1/organizations/org-1/prompts?limit=20');
+    });
+
+    it('includes cursor and publicOnly when set', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ success: true, data: [] }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.prompts!.getPromptsForOrgContext!('org-1', 50, 'cursor-x', true);
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toContain('limit=50');
+        expect(url).toContain('cursor=cursor-x');
+        expect(url).toContain('publicOnly=true');
+    });
+
+    it('omits publicOnly when false (server default)', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ success: true, data: [] }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.prompts!.getPromptsForOrgContext!('org-1', 20, undefined, false);
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).not.toContain('publicOnly');
+    });
+});
+
+describe('httpImpl.feeds.getPeopleList', () => {
+    const originalFetch = global.fetch;
+
+    beforeEach(() => {
+        mockHeaders.mockReset();
+        mockHeaders.mockResolvedValue(cookieOnly('__session=people-session'));
+    });
+
+    afterEach(() => {
+        global.fetch = originalFetch;
+    });
+
+    it('GETs /api/v1/people/list with no orgId for personal context', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ success: true, data: [aValidEnrichedReplier('r-1')] }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.feeds!.getPeopleList!('u-self');
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://app.example.com/api/v1/people/list');
+    });
+
+    it('includes orgId in the query when set', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ success: true, data: [] }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.feeds!.getPeopleList!('u-self', 'org-1');
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://app.example.com/api/v1/people/list?orgId=org-1');
+    });
+
+    it('treats empty-string orgId as personal context (omit param)', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ success: true, data: [] }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.feeds!.getPeopleList!('u-self', '');
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://app.example.com/api/v1/people/list');
+    });
+
+    it('treats null orgId as personal context — no `orgId=null` literal leaks into the URL', async () => {
+        // Regression guard for the Gemini-review concern on #411: when the
+        // service signature accepts `string | null`, the URL builder must
+        // omit the param entirely on `null`. (`withQuery` only skips
+        // `undefined`, so a stray `null` would stringify as the literal
+        // "null" and the server would look up org id "null".)
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ success: true, data: [] }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.feeds!.getPeopleList!('u-self', null);
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://app.example.com/api/v1/people/list');
+        expect(url).not.toContain('orgId');
+    });
+});
+
+describe('httpImpl.feeds.getCachedOrgProfileData', () => {
+    const originalFetch = global.fetch;
+
+    beforeEach(() => {
+        mockHeaders.mockReset();
+        mockHeaders.mockResolvedValue(cookieOnly('__session=org-profile-session'));
+    });
+
+    afterEach(() => {
+        global.fetch = originalFetch;
+    });
+
+    it('GETs /api/v1/organizations/slug/:slug/profile and returns the aggregated payload', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({
+                success: true,
+                data: { org: aValidOrgView({ record: { id: 'org-1' } }), prompts: [], rssSummary: null },
+            }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.feeds!.getCachedOrgProfileData!('acme');
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://app.example.com/api/v1/organizations/slug/acme/profile');
+    });
+
+    it('returns null on 404', async () => {
+        global.fetch = vi.fn().mockResolvedValue({
+            ok: false,
+            status: 404,
+            json: async () => ({ success: false, error: 'Organization not found' }),
+        }) as unknown as typeof fetch;
+
+        const result = await httpImpl.feeds!.getCachedOrgProfileData!('ghost');
+        expect(result).toBeNull();
+    });
+});
+
+// Minimal ReplyView fixture — fields strictly required by ReplyViewSchema.
+function makeFakeReply(overrides: { id?: string } = {}) {
+    return {
+        record: {
+            id: overrides.id ?? 'r-1',
+            promptId: 'p-1',
+            authorId: 'u-1',
+            audioUrl: 'https://example.com/a.m4a',
+            createdAt: '2026-04-15T12:00:00Z',
+            status: 'live',
+        },
+        author: { id: 'u-1' },
+        recipient: { id: 'v-1' },
+        isRead: false,
+        isDeleted: false,
+        readBy: [],
+    };
+}
+
+describe('httpImpl.replies.getFeed', () => {
+    const originalFetch = global.fetch;
+    const originalCoreApiBaseUrl = process.env.CORE_API_BASE_URL;
+
+    beforeEach(() => {
+        mockHeaders.mockReset();
+        mockCookies.mockReset();
+        mockHeaders.mockResolvedValue(fakeHeaders(null));
+        mockCookies.mockResolvedValue(fakeCookies('feed-session'));
+    });
+
+    afterEach(() => {
+        global.fetch = originalFetch;
+        if (originalCoreApiBaseUrl === undefined) {
+            delete process.env.CORE_API_BASE_URL;
+        } else {
+            process.env.CORE_API_BASE_URL = originalCoreApiBaseUrl;
+        }
+    });
+
+    function setupFetchOk(payload: unknown) {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            status: 200,
+            json: async () => payload,
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+        return fetchMock;
+    }
+
+    it('GETs /api/v1/replies/feed with every filter + pagination param encoded', async () => {
+        const fetchMock = setupFetchOk({ replies: [], nextCursor: null });
+
+        await httpImpl.replies!.getFeed!(
+            {
+                promptId: 'p-1',
+                status: 'archived',
+                readStatus: 'unread',
+                dateFrom: new Date('2026-01-01T00:00:00Z'),
+                dateTo: new Date('2026-04-01T00:00:00Z'),
+            },
+            { limit: 50, cursor: 'opaque-cursor' },
+        );
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toContain('/api/v1/replies/feed?');
+        expect(url).toContain('limit=50');
+        expect(url).toContain('cursor=opaque-cursor');
+        expect(url).toContain('promptId=p-1');
+        expect(url).toContain('status=archived');
+        expect(url).toContain('readStatus=unread');
+        expect(url).toContain('dateFrom=2026-01-01T00%3A00%3A00.000Z');
+        expect(url).toContain('dateTo=2026-04-01T00%3A00%3A00.000Z');
+    });
+
+    it('omits query params when called with no filters or pagination', async () => {
+        const fetchMock = setupFetchOk({ replies: [], nextCursor: null });
+
+        await httpImpl.replies!.getFeed!();
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://app.example.com/api/v1/replies/feed');
+    });
+
+    it('routes to CORE_API_BASE_URL when set', async () => {
+        process.env.CORE_API_BASE_URL = 'https://core-api.example.com';
+        const fetchMock = setupFetchOk({ replies: [], nextCursor: null });
+
+        await httpImpl.replies!.getFeed!();
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://core-api.example.com/api/v1/replies/feed');
+    });
+
+    it('forwards the session cookie as Bearer when no upstream Authorization', async () => {
+        const fetchMock = setupFetchOk({ replies: [], nextCursor: null });
+
+        await httpImpl.replies!.getFeed!();
+
+        const [, init] = fetchMock.mock.calls[0];
+        expect(init.headers).toEqual({ authorization: 'Bearer feed-session' });
+    });
+
+    it('prefers an explicit upstream Authorization header over the session cookie', async () => {
+        mockHeaders.mockResolvedValue(fakeHeaders('Bearer id-token-xyz'));
+        mockCookies.mockResolvedValue(fakeCookies('ignored-session'));
+        const fetchMock = setupFetchOk({ replies: [], nextCursor: null });
+
+        await httpImpl.replies!.getFeed!();
+
+        const [, init] = fetchMock.mock.calls[0];
+        expect(init.headers).toEqual({ authorization: 'Bearer id-token-xyz' });
+    });
+
+    it('omits Authorization when no upstream auth and no session cookie', async () => {
+        mockHeaders.mockResolvedValue(fakeHeaders(null));
+        mockCookies.mockResolvedValue(fakeCookies(null));
+        const fetchMock = setupFetchOk({ replies: [], nextCursor: null });
+
+        await httpImpl.replies!.getFeed!();
+
+        const [, init] = fetchMock.mock.calls[0];
+        expect(init.headers).toEqual({});
+    });
+
+    it('parses and returns { replies, nextCursor } from the core-api response', async () => {
+        setupFetchOk({
+            replies: [makeFakeReply({ id: 'r-a' }), makeFakeReply({ id: 'r-b' })],
+            nextCursor: 'next-cursor-opaque',
+        });
+
+        const result = await httpImpl.replies!.getFeed!();
+
+        expect(result.replies.map((r) => r.record.id)).toEqual(['r-a', 'r-b']);
+        expect(result.nextCursor).toBe('next-cursor-opaque');
+    });
+
+    it('handles a final page (nextCursor: null)', async () => {
+        setupFetchOk({ replies: [makeFakeReply()], nextCursor: null });
+
+        const result = await httpImpl.replies!.getFeed!();
+
+        expect(result.replies).toHaveLength(1);
+        expect(result.nextCursor).toBeNull();
+    });
+
+    it('throws on non-OK response, surfacing the body text for debuggability', async () => {
+        global.fetch = vi.fn().mockResolvedValue({
+            ok: false,
+            status: 500,
+            text: async () => '{"status":"error","message":"prompt not found","requestId":"abc"}',
+        }) as unknown as typeof fetch;
+
+        await expect(httpImpl.replies!.getFeed!()).rejects.toThrow(
+            /coreApiFetch 500.*prompt not found/,
+        );
+    });
+
+    it('throws on response that does not match the expected schema', async () => {
+        setupFetchOk({ wrong: 'shape' });
+
+        await expect(httpImpl.replies!.getFeed!()).rejects.toThrow(/invalid response/);
+    });
+
+    it('omits date filters when callers pass an Invalid Date', async () => {
+        const fetchMock = setupFetchOk({ replies: [], nextCursor: null });
+
+        await httpImpl.replies!.getFeed!({
+            dateFrom: new Date('not-a-date'),
+            dateTo: new Date('also-bad'),
+        });
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).not.toContain('dateFrom');
+        expect(url).not.toContain('dateTo');
+    });
+
+    it('normalizes a trailing slash in CORE_API_BASE_URL (no double slash in path)', async () => {
+        process.env.CORE_API_BASE_URL = 'https://core-api.example.com/';
+        const fetchMock = setupFetchOk({ replies: [], nextCursor: null });
+
+        await httpImpl.replies!.getFeed!();
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://core-api.example.com/api/v1/replies/feed');
+        expect(url).not.toContain('//api');
+    });
+});
+
+describe('httpImpl.replies.getById', () => {
+    const originalFetch = global.fetch;
+
+    beforeEach(() => {
+        mockHeaders.mockReset();
+        mockCookies.mockReset();
+        // Default: session present, no upstream Authorization.
+        mockHeaders.mockResolvedValue(fakeHeaders(null));
+        mockCookies.mockResolvedValue(fakeCookies('reply-byid-session'));
+    });
+
+    afterEach(() => {
+        global.fetch = originalFetch;
+    });
+
+    it('GETs /api/v1/replies/:replyId and returns the parsed ReplyView', async () => {
+        const fakeReply = makeFakeReply({ id: 'r-deep' });
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            status: 200,
+            json: async () => ({ success: true, reply: fakeReply }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        const result = await httpImpl.replies!.getById!('r-deep');
+
+        const [url, init] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://app.example.com/api/v1/replies/r-deep');
+        expect(init.headers).toEqual({ authorization: 'Bearer reply-byid-session' });
+        expect(result?.record.id).toBe('r-deep');
+    });
+
+    it('URL-encodes replyId so a Firestore doc id with slashes round-trips safely', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            status: 200,
+            json: async () => ({ success: true, reply: makeFakeReply() }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.replies!.getById!('weird/id with spaces');
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toContain('/api/v1/replies/weird%2Fid%20with%20spaces');
+    });
+
+    it('returns null on 404 so the hook can render a "gone" state', async () => {
+        global.fetch = vi.fn().mockResolvedValue({
+            ok: false,
+            status: 404,
+            text: async () => '{"status":"error","message":"Reply not found"}',
+        }) as unknown as typeof fetch;
+
+        const result = await httpImpl.replies!.getById!('r-missing');
+
+        expect(result).toBeNull();
+    });
+
+    it('throws on 403 (foreign-owned private prompt) — unexpected for a deep-link', async () => {
+        global.fetch = vi.fn().mockResolvedValue({
+            ok: false,
+            status: 403,
+            text: async () => '{"status":"error","message":"Forbidden"}',
+        }) as unknown as typeof fetch;
+
+        await expect(httpImpl.replies!.getById!('r-forbidden')).rejects.toThrow(
+            /coreApiFetch 403/,
+        );
+    });
+
+    it('the non-404 throw is a CoreApiFetchError carrying structured status + path', async () => {
+        global.fetch = vi.fn().mockResolvedValue({
+            ok: false,
+            status: 403,
+            text: async () => '{"status":"error","message":"Forbidden"}',
+        }) as unknown as typeof fetch;
+
+        try {
+            await httpImpl.replies!.getById!('r-structured');
+            expect.fail('expected throw');
+        } catch (err) {
+            expect(err).toBeInstanceOf(CoreApiFetchError);
+            expect((err as CoreApiFetchError).status).toBe(403);
+            expect((err as CoreApiFetchError).path).toBe('/api/v1/replies/r-structured');
+        }
+    });
+
+    it('throws on schema mismatch', async () => {
+        global.fetch = vi.fn().mockResolvedValue({
+            ok: true,
+            status: 200,
+            json: async () => ({ success: true, reply: { not: 'a-reply' } }),
+        }) as unknown as typeof fetch;
+
+        await expect(httpImpl.replies!.getById!('r-bad')).rejects.toThrow(/invalid response/);
+    });
+
+    it('prefers an explicit upstream Authorization header over the session cookie', async () => {
+        mockHeaders.mockResolvedValue(fakeHeaders('Bearer id-token-xyz'));
+        mockCookies.mockResolvedValue(fakeCookies('ignored-session'));
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            status: 200,
+            json: async () => ({ success: true, reply: makeFakeReply() }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.replies!.getById!('r-auth-upstream');
+
+        const [, init] = fetchMock.mock.calls[0];
+        expect(init.headers).toEqual({ authorization: 'Bearer id-token-xyz' });
+    });
+
+    it('omits Authorization when no session cookie and no upstream auth', async () => {
+        mockHeaders.mockResolvedValue(fakeHeaders(null));
+        mockCookies.mockResolvedValue(fakeCookies(null));
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            status: 200,
+            json: async () => ({ success: true, reply: makeFakeReply() }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.replies!.getById!('r-anon');
+
+        const [, init] = fetchMock.mock.calls[0];
+        expect(init.headers).toEqual({});
     });
 });

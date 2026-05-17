@@ -38,24 +38,21 @@ function wrap<Fn extends AnyAsyncFn>(name: string, fn: Fn): Fn {
 export const serverProxy: InprocessImpl = {
     prompts: {
         getPromptsForUser: wrap('prompts.getPromptsForUser', httpImpl.prompts.getPromptsForUser),
-        getPromptsForOrgContext: wrap('prompts.getPromptsForOrgContext', inprocessImpl.prompts.getPromptsForOrgContext),
+        getPromptsForOrgContext: wrap('prompts.getPromptsForOrgContext', httpImpl.prompts.getPromptsForOrgContext),
         getPromptData: wrap('prompts.getPromptData', httpImpl.prompts.getPromptData),
         getCachedPromptData: wrap('prompts.getCachedPromptData', httpImpl.prompts.getCachedPromptData),
     },
     replies: {
         getRepliesForPrompt: wrap('replies.getRepliesForPrompt', httpImpl.replies.getRepliesForPrompt),
-        // Hybrid orchestrator — HTTP-fetches the core-api primitive, will
-        // gain an enrichment merge leg when reply notes split (per
-        // specs/data-separation.md). Stays on inprocessImpl per §12.5.
-        getFeed: wrap('replies.getFeed', inprocessImpl.replies.getFeed),
-        getById: wrap('replies.getById', inprocessImpl.replies.getById),
+        getFeed: wrap('replies.getFeed', httpImpl.replies.getFeed),
+        getById: wrap('replies.getById', httpImpl.replies.getById),
     },
     feeds: {
-        getPeopleList: wrap('feeds.getPeopleList', inprocessImpl.feeds.getPeopleList),
+        getPeopleList: wrap('feeds.getPeopleList', httpImpl.feeds.getPeopleList),
         getUserProfileDataByUid: wrap('feeds.getUserProfileDataByUid', httpImpl.feeds.getUserProfileDataByUid),
         getCachedUserProfileData: wrap('feeds.getCachedUserProfileData', httpImpl.feeds.getCachedUserProfileData),
         getCachedHandleResolution: wrap('feeds.getCachedHandleResolution', httpImpl.feeds.getCachedHandleResolution),
-        getCachedOrgProfileData: wrap('feeds.getCachedOrgProfileData', inprocessImpl.feeds.getCachedOrgProfileData),
+        getCachedOrgProfileData: wrap('feeds.getCachedOrgProfileData', httpImpl.feeds.getCachedOrgProfileData),
     },
     users: {
         getCachedUserByUid: wrap('users.getCachedUserByUid', httpImpl.users.getCachedUserByUid),
@@ -65,8 +62,8 @@ export const serverProxy: InprocessImpl = {
     },
     organizations: {
         getUserOrganizations: wrap('organizations.getUserOrganizations', httpImpl.organizations.getUserOrganizations),
-        getOrganization: wrap('organizations.getOrganization', inprocessImpl.organizations.getOrganization),
-        getOrganizationBySlug: wrap('organizations.getOrganizationBySlug', inprocessImpl.organizations.getOrganizationBySlug),
-        getMembers: wrap('organizations.getMembers', inprocessImpl.organizations.getMembers),
+        getOrganization: wrap('organizations.getOrganization', httpImpl.organizations.getOrganization),
+        getOrganizationBySlug: wrap('organizations.getOrganizationBySlug', httpImpl.organizations.getOrganizationBySlug),
+        getMembers: wrap('organizations.getMembers', httpImpl.organizations.getMembers),
     },
 };

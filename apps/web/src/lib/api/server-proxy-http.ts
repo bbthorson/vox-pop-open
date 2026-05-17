@@ -2,10 +2,23 @@ import 'server-only';
 import { cache } from 'react';
 import { cookies, headers } from 'next/headers';
 import { z } from 'zod';
-import { HandleResolutionSchema, OrganizationViewSchema, ProfileViewSchema, PromptViewSchema, ReplyViewSchema, UserProfileDataSchema } from 'shared/types';
+import { EnrichedReplierSchema, HandleResolutionSchema, OrganizationMemberViewSchema, OrganizationViewSchema, OrgProfileDataSchema, ProfileViewSchema, PromptViewSchema, ReplyViewSchema, UserProfileDataSchema } from 'shared/types';
 import { APP_CONFIG } from '@/config/app';
 import { SESSION_COOKIE_NAME } from '@/lib/constants';
+import { coreApiFetch, CoreApiFetchError, withQuery as withQueryCoreApi } from './core-api-fetch';
+import type { ReplyFeedFilters } from '@vox-pop/core/services/replies';
 import type { InprocessImpl } from './server-proxy-inprocess';
+
+/**
+ * Convert a Date to ISO string, returning undefined for missing or Invalid
+ * Date inputs. Defends the orchestrator URL-builders against malformed Date
+ * filters — `Invalid Date.toISOString()` throws RangeError, which would
+ * surface as an opaque client crash instead of just omitting the filter.
+ */
+function toIsoIfValid(d: Date | undefined): string | undefined {
+    if (!d || Number.isNaN(d.getTime())) return undefined;
+    return d.toISOString();
+}
 
 /**
  * HTTP transport for `serverProxy`. Each method here calls the `/api/v1/*`
@@ -154,6 +167,14 @@ type UserDataByUidResult = Awaited<ReturnType<InprocessImpl['users']['getUserDat
 type UserOrganizationsResult = Awaited<ReturnType<InprocessImpl['organizations']['getUserOrganizations']>>;
 type PromptsForUserResult = Awaited<ReturnType<InprocessImpl['prompts']['getPromptsForUser']>>;
 type RepliesForPromptResult = Awaited<ReturnType<InprocessImpl['replies']['getRepliesForPrompt']>>;
+type ReplyByIdResult = Awaited<ReturnType<InprocessImpl['replies']['getById']>>;
+type ReplyFeedResult = Awaited<ReturnType<InprocessImpl['replies']['getFeed']>>;
+type OrganizationResult = Awaited<ReturnType<InprocessImpl['organizations']['getOrganization']>>;
+type OrganizationBySlugResult = Awaited<ReturnType<InprocessImpl['organizations']['getOrganizationBySlug']>>;
+type OrganizationMembersResult = Awaited<ReturnType<InprocessImpl['organizations']['getMembers']>>;
+type PromptsForOrgContextResult = Awaited<ReturnType<InprocessImpl['prompts']['getPromptsForOrgContext']>>;
+type CachedOrgProfileDataResult = Awaited<ReturnType<InprocessImpl['feeds']['getCachedOrgProfileData']>>;
+type PeopleListResult = Awaited<ReturnType<InprocessImpl['feeds']['getPeopleList']>>;
 
 /**
  * HTTP-backed serverProxy methods. Shape is a partial of `InprocessImpl` —
@@ -183,6 +204,71 @@ function withQuery(path: string, params: Record<string, string | number | boolea
 // checking shape compatibility with `PartialHttpImpl`.
 export const httpImpl = {
     replies: {
+        // Cross-prompt reply feed — paginated, reverse-chronological. The
+        // endpoint returns `{ replies, nextCursor }` (no envelope wrapper),
+        // so this uses `coreApiFetch` rather than `getJson`. Per the
+        // architecture reshape plan, all orchestration lives in core-api;
+        // apps/web is a dumb client that just fetches and renders.
+        getFeed: async (
+            filters?: ReplyFeedFilters,
+            pagination?: { limit?: number; cursor?: string | null },
+        ): Promise<ReplyFeedResult> => {
+            const path = withQueryCoreApi('/api/v1/replies/feed', {
+                limit: pagination?.limit,
+                cursor: pagination?.cursor ?? undefined,
+                promptId: filters?.promptId,
+                status: filters?.status,
+                readStatus: filters?.readStatus,
+                // Dates are serialized as ISO so they round-trip through the
+                // URLSearchParams encoding; validity-check before serializing
+                // — `Invalid Date.toISOString()` throws RangeError.
+                dateFrom: toIsoIfValid(filters?.dateFrom),
+                dateTo: toIsoIfValid(filters?.dateTo),
+            });
+            return coreApiFetch(
+                path,
+                z.object({
+                    // Endpoint returns `ReplyViewPublic[]` — owner-only fields
+                    // are stripped at the route layer. ReplyViewSchema accepts
+                    // the stripped shape because those fields are optional on
+                    // the wider schema.
+                    replies: z.array(ReplyViewSchema),
+                    nextCursor: z.string().nullable(),
+                }),
+            );
+        },
+        // Single-reply lookup. Powers deep-link recovery in the Replies tab
+        // when the URL carries a replyId that lives past the loaded feed
+        // pages. Uses `coreApiFetch` rather than `getJson` because the
+        // endpoint returns `{ success: true, reply: ... }` instead of the
+        // standard `{ success: true, data: ... }` envelope — a quirk of the
+        // reply endpoints that pre-dates the envelope convention. Once the
+        // endpoint shape is normalized in a future pass, this can move onto
+        // `getJson` like the other methods here. 404 maps to `null` so the
+        // deep-link hook can render a "gone" state; 403 (foreign-owned
+        // private prompt) still throws — that's unexpected for a deep-link
+        // the user just clicked and surfacing it loudly is correct.
+        getById: async (replyId: string): Promise<ReplyByIdResult> => {
+            try {
+                const { reply } = await coreApiFetch(
+                    `/api/v1/replies/${encodeURIComponent(replyId)}`,
+                    z.object({
+                        success: z.literal(true),
+                        // Endpoint strips owner-only fields server-side, but
+                        // those slots are optional on the wider schema so
+                        // parsing succeeds (same trick `getRepliesForPrompt`
+                        // uses below).
+                        reply: ReplyViewSchema,
+                    }),
+                );
+                return reply;
+            } catch (err) {
+                if (err instanceof CoreApiFetchError && err.status === 404) {
+                    return null;
+                }
+                throw err;
+            }
+        },
         getRepliesForPrompt: async (
             promptId: string,
             _viewerUid: string | null,
@@ -247,6 +333,23 @@ export const httpImpl = {
                 { allowNull: true },
             );
         }),
+        getPromptsForOrgContext: async (
+            orgId: string,
+            limit: number = 20,
+            lastPromptId?: string,
+            publicOnly: boolean = false,
+        ): Promise<PromptsForOrgContextResult> => {
+            // Endpoint requires membership in the org; returns 403 for
+            // non-members (which throws here). The serverProxy `nextCursor`
+            // shape is dropped — callers get just the array (envelope's
+            // top-level nextCursor is stripped during envelope validation).
+            const path = withQuery(`/api/v1/organizations/${encodeURIComponent(orgId)}/prompts`, {
+                limit,
+                cursor: lastPromptId,
+                publicOnly: publicOnly ? 'true' : undefined,
+            });
+            return getJson(path, z.array(PromptViewSchema));
+        },
     },
     feeds: {
         getCachedHandleResolution: cache(async (handle: string): Promise<ResolveHandleResult> => {
@@ -272,6 +375,28 @@ export const httpImpl = {
             return getJson(
                 `/api/v1/users/${encodeURIComponent(handle)}/profile`,
                 UserProfileDataSchema.nullable(),
+                { allowNull: true },
+            );
+        }),
+        getPeopleList: async (
+            // userId is derived from auth server-side; arg kept for inprocess parity.
+            _userId: string,
+            orgId?: string | null,
+        ): Promise<PeopleListResult> => {
+            // Endpoint requires auth; truthy orgId scopes to org context,
+            // null / undefined / empty string = personal context.
+            const path = withQuery('/api/v1/people/list', {
+                orgId: orgId || undefined,
+            });
+            return getJson(path, z.array(EnrichedReplierSchema));
+        },
+        getCachedOrgProfileData: cache(async (slug: string): Promise<CachedOrgProfileDataResult> => {
+            // Aggregated org-profile-page payload (org details + public prompts
+            // + RSS summary). Endpoint returns 404 on not-found; in-process
+            // counterpart returns null.
+            return getJson(
+                `/api/v1/organizations/slug/${encodeURIComponent(slug)}/profile`,
+                OrgProfileDataSchema.nullable(),
                 { allowNull: true },
             );
         }),
@@ -324,6 +449,40 @@ export const httpImpl = {
             return getJson(
                 `/api/v1/users/me/organizations`,
                 z.array(OrganizationViewSchema),
+            );
+        },
+        getOrganization: async (
+            orgId: string,
+            // Endpoint derives `currentUserId` from auth, so this arg is
+            // ignored. Kept in the signature for inprocess parity.
+            _currentUserId?: string,
+        ): Promise<OrganizationResult> => {
+            // Endpoint requires membership; returns 403 to non-members (throws
+            // here), 404 for missing orgs (maps to null via allowNull).
+            return getJson(
+                `/api/v1/organizations/${encodeURIComponent(orgId)}`,
+                OrganizationViewSchema.nullable(),
+                { allowNull: true },
+            );
+        },
+        getOrganizationBySlug: async (
+            slug: string,
+            _currentUserId?: string,
+        ): Promise<OrganizationBySlugResult> => {
+            // Public endpoint; auth optional (currentUserRole on the view is
+            // computed from the forwarded session cookie when present). 404
+            // for missing slugs maps to null.
+            return getJson(
+                `/api/v1/organizations/slug/${encodeURIComponent(slug)}`,
+                OrganizationViewSchema.nullable(),
+                { allowNull: true },
+            );
+        },
+        getMembers: async (orgId: string): Promise<OrganizationMembersResult> => {
+            // Endpoint requires membership; non-members get 403 (throws).
+            return getJson(
+                `/api/v1/organizations/${encodeURIComponent(orgId)}/members`,
+                z.array(OrganizationMemberViewSchema),
             );
         },
     },
