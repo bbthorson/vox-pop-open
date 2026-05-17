@@ -83,7 +83,7 @@ Sorted by `path`, then `method`.
 | parity | GET | /api/v1/users/[handle] | `apps/web/src/app/api/v1/users/[handle]/route.ts:28` | `apps/core-api/src/adapters/inbound/rest/users.ts:101` | bearer-optional | none | `{ success: true, data: UserProfile \| ProfileViewBasic }` | Owner-aware projection |
 | parity | GET | /api/v1/users/[handle]/profile | `apps/web/src/app/api/v1/users/[handle]/profile/route.ts:20` | `apps/core-api/src/adapters/inbound/rest/users-profile.ts:26` | public | none | `{ success: true, data: { profile, prompts, repliers } }` | Public user-profile page payload |
 | parity | GET | /api/v1/users/[handle]/prompts | `apps/web/src/app/api/v1/users/[handle]/prompts/route.ts:36` | `apps/core-api/src/adapters/inbound/rest/users-prompts.ts:37` | bearer-optional | `QuerySchema` | `{ success: true, data: PromptView[], nextCursor }` | Owner sees live + archived; others see live only |
-| parity | POST | /api/v1/users/badges/read | `apps/web/src/app/api/v1/users/badges/read/route.ts:10` | `apps/core-api/src/adapters/inbound/rest/users-actions.ts:99` | bearer-required | `BadgeResetRequestSchema` | `{ success: true }` | Reset newReplier / unreadReply counters |
+| core-only | POST | /api/v1/users/badges/read | — | `apps/core-api/src/adapters/inbound/rest/users-actions.ts:99` | bearer-required | `BadgeResetRequestSchema` | `{ success: true }` | apps/web parity deleted in PR-B; reset newReplier / unreadReply counters |
 | parity | GET | /api/v1/users/me | `apps/web/src/app/api/v1/users/me/route.ts:66` | `apps/core-api/src/adapters/inbound/rest/users-me.ts:42` | bearer-required | none | full user profile (no envelope) | Returns PII without `success`/`data` wrapper |
 | parity | PATCH | /api/v1/users/me | `apps/web/src/app/api/v1/users/me/route.ts:24` | `apps/core-api/src/adapters/inbound/rest/users-me.ts:58` | bearer-required | `UpdateUserSchema` | `{ success: true, updates }` | Transactional handle-swap |
 | web-only-by-design | GET | /api/v1/users/me/call-forwarding | `apps/web/src/app/api/v1/users/me/call-forwarding/route.ts:15` | — | bearer-required | none | `{ success: true, data: ForwardingConfig }` | IVR (Twilio). See `memory/project_ivr_stays_hosted.md` |
@@ -91,9 +91,9 @@ Sorted by `path`, then `method`.
 | web-only-by-design | DELETE | /api/v1/users/me/call-forwarding | `apps/web/src/app/api/v1/users/me/call-forwarding/route.ts:61` | — | bearer-required | none | 204 | IVR teardown — hosted-only |
 | web-only-by-design | POST | /api/v1/users/me/call-forwarding/verify | `apps/web/src/app/api/v1/users/me/call-forwarding/verify/route.ts:18` | — | bearer-required | none | `{ success: true, data: { status: 'verifying', message } }` | IVR test call — hosted-only |
 | parity | POST | /api/v1/users/me/delete | `apps/web/src/app/api/v1/users/me/delete/route.ts:23` | `apps/core-api/src/adapters/inbound/rest/users-me.ts:149` | bearer-required | `DeleteSchema` (literal `confirm: true`) | `{ success: true, message }` | Soft-delete; revokes refresh tokens; releases handle |
-| parity | GET | /api/v1/users/me/organizations | `apps/web/src/app/api/v1/users/me/organizations/route.ts:16` | `apps/core-api/src/adapters/inbound/rest/users-me.ts:124` | bearer-required | none | `{ success: true, data: OrganizationView[] }` | Hydrated orgs list |
+| core-only | GET | /api/v1/users/me/organizations | — | `apps/core-api/src/adapters/inbound/rest/users-me.ts:125` | bearer-required | none | `{ success: true, data: OrganizationView[] }` | apps/web parity deleted in PR-B; hydrated orgs list |
 | web-only-by-design | GET | /api/v1/users/me/phone-lookup | `apps/web/src/app/api/v1/users/me/phone-lookup/route.ts:14` | — | bearer-required | none (query: `phone`) | `{ success: true, data: { lineType, carrier } }` | IVR / Twilio lookup — hosted-only |
-| parity | POST | /api/v1/users/switch-org | `apps/web/src/app/api/v1/users/switch-org/route.ts:15` | `apps/core-api/src/adapters/inbound/rest/users-actions.ts:25` | bearer-required | `SwitchOrgRequestSchema` | `{ success: true, data: { currentOrg, orgs } }` | Re-denormalizes orgs claim map |
+| core-only | POST | /api/v1/users/switch-org | — | `apps/core-api/src/adapters/inbound/rest/users-actions.ts:25` | bearer-required | `SwitchOrgRequestSchema` | `{ success: true, data: { currentOrg, orgs } }` | apps/web parity deleted in PR-B; re-denormalizes orgs claim map. Called from the browser by OrgContextSwitcher.tsx via authenticatedApi → cross-origin to core-api (requires NEXT_PUBLIC_CORE_API_BASE_URL set) |
 | web-only-by-design | POST | /api/v1/webhooks/sip | `apps/web/src/app/api/v1/webhooks/sip/route.ts` | — | webhook (Twilio) | `FormData` | `text/xml` (TwiML) | Inbound call routing — hosted-only |
 | web-only-by-design | POST | /api/v1/webhooks/sip/handle-input | `apps/web/src/app/api/v1/webhooks/sip/handle-input/route.ts` | — | webhook (Twilio) | `FormData` | `text/xml` (TwiML) | DTMF input — hosted-only |
 | web-only-by-design | POST | /api/v1/webhooks/sip/record | `apps/web/src/app/api/v1/webhooks/sip/record/route.ts` | — | webhook (Twilio) | `FormData` | `text/xml` (TwiML) | Recording-complete — hosted-only |
@@ -103,10 +103,10 @@ Sorted by `path`, then `method`.
 
 | status | count | comment |
 | :-- | --: | :-- |
-| `parity` | 43 | Both backends serve. Core-api is source of truth post-flip. |
+| `parity` | 40 | Both backends serve. Core-api is source of truth post-flip. |
 | `web-only-by-design` | 12 | Auth/session, csp-report, IVR (4 call-forwarding + 1 phone-lookup), 4 SIP webhooks. |
 | `web-only-deferred` | 4 | Atproto OAuth — reclassified 2026-04-26, port deferred but not by-design-permanent. |
-| `core-only` | 12 | All 12 are org endpoints whose apps/web parity files were deleted in PR-A (Post-4a roadmap). Nothing else has ever been `core-only`. |
+| `core-only` | 15 | 12 org endpoints from PR-A + 3 users endpoints from PR-B (switch-org, badges/read, me/organizations) — all had their apps/web parity files deleted as part of the Post-4a roadmap. |
 | `gap` | 0 | Re-flip baseline as of 2026-04-26. |
 | **total** | **71** | |
 
