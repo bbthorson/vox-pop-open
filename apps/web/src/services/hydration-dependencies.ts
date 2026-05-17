@@ -6,7 +6,7 @@ import { firebaseCoreServices } from './core-services-firebase';
 import { firebaseReplyDependencies } from './replies-dependencies';
 import type { PromptDocument } from 'shared/types/storage';
 import type { ProfileView } from 'shared/types';
-import type { HydrationDependencies } from '@vox-pop/core/services/hydration-dependencies';
+import type { HydrationDependencies } from '@vox-pop/core/ports/hydration-dependencies';
 
 // Re-export the interface so apps/web consumers can continue to import it
 // from `@/services/hydration-dependencies` if needed.

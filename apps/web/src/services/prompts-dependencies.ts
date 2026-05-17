@@ -3,14 +3,14 @@ import { getAdminDb } from '@/lib/firebase/admin';
 import { PromptDocument, PromptDocumentSchema } from 'shared/types/storage';
 import { PromptRecordSchema } from 'shared/types';
 import logger from '@/lib/logger';
-import type { PromptDependencies, PromptQueryOptions } from '@vox-pop/core/services/prompts-dependencies';
+import type { PromptDependencies, PromptQueryOptions } from '@vox-pop/core/ports/prompts-dependencies';
 
 // Re-export interface types so apps/web callers can continue importing from this path.
 export type {
     PromptDependencies,
     PromptQueryOptions,
     ActivityRecord,
-} from '@vox-pop/core/services/prompts-dependencies';
+} from '@vox-pop/core/ports/prompts-dependencies';
 
 // --- Firestore-backed default implementation ---
 

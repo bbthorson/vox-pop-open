@@ -5,7 +5,7 @@ import {
     OrganizationMemberRecordSchema,
     OrgInviteRecordSchema,
 } from 'shared/types/records';
-import type { OrganizationDependencies } from '@vox-pop/core/services/organizations-dependencies';
+import type { OrganizationDependencies } from '@vox-pop/core/ports/organizations-dependencies';
 
 // Re-export so apps/web callers can import the interface from the same path
 // they always have.

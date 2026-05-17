@@ -2,13 +2,13 @@
 
 > **Status:** Plan, no code yet. Step 2 of the docs-site plan (after the Astro Starlight scaffold at `vox-pop-core/docs/`).
 > **Owner:** Open-core API surface — work lands on private master, syncs to public.
-> **Scope:** `apps/core-api/src/routes/*.ts` + docs site embedding.
+> **Scope:** `apps/core-api/src/adapters/inbound/rest/*.ts` + docs site embedding.
 
 ---
 
 ## 1. Goal
 
-Generate an OpenAPI 3 spec from the Zod schemas already defined in `apps/core-api/src/routes/*.ts`, embed it via [Scalar](https://scalar.com/) on the public docs site at `docs.phonicfactory.com/api/overview`. Replaces the current placeholder page with a live per-endpoint reference.
+Generate an OpenAPI 3 spec from the Zod schemas already defined in `apps/core-api/src/adapters/inbound/rest/*.ts`, embed it via [Scalar](https://scalar.com/) on the public docs site at `docs.phonicfactory.com/api/overview`. Replaces the current placeholder page with a live per-endpoint reference.
 
 **Why generated, not hand-written:**
 1. Single source of truth — the same Zod schema validates the wire format and generates the docs. Schema drift becomes impossible.

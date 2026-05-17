@@ -5,7 +5,7 @@ vi.mock('server-only', () => { return {}; });
 
 import { PromptService } from './prompts';
 import { PromptDependencies } from './prompts-dependencies';
-import type { CoreServices } from '@vox-pop/core/services/core-services';
+import type { CoreServices } from '@vox-pop/core/ports/core-services';
 import type { PromptDocument } from 'shared/types/storage';
 
 describe('PromptService', () => {

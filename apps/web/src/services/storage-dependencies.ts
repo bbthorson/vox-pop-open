@@ -1,9 +1,9 @@
 import 'server-only';
 import { getAdminStorage } from '@/lib/firebase/admin';
-import type { BlobStore } from '@vox-pop/core/services/storage-dependencies';
+import type { BlobStore } from '@vox-pop/core/ports/storage-dependencies';
 
 // Re-export the interface so apps/web callers can import it from this path.
-export type { BlobStore } from '@vox-pop/core/services/storage-dependencies';
+export type { BlobStore } from '@vox-pop/core/ports/storage-dependencies';
 
 /**
  * Firebase Storage-backed `BlobStore`. Handles two URL formats in

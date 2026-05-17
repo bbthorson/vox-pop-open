@@ -8,19 +8,19 @@ import logger from '@/lib/logger';
 import type {
     ReplyDependencies,
     AggregateDeltaAccumulator,
-} from '@vox-pop/core/services/replies-dependencies';
+} from '@vox-pop/core/ports/replies-dependencies';
 import {
     sentimentKey,
     promptAggregateUpdate,
     computeAggregateDelta,
-} from '@vox-pop/core/services/replies-dependencies';
+} from '@vox-pop/core/ports/replies-dependencies';
 
 // Re-export so apps/web callers can import the interface from the same path.
 export type {
     ReplyDependencies,
     ReplyQueryOptions,
     ReplyActivityRecord,
-} from '@vox-pop/core/services/replies-dependencies';
+} from '@vox-pop/core/ports/replies-dependencies';
 
 const increment = (delta: number) => firestore.FieldValue.increment(delta);
 

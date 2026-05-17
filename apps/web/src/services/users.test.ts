@@ -3,7 +3,7 @@ vi.mock('server-only', () => ({}));
 
 import { UserService } from './users';
 import type { UserDependencies } from './users-dependencies';
-import type { CoreServices } from '@vox-pop/core/services/core-services';
+import type { CoreServices } from '@vox-pop/core/ports/core-services';
 import { ConflictError } from 'shared/errors';
 
 function makeMockDeps(overrides: Partial<UserDependencies> = {}): UserDependencies {

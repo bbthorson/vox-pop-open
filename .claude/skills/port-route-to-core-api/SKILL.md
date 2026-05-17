@@ -8,7 +8,7 @@ description: Port one /api/v1/* route handler from apps/web into apps/core-api a
 One /api/v1/* endpoint at a time lifts from apps/web's Next.js Route Handler into apps/core-api's Hono service. Each port:
 
 1. Identifies the service methods the endpoint calls (transitively — UserService.getUserData pulls in HydrationService if it hits a hydrate method)
-2. Fills in those methods in `apps/core-api/src/services/*-dependencies.ts`, leaving everything else as throwing stubs
+2. Fills in those methods in `apps/core-api/src/adapters/outbound/firebase/*-dependencies.ts`, leaving everything else as throwing stubs
 3. Adds the Hono route, registers it in `src/app.ts`, writes a vitest test
 4. Ships as a Draft PR, addresses Gemini review in-code (not via web UI)
 
@@ -42,7 +42,7 @@ and confirm the method export actually exists on the line cited in the row. If a
 **Update the ledger as part of the port PR.** In the same commit that adds the Hono route, edit the matching row:
 
 - Flip `status` from `gap` to `parity`.
-- Fill in the `core-api file` column with the new path + line number (e.g. `apps/core-api/src/routes/foo.ts:42`).
+- Fill in the `core-api file` column with the new path + line number (e.g. `apps/core-api/src/adapters/inbound/rest/foo.ts:42`).
 - Adjust `request schema` / `response shape` if your port intentionally diverges (rare — usually parity is the goal).
 
 ## Step 1 — Read the parity handler
@@ -73,7 +73,7 @@ Output: a flat list of binding methods to implement across `users-dependencies.t
 
 ## Step 3 — Expand bindings
 
-For each binding file in `apps/core-api/src/services/`:
+For each binding file in `apps/core-api/src/adapters/outbound/firebase/`:
 
 - **If the file exists**: fill in the listed methods by copying the implementation from `apps/web/src/services/<binding>.ts` (same binding name). Adjust imports:
   - Drop `import 'server-only';` (core-api isn't a Next.js runtime).
@@ -86,7 +86,7 @@ Critical: do NOT port methods that aren't needed. Every stub is a future signal 
 
 ## Step 4 — Wire services in core-services-firebase
 
-Edit `apps/core-api/src/services/core-services-firebase.ts`:
+Edit `apps/core-api/src/adapters/outbound/firebase/core-services-firebase.ts`:
 
 - If a new service is being wired (e.g., first time PromptService is reachable), import the class and construct the singleton at the bottom of the file.
 - Replace the `notYetPorted` entries in the `firebaseCoreServices` aggregate for the methods the new endpoint uses, delegating to the singleton.
@@ -96,7 +96,7 @@ Module-load order note: if the new service's constructor reads `firebaseCoreServ
 
 ## Step 5 — Write the route handler
 
-Create `apps/core-api/src/routes/<name>.ts`:
+Create `apps/core-api/src/adapters/inbound/rest/<name>.ts`:
 
 ```typescript
 import { Hono } from 'hono';
@@ -119,7 +119,7 @@ Conventions:
 - Nested routes: for `/api/v1/users/:handle/prompts`, the route file owns the path tail (`/:handle/prompts`) and `app.ts` mounts it at `/api/v1/users`.
 - Not-found semantics: if the service returns `null` and the endpoint should 404, return `c.json({ success: false, error: 'Not found' }, 404)`. Matches apps/web's pattern.
 - Auth middleware: apply `requireAuth()` for bearer-required routes or `optionalAuth()` for bearer-optional / owner-aware projection. Both live in [`apps/core-api/src/middleware/auth.ts`](../../../apps/core-api/src/middleware/auth.ts) and verify Firebase ID tokens or session cookies under `Authorization: Bearer …`.
-- Auth read inside the handler: `const viewerUid = c.get('viewerUid');` — type is `string` after `requireAuth()` (use `!` to assert), `string | null` after `optionalAuth()`. See `apps/core-api/src/routes/prompts.ts:102` for the canonical owner-aware branching pattern.
+- Auth read inside the handler: `const viewerUid = c.get('viewerUid');` — type is `string` after `requireAuth()` (use `!` to assert), `string | null` after `optionalAuth()`. See `apps/core-api/src/adapters/inbound/rest/prompts.ts:102` for the canonical owner-aware branching pattern.
 
 ## Step 6 — Register in app.ts
 
@@ -127,7 +127,7 @@ Add the import and `a.route('/api/v1/<prefix>', <name>Route);` line to `apps/cor
 
 ## Step 7 — Write the test
 
-Create `apps/core-api/src/routes/<name>.test.ts`. Model on `resolve.test.ts` — mock both `core-services-firebase` (to control the service return value) and `firebase-admin` (to satisfy the rate-limit middleware without real Firestore).
+Create `apps/core-api/src/adapters/inbound/rest/<name>.test.ts`. Model on `resolve.test.ts` — mock both `core-services-firebase` (to control the service return value) and `firebase-admin` (to satisfy the rate-limit middleware without real Firestore).
 
 Required cases:
 1. **Happy path** — service returns data; assert envelope is `{ success: true, data: <expected> }` and status is 200.
@@ -208,7 +208,7 @@ Report:
 - **Error-handler status cast uses `ContentfulStatusCode`.** Not a hand-enumerated union. `ServiceError` subclasses include 429, 500, etc. that a short union omits. See `apps/core-api/src/middleware/error-handler.ts`.
 - **HydrationService has a keystone-shaped dep tree.** Almost every "real" service method hits hydration (hydratePrompt, hydrateOrganization, hydrateReply). Expect your first endpoint in a new domain (prompts, replies) to pull in the hydration-dep method too — don't budget as if only the direct service is needed.
 - **PromptService.getPromptData uses `services.hydration.hydratePrompt`.** Which calls `this.deps.loadUser(authorId)`. So to port `/api/v1/prompts/{id}`, you need `loadUser` implemented in `hydration-dependencies.ts`. Plan the binding expansion accordingly.
-- **Owner-aware projection.** Endpoints like `/api/v1/prompts/{id}` and `/api/v1/users/{handle}/prompts` branch on `viewerUid`. Use `optionalAuth()` middleware and read `c.get('viewerUid')` (`string | null`); branch on `viewerUid !== null && viewerUid === record.authorId` for the owner-only fields. Reference: `apps/core-api/src/routes/prompts.ts:102` (`/prompts/[promptId]`) and `apps/core-api/src/routes/users-prompts.ts:37` (`/users/[handle]/prompts`).
+- **Owner-aware projection.** Endpoints like `/api/v1/prompts/{id}` and `/api/v1/users/{handle}/prompts` branch on `viewerUid`. Use `optionalAuth()` middleware and read `c.get('viewerUid')` (`string | null`); branch on `viewerUid !== null && viewerUid === record.authorId` for the owner-only fields. Reference: `apps/core-api/src/adapters/inbound/rest/prompts.ts:102` (`/prompts/[promptId]`) and `apps/core-api/src/adapters/inbound/rest/users-prompts.ts:37` (`/users/[handle]/prompts`).
 - **esbuild is the build tool, not tsc.** `npm run build -w @vox-pop/core-api` runs `node esbuild.config.mjs`, which bundles the workspace deps (`@vox-pop/core`, `@vox-pop/shared`) inline. `tsc` is used only for typecheck (`tsc --noEmit`). If you find yourself adding a tsc-emit step, you've gone off-script.
 - **No React `cache()` wrappers.** Apps/web wraps some peer-service lookups with `cache()` for RSC per-render dedup. Core-api isn't an RSC runtime — don't copy those wrappers. If a single endpoint surfaces an N+1, reintroduce request-scoped batching via Hono context at that point.
 - **Don't use the GitHub web UI "commit suggestion" button.** It's anchor-sensitive and has corrupted files twice on this project by replacing the wrong line. Always apply Gemini's suggestions manually via `Edit` on your branch.

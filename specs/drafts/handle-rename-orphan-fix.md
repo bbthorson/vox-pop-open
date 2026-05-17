@@ -2,7 +2,7 @@
 
 > **Status:** Plan, no code yet. Fix shape known; small targeted PR.
 > **Owner:** Follow-up to PR #380.
-> **Scope:** `apps/core-api/src/routes/users-me.ts` only.
+> **Scope:** `apps/core-api/src/adapters/inbound/rest/users-me.ts` only.
 
 ---
 
@@ -16,7 +16,7 @@ Flagged by Gemini on PR #380 (HIGH severity); rejected in that PR because it pre
 
 ## 2. Fix
 
-Inside the `db.runTransaction` block in `apps/core-api/src/routes/users-me.ts` `POST /handle`:
+Inside the `db.runTransaction` block in `apps/core-api/src/adapters/inbound/rest/users-me.ts` `POST /handle`:
 
 1. Read the user doc FIRST in the transaction: `const userDoc = await t.get(userRef); const oldHandle = userDoc.data()?.handle;`
 2. Do the existing new-handle reservation logic.
@@ -35,7 +35,7 @@ All inside the same transaction — handle release and reclaim must be atomic wi
 
 ## 4. Tests
 
-Add two tests to `apps/core-api/src/routes/users-me.test.ts`:
+Add two tests to `apps/core-api/src/adapters/inbound/rest/users-me.test.ts`:
 
 1. **Rename deletes old handle doc.** Pre-seed `handles/alice` (uid=u1) + `users/u1` (handle=alice). POST `/handle` with `{handle: 'alice2'}` as u1. Assert: `handles/alice2` exists (uid=u1), `handles/alice` does NOT exist, `users/u1.handle === 'alice2'`.
 2. **Re-claim same handle is a no-op on the handle doc.** Pre-seed `handles/alice` (uid=u1). POST `/handle` with `{handle: 'alice'}` as u1. Assert: `handles/alice.createdAt` unchanged (we preserve the original timestamp).

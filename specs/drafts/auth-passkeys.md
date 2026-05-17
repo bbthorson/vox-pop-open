@@ -107,7 +107,7 @@ Allowed origin(s) for verification: derived from `ALLOWED_ORIGINS` (already exis
 
 ## 6. Backend endpoints
 
-All four mount under `/api/v1/auth/passkey/`. Implemented in new file `apps/core-api/src/routes/auth-passkey.ts`, wired in `apps/core-api/src/app.ts`.
+All four mount under `/api/v1/auth/passkey/`. Implemented in new file `apps/core-api/src/adapters/inbound/rest/auth-passkey.ts`, wired in `apps/core-api/src/app.ts`.
 
 ### 6.1 `POST /api/v1/auth/passkey/register/options`
 **Auth:** `requireAuth()` — user must already be signed in (via phone or magic link) to register a passkey.
@@ -314,7 +314,7 @@ Registration endpoints (`register/options`, `register/verify`) use `RATE_LIMITS.
 
 ## 11. Testing
 
-### Backend unit tests (`apps/core-api/src/routes/auth-passkey.test.ts`)
+### Backend unit tests (`apps/core-api/src/adapters/inbound/rest/auth-passkey.test.ts`)
 - `register/options` with no existing passkeys returns options + challenge stored.
 - `register/options` with existing passkeys populates `excludeCredentials`.
 - `register/verify` happy path stores credential, deletes challenge.
@@ -363,12 +363,12 @@ simplewebauthn ships test fixtures we can use to forge valid assertions.
 2. `packages/shared/api-codecs/index.ts` — re-export
 3. `packages/shared/types/records.ts` — `PasskeyCredentialRecord`, `PasskeyChallengeRecord` types
 4. `apps/core-api/package.json` — add `@simplewebauthn/server`
-5. `apps/core-api/src/services/passkey-service.ts` — Firestore I/O
+5. `apps/core-api/src/adapters/outbound/firebase/passkey-service.ts` — Firestore I/O
 6. `apps/core-api/src/lib/app-config.ts` — add `getRpId()`, `getRpName()`, `getExpectedOrigins()`
 7. `apps/core-api/src/middleware/rate-limit.ts` — add `RATE_LIMITS.auth` bucket
-8. `apps/core-api/src/routes/auth-passkey.ts` — 4 handlers
+8. `apps/core-api/src/adapters/inbound/rest/auth-passkey.ts` — 4 handlers
 9. `apps/core-api/src/app.ts` — mount route
-10. `apps/core-api/src/routes/auth-passkey.test.ts` — unit tests
+10. `apps/core-api/src/adapters/inbound/rest/auth-passkey.test.ts` — unit tests
 11. `apps/core-api/apphosting.yaml` — add `WEBAUTHN_RP_ID`, `WEBAUTHN_RP_NAME` env vars
 12. `specs/auth-architecture.md` — note passkey endpoints + custom-token re-use
 
@@ -379,7 +379,7 @@ simplewebauthn ships test fixtures we can use to forge valid assertions.
 
 ### E.3 — SettingsForm passkey management
 - `apps/web/src/components/features/user/SettingsForm.tsx` — add passkeys section
-- `apps/web/src/app/api/v1/users/me/passkeys` route OR `apps/core-api/src/routes/users-me-passkeys.ts` — list/rename/delete endpoints (decide based on phase-4 carve-out state)
+- `apps/web/src/app/api/v1/users/me/passkeys` route OR `apps/core-api/src/adapters/inbound/rest/users-me-passkeys.ts` — list/rename/delete endpoints (decide based on phase-4 carve-out state)
 
 ### E.4 — Docs + polish
 - `specs/auth-architecture.md` — full passkey section

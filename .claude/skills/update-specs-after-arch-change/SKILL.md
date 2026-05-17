@@ -34,7 +34,7 @@ For each touched directory, infer what kind of doc would describe it:
 | :--- | :--- |
 | `packages/shared/types/` | `specs/data-model.md`, `specs/lexicons.md` (AT Proto records) |
 | `packages/core/services/` | `specs/architecture.md` (service layer), feature-specific spec if one exists |
-| `apps/core-api/src/routes/` | `specs/architecture.md` (REST conventions), `specs/api-ledger.md` (per-route ledger) |
+| `apps/core-api/src/adapters/inbound/rest/` | `specs/architecture.md` (REST conventions), `specs/api-ledger.md` (per-route ledger) |
 | `apps/web/src/services/` | `specs/data-separation.md` (orchestration), `specs/frontend-patterns.md` |
 | `apps/web/src/app/(...)/` | `specs/frontend-patterns.md`, `specs/design-system.md` |
 | `apps/mobile/` | `specs/mobile-app.md` |

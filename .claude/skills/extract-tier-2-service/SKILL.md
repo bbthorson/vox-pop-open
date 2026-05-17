@@ -59,9 +59,9 @@ Copy `apps/core-api/apphosting.yaml`. Adjust:
 For each method/endpoint that's moving:
 
 1. **Read its current implementation** in the source location.
-2. **Adapt the route handler**: rewrite as a Hono route (`app.get('/path', requireAuth(), async (c) => { ... })`) using the same shape as `apps/core-api/src/routes/*.ts`.
+2. **Adapt the route handler**: rewrite as a Hono route (`app.get('/path', requireAuth(), async (c) => { ... })`) using the same shape as `apps/core-api/src/adapters/inbound/rest/*.ts`.
 3. **Adapt the service**: if the source was a class with `Service` + `Dependencies` shape, copy both. The interface lives in `packages/hosted/services/<name>-dependencies.ts` (this skill is specifically for tier-2 services; tier-1 interfaces would go in `packages/core/` but those aren't this skill's target); the Firebase-backed binding lives in `apps/<service>/src/services/`.
-4. **Adapt the Firestore deps binding**: same pattern as `apps/core-api/src/services/replies-dependencies.ts` — Firebase Admin SDK calls with Zod-validated parse helpers.
+4. **Adapt the Firestore deps binding**: same pattern as `apps/core-api/src/adapters/outbound/firebase/replies-dependencies.ts` — Firebase Admin SDK calls with Zod-validated parse helpers.
 5. **Adapt tests**: copy + update import paths.
 
 **Cross-tier service calls.** If your tier-2 service needs to call core-api (e.g., telephony's webhook handler creates a Reply record in core-api), do it over HTTP — same as apps/web does. NEVER reach into core-api's Firestore directly from a tier-2 service. The data-separation rule depends on this discipline.

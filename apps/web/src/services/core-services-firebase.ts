@@ -1,6 +1,6 @@
 import 'server-only';
 import { cache } from 'react';
-import type { CoreServices } from '@vox-pop/core/services/core-services';
+import type { CoreServices } from '@vox-pop/core/ports/core-services';
 import { promptService } from './prompts';
 import { userService } from './users';
 import { organizationService } from './organizations';

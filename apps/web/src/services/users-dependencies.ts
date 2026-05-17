@@ -8,13 +8,13 @@ import logger from '@/lib/logger';
 import type {
     UpdateProfileDto,
     UserDependencies,
-} from '@vox-pop/core/services/users-dependencies';
+} from '@vox-pop/core/ports/users-dependencies';
 
 // Re-export so apps/web callers can import the interface from the same path.
 export type {
     UpdateProfileDto,
     UserDependencies,
-} from '@vox-pop/core/services/users-dependencies';
+} from '@vox-pop/core/ports/users-dependencies';
 
 // --- Firestore-backed default implementation ---
 

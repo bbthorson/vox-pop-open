@@ -5,7 +5,7 @@ vi.mock('server-only', () => { return {}; });
 
 import { ReplyService } from './replies';
 import type { ReplyDependencies } from './replies-dependencies';
-import type { CoreServices } from '@vox-pop/core/services/core-services';
+import type { CoreServices } from '@vox-pop/core/ports/core-services';
 import { NotFoundError } from 'shared/errors';
 
 function makeMockDeps(): ReplyDependencies {

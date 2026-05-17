@@ -56,14 +56,14 @@ Every split touches these places. Use this as a checklist; skip a step only if y
 
 Both apps need updates because both wire up the deps.
 
-- [ ] `apps/core-api/src/services/<resource>-dependencies.ts`: ADD a `<resource>EnrichmentsCollection()` helper, a `parse<Resource>EnrichmentDoc()` helper (with logger error on schema-validation failure), and implementations of the three new methods. Use `getAll` for batch reads with the 1000-ref chunk cap. Use `set` with merge for writes.
+- [ ] `apps/core-api/src/adapters/outbound/firebase/<resource>-dependencies.ts`: ADD a `<resource>EnrichmentsCollection()` helper, a `parse<Resource>EnrichmentDoc()` helper (with logger error on schema-validation failure), and implementations of the three new methods. Use `getAll` for batch reads with the 1000-ref chunk cap. Use `set` with merge for writes.
 - [ ] `apps/web/src/services/<resource>-dependencies.ts`: same pattern. **Use the same helper structure** (collection helper + parse helper) — don't inline. Gemini will flag the inconsistency otherwise (see PR #403's review).
 - [ ] `apps/web/src/services/hydration-dependencies.ts`: ADD `get<Resource>EnrichmentsByIds` method that delegates to the local `firebaseReplyDependencies` (or whichever binding) via STATIC import. Not `await import()` — see the post-#403 PR #405 fix; dynamic imports in server-only Next.js code behave inconsistently across dev/prod bundling.
-- [ ] `apps/core-api/src/services/hydration-dependencies.ts`: same delegation, also static import.
+- [ ] `apps/core-api/src/adapters/outbound/firebase/hydration-dependencies.ts`: same delegation, also static import.
 
 ### Route handlers
 
-- [ ] `apps/core-api/src/routes/<resource>.ts`: Find the `PATCH /:id/<field>` or `update-<field>` route. It calls `<resource>Service.update<Resource><Field>(...)`. The service-layer change above is enough — the route doesn't need to know about enrichments at all. Verify nothing else in the file writes to the canonical record's now-missing field.
+- [ ] `apps/core-api/src/adapters/inbound/rest/<resource>.ts`: Find the `PATCH /:id/<field>` or `update-<field>` route. It calls `<resource>Service.update<Resource><Field>(...)`. The service-layer change above is enough — the route doesn't need to know about enrichments at all. Verify nothing else in the file writes to the canonical record's now-missing field.
 
 ### UI
 
@@ -93,10 +93,10 @@ For each test that fixtures the canonical record with the field:
 - [ ] Update assertions from `body.x.record.<field>` to `body.x.<field>`.
 
 Files typically affected:
-- `apps/core-api/src/routes/<resource>.test.ts`
-- `apps/core-api/src/routes/<resource>-feed.test.ts` (if exists)
-- `apps/core-api/src/routes/<resource>-search.test.ts` (if exists)
-- `apps/core-api/src/routes/prompts-<resource>.test.ts` (if exists)
+- `apps/core-api/src/adapters/inbound/rest/<resource>.test.ts`
+- `apps/core-api/src/adapters/inbound/rest/<resource>-feed.test.ts` (if exists)
+- `apps/core-api/src/adapters/inbound/rest/<resource>-search.test.ts` (if exists)
+- `apps/core-api/src/adapters/inbound/rest/prompts-<resource>.test.ts` (if exists)
 - `apps/web/src/lib/api/server-proxy-http.test.ts` (for the `<resource>` HTTP impl)
 - `apps/web/src/services/<resource>.test.ts` — the mock `<Resource>Dependencies` object needs the three new methods stubbed: `vi.fn().mockResolvedValue(null)`, `vi.fn().mockResolvedValue(new Map())`, `vi.fn().mockResolvedValue(undefined)`.
 

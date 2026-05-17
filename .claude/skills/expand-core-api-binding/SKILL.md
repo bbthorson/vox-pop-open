@@ -1,11 +1,11 @@
 ---
 name: expand-core-api-binding
-description: Fill in one or more stubbed methods in an `apps/core-api/src/services/*-dependencies.ts` binding without porting a new route. Use when the user asks to "add <method> to <binding>", "wire up <method> in core-api", or otherwise wants to backfill methods in an existing binding (e.g., in preparation for a future endpoint, or to resolve a stub-throwing runtime error in tests). For adding methods AS PART OF porting a new endpoint, use `port-route-to-core-api` — this skill is the narrower sub-task.
+description: Fill in one or more stubbed methods in an `apps/core-api/src/adapters/outbound/firebase/*-dependencies.ts` binding without porting a new route. Use when the user asks to "add <method> to <binding>", "wire up <method> in core-api", or otherwise wants to backfill methods in an existing binding (e.g., in preparation for a future endpoint, or to resolve a stub-throwing runtime error in tests). For adding methods AS PART OF porting a new endpoint, use `port-route-to-core-api` — this skill is the narrower sub-task.
 ---
 
 # Expand a core-api dependency binding
 
-Each `apps/core-api/src/services/*-dependencies.ts` file implements a `*Dependencies` interface from `packages/core`. In PR #339 and onward, bindings landed with only the methods needed by the endpoints of that PR — every other method is a stub that throws `[core-api <binding>] <method> is not yet ported`. This skill fills in more methods, mechanically.
+Each `apps/core-api/src/adapters/outbound/firebase/*-dependencies.ts` file implements a `*Dependencies` interface from `packages/core`. In PR #339 and onward, bindings landed with only the methods needed by the endpoints of that PR — every other method is a stub that throws `[core-api <binding>] <method> is not yet ported`. This skill fills in more methods, mechanically.
 
 ## When to invoke
 
@@ -17,7 +17,7 @@ Do NOT invoke this skill to ADD a new method to a `*-dependencies.ts` interface 
 
 ## Prerequisites
 
-1. The binding file exists at `apps/core-api/src/services/<name>-dependencies.ts`.
+1. The binding file exists at `apps/core-api/src/adapters/outbound/firebase/<name>-dependencies.ts`.
 2. The method is declared in the `packages/core/services/<name>-dependencies.ts` interface.
 3. The apps/web counterpart (`apps/web/src/services/<name>-dependencies.ts`) has a Firebase implementation to mirror.
 

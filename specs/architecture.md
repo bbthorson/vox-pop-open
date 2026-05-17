@@ -36,7 +36,7 @@ Phase 4a (apps/web → apps/core-api migration) completed 2026-04-21; see [`deco
 *   **Canonical URIs:** All social objects (Prompts, Messages) are addressable via a canonical URI (e.g., `at://<user-did>/<collection>/<record-id>`).
 
 ## API Data Flow
-*   **REST Only:** No Next.js Server Actions (`use server`). All request handlers live in either `apps/web/src/app/api/*` (Next.js Route Handlers) or `apps/core-api/src/routes/*` (Hono routes) — never in RSC components.
+*   **REST Only:** No Next.js Server Actions (`use server`). All request handlers live in either `apps/web/src/app/api/*` (Next.js Route Handlers) or `apps/core-api/src/adapters/inbound/rest/*` (Hono routes) — never in RSC components.
     *   *Why:* We want a standard REST API that can be documented (Swagger) and used by other clients (mobile, embed, third-party).
 *   **Versioned Routes:** All product API routes live under `/api/v1/`. Dev/admin tooling stays at `/api/`.
 *   **Cross-tier parity:** a route ported from apps/web to core-api keeps the same path, method, request shape, and response shape. Only the URL origin changes. Behavior-preserving refactors (e.g., moving orchestration from handler into service) happen once, in the core-api port — they don't bifurcate the wire contract.
