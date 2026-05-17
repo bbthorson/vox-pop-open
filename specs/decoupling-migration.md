@@ -332,6 +332,56 @@ Expected impact, from [the scoping analysis in the PR thread](#):
   - **Migrate apps/web from Winston to pino.** core-api uses pino from its first real-endpoint PR; apps/web keeps Winston today but should migrate for server-side structured-logging consistency. Not urgent (Winston works); worth doing before external contributors arrive.
   - **Mobile observability.** `apps/mobile` logging is currently `console`. Wire up Sentry or Crashlytics with structured breadcrumbs when mobile iteration resumes. Separate from the pino migration — React Native's logging story is fundamentally different from server-side Node.
 
+### Post-4a — Apps/web Firebase Purge Roadmap
+
+The Phase 1 strangler (PR #411) moved every `serverProxy` method onto
+`httpImpl` → core-api. The follow-up purge of `apps/web/src/services/*` and
+`firebase-admin` from `apps/web/package.json` is **not single-PR work** —
+several remaining surfaces still pull in firebase-admin via direct imports.
+Sequenced as ~6 focused PRs after the strangler-cleanup PR lands:
+
+- **(this PR — Strangler Cleanup)** — Extract the `InprocessImpl` type
+  contract to its own file (`server-proxy-types.ts`), then delete
+  `server-proxy-inprocess.ts`. No behavior change; the wrappers in
+  `apps/web/src/services/*` stay (still used by legacy write routes,
+  RSS/oEmbed, ivr/, auth-service).
+- **PR-A — Port org write methods to core-api.** Add `POST /organizations`,
+  `PATCH /organizations/:id`, `POST /organizations/:id/members`,
+  `PATCH/DELETE /organizations/:id/members/:userId`, invite endpoints.
+  Migrate the dashboard's create-org / member-add / invite UI to call new
+  methods. Delete the legacy write halves of the org routes.
+- **PR-B — Port users-me writes.** `POST /users/me/switch-org` → core-api.
+  Delete legacy route.
+- **PR-C — Port call-forwarding to core-api.** GET/POST/PATCH/DELETE
+  `/users/me/call-forwarding`, GET `/users/me/phone-lookup`, plus
+  system-auth `/call-forwarding/by-phone` and `/by-dedicated` for Twilio
+  webhook routing. Refactor `ivr/forwarding.ts` to call core-api over HTTP
+  instead of writing to Firestore directly. Update
+  `apps/mobile/src/hooks/useCallForwarding.ts` to point at core-api.
+  Delete legacy routes. After this lands, `ivr/` no longer imports
+  `firebase-admin/firestore`.
+- **PR-D — Retire public RSS + oEmbed.** Migrate
+  `apps/web/src/app/(public)/feeds/[handle]/rss/route.ts` and
+  `apps/web/src/app/api/oembed/route.ts` to core-api as public read
+  endpoints (preserving the URL pattern per Phase 4 § "Preserve during
+  Phase 4"). Update DNS/proxy config so the external URLs still work.
+- **PR-E — Extract `apps/telephony/`.** Use the existing
+  `extract-tier-2-service` skill. Move `apps/web/src/services/ivr/`,
+  `twilio-numbers.ts`, and the SIP webhook routes into a new tier-2
+  workspace. Re-provision Twilio webhook URLs to point at the new
+  deployment (operational coordination required).
+- **PR-F — Final cap.** Delete every remaining file in
+  `apps/web/src/services/*` (organizations, prompts, replies, feeds,
+  users, hydration, storage, rss, all `*-dependencies.ts`,
+  `_lazy-singleton.ts`) — they're now orphaned. Remove `firebase-admin`
+  from `apps/web/package.json`. Keep only `auth-service.ts` (session
+  cookies are a legitimate web-tier concern).
+
+Each PR is independently mergeable; nothing forces them to ship in this
+order beyond the dependency edges noted (PR-C needs new core-api
+endpoints before mobile can be migrated; PR-F needs everything else
+landed before firebase-admin can come out).
+
 ### Phase 5 — AT Protocol Federation (Deferred)
 
 **Entry:** upstream AT Protocol ecosystem settles a private-record design that works for Vox Pop's reply semantics. **Exit:** N/A — this is speculative.

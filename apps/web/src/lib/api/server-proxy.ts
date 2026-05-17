@@ -1,27 +1,24 @@
 import 'server-only';
 import { withTiming } from './server-proxy-timing';
-import { inprocessImpl, type InprocessImpl } from './server-proxy-inprocess';
+import type { InprocessImpl } from './server-proxy-types';
 import { httpImpl } from './server-proxy-http';
 
 /**
- * serverProxy acts as the strict boundary between Next.js Server Components
- * and the database/backend layer. Server Components MUST NOT import from
- * `services/*` directly.
+ * serverProxy is the strict boundary between Next.js Server Components and
+ * apps/core-api. Server Components MUST NOT import from `services/*` directly;
+ * they go through serverProxy, which fans out to `httpImpl` → core-api over
+ * HTTP for every method.
  *
- * Per-method routing (Phase 4a closure):
- *   - HTTP-bound methods call `httpImpl` → core-api over fetch. These are
- *     pure pass-throughs to core-api endpoints.
- *   - Inprocess-bound methods call `inprocessImpl` → apps/web's service
- *     layer. These are hybrid methods (people, organizations, org-context
- *     prompts) whose underlying data is apps/web-only per the
- *     data-separation rule. See specs/data-separation.md.
+ * The contract (`InprocessImpl`) lives in `server-proxy-types.ts`. The name
+ * `InprocessImpl` is historical — there is no longer an in-process binding;
+ * every method is HTTP-bound. PR #411 retired the last 8 inprocess methods.
  *
  * Convention: methods named `getCached*` use React's `cache()` for
  * request-scoped deduplication. Prefer these in Server Components when the
  * same data may be read more than once per request.
  *
- * Both paths go through `withTiming`, so Cloud Logging rollups (per-method
- * + per-render p95) keep working regardless of binding.
+ * Calls go through `withTiming`, so Cloud Logging rollups (per-method + per-
+ * render p95) keep working regardless of binding.
  */
 
 // `any[]` in the generic constraint is load-bearing: it lets `wrap` accept

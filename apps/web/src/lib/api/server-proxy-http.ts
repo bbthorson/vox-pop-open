@@ -7,7 +7,7 @@ import { APP_CONFIG } from '@/config/app';
 import { SESSION_COOKIE_NAME } from '@/lib/constants';
 import { coreApiFetch, CoreApiFetchError, withQuery as withQueryCoreApi } from './core-api-fetch';
 import type { ReplyFeedFilters } from '@vox-pop/core/services/replies';
-import type { InprocessImpl } from './server-proxy-inprocess';
+import type { InprocessImpl } from './server-proxy-types';
 
 /**
  * Convert a Date to ISO string, returning undefined for missing or Invalid
@@ -21,16 +21,17 @@ function toIsoIfValid(d: Date | undefined): string | undefined {
 }
 
 /**
- * HTTP transport for `serverProxy`. Each method here calls the `/api/v1/*`
- * parity endpoint (built in Phase 3.0) instead of the in-process service.
- * Same-origin fetch forwards the session cookie via the `Cookie:` header so
- * authenticated endpoints pick up the same session the RSC render has.
+ * HTTP transport for `serverProxy`. Each method here calls a core-api
+ * `/api/v1/*` endpoint. The session cookie is forwarded as a `Bearer`
+ * Authorization header so authenticated endpoints pick up the same session
+ * the RSC render has.
  *
- * Not every method is here — this object is `Partial<InprocessImpl>`
- * shaped. Methods absent from `httpImpl` are bound to `inprocessImpl` by
- * the router in [server-proxy.ts](./server-proxy.ts). See
- * [specs/data-separation.md](../../../../../specs/data-separation.md) for
- * which methods are HTTP-bound vs hybrid (apps/web orchestration).
+ * Every method on the `InprocessImpl` contract is implemented here — PR #411
+ * completed the strangler, and the inprocess shim was retired. The
+ * `PartialHttpImpl` typing is retained as a safety net during future ports
+ * (e.g. a brand-new method added to the contract may temporarily lack an
+ * httpImpl entry while the corresponding core-api route is being built —
+ * `satisfies PartialHttpImpl` makes that intermediate state typecheckable).
  *
  * Template for porting a new method:
  * 1. Confirm the parity endpoint exists under `/api/v1/*` and returns
