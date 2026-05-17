@@ -14,8 +14,6 @@ interface AppHeaderProps {
     variant?: 'public' | 'dashboard' | 'focus';
     /** Optional page title (shown in dashboard and focus variants) */
     title?: string;
-    /** Search bar element (displayed in center area on dashboard) */
-    search?: React.ReactNode;
     /** Centered content (e.g. @handle on public prompt pages) */
     center?: React.ReactNode;
     /** Action buttons to display (typically "New Prompt" etc.) */
@@ -39,7 +37,6 @@ interface AppHeaderProps {
 export function AppHeader({
     variant = 'public',
     title,
-    search,
     center,
     actions,
     showSettings = false,
@@ -112,12 +109,7 @@ export function AppHeader({
                 )}
             </div>
 
-            {/* Center: Search (dashboard) or custom center content (public prompt) */}
-            {isDashboard && search && (
-                <div className="flex-1 min-w-0 max-w-md mx-4">
-                    {search}
-                </div>
-            )}
+            {/* Center: custom center content (public prompt) */}
             {center && !isDashboard && (
                 <div className="absolute left-1/2 -translate-x-1/2">
                     {center}

@@ -1,9 +1,11 @@
 'use client';
 
 import React, { useMemo, useRef, useState, useCallback, useEffect } from 'react';
-import { Filter, Inbox, X, MessageSquare } from 'lucide-react';
+import { Filter, Inbox, X, MessageSquare, Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { PanelHeader } from '@/components/layout/PanelHeader';
+import { PanelControls } from '@/components/layout/PanelControls';
+import { Input } from '@/components/ui/input';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ReplyListItem } from '../ReplyListItem';
@@ -144,6 +146,18 @@ export function ReplyFeedPanel({
                     </button>
                 }
             />
+
+            <PanelControls>
+                <div className="relative flex-1">
+                    <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
+                    <Input
+                        placeholder="Search replies…"
+                        disabled
+                        className="pl-7 h-8"
+                        aria-label="Search replies"
+                    />
+                </div>
+            </PanelControls>
 
             <div className="px-4 py-2 border-b border-border/50 flex items-center justify-between text-xs text-muted-foreground">
                 <span>{replyCountLabel}</span>

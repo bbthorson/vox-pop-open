@@ -14,6 +14,8 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { BarChart3, Search } from 'lucide-react';
+import { PanelHeader } from '@/components/layout/PanelHeader';
+import { PanelControls } from '@/components/layout/PanelControls';
 import { PromptActionMenu } from '../PromptActionMenu';
 
 type SortKey = 'lastReply' | 'created' | 'replies' | 'engagement';
@@ -63,31 +65,29 @@ export function PerformanceListPanel({ prompts, selectedPromptId, onSelectPrompt
 
     return (
         <div className="flex flex-col h-full">
-            <div className="px-4 py-3 border-b border-border space-y-2">
-                <div className="text-sm font-semibold">Performance</div>
-                <div className="flex items-center gap-2">
-                    <div className="relative flex-1">
-                        <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
-                        <Input
-                            placeholder="Search prompts…"
-                            value={query}
-                            onChange={(e) => setQuery(e.target.value)}
-                            className="pl-7 h-8"
-                            aria-label="Search prompts"
-                        />
-                    </div>
-                    <Select value={sortKey} onValueChange={(v) => setSortKey(v as SortKey)}>
-                        <SelectTrigger className="h-8 w-[170px]" aria-label="Sort by">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {SORT_OPTIONS.map(opt => (
-                                <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
+            <PanelHeader title="Performance" />
+            <PanelControls>
+                <div className="relative flex-1">
+                    <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
+                    <Input
+                        placeholder="Search prompts…"
+                        value={query}
+                        onChange={(e) => setQuery(e.target.value)}
+                        className="pl-7 h-8"
+                        aria-label="Search prompts"
+                    />
                 </div>
-            </div>
+                <Select value={sortKey} onValueChange={(v) => setSortKey(v as SortKey)}>
+                    <SelectTrigger className="h-8 w-[170px]" aria-label="Sort by">
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {SORT_OPTIONS.map(opt => (
+                            <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+            </PanelControls>
 
             <div className="flex-1 overflow-y-auto">
                 {sortedFiltered.length === 0 ? (

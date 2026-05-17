@@ -1,13 +1,14 @@
 'use client';
 
 import React, { memo, useState, useMemo } from 'react';
-import { Users, ChevronRight, Phone } from 'lucide-react';
+import { Users, ChevronRight, Phone, Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { getInitials } from '@/lib/utils/get-initials';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Input } from '@/components/ui/input';
 import { PanelHeader } from '@/components/layout/PanelHeader';
-import { useDashboardSearch } from '@/contexts/DashboardSearchContext';
+import { PanelControls } from '@/components/layout/PanelControls';
 import type { EnrichedReplier } from 'shared/types';
 
 interface PeopleListPanelProps {
@@ -19,22 +20,10 @@ interface PeopleListPanelProps {
 type SortKey = 'recent' | 'replies' | 'name';
 
 export function PeopleListPanel({ enrichedRepliers, selectedPersonId, onSelectPerson }: PeopleListPanelProps) {
-    const { searchQuery } = useDashboardSearch();
     const [sortBy, setSortBy] = useState<SortKey>('recent');
 
-    const filteredAndSorted = useMemo(() => {
-        let result = enrichedRepliers;
-
-        if (searchQuery.trim()) {
-            const q = searchQuery.toLowerCase();
-            result = result.filter(r =>
-                (r.profile.handle || '').toLowerCase().includes(q) ||
-                (r.profile.displayName || '').toLowerCase().includes(q) ||
-                (r.phoneNumber || '').includes(q)
-            );
-        }
-
-        return [...result].sort((a, b) => {
+    const sorted = useMemo(() => {
+        return [...enrichedRepliers].sort((a, b) => {
             switch (sortBy) {
                 case 'replies':
                     return b.totalReplies - a.totalReplies;
@@ -45,7 +34,7 @@ export function PeopleListPanel({ enrichedRepliers, selectedPersonId, onSelectPe
                     return new Date(b.lastReplyDate).getTime() - new Date(a.lastReplyDate).getTime();
             }
         });
-    }, [enrichedRepliers, searchQuery, sortBy]);
+    }, [enrichedRepliers, sortBy]);
 
     if (enrichedRepliers.length === 0) {
         return (
@@ -95,14 +84,26 @@ export function PeopleListPanel({ enrichedRepliers, selectedPersonId, onSelectPe
                 </div>
             } />
 
+            <PanelControls>
+                <div className="relative flex-1">
+                    <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
+                    <Input
+                        placeholder="Search people…"
+                        disabled
+                        className="pl-7 h-8"
+                        aria-label="Search people"
+                    />
+                </div>
+            </PanelControls>
+
             <div className="flex-1 overflow-y-auto">
-                {filteredAndSorted.length === 0 ? (
+                {sorted.length === 0 ? (
                     <div className="p-4 text-center text-sm text-muted-foreground">
-                        {searchQuery ? `No contacts matching "${searchQuery}"` : 'No contacts found'}
+                        No contacts found
                     </div>
                 ) : (
                     <div>
-                        {filteredAndSorted.map((replier) => (
+                        {sorted.map((replier) => (
                             <PersonListItem
                                 key={replier.profile.handle || replier.profile.id}
                                 replier={replier}

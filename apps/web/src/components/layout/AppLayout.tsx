@@ -12,8 +12,6 @@ import { Button } from '@/components/ui/button';
 import { Plus } from 'lucide-react';
 import { PublicPromptHeaderHandle, PublicPageHeaderAction } from '@/components/public/PublicPromptHeaderActions';
 import { PermissionCheckModal } from '@/components/features/user/PermissionCheckModal';
-import { HeaderSearchBar } from '@/components/layout/HeaderSearchBar';
-import { DashboardSearchProvider } from '@/contexts/DashboardSearchContext';
 import { DashboardTabProvider } from '@/contexts/DashboardTabContext';
 import { cn } from '@/lib/utils';
 import { APP_CONFIG } from '@/config/app';
@@ -122,13 +120,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         [activeTab, switchTab]
     );
 
-    // Dashboard search state
-    const [searchQuery, setSearchQuery] = useState('');
-    const searchContextValue = useMemo(
-        () => ({ searchQuery, setSearchQuery }),
-        [searchQuery]
-    );
-
     // =========================================================================
     // Header-action navigation: dedicated pages instead of sheet overlays.
     //
@@ -154,19 +145,18 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         : null;
     const publicHandle = publicPromptMatch?.[1] || publicProfileMatch?.[1] || null;
 
-    // Dashboard-specific UI Logic
-    const dashboardSearch = (
-        <HeaderSearchBar value={searchQuery} onChange={setSearchQuery} />
-    );
+    // Dashboard-specific UI Logic.
+    // The "+ New Prompt" action is the appbar-level primary CTA on every
+    // dashboard breakpoint — icon-only on mobile, icon + label on desktop.
+    // The previously-separate bottom-right FAB was retired in favor of this
+    // single, always-visible button to the left of the settings icon.
     const dashboardActions = (
-        <div className="hidden md:block">
-            <Button size="sm" asChild data-testid="header-new-prompt-button">
-                <Link href="/prompts/new">
-                    <Plus className="mr-2 h-4 w-4" />
-                    New Prompt
-                </Link>
-            </Button>
-        </div>
+        <Button size="sm" asChild data-testid="header-new-prompt-button" aria-label="New Prompt">
+            <Link href="/prompts/new">
+                <Plus className="h-4 w-4 md:mr-2" />
+                <span className="hidden md:inline">New Prompt</span>
+            </Link>
+        </Button>
     );
 
     // Editorial register — scoped to creator public pages (profile + prompt).
@@ -208,7 +198,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 <AppHeader
                     variant={variant}
                     showSettings={isDashboard}
-                    search={isDashboard ? dashboardSearch : undefined}
                     center={publicHandle ? <PublicPromptHeaderHandle handle={publicHandle} /> : undefined}
                     actions={
                         isDashboard ? dashboardActions :
@@ -260,18 +249,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                     </footer>
                 )}
 
-                {/* Mobile FAB - New Prompt (above bottom nav) */}
-                {isDashboard && (
-                    <Link
-                        href="/prompts/new"
-                        className="md:hidden fixed right-4 bottom-20 z-40 h-14 w-14 rounded-full bg-primary text-primary-foreground shadow-lg flex items-center justify-center active:scale-95 transition-transform"
-                        data-testid="mobile-fab-new-prompt"
-                        aria-label="New Prompt"
-                    >
-                        <Plus className="h-6 w-6" />
-                    </Link>
-                )}
-
                 {/* Mobile Navigation - Only for dashboard */}
                 {isDashboard && <MobileBottomNav />}
             </div>
@@ -291,14 +268,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         );
     }
 
-    // Wrap dashboard in search + tab context providers
+    // Wrap dashboard in tab context provider
     if (isDashboard) {
         return (
-            <DashboardSearchProvider value={searchContextValue}>
-                <DashboardTabProvider value={tabContextValue}>
-                    {mainContent}
-                </DashboardTabProvider>
-            </DashboardSearchProvider>
+            <DashboardTabProvider value={tabContextValue}>
+                {mainContent}
+            </DashboardTabProvider>
         );
     }
 
