@@ -352,24 +352,65 @@ Sequenced as ~6 focused PRs after the strangler-cleanup PR lands:
   methods. Delete the legacy write halves of the org routes.
 - **PR-B — Port users-me writes.** `POST /users/me/switch-org` → core-api.
   Delete legacy route.
-- **PR-C — Port call-forwarding to core-api.** GET/POST/PATCH/DELETE
-  `/users/me/call-forwarding`, GET `/users/me/phone-lookup`, plus
-  system-auth `/call-forwarding/by-phone` and `/by-dedicated` for Twilio
-  webhook routing. Refactor `ivr/forwarding.ts` to call core-api over HTTP
-  instead of writing to Firestore directly. Update
-  `apps/mobile/src/hooks/useCallForwarding.ts` to point at core-api.
-  Delete legacy routes. After this lands, `ivr/` no longer imports
-  `firebase-admin/firestore`.
+- **~~PR-C — Port call-forwarding to core-api.~~ Consolidated into PR-E.**
+  Investigation while preparing PR-C revealed that `ivr/forwarding.ts`
+  deeply entangles data (Firestore CRUD on
+  `users/{uid}/private_data/call_forwarding`) with Twilio orchestration
+  (Carrier Insights API for line-type lookup, dedicated-number
+  provisioning, carrier-specific forwarding instructions). Splitting
+  them across PR-C (data → core-api) and PR-E (logic → apps/telephony/)
+  would require an awkward intermediate state where
+  `ivr/forwarding.ts` makes same-process HTTP calls to core-api for
+  data writes — wasteful until the file actually moves out of
+  apps/web. Doing it all together in PR-E (data endpoints + Twilio
+  integration + service move) is cleaner. See the closed PR
+  https://github.com/bbthorson/vox-pop/pull/417 for the full
+  reasoning.
 - **PR-D — Retire public RSS + oEmbed.** Migrate
   `apps/web/src/app/(public)/feeds/[handle]/rss/route.ts` and
   `apps/web/src/app/api/oembed/route.ts` to core-api as public read
   endpoints (preserving the URL pattern per Phase 4 § "Preserve during
   Phase 4"). Update DNS/proxy config so the external URLs still work.
-- **PR-E — Extract `apps/telephony/`.** Use the existing
-  `extract-tier-2-service` skill. Move `apps/web/src/services/ivr/`,
-  `twilio-numbers.ts`, and the SIP webhook routes into a new tier-2
-  workspace. Re-provision Twilio webhook URLs to point at the new
-  deployment (operational coordination required).
+- **PR-E — Extract `apps/telephony/` AND port call-forwarding.** Use
+  the existing `extract-tier-2-service` skill. Move
+  `apps/web/src/services/ivr/`, `twilio-numbers.ts`, and the SIP
+  webhook routes into a new tier-2 workspace. Re-provision Twilio
+  webhook URLs to point at the new deployment (operational
+  coordination required). Inside PR-E, also:
+
+  - Add call-forwarding **data** endpoints to core-api. Pure CRUD on
+    the canonical `users/{uid}/private_data/call_forwarding` record
+    — no Twilio coupling. Suggested surface:
+      - GET    `/users/me/call-forwarding`
+      - POST   `/users/me/call-forwarding`  (write the data only; no
+        Twilio lookup / number provisioning in this handler)
+      - DELETE `/users/me/call-forwarding`
+      - PATCH  `/users/me/call-forwarding`  (partial update; used by
+        apps/telephony/ to update `verificationStatus`,
+        `verificationAttempts`, `enabled`, etc. — the **`/verify` action
+        verb stays in apps/telephony/** because that's where the Twilio
+        call originates)
+      - GET    `/call-forwarding/by-phone?phoneNumber=` (system-auth,
+        SIP routing — finds the user whose forwarding config matches
+        a free-tier inbound phone number)
+      - GET    `/call-forwarding/by-dedicated?voxpopNumber=` (system-auth,
+        SIP routing — finds the user with this paid-tier dedicated
+        VoxPop number)
+
+  - apps/telephony/ owns Twilio:
+      - POST `/call-forwarding/setup` (or similar) — user-facing
+        action. Looks up line type via Twilio Carrier Insights,
+        provisions a dedicated number if paid tier, then writes the
+        canonical record via core-api (the data endpoints above).
+        Returns config + carrier-specific instructions.
+      - POST `/call-forwarding/verify` (or similar) — kicks off the
+        Twilio test call, then updates `verificationStatus` via PATCH
+        to core-api.
+
+  - Update `apps/mobile/src/hooks/useCallForwarding.ts` to hit
+    apps/telephony/ for the user-facing setup/verify actions (it's
+    apps/telephony/ that knows about Twilio); reads (`GET`,
+    enabled-status display) can go to core-api directly.
 - **PR-F — Final cap.** Delete every remaining file in
   `apps/web/src/services/*` (organizations, prompts, replies, feeds,
   users, hydration, storage, rss, all `*-dependencies.ts`,
@@ -378,8 +419,7 @@ Sequenced as ~6 focused PRs after the strangler-cleanup PR lands:
   cookies are a legitimate web-tier concern).
 
 Each PR is independently mergeable; nothing forces them to ship in this
-order beyond the dependency edges noted (PR-C needs new core-api
-endpoints before mobile can be migrated; PR-F needs everything else
+order beyond the dependency edges noted (PR-F needs everything else
 landed before firebase-admin can come out).
 
 ### Phase 5 — AT Protocol Federation (Deferred)
