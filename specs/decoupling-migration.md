@@ -366,11 +366,37 @@ Sequenced as ~6 focused PRs after the strangler-cleanup PR lands:
   integration + service move) is cleaner. See the closed PR
   https://github.com/bbthorson/vox-pop/pull/417 for the full
   reasoning.
-- **PR-D — Retire public RSS + oEmbed.** Migrate
-  `apps/web/src/app/(public)/feeds/[handle]/rss/route.ts` and
-  `apps/web/src/app/api/oembed/route.ts` to core-api as public read
-  endpoints (preserving the URL pattern per Phase 4 § "Preserve during
-  Phase 4"). Update DNS/proxy config so the external URLs still work.
+- **PR-D — Decouple oEmbed from `@/services/*` in place. Defer RSS.**
+  Original framing was "migrate to core-api at top-level paths." On
+  closer inspection, the public-facing URLs for these two routes
+  (`app.phonicfactory.com/feeds/@handle/rss`,
+  `app.phonicfactory.com/api/oembed`) are referenced by external
+  consumers (RSS readers, oEmbed-discovering platforms like WordPress
+  / Slack / Notion). The RSS feed self-references its own URL in
+  `<atom:link rel="self">`, and oEmbed's `provider_url` identifies
+  the app's public front door. Moving the handler to core-api at
+  `api.phonicfactory.com` would either break those external
+  references or require platform-level rewrite plus a config var in
+  core-api pointing at apps/web's host (a service knowing about a
+  sibling service's URL — extra coupling).
+
+  Per the architectural plan, RSS + oEmbed are **Reader/Replier
+  channel surfaces** that eventually live in `apps/embed/` (planned
+  tier-2 channel app), not in core-api. The cleanest near-term move
+  is to **decouple in place**: keep the URLs on apps/web, refactor
+  the route internals to use `serverProxy` (→ core-api over HTTP)
+  instead of importing `@/services/*` directly. Same firebase-purge
+  outcome; no URL change for consumers.
+
+  Scope of this PR:
+  - oEmbed: refactor done (`serverProxy.feeds.getCachedHandleResolution`
+    + `serverProxy.prompts.getCachedPromptData` replace the `@/services/*`
+    imports).
+  - RSS: **deferred**. Low priority per current product needs (was
+    planned for network onboarding which isn't on the near-term
+    roadmap). Will move to `apps/embed/` when that workspace is
+    created, or get the same in-place decouple treatment if priority
+    rises.
 - **PR-E — Extract `apps/telephony/` AND port call-forwarding.** Use
   the existing `extract-tier-2-service` skill. Move
   `apps/web/src/services/ivr/`, `twilio-numbers.ts`, and the SIP
@@ -416,7 +442,11 @@ Sequenced as ~6 focused PRs after the strangler-cleanup PR lands:
   users, hydration, storage, rss, all `*-dependencies.ts`,
   `_lazy-singleton.ts`) — they're now orphaned. Remove `firebase-admin`
   from `apps/web/package.json`. Keep only `auth-service.ts` (session
-  cookies are a legitimate web-tier concern).
+  cookies are a legitimate web-tier concern). **Depends on:** PR-E
+  (ivr/ extraction) AND either RSS being addressed (in-place decouple
+  like oEmbed, or moved to apps/embed/) — the RSS route still imports
+  `@/services/{feeds,prompts}` after PR-D, which pins those wrappers
+  and indirectly firebase-admin to apps/web.
 
 Each PR is independently mergeable; nothing forces them to ship in this
 order beyond the dependency edges noted (PR-F needs everything else

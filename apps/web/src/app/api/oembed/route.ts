@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { APP_CONFIG } from '@/config/app';
-import { getCachedPromptData } from '@/services/prompts';
-import { getCachedHandleResolution } from '@/services/feeds';
+import { serverProxy } from '@/lib/api/server-proxy';
 import { rateLimit, RATE_LIMITS } from '@/lib/api/rate-limit';
 
 export const revalidate = 300;
@@ -54,10 +53,13 @@ export async function GET(req: NextRequest) {
 
     const { handle, promptId } = parsed;
 
-    // Resolve handle and fetch prompt
+    // Resolve handle and fetch prompt. Both calls go through serverProxy →
+    // core-api over HTTP (httpImpl); no direct @/services/* imports keeps
+    // this route off the firebase-admin chain. Public endpoints both —
+    // anonymous oEmbed discovery from WordPress / Slack / Notion etc.
     const [resolution, prompt] = await Promise.all([
-        getCachedHandleResolution(handle),
-        getCachedPromptData(promptId),
+        serverProxy.feeds.getCachedHandleResolution(handle),
+        serverProxy.prompts.getCachedPromptData(promptId),
     ]);
 
     if (!resolution || !prompt) {
