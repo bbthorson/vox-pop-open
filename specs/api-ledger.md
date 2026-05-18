@@ -86,10 +86,11 @@ Sorted by `path`, then `method`.
 | core-only | POST | /api/v1/users/badges/read | — | `apps/core-api/src/adapters/inbound/rest/users-actions.ts:99` | bearer-required | `BadgeResetRequestSchema` | `{ success: true }` | apps/web parity deleted in PR-B; reset newReplier / unreadReply counters |
 | parity | GET | /api/v1/users/me | `apps/web/src/app/api/v1/users/me/route.ts:66` | `apps/core-api/src/adapters/inbound/rest/users-me.ts:42` | bearer-required | none | full user profile (no envelope) | Returns PII without `success`/`data` wrapper |
 | parity | PATCH | /api/v1/users/me | `apps/web/src/app/api/v1/users/me/route.ts:24` | `apps/core-api/src/adapters/inbound/rest/users-me.ts:58` | bearer-required | `UpdateUserSchema` | `{ success: true, updates }` | Transactional handle-swap |
-| web-only-by-design | GET | /api/v1/users/me/call-forwarding | `apps/web/src/app/api/v1/users/me/call-forwarding/route.ts:15` | — | bearer-required | none | `{ success: true, data: ForwardingConfig }` | IVR (Twilio). See `memory/project_ivr_stays_hosted.md` |
-| web-only-by-design | POST | /api/v1/users/me/call-forwarding | `apps/web/src/app/api/v1/users/me/call-forwarding/route.ts:32` | — | bearer-required | `SetupSchema` | `{ success: true, data: { config, instructions } }` | IVR setup — hosted-only |
-| web-only-by-design | DELETE | /api/v1/users/me/call-forwarding | `apps/web/src/app/api/v1/users/me/call-forwarding/route.ts:61` | — | bearer-required | none | 204 | IVR teardown — hosted-only |
-| web-only-by-design | POST | /api/v1/users/me/call-forwarding/verify | `apps/web/src/app/api/v1/users/me/call-forwarding/verify/route.ts:18` | — | bearer-required | none | `{ success: true, data: { status: 'verifying', message } }` | IVR test call — hosted-only |
+| parity | GET | /api/v1/users/me/call-forwarding | `apps/web/src/app/api/v1/users/me/call-forwarding/route.ts:15` | `apps/core-api/src/adapters/inbound/rest/call-forwarding.ts:41` | bearer-required | none | `{ success: true, data: CallForwardingConfig }` | PR-E1: core-api has a data-only read; apps/web is the current production serve-path (browser/mobile via SAME_ORIGIN_PATHS allowlist). Production routing flips when apps/telephony/ exists (PR-E3/E4) |
+| parity | POST | /api/v1/users/me/call-forwarding | `apps/web/src/app/api/v1/users/me/call-forwarding/route.ts:32` | `apps/core-api/src/adapters/inbound/rest/call-forwarding.ts:68` | bearer-required | apps/web: inline SetupSchema (phoneNumber, tier); core-api: `CallForwardingConfigInputSchema` | apps/web: `{ success: true, data: { config, instructions } }`; core-api: `{ success: true, data: CallForwardingConfig }` | **Different request shapes by design**: apps/web's POST orchestrates Twilio lookup + number provision + write; core-api's POST is pure data write (apps/telephony/ POSTs the already-Twilio-resolved config). Coexist until PR-E4. |
+| parity | PATCH | /api/v1/users/me/call-forwarding | — | `apps/core-api/src/adapters/inbound/rest/call-forwarding.ts:107` | bearer-required | `CallForwardingConfigUpdateSchema` (partial) | `{ success: true, data: CallForwardingConfig }` | NEW in PR-E1. Used by apps/telephony/ to update verification state after each IVR call. apps/web's path is POST `/verify` instead (orchestration). |
+| parity | DELETE | /api/v1/users/me/call-forwarding | `apps/web/src/app/api/v1/users/me/call-forwarding/route.ts:61` | `apps/core-api/src/adapters/inbound/rest/call-forwarding.ts:149` | bearer-required | none | apps/web: 204; core-api: `{ success: true }` | core-api version is data-only (no Twilio number release). apps/web release-on-DELETE stays in the apps/web route until apps/telephony/ takes over. |
+| web-only-by-design | POST | /api/v1/users/me/call-forwarding/verify | `apps/web/src/app/api/v1/users/me/call-forwarding/verify/route.ts:18` | — | bearer-required | none | `{ success: true, data: { status: 'verifying', message } }` | IVR test-call orchestration — moves to apps/telephony/, never to core-api. core-api's PATCH on the resource is what apps/telephony/ uses to record the verification result. |
 | parity | POST | /api/v1/users/me/delete | `apps/web/src/app/api/v1/users/me/delete/route.ts:23` | `apps/core-api/src/adapters/inbound/rest/users-me.ts:149` | bearer-required | `DeleteSchema` (literal `confirm: true`) | `{ success: true, message }` | Soft-delete; revokes refresh tokens; releases handle |
 | core-only | GET | /api/v1/users/me/organizations | — | `apps/core-api/src/adapters/inbound/rest/users-me.ts:125` | bearer-required | none | `{ success: true, data: OrganizationView[] }` | apps/web parity deleted in PR-B; hydrated orgs list |
 | web-only-by-design | GET | /api/v1/users/me/phone-lookup | `apps/web/src/app/api/v1/users/me/phone-lookup/route.ts:14` | — | bearer-required | none (query: `phone`) | `{ success: true, data: { lineType, carrier } }` | IVR / Twilio lookup — hosted-only |
@@ -103,12 +104,12 @@ Sorted by `path`, then `method`.
 
 | status | count | comment |
 | :-- | --: | :-- |
-| `parity` | 40 | Both backends serve. Core-api is source of truth post-flip. |
-| `web-only-by-design` | 12 | Auth/session, csp-report, IVR (4 call-forwarding + 1 phone-lookup), 4 SIP webhooks. |
+| `parity` | 44 | Both backends serve. Core-api is source of truth post-flip. (Call-forwarding GET/POST/DELETE flipped from `web-only-by-design` and PATCH added new in PR-E1; the two backends serve different scopes at the same URL — see those rows' notes.) |
+| `web-only-by-design` | 9 | Auth/session, csp-report, IVR (1 verify + 1 phone-lookup — call-forwarding GET/POST/DELETE moved to `parity` in PR-E1 once core-api added data-layer twins), 4 SIP webhooks. |
 | `web-only-deferred` | 4 | Atproto OAuth — reclassified 2026-04-26, port deferred but not by-design-permanent. |
 | `core-only` | 15 | 12 org endpoints from PR-A + 3 users endpoints from PR-B (switch-org, badges/read, me/organizations) — all had their apps/web parity files deleted as part of the Post-4a roadmap. |
 | `gap` | 0 | Re-flip baseline as of 2026-04-26. |
-| **total** | **71** | |
+| **total** | **72** | (+1 from the new PATCH `/users/me/call-forwarding` row added in PR-E1.) |
 
 ## Audit findings worth surfacing
 
