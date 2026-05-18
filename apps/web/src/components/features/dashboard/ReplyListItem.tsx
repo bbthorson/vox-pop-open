@@ -4,6 +4,8 @@ import { Play, Pause, TrendingUp, MoreVertical, Archive, Trash2, RotateCcw, Chec
 import { formatDistanceToNow } from 'date-fns';
 import { cn, formatDuration } from '@/lib/utils';
 import { getInitials } from '@/lib/utils/get-initials';
+import { Badge } from '@/components/ui/badge';
+import { DashboardListRow } from '@/components/layout/DashboardListRow';
 import { TIMING } from '@/config/timing';
 import { DASHBOARD_CONFIG, getAudioProxyUrl } from '@/config/dashboard';
 import Link from 'next/link';
@@ -69,7 +71,7 @@ export const ReplyListItem = memo(function ReplyListItem({
         if (preloadedRef.current || !reply.record.audioUrl) return;
         preloadedRef.current = true;
         const url = getAudioProxyUrl(reply.record.enhancedAudioUrl || reply.record.audioUrl);
-        fetch(url, { credentials: 'same-origin', redirect: 'manual' }).catch(() => {});
+        fetch(url, { credentials: 'same-origin', redirect: 'manual' }).catch(() => { });
     }, [reply.record.audioUrl, reply.record.enhancedAudioUrl]);
 
     // Close menu on outside click
@@ -84,6 +86,208 @@ export const ReplyListItem = memo(function ReplyListItem({
         return () => document.removeEventListener('mousedown', handler);
     }, [menuOpen]);
 
+    const handleRowSelect = () => {
+        if (isMultiSelectMode && onToggleCheck) {
+            onToggleCheck(reply.record.id);
+        } else {
+            onSelect(reply);
+        }
+    };
+
+    const leftSlot = isMultiSelectMode ? (
+        <div className={cn(
+            "w-8 h-8 rounded flex items-center justify-center border-2 transition-colors",
+            isChecked
+                ? "bg-primary border-primary text-primary-foreground"
+                : "border-muted-foreground/40 text-transparent hover:border-primary/60"
+        )}>
+            <CheckSquare className="h-4 w-4" />
+        </div>
+    ) : (
+        <div className={cn(
+            "w-8 h-8 rounded-full flex items-center justify-center font-semibold text-xs",
+            isSelected
+                ? "bg-primary text-primary-foreground"
+                : "bg-muted text-muted-foreground"
+        )}>
+            {initial}
+        </div>
+    );
+
+    const title = (
+        <span className="flex items-center gap-1.5 min-w-0">
+            {reply.author.handle ? (
+                <Link
+                    href={`/dashboard?tab=people&person=${encodeURIComponent(reply.author.handle)}`}
+                    className={cn(
+                        "text-sm hover:underline truncate",
+                        !reply.isRead ? "font-semibold text-foreground" : "font-medium text-foreground/90"
+                    )}
+                    onClick={(e) => e.stopPropagation()}
+                >
+                    {handle}
+                </Link>
+            ) : (
+                <span className={cn(
+                    "text-sm truncate",
+                    !reply.isRead ? "font-semibold text-foreground" : "font-medium text-foreground/90"
+                )}>
+                    {handle}
+                </span>
+            )}
+            {!reply.isRead && (
+                <span className="w-2 h-2 rounded-full bg-primary flex-shrink-0" title="New" />
+            )}
+            <span className="text-xs text-muted-foreground shrink-0 ml-0.5" title={new Date(reply.record.createdAt).toLocaleString()}>
+                · {formatDistanceToNow(reply.record.createdAt, { addSuffix: false })}
+            </span>
+        </span>
+    );
+
+    const titleBadges = (
+        <>
+            {isArchived && (
+                <Badge variant="secondary" className="text-xs flex-shrink-0">Archived</Badge>
+            )}
+            {reply.record.aiStatus === 'skipped_too_short' && (
+                <Badge variant="secondary" className="text-xs flex-shrink-0" title="Audio is too short to transcribe">
+                    Too short
+                </Badge>
+            )}
+        </>
+    );
+
+    const metaLine = reply.transcription ? (
+        <div className="flex items-center justify-between gap-3">
+            <p className="text-sm text-muted-foreground line-clamp-1 flex-1 min-w-0 select-text">
+                {highlightText ? (
+                    <HighlightedText text={reply.transcription} highlight={highlightText} />
+                ) : (
+                    reply.transcription
+                )}
+            </p>
+            {typeof reply.duration === 'number' && (
+                <span
+                    className="text-xs text-muted-foreground shrink-0 tabular-nums"
+                    title={`${reply.duration.toFixed(1)}s`}
+                >
+                    {formatDuration(reply.duration, { compact: true })}
+                </span>
+            )}
+        </div>
+    ) : undefined;
+
+    const rightSlot = (
+        <>
+            {reply.engagementScore && (
+                <div className={cn(
+                    "flex items-center gap-1 text-xs",
+                    reply.engagementScore >= DASHBOARD_CONFIG.ENGAGEMENT_SCORE.HIGH_THRESHOLD
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : reply.engagementScore <= DASHBOARD_CONFIG.ENGAGEMENT_SCORE.LOW_THRESHOLD
+                            ? "text-orange-600 dark:text-orange-400"
+                            : "text-muted-foreground"
+                )}>
+                    <TrendingUp className="h-3 w-3" />
+                    {reply.engagementScore}/10
+                </div>
+            )}
+            <button
+                type="button"
+                onClick={(e) => {
+                    e.stopPropagation();
+                    onTogglePlay(reply, e);
+                }}
+                className={cn(
+                    "p-1.5 rounded-full cursor-pointer focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none transition-colors",
+                    isPlaying
+                        ? "bg-primary text-primary-foreground"
+                        : "hover:bg-accent text-muted-foreground hover:text-foreground"
+                )}
+                aria-label={isPlaying ? `Pause reply from ${handle}` : `Play reply from ${handle}`}
+                title={isPlaying ? "Pause" : "Play"}
+            >
+                {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+            </button>
+            {onStatusChange && !isMultiSelectMode && (
+                // `relative` anchors the absolute dropdown; row-level z-30 (set on
+                // the row when `menuOpen`) handles stacking against sibling rows.
+                <div className="relative" ref={menuRef}>
+                    <button
+                        type="button"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            setMenuOpen(!menuOpen);
+                        }}
+                        className="p-1.5 rounded-full hover:bg-accent text-muted-foreground hover:text-foreground opacity-0 group-hover:opacity-100 transition-opacity focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none cursor-pointer"
+                        aria-label="Reply actions"
+                    >
+                        <MoreVertical className="h-4 w-4" />
+                    </button>
+                    {menuOpen && (
+                        <div className="absolute right-0 top-full mt-1 bg-popover border border-border rounded-md shadow-md z-50 py-1 min-w-[140px]">
+                            {isArchived ? (
+                                <>
+                                    <button
+                                        type="button"
+                                        className="w-full px-3 py-1.5 text-sm text-left hover:bg-accent flex items-center gap-2 cursor-pointer"
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            setMenuOpen(false);
+                                            onStatusChange(reply.record.id, 'live');
+                                        }}
+                                    >
+                                        <RotateCcw className="h-3.5 w-3.5" />
+                                        Restore
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="w-full px-3 py-1.5 text-sm text-left hover:bg-accent flex items-center gap-2 text-destructive cursor-pointer"
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            setMenuOpen(false);
+                                            onStatusChange(reply.record.id, 'deleted');
+                                        }}
+                                    >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                        Delete
+                                    </button>
+                                </>
+                            ) : (
+                                <>
+                                    <button
+                                        type="button"
+                                        className="w-full px-3 py-1.5 text-sm text-left hover:bg-accent flex items-center gap-2 cursor-pointer"
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            setMenuOpen(false);
+                                            onStatusChange(reply.record.id, 'archived');
+                                        }}
+                                    >
+                                        <Archive className="h-3.5 w-3.5" />
+                                        Archive
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="w-full px-3 py-1.5 text-sm text-left hover:bg-accent flex items-center gap-2 text-destructive cursor-pointer"
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            setMenuOpen(false);
+                                            onStatusChange(reply.record.id, 'deleted');
+                                        }}
+                                    >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                        Delete
+                                    </button>
+                                </>
+                            )}
+                        </div>
+                    )}
+                </div>
+            )}
+        </>
+    );
+
     return (
         <div
             className="animate-in fade-in slide-in-from-left-2 duration-300 fill-mode-both"
@@ -91,228 +295,25 @@ export const ReplyListItem = memo(function ReplyListItem({
                 animationDelay: `${delay}ms`,
                 animationFillMode: 'both'
             }}
+            onMouseEnter={preloadAudio}
         >
-            <div
+            <DashboardListRow
+                isSelected={isSelected}
+                onSelect={handleRowSelect}
+                emphasis={isArchived ? 'subtle' : 'default'}
+                leftSlot={leftSlot}
+                title={title}
+                titleBadges={titleBadges}
+                metaLine={metaLine}
+                rightSlot={rightSlot}
                 className={cn(
-                    "relative w-full text-left px-4 py-3 border-b border-border/50 transition-all duration-150 group",
-                    isSelected
-                        ? "bg-accent border-l-2 border-l-primary"
-                        : "hover:bg-accent/50 border-l-2 border-l-transparent",
-                    !reply.isRead && !isSelected && "bg-muted/50",
-                    isArchived && "opacity-60"
+                    !reply.isRead && !isSelected && 'bg-muted/50',
+                    // When the action menu is open, elevate the row so its
+                    // dropdown can paint above sibling rows. The row already
+                    // has `position: relative` from the primitive base.
+                    menuOpen && 'z-30',
                 )}
-                onMouseEnter={preloadAudio}
-            >
-                {/* Primary Action - Covers entire card */}
-                <button
-                    type="button"
-                    onClick={() => {
-                        if (isMultiSelectMode && onToggleCheck) {
-                            onToggleCheck(reply.record.id);
-                        } else {
-                            onSelect(reply);
-                        }
-                    }}
-                    className="absolute inset-0 w-full h-full focus:outline-none focus:ring-2 focus:ring-inset focus:ring-ring z-0 cursor-pointer"
-                    aria-label={isMultiSelectMode ? `Toggle selection for reply from ${handle}` : `Select reply from ${handle}`}
-                />
-
-                {/* Content Layer — z-10 above the full-card button; z-30 when menu open to let dropdown escape */}
-                <div className={cn("relative pointer-events-none", menuOpen ? "z-30" : "z-10")}>
-                    {/* Row 1: avatar | handle · timestamp | right actions */}
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                            {/* Checkbox or Avatar */}
-                            {isMultiSelectMode ? (
-                                <div className={cn(
-                                    "w-8 h-8 shrink-0 rounded flex items-center justify-center border-2 transition-colors pointer-events-auto",
-                                    isChecked
-                                        ? "bg-primary border-primary text-primary-foreground"
-                                        : "border-muted-foreground/40 text-transparent hover:border-primary/60"
-                                )}>
-                                    <CheckSquare className="h-4 w-4" />
-                                </div>
-                            ) : (
-                                <div className={cn(
-                                    "w-8 h-8 shrink-0 rounded-full flex items-center justify-center font-semibold text-xs",
-                                    isSelected
-                                        ? "bg-primary text-primary-foreground"
-                                        : "bg-muted text-muted-foreground"
-                                )}>
-                                    {initial}
-                                </div>
-                            )}
-                            <div className="flex items-center gap-1.5 min-w-0">
-                                {reply.author.handle ? (
-                                    <Link
-                                        href={`/dashboard?tab=people&person=${encodeURIComponent(reply.author.handle)}`}
-                                        className={cn(
-                                            "text-sm hover:underline pointer-events-auto truncate",
-                                            !reply.isRead ? "font-semibold text-foreground" : "font-medium text-foreground/90"
-                                        )}
-                                        onClick={(e) => e.stopPropagation()}
-                                    >
-                                        {handle}
-                                    </Link>
-                                ) : (
-                                    <h4 className={cn(
-                                        "text-sm truncate",
-                                        !reply.isRead ? "font-semibold text-foreground" : "font-medium text-foreground/90"
-                                    )}>
-                                        {handle}
-                                    </h4>
-                                )}
-                                {!reply.isRead && (
-                                    <span className="w-2 h-2 rounded-full bg-primary flex-shrink-0" title="New" />
-                                )}
-                                {isArchived && (
-                                    <span className="text-[10px] uppercase tracking-wide text-muted-foreground bg-muted px-1.5 py-0.5 rounded shrink-0">
-                                        Archived
-                                    </span>
-                                )}
-                                {reply.record.aiStatus === 'skipped_too_short' && (
-                                    <span
-                                        className="text-[10px] uppercase tracking-wide text-muted-foreground bg-muted px-1.5 py-0.5 rounded shrink-0"
-                                        title="Audio is too short to transcribe"
-                                    >
-                                        Too short
-                                    </span>
-                                )}
-                                {/* Timestamp — inline on row 1, collapses the old two-row header */}
-                                <span className="text-xs text-muted-foreground shrink-0 ml-0.5" title={new Date(reply.record.createdAt).toLocaleString()}>
-                                    · {formatDistanceToNow(reply.record.createdAt, { addSuffix: false })}
-                                </span>
-                            </div>
-                        </div>
-                        <div className="flex items-center gap-1 pointer-events-auto">
-                            {reply.engagementScore && (
-                                <div className={cn(
-                                    "flex items-center gap-1 text-xs",
-                                    reply.engagementScore >= DASHBOARD_CONFIG.ENGAGEMENT_SCORE.HIGH_THRESHOLD
-                                        ? "text-emerald-600 dark:text-emerald-400"
-                                        : reply.engagementScore <= DASHBOARD_CONFIG.ENGAGEMENT_SCORE.LOW_THRESHOLD
-                                            ? "text-orange-600 dark:text-orange-400"
-                                            : "text-muted-foreground"
-                                )}>
-                                    <TrendingUp className="h-3 w-3" />
-                                    {reply.engagementScore}/10
-                                </div>
-                            )}
-                            <button
-                                type="button"
-                                onClick={(e) => {
-                                    e.stopPropagation();
-                                    onTogglePlay(reply, e);
-                                }}
-                                className={cn(
-                                    "p-1.5 rounded-full cursor-pointer focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none transition-colors",
-                                    isPlaying
-                                        ? "bg-primary text-primary-foreground"
-                                        : "hover:bg-accent text-muted-foreground hover:text-foreground"
-                                )}
-                                aria-label={isPlaying ? `Pause reply from ${handle}` : `Play reply from ${handle}`}
-                                title={isPlaying ? "Pause" : "Play"}
-                            >
-                                {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-                            </button>
-                            {/* Action Menu */}
-                            {onStatusChange && !isMultiSelectMode && (
-                                <div className="relative" ref={menuRef}>
-                                    <button
-                                        type="button"
-                                        onClick={(e) => {
-                                            e.stopPropagation();
-                                            setMenuOpen(!menuOpen);
-                                        }}
-                                        className="p-1.5 rounded-full hover:bg-accent text-muted-foreground hover:text-foreground opacity-0 group-hover:opacity-100 transition-opacity focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none cursor-pointer"
-                                        aria-label="Reply actions"
-                                    >
-                                        <MoreVertical className="h-4 w-4" />
-                                    </button>
-                                    {menuOpen && (
-                                        <div className="absolute right-0 top-full mt-1 bg-popover border border-border rounded-md shadow-md z-50 py-1 min-w-[140px]">
-                                            {isArchived ? (
-                                                <>
-                                                    <button
-                                                        type="button"
-                                                        className="w-full px-3 py-1.5 text-sm text-left hover:bg-accent flex items-center gap-2 cursor-pointer"
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            setMenuOpen(false);
-                                                            onStatusChange(reply.record.id, 'live');
-                                                        }}
-                                                    >
-                                                        <RotateCcw className="h-3.5 w-3.5" />
-                                                        Restore
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        className="w-full px-3 py-1.5 text-sm text-left hover:bg-accent flex items-center gap-2 text-destructive cursor-pointer"
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            setMenuOpen(false);
-                                                            onStatusChange(reply.record.id, 'deleted');
-                                                        }}
-                                                    >
-                                                        <Trash2 className="h-3.5 w-3.5" />
-                                                        Delete
-                                                    </button>
-                                                </>
-                                            ) : (
-                                                <>
-                                                    <button
-                                                        type="button"
-                                                        className="w-full px-3 py-1.5 text-sm text-left hover:bg-accent flex items-center gap-2 cursor-pointer"
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            setMenuOpen(false);
-                                                            onStatusChange(reply.record.id, 'archived');
-                                                        }}
-                                                    >
-                                                        <Archive className="h-3.5 w-3.5" />
-                                                        Archive
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        className="w-full px-3 py-1.5 text-sm text-left hover:bg-accent flex items-center gap-2 text-destructive cursor-pointer"
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            setMenuOpen(false);
-                                                            onStatusChange(reply.record.id, 'deleted');
-                                                        }}
-                                                    >
-                                                        <Trash2 className="h-3.5 w-3.5" />
-                                                        Delete
-                                                    </button>
-                                                </>
-                                            )}
-                                        </div>
-                                    )}
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                    {reply.transcription && (
-                        <div className="flex items-center justify-between gap-3 ml-10 pointer-events-auto">
-                            <p className="text-sm text-muted-foreground line-clamp-1 flex-1 min-w-0 select-text">
-                                {highlightText ? (
-                                    <HighlightedText text={reply.transcription} highlight={highlightText} />
-                                ) : (
-                                    reply.transcription
-                                )}
-                            </p>
-                            {typeof reply.duration === 'number' && (
-                                <span
-                                    className="text-xs text-muted-foreground shrink-0 tabular-nums"
-                                    title={`${reply.duration.toFixed(1)}s`}
-                                >
-                                    {formatDuration(reply.duration, { compact: true })}
-                                </span>
-                            )}
-                        </div>
-                    )}
-                </div>
-            </div>
+            />
         </div>
     );
 });

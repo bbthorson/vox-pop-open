@@ -1,11 +1,19 @@
 'use client';
 
 import React, { useMemo, useRef, useState, useCallback, useEffect } from 'react';
-import { Filter, Inbox, X, MessageSquare, Search } from 'lucide-react';
+import { Filter, Inbox, MessageSquare, Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { PanelHeader } from '@/components/layout/PanelHeader';
 import { PanelControls } from '@/components/layout/PanelControls';
 import { Input } from '@/components/ui/input';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
+import { RemovableChip } from '@/components/ui/removable-chip';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ReplyListItem } from '../ReplyListItem';
@@ -54,6 +62,7 @@ export function ReplyFeedPanel({
     onOpenFilters,
 }: ReplyFeedPanelProps) {
     const [playingId, setPlayingId] = useState<string | null>(null);
+    const [query, setQuery] = useState('');
     const audioRef = useRef<HTMLAudioElement | null>(null);
     const playingIdRef = useRef(playingId);
     playingIdRef.current = playingId;
@@ -139,7 +148,7 @@ export function ReplyFeedPanel({
                         <Filter className="h-3.5 w-3.5" />
                         Filter
                         {activeChips.length > 0 && (
-                            <span className="ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
+                            <span className="ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-xs font-semibold text-primary-foreground">
                                 {activeChips.length}
                             </span>
                         )}
@@ -152,11 +161,27 @@ export function ReplyFeedPanel({
                     <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
                     <Input
                         placeholder="Search replies…"
-                        disabled
+                        value={query}
+                        onChange={(e) => setQuery(e.target.value)}
                         className="pl-7 h-8"
                         aria-label="Search replies"
                     />
                 </div>
+                {/* Replies sort is currently locked to reverse-chronological server-side.
+                    The disabled dropdown keeps visual parity with Performance/People while
+                    we wait on the search/filter rework that the PanelControls TODO covers. */}
+                <Select value="reverse" disabled>
+                    <SelectTrigger
+                        className="h-8 w-[160px]"
+                        aria-label="Sort by"
+                        title="More sort options coming soon"
+                    >
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="reverse">Reverse chronological</SelectItem>
+                    </SelectContent>
+                </Select>
             </PanelControls>
 
             <div className="px-4 py-2 border-b border-border/50 flex items-center justify-between text-xs text-muted-foreground">
@@ -167,16 +192,11 @@ export function ReplyFeedPanel({
             {activeChips.length > 0 && (
                 <div className="px-4 py-2 border-b border-border/50 flex flex-wrap gap-1.5">
                     {activeChips.map((chip) => (
-                        <button
+                        <RemovableChip
                             key={chip.key}
-                            type="button"
-                            onClick={chip.clear}
-                            className="inline-flex items-center gap-1 rounded-full bg-accent px-2 py-0.5 text-xs hover:bg-accent/70 cursor-pointer"
-                            title={`Clear ${chip.label}`}
-                        >
-                            {chip.label}
-                            <X className="h-3 w-3" />
-                        </button>
+                            label={chip.label}
+                            onRemove={chip.clear}
+                        />
                     ))}
                 </div>
             )}
@@ -220,7 +240,7 @@ export function ReplyFeedPanel({
                                             })
                                         }
                                         className={cn(
-                                            'absolute left-4 top-2 z-10 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide transition-colors cursor-pointer',
+                                            'absolute left-4 top-2 z-10 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium uppercase tracking-wide transition-colors cursor-pointer',
                                             isScopedToThisPrompt
                                                 ? 'bg-primary/15 text-primary hover:bg-primary/20'
                                                 : 'bg-muted text-muted-foreground hover:bg-accent hover:text-foreground',

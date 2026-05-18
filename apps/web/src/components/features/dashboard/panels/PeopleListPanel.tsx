@@ -7,8 +7,16 @@ import { getInitials } from '@/lib/utils/get-initials';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Input } from '@/components/ui/input';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { PanelHeader } from '@/components/layout/PanelHeader';
 import { PanelControls } from '@/components/layout/PanelControls';
+import { DashboardListRow } from '@/components/layout/DashboardListRow';
 import type { EnrichedReplier } from 'shared/types';
 
 interface PeopleListPanelProps {
@@ -19,8 +27,15 @@ interface PeopleListPanelProps {
 
 type SortKey = 'recent' | 'replies' | 'name';
 
+const SORT_OPTIONS: { value: SortKey; label: string }[] = [
+    { value: 'recent', label: 'Recent' },
+    { value: 'replies', label: 'Most Active' },
+    { value: 'name', label: 'Name' },
+];
+
 export function PeopleListPanel({ enrichedRepliers, selectedPersonId, onSelectPerson }: PeopleListPanelProps) {
     const [sortBy, setSortBy] = useState<SortKey>('recent');
+    const [query, setQuery] = useState('');
 
     const sorted = useMemo(() => {
         return [...enrichedRepliers].sort((a, b) => {
@@ -54,46 +69,31 @@ export function PeopleListPanel({ enrichedRepliers, selectedPersonId, onSelectPe
         );
     }
 
-    const sortOptions: { key: SortKey; label: string }[] = [
-        { key: 'recent', label: 'Recent' },
-        { key: 'replies', label: 'Most Active' },
-        { key: 'name', label: 'Name' },
-    ];
-
     return (
         <div className="flex flex-col h-full">
-            <PanelHeader title="People" right={
-                <div className="flex items-center gap-2">
-                    <div className="flex items-center gap-1">
-                        {sortOptions.map((opt) => (
-                            <button
-                                key={opt.key}
-                                type="button"
-                                onClick={() => setSortBy(opt.key)}
-                                className={cn(
-                                    "px-2 py-0.5 rounded text-xs font-medium transition-colors",
-                                    sortBy === opt.key
-                                        ? "bg-primary text-primary-foreground"
-                                        : "text-muted-foreground hover:bg-accent hover:text-foreground"
-                                )}
-                            >
-                                {opt.label}
-                            </button>
-                        ))}
-                    </div>
-                </div>
-            } />
+            <PanelHeader title="People" />
 
             <PanelControls>
                 <div className="relative flex-1">
                     <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
                     <Input
                         placeholder="Search people…"
-                        disabled
+                        value={query}
+                        onChange={(e) => setQuery(e.target.value)}
                         className="pl-7 h-8"
                         aria-label="Search people"
                     />
                 </div>
+                <Select value={sortBy} onValueChange={(v) => setSortBy(v as SortKey)}>
+                    <SelectTrigger className="h-8 w-[160px]" aria-label="Sort by">
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {SORT_OPTIONS.map(opt => (
+                            <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
             </PanelControls>
 
             <div className="flex-1 overflow-y-auto">
@@ -136,47 +136,39 @@ const PersonListItem = memo(function PersonListItem({
         : getInitials(displayName);
 
     return (
-        <button
-            type="button"
-            onClick={() => onSelect(replier)}
-            className={cn(
-                "w-full text-left px-3 py-3 transition-all duration-150 border-b border-border/50 flex items-center gap-3 group",
-                isSelected
-                    ? "bg-accent/50"
-                    : "hover:bg-accent/30"
-            )}
-        >
-            <Avatar className="h-9 w-9 flex-shrink-0">
-                <AvatarFallback className={cn(
-                    "text-xs font-medium",
-                    isLiteUser
-                        ? "bg-muted text-muted-foreground"
-                        : "bg-primary/10 text-primary"
-                )}>
-                    {initials}
-                </AvatarFallback>
-            </Avatar>
-
-            <div className="flex-1 min-w-0">
-                <h3 className={cn(
-                    "font-medium text-sm line-clamp-1",
-                    isSelected ? "text-foreground" : "text-foreground/90"
-                )}>
-                    {replier.profile.handle || 'Anonymous'}
-                </h3>
-                {isLiteUser && replier.phoneNumber && (
-                    <p className="text-xs text-muted-foreground flex items-center gap-1">
-                        <Phone className="h-3 w-3" />
-                        {replier.phoneNumber}
-                    </p>
-                )}
-                <p className="text-xs text-muted-foreground">
-                    {replier.totalReplies} {replier.totalReplies === 1 ? 'reply' : 'replies'}
-                </p>
-            </div>
-
-            <ChevronRight className="h-4 w-4 text-muted-foreground/50 flex-shrink-0 group-hover:text-muted-foreground transition-colors" />
-        </button>
+        <DashboardListRow
+            isSelected={isSelected}
+            onSelect={() => onSelect(replier)}
+            leftSlot={
+                <Avatar className="h-9 w-9">
+                    <AvatarFallback className={cn(
+                        "text-xs font-medium",
+                        isLiteUser
+                            ? "bg-muted text-muted-foreground"
+                            : "bg-primary/10 text-primary"
+                    )}>
+                        {initials}
+                    </AvatarFallback>
+                </Avatar>
+            }
+            title={replier.profile.handle || 'Anonymous'}
+            metaLine={
+                <>
+                    {isLiteUser && replier.phoneNumber && (
+                        <span className="flex items-center gap-1">
+                            <Phone className="h-3 w-3" />
+                            {replier.phoneNumber}
+                        </span>
+                    )}
+                    <span>
+                        {replier.totalReplies} {replier.totalReplies === 1 ? 'reply' : 'replies'}
+                    </span>
+                </>
+            }
+            rightSlot={
+                <ChevronRight className="h-4 w-4 text-muted-foreground/50 group-hover:text-muted-foreground transition-colors" />
+            }
+        />
     );
 }, (prev, next) => {
     return (

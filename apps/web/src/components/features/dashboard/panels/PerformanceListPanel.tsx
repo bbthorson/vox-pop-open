@@ -2,7 +2,6 @@
 
 import React, { useMemo, useState } from 'react';
 import type { PromptView } from 'shared/types';
-import { cn } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
 import {
     Select,
@@ -16,6 +15,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { BarChart3, Search } from 'lucide-react';
 import { PanelHeader } from '@/components/layout/PanelHeader';
 import { PanelControls } from '@/components/layout/PanelControls';
+import { DashboardListRow } from '@/components/layout/DashboardListRow';
 import { PromptActionMenu } from '../PromptActionMenu';
 
 type SortKey = 'lastReply' | 'created' | 'replies' | 'engagement';
@@ -78,7 +78,7 @@ export function PerformanceListPanel({ prompts, selectedPromptId, onSelectPrompt
                     />
                 </div>
                 <Select value={sortKey} onValueChange={(v) => setSortKey(v as SortKey)}>
-                    <SelectTrigger className="h-8 w-[170px]" aria-label="Sort by">
+                    <SelectTrigger className="h-8 w-[160px]" aria-label="Sort by">
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -99,7 +99,7 @@ export function PerformanceListPanel({ prompts, selectedPromptId, onSelectPrompt
                         />
                     </div>
                 ) : (
-                    <ul className="divide-y divide-border">
+                    <div>
                         {sortedFiltered.map(p => (
                             <PromptRow
                                 key={p.record.id}
@@ -108,7 +108,7 @@ export function PerformanceListPanel({ prompts, selectedPromptId, onSelectPrompt
                                 onSelect={() => onSelectPrompt(p.record.id)}
                             />
                         ))}
-                    </ul>
+                    </div>
                 )}
             </div>
         </div>
@@ -127,44 +127,35 @@ function PromptRow({ prompt, isSelected, onSelect }: PromptRowProps) {
     const avgScore = prompt.analytics?.avgEngagementScore;
     const breakdown = prompt.analytics?.sentimentBreakdown;
     const lastReply = prompt.lastReplyAt;
+    const hasSentiment = !!breakdown && (breakdown.positive + breakdown.neutral + breakdown.negative > 0);
 
     return (
-        <li
-            className={cn(
-                'px-4 py-3 cursor-pointer hover:bg-muted/40 transition-colors',
-                isSelected && 'bg-muted/60',
+        <DashboardListRow
+            isSelected={isSelected}
+            onSelect={onSelect}
+            testId="performance-row"
+            title={prompt.record.title || '(untitled)'}
+            titleBadges={status === 'archived' && (
+                <Badge variant="secondary" className="text-xs flex-shrink-0">Archived</Badge>
             )}
-            onClick={onSelect}
-            data-testid="performance-row"
-        >
-            <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                        <h3 className="text-sm font-medium truncate">{prompt.record.title || '(untitled)'}</h3>
-                        {status === 'archived' && (
-                            <Badge variant="secondary" className="text-xs flex-shrink-0">Archived</Badge>
-                        )}
-                    </div>
-                    <div className="mt-1 flex items-center gap-3 text-xs text-muted-foreground">
-                        <span>{replyCount} {replyCount === 1 ? 'reply' : 'replies'}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{formatRelative(lastReply)}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="tabular-nums" title="Average engagement score (1-10)">
-                            {avgScore != null ? `${avgScore.toFixed(1)}/10` : '—'}
-                        </span>
-                    </div>
-                    {breakdown && (breakdown.positive + breakdown.neutral + breakdown.negative > 0) && (
-                        <div className="mt-1.5">
-                            <SentimentBar breakdown={breakdown} />
-                        </div>
-                    )}
-                </div>
-                <div onClick={(e) => e.stopPropagation()} className="flex-shrink-0">
+            metaLine={
+                <span className="flex items-center gap-3">
+                    <span>{replyCount} {replyCount === 1 ? 'reply' : 'replies'}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{formatRelative(lastReply)}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="tabular-nums" title="Average engagement score (1-10)">
+                        {avgScore != null ? `${avgScore.toFixed(1)}/10` : '—'}
+                    </span>
+                </span>
+            }
+            extraRow={hasSentiment ? <SentimentBar breakdown={breakdown!} /> : undefined}
+            rightSlot={
+                <div onClick={(e) => e.stopPropagation()}>
                     <PromptActionMenu prompt={prompt} />
                 </div>
-            </div>
-        </li>
+            }
+        />
     );
 }
 
