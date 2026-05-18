@@ -397,46 +397,49 @@ Sequenced as ~6 focused PRs after the strangler-cleanup PR lands:
     roadmap). Will move to `apps/embed/` when that workspace is
     created, or get the same in-place decouple treatment if priority
     rises.
-- **PR-E — Extract `apps/telephony/` AND port call-forwarding.** Use
-  the existing `extract-tier-2-service` skill. Move
-  `apps/web/src/services/ivr/`, `twilio-numbers.ts`, and the SIP
-  webhook routes into a new tier-2 workspace. Re-provision Twilio
-  webhook URLs to point at the new deployment (operational
-  coordination required). Inside PR-E, also:
+- **PR-E — Extract `apps/telephony/` AND port call-forwarding.** Split
+  into four sequenced sub-PRs because the surface is large (apps/web
+  ivr/ + SIP webhooks + user-facing call-forwarding routes + new
+  core-api data endpoints + mobile updates + manual ops steps for
+  Twilio + App Hosting). Each ships independently.
 
-  - Add call-forwarding **data** endpoints to core-api. Pure CRUD on
-    the canonical `users/{uid}/private_data/call_forwarding` record
-    — no Twilio coupling. Suggested surface:
-      - GET    `/users/me/call-forwarding`
-      - POST   `/users/me/call-forwarding`  (write the data only; no
-        Twilio lookup / number provisioning in this handler)
-      - DELETE `/users/me/call-forwarding`
-      - PATCH  `/users/me/call-forwarding`  (partial update; used by
-        apps/telephony/ to update `verificationStatus`,
-        `verificationAttempts`, `enabled`, etc. — the **`/verify` action
-        verb stays in apps/telephony/** because that's where the Twilio
-        call originates)
-      - GET    `/call-forwarding/by-phone?phoneNumber=` (system-auth,
-        SIP routing — finds the user whose forwarding config matches
-        a free-tier inbound phone number)
-      - GET    `/call-forwarding/by-dedicated?voxpopNumber=` (system-auth,
-        SIP routing — finds the user with this paid-tier dedicated
-        VoxPop number)
+  - **PR-E1 — Call-forwarding data endpoints in core-api.** [Merged]
+    GET / POST / DELETE / PATCH `/users/me/call-forwarding` — pure CRUD,
+    no Twilio. `CallForwardingService` in packages/core + Firebase
+    binding in apps/core-api. apps/telephony/ doesn't exist yet; the
+    endpoints exist but nothing calls them until PR-E3.
 
-  - apps/telephony/ owns Twilio:
-      - POST `/call-forwarding/setup` (or similar) — user-facing
-        action. Looks up line type via Twilio Carrier Insights,
-        provisions a dedicated number if paid tier, then writes the
-        canonical record via core-api (the data endpoints above).
-        Returns config + carrier-specific instructions.
-      - POST `/call-forwarding/verify` (or similar) — kicks off the
-        Twilio test call, then updates `verificationStatus` via PATCH
-        to core-api.
+  - **PR-E2 — Scaffold `apps/telephony/` workspace shell.** [This PR]
+    Hono app with `/health` + service identity, request-id + error
+    handler middleware, pino logger, Firebase App Hosting config,
+    esbuild bundle, ESLint config that bans imports from other apps
+    and from firebase-admin (data layer is reached via HTTP to
+    core-api only). No business logic yet. Manual ops steps to enable
+    deploy: create App Hosting backend in console, add Twilio secrets
+    to Secret Manager — both deferred until PR-E3.
 
-  - Update `apps/mobile/src/hooks/useCallForwarding.ts` to hit
-    apps/telephony/ for the user-facing setup/verify actions (it's
-    apps/telephony/ that knows about Twilio); reads (`GET`,
-    enabled-status display) can go to core-api directly.
+  - **PR-E3 — Move ivr/ code to apps/telephony/.** Move
+    `apps/web/src/services/ivr/` (forwarding.ts, ivr-service.ts,
+    lookup.ts, sms.ts, twilio-numbers.ts, carrier-codes.ts, types.ts,
+    adapters/) into apps/telephony/. Refactor `forwarding.ts` to call
+    core-api over HTTP for data (using PR-E1's endpoints) instead of
+    writing Firestore directly. apps/web's user-facing call-forwarding
+    routes become thin proxies to apps/telephony/ for now (so
+    browser/mobile callers don't break mid-flight). SIP webhooks still
+    live in apps/web temporarily. Adds system-auth lookup endpoints to
+    core-api at this point (`/call-forwarding/by-phone`,
+    `/by-dedicated`) since the moved IVR code now needs them. After
+    this lands, `apps/web/src/services/ivr/` is gone.
+
+  - **PR-E4 — Move SIP webhooks + retire apps/web parity routes.**
+    Move `apps/web/src/app/api/v1/webhooks/sip/*` into apps/telephony/.
+    Re-provision Twilio webhook URLs (operational coordination —
+    Twilio console). Move user-facing endpoints (`/users/me/call-
+    forwarding/*`, `/users/me/call-forwarding/verify`,
+    `/users/me/phone-lookup`) into apps/telephony/ at their natural
+    paths. Delete the apps/web parity routes. Update
+    `apps/mobile/src/hooks/useCallForwarding.ts` to hit
+    apps/telephony/ for actions; reads can go to core-api directly.
 - **PR-F — Final cap.** Delete every remaining file in
   `apps/web/src/services/*` (organizations, prompts, replies, feeds,
   users, hydration, storage, rss, all `*-dependencies.ts`,

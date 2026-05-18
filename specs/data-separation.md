@@ -121,8 +121,10 @@ Clients are read-side surfaces that render views. Each client may also embed a *
 ```
 apps/
 ├── core-api/           tier 1 — Hono, open-source. Canonical record store + identity.
-├── telephony/          tier 2 — Hono (new). Phone door: Twilio webhooks, CNAM, SMS,
+├── telephony/          tier 2 — Hono. Phone door: Twilio webhooks, CNAM, SMS,
 │                              call-forwarding setup. First concrete tier-2 backend.
+│                              Scaffold landed in PR-E2; business logic moves
+│                              in PR-E3 + PR-E4 (per decoupling-migration.md).
 ├── web/                tier 3 — Next.js. Dashboard + public pages + web-door (recording UI).
 └── mobile/             tier 3 — Expo. Mobile views + mobile-door.
 

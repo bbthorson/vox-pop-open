@@ -1,0 +1,71 @@
+# Firebase App Hosting config for the telephony backend.
+#
+# Mirror of apps/core-api/apphosting.yaml with adjustments for this
+# service's needs: NO CORS yet (will be added in PR-E4 when the
+# user-facing setup/verify endpoints land — dashboard browser calls
+# need it then), Twilio credentials in the env block (commented-out
+# placeholders for now — they go live with PR-E3 when the actual
+# Twilio-calling code lands here).
+#
+# Deploy prerequisites (manual ops steps — the user does these, not
+# the PR):
+#   1. Create the App Hosting backend in Firebase console:
+#      project → App Hosting → Create backend
+#      - Source repo: this repo (private mirror)
+#      - Source directory: apps/telephony
+#      - Branch tracking: master
+#      - Service account: shared with core-api (for now; split per
+#        post-4a follow-ups when traffic justifies)
+#   2. Add Twilio secrets to Secret Manager BEFORE PR-E3 merges:
+#      - TWILIO_ACCOUNT_SID
+#      - TWILIO_AUTH_TOKEN
+#      - TWILIO_PHONE_NUMBER  (the shared free-tier voicemail number)
+#      Uncomment the corresponding env entries below when those exist.
+
+runConfig:
+    # Twilio webhooks need decent latency (the user is on the phone).
+    # Start at 0 instances; bump to 1 if cold-start latency on the
+    # SIP webhook chain becomes a problem (telemetry first).
+    minInstances: 0
+    startupProbe:
+        timeoutSeconds: 10
+        periodSeconds: 30
+        failureThreshold: 10
+    livenessProbe:
+        failureThreshold: 10
+
+env:
+    - variable: NODE_ENV
+      value: "production"
+      availability:
+          - RUNTIME
+    - variable: LOG_LEVEL
+      value: "info"
+      availability:
+          - RUNTIME
+    # core-api endpoint — telephony calls core-api over HTTP for all
+    # canonical data (call-forwarding config CRUD, PATCHing verification
+    # status, etc.). Telephony forwards the inbound session cookie /
+    # bearer token via `Authorization: Bearer` so core-api can identify
+    # the user (`requireAuth()`); for system-to-system lookup endpoints
+    # added in PR-E4 (`/call-forwarding/by-phone`, `by-dedicated`), a
+    # separate service-auth credential will be added.
+    - variable: CORE_API_BASE_URL
+      value: "https://api.phonicfactory.com"
+      availability:
+          - RUNTIME
+
+    # Twilio integration — UNCOMMENT when PR-E3 lands (which moves the
+    # ivr/ code that uses these). Each must be a Secret Manager entry
+    # named the same as the local apps/web env vars (so the move
+    # doesn't require re-creating secrets, just attaching them here).
+    #
+    # - variable: TWILIO_ACCOUNT_SID
+    #   secret: TWILIO_ACCOUNT_SID
+    #   availability: [BUILD, RUNTIME]
+    # - variable: TWILIO_AUTH_TOKEN
+    #   secret: TWILIO_AUTH_TOKEN
+    #   availability: [BUILD, RUNTIME]
+    # - variable: TWILIO_PHONE_NUMBER
+    #   secret: TWILIO_PHONE_NUMBER
+    #   availability: [BUILD, RUNTIME]
