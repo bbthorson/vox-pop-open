@@ -7,7 +7,7 @@ import { getInitials } from '@/lib/utils/get-initials';
 import { Badge } from '@/components/ui/badge';
 import { DashboardListRow } from '@/components/layout/DashboardListRow';
 import { TIMING } from '@/config/timing';
-import { DASHBOARD_CONFIG, getAudioProxyUrl } from '@/config/dashboard';
+import { getAudioProxyUrl } from '@/config/dashboard';
 import Link from 'next/link';
 
 interface ReplyListItemProps {
@@ -94,9 +94,11 @@ export const ReplyListItem = memo(function ReplyListItem({
         }
     };
 
+    // Sized to match PeopleListPanel's Avatar (h-9 w-9) so the two list
+    // panels with left slots have aligned text baselines.
     const leftSlot = isMultiSelectMode ? (
         <div className={cn(
-            "w-8 h-8 rounded flex items-center justify-center border-2 transition-colors",
+            "h-9 w-9 rounded flex items-center justify-center border-2 transition-colors",
             isChecked
                 ? "bg-primary border-primary text-primary-foreground"
                 : "border-muted-foreground/40 text-transparent hover:border-primary/60"
@@ -105,14 +107,28 @@ export const ReplyListItem = memo(function ReplyListItem({
         </div>
     ) : (
         <div className={cn(
-            "w-8 h-8 rounded-full flex items-center justify-center font-semibold text-xs",
+            "h-9 w-9 rounded-full flex items-center justify-center font-semibold text-xs",
             isSelected
                 ? "bg-primary text-primary-foreground"
-                : "bg-muted text-muted-foreground"
+                : "bg-primary/10 text-primary"
         )}>
             {initial}
         </div>
     );
+
+    // Coerce createdAt to a Date and guard against invalid values.
+    // FirestoreTimestampSchema's `z.string()` branch transforms via `new Date(str)`,
+    // which produces an Invalid Date for malformed strings. date-fns'
+    // `formatDistanceToNow(invalid)` throws RangeError — that was the most
+    // likely SSR crash culprit on the Replies tab (rendered eagerly only when
+    // the feed cache is seeded, i.e. on direct /dashboard or ?tab=replies loads).
+    const createdAtDate = reply.record.createdAt instanceof Date
+        ? reply.record.createdAt
+        : new Date(reply.record.createdAt as string | number);
+    // Truthiness check catches null/undefined/empty-string — `new Date(null)`
+    // returns the epoch (Jan 1 1970) with a non-NaN getTime(), so the NaN
+    // guard alone would let missing timestamps through as "55 years ago".
+    const hasValidCreatedAt = !!reply.record.createdAt && !Number.isNaN(createdAtDate.getTime());
 
     // Pass only the handle (Link or span) as `title` — the primitive wraps
     // it in its own `text-sm font-medium` span. Inline metadata (unread dot,
@@ -147,12 +163,17 @@ export const ReplyListItem = memo(function ReplyListItem({
                     aria-label="Unread"
                 />
             )}
-            <span
-                className="text-xs text-muted-foreground shrink-0"
-                title={new Date(reply.record.createdAt).toLocaleString()}
-            >
-                · {formatDistanceToNow(reply.record.createdAt, { addSuffix: false })}
-            </span>
+            {hasValidCreatedAt && (
+                <span
+                    className="text-xs text-muted-foreground shrink-0"
+                    // ISO format avoids server/client locale + timezone
+                    // mismatches that `toLocaleString()` would surface as
+                    // React hydration warnings on the `title` attribute.
+                    title={createdAtDate.toISOString()}
+                >
+                    · {formatDistanceToNow(createdAtDate, { addSuffix: false })}
+                </span>
+            )}
             {isArchived && (
                 <Badge variant="secondary" className="text-xs flex-shrink-0">Archived</Badge>
             )}
@@ -164,9 +185,11 @@ export const ReplyListItem = memo(function ReplyListItem({
         </>
     );
 
+    // Meta line inherits the primitive's `text-xs text-muted-foreground` —
+    // no font-size override, matching the People and Performance meta lines.
     const metaLine = reply.transcription ? (
         <div className="flex items-center justify-between gap-3">
-            <p className="text-sm text-muted-foreground line-clamp-1 flex-1 min-w-0 select-text">
+            <p className="line-clamp-1 flex-1 min-w-0 select-text">
                 {highlightText ? (
                     <HighlightedText text={reply.transcription} highlight={highlightText} />
                 ) : (
@@ -175,7 +198,7 @@ export const ReplyListItem = memo(function ReplyListItem({
             </p>
             {typeof reply.duration === 'number' && (
                 <span
-                    className="text-xs text-muted-foreground shrink-0 tabular-nums"
+                    className="shrink-0 tabular-nums"
                     title={`${reply.duration.toFixed(1)}s`}
                 >
                     {formatDuration(reply.duration, { compact: true })}
@@ -187,14 +210,11 @@ export const ReplyListItem = memo(function ReplyListItem({
     const rightSlot = (
         <>
             {reply.engagementScore && (
-                <div className={cn(
-                    "flex items-center gap-1 text-xs",
-                    reply.engagementScore >= DASHBOARD_CONFIG.ENGAGEMENT_SCORE.HIGH_THRESHOLD
-                        ? "text-emerald-600 dark:text-emerald-400"
-                        : reply.engagementScore <= DASHBOARD_CONFIG.ENGAGEMENT_SCORE.LOW_THRESHOLD
-                            ? "text-orange-600 dark:text-orange-400"
-                            : "text-muted-foreground"
-                )}>
+                // Engagement score uses the muted register — no heat-map color —
+                // so the rest of the row stays calm and aligned with the People
+                // and Performance panels' chromatic baseline. The high/low
+                // signal is still visible via the score number itself.
+                <div className="flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
                     <TrendingUp className="h-3 w-3" />
                     {reply.engagementScore}/10
                 </div>
