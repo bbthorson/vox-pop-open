@@ -6,13 +6,6 @@ import { cn } from '@/lib/utils';
 import { PanelHeader } from '@/components/layout/PanelHeader';
 import { PanelControls } from '@/components/layout/PanelControls';
 import { Input } from '@/components/ui/input';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
 import { RemovableChip } from '@/components/ui/removable-chip';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -131,30 +124,7 @@ export function ReplyFeedPanel({
 
     return (
         <div className="flex flex-col h-full bg-background w-full">
-            <PanelHeader
-                title="Inbox"
-                right={
-                    <button
-                        type="button"
-                        onClick={onOpenFilters}
-                        className={cn(
-                            'inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium transition-colors cursor-pointer',
-                            activeChips.length > 0
-                                ? 'bg-primary/10 text-primary hover:bg-primary/15'
-                                : 'text-muted-foreground hover:bg-accent hover:text-foreground'
-                        )}
-                        aria-label="Open filters"
-                    >
-                        <Filter className="h-3.5 w-3.5" />
-                        Filter
-                        {activeChips.length > 0 && (
-                            <span className="ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-xs font-semibold text-primary-foreground">
-                                {activeChips.length}
-                            </span>
-                        )}
-                    </button>
-                }
-            />
+            <PanelHeader title="Inbox" />
 
             <PanelControls>
                 <div className="relative flex-1">
@@ -167,21 +137,30 @@ export function ReplyFeedPanel({
                         aria-label="Search replies"
                     />
                 </div>
-                {/* Replies sort is currently locked to reverse-chronological server-side.
-                    The disabled dropdown keeps visual parity with Performance/People while
-                    we wait on the search/filter rework that the PanelControls TODO covers. */}
-                <Select value="reverse" disabled>
-                    <SelectTrigger
-                        className="h-8 w-[160px]"
-                        aria-label="Sort by"
-                        title="More sort options coming soon"
-                    >
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value="reverse">Reverse chronological</SelectItem>
-                    </SelectContent>
-                </Select>
+                {/* Filter button — Replies' equivalent of Performance/People's sort
+                    dropdown. Lives in the controls row (not the PanelHeader right
+                    slot) so all three list panels keep their chrome to a single row
+                    beneath the title. Sort is currently locked to reverse-chronological
+                    server-side; that's shown on the count line below. */}
+                <button
+                    type="button"
+                    onClick={onOpenFilters}
+                    className={cn(
+                        'h-8 inline-flex items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors cursor-pointer border border-input',
+                        activeChips.length > 0
+                            ? 'bg-primary/10 text-primary hover:bg-primary/15 border-primary/30'
+                            : 'bg-background text-muted-foreground hover:bg-accent hover:text-foreground'
+                    )}
+                    aria-label="Open filters"
+                >
+                    <Filter className="h-3.5 w-3.5" />
+                    Filter
+                    {activeChips.length > 0 && (
+                        <span className="ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-xs font-semibold text-primary-foreground">
+                            {activeChips.length}
+                        </span>
+                    )}
+                </button>
             </PanelControls>
 
             <div className="px-4 py-2 border-b border-border/50 flex items-center justify-between text-xs text-muted-foreground">

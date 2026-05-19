@@ -36,6 +36,28 @@ describe('DashboardListRow', () => {
         expect(row.className).toContain('opacity-60');
     });
 
+    it('applies muted background when emphasis="unread"', () => {
+        const { container } = render(
+            <DashboardListRow emphasis="unread" title="Unread row" />,
+        );
+        const row = container.firstChild as HTMLElement;
+        expect(row.className).toContain('bg-muted/50');
+    });
+
+    it('selection wins over unread emphasis (accent bg, not muted)', () => {
+        const { container } = render(
+            <DashboardListRow
+                emphasis="unread"
+                isSelected
+                onSelect={() => {}}
+                title="Selected unread row"
+            />,
+        );
+        const row = container.firstChild as HTMLElement;
+        expect(row.className).toContain('bg-accent');
+        expect(row.className).not.toContain('bg-muted/50');
+    });
+
     it('fires onSelect when the row is clicked', () => {
         const onSelect = vi.fn();
         render(<DashboardListRow onSelect={onSelect} title="Clickable" testId="row" />);

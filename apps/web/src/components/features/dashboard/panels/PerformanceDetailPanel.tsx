@@ -2,13 +2,13 @@
 
 import React, { useState } from 'react';
 import type { PromptView } from 'shared/types';
-import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Archive, ArrowLeft, BarChart3, Eye } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/components/auth/FirebaseAuthProvider';
+import { PanelHeader } from '@/components/layout/PanelHeader';
 import { PromptActionMenu } from '../PromptActionMenu';
 
 interface PerformanceDetailPanelProps {
@@ -67,29 +67,34 @@ export function PerformanceDetailPanel({ prompt, onBack }: PerformanceDetailPane
 
     return (
         <div className="h-full flex flex-col">
-            <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-2">
-                <Button
-                    variant="ghost"
-                    size="sm"
-                    className="md:hidden -ml-2"
-                    onClick={onBack}
-                    aria-label="Back to list"
-                >
-                    <ArrowLeft className="h-4 w-4 mr-1" /> Back
-                </Button>
-                <div className="flex items-center gap-1 ml-auto">
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={handleToggleStatus}
-                        disabled={isUpdatingStatus}
+            <PanelHeader
+                title="Prompt"
+                left={
+                    <button
+                        type="button"
+                        onClick={onBack}
+                        className="md:hidden p-1.5 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors -ml-1"
+                        aria-label="Back to list"
                     >
-                        {isActive ? <Archive className="h-4 w-4 mr-1.5" /> : <Eye className="h-4 w-4 mr-1.5" />}
-                        {isActive ? 'Archive' : 'Activate'}
-                    </Button>
-                    <PromptActionMenu prompt={prompt} size="default" />
-                </div>
-            </div>
+                        <ArrowLeft className="h-4 w-4" />
+                    </button>
+                }
+                right={
+                    <>
+                        <button
+                            type="button"
+                            onClick={handleToggleStatus}
+                            disabled={isUpdatingStatus}
+                            className="p-1.5 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            aria-label={isActive ? 'Archive prompt' : 'Activate prompt'}
+                            title={isActive ? 'Archive' : 'Activate'}
+                        >
+                            {isActive ? <Archive className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                        </button>
+                        <PromptActionMenu prompt={prompt} size="default" />
+                    </>
+                }
+            />
 
             <div className="flex-1 overflow-y-auto p-6 space-y-6">
                 <div>

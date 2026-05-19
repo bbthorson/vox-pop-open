@@ -114,38 +114,45 @@ export const ReplyListItem = memo(function ReplyListItem({
         </div>
     );
 
-    const title = (
-        <span className="flex items-center gap-1.5 min-w-0">
-            {reply.author.handle ? (
-                <Link
-                    href={`/dashboard?tab=people&person=${encodeURIComponent(reply.author.handle)}`}
-                    className={cn(
-                        "text-sm hover:underline truncate",
-                        !reply.isRead ? "font-semibold text-foreground" : "font-medium text-foreground/90"
-                    )}
-                    onClick={(e) => e.stopPropagation()}
-                >
-                    {handle}
-                </Link>
-            ) : (
-                <span className={cn(
-                    "text-sm truncate",
-                    !reply.isRead ? "font-semibold text-foreground" : "font-medium text-foreground/90"
-                )}>
-                    {handle}
-                </span>
+    // Pass only the handle (Link or span) as `title` — the primitive wraps
+    // it in its own `text-sm font-medium` span. Inline metadata (unread dot,
+    // timestamp, status badges) goes in `titleBadges`, which renders as
+    // siblings inside the primitive's title row without being clamped by
+    // the title wrapper's line-clamp-1.
+    const title = reply.author.handle ? (
+        <Link
+            href={`/dashboard?tab=people&person=${encodeURIComponent(reply.author.handle)}`}
+            className={cn(
+                "hover:underline",
+                !reply.isRead ? "font-semibold text-foreground" : "text-foreground/90"
             )}
-            {!reply.isRead && (
-                <span className="w-2 h-2 rounded-full bg-primary flex-shrink-0" title="New" />
-            )}
-            <span className="text-xs text-muted-foreground shrink-0 ml-0.5" title={new Date(reply.record.createdAt).toLocaleString()}>
-                · {formatDistanceToNow(reply.record.createdAt, { addSuffix: false })}
-            </span>
+            onClick={(e) => e.stopPropagation()}
+        >
+            {handle}
+        </Link>
+    ) : (
+        <span className={cn(
+            !reply.isRead ? "font-semibold text-foreground" : "text-foreground/90"
+        )}>
+            {handle}
         </span>
     );
 
     const titleBadges = (
         <>
+            {!reply.isRead && (
+                <span
+                    className="w-2 h-2 rounded-full bg-primary flex-shrink-0"
+                    title="New"
+                    aria-label="Unread"
+                />
+            )}
+            <span
+                className="text-xs text-muted-foreground shrink-0"
+                title={new Date(reply.record.createdAt).toLocaleString()}
+            >
+                · {formatDistanceToNow(reply.record.createdAt, { addSuffix: false })}
+            </span>
             {isArchived && (
                 <Badge variant="secondary" className="text-xs flex-shrink-0">Archived</Badge>
             )}
@@ -300,14 +307,15 @@ export const ReplyListItem = memo(function ReplyListItem({
             <DashboardListRow
                 isSelected={isSelected}
                 onSelect={handleRowSelect}
-                emphasis={isArchived ? 'subtle' : 'default'}
+                // archived rows dim; unread rows get a soft muted background.
+                // selection wins over both — handled inside the primitive.
+                emphasis={isArchived ? 'subtle' : !reply.isRead ? 'unread' : 'default'}
                 leftSlot={leftSlot}
                 title={title}
                 titleBadges={titleBadges}
                 metaLine={metaLine}
                 rightSlot={rightSlot}
                 className={cn(
-                    !reply.isRead && !isSelected && 'bg-muted/50',
                     // When the action menu is open, elevate the row so its
                     // dropdown can paint above sibling rows. The row already
                     // has `position: relative` from the primitive base.

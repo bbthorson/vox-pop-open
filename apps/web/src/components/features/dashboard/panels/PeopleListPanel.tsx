@@ -153,17 +153,20 @@ const PersonListItem = memo(function PersonListItem({
             }
             title={replier.profile.handle || 'Anonymous'}
             metaLine={
-                <>
+                <span className="flex items-center gap-3">
                     {isLiteUser && replier.phoneNumber && (
-                        <span className="flex items-center gap-1">
-                            <Phone className="h-3 w-3" />
-                            {replier.phoneNumber}
-                        </span>
+                        <>
+                            <span className="inline-flex items-center gap-1">
+                                <Phone className="h-3 w-3" />
+                                {replier.phoneNumber}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                        </>
                     )}
                     <span>
                         {replier.totalReplies} {replier.totalReplies === 1 ? 'reply' : 'replies'}
                     </span>
-                </>
+                </span>
             }
             rightSlot={
                 <ChevronRight className="h-4 w-4 text-muted-foreground/50 group-hover:text-muted-foreground transition-colors" />

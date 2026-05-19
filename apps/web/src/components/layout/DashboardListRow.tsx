@@ -20,8 +20,14 @@ interface DashboardListRowProps {
     extraRow?: React.ReactNode;
     /** Right content slot (chevron, menu, action buttons). */
     rightSlot?: React.ReactNode;
-    /** `subtle` dims the row (archived state). Replaces `opacity-60`. */
-    emphasis?: 'default' | 'subtle';
+    /**
+     * Row emphasis variant.
+     * - `default` — normal row
+     * - `subtle` — dims the row (archived / inactive). Replaces `opacity-60`.
+     * - `unread` — soft muted background to mark unread/new items.
+     *   Centralized here so panels don't duplicate the styling via `className`.
+     */
+    emphasis?: 'default' | 'subtle' | 'unread';
     testId?: string;
     className?: string;
     /** Escape hatch for compositions that need custom content inside the row. */
@@ -76,7 +82,10 @@ export function DashboardListRow({
                 onSelect && 'cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
                 isSelected
                     ? 'bg-accent border-l-primary'
-                    : onSelect && 'hover:bg-accent/50',
+                    : [
+                        emphasis === 'unread' && 'bg-muted/50',
+                        onSelect && 'hover:bg-accent/50',
+                    ],
                 emphasis === 'subtle' && 'opacity-60',
                 className,
             )}
