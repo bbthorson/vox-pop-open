@@ -1,11 +1,12 @@
-import { memo, useState, useRef, useEffect, useCallback, Fragment } from 'react';
+import { memo, useState, useRef, useCallback, Fragment } from 'react';
 import type { ReplyView } from 'shared/types';
-import { Play, Pause, TrendingUp, MoreVertical, Archive, Trash2, RotateCcw, CheckSquare } from 'lucide-react';
+import { Play, Pause, TrendingUp, CheckSquare } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { cn, formatDuration } from '@/lib/utils';
 import { getInitials } from '@/lib/utils/get-initials';
 import { Badge } from '@/components/ui/badge';
 import { DashboardListRow } from '@/components/layout/DashboardListRow';
+import { ReplyListItemMenu } from './ReplyListItemMenu';
 import { TIMING } from '@/config/timing';
 import { getAudioProxyUrl } from '@/config/dashboard';
 import Link from 'next/link';
@@ -62,8 +63,10 @@ export const ReplyListItem = memo(function ReplyListItem({
 
     const delay = Math.min(index * TIMING.ANIMATION.STAGGER_STEP, TIMING.ANIMATION.STAGGER_MAX);
 
+    // Menu open state is lifted to this component (vs encapsulated in the
+    // menu) because the row needs to apply `z-30` while the dropdown is open
+    // — otherwise sibling rows paint above the dropdown.
     const [menuOpen, setMenuOpen] = useState(false);
-    const menuRef = useRef<HTMLDivElement>(null);
     const preloadedRef = useRef(false);
 
     // Pre-warm the audio proxy cache on hover so playback starts faster
@@ -73,18 +76,6 @@ export const ReplyListItem = memo(function ReplyListItem({
         const url = getAudioProxyUrl(reply.record.enhancedAudioUrl || reply.record.audioUrl);
         fetch(url, { credentials: 'same-origin', redirect: 'manual' }).catch(() => { });
     }, [reply.record.audioUrl, reply.record.enhancedAudioUrl]);
-
-    // Close menu on outside click
-    useEffect(() => {
-        if (!menuOpen) return;
-        const handler = (e: MouseEvent) => {
-            if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-                setMenuOpen(false);
-            }
-        };
-        document.addEventListener('mousedown', handler);
-        return () => document.removeEventListener('mousedown', handler);
-    }, [menuOpen]);
 
     const handleRowSelect = () => {
         if (isMultiSelectMode && onToggleCheck) {
@@ -237,80 +228,12 @@ export const ReplyListItem = memo(function ReplyListItem({
                 {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
             </button>
             {onStatusChange && !isMultiSelectMode && (
-                // `relative` anchors the absolute dropdown; row-level z-30 (set on
-                // the row when `menuOpen`) handles stacking against sibling rows.
-                <div className="relative" ref={menuRef}>
-                    <button
-                        type="button"
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            setMenuOpen(!menuOpen);
-                        }}
-                        className="p-1.5 rounded-full hover:bg-accent text-muted-foreground hover:text-foreground opacity-0 group-hover:opacity-100 transition-opacity focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none cursor-pointer"
-                        aria-label="Reply actions"
-                    >
-                        <MoreVertical className="h-4 w-4" />
-                    </button>
-                    {menuOpen && (
-                        <div className="absolute right-0 top-full mt-1 bg-popover border border-border rounded-md shadow-md z-50 py-1 min-w-[140px]">
-                            {isArchived ? (
-                                <>
-                                    <button
-                                        type="button"
-                                        className="w-full px-3 py-1.5 text-sm text-left hover:bg-accent flex items-center gap-2 cursor-pointer"
-                                        onClick={(e) => {
-                                            e.stopPropagation();
-                                            setMenuOpen(false);
-                                            onStatusChange(reply.record.id, 'live');
-                                        }}
-                                    >
-                                        <RotateCcw className="h-3.5 w-3.5" />
-                                        Restore
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className="w-full px-3 py-1.5 text-sm text-left hover:bg-accent flex items-center gap-2 text-destructive cursor-pointer"
-                                        onClick={(e) => {
-                                            e.stopPropagation();
-                                            setMenuOpen(false);
-                                            onStatusChange(reply.record.id, 'deleted');
-                                        }}
-                                    >
-                                        <Trash2 className="h-3.5 w-3.5" />
-                                        Delete
-                                    </button>
-                                </>
-                            ) : (
-                                <>
-                                    <button
-                                        type="button"
-                                        className="w-full px-3 py-1.5 text-sm text-left hover:bg-accent flex items-center gap-2 cursor-pointer"
-                                        onClick={(e) => {
-                                            e.stopPropagation();
-                                            setMenuOpen(false);
-                                            onStatusChange(reply.record.id, 'archived');
-                                        }}
-                                    >
-                                        <Archive className="h-3.5 w-3.5" />
-                                        Archive
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className="w-full px-3 py-1.5 text-sm text-left hover:bg-accent flex items-center gap-2 text-destructive cursor-pointer"
-                                        onClick={(e) => {
-                                            e.stopPropagation();
-                                            setMenuOpen(false);
-                                            onStatusChange(reply.record.id, 'deleted');
-                                        }}
-                                    >
-                                        <Trash2 className="h-3.5 w-3.5" />
-                                        Delete
-                                    </button>
-                                </>
-                            )}
-                        </div>
-                    )}
-                </div>
+                <ReplyListItemMenu
+                    isArchived={isArchived}
+                    onStatusChange={(status) => onStatusChange(reply.record.id, status)}
+                    isOpen={menuOpen}
+                    onOpenChange={setMenuOpen}
+                />
             )}
         </>
     );

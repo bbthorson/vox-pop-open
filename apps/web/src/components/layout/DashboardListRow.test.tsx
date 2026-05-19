@@ -80,4 +80,67 @@ describe('DashboardListRow', () => {
         const row = screen.getByTestId('row');
         expect(row.getAttribute('role')).toBeNull();
     });
+
+    it('moves focus to next sibling row on ArrowDown', () => {
+        render(
+            <div>
+                <DashboardListRow title="Row 1" onSelect={() => {}} testId="row-1" />
+                <DashboardListRow title="Row 2" onSelect={() => {}} testId="row-2" />
+                <DashboardListRow title="Row 3" onSelect={() => {}} testId="row-3" />
+            </div>,
+        );
+        const row1 = screen.getByTestId('row-1');
+        const row2 = screen.getByTestId('row-2');
+        row1.focus();
+        fireEvent.keyDown(row1, { key: 'ArrowDown' });
+        expect(document.activeElement).toBe(row2);
+    });
+
+    it('moves focus to previous sibling row on ArrowUp', () => {
+        render(
+            <div>
+                <DashboardListRow title="Row 1" onSelect={() => {}} testId="row-1" />
+                <DashboardListRow title="Row 2" onSelect={() => {}} testId="row-2" />
+            </div>,
+        );
+        const row1 = screen.getByTestId('row-1');
+        const row2 = screen.getByTestId('row-2');
+        row2.focus();
+        fireEvent.keyDown(row2, { key: 'ArrowUp' });
+        expect(document.activeElement).toBe(row1);
+    });
+
+    it('arrow nav walks up past wrapper divs to find the list container', () => {
+        // Reproduces the ReplyListItem shape: each row is wrapped in an
+        // animation `<div>`, so the immediate parent has only one row child.
+        // The arrow-nav logic must walk up to find the actual list container.
+        render(
+            <div>
+                <div><DashboardListRow title="Wrapped 1" onSelect={() => {}} testId="w1" /></div>
+                <div><DashboardListRow title="Wrapped 2" onSelect={() => {}} testId="w2" /></div>
+                <div><DashboardListRow title="Wrapped 3" onSelect={() => {}} testId="w3" /></div>
+            </div>,
+        );
+        const w1 = screen.getByTestId('w1');
+        const w2 = screen.getByTestId('w2');
+        w1.focus();
+        fireEvent.keyDown(w1, { key: 'ArrowDown' });
+        expect(document.activeElement).toBe(w2);
+    });
+
+    it('arrow keys do not crash at list boundaries', () => {
+        render(
+            <div>
+                <DashboardListRow title="Only row" onSelect={() => {}} testId="only" />
+            </div>,
+        );
+        const row = screen.getByTestId('only');
+        row.focus();
+        // Should not throw or move focus when there's no sibling
+        expect(() => {
+            fireEvent.keyDown(row, { key: 'ArrowDown' });
+            fireEvent.keyDown(row, { key: 'ArrowUp' });
+        }).not.toThrow();
+        expect(document.activeElement).toBe(row);
+    });
 });

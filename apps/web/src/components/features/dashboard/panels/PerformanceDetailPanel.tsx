@@ -96,7 +96,7 @@ export function PerformanceDetailPanel({ prompt, onBack }: PerformanceDetailPane
                 }
             />
 
-            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+            <div className="flex-1 overflow-y-auto px-5 py-5 space-y-6">
                 <div>
                     <div className="flex items-center gap-2 mb-2">
                         <h2 className="text-xl font-semibold">{prompt.record.title || '(untitled)'}</h2>

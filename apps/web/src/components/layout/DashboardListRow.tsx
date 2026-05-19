@@ -61,11 +61,43 @@ export function DashboardListRow({
     // Uses `<div role="button">` rather than `<button>` so internal interactive
     // elements (Links, action menus, play buttons) nest cleanly. We get
     // keyboard activation via Enter/Space and focus via tabIndex.
+    //
+    // ArrowUp/ArrowDown move focus to the previous/next sibling row, so a
+    // keyboard user can scan the list without tabbing through every
+    // interactive child element. Uses sibling traversal (vs a roving-tabIndex
+    // approach) so the primitive stays stateless — siblings don't need to
+    // coordinate. Looks up the next focusable row by `role="button"` on the
+    // parent's children to skip non-row siblings (filter-chip rows, headers).
     const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
         if (!onSelect) return;
         if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
             onSelect();
+            return;
+        }
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            // Walk up to find the nearest ancestor with multiple sibling rows.
+            // Some callers (e.g. ReplyListItem) wrap each row in an animation
+            // `<div>`, so the immediate parent may only contain the single
+            // row. The `[role="button"]` selector only matches DashboardListRow
+            // wrappers — native `<button>` children inside rows (play, menu,
+            // etc.) don't carry the attribute, so they're safely excluded.
+            let container: HTMLElement | null = e.currentTarget.parentElement;
+            let rows: HTMLElement[] = [];
+            while (container) {
+                rows = Array.from(container.querySelectorAll<HTMLElement>('[role="button"]'));
+                if (rows.length > 1) break;
+                container = container.parentElement;
+            }
+            if (rows.length <= 1) return;
+            const idx = rows.indexOf(e.currentTarget);
+            if (idx === -1) return;
+            const nextIdx = e.key === 'ArrowDown' ? idx + 1 : idx - 1;
+            const next = rows[nextIdx];
+            if (next) {
+                e.preventDefault();
+                next.focus();
+            }
         }
     };
 

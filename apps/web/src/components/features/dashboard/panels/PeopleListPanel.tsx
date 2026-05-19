@@ -1,7 +1,7 @@
 'use client';
 
 import React, { memo, useState, useMemo } from 'react';
-import { Users, ChevronRight, Phone, Search } from 'lucide-react';
+import { UserCircle, ChevronRight, Phone, Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { getInitials } from '@/lib/utils/get-initials';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -57,7 +57,7 @@ export function PeopleListPanel({ enrichedRepliers, selectedPersonId, onSelectPe
                 <PanelHeader title="People" />
                 <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
                     <EmptyState
-                        icon={Users}
+                        icon={UserCircle}
                         title="Your audience lives here"
                         description="When people reply to your prompts, they'll appear here as contacts. You can tag them, add notes, and track their engagement over time."
                     />

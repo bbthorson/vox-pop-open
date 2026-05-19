@@ -13,6 +13,7 @@ import {
     type FeedReadFilter,
 } from '@/hooks/use-reply-feed';
 import { useReplyStatusMutation } from '@/hooks/use-reply-status';
+import { useUrlSyncedSelection } from '@/hooks/use-url-synced-selection';
 import { useAuth } from '@/components/auth/FirebaseAuthProvider';
 import { ApiError } from '@/lib/api/client';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -98,7 +99,10 @@ export function RepliesTab({
         }
         return readPersistedFilters() ?? DEFAULT_FILTERS;
     });
-    const [selectedReplyId, setSelectedReplyId] = useState<string | null>(initialReplyId ?? null);
+    // Selection uses the shared URL-sync hook (push-based, popstate-listening,
+    // other params preserved). Filters keep bespoke handling below because
+    // they're multi-param with localStorage backing.
+    const [selectedReplyId, setSelectedReplyId] = useUrlSyncedSelection('replyId', initialReplyId ?? null);
     const [isFiltersOpen, setIsFiltersOpen] = useState(false);
 
     // Persist filters across visits.
@@ -160,17 +164,14 @@ export function RepliesTab({
     );
 
     const handleSelectReply = useCallback(
-        (reply: ReplyView) => {
-            setSelectedReplyId(reply.record.id);
-            window.history.pushState(null, '', buildUrl({ replyId: reply.record.id }));
-        },
-        [buildUrl]
+        (reply: ReplyView) => setSelectedReplyId(reply.record.id),
+        [setSelectedReplyId],
     );
 
-    const handleClearSelection = useCallback(() => {
-        setSelectedReplyId(null);
-        window.history.pushState(null, '', buildUrl({ replyId: null }));
-    }, [buildUrl]);
+    const handleClearSelection = useCallback(
+        () => setSelectedReplyId(null),
+        [setSelectedReplyId],
+    );
 
     const handleStatusChange = useCallback(
         (replyId: string, status: 'live' | 'archived' | 'deleted') => {
@@ -186,14 +187,12 @@ export function RepliesTab({
         [statusMutation, selectedReplyId, handleClearSelection],
     );
 
-    // Sync state from URL on browser back/forward. Reads every filter the
-    // forward path mirrors out, so navigating back/forward across filtered
-    // views restores the matching state. Unknown values fall back to
-    // defaults rather than throwing.
+    // Sync filter state from URL on browser back/forward. Selection sync is
+    // handled by `useUrlSyncedSelection` above; this listener only reads
+    // filters. Unknown values fall back to defaults rather than throwing.
     useEffect(() => {
         const onPopState = () => {
             const sp = new URLSearchParams(window.location.search);
-            const replyId = sp.get('replyId');
             const promptId = sp.get('promptId');
             const rawStatus = sp.get('status');
             const status: FeedStatusFilter =
@@ -201,7 +200,6 @@ export function RepliesTab({
             const rawRead = sp.get('readStatus');
             const readStatus: FeedReadFilter =
                 rawRead === 'unread' || rawRead === 'read' ? rawRead : 'all';
-            setSelectedReplyId(replyId);
             setFilters((prev) => {
                 if (
                     prev.promptId === (promptId || null) &&
@@ -257,6 +255,7 @@ export function RepliesTab({
         <>
             <WorkspaceLayout
                 activeMobilePane={selectedReplyId ? 'detail' : 'list'}
+                onEscape={selectedReplyId ? handleClearSelection : undefined}
                 listPane={
                     <ReplyFeedPanel
                         replies={replies}

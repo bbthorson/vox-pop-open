@@ -118,10 +118,6 @@ export function ReplyFeedPanel({
         return chips;
     }, [filters, allPrompts, onChangeFilters]);
 
-    const replyCountLabel = isLoading
-        ? '…'
-        : `${replies.length} ${replies.length === 1 ? 'reply' : 'replies'}`;
-
     return (
         <div className="flex flex-col h-full bg-background w-full">
             <PanelHeader title="Inbox" />
@@ -162,11 +158,6 @@ export function ReplyFeedPanel({
                     )}
                 </button>
             </PanelControls>
-
-            <div className="px-4 py-2 border-b border-border/50 flex items-center justify-between text-xs text-muted-foreground">
-                <span>{replyCountLabel}</span>
-                <span>Reverse chronological</span>
-            </div>
 
             {activeChips.length > 0 && (
                 <div className="px-4 py-2 border-b border-border/50 flex flex-wrap gap-1.5">

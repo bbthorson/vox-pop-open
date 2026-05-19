@@ -8,6 +8,13 @@ interface WorkspaceLayoutProps {
     listPane: React.ReactNode;
     detailPane: React.ReactNode;
     activeMobilePane?: 'list' | 'detail';
+    /**
+     * Optional callback fired when the user presses Escape while a detail
+     * pane is open (or on desktop, any time the layout is mounted with a
+     * selection). Tabs typically pass their `handleClearSelection` to
+     * symmetrize with the back-button click path.
+     */
+    onEscape?: () => void;
     className?: string;
 }
 
@@ -19,6 +26,7 @@ export function WorkspaceLayout({
     listPane,
     detailPane,
     activeMobilePane = 'list',
+    onEscape,
     className,
 }: WorkspaceLayoutProps) {
     const isMd = useMediaQuery('(min-width: 768px)');
@@ -36,6 +44,23 @@ export function WorkspaceLayout({
     React.useEffect(() => {
         prevActiveRef.current = activeMobilePane;
     }, [activeMobilePane]);
+
+    // Escape closes the detail pane (or clears selection on desktop where
+    // both panes are visible). Guard against the user pressing Escape while
+    // focused inside a text input or contentEditable — those handle Escape
+    // for their own concerns (cancel inline edit, close native autocomplete).
+    React.useEffect(() => {
+        if (!onEscape) return;
+        const handler = (e: KeyboardEvent) => {
+            if (e.key !== 'Escape') return;
+            const target = e.target as HTMLElement | null;
+            const tag = target?.tagName?.toLowerCase();
+            if (tag === 'input' || tag === 'textarea' || target?.isContentEditable) return;
+            onEscape();
+        };
+        window.addEventListener('keydown', handler);
+        return () => window.removeEventListener('keydown', handler);
+    }, [onEscape]);
 
     return (
         <div className={cn('flex w-full h-full overflow-hidden relative', className)}>

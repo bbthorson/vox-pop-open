@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useState, useCallback, useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { PromptView } from 'shared/types';
 import { WorkspaceLayout } from '@/components/layout/WorkspaceLayout';
 import { useDashboardData } from '@/hooks/use-dashboard-data';
+import { useUrlSyncedSelection } from '@/hooks/use-url-synced-selection';
 import { PerformanceListPanel } from './panels/PerformanceListPanel';
 import { PerformanceDetailPanel } from './panels/PerformanceDetailPanel';
 
@@ -45,46 +46,20 @@ export function PerformanceTab({ initialPrompts, activePromptId: initialPromptId
     const { allPrompts } = useDashboardData({});
     const prompts = allPrompts.length > 0 ? allPrompts : initialPrompts;
 
-    const [selectedPromptId, setSelectedPromptId] = useState<string | null>(initialPromptId ?? null);
+    const [selectedPromptId, setSelectedPromptId] = useUrlSyncedSelection('promptId', initialPromptId ?? null);
 
     const selectedPrompt = useMemo(
         () => prompts.find(p => p.record.id === selectedPromptId) ?? null,
         [prompts, selectedPromptId],
     );
 
-    const buildUrl = useCallback((params?: Record<string, string>) => {
-        const url = new URLSearchParams(window.location.search);
-        url.set('tab', 'performance');
-        url.delete('promptId');
-        if (params) {
-            for (const [k, v] of Object.entries(params)) url.set(k, v);
-        }
-        return `/dashboard?${url.toString()}`;
-    }, []);
-
-    const handleSelectPrompt = useCallback((promptId: string) => {
-        setSelectedPromptId(promptId);
-        window.history.pushState(null, '', buildUrl({ promptId }));
-    }, [buildUrl]);
-
-    const handleClearSelection = useCallback(() => {
-        setSelectedPromptId(null);
-        window.history.pushState(null, '', buildUrl());
-    }, [buildUrl]);
-
-    // Browser back/forward syncs promptId state.
-    useEffect(() => {
-        const onPopState = () => {
-            const params = new URLSearchParams(window.location.search);
-            setSelectedPromptId(params.get('promptId'));
-        };
-        window.addEventListener('popstate', onPopState);
-        return () => window.removeEventListener('popstate', onPopState);
-    }, []);
+    const handleSelectPrompt = (promptId: string) => setSelectedPromptId(promptId);
+    const handleClearSelection = () => setSelectedPromptId(null);
 
     return (
         <WorkspaceLayout
             activeMobilePane={selectedPrompt ? 'detail' : 'list'}
+            onEscape={selectedPrompt ? handleClearSelection : undefined}
             listPane={
                 <PerformanceListPanel
                     prompts={prompts}

@@ -143,7 +143,7 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
 
             <div className="flex-1 overflow-y-auto">
                 {/* Profile header */}
-                <div className="px-6 pt-6 pb-5 text-center border-b border-border">
+                <div className="px-5 pt-6 pb-5 text-center border-b border-border">
                     <Avatar className="h-20 w-20 mx-auto mb-3">
                         <AvatarFallback className="text-2xl font-semibold bg-primary/10 text-primary">
                             {initials}
@@ -162,7 +162,7 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
                 </div>
 
                 {/* Contact info */}
-                <section className="px-6 py-4 border-b border-border" aria-labelledby="person-contact-heading">
+                <section className="px-5 py-4 border-b border-border" aria-labelledby="person-contact-heading">
                     <h3 id="person-contact-heading" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
                         Contact info
                     </h3>
@@ -178,7 +178,7 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
                 </section>
 
                 {/* Tags */}
-                <section className="px-6 py-4 border-b border-border" aria-labelledby="person-tags-heading">
+                <section className="px-5 py-4 border-b border-border" aria-labelledby="person-tags-heading">
                     <h3 id="person-tags-heading" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
                         Tags
                     </h3>
@@ -222,7 +222,7 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
                 </section>
 
                 {/* Notes */}
-                <section className="px-6 py-4 border-b border-border" aria-labelledby="person-notes-heading">
+                <section className="px-5 py-4 border-b border-border" aria-labelledby="person-notes-heading">
                     <h3 id="person-notes-heading" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
                         Notes
                     </h3>
@@ -240,7 +240,7 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
 
                 {/* Activity timeline */}
                 <section aria-labelledby="person-activity-heading">
-                    <div className="px-6 py-2.5 border-b border-border bg-muted/30 flex items-center justify-between">
+                    <div className="px-5 py-2.5 border-b border-border bg-muted/30 flex items-center justify-between">
                         <h3 id="person-activity-heading" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                             Activity
                         </h3>
@@ -303,7 +303,7 @@ function ActivityTimelineItem({ reply, promptTitle }: { reply: ReplyView; prompt
     return (
         <Link
             href={`/dashboard?tab=replies&promptId=${reply.record.promptId}&replyId=${reply.record.id}`}
-            className="block px-6 py-3 border-b border-border/50 hover:bg-accent/50 transition-colors group"
+            className="block px-5 py-3 border-b border-border/50 hover:bg-accent/50 transition-colors group"
         >
             <div className="flex items-start justify-between gap-2 mb-1">
                 <div className="min-w-0 flex-1">

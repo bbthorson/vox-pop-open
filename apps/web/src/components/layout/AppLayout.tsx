@@ -13,6 +13,7 @@ import { Plus } from 'lucide-react';
 import { PublicPromptHeaderHandle, PublicPageHeaderAction } from '@/components/public/PublicPromptHeaderActions';
 import { PermissionCheckModal } from '@/components/features/user/PermissionCheckModal';
 import { DashboardTabProvider } from '@/contexts/DashboardTabContext';
+import { useLayoutVariant } from '@/hooks/use-layout-variant';
 import { cn } from '@/lib/utils';
 import { APP_CONFIG } from '@/config/app';
 import type { DashboardTab } from '@/components/features/dashboard/UnifiedDashboardClient';
@@ -47,31 +48,18 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     const pathname = usePathname();
     const router = useRouter();
 
-    // Embed/card mode — when loaded inside the <vox-pop-prompt> widget iframe
-    // or as a compact card, strip all chrome and just show content.
-    //
-    // Two-phase detection to avoid SSR/CSR hydration mismatch:
-    //   - SSR has no `window`, so `getSearchParam('mode')` returns null →
-    //     isEmbed=false. The server always renders the full-chrome tree.
-    //   - First client render must match SSR (isEmbed=false), otherwise React
-    //     throws away the hydrated tree and rebuilds from scratch — which
-    //     disrupts Framer Motion enter-animations (observed as ReplyDot mic
-    //     stalling at opacity ~0.1) and causes a visible render churn.
-    //   - After mount, useEffect reads the actual search param and flips
-    //     isEmbed if needed. One re-render, no hydration mismatch.
-    //   - `pathname` is in the dep array so client-side navigation (e.g.
-    //     leaving an embed page while AppLayout stays mounted) re-evaluates
-    //     the current URL rather than keeping stale embed state.
-    const [mode, setMode] = useState<string | null>(null);
-    useEffect(() => {
-        setMode(getSearchParam('mode'));
-    }, [pathname]);
-    const isEmbed = mode === 'embed' || mode === 'card';
-
-    // Determine variant based on path
-    const isDashboard = pathname?.startsWith('/dashboard');
-    const isFocus = ['/prompts/new', '/onboard', '/settings', '/login'].some(path => pathname?.startsWith(path));
-    const variant = isDashboard ? 'dashboard' : isFocus ? 'focus' : 'public';
+    // Variant detection, embed mode, public-handle extraction, and editorial
+    // theming all live in `useLayoutVariant` — see the hook for the two-phase
+    // SSR-safe detection rationale.
+    const {
+        variant,
+        isDashboard,
+        isFocus,
+        isEmbed,
+        publicHandle,
+        isPublicPromptPage,
+        isEditorialPublic,
+    } = useLayoutVariant();
 
     // Dashboard tab state — lives here so sidebar + mobile nav can access it.
     // Same two-phase pattern as `mode` above: SSR always sees 'replies' (no
@@ -130,21 +118,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     // =========================================================================
     const goToSettings = useCallback(() => router.push('/settings'), [router]);
 
-    // Public page detection — extract @handle from URL
-    // Prompt page: /@brad/prompt-id or /brad/prompt-id (two segments)
-    // Profile page: /@brad or /brad (one segment, excluding known app routes)
-    const KNOWN_ROUTES = ['login', 'dev-login', 'growth', 'pricing', 'open', 'docs', 'auth', 'api', 'privacy', 'terms'];
-    const publicPromptMatch = !isDashboard && !isFocus && pathname
-        ? pathname.match(/^\/@([^/]+)\/(.+)$/) || pathname.match(/^\/([^/]+)\/(.+)$/)
-        : null;
-    const profileSegment = !isDashboard && !isFocus && !publicPromptMatch && pathname
-        ? pathname.match(/^\/@?([^/]+)$/)
-        : null;
-    const publicProfileMatch = profileSegment && !KNOWN_ROUTES.includes(profileSegment[1])
-        ? profileSegment
-        : null;
-    const publicHandle = publicPromptMatch?.[1] || publicProfileMatch?.[1] || null;
-
     // Dashboard-specific UI Logic.
     // The "+ New Prompt" action is the appbar-level primary CTA on every
     // dashboard breakpoint — icon-only on mobile, icon + label on desktop.
@@ -158,17 +131,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             </Link>
         </Button>
     );
-
-    // Editorial register — scoped to creator public pages (profile + prompt).
-    // Login, marketing, and other (public) routes stay on the workspace register
-    // until explicitly migrated. See specs/design-system.md dual-register section.
-    const isEditorialPublic = variant === 'public' && !!publicHandle;
-
-    // Public prompt pages (/@handle/promptId) lock to viewport height so the
-    // dots + prompt hero scale into available space rather than pushing the
-    // footer below the fold. Profile pages (/@handle) scroll normally for
-    // their prompt stream, so the strict lock is only for prompt pages.
-    const isPublicPromptPage = variant === 'public' && !!publicPromptMatch;
 
     const mainContent = (
         <Shell
@@ -236,7 +198,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 {variant === 'public' && !publicHandle && <AppFooter />}
                 {variant === 'public' && publicHandle && (
                     <footer className="shrink-0 w-full max-w-md mx-auto px-4 flex flex-col gap-4">
-                        {!!publicPromptMatch && (
+                        {isPublicPromptPage && (
                             <p className="text-xs text-muted-foreground text-center">
                                 Your response is private.
                             </p>
