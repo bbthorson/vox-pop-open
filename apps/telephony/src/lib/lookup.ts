@@ -1,5 +1,5 @@
 import twilio from 'twilio';
-import logger from '@/lib/logger';
+import { logger } from './logger.js';
 
 const accountSid = process.env.TWILIO_ACCOUNT_SID;
 const authToken = process.env.TWILIO_AUTH_TOKEN;
@@ -42,7 +42,7 @@ export async function lookupCallerName(phoneNumber: string): Promise<CallerNameR
             callerType: callerName?.caller_type || null,
         };
     } catch (error) {
-        logger.error('[Lookup] Caller name lookup failed:', error);
+        logger.error({ err: error }, '[Lookup] Caller name lookup failed');
         return { callerName: null, callerType: null };
     }
 }
@@ -68,7 +68,7 @@ export async function lookupLineType(phoneNumber: string): Promise<LineTypeResul
             mobileNetworkCode: lti?.mobile_network_code || null,
         };
     } catch (error) {
-        logger.error('[Lookup] Line type lookup failed:', error);
+        logger.error({ err: error }, '[Lookup] Line type lookup failed');
         return { lineType: null, carrier: null, mobileCountryCode: null, mobileNetworkCode: null };
     }
 }

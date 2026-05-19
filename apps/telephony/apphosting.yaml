@@ -54,18 +54,33 @@ env:
       value: "https://api.phonicfactory.com"
       availability:
           - RUNTIME
+    # apps/web's base URL — telephony uses it to build the verify-callback
+    # URL Twilio echoes back, and to embed an /invite link in outbound
+    # SMS. PR-E4 retires the apps/web SIP webhook proxy, at which point
+    # the verify-callback URL switches to telephony's own base — but the
+    # /invite link still points at apps/web.
+    - variable: WEB_BASE_URL
+      value: "https://voxpop.phonicfactory.com"
+      availability:
+          - RUNTIME
 
-    # Twilio integration — UNCOMMENT when PR-E3 lands (which moves the
-    # ivr/ code that uses these). Each must be a Secret Manager entry
-    # named the same as the local apps/web env vars (so the move
-    # doesn't require re-creating secrets, just attaching them here).
-    #
-    # - variable: TWILIO_ACCOUNT_SID
-    #   secret: TWILIO_ACCOUNT_SID
-    #   availability: [BUILD, RUNTIME]
-    # - variable: TWILIO_AUTH_TOKEN
-    #   secret: TWILIO_AUTH_TOKEN
-    #   availability: [BUILD, RUNTIME]
-    # - variable: TWILIO_PHONE_NUMBER
-    #   secret: TWILIO_PHONE_NUMBER
-    #   availability: [BUILD, RUNTIME]
+    # Twilio integration — live as of PR-E3, which moves all
+    # ivr/ code here. Secrets reuse the apps/web entries directly.
+    - variable: TWILIO_ACCOUNT_SID
+      secret: TWILIO_ACCOUNT_SID
+      availability: [BUILD, RUNTIME]
+    - variable: TWILIO_AUTH_TOKEN
+      secret: TWILIO_AUTH_TOKEN
+      availability: [BUILD, RUNTIME]
+    - variable: TWILIO_PHONE_NUMBER
+      secret: TWILIO_PHONE_NUMBER
+      availability: [BUILD, RUNTIME]
+
+    # Shared secret for receiving system-auth from apps/web (SIP webhook
+    # proxy) AND for sending system-auth to core-api (call-forwarding
+    # by-uid lookups, /api/v1/system/replies). Same value as
+    # apps/core-api's SYSTEM_AUTH_TOKEN — see that file's comment.
+    - variable: SYSTEM_AUTH_TOKEN
+      secret: SYSTEM_AUTH_TOKEN
+      availability:
+          - RUNTIME

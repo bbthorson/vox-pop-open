@@ -418,28 +418,36 @@ Sequenced as ~6 focused PRs after the strangler-cleanup PR lands:
     deploy: create App Hosting backend in console, add Twilio secrets
     to Secret Manager — both deferred until PR-E3.
 
-  - **PR-E3 — Move ivr/ code to apps/telephony/.** Move
-    `apps/web/src/services/ivr/` (forwarding.ts, ivr-service.ts,
+  - **PR-E3 — Move ivr/ code to apps/telephony/.** [Merged]
+    Moved `apps/web/src/services/ivr/` (forwarding.ts, ivr-service.ts,
     lookup.ts, sms.ts, twilio-numbers.ts, carrier-codes.ts, types.ts,
-    adapters/) into apps/telephony/. Refactor `forwarding.ts` to call
-    core-api over HTTP for data (using PR-E1's endpoints) instead of
-    writing Firestore directly. apps/web's user-facing call-forwarding
-    routes become thin proxies to apps/telephony/ for now (so
-    browser/mobile callers don't break mid-flight). SIP webhooks still
-    live in apps/web temporarily. Adds system-auth lookup endpoints to
-    core-api at this point (`/call-forwarding/by-phone`,
-    `/by-dedicated`) since the moved IVR code now needs them. After
-    this lands, `apps/web/src/services/ivr/` is gone.
+    adapters/) into apps/telephony/. Refactored `forwarding.ts` +
+    `ivr-service.ts` to call core-api over HTTP for ALL data — no
+    firebase-admin in apps/telephony.
+
+    apps/web's 7 affected routes (3 user-facing call-forwarding + 4
+    SIP webhooks) became thin proxies via the new
+    `apps/web/src/lib/api/telephony-proxy.ts` helper. User-bearer
+    proxies forward the verified bearer; SIP webhook proxies attach
+    `Bearer ${SYSTEM_AUTH_TOKEN}`.
+
+    Added five system-auth endpoints to core-api at this point:
+    `GET /call-forwarding/by-phone`, `/by-dedicated`, `/by-uid/:uid`,
+    `PATCH /by-uid/:uid`, and `POST /api/v1/system/replies`. Plus
+    apps/telephony's own `system-auth` + `user-bearer` middleware.
+
+    Twilio SIP signature verification carried over as-is (no
+    verification) — explicit follow-up to add it. PR-E4 retires the
+    apps/web proxies entirely.
 
   - **PR-E4 — Move SIP webhooks + retire apps/web parity routes.**
-    Move `apps/web/src/app/api/v1/webhooks/sip/*` into apps/telephony/.
-    Re-provision Twilio webhook URLs (operational coordination —
-    Twilio console). Move user-facing endpoints (`/users/me/call-
-    forwarding/*`, `/users/me/call-forwarding/verify`,
-    `/users/me/phone-lookup`) into apps/telephony/ at their natural
-    paths. Delete the apps/web parity routes. Update
+    Re-provision Twilio webhook URLs at apps/telephony's domain
+    (operational coordination — Twilio console). Delete the apps/web
+    proxy routes (the 7 routes converted in PR-E3). Update
     `apps/mobile/src/hooks/useCallForwarding.ts` to hit
-    apps/telephony/ for actions; reads can go to core-api directly.
+    apps/telephony/ directly instead of going through apps/web's
+    proxy. Add CORS to apps/telephony's apphosting.yaml at this
+    point (mobile/dashboard browser calls land here directly).
 - **PR-F — Final cap.** Delete every remaining file in
   `apps/web/src/services/*` (organizations, prompts, replies, feeds,
   users, hydration, storage, rss, all `*-dependencies.ts`,

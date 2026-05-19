@@ -1,64 +1,49 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { z } from 'zod';
 import { protectedRoute } from '@/lib/api/protectedRoute';
 import { RATE_LIMITS } from '@/lib/api/rate-limit';
-import {
-    getForwardingConfig,
-    setupForwarding,
-    removeForwarding,
-} from '@/services/ivr';
+import { proxyToTelephonyAsUser } from '@/lib/api/telephony-proxy';
 
 /**
- * GET /api/v1/users/me/call-forwarding
- * Returns the current call forwarding config for the authenticated user.
+ * Thin proxies to apps/telephony for call-forwarding GET / POST / DELETE.
+ *
+ * apps/web verifies the session cookie via `protectedRoute` (which also
+ * applies CSRF + rate limit), then forwards the request to apps/telephony
+ * with the user's bearer. apps/telephony does the actual Twilio
+ * orchestration + writes to core-api.
+ *
+ * The POST handler also needs to forward the verified `uid` so
+ * apps/telephony can use it as Twilio number metadata during paid-tier
+ * provisioning — apps/telephony can't decode the bearer itself
+ * (no firebase-admin). The uid is appended to the JSON body server-side
+ * before forwarding.
  */
-export const GET = protectedRoute(async (_req: NextRequest, { uid }) => {
-    const config = await getForwardingConfig(uid);
-    if (!config) {
-        return NextResponse.json({ status: 'error', message: 'No forwarding configured' }, { status: 404 });
-    }
-    return NextResponse.json({ success: true, data: config });
+
+export const GET = protectedRoute(async (req: NextRequest) => {
+    return proxyToTelephonyAsUser(req, '/users/me/call-forwarding');
 }, { rateLimit: RATE_LIMITS.read });
 
-const SetupSchema = z.object({
-    phoneNumber: z.string().regex(/^\+?\d{10,15}$/, 'Invalid phone number'),
-    tier: z.enum(['free', 'paid']),
-});
-
-/**
- * POST /api/v1/users/me/call-forwarding
- * Set up call forwarding. Returns config + carrier-specific instructions.
- */
 export const POST = protectedRoute(async (req: NextRequest, { uid }) => {
-    const body = await req.json();
-    const parsed = SetupSchema.safeParse(body);
-
-    if (!parsed.success) {
+    // Inject uid into the body so apps/telephony has it for Twilio metadata.
+    // Telephony cannot resolve uid from the bearer (no firebase-admin).
+    let body: unknown;
+    try {
+        body = await req.clone().json();
+    } catch {
         return NextResponse.json(
-            { status: 'error', message: parsed.error.issues[0]?.message || 'Invalid input' },
+            { status: 'error', message: 'Invalid JSON body' },
             { status: 400 },
         );
     }
+    const enriched = { ...(body as Record<string, unknown>), uid };
 
-    // Check for existing config
-    const existing = await getForwardingConfig(uid);
-    if (existing) {
-        return NextResponse.json(
-            { status: 'error', message: 'Forwarding already configured. Delete existing config first.' },
-            { status: 409 },
-        );
-    }
-
-    const result = await setupForwarding(uid, parsed.data.phoneNumber, parsed.data.tier);
-
-    return NextResponse.json({ success: true, data: result });
+    const enrichedReq = new NextRequest(req.url, {
+        method: 'POST',
+        headers: req.headers,
+        body: JSON.stringify(enriched),
+    });
+    return proxyToTelephonyAsUser(enrichedReq, '/users/me/call-forwarding');
 }, { rateLimit: RATE_LIMITS.write });
 
-/**
- * DELETE /api/v1/users/me/call-forwarding
- * Remove call forwarding config and release any dedicated number.
- */
-export const DELETE = protectedRoute(async (_req: NextRequest, { uid }) => {
-    await removeForwarding(uid);
-    return new NextResponse(null, { status: 204 });
+export const DELETE = protectedRoute(async (req: NextRequest) => {
+    return proxyToTelephonyAsUser(req, '/users/me/call-forwarding');
 }, { rateLimit: RATE_LIMITS.write });

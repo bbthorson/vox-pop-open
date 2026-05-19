@@ -1,66 +1,22 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { protectedRoute } from '@/lib/api/protectedRoute';
 import { RATE_LIMITS } from '@/lib/api/rate-limit';
-import {
-    getForwardingConfig,
-    updateVerificationStatus,
-    placeVerificationCall,
-} from '@/services/ivr';
-import { APP_CONFIG } from '@/config/app';
-
-const MAX_VERIFICATION_ATTEMPTS = 5;
+import { proxyToTelephonyAsUser } from '@/lib/api/telephony-proxy';
 
 /**
- * POST /api/v1/users/me/call-forwarding/verify
- * Initiates a verification test call. VoxPop calls the user's phone;
- * when it forwards back, the verify-callback webhook confirms the chain.
+ * Thin proxy to apps/telephony POST /users/me/call-forwarding/verify.
+ *
+ * The uid is needed in the upstream request body for building the
+ * verify-callback URL (Twilio echoes it back). apps/web injects the
+ * verified uid before forwarding — apps/telephony can't decode the
+ * bearer itself.
  */
-export const POST = protectedRoute(async (_req: NextRequest, { uid }) => {
-    const config = await getForwardingConfig(uid);
 
-    if (!config) {
-        return NextResponse.json(
-            { status: 'error', message: 'No forwarding configured' },
-            { status: 404 },
-        );
-    }
-
-    if (config.verificationStatus === 'verified') {
-        return NextResponse.json(
-            { status: 'error', message: 'Already verified' },
-            { status: 409 },
-        );
-    }
-
-    if (config.verificationAttempts >= MAX_VERIFICATION_ATTEMPTS) {
-        return NextResponse.json(
-            { status: 'error', message: 'Maximum verification attempts reached. Please delete and re-setup.' },
-            { status: 429 },
-        );
-    }
-
-    // Update status to verifying
-    await updateVerificationStatus(uid, 'verifying');
-
-    // Place outbound test call
-    const callbackUrl = `${APP_CONFIG.BASE_URL}/api/v1/webhooks/sip/verify-callback?uid=${encodeURIComponent(uid)}`;
-
-    try {
-        await placeVerificationCall(
-            config.phoneNumber,
-            config.voxpopNumber,
-            callbackUrl,
-        );
-    } catch {
-        await updateVerificationStatus(uid, 'failed', 'Failed to place test call');
-        return NextResponse.json(
-            { status: 'error', message: 'Failed to place test call. Check Twilio configuration.' },
-            { status: 502 },
-        );
-    }
-
-    return NextResponse.json({
-        success: true,
-        data: { status: 'verifying', message: 'Calling your phone now. Let it ring and forward to VoxPop.' },
+export const POST = protectedRoute(async (req: NextRequest, { uid }) => {
+    const enrichedReq = new NextRequest(req.url, {
+        method: 'POST',
+        headers: { ...Object.fromEntries(req.headers), 'content-type': 'application/json' },
+        body: JSON.stringify({ uid }),
     });
+    return proxyToTelephonyAsUser(enrichedReq, '/users/me/call-forwarding/verify');
 }, { rateLimit: RATE_LIMITS.auth });

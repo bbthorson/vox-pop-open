@@ -1,53 +1,36 @@
-import { vi, describe, it, expect } from 'vitest';
-import { NextRequest } from 'next/server';
+import { vi, describe, it, expect, beforeEach } from 'vitest';
+import { NextRequest, NextResponse } from 'next/server';
 vi.mock('server-only', () => ({}));
 
+vi.mock('@/lib/api/telephony-proxy', () => ({
+    proxyToTelephonyAsSystem: vi.fn(),
+}));
+
 import { POST } from './route';
-import { ivrService } from '@/services/ivr';
+import { proxyToTelephonyAsSystem } from '@/lib/api/telephony-proxy';
 
-vi.mock('@/services/ivr', () => ({
-    ivrService: {
-        handleIncomingCall: vi.fn(),
-    },
-    serializeIvrResponse: vi.fn(() => '<Response></Response>'),
-}));
+describe('SIP Webhook proxy', () => {
+    beforeEach(() => vi.clearAllMocks());
 
-vi.mock('@/lib/firebase/admin', () => ({
-    getAdminDb: vi.fn(),
-    getAdminAuth: vi.fn(),
-}));
-
-describe('SIP Webhook', () => {
-    it('should parse To param and call ivrService', async () => {
-        vi.mocked(ivrService.handleIncomingCall).mockResolvedValue([
-            { type: 'say', text: 'Hello' },
-        ]);
-
-        const formData = new FormData();
-        formData.append('To', 'sip:brad@voxpop.com');
+    it('forwards POST /webhooks/sip to apps/telephony with system-auth', async () => {
+        vi.mocked(proxyToTelephonyAsSystem).mockResolvedValue(
+            new NextResponse('<Response></Response>', {
+                headers: { 'content-type': 'text/xml' },
+            }),
+        );
 
         const req = new NextRequest('http://localhost/api/v1/webhooks/sip', {
             method: 'POST',
-            body: formData,
+            body: 'To=sip%3Abrad%40voxpop.com',
+            headers: { 'content-type': 'application/x-www-form-urlencoded' },
         });
 
         const res = await POST(req);
-
         expect(res.status).toBe(200);
         expect(res.headers.get('content-type')).toBe('text/xml');
-        expect(ivrService.handleIncomingCall).toHaveBeenCalledWith({
-            toAddress: 'sip:brad@voxpop.com',
-        });
-    });
-
-    it('should return 400 when To param is missing', async () => {
-        const formData = new FormData();
-        const req = new NextRequest('http://localhost/api/v1/webhooks/sip', {
-            method: 'POST',
-            body: formData,
-        });
-
-        const res = await POST(req);
-        expect(res.status).toBe(400);
+        expect(proxyToTelephonyAsSystem).toHaveBeenCalledWith(
+            expect.any(Object),
+            '/webhooks/sip',
+        );
     });
 });

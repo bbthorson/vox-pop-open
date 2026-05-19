@@ -1,7 +1,6 @@
-import 'server-only';
 import twilio from 'twilio';
-import logger from '@/lib/logger';
-import { APP_CONFIG } from '@/config/app';
+import { logger } from './logger.js';
+import { getWebBaseUrl } from './config.js';
 
 const accountSid = process.env.TWILIO_ACCOUNT_SID;
 const authToken = process.env.TWILIO_AUTH_TOKEN;
@@ -13,11 +12,14 @@ function getTwilioClient() {
     return twilio(accountSid, authToken);
 }
 
-const WEBHOOK_BASE = `${APP_CONFIG.BASE_URL}/api/v1/webhooks/sip`;
-
 /**
  * Provision a dedicated Twilio phone number for a paid-tier user.
  * Configures the voice webhook to point at our SIP webhook endpoint.
+ *
+ * In PR-E3 the webhook URL still lives on apps/web (which proxies to
+ * apps/telephony with system-auth). PR-E4 flips Twilio to call
+ * apps/telephony directly; at that point the WEB_BASE_URL here becomes
+ * a TELEPHONY_BASE_URL.
  */
 export async function provisionDedicatedNumber(uid: string): Promise<{ phoneNumber: string; sid: string }> {
     const client = getTwilioClient();
@@ -31,15 +33,17 @@ export async function provisionDedicatedNumber(uid: string): Promise<{ phoneNumb
         throw new Error('No Twilio numbers available for provisioning');
     }
 
+    const webhookBase = `${getWebBaseUrl()}/api/v1/webhooks/sip`;
+
     // Purchase the number and configure webhook
     const purchased = await client.incomingPhoneNumbers.create({
         phoneNumber: available[0].phoneNumber,
-        voiceUrl: WEBHOOK_BASE,
+        voiceUrl: webhookBase,
         voiceMethod: 'POST',
         friendlyName: `VoxPop ${uid}`,
     });
 
-    logger.info(`[Twilio] Provisioned ${purchased.phoneNumber} (SID: ${purchased.sid}) for user ${uid}`);
+    logger.info({ phoneNumber: purchased.phoneNumber, sid: purchased.sid, uid }, '[Twilio] Provisioned number');
 
     return {
         phoneNumber: purchased.phoneNumber,
@@ -53,7 +57,7 @@ export async function provisionDedicatedNumber(uid: string): Promise<{ phoneNumb
 export async function releaseDedicatedNumber(sid: string): Promise<void> {
     const client = getTwilioClient();
     await client.incomingPhoneNumbers(sid).remove();
-    logger.info(`[Twilio] Released number SID: ${sid}`);
+    logger.info({ sid }, '[Twilio] Released number');
 }
 
 /**
@@ -75,6 +79,6 @@ export async function placeVerificationCall(
         method: 'POST',
     });
 
-    logger.info(`[Twilio] Placed verification call ${call.sid} to ${userPhoneNumber}`);
+    logger.info({ callSid: call.sid, to: userPhoneNumber }, '[Twilio] Placed verification call');
     return call.sid;
 }

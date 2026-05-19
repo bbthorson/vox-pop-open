@@ -1,10 +1,29 @@
-import { userService } from '@/services/users';
-import { promptService } from '@/services/prompts';
-import { replyService } from '@/services/replies';
-import { sendCallerInviteSms } from './sms';
-import { findUserByForwardedPhone, findUserByDedicatedNumber } from './forwarding';
-import logger from '@/lib/logger';
-import type { IvrResponse, IncomingCallContext, DigitInputContext, RecordingCompleteContext } from './types';
+import { sendCallerInviteSms } from './sms.js';
+import { findUserByForwardedPhone, findUserByDedicatedNumber } from './forwarding.js';
+import { logger } from './logger.js';
+import { coreApiRequest, CoreApiClientError, withQuery } from './core-api-client.js';
+import type {
+    IvrResponse,
+    IncomingCallContext,
+    DigitInputContext,
+    RecordingCompleteContext,
+} from './types.js';
+
+/**
+ * IVR business logic for the telephony service.
+ *
+ * Resolves the inbound caller to a user (via SIP URI, dedicated number,
+ * or ForwardedFrom header), reads the user's prompts via core-api, and
+ * drives the conversational flow (greeting → menu → record → save reply).
+ *
+ * All cross-service reads use the apps/core-api HTTP surface:
+ *
+ *   - Public reads (user profile, prompt data) hit the unauthenticated
+ *     `GET /api/v1/users/*` and `GET /api/v1/prompts/*` endpoints.
+ *   - Reply creation uses the system-auth `POST /api/v1/system/replies`
+ *     endpoint, which lets telephony attribute the reply to a uid it
+ *     resolved out-of-band without needing a user bearer.
+ */
 
 const VOXPOP_GREETING = "This voicemail is managed by Vox Pop. " +
     "If you know the extension of the prompt you'd like to respond to, enter it now followed by pound. " +
@@ -19,32 +38,100 @@ export function extractHandleFromSipUri(address: string): string {
     return address;
 }
 
+interface UserProfileLite {
+    id: string;
+    handle: string;
+    displayName?: string;
+}
+
+interface PromptLite {
+    record: {
+        id: string;
+        title: string;
+        audioUrl?: string;
+    };
+}
+
+interface UserEnvelope {
+    success: boolean;
+    data: UserProfileLite;
+}
+
+interface PromptEnvelope {
+    success: boolean;
+    data: PromptLite;
+}
+
+interface PromptListEnvelope {
+    success: boolean;
+    data: PromptLite[];
+}
+
+async function fetchUser(handleOrUid: string): Promise<UserProfileLite | null> {
+    try {
+        const res = await coreApiRequest<UserEnvelope>(
+            `/api/v1/users/${encodeURIComponent(handleOrUid)}`,
+            { auth: { mode: 'none' } },
+        );
+        return res.data;
+    } catch (err) {
+        if (err instanceof CoreApiClientError && err.status === 404) return null;
+        throw err;
+    }
+}
+
+async function fetchPrompt(promptId: string): Promise<PromptLite | null> {
+    try {
+        const res = await coreApiRequest<PromptEnvelope>(
+            `/api/v1/prompts/${encodeURIComponent(promptId)}`,
+            { auth: { mode: 'none' } },
+        );
+        return res.data;
+    } catch (err) {
+        if (err instanceof CoreApiClientError && err.status === 404) return null;
+        throw err;
+    }
+}
+
+async function fetchPromptsForUser(uid: string, limit: number): Promise<PromptLite[]> {
+    try {
+        const res = await coreApiRequest<PromptListEnvelope>(
+            withQuery(`/api/v1/users/${encodeURIComponent(uid)}/prompts`, { limit }),
+            { auth: { mode: 'none' } },
+        );
+        return res.data;
+    } catch (err) {
+        if (err instanceof CoreApiClientError && err.status === 404) return [];
+        throw err;
+    }
+}
+
 export class IvrService {
     /**
      * Resolve user from incoming call context.
      * Priority: SIP URI → dedicated number (paid) → ForwardedFrom (free) → null.
      */
     async resolveUserFromCall(ctx: IncomingCallContext): Promise<{ id: string } | null> {
-        // 1. SIP URI routing (existing path)
+        // 1. SIP URI routing
         if (ctx.toAddress.startsWith('sip:')) {
             const handle = extractHandleFromSipUri(ctx.toAddress);
-            return userService.getUserData(handle);
+            return fetchUser(handle);
         }
 
         // 2. Dedicated number routing (paid tier)
         if (ctx.calledNumber) {
             const uid = await findUserByDedicatedNumber(ctx.calledNumber);
-            if (uid) return userService.getUserDataByUid(uid);
+            if (uid) return fetchUser(uid);
         }
 
         // 3. ForwardedFrom routing (free tier)
         if (ctx.forwardedFrom) {
             const uid = await findUserByForwardedPhone(ctx.forwardedFrom);
-            if (uid) return userService.getUserDataByUid(uid);
+            if (uid) return fetchUser(uid);
         }
 
         // 4. Fallback: try the toAddress as a handle (backward compat)
-        return userService.getUserData(ctx.toAddress);
+        return fetchUser(ctx.toAddress);
     }
 
     /**
@@ -62,8 +149,8 @@ export class IvrService {
 
         const inboxId = `inbox_${profile.id}`;
         const [inboxPrompt, livePrompts] = await Promise.all([
-            promptService.getPromptData(inboxId),
-            promptService.getPromptsForUser(profile.id, 3, undefined, true),
+            fetchPrompt(inboxId),
+            fetchPromptsForUser(profile.id, 3),
         ]);
 
         if (!inboxPrompt) {
@@ -73,20 +160,16 @@ export class IvrService {
             ];
         }
 
-        // Build the gather actions (what plays while waiting for input)
         const gatherActions: IvrResponse = [];
 
-        // VoxPop system greeting
         gatherActions.push({ type: 'say', text: VOXPOP_GREETING });
 
-        // Play the user's greeting
         if (inboxPrompt.record.audioUrl) {
             gatherActions.push({ type: 'play', url: inboxPrompt.record.audioUrl });
         } else {
             gatherActions.push({ type: 'say', text: 'Please leave a message.' });
         }
 
-        // Prompt menu
         if (livePrompts.length > 0) {
             gatherActions.push({
                 type: 'say',
@@ -101,17 +184,15 @@ export class IvrService {
         }
 
         return [
-            // Gather with menu — if caller presses a digit, routes to handle-input
             {
                 type: 'gather',
                 numDigits: 1,
-                actionUrl: `/api/webhooks/sip/handle-input?userId=${profile.id}`,
+                actionUrl: `/api/v1/webhooks/sip/handle-input?userId=${profile.id}`,
                 actions: gatherActions,
             },
-            // Fallback: no input → record to inbox
             {
                 type: 'record',
-                actionUrl: `/api/webhooks/sip/record?promptId=${inboxPrompt.record.id}&authorId=${profile.id}`,
+                actionUrl: `/api/v1/webhooks/sip/record?promptId=${inboxPrompt.record.id}&authorId=${profile.id}`,
                 transcribe: true,
             },
         ];
@@ -129,7 +210,7 @@ export class IvrService {
         }
 
         const index = parseInt(ctx.digits) - 1;
-        const livePrompts = await promptService.getPromptsForUser(ctx.userId, 3, undefined, true);
+        const livePrompts = await fetchPromptsForUser(ctx.userId, 3);
 
         if (index >= 0 && index < livePrompts.length) {
             const selectedPrompt = livePrompts[index];
@@ -137,19 +218,18 @@ export class IvrService {
                 { type: 'say', text: `Recording answer for: ${selectedPrompt.record.title}. Beep.` },
                 {
                     type: 'record',
-                    actionUrl: `/api/webhooks/sip/record?promptId=${selectedPrompt.record.id}&authorId=${ctx.userId}`,
+                    actionUrl: `/api/v1/webhooks/sip/record?promptId=${selectedPrompt.record.id}&authorId=${ctx.userId}`,
                     transcribe: true,
                 },
             ];
         }
 
-        // Invalid digit — fall back to inbox
         const inboxId = `inbox_${ctx.userId}`;
         return [
             { type: 'say', text: 'Invalid selection. Please leave a message.' },
             {
                 type: 'record',
-                actionUrl: `/api/webhooks/sip/record?promptId=${inboxId}&authorId=${ctx.userId}`,
+                actionUrl: `/api/v1/webhooks/sip/record?promptId=${inboxId}&authorId=${ctx.userId}`,
                 transcribe: true,
             },
         ];
@@ -171,7 +251,7 @@ export class IvrService {
         let isExistingUser = false;
         const handle = extractHandleFromSipUri(ctx.callerAddress);
         if (handle && handle !== ctx.callerAddress) {
-            const callerProfile = await userService.getUserData(handle);
+            const callerProfile = await fetchUser(handle);
             if (callerProfile) {
                 callerUid = callerProfile.id;
                 isExistingUser = true;
@@ -184,17 +264,22 @@ export class IvrService {
             ? ctx.promptId.replace('inbox_', '')
             : undefined;
         if (promptAuthorId) {
-            const recipientProfile = await userService.getUserDataByUid(promptAuthorId);
+            const recipientProfile = await fetchUser(promptAuthorId);
             recipientName = recipientProfile?.displayName || recipientProfile?.handle || undefined;
         }
 
         try {
-            await replyService.createReplyTransaction(callerUid, {
-                promptId: ctx.promptId,
-                audioUrl: ctx.recordingUrl,
+            await coreApiRequest('/api/v1/system/replies', {
+                method: 'POST',
+                auth: { mode: 'system' },
+                body: {
+                    authorUid: callerUid,
+                    promptId: ctx.promptId,
+                    audioUrl: ctx.recordingUrl,
+                },
             });
         } catch (error) {
-            logger.error('[IVR] Failed to save reply:', error);
+            logger.error({ err: error }, '[IVR] Failed to save reply');
             return [
                 { type: 'say', text: 'An error occurred while saving your message.' },
                 { type: 'hangup' },

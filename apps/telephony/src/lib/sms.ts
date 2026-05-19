@@ -1,6 +1,6 @@
 import twilio from 'twilio';
-import { APP_CONFIG } from '@/config/app';
-import logger from '@/lib/logger';
+import { logger } from './logger.js';
+import { getWebBaseUrl } from './config.js';
 
 const accountSid = process.env.TWILIO_ACCOUNT_SID;
 const authToken = process.env.TWILIO_AUTH_TOKEN;
@@ -30,7 +30,7 @@ export async function sendCallerInviteSms(
 
     const name = recipientName || 'someone';
     const body = `You just left a voice message for ${name} on Vox Pop. ` +
-        `Want to manage your own voicemail with Vox Pop? ${APP_CONFIG.BASE_URL}/invite`;
+        `Want to manage your own voicemail with Vox Pop? ${getWebBaseUrl()}/invite`;
 
     try {
         await client.messages.create({
@@ -38,8 +38,8 @@ export async function sendCallerInviteSms(
             from: fromNumber,
             to: callerPhone,
         });
-        logger.info(`[IVR SMS] Invite sent to ${callerPhone}`);
+        logger.info({ callerPhone }, '[IVR SMS] Invite sent');
     } catch (error) {
-        logger.error('[IVR SMS] Failed to send invite:', error);
+        logger.error({ err: error }, '[IVR SMS] Failed to send invite');
     }
 }

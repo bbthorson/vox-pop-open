@@ -1,6 +1,9 @@
 import { Hono } from 'hono';
 import { requestId } from './middleware/request-id.js';
 import { errorHandler } from './middleware/error-handler.js';
+import { callForwardingRoute } from './adapters/inbound/rest/call-forwarding.js';
+import { phoneLookupRoute } from './adapters/inbound/rest/phone-lookup.js';
+import { webhooksSipRoute } from './adapters/inbound/rest/webhooks-sip.js';
 
 /**
  * Hono app factory for the telephony service.
@@ -45,8 +48,9 @@ export function app(): Hono {
     );
     a.get('/health', (c) => c.json({ ok: true }));
 
-    // PR-E3 mounts the IVR + SIP webhook routes here.
-    // PR-E4 mounts the user-facing call-forwarding setup/verify routes here.
+    a.route('/users/me/call-forwarding', callForwardingRoute);
+    a.route('/users/me/phone-lookup', phoneLookupRoute);
+    a.route('/webhooks/sip', webhooksSipRoute);
 
     a.onError(errorHandler);
 

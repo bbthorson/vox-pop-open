@@ -1,31 +1,19 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { ivrService, serializeIvrResponse } from '@/services/ivr';
+import { NextRequest } from 'next/server';
+import { proxyToTelephonyAsSystem } from '@/lib/api/telephony-proxy';
+
+/**
+ * Thin proxy of Twilio's SIP webhook to apps/telephony with system-auth.
+ *
+ * Twilio still calls this apps/web URL during PR-E3 — PR-E4 retires
+ * the proxy and points Twilio directly at apps/telephony. The body
+ * (Twilio's `application/x-www-form-urlencoded` payload) is forwarded
+ * verbatim.
+ *
+ * Twilio signature verification is intentionally NOT performed here —
+ * status quo carried over from the pre-PR-E3 routes, which never had
+ * it. Follow-up: add signature verification as a defense-in-depth pass.
+ */
 
 export async function POST(req: NextRequest) {
-    try {
-        const formData = await req.formData();
-        const to = formData.get('To') as string;
-        const forwardedFrom = formData.get('ForwardedFrom') as string | null;
-        const called = formData.get('Called') as string | null;
-        const from = formData.get('From') as string | null;
-
-        if (!to && !forwardedFrom && !called) {
-            return new NextResponse("Missing routing parameters", { status: 400 });
-        }
-
-        const actions = await ivrService.handleIncomingCall({
-            toAddress: to || '',
-            forwardedFrom: forwardedFrom || undefined,
-            calledNumber: called || undefined,
-            callerPhoneNumber: from || undefined,
-        });
-        const xml = serializeIvrResponse(actions);
-
-        return new NextResponse(xml, {
-            headers: { 'Content-Type': 'text/xml' },
-        });
-    } catch (error) {
-        console.error('[SIP Webhook] Error:', error);
-        return new NextResponse('Internal Server Error', { status: 500 });
-    }
+    return proxyToTelephonyAsSystem(req, '/webhooks/sip');
 }
