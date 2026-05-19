@@ -78,7 +78,7 @@ export function PerformanceListPanel({ prompts, selectedPromptId, onSelectPrompt
                     />
                 </div>
                 <Select value={sortKey} onValueChange={(v) => setSortKey(v as SortKey)}>
-                    <SelectTrigger className="h-8 w-[160px]" aria-label="Sort by">
+                    <SelectTrigger className="h-8 w-40" aria-label="Sort by">
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

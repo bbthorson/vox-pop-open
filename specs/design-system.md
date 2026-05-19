@@ -151,3 +151,74 @@ const color = `hsl(${raw})`; // "12 92% 58%" → "hsl(12 92% 58%)"
 - **Colors**: Use CSS variables via Tailwind (`text-primary`, `bg-success`, `text-destructive`, `bg-warning`). Never hardcode colors like `text-green-600` or `bg-red-500`.
 - **Z-index layers**: 10 (panels), 20 (side overlays), 30 (sticky headers, mobile panes), 40 (sidebars), 50 (modals/dialogs/dropdowns).
 - **Panel headers**: Always `h-12` with `PanelHeader` component.
+
+## 7. Dashboard Panel Composition
+
+The three-pane dashboard (Replies / Performance / People) uses a fixed three-tier composition for every list panel. All three primitives live in `apps/web/src/components/layout/`.
+
+```
+┌──────────────────────────────────────────┐
+│ TITLE (Arvo small-caps)        [actions] │  ← PanelHeader  (h-12 sticky)
+├──────────────────────────────────────────┤
+│ [🔍 Search…]              [sort/filter]  │  ← PanelControls  (px-4 py-2)
+├──────────────────────────────────────────┤
+│ panel-specific extras (count / chips)    │  ← optional sibling rows
+├──────────────────────────────────────────┤
+│ DashboardListRow                         │  ← scrollable content
+│ DashboardListRow                         │
+└──────────────────────────────────────────┘
+```
+
+### PanelHeader
+
+- Fixed `h-12`, sticky, Arvo small-caps title (`font-heading font-bold uppercase tracking-[0.08em] text-[0.8125rem]`). The custom `text-[0.8125rem]` and `tracking-[0.08em]` here are the one sanctioned exception to the "no arbitrary text sizes" rule in §6 — they're tokenized in the component, not duplicated by callers.
+- Title is a **noun**: `"Inbox"`, `"Performance"`, `"People"` for list panels; `"Reply Detail"`, `"Contact"`, `"Prompt"` for detail panels. The actual record title (handle / prompt title) sits in the body, never in the chrome.
+- The `right` slot should NOT carry the panel's primary filter/sort affordance. Those go in `PanelControls`. Keeping `PanelHeader.right` empty (or for rare cases like a single icon action) preserves the "one row of chrome under the title" rhythm across all three tabs.
+
+### PanelControls
+
+- Single source of truth for the controls row: `px-4 py-2 border-b border-border/50 flex items-center gap-2`.
+- Search input always on the left with `flex-1`; per-panel affordance on the right. The right affordance is:
+  - **Replies:** Filter button (`h-8 border border-input rounded-md`) opening the filter modal
+  - **Performance / People:** `<Select>` dropdown for sort (`h-8 w-40`)
+- One `TODO(search-filter-rework)` landmark inside `PanelControls.tsx` covers the deferred unified search/filter wiring; per-panel search inputs are stubbed today.
+
+### DashboardListRow
+
+Canonical list-row primitive. Slot composition so panel-specific content (avatars, action menus, sentiment bars, etc.) drops into well-defined positions without each panel reinventing the wheel.
+
+```ts
+interface DashboardListRowProps {
+  isSelected?: boolean;
+  onSelect?: () => void;
+  leftSlot?: React.ReactNode;      // avatar / icon / checkbox
+  title?: React.ReactNode;
+  titleBadges?: React.ReactNode;   // inline pills next to title (unread dot, status)
+  metaLine?: React.ReactNode;      // secondary line under title
+  extraRow?: React.ReactNode;      // optional third row (transcription, sentiment bar)
+  rightSlot?: React.ReactNode;     // chevron / menu / action buttons
+  emphasis?: 'default' | 'subtle' | 'unread';
+  testId?: string;
+  className?: string;
+  children?: React.ReactNode;      // escape hatch for special compositions
+}
+```
+
+- Renders as `<div role="button" tabIndex={0}>` so internal interactive elements (Links, action menus, play buttons) nest cleanly. Keyboard activation via Enter/Space.
+- Padding `px-4 py-3`, border `border-b border-border/50`, slot gap `gap-3`.
+- Selection treatment: `bg-accent` + `border-l-primary` on a 2px left rail. A `border-l-2 border-l-transparent` baseline always reserves the 2px so layout doesn't shift when state flips.
+- Hover (interactive rows only): `bg-accent/50`.
+- Emphasis variants:
+  - `default` — normal row
+  - `subtle` — `opacity-60` for archived/inactive
+  - `unread` — `bg-muted/50` background; selection still wins over unread
+
+### Filter chips
+
+Active-filter chips below the controls row use the `RemovableChip` primitive (`apps/web/src/components/ui/removable-chip.tsx`), which wraps shadcn `Badge variant="secondary"` with an inline `X` icon. Same height, radius, and type scale as every other badge in the dashboard — no custom chip styling per panel.
+
+### What NOT to do
+
+- Don't render filter or sort controls in `PanelHeader.right`. That asymmetry (chrome in two rows on one tab, one row on the others) is what the audit before #424 was about.
+- Don't bake panel-specific styling into `DashboardListRow`. Pass it via `className` or, if it's a reusable state, lift it into a new `emphasis` variant (as we did for `unread`).
+- Don't override the primitive's text scale inside `metaLine`. The wrapper provides `text-xs text-muted-foreground`; if a row needs a bigger font there, the design needs rethinking, not a `text-sm` override.

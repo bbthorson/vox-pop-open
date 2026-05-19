@@ -145,17 +145,79 @@ getInitials(handle)      // "AL" (2 chars, default)
 getInitials(handle, 1)   // "A" (1 char)
 ```
 
-## Panel Headers
+## Dashboard Panel Composition
 
-All three-pane layout panels use the shared `PanelHeader` component for the top bar:
+The dashboard list panels (Replies / Performance / People) follow a fixed three-tier composition. The visual tokens and "what NOT to do" rules live in [`specs/design-system.md` §7](./design-system.md#7-dashboard-panel-composition); this section covers the usage patterns.
+
+### PanelHeader
 
 ```typescript
 import { PanelHeader } from '@/components/layout/PanelHeader';
 
-<PanelHeader title="Replies" />
-<PanelHeader title="Activity" left={<BackButton />} />
-<PanelHeader right={<span>4 contacts</span>}>{pills}</PanelHeader>
+<PanelHeader title="Inbox" />
+<PanelHeader title="Reply Detail" left={<BackButton />} right={<ActionButtons />} />
 ```
+
+Title is a noun describing the panel kind (`"Inbox"`, `"Performance"`, `"People"`, `"Reply Detail"`, `"Contact"`, `"Prompt"`). The actual record title (the prompt's title, the contact's handle) lives in the body, never in the chrome.
+
+For list panels, keep `PanelHeader.right` empty — the panel's filter/sort affordance belongs in the `PanelControls` row below. Mixing the two creates the chrome asymmetry that PR #424 fixed.
+
+### PanelControls
+
+```typescript
+import { PanelControls } from '@/components/layout/PanelControls';
+
+<PanelControls>
+  <div className="relative flex-1">
+    <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 ..." />
+    <Input placeholder="Search…" className="pl-7 h-8" aria-label="Search" />
+  </div>
+  <Select value={sortKey} onValueChange={setSortKey}>
+    <SelectTrigger className="h-8 w-40" aria-label="Sort by">
+      <SelectValue />
+    </SelectTrigger>
+    ...
+  </Select>
+</PanelControls>
+```
+
+Pattern: search input (`flex-1`) on the left, one affordance on the right (`Select` for sort, or a Filter button on Replies). The single `TODO(search-filter-rework)` comment inside `PanelControls.tsx` is the bookmark for the deferred search/filter wiring; per-panel search inputs are stubbed today.
+
+### DashboardListRow
+
+```typescript
+import { DashboardListRow } from '@/components/layout/DashboardListRow';
+
+<DashboardListRow
+  isSelected={isSelected}
+  onSelect={() => onSelect(item)}
+  emphasis={isArchived ? 'subtle' : !isRead ? 'unread' : 'default'}
+  leftSlot={<Avatar className="h-9 w-9">...</Avatar>}
+  title={displayName}
+  titleBadges={<><UnreadDot /><Badge>Archived</Badge></>}
+  metaLine={<span>{count} replies · {relative}</span>}
+  rightSlot={<ChevronRight className="h-4 w-4" />}
+/>
+```
+
+Slot rules:
+
+- **`leftSlot`** — avatar / icon / checkbox. Standardize on `h-9 w-9` (matches shadcn `Avatar` default) for any panel that has one. Panels without an avatar concept (Performance) omit the slot entirely.
+- **`title`** — pass a plain string or a single inline element (Link / span). Don't pass a flex container with nested decorations — the primitive wraps `title` in its own `text-sm font-medium line-clamp-1` span and nested layouts get clipped.
+- **`titleBadges`** — sibling decorations next to the title: unread indicators, status pills, timestamps. Renders unclamped, so this is where you put things that need to escape the title's line-clamp.
+- **`metaLine`** — inherits the primitive's `text-xs text-muted-foreground`. Don't override the font size.
+- **`extraRow`** — optional third row for things like Performance's sentiment bar. Most rows don't need this.
+- **`rightSlot`** — actions / chevron / menu. Match the visual weight to peer panels where possible (a single chevron on People, a single menu on Performance — Replies inherently carries more because of audio + engagement, that's fine).
+
+### Filter chips
+
+```typescript
+import { RemovableChip } from '@/components/ui/removable-chip';
+
+<RemovableChip label={chip.label} onRemove={chip.clear} />
+```
+
+Wraps shadcn `Badge variant="secondary"` with an inline `X` icon. Use this everywhere chips appear so they match the rest of the dashboard's badge register.
 
 ## Timing Constants
 
