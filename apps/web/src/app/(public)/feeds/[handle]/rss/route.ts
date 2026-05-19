@@ -1,8 +1,6 @@
 import { NextRequest } from 'next/server';
-import { feedService } from '@/services/feeds';
-import { promptService } from '@/services/prompts';
 import { APP_CONFIG } from '@/config/app';
-import type { PromptView } from 'shared/types';
+import type { PromptView, ProfileView, OrganizationView } from 'shared/types';
 
 export const revalidate = 60;
 
@@ -12,6 +10,32 @@ export const revalidate = 60;
  * Generates an RSS 2.0 feed of prompts for a user or organization.
  * This allows feed readers and platforms like Surf.Social to ingest
  * Vox Pop prompts as a content source.
+ *
+ * **Transport**: HTTP-only against core-api. PR-F decoupled this route
+ * from `@/services/{feeds,prompts}` (the last in-process consumer
+ * outside the people/* routes). Two upstream calls per request:
+ *
+ *   1. `GET /api/v1/resolve/:handle` — figures out whether the handle
+ *      maps to a user or an org.
+ *   2a. **User**: `GET /api/v1/users/:handle/prompts?limit=50` — uses
+ *       `optionalAuth`, and because RSS deliberately forwards no auth
+ *       (see below), the response is the public live-only projection.
+ *   2b. **Org**: `GET /api/v1/organizations/slug/:slug/profile` —
+ *       composite endpoint that returns `{ org, prompts, rssSummary }`.
+ *       Public. We discard `rssSummary` (RSS feeds don't embed other
+ *       RSS feeds) and ignore the redundantly-fetched `org` (we already
+ *       have it from the resolve call).
+ *
+ * **No auth forwarding.** Although `coreApiFetch` in
+ * `lib/api/core-api-fetch.ts` automatically forwards the inbound
+ * session cookie for orchestrators, we explicitly do NOT use it here.
+ * RSS must always render the public view regardless of which (if any)
+ * user happens to be hitting it — forwarding the owner's cookie would
+ * leak archived prompts into the feed.
+ *
+ * Caching: `revalidate = 60` on the Next.js route, plus a
+ * `Cache-Control` header on the response. Both layers help RSS reader
+ * polling stay cheap.
  */
 export async function GET(
     _req: NextRequest,
@@ -20,7 +44,7 @@ export async function GET(
     const { handle: rawHandle } = await params;
     const handle = decodeURIComponent(rawHandle).toLowerCase().replace(/^@/, '');
 
-    const resolution = await feedService.resolveHandle(handle);
+    const resolution = await resolveHandleViaHttp(handle);
     if (!resolution) {
         return new Response('Not Found', { status: 404 });
     }
@@ -35,13 +59,13 @@ export async function GET(
         name = profile.displayName || profile.handle || handle;
         description = profile.bio || `Audio prompts from ${name}`;
         avatarUrl = profile.avatarUrl || undefined;
-        prompts = await promptService.getPromptsForUser(profile.id, 50, undefined, true);
+        prompts = await fetchUserPromptsViaHttp(profile.handle || handle);
     } else {
         const { org } = resolution;
         name = org.record.name;
         description = org.record.description || `Audio prompts from ${name}`;
         avatarUrl = org.record.avatarUrl || undefined;
-        prompts = await promptService.getPromptsForOrgContext(org.record.id, 50, undefined, true);
+        prompts = await fetchOrgPromptsViaHttp(org.record.slug);
     }
 
     const feedUrl = `${APP_CONFIG.BASE_URL}/feeds/@${handle}/rss`;
@@ -63,6 +87,127 @@ export async function GET(
             'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300',
         },
     });
+}
+
+// ---------------------------------------------------------------------------
+// HTTP fetches against core-api
+// ---------------------------------------------------------------------------
+
+/**
+ * Per-request timeout for core-api fetches from this route. Matches
+ * `lib/api/core-api-fetch.ts`'s 15s default — generous enough that a
+ * healthy round-trip never times out, tight enough that one stuck
+ * upstream can't hold a Next.js handler slot for its full 30s ceiling
+ * and chain resource exhaustion under RSS-reader polling.
+ */
+const FETCH_TIMEOUT_MS = 15_000;
+
+/**
+ * Error class for upstream RSS fetch failures. Carries the status (or 0
+ * for network/timeout failures) so the catch site can map appropriately.
+ * Throwing rather than returning `[]` on `!res.ok` is important: an
+ * empty array would render a syntactically-valid-but-empty RSS feed,
+ * which RSS readers would happily cache — masking the outage. Throwing
+ * surfaces as a 500 (Next.js default), which readers retry.
+ */
+class RssUpstreamError extends Error {
+    constructor(public readonly status: number, public readonly path: string, message: string) {
+        super(message);
+        this.name = 'RssUpstreamError';
+    }
+}
+
+/**
+ * core-api base URL resolver. `CORE_API_BASE_URL` is set in
+ * apphosting.yaml in production; absent in dev it falls back to
+ * `APP_CONFIG.BASE_URL` for same-origin (used when running everything
+ * locally on apps/web's port for the rare dev-mode where core-api isn't
+ * separately running). Strips any trailing slash so path joins stay
+ * tidy.
+ */
+function coreApiBase(): string {
+    const base = process.env.CORE_API_BASE_URL || APP_CONFIG.BASE_URL;
+    return base.replace(/\/$/, '');
+}
+
+type HandleResolution =
+    | { type: 'user'; profile: ProfileView }
+    | { type: 'org'; org: OrganizationView };
+
+/**
+ * Fetch a core-api endpoint with a bounded timeout. Throws
+ * `RssUpstreamError` on non-2xx or network/timeout failure. Callers
+ * decide how to interpret specific statuses (e.g. resolve treats 404
+ * as a legit not-found, not an error).
+ */
+async function coreApiGet<T>(path: string): Promise<{ res: Response; body: T }> {
+    const url = `${coreApiBase()}${path}`;
+    let res: Response;
+    try {
+        res = await fetch(url, {
+            cache: 'no-store',
+            signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        });
+    } catch (err) {
+        // AbortError on timeout, TypeError on network failure, etc. —
+        // surface them all uniformly so the route handler can 500.
+        const message =
+            err instanceof Error && err.name === 'TimeoutError'
+                ? `core-api request timed out after ${FETCH_TIMEOUT_MS}ms on ${path}`
+                : `core-api network failure on ${path}: ${err instanceof Error ? err.message : String(err)}`;
+        throw new RssUpstreamError(0, path, message);
+    }
+    if (!res.ok) {
+        throw new RssUpstreamError(res.status, path, `core-api ${res.status} on ${path}`);
+    }
+    const body = (await res.json()) as T;
+    return { res, body };
+}
+
+async function resolveHandleViaHttp(handle: string): Promise<HandleResolution | null> {
+    // Resolve is the one endpoint where 404 is a legit return value
+    // (user typed a handle that doesn't exist) — distinguish from
+    // upstream failure by handling it inline rather than letting
+    // coreApiGet throw.
+    const path = `/api/v1/resolve/${encodeURIComponent(handle)}`;
+    const url = `${coreApiBase()}${path}`;
+    let res: Response;
+    try {
+        res = await fetch(url, {
+            cache: 'no-store',
+            signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        });
+    } catch (err) {
+        const message =
+            err instanceof Error && err.name === 'TimeoutError'
+                ? `core-api request timed out after ${FETCH_TIMEOUT_MS}ms on ${path}`
+                : `core-api network failure on ${path}: ${err instanceof Error ? err.message : String(err)}`;
+        throw new RssUpstreamError(0, path, message);
+    }
+    if (res.status === 404) return null;
+    if (!res.ok) {
+        throw new RssUpstreamError(res.status, path, `core-api ${res.status} on ${path}`);
+    }
+    const body = (await res.json()) as { success: boolean; data: HandleResolution | null };
+    return body.data;
+}
+
+async function fetchUserPromptsViaHttp(handle: string): Promise<PromptView[]> {
+    const { body } = await coreApiGet<{ success: boolean; data: PromptView[] }>(
+        `/api/v1/users/${encodeURIComponent(handle)}/prompts?limit=50`,
+    );
+    return body.data ?? [];
+}
+
+async function fetchOrgPromptsViaHttp(slug: string): Promise<PromptView[]> {
+    // The org-profile endpoint returns the composite payload — we only
+    // need the prompts subset. `getOrgProfileData` fetches up to 100 live
+    // prompts; we slice to 50 to match the original behavior.
+    const { body } = await coreApiGet<{
+        success: boolean;
+        data: { prompts: PromptView[] };
+    }>(`/api/v1/organizations/slug/${encodeURIComponent(slug)}/profile`);
+    return (body.data?.prompts ?? []).slice(0, 50);
 }
 
 // --- RSS XML generation ---

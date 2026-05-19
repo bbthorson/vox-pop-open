@@ -453,20 +453,49 @@ Sequenced as ~6 focused PRs after the strangler-cleanup PR lands:
     Twilio webhook URL re-point in the Twilio console is the
     operational follow-up — once telephony deploys with CORS,
     the console flip cuts traffic over.
-- **PR-F — Final cap.** Delete every remaining file in
-  `apps/web/src/services/*` (organizations, prompts, replies, feeds,
-  users, hydration, storage, rss, all `*-dependencies.ts`,
-  `_lazy-singleton.ts`) — they're now orphaned. Remove `firebase-admin`
-  from `apps/web/package.json`. Keep only `auth-service.ts` (session
-  cookies are a legitimate web-tier concern). **Depends on:** PR-E
-  (ivr/ extraction) AND either RSS being addressed (in-place decouple
-  like oEmbed, or moved to apps/embed/) — the RSS route still imports
-  `@/services/{feeds,prompts}` after PR-D, which pins those wrappers
-  and indirectly firebase-admin to apps/web.
+- **PR-F1 — Decouple RSS route.** [Merged]
+  Rewired `apps/web/src/app/(public)/feeds/[handle]/rss/route.ts` to
+  fetch via core-api HTTP (`/api/v1/resolve/:handle`,
+  `/api/v1/users/:handle/prompts`, `/api/v1/organizations/slug/:slug/profile`).
+  Deleted `apps/web/src/services/rss.{ts,test.ts}` (re-export shim);
+  redirected `EpisodeRow.tsx`, `OrgPublicProfile.tsx`, and
+  `core-services-firebase.ts` to import RSS types/singleton from
+  `@vox-pop/core/services/rss` directly.
+
+  **What's still pinned to `apps/web/src/services/`:**
+
+  - `feeds.ts` (and its transitives: `prompts.ts`, `users.ts`,
+    `organizations.ts`, `replies.ts`, `hydration.ts`, `storage.ts`,
+    all `*-dependencies.ts`, `core-services-firebase.ts`,
+    `_lazy-singleton.ts`) — the three `apps/web/src/app/api/v1/people/*`
+    routes still import `feedService`. Only `/people/list` has core-api
+    parity; `GET /people` and `GET /people/[handle]/replies` need to
+    be ported first.
+  - `firebase-admin` in `apps/web/package.json` — required by 9 callers
+    outside `services/`: 4 notifications routes, 2 atproto, 2 dev/seed,
+    plus `lib/api/rate-limit.ts` + `lib/api/idempotency.ts` (middleware
+    utilities other routes depend on, so this snowballs).
+
+- **PR-F2 — Port the 3 `/api/v1/people/*` routes (pending).**
+  Adds `GET /api/v1/people` and `GET /api/v1/people/[handle]/replies`
+  to `apps/core-api`. Deletes the apps/web parity routes. Drops
+  `feeds.ts` from `apps/web/src/services/` and its transitive deps —
+  the `_lazy-singleton.ts`, `core-services-firebase.ts`, and all the
+  individual service files (`prompts.ts`, `users.ts`, etc.) become
+  orphans and go. Keep `auth-service.ts`.
+
+- **PR-F3 — Remove `firebase-admin` from `apps/web/package.json` (pending).**
+  Refactor or port the 9 remaining `firebase-admin` callers
+  (notifications, atproto, dev-login, seed, rate-limit, idempotency).
+  Rate-limit + idempotency are the largest piece: they're middleware
+  used by many routes, so they need their own decouple before the
+  package.json change can land. Add a `firebase-admin` ban to
+  `apps/web`'s ESLint config as defense-in-depth.
 
 Each PR is independently mergeable; nothing forces them to ship in this
-order beyond the dependency edges noted (PR-F needs everything else
-landed before firebase-admin can come out).
+order beyond the dependency edges noted (PR-F2 needs people-route
+parity; PR-F3 depends on whichever path replaces rate-limit /
+idempotency).
 
 ### Phase 5 — AT Protocol Federation (Deferred)
 

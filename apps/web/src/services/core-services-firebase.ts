@@ -5,7 +5,7 @@ import { promptService } from './prompts';
 import { userService } from './users';
 import { organizationService } from './organizations';
 import { replyService } from './replies';
-import { rssService } from './rss';
+import { rssService } from '@vox-pop/core/services/rss';
 import { hydrationService } from './hydration';
 
 /**
