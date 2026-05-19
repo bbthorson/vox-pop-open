@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { app } from './app.js';
+import { app, parseAllowedOrigins } from './app.js';
 
 /**
  * Scaffold smoke tests for the telephony service. PR-E2 has no real
@@ -70,5 +70,75 @@ describe('telephony app scaffold', () => {
     it('404s for unknown routes', async () => {
         const res = await app().request('/not-a-real-path');
         expect(res.status).toBe(404);
+    });
+});
+
+describe('parseAllowedOrigins', () => {
+    it('returns localhost default when unset', () => {
+        expect(parseAllowedOrigins(undefined)).toEqual(['http://localhost:9002']);
+    });
+
+    it('splits on commas and trims whitespace', () => {
+        expect(
+            parseAllowedOrigins('https://a.example.com, https://b.example.com'),
+        ).toEqual(['https://a.example.com', 'https://b.example.com']);
+    });
+
+    it('drops empty entries', () => {
+        expect(parseAllowedOrigins('https://a.example.com,,  ,https://b.example.com')).toEqual([
+            'https://a.example.com',
+            'https://b.example.com',
+        ]);
+    });
+
+    it('falls back to localhost when all entries are empty', () => {
+        expect(parseAllowedOrigins(',  ,')).toEqual(['http://localhost:9002']);
+    });
+});
+
+describe('CORS', () => {
+    it('responds to preflight on /users/me/* with allowlisted headers', async () => {
+        const originalOrigins = process.env.ALLOWED_ORIGINS;
+        process.env.ALLOWED_ORIGINS = 'https://voxpop.example';
+
+        try {
+            const res = await app().request('/users/me/call-forwarding', {
+                method: 'OPTIONS',
+                headers: {
+                    origin: 'https://voxpop.example',
+                    'access-control-request-method': 'GET',
+                    'access-control-request-headers': 'authorization',
+                },
+            });
+
+            expect(res.status).toBe(204);
+            expect(res.headers.get('access-control-allow-origin')).toBe(
+                'https://voxpop.example',
+            );
+            expect(res.headers.get('access-control-allow-credentials')).toBe('true');
+            expect(res.headers.get('access-control-allow-methods')).toContain('GET');
+            expect(res.headers.get('access-control-allow-methods')).toContain('POST');
+        } finally {
+            if (originalOrigins === undefined) {
+                delete process.env.ALLOWED_ORIGINS;
+            } else {
+                process.env.ALLOWED_ORIGINS = originalOrigins;
+            }
+        }
+    });
+
+    it('does NOT attach CORS headers to SIP webhook routes (server-to-server)', async () => {
+        // Twilio is a server-side caller — adding CORS would only add
+        // latency from preflight. Confirm no allow-origin echo on a
+        // preflight against the webhook path.
+        const res = await app().request('/webhooks/sip', {
+            method: 'OPTIONS',
+            headers: {
+                origin: 'https://voxpop.example',
+                'access-control-request-method': 'POST',
+            },
+        });
+
+        expect(res.headers.get('access-control-allow-origin')).toBeNull();
     });
 });

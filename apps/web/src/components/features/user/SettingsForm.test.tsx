@@ -16,6 +16,17 @@ vi.mock('@/components/auth/FirebaseAuthProvider', () => ({
   useAuth: () => ({
     user: { uid: 'user-1', phoneNumber: '+1234567890' },
     logout: vi.fn(),
+    // CallForwardingSetup (rendered inside SettingsForm) reads
+    // `authenticatedApi.telephony.{get,post,delete}` to hit
+    // apps/telephony directly post-PR-E4. Stub all three so the
+    // component renders; the test doesn't assert on telephony calls.
+    authenticatedApi: {
+      telephony: {
+        get: vi.fn().mockResolvedValue({ data: null }),
+        post: vi.fn().mockResolvedValue({ data: null }),
+        delete: vi.fn().mockResolvedValue(undefined),
+      },
+    },
   }),
 }));
 

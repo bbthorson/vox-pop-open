@@ -84,3 +84,14 @@ env:
       secret: SYSTEM_AUTH_TOKEN
       availability:
           - RUNTIME
+
+    # CORS allowlist for browser-direct callers (dashboard + Expo web).
+    # Scoped in code (`src/app.ts`) to `/users/me/*` only — SIP webhooks
+    # are server-to-server from Twilio and don't need CORS. Format
+    # matches core-api: comma-separated full origins with scheme.
+    # Production includes the dashboard origin + the Expo published web
+    # host once published.
+    - variable: ALLOWED_ORIGINS
+      value: "https://voxpop.phonicfactory.com"
+      availability:
+          - RUNTIME

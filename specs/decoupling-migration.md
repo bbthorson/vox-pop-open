@@ -440,14 +440,19 @@ Sequenced as ~6 focused PRs after the strangler-cleanup PR lands:
     verification) — explicit follow-up to add it. PR-E4 retires the
     apps/web proxies entirely.
 
-  - **PR-E4 — Move SIP webhooks + retire apps/web parity routes.**
-    Re-provision Twilio webhook URLs at apps/telephony's domain
-    (operational coordination — Twilio console). Delete the apps/web
-    proxy routes (the 7 routes converted in PR-E3). Update
-    `apps/mobile/src/hooks/useCallForwarding.ts` to hit
-    apps/telephony/ directly instead of going through apps/web's
-    proxy. Add CORS to apps/telephony's apphosting.yaml at this
-    point (mobile/dashboard browser calls land here directly).
+  - **PR-E4 — Move SIP webhooks + retire apps/web parity routes.** [Merged]
+    Deleted the 7 apps/web proxy routes (3 call-forwarding +
+    phone-lookup + 4 SIP webhooks) plus `apps/web/src/lib/api/telephony-proxy.ts`.
+    Added CORS to apps/telephony scoped to `/users/me/*` (SIP webhooks
+    stay CORS-free — Twilio is server-to-server). Added a
+    `telephonyApi` browser client + `authenticatedApi.telephony.*`
+    wrapper to `apps/web` and switched the dashboard's
+    CallForwardingSetup to use it. Rewired
+    `apps/mobile/src/hooks/useCallForwarding.ts` onto a new
+    `telephonyClient` pointed at `EXPO_PUBLIC_TELEPHONY_URL`.
+    Twilio webhook URL re-point in the Twilio console is the
+    operational follow-up — once telephony deploys with CORS,
+    the console flip cuts traffic over.
 - **PR-F — Final cap.** Delete every remaining file in
   `apps/web/src/services/*` (organizations, prompts, replies, feeds,
   users, hydration, storage, rss, all `*-dependencies.ts`,

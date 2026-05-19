@@ -37,6 +37,30 @@ const BASE = resolveBase();
 const BASE_UNVERSIONED = '/api';
 
 /**
+ * Resolve the telephony service's base URL for browser-side fetches.
+ *
+ * Mobile + dashboard browser callers hit telephony directly (no proxy)
+ * post-PR-E4. Path shape on telephony does NOT use `/api/v1` — routes
+ * are root-mounted (`/users/me/call-forwarding`, `/webhooks/sip`, etc.).
+ *
+ * If `NEXT_PUBLIC_TELEPHONY_BASE_URL` is unset, falls back to same-origin
+ * (i.e. the apps/web origin) — primarily for local dev when telephony
+ * isn't running. Production MUST set the env var.
+ *
+ * Exported for unit tests.
+ */
+export function resolveTelephonyBase(
+    telephonyBaseUrl: string | undefined = process.env.NEXT_PUBLIC_TELEPHONY_BASE_URL,
+): string {
+    // Strip trailing slash so concatenation with root-mounted telephony
+    // paths (`/users/me/...`) doesn't yield `//users/me/...`. Empty
+    // string fallback resolves to same-origin (dev convenience).
+    return (telephonyBaseUrl || '').replace(/\/$/, '');
+}
+
+const TELEPHONY_BASE = resolveTelephonyBase();
+
+/**
  * Paths that must always resolve to the apps/web origin even when
  * NEXT_PUBLIC_CORE_API_BASE_URL is set (i.e. the rest of the client is
  * fetching cross-origin to core-api).
@@ -47,20 +71,19 @@ const BASE_UNVERSIONED = '/api';
  *     where apps/web's RSC could never read it. Until/unless core-api
  *     and apps/web share a cookie domain (see specs/auth-architecture.md
  *     § Cross-Origin Topology), `/auth/session` stays same-origin.
- *   - `/users/me/call-forwarding`, `/users/me/phone-lookup`: IVR endpoints
- *     that intentionally stay hosted-only and are NOT ported to the
- *     open-core service.
  *   - `/atproto`: AT Protocol routes still live in apps/web; eventual move
  *     to core-api is tracked in specs/4c-atproto-prompts.md.
  *
  * Match is exact-or-subpath on the path-only portion: `/auth/session`,
  * `/auth/session/foo`, and `/auth/session?refresh=true` all qualify;
  * `/auth/session-other` does not.
+ *
+ * Note: the IVR / call-forwarding paths used to live here (when apps/web
+ * proxied them to telephony) — PR-E4 retires the proxy, so callers must
+ * use `telephonyApi` below instead.
  */
 const SAME_ORIGIN_PATHS = [
     '/auth/session',
-    '/users/me/call-forwarding',
-    '/users/me/phone-lookup',
     '/atproto',
 ] as const;
 
@@ -146,4 +169,34 @@ export const api = {
         get: <T = unknown>(path: string, init?: RequestInit) =>
             request<T>(path, { ...init, method: 'GET' }, BASE_UNVERSIONED),
     },
+};
+
+/**
+ * Telephony-service browser client. Used by the dashboard's
+ * call-forwarding setup component to hit apps/telephony directly
+ * (no apps/web proxy as of PR-E4). Paths are root-mounted on
+ * telephony, NOT under `/api/v1` — e.g. `/users/me/call-forwarding`
+ * resolves to `https://telephony.example/users/me/call-forwarding`.
+ *
+ * Auth: browser sends the Firebase ID token via the `useAuth()`
+ * `authenticatedApi` wrapper at call sites. CORS preflight is handled
+ * by telephony's `/users/me/*` middleware.
+ *
+ * If `NEXT_PUBLIC_TELEPHONY_BASE_URL` is unset (dev fallback), requests
+ * resolve to same-origin which will 404 — set the env var, or run
+ * telephony locally and point at it.
+ */
+export const telephonyApi = {
+    get: <T = unknown>(path: string, init?: RequestInit) =>
+        request<T>(path, { ...init, method: 'GET' }, TELEPHONY_BASE),
+
+    post: <T = unknown>(path: string, body?: unknown, init?: RequestInit) =>
+        request<T>(
+            path,
+            { ...init, method: 'POST', body: body != null ? JSON.stringify(body) : undefined },
+            TELEPHONY_BASE,
+        ),
+
+    delete: <T = unknown>(path: string, init?: RequestInit) =>
+        request<T>(path, { ...init, method: 'DELETE' }, TELEPHONY_BASE),
 };

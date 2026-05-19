@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, useEffect, useRef } from 'react';
-import { apiClient } from '../lib/api-client';
+import { telephonyClient } from '../lib/telephony-client';
 
 interface ForwardingConfig {
     phoneNumber: string;
@@ -46,7 +46,7 @@ export function useCallForwarding() {
     const configQuery = useQuery({
         queryKey: QUERY_KEY,
         queryFn: async () => {
-            const res = await apiClient.get<{ data: ForwardingConfig }>('/users/me/call-forwarding');
+            const res = await telephonyClient.get<{ data: ForwardingConfig }>('/users/me/call-forwarding');
             return res.data;
         },
         retry: false,
@@ -68,7 +68,7 @@ export function useCallForwarding() {
     // Phone lookup
     const lookupMutation = useMutation({
         mutationFn: async (phone: string) => {
-            const res = await apiClient.get<{ data: PhoneLookupResult }>(
+            const res = await telephonyClient.get<{ data: PhoneLookupResult }>(
                 `/users/me/phone-lookup?phone=${encodeURIComponent(phone)}`,
             );
             return res.data;
@@ -78,7 +78,7 @@ export function useCallForwarding() {
     // Setup forwarding
     const setupMutation = useMutation({
         mutationFn: async (params: { phoneNumber: string; tier: 'free' | 'paid' }) => {
-            const res = await apiClient.post<{ data: SetupResponse }>('/users/me/call-forwarding', params);
+            const res = await telephonyClient.post<{ data: SetupResponse }>('/users/me/call-forwarding', params);
             return res.data;
         },
         onSuccess: (data) => {
@@ -89,7 +89,7 @@ export function useCallForwarding() {
     // Remove forwarding
     const removeMutation = useMutation({
         mutationFn: async () => {
-            await apiClient.delete('/users/me/call-forwarding');
+            await telephonyClient.delete('/users/me/call-forwarding');
         },
         onSuccess: () => {
             queryClient.setQueryData(QUERY_KEY, null);
@@ -100,7 +100,7 @@ export function useCallForwarding() {
     // Start verification
     const verifyMutation = useMutation({
         mutationFn: async () => {
-            await apiClient.post('/users/me/call-forwarding/verify');
+            await telephonyClient.post('/users/me/call-forwarding/verify');
         },
         onSuccess: () => {
             pollStartRef.current = Date.now();
