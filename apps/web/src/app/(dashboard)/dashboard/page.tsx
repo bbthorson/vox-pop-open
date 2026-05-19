@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers';
 import { verifySessionCookie } from '@/lib/auth/session-verifier';
 import { serverProxy } from '@/lib/api/server-proxy';
+import { CoreApiFetchError } from '@/lib/api/core-api-fetch';
 import { SESSION_COOKIE_NAME } from '@/lib/constants';
 import type { ReplyView } from 'shared/types';
 import { toReplyViewPublic } from 'shared/types';
@@ -50,14 +51,36 @@ export default async function DashboardPage(props: PageProps) {
     serverProxy.feeds.getPeopleList(currentUserId, currentOrg),
     serverProxy.organizations.getUserOrganizations(currentUserId),
     shouldHydrateRepliesFeed
-      ? serverProxy.replies.getFeed(
-          {
-            status: feedStatus,
-            readStatus: feedReadStatus,
-            promptId: promptId ?? undefined,
-          },
-          { limit: 20 },
-        )
+      ? serverProxy.replies
+          .getFeed(
+            {
+              status: feedStatus,
+              readStatus: feedReadStatus,
+              promptId: promptId ?? undefined,
+            },
+            { limit: 20 },
+          )
+          // SSR feed hydration is an optimization, not load-bearing — its
+          // only purpose is to seed React Query's cache so the Replies tab's
+          // first paint doesn't fire a client fetch. The client's
+          // `useReplyFeed` hook fetches the same endpoint on mount, so a
+          // failed pre-fetch should degrade gracefully (skip the seed) rather
+          // than crash the entire dashboard. Logs enough detail to diagnose
+          // the upstream cause next time it fires.
+          .catch((err: unknown) => {
+            let status: number | string = 'unknown';
+            let path = '/api/v1/replies/feed';
+            if (err instanceof CoreApiFetchError) {
+              status = err.status;
+              path = err.path;
+            }
+            const message = err instanceof Error ? err.message : String(err);
+            console.error(
+              `[dashboard] SSR replies-feed hydration failed (status=${status}, path=${path}); falling back to client-side fetch:`,
+              message,
+            );
+            return null;
+          })
       : Promise.resolve(null),
   ]);
 
