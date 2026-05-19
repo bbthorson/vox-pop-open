@@ -60,11 +60,11 @@ Sorted by `path`, then `method`.
 | core-only | GET | /api/v1/organizations/[orgId]/prompts | — | `apps/core-api/src/adapters/inbound/rest/organizations.ts:138` | bearer-required | `PromptsQuerySchema` | `{ success: true, data: PromptView[], nextCursor }` | apps/web parity deleted in PR-A; cursor pagination |
 | core-only | GET | /api/v1/organizations/slug/[slug] | — | `apps/core-api/src/adapters/inbound/rest/organizations.ts:94` | bearer-optional | none | `{ success: true, data: OrganizationView }` | apps/web parity deleted in PR-A; `currentUserRole` reflects viewer membership |
 | core-only | GET | /api/v1/organizations/slug/[slug]/profile | — | `apps/core-api/src/adapters/inbound/rest/organizations.ts:76` | public | none | `{ success: true, data: { org, prompts, rssSummary? } }` | apps/web parity deleted in PR-A; public org-profile page payload |
-| parity | GET | /api/v1/people | `apps/web/src/app/api/v1/people/route.ts:9` | `apps/core-api/src/routes/people.ts:39` | bearer-required | none | `{ repliers, enrichedRepliers, promptsWithReplies }` | CRM dashboard data |
-| parity | GET | /api/v1/people/list | `apps/web/src/app/api/v1/people/list/route.ts:26` | `apps/core-api/src/adapters/inbound/rest/people.ts:28` | bearer-required | `QuerySchema (orgId?)` | `{ success: true, data: EnrichedReplier[] }` | Lightweight CRM list with optional org context |
+| core-only | GET | /api/v1/people | — (PR-F2 deleted apps/web parity) | `apps/core-api/src/adapters/inbound/rest/people.ts` | bearer-required | none | `{ repliers, enrichedRepliers, promptsWithReplies }` | PR-F2. Full People-tab composite. Replies projected through `toReplyViewPublic`. |
+| core-only | GET | /api/v1/people/list | — (PR-F2 deleted apps/web parity) | `apps/core-api/src/adapters/inbound/rest/people.ts` | bearer-required | `QuerySchema (orgId?)` | `{ success: true, data: EnrichedReplier[] }` | Lightweight CRM list with optional org context. |
 | parity | GET | /api/v1/people/[handle]/notes | `apps/web/src/app/api/v1/people/[handle]/notes/route.ts:11` | `apps/core-api/src/routes/people.ts:67` | bearer-required | none | `{ notes, tags }` | Per-viewer CRM notes/tags |
 | parity | POST | /api/v1/people/[handle]/notes | `apps/web/src/app/api/v1/people/[handle]/notes/route.ts:32` | `apps/core-api/src/routes/people.ts:98` | bearer-required | `NotesUpdateSchema` (lax) | `{ success: true }` | Update CRM notes/tags |
-| parity | GET | /api/v1/people/[handle]/replies | `apps/web/src/app/api/v1/people/[handle]/replies/route.ts:13` | `apps/core-api/src/routes/people-replies.ts:26` | bearer-required | none | `{ replies: ReplyViewPublic[], promptTitles }` | CRM person-detail feed |
+| core-only | GET | /api/v1/people/[handle]/replies | — (PR-F2 deleted apps/web parity) | `apps/core-api/src/adapters/inbound/rest/people.ts` | bearer-required | none | `{ replies: ReplyViewPublic[], promptTitles }` | PR-F2. CRM person-detail feed. Replies projected through `toReplyViewPublic`. |
 | parity | GET | /api/v1/prompts | `apps/web/src/app/api/v1/prompts/route.ts:16` | `apps/core-api/src/adapters/inbound/rest/prompts.ts:58` | bearer-required | `ListQuerySchema` | `{ success: true, data: PromptView[], nextCursor }` | Viewer's prompts, cursor-paginated |
 | parity | POST | /api/v1/prompts | `apps/web/src/app/api/v1/prompts/route.ts:35` | `apps/core-api/src/adapters/inbound/rest/prompts.ts:119` | bearer-required | `CreatePromptRequestSchema` | `{ success: true, promptId }` | Accepts JSON or multipart; `Idempotency-Key` on core-api |
 | parity | GET | /api/v1/prompts/[promptId] | `apps/web/src/app/api/v1/prompts/[promptId]/route.ts:29` | `apps/core-api/src/adapters/inbound/rest/prompts.ts:95` | bearer-optional | none | `{ success: true, data: PromptView \| PromptViewPublic }` | Owner-aware projection |
@@ -110,13 +110,13 @@ Sorted by `path`, then `method`.
 
 | status | count | comment |
 | :-- | --: | :-- |
-| `parity` | 43 | Both backends serve. Core-api is source of truth post-flip. PR-E4 dropped 7 rows from `parity` to `telephony-only` (the IVR + SIP webhooks no longer have an apps/web proxy). |
+| `parity` | 40 | Both backends serve. Core-api is source of truth post-flip. PR-E4 dropped 7 rows from `parity` to `telephony-only`; PR-F2 dropped 3 more (the `/people/*` reads except notes) to `core-only`. |
 | `web-only-by-design` | 3 | Auth/session (POST + DELETE) and csp-report. PR-E3 retired the IVR + SIP webhook entries here. |
 | `web-only-deferred` | 4 | Atproto OAuth — reclassified 2026-04-26, port deferred but not by-design-permanent. |
-| `core-only` | 15 | 12 org endpoints from PR-A + 3 users endpoints from PR-B (switch-org, badges/read, me/organizations) — all had their apps/web parity files deleted as part of the Post-4a roadmap. |
+| `core-only` | 18 | 12 org endpoints from PR-A + 3 users endpoints from PR-B + 3 people endpoints from PR-F2 (`/people`, `/people/list`, `/people/[handle]/replies`) — all had their apps/web parity files deleted as part of the Post-4a roadmap. |
 | `telephony-only` | 7 | PR-E4: 3 call-forwarding + verify + phone-lookup + 4 SIP webhooks. Mobile + dashboard hit telephony directly; Twilio webhook URLs re-pointed in the console. |
 | `gap` | 0 | Re-flip baseline as of 2026-04-26. |
-| **total** | **77** | (+5 new core-only rows added in PR-E3 stayed: `system/replies`, `call-forwarding/by-phone`, `by-dedicated`, `by-uid/:uid` GET + PATCH. PR-E4 doesn't add or remove rows — it reclassifies 7 from `parity` to `telephony-only`.) |
+| **total** | **77** | PR-F2 reclassifies 3 rows from `parity` to `core-only` without adding or removing rows. |
 
 ## Audit findings worth surfacing
 

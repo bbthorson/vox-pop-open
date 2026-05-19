@@ -476,13 +476,24 @@ Sequenced as ~6 focused PRs after the strangler-cleanup PR lands:
     plus `lib/api/rate-limit.ts` + `lib/api/idempotency.ts` (middleware
     utilities other routes depend on, so this snowballs).
 
-- **PR-F2 — Port the 3 `/api/v1/people/*` routes (pending).**
-  Adds `GET /api/v1/people` and `GET /api/v1/people/[handle]/replies`
-  to `apps/core-api`. Deletes the apps/web parity routes. Drops
-  `feeds.ts` from `apps/web/src/services/` and its transitive deps —
-  the `_lazy-singleton.ts`, `core-services-firebase.ts`, and all the
-  individual service files (`prompts.ts`, `users.ts`, etc.) become
-  orphans and go. Keep `auth-service.ts`.
+- **PR-F2 — Port the 3 `/api/v1/people/*` routes.** [Merged]
+  Added `GET /api/v1/people` and `GET /api/v1/people/[handle]/replies`
+  to `apps/core-api/src/adapters/inbound/rest/people.ts` alongside the
+  existing `/list`. Deleted the three apps/web parity routes plus
+  the entire `apps/web/src/services/` tree (feeds, prompts, users,
+  organizations, replies, hydration, storage, all `*-dependencies.ts`,
+  `core-services-firebase.ts`, `_lazy-singleton.ts`). Kept
+  `auth-service.ts` — session-cookie issuance is a legitimate
+  web-tier concern.
+
+  Net: 26 files / ~2,180 LOC removed from `apps/web`.
+
+  One pre-existing latent bug surfaced during the audit and was
+  flagged but NOT fixed: `PeoplePageClient.tsx` expects
+  `{ enrichedRepliers }` from `/people/list`, but the endpoint
+  returns `{ success, data }`. SSR hydration masks the bug by
+  pre-populating the cache in the expected shape. Worth a small
+  follow-up fix; orthogonal to PR-F2.
 
 - **PR-F3 — Remove `firebase-admin` from `apps/web/package.json` (pending).**
   Refactor or port the 9 remaining `firebase-admin` callers
