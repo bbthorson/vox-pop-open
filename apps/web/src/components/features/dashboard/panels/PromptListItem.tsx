@@ -14,6 +14,12 @@ export const PromptListItem = memo(function PromptListItem({
     isActive,
     onSelect
 }: PromptListItemProps) {
+    // Defensive date coercion — see ReplyListItem.tsx for the rationale.
+    // `new Date(value)` accepts Date | number | string, so no explicit
+    // `instanceof Date` branch is needed; the NaN check catches anything
+    // that doesn't parse to a valid Date.
+    const createdAt = new Date(prompt.record.createdAt);
+    const hasValidCreatedAt = !!prompt.record.createdAt && !Number.isNaN(createdAt.getTime());
     return (
         <button
             onClick={() => onSelect(prompt)}
@@ -44,10 +50,14 @@ export const PromptListItem = memo(function PromptListItem({
                 )}>
                     {prompt.record.status === 'live' ? 'Active' : 'Archived'}
                 </span>
-                <span className="md:hidden">•</span>
-                <span className="md:hidden">
-                    {formatDistanceToNow(prompt.record.createdAt, { addSuffix: true })}
-                </span>
+                {hasValidCreatedAt && (
+                    <>
+                        <span className="md:hidden">•</span>
+                        <span className="md:hidden">
+                            {formatDistanceToNow(createdAt, { addSuffix: true })}
+                        </span>
+                    </>
+                )}
             </div>
         </button>
     );

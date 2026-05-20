@@ -226,17 +226,38 @@ export const httpImpl = {
                 dateFrom: toIsoIfValid(filters?.dateFrom),
                 dateTo: toIsoIfValid(filters?.dateTo),
             });
-            return coreApiFetch(
+            // Per-item safe-parse. The replies feed is a paginated stream of
+            // server-side records; one malformed reply (e.g. a historical row
+            // with a busted `createdAt` that the strict
+            // `FirestoreTimestampSchema` rejects) shouldn't crash the whole
+            // feed. We parse each item, skip the failures, and log them so
+            // bad records leave a breadcrumb in Cloud Logging that points at
+            // the actual record ID — the next step toward tracing the
+            // upstream write path.
+            const envelope = await coreApiFetch(
                 path,
                 z.object({
-                    // Endpoint returns `ReplyViewPublic[]` — owner-only fields
-                    // are stripped at the route layer. ReplyViewSchema accepts
-                    // the stripped shape because those fields are optional on
-                    // the wider schema.
-                    replies: z.array(ReplyViewSchema),
+                    replies: z.array(z.unknown()),
                     nextCursor: z.string().nullable(),
                 }),
             );
+            const parsedReplies: ReplyFeedResult['replies'] = [];
+            for (const raw of envelope.replies) {
+                const parsed = ReplyViewSchema.safeParse(raw);
+                if (parsed.success) {
+                    parsedReplies.push(parsed.data);
+                } else {
+                    const recordId = (raw as { record?: { id?: unknown } })?.record?.id;
+                    console.warn(
+                        `[server-proxy] reply parse failed (recordId=${typeof recordId === 'string' ? recordId : 'unknown'}):`,
+                        parsed.error.flatten(),
+                    );
+                }
+            }
+            return {
+                replies: parsedReplies,
+                nextCursor: envelope.nextCursor,
+            };
         },
         // Single-reply lookup. Powers deep-link recovery in the Replies tab
         // when the URL carries a replyId that lives past the loaded feed

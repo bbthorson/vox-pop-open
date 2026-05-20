@@ -121,9 +121,18 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
 
     const { profile } = person;
     const initials = getInitials(profile.handle);
+    // Defensive date coercion — see ReplyListItem.tsx for the rationale.
+    // Strict FirestoreTimestampSchema should reject malformed inputs at the
+    // boundary, but the consumer-level guard protects against future shape
+    // changes and any non-schema-validated paths.
     const lastReplyDate = new Date(person.lastReplyDate);
+    const hasValidLastReply = !!person.lastReplyDate && !Number.isNaN(lastReplyDate.getTime());
     const firstReplyDate = new Date(person.firstReplyAt);
-    const joinDate = profile.createdAt ? format(new Date(profile.createdAt), 'MMM d, yyyy') : 'Unknown';
+    const hasValidFirstReply = !!person.firstReplyAt && !Number.isNaN(firstReplyDate.getTime());
+    const joinDateRaw = profile.createdAt ? new Date(profile.createdAt) : null;
+    const joinDate = joinDateRaw && !Number.isNaN(joinDateRaw.getTime())
+        ? format(joinDateRaw, 'MMM d, yyyy')
+        : 'Unknown';
 
     return (
         <div className="flex flex-col h-full bg-background w-full">
@@ -172,8 +181,12 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
                         )}
                         <ContactRow icon={Calendar} label="Joined" value={joinDate} />
                         <ContactRow icon={MessageSquare} label="Total replies" value={String(person.totalReplies)} />
-                        <ContactRow icon={Calendar} label="First contact" value={format(firstReplyDate, 'MMM d, yyyy')} />
-                        <ContactRow icon={Clock} label="Last active" value={formatDistanceToNow(lastReplyDate, { addSuffix: true })} />
+                        {hasValidFirstReply && (
+                            <ContactRow icon={Calendar} label="First contact" value={format(firstReplyDate, 'MMM d, yyyy')} />
+                        )}
+                        {hasValidLastReply && (
+                            <ContactRow icon={Clock} label="Last active" value={formatDistanceToNow(lastReplyDate, { addSuffix: true })} />
+                        )}
                     </div>
                 </section>
 
@@ -300,6 +313,8 @@ function ContactRow({ icon: Icon, label, value }: { icon: React.ElementType; lab
  * Prompts tab so links point at `?tab=replies` directly.
  */
 function ActivityTimelineItem({ reply, promptTitle }: { reply: ReplyView; promptTitle: string }) {
+    const createdAt = new Date(reply.record.createdAt);
+    const hasValidCreatedAt = !!reply.record.createdAt && !Number.isNaN(createdAt.getTime());
     return (
         <Link
             href={`/dashboard?tab=replies&promptId=${reply.record.promptId}&replyId=${reply.record.id}`}
@@ -312,9 +327,11 @@ function ActivityTimelineItem({ reply, promptTitle }: { reply: ReplyView; prompt
                         <ExternalLink className="h-3 w-3 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0" />
                     </p>
                 </div>
-                <span className="text-xs text-muted-foreground whitespace-nowrap flex-shrink-0">
-                    {formatDistanceToNow(reply.record.createdAt, { addSuffix: true })}
-                </span>
+                {hasValidCreatedAt && (
+                    <span className="text-xs text-muted-foreground whitespace-nowrap flex-shrink-0">
+                        {formatDistanceToNow(createdAt, { addSuffix: true })}
+                    </span>
+                )}
             </div>
             {reply.transcription && (
                 <p className="text-sm text-muted-foreground line-clamp-2">{reply.transcription}</p>

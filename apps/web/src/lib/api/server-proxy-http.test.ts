@@ -1627,6 +1627,51 @@ describe('httpImpl.replies.getFeed', () => {
         expect(url).not.toContain('dateTo');
     });
 
+    it('skips replies whose record fails strict schema parse, keeps valid ones', async () => {
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        // Mix of valid + malformed-createdAt records. The strict
+        // FirestoreTimestampSchema rejects empty / garbage strings; the
+        // per-item parse should filter those out without crashing the feed.
+        setupFetchOk({
+            replies: [
+                makeFakeReply({ id: 'r-good-1' }),
+                { ...makeFakeReply({ id: 'r-bad-empty' }), record: { ...makeFakeReply({ id: 'r-bad-empty' }).record, createdAt: '' } },
+                makeFakeReply({ id: 'r-good-2' }),
+                { ...makeFakeReply({ id: 'r-bad-garbage' }), record: { ...makeFakeReply({ id: 'r-bad-garbage' }).record, createdAt: 'not-a-date' } },
+            ],
+            nextCursor: null,
+        });
+
+        const result = await httpImpl.replies!.getFeed!();
+
+        expect(result.replies.map((r) => r.record.id)).toEqual(['r-good-1', 'r-good-2']);
+        // Two malformed records → two warnings, each carrying the record ID.
+        expect(warnSpy).toHaveBeenCalledTimes(2);
+        const warnedIds = warnSpy.mock.calls.map((args) => String(args[0]));
+        expect(warnedIds.some((m) => m.includes('r-bad-empty'))).toBe(true);
+        expect(warnedIds.some((m) => m.includes('r-bad-garbage'))).toBe(true);
+
+        warnSpy.mockRestore();
+    });
+
+    it('returns an empty array (no throw) when ALL replies are malformed', async () => {
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        setupFetchOk({
+            replies: [
+                { ...makeFakeReply({ id: 'r-bad-1' }), record: { ...makeFakeReply({ id: 'r-bad-1' }).record, createdAt: '' } },
+                { ...makeFakeReply({ id: 'r-bad-2' }), record: { ...makeFakeReply({ id: 'r-bad-2' }).record, createdAt: 'nope' } },
+            ],
+            nextCursor: 'still-paginating',
+        });
+
+        const result = await httpImpl.replies!.getFeed!();
+
+        expect(result.replies).toEqual([]);
+        expect(result.nextCursor).toBe('still-paginating');
+        expect(warnSpy).toHaveBeenCalledTimes(2);
+        warnSpy.mockRestore();
+    });
+
     it('normalizes a trailing slash in CORE_API_BASE_URL (no double slash in path)', async () => {
         process.env.CORE_API_BASE_URL = 'https://core-api.example.com/';
         const fetchMock = setupFetchOk({ replies: [], nextCursor: null });
