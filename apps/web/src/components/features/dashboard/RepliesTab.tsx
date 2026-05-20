@@ -230,10 +230,9 @@ export function RepliesTab({
         enabled: Boolean(selectedReplyId) && !inFeedReply,
         queryFn: async (): Promise<ReplyView | null> => {
             try {
-                const res = await authenticatedApi.get<{ success: true; reply: ReplyView }>(
+                return await authenticatedApi.getData<ReplyView>(
                     `/replies/${encodeURIComponent(selectedReplyId!)}`,
                 );
-                return res.reply;
             } catch (err) {
                 // 404 (gone) and 403 (forbidden private prompt) both render
                 // the same empty-state in the detail pane. Don't bubble as

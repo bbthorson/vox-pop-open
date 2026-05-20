@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { EnrichedReplierSchema, HandleResolutionSchema, OrganizationMemberViewSchema, OrganizationViewSchema, OrgProfileDataSchema, ProfileViewSchema, PromptViewSchema, ReplyViewSchema, UserProfileDataSchema } from 'shared/types';
 import { APP_CONFIG } from '@/config/app';
 import { SESSION_COOKIE_NAME } from '@/lib/constants';
-import { coreApiFetch, CoreApiFetchError, withQuery as withQueryCoreApi } from './core-api-fetch';
+import { coreApiFetch, withQuery as withQueryCoreApi } from './core-api-fetch';
 import type { ReplyFeedFilters } from '@vox-pop/core/services/replies';
 import type { InprocessImpl } from './server-proxy-types';
 
@@ -261,35 +261,22 @@ export const httpImpl = {
         },
         // Single-reply lookup. Powers deep-link recovery in the Replies tab
         // when the URL carries a replyId that lives past the loaded feed
-        // pages. Uses `coreApiFetch` rather than `getJson` because the
-        // endpoint returns `{ success: true, reply: ... }` instead of the
-        // standard `{ success: true, data: ... }` envelope — a quirk of the
-        // reply endpoints that pre-dates the envelope convention. Once the
-        // endpoint shape is normalized in a future pass, this can move onto
-        // `getJson` like the other methods here. 404 maps to `null` so the
+        // pages. 404 maps to `null` (via `allowNull: true`) so the
         // deep-link hook can render a "gone" state; 403 (foreign-owned
         // private prompt) still throws — that's unexpected for a deep-link
         // the user just clicked and surfacing it loudly is correct.
+        //
+        // Endpoint shape is now the standard `{ success: true, data: ReplyView }`
+        // post envelope-Phase-1a, so we use `getJson` directly. Endpoint
+        // strips owner-only fields server-side, but those slots are
+        // optional on the wider schema so parsing succeeds (same trick
+        // `getRepliesForPrompt` below uses).
         getById: async (replyId: string): Promise<ReplyByIdResult> => {
-            try {
-                const { reply } = await coreApiFetch(
-                    `/api/v1/replies/${encodeURIComponent(replyId)}`,
-                    z.object({
-                        success: z.literal(true),
-                        // Endpoint strips owner-only fields server-side, but
-                        // those slots are optional on the wider schema so
-                        // parsing succeeds (same trick `getRepliesForPrompt`
-                        // uses below).
-                        reply: ReplyViewSchema,
-                    }),
-                );
-                return reply;
-            } catch (err) {
-                if (err instanceof CoreApiFetchError && err.status === 404) {
-                    return null;
-                }
-                throw err;
-            }
+            return getJson(
+                `/api/v1/replies/${encodeURIComponent(replyId)}`,
+                ReplyViewSchema.nullable(),
+                { allowNull: true },
+            );
         },
         getRepliesForPrompt: async (
             promptId: string,

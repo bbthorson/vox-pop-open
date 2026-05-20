@@ -27,7 +27,11 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
         if (!replyId) return;
 
         try {
-            await authenticatedApi.post(`/replies/${replyId}/notes`, { notes });
+            // PATCH (not POST — there used to be a POST alias on core-api
+            // but it was retired; this caller had been latently broken
+            // since then). `patchData` returns null on the standard
+            // `{success, data: null}` envelope for fire-and-forget ops.
+            await authenticatedApi.patchData(`/replies/${replyId}/notes`, { notes });
         } catch (error) {
             console.error('[ReplyDetailPanel] Error saving notes:', error);
             throw error;

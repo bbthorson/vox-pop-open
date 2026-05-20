@@ -199,7 +199,7 @@ export function ReplyDot({
             const storagePath = getReplyStoragePath(promptId, currentUser.uid);
             const result = await uploadAudio(audioBlob, storagePath);
 
-            await authenticatedApi.post('/replies', {
+            await authenticatedApi.postData('/replies', {
                 promptId,
                 audioUrl: result.url,
                 isNew: true,

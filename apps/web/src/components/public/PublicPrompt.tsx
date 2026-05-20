@@ -248,7 +248,7 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
     const submitPendingReply = useCallback(
         async (id: string) => {
             try {
-                await authenticatedApi.post('/replies', {
+                await authenticatedApi.postData('/replies', {
                     promptId: prompt.record.id,
                     pendingUploadId: id,
                 });

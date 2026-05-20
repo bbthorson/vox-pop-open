@@ -1704,7 +1704,7 @@ describe('httpImpl.replies.getById', () => {
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true,
             status: 200,
-            json: async () => ({ success: true, reply: fakeReply }),
+            json: async () => ({ success: true, data: fakeReply }),
         });
         global.fetch = fetchMock as unknown as typeof fetch;
 
@@ -1720,7 +1720,7 @@ describe('httpImpl.replies.getById', () => {
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true,
             status: 200,
-            json: async () => ({ success: true, reply: makeFakeReply() }),
+            json: async () => ({ success: true, data: makeFakeReply() }),
         });
         global.fetch = fetchMock as unknown as typeof fetch;
 
@@ -1750,35 +1750,37 @@ describe('httpImpl.replies.getById', () => {
         }) as unknown as typeof fetch;
 
         await expect(httpImpl.replies!.getById!('r-forbidden')).rejects.toThrow(
-            /coreApiFetch 403/,
+            /serverProxy HTTP 403/,
         );
     });
 
-    it('the non-404 throw is a CoreApiFetchError carrying structured status + path', async () => {
+    it('the non-404 throw carries the HTTP status in the message', async () => {
+        // Post envelope-Phase-1a, the method uses `getJson` (not the older
+        // `coreApiFetch`), so the thrown error is a plain Error with the
+        // `serverProxy HTTP <status> on <path>` shape rather than a
+        // structured `CoreApiFetchError`. Callers that branched on
+        // `instanceof CoreApiFetchError` should switch to status-string
+        // matching or upgrade getJson to throw structured errors as a
+        // follow-up.
         global.fetch = vi.fn().mockResolvedValue({
             ok: false,
             status: 403,
             text: async () => '{"status":"error","message":"Forbidden"}',
         }) as unknown as typeof fetch;
 
-        try {
-            await httpImpl.replies!.getById!('r-structured');
-            expect.fail('expected throw');
-        } catch (err) {
-            expect(err).toBeInstanceOf(CoreApiFetchError);
-            expect((err as CoreApiFetchError).status).toBe(403);
-            expect((err as CoreApiFetchError).path).toBe('/api/v1/replies/r-structured');
-        }
+        await expect(httpImpl.replies!.getById!('r-structured')).rejects.toThrow(
+            /serverProxy HTTP 403 on \/api\/v1\/replies\/r-structured/,
+        );
     });
 
     it('throws on schema mismatch', async () => {
         global.fetch = vi.fn().mockResolvedValue({
             ok: true,
             status: 200,
-            json: async () => ({ success: true, reply: { not: 'a-reply' } }),
+            json: async () => ({ success: true, data: { not: 'a-reply' } }),
         }) as unknown as typeof fetch;
 
-        await expect(httpImpl.replies!.getById!('r-bad')).rejects.toThrow(/invalid response/);
+        await expect(httpImpl.replies!.getById!('r-bad')).rejects.toThrow(/invalid data/);
     });
 
     it('prefers an explicit upstream Authorization header over the session cookie', async () => {
@@ -1787,7 +1789,7 @@ describe('httpImpl.replies.getById', () => {
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true,
             status: 200,
-            json: async () => ({ success: true, reply: makeFakeReply() }),
+            json: async () => ({ success: true, data: makeFakeReply() }),
         });
         global.fetch = fetchMock as unknown as typeof fetch;
 
@@ -1803,7 +1805,7 @@ describe('httpImpl.replies.getById', () => {
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true,
             status: 200,
-            json: async () => ({ success: true, reply: makeFakeReply() }),
+            json: async () => ({ success: true, data: makeFakeReply() }),
         });
         global.fetch = fetchMock as unknown as typeof fetch;
 
