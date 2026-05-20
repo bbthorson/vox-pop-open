@@ -98,8 +98,12 @@ export function PeopleListPanel({ enrichedRepliers, selectedPersonId, onSelectPe
 
             <div className="flex-1 overflow-y-auto">
                 {sorted.length === 0 ? (
-                    <div className="p-4 text-center text-sm text-muted-foreground">
-                        No contacts found
+                    <div className="h-full flex items-center justify-center p-6">
+                        <EmptyState
+                            icon={Search}
+                            title={query ? 'No matches' : 'No contacts yet'}
+                            description={query ? 'Try a different search term.' : 'People who interact with you will appear here.'}
+                        />
                     </div>
                 ) : (
                     <div>

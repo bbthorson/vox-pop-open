@@ -50,8 +50,9 @@ export function useDashboardData({ searchQuery = '', activePromptId, showArchive
         queryFn: async () => {
             if (!activePromptId) return null;
             try {
-                const data = await authenticatedApi.get<{ prompt: PromptView }>(`/prompts/${activePromptId}`);
-                return data.prompt;
+                // The API endpoint `/api/v1/prompts/:promptId` returns an envelope: `{ success: true, data: PromptView }`
+                const res = await authenticatedApi.get<{ success: boolean; data: PromptView }>(`/prompts/${activePromptId}`);
+                return res.data;
             } catch {
                 return null;
             }
@@ -75,8 +76,9 @@ export function useDashboardData({ searchQuery = '', activePromptId, showArchive
             if (!activePromptId) return [];
             const params = new URLSearchParams({ promptId: activePromptId });
             if (showArchived) params.set('includeArchived', 'true');
-            const data = await authenticatedApi.get<{ replies: ReplyView[] }>(`/replies?${params.toString()}`);
-            return data.replies;
+            // The API endpoint `/api/v1/replies` returns an envelope: `{ success: true, replies: ReplyView[] }`
+            const res = await authenticatedApi.get<{ success: boolean; replies: ReplyView[] }>(`/replies?${params.toString()}`);
+            return res.replies;
         },
         enabled: !!activePromptId,
     });
