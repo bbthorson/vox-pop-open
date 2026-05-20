@@ -13,17 +13,60 @@ interface PeopleListData {
 
 interface PeoplePageClientProps {
   initialPersonId?: string;
+  /**
+   * Current org context, threaded from `UnifiedDashboardClient`. The
+   * SSR hydration in `dashboard/page.tsx` uses
+   * `serverProxy.feeds.getPeopleList(uid, currentOrg)` and stuffs the
+   * result into the `['people-list', currentOrg ?? null]` cache key —
+   * the client-side refetch below must include the same orgId in
+   * both the URL and the cache key, or it would (a) miss the
+   * hydrated entry and (b) replace it with the personal-context
+   * results after staleTime.
+   */
+  currentOrgId?: string | null;
 }
 
-export function PeoplePageClient({ initialPersonId }: PeoplePageClientProps) {
+export function PeoplePageClient({
+  initialPersonId,
+  currentOrgId = null,
+}: PeoplePageClientProps) {
   const { authenticatedApi } = useAuth();
 
-  // Data is pre-populated via server-side HydrationBoundary.
-  // This query reads from cache on first render (no spinner),
-  // and refetches when staleTime expires.
+  // Data is pre-populated via server-side HydrationBoundary in
+  // dashboard/page.tsx, which sets the cache to `{ enrichedRepliers }`
+  // (unwrapped — `serverProxy.feeds.getPeopleList` strips the envelope).
+  // The `/people/list` endpoint returns the standard core-api envelope
+  // `{ success, data: EnrichedReplier[] }`. Without mapping here, the
+  // staleTime-driven refetch would stomp the cache with the wrapped
+  // shape, and the `data.enrichedRepliers` access below would silently
+  // fall back to `[]` — the People tab going empty after sitting idle.
+  // Mapping in queryFn keeps the cache shape stable across hydration
+  // and refetch.
+  //
+  // Org-awareness: include `currentOrgId` in BOTH the queryKey and the
+  // URL query so the refetch hits the same context the SSR hydration
+  // populated. Without it, the refetch would default to personal
+  // context and the user could see the wrong people list after
+  // staleTime if they're in an org context.
   const { data, isLoading } = useQuery({
-    queryKey: ['people-list'],
-    queryFn: () => authenticatedApi.get<PeopleListData>('/people/list'),
+    queryKey: ['people-list', currentOrgId ?? null],
+    queryFn: async (): Promise<PeopleListData> => {
+      const path = currentOrgId
+        ? `/people/list?orgId=${encodeURIComponent(currentOrgId)}`
+        : '/people/list';
+      const res = await authenticatedApi.get<{
+        success: boolean;
+        data: EnrichedReplier[];
+      }>(path);
+      // Defend against API-level non-success bodies (status 200 with
+      // success:false). React Query treats a thrown error correctly
+      // (error state + retries); silently mapping to `[]` would mask
+      // outages by rendering a clean empty list.
+      if (!res.success) {
+        throw new Error('Failed to fetch people list');
+      }
+      return { enrichedRepliers: res.data ?? [] };
+    },
     staleTime: TIMING.STALE_TIME.PEOPLE_LIST,
   });
 

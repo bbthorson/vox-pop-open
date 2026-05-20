@@ -79,7 +79,10 @@ export function UnifiedDashboardClient({
                 />
             </div>
             <div className={activeTab === 'people' ? 'h-full' : 'hidden'}>
-                <PeoplePageClient initialPersonId={initialPersonId} />
+                <PeoplePageClient
+                    initialPersonId={initialPersonId}
+                    currentOrgId={currentOrgId}
+                />
             </div>
         </div>
     );

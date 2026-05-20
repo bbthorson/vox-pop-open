@@ -109,8 +109,13 @@ export default async function DashboardPage(props: PageProps) {
 
   const queryClient = new QueryClient();
 
-  // Hydrate people list into cache
-  queryClient.setQueryData(['people-list'], { enrichedRepliers });
+  // Hydrate people list into cache. Cache key MUST include the org
+  // context (matching PeoplePageClient's query key shape) so that the
+  // hydration hits the same entry the client-side refetch will use,
+  // and so an org-context switch doesn't read a stale personal-context
+  // list. `enrichedRepliers` here was fetched via
+  // `serverProxy.feeds.getPeopleList(currentUserId, currentOrg)` above.
+  queryClient.setQueryData(['people-list', currentOrg ?? null], { enrichedRepliers });
 
   // Hydrate prompt data if deep-linked
   if (promptId && prompt) {
