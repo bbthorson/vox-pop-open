@@ -11,6 +11,8 @@
  *      gated cross-origin transport.
  */
 
+import { unwrapEnvelope } from './envelope';
+
 const BASE_PATH = '/api/v1';
 
 /**
@@ -150,6 +152,45 @@ export const api = {
     delete: <T = unknown>(path: string, init?: RequestInit) =>
         request<T>(path, { ...init, method: 'DELETE' }),
 
+    // ---- Envelope-aware variants ----
+    //
+    // For endpoints on the standard `{ success: true, data: T }` envelope.
+    // The verb-suffixed methods below fetch via `request<unknown>` and
+    // unwrap the envelope, returning `data` directly. Migration target:
+    // every envelope-shaped caller eventually uses these instead of the
+    // raw verbs above. The raw verbs stay for intentional-raw endpoints
+    // (RSS, audio redirects) and during the migration window.
+    //
+    // Type parameter `T` is the SHAPE OF .data, not the full envelope.
+
+    getData: async <T>(path: string, init?: RequestInit): Promise<T> => {
+        const body = await request<unknown>(path, { ...init, method: 'GET' });
+        return unwrapEnvelope<T>(body);
+    },
+
+    postData: async <T>(path: string, body?: unknown, init?: RequestInit): Promise<T> => {
+        const raw = await request<unknown>(path, {
+            ...init,
+            method: 'POST',
+            body: body != null ? JSON.stringify(body) : undefined,
+        });
+        return unwrapEnvelope<T>(raw);
+    },
+
+    patchData: async <T>(path: string, body?: unknown, init?: RequestInit): Promise<T> => {
+        const raw = await request<unknown>(path, {
+            ...init,
+            method: 'PATCH',
+            body: body != null ? JSON.stringify(body) : undefined,
+        });
+        return unwrapEnvelope<T>(raw);
+    },
+
+    deleteData: async <T>(path: string, init?: RequestInit): Promise<T> => {
+        const body = await request<unknown>(path, { ...init, method: 'DELETE' });
+        return unwrapEnvelope<T>(body);
+    },
+
     /**
      * For special cases (FormData uploads, custom headers) that need raw fetch
      * but still want the /api/v1 base path. Honors the same-origin carve-out
@@ -199,4 +240,25 @@ export const telephonyApi = {
 
     delete: <T = unknown>(path: string, init?: RequestInit) =>
         request<T>(path, { ...init, method: 'DELETE' }, TELEPHONY_BASE),
+
+    // ---- Envelope-aware variants ---- (see `api.getData` etc. above)
+
+    getData: async <T>(path: string, init?: RequestInit): Promise<T> => {
+        const body = await request<unknown>(path, { ...init, method: 'GET' }, TELEPHONY_BASE);
+        return unwrapEnvelope<T>(body);
+    },
+
+    postData: async <T>(path: string, body?: unknown, init?: RequestInit): Promise<T> => {
+        const raw = await request<unknown>(
+            path,
+            { ...init, method: 'POST', body: body != null ? JSON.stringify(body) : undefined },
+            TELEPHONY_BASE,
+        );
+        return unwrapEnvelope<T>(raw);
+    },
+
+    deleteData: async <T>(path: string, init?: RequestInit): Promise<T> => {
+        const body = await request<unknown>(path, { ...init, method: 'DELETE' }, TELEPHONY_BASE);
+        return unwrapEnvelope<T>(body);
+    },
 };

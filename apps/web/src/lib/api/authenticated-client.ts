@@ -78,6 +78,38 @@ export function createAuthenticatedApi(tokenProvider: TokenProvider) {
                 api.delete<T>(path, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
             ),
 
+        // ---- Envelope-aware variants ----
+        //
+        // Same auth + 401-retry as the verbs above, but the underlying
+        // request unwraps the standard `{ success: true, data: T }`
+        // envelope and returns `data` directly. The type parameter `T`
+        // is the SHAPE OF `.data`, not the full envelope. See
+        // `lib/api/envelope.ts` for the unwrap rules.
+        //
+        // Migration target: every envelope-shaped caller uses these
+        // instead of the raw verbs above. The raw verbs stay for
+        // intentional-raw endpoints and during the migration window.
+
+        getData: <T = unknown>(path: string, init?: RequestInit) =>
+            withAuth<T>((headers) =>
+                api.getData<T>(path, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
+            ),
+
+        postData: <T = unknown>(path: string, body?: unknown, init?: RequestInit) =>
+            withAuth<T>((headers) =>
+                api.postData<T>(path, body, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
+            ),
+
+        patchData: <T = unknown>(path: string, body?: unknown, init?: RequestInit) =>
+            withAuth<T>((headers) =>
+                api.patchData<T>(path, body, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
+            ),
+
+        deleteData: <T = unknown>(path: string, init?: RequestInit) =>
+            withAuth<T>((headers) =>
+                api.deleteData<T>(path, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
+            ),
+
         /**
          * Raw fetch with auth — for FormData uploads and custom requests.
          * Returns the raw Response (caller handles parsing).
@@ -123,6 +155,23 @@ export function createAuthenticatedApi(tokenProvider: TokenProvider) {
             delete: <T = unknown>(path: string, init?: RequestInit) =>
                 withAuth<T>((headers) =>
                     telephonyApi.delete<T>(path, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
+                ),
+
+            // ---- Envelope-aware variants for telephony ----
+
+            getData: <T = unknown>(path: string, init?: RequestInit) =>
+                withAuth<T>((headers) =>
+                    telephonyApi.getData<T>(path, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
+                ),
+
+            postData: <T = unknown>(path: string, body?: unknown, init?: RequestInit) =>
+                withAuth<T>((headers) =>
+                    telephonyApi.postData<T>(path, body, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
+                ),
+
+            deleteData: <T = unknown>(path: string, init?: RequestInit) =>
+                withAuth<T>((headers) =>
+                    telephonyApi.deleteData<T>(path, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
                 ),
         },
     };

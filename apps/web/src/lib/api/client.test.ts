@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { resolveBase, isSameOriginPath } from './client';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { resolveBase, isSameOriginPath, api, telephonyApi, ApiError } from './client';
 
 describe('resolveBase', () => {
     it('returns the relative /api/v1 path when NEXT_PUBLIC_CORE_API_BASE_URL is undefined', () => {
@@ -90,5 +90,134 @@ describe('isSameOriginPath', () => {
         // Per PR-E4 — these now live on telephony's host, not apps/web.
         expect(isSameOriginPath('/users/me/call-forwarding')).toBe(false);
         expect(isSameOriginPath('/users/me/phone-lookup')).toBe(false);
+    });
+});
+
+// ---------------------------------------------------------------------------
+// Envelope-aware *Data methods
+// ---------------------------------------------------------------------------
+
+const originalFetch = globalThis.fetch;
+
+function mockFetch(response: { status?: number; body?: unknown }): ReturnType<typeof vi.fn> {
+    const fn = vi.fn(async () => {
+        const status = response.status ?? 200;
+        return new Response(
+            response.body === undefined ? null : JSON.stringify(response.body),
+            { status, headers: { 'content-type': 'application/json' } },
+        );
+    });
+    globalThis.fetch = fn as unknown as typeof fetch;
+    return fn;
+}
+
+afterEach(() => {
+    globalThis.fetch = originalFetch;
+});
+
+describe('api.getData', () => {
+    beforeEach(() => {
+        vi.resetAllMocks();
+    });
+
+    it('unwraps the envelope and returns .data', async () => {
+        mockFetch({ body: { success: true, data: { id: 'u1', handle: 'alice' } } });
+
+        const profile = await api.getData<{ id: string; handle: string }>('/users/alice');
+        expect(profile).toEqual({ id: 'u1', handle: 'alice' });
+    });
+
+    it('throws ApiError when the endpoint returns an unwrapped body', async () => {
+        // Simulates an endpoint not yet migrated to the standard envelope.
+        // The point of the helper is to fail loudly here — silent
+        // mismatches are how the original footgun hurt us.
+        mockFetch({ body: { id: 'u1', handle: 'alice' } });
+
+        await expect(api.getData('/users/alice')).rejects.toThrow(ApiError);
+        await expect(api.getData('/users/alice')).rejects.toThrow(/missing 'success' field/);
+    });
+
+    it('throws ApiError when success: false (treats as error)', async () => {
+        mockFetch({ body: { success: false, message: 'Not found' } });
+
+        await expect(api.getData('/users/alice')).rejects.toMatchObject({
+            name: 'ApiError',
+            status: 500,
+            message: 'Not found',
+        });
+    });
+
+    it('propagates the underlying HTTP error (non-2xx) without unwrap', async () => {
+        // A 4xx/5xx is caught by `request()` before envelope unwrap runs;
+        // we get an ApiError whose status reflects the HTTP status, not
+        // the envelope-shape 500.
+        mockFetch({ status: 404, body: { status: 'error', message: 'Not found' } });
+
+        await expect(api.getData('/users/alice')).rejects.toMatchObject({
+            name: 'ApiError',
+            status: 404,
+        });
+    });
+});
+
+describe('api.postData / patchData / deleteData', () => {
+    beforeEach(() => {
+        vi.resetAllMocks();
+    });
+
+    it('postData serializes body and unwraps', async () => {
+        const fn = mockFetch({ body: { success: true, data: { id: 'p1' } } });
+
+        const result = await api.postData<{ id: string }>('/prompts', { title: 'Hi' });
+        expect(result).toEqual({ id: 'p1' });
+
+        const [, init] = fn.mock.calls[0];
+        expect((init as RequestInit).method).toBe('POST');
+        expect((init as RequestInit).body).toBe(JSON.stringify({ title: 'Hi' }));
+    });
+
+    it('patchData serializes body and unwraps', async () => {
+        const fn = mockFetch({ body: { success: true, data: { id: 'p1', title: 'Updated' } } });
+
+        const result = await api.patchData<{ id: string; title: string }>('/prompts/p1', { title: 'Updated' });
+        expect(result.title).toBe('Updated');
+
+        const [, init] = fn.mock.calls[0];
+        expect((init as RequestInit).method).toBe('PATCH');
+    });
+
+    it('deleteData unwraps the envelope (e.g. for body-carrying deletes)', async () => {
+        mockFetch({ body: { success: true, data: { deleted: 1 } } });
+        const result = await api.deleteData<{ deleted: number }>('/prompts/p1');
+        expect(result.deleted).toBe(1);
+    });
+});
+
+describe('telephonyApi *Data variants', () => {
+    beforeEach(() => {
+        vi.resetAllMocks();
+    });
+
+    it('getData unwraps the envelope', async () => {
+        mockFetch({ body: { success: true, data: { phoneNumber: '+1555' } } });
+
+        const result = await telephonyApi.getData<{ phoneNumber: string }>('/users/me/call-forwarding');
+        expect(result.phoneNumber).toBe('+1555');
+    });
+
+    it('postData serializes + unwraps', async () => {
+        const fn = mockFetch({ body: { success: true, data: { ok: true } } });
+
+        await telephonyApi.postData('/users/me/call-forwarding/verify', { code: '123' });
+
+        const [, init] = fn.mock.calls[0];
+        expect((init as RequestInit).method).toBe('POST');
+        expect((init as RequestInit).body).toBe(JSON.stringify({ code: '123' }));
+    });
+
+    it('deleteData unwraps', async () => {
+        mockFetch({ body: { success: true, data: { removed: true } } });
+        const result = await telephonyApi.deleteData<{ removed: boolean }>('/users/me/call-forwarding');
+        expect(result.removed).toBe(true);
     });
 });

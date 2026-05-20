@@ -1,4 +1,5 @@
 import auth from '@react-native-firebase/auth';
+import { unwrapEnvelope } from './envelope';
 
 const HOST = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000';
 const BASE = `${HOST}/api/v1`;
@@ -111,6 +112,42 @@ export const apiClient = {
 
     delete<T>(path: string): Promise<T> {
         return request<T>(path, { method: 'DELETE' });
+    },
+
+    // ---- Envelope-aware variants ----
+    //
+    // For endpoints on the standard `{ success: true, data: T }` envelope.
+    // Type parameter `T` is the SHAPE OF `.data`, not the full envelope.
+    // See `./envelope.ts` for the unwrap rules. Migration target: every
+    // envelope-shaped caller uses these instead of the raw verbs above.
+
+    async getData<T>(path: string): Promise<T> {
+        const body = await request<unknown>(path, { method: 'GET' });
+        return unwrapEnvelope<T>(body);
+    },
+
+    async postData<T>(path: string, body?: unknown): Promise<T> {
+        const raw = await request<unknown>(path, {
+            method: 'POST',
+            // `!= null` preserves valid falsy bodies (0, false, '') —
+            // matches the web client convention. Truthiness check would
+            // silently drop those.
+            body: body != null ? JSON.stringify(body) : undefined,
+        });
+        return unwrapEnvelope<T>(raw);
+    },
+
+    async patchData<T>(path: string, body?: unknown): Promise<T> {
+        const raw = await request<unknown>(path, {
+            method: 'PATCH',
+            body: body != null ? JSON.stringify(body) : undefined,
+        });
+        return unwrapEnvelope<T>(raw);
+    },
+
+    async deleteData<T>(path: string): Promise<T> {
+        const body = await request<unknown>(path, { method: 'DELETE' });
+        return unwrapEnvelope<T>(body);
     },
 
     async postMultipart<T>(path: string, formData: FormData): Promise<T> {

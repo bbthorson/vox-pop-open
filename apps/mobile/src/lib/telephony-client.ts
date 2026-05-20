@@ -1,5 +1,6 @@
 import auth from '@react-native-firebase/auth';
 import { ApiError } from './api-client';
+import { unwrapEnvelope } from './envelope';
 
 /**
  * HTTP client for the apps/telephony tier-2 service.
@@ -125,5 +126,27 @@ export const telephonyClient = {
 
     delete<T>(path: string): Promise<T> {
         return request<T>(path, { method: 'DELETE' });
+    },
+
+    // ---- Envelope-aware variants ---- (see `apiClient.getData` etc.)
+
+    async getData<T>(path: string): Promise<T> {
+        const body = await request<unknown>(path, { method: 'GET' });
+        return unwrapEnvelope<T>(body);
+    },
+
+    async postData<T>(path: string, body?: unknown): Promise<T> {
+        const raw = await request<unknown>(path, {
+            method: 'POST',
+            // `!= null` preserves valid falsy bodies (0, false, '') —
+            // matches the web client convention.
+            body: body != null ? JSON.stringify(body) : undefined,
+        });
+        return unwrapEnvelope<T>(raw);
+    },
+
+    async deleteData<T>(path: string): Promise<T> {
+        const body = await request<unknown>(path, { method: 'DELETE' });
+        return unwrapEnvelope<T>(body);
     },
 };
