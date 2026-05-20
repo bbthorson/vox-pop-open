@@ -44,8 +44,8 @@ Sorted by `path`, then `method`.
 | parity | GET | /api/v1/handles/check | `apps/web/src/app/api/v1/handles/check/route.ts:11` | `apps/core-api/src/routes/handles.ts:212` | bearer-required | none (query: `handle`) | `{ available, reason?, owned? }` | Availability check during signup/profile edit |
 | parity | POST | /api/v1/handles/claim | `apps/web/src/app/api/v1/handles/claim/route.ts:20` | `apps/core-api/src/routes/handles.ts:74` | bearer-required | `ClaimHandleSchema` | `{ success: true, handle, domain }` | Transactional handle reservation + default-org join |
 | parity | GET | /api/v1/inbox | `apps/web/src/app/api/v1/inbox/route.ts:16` | `apps/core-api/src/routes/inbox.ts:27` | bearer-required | none (query: `includeArchived`) | `{ replies: ReplyViewPublic[] }` | Flat list of replies to viewer's prompts |
-| parity | POST | /api/v1/notifications/disable-token | `apps/web/src/app/api/v1/notifications/disable-token/route.ts:9` | `apps/core-api/src/routes/notifications.ts:75` | bearer-required | `FcmTokenRequestSchema` | `{ success: true }` | Idempotent FCM token removal |
-| parity | POST | /api/v1/notifications/register-token | `apps/web/src/app/api/v1/notifications/register-token/route.ts:9` | `apps/core-api/src/routes/notifications.ts:42` | bearer-required | `FcmTokenRequestSchema` | `{ success: true }` | Idempotent FCM token registration |
+| core-only | POST | /api/v1/notifications/disable-token | — (PR-F3a deleted apps/web parity) | `apps/core-api/src/adapters/inbound/rest/notifications.ts` | bearer-required | `FcmTokenRequestSchema` | `{ success: true }` | PR-F3a. Idempotent FCM token removal via arrayRemove. |
+| core-only | POST | /api/v1/notifications/register-token | — (PR-F3a deleted apps/web parity) | `apps/core-api/src/adapters/inbound/rest/notifications.ts` | bearer-required | `FcmTokenRequestSchema` | `{ success: true }` | PR-F3a. Idempotent FCM token registration via arrayUnion. |
 | parity | POST | /api/v1/onboarding/import-rss | `apps/web/src/app/api/v1/onboarding/import-rss/route.ts:18` | `apps/core-api/src/routes/onboarding.ts:21` | bearer-required | `ImportRssSchema` | `{ success: true, data: { ..., items[3] } }` | Onboarding RSS preview |
 | core-only | POST | /api/v1/system/replies | — | `apps/core-api/src/adapters/inbound/rest/system-replies.ts` | system-auth | `{authorUid, promptId, audioUrl}` | `{ success: true, reply: ReplyViewPublic }` | PR-E3. System-auth reply creation for sibling services (apps/telephony) that have resolved a uid out-of-band but lack a user bearer. Mirrors `POST /api/v1/replies` internally. |
 | core-only | POST | /api/v1/organizations | — | `apps/core-api/src/adapters/inbound/rest/organizations.ts:215` | bearer-required | `CreateOrgRequestSchema` | `{ success: true, data: OrganizationView }` | apps/web parity deleted in PR-A; slug uniqueness vs orgs + user handles |
@@ -62,8 +62,8 @@ Sorted by `path`, then `method`.
 | core-only | GET | /api/v1/organizations/slug/[slug]/profile | — | `apps/core-api/src/adapters/inbound/rest/organizations.ts:76` | public | none | `{ success: true, data: { org, prompts, rssSummary? } }` | apps/web parity deleted in PR-A; public org-profile page payload |
 | core-only | GET | /api/v1/people | — (PR-F2 deleted apps/web parity) | `apps/core-api/src/adapters/inbound/rest/people.ts` | bearer-required | none | `{ repliers, enrichedRepliers, promptsWithReplies }` | PR-F2. Full People-tab composite. Replies projected through `toReplyViewPublic`. |
 | core-only | GET | /api/v1/people/list | — (PR-F2 deleted apps/web parity) | `apps/core-api/src/adapters/inbound/rest/people.ts` | bearer-required | `QuerySchema (orgId?)` | `{ success: true, data: EnrichedReplier[] }` | Lightweight CRM list with optional org context. |
-| parity | GET | /api/v1/people/[handle]/notes | `apps/web/src/app/api/v1/people/[handle]/notes/route.ts:11` | `apps/core-api/src/routes/people.ts:67` | bearer-required | none | `{ notes, tags }` | Per-viewer CRM notes/tags |
-| parity | POST | /api/v1/people/[handle]/notes | `apps/web/src/app/api/v1/people/[handle]/notes/route.ts:32` | `apps/core-api/src/routes/people.ts:98` | bearer-required | `NotesUpdateSchema` (lax) | `{ success: true }` | Update CRM notes/tags |
+| core-only | GET | /api/v1/people/[handle]/notes | — (PR-F3a deleted apps/web parity) | `apps/core-api/src/adapters/inbound/rest/people.ts` | bearer-required | none | `{ notes, tags }` | PR-F3a. Per-viewer CRM notes/tags lookup. Empty defaults (no 404) when no entry exists. |
+| core-only | POST | /api/v1/people/[handle]/notes | — (PR-F3a deleted apps/web parity) | `apps/core-api/src/adapters/inbound/rest/people.ts` | bearer-required | `NotesUpdateSchema` (notes ≤10K; tags ≤50 entries ≤64 chars each) | `{ success: true }` | PR-F3a. Merge-write — partial updates don't clobber the other field. |
 | core-only | GET | /api/v1/people/[handle]/replies | — (PR-F2 deleted apps/web parity) | `apps/core-api/src/adapters/inbound/rest/people.ts` | bearer-required | none | `{ replies: ReplyViewPublic[], promptTitles }` | PR-F2. CRM person-detail feed. Replies projected through `toReplyViewPublic`. |
 | parity | GET | /api/v1/prompts | `apps/web/src/app/api/v1/prompts/route.ts:16` | `apps/core-api/src/adapters/inbound/rest/prompts.ts:58` | bearer-required | `ListQuerySchema` | `{ success: true, data: PromptView[], nextCursor }` | Viewer's prompts, cursor-paginated |
 | parity | POST | /api/v1/prompts | `apps/web/src/app/api/v1/prompts/route.ts:35` | `apps/core-api/src/adapters/inbound/rest/prompts.ts:119` | bearer-required | `CreatePromptRequestSchema` | `{ success: true, promptId }` | Accepts JSON or multipart; `Idempotency-Key` on core-api |
@@ -110,13 +110,13 @@ Sorted by `path`, then `method`.
 
 | status | count | comment |
 | :-- | --: | :-- |
-| `parity` | 40 | Both backends serve. Core-api is source of truth post-flip. PR-E4 dropped 7 rows from `parity` to `telephony-only`; PR-F2 dropped 3 more (the `/people/*` reads except notes) to `core-only`. |
+| `parity` | 36 | Both backends serve. Core-api is source of truth post-flip. PR-E4 dropped 7 rows from `parity` to `telephony-only`; PR-F2 dropped 3 more (the `/people/*` reads except notes) to `core-only`; PR-F3a dropped 4 more (2 people-notes + 2 notifications). |
 | `web-only-by-design` | 3 | Auth/session (POST + DELETE) and csp-report. PR-E3 retired the IVR + SIP webhook entries here. |
 | `web-only-deferred` | 4 | Atproto OAuth — reclassified 2026-04-26, port deferred but not by-design-permanent. |
-| `core-only` | 18 | 12 org endpoints from PR-A + 3 users endpoints from PR-B + 3 people endpoints from PR-F2 (`/people`, `/people/list`, `/people/[handle]/replies`) — all had their apps/web parity files deleted as part of the Post-4a roadmap. |
+| `core-only` | 22 | 12 org endpoints from PR-A + 3 users endpoints from PR-B + 3 people endpoints from PR-F2 + 4 from PR-F3a (people-notes GET+POST, notifications register+disable) — all had their apps/web parity files deleted as part of the Post-4a roadmap. |
 | `telephony-only` | 7 | PR-E4: 3 call-forwarding + verify + phone-lookup + 4 SIP webhooks. Mobile + dashboard hit telephony directly; Twilio webhook URLs re-pointed in the console. |
 | `gap` | 0 | Re-flip baseline as of 2026-04-26. |
-| **total** | **77** | PR-F2 reclassifies 3 rows from `parity` to `core-only` without adding or removing rows. |
+| **total** | **77** | PR-F3a reclassifies 4 rows from `parity` to `core-only` without adding or removing rows. |
 
 ## Audit findings worth surfacing
 

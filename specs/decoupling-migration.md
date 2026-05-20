@@ -495,13 +495,35 @@ Sequenced as ~6 focused PRs after the strangler-cleanup PR lands:
   pre-populating the cache in the expected shape. Worth a small
   follow-up fix; orthogonal to PR-F2.
 
-- **PR-F3 — Remove `firebase-admin` from `apps/web/package.json` (pending).**
-  Refactor or port the 9 remaining `firebase-admin` callers
-  (notifications, atproto, dev-login, seed, rate-limit, idempotency).
-  Rate-limit + idempotency are the largest piece: they're middleware
-  used by many routes, so they need their own decouple before the
-  package.json change can land. Add a `firebase-admin` ban to
-  `apps/web`'s ESLint config as defense-in-depth.
+- **PR-F3a — Port small firebase-admin callers + delete idempotency.** [Merged]
+  Ported the four small routes (people-notes GET+POST + notifications
+  register+disable) to core-api. Both data layouts are per-user,
+  one-doc helpers — implemented as small standalone stores
+  (`crm-notes-store.ts`, `fcm-token-store.ts`) rather than full
+  port/service/binding triplets. Deleted the orphaned
+  `lib/api/idempotency.ts` middleware (confirmed zero callers).
+  apps/web parity routes + tests deleted; ledger flipped 4 rows from
+  `parity` → `core-only`.
+
+  Still pinning `firebase-admin` in apps/web (deferred to PR-F3b):
+    - `lib/api/rate-limit.ts` (5-6 surviving production routes use it;
+      `auth/session`, `atproto/authorize`, `atproto/disconnect`,
+      `seed`, dev routes — plus middleware on routes that may still
+      need it).
+    - `lib/atproto/client.ts` — transient OAuth state store.
+    - `app/api/v1/atproto/disconnect/route.ts` — single FieldValue.delete()
+      on a user's bluesky field.
+    - `app/api/seed/route.ts` + `app/api/auth/dev-login/route.ts` —
+      env-gated dev-only; could stay or be removed.
+
+- **PR-F3b — Drop firebase-admin from apps/web/package.json (pending).**
+  Decision point: rate-limit lives in apps/web (current) vs. moves to
+  core-api as an HTTP endpoint (+1 round-trip per check) vs. routes
+  move to core-api so they inherit core-api's existing rate-limit
+  middleware. Auditing first showed ~5-6 surviving rate-limited
+  production routes in apps/web, so route-move is feasible. Add a
+  `firebase-admin` ban to apps/web's ESLint config as defense-in-depth
+  after the package dep comes out.
 
 Each PR is independently mergeable; nothing forces them to ship in this
 order beyond the dependency edges noted (PR-F2 needs people-route
