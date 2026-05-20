@@ -98,7 +98,7 @@ An `orbit` variant (asymmetric diagonal arrangement with a curved arc) shipped a
 
 Editorial-only components in `apps/web/src/components/public/`:
 
-- `PublicPrompt.tsx` — editorial prompt page: hero + DotPair + inline share + AuthGateSheet. Embed mode falls back to the legacy `TwoDotsLayout`.
+- `PublicPrompt.tsx` — editorial prompt page: hero + DotPair + inline share + AuthGateSheet. Embed and card modes render optimized responsive layouts built on these same modular primitives.
 - `PublicProfile.tsx` — editorial creator storefront: two-column on md+, identity rail + prompt stream.
 - `EditorialPromptCard.tsx` — profile-list card. `featured` (display scale) + `compact` (list tier) variants.
 - `EditorialDivider.tsx` — hairline rule with optional centered ornament. Magazine-style section break.
@@ -108,7 +108,7 @@ Editorial-only components in `apps/web/src/components/public/`:
 
 Legacy files kept for `?mode=embed` and `?mode=card`:
 
-- `TwoDotsLayout.tsx`, `ListenDot.tsx`, `ReplyDot.tsx`, `PromptCard.tsx`, `PromptRow.tsx` — still used by embed and card-mode surfaces. Do not delete.
+- `ListenDot.tsx`, `ReplyDot.tsx`, `PromptCard.tsx` — still used by embed and card-mode surfaces. Do not delete.
 - **These files are the seed of `packages/embed-ui/`** (see [`decoupling-migration.md`](decoupling-migration.md) § Phase 4b). When touching them, avoid introducing deep couplings to `apps/web` — no dashboard hooks, no closed-tier state, no `apps/web/src/config/*` references beyond the design tokens. They'll be extracted as an open-source package during Phase 4b; keeping them portable in-place makes the move mechanical.
 
 ## 6. Spacing and rhythm
@@ -128,4 +128,4 @@ None, intentionally. Dots and type carry the editorial mood. No stock photos, no
 - **Do** use `border-rule` for editorial dividers (heavier than `border-border`).
 - **Don't** hardcode hex colors. Editorial coral (`hsl 12 86% 55%`) is not a second brand — it's the register's expression of the canonical `#F65831`, annotated in `apps/web/src/config/brand.ts`.
 - **Don't** mix editorial and workspace in a single page. If a surface is ambiguous (onboarding, growth marketing), decide the register first and commit.
-- **Don't** delete `TwoDotsLayout` / legacy `Dot` / `PromptRow` yet — embed and card modes still depend on them.
+- **Don't** delete legacy `ListenDot` / `ReplyDot` / `PromptCard` yet — embed and card modes still depend on them.

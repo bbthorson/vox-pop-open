@@ -398,7 +398,7 @@ export function ReplyDot({
                     </motion.div>
                 )}
 
-                {/* SUCCESS — Empty placeholder (TwoDotsLayout shows merged dot animation) */}
+                {/* SUCCESS — Empty placeholder (PublicPrompt shows merged dot animation) */}
                 {phase === 'success' && (
                     <motion.div
                         key="success"

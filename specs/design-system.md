@@ -133,7 +133,7 @@ The **colon** (`:`) is a brandable URL delimiter unique to Vox Pop — two dots,
 - `MergedDotSuccess` — Editorial success layout (merged DotMark + serif line + secondary actions).
 - `AuthGate` — Phone OTP flow (phone entry → OTP verification).
 - `AuthGateSheet` — Bottom-sheet wrapper around `AuthGate` used on the editorial prompt page.
-- `TwoDotsLayout` — Legacy vertical composition. **Deprecated on editorial pages** — still used by `?mode=embed` until that viewport path gets its own pass.
+- `TwoDotsLayout` — Legacy vertical composition. **Retired and deleted**. Embed and card viewports have been fully migrated to use the modular `PublicPrompt.tsx` responsive layouts.
 - `Dot` (`components/ui/Dot.tsx`) — Legacy circle container. **Deprecated on editorial pages**; kept for embed + back-compat callers.
 
 ### Canvas and CSS Variables
@@ -154,7 +154,7 @@ const color = `hsl(${raw})`; // "12 92% 58%" → "hsl(12 92% 58%)"
 
 ## 7. Dashboard Panel Composition
 
-The three-pane dashboard (Replies / Performance / People) uses a fixed three-tier composition for every list panel. All three primitives live in `apps/web/src/components/layout/`.
+The two-pane dashboard layout (Replies / Performance / People tabs) uses a fixed three-tier composition for every list panel. All three primitives live in `apps/web/src/components/layout/`.
 
 ```
 ┌──────────────────────────────────────────┐

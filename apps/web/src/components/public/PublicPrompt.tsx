@@ -292,8 +292,7 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
     }, [pendingUploadId, requestAuth, dismissAuth, submitPendingReply, clearPendingParam]);
 
     // Eagerly initialize invisible reCAPTCHA so the Google script is ready
-    // before the user hits the auth sheet. Moved out of the legacy
-    // TwoDotsLayout so editorial pages still get the same preload win.
+    // before the user hits the auth sheet, ensuring editorial pages get the preload win.
     useEffect(() => {
         if (!auth || recaptchaRef.current) return;
 
