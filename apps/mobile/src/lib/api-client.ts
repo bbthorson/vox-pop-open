@@ -26,7 +26,21 @@ async function handleResponse<T>(response: Response): Promise<T> {
         let message: string;
         try {
             const json = JSON.parse(body);
-            message = json.message || json.error || `Request failed: ${response.status}`;
+            // Phase 4 error envelope: `{ success: false, error: { message }, requestId }`.
+            // Pull from `error.message`; fall back to the raw body for non-envelope
+            // failures (e.g., upstream returning text/html on a load balancer 502).
+            // `typeof message === 'string'` guard mirrors `unwrapEnvelope` — a
+            // malformed body can't smuggle a non-string into ApiError where it'd
+            // surface as `[object Object]`.
+            const enveloped =
+                json &&
+                typeof json === 'object' &&
+                json.error &&
+                typeof json.error === 'object' &&
+                typeof json.error.message === 'string'
+                    ? json.error.message
+                    : undefined;
+            message = enveloped || `Request failed: ${response.status}`;
         } catch {
             message = body || `Request failed: ${response.status}`;
         }

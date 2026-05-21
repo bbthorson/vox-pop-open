@@ -138,7 +138,9 @@ describe('api.getData', () => {
     });
 
     it('throws ApiError when success: false (treats as error)', async () => {
-        mockFetch({ body: { success: false, message: 'Not found' } });
+        mockFetch({
+            body: { success: false, error: { message: 'Not found' }, requestId: 'r' },
+        });
 
         await expect(api.getData('/users/alice')).rejects.toMatchObject({
             name: 'ApiError',
@@ -150,12 +152,17 @@ describe('api.getData', () => {
     it('propagates the underlying HTTP error (non-2xx) without unwrap', async () => {
         // A 4xx/5xx is caught by `request()` before envelope unwrap runs;
         // we get an ApiError whose status reflects the HTTP status, not
-        // the envelope-shape 500.
-        mockFetch({ status: 404, body: { status: 'error', message: 'Not found' } });
+        // the envelope-shape 500. Message is read from `body.error.message`
+        // (Phase 4 envelope).
+        mockFetch({
+            status: 404,
+            body: { success: false, error: { message: 'Not found' }, requestId: 'r' },
+        });
 
         await expect(api.getData('/users/alice')).rejects.toMatchObject({
             name: 'ApiError',
             status: 404,
+            message: 'Not found',
         });
     });
 });

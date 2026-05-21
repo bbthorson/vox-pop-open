@@ -268,7 +268,7 @@ describe('httpImpl.feeds.getCachedHandleResolution', () => {
     it('throws when body.success is false', async () => {
         global.fetch = vi.fn().mockResolvedValue({
             ok: true,
-            json: async () => ({ success: false, error: 'bad input' }),
+            json: async () => ({ success: false, error: { message: 'bad input' }, requestId: 'r' }),
         }) as unknown as typeof fetch;
 
         await expect(httpImpl.feeds!.getCachedHandleResolution!('carol')).rejects.toThrow(/non-success body/);
@@ -374,7 +374,7 @@ describe('httpImpl.feeds.getCachedUserProfileData', () => {
         global.fetch = vi.fn().mockResolvedValue({
             ok: false,
             status: 404,
-            json: async () => ({ success: false, error: 'User not found' }),
+            json: async () => ({ success: false, error: { message: 'User not found' }, requestId: 'r' }),
         }) as unknown as typeof fetch;
 
         const result = await httpImpl.feeds!.getCachedUserProfileData!('ghost');
@@ -396,7 +396,7 @@ describe('httpImpl.feeds.getCachedUserProfileData', () => {
         global.fetch = vi.fn().mockResolvedValue({
             ok: true,
             status: 200,
-            json: async () => ({ success: false, error: 'malformed' }),
+            json: async () => ({ success: false, error: { message: 'malformed' }, requestId: 'r' }),
         }) as unknown as typeof fetch;
 
         await expect(httpImpl.feeds!.getCachedUserProfileData!('malformed')).rejects.toThrow(/non-success body/);
@@ -640,7 +640,7 @@ describe('httpImpl.prompts.getCachedPromptData', () => {
         global.fetch = vi.fn().mockResolvedValue({
             ok: false,
             status: 404,
-            json: async () => ({ success: false, error: 'Prompt not found' }),
+            json: async () => ({ success: false, error: { message: 'Prompt not found' }, requestId: 'r' }),
         }) as unknown as typeof fetch;
 
         const result = await httpImpl.prompts!.getCachedPromptData!('p-missing');
@@ -661,7 +661,7 @@ describe('httpImpl.prompts.getCachedPromptData', () => {
         global.fetch = vi.fn().mockResolvedValue({
             ok: true,
             status: 200,
-            json: async () => ({ success: false, error: 'malformed' }),
+            json: async () => ({ success: false, error: { message: 'malformed' }, requestId: 'r' }),
         }) as unknown as typeof fetch;
 
         await expect(httpImpl.prompts!.getCachedPromptData!('p-malformed')).rejects.toThrow(/non-success body/);
@@ -741,7 +741,7 @@ describe('httpImpl.prompts.getPromptData', () => {
         global.fetch = vi.fn().mockResolvedValue({
             ok: false,
             status: 404,
-            json: async () => ({ success: false, error: 'Prompt not found' }),
+            json: async () => ({ success: false, error: { message: 'Prompt not found' }, requestId: 'r' }),
         }) as unknown as typeof fetch;
 
         const result = await httpImpl.prompts!.getPromptData!('p-nc-missing');
@@ -794,7 +794,7 @@ describe('httpImpl.feeds.getUserProfileDataByUid', () => {
         global.fetch = vi.fn().mockResolvedValue({
             ok: false,
             status: 404,
-            json: async () => ({ success: false, error: 'User not found' }),
+            json: async () => ({ success: false, error: { message: 'User not found' }, requestId: 'r' }),
         }) as unknown as typeof fetch;
 
         const result = await httpImpl.feeds!.getUserProfileDataByUid!('uid-missing');
@@ -938,7 +938,7 @@ describe('httpImpl.organizations.getUserOrganizations (first authenticated port)
         global.fetch = vi.fn().mockResolvedValue({
             ok: false,
             status: 401,
-            json: async () => ({ success: false, error: 'Unauthorized' }),
+            json: async () => ({ success: false, error: { message: 'Unauthorized' }, requestId: 'r' }),
         }) as unknown as typeof fetch;
 
         await expect(httpImpl.organizations!.getUserOrganizations!('u-me')).rejects.toThrow(/HTTP 401/);
@@ -1033,7 +1033,7 @@ describe('httpImpl.users.getCachedUserByUid', () => {
         global.fetch = vi.fn().mockResolvedValue({
             ok: false,
             status: 404,
-            json: async () => ({ success: false, error: 'User not found' }),
+            json: async () => ({ success: false, error: { message: 'User not found' }, requestId: 'r' }),
         }) as unknown as typeof fetch;
 
         const result = await httpImpl.users!.getCachedUserByUid!('uid-missing');
@@ -1080,7 +1080,7 @@ describe('httpImpl.users.getCachedUserData', () => {
         global.fetch = vi.fn().mockResolvedValue({
             ok: false,
             status: 404,
-            json: async () => ({ success: false, error: 'User not found' }),
+            json: async () => ({ success: false, error: { message: 'User not found' }, requestId: 'r' }),
         }) as unknown as typeof fetch;
 
         const result = await httpImpl.users!.getCachedUserData!('ghost');
@@ -1120,7 +1120,7 @@ describe('httpImpl.users.getUserDataByUid', () => {
         global.fetch = vi.fn().mockResolvedValue({
             ok: false,
             status: 404,
-            json: async () => ({ success: false, error: 'User not found' }),
+            json: async () => ({ success: false, error: { message: 'User not found' }, requestId: 'r' }),
         }) as unknown as typeof fetch;
 
         const result = await httpImpl.users!.getUserDataByUid!('uid-nc-missing');
@@ -1192,7 +1192,7 @@ describe('httpImpl.organizations.getOrganization', () => {
         global.fetch = vi.fn().mockResolvedValue({
             ok: false,
             status: 404,
-            json: async () => ({ success: false, error: 'Organization not found' }),
+            json: async () => ({ success: false, error: { message: 'Organization not found' }, requestId: 'r' }),
         }) as unknown as typeof fetch;
 
         const result = await httpImpl.organizations!.getOrganization!('org-gone');
@@ -1203,7 +1203,7 @@ describe('httpImpl.organizations.getOrganization', () => {
         global.fetch = vi.fn().mockResolvedValue({
             ok: false,
             status: 403,
-            json: async () => ({ success: false, error: 'Not a member' }),
+            json: async () => ({ success: false, error: { message: 'Not a member' }, requestId: 'r' }),
         }) as unknown as typeof fetch;
 
         await expect(httpImpl.organizations!.getOrganization!('org-1')).rejects.toThrow(/HTTP 403/);
@@ -1240,7 +1240,7 @@ describe('httpImpl.organizations.getOrganizationBySlug', () => {
         global.fetch = vi.fn().mockResolvedValue({
             ok: false,
             status: 404,
-            json: async () => ({ success: false, error: 'Organization not found' }),
+            json: async () => ({ success: false, error: { message: 'Organization not found' }, requestId: 'r' }),
         }) as unknown as typeof fetch;
 
         const result = await httpImpl.organizations!.getOrganizationBySlug!('ghost');
@@ -1281,7 +1281,7 @@ describe('httpImpl.organizations.getMembers', () => {
         global.fetch = vi.fn().mockResolvedValue({
             ok: false,
             status: 403,
-            json: async () => ({ success: false, error: 'Not a member' }),
+            json: async () => ({ success: false, error: { message: 'Not a member' }, requestId: 'r' }),
         }) as unknown as typeof fetch;
 
         await expect(httpImpl.organizations!.getMembers!('org-1')).rejects.toThrow(/HTTP 403/);
@@ -1448,7 +1448,7 @@ describe('httpImpl.feeds.getCachedOrgProfileData', () => {
         global.fetch = vi.fn().mockResolvedValue({
             ok: false,
             status: 404,
-            json: async () => ({ success: false, error: 'Organization not found' }),
+            json: async () => ({ success: false, error: { message: 'Organization not found' }, requestId: 'r' }),
         }) as unknown as typeof fetch;
 
         const result = await httpImpl.feeds!.getCachedOrgProfileData!('ghost');

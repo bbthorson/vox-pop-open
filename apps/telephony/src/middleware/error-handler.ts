@@ -3,12 +3,12 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { z } from 'zod';
 import { ServiceError } from 'shared/errors';
 import { logger } from '../lib/logger.js';
+import { errorEnvelope } from '../lib/error-envelope.js';
 
 /**
  * Hono error handler — mirrors apps/core-api's handler so logs and
  * response shapes are uniform across the two services. apps/web's
- * client error-parsing branches on `status` + `message` only, so as
- * long as the wire shape matches, callers don't need to differentiate.
+ * client now reads `body.error.message`, so the wire shape must match.
  *
  * Error mapping priority:
  *   1. `ServiceError` subclasses (incl. `NotFoundError`, `ForbiddenError`,
@@ -20,6 +20,9 @@ import { logger } from '../lib/logger.js';
  *
  * Every response carries `requestId` for cross-service log correlation
  * (apps/web → telephony → core-api).
+ *
+ * Response shape (Phase 4 of envelope standardization):
+ *   { success: false, error: { message, code? }, requestId, ... }
  */
 
 export const errorHandler: ErrorHandler = (error, c) => {
@@ -33,12 +36,9 @@ export const errorHandler: ErrorHandler = (error, c) => {
     if (error instanceof ServiceError) {
         logger.warn({ ...meta, status: error.status, message: error.message }, 'service error');
         return c.json(
-            {
-                status: 'error',
-                message: error.message,
-                requestId,
-                ...(error.details ? { details: error.details } : {}),
-            },
+            errorEnvelope(c, error.message, {
+                ...(error.details !== undefined ? { details: error.details } : {}),
+            }),
             error.status as ContentfulStatusCode,
         );
     }
@@ -46,12 +46,7 @@ export const errorHandler: ErrorHandler = (error, c) => {
     if (error instanceof z.ZodError) {
         logger.warn({ ...meta, issues: error.issues }, 'validation error');
         return c.json(
-            {
-                status: 'error',
-                message: 'Validation Error',
-                requestId,
-                issues: error.issues,
-            },
+            errorEnvelope(c, 'Validation Error', { issues: error.issues }),
             400,
         );
     }
@@ -60,12 +55,7 @@ export const errorHandler: ErrorHandler = (error, c) => {
     const err = error instanceof Error ? error : new Error(String(error));
     logger.error({ ...meta, error: err.message, stack: err.stack }, 'unhandled api error');
     return c.json(
-        {
-            status: 'error',
-            message: 'Internal Server Error',
-            requestId,
-            ...(isDev ? { details: err.message } : {}),
-        },
+        errorEnvelope(c, 'Internal Server Error', isDev ? { details: err.message } : {}),
         500,
     );
 };

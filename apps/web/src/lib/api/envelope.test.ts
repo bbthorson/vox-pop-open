@@ -71,10 +71,14 @@ describe('unwrapEnvelope', () => {
         );
     });
 
-    it('throws ApiError with body.message when success: false', () => {
+    it('throws ApiError with body.error.message when success: false', () => {
         let caught: unknown = null;
         try {
-            unwrapEnvelope({ success: false, message: 'Validation failed' });
+            unwrapEnvelope({
+                success: false,
+                error: { message: 'Validation failed' },
+                requestId: 'req-1',
+            });
         } catch (err) {
             caught = err;
         }
@@ -82,8 +86,16 @@ describe('unwrapEnvelope', () => {
         expect((caught as ApiError).message).toBe('Validation failed');
     });
 
-    it('throws ApiError with fallback message when success: false without message', () => {
+    it('throws ApiError with fallback message when success: false without error.message', () => {
+        // Missing `error` field entirely.
         expect(() => unwrapEnvelope({ success: false })).toThrow(/success: false/);
+        // `error` present but malformed (not an object with a message).
+        expect(() => unwrapEnvelope({ success: false, error: 'legacy-string' })).toThrow(
+            /success: false/,
+        );
+        expect(() => unwrapEnvelope({ success: false, error: { code: 'X' } })).toThrow(
+            /success: false/,
+        );
     });
 
     it('throws ApiError when success: true but data missing', () => {
@@ -106,7 +118,7 @@ describe('unwrapEnvelope', () => {
     it('thrown ApiError carries status 500', () => {
         let caught: ApiError | null = null;
         try {
-            unwrapEnvelope({ success: false, message: 'nope' });
+            unwrapEnvelope({ success: false, error: { message: 'nope' }, requestId: 'r' });
         } catch (err) {
             caught = err as ApiError;
         }

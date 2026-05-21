@@ -129,8 +129,23 @@ async function request<T>(path: string, options?: RequestInit, base: string = BA
     });
 
     if (!res.ok) {
-        const error = await res.json().catch(() => ({ message: 'Request failed' }));
-        throw new ApiError(res.status, error.message || `Request failed (${res.status})`);
+        // Phase 4 error envelope: `{ success: false, error: { message, code? }, requestId }`.
+        // `body.error.message` is the canonical field; the legacy top-level
+        // `message` and the intermediate `error: <string>` shapes are gone
+        // post-flip, so no fallback chain is needed. Defensive `typeof message
+        // === 'string'` check matches `unwrapEnvelope` so a malformed body
+        // (e.g. `{ error: { message: { ... } } }`) can't smuggle a non-string
+        // value into the ApiError constructor and surface as `[object Object]`.
+        const body = await res.json().catch(() => null);
+        const message =
+            (body &&
+            typeof body === 'object' &&
+            body.error &&
+            typeof body.error === 'object' &&
+            typeof body.error.message === 'string'
+                ? body.error.message
+                : undefined) ?? `Request failed (${res.status})`;
+        throw new ApiError(res.status, message);
     }
 
     // Handle 204 No Content

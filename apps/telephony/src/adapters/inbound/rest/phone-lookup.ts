@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { requireUserBearer } from '../../../middleware/user-bearer.js';
 import { lookupLineType } from '../../../lib/lookup.js';
+import { errorEnvelope } from '../../../lib/error-envelope.js';
 
 /**
  * Phone-lookup route mounted at `/users/me/phone-lookup`.
@@ -18,14 +19,7 @@ const app = new Hono();
 app.get('/', requireUserBearer(), async (c) => {
     const phone = c.req.query('phone');
     if (!phone || phone.trim().length === 0) {
-        return c.json(
-            {
-                status: 'error',
-                message: 'Missing `phone` query parameter',
-                requestId: c.get('requestId'),
-            },
-            400,
-        );
+        return c.json(errorEnvelope(c, 'Missing `phone` query parameter'), 400);
     }
 
     const result = await lookupLineType(phone);

@@ -1,11 +1,11 @@
 /**
  * Standard core-api response envelope.
  *
- * Per the envelope-standardization plan (see `specs/api-ledger.md` after
- * the audit lands), every core-api endpoint returns one of:
+ * Per the envelope-standardization plan (see `specs/api-ledger.md`),
+ * every core-api endpoint returns one of:
  *
  *   - Success: `{ success: true, data: T }`
- *   - Failure: `{ status: 'error', message: string, requestId: string, ...details }`
+ *   - Failure: `{ success: false, error: { message, code? }, requestId }`
  *
  * The success envelope's `data` holds the entire payload — for paginated
  * endpoints, `data` is `{ items: T[], nextCursor: string | null }` (the
@@ -13,10 +13,9 @@
  * keeps the helper signature uniform: every endpoint unwraps to its
  * `data` and that's whatever the endpoint returns.
  *
- * For now the error path uses the legacy `{ status: 'error', ... }`
- * shape — symmetric `{ success: false, error: {...} }` lands in Phase 4
- * of the envelope-standardization migration. `unwrapEnvelope` treats
- * any body where `success !== true` as an error.
+ * Both shapes are symmetric: the discriminator is `success: boolean`,
+ * with the payload under `data` (success) or under `error` (failure).
+ * `unwrapEnvelope` treats any body where `success !== true` as an error.
  */
 
 import { ApiError } from './client';
@@ -49,8 +48,8 @@ export function isSuccessEnvelope(body: unknown): body is { success: true; data:
  *   - Body lacks a `success` field. Endpoint isn't on the standard
  *     envelope yet — caller needs to either migrate the endpoint or
  *     use the bare `.get/post/...` methods until then.
- *   - `success: false`. Future error shape; will land with the Phase 4
- *     error-envelope unification.
+ *   - `success: false`. Phase 4 error envelope; surfaces the message
+ *     from `body.error.message` when available.
  *   - `success: true` but missing `data`. Shouldn't happen if the
  *     endpoint is properly migrated; surfaces as a 500 to flag the
  *     mismatch loudly.
@@ -73,11 +72,16 @@ export function unwrapEnvelope<T>(body: unknown): T {
         );
     }
     if ((body as { success: unknown }).success !== true) {
-        // The legacy error shape carries the message under `message`. Read
-        // it defensively so error rendering at the call site is useful.
+        // Phase 4 error envelope: message is under `error.message`. Read
+        // defensively so error rendering at the call site is useful even
+        // if the body is partially malformed.
+        const errField = (body as { error?: unknown }).error;
         const message =
-            'message' in body && typeof (body as { message: unknown }).message === 'string'
-                ? (body as { message: string }).message
+            errField !== null &&
+            typeof errField === 'object' &&
+            'message' in errField &&
+            typeof (errField as { message: unknown }).message === 'string'
+                ? (errField as { message: string }).message
                 : 'API returned success: false';
         throw new ApiError(500, message);
     }

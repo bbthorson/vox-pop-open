@@ -7,7 +7,7 @@ import { ApiError } from './api-client';
  * Per the envelope-standardization plan, every core-api endpoint returns
  * one of:
  *   - Success: `{ success: true, data: T }`
- *   - Failure: `{ status: 'error', message: string, requestId: string, ... }`
+ *   - Failure: `{ success: false, error: { message, code? }, requestId }`
  *
  * For paginated endpoints, `data` is `{ items: T[], nextCursor: string | null }`
  * (cursor nested inside `data`, not a sibling of `success`). One mental
@@ -34,7 +34,7 @@ export function isSuccessEnvelope(body: unknown): body is { success: true; data:
  * Throws cover four cases:
  *   - Body is not an object (string, null, undefined, array).
  *   - Missing `success` field — endpoint not on the standard envelope.
- *   - `success: false` — uses the body's `message` if present.
+ *   - `success: false` — uses the body's `error.message` if present.
  *   - `success: true` but missing `data` — shape mismatch.
  *
  * Status code is 500 because HTTP transport already succeeded; the issue
@@ -51,9 +51,14 @@ export function unwrapEnvelope<T>(body: unknown): T {
         );
     }
     if ((body as { success: unknown }).success !== true) {
+        // Phase 4 error envelope: message is under `error.message`.
+        const errField = (body as { error?: unknown }).error;
         const message =
-            'message' in body && typeof (body as { message: unknown }).message === 'string'
-                ? (body as { message: string }).message
+            errField !== null &&
+            typeof errField === 'object' &&
+            'message' in errField &&
+            typeof (errField as { message: unknown }).message === 'string'
+                ? (errField as { message: string }).message
                 : 'API returned success: false';
         throw new ApiError(message, 500);
     }

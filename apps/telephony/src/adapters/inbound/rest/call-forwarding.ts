@@ -10,6 +10,7 @@ import {
 import { placeVerificationCall } from '../../../lib/twilio-numbers.js';
 import { getWebBaseUrl } from '../../../lib/config.js';
 import { logger } from '../../../lib/logger.js';
+import { errorEnvelope } from '../../../lib/error-envelope.js';
 
 /**
  * User-facing call-forwarding routes mounted at
@@ -54,14 +55,7 @@ app.get('/', requireUserBearer(), async (c) => {
     const bearer = c.get('userBearer') as string;
     const config = await getForwardingConfig({ mode: 'user', bearer });
     if (!config) {
-        return c.json(
-            {
-                status: 'error',
-                message: 'No forwarding configured',
-                requestId: c.get('requestId'),
-            },
-            404,
-        );
+        return c.json(errorEnvelope(c, 'No forwarding configured'), 404);
     }
     return c.json({ success: true, data: config });
 });
@@ -73,20 +67,13 @@ app.post('/', requireUserBearer(), async (c) => {
     try {
         body = await c.req.json();
     } catch {
-        return c.json(
-            { status: 'error', message: 'Invalid JSON body', requestId: c.get('requestId') },
-            400,
-        );
+        return c.json(errorEnvelope(c, 'Invalid JSON body'), 400);
     }
 
     const parsed = SetupSchema.safeParse(body);
     if (!parsed.success) {
         return c.json(
-            {
-                status: 'error',
-                message: parsed.error.issues[0]?.message || 'Invalid input',
-                requestId: c.get('requestId'),
-            },
+            errorEnvelope(c, parsed.error.issues[0]?.message || 'Invalid input'),
             400,
         );
     }
@@ -94,11 +81,7 @@ app.post('/', requireUserBearer(), async (c) => {
     const existing = await getForwardingConfig({ mode: 'user', bearer });
     if (existing) {
         return c.json(
-            {
-                status: 'error',
-                message: 'Forwarding already configured. Delete existing config first.',
-                requestId: c.get('requestId'),
-            },
+            errorEnvelope(c, 'Forwarding already configured. Delete existing config first.'),
             409,
         );
     }
@@ -126,46 +109,26 @@ app.post('/verify', requireUserBearer(), async (c) => {
     try {
         body = await c.req.json();
     } catch {
-        return c.json(
-            { status: 'error', message: 'Invalid JSON body', requestId: c.get('requestId') },
-            400,
-        );
+        return c.json(errorEnvelope(c, 'Invalid JSON body'), 400);
     }
 
     const parsed = VerifySchema.safeParse(body);
     if (!parsed.success) {
-        return c.json(
-            {
-                status: 'error',
-                message: 'Invalid request body',
-                requestId: c.get('requestId'),
-            },
-            400,
-        );
+        return c.json(errorEnvelope(c, 'Invalid request body'), 400);
     }
 
     const config = await getForwardingConfig({ mode: 'user', bearer });
     if (!config) {
-        return c.json(
-            { status: 'error', message: 'No forwarding configured', requestId: c.get('requestId') },
-            404,
-        );
+        return c.json(errorEnvelope(c, 'No forwarding configured'), 404);
     }
 
     if (config.verificationStatus === 'verified') {
-        return c.json(
-            { status: 'error', message: 'Already verified', requestId: c.get('requestId') },
-            409,
-        );
+        return c.json(errorEnvelope(c, 'Already verified'), 409);
     }
 
     if (config.verificationAttempts >= MAX_VERIFICATION_ATTEMPTS) {
         return c.json(
-            {
-                status: 'error',
-                message: 'Maximum verification attempts reached. Please delete and re-setup.',
-                requestId: c.get('requestId'),
-            },
+            errorEnvelope(c, 'Maximum verification attempts reached. Please delete and re-setup.'),
             429,
         );
     }
@@ -181,11 +144,7 @@ app.post('/verify', requireUserBearer(), async (c) => {
         logger.error({ err }, '[call-forwarding] placeVerificationCall failed');
         await updateVerificationStatus({ mode: 'user', bearer }, 'failed', 'Failed to place test call');
         return c.json(
-            {
-                status: 'error',
-                message: 'Failed to place test call. Check Twilio configuration.',
-                requestId: c.get('requestId'),
-            },
+            errorEnvelope(c, 'Failed to place test call. Check Twilio configuration.'),
             502,
         );
     }

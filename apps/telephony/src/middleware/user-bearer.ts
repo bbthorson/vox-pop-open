@@ -1,4 +1,5 @@
 import type { MiddlewareHandler } from 'hono';
+import { errorEnvelope } from '../lib/error-envelope.js';
 
 declare module 'hono' {
     interface ContextVariableMap {
@@ -39,26 +40,12 @@ export const requireUserBearer = (): MiddlewareHandler => {
     return async (c, next) => {
         const auth = c.req.header('authorization');
         if (!auth || !auth.startsWith('Bearer ')) {
-            return c.json(
-                {
-                    status: 'error',
-                    message: 'Authentication required',
-                    requestId: c.get('requestId'),
-                },
-                401,
-            );
+            return c.json(errorEnvelope(c, 'Authentication required'), 401);
         }
 
         const token = auth.slice('Bearer '.length).trim();
         if (!token) {
-            return c.json(
-                {
-                    status: 'error',
-                    message: 'Authentication required',
-                    requestId: c.get('requestId'),
-                },
-                401,
-            );
+            return c.json(errorEnvelope(c, 'Authentication required'), 401);
         }
 
         c.set('userBearer', token);

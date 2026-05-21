@@ -112,7 +112,10 @@ describe('coreApiRequest', () => {
     });
 
     it('throws CoreApiClientError with status + body preview on non-2xx', async () => {
-        mockFetch({ status: 404, body: { status: 'error', message: 'not found' } });
+        mockFetch({
+            status: 404,
+            body: { success: false, error: { message: 'not found' }, requestId: 'r' },
+        });
 
         await expect(
             coreApiRequest('/api/v1/call-forwarding/by-phone?phoneNumber=x', {
