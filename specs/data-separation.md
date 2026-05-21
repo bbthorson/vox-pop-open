@@ -294,20 +294,19 @@ Action: leave the retirement draft in place for now as a historical artifact; ma
 
 ## 11. Per-Feature Classification
 
-Re-applying the heuristics from §6 to existing endpoints. Status as of 2026-05-14:
+Re-applying the heuristics from §6 to existing endpoints. Status as of 2026-05-21 (refreshed alongside the envelope-Phase-5 doc-rot sweep):
 
 | Feature | Today | Target | Notes |
 |---|---|---|---|
 | `/api/v1/prompts/*` | core-api | ✅ correct | Canonical |
-| `/api/v1/replies/*` | core-api + apps/web notes field | hybrid | Notes split into `enrichments/replies/items/{id}.notes` (tier 2) |
-| `/api/v1/people/*` | apps/web-only (post-#380, post-#384) | hybrid | Base list in core-api; enrichment (phone, CRM, merge) in tier-2 identity service |
-| `/api/v1/organizations/{org}` (public record) | apps/web | core-api | Public org record is canonical |
-| `/api/v1/organizations/{org}/members` | apps/web | apps/web | Membership management is hosted-tier (or apps/identity later) |
-| `/api/v1/users/me/call-forwarding/*` | apps/web | apps/web (config UI) + apps/telephony (storage) | Setup UI stays in dashboard; state owned by telephony |
-| `/api/v1/users/me/phone-lookup` | apps/web | apps/telephony | Move with the IVR relocation |
-| `/api/v1/webhooks/sip/*` | apps/web | **apps/telephony** | First concrete relocation target |
-| `/api/v1/notifications/*` (FCM tokens) | apps/web | apps/web | Tiny surface; doesn't warrant own service |
-| `/api/v1/atproto/*` | apps/web | apps/web (session-cookie-coupled) | Auth flow lives with the cookie |
+| `/api/v1/replies/*` | core-api (notes split landed PR #403) | ✅ correct | Reply notes live in `enrichments/replies/items/{id}` per the namespace pattern; apps/web reply-detail hydration fetches both and merges. Canonical worked example for the pattern. |
+| `/api/v1/people/*` | core-api (ported PR-F2 + PR-F3a) | hybrid | Base list now in core-api; per-viewer CRM notes/tags also on core-api today. Phone/CRM-merge enrichment to a future tier-2 identity service remains future work. |
+| `/api/v1/organizations/*` | core-api (ported PR-A) | core-api | Originally framed as `apps/web` (membership management is hosted-tier), but reversed: all org endpoints were ported to core-api as `core-only`. Membership-as-its-own-service is no longer planned. |
+| `/api/v1/users/me/call-forwarding/*` | core-api (data layer, PR-E1) + apps/telephony (user-facing, PR-E4) | ✅ correct | Data API on core-api; user-facing GET/POST/DELETE/verify on telephony. Dashboard + mobile hit telephony directly. |
+| `/api/v1/users/me/phone-lookup` | apps/telephony (PR-E4) | ✅ correct | Twilio Lookup v2 passthrough. |
+| `/webhooks/sip/*` | apps/telephony (PR-E4) | ✅ correct | Root-mounted on telephony, NOT under `/api/v1`. Twilio webhook URLs re-pointed in the console. |
+| `/api/v1/notifications/*` (FCM tokens) | core-api (ported PR-F3a) | core-api | Originally framed as `apps/web` (tiny surface, doesn't warrant own service), but reversed: ported to core-api as `core-only`. |
+| `/api/v1/atproto/*` | apps/web | apps/web (session-cookie-coupled) | Auth flow lives with the cookie. Reclassified `web-only-deferred` 2026-04-26 — not by-design-permanent; eventual move to core-api per `4c-atproto-prompts.md` lines. |
 | `/api/v1/auth/session` | apps/web | apps/web (per-origin cookie) | Per [`auth-architecture.md`](auth-architecture.md) |
 | `/api/v1/webhooks/twilio/*` (any non-SIP) | n/a | apps/telephony | When/if more webhooks appear |
 | `/oembed`, RSS feeds | apps/web | apps/web (tier-3 read path) | They read tier 1; no enrichment fetch needed for these |
@@ -316,10 +315,10 @@ Re-applying the heuristics from §6 to existing endpoints. Status as of 2026-05-
 
 In rough priority order:
 
-1. **Reply notes split** — small, contained, demonstrates the namespace pattern. Move `notes` field out of `replies/{id}` into `enrichments/replies/items/{id}`. Apps/web's reply-detail view fetches both, merges.
-2. **People primitive split** — move base list (public profiles + reply aggregates) to core-api; keep phone/CRM/merge in tier 2 (apps/web for now). Unblocks mobile having parity.
-3. **Organizations primitive split** — public org record to core-api; membership management stays apps/web.
-4. **IVR relocation to apps/telephony** — single biggest piece. Independently shippable.
+1. ~~**Reply notes split**~~ — **Done** (PR #403). Canonical worked example for the namespace pattern, captured in the `split-to-enrichments` skill.
+2. **People enrichment split** — base list already in core-api (PR-F2). Phone + CRM-merge fields still co-located with the canonical record; move them into `enrichments/people/items/{id}` next, paving the way for a future `apps/identity/` service. Lower priority until an identity-service deployable is actually being planned.
+3. **AI enrichments to namespace** — transcription, summaries, sentiment etc. currently live in `replies/{id}` canonical record alongside structural fields. Should move to `enrichments/replies/items/{id}` to keep the canonical record minimal. Async writes via `functions/` triggers stay where they are; this is a Firestore field-relocation, not a runtime change.
+4. **`apps/identity/` deployable** — speculative tier-2 service for phone + CRM-merge + identity-merge. Not planned; tracked here as the natural sequel once the people enrichment split lands.
 
 ---
 

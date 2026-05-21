@@ -69,7 +69,7 @@ The shared types follow a **Record/View** pattern:
 
 ## Response Shapes
 
-Two distinct response patterns. **Both apply to both apps/web and apps/core-api handlers** — they are the unified wire contract.
+One unified envelope, discriminated by `success: boolean`. Established across the envelope-Phase-0-through-5 migration (PRs #436–#444) and enforced going forward by `vox-pop/no-success-envelope-extras` (an ESLint rule in `eslint-rules/`) plus the `errorEnvelope(c, ...)` helper that every error site routes through. The canonical reference is [`specs/api-ledger.md`](api-ledger.md) § "Envelope contract"; this section is the short version.
 
 ### Success responses
 
@@ -77,16 +77,32 @@ Two distinct response patterns. **Both apply to both apps/web and apps/core-api 
 { "success": true, "data": <payload> }
 ```
 
-List endpoints may add a top-level `nextCursor: string | null` alongside `data`. Zod-validated envelopes at the HTTP transport layer (see [`server-proxy-http.ts`](../apps/web/src/lib/api/server-proxy-http.ts)) are lenient about additional top-level fields by default.
+`data` is the entire payload. Use `data: null` for fire-and-forget responses (DELETE acks, mark-read, badge resets).
 
-### Error responses — two shapes, two origins
+For paginated endpoints, `data` is `{ items: T[], nextCursor: string | null }` — the cursor nests INSIDE `data`, NOT as a sibling of `success`. The nesting is load-bearing: every endpoint unwraps via the same `unwrapEnvelope` helper, and treating `nextCursor` as a sibling would break the uniform shape.
 
-| Shape | When it's returned | Example |
-| :--- | :--- | :--- |
-| `{ "success": false, "error": "<message>" }` | Handler **returned** the response — a successful invocation that didn't find the resource or rejected the input. Handler controls the status code. | 404 for missing resource; 400 for a query-param validation failure |
-| `{ "status": "error", "message": "<msg>", "requestId": "<uuid>" }` | Handler or middleware **threw** an error caught by the centralized error handler (`withErrorHandler` in apps/web, `onError` middleware in apps/core-api). | 500 for unhandled exceptions; 400 for a thrown ZodError; typed `ServiceError` subclasses (401/403/404/409/etc.) from the service layer |
+### Error responses
 
-Both shapes are intentional, not drift. Handlers use the first shape when they *know* the failure is part of normal operation (e.g., "this handle doesn't resolve"); the middleware shape is reserved for errors that propagate out of application logic, where the `requestId` is needed for support correlation. Zod error responses include an `issues` array for validators that use `.safeParse`.
+```json
+{
+  "success": false,
+  "error": { "message": "<message>", "code": "<optional-code>" },
+  "requestId": "<uuid>"
+}
+```
+
+`error` carries the payload; `requestId` stays top-level so it can be logged at the transport layer without parsing the body. Optional `error.code` is a stable identifier for clients that branch on error type without string-matching. Optional `error.issues` carries the Zod issue list for validation failures; `error.details` carries dev-mode internals.
+
+Both `unwrapEnvelope` in `apps/web/src/lib/api/envelope.ts` (and the `apps/mobile/src/lib/envelope.ts` mirror) read `body.error.message` on failure and throw `ApiError(status, message)`.
+
+### Carve-outs
+
+A handful of endpoints intentionally don't conform to the envelope:
+
+- `GET /api/v1/audio` returns a 302 redirect to a signed GCS URL, not JSON.
+- `POST /api/v1/audio/upload-pending` returns a bare `{ pendingId }` — anonymous embed-flow endpoint, residual pre-envelope shape.
+- Telephony's SIP webhooks return `text/xml` (TwiML) for Twilio to interpret.
+- `POST /api/v1/csp-report` and `DELETE /users/me/call-forwarding` (telephony) return `204 No Content` with no body.
 
 ### Common HTTP status codes
 
