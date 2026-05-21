@@ -1,13 +1,11 @@
 import { apiClient } from '../lib/api-client';
 import type { PromptView } from '@vox-pop/shared';
 
-// `GET /prompts` is MULTI-KEY today (`{success, data, nextCursor}` —
-// data + nextCursor sibling). Phase 3 of the envelope migration moves
-// the cursor INSIDE `data`. Until then, keep the raw `.get` here to
-// access the sibling cursor.
-interface PromptsResponse {
-    success: boolean;
-    data: PromptView[];
+// `GET /prompts` paginated shape post envelope-Phase-3:
+// `{ success, data: { items, nextCursor } }`. `apiData<PromptsPage>`
+// unwraps the outer envelope; `items` holds the array.
+interface PromptsPage {
+    items: PromptView[];
     nextCursor?: string | null;
 }
 
@@ -16,8 +14,8 @@ export const promptService = {
     async getMyPrompts(limit = 20, cursor?: string): Promise<PromptView[]> {
         let path = `/prompts?limit=${limit}`;
         if (cursor) path += `&cursor=${cursor}`;
-        const res = await apiClient.get<PromptsResponse>(path);
-        return res.data || [];
+        const page = await apiClient.getData<PromptsPage>(path);
+        return page.items || [];
     },
 
     /** Create a new prompt. Audio must be uploaded first via storageService.

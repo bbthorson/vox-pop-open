@@ -28,13 +28,14 @@ describe('useDashboardData', () => {
     vi.mocked(useInfiniteQuery).mockReturnValue({
       data: {
         pages: [{
-          data: [{
+          items: [{
             record: { id: 'p1', title: 'Prompt 1', authorId: 'u1', audioUrl: '', createdAt: new Date(), status: 'live' },
             author: { id: 'u1', handle: 'user1' },
             replyCount: 0,
             likeCount: 0,
             visibility: 'public'
-          }]
+          }],
+          nextCursor: null,
         }]
       },
       fetchNextPage: vi.fn(),

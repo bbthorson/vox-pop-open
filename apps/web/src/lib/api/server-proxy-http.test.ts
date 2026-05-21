@@ -827,7 +827,10 @@ describe('httpImpl.prompts.getPromptsForUser', () => {
     it('GETs /api/v1/users/{uid}/prompts with default limit and no cursor', async () => {
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true,
-            json: async () => ({ success: true, data: [aValidPromptView()] }),
+            json: async () => ({
+                success: true,
+                data: { items: [aValidPromptView()], nextCursor: null },
+            }),
         });
         global.fetch = fetchMock as unknown as typeof fetch;
 
@@ -842,7 +845,7 @@ describe('httpImpl.prompts.getPromptsForUser', () => {
     it('includes limit and cursor query params when provided', async () => {
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true,
-            json: async () => ({ success: true, data: [] }),
+            json: async () => ({ success: true, data: { items: [], nextCursor: null } }),
         });
         global.fetch = fetchMock as unknown as typeof fetch;
 
@@ -855,7 +858,7 @@ describe('httpImpl.prompts.getPromptsForUser', () => {
     it('ignores the publicOnly arg (server derives it from auth)', async () => {
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true,
-            json: async () => ({ success: true, data: [] }),
+            json: async () => ({ success: true, data: { items: [], nextCursor: null } }),
         });
         global.fetch = fetchMock as unknown as typeof fetch;
 
@@ -866,13 +869,12 @@ describe('httpImpl.prompts.getPromptsForUser', () => {
         expect(url).not.toContain('publicOnly');
     });
 
-    it('ignores the server response `nextCursor` field (schema returns just the array)', async () => {
+    it('strips the server response `nextCursor` (InprocessImpl returns just the array)', async () => {
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true,
             json: async () => ({
                 success: true,
-                data: [aValidPromptView()],
-                nextCursor: 'some-cursor',
+                data: { items: [aValidPromptView()], nextCursor: 'some-cursor' },
             }),
         });
         global.fetch = fetchMock as unknown as typeof fetch;
@@ -1301,7 +1303,10 @@ describe('httpImpl.prompts.getPromptsForOrgContext', () => {
     it('GETs /api/v1/organizations/:orgId/prompts with default limit', async () => {
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true,
-            json: async () => ({ success: true, data: [aValidPromptView()] }),
+            json: async () => ({
+                success: true,
+                data: { items: [aValidPromptView()], nextCursor: null },
+            }),
         });
         global.fetch = fetchMock as unknown as typeof fetch;
 
@@ -1314,7 +1319,7 @@ describe('httpImpl.prompts.getPromptsForOrgContext', () => {
     it('includes cursor and publicOnly when set', async () => {
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true,
-            json: async () => ({ success: true, data: [] }),
+            json: async () => ({ success: true, data: { items: [], nextCursor: null } }),
         });
         global.fetch = fetchMock as unknown as typeof fetch;
 
@@ -1329,7 +1334,7 @@ describe('httpImpl.prompts.getPromptsForOrgContext', () => {
     it('omits publicOnly when false (server default)', async () => {
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true,
-            json: async () => ({ success: true, data: [] }),
+            json: async () => ({ success: true, data: { items: [], nextCursor: null } }),
         });
         global.fetch = fetchMock as unknown as typeof fetch;
 

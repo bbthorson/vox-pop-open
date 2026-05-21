@@ -36,8 +36,10 @@ export function PerformanceTab({ initialPrompts, activePromptId: initialPromptId
     useEffect(() => {
         const existing = queryClient.getQueryData(['prompts', '']);
         if (!existing) {
+            // Cache shape matches `useDashboardData`'s `useInfiniteQuery`
+            // queryFn return — `{ items, nextCursor }` post envelope-Phase-3.
             queryClient.setQueryData(['prompts', ''], {
-                pages: [{ data: initialPrompts, nextCursor: null }],
+                pages: [{ items: initialPrompts, nextCursor: null }],
                 pageParams: [undefined],
             });
         }

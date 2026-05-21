@@ -3,8 +3,11 @@ import type { PromptView, ReplyView } from 'shared/types';
 import { useMemo } from 'react';
 import { useAuth } from '@/components/auth/FirebaseAuthProvider';
 
+// Paginated standard shape post envelope-Phase-3: `data.items` holds
+// the array, `data.nextCursor` the cursor. `apiData<PromptPage>` unwraps
+// the outer `{success, data}`.
 interface PromptPage {
-    data: PromptView[];
+    items: PromptView[];
     nextCursor: string | null;
 }
 
@@ -33,7 +36,7 @@ export function useDashboardData({ searchQuery = '', activePromptId, showArchive
             const params = new URLSearchParams({ limit: '20' });
             if (pageParam) params.set('cursor', pageParam);
             if (searchQuery) params.set('q', searchQuery);
-            return authenticatedApi.get<PromptPage>(`/prompts?${params.toString()}`);
+            return authenticatedApi.getData<PromptPage>(`/prompts?${params.toString()}`);
         },
         getNextPageParam: (lastPage) => lastPage.nextCursor,
         initialPageParam: undefined as string | undefined,
@@ -41,7 +44,7 @@ export function useDashboardData({ searchQuery = '', activePromptId, showArchive
     });
 
     const allPrompts = useMemo(() => {
-        return promptsData?.pages.flatMap((page) => page.data) || [];
+        return promptsData?.pages.flatMap((page) => page.items) || [];
     }, [promptsData]);
 
     // 2. Deep Linked Prompt Query (if not in list)

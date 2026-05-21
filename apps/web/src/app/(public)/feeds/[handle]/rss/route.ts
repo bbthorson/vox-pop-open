@@ -193,10 +193,13 @@ async function resolveHandleViaHttp(handle: string): Promise<HandleResolution | 
 }
 
 async function fetchUserPromptsViaHttp(handle: string): Promise<PromptView[]> {
-    const { body } = await coreApiGet<{ success: boolean; data: PromptView[] }>(
-        `/api/v1/users/${encodeURIComponent(handle)}/prompts?limit=50`,
-    );
-    return body.data ?? [];
+    // Paginated shape post envelope-Phase-3: `data.items` holds the array,
+    // `data.nextCursor` the cursor (unused here — RSS reads a single page).
+    const { body } = await coreApiGet<{
+        success: boolean;
+        data: { items: PromptView[]; nextCursor: string | null };
+    }>(`/api/v1/users/${encodeURIComponent(handle)}/prompts?limit=50`);
+    return body.data?.items ?? [];
 }
 
 async function fetchOrgPromptsViaHttp(slug: string): Promise<PromptView[]> {

@@ -314,11 +314,24 @@ export const httpImpl = {
         ): Promise<PromptsForUserResult> => {
             // Endpoint path param is `handle`, but `userService.getUserData`
             // has a UID fallback so passing a uid in that slot works.
+            //
+            // Paginated shape post envelope-Phase-3: `data.items` holds the
+            // array, `data.nextCursor` the cursor (unused — the InprocessImpl
+            // contract returns just the array, matching the underlying
+            // PromptService method). Strip the wrapper here so callers stay
+            // identical.
             const path = withQuery(`/api/v1/users/${encodeURIComponent(userId)}/prompts`, {
                 limit,
                 cursor: lastPromptId,
             });
-            return getJson(path, z.array(PromptViewSchema));
+            const page = await getJson(
+                path,
+                z.object({
+                    items: z.array(PromptViewSchema),
+                    nextCursor: z.string().nullable(),
+                }),
+            );
+            return page.items;
         },
         getPromptData: async (promptId: string): Promise<PromptDataResult> => {
             // Shares `/api/v1/prompts/{id}` with the cached twin. No React
@@ -350,15 +363,24 @@ export const httpImpl = {
             publicOnly: boolean = false,
         ): Promise<PromptsForOrgContextResult> => {
             // Endpoint requires membership in the org; returns 403 for
-            // non-members (which throws here). The serverProxy `nextCursor`
-            // shape is dropped — callers get just the array (envelope's
-            // top-level nextCursor is stripped during envelope validation).
+            // non-members (which throws here). Paginated shape post
+            // envelope-Phase-3: nested cursor inside `data` alongside
+            // `items`. The InprocessImpl contract returns just the array
+            // (matches PromptService.getPromptsForOrgContext), so strip
+            // the nextCursor here.
             const path = withQuery(`/api/v1/organizations/${encodeURIComponent(orgId)}/prompts`, {
                 limit,
                 cursor: lastPromptId,
                 publicOnly: publicOnly ? 'true' : undefined,
             });
-            return getJson(path, z.array(PromptViewSchema));
+            const page = await getJson(
+                path,
+                z.object({
+                    items: z.array(PromptViewSchema),
+                    nextCursor: z.string().nullable(),
+                }),
+            );
+            return page.items;
         },
     },
     feeds: {

@@ -20,9 +20,11 @@ vi.mock('@/components/auth/FirebaseAuthProvider', () => ({
         user: { uid: 'viewer-1' },
         loading: false,
         authenticatedApi: {
-            get: vi.fn().mockResolvedValue({ data: [], nextCursor: null }),
+            get: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
+            getData: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
             post: vi.fn(),
             patch: vi.fn(),
+            patchData: vi.fn(),
         },
     }),
 }));
