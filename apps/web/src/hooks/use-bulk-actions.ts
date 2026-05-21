@@ -43,7 +43,7 @@ export function useBulkActions() {
   const bulkMutation = useMutation({
     mutationFn: async ({ action }: { action: BulkAction }) => {
       const replyIds = [...selectedIds];
-      await authenticatedApi.post('/replies/bulk-action', { replyIds, action });
+      await authenticatedApi.postData('/replies/bulk-action', { replyIds, action });
       return { count: replyIds.length, action };
     },
     onSuccess: ({ count, action }) => {

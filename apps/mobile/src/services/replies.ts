@@ -50,19 +50,14 @@ export const replyService = {
         await apiClient.postData<null>(`/replies/${replyId}/read`);
     },
 
-    /** Update reply status (archive, delete, restore).
-     *  TODO(envelope-phase-2): `/replies/:id/status` returns BARE
-     *  `{ status: 'success' }` — uses raw `.patch` until that endpoint
-     *  is migrated. */
+    /** Update reply status (archive, delete, restore). */
     async updateStatus(replyId: string, status: string): Promise<void> {
-        await apiClient.patch(`/replies/${replyId}/status`, { status });
+        await apiClient.patchData<null>(`/replies/${replyId}/status`, { status });
     },
 
-    /** Perform a bulk action on multiple replies.
-     *  TODO(envelope-phase-2): `/replies/bulk-action` returns BARE
-     *  `{ status: 'success', count }`. */
+    /** Perform a bulk action on multiple replies. */
     async bulkAction(replyIds: string[], action: BulkAction): Promise<void> {
-        await apiClient.post('/replies/bulk-action', { replyIds, action });
+        await apiClient.postData<null>('/replies/bulk-action', { replyIds, action });
     },
 
     /** Search replies with filters.
