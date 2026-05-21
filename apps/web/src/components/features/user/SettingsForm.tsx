@@ -214,7 +214,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
   const handleDeleteAccount = useCallback(async () => {
     setDeleteLoading(true);
     try {
-      await authenticatedApi.post('/users/me/delete', { confirm: true });
+      await authenticatedApi.postData('/users/me/delete', { confirm: true });
       toast.success('Account deactivated.');
       await firebaseLogout();
       router.push('/');
@@ -261,7 +261,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
         newAvatarUrl = await getDownloadURL(storageRef);
       }
 
-      await authenticatedApi.patch('/users/me', {
+      await authenticatedApi.patchData('/users/me', {
         handle: data.handle,
         displayName: data.displayName,
         bio: data.bio,
@@ -596,7 +596,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
               const value = e.target.value;
               if (!value || value === initialData.email) return;
               try {
-                await authenticatedApi.patch('/users/me', { email: value });
+                await authenticatedApi.patchData('/users/me', { email: value });
                 toast.success('Email saved.');
               } catch (err) {
                 toast.error((err as Error).message || 'Failed to save email.');

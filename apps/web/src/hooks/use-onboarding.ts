@@ -59,7 +59,7 @@ export function useOnboarding() {
 
     setIsSubmitting(true);
     try {
-      await authenticatedApi.post('/users/me/handle', { handle });
+      await authenticatedApi.postData<{ handle: string; domain: string }>('/users/me/handle', { handle });
       setStep('profile');
     } catch (err) {
       if (err instanceof ApiError) {
@@ -77,7 +77,7 @@ export function useOnboarding() {
     setIsSubmitting(true);
     try {
       // 1. Save profile
-      await authenticatedApi.patch('/users/me', { displayName, bio });
+      await authenticatedApi.patchData('/users/me', { displayName, bio });
 
       // 2. Redirect to dashboard
       router.push('/dashboard');
