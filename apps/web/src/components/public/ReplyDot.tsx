@@ -158,7 +158,12 @@ export function ReplyDot({
                 throw new Error(err.message || 'Upload failed');
             }
 
-            const { pendingId } = (await res.json()) as { pendingId: string };
+            // POST /audio/upload-pending returns `{ success: true, data: { pendingId } }`
+            // post envelope-Phase-2. Manual unwrap since this uses raw fetch
+            // (anonymous + FormData; can't use authenticatedApi).
+            const body = (await res.json()) as { success?: boolean; data?: { pendingId?: string } };
+            const pendingId = body?.data?.pendingId;
+            if (!pendingId) throw new Error('Upload response missing pendingId');
             const target = `${APP_CONFIG.BASE_URL}/@${creatorHandle}/${promptId}?pending=${encodeURIComponent(pendingId)}`;
 
             // Navigate the top frame. In cross-origin iframes we need a user

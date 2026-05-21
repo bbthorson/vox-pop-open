@@ -1,7 +1,12 @@
 import { apiClient } from '../lib/api-client';
+import { unwrapEnvelope } from '../lib/envelope';
 
-interface UploadResponse {
-    audioUrl: string;
+// Endpoint returns `{ success: true, data: { audioUrl } }` post envelope-Phase-2.
+// `postMultipart` returns the raw body (we don't have a *Data multipart
+// variant yet); unwrap manually.
+interface UploadEnvelope {
+    success: boolean;
+    data: { audioUrl: string };
 }
 
 export const storageService = {
@@ -17,7 +22,8 @@ export const storageService = {
             name: 'recording.m4a',
         } as unknown as Blob);
 
-        const result = await apiClient.postMultipart<UploadResponse>('/audio/upload', formData);
-        return result.audioUrl;
+        const raw = await apiClient.postMultipart<UploadEnvelope>('/audio/upload', formData);
+        const { audioUrl } = unwrapEnvelope<{ audioUrl: string }>(raw);
+        return audioUrl;
     },
 };

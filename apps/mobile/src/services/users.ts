@@ -1,9 +1,9 @@
 import { apiClient } from '../lib/api-client';
 import type { ProfileViewBasic, ProfileViewDetailed } from '@vox-pop/shared';
 
-interface UsersResponse {
-    users: ProfileViewBasic[];
-    nextCursor?: string;
+interface UsersPage {
+    items: ProfileViewBasic[];
+    nextCursor?: string | null;
 }
 
 interface UserHandleResponse {
@@ -13,9 +13,10 @@ interface UserHandleResponse {
 }
 
 export const userService = {
-    /** Fetch the authenticated user's own profile. Throws on network/server errors. */
+    /** Fetch the authenticated user's own profile. Throws on network/server errors.
+     *  Endpoint returns `{ success: true, data: ProfileViewDetailed }` post envelope-Phase-2. */
     async getMyProfile(): Promise<ProfileViewDetailed | null> {
-        return apiClient.get<ProfileViewDetailed>('/users/me');
+        return apiClient.getData<ProfileViewDetailed>('/users/me');
     },
 
     /** Fetch a user's profile by handle. Returns null for 404, throws on other errors. */
@@ -32,9 +33,11 @@ export const userService = {
         }
     },
 
-    /** Fetch a list of public profiles for discovery. Throws on network/server errors. */
+    /** Fetch a list of public profiles for discovery. Throws on network/server errors.
+     *  Endpoint returns `{ success: true, data: { items, nextCursor } }` post
+     *  envelope-Phase-2. */
     async getPublicProfiles(limit = 20): Promise<ProfileViewBasic[]> {
-        const res = await apiClient.get<UsersResponse>(`/users?limit=${limit}`);
-        return res.users;
+        const page = await apiClient.getData<UsersPage>(`/users?limit=${limit}`);
+        return page.items;
     },
 };

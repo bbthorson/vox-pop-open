@@ -1501,7 +1501,7 @@ describe('httpImpl.replies.getFeed', () => {
     }
 
     it('GETs /api/v1/replies/feed with every filter + pagination param encoded', async () => {
-        const fetchMock = setupFetchOk({ replies: [], nextCursor: null });
+        const fetchMock = setupFetchOk({ success: true, data: { items: [], nextCursor: null } });
 
         await httpImpl.replies!.getFeed!(
             {
@@ -1526,7 +1526,7 @@ describe('httpImpl.replies.getFeed', () => {
     });
 
     it('omits query params when called with no filters or pagination', async () => {
-        const fetchMock = setupFetchOk({ replies: [], nextCursor: null });
+        const fetchMock = setupFetchOk({ success: true, data: { items: [], nextCursor: null } });
 
         await httpImpl.replies!.getFeed!();
 
@@ -1536,7 +1536,7 @@ describe('httpImpl.replies.getFeed', () => {
 
     it('routes to CORE_API_BASE_URL when set', async () => {
         process.env.CORE_API_BASE_URL = 'https://core-api.example.com';
-        const fetchMock = setupFetchOk({ replies: [], nextCursor: null });
+        const fetchMock = setupFetchOk({ success: true, data: { items: [], nextCursor: null } });
 
         await httpImpl.replies!.getFeed!();
 
@@ -1545,7 +1545,7 @@ describe('httpImpl.replies.getFeed', () => {
     });
 
     it('forwards the session cookie as Bearer when no upstream Authorization', async () => {
-        const fetchMock = setupFetchOk({ replies: [], nextCursor: null });
+        const fetchMock = setupFetchOk({ success: true, data: { items: [], nextCursor: null } });
 
         await httpImpl.replies!.getFeed!();
 
@@ -1556,7 +1556,7 @@ describe('httpImpl.replies.getFeed', () => {
     it('prefers an explicit upstream Authorization header over the session cookie', async () => {
         mockHeaders.mockResolvedValue(fakeHeaders('Bearer id-token-xyz'));
         mockCookies.mockResolvedValue(fakeCookies('ignored-session'));
-        const fetchMock = setupFetchOk({ replies: [], nextCursor: null });
+        const fetchMock = setupFetchOk({ success: true, data: { items: [], nextCursor: null } });
 
         await httpImpl.replies!.getFeed!();
 
@@ -1567,7 +1567,7 @@ describe('httpImpl.replies.getFeed', () => {
     it('omits Authorization when no upstream auth and no session cookie', async () => {
         mockHeaders.mockResolvedValue(fakeHeaders(null));
         mockCookies.mockResolvedValue(fakeCookies(null));
-        const fetchMock = setupFetchOk({ replies: [], nextCursor: null });
+        const fetchMock = setupFetchOk({ success: true, data: { items: [], nextCursor: null } });
 
         await httpImpl.replies!.getFeed!();
 
@@ -1575,24 +1575,27 @@ describe('httpImpl.replies.getFeed', () => {
         expect(init.headers).toEqual({});
     });
 
-    it('parses and returns { replies, nextCursor } from the core-api response', async () => {
+    it('parses and returns { items, nextCursor } from the core-api response', async () => {
         setupFetchOk({
-            replies: [makeFakeReply({ id: 'r-a' }), makeFakeReply({ id: 'r-b' })],
-            nextCursor: 'next-cursor-opaque',
+            success: true,
+            data: {
+                items: [makeFakeReply({ id: 'r-a' }), makeFakeReply({ id: 'r-b' })],
+                nextCursor: 'next-cursor-opaque',
+            },
         });
 
         const result = await httpImpl.replies!.getFeed!();
 
-        expect(result.replies.map((r) => r.record.id)).toEqual(['r-a', 'r-b']);
+        expect(result.items.map((r) => r.record.id)).toEqual(['r-a', 'r-b']);
         expect(result.nextCursor).toBe('next-cursor-opaque');
     });
 
     it('handles a final page (nextCursor: null)', async () => {
-        setupFetchOk({ replies: [makeFakeReply()], nextCursor: null });
+        setupFetchOk({ success: true, data: { items: [makeFakeReply()], nextCursor: null } });
 
         const result = await httpImpl.replies!.getFeed!();
 
-        expect(result.replies).toHaveLength(1);
+        expect(result.items).toHaveLength(1);
         expect(result.nextCursor).toBeNull();
     });
 
@@ -1615,7 +1618,7 @@ describe('httpImpl.replies.getFeed', () => {
     });
 
     it('omits date filters when callers pass an Invalid Date', async () => {
-        const fetchMock = setupFetchOk({ replies: [], nextCursor: null });
+        const fetchMock = setupFetchOk({ success: true, data: { items: [], nextCursor: null } });
 
         await httpImpl.replies!.getFeed!({
             dateFrom: new Date('not-a-date'),
@@ -1633,18 +1636,21 @@ describe('httpImpl.replies.getFeed', () => {
         // FirestoreTimestampSchema rejects empty / garbage strings; the
         // per-item parse should filter those out without crashing the feed.
         setupFetchOk({
-            replies: [
-                makeFakeReply({ id: 'r-good-1' }),
-                { ...makeFakeReply({ id: 'r-bad-empty' }), record: { ...makeFakeReply({ id: 'r-bad-empty' }).record, createdAt: '' } },
-                makeFakeReply({ id: 'r-good-2' }),
-                { ...makeFakeReply({ id: 'r-bad-garbage' }), record: { ...makeFakeReply({ id: 'r-bad-garbage' }).record, createdAt: 'not-a-date' } },
-            ],
-            nextCursor: null,
+            success: true,
+            data: {
+                items: [
+                    makeFakeReply({ id: 'r-good-1' }),
+                    { ...makeFakeReply({ id: 'r-bad-empty' }), record: { ...makeFakeReply({ id: 'r-bad-empty' }).record, createdAt: '' } },
+                    makeFakeReply({ id: 'r-good-2' }),
+                    { ...makeFakeReply({ id: 'r-bad-garbage' }), record: { ...makeFakeReply({ id: 'r-bad-garbage' }).record, createdAt: 'not-a-date' } },
+                ],
+                nextCursor: null,
+            },
         });
 
         const result = await httpImpl.replies!.getFeed!();
 
-        expect(result.replies.map((r) => r.record.id)).toEqual(['r-good-1', 'r-good-2']);
+        expect(result.items.map((r) => r.record.id)).toEqual(['r-good-1', 'r-good-2']);
         // Two malformed records → two warnings, each carrying the record ID.
         expect(warnSpy).toHaveBeenCalledTimes(2);
         const warnedIds = warnSpy.mock.calls.map((args) => String(args[0]));
@@ -1657,16 +1663,19 @@ describe('httpImpl.replies.getFeed', () => {
     it('returns an empty array (no throw) when ALL replies are malformed', async () => {
         const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
         setupFetchOk({
-            replies: [
-                { ...makeFakeReply({ id: 'r-bad-1' }), record: { ...makeFakeReply({ id: 'r-bad-1' }).record, createdAt: '' } },
-                { ...makeFakeReply({ id: 'r-bad-2' }), record: { ...makeFakeReply({ id: 'r-bad-2' }).record, createdAt: 'nope' } },
-            ],
-            nextCursor: 'still-paginating',
+            success: true,
+            data: {
+                items: [
+                    { ...makeFakeReply({ id: 'r-bad-1' }), record: { ...makeFakeReply({ id: 'r-bad-1' }).record, createdAt: '' } },
+                    { ...makeFakeReply({ id: 'r-bad-2' }), record: { ...makeFakeReply({ id: 'r-bad-2' }).record, createdAt: 'nope' } },
+                ],
+                nextCursor: 'still-paginating',
+            },
         });
 
         const result = await httpImpl.replies!.getFeed!();
 
-        expect(result.replies).toEqual([]);
+        expect(result.items).toEqual([]);
         expect(result.nextCursor).toBe('still-paginating');
         expect(warnSpy).toHaveBeenCalledTimes(2);
         warnSpy.mockRestore();
@@ -1674,7 +1683,7 @@ describe('httpImpl.replies.getFeed', () => {
 
     it('normalizes a trailing slash in CORE_API_BASE_URL (no double slash in path)', async () => {
         process.env.CORE_API_BASE_URL = 'https://core-api.example.com/';
-        const fetchMock = setupFetchOk({ replies: [], nextCursor: null });
+        const fetchMock = setupFetchOk({ success: true, data: { items: [], nextCursor: null } });
 
         await httpImpl.replies!.getFeed!();
 

@@ -17,7 +17,13 @@ vi.mock('@/components/auth/FirebaseAuthProvider', () => ({
     useAuth: () => ({
         user: { uid: 'viewer-1' },
         loading: false,
-        authenticatedApi: { get: mockGet, post: mockPost, patch: vi.fn() },
+        authenticatedApi: {
+            get: mockGet,
+            getData: mockGet,
+            patchData: vi.fn(),
+            post: mockPost,
+            patch: vi.fn(),
+        },
     }),
 }));
 

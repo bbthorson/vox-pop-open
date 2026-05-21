@@ -14,7 +14,7 @@ interface SearchFilters {
 }
 
 interface SearchResponse {
-  replies: ReplyView[];
+  items: ReplyView[];
   query: string;
 }
 
@@ -39,7 +39,7 @@ export function useReplySearch() {
 
   const { data, isLoading, isFetching } = useQuery({
     queryKey: ['reply-search', debouncedQuery, filters],
-    queryFn: () => authenticatedApi.get<SearchResponse>(`/replies/search?${queryParams}`),
+    queryFn: () => authenticatedApi.getData<SearchResponse>(`/replies/search?${queryParams}`),
     enabled: isSearchActive && debouncedQuery.length >= 2,
     staleTime: TIMING.STALE_TIME.SEARCH,
   });
@@ -51,7 +51,7 @@ export function useReplySearch() {
     setFilters,
     isSearchActive,
     setIsSearchActive,
-    searchResults: data?.replies ?? [],
+    searchResults: data?.items ?? [],
     isSearching: isLoading || isFetching,
     hasResults: !!data,
   };

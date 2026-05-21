@@ -147,7 +147,7 @@ export default async function DashboardPage(props: PageProps) {
   // where the reply *is* on the first page. Matches the fallback query in
   // `RepliesTab.tsx` (same key, same shape).
   if (replyId && shouldHydrateRepliesFeed) {
-    const inFirstPage = repliesFeedFirstPage?.replies.some(
+    const inFirstPage = repliesFeedFirstPage?.items.some(
       (r) => r.record.id === replyId,
     );
     if (!inFirstPage) {

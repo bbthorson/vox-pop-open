@@ -47,7 +47,7 @@ export interface InprocessImpl {
         getFeed: (
             filters?: ReplyFeedFilters,
             pagination?: { limit?: number; cursor?: string | null },
-        ) => Promise<{ replies: ReplyView[]; nextCursor: string | null }>;
+        ) => Promise<{ items: ReplyView[]; nextCursor: string | null }>;
         getById: (replyId: string) => Promise<ReplyView | null>;
     };
     feeds: {

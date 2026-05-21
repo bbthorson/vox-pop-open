@@ -31,7 +31,7 @@ export interface ReplyFeedFilters {
 }
 
 export interface ReplyFeedPage {
-    replies: ReplyView[];
+    items: ReplyView[];
     nextCursor: string | null;
 }
 
@@ -80,7 +80,7 @@ export function useReplyFeed(filters: ReplyFeedFilters) {
     const query = useInfiniteQuery({
         queryKey: ['replies-feed', filterKey(filters)],
         queryFn: ({ pageParam }) =>
-            authenticatedApi.get<ReplyFeedPage>(buildPath(filters, pageParam)),
+            authenticatedApi.getData<ReplyFeedPage>(buildPath(filters, pageParam)),
         getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
         initialPageParam: undefined as string | undefined,
         // The server may have hydrated the first page via HydrationBoundary;
@@ -90,7 +90,7 @@ export function useReplyFeed(filters: ReplyFeedFilters) {
 
     // Flatten paginated results so the consumer sees a single array.
     const replies = useMemo<ReplyView[]>(
-        () => (query.data?.pages ?? []).flatMap((p) => p.replies),
+        () => (query.data?.pages ?? []).flatMap((p) => p.items),
         [query.data],
     );
 

@@ -205,11 +205,17 @@ function withQuery(path: string, params: Record<string, string | number | boolea
 // checking shape compatibility with `PartialHttpImpl`.
 export const httpImpl = {
     replies: {
-        // Cross-prompt reply feed — paginated, reverse-chronological. The
-        // endpoint returns `{ replies, nextCursor }` (no envelope wrapper),
-        // so this uses `coreApiFetch` rather than `getJson`. Per the
+        // Cross-prompt reply feed — paginated, reverse-chronological. Per the
         // architecture reshape plan, all orchestration lives in core-api;
         // apps/web is a dumb client that just fetches and renders.
+        //
+        // Endpoint shape post envelope-Phase-2: `{ success: true, data:
+        // { items, nextCursor } }`. We use `coreApiFetch` rather than
+        // `getJson` because we do per-item safe-parse on the items: one
+        // malformed reply (e.g. a historical row with a busted `createdAt`
+        // that the strict `FirestoreTimestampSchema` rejects) shouldn't
+        // crash the whole feed. Each failure is skipped + logged so bad
+        // records leave a breadcrumb in Cloud Logging.
         getFeed: async (
             filters?: ReplyFeedFilters,
             pagination?: { limit?: number; cursor?: string | null },
@@ -226,26 +232,21 @@ export const httpImpl = {
                 dateFrom: toIsoIfValid(filters?.dateFrom),
                 dateTo: toIsoIfValid(filters?.dateTo),
             });
-            // Per-item safe-parse. The replies feed is a paginated stream of
-            // server-side records; one malformed reply (e.g. a historical row
-            // with a busted `createdAt` that the strict
-            // `FirestoreTimestampSchema` rejects) shouldn't crash the whole
-            // feed. We parse each item, skip the failures, and log them so
-            // bad records leave a breadcrumb in Cloud Logging that points at
-            // the actual record ID — the next step toward tracing the
-            // upstream write path.
             const envelope = await coreApiFetch(
                 path,
                 z.object({
-                    replies: z.array(z.unknown()),
-                    nextCursor: z.string().nullable(),
+                    success: z.literal(true),
+                    data: z.object({
+                        items: z.array(z.unknown()),
+                        nextCursor: z.string().nullable(),
+                    }),
                 }),
             );
-            const parsedReplies: ReplyFeedResult['replies'] = [];
-            for (const raw of envelope.replies) {
+            const parsedItems: ReplyFeedResult['items'] = [];
+            for (const raw of envelope.data.items) {
                 const parsed = ReplyViewSchema.safeParse(raw);
                 if (parsed.success) {
-                    parsedReplies.push(parsed.data);
+                    parsedItems.push(parsed.data);
                 } else {
                     const recordId = (raw as { record?: { id?: unknown } })?.record?.id;
                     console.warn(
@@ -255,8 +256,8 @@ export const httpImpl = {
                 }
             }
             return {
-                replies: parsedReplies,
-                nextCursor: envelope.nextCursor,
+                items: parsedItems,
+                nextCursor: envelope.data.nextCursor,
             };
         },
         // Single-reply lookup. Powers deep-link recovery in the Replies tab

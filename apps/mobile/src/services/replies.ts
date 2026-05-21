@@ -10,11 +10,11 @@ interface SearchRepliesParams {
     dateTo?: string;
 }
 
-// `/replies/search` is still on the BARE shape (`{ replies, query }`)
-// — Phase 2 of the envelope migration will wrap it. Until then this
-// keeps the raw response type so the helper doesn't throw.
-interface SearchRepliesResponse {
-    replies: ReplyView[];
+// Search endpoint returns `{ success: true, data: { items, query } }`
+// post envelope-Phase-2.
+interface SearchRepliesData {
+    items: ReplyView[];
+    query: string;
 }
 
 type BulkAction = 'markRead' | 'archive' | 'delete' | 'restore';
@@ -60,8 +60,7 @@ export const replyService = {
         await apiClient.postData<null>('/replies/bulk-action', { replyIds, action });
     },
 
-    /** Search replies with filters.
-     *  TODO(envelope-phase-2): `/replies/search` returns BARE `{ replies, query }`. */
+    /** Search replies with filters. */
     async searchReplies(params: SearchRepliesParams): Promise<ReplyView[]> {
         const query = new URLSearchParams();
         if (params.q) query.set('q', params.q);
@@ -70,8 +69,8 @@ export const replyService = {
         if (params.readStatus) query.set('readStatus', params.readStatus);
         if (params.dateFrom) query.set('dateFrom', params.dateFrom);
         if (params.dateTo) query.set('dateTo', params.dateTo);
-        const res = await apiClient.get<SearchRepliesResponse>(`/replies/search?${query.toString()}`);
-        return res.replies || [];
+        const res = await apiClient.getData<SearchRepliesData>(`/replies/search?${query.toString()}`);
+        return res.items || [];
     },
 
     /** Update private notes on a reply. */

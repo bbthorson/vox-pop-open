@@ -49,7 +49,7 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
 
     const { data: repliesData, isLoading: isLoadingReplies } = useQuery({
         queryKey: ['person-replies', handle],
-        queryFn: () => authenticatedApi.get<PersonRepliesData>(`/people/${encodeURIComponent(handle!)}/replies`),
+        queryFn: () => authenticatedApi.getData<PersonRepliesData>(`/people/${encodeURIComponent(handle!)}/replies`),
         enabled: !!handle,
         staleTime: TIMING.STALE_TIME.PERSON_REPLIES,
     });
@@ -57,7 +57,7 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
     const { data: crmData } = useQuery({
         queryKey: ['crm-notes', handle],
         queryFn: async (): Promise<CrmNotesData> => {
-            const data = await authenticatedApi.get<{ notes?: string; tags?: string[] }>(
+            const data = await authenticatedApi.getData<{ notes?: string; tags?: string[] }>(
                 `/people/${encodeURIComponent(handle!)}/notes`,
             );
             return { notes: data.notes || '', tags: data.tags || [] };

@@ -28,7 +28,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             if (currentUser) {
                 // Check if user has completed onboarding
                 try {
-                    const profile = await apiClient.get<{ handle?: string }>('/users/me');
+                    const profile = await apiClient.getData<{ handle?: string }>('/users/me');
                     setNeedsOnboarding(!profile.handle);
                 } catch {
                     // 404 = no profile yet, needs onboarding
