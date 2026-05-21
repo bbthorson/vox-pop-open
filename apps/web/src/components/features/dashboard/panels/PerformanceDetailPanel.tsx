@@ -54,7 +54,7 @@ export function PerformanceDetailPanel({ prompt, onBack }: PerformanceDetailPane
         setIsUpdatingStatus(true);
         try {
             const newStatus = isActive ? 'archived' : 'live';
-            await authenticatedApi.patch(`/prompts/${prompt.record.id}/status`, { status: newStatus });
+            await authenticatedApi.patchData(`/prompts/${prompt.record.id}/status`, { status: newStatus });
             queryClient.invalidateQueries({ queryKey: ['prompts'] });
             queryClient.invalidateQueries({ queryKey: ['activePrompt'] });
             toast.success(`Prompt ${newStatus === 'live' ? 'activated' : 'archived'}`);

@@ -208,10 +208,18 @@ export function usePromptCreation({
       });
 
       const result = await response.json();
+      // POST /prompts returns `{ success: true, data: { promptId } }`
+      // post envelope-Phase-1b. `api.raw` is used here (not `postData`)
+      // because the body is FormData, not JSON — manual unwrap.
+      //
+      // Fallback to top-level `result.promptId` covers the
+      // Idempotency-Key deploy-window: a pre-Phase-1b retry within
+      // the 24h Firestore cache returns the old shape.
+      const newPromptId: string | undefined = result?.data?.promptId ?? result?.promptId;
 
-      if (response.ok && result.promptId) {
+      if (response.ok && newPromptId) {
         toast.success('Prompt created!', { id: toastId });
-        dispatch({ type: 'PROMPT_SUBMITTED', payload: result.promptId });
+        dispatch({ type: 'PROMPT_SUBMITTED', payload: newPromptId });
 
         // Request notification permission after prompt creation.
         // Natural moment — user just created something they'll want replies to.
