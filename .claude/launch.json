@@ -21,6 +21,13 @@
       "runtimeArgs": ["run", "dev", "-w", "@vox-pop/telephony"],
       "port": 8081,
       "autoPort": true
+    },
+    {
+      "name": "embed",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev", "-w", "@vox-pop/embed"],
+      "port": 5173,
+      "autoPort": true
     }
   ]
 }

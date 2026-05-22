@@ -2,6 +2,14 @@
   "projects": {
     "default": "vox-pop-simple"
   },
-  "targets": {},
+  "targets": {
+    "vox-pop-simple": {
+      "hosting": {
+        "embed": [
+          "vox-pop-embed"
+        ]
+      }
+    }
+  },
   "etags": {}
 }

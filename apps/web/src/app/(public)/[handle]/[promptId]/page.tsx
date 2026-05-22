@@ -12,8 +12,23 @@ interface PublicPromptPageProps {
   searchParams: Promise<{ mode?: string }>;
 }
 
-export async function generateMetadata({ params }: PublicPromptPageProps): Promise<Metadata> {
+/**
+ * Origin of the standalone embed SPA (`apps/embed`). When the `?mode=embed`
+ * variant of this page renders, we emit a `<link rel="canonical">` pointing
+ * at the apps/embed URL — a backcompat hint for existing iframes that
+ * doesn't break the in-place renderer, but signals the modern URL to
+ * crawlers and embed-fetching tools.
+ */
+const EMBED_BASE_URL =
+  (process.env.NEXT_PUBLIC_EMBED_BASE_URL || 'https://embed.phonicfactory.com')
+    .replace(/\/$/, '');
+
+export async function generateMetadata({
+  params,
+  searchParams,
+}: PublicPromptPageProps): Promise<Metadata> {
   const { promptId, handle: rawHandle } = await params;
+  const { mode } = await searchParams;
   let handle = rawHandle;
 
   if (handle) {
@@ -40,12 +55,21 @@ export async function generateMetadata({ params }: PublicPromptPageProps): Promi
     const promptUrl = `${APP_CONFIG.BASE_URL}/@${handle}/${promptId}`;
     const oembedUrl = `${APP_CONFIG.BASE_URL}/api/oembed?url=${encodeURIComponent(promptUrl)}&format=json`;
 
+    // When rendered in embed mode, point crawlers + embed-fetchers at the
+    // standalone apps/embed URL. Non-embed renders keep the on-domain
+    // canonical (i.e. no override — Next.js default canonical handling).
+    const canonical =
+      mode === 'embed'
+        ? `${EMBED_BASE_URL}/@${handle}/${promptId}`
+        : undefined;
+
     return {
       title,
       description,
       openGraph: { title, description, type: 'article' },
       twitter: { card: 'summary_large_image', title, description },
       alternates: {
+        canonical,
         types: { 'application/json+oembed': oembedUrl },
       },
     };
