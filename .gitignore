@@ -83,6 +83,7 @@ implementation_plan.md
 gha-creds-*.json
 packages/shared/dist/
 packages/core/dist/
+packages/design-tokens/dist/
 functions/scripts/test-output*
 
 # Claude Code agent worktrees — transient scratch directories the
