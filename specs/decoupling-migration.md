@@ -516,14 +516,23 @@ Sequenced as ~6 focused PRs after the strangler-cleanup PR lands:
     - `app/api/seed/route.ts` + `app/api/auth/dev-login/route.ts` —
       env-gated dev-only; could stay or be removed.
 
-- **PR-F3b — Drop firebase-admin from apps/web/package.json (pending).**
-  Decision point: rate-limit lives in apps/web (current) vs. moves to
-  core-api as an HTTP endpoint (+1 round-trip per check) vs. routes
-  move to core-api so they inherit core-api's existing rate-limit
-  middleware. Auditing first showed ~5-6 surviving rate-limited
-  production routes in apps/web, so route-move is feasible. Add a
-  `firebase-admin` ban to apps/web's ESLint config as defense-in-depth
-  after the package dep comes out.
+- **PR-F3b — Drop firebase-admin from apps/web/package.json (in progress, multi-stage).**
+  Decision point resolved 2026-05-22: chose Option B (core-api exposes
+  a rate-limit-check endpoint). Route-move (Option C) was the
+  architecturally tidiest choice but would require porting
+  `/auth/session` (web-only-by-design — per-origin cookie semantics)
+  and the deferred `/atproto/*` cluster; the endpoint approach is
+  smaller and unblocks the rest of the stages without those upstream
+  decisions.
+
+  Stages:
+  - **Stage 1 (DONE).** Rate-limit migration. Added `POST /api/v1/system/rate-limit/check` (system-auth) on core-api wrapping the existing `checkRateLimit` middleware function. Replaced `apps/web/src/lib/api/rate-limit.ts` body with an HTTP client to that endpoint. Behavior preserved: per-bucket contention still fails closed (the remote returns 429); systemic Firestore errors on the remote still fail open (the remote returns 200 after the circuit there opens); transport errors on the apps/web side fail open with a 5-failure / 30s circuit breaker. `firebase-admin` no longer pinned by `apps/web/src/lib/api/rate-limit.ts`. `SYSTEM_AUTH_TOKEN` added to apps/web's apphosting.yaml + `.env.example`.
+  - **Stage 2 (pending).** atproto endpoints. Port `/api/v1/atproto/disconnect` to core-api (resolving the `web-only-deferred` status), and refactor `apps/web/src/lib/atproto/client.ts` OAuth state store off `firebase-admin`. The state-store has narrow surface — a small Firestore write + read in apps/web; could move to core-api or stay on apps/web with an HTTP-backed store.
+  - **Stage 3 (pending).** session-verifier swap. Replace the `firebase-admin`-backed `verifySessionCookie` in `apps/web/src/lib/auth/session-verifier.ts` with a `jose`-based JWT validation against Firebase's published JWKs. Per-request SSR auth needs to stay in-process for latency.
+  - **Stage 4 (pending).** session-cookie minting. `/api/v1/auth/session` (web-only-by-design — cookie origin) stays on apps/web but calls a new system-auth endpoint on core-api to mint the session cookie value.
+  - **Stage 5 (pending).** dev-route `NODE_ENV` guards. Wrap `/api/auth/dev-login` + `/api/seed` in production-mode bail-outs (already partial). Move `firebase-admin` from `dependencies` → `devDependencies` (or drop entirely if dev routes also port).
+
+  After all stages: `firebase-admin` exits `apps/web/package.json` entirely (or at least `dependencies`). Add a `firebase-admin` ban to apps/web's ESLint config as defense-in-depth.
 
 Each PR is independently mergeable; nothing forces them to ship in this
 order beyond the dependency edges noted (PR-F2 needs people-route

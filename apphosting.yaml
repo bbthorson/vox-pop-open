@@ -148,3 +148,12 @@ env:
     availability:
       - BUILD
       - RUNTIME
+  # Shared secret for sibling-service auth to apps/core-api. Used by the
+  # rate-limit shim in apps/web/src/lib/api/rate-limit.ts to call
+  # `POST /api/v1/system/rate-limit/check` (PR-F3b stage 1 — so apps/web
+  # no longer needs firebase-admin to do rate-limiting). Same value
+  # core-api + apps/telephony already read.
+  - variable: SYSTEM_AUTH_TOKEN
+    secret: SYSTEM_AUTH_TOKEN
+    availability:
+      - RUNTIME

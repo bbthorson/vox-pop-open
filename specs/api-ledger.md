@@ -1,6 +1,6 @@
 # `/api/v1/*` Ledger
 
-**Status:** built 2026-04-26, refreshed 2026-05-21 (envelope Phase 5 + post-apps/web-retirement sweep). **79 unique `(method, path)` pairs.** This is the canonical inventory; the `port-route-to-core-api` skill (Step 0) requires every port to verify the row here before any code is written.
+**Status:** built 2026-04-26, refreshed 2026-05-22 (added `POST /api/v1/system/rate-limit/check` for PR-F3b stage 1). **80 unique `(method, path)` pairs.** This is the canonical inventory; the `port-route-to-core-api` skill (Step 0) requires every port to verify the row here before any code is written.
 
 ## Envelope contract (post envelope-Phase-4)
 
@@ -99,6 +99,7 @@ Sorted by `path`, then `method`.
 | core-only | GET | /api/v1/replies/search | — | `apps/core-api/src/adapters/inbound/rest/replies-search.ts:52` | bearer-required | `QuerySchema (q ≥ 2)` | `{ success: true, data: { items: ReplyViewPublic[], query } }` | Full-text + filters |
 | core-only | GET | /api/v1/resolve/[handle] | — | `apps/core-api/src/adapters/inbound/rest/resolve.ts:26` | public | none | `{ success: true, data: HandleResolution \| null }` | User-or-org resolution |
 | core-only | POST | /api/v1/rss/parse | — | `apps/core-api/src/adapters/inbound/rest/rss-parse.ts:36` | public | `ParseSchema` | `{ success: true, data: RssSummary }` | Consolidates the legacy `/api/v1/onboarding/import-rss` and `/api/v1/utils/parse-rss` endpoints into one rename. Migrated to the envelope in Phase 1d. |
+| core-only | POST | /api/v1/system/rate-limit/check | — | `apps/core-api/src/adapters/inbound/rest/rate-limit-check.ts:67` | system-auth | `{key, limit, windowMs, message?}` | `{ success: true, data: { allowed: true } }` or 429 with `{ success: false, error: { message, code: 'RATE_LIMITED' }, requestId }` | PR-F3b stage 1. Apps/web's rate-limit shim calls this instead of touching Firestore directly via firebase-admin. Wraps `checkRateLimit` from the rate-limit middleware so behavior matches the in-process path exactly. |
 | core-only | POST | /api/v1/system/replies | — | `apps/core-api/src/adapters/inbound/rest/system-replies.ts:40` | system-auth | `{authorUid, promptId, audioUrl}` | `{ success: true, data: ReplyViewPublic \| null }` | PR-E3. System-auth reply creation for sibling services (apps/telephony) that have resolved a uid out-of-band but lack a user bearer. Mirrors `POST /api/v1/replies` internally. |
 | core-only | GET | /api/v1/users | — | `apps/core-api/src/adapters/inbound/rest/users.ts:39` | public | `ListQuerySchema` | `{ success: true, data: { items: PublicProfileDto[], nextCursor } }` | Public user discovery |
 | core-only | GET | /api/v1/users/[handle] | — | `apps/core-api/src/adapters/inbound/rest/users.ts:119` | bearer-optional | none | `{ success: true, data: UserProfile \| ProfileViewBasic }` | Owner-aware projection |
@@ -131,13 +132,13 @@ Sorted by `path`, then `method`.
 
 | status | count | comment |
 | :-- | --: | :-- |
-| `core-only` | 63 | Default for `/api/v1/*` post-retirement of the apps/web mirror surface. The post-Phase-5 sweep flipped every remaining `parity` row to `core-only` once verified that the apps/web counterpart no longer exists. Includes 4 newly-tracked rows: `GET /api/v1/replies/[replyId]` (was previously omitted), and `GET / POST / DELETE /api/v1/users/me/call-forwarding` (internal data-layer endpoints called by apps/telephony, paired with the existing PATCH). |
+| `core-only` | 64 | Default for `/api/v1/*` post-retirement of the apps/web mirror surface. The post-Phase-5 sweep flipped every remaining `parity` row to `core-only` once verified that the apps/web counterpart no longer exists. Includes 4 newly-tracked rows: `GET /api/v1/replies/[replyId]` (was previously omitted), and `GET / POST / DELETE /api/v1/users/me/call-forwarding` (internal data-layer endpoints called by apps/telephony, paired with the existing PATCH). PR-F3b stage 1 added `POST /api/v1/system/rate-limit/check`. |
 | `telephony-only` | 9 | PR-E4: call-forwarding GET/POST/DELETE/verify + phone-lookup + 4 SIP webhooks (root, handle-input, record, verify-callback). Mobile + dashboard hit telephony directly; Twilio webhook URLs re-pointed in the console. |
 | `web-only-deferred` | 4 | Atproto OAuth — reclassified 2026-04-26, port deferred but not by-design-permanent. |
 | `web-only-by-design` | 3 | Auth/session (POST + DELETE) and csp-report. PR-E3 retired the IVR + SIP webhook entries here. |
 | `parity` | 0 | Reserved for transitional dual-home rows; currently empty post-retirement. |
 | `gap` | 0 | Reserved; currently empty. |
-| **total** | **79** | Post-sweep count, up from 76 pre-sweep. Net change: −1 from consolidating `/api/v1/onboarding/import-rss` + `/api/v1/utils/parse-rss` into a single `/api/v1/rss/parse` row; +4 newly-tracked rows (`GET /api/v1/replies/[replyId]`, three internal data-layer rows for `/api/v1/users/me/call-forwarding`). Other consolidations (legacy `/api/v1/inbox` → `/api/v1/replies/feed`; legacy `/api/v1/handles/*` → `/api/v1/users/{handles, me/handle, me/handle/available}`; legacy `/api/v1/uploads/{audio, pending}` → `/api/v1/audio/{upload, upload-pending}`) net to zero — same row count, new paths. |
+| **total** | **80** | 79 post the post-Phase-5 sweep; +1 for `POST /api/v1/system/rate-limit/check` (PR-F3b stage 1, this PR). Pre-sweep was 76. |
 
 ## Audit findings worth surfacing
 
