@@ -3,12 +3,12 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Check, UserPlus } from 'lucide-react';
-import Link from 'next/link';
 import { DotMark } from '@/components/public/dots/DotMark';
 import {
     EditorialTitle,
     EditorialLede,
 } from '@/components/public/typography';
+import type { LinkComponent } from './ports';
 
 interface MergedDotSuccessProps {
     /** Size of the merged dot in pixels. */
@@ -21,7 +21,27 @@ interface MergedDotSuccessProps {
     creatorDisplayName?: string;
     /** Called when "Send another" is clicked. */
     onSendAnother: () => void;
+    /**
+     * Link component for client-side navigation. Apps/web passes Next.js
+     * `Link`; the standalone embed can omit this and the component falls
+     * back to a plain `<a>` (full-page reload, which is fine because
+     * embed-side links navigate the top frame anyway).
+     *
+     * Preparing this prop for the `packages/embed-ui/` extraction —
+     * see `./ports.ts` for the rationale.
+     */
+    LinkComponent?: LinkComponent;
 }
+
+/**
+ * Default link renderer when no LinkComponent prop is provided —
+ * plain anchor with no client-side routing.
+ */
+const DefaultLink: LinkComponent = ({ href, children, className }) => (
+    <a href={href} className={className}>
+        {children}
+    </a>
+);
 
 /**
  * MergedDotSuccess — the merged-dot confirmation shown after a reply is sent.
@@ -37,6 +57,7 @@ export function MergedDotSuccess({
     creatorHandle,
     creatorDisplayName,
     onSendAnother,
+    LinkComponent = DefaultLink,
 }: MergedDotSuccessProps) {
     const creatorName = creatorDisplayName || (creatorHandle ? `@${creatorHandle}` : null);
 
@@ -85,13 +106,13 @@ export function MergedDotSuccess({
             {/* Secondary actions */}
             <div className="flex flex-col items-center gap-3">
                 {isNewUser ? (
-                    <Link
+                    <LinkComponent
                         href="/settings"
                         className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-primary text-primary-foreground text-sm font-medium shadow-md hover:bg-primary/90 transition-colors"
                     >
                         <UserPlus className="h-4 w-4" />
                         Create your profile
-                    </Link>
+                    </LinkComponent>
                 ) : null}
 
                 <div className="flex items-center gap-5 text-sm">
@@ -104,12 +125,12 @@ export function MergedDotSuccess({
                     {creatorHandle && (
                         <>
                             <span className="text-ink-subtle" aria-hidden="true">·</span>
-                            <Link
+                            <LinkComponent
                                 href={`/@${creatorHandle}`}
                                 className="text-ink-muted hover:text-ink-strong transition-colors"
                             >
                                 See more from {creatorName}
-                            </Link>
+                            </LinkComponent>
                         </>
                     )}
                 </div>

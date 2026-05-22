@@ -6,10 +6,8 @@ import { Mic, Square, Send, X, Loader2, Play, Pause } from 'lucide-react';
 import { useAudioRecorder } from '@/hooks/use-audio-recorder';
 import { useContainerSize } from '@/hooks/use-container-size';
 import { RadialBlob } from '@/components/audio/RadialBlob';
-import { uploadAudio, getReplyStoragePath } from '@/lib/storage-client';
-import { useAuth } from '@/components/auth/FirebaseAuthProvider';
-import { useTwoDotsAuth } from './TwoDotsAuthContext';
 import { APP_CONFIG } from '@/config/app';
+import type { AuthProvider, AudioUploader, DotsAuthGate } from './ports';
 
 type ReplyPhase = 'idle' | 'recording' | 'review' | 'authenticating' | 'sending' | 'success';
 
@@ -23,6 +21,34 @@ interface ReplyDotProps {
      * top frame to the prompt page after the pending upload lands.
      */
     creatorHandle?: string;
+    /**
+     * Auth layer. Required for the on-domain path (`isEmbed === false`);
+     * pass `null` (or omit) in embed contexts — the embed path uploads
+     * anonymously and never touches auth state.
+     *
+     * Preparing this prop for the `packages/embed-ui/` extraction —
+     * see `./ports.ts` for the rationale.
+     */
+    auth?: AuthProvider | null;
+    /**
+     * Storage uploader. Required for the on-domain path; pass `null`
+     * (or omit) in embed contexts — the embed path uses plain `fetch`
+     * to `/api/v1/audio/upload-pending`, never the storage helper.
+     */
+    uploader?: AudioUploader | null;
+    /**
+     * Orchestration for the OTP sheet + merge animation. Required for
+     * the on-domain path; pass `null` (or omit) in embed contexts.
+     */
+    authGate?: DotsAuthGate | null;
+    /**
+     * When the merge state on the auth gate transitions back to `null`
+     * (user clicked "Send another"), reset this component back to the
+     * idle phase. Optional — embed contexts don't have a merge state
+     * machine and can skip this. The on-domain caller reads
+     * `authGate.mergeState` and passes it here.
+     */
+    mergeStateSignal?: { phase: 'merging' | 'merged'; isNewUser: boolean } | null;
 }
 
 /**
@@ -44,6 +70,10 @@ export function ReplyDot({
     hostName = 'the creator',
     isEmbed = false,
     creatorHandle,
+    auth = null,
+    uploader = null,
+    authGate = null,
+    mergeStateSignal = null,
 }: ReplyDotProps) {
     const [phase, setPhase] = useState<ReplyPhase>('idle');
     const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
@@ -53,8 +83,9 @@ export function ReplyDot({
     const audioPlaybackRef = useRef<HTMLAudioElement | null>(null);
     const { containerRef, size: dotSize } = useContainerSize();
 
-    const { user, authService, authenticatedApi } = useAuth();
-    const { requestAuth, dismissAuth, setMergeState, mergeState } = useTwoDotsAuth();
+    // On-domain path needs all three injected adapters. Embed path needs
+    // none — the embed POSTs anonymously to /audio/upload-pending and
+    // hands off to the host domain via a top-frame redirect.
     const didAuthThisSession = useRef(false);
 
     // Cleanup audio URL and playback on unmount
@@ -82,8 +113,9 @@ export function ReplyDot({
         // Embed never auths in the iframe — it uploads anonymously and
         // hands off to the prompt page on voxpop.com where OTP happens.
         if (isEmbed) return false;
+        const user = auth?.user;
         return !user || !user.phoneNumber;
-    }, [user, isEmbed]);
+    }, [auth, isEmbed]);
 
     const handleTapToRecord = () => {
         startRecording();
@@ -105,7 +137,9 @@ export function ReplyDot({
             audioPlaybackRef.current.pause();
             audioPlaybackRef.current = null;
         }
-        dismissAuth();
+        // Embed contexts don't have an auth gate; the on-domain path
+        // does. Either way, only dismiss if the gate is provided.
+        authGate?.dismissAuth();
     };
 
     const handlePlayback = () => {
@@ -185,9 +219,17 @@ export function ReplyDot({
     // ─── On-site path: existing direct-upload + authenticated reply ─────────
     const submitReply = useCallback(async () => {
         if (!audioBlob) return;
+        if (!auth || !uploader || !authGate) {
+            // Programming error — on-domain submit was triggered without
+            // the required adapters. Embed mode never reaches here
+            // (handleAccept short-circuits via submitPendingEmbed).
+            setError('On-domain submit requires auth + uploader adapters.');
+            setPhase('review');
+            return;
+        }
 
         // Verify we can get a token before switching to sending phase.
-        const token = await authenticatedApi.getToken(true);
+        const token = await auth.authenticatedApi.getToken(true);
         if (!token) {
             setError('Not authenticated. Please sign in and try again.');
             setPhase('review');
@@ -196,28 +238,28 @@ export function ReplyDot({
 
         setPhase('sending');
         setError(null);
-        dismissAuth();
+        authGate.dismissAuth();
 
         try {
-            const currentUser = authService?.currentUser;
+            const currentUser = auth.authService?.currentUser;
             if (!currentUser) throw new Error('Not authenticated');
-            const storagePath = getReplyStoragePath(promptId, currentUser.uid);
-            const result = await uploadAudio(audioBlob, storagePath);
+            const storagePath = uploader.getReplyStoragePath(promptId, currentUser.uid);
+            const result = await uploader.uploadAudio(audioBlob, storagePath);
 
-            await authenticatedApi.postData('/replies', {
+            await auth.authenticatedApi.postData('/replies', {
                 promptId,
                 audioUrl: result.url,
                 isNew: true,
             });
 
             setPhase('success');
-            setMergeState({ phase: 'merging', isNewUser: didAuthThisSession.current });
+            authGate.setMergeState({ phase: 'merging', isNewUser: didAuthThisSession.current });
         } catch (err: unknown) {
             console.error('Error sending reply:', err);
             setError((err as Error).message || 'Failed to send reply.');
             setPhase('review');
         }
-    }, [audioBlob, authService, authenticatedApi, promptId, dismissAuth, setMergeState]);
+    }, [audioBlob, auth, uploader, authGate, promptId]);
 
     // Keep a ref to the latest submitReply so the requestAuth callback
     // always invokes the current version (avoids stale closure).
@@ -234,27 +276,35 @@ export function ReplyDot({
         }
 
         if (needsAuth()) {
+            if (!authGate) {
+                // Programming error — on-domain mode requires the auth
+                // gate. Without it, we can't open the OTP sheet.
+                setError('Auth gate is required for the on-domain path.');
+                return;
+            }
             setPhase('authenticating');
             didAuthThisSession.current = true;
-            requestAuth(
+            authGate.requestAuth(
                 () => submitReplyRef.current(),
                 () => {
                     setPhase('review');
-                    dismissAuth();
+                    authGate.dismissAuth();
                 },
             );
             return;
         }
 
         await submitReply();
-    }, [audioBlob, isEmbed, submitPendingEmbed, needsAuth, requestAuth, submitReply, dismissAuth]);
+    }, [audioBlob, isEmbed, submitPendingEmbed, needsAuth, authGate, submitReply]);
 
-    // When merge is reset (user clicked "Send another"), go back to idle
+    // When merge is reset (user clicked "Send another"), go back to idle.
+    // `mergeStateSignal` is the caller's mirror of `authGate.mergeState` —
+    // owned by apps/web's TwoDotsAuthContext.
     useEffect(() => {
-        if (mergeState === null && phase === 'success') {
+        if (mergeStateSignal === null && phase === 'success') {
             handleDiscard();
         }
-    }, [mergeState, phase]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [mergeStateSignal, phase]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Show blob during recording
     const showBlob = phase === 'recording' && isRecording;

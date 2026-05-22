@@ -88,9 +88,35 @@ vi.mock('./ListenDot', () => ({
   ),
 }));
 
+// Capture the full prop set so tests can assert on the adapter wiring
+// introduced by the port-refactor (embed mode passes no adapters; editorial
+// mode passes auth + uploader + authGate). data-* attributes are stringified
+// markers — "yes" if an adapter object was passed, "no" if null/undefined.
 vi.mock('./ReplyDot', () => ({
-  ReplyDot: ({ promptId, hostName }: { promptId: string; hostName?: string }) => (
-    <div data-testid="reply-dot" data-prompt-id={promptId} data-host-name={hostName} />
+  ReplyDot: ({
+    promptId,
+    hostName,
+    auth,
+    uploader,
+    authGate,
+    isEmbed,
+  }: {
+    promptId: string;
+    hostName?: string;
+    auth?: unknown;
+    uploader?: unknown;
+    authGate?: unknown;
+    isEmbed?: boolean;
+  }) => (
+    <div
+      data-testid="reply-dot"
+      data-prompt-id={promptId}
+      data-host-name={hostName}
+      data-has-auth={auth ? 'yes' : 'no'}
+      data-has-uploader={uploader ? 'yes' : 'no'}
+      data-has-auth-gate={authGate ? 'yes' : 'no'}
+      data-is-embed={isEmbed ? 'yes' : 'no'}
+    />
   ),
 }));
 
@@ -184,6 +210,24 @@ describe('PublicPrompt', () => {
     const replyDot = screen.getByTestId('reply-dot');
     expect(replyDot.getAttribute('data-prompt-id')).toBe('prompt-1');
     expect(replyDot.getAttribute('data-host-name')).toBe('Test User');
+  });
+
+  it('embed mode: ReplyDot mounts WITHOUT auth/uploader/authGate (anonymous upload path)', () => {
+    render(<PublicPrompt user={mockUser} prompt={mockPrompt} mode="embed" />);
+    const replyDot = screen.getByTestId('reply-dot');
+    expect(replyDot.getAttribute('data-is-embed')).toBe('yes');
+    expect(replyDot.getAttribute('data-has-auth')).toBe('no');
+    expect(replyDot.getAttribute('data-has-uploader')).toBe('no');
+    expect(replyDot.getAttribute('data-has-auth-gate')).toBe('no');
+  });
+
+  it('editorial (on-domain) mode: ReplyDot receives auth + uploader + authGate adapters', () => {
+    render(<PublicPrompt user={mockUser} prompt={mockPrompt} />);
+    const replyDot = screen.getByTestId('reply-dot');
+    expect(replyDot.getAttribute('data-is-embed')).toBe('no');
+    expect(replyDot.getAttribute('data-has-auth')).toBe('yes');
+    expect(replyDot.getAttribute('data-has-uploader')).toBe('yes');
+    expect(replyDot.getAttribute('data-has-auth-gate')).toBe('yes');
   });
 
   it('uses handle as fallback when displayName is empty', () => {

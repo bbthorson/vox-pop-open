@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { ProfileView, PromptView } from 'shared/types';
 import { APP_CONFIG } from '@/config/app';
@@ -10,6 +11,7 @@ import { useAuth } from '@/components/auth/FirebaseAuthProvider';
 import { RecaptchaVerifier } from '@/lib/firebase/client';
 import { jsonLd } from '@/lib/utils/json-ld';
 import { cn } from '@/lib/utils';
+import { uploadAudio, getReplyStoragePath } from '@/lib/storage-client';
 
 import { TwoDotsAuthProvider, useTwoDotsAuth } from './TwoDotsAuthContext';
 import { ListenDot } from './ListenDot';
@@ -17,6 +19,7 @@ import { ReplyDot } from './ReplyDot';
 import { PromptCard } from './PromptCard';
 import { AuthGateSheet } from './AuthGateSheet';
 import { MergedDotSuccess } from './MergedDotSuccess';
+import type { AuthProvider, AudioUploader, DotsAuthGate } from './ports';
 import { DotMark } from '@/components/public/dots/DotMark';
 import { DotPair } from '@/components/public/dots/DotPair';
 import {
@@ -217,7 +220,7 @@ function EmbedPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Prompt
 // =============================================================================
 
 function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: PromptView }) {
-    const { auth, authenticatedApi, user: authedUser } = useAuth();
+    const { auth, authenticatedApi, authService, user: authedUser } = useAuth();
     const {
         mergeState,
         setMergeState,
@@ -228,6 +231,38 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
         dismissAuth,
     } = useTwoDotsAuth();
     const isMerged = mergeState !== null;
+
+    // Adapters for ReplyDot's port interfaces (see `./ports.ts`).
+    // ReplyDot used to import these dependencies directly; making them
+    // props is preparation for the `packages/embed-ui/` extraction.
+    // The standalone embed app will pass `null` for all three (its
+    // record→upload flow is fully anonymous + relies on a top-frame
+    // redirect to this on-domain handler for OTP).
+    //
+    // Recreated when any underlying dep identity changes, but stable
+    // across re-renders that don't touch those identities — keeps
+    // ReplyDot's useCallback deps from thrashing.
+    const authAdapter = useMemo<AuthProvider>(
+        () => ({
+            user: authedUser
+                ? { uid: authedUser.uid, phoneNumber: authedUser.phoneNumber ?? undefined }
+                : null,
+            authService: authService ? { currentUser: authService.currentUser } : null,
+            authenticatedApi: {
+                getToken: (forceRefresh) => authenticatedApi.getToken(forceRefresh),
+                postData: (path, body) => authenticatedApi.postData(path, body),
+            },
+        }),
+        [authedUser, authService, authenticatedApi],
+    );
+    const uploaderAdapter = useMemo<AudioUploader>(
+        () => ({ uploadAudio, getReplyStoragePath }),
+        [],
+    );
+    const authGateAdapter = useMemo<DotsAuthGate>(
+        () => ({ requestAuth, dismissAuth, setMergeState }),
+        [requestAuth, dismissAuth, setMergeState],
+    );
 
     // Embed-redirect handoff: an off-domain iframe uploaded audio and
     // navigated the top frame here with `?pending=<pendingId>`. We auto-open
@@ -414,6 +449,7 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
                             creatorHandle={user.handle || undefined}
                             creatorDisplayName={user.displayName || undefined}
                             onSendAnother={resetMerge}
+                            LinkComponent={Link}
                         />
                     </motion.div>
                 ) : (
@@ -475,6 +511,10 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
                                         <ReplyDot
                                             promptId={prompt.record.id}
                                             hostName={user.displayName || user.handle || undefined}
+                                            auth={authAdapter}
+                                            uploader={uploaderAdapter}
+                                            authGate={authGateAdapter}
+                                            mergeStateSignal={mergeState}
                                         />
                                     </DotMark>
                                 }
