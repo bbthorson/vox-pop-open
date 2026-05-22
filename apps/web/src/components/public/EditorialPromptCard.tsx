@@ -6,8 +6,7 @@ import { motion } from 'framer-motion';
 import { Play } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { type PromptView } from 'shared/types';
-import { DotMark } from '@/components/public/dots/DotMark';
-import { EditorialMeta } from '@/components/public/typography';
+import { DotMark, EditorialMeta } from '@vox-pop/embed-ui';
 
 interface EditorialPromptCardProps {
     prompt: PromptView;

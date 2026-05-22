@@ -3,11 +3,10 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Mic, Square, Send, X, Loader2, Play, Pause } from 'lucide-react';
-import { useAudioRecorder } from '@/hooks/use-audio-recorder';
-import { useContainerSize } from '@/hooks/use-container-size';
-import { RadialBlob } from '@/components/audio/RadialBlob';
-import { APP_CONFIG } from '@/config/app';
-import type { AuthProvider, AudioUploader, DotsAuthGate } from './ports';
+import { useAudioRecorder } from '../hooks/use-audio-recorder';
+import { useContainerSize } from '../hooks/use-container-size';
+import { RadialBlob } from './RadialBlob';
+import type { AuthProvider, AudioUploader, DotsAuthGate } from '../ports';
 
 type ReplyPhase = 'idle' | 'recording' | 'review' | 'authenticating' | 'sending' | 'success';
 
@@ -49,6 +48,30 @@ interface ReplyDotProps {
      * `authGate.mergeState` and passes it here.
      */
     mergeStateSignal?: { phase: 'merging' | 'merged'; isNewUser: boolean } | null;
+    /**
+     * Origin where `POST /api/v1/audio/upload-pending` lives. The
+     * embed-mode flow does an anonymous fetch to this endpoint with the
+     * recorded audio. Apps/web passes its own origin (Next.js rewrites
+     * forward the path); the standalone apps/embed Vite app passes its
+     * core-api origin directly.
+     *
+     * Required for the embed path; ignored on the on-domain path
+     * (which uses the `uploader` adapter instead).
+     *
+     * No trailing slash — appended path is `/api/v1/audio/upload-pending`.
+     */
+    coreApiBaseUrl?: string;
+    /**
+     * Origin of the apps/web host that completes the embed handoff —
+     * the top-frame redirect target after a pending upload. The URL is
+     * constructed as `${hostAppBaseUrl}/@${creatorHandle}/${promptId}?pending=...`
+     * and `window.top.location.href` is set to it.
+     *
+     * Required for the embed path. The standalone apps/embed app
+     * passes the apps/web origin (e.g., `https://voxpop.phonicfactory.com`);
+     * apps/web embedding its own page passes its own origin.
+     */
+    hostAppBaseUrl?: string;
 }
 
 /**
@@ -74,6 +97,8 @@ export function ReplyDot({
     uploader = null,
     authGate = null,
     mergeStateSignal = null,
+    coreApiBaseUrl,
+    hostAppBaseUrl,
 }: ReplyDotProps) {
     const [phase, setPhase] = useState<ReplyPhase>('idle');
     const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
@@ -173,6 +198,14 @@ export function ReplyDot({
             setPhase('review');
             return;
         }
+        if (!coreApiBaseUrl || !hostAppBaseUrl) {
+            // Programming error — embed mode was triggered but the caller
+            // forgot to pass the URLs. Surface explicitly rather than
+            // letting `fetch(undefined)` crash with a confusing TypeError.
+            setError('Embed flow requires coreApiBaseUrl + hostAppBaseUrl props.');
+            setPhase('review');
+            return;
+        }
 
         setPhase('sending');
         setError(null);
@@ -182,7 +215,7 @@ export function ReplyDot({
             formData.append('file', audioBlob, 'reply.webm');
             formData.append('promptId', promptId);
 
-            const res = await fetch(`${APP_CONFIG.BASE_URL}/api/v1/audio/upload-pending`, {
+            const res = await fetch(`${coreApiBaseUrl}/api/v1/audio/upload-pending`, {
                 method: 'POST',
                 body: formData,
             });
@@ -198,7 +231,12 @@ export function ReplyDot({
             const body = (await res.json()) as { success?: boolean; data?: { pendingId?: string } };
             const pendingId = body?.data?.pendingId;
             if (!pendingId) throw new Error('Upload response missing pendingId');
-            const target = `${APP_CONFIG.BASE_URL}/@${creatorHandle}/${promptId}?pending=${encodeURIComponent(pendingId)}`;
+            // URL-encode every interpolated path segment defensively. Handles
+            // are validated to `[a-z0-9_]+` and Firestore doc IDs are URL-safe
+            // by convention, so this is belt-and-suspenders — but a future
+            // change to either validation set wouldn't silently break the
+            // redirect.
+            const target = `${hostAppBaseUrl}/@${encodeURIComponent(creatorHandle)}/${encodeURIComponent(promptId)}?pending=${encodeURIComponent(pendingId)}`;
 
             // Navigate the top frame. In cross-origin iframes we need a user
             // gesture (which we have — the accept tap). `_top` is honoured by
@@ -214,7 +252,7 @@ export function ReplyDot({
             setError((err as Error).message || 'Failed to send reply.');
             setPhase('review');
         }
-    }, [audioBlob, creatorHandle, promptId]);
+    }, [audioBlob, creatorHandle, promptId, coreApiBaseUrl, hostAppBaseUrl]);
 
     // ─── On-site path: existing direct-upload + authenticated reply ─────────
     const submitReply = useCallback(async () => {
@@ -300,11 +338,15 @@ export function ReplyDot({
     // When merge is reset (user clicked "Send another"), go back to idle.
     // `mergeStateSignal` is the caller's mirror of `authGate.mergeState` —
     // owned by apps/web's TwoDotsAuthContext.
+    // `handleDiscard` is intentionally excluded from the deps — including
+    // it (without `useCallback`-stabilizing it) would re-fire this effect
+    // on every render. embed-ui's ESLint config doesn't enforce
+    // `react-hooks/exhaustive-deps`, so no disable comment is needed.
     useEffect(() => {
         if (mergeStateSignal === null && phase === 'success') {
             handleDiscard();
         }
-    }, [mergeStateSignal, phase]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [mergeStateSignal, phase]);
 
     // Show blob during recording
     const showBlob = phase === 'recording' && isRecording;

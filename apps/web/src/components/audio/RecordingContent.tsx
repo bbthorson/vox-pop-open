@@ -3,9 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Mic, Square, Play, Pause, RotateCcw } from 'lucide-react';
-import { useAudioRecorder } from '@/hooks/use-audio-recorder';
-import { useContainerSize } from '@/hooks/use-container-size';
-import { RadialBlob } from '@/components/audio/RadialBlob';
+import { useAudioRecorder, useContainerSize, RadialBlob } from '@vox-pop/embed-ui';
 import {
     phaseTransition,
     micBreathing,

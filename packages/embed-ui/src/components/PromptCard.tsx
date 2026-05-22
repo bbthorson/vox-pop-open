@@ -1,10 +1,8 @@
-/* eslint-disable @next/next/no-img-element */
 'use client';
 
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Mic, Play } from 'lucide-react';
-import { APP_CONFIG } from '@/config/app';
 
 interface PromptCardProps {
     title: string;
@@ -14,6 +12,13 @@ interface PromptCardProps {
     authorAvatarUrl?: string;
     hasAudio?: boolean;
     promptUrl: string;
+    /**
+     * App name shown in the CTA copy (`Reply on {appName} →`). Defaults
+     * to "Vox Pop" — apps/web overrides with `APP_CONFIG.NAME` (which is
+     * also "Vox Pop" today, but routed through the prop so embed-ui
+     * doesn't have to import apps/web's config).
+     */
+    appName?: string;
 }
 
 /**
@@ -33,6 +38,7 @@ export function PromptCard({
     authorAvatarUrl,
     hasAudio,
     promptUrl,
+    appName = 'Vox Pop',
 }: PromptCardProps) {
     return (
         <motion.div
@@ -92,7 +98,7 @@ export function PromptCard({
                         )}
                     </div>
                     <span className="text-xs font-medium text-primary group-hover:underline">
-                        Reply on {APP_CONFIG.NAME} &rarr;
+                        Reply on {appName} &rarr;
                     </span>
                 </div>
             </a>

@@ -3,8 +3,8 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Play, Pause } from 'lucide-react';
-import { RadialBlob } from '@/components/audio/RadialBlob';
-import { useContainerSize } from '@/hooks/use-container-size';
+import { RadialBlob } from './RadialBlob';
+import { useContainerSize } from '../hooks/use-container-size';
 
 interface ListenDotProps {
   audioUrl: string;

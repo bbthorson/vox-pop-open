@@ -3,12 +3,9 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Check, UserPlus } from 'lucide-react';
-import { DotMark } from '@/components/public/dots/DotMark';
-import {
-    EditorialTitle,
-    EditorialLede,
-} from '@/components/public/typography';
-import type { LinkComponent } from './ports';
+import { DotMark } from './DotMark';
+import { EditorialTitle, EditorialLede } from './typography';
+import type { LinkComponent } from '../ports';
 
 interface MergedDotSuccessProps {
     /** Size of the merged dot in pixels. */

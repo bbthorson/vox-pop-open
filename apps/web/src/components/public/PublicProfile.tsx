@@ -11,13 +11,13 @@ import { TIMING } from '@/config/timing';
 
 import { EditorialPromptCard } from '@/components/public/EditorialPromptCard';
 import { EditorialDivider } from '@/components/public/EditorialDivider';
-import { DotMark } from '@/components/public/dots/DotMark';
 import {
+    DotMark,
     EditorialDisplay,
     EditorialLede,
     EditorialMeta,
     EditorialTitle,
-} from '@/components/public/typography';
+} from '@vox-pop/embed-ui';
 
 interface PublicProfileProps {
     user: ProfileView;

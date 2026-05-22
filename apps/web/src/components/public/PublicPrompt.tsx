@@ -14,19 +14,21 @@ import { cn } from '@/lib/utils';
 import { uploadAudio, getReplyStoragePath } from '@/lib/storage-client';
 
 import { TwoDotsAuthProvider, useTwoDotsAuth } from './TwoDotsAuthContext';
-import { ListenDot } from './ListenDot';
-import { ReplyDot } from './ReplyDot';
-import { PromptCard } from './PromptCard';
 import { AuthGateSheet } from './AuthGateSheet';
-import { MergedDotSuccess } from './MergedDotSuccess';
-import type { AuthProvider, AudioUploader, DotsAuthGate } from './ports';
-import { DotMark } from '@/components/public/dots/DotMark';
-import { DotPair } from '@/components/public/dots/DotPair';
 import {
+    ListenDot,
+    ReplyDot,
+    PromptCard,
+    MergedDotSuccess,
+    DotMark,
+    DotPair,
     EditorialDisplay,
     EditorialLede,
     EditorialMeta,
-} from '@/components/public/typography';
+    type AuthProvider,
+    type AudioUploader,
+    type DotsAuthGate,
+} from '@vox-pop/embed-ui';
 
 interface PublicPromptProps {
     user: ProfileView;
@@ -64,6 +66,7 @@ export function PublicPrompt({ user, prompt, mode }: PublicPromptProps) {
                 authorAvatarUrl={user.avatarUrl || undefined}
                 hasAudio={!!prompt.record.audioUrl}
                 promptUrl={promptUrl}
+                appName={APP_CONFIG.NAME}
             />
         );
     }
@@ -185,6 +188,8 @@ function EmbedPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Prompt
                                 hostName={user.displayName || user.handle || undefined}
                                 creatorHandle={user.handle || undefined}
                                 isEmbed
+                                coreApiBaseUrl={APP_CONFIG.BASE_URL}
+                                hostAppBaseUrl={APP_CONFIG.BASE_URL}
                             />
                         </DotMark>
                     }

@@ -9,13 +9,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { EpisodeRow } from '@/components/public/EpisodeRow';
 import { EditorialDivider } from '@/components/public/EditorialDivider';
 import { EditorialPromptCard } from '@/components/public/EditorialPromptCard';
-import { DotMark } from '@/components/public/dots/DotMark';
 import {
+    DotMark,
     EditorialDisplay,
     EditorialLede,
     EditorialMeta,
     EditorialTitle,
-} from '@/components/public/typography';
+} from '@vox-pop/embed-ui';
 import { Globe, Headphones, Mic } from 'lucide-react';
 import { getInitials } from '@/lib/utils/get-initials';
 import { jsonLd } from '@/lib/utils/json-ld';

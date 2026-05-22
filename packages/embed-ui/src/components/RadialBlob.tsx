@@ -1,7 +1,20 @@
 'use client';
 
 import React, { useEffect, useRef, useCallback } from 'react';
-import { BRAND_COLORS } from '@/config/brand';
+
+/**
+ * Fallback when `getComputedStyle(document.documentElement)` can't
+ * resolve `--primary` (rare — a Canvas painted before the
+ * cascade settles, or an embed render where the design-tokens CSS
+ * hasn't loaded yet). Hex matches the brand `primary` in apps/web's
+ * `config/brand.ts`; keep aligned if the brand color shifts.
+ *
+ * Inlined here rather than importing from `@vox-pop/design-tokens`
+ * because the package's TS export stores HSL fragments (`12 92% 58%`),
+ * not hex — and an emergency fallback doesn't warrant the conversion
+ * round trip.
+ */
+const FALLBACK_PRIMARY = '#F65831';
 
 // Animation tuning constants
 const NUM_POINTS = 72;           // Vertices around the circumference (more = smoother)
@@ -108,7 +121,7 @@ export function RadialBlob({
         if (color) return color;
         const raw = getComputedStyle(document.documentElement)
             .getPropertyValue('--primary').trim();
-        return raw ? `hsl(${raw})` : BRAND_COLORS.primary;
+        return raw ? `hsl(${raw})` : FALLBACK_PRIMARY;
     }, [color]);
 
     useEffect(() => {

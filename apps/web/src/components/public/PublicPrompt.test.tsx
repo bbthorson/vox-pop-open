@@ -53,13 +53,19 @@ vi.mock('./TwoDotsAuthContext', () => ({
   }),
 }));
 
-// DotMark / DotPair — passthrough so ListenDot/ReplyDot mocks inside them
-// are still discoverable via their test IDs.
-vi.mock('./dots/DotMark', () => ({
-  DotMark: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
+// AuthGateSheet stays apps/web-local — out of scope for composition tests.
+vi.mock('./AuthGateSheet', () => ({
+  AuthGateSheet: () => null,
 }));
 
-vi.mock('./dots/DotPair', () => ({
+// All the embed-ui components are mocked together via a single module
+// mock (post PR 3 — they used to be separate apps/web modules with
+// individual `vi.mock` calls). DotMark passes children through so the
+// inner ReplyDot/ListenDot mocks are discoverable; ReplyDot captures
+// the full prop set on data-* attributes so tests can assert on the
+// adapter wiring (embed mode → no adapters; editorial → all three).
+vi.mock('@vox-pop/embed-ui', () => ({
+  DotMark: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
   DotPair: ({ listen, reply, between }: {
     listen: React.ReactNode;
     reply: React.ReactNode;
@@ -71,28 +77,10 @@ vi.mock('./dots/DotPair', () => ({
       <div>{reply}</div>
     </div>
   ),
-}));
-
-// AuthGateSheet + MergedDotSuccess — out of scope for composition tests.
-vi.mock('./AuthGateSheet', () => ({
-  AuthGateSheet: () => null,
-}));
-
-vi.mock('./MergedDotSuccess', () => ({
   MergedDotSuccess: () => null,
-}));
-
-vi.mock('./ListenDot', () => ({
   ListenDot: ({ audioUrl }: { audioUrl: string }) => (
     <div data-testid="listen-dot" data-audio-url={audioUrl} />
   ),
-}));
-
-// Capture the full prop set so tests can assert on the adapter wiring
-// introduced by the port-refactor (embed mode passes no adapters; editorial
-// mode passes auth + uploader + authGate). data-* attributes are stringified
-// markers — "yes" if an adapter object was passed, "no" if null/undefined.
-vi.mock('./ReplyDot', () => ({
   ReplyDot: ({
     promptId,
     hostName,
@@ -118,6 +106,15 @@ vi.mock('./ReplyDot', () => ({
       data-is-embed={isEmbed ? 'yes' : 'no'}
     />
   ),
+  // Typography components — wrap in a span so `screen.getByText` can match.
+  // (Fragments are transparent; a bare text node has no parent element
+  // for the text-matcher to bind to.)
+  EditorialDisplay: ({ children }: { children?: React.ReactNode }) => <span>{children}</span>,
+  EditorialLede: ({ children }: { children?: React.ReactNode }) => <span>{children}</span>,
+  EditorialMeta: ({ children }: { children?: React.ReactNode }) => <span>{children}</span>,
+  EditorialTitle: ({ children }: { children?: React.ReactNode }) => <span>{children}</span>,
+  // PromptCard — only used in ?mode=card branch, not exercised by tests.
+  PromptCard: () => null,
 }));
 
 const mockUser: ProfileView = {

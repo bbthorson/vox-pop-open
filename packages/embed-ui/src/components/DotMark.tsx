@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { motion } from 'framer-motion';
-import { cn } from '@/lib/utils';
+import { cn } from '../utils/cn';
 
 const DOT_LABEL_MIN = 140;
 
