@@ -38,7 +38,19 @@ export function PeopleListPanel({ enrichedRepliers, selectedPersonId, onSelectPe
     const [query, setQuery] = useState('');
 
     const sorted = useMemo(() => {
-        return [...enrichedRepliers].sort((a, b) => {
+        const q = query.trim().toLowerCase();
+        // Client-side filter against the in-memory list. Mirrors Performance's
+        // pattern — the list is already fully loaded (people/list returns
+        // the whole roster), so there's no win from a server-side query and
+        // the filter is responsive even on slow networks. Searches against
+        // handle and phone number; both are sometimes blank for lite users.
+        const filtered = q
+            ? enrichedRepliers.filter((r) =>
+                  (r.profile.handle ?? '').toLowerCase().includes(q) ||
+                  (r.phoneNumber ?? '').toLowerCase().includes(q),
+              )
+            : enrichedRepliers;
+        return [...filtered].sort((a, b) => {
             switch (sortBy) {
                 case 'replies':
                     return b.totalReplies - a.totalReplies;
@@ -49,7 +61,7 @@ export function PeopleListPanel({ enrichedRepliers, selectedPersonId, onSelectPe
                     return new Date(b.lastReplyDate).getTime() - new Date(a.lastReplyDate).getTime();
             }
         });
-    }, [enrichedRepliers, sortBy]);
+    }, [enrichedRepliers, sortBy, query]);
 
     if (enrichedRepliers.length === 0) {
         return (

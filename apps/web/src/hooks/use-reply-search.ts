@@ -1,58 +1,86 @@
-import { useState, useMemo } from 'react';
+'use client';
+
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/components/auth/FirebaseAuthProvider';
 import type { ReplyView } from 'shared/types';
 import { TIMING } from '@/config/timing';
 import { useDebounce } from './use-debounce';
 
-interface SearchFilters {
-  promptId?: string;
-  status?: 'live' | 'archived' | 'all';
-  dateFrom?: string;
-  dateTo?: string;
-  readStatus?: 'read' | 'unread' | 'all';
+/**
+ * Cross-prompt reply search. Hits `GET /api/v1/replies/search` on core-api
+ * — all matching / scoring / projection lives server-side. Pure HTTP client.
+ *
+ * Stateless: caller owns the query string + filter object. The hook
+ * debounces the query (300ms via `TIMING.SEARCH_DEBOUNCE`) and only fires
+ * the request when `query.length >= 2` — keeps idle keystrokes off the
+ * network and avoids a flood of 1-char requests.
+ *
+ * Pairs with `useReplyFeed`: above the 2-char threshold the panel renders
+ * `searchResults`; below it, the feed pages take over.
+ */
+
+export interface ReplySearchFilters {
+    promptId?: string | null;
+    status?: 'live' | 'archived' | 'all';
+    readStatus?: 'read' | 'unread' | 'all';
+    dateFrom?: string;
+    dateTo?: string;
 }
 
 interface SearchResponse {
-  items: ReplyView[];
-  query: string;
+    items: ReplyView[];
+    query: string;
 }
 
-export function useReplySearch() {
-  const { authenticatedApi } = useAuth();
-  const [searchQuery, setSearchQuery] = useState('');
-  const [filters, setFilters] = useState<SearchFilters>({});
-  const [isSearchActive, setIsSearchActive] = useState(false);
+const MIN_QUERY_LENGTH = 2;
 
-  const debouncedQuery = useDebounce(searchQuery, TIMING.SEARCH_DEBOUNCE);
+export function useReplySearch(query: string, filters: ReplySearchFilters = {}) {
+    const { authenticatedApi } = useAuth();
+    const debouncedQuery = useDebounce(query, TIMING.SEARCH_DEBOUNCE);
 
-  const queryParams = useMemo(() => {
-    const params = new URLSearchParams();
-    if (debouncedQuery) params.set('q', debouncedQuery);
-    if (filters.promptId) params.set('promptId', filters.promptId);
-    if (filters.status) params.set('status', filters.status);
-    if (filters.dateFrom) params.set('dateFrom', filters.dateFrom);
-    if (filters.dateTo) params.set('dateTo', filters.dateTo);
-    if (filters.readStatus) params.set('readStatus', filters.readStatus);
-    return params.toString();
-  }, [debouncedQuery, filters]);
+    // Stable projection of the filter object for both the queryKey and the
+    // URL. Same trick as `useReplyFeed.filterKey` — guards against caller-side
+    // key ordering breaking React Query's deep-equal cache lookup.
+    const filterKey = useMemo(
+        () => ({
+            promptId: filters.promptId ?? null,
+            status: filters.status ?? 'live',
+            readStatus: filters.readStatus ?? 'all',
+            dateFrom: filters.dateFrom ?? null,
+            dateTo: filters.dateTo ?? null,
+        }),
+        [filters.promptId, filters.status, filters.readStatus, filters.dateFrom, filters.dateTo],
+    );
 
-  const { data, isLoading, isFetching } = useQuery({
-    queryKey: ['reply-search', debouncedQuery, filters],
-    queryFn: () => authenticatedApi.getData<SearchResponse>(`/replies/search?${queryParams}`),
-    enabled: isSearchActive && debouncedQuery.length >= 2,
-    staleTime: TIMING.STALE_TIME.SEARCH,
-  });
+    const queryString = useMemo(() => {
+        const params = new URLSearchParams();
+        params.set('q', debouncedQuery);
+        if (filterKey.promptId) params.set('promptId', filterKey.promptId);
+        if (filterKey.status && filterKey.status !== 'live') params.set('status', filterKey.status);
+        if (filterKey.readStatus && filterKey.readStatus !== 'all')
+            params.set('readStatus', filterKey.readStatus);
+        if (filterKey.dateFrom) params.set('dateFrom', filterKey.dateFrom);
+        if (filterKey.dateTo) params.set('dateTo', filterKey.dateTo);
+        return params.toString();
+    }, [debouncedQuery, filterKey]);
 
-  return {
-    searchQuery,
-    setSearchQuery,
-    filters,
-    setFilters,
-    isSearchActive,
-    setIsSearchActive,
-    searchResults: data?.items ?? [],
-    isSearching: isLoading || isFetching,
-    hasResults: !!data,
-  };
+    const isEnabled = debouncedQuery.length >= MIN_QUERY_LENGTH;
+
+    const { data, isLoading, isFetching } = useQuery({
+        queryKey: ['reply-search', debouncedQuery, filterKey],
+        queryFn: () => authenticatedApi.getData<SearchResponse>(`/replies/search?${queryString}`),
+        enabled: isEnabled,
+        staleTime: TIMING.STALE_TIME.SEARCH,
+    });
+
+    return {
+        searchResults: data?.items ?? [],
+        // `isSearching` is only meaningful while the hook is enabled — below the
+        // threshold the query is disabled and React Query never sets isLoading.
+        isSearching: isEnabled && (isLoading || isFetching),
+        /** True when there's a non-trivial query — feeds the panel's "search mode" branch. */
+        isSearchMode: isEnabled,
+        hasResults: !!data,
+    };
 }

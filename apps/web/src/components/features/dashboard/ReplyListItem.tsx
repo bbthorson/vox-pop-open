@@ -1,6 +1,6 @@
 import { memo, useState, useRef, useCallback, Fragment } from 'react';
 import type { ReplyView } from 'shared/types';
-import { Play, Pause, TrendingUp, CheckSquare } from 'lucide-react';
+import { MessageSquare, Play, Pause, TrendingUp, CheckSquare } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { cn, formatDuration } from '@/lib/utils';
 import { getInitials } from '@/lib/utils/get-initials';
@@ -23,6 +23,17 @@ interface ReplyListItemProps {
     isChecked?: boolean;
     onToggleCheck?: (id: string) => void;
     highlightText?: string;
+    /**
+     * Optional prompt-title badge. When provided, renders a small inline
+     * badge in the row's title row beside the author handle — replaces the
+     * old absolutely-positioned chip overlay (which broke visual parity
+     * with the People + Performance list rows).
+     */
+    promptTitle?: string;
+    /** True when the feed is currently scoped to this row's prompt. */
+    isPromptFilterActive?: boolean;
+    /** Click handler for the prompt badge (toggles feed scope to/from this prompt). */
+    onFilterByPrompt?: () => void;
 }
 
 function HighlightedText({ text, highlight }: { text: string; highlight: string }) {
@@ -56,6 +67,9 @@ export const ReplyListItem = memo(function ReplyListItem({
     isChecked,
     onToggleCheck,
     highlightText,
+    promptTitle,
+    isPromptFilterActive = false,
+    onFilterByPrompt,
 }: ReplyListItemProps) {
     const handle = reply.author.handle || reply.author.phoneNumber || 'Anonymous';
     const initial = getInitials(handle, 1);
@@ -153,6 +167,30 @@ export const ReplyListItem = memo(function ReplyListItem({
                     title="New"
                     aria-label="Unread"
                 />
+            )}
+            {/* Prompt-title chip — anchors each reply to its source prompt.
+                Click toggles a prompt-scope filter on the feed. Sits inline
+                with the other title badges instead of as an absolute overlay
+                so the row's layout matches People/Performance rows. */}
+            {promptTitle && onFilterByPrompt && (
+                <button
+                    type="button"
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        onFilterByPrompt();
+                    }}
+                    className={cn(
+                        'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium transition-colors cursor-pointer max-w-[160px] flex-shrink min-w-0',
+                        isPromptFilterActive
+                            ? 'bg-primary/15 text-primary hover:bg-primary/20'
+                            : 'bg-muted text-muted-foreground hover:bg-accent hover:text-foreground',
+                    )}
+                    aria-label={`Filter to prompt: ${promptTitle}`}
+                    title={promptTitle}
+                >
+                    <MessageSquare className="h-2.5 w-2.5 flex-shrink-0" />
+                    <span className="truncate">{promptTitle}</span>
+                </button>
             )}
             {hasValidCreatedAt && (
                 <span

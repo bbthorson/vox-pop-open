@@ -5,13 +5,13 @@ import dynamic from 'next/dynamic';
 import { useQuery } from '@tanstack/react-query';
 import { WorkspaceLayout } from '@/components/layout/WorkspaceLayout';
 import { ReplyFeedPanel } from './panels/ReplyFeedPanel';
-import { ReplyFeedFilters } from './ReplyFeedFilters';
 import {
     useReplyFeed,
     type ReplyFeedFilters as Filters,
     type FeedStatusFilter,
     type FeedReadFilter,
 } from '@/hooks/use-reply-feed';
+import { useReplySearch } from '@/hooks/use-reply-search';
 import { useReplyStatusMutation } from '@/hooks/use-reply-status';
 import { useUrlSyncedSelection } from '@/hooks/use-url-synced-selection';
 import { useAuth } from '@/components/auth/FirebaseAuthProvider';
@@ -40,7 +40,7 @@ interface RepliesTabProps {
     /**
      * Prompts list passed down from the dashboard's server-side fetch. Used
      * to resolve the prompt-title chip on each reply row and to populate the
-     * filter-sheet's prompt picker. Avoids the hook owning a second fetch.
+     * filter Selects' prompt picker. Avoids the hook owning a second fetch.
      */
     initialPrompts: PromptView[];
 }
@@ -88,6 +88,9 @@ export function RepliesTab({
     // default, in that order. The URL wins because a shared deep-link is an
     // explicit "open this view"; localStorage is a "remember where I was"
     // nicety; default is the cold start.
+    //
+    // (PR 2 will move to URL-only — see specs/decoupling-migration.md for the
+    // hydration-pattern cleanup that drops localStorage.)
     const [filters, setFilters] = useState<Filters>(() => {
         const hasUrlFilter = Boolean(initialPromptId) || initialStatus !== undefined || initialReadStatus !== undefined;
         if (hasUrlFilter) {
@@ -103,7 +106,11 @@ export function RepliesTab({
     // other params preserved). Filters keep bespoke handling below because
     // they're multi-param with localStorage backing.
     const [selectedReplyId, setSelectedReplyId] = useUrlSyncedSelection('replyId', initialReplyId ?? null);
-    const [isFiltersOpen, setIsFiltersOpen] = useState(false);
+
+    // Search query is owned here so it can be threaded into both the panel's
+    // Input and the `useReplySearch` hook below — and into ReplyListItem for
+    // result-text highlighting.
+    const [searchQuery, setSearchQuery] = useState('');
 
     // Persist filters across visits.
     useEffect(() => {
@@ -116,12 +123,28 @@ export function RepliesTab({
     }, [filters]);
 
     const {
-        replies,
-        isLoading,
+        replies: feedReplies,
+        isLoading: isFeedLoading,
         isFetchingNextPage,
         hasNextPage,
         fetchNextPage,
     } = useReplyFeed(filters);
+
+    // Search runs against `/api/v1/replies/search` on core-api. The hook
+    // returns empty results below the 2-char threshold; we use `isSearchMode`
+    // to know when to swap the panel's data source.
+    const {
+        searchResults,
+        isSearching,
+        isSearchMode,
+    } = useReplySearch(searchQuery, {
+        promptId: filters.promptId ?? undefined,
+        status: filters.status,
+        readStatus: filters.readStatus,
+    });
+
+    const replies = isSearchMode ? searchResults : feedReplies;
+    const isLoading = isSearchMode ? isSearching : isFeedLoading;
 
     // Memoize the prompts lookup so the panel can resolve chip titles in O(1)
     // without re-building the map on every reply-row render.
@@ -251,45 +274,39 @@ export function RepliesTab({
     const selectedReply = inFeedReply ?? fallbackReplyQuery.data ?? null;
 
     return (
-        <>
-            <WorkspaceLayout
-                activeMobilePane={selectedReplyId ? 'detail' : 'list'}
-                onEscape={selectedReplyId ? handleClearSelection : undefined}
-                listPane={
-                    <ReplyFeedPanel
-                        replies={replies}
-                        promptsById={promptsById}
-                        allPrompts={initialPrompts}
-                        isLoading={isLoading}
-                        isFetchingNextPage={isFetchingNextPage}
-                        hasNextPage={hasNextPage}
-                        onLoadMore={() => fetchNextPage()}
-                        filters={filters}
-                        onChangeFilters={handleChangeFilters}
-                        selectedReplyId={selectedReplyId}
-                        onSelectReply={handleSelectReply}
+        <WorkspaceLayout
+            activeMobilePane={selectedReplyId ? 'detail' : 'list'}
+            onEscape={selectedReplyId ? handleClearSelection : undefined}
+            listPane={
+                <ReplyFeedPanel
+                    replies={replies}
+                    promptsById={promptsById}
+                    allPrompts={initialPrompts}
+                    isLoading={isLoading}
+                    isFetchingNextPage={isFetchingNextPage}
+                    hasNextPage={hasNextPage}
+                    onLoadMore={() => fetchNextPage()}
+                    filters={filters}
+                    onChangeFilters={handleChangeFilters}
+                    selectedReplyId={selectedReplyId}
+                    onSelectReply={handleSelectReply}
+                    onStatusChange={handleStatusChange}
+                    searchQuery={searchQuery}
+                    onSearchQueryChange={setSearchQuery}
+                    isSearching={isSearching}
+                    isSearchMode={isSearchMode}
+                />
+            }
+            detailPane={
+                <Suspense fallback={<DetailSkeleton />}>
+                    <ReplyDetailPanel
+                        reply={selectedReply}
+                        onBack={handleClearSelection}
                         onStatusChange={handleStatusChange}
-                        onOpenFilters={() => setIsFiltersOpen(true)}
                     />
-                }
-                detailPane={
-                    <Suspense fallback={<DetailSkeleton />}>
-                        <ReplyDetailPanel
-                            reply={selectedReply}
-                            onBack={handleClearSelection}
-                            onStatusChange={handleStatusChange}
-                        />
-                    </Suspense>
-                }
-            />
-            <ReplyFeedFilters
-                open={isFiltersOpen}
-                onOpenChange={setIsFiltersOpen}
-                filters={filters}
-                onChange={handleChangeFilters}
-                allPrompts={initialPrompts}
-            />
-        </>
+                </Suspense>
+            }
+        />
     );
 }
 
