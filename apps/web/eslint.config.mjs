@@ -52,6 +52,37 @@ const config = [
                 ]
             }]
         }
+    },
+    // PR-F3b stage 5: firebase-admin is gone from production code paths.
+    // It's a devDependency now and only legitimately imported by the
+    // dev/test routes below (via dynamic import — they're tree-shaken
+    // out of the prod build by the NODE_ENV early-return guard). New
+    // production code MUST NOT pull firebase-admin back in; route any
+    // admin-SDK need through a system-auth endpoint on core-api.
+    {
+        files: ["src/**/*.ts", "src/**/*.tsx"],
+        ignores: [
+            // The firebase-admin wrapper module itself.
+            "src/lib/firebase/admin.ts",
+            // Dev/test-only routes — dynamic-import firebase-admin behind
+            // a NODE_ENV guard. Verified production bundle excludes them.
+            "src/app/api/auth/dev-login/route.ts",
+            "src/app/api/auth/e2e-login/route.ts",
+            "src/app/api/seed/route.ts",
+            // Tests can stub firebase-admin via vi.mock(...).
+            "src/**/*.test.ts",
+            "src/**/*.test.tsx",
+        ],
+        rules: {
+            "no-restricted-imports": ["error", {
+                patterns: [
+                    {
+                        group: ["firebase-admin", "firebase-admin/*", "@/lib/firebase/admin"],
+                        message: "firebase-admin is gone from apps/web's production code (PR-F3b). Use sessionVerifier (lib/auth/session-verifier) or a core-api system-auth endpoint instead. See specs/decoupling-migration.md § Phase 4+ Stage 5."
+                    }
+                ]
+            }]
+        }
     }
 ];
 

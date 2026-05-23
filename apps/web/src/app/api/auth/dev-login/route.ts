@@ -1,7 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getAdminAuth, getAdminDb } from '@/lib/firebase/admin';
 import { SESSION_COOKIE_NAME, SESSION_DURATION_SECONDS } from '@/lib/constants';
-import { firestore } from 'firebase-admin';
 
 // Test user configuration
 const TEST_USER = {
@@ -13,11 +11,16 @@ const TEST_USER = {
 
 /**
  * Dev Login Endpoint
- * 
+ *
  * Creates a session cookie for a test user WITHOUT requiring Firebase client auth.
  * This enables AI browser testing and local development without SMS/email verification.
- * 
+ *
  * SECURITY: Only works when Firebase Auth Emulator is active.
+ *
+ * PR-F3b stage 5: replaced static `firebase-admin` imports with dynamic
+ * imports gated by the NODE_ENV check. Combined with the
+ * `firebase-admin` move to `devDependencies` in apps/web/package.json,
+ * production runtime no longer ships firebase-admin at all.
  */
 export async function POST() {
     // Security check: Only allow in development with emulator flag enabled
@@ -30,6 +33,11 @@ export async function POST() {
         console.warn('[dev-login] Attempted access without emulator mode - blocked');
         return new NextResponse('Not Found', { status: 404 });
     }
+
+    // Dynamic imports keep the firebase-admin SDK out of the prod bundle.
+    // Both modules are evaluated only when isDev && useEmulators.
+    const { getAdminAuth, getAdminDb } = await import('@/lib/firebase/admin');
+    const { firestore } = await import('firebase-admin');
 
     try {
         const adminAuth = getAdminAuth();

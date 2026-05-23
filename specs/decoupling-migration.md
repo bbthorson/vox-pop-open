@@ -541,9 +541,16 @@ Sequenced as ~6 focused PRs after the strangler-cleanup PR lands:
     - Dev/admin routes: `auth/dev-login`, `auth/e2e-login`, `seed`, `admin/fix-cors` (stage 5).
     - `app/api/v1/atproto/callback/route.ts` — the deferred port flagged in stage 3.
     - `lib/firebase/admin.ts` itself — drops out once all consumers do.
-  - **Stage 5 (pending).** dev-route `NODE_ENV` guards. Wrap `/api/auth/dev-login` + `/api/seed` in production-mode bail-outs (already partial). Move `firebase-admin` from `dependencies` → `devDependencies` (or drop entirely if dev routes also port).
+  - **Stage 5 (DONE).** Final firebase-admin drop.
+    - Ported the deferred atproto/callback bluesky-identity write to a new system-auth endpoint (`PUT /api/v1/system/users/:uid/bluesky-identity`). apps/web's callback handler is now a thin orchestrator (PDS handshake + state decode + HTTP to core-api).
+    - Deleted `app/api/admin/fix-cors/route.ts` — one-shot bucket-config endpoint; `gcloud storage buckets update --cors-file=cors.json gs://BUCKET` is the operator equivalent.
+    - Converted the three remaining dev/test routes (`auth/dev-login`, `auth/e2e-login`, `seed`) to use **dynamic** firebase-admin imports gated by the existing `NODE_ENV !== 'production'` early-return. The static imports are gone; `firebase-admin` is only `await import`'d when the guard has already proven we're in dev/test.
+    - Moved `firebase-admin` from `dependencies` → `devDependencies` in `apps/web/package.json`. Production code paths no longer reach the SDK; the dev routes that still need it are dev-installed only.
+    - Added an ESLint `no-restricted-imports` rule banning `firebase-admin`, `firebase-admin/*`, and `@/lib/firebase/admin` imports across `src/**` with explicit ignore patterns for the wrapper module and the three dev routes. Defense-in-depth against accidental regression.
 
-  After all stages: `firebase-admin` exits `apps/web/package.json` entirely (or at least `dependencies`). Add a `firebase-admin` ban to apps/web's ESLint config as defense-in-depth.
+    Note: Next.js's `output: 'standalone'` traces transitive deps including dynamic imports, so the SDK still appears in the standalone `node_modules` at build time — but it's not reachable from any production code path (the 404 short-circuit guards block the dynamic import before it loads). Fully excluding it from the bundle would require a webpack `IgnorePlugin` configuration in `next.config.js`; deferred as a stretch goal (no current correctness impact).
+
+  PR-F3b complete. `firebase-admin` is out of `apps/web/package.json`'s `dependencies` and unreachable from production code.
 
 Each PR is independently mergeable; nothing forces them to ship in this
 order beyond the dependency edges noted (PR-F2 needs people-route

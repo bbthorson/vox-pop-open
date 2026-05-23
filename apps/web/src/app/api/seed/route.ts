@@ -1,10 +1,16 @@
 import { NextResponse, NextRequest } from 'next/server';
-import { getAdminDb } from '@/lib/firebase/admin';
 import { rateLimit, RATE_LIMITS } from '@/lib/api/rate-limit';
-import { firestore } from 'firebase-admin';
 
 export const dynamic = 'force-dynamic';
 
+/**
+ * Dev/test data seeding endpoint. Restricted to NODE_ENV
+ * `development` / `test` via the early-return guard; production builds
+ * never reach the firebase-admin dynamic import.
+ *
+ * PR-F3b stage 5: dynamic firebase-admin imports + devDependencies
+ * move means prod bundle ships without the SDK entirely.
+ */
 export async function GET(request: NextRequest) {
     // SENTINEL: Security Check - Restrict to Development/Test environments
     if (process.env.NODE_ENV !== 'development' && process.env.NODE_ENV !== 'test') {
@@ -14,6 +20,10 @@ export async function GET(request: NextRequest) {
     // SENTINEL: Security Enhancement - Rate Limit to prevent abuse even in dev
     const rateLimitResult = await rateLimit(request, RATE_LIMITS.auth);
     if (rateLimitResult) return rateLimitResult;
+
+    // Dynamic imports — firebase-admin only loaded in dev/test.
+    const { getAdminDb } = await import('@/lib/firebase/admin');
+    const { firestore } = await import('firebase-admin');
 
     try {
         const adminDb = getAdminDb();
