@@ -535,7 +535,12 @@ Sequenced as ~6 focused PRs after the strangler-cleanup PR lands:
     - `lib/firebase/admin.ts` itself — auto-removable once nothing imports it.
     - Dev/admin routes: `auth/dev-login`, `auth/e2e-login`, `seed`, `admin/fix-cors` (stage 5).
     - **`app/api/v1/atproto/callback/route.ts` — writes the bluesky identity (`{handle, did}`) to the user's Firestore doc. Not in stages 4 or 5 as originally scoped; needs a small follow-up port (system-auth endpoint on core-api, same shape as the disconnect port).** Tracking inline here so it's not lost.
-  - **Stage 4 (pending).** session-cookie minting. `/api/v1/auth/session` (web-only-by-design — cookie origin) stays on apps/web but calls a new system-auth endpoint on core-api to mint the session cookie value.
+  - **Stage 4 (DONE).** session-cookie minting. Added `POST /api/v1/system/auth/mint-session-cookie` on core-api (system-auth; `apps/core-api/src/adapters/inbound/rest/system-auth-mint.ts`). apps/web's `lib/api/session-management.ts` swapped `adminAuth.createSessionCookie(...)` for an HTTP call to that endpoint, and swapped the existing-cookie check from `adminAuth.verifySessionCookie(...)` to the Stage 3 `sessionVerifier`. Same outer behavior: `/api/v1/auth/session` still mints a cookie on apps/web's response (per-origin Set-Cookie semantics), still 401s on a missing or rejected ID token, still 500s on transport / config errors. `expiresInMs` is bounded at the endpoint to Firebase's 5min–14day range. Drops `firebase-admin` from `lib/api/session-management.ts`. Tests: 10 endpoint-level (core-api) + 7 shim-level (apps/web).
+
+    Remaining `firebase-admin` reach in apps/web after this stage:
+    - Dev/admin routes: `auth/dev-login`, `auth/e2e-login`, `seed`, `admin/fix-cors` (stage 5).
+    - `app/api/v1/atproto/callback/route.ts` — the deferred port flagged in stage 3.
+    - `lib/firebase/admin.ts` itself — drops out once all consumers do.
   - **Stage 5 (pending).** dev-route `NODE_ENV` guards. Wrap `/api/auth/dev-login` + `/api/seed` in production-mode bail-outs (already partial). Move `firebase-admin` from `dependencies` → `devDependencies` (or drop entirely if dev routes also port).
 
   After all stages: `firebase-admin` exits `apps/web/package.json` entirely (or at least `dependencies`). Add a `firebase-admin` ban to apps/web's ESLint config as defense-in-depth.
