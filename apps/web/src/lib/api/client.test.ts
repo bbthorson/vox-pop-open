@@ -70,14 +70,24 @@ describe('isSameOriginPath', () => {
         expect(isSameOriginPath('')).toBe(false);
     });
 
-    // atproto isn't ported to core-api yet, so it must resolve same-origin
-    // even when the rest of the client points at core-api. (IVR /
+    // The atproto OAuth-flow endpoints (authorize, callback,
+    // client-metadata.json) stay same-origin because the callback URL is
+    // PDS-registered to apps/web. `disconnect` ported to core-api in
+    // PR-F3b stage 2 and is no longer in the carve-out. (IVR /
     // call-forwarding / phone-lookup paths were also same-origin
     // pre-PR-E4, but PR-E4 moved them to apps/telephony — callers now
     // use `telephonyApi` directly, not the same-origin carve-out.)
-    it('returns true for /atproto sub-routes', () => {
+    it('returns true for the atproto OAuth-flow endpoints that stay on apps/web', () => {
         expect(isSameOriginPath('/atproto/authorize')).toBe(true);
-        expect(isSameOriginPath('/atproto/disconnect')).toBe(true);
+        expect(isSameOriginPath('/atproto/callback')).toBe(true);
+        expect(isSameOriginPath('/atproto/client-metadata.json')).toBe(true);
+    });
+
+    it('returns false for /atproto/disconnect after PR-F3b stage 2', () => {
+        // The disconnect endpoint moved to core-api; client must dispatch
+        // it cross-origin via `authenticatedApi`, not via the same-origin
+        // carve-out.
+        expect(isSameOriginPath('/atproto/disconnect')).toBe(false);
     });
 
     it('does not falsely match siblings of the carve-outs', () => {

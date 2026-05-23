@@ -195,7 +195,13 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
   const handleAtprotoDisconnect = useCallback(async () => {
     setAtprotoLoading(true);
     try {
-      await api.post('/atproto/disconnect');
+      // PR-F3b stage 2 ported `/atproto/disconnect` to core-api; the
+      // call is now cross-origin and needs a bearer. Other atproto
+      // routes (authorize/callback/client-metadata.json) stay on
+      // apps/web because the OAuth callback URL is PDS-registered to
+      // this origin — they keep using `api` via the SAME_ORIGIN_PATHS
+      // carve-out in `lib/api/client.ts`.
+      await authenticatedApi.postData('/atproto/disconnect', undefined);
       setAtprotoConnected(false);
       toast.success('AT Protocol identity disconnected.');
       router.refresh();
@@ -205,7 +211,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
     } finally {
       setAtprotoLoading(false);
     }
-  }, [router]);
+  }, [router, authenticatedApi]);
 
   // Account deletion state
   const [deleteLoading, setDeleteLoading] = useState(false);

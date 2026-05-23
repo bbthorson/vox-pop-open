@@ -1,42 +1,98 @@
 import { NodeOAuthClient, type NodeSavedState, type NodeSavedStateStore, type NodeSavedSession, type NodeSavedSessionStore } from '@atproto/oauth-client-node';
-import { getAdminDb } from '@/lib/firebase/admin';
 import { APP_CONFIG } from '@/config/app';
-import { FieldValue } from 'firebase-admin/firestore';
+import logger from '@/lib/logger';
 
 // =============================================================================
-// Firestore-backed StateStore (survives serverless cold starts)
+// HTTP-backed StateStore via core-api system endpoint
 // =============================================================================
+//
+// PR-F3b stage 2: replaces the previous `firebase-admin`-backed Firestore
+// adapter with a thin HTTP client to `/api/v1/system/atproto-state/:key`
+// on core-api. Lets apps/web drop `firebase-admin` from its dependency
+// tree. TTL enforcement + the actual Firestore writes happen on the
+// remote; this side is plain `fetch`.
+//
+// The state values are crypto material (DPoP keypair + PKCE verifier),
+// so the system-auth bearer is required: the endpoint is closed to end
+// users and only callable by sibling services in the trust circle.
+//
+// Failure handling: this is NOT in the request hot path (one OAuth
+// flow per minutes), so we accept a hard failure mode. A transport
+// error throws — the OAuth library treats that as flow termination,
+// the user sees an error in the auth page, retries succeed. No need
+// for a fail-open circuit breaker (unlike rate-limit, which sits on
+// every request).
 
-const STATES_COLLECTION = 'atproto_oauth_states';
-const STATE_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const STATE_ENDPOINT_PATH = '/api/v1/system/atproto-state';
 
-function createFirestoreStateStore(): NodeSavedStateStore {
-    const db = getAdminDb();
+/**
+ * Per-request timeout for state-store calls. 5s is generous for a
+ * Firestore round-trip (typical p99 50-500ms) while keeping a hung
+ * core-api from blocking the OAuth flow indefinitely — the OAuth
+ * library treats a thrown error as flow termination, the user retries.
+ */
+const STATE_FETCH_TIMEOUT_MS = 5_000;
 
+function stateUrl(key: string): string {
+    const base = process.env.CORE_API_BASE_URL;
+    if (!base) {
+        throw new Error('CORE_API_BASE_URL must be set for AT Proto OAuth state storage');
+    }
+    return `${base.replace(/\/$/, '')}${STATE_ENDPOINT_PATH}/${encodeURIComponent(key)}`;
+}
+
+function systemAuthHeader(): { Authorization: string } {
+    const token = process.env.SYSTEM_AUTH_TOKEN;
+    if (!token) {
+        throw new Error('SYSTEM_AUTH_TOKEN must be set for AT Proto OAuth state storage');
+    }
+    return { Authorization: `Bearer ${token}` };
+}
+
+function createHttpStateStore(): NodeSavedStateStore {
     return {
         async get(key: string) {
-            const doc = await db.collection(STATES_COLLECTION).doc(key).get();
-            if (!doc.exists) return undefined;
-            const data = doc.data();
-            if (!data) return undefined;
-
-            // Check TTL
-            const createdAt = data.createdAt?.toMillis?.() ?? data.createdAt;
-            if (createdAt && Date.now() - createdAt > STATE_TTL_MS) {
-                await db.collection(STATES_COLLECTION).doc(key).delete();
-                return undefined;
+            const res = await fetch(stateUrl(key), {
+                method: 'GET',
+                headers: systemAuthHeader(),
+                signal: AbortSignal.timeout(STATE_FETCH_TIMEOUT_MS),
+            });
+            if (res.status === 404) return undefined;
+            if (!res.ok) {
+                const body = await res.text().catch(() => '');
+                logger.error('[atproto] state GET failed', { status: res.status, body });
+                throw new Error(`AT Proto state GET failed: ${res.status}`);
             }
-
-            return data.state as NodeSavedState;
+            const envelope = (await res.json()) as { success?: boolean; data?: { state?: NodeSavedState } };
+            if (!envelope?.success || !envelope.data) {
+                throw new Error('AT Proto state GET returned malformed envelope');
+            }
+            return envelope.data.state;
         },
         async set(key: string, value: NodeSavedState) {
-            await db.collection(STATES_COLLECTION).doc(key).set({
-                state: value,
-                createdAt: FieldValue.serverTimestamp(),
+            const res = await fetch(stateUrl(key), {
+                method: 'PUT',
+                headers: { ...systemAuthHeader(), 'Content-Type': 'application/json' },
+                body: JSON.stringify({ state: value }),
+                signal: AbortSignal.timeout(STATE_FETCH_TIMEOUT_MS),
             });
+            if (!res.ok) {
+                const body = await res.text().catch(() => '');
+                logger.error('[atproto] state PUT failed', { status: res.status, body });
+                throw new Error(`AT Proto state PUT failed: ${res.status}`);
+            }
         },
         async del(key: string) {
-            await db.collection(STATES_COLLECTION).doc(key).delete();
+            const res = await fetch(stateUrl(key), {
+                method: 'DELETE',
+                headers: systemAuthHeader(),
+                signal: AbortSignal.timeout(STATE_FETCH_TIMEOUT_MS),
+            });
+            if (!res.ok) {
+                const body = await res.text().catch(() => '');
+                logger.error('[atproto] state DELETE failed', { status: res.status, body });
+                throw new Error(`AT Proto state DELETE failed: ${res.status}`);
+            }
         },
     };
 }
@@ -104,7 +160,7 @@ export function getAtprotoOAuthClient(): NodeOAuthClient {
 
     _client = new NodeOAuthClient({
         clientMetadata,
-        stateStore: createFirestoreStateStore(),
+        stateStore: createHttpStateStore(),
         sessionStore: createInMemorySessionStore(),
     });
 

@@ -73,8 +73,12 @@ const TELEPHONY_BASE = resolveTelephonyBase();
  *     where apps/web's RSC could never read it. Until/unless core-api
  *     and apps/web share a cookie domain (see specs/auth-architecture.md
  *     § Cross-Origin Topology), `/auth/session` stays same-origin.
- *   - `/atproto`: AT Protocol routes still live in apps/web; eventual move
- *     to core-api is tracked in specs/4c-atproto-prompts.md.
+ *   - `/atproto/authorize`, `/atproto/callback`, `/atproto/client-metadata.json`:
+ *     OAuth-flow endpoints. The OAuth callback URL is registered with
+ *     each PDS; moving these endpoints to core-api would require
+ *     re-registering with every PDS Vox Pop has ever connected to.
+ *     `/atproto/disconnect` was the one pure backend op in this cluster
+ *     and moved to core-api in PR-F3b stage 2.
  *
  * Match is exact-or-subpath on the path-only portion: `/auth/session`,
  * `/auth/session/foo`, and `/auth/session?refresh=true` all qualify;
@@ -86,7 +90,9 @@ const TELEPHONY_BASE = resolveTelephonyBase();
  */
 const SAME_ORIGIN_PATHS = [
     '/auth/session',
-    '/atproto',
+    '/atproto/authorize',
+    '/atproto/callback',
+    '/atproto/client-metadata.json',
 ] as const;
 
 /**
