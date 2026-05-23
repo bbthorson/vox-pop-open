@@ -111,13 +111,11 @@ is ready:
    automatically (today: `voxpop.phonicfactory.com`). After the
    apps/web custom-domain cutover the cookie will re-scope to the
    new host on the next session creation; no code change required.
-   If we later want the cookie sent across multiple subdomains
-   (e.g., back when `specs/auth-architecture.md` was written it
-   assumed a `Domain=.phonicfactory.com` value, which the code
-   doesn't actually set — spec rot to fix separately), add an
-   explicit `Domain` to the `response.cookies.set()` call there.
-   Old sessions on the previous host expire naturally;
-   re-authentication happens transparently via the bearer token.
+   Cross-origin reads by core-api happen via bearer-forwarding in
+   `coreApiFetch`, not via cookie travel — see
+   `specs/auth-architecture.md` § Cross-Origin Topology. Old
+   sessions on the previous host expire naturally; re-authentication
+   happens transparently via the bearer token.
 5. **Drop the old allowlist entries** — only after enough time
    has passed that no active client is still hitting
    `phonicfactory.com` URLs. Watch core-api access logs for

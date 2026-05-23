@@ -98,17 +98,19 @@ apps/web (`voxpop.phonicfactory.com`) and apps/core-api (`api.phonicfactory.com`
 | Mechanism | Issued by | Used by | Lifetime |
 | :-- | :-- | :-- | :-- |
 | Firebase ID token (bearer) | Firebase Auth client SDK | `authenticatedApi` for all `/api/v1/*` calls | 1h, auto-refreshed by Firebase |
-| `__session` cookie | `POST /api/v1/auth/session` (set with `Domain=.phonicfactory.com`) | apps/web RSC `verifySessionCookie()` gate; also accepted as a bearer-credential value by both backends | 5d (Firebase session-cookie default) |
+| `__session` cookie | `POST /api/v1/auth/session` (host-only on `voxpop.phonicfactory.com`, `SameSite=lax`) | apps/web RSC `verifySessionCookie()` gate; also accepted as a bearer-credential value by both backends when forwarded via `Authorization: Bearer` | 5d (Firebase session-cookie default) |
 
-Both [apps/web/src/lib/api/auth-helper.ts](apps/web/src/lib/api/auth-helper.ts) and [apps/core-api/src/lib/auth/session-verifier.ts](apps/core-api/src/lib/auth/session-verifier.ts) accept either an ID token or a session cookie under `Authorization: Bearer <value>`. The cookie sync runs every time Firebase Auth state changes ([apps/web/src/components/auth/FirebaseAuthProvider.tsx:94](apps/web/src/components/auth/FirebaseAuthProvider.tsx:94)).
+Both [apps/web/src/lib/api/auth-helper.ts](../apps/web/src/lib/api/auth-helper.ts) and [apps/core-api/src/lib/auth/session-verifier.ts](../apps/core-api/src/lib/auth/session-verifier.ts) accept either an ID token or a session cookie value under `Authorization: Bearer <value>`. The cookie sync runs every time Firebase Auth state changes ([apps/web/src/components/auth/FirebaseAuthProvider.tsx](../apps/web/src/components/auth/FirebaseAuthProvider.tsx)).
 
-**Why two mechanisms?** RSC server-side cannot read `Authorization` headers from a `next/navigation` page load — only cookies. So apps/web syncs the bearer-token state into a cookie, which RSC then reads.
+**Why two mechanisms?** RSC server-side cannot read `Authorization` headers from a `next/navigation` page load — only cookies. So apps/web syncs the bearer-token state into a host-only cookie, which RSC then reads on incoming requests.
+
+**How the cookie travels to core-api.** The `__session` cookie is set without a `Domain` attribute, so it stays scoped to `voxpop.phonicfactory.com` and is never sent to `api.phonicfactory.com` by the browser directly. The cross-origin bridge is **server-side bearer forwarding**: [apps/web/src/lib/api/core-api-fetch.ts](../apps/web/src/lib/api/core-api-fetch.ts) reads the cookie value out of the incoming RSC request and re-wraps it as `Authorization: Bearer <cookie-value>` on the outgoing fetch to core-api. core-api's session-verifier accepts either an ID token or a session-cookie value, so the same code path serves browser-direct bearer (ID token) and RSC-forwarded bearer (cookie value). This keeps the cookie first-party to apps/web and avoids the `SameSite=None` / cross-site cookie complications that came up in earlier embed iterations.
 
 ### Surface map
 
 | Surface | Auth | Notes |
 | :-- | :-- | :-- |
-| **apps/web RSC** (server-side) | `__session` cookie via `verifySessionCookie()` | Cookie domain `.phonicfactory.com`, so it's sent to both `voxpop.phonicfactory.com` and `api.phonicfactory.com`. |
+| **apps/web RSC** (server-side) | `__session` cookie via `verifySessionCookie()` for first-party reads; bearer-forwarding to core-api | Cookie is host-only on `voxpop.phonicfactory.com`. RSC reads it directly; cross-origin fetches to `api.phonicfactory.com` forward the cookie value as `Authorization: Bearer` via `coreApiFetch`. |
 | **apps/web client** (browser) | `Authorization: Bearer <firebase-id-token>` to `api.phonicfactory.com` | Standard Firebase Auth flow; bearer is the durable interface. |
 | **apps/mobile** (Expo native) | `Authorization: Bearer <firebase-id-token>` to `api.phonicfactory.com` | Bearer-only; no cookies. CORS does not apply to native fetches. |
 | **apps/embed** (third-party iframe) | Anonymous via `/uploads/pending`, OR bearer for authenticated replies | Same `api.phonicfactory.com`. |
@@ -116,9 +118,9 @@ Both [apps/web/src/lib/api/auth-helper.ts](apps/web/src/lib/api/auth-helper.ts) 
 
 ### Why the design holds
 
-1. **Cookie scoping.** A cookie set with `Domain=.phonicfactory.com; Path=/; HttpOnly; Secure; SameSite=None` is sent on requests to any subdomain of `phonicfactory.com`. Browsers allow a cross-origin response to set such a cookie when CORS `credentials: true` is in play and the request was made with `credentials: 'include'`.
+1. **Cookie stays first-party; bearer-forwarding bridges origins.** The `__session` cookie is set with no `Domain` attribute, `Path=/`, `HttpOnly`, `Secure` (when HTTPS), and `SameSite=lax` — so it's host-only on `voxpop.phonicfactory.com` and never leaks to `api.phonicfactory.com` via cookie travel. The cross-origin bridge is `coreApiFetch` in apps/web's RSC layer reading the cookie value and forwarding it as `Authorization: Bearer <cookie>`. This is intentional: a `SameSite=None` + `Domain=.phonicfactory.com` cookie would survive cross-origin XHRs but creates the same ITP / cookie-partitioning headaches that retired the embed popup flow. Forwarding via the Authorization header keeps everything explicit and doesn't depend on browser cookie-policy behavior.
 2. **Bearer is the durable contract.** Web (browser), web (RSC, via cookie value forwarded as Bearer for backend-to-backend calls), mobile, and embed all hit core-api with `Authorization: Bearer <something>`. Today it's a Firebase ID token; long term it could be a DID-based JWT (see `specs/4c-atproto-prompts.md`'s "Strategic Alignment Notes"). Swapping the issuer is a `TokenProvider` swap on the client and a `TokenVerifier` swap on the server — the wire contract is unchanged.
-3. **One source of truth for the API.** `/auth/session` lives in core-api, so the public mirror represents the full public API surface. Self-hosters get the same shape.
+3. **One source of truth for the API (target state).** `/auth/session` mounting is the last apps/web `/api/v1/*` route handler still living in apps/web rather than core-api — PR-F3b stage 4 moves it across, after which the public mirror represents the full public API surface and self-hosters get the same shape. Today the route still lives at [apps/web/src/app/api/v1/auth/session/route.ts](../apps/web/src/app/api/v1/auth/session/route.ts) and apps/web's `ensureSessionCookie` mints the cookie locally.
 
 ## Embedded Widget Auth — pending-upload + top-frame redirect
 
