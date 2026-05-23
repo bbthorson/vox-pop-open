@@ -45,32 +45,6 @@ interface RepliesTabProps {
     initialPrompts: PromptView[];
 }
 
-const FILTERS_LS_KEY = 'voxpop:replies-feed-filters';
-
-function readPersistedFilters(): Filters | null {
-    if (typeof window === 'undefined') return null;
-    try {
-        const raw = window.localStorage.getItem(FILTERS_LS_KEY);
-        if (!raw) return null;
-        const parsed = JSON.parse(raw);
-        if (
-            parsed &&
-            typeof parsed === 'object' &&
-            ['live', 'archived', 'all'].includes(parsed.status) &&
-            ['all', 'read', 'unread'].includes(parsed.readStatus)
-        ) {
-            return {
-                promptId: typeof parsed.promptId === 'string' ? parsed.promptId : null,
-                status: parsed.status,
-                readStatus: parsed.readStatus,
-            };
-        }
-    } catch {
-        // ignore — fall through to default
-    }
-    return null;
-}
-
 const DEFAULT_FILTERS: Filters = {
     promptId: null,
     status: 'live',
@@ -84,43 +58,31 @@ export function RepliesTab({
     initialReadStatus,
     initialPrompts,
 }: RepliesTabProps) {
-    // Filters: hydrate from URL (via SSR-passed props) → localStorage →
-    // default, in that order. The URL wins because a shared deep-link is an
-    // explicit "open this view"; localStorage is a "remember where I was"
-    // nicety; default is the cold start.
+    // Filter state is seeded purely from the server-passed URL props. URL is
+    // the single source of truth — bookmarks and back/forward provide the
+    // "remember where I was" UX without dragging `localStorage` into the
+    // hydration path.
     //
-    // (PR 2 will move to URL-only — see specs/decoupling-migration.md for the
-    // hydration-pattern cleanup that drops localStorage.)
-    const [filters, setFilters] = useState<Filters>(() => {
-        const hasUrlFilter = Boolean(initialPromptId) || initialStatus !== undefined || initialReadStatus !== undefined;
-        if (hasUrlFilter) {
-            return {
-                promptId: initialPromptId ?? null,
-                status: initialStatus ?? 'live',
-                readStatus: initialReadStatus ?? 'all',
-            };
-        }
-        return readPersistedFilters() ?? DEFAULT_FILTERS;
-    });
+    // Earlier revisions read `localStorage` inside `useState`'s initializer,
+    // which silently broke SSR-hydration: the server seeded React Query's
+    // cache for the URL-derived filter key, but the client's first render
+    // computed a *different* key from localStorage → the cache lookup
+    // missed → `useInfiniteQuery` fired an unwanted `/replies/feed` request
+    // on mount. Pure URL → server and client compute the same filter key
+    // deterministically; the SSR-seeded page hits the cache; no fetch.
+    const [filters, setFilters] = useState<Filters>(() => ({
+        promptId: initialPromptId ?? null,
+        status: initialStatus ?? DEFAULT_FILTERS.status,
+        readStatus: initialReadStatus ?? DEFAULT_FILTERS.readStatus,
+    }));
     // Selection uses the shared URL-sync hook (push-based, popstate-listening,
-    // other params preserved). Filters keep bespoke handling below because
-    // they're multi-param with localStorage backing.
+    // other params preserved).
     const [selectedReplyId, setSelectedReplyId] = useUrlSyncedSelection('replyId', initialReplyId ?? null);
 
     // Search query is owned here so it can be threaded into both the panel's
     // Input and the `useReplySearch` hook below — and into ReplyListItem for
     // result-text highlighting.
     const [searchQuery, setSearchQuery] = useState('');
-
-    // Persist filters across visits.
-    useEffect(() => {
-        if (typeof window === 'undefined') return;
-        try {
-            window.localStorage.setItem(FILTERS_LS_KEY, JSON.stringify(filters));
-        } catch {
-            // localStorage quota or disabled — fine to ignore for a UX nicety
-        }
-    }, [filters]);
 
     const {
         replies: feedReplies,

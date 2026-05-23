@@ -117,6 +117,18 @@ export default async function DashboardPage(props: PageProps) {
   // `serverProxy.feeds.getPeopleList(currentUserId, currentOrg)` above.
   queryClient.setQueryData(['people-list', currentOrg ?? null], { enrichedRepliers });
 
+  // Hydrate the prompts list — matches `useDashboardData`'s `useInfiniteQuery`
+  // shape (`{ pages: [{ items, nextCursor }], pageParams: [undefined] }`)
+  // and the same `['prompts', '']` queryKey the hook reads. PerformanceTab
+  // used to do this seeding in a post-mount `useEffect`; centralizing it
+  // here means all three tabs share one hydration pattern: page.tsx seeds,
+  // `<HydrationBoundary>` ships the dehydrated state, client hooks read with
+  // `refetchOnMount: false`.
+  queryClient.setQueryData(['prompts', ''], {
+    pages: [{ items: prompts, nextCursor: null }],
+    pageParams: [undefined],
+  });
+
   // Hydrate prompt data if deep-linked
   if (promptId && prompt) {
     queryClient.setQueryData(['prompt', promptId], prompt);

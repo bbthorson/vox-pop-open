@@ -1,7 +1,7 @@
 'use client';
 
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { ReplyView } from 'shared/types';
 import { useAuth } from '@/components/auth/FirebaseAuthProvider';
 
@@ -87,6 +87,33 @@ export function useReplyFeed(filters: ReplyFeedFilters) {
         // don't immediately refetch on mount.
         refetchOnMount: false,
     });
+
+    // Dev-only safeguard: warn if the hook fires a fetch on first mount.
+    // The dashboard page seeds the cache server-side; a client fetch on
+    // mount means the client's first-render filter key drifted from the
+    // server's (the bug that motivated dropping localStorage). Catching
+    // a regression here is much cheaper than tracking it down via DevTools
+    // Network tabs after the fact. Stripped in prod via NODE_ENV gate.
+    //
+    // Critically, the ref flips on the FIRST tick — whether or not we
+    // warned. Without that, a hydrated mount (data present, no warn) leaves
+    // the ref `false`, and the very next filter change (which legitimately
+    // fetches against a new key) would trip a false-positive warning.
+    const hasCheckedMountRef = useRef(false);
+    useEffect(() => {
+        if (process.env.NODE_ENV !== 'development' || hasCheckedMountRef.current) return;
+        if (query.isFetching && !query.data) {
+            hasCheckedMountRef.current = true;
+            console.warn(
+                '[useReplyFeed] Fired a fetch on first mount — SSR cache seed in ' +
+                'dashboard/page.tsx may not match this filter key. Check that the ' +
+                'client and server compute the same filterKey for filters:',
+                filters,
+            );
+        } else if (query.data) {
+            hasCheckedMountRef.current = true;
+        }
+    }, [query.isFetching, query.data, filters]);
 
     // Flatten paginated results so the consumer sees a single array.
     const replies = useMemo<ReplyView[]>(
