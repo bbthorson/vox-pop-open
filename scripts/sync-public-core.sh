@@ -59,10 +59,21 @@ git pull origin main
 
 for prefix in "${SUBTREES[@]}"; do
     branch="sync-${prefix//\//-}"
-    echo "→ subtree merge origin/$branch into $prefix"
-    if ! git subtree merge --prefix="$prefix" -m "sync: $prefix from private master" "origin/$branch"; then
-        echo "✗ merge conflict in $prefix — resolve manually then re-run" >&2
-        exit 1
+    # First-time prefix bootstrap: if the prefix doesn't exist yet in
+    # public main, `git subtree merge` can't establish a merge base —
+    # fall back to `git subtree add`. (See workflow file for context.)
+    if [ ! -d "$prefix" ]; then
+        echo "→ subtree ADD origin/$branch into $prefix (new prefix)"
+        if ! git subtree add --prefix="$prefix" -m "sync: bootstrap $prefix from private master" "origin/$branch"; then
+            echo "✗ subtree add failed for $prefix" >&2
+            exit 1
+        fi
+    else
+        echo "→ subtree merge origin/$branch into $prefix"
+        if ! git subtree merge --prefix="$prefix" -m "sync: $prefix from private master" "origin/$branch"; then
+            echo "✗ merge conflict in $prefix — resolve manually then re-run" >&2
+            exit 1
+        fi
     fi
 done
 

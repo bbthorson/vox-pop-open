@@ -96,18 +96,32 @@ jobs:
           had_changes=0
           for prefix in $SUBTREES; do
             branch="sync-${prefix//\//-}"
-            echo "→ subtree merge origin/$branch into $prefix"
             before=$(git rev-parse HEAD)
-            if git subtree merge --prefix="$prefix" \
-                -m "sync: $prefix from private master ($GITHUB_SHA)" \
-                "origin/$branch"; then
-              after=$(git rev-parse HEAD)
-              if [ "$before" != "$after" ]; then
-                had_changes=1
+            # First-time prefix bootstrap: if the prefix doesn't exist
+            # yet in public main, `git subtree merge` can't establish a
+            # merge base. Use `git subtree add` instead. This unblocked
+            # the apps/embed addition (PR #450) — see commit history of
+            # this file for the original outage.
+            if [ ! -d "$prefix" ]; then
+              echo "→ subtree ADD origin/$branch into $prefix (new prefix)"
+              if ! git subtree add --prefix="$prefix" \
+                  -m "sync: bootstrap $prefix from private master ($GITHUB_SHA)" \
+                  "origin/$branch"; then
+                echo "::error::subtree add failed for $prefix"
+                exit 1
               fi
             else
-              echo "::error::subtree merge conflict in $prefix — resolve manually"
-              exit 1
+              echo "→ subtree merge origin/$branch into $prefix"
+              if ! git subtree merge --prefix="$prefix" \
+                  -m "sync: $prefix from private master ($GITHUB_SHA)" \
+                  "origin/$branch"; then
+                echo "::error::subtree merge conflict in $prefix — resolve manually"
+                exit 1
+              fi
+            fi
+            after=$(git rev-parse HEAD)
+            if [ "$before" != "$after" ]; then
+              had_changes=1
             fi
           done
           echo "had_changes=$had_changes" >> "$GITHUB_OUTPUT"
