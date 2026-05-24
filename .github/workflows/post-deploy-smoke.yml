@@ -1,0 +1,155 @@
+name: Post-deploy smoke probe
+
+# Runs after `Sync core to public mirror` succeeds — pushing public main
+# triggers an App Hosting rollout of vox-pop-core-api, and once that
+# rollout settles this probe asserts /api/v1/system/* is actually
+# reachable with the deployed SYSTEM_AUTH_TOKEN.
+#
+# Why this exists: the 2026-05-24 rollout outage post-mortem
+# (docs/4b-carveout-runbook.md § "Post-mortem: 2026-05-24 rollout
+# outage") had two "latent until exercised" blockers — a missing Secret
+# Manager value and a shadowing apphosting.yaml missing a binding —
+# that the rollout reported as successful but that left system-auth
+# endpoints serving 503. This workflow catches that class of failure
+# the moment it would have surfaced.
+#
+# Failure modes by HTTP status:
+#   503 "System auth not configured" → SYSTEM_AUTH_TOKEN env var unset
+#       in the deployed container. Means apphosting.yaml binding is
+#       missing OR the secret was never created in Secret Manager.
+#   401                              → token in Secret Manager differs
+#       from what the deployed container has (drift / lock-step bug).
+#   404                              → route isn't deployed; rollout
+#       completed but the build is on stale code.
+#
+# Setup (one-time):
+#   1. Create a GCP service account with the role
+#      `roles/secretmanager.secretAccessor` on the SYSTEM_AUTH_TOKEN
+#      secret (project: vox-pop-simple).
+#   2. Generate a JSON key and store it as the GitHub repo secret
+#      `GCP_SMOKE_PROBE_SA_KEY` (Settings → Secrets and variables →
+#      Actions). The probe uses this to call
+#      `gcloud secrets versions access`.
+#   3. Optional: rotate the SA key annually. Drift between the SA's
+#      view of the secret and the deployed container's view is exactly
+#      what the probe catches, so the cost of drift is contained.
+
+on:
+  workflow_run:
+    workflows: ['Sync core to public mirror']
+    types: [completed]
+  workflow_dispatch: # allow manual ad-hoc verification
+
+jobs:
+  probe:
+    # Only run when the upstream sync actually succeeded. workflow_run
+    # also fires on failures and we don't want noise then — the sync
+    # workflow's own failure is the signal in that case.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check GCP_SMOKE_PROBE_SA_KEY secret
+        env:
+          SA_KEY: ${{ secrets.GCP_SMOKE_PROBE_SA_KEY }}
+        run: |
+          if [ -z "$SA_KEY" ]; then
+            echo "::error::GCP_SMOKE_PROBE_SA_KEY secret is not set — see workflow file header for setup."
+            exit 1
+          fi
+
+      - name: Authenticate to GCP
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SMOKE_PROBE_SA_KEY }}
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Fetch SYSTEM_AUTH_TOKEN from Secret Manager
+        id: fetch_token
+        run: |
+          token=$(gcloud secrets versions access latest \
+            --secret=SYSTEM_AUTH_TOKEN \
+            --project=vox-pop-simple)
+          if [ -z "$token" ]; then
+            echo "::error::SYSTEM_AUTH_TOKEN resolved to empty string from Secret Manager."
+            exit 1
+          fi
+          # Register as a masked secret so it never appears in logs.
+          echo "::add-mask::$token"
+          echo "token=$token" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for App Hosting rollout to settle
+        # Rollouts triggered by the public-main push typically take 5–10
+        # minutes to become serving. Probing too early hits the old
+        # container and gives a false pass. Skip the wait on manual
+        # dispatch — there's no in-flight rollout to wait for.
+        if: github.event_name != 'workflow_dispatch'
+        run: sleep 300
+
+      - name: Probe /api/v1/system/rate-limit/check
+        env:
+          TOKEN: ${{ steps.fetch_token.outputs.token }}
+        run: |
+          set -u
+          url="https://api.phonicfactory.com/api/v1/system/rate-limit/check"
+          body='{"key":"smoke-probe","limit":100,"windowMs":60000}'
+
+          # Retry budget: 10 attempts at 30s = up to 5 more minutes on
+          # top of the initial 5-min sleep. Total wait window ≈ 10 min.
+          # Long enough for any healthy rollout to land; short enough
+          # that genuinely broken deploys page the operator promptly.
+          attempts=10
+          sleep_between=30
+
+          for i in $(seq 1 $attempts); do
+            echo "::group::attempt $i/$attempts"
+            http_code=$(curl -sS -o /tmp/probe-body.txt -w '%{http_code}' \
+              -X POST "$url" \
+              -H "Authorization: Bearer $TOKEN" \
+              -H "Content-Type: application/json" \
+              -d "$body" \
+              --max-time 15 || echo "000")
+
+            body_out=$(cat /tmp/probe-body.txt 2>/dev/null || echo '')
+            echo "status=$http_code"
+            echo "body=$body_out"
+            echo "::endgroup::"
+
+            if [ "$http_code" = "200" ]; then
+              # Confirm the JSON envelope says success — guards against
+              # an unrelated 200 (e.g. a future redirect/HTML shim).
+              if echo "$body_out" | grep -q '"success":true'; then
+                echo "✅ probe passed on attempt $i"
+                exit 0
+              fi
+              echo "::warning::200 received but body did not match success envelope"
+            fi
+
+            # Hard failures — no point retrying these. The misconfig is
+            # exactly what we deployed; waiting won't fix it.
+            case "$http_code" in
+              401)
+                echo "::error::401 — SYSTEM_AUTH_TOKEN in Secret Manager does not match the deployed container's value. Either the secret was rotated without redeploy, or the apphosting.yaml binding references a different secret name."
+                exit 1
+                ;;
+              503)
+                # Could still be transient during rollout — keep retrying
+                # but surface as the most-likely cause on final failure.
+                echo "::warning::503 — system-auth not configured in the live container (will retry; if persistent: apphosting.yaml binding missing or secret unset)"
+                ;;
+              404)
+                echo "::warning::404 — route not present in deployed build (will retry; if persistent: rollout is on stale code)"
+                ;;
+            esac
+
+            if [ "$i" -lt "$attempts" ]; then
+              sleep $sleep_between
+            fi
+          done
+
+          echo "::error::Probe never returned a successful response after $attempts attempts. Last status: $http_code. See attempt logs above for the failure pattern; cross-reference with the failure-mode table in docs/4b-carveout-runbook.md."
+          exit 1

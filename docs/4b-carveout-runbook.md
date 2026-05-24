@@ -291,7 +291,7 @@ A five-blocker cascade kept private master's commits from reaching production fo
 
 ### Lessons / patterns to recognize
 
-1. **"Latent until exercised" failures hide in the public mirror.** Blocker #1 sat for three days because no caller was hitting the new secret-gated endpoint. Blocker #5 sat undetected for five days for the same reason. Mitigation: add an end-to-end smoke probe to the post-deploy verification — at minimum, hit `/api/v1/system/rate-limit/check` with the system token after every core-api rollout to confirm system-auth resolves.
+1. **"Latent until exercised" failures hide in the public mirror.** Blocker #1 sat for three days because no caller was hitting the new secret-gated endpoint. Blocker #5 sat undetected for five days for the same reason. Mitigation wired: `.github/workflows/post-deploy-smoke.yml` runs on `workflow_run` after `Sync core to public mirror` succeeds, waits out the App Hosting rollout (~5 min), then probes `POST /api/v1/system/rate-limit/check` with the live `SYSTEM_AUTH_TOKEN` pulled from Secret Manager. A non-200 / `success!=true` response fails the workflow loudly. See the "Post-deploy smoke probe" section below for setup + failure-mode interpretation.
 
 2. **`npm prune --production` and workspace `prepare` hooks don't mix.** Any workspace package that uses `prepare` to build dist artifacts will fail App Hosting's prune step unless the build tool survives the prune. The `command -v tsc` guard is the cheapest fix; the more thorough fix would be to move the build out of `prepare` entirely (consumers explicitly run `npm run build -w <package>` before they import). Worth revisiting if the guard pattern propagates.
 
@@ -329,3 +329,40 @@ When the next public-mirror `npm install --package-lock-only` surfaces audit noi
 3. For everything else, ask: **is the vulnerable code path actually reachable in any deployed surface on the public mirror?** Most advisories assume attacker-controlled input that we never surface (proto descriptors, JSX, HTTP_PROXY env, dev-server endpoints). Grep `apps/` and `packages/` for the affected API surface — the public mirror carries `apps/core-api` (the main attack surface, all firebase-admin / hono / proto / xml deps live here), `apps/embed` (browser-side embed widget — minimal deps but check anyway), plus the `packages/{core,shared,design-tokens,embed-ui}` shared code. Most advisories will only matter for `apps/core-api`, but don't assume — grep first.
 4. If reachable or genuinely uncertain → bump it, one PR per package, lockfile-only when possible.
 5. If not reachable and not trivially fixable → add a row to the "Accepted advisories" table with the reasoning + a re-evaluate trigger. Better than re-debating it next time.
+
+## Post-deploy smoke probe
+
+`.github/workflows/post-deploy-smoke.yml` is the mitigation for Lesson 1 above. It chains off the sync workflow and verifies that the deployed core-api is actually serving system-auth-gated traffic — catching the class of failure where the rollout reports green but the live container's `SYSTEM_AUTH_TOKEN` is empty (Blocker #1 / #5 of the post-mortem).
+
+### What it does
+
+1. Fires on `workflow_run` completion of `Sync core to public mirror` (only when that workflow's conclusion is `success`). Also runnable on demand via `workflow_dispatch`.
+2. Authenticates to GCP using the `GCP_SMOKE_PROBE_SA_KEY` repo secret (a service-account JSON with `roles/secretmanager.secretAccessor` on the `SYSTEM_AUTH_TOKEN` secret in project `vox-pop-simple`).
+3. Pulls the live token via `gcloud secrets versions access latest --secret=SYSTEM_AUTH_TOKEN`.
+4. Waits 5 minutes (skipped on manual dispatch) so the App Hosting rollout triggered by the sync's push to public main has time to swap the serving container.
+5. Loops `POST https://api.phonicfactory.com/api/v1/system/rate-limit/check` up to 10× at 30s intervals. Passes the moment a `200` comes back with `"success":true`. Total wait window ≈ 10 minutes.
+
+### Setup (one-time)
+
+1. **Create the service account** in the GCP console for project `vox-pop-simple`. Name it something like `smoke-probe`. Grant only `roles/secretmanager.secretAccessor` — scoped tightly to the `SYSTEM_AUTH_TOKEN` secret if the console UI exposes that (otherwise project-level is acceptable; it's a read-only role).
+2. **Generate a JSON key** for the SA and download it.
+3. **Add the key as a repo secret** on this repo: Settings → Secrets and variables → Actions → New repository secret → name `GCP_SMOKE_PROBE_SA_KEY`, value = the JSON file's contents (paste the whole JSON).
+4. **Verify by manual dispatch**: Actions → "Post-deploy smoke probe" → Run workflow. Should pass within ~30s when no rollout is in flight.
+
+### Reading a failure
+
+The workflow logs include the HTTP status of every attempt. Cross-reference:
+
+| Status pattern | Meaning | Fix |
+|---|---|---|
+| All `503` across the retry budget | `SYSTEM_AUTH_TOKEN` env var is empty in the deployed container | The shadowing root `apphosting.yaml` on the public mirror is missing the binding, OR the secret exists in Secret Manager but the service account that App Hosting uses can't access it. Diff the public mirror's root `apphosting.yaml` against `apps/core-api/apphosting.yaml`. |
+| Immediate `401`, no retries | Token in Secret Manager (what the probe sent) differs from what the deployed container has | Either a secret rotation that didn't trigger a redeploy, or the binding references a different secret name on one side. Re-deploy core-api to pick up the latest secret version. |
+| All `404` across the retry budget | Route isn't deployed | The rollout completed against stale code. Check the App Hosting deployment list for the active rollout's commit SHA vs `bbthorson/vox-pop-core` `main`. |
+| First few attempts fail then `200` | Healthy — rollout took longer than the initial 5-min wait | No action. Consider lengthening the wait if this recurs. |
+| All `000` (curl timeout) | Network or DNS failure to `api.phonicfactory.com` | Almost certainly unrelated to the deploy; investigate separately. |
+
+### When to update this probe
+
+- **New `/api/v1/system/*` endpoints**: don't add them here. The rate-limit/check endpoint is sufficient as a canary for the whole system-auth chain (it exercises the same middleware and same env-var resolution that every other system endpoint does). Probing more endpoints adds maintenance cost without catching new failure modes.
+- **`SYSTEM_AUTH_TOKEN` rename or split**: update the `gcloud secrets versions access` invocation in the workflow.
+- **Custom domain change**: update the hardcoded `api.phonicfactory.com` URL.
