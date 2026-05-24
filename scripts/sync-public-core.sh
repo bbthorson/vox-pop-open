@@ -22,13 +22,15 @@
 #
 # This script is the manual fallback. Normal flow is automatic:
 # .github/workflows/sync-public-core.yml runs on every push to master that
-# touches one of the three subtrees.
+# touches one of the synced subtrees. Keep the SUBTREES array below in
+# sync with the workflow's SUBTREES env var (and its paths: filter) any
+# time a new prefix gets added to the carve-out.
 
 set -euo pipefail
 
 PUBLIC_REPO_PATH=${VOX_POP_CORE_PATH:-$HOME/Code/personal/vox-pop-core}
 PUBLIC_REMOTE_URL=${VOX_POP_CORE_REMOTE:-https://github.com/bbthorson/vox-pop-core.git}
-SUBTREES=(apps/core-api packages/core packages/shared)
+SUBTREES=(apps/core-api apps/embed packages/core packages/shared packages/design-tokens packages/embed-ui)
 PRIVATE_REPO_PATH=$(git -C "$(dirname "$0")/.." rev-parse --show-toplevel)
 
 if [[ ! -d "$PUBLIC_REPO_PATH/.git" ]]; then

@@ -203,30 +203,100 @@ Underneath, this is just:
 
 ```bash
 git remote add core-public https://github.com/bbthorson/vox-pop-core.git  # one-time
-git subtree push --prefix=apps/core-api    core-public sync-apps-core-api
-git subtree push --prefix=packages/core    core-public sync-packages-core
-git subtree push --prefix=packages/shared  core-public sync-packages-shared
-# then in the public repo:
-git subtree merge --prefix=apps/core-api   -m "sync: apps/core-api"   origin/sync-apps-core-api
-git subtree merge --prefix=packages/core   -m "sync: packages/core"   origin/sync-packages-core
-git subtree merge --prefix=packages/shared -m "sync: packages/shared" origin/sync-packages-shared
-git push origin main
+# Subtree-push each prefix from the SUBTREES list. Current list (keep in
+# sync with .github/workflows/sync-public-core.yml + scripts/sync-public-core.sh):
+#   apps/core-api  apps/embed  packages/core  packages/shared
+#   packages/design-tokens  packages/embed-ui
+for prefix in apps/core-api apps/embed packages/core packages/shared packages/design-tokens packages/embed-ui; do
+    branch="sync-${prefix//\//-}"
+    git subtree push --prefix="$prefix" core-public "$branch"
+done
+# then in the public repo, subtree-merge each into main and push.
 ```
 
 `git subtree push` is fairly heavy — it re-walks history every time. For frequent updates, switch to a `git filter-repo` based mirror script. Not needed yet at solo-developer cadence.
 
+### Adding a new workspace package to the sync list
+
+When you scaffold a new `packages/*` or `apps/*` that belongs in open-core, three places need updates **in lockstep** or rollouts will silently break (see post-mortem at the bottom of this file):
+
+1. **Sync workflow + script** — append the new prefix to the `SUBTREES` list in both `.github/workflows/sync-public-core.yml` (where it's defined as an env-var string) and `scripts/sync-public-core.sh` (where it's defined as a bash array), and to the `paths:` filter on the workflow's `push:` trigger. Both files now handle first-time prefix bootstrap automatically (they fall back to `git subtree add` when `git subtree merge` finds no existing prefix in public main), so manual bootstrapping is no longer required — but the SUBTREES list update IS required.
+
+2. **Public mirror's root `package.json` workspaces field** — only needed if the new package lives at a path the existing globs (`apps/*`, `packages/*`) don't cover. The current globs catch any new direct child of those dirs, so this is usually a no-op. Verify with `node -e "console.log(require('./package.json').workspaces)"` in the public clone.
+
+3. **Public mirror's root `package-lock.json`** — must be regenerated after the new workspace package is synced, otherwise App Hosting's `npm ci` fails with `EUSAGE: Missing N packages from lock file`. Run `npm install --package-lock-only` in a local clone of the public repo, then commit + push. The auto-sync doesn't touch the lockfile.
+
+Optional but worth considering: if the new package introduces deps that aren't needed at runtime for `apps/core-api` (e.g. a UI-only package), edit the public mirror's root `package.json` `build` script to skip building it. The current script enumerates exactly what core-api needs:
+
+```json
+"build": "npm run build -w @vox-pop/core -w @vox-pop/shared -w @vox-pop/core-api"
+```
+
+Adding a new UI package without thinking about this will pull its tsc-noEmit and vite-build steps into core-api's App Hosting build, where they may fail on transitive type-collisions even if they're fine in private's monorepo (different lockfile resolution).
+
 ### Files at the public repo root
 
-The public repo has a root `apphosting.yaml` (with `rootDirectory: apps/core-api` + the env block) that **shadows** the `apps/core-api/apphosting.yaml` carried in by the subtree split. App Hosting uses the root one because the backend is configured with `rootDirectory: /`. The lower file is kept for parity with the private monorepo's source tree but is unused at deploy time.
+The public repo has its own root-level scaffolding that is **not** part of any subtree sync. These files are the public mirror's responsibility to keep coherent with whatever's coming in via the synced prefixes. Forgetting to update one of them is the canonical cause of "rollout succeeded but the deployed container behaves wrong" failures (see post-mortem below).
 
-Root-level public-repo files (`apphosting.yaml`, root `package.json`, `tsconfig.json`, etc.) are **not** part of the auto-sync. They're managed by direct commits to the public repo (which Brad makes on the rare occasions they need to change).
+| File | Purpose | When to update |
+|---|---|---|
+| `apphosting.yaml` (at root) | The actual config App Hosting reads for `vox-pop-core-api`. **Shadows** `apps/core-api/apphosting.yaml`. | Any time private's `apps/core-api/apphosting.yaml` changes its `env:` block (new secret binding, new env var) — mirror the change here. The synced file in `apps/core-api/apphosting.yaml` is documentation only. |
+| `package.json` (workspaces) | Declares which workspace packages exist. | Globs (`apps/*`, `packages/*`) catch most additions automatically. Only edit if a new package lands at an unusual path. |
+| `package.json` (`build` script) | Drives `npm run build` at deploy time. | When a new workspace package's `build` would slow down or break the core-api deploy (UI packages, type-only packages). Enumerate just what core-api needs. |
+| `package-lock.json` | Pins the install tree for `npm ci`. | Every time a workspace package's `package.json` dependencies change in private — the sync will bring in the new package.json but the lockfile resolution has to be regenerated here (`npm install --package-lock-only`). |
+| `tsconfig.json` | Root TS config for the public workspace. | When a new package's `paths`/`references` need to be visible from the public mirror's TS toolchain. |
 
-## What's NOT in the carve-out (yet)
+All five drift in different ways. The discipline: after merging a private PR that touches workspace shapes or backend config, do a `diff` between private's equivalents and the public mirror's. The runbook's "Adding a new workspace package" subsection above is a checklist for the most common case.
 
-These are planned for later 4b PRs, not the initial split:
+## What's in the carve-out
 
-- **`apps/embed/`** — Vite + React iframe client carved out of `apps/web/src/components/public/*`. Needs the carve-out work in apps/web first.
-- **`packages/embed-ui/`** — Shared UI library backing both `apps/embed/` (open) and `apps/web` (closed).
-- **GitHub Pages docs site** — landing + API reference + embed how-to. Lands once `apps/embed/` is on the public repo.
+As of 2026-05-24, the public mirror carries six subtree prefixes (in `SUBTREES` order in the sync workflow):
 
-These all flow through the same `git subtree split` mechanism once they exist.
+- `apps/core-api/` — Hono service. The deployable; this is what `vox-pop-core-api` App Hosting builds.
+- `apps/embed/` — Vite + React iframe client (PR #450). Deploys to **Firebase Hosting**, not App Hosting. Its `build` is intentionally excluded from the core-api root build script.
+- `packages/core/` — domain logic (Phase 4a port).
+- `packages/shared/` — Zod schemas + types.
+- `packages/design-tokens/` — CSS variables, TS constants, Tailwind preset (PR #448).
+- `packages/embed-ui/` — composed React components shared between apps/web and apps/embed (PR #449).
+
+Still planned, not yet shipped:
+
+- **GitHub Pages docs site** — landing + API reference + embed how-to. Will land once apps/embed's hosting story is verified.
+
+## Post-mortem: 2026-05-24 rollout outage
+
+A five-blocker cascade kept private master's commits from reaching production for roughly 48 hours (2026-05-22 evening → 2026-05-24 mid-day). Documenting here so the patterns are recognized faster next time.
+
+### Timeline
+
+- **2026-05-19 (PR #423)**: `apps/core-api/apphosting.yaml` (private) gains a `SYSTEM_AUTH_TOKEN` secret binding. The secret was never created in Secret Manager. Latent — no caller exercised the binding yet, so the misconfig went unnoticed.
+- **2026-05-22**:
+  - PR #446 (stage 1 of PR-F3b) adds `SYSTEM_AUTH_TOKEN` to root `apphosting.yaml` (private — for the web backend). Web rollout begins failing on missing secret.
+  - PRs #448, #449 add `packages/design-tokens` and `packages/embed-ui` with `"prepare": "tsc"` scripts. Sets up blocker #2 (latent).
+  - PR #450 adds `apps/embed` to the SUBTREES list. Sync workflow starts failing because the public mirror doesn't have an `apps/embed` prefix yet for `git subtree merge` to merge into. All subsequent syncs fail at the `apps/embed` step, before pushing public main → core-api stops receiving updates without any signal on the private repo (workflow runs are red but easy to miss).
+- **2026-05-23**: PR-F3b stages 2-5 land on private master. None of them deploy because:
+  - Web rollouts blocked on blocker #1 (secret) + #2 (prune).
+  - Core-api rollouts blocked because the sync workflow can't push public main (blocker #3).
+- **2026-05-24**: Investigation begins. Five blockers fixed in this order:
+
+### The five blockers
+
+| # | Blocker | Surfaced | Root cause | Fix |
+|---|---|---|---|---|
+| 1 | `SYSTEM_AUTH_TOKEN` secret missing in Secret Manager | App Hosting "Misconfigured Secret" at preparer step | Binding referenced a secret that was never created | `firebase apphosting:secrets:set SYSTEM_AUTH_TOKEN` + grantaccess to both backends |
+| 2 | `npm prune --production` retriggered workspace `prepare` scripts after dev deps removed | `tsc: not found` (code 127) during build step | npm's prune behavior with workspaces re-runs `prepare` hooks; `tsc` lives in devDependencies which prune just removed | Guard `prepare` with `command -v tsc` (commit 0e5f97d) |
+| 3 | Sync workflow couldn't bootstrap new `apps/embed` prefix in public mirror | `fatal: 'apps/embed' does not exist; use 'git subtree add'` | `git subtree merge` requires the prefix to already exist; the workflow only used `merge`, not `add` | Workflow + script fall back to `git subtree add` for new prefixes (commit 2041da6). Plus one-time manual bootstrap. |
+| 4 | Public mirror's `package-lock.json` out of sync with synced workspace packages | `npm ci EUSAGE: Missing N packages from lock file` | Public mirror's lockfile isn't auto-synced from private; new workspace packages weren't reflected | Regenerate in a local clone with `npm install --package-lock-only` + commit |
+| 5 | Public mirror's root `apphosting.yaml` missing the `SYSTEM_AUTH_TOKEN` binding | Endpoints returned `503 "System auth not configured"` at runtime, even after code deployed | Root `apphosting.yaml` shadows the synced `apps/core-api/apphosting.yaml`; the shadowing file is public-mirror-only and not auto-synced | Add the binding to the shadowing file directly |
+
+### Lessons / patterns to recognize
+
+1. **"Latent until exercised" failures hide in the public mirror.** Blocker #1 sat for three days because no caller was hitting the new secret-gated endpoint. Blocker #5 sat undetected for five days for the same reason. Mitigation: add an end-to-end smoke probe to the post-deploy verification — at minimum, hit `/api/v1/system/rate-limit/check` with the system token after every core-api rollout to confirm system-auth resolves.
+
+2. **`npm prune --production` and workspace `prepare` hooks don't mix.** Any workspace package that uses `prepare` to build dist artifacts will fail App Hosting's prune step unless the build tool survives the prune. The `command -v tsc` guard is the cheapest fix; the more thorough fix would be to move the build out of `prepare` entirely (consumers explicitly run `npm run build -w <package>` before they import). Worth revisiting if the guard pattern propagates.
+
+3. **The public mirror has its own private files that need manual coordination.** The sync workflow only moves source files in the SUBTREES list; root-level config (`package.json`, `package-lock.json`, `apphosting.yaml`, `tsconfig.json`) is the operator's responsibility. The "Files at the public repo root" table above is the canonical list. When in doubt, diff against the equivalent file on private.
+
+4. **Workflow failures are easy to miss.** The sync workflow ran red for five consecutive commits before anyone noticed. Worth wiring a notification (Slack webhook, email-on-failure) for `.github/workflows/sync-public-core.yml` since failures there silently block production deploys. Lower-effort alternative: add the workflow's status to a daily check via `gh run list --workflow=sync-public-core.yml --limit=5`.
+
+5. **First-time prefix additions are now safe.** The workflow + script fall back to `git subtree add` for prefixes that don't yet exist in the public mirror. Future SUBTREES list additions don't need a manual bootstrap step — just append the prefix to the SUBTREES env var and the `paths:` filter, and the first sync will bootstrap it. (Still requires the lockfile regeneration step from "Adding a new workspace package" above.)
