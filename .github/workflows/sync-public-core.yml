@@ -88,6 +88,16 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
+      # Node.js is needed by the lockfile-refresh step that runs after the
+      # subtree merges. Match the `engines.node` field in the workspace
+      # package.json files (>=22). The cache option is intentionally off —
+      # we don't have a package-lock.json on the runner before the public
+      # mirror is cloned a step later.
+      - name: Set up Node.js (for lockfile refresh)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
       - name: Subtree-merge each sync-* branch into public main
         working-directory: public
         run: |
@@ -125,6 +135,36 @@ jobs:
             fi
           done
           echo "had_changes=$had_changes" >> "$GITHUB_OUTPUT"
+
+      # The public mirror has its own root `package.json` + `package-lock.json`
+      # (it's a standalone npm-workspaces deployable). The subtree pushes
+      # above carry workspace package.json updates (e.g. `apps/core-api/package.json`
+      # bumps), but the root lockfile is NOT in any subtree prefix and never
+      # gets touched by the subtree mechanism. If a workspace package.json
+      # changes a pinned dep, the public mirror's root lockfile goes stale
+      # and `npm ci` in App Hosting fails with a "lock file doesn't satisfy"
+      # error.
+      #
+      # Fix: regenerate the root lockfile via `npm install --package-lock-only`
+      # after the subtree merges. `--package-lock-only` skips the full
+      # install (we don't need node_modules in this CI step). If the
+      # lockfile drifted, commit the refresh as a follow-on commit before
+      # the final push.
+      #
+      # First observed outage: 2026-05-24 (hono ^4.6.0 → ^4.12.22 bump on
+      # private PR #466 left the public mirror's lockfile pinning hono@4.12.15;
+      # App Hosting build failed). See deploy log in the chat history.
+      - name: Refresh public mirror's root lockfile if drifted
+        working-directory: public
+        run: |
+          npm install --package-lock-only --no-audit --no-fund
+          if git diff --quiet -- package-lock.json; then
+            echo "Lockfile already in sync — no commit needed."
+          else
+            git add package-lock.json
+            git commit -m "sync: refresh root lockfile to match workspace package.json updates (${GITHUB_SHA:0:7})"
+            echo "Lockfile refreshed."
+          fi
 
       - name: Push public main
         working-directory: public
