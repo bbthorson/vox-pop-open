@@ -1,0 +1,77 @@
+name: Notify sync-public-core failures
+
+# Opens a GitHub issue when `Sync core to public mirror` finishes in a
+# failure state. Wired after the 2026-05-24 outage, where the sync
+# workflow ran red for five consecutive commits before anyone noticed —
+# see docs/4b-carveout-runbook.md § "Post-mortem: 2026-05-24 rollout
+# outage" lesson #4. Failures there silently block production deploys
+# (vox-pop-core-api ships from the public mirror), so they need to
+# surface somewhere humans review.
+#
+# Dedup: if an issue with the `sync-public-core-failure` label is
+# already open, this comments on it instead of opening a new one. A
+# repeat-failing workflow generates one tracking issue + N comments,
+# not N separate issues.
+#
+# Note: `workflow_run` only fires for workflow files on the repo's
+# default branch, so this needs to live on master to function.
+
+on:
+  workflow_run:
+    workflows: ['Sync core to public mirror']
+    types: [completed]
+
+jobs:
+  open-issue:
+    if: ${{ github.event.workflow_run.conclusion == 'failure' }}
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          EVENT: ${{ github.event.workflow_run.event }}
+        run: |
+          set -euo pipefail
+          label='sync-public-core-failure'
+
+          # Ensure the label exists (idempotent — ignore error if it
+          # already does).
+          gh label create "$label" \
+            --color B60205 \
+            --description 'sync-public-core.yml workflow failure' \
+            2>/dev/null || true
+
+          body=$(cat <<EOF
+          The \`Sync core to public mirror\` workflow finished in a failure state.
+
+          - Run: ${RUN_URL}
+          - Commit: \`${HEAD_SHA}\`
+          - Trigger: \`${EVENT}\`
+
+          The public mirror at \`bbthorson/vox-pop-core\` is stale until this is resolved, and \`vox-pop-core-api\` will deploy stale code (or no code at all if the failure happens mid-bootstrap).
+
+          See \`docs/4b-carveout-runbook.md\` § "keeping the public repo in sync" for recovery steps.
+          EOF
+          )
+
+          existing=$(gh issue list \
+            --label "$label" \
+            --state open \
+            --json number \
+            --jq '.[0].number // empty')
+
+          if [ -n "$existing" ]; then
+            echo "Commenting on existing tracking issue #$existing"
+            echo "$body" | gh issue comment "$existing" --body-file -
+          else
+            echo 'Creating new tracking issue'
+            echo "$body" | gh issue create \
+              --title 'sync-public-core failing' \
+              --label "$label" \
+              --body-file -
+          fi
