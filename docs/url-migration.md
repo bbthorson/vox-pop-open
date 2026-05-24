@@ -80,7 +80,7 @@ NSIDs are stable identifiers per spec.
 - `packages/shared/nsid.ts`
 - `packages/shared/types/records.ts` (AT URI examples)
 - `packages/core/services/atproto-lexicon.ts` + test
-- `specs/lexicons.md`, `specs/4c-atproto-prompts.md`
+- `specs/4c-atproto-prompts.md` (lexicon spec lives at `lexicons/README.md` post-4c)
 
 (If the brand migrates AND we want NSIDs to track it, that's a
 breaking lexicon change requiring publish-side migration of every

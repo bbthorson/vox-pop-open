@@ -206,8 +206,8 @@ git remote add core-public https://github.com/bbthorson/vox-pop-core.git  # one-
 # Subtree-push each prefix from the SUBTREES list. Current list (keep in
 # sync with .github/workflows/sync-public-core.yml + scripts/sync-public-core.sh):
 #   apps/core-api  apps/embed  packages/core  packages/shared
-#   packages/design-tokens  packages/embed-ui
-for prefix in apps/core-api apps/embed packages/core packages/shared packages/design-tokens packages/embed-ui; do
+#   packages/design-tokens  packages/embed-ui  lexicons
+for prefix in apps/core-api apps/embed packages/core packages/shared packages/design-tokens packages/embed-ui lexicons; do
     branch="sync-${prefix//\//-}"
     git subtree push --prefix="$prefix" core-public "$branch"
 done
@@ -250,7 +250,7 @@ All five drift in different ways. The discipline: after merging a private PR tha
 
 ## What's in the carve-out
 
-As of 2026-05-24, the public mirror carries six subtree prefixes (in `SUBTREES` order in the sync workflow):
+As of 2026-05-24, the public mirror carries seven subtree prefixes (in `SUBTREES` order in the sync workflow):
 
 - `apps/core-api/` — Hono service. The deployable; this is what `vox-pop-core-api` App Hosting builds.
 - `apps/embed/` — Vite + React iframe client (PR #450). Deploys to **Firebase Hosting**, not App Hosting. Its `build` is intentionally excluded from the core-api root build script.
@@ -258,6 +258,7 @@ As of 2026-05-24, the public mirror carries six subtree prefixes (in `SUBTREES` 
 - `packages/shared/` — Zod schemas + types.
 - `packages/design-tokens/` — CSS variables, TS constants, Tailwind preset (PR #448).
 - `packages/embed-ui/` — composed React components shared between apps/web and apps/embed (PR #449).
+- `lexicons/` — AT Protocol lexicon JSON files (Phase 4c open-core surface). MIT-licensed; the public protocol definitions self-hosters and federation peers need.
 
 Still planned, not yet shipped:
 
@@ -326,7 +327,7 @@ When the next public-mirror `npm install --package-lock-only` surfaces audit noi
 
 1. Run `npm audit --json > /tmp/audit.json` in the public-mirror clone, get the per-package list.
 2. Cross-reference against the "Accepted" table above — those are pre-decided, skip them.
-3. For everything else, ask: **is the vulnerable code path actually reachable in any deployed surface on the public mirror?** Most advisories assume attacker-controlled input that we never surface (proto descriptors, JSX, HTTP_PROXY env, dev-server endpoints). Grep `apps/` and `packages/` for the affected API surface — the public mirror carries `apps/core-api` (the main attack surface, all firebase-admin / hono / proto / xml deps live here), `apps/embed` (browser-side embed widget — minimal deps but check anyway), plus the `packages/{core,shared,design-tokens,embed-ui}` shared code. Most advisories will only matter for `apps/core-api`, but don't assume — grep first.
+3. For everything else, ask: **is the vulnerable code path actually reachable in any deployed surface on the public mirror?** Most advisories assume attacker-controlled input that we never surface (proto descriptors, JSX, HTTP_PROXY env, dev-server endpoints). Grep `apps/` and `packages/` for the affected API surface — the public mirror carries `apps/core-api` (the main attack surface, all firebase-admin / hono / proto / xml deps live here), `apps/embed` (browser-side embed widget — minimal deps but check anyway), the `packages/{core,shared,design-tokens,embed-ui}` shared code, plus `lexicons/` (static JSON — no executable surface). Most advisories will only matter for `apps/core-api`, but don't assume — grep first.
 4. If reachable or genuinely uncertain → bump it, one PR per package, lockfile-only when possible.
 5. If not reachable and not trivially fixable → add a row to the "Accepted advisories" table with the reasoning + a re-evaluate trigger. Better than re-debating it next time.
 

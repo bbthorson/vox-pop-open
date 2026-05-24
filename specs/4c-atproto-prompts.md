@@ -1,6 +1,6 @@
 # Phase 4c — AT Protocol Prompt Publishing (open-core)
 
-> **Status:** Planned — not implemented. Captured 2026-04-25 to lock the scope before Phase 4b carve-out so the directory layout doesn't have to change later.
+> **Status:** **Open-core scope landed.** The lexicon JSON files, the pure `promptRecordToLexicon` / `profileRecordToLexicon` transforms in [`packages/core/services/atproto-lexicon.ts`](../packages/core/services/atproto-lexicon.ts), the optional `atprotoUri` field on `PromptRecord`, and the `lexicons/` subtree in the public-mirror sync workflow are all in place. The **apps/web publisher** (OAuth agent + `repo.uploadBlob`/`repo.putRecord` + UI trigger + retry queue) is a separate PR — see the "Apps/web PR" section of the execution checklist below.
 >
 > **Predecessor:** Phase 4a + 4b (the open-source carve-out). See [`decoupling-migration.md`](decoupling-migration.md) § Phase 4.
 
@@ -34,7 +34,7 @@ It's NOT a Phase 4a port: there's no apps/web equivalent today. Apps/web has the
 
 ```
 lexicons/                                 ← NEW, open-core
-  README.md                               ← (renamed/moved from specs/lexicons.md)
+  README.md                               ← renamed/moved from specs/lexicons.md (done)
   com/
     voxpop/
       audio/
@@ -111,15 +111,15 @@ These decisions belong in the implementation PR, after a concrete UX is settled.
 
 ## Execution checklist (when 4c lands)
 
-**Open-core PR (lands first; goes through Phase 4b carve-out next time):**
+**Open-core PR — landed.** All seven steps shipped:
 
-1. Create `lexicons/` directory at repo root with its own `LICENSE` (MIT).
-2. Move `specs/lexicons.md` → `lexicons/README.md`. Update the cross-tier reference table to mark each row as Open / Deferred (Reply gets Deferred).
-3. Author `lexicons/com/voxpop/audio/prompt.json` and `lexicons/com/voxpop/actor/profile.json`.
-4. Update `docs/4b-carveout-runbook.md` to include `lexicons/` in the subtree-split set: `git subtree split --prefix=lexicons -b 4b-split-lexicons`, then `git subtree add --prefix=lexicons ...` in the public repo.
-5. Add `atprotoUri?: string` to `PromptRecord` in `packages/shared/types/records.ts`. Optional field, no migration needed for existing rows.
-6. Create `packages/core/services/atproto-lexicon.ts` with `promptRecordToLexicon` and `profileRecordToLexicon`. Pure functions; no I/O. Vitest covers the transformation directly.
-7. **Crucially: do NOT extend `PromptService.createPrompt` with publishing logic.** The signature stays as it is today; publishing happens entirely in apps/web after the create returns.
+1. ✅ `lexicons/` directory at repo root with its own MIT `LICENSE`.
+2. ✅ `specs/lexicons.md` moved → `lexicons/README.md`; cross-tier reference table marks each row Open/Deferred (Reply = Deferred).
+3. ✅ `lexicons/com/voxpop/audio/prompt.json` and `lexicons/com/voxpop/actor/profile.json` authored.
+4. ✅ `lexicons` added to the `SUBTREES` env var + bash array + `paths:` filter in both [`.github/workflows/sync-public-core.yml`](../.github/workflows/sync-public-core.yml) and [`scripts/sync-public-core.sh`](../scripts/sync-public-core.sh); runbook prefix listings updated. First-time bootstrap is automatic — workflow falls back to `git subtree add` when public main lacks the prefix.
+5. ✅ `atprotoUri?: string` added to `PromptRecord` in [`packages/shared/types/records.ts`](../packages/shared/types/records.ts). Optional field; no migration needed.
+6. ✅ [`packages/core/services/atproto-lexicon.ts`](../packages/core/services/atproto-lexicon.ts) exports `promptRecordToLexicon` and `profileRecordToLexicon` (pure, no I/O). 13 vitest cases in the sibling test file.
+7. ✅ `PromptService.createPrompt` signature unchanged — publishing stays an apps/web orchestration concern.
 
 **Apps/web PR (lands separately, after 4c open-core PR):**
 

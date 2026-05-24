@@ -1,8 +1,8 @@
 name: Sync core to public mirror
 
 # Auto-syncs apps/core-api, apps/embed, packages/core, packages/shared,
-# packages/design-tokens, packages/embed-ui from this private repo to
-# bbthorson/vox-pop-core when commits to master touch any of them.
+# packages/design-tokens, packages/embed-ui, lexicons from this private
+# repo to bbthorson/vox-pop-core when commits to master touch any of them.
 # Pushing to the public main triggers App Hosting to redeploy
 # vox-pop-core-api. See docs/4b-carveout-runbook.md.
 #
@@ -27,6 +27,7 @@ on:
       - 'packages/shared/**'
       - 'packages/design-tokens/**'
       - 'packages/embed-ui/**'
+      - 'lexicons/**'
   workflow_dispatch: # allow manual trigger from the Actions UI
 
 concurrency:
@@ -34,7 +35,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  SUBTREES: 'apps/core-api apps/embed packages/core packages/shared packages/design-tokens packages/embed-ui'
+  SUBTREES: 'apps/core-api apps/embed packages/core packages/shared packages/design-tokens packages/embed-ui lexicons'
 
 jobs:
   sync:

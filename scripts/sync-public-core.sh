@@ -30,7 +30,7 @@ set -euo pipefail
 
 PUBLIC_REPO_PATH=${VOX_POP_CORE_PATH:-$HOME/Code/personal/vox-pop-core}
 PUBLIC_REMOTE_URL=${VOX_POP_CORE_REMOTE:-https://github.com/bbthorson/vox-pop-core.git}
-SUBTREES=(apps/core-api apps/embed packages/core packages/shared packages/design-tokens packages/embed-ui)
+SUBTREES=(apps/core-api apps/embed packages/core packages/shared packages/design-tokens packages/embed-ui lexicons)
 PRIVATE_REPO_PATH=$(git -C "$(dirname "$0")/.." rev-parse --show-toplevel)
 
 if [[ ! -d "$PUBLIC_REPO_PATH/.git" ]]; then

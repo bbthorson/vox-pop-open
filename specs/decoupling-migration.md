@@ -102,7 +102,7 @@ This is distinct from auth: both surfaces can have authenticated and unauthentic
 
 ## PDS Alignment & Private Replies
 
-The data model is already aligned with AT Protocol Lexicons ([lexicons.md](lexicons.md)), and URIs are canonical (`at://<did>/<collection>/<id>`). This forward-compatibility is cheap to maintain.
+The data model is already aligned with AT Protocol Lexicons ([lexicons/README.md](../lexicons/README.md)), and URIs are canonical (`at://<did>/<collection>/<id>`). This forward-compatibility is cheap to maintain.
 
 However, **full AT Protocol federation is deferred indefinitely**. AT Protocol assumes records are public-by-default and signed; private replies break that model, and there is no settled upstream design for private records. Until that design matures, Vox Pop keeps storage and auth centralized per-deployment, and treats lexicon alignment as a compatibility insurance policy rather than an active federation plan.
 
@@ -154,7 +154,7 @@ Audit of the 15 service files in `apps/web/src/services/` (see audit methodology
 - **`serverProxy`** ([server-proxy.ts](../apps/web/src/lib/api/server-proxy.ts)) — the seam between Server Components and the service layer. Today it forwards; eventually it swaps to HTTP.
 - **`TokenProvider`** ([authenticated-client.ts](../apps/web/src/lib/api/authenticated-client.ts)) — auth is already decoupled from Firebase on the client side.
 - **Record/View/Codec separation** ([architecture.md](architecture.md)) — shapes are already defined in `packages/shared/`, which is the right place for them post-split.
-- **Lexicon mapping** ([lexicons.md](lexicons.md)) — data model is already AT-Proto-shaped.
+- **Lexicon mapping** ([lexicons/README.md](../lexicons/README.md)) — data model is already AT-Proto-shaped.
 - **`SessionVerifier` abstraction** ([session-verifier.ts](../apps/web/src/lib/auth/session-verifier.ts)) — Server Components and core code verify sessions through a portable interface rather than calling Firebase Admin directly. ESLint enforces no `firebase-admin` imports in Server Components.
 - **`HydrationService` uses dependency injection** ([hydration.ts](../apps/web/src/services/hydration.ts), [hydration-dependencies.ts](../apps/web/src/services/hydration-dependencies.ts)) — the keystone data-access blocker. DataLoaders and Firestore queries live in a `HydrationDependencies` binding; the service itself has zero Firebase imports. This is the template for porting Medium-tier services.
 - **`PromptService` uses dependency injection** ([prompts.ts](../apps/web/src/services/prompts.ts), [prompts-dependencies.ts](../apps/web/src/services/prompts-dependencies.ts)) — first Medium-tier service ported. All 11 methods now delegate to a `PromptDependencies` interface; Zod schema validation and logging stay in the service layer, data access lives in the dependency binding. Proves the hydration pattern generalizes to a "normal" business-logic service.

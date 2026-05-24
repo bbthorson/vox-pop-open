@@ -36,7 +36,7 @@ Read these specific architectural documents when working in their domains:
 *   **Editorial Register (Public Pages):** Read `specs/design-system-public.md`
 *   **Audio Pipeline (record → upload → AI):** Read `specs/audio-pipeline.md`
 *   **Mobile App (Expo / React Native):** Read `specs/mobile-app.md`
-*   **AT Protocol Lexicon Alignment:** Read `specs/lexicons.md`
+*   **AT Protocol Lexicon Alignment:** Read `lexicons/README.md`
 *   **AT Protocol Prompt Publishing (Phase 4c plan, in open-core):** Read `specs/4c-atproto-prompts.md`
 *   **Testing Strategy (Emulators):** Read `specs/testing-strategy.md`
 *   **Signed URL Migration:** Read `specs/signed-url-migration.md`

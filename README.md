@@ -145,7 +145,7 @@ npm run build -w @vox-pop/web
 - **[`specs/testing-strategy.md`](specs/testing-strategy.md)** — Emulator-first testing approach.
 - **[`specs/signed-url-migration.md`](specs/signed-url-migration.md)** — Audio object access strategy.
 - **[`specs/upload-scanning.md`](specs/upload-scanning.md)** — Anti-abuse for anonymous uploads.
-- **[`specs/lexicons.md`](specs/lexicons.md)** — AT Protocol lexicon alignment.
+- **[`lexicons/README.md`](lexicons/README.md)** — AT Protocol lexicon alignment (canonical JSON + record-shape mapping).
 - **[`docs/4b-carveout-runbook.md`](docs/4b-carveout-runbook.md)** — Step-by-step open-source carve-out (Phase 4b).
 - **[`docs/openapi.yaml`](docs/openapi.yaml)** — OpenAPI 3.0 spec for `/api/v1/*`.
 
