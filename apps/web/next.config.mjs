@@ -31,6 +31,29 @@ const nextConfig = {
     ],
   },
 
+  // PR-F3b stage 5 follow-up: `firebase-admin` is no longer reachable
+  // from any production code path (the three dev/test routes
+  // —`auth/dev-login`, `auth/e2e-login`, `seed`— short-circuit on a
+  // NODE_ENV guard before their dynamic `await import('firebase-admin')`
+  // fires). The SDK was still being traced into
+  // `.next/standalone/node_modules/firebase-admin/` though, because
+  // `output: 'standalone'` walks dynamic imports defensively. Ignore
+  // the package on production server builds so the deployed bundle
+  // genuinely doesn't carry it.
+  //
+  // Scoped to `isServer && !dev` so the dev server still resolves the
+  // dynamic import for those three dev/test routes. The `WebpackPlugin`
+  // type is the only thing we need from webpack itself; importing the
+  // class via `webpack` argument keeps the config Next-version-agnostic.
+  webpack: (config, { isServer, dev, webpack }) => {
+    if (isServer && !dev) {
+      config.plugins.push(
+        new webpack.IgnorePlugin({ resourceRegExp: /^firebase-admin($|\/)/ }),
+      );
+    }
+    return config;
+  },
+
   async headers() {
     // CSP `connect-src` allowlist. The core-api origin (when set via
     // NEXT_PUBLIC_CORE_API_BASE_URL) is appended dynamically so the policy
