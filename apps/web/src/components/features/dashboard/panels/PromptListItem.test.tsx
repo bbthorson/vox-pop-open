@@ -39,7 +39,8 @@ describe('PromptListItem', () => {
         );
 
         expect(screen.getByText('Test Prompt')).toBeDefined();
-        expect(screen.getByText('5')).toBeDefined(); // Reply count
+        // Check for "5 replies" or "reply" using regex
+        expect(screen.getByText(/5 replies/i)).toBeDefined();
         expect(screen.getByText('Active')).toBeDefined();
     });
 

@@ -171,7 +171,7 @@ export function ReplyFeedPanel({
     const showPromptPill = allPrompts.length > 1;
 
     return (
-        <div className="flex flex-col h-full bg-background w-full">
+        <div className="flex flex-col h-full">
             <PanelHeader title="Inbox" />
 
             <PanelControls>

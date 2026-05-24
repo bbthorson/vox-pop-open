@@ -9,6 +9,7 @@ import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { Separator } from '@/components/ui/separator';
 import { LogOut, User, Camera, Loader2, AlertCircle, Phone, CheckCircle, ChevronDown, ChevronUp, Globe, Trash2, AlertTriangle, Building2, Link as LinkIcon, X } from 'lucide-react';
 import {
   Dialog,
@@ -616,7 +617,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
           <HelpText>Private. Used for account recovery and org invites only.</HelpText>
         </div>
 
-        <div className="h-px bg-border" />
+        <Separator />
 
         {/* Notifications */}
         <div className="flex items-center justify-between">
@@ -630,7 +631,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
         {/* Phone Linking */}
         {!hasPhone && linkStep !== 'linked' && (
           <>
-            <div className="h-px bg-border" />
+            <Separator />
             <div className="space-y-3">
               <div className="flex items-start gap-3">
                 <Phone className="h-5 w-5 text-muted-foreground mt-0.5 flex-shrink-0" />
@@ -708,7 +709,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
 
         {linkStep === 'linked' && (
           <>
-            <div className="h-px bg-border" />
+            <Separator />
             <div className="p-3 rounded-lg border border-success/20 bg-success/5 flex items-center gap-3">
               <CheckCircle className="h-5 w-5 text-success flex-shrink-0" />
               <p className="text-sm text-success">Phone number linked. You can now sign in with your phone on the mobile app.</p>
@@ -718,7 +719,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
 
         {phoneNumber && (
           <>
-            <div className="h-px bg-border" />
+            <Separator />
             <div className="flex items-start gap-3">
               <Phone className="h-5 w-5 text-muted-foreground mt-0.5 flex-shrink-0" />
               <div>
@@ -730,7 +731,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
           </>
         )}
 
-        <div className="h-px bg-border" />
+        <Separator />
 
         {/* Call Forwarding — nested operational wizard */}
         <div>
@@ -742,7 +743,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
         </div>
 
         {/* Advanced — SIP */}
-        <div className="h-px bg-border" />
+        <Separator />
         <div>
           <button
             onClick={() => setShowAdvanced(!showAdvanced)}
@@ -829,7 +830,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
 
         {organizations.length > 0 && (
           <>
-            <div className="h-px bg-border" />
+            <Separator />
             <div className="space-y-3">
               <div>
                 <p className="text-sm font-medium text-foreground">Organizations</p>
@@ -869,7 +870,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
           Log out
         </Button>
 
-        <div className="h-px bg-border" />
+        <Separator />
 
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">

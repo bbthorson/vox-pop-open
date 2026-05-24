@@ -10,12 +10,13 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/ui/StatusBadge';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { BarChart3, Search } from 'lucide-react';
 import { PanelHeader } from '@/components/layout/PanelHeader';
 import { PanelControls } from '@/components/layout/PanelControls';
 import { DashboardListRow } from '@/components/layout/DashboardListRow';
+import { tsMs, formatRelative } from '@/lib/utils/format-relative';
 import { PromptActionMenu } from '../PromptActionMenu';
 
 type SortKey = 'lastReply' | 'created' | 'replies' | 'engagement';
@@ -133,16 +134,15 @@ function PromptRow({ prompt, isSelected, onSelect }: PromptRowProps) {
         <DashboardListRow
             isSelected={isSelected}
             onSelect={onSelect}
+            emphasis={status === 'archived' ? 'subtle' : 'default'}
             testId="performance-row"
             title={prompt.record.title || '(untitled)'}
-            titleBadges={status === 'archived' && (
-                <Badge variant="secondary" className="text-xs flex-shrink-0">Archived</Badge>
-            )}
+            titleBadges={status === 'archived' ? <StatusBadge status="archived" /> : undefined}
             metaLine={
                 <span className="flex items-center gap-3">
                     <span>{replyCount} {replyCount === 1 ? 'reply' : 'replies'}</span>
                     <span aria-hidden="true">·</span>
-                    <span>{formatRelative(lastReply)}</span>
+                    <span>{formatRelative(lastReply) ?? 'No replies yet'}</span>
                     <span aria-hidden="true">·</span>
                     <span className="tabular-nums" title="Average engagement score (1-10)">
                         {avgScore != null ? `${avgScore.toFixed(1)}/10` : '—'}
@@ -180,44 +180,3 @@ function SentimentBar({ breakdown }: SentimentBarProps) {
     );
 }
 
-function tsMs(v: unknown): number {
-    if (!v) return 0;
-    if (v instanceof Date) {
-        const t = v.getTime();
-        return Number.isFinite(t) ? t : 0;
-    }
-    if (typeof v === 'string') {
-        const t = new Date(v).getTime();
-        // Invalid date strings yield NaN; treat as "no timestamp" so the sort
-        // comparator stays a total order (NaN propagates and breaks sort
-        // stability silently).
-        return Number.isFinite(t) ? t : 0;
-    }
-    // Firestore Timestamp serialized shapes
-    if (typeof v === 'object') {
-        const t = v as { seconds?: number; _seconds?: number; toMillis?: () => number; toDate?: () => Date };
-        if (typeof t.toMillis === 'function') return t.toMillis();
-        if (typeof t.toDate === 'function') return t.toDate().getTime();
-        if (typeof t.seconds === 'number') return t.seconds * 1000;
-        if (typeof t._seconds === 'number') return t._seconds * 1000;
-    }
-    return 0;
-}
-
-function formatRelative(v: unknown): string {
-    const ms = tsMs(v);
-    if (!ms) return 'No replies yet';
-    const diffMs = Date.now() - ms;
-    const minutes = Math.floor(diffMs / 60000);
-    if (minutes < 1) return 'just now';
-    if (minutes < 60) return `${minutes}m ago`;
-    const hours = Math.floor(minutes / 60);
-    if (hours < 24) return `${hours}h ago`;
-    const days = Math.floor(hours / 24);
-    if (days < 7) return `${days}d ago`;
-    const weeks = Math.floor(days / 7);
-    if (weeks < 4) return `${weeks}w ago`;
-    const months = Math.floor(days / 30);
-    if (months < 12) return `${months}mo ago`;
-    return `${Math.floor(days / 365)}y ago`;
-}

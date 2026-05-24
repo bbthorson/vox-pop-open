@@ -222,3 +222,9 @@ Active-filter chips below the controls row use the `RemovableChip` primitive (`a
 - Don't render filter or sort controls in `PanelHeader.right`. That asymmetry (chrome in two rows on one tab, one row on the others) is what the audit before #424 was about.
 - Don't bake panel-specific styling into `DashboardListRow`. Pass it via `className` or, if it's a reusable state, lift it into a new `emphasis` variant (as we did for `unread`).
 - Don't override the primitive's text scale inside `metaLine`. The wrapper provides `text-xs text-muted-foreground`; if a row needs a bigger font there, the design needs rethinking, not a `text-sm` override.
+
+## 8. Dashboard Information Density
+- **Lists and Rows**: Standardize information density across all lists using `DashboardListRow` to ensure equal visual weight, hover interactions, and uniform borders.
+- **metaLine**: Always standardize secondary text formats within `metaLine`. Use `·` (middle dot, wrapped in `<span aria-hidden="true">·</span>`) for separation.
+- **Status Badges**: Use the shared `StatusBadge` primitive (`apps/web/src/components/ui/StatusBadge.tsx`) for `active` / `archived` indicators on prompt rows. It wraps shadcn `Badge variant="secondary"` with the standard `text-[10px] uppercase tracking-wider` treatment, so panels never reach for the raw class strings. Reach for `Badge` directly only when introducing a genuinely new status that doesn't fit the pattern — and lift the new variant into `StatusBadge` the second time it's used.
+- **Separators**: Use standard shadcn `<Separator />` for dividers instead of manually styled `div` tags (`<div className="h-px bg-border" />`) within focus cards like the Settings page.
