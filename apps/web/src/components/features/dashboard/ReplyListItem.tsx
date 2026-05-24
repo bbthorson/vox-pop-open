@@ -1,10 +1,8 @@
 import { memo, useState, useRef, useCallback, Fragment } from 'react';
 import type { ReplyView } from 'shared/types';
-import { MessageSquare, Play, Pause, TrendingUp, CheckSquare } from 'lucide-react';
+import { MessageSquare, Play, Pause, CheckSquare } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { cn, formatDuration } from '@/lib/utils';
-import { getInitials } from '@/lib/utils/get-initials';
-import { Badge } from '@/components/ui/badge';
 import { DashboardListRow } from '@/components/layout/DashboardListRow';
 import { ReplyListItemMenu } from './ReplyListItemMenu';
 import { TIMING } from '@/config/timing';
@@ -24,15 +22,15 @@ interface ReplyListItemProps {
     onToggleCheck?: (id: string) => void;
     highlightText?: string;
     /**
-     * Optional prompt-title badge. When provided, renders a small inline
-     * badge in the row's title row beside the author handle — replaces the
-     * old absolutely-positioned chip overlay (which broke visual parity
-     * with the People + Performance list rows).
+     * Optional prompt-title pill. When provided alongside `onFilterByPrompt`,
+     * renders as the row's `extraRow` (the same slot Performance uses for
+     * its sentiment bar). `ReplyFeedPanel` gates this on `allPrompts.length
+     * > 1` so single-prompt accounts get a cleaner row.
      */
     promptTitle?: string;
     /** True when the feed is currently scoped to this row's prompt. */
     isPromptFilterActive?: boolean;
-    /** Click handler for the prompt badge (toggles feed scope to/from this prompt). */
+    /** Click handler for the prompt pill (toggles feed scope to/from this prompt). */
     onFilterByPrompt?: () => void;
 }
 
@@ -72,7 +70,6 @@ export const ReplyListItem = memo(function ReplyListItem({
     onFilterByPrompt,
 }: ReplyListItemProps) {
     const handle = reply.author.handle || reply.author.phoneNumber || 'Anonymous';
-    const initial = getInitials(handle, 1);
     const isArchived = reply.record.status === 'archived';
 
     const delay = Math.min(index * TIMING.ANIMATION.STAGGER_STEP, TIMING.ANIMATION.STAGGER_MAX);
@@ -99,27 +96,21 @@ export const ReplyListItem = memo(function ReplyListItem({
         }
     };
 
-    // Sized to match PeopleListPanel's Avatar (h-9 w-9) so the two list
-    // panels with left slots have aligned text baselines.
+    // leftSlot is reserved exclusively for the multi-select checkbox — a
+    // transient mode, not part of the steady-state layout. In normal browsing
+    // the row has no left column, so the title column aligns with the People
+    // and Performance tabs (which also dropped their left slots — see
+    // `specs/design-system.md` "dashboard list row" section).
     const leftSlot = isMultiSelectMode ? (
         <div className={cn(
-            "h-9 w-9 rounded flex items-center justify-center border-2 transition-colors",
+            'h-9 w-9 rounded flex items-center justify-center border-2 transition-colors',
             isChecked
-                ? "bg-primary border-primary text-primary-foreground"
-                : "border-muted-foreground/40 text-transparent hover:border-primary/60"
+                ? 'bg-primary border-primary text-primary-foreground'
+                : 'border-muted-foreground/40 text-transparent hover:border-primary/60',
         )}>
             <CheckSquare className="h-4 w-4" />
         </div>
-    ) : (
-        <div className={cn(
-            "h-9 w-9 rounded-full flex items-center justify-center font-semibold text-xs",
-            isSelected
-                ? "bg-primary text-primary-foreground"
-                : "bg-primary/10 text-primary"
-        )}>
-            {initial}
-        </div>
-    );
+    ) : undefined;
 
     // Coerce createdAt to a Date and guard against invalid values.
     // FirestoreTimestampSchema's `z.string()` branch transforms via `new Date(str)`,
@@ -135,119 +126,128 @@ export const ReplyListItem = memo(function ReplyListItem({
     // guard alone would let missing timestamps through as "55 years ago".
     const hasValidCreatedAt = !!reply.record.createdAt && !Number.isNaN(createdAtDate.getTime());
 
-    // Pass only the handle (Link or span) as `title` — the primitive wraps
-    // it in its own `text-sm font-medium` span. Inline metadata (unread dot,
-    // timestamp, status badges) goes in `titleBadges`, which renders as
-    // siblings inside the primitive's title row without being clamped by
-    // the title wrapper's line-clamp-1.
-    const title = reply.author.handle ? (
+    // Title row = the content of the reply (the transcript). Mirrors
+    // People/Performance where the title is the row's primary noun. When
+    // the transcript is unavailable we fall back to an italic placeholder
+    // keyed off `aiStatus` so the row still says something useful instead
+    // of going blank.
+    const transcriptionPlaceholder = (() => {
+        switch (reply.record.aiStatus) {
+            case 'skipped_too_short':
+                return 'Audio too short to transcribe';
+            case 'error':
+                return 'Transcription unavailable';
+            case 'complete':
+                return 'No transcription';
+            case 'pending':
+            default:
+                return 'Transcription pending…';
+        }
+    })();
+    const title = reply.transcription ? (
+        <span className={cn(!reply.isRead && 'font-semibold')}>
+            {highlightText ? (
+                <HighlightedText text={reply.transcription} highlight={highlightText} />
+            ) : (
+                reply.transcription
+            )}
+        </span>
+    ) : (
+        <span className="italic text-muted-foreground">{transcriptionPlaceholder}</span>
+    );
+
+    // No title-row badges in the steady state — the unread signal lives in
+    // the row-level `emphasis="unread"` background tint, and the Archived
+    // signal lives in `emphasis="subtle"`. Keeping the title row pure makes
+    // the transcript scan cleanly.
+    const titleBadges = undefined;
+
+    // metaLine = pure metadata about this row (matches People + Performance).
+    // Replaces the old "title row of badges". Speaker is a Link into the
+    // People tab so identity is still navigable.
+    const speakerNode = reply.author.handle ? (
         <Link
             href={`/dashboard?tab=people&person=${encodeURIComponent(reply.author.handle)}`}
-            className={cn(
-                "hover:underline",
-                !reply.isRead ? "font-semibold text-foreground" : "text-foreground/90"
-            )}
+            className="hover:underline text-foreground/90"
             onClick={(e) => e.stopPropagation()}
         >
             {handle}
         </Link>
     ) : (
-        <span className={cn(
-            !reply.isRead ? "font-semibold text-foreground" : "text-foreground/90"
-        )}>
-            {handle}
+        <span>{handle}</span>
+    );
+    const metaLine = (
+        <span className="flex items-center gap-3 min-w-0">
+            <span className="truncate min-w-0">{speakerNode}</span>
+            {hasValidCreatedAt && (
+                <>
+                    <span aria-hidden="true">·</span>
+                    <span
+                        className="shrink-0"
+                        title={createdAtDate.toISOString()}
+                        // `formatDistanceToNow` is wall-clock-dependent —
+                        // server and client can produce "1 minute" vs "2
+                        // minutes" if they hydrate on opposite sides of a
+                        // minute boundary. Standard React handling for
+                        // timestamp drift.
+                        suppressHydrationWarning
+                    >
+                        {formatDistanceToNow(createdAtDate, { addSuffix: false })}
+                    </span>
+                </>
+            )}
+            {typeof reply.duration === 'number' && (
+                <>
+                    <span aria-hidden="true">·</span>
+                    <span
+                        className="shrink-0 tabular-nums"
+                        title={`${reply.duration.toFixed(1)}s`}
+                    >
+                        {formatDuration(reply.duration, { compact: true })}
+                    </span>
+                </>
+            )}
+            {reply.engagementScore != null && (
+                <>
+                    <span aria-hidden="true">·</span>
+                    <span
+                        className="shrink-0 tabular-nums"
+                        title="Engagement score (1-10)"
+                    >
+                        {reply.engagementScore}/10
+                    </span>
+                </>
+            )}
         </span>
     );
 
-    const titleBadges = (
-        <>
-            {!reply.isRead && (
-                <span
-                    className="w-2 h-2 rounded-full bg-primary flex-shrink-0"
-                    title="New"
-                    aria-label="Unread"
-                />
+    // extraRow holds the prompt-pill — visual-widget tier (same slot as
+    // Performance's sentiment bar). Only renders when the parent passes
+    // `promptTitle` + `onFilterByPrompt`, which `ReplyFeedPanel` gates on
+    // `allPrompts.length > 1` — single-prompt accounts get a cleaner row.
+    const extraRow = promptTitle && onFilterByPrompt ? (
+        <button
+            type="button"
+            onClick={(e) => {
+                e.stopPropagation();
+                onFilterByPrompt();
+            }}
+            className={cn(
+                'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium transition-colors cursor-pointer max-w-full',
+                isPromptFilterActive
+                    ? 'bg-primary/15 text-primary hover:bg-primary/20'
+                    : 'bg-muted text-muted-foreground hover:bg-accent hover:text-foreground',
             )}
-            {/* Prompt-title chip — anchors each reply to its source prompt.
-                Click toggles a prompt-scope filter on the feed. Sits inline
-                with the other title badges instead of as an absolute overlay
-                so the row's layout matches People/Performance rows. */}
-            {promptTitle && onFilterByPrompt && (
-                <button
-                    type="button"
-                    onClick={(e) => {
-                        e.stopPropagation();
-                        onFilterByPrompt();
-                    }}
-                    className={cn(
-                        'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium transition-colors cursor-pointer max-w-[160px] flex-shrink min-w-0',
-                        isPromptFilterActive
-                            ? 'bg-primary/15 text-primary hover:bg-primary/20'
-                            : 'bg-muted text-muted-foreground hover:bg-accent hover:text-foreground',
-                    )}
-                    aria-label={`Filter to prompt: ${promptTitle}`}
-                    title={promptTitle}
-                >
-                    <MessageSquare className="h-2.5 w-2.5 flex-shrink-0" />
-                    <span className="truncate">{promptTitle}</span>
-                </button>
-            )}
-            {hasValidCreatedAt && (
-                <span
-                    className="text-xs text-muted-foreground shrink-0"
-                    // ISO format avoids server/client locale + timezone
-                    // mismatches that `toLocaleString()` would surface as
-                    // React hydration warnings on the `title` attribute.
-                    title={createdAtDate.toISOString()}
-                >
-                    · {formatDistanceToNow(createdAtDate, { addSuffix: false })}
-                </span>
-            )}
-            {isArchived && (
-                <Badge variant="secondary" className="text-xs flex-shrink-0">Archived</Badge>
-            )}
-            {reply.record.aiStatus === 'skipped_too_short' && (
-                <Badge variant="secondary" className="text-xs flex-shrink-0" title="Audio is too short to transcribe">
-                    Too short
-                </Badge>
-            )}
-        </>
-    );
-
-    // Meta line inherits the primitive's `text-xs text-muted-foreground` —
-    // no font-size override, matching the People and Performance meta lines.
-    const metaLine = reply.transcription ? (
-        <div className="flex items-center justify-between gap-3">
-            <p className="line-clamp-1 flex-1 min-w-0 select-text">
-                {highlightText ? (
-                    <HighlightedText text={reply.transcription} highlight={highlightText} />
-                ) : (
-                    reply.transcription
-                )}
-            </p>
-            {typeof reply.duration === 'number' && (
-                <span
-                    className="shrink-0 tabular-nums"
-                    title={`${reply.duration.toFixed(1)}s`}
-                >
-                    {formatDuration(reply.duration, { compact: true })}
-                </span>
-            )}
-        </div>
+            aria-label={`Filter to prompt: ${promptTitle}`}
+            title={promptTitle}
+        >
+            <MessageSquare className="h-2.5 w-2.5 flex-shrink-0" />
+            <span className="truncate">{promptTitle}</span>
+        </button>
     ) : undefined;
 
     const rightSlot = (
         <>
-            {reply.engagementScore && (
-                // Engagement score uses the muted register — no heat-map color —
-                // so the rest of the row stays calm and aligned with the People
-                // and Performance panels' chromatic baseline. The high/low
-                // signal is still visible via the score number itself.
-                <div className="flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
-                    <TrendingUp className="h-3 w-3" />
-                    {reply.engagementScore}/10
-                </div>
-            )}
             <button
                 type="button"
                 onClick={(e) => {
@@ -255,13 +255,13 @@ export const ReplyListItem = memo(function ReplyListItem({
                     onTogglePlay(reply, e);
                 }}
                 className={cn(
-                    "p-1.5 rounded-full cursor-pointer focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none transition-colors",
+                    'p-1.5 rounded-full cursor-pointer focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none transition-colors',
                     isPlaying
-                        ? "bg-primary text-primary-foreground"
-                        : "hover:bg-accent text-muted-foreground hover:text-foreground"
+                        ? 'bg-primary text-primary-foreground'
+                        : 'hover:bg-accent text-muted-foreground hover:text-foreground',
                 )}
                 aria-label={isPlaying ? `Pause reply from ${handle}` : `Play reply from ${handle}`}
-                title={isPlaying ? "Pause" : "Play"}
+                title={isPlaying ? 'Pause' : 'Play'}
             >
                 {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
             </button>
@@ -295,6 +295,7 @@ export const ReplyListItem = memo(function ReplyListItem({
                 title={title}
                 titleBadges={titleBadges}
                 metaLine={metaLine}
+                extraRow={extraRow}
                 rightSlot={rightSlot}
                 className={cn(
                     // When the action menu is open, elevate the row so its

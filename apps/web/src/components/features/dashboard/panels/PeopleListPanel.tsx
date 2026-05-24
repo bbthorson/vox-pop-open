@@ -2,10 +2,7 @@
 
 import React, { memo, useState, useMemo } from 'react';
 import { UserCircle, ChevronRight, Phone, Search } from 'lucide-react';
-import { cn } from '@/lib/utils';
-import { getInitials } from '@/lib/utils/get-initials';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Input } from '@/components/ui/input';
 import {
     Select,
@@ -146,27 +143,11 @@ const PersonListItem = memo(function PersonListItem({
     onSelect,
 }: PersonListItemProps) {
     const isLiteUser = !replier.profile.handle;
-    const displayName = replier.profile.handle || replier.phoneNumber || 'Anonymous';
-    const initials = isLiteUser && replier.phoneNumber
-        ? '#'
-        : getInitials(displayName);
 
     return (
         <DashboardListRow
             isSelected={isSelected}
             onSelect={() => onSelect(replier)}
-            leftSlot={
-                <Avatar className="h-9 w-9">
-                    <AvatarFallback className={cn(
-                        "text-xs font-medium",
-                        isLiteUser
-                            ? "bg-muted text-muted-foreground"
-                            : "bg-primary/10 text-primary"
-                    )}>
-                        {initials}
-                    </AvatarFallback>
-                </Avatar>
-            }
             title={replier.profile.handle || 'Anonymous'}
             metaLine={
                 <span className="flex items-center gap-3">

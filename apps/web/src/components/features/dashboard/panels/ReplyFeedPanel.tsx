@@ -55,21 +55,47 @@ interface ReplyFeedPanelProps {
     isSearchMode?: boolean;
 }
 
-const STATUS_OPTIONS: { value: FeedStatusFilter; label: string }[] = [
+/**
+ * Composed "View" filter — collapses the old (status × readStatus) matrix into
+ * a single 4-option Select that mirrors the People + Performance tabs' "one
+ * filter" header shape. Power users can still hit any (status, readStatus)
+ * combination via URL params (?status=&readStatus=), which `dashboard/page.tsx`
+ * threads through to `RepliesTab`. The UI surface just exposes the canonical
+ * combos that cover the high-value cases (what's new, the default inbox,
+ * the archive, everything).
+ */
+type FeedView = 'unread' | 'live' | 'archived' | 'all';
+
+const VIEW_OPTIONS: { value: FeedView; label: string }[] = [
+    { value: 'unread', label: 'Unread' },
     { value: 'live', label: 'Live' },
     { value: 'archived', label: 'Archived' },
-    { value: 'all', label: 'All statuses' },
-];
-
-const READ_OPTIONS: { value: FeedReadFilter; label: string }[] = [
     { value: 'all', label: 'All' },
-    { value: 'unread', label: 'Unread' },
-    { value: 'read', label: 'Read' },
 ];
 
-// Sentinel value for the "All prompts" entry. Shadcn Select disallows empty-string
-// values, so we use a non-colliding string and translate to `null` on change.
-const ALL_PROMPTS_SENTINEL = '__all__';
+function filtersToView(filters: ReplyFeedFilters): FeedView {
+    if (filters.status === 'live' && filters.readStatus === 'unread') return 'unread';
+    if (filters.status === 'archived') return 'archived';
+    if (filters.status === 'all') return 'all';
+    return 'live';
+}
+
+function viewToFilterPatch(view: FeedView): {
+    status: FeedStatusFilter;
+    readStatus: FeedReadFilter;
+} {
+    switch (view) {
+        case 'unread':
+            return { status: 'live', readStatus: 'unread' };
+        case 'archived':
+            return { status: 'archived', readStatus: 'all' };
+        case 'all':
+            return { status: 'all', readStatus: 'all' };
+        case 'live':
+        default:
+            return { status: 'live', readStatus: 'all' };
+    }
+}
 
 export function ReplyFeedPanel({
     replies,
@@ -136,8 +162,13 @@ export function ReplyFeedPanel({
         [filters, onChangeFilters],
     );
 
+    const currentView = filtersToView(filters);
     const hasActiveFilters =
         Boolean(filters.promptId) || filters.status !== 'live' || filters.readStatus !== 'all';
+    // Multi-prompt accounts get an inline prompt pill on each reply row;
+    // single-prompt users get a cleaner row (no redundant scope chip). Mirrors
+    // the "show affordances only when the context is meaningful" principle.
+    const showPromptPill = allPrompts.length > 1;
 
     return (
         <div className="flex flex-col h-full bg-background w-full">
@@ -154,61 +185,25 @@ export function ReplyFeedPanel({
                         aria-label="Search replies"
                     />
                 </div>
-                {/* Three inline Selects mirror the People/Performance shape:
-                    PanelControls is one flex row of [search][filter…]. Sort is
-                    server-locked to reverse-chrono so we have no Sort Select to
-                    pair with these. */}
+                {/* Single "View" Select mirrors the People + Performance
+                    tabs' header shape (search + one filter). Composes the
+                    (status × readStatus) matrix into 4 canonical views.
+                    Prompt-scope filter dropped from the header — users
+                    toggle prompt scope by clicking the prompt-pill on any
+                    reply row. */}
                 <Select
-                    value={filters.status}
+                    value={currentView}
                     onValueChange={(v) =>
-                        onChangeFilters({ ...filters, status: v as FeedStatusFilter })
+                        onChangeFilters({ ...filters, ...viewToFilterPatch(v as FeedView) })
                     }
                 >
-                    <SelectTrigger className="h-8 w-28" aria-label="Filter by status">
+                    <SelectTrigger className="h-8 w-40" aria-label="View">
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                        {STATUS_OPTIONS.map((opt) => (
+                        {VIEW_OPTIONS.map((opt) => (
                             <SelectItem key={opt.value} value={opt.value}>
                                 {opt.label}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
-                <Select
-                    value={filters.readStatus}
-                    onValueChange={(v) =>
-                        onChangeFilters({ ...filters, readStatus: v as FeedReadFilter })
-                    }
-                >
-                    <SelectTrigger className="h-8 w-24" aria-label="Filter by read state">
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        {READ_OPTIONS.map((opt) => (
-                            <SelectItem key={opt.value} value={opt.value}>
-                                {opt.label}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
-                <Select
-                    value={filters.promptId ?? ALL_PROMPTS_SENTINEL}
-                    onValueChange={(v) =>
-                        onChangeFilters({
-                            ...filters,
-                            promptId: v === ALL_PROMPTS_SENTINEL ? null : v,
-                        })
-                    }
-                >
-                    <SelectTrigger className="h-8 w-40" aria-label="Filter by prompt">
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value={ALL_PROMPTS_SENTINEL}>All prompts</SelectItem>
-                        {allPrompts.map((p) => (
-                            <SelectItem key={p.record.id} value={p.record.id}>
-                                {p.record.title || '(untitled)'}
                             </SelectItem>
                         ))}
                     </SelectContent>
@@ -261,9 +256,13 @@ export function ReplyFeedPanel({
                                     onSelect={onSelectReply}
                                     onTogglePlay={togglePlay}
                                     onStatusChange={onStatusChange}
-                                    promptTitle={promptTitle}
+                                    promptTitle={showPromptPill ? (promptTitle || '(untitled)') : undefined}
                                     isPromptFilterActive={isScopedToThisPrompt}
-                                    onFilterByPrompt={() => handleFilterByPrompt(promptId)}
+                                    onFilterByPrompt={
+                                        showPromptPill
+                                            ? () => handleFilterByPrompt(promptId)
+                                            : undefined
+                                    }
                                     highlightText={isSearchMode ? searchQuery : undefined}
                                 />
                             );
