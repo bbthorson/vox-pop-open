@@ -1,12 +1,18 @@
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import { describe, it, expect } from 'vitest';
 
 // @vitest-environment node
 
-const API_DIR = path.join(process.cwd(), 'src/app/api');
-const OPENAPI_FILE = path.join(process.cwd(), '../../docs/openapi.yaml');
-const INTERNAL_DOCS_FILE = path.join(process.cwd(), '../../docs/API.md');
+// Resolve paths from this file's location (`apps/web/src/test/`) rather
+// than `process.cwd()`, which varies by how vitest is invoked — running
+// from the repo root vs. from `apps/web/` previously produced different
+// results, and the test silently broke after the monorepo restructure.
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const API_DIR = path.resolve(__dirname, '../app/api');
+const OPENAPI_FILE = path.resolve(__dirname, '../../../../docs/openapi.yaml');
+const INTERNAL_DOCS_FILE = path.resolve(__dirname, '../../../../docs/API.md');
 
 // Normalize Next.js [param] brackets to OpenAPI {param} braces
 function normalizePath(p: string): string {
