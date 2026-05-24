@@ -300,3 +300,32 @@ A five-blocker cascade kept private master's commits from reaching production fo
 4. **Workflow failures are easy to miss.** The sync workflow ran red for five consecutive commits before anyone noticed. Mitigation wired: `.github/workflows/notify-sync-failures.yml` uses a `workflow_run` trigger to open (or comment on, if one is already open) a `sync-public-core-failure`-labeled GitHub issue whenever the sync workflow finishes in a failure state. If such an issue is open or accumulating comments, the sync is broken and needs hands-on attention before any new core-api or embed-affecting commit will reach production.
 
 5. **First-time prefix additions are now safe.** The workflow + script fall back to `git subtree add` for prefixes that don't yet exist in the public mirror. Future SUBTREES list additions don't need a manual bootstrap step — just append the prefix to the SUBTREES env var and the `paths:` filter, and the first sync will bootstrap it. (Still requires the lockfile regeneration step from "Adding a new workspace package" above.)
+
+### Follow-up: npm-audit findings from the lockfile regen (2026-05-24)
+
+Regenerating the public mirror's `package-lock.json` (blocker #4 above) surfaced 18 vulnerable packages on the public chain (the `metadata.vulnerabilities.total` field from `npm audit --json` — counted per-package, not per-advisory; the 18 packages aggregate ~19 individual advisory records). Triaged and split into three PRs:
+
+- [#466](https://github.com/bbthorson/vox-pop/pull/466) `hono ^4.6.0 → ^4.12.22` — closes 5 individual advisories on the `hono` package. None reachable in core-api's usage (no JSX, no `hono/jwt`, no `hono/cache`, no `bodyLimit()`); bump is hygiene + audit-noise.
+- [#467](https://github.com/bbthorson/vox-pop/pull/467) lockfile-only transitive bumps via `npm update` — closes 11 advisories across 4 packages (`protobufjs`, `@protobufjs/utf8`, `fast-xml-parser` / `fast-xml-builder`, `@tootallnate/once`). No package.json change; the existing semver ranges already permit the patched versions, npm just doesn't bump within-range automatically.
+- This commit — documents the two clusters we're **accepting**, below.
+
+After both PRs merge and the public mirror's lockfile is regenerated, expected audit state on the public mirror: **18 → 13 vulnerable packages** (5 cleared: `hono`, `protobufjs`, `@protobufjs/utf8`, `fast-xml-builder`, `@tootallnate/once`). The remaining 13 cover the nested-uuid 8.x/9.x and esbuild-dev-server clusters documented below, plus their dependency-chain rollups (e.g. `firebase-admin` still appears because it transitively depends on storage which still has nested uuid).
+
+### Accepted advisories on the public mirror
+
+Two advisory clusters are intentionally **not** being fixed. Re-triaging on every lockfile regen is the wrong default — record once, re-evaluate only if the threat model changes or upstream releases a non-breaking fix path.
+
+| Cluster | Pkgs / paths | Why accepted | Re-evaluate when |
+|---|---|---|---|
+| Nested `uuid` 8.x / 9.x | `@google-cloud/storage/node_modules/uuid` (8.3.2), `gaxios/node_modules/uuid` (9.0.1), `google-gax/node_modules/uuid` (9.0.1), `teeny-request/node_modules/uuid` (9.0.1) | Advisory ([GHSA-w5hq-g745-h8pq](https://github.com/advisories/GHSA-w5hq-g745-h8pq)) is "missing buffer bounds check in v3/v5/v6 when `buf` is provided". All callers in this chain use v4 (random). The "fix" `npm audit fix` proposes is `firebase-admin` downgrade to 10.3.0 — a semver-major regression in the wrong direction. The only forward path is upstream `@google-cloud/storage` / `gax` / `teeny-request` releasing versions that allow uuid `>=11.1.1`; `firebase-admin@13.x` currently pins these at `^7.19.0` / `^4.6.x` / `^9.0.0` respectively. | `firebase-admin@14.x` (or later) ships and raises the storage/gax/teeny-request peer pins. Check the `dependencies` block at `npm view firebase-admin@latest` and re-run the triage. |
+| `esbuild <=0.24.2` (dev-server) | `vitest → vite → esbuild` | Advisory ([GHSA-67mh-4wv8-2f99](https://github.com/advisories/GHSA-67mh-4wv8-2f99)) is "any website can send requests to and read responses from the local dev server". core-api uses esbuild as a *build* tool (no dev-server) and `vitest` for tests — neither path runs `vite dev`. The only fix path is `vitest@2 → 3`, which is a breaking change in the test API. Not worth the churn for an unreachable vector. | `vitest@3` is on the table for other reasons, OR core-api adopts something that actually exposes a dev server (unlikely). |
+
+### Triage process for future lockfile regens
+
+When the next public-mirror `npm install --package-lock-only` surfaces audit noise:
+
+1. Run `npm audit --json > /tmp/audit.json` in the public-mirror clone, get the per-package list.
+2. Cross-reference against the "Accepted" table above — those are pre-decided, skip them.
+3. For everything else, ask: **is the vulnerable code path actually reachable in any deployed surface on the public mirror?** Most advisories assume attacker-controlled input that we never surface (proto descriptors, JSX, HTTP_PROXY env, dev-server endpoints). Grep `apps/` and `packages/` for the affected API surface — the public mirror carries `apps/core-api` (the main attack surface, all firebase-admin / hono / proto / xml deps live here), `apps/embed` (browser-side embed widget — minimal deps but check anyway), plus the `packages/{core,shared,design-tokens,embed-ui}` shared code. Most advisories will only matter for `apps/core-api`, but don't assume — grep first.
+4. If reachable or genuinely uncertain → bump it, one PR per package, lockfile-only when possible.
+5. If not reachable and not trivially fixable → add a row to the "Accepted advisories" table with the reasoning + a re-evaluate trigger. Better than re-debating it next time.
