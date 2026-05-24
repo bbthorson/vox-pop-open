@@ -52,7 +52,6 @@ export interface InprocessImpl {
     };
     feeds: {
         getPeopleList: FeedService['getPeopleList'];
-        getUserProfileDataByUid: FeedService['getUserProfileDataByUid'];
         // `getCached*` are React `cache()` wrappers around the underlying
         // FeedService methods; same signatures.
         getCachedUserProfileData: FeedService['getUserProfileData'];
@@ -67,8 +66,5 @@ export interface InprocessImpl {
     };
     organizations: {
         getUserOrganizations: OrganizationService['getUserOrganizations'];
-        getOrganization: OrganizationService['getOrganization'];
-        getOrganizationBySlug: OrganizationService['getOrganizationBySlug'];
-        getMembers: OrganizationService['getMembers'];
     };
 }

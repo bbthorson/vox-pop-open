@@ -2,7 +2,7 @@ import 'server-only';
 import { cache } from 'react';
 import { cookies, headers } from 'next/headers';
 import { z } from 'zod';
-import { EnrichedReplierSchema, HandleResolutionSchema, OrganizationMemberViewSchema, OrganizationViewSchema, OrgProfileDataSchema, ProfileViewSchema, PromptViewSchema, ReplyViewSchema, UserProfileDataSchema } from 'shared/types';
+import { EnrichedReplierSchema, HandleResolutionSchema, OrganizationViewSchema, OrgProfileDataSchema, ProfileViewSchema, PromptViewSchema, ReplyViewSchema, UserProfileDataSchema } from 'shared/types';
 import { APP_CONFIG } from '@/config/app';
 import { SESSION_COOKIE_NAME } from '@/lib/constants';
 import { coreApiFetch, withQuery as withQueryCoreApi } from './core-api-fetch';
@@ -160,7 +160,6 @@ type UserProfileDataResult = Awaited<ReturnType<InprocessImpl['feeds']['getCache
 // Both `getPromptData` and `getCachedPromptData` resolve to the same
 // `PromptView | null`, so one alias serves both HTTP impls.
 type PromptDataResult = Awaited<ReturnType<InprocessImpl['prompts']['getPromptData']>>;
-type UserProfileDataByUidResult = Awaited<ReturnType<InprocessImpl['feeds']['getUserProfileDataByUid']>>;
 type AllPublicHandlesResult = Awaited<ReturnType<InprocessImpl['users']['getAllPublicHandles']>>;
 type UserByUidResult = Awaited<ReturnType<InprocessImpl['users']['getCachedUserByUid']>>;
 type UserDataResult = Awaited<ReturnType<InprocessImpl['users']['getCachedUserData']>>;
@@ -170,9 +169,6 @@ type PromptsForUserResult = Awaited<ReturnType<InprocessImpl['prompts']['getProm
 type RepliesForPromptResult = Awaited<ReturnType<InprocessImpl['replies']['getRepliesForPrompt']>>;
 type ReplyByIdResult = Awaited<ReturnType<InprocessImpl['replies']['getById']>>;
 type ReplyFeedResult = Awaited<ReturnType<InprocessImpl['replies']['getFeed']>>;
-type OrganizationResult = Awaited<ReturnType<InprocessImpl['organizations']['getOrganization']>>;
-type OrganizationBySlugResult = Awaited<ReturnType<InprocessImpl['organizations']['getOrganizationBySlug']>>;
-type OrganizationMembersResult = Awaited<ReturnType<InprocessImpl['organizations']['getMembers']>>;
 type PromptsForOrgContextResult = Awaited<ReturnType<InprocessImpl['prompts']['getPromptsForOrgContext']>>;
 type CachedOrgProfileDataResult = Awaited<ReturnType<InprocessImpl['feeds']['getCachedOrgProfileData']>>;
 type PeopleListResult = Awaited<ReturnType<InprocessImpl['feeds']['getPeopleList']>>;
@@ -390,18 +386,6 @@ export const httpImpl = {
                 HandleResolutionSchema.nullable(),
             );
         }),
-        getUserProfileDataByUid: async (uid: string): Promise<UserProfileDataByUidResult> => {
-            // Same endpoint as the handle-based variant — `/api/v1/users/{handle}/profile`
-            // accepts a UID in the handle slot (service has a UID fallback).
-            // No cache() wrap because the method name doesn't carry the
-            // `getCached*` prefix; callers wanting dedup should use the
-            // cached twin.
-            return getJson(
-                `/api/v1/users/${encodeURIComponent(uid)}/profile`,
-                UserProfileDataSchema.nullable(),
-                { allowNull: true },
-            );
-        },
         getCachedUserProfileData: cache(async (handle: string): Promise<UserProfileDataResult> => {
             // Endpoint returns 404 on not-found; in-process counterpart returns null.
             return getJson(
@@ -481,40 +465,6 @@ export const httpImpl = {
             return getJson(
                 `/api/v1/users/me/organizations`,
                 z.array(OrganizationViewSchema),
-            );
-        },
-        getOrganization: async (
-            orgId: string,
-            // Endpoint derives `currentUserId` from auth, so this arg is
-            // ignored. Kept in the signature for inprocess parity.
-            _currentUserId?: string,
-        ): Promise<OrganizationResult> => {
-            // Endpoint requires membership; returns 403 to non-members (throws
-            // here), 404 for missing orgs (maps to null via allowNull).
-            return getJson(
-                `/api/v1/organizations/${encodeURIComponent(orgId)}`,
-                OrganizationViewSchema.nullable(),
-                { allowNull: true },
-            );
-        },
-        getOrganizationBySlug: async (
-            slug: string,
-            _currentUserId?: string,
-        ): Promise<OrganizationBySlugResult> => {
-            // Public endpoint; auth optional (currentUserRole on the view is
-            // computed from the forwarded session cookie when present). 404
-            // for missing slugs maps to null.
-            return getJson(
-                `/api/v1/organizations/slug/${encodeURIComponent(slug)}`,
-                OrganizationViewSchema.nullable(),
-                { allowNull: true },
-            );
-        },
-        getMembers: async (orgId: string): Promise<OrganizationMembersResult> => {
-            // Endpoint requires membership; non-members get 403 (throws).
-            return getJson(
-                `/api/v1/organizations/${encodeURIComponent(orgId)}/members`,
-                z.array(OrganizationMemberViewSchema),
             );
         },
     },

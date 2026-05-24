@@ -1,22 +1,6 @@
 import { apiClient } from '../lib/api-client';
 import type { ReplyView } from '@vox-pop/shared';
 
-interface SearchRepliesParams {
-    q?: string;
-    promptId?: string;
-    status?: string;
-    readStatus?: string;
-    dateFrom?: string;
-    dateTo?: string;
-}
-
-// Search endpoint returns `{ success: true, data: { items, query } }`
-// post envelope-Phase-2.
-interface SearchRepliesData {
-    items: ReplyView[];
-    query: string;
-}
-
 type BulkAction = 'markRead' | 'archive' | 'delete' | 'restore';
 
 export const replyService = {
@@ -58,19 +42,6 @@ export const replyService = {
     /** Perform a bulk action on multiple replies. */
     async bulkAction(replyIds: string[], action: BulkAction): Promise<void> {
         await apiClient.postData<null>('/replies/bulk-action', { replyIds, action });
-    },
-
-    /** Search replies with filters. */
-    async searchReplies(params: SearchRepliesParams): Promise<ReplyView[]> {
-        const query = new URLSearchParams();
-        if (params.q) query.set('q', params.q);
-        if (params.promptId) query.set('promptId', params.promptId);
-        if (params.status) query.set('status', params.status);
-        if (params.readStatus) query.set('readStatus', params.readStatus);
-        if (params.dateFrom) query.set('dateFrom', params.dateFrom);
-        if (params.dateTo) query.set('dateTo', params.dateTo);
-        const res = await apiClient.getData<SearchRepliesData>(`/replies/search?${query.toString()}`);
-        return res.items || [];
     },
 
     /** Update private notes on a reply. */

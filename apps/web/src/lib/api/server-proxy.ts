@@ -46,7 +46,6 @@ export const serverProxy: InprocessImpl = {
     },
     feeds: {
         getPeopleList: wrap('feeds.getPeopleList', httpImpl.feeds.getPeopleList),
-        getUserProfileDataByUid: wrap('feeds.getUserProfileDataByUid', httpImpl.feeds.getUserProfileDataByUid),
         getCachedUserProfileData: wrap('feeds.getCachedUserProfileData', httpImpl.feeds.getCachedUserProfileData),
         getCachedHandleResolution: wrap('feeds.getCachedHandleResolution', httpImpl.feeds.getCachedHandleResolution),
         getCachedOrgProfileData: wrap('feeds.getCachedOrgProfileData', httpImpl.feeds.getCachedOrgProfileData),
@@ -59,8 +58,5 @@ export const serverProxy: InprocessImpl = {
     },
     organizations: {
         getUserOrganizations: wrap('organizations.getUserOrganizations', httpImpl.organizations.getUserOrganizations),
-        getOrganization: wrap('organizations.getOrganization', httpImpl.organizations.getOrganization),
-        getOrganizationBySlug: wrap('organizations.getOrganizationBySlug', httpImpl.organizations.getOrganizationBySlug),
-        getMembers: wrap('organizations.getMembers', httpImpl.organizations.getMembers),
     },
 };
