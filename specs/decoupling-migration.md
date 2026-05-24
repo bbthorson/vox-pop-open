@@ -332,13 +332,15 @@ Expected impact, from [the scoping analysis in the PR thread](#):
   - **Migrate apps/web from Winston to pino.** core-api uses pino from its first real-endpoint PR; apps/web keeps Winston today but should migrate for server-side structured-logging consistency. Not urgent (Winston works); worth doing before external contributors arrive.
   - **Mobile observability.** `apps/mobile` logging is currently `console`. Wire up Sentry or Crashlytics with structured breadcrumbs when mobile iteration resumes. Separate from the pino migration — React Native's logging story is fundamentally different from server-side Node.
 
-### Post-4a — Apps/web Firebase Purge Roadmap
+### Post-4a — Apps/web Firebase Purge Roadmap (Complete)
 
-The Phase 1 strangler (PR #411) moved every `serverProxy` method onto
-`httpImpl` → core-api. The follow-up purge of `apps/web/src/services/*` and
-`firebase-admin` from `apps/web/package.json` is **not single-PR work** —
-several remaining surfaces still pull in firebase-admin via direct imports.
-Sequenced as ~6 focused PRs after the strangler-cleanup PR lands:
+**Status: complete (2026-05-23).** All ~6 sequenced PRs shipped. `apps/web/src/services/*` is gone; `firebase-admin` is out of `apps/web/package.json`'s `dependencies` and unreachable from production code paths. The remaining dev/test routes use dynamic imports gated by `NODE_ENV !== 'production'`; an ESLint `no-restricted-imports` rule enforces the ban on new code.
+
+The narrative below preserves the per-PR record for future operators and
+self-hosters who want to understand how the migration was sequenced. The
+Phase 1 strangler (PR #411) moved every `serverProxy` method onto
+`httpImpl` → core-api. The follow-up purge of `apps/web/src/services/*`
+and `firebase-admin` then ran as the following sequenced PRs:
 
 - **(this PR — Strangler Cleanup)** — Extract the `InprocessImpl` type
   contract to its own file (`server-proxy-types.ts`), then delete
@@ -516,13 +518,13 @@ Sequenced as ~6 focused PRs after the strangler-cleanup PR lands:
     - `app/api/seed/route.ts` + `app/api/auth/dev-login/route.ts` —
       env-gated dev-only; could stay or be removed.
 
-- **PR-F3b — Drop firebase-admin from apps/web/package.json (in progress, multi-stage).**
+- **PR-F3b — Drop firebase-admin from apps/web/package.json. [Merged, 5 stages, 2026-05-22 → 2026-05-23]**
   Decision point resolved 2026-05-22: chose Option B (core-api exposes
   a rate-limit-check endpoint). Route-move (Option C) was the
-  architecturally tidiest choice but would require porting
+  architecturally tidiest choice but would have required porting
   `/auth/session` (web-only-by-design — per-origin cookie semantics)
-  and the deferred `/atproto/*` cluster; the endpoint approach is
-  smaller and unblocks the rest of the stages without those upstream
+  and the deferred `/atproto/*` cluster; the endpoint approach was
+  smaller and unblocked the rest of the stages without those upstream
   decisions.
 
   Stages:
@@ -552,10 +554,25 @@ Sequenced as ~6 focused PRs after the strangler-cleanup PR lands:
 
   PR-F3b complete. `firebase-admin` is out of `apps/web/package.json`'s `dependencies` and unreachable from production code.
 
-Each PR is independently mergeable; nothing forces them to ship in this
-order beyond the dependency edges noted (PR-F2 needs people-route
-parity; PR-F3 depends on whichever path replaces rate-limit /
-idempotency).
+Each PR was independently mergeable; the only dependency edges were
+PR-F2 needing people-route parity (built in PR-F1 area) and PR-F3
+depending on whichever path replaced rate-limit / idempotency
+(resolved in PR-F3b stage 1). All shipped on master.
+
+**Two small wrap-ups followed PR-F3b stage 5 as separate PRs** (open
+at the time this spec edit was written; status to be updated on
+merge):
+- **Webpack `IgnorePlugin`** in `apps/web/next.config.mjs` (PR #462)
+  excludes `firebase-admin` from the production `.next/standalone`
+  bundle. The SDK was still being traced even after the
+  devDependencies move because `output: 'standalone'` walks dynamic
+  imports defensively. The hook is conditional on `isServer && !dev`
+  so dev mode still resolves the dev/test routes' dynamic imports.
+- **`docs-coverage.test.ts` path fix** (PR #461) — the test was using
+  `process.cwd()`-relative paths that broke post-monorepo-restructure
+  and had been silently failing on master. Switched to
+  `fileURLToPath(import.meta.url)`-relative paths; the test catches
+  undocumented API endpoints again.
 
 ### Phase 5 — AT Protocol Federation (Deferred)
 

@@ -68,7 +68,7 @@ The on-site flow uses `confirmationResult.confirm(code)` as a single atomic oper
 ## Session Management
 
 ### Server-side (`lib/api/session-management.ts`)
-- `ensureSessionCookie()` creates an `httpOnly` session cookie from a Firebase ID token
+- `ensureSessionCookie()` creates an `httpOnly` session cookie from a Firebase ID token. As of PR-F3b stage 4, the actual `adminAuth.createSessionCookie(...)` work runs on core-api at `POST /api/v1/system/auth/mint-session-cookie` (system-auth); apps/web's shim is an HTTP client. The route stays on apps/web because the cookie has to be Set-Cookie'd on apps/web's origin — that part is permanent by design.
 - Cookie name: `__session` (required by Firebase Hosting)
 - Duration: 5 days (`SESSION_DURATION_SECONDS` in `lib/constants.ts`)
 - `Secure` flag set only for HTTPS (allows HTTP on localhost/local network)
@@ -81,12 +81,12 @@ The on-site flow uses `confirmationResult.confirm(code)` as a single atomic oper
 
 ### Protection chain
 1. **Middleware** (`middleware.ts`) — fast short-circuit: redirects to `/login` if `__session` cookie is missing on protected routes (`/dashboard`, `/onboard`)
-2. **Dashboard layout** (`app/(dashboard)/layout.tsx`) — verifies cookie signature with Firebase Admin SDK, checks user profile exists and has a handle
+2. **Dashboard layout** (`app/(dashboard)/layout.tsx`) — verifies cookie signature via `sessionVerifier` (jose-based, Firebase JWKS — see `lib/auth/session-verifier.ts`); checks user profile exists and has a handle
 3. **Focus layout** (`app/(focus)/layout.tsx`) — same cookie verification for `/onboard`, `/prompts/new`
 4. **API routes** — `getAuthenticatedUid()` checks Bearer header first, then `__session` cookie
 
 ### Server-side Auth (`lib/api/auth-helper.ts`)
-- `getAuthenticatedUid()` checks `Authorization: Bearer` header first, then `__session` cookie
+- `getAuthenticatedUid()` checks `Authorization: Bearer` header first, then `__session` cookie. Both paths route through `sessionVerifier.verifyToken()` / `sessionVerifier.verifySessionCookie()` (PR-F3b stage 3) — no direct `firebase-admin` dependency.
 - Used by all protected API routes
 
 ## Cross-Origin Topology
@@ -120,7 +120,11 @@ Both [apps/web/src/lib/api/auth-helper.ts](../apps/web/src/lib/api/auth-helper.t
 
 1. **Cookie stays first-party; bearer-forwarding bridges origins.** The `__session` cookie is set with no `Domain` attribute, `Path=/`, `HttpOnly`, `Secure` (when HTTPS), and `SameSite=lax` — so it's host-only on `voxpop.phonicfactory.com` and never leaks to `api.phonicfactory.com` via cookie travel. The cross-origin bridge is `coreApiFetch` in apps/web's RSC layer reading the cookie value and forwarding it as `Authorization: Bearer <cookie>`. This is intentional: a `SameSite=None` + `Domain=.phonicfactory.com` cookie would survive cross-origin XHRs but creates the same ITP / cookie-partitioning headaches that retired the embed popup flow. Forwarding via the Authorization header keeps everything explicit and doesn't depend on browser cookie-policy behavior.
 2. **Bearer is the durable contract.** Web (browser), web (RSC, via cookie value forwarded as Bearer for backend-to-backend calls), mobile, and embed all hit core-api with `Authorization: Bearer <something>`. Today it's a Firebase ID token; long term it could be a DID-based JWT (see `specs/4c-atproto-prompts.md`'s "Strategic Alignment Notes"). Swapping the issuer is a `TokenProvider` swap on the client and a `TokenVerifier` swap on the server — the wire contract is unchanged.
-3. **One source of truth for the API (target state).** `/auth/session` mounting is the last apps/web `/api/v1/*` route handler still living in apps/web rather than core-api — PR-F3b stage 4 moves it across, after which the public mirror represents the full public API surface and self-hosters get the same shape. Today the route still lives at [apps/web/src/app/api/v1/auth/session/route.ts](../apps/web/src/app/api/v1/auth/session/route.ts) and apps/web's `ensureSessionCookie` mints the cookie locally.
+3. **One source of truth for the API.** Every `/api/v1/*` route handler lives in core-api except two clusters that **stay on apps/web by design**:
+   - **`/api/v1/auth/session`** — per-origin `Set-Cookie` semantics require the cookie to be issued on apps/web's host. PR-F3b stage 4 moved the underlying `adminAuth.createSessionCookie(...)` work to a system-auth endpoint on core-api (`POST /api/v1/system/auth/mint-session-cookie`); apps/web's route is now a thin HTTP client around it.
+   - **`/api/v1/atproto/{authorize,callback,client-metadata.json}`** — the OAuth callback URL is PDS-registered to apps/web's origin; moving it would require re-registering with every PDS Vox Pop has connected to. The actual identity writes (disconnect + post-callback bluesky-identity update) ported to core-api system endpoints in PR-F3b stages 2 + 5; the OAuth-flow routes themselves orchestrate via HTTP.
+
+   The public mirror represents the full public API surface; self-hosters wire their own apps/web equivalent and bring their own auth-issuance frontend.
 
 ## Embedded Widget Auth — pending-upload + top-frame redirect
 

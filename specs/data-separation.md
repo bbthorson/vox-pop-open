@@ -31,8 +31,8 @@ Today and near-term:
 | Door | Channel | Identity proof | Physical location |
 |---|---|---|---|
 | **Web** | Browser, authenticated user records audio in the dashboard | Session cookie / AT Proto OAuth | apps/web (recording UI + audio upload endpoint) |
-| **Embed** | Browser on a third-party website embeds a recorder | Anonymous / guest / per-prompt token | apps/web today (test on homepage); eventually apps/embed/ |
-| **Phone (IVR)** | Caller dials a Twilio number, leaves a voicemail | Phone number + optional CNAM | apps/web today; future apps/telephony/ |
+| **Embed** | Browser on a third-party website embeds a recorder | Anonymous / guest / per-prompt token | apps/embed (Vite SPA at `embed.phonicfactory.com`); apps/web `?mode=embed` retained for backcompat |
+| **Phone (IVR)** | Caller dials a Twilio number, leaves a voicemail | Phone number + optional CNAM | apps/telephony (Hono service; PR-E3 + PR-E4 shipped) |
 | **Mobile** | Mobile app user records audio | Session cookie / AT Proto OAuth | apps/mobile |
 | **API** (future) | Programmatic POST | Bearer token | core-api itself, or an api-gateway door |
 
@@ -123,14 +123,16 @@ apps/
 ├── core-api/           tier 1 — Hono, open-source. Canonical record store + identity.
 ├── telephony/          tier 2 — Hono. Phone door: Twilio webhooks, CNAM, SMS,
 │                              call-forwarding setup. First concrete tier-2 backend.
-│                              Scaffold landed in PR-E2; business logic moves
-│                              in PR-E3 + PR-E4 (per decoupling-migration.md).
+│                              Scaffold + business logic landed in PR-E2 / E3 / E4
+│                              (per decoupling-migration.md).
+├── embed/              tier 3 — Vite SPA, the chrome-less iframe. Carved out
+│                              of apps/web `?mode=embed` in PR #450; deploys to
+│                              Firebase Hosting at `embed.phonicfactory.com`.
 ├── web/                tier 3 — Next.js. Dashboard + public pages + web-door (recording UI).
 └── mobile/             tier 3 — Expo. Mobile views + mobile-door.
 
 (future apps/ entries, as they emerge)
 ├── identity/           tier 2 — people/CRM/merge service, when it deserves its own deployable.
-├── embed/              tier 3 — embed-widget bundle, when it graduates.
 └── billing/            tier 2 — Stripe + subscriptions, when monetization goes live.
 
 functions/              tier 2 — Cloud Functions. ASYNC, event-driven enrichers
@@ -182,8 +184,8 @@ When deciding where a new endpoint or service belongs, ask in order:
 | Prompt records, reply records, public profiles | 1 | apps/core-api |
 | Handle resolution, AT Proto OAuth, identity primitives | 1 | apps/core-api |
 | Visibility rules | 1 | apps/core-api |
-| Twilio webhooks (IVR phone door) | 2 | apps/telephony (future), today in apps/web |
-| Embed widget door | 2 (logical) / 3 (physical) | apps/web today, apps/embed/ when production |
+| Twilio webhooks (IVR phone door) | 2 | apps/telephony (shipped PR-E3/E4) |
+| Embed widget door | 2 (logical) / 3 (physical) | apps/embed (shipped PR #450); apps/web `?mode=embed` retained for backcompat |
 | Transcription, denoising, AI tags | 2 (async) | functions/ |
 | CRM notes, identity-merge state, phone-replier mapping | 2 | apps/identity/ (future), today in apps/web |
 | Push token registration | 2 | apps/web today (small surface) |
