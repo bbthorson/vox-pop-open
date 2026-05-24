@@ -1,25 +1,17 @@
-import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { verifySessionCookie } from '@/lib/auth/session-verifier';
+import { requireSession } from '@/lib/auth/require-session';
 import { serverProxy } from '@/lib/api/server-proxy';
 import { getRedirectPath } from '@/lib/navigation';
-import { SESSION_COOKIE_NAME } from '@/lib/constants';
 import SettingsForm from '@/components/features/user/SettingsForm';
 import FocusCard from '@/components/layout/FocusCard';
 
 export default async function SettingsPage() {
   // The (focus) layout already verified the session cookie exists and is valid.
-  // We still need to decode it here to extract the UID for the user data fetch.
-  const sessionCookie = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
-
-  let currentUserId: string;
-  try {
-    const session = await verifySessionCookie(sessionCookie!);
-    currentUserId = session.uid;
-  } catch (error) {
-    console.error('Error verifying session cookie:', error);
-    return redirect(getRedirectPath(null));
-  }
+  // `requireSession` re-checks here to extract the UID for the user data
+  // fetch — and crucially, guards against a missing/invalid cookie that
+  // would otherwise hit `verifySessionCookie(undefined!)` and throw jose's
+  // opaque `ERR_JWS_INVALID` instead of redirecting cleanly to /login.
+  const { uid: currentUserId } = await requireSession();
 
   const [profileUser, userOrgs] = await Promise.all([
     serverProxy.users.getUserDataByUid(currentUserId).catch((error) => {

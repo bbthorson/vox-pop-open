@@ -4,6 +4,19 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef } from 'react';
 import type { ReplyView } from 'shared/types';
 import { useAuth } from '@/components/auth/FirebaseAuthProvider';
+import {
+    replyFeedFilterKey,
+    type FeedReadFilter,
+    type FeedStatusFilter,
+    type ReplyFeedFilters,
+} from '@/hooks/reply-feed-key';
+
+// Re-export the shared types so existing `@/hooks/use-reply-feed` importers
+// keep working without churn. The cache-key helper itself lives in the
+// server-safe module so dashboard/page.tsx (RSC) can call it without
+// tripping Next.js's client-boundary enforcement.
+export type { FeedReadFilter, FeedStatusFilter, ReplyFeedFilters };
+export { replyFeedFilterKey };
 
 /**
  * Client-side hook for the cross-prompt reply feed (the Replies tab inbox).
@@ -19,39 +32,12 @@ import { useAuth } from '@/components/auth/FirebaseAuthProvider';
  * scrolls past the seeded page.
  */
 
-export type FeedStatusFilter = 'live' | 'archived' | 'all';
-export type FeedReadFilter = 'all' | 'read' | 'unread';
-
-export interface ReplyFeedFilters {
-    promptId?: string | null;
-    status: FeedStatusFilter;
-    readStatus: FeedReadFilter;
-    dateFrom?: Date | null;
-    dateTo?: Date | null;
-}
-
 export interface ReplyFeedPage {
     items: ReplyView[];
     nextCursor: string | null;
 }
 
 const PAGE_SIZE = 20;
-
-/**
- * Stable cache-key projection of the filter object. React Query deep-equals
- * the queryKey array, so we project to a plain object whose keys are always
- * in the same order — guards against e.g. a caller spreading the filter and
- * accidentally producing a different key shape for the same logical filter.
- */
-function filterKey(f: ReplyFeedFilters) {
-    return {
-        promptId: f.promptId ?? null,
-        status: f.status,
-        readStatus: f.readStatus,
-        dateFrom: f.dateFrom?.toISOString() ?? null,
-        dateTo: f.dateTo?.toISOString() ?? null,
-    };
-}
 
 /**
  * Build the query-string fragment for one page of the feed.
@@ -78,7 +64,7 @@ export function useReplyFeed(filters: ReplyFeedFilters) {
     const { authenticatedApi } = useAuth();
 
     const query = useInfiniteQuery({
-        queryKey: ['replies-feed', filterKey(filters)],
+        queryKey: ['replies-feed', replyFeedFilterKey(filters)],
         queryFn: ({ pageParam }) =>
             authenticatedApi.getData<ReplyFeedPage>(buildPath(filters, pageParam)),
         getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
@@ -107,7 +93,7 @@ export function useReplyFeed(filters: ReplyFeedFilters) {
             console.warn(
                 '[useReplyFeed] Fired a fetch on first mount — SSR cache seed in ' +
                 'dashboard/page.tsx may not match this filter key. Check that the ' +
-                'client and server compute the same filterKey for filters:',
+                'client and server compute the same replyFeedFilterKey for filters:',
                 filters,
             );
         } else if (query.data) {
@@ -131,5 +117,3 @@ export function useReplyFeed(filters: ReplyFeedFilters) {
         error: query.error,
     };
 }
-
-export { filterKey as replyFeedFilterKey };

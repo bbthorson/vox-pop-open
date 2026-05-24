@@ -1,13 +1,11 @@
-import { cookies } from 'next/headers';
-import { verifySessionCookie } from '@/lib/auth/session-verifier';
+import { requireSession } from '@/lib/auth/require-session';
 import { serverProxy } from '@/lib/api/server-proxy';
 import { CoreApiFetchError } from '@/lib/api/core-api-fetch';
-import { SESSION_COOKIE_NAME } from '@/lib/constants';
 import type { ReplyView } from 'shared/types';
 import { toReplyViewPublic } from 'shared/types';
 import { HydrationBoundary, dehydrate, QueryClient } from '@tanstack/react-query';
 import { UnifiedDashboardClient } from '@/components/features/dashboard/UnifiedDashboardClient';
-import { replyFeedFilterKey } from '@/hooks/use-reply-feed';
+import { replyFeedFilterKey } from '@/hooks/reply-feed-key';
 
 interface PageProps {
   searchParams?: Promise<{ [key: string]: string | string[] | undefined }>;
@@ -37,8 +35,12 @@ export default async function DashboardPage(props: PageProps) {
   const feedReadStatus: 'all' | 'read' | 'unread' =
     rawReadStatus === 'read' || rawReadStatus === 'unread' ? rawReadStatus : 'all';
 
-  const sessionCookie = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
-  const session = await verifySessionCookie(sessionCookie!);
+  // The (dashboard)/layout.tsx auth gate ran before this page and already
+  // verified the cookie — `requireSession` re-checks so a missing/invalid
+  // cookie on this code path (layout regression, deploy skew) produces a
+  // clean /login redirect instead of jose's opaque `ERR_JWS_INVALID` RSC
+  // render error.
+  const session = await requireSession();
   const currentUserId = session.uid;
   const currentOrg = (session.currentOrg as string) || null;
 

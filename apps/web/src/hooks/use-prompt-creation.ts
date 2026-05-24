@@ -1,7 +1,7 @@
 import { useReducer, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { api } from '@/lib/api/client';
+import { useAuth } from '@/components/auth/FirebaseAuthProvider';
 
 // 1. State Interface and Action Types
 
@@ -117,6 +117,19 @@ export function usePromptCreation({
 } = {}) {
   const [state, dispatch] = useReducer(promptCreationReducer, initialState);
   const router = useRouter();
+  // `POST /api/v1/prompts` requires Firebase auth (user-auth middleware on
+  // core-api). Pre-cross-origin-flip, the bare `api` client happened to
+  // work because same-origin fetches sent the `__session` cookie, and
+  // apps/web routed `/prompts` to a same-origin handler that read it.
+  // Post-flip (NEXT_PUBLIC_CORE_API_BASE_URL set, `api.phonicfactory.com`
+  // as a separate origin from `voxpop.phonicfactory.com`), cookies aren't
+  // sent cross-origin and the bare client attaches no Authorization
+  // header → 401 → "Failed to create prompt" for every user. Switch to
+  // `authenticatedApi.raw`, which attaches a fresh Firebase ID token via
+  // the FirebaseAuthProvider's `getToken` callback. Matches the auth-
+  // hygiene rule in CLAUDE.md ("protected `/api/v1/*` callers must use
+  // `authenticatedApi`").
+  const { authenticatedApi } = useAuth();
 
   // Action: Start the audio recording.
   const startRecording = useCallback(() => {
@@ -202,15 +215,15 @@ export function usePromptCreation({
       formData.append('audioUrl', audioUrl);
       formData.append('setAsGreeting', String(setAsGreeting));
 
-      const response = await api.raw('/prompts', {
+      const response = await authenticatedApi.raw('/prompts', {
         method: 'POST',
         body: formData,
       });
 
       const result = await response.json();
       // POST /prompts returns `{ success: true, data: { promptId } }`
-      // post envelope-Phase-1b. `api.raw` is used here (not `postData`)
-      // because the body is FormData, not JSON — manual unwrap.
+      // post envelope-Phase-1b. `authenticatedApi.raw` is used here (not
+      // `postData`) because the body is FormData, not JSON — manual unwrap.
       //
       // Fallback to top-level `result.promptId` covers the
       // Idempotency-Key deploy-window: a pre-Phase-1b retry within
@@ -235,7 +248,7 @@ export function usePromptCreation({
       toast.error((error as Error).message || 'Failed to save prompt. Please try again.', { id: toastId });
       dispatch({ type: 'SET_ERROR', payload: (error as Error).message || 'Failed to submit prompt.' });
     }
-  }, [state.audioBlob, state.title, state.description, state.setAsGreeting, router, onNavigateAway]);
+  }, [state.audioBlob, state.title, state.description, state.setAsGreeting, router, onNavigateAway, authenticatedApi]);
 
   // Action: Reset the state to its initial values.
   const reset = useCallback(() => {

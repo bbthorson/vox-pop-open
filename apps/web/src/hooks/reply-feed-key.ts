@@ -1,0 +1,41 @@
+/**
+ * Server-safe shared cache-key helper for the replies feed.
+ *
+ * Extracted from `use-reply-feed.ts` (which is a `'use client'` module) so
+ * the dashboard's server component can compute the same React Query cache
+ * key as the client hook during SSR hydration. Calling any export from a
+ * `'use client'` module from server code triggers Next.js's client-boundary
+ * enforcement and throws — that crash on `dashboard/page.tsx` was the cause
+ * of the post-#459 production RSC error (digest 1539311615).
+ *
+ * Keep this module free of any client-only imports (`react`, `@tanstack/*`,
+ * `next/navigation`, etc.) so it stays importable from both sides of the
+ * server/client boundary. Pure value helpers + type aliases only.
+ */
+
+export type FeedStatusFilter = 'live' | 'archived' | 'all';
+export type FeedReadFilter = 'all' | 'read' | 'unread';
+
+export interface ReplyFeedFilters {
+    promptId?: string | null;
+    status: FeedStatusFilter;
+    readStatus: FeedReadFilter;
+    dateFrom?: Date | null;
+    dateTo?: Date | null;
+}
+
+/**
+ * Stable cache-key projection of the filter object. React Query deep-equals
+ * the queryKey array, so we project to a plain object whose keys are always
+ * in the same order — guards against e.g. a caller spreading the filter and
+ * accidentally producing a different key shape for the same logical filter.
+ */
+export function replyFeedFilterKey(f: ReplyFeedFilters) {
+    return {
+        promptId: f.promptId ?? null,
+        status: f.status,
+        readStatus: f.readStatus,
+        dateFrom: f.dateFrom?.toISOString() ?? null,
+        dateTo: f.dateTo?.toISOString() ?? null,
+    };
+}

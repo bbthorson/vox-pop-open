@@ -21,6 +21,21 @@ vi.mock('@/lib/firebase/client', () => ({
   },
 }));
 
+// Stub the auth hook so `authenticatedApi.raw('/prompts', ...)` returns a
+// successful Response. Without this, `useAuth()` returns the provider's
+// stub context which throws `Not authenticated` and triggers stderr noise.
+// The test's assertion is on the *audio upload* step (which fires before
+// the API call), so the API itself just needs to not throw.
+const mockApiRaw = vi.fn().mockResolvedValue({
+  ok: true,
+  json: vi.fn().mockResolvedValue({ success: true, data: { promptId: 'prompt789' } }),
+});
+vi.mock('@/components/auth/FirebaseAuthProvider', () => ({
+  useAuth: () => ({
+    authenticatedApi: { raw: mockApiRaw },
+  }),
+}));
+
 const mockUploadAudio = vi.fn().mockResolvedValue({ url: 'http://example.com/audio.webm', path: 'path/to/audio.webm' });
 const mockGetPromptStoragePath = vi.fn().mockReturnValue('prompts/user123/id.webm');
 
