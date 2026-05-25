@@ -13,6 +13,12 @@
 > namespace should own, and lays out a migration plan. It explicitly
 > recommends **not implementing this yet** until the apps/identity/
 > deployable is on the near-term roadmap.
+>
+> **Companion doc:** [`specs/people-lexicon-prior-art.md`](./people-lexicon-prior-art.md)
+> covers the lexicon side — what AT Protocol primitives exist for
+> contacts/people, what shapes we'd reuse, and the two-lexicon model
+> (`com.voxpop.people.contact` record + `com.voxpop.people.*` RPC)
+> for the eventual `apps/identity/` surface.
 
 ## 1. Current state — what "people" data actually exists today
 
