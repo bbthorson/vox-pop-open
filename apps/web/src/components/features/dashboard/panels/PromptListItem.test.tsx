@@ -41,7 +41,27 @@ describe('PromptListItem', () => {
         expect(screen.getByText('Test Prompt')).toBeDefined();
         // Check for "5 replies" or "reply" using regex
         expect(screen.getByText(/5 replies/i)).toBeDefined();
-        expect(screen.getByText('Active')).toBeDefined();
+        // Active prompts should not render a status badge — only archived do.
+        // Assert both labels are absent so a regression that flips which
+        // badge renders (e.g. Archived shown on active prompts) is caught.
+        expect(screen.queryByText('Active')).toBeNull();
+        expect(screen.queryByText('Archived')).toBeNull();
+    });
+
+    it('renders the Archived badge when status is archived', () => {
+        const archivedPrompt: PromptView = {
+            ...mockPrompt,
+            record: { ...mockPrompt.record, status: 'archived' },
+        };
+        render(
+            <PromptListItem
+                prompt={archivedPrompt}
+                isActive={false}
+                onSelect={vi.fn()}
+            />
+        );
+
+        expect(screen.getByText('Archived')).toBeDefined();
     });
 
     it('applies active styles when isActive is true', () => {

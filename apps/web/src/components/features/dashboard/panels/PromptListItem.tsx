@@ -25,7 +25,7 @@ export const PromptListItem = memo(function PromptListItem({
             onSelect={() => onSelect(prompt)}
             emphasis={isArchived ? 'subtle' : 'default'}
             title={prompt.record.title || '(untitled)'}
-            titleBadges={<StatusBadge status={isArchived ? 'archived' : 'active'} />}
+            titleBadges={isArchived ? <StatusBadge status="archived" /> : null}
             metaLine={
                 <span className="flex items-center gap-3">
                     {replyCount > 0 && (
