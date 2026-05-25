@@ -104,18 +104,26 @@ is creator-only.
   `ReplyEnrichmentRecordSchema` with all 15 paid-tier fields as
   optional (matching their `ReplyRecord` shape). Keep the existing
   `notes` field.
-- `packages/shared/types/views.ts`: Add all 15 fields to
-  `ReplyViewSchema` as optional top-level. Update
+- `packages/shared/types/views.ts`: Add the 7 missing fields
+  (`enhanced*`, `socialVideo*`) to `ReplyViewSchema` as optional
+  top-level — the 8 AI fields are already lifted there. Update
   `ReplyViewPublicSchema` and `toReplyViewPublic` per § 2.
-- `packages/core/services/hydration.ts`: Extend the
-  `fetchEnrichmentForReplies` helper to pull all the new fields from
-  the enrichment doc (same query, just more fields read).
-- `packages/core/services/replies-dependencies.ts`: No new methods —
+- `packages/core/services/hydration.ts`: Widen the enrichment-fetch
+  helper to pull the full `ReplyEnrichmentRecord` (not just `notes`)
+  and apply enrichment-precedence in `hydrateReply` (enrichment value
+  wins where present, falls back to canonical record).
+- `packages/core/ports/replies-dependencies.ts`: No new methods —
   the existing `updateReplyEnrichment(id, updates)` already accepts a
-  partial; just widen the type.
+  partial; the type widens automatically once the schema does.
 - `apps/core-api/src/adapters/outbound/firebase/replies-dependencies.ts`:
-  Widen `parseReplyEnrichmentDoc` to accept the new fields.
-- `apps/web/src/services/replies-dependencies.ts`: same widening.
+  No code change required — `parseReplyEnrichmentDoc` uses
+  `ReplyEnrichmentRecordSchema.safeParse`, so widening the schema
+  automatically widens the parser.
+
+(Note: pre-Phase-4a there was also a binding at
+`apps/web/src/services/replies-dependencies.ts` to widen in lockstep.
+That file is gone — apps/web is a pure HTTP client of core-api now.
+Stage 1 is 5 files of code change, not 6.)
 
 **No production behavior change.** Reading the lifted fields from a
 ReplyView still works (returns `undefined` because nothing's writing
