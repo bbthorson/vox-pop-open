@@ -189,11 +189,11 @@ export async function rateLimit(
         if (consecutiveFailures >= CIRCUIT_FAILURE_THRESHOLD) {
             circuitOpenUntil = Date.now() + CIRCUIT_COOLDOWN_MS;
             logger.error(
+                { err },
                 `[RateLimit] Circuit breaker opened after ${CIRCUIT_FAILURE_THRESHOLD} HTTP failures — cooling down ${CIRCUIT_COOLDOWN_MS / 1000}s`,
-                err,
             );
         } else {
-            logger.error('[RateLimit] HTTP transport error — failing open', err);
+            logger.error({ err }, '[RateLimit] HTTP transport error — failing open');
         }
         return null;
     }

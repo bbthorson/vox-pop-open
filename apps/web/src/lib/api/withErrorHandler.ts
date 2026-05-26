@@ -37,7 +37,7 @@ export function withErrorHandler<TContext = unknown>(handler: ApiHandler<TContex
       // 1. Typed service errors — the preferred pattern.
       //    Each ServiceError subclass carries its own HTTP status code.
       if (error instanceof ServiceError) {
-        logger.warn('Service error', { ...meta, status: error.status, message: error.message });
+        logger.warn({ ...meta, status: error.status, message: error.message }, 'Service error');
         return NextResponse.json(
           {
             status: 'error',
@@ -51,7 +51,7 @@ export function withErrorHandler<TContext = unknown>(handler: ApiHandler<TContex
 
       // 2. Zod validation errors (thrown via schema.parse() instead of safeParse)
       if (error instanceof z.ZodError) {
-        logger.warn('Validation error', { ...meta, issues: error.issues });
+        logger.warn({ ...meta, issues: error.issues }, 'Validation error');
         return NextResponse.json(
           { status: 'error', message: 'Validation Error', requestId: reqId, issues: error.issues },
           { status: 400 }
@@ -61,7 +61,7 @@ export function withErrorHandler<TContext = unknown>(handler: ApiHandler<TContex
       // 3. Unknown errors — never leak internals in production.
       const isDev = process.env.NODE_ENV === 'development';
       const err = error instanceof Error ? error : new Error(String(error));
-      logger.error('Unhandled API error', { ...meta, error: err.message, stack: err.stack });
+      logger.error({ ...meta, error: err.message, stack: err.stack }, 'Unhandled API error');
       return NextResponse.json(
         {
           status: 'error',

@@ -127,9 +127,7 @@ export async function ensureSessionCookie(request: NextRequest) {
             }
             return response;
         }
-        logger.error('[SessionManagement] mint-session-cookie failed', {
-            err: err instanceof Error ? err.message : String(err),
-        });
+        logger.error({ err }, '[SessionManagement] mint-session-cookie failed');
         return NextResponse.json(
             { status: 'error', message: 'Session creation failed' },
             { status: 500 },

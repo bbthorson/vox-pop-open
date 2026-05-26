@@ -60,7 +60,7 @@ function createHttpStateStore(): NodeSavedStateStore {
             if (res.status === 404) return undefined;
             if (!res.ok) {
                 const body = await res.text().catch(() => '');
-                logger.error('[atproto] state GET failed', { status: res.status, body });
+                logger.error({ status: res.status, body }, '[atproto] state GET failed');
                 throw new Error(`AT Proto state GET failed: ${res.status}`);
             }
             const envelope = (await res.json()) as { success?: boolean; data?: { state?: NodeSavedState } };
@@ -78,7 +78,7 @@ function createHttpStateStore(): NodeSavedStateStore {
             });
             if (!res.ok) {
                 const body = await res.text().catch(() => '');
-                logger.error('[atproto] state PUT failed', { status: res.status, body });
+                logger.error({ status: res.status, body }, '[atproto] state PUT failed');
                 throw new Error(`AT Proto state PUT failed: ${res.status}`);
             }
         },
@@ -90,7 +90,7 @@ function createHttpStateStore(): NodeSavedStateStore {
             });
             if (!res.ok) {
                 const body = await res.text().catch(() => '');
-                logger.error('[atproto] state DELETE failed', { status: res.status, body });
+                logger.error({ status: res.status, body }, '[atproto] state DELETE failed');
                 throw new Error(`AT Proto state DELETE failed: ${res.status}`);
             }
         },

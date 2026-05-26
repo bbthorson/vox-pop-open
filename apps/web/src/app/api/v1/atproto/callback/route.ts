@@ -52,16 +52,14 @@ async function writeBlueskyIdentity(
             signal: AbortSignal.timeout(IDENTITY_WRITE_TIMEOUT_MS),
         });
     } catch (err) {
-        logger.error('[AT Proto] bluesky-identity HTTP failed', {
-            err: err instanceof Error ? err.message : String(err),
-        });
+        logger.error({ err }, '[AT Proto] bluesky-identity HTTP failed');
         return { ok: false, reason: 'transport' };
     }
 
     if (res.status === 404) return { ok: false, reason: 'account_missing' };
     if (!res.ok) {
         const body = await res.text().catch(() => '');
-        logger.error('[AT Proto] bluesky-identity rejected', { status: res.status, body });
+        logger.error({ status: res.status, body }, '[AT Proto] bluesky-identity rejected');
         return { ok: false, reason: `upstream_${res.status}` };
     }
     return { ok: true };

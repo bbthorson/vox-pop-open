@@ -64,13 +64,13 @@ export function withTiming<Args extends unknown[], Result>(
             throw err;
         } finally {
             const durationMs = Math.round((performance.now() - start) * 100) / 100;
-            logger.info('[serverProxy]', {
+            logger.info({
                 method: name,
                 durationMs,
                 status,
                 renderId,
                 route,
-            });
+            }, '[serverProxy]');
         }
     };
 }

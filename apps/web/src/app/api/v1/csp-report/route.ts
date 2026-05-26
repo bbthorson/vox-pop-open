@@ -25,13 +25,13 @@ export async function POST(req: NextRequest) {
             return new NextResponse(null, { status: 204 });
         }
 
-        logger.warn('[CSP Violation]', {
+        logger.warn({
             blockedUri: sanitize(report['blocked-uri']),
             violatedDirective: sanitize(report['violated-directive']),
             documentUri: sanitize(report['document-uri']),
             sourceFile: sanitize(report['source-file']),
             lineNumber: typeof report['line-number'] === 'number' ? report['line-number'] : undefined,
-        });
+        }, '[CSP Violation]');
     } catch {
         // Malformed report — ignore silently
     }

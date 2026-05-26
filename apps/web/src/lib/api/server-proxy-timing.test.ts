@@ -54,7 +54,7 @@ describe('withTiming', () => {
         expect(result).toBe('result');
         expect(inner).toHaveBeenCalledWith('arg1', 2);
         expect(mockLoggerInfo).toHaveBeenCalledTimes(1);
-        const [prefix, meta] = mockLoggerInfo.mock.calls[0];
+        const [meta, prefix] = mockLoggerInfo.mock.calls[0];
         expect(prefix).toBe('[serverProxy]');
         expect(meta).toMatchObject({
             method: 'test.method',
@@ -73,7 +73,7 @@ describe('withTiming', () => {
 
         await expect(wrapped()).rejects.toBe(boom);
         expect(mockLoggerInfo).toHaveBeenCalledTimes(1);
-        const [, meta] = mockLoggerInfo.mock.calls[0];
+        const [meta] = mockLoggerInfo.mock.calls[0];
         expect(meta.method).toBe('test.failing');
         expect(meta.status).toBe('error');
     });
