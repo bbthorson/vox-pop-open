@@ -200,19 +200,19 @@ export function usePromptCreation({
 
     // Background upload + API call
     try {
-      const { auth } = await import('@/lib/firebase/client');
-      const { uploadAudio, getPromptStoragePath } = await import('@/lib/storage-client');
-
-      const user = auth.currentUser;
-      if (!user) throw new Error('User not authenticated');
-
-      const storagePath = getPromptStoragePath(user.uid);
-      const { url: audioUrl } = await uploadAudio(audioBlob, storagePath, { contentType });
+      // Upload through core-api's authenticated /audio/upload endpoint
+      // rather than the Firebase client SDK. apps/web no longer touches
+      // Firebase Storage for audio — Step A of specs/signed-url-migration.md.
+      // The returned URL is path-based (no download token), so the eventual
+      // storage.rules lockdown can take effect. `contentType` rides on the
+      // blob; core-api derives the extension from the blob's MIME type.
+      const { uploadAudioViaCore } = await import('@/lib/api/upload-audio');
+      const ext = contentType.includes('mp4') || contentType.includes('m4a') ? 'm4a' : 'webm';
+      const audioUrl = await uploadAudioViaCore(audioBlob, authenticatedApi.raw, `prompt.${ext}`);
 
       // POST /api/v1/prompts is JSON-only — core-api dropped multipart
       // body parsing in PR #413 (hexagonal refactor). The audio has
-      // already been uploaded to Storage above, so the request body is
-      // just metadata — no need for FormData.
+      // already been uploaded above, so the request body is just metadata.
       //
       // Typed as `promptId?: string` so a misbehaving response (envelope
       // present but data malformed) surfaces as an explicit error toast

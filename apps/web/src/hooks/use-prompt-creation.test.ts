@@ -14,49 +14,39 @@ vi.mock('next/navigation', () => ({
   }),
 }));
 
-// Mock dependencies
-vi.mock('@/lib/firebase/client', () => ({
-  auth: {
-    currentUser: { uid: 'user123' },
-  },
+// Audio upload now goes through core-api's authenticated /audio/upload
+// endpoint via `uploadAudioViaCore` (Step A of the signed-URL migration) —
+// apps/web no longer touches the Firebase client SDK for audio. Mock it to
+// return a path-based (token-free) URL.
+const mockUploadAudioViaCore = vi.fn().mockResolvedValue(
+  'https://storage.googleapis.com/bucket/audio/user123/123.webm',
+);
+vi.mock('@/lib/api/upload-audio', () => ({
+  uploadAudioViaCore: mockUploadAudioViaCore,
 }));
 
-// Stub the auth hook so `authenticatedApi.postData('/prompts', ...)` returns
-// the unwrapped envelope's `data` field. Without this, `useAuth()` returns
-// the provider's stub context which throws `Not authenticated` and triggers
-// stderr noise.
+// Stub the auth hook. `authenticatedApi.postData('/prompts', ...)` returns
+// the unwrapped envelope's `data`; `authenticatedApi.raw` is passed through
+// to `uploadAudioViaCore` (mocked above, so its identity is all that's
+// asserted).
 const mockApiPostData = vi.fn().mockResolvedValue({ promptId: 'prompt789' });
+const mockApiRaw = vi.fn();
 vi.mock('@/components/auth/FirebaseAuthProvider', () => ({
   useAuth: () => ({
-    authenticatedApi: { postData: mockApiPostData },
+    authenticatedApi: { postData: mockApiPostData, raw: mockApiRaw },
   }),
 }));
-
-const mockUploadAudio = vi.fn().mockResolvedValue({ url: 'http://example.com/audio.webm', path: 'path/to/audio.webm' });
-const mockGetPromptStoragePath = vi.fn().mockReturnValue('prompts/user123/id.webm');
-
-vi.mock('@/lib/storage-client', () => ({
-  uploadAudio: mockUploadAudio,
-  getPromptStoragePath: mockGetPromptStoragePath,
-}));
-
-// Mock fetch
-global.fetch = vi.fn().mockResolvedValue({
-  ok: true,
-  json: vi.fn().mockResolvedValue({ promptId: 'prompt789' }),
-});
 
 describe('usePromptCreation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('should upload audio with correct MIME type (audio/webm)', async () => {
+  it('uploads audio through core-api (uploadAudioViaCore), not the Firebase SDK', async () => {
     const { result } = renderHook(() => usePromptCreation());
 
-    // Setup state
     const testBlob = new Blob(['test-audio'], { type: 'audio/webm' });
-    
+
     await act(async () => {
       result.current.actions.setAudioBlob(testBlob);
       result.current.actions.setTitle('Test Prompt');
@@ -66,18 +56,20 @@ describe('usePromptCreation', () => {
       await result.current.actions.handleSubmitPrompt();
     });
 
-    expect(mockUploadAudio).toHaveBeenCalledWith(
+    // Routed through the core-api upload helper, passing the auth client's
+    // `raw` verb (multipart) and a filename derived from the blob MIME type.
+    expect(mockUploadAudioViaCore).toHaveBeenCalledWith(
       testBlob,
-      expect.any(String),
-      expect.objectContaining({ contentType: 'audio/webm' })
+      mockApiRaw,
+      expect.stringMatching(/\.(webm|m4a)$/),
     );
   });
 
   it('sends a JSON body (NOT FormData) to POST /prompts', async () => {
-    // Regression test for the bug where the client sent multipart/form-data
-    // while core-api only accepts JSON since PR #413 — every prompt create
-    // returned 400 "Invalid JSON body". The fix switched the client to
-    // `authenticatedApi.postData`, which JSON-stringifies its body.
+    // Regression test for the #489 bug where the client sent
+    // multipart/form-data to /prompts while core-api only accepts JSON.
+    // The metadata POST must stay JSON (the binary upload is a separate
+    // multipart call to /audio/upload, handled by uploadAudioViaCore).
     const { result } = renderHook(() => usePromptCreation());
 
     const testBlob = new Blob(['test-audio'], { type: 'audio/webm' });
@@ -97,13 +89,13 @@ describe('usePromptCreation', () => {
       {
         title: 'Test Prompt',
         description: 'A description',
-        audioUrl: 'http://example.com/audio.webm',
+        // The audioUrl is whatever uploadAudioViaCore returned (path-based).
+        audioUrl: 'https://storage.googleapis.com/bucket/audio/user123/123.webm',
         setAsGreeting: true,
       },
     );
-    // Belt-and-suspenders: confirm the body argument is a plain object, not
-    // FormData or any other shape — preserves the bug-fix's intent if someone
-    // later adds extra `expect.objectContaining(...)` matchers above.
+    // Belt-and-suspenders: the /prompts body must be a plain object, not
+    // FormData — preserves the #489 fix's intent.
     const bodyArg = mockApiPostData.mock.calls[0][1];
     expect(bodyArg).not.toBeInstanceOf(FormData);
   });

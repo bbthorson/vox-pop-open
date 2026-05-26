@@ -12,7 +12,7 @@ import { useAuth } from '@/components/auth/FirebaseAuthProvider';
 import { RecaptchaVerifier } from '@/lib/firebase/client';
 import { jsonLd } from '@/lib/utils/json-ld';
 import { cn } from '@/lib/utils';
-import { uploadAudio, getReplyStoragePath } from '@/lib/storage-client';
+import { uploadAudioViaCore } from '@/lib/api/upload-audio';
 
 import { TwoDotsAuthProvider, useTwoDotsAuth } from './TwoDotsAuthContext';
 import { AuthGateSheet } from './AuthGateSheet';
@@ -261,9 +261,22 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
         }),
         [authedUser, authService, authenticatedApi],
     );
+    // On-domain reply upload goes through core-api's authenticated
+    // /audio/upload endpoint (Step A of specs/signed-url-migration.md).
+    // By the time ReplyDot calls this, the OTP auth gate has completed, so
+    // `authenticatedApi` carries a token. The returned URL is path-based
+    // (no Firebase download token). `path` in the port return is now
+    // server-generated + unused downstream (submitReply reads only `.url`);
+    // `getReplyStoragePath` returns '' for the same reason.
     const uploaderAdapter = useMemo<AudioUploader>(
-        () => ({ uploadAudio, getReplyStoragePath }),
-        [],
+        () => ({
+            async uploadAudio(blob: Blob) {
+                const url = await uploadAudioViaCore(blob, authenticatedApi.raw, 'reply.webm');
+                return { url, path: '' };
+            },
+            getReplyStoragePath: () => '',
+        }),
+        [authenticatedApi],
     );
     const authGateAdapter = useMemo<DotsAuthGate>(
         () => ({ requestAuth, dismissAuth, setMergeState }),
