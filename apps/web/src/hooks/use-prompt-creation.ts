@@ -209,39 +209,37 @@ export function usePromptCreation({
       const storagePath = getPromptStoragePath(user.uid);
       const { url: audioUrl } = await uploadAudio(audioBlob, storagePath, { contentType });
 
-      const formData = new FormData();
-      formData.append('title', title);
-      formData.append('description', description);
-      formData.append('audioUrl', audioUrl);
-      formData.append('setAsGreeting', String(setAsGreeting));
-
-      const response = await authenticatedApi.raw('/prompts', {
-        method: 'POST',
-        body: formData,
-      });
-
-      const result = await response.json();
-      // POST /prompts returns `{ success: true, data: { promptId } }`
-      // post envelope-Phase-1b. `authenticatedApi.raw` is used here (not
-      // `postData`) because the body is FormData, not JSON — manual unwrap.
+      // POST /api/v1/prompts is JSON-only — core-api dropped multipart
+      // body parsing in PR #413 (hexagonal refactor). The audio has
+      // already been uploaded to Storage above, so the request body is
+      // just metadata — no need for FormData.
       //
-      // Fallback to top-level `result.promptId` covers the
-      // Idempotency-Key deploy-window: a pre-Phase-1b retry within
-      // the 24h Firestore cache returns the old shape.
-      const newPromptId: string | undefined = result?.data?.promptId ?? result?.promptId;
+      // Typed as `promptId?: string` so a misbehaving response (envelope
+      // present but data malformed) surfaces as an explicit error toast
+      // rather than dispatching `PROMPT_SUBMITTED` with `payload: undefined`
+      // and stranding the user.
+      const { promptId: newPromptId } = await authenticatedApi.postData<{ promptId?: string }>(
+        '/prompts',
+        {
+          title,
+          description,
+          audioUrl,
+          setAsGreeting,
+        },
+      );
 
-      if (response.ok && newPromptId) {
-        toast.success('Prompt created!', { id: toastId });
-        dispatch({ type: 'PROMPT_SUBMITTED', payload: newPromptId });
+      if (!newPromptId) {
+        throw new Error('Server response missing promptId.');
+      }
 
-        // Request notification permission after prompt creation.
-        // Natural moment — user just created something they'll want replies to.
-        // FCM token registration is handled by PermissionCheckModal in the dashboard layout.
-        if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
-          Notification.requestPermission().catch(() => {});
-        }
-      } else {
-        throw new Error(result.message || 'Failed to create prompt');
+      toast.success('Prompt created!', { id: toastId });
+      dispatch({ type: 'PROMPT_SUBMITTED', payload: newPromptId });
+
+      // Request notification permission after prompt creation.
+      // Natural moment — user just created something they'll want replies to.
+      // FCM token registration is handled by PermissionCheckModal in the dashboard layout.
+      if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+        Notification.requestPermission().catch(() => {});
       }
     } catch (error) {
       console.error('Error submitting prompt:', error);

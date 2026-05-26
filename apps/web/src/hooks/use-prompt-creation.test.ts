@@ -21,18 +21,14 @@ vi.mock('@/lib/firebase/client', () => ({
   },
 }));
 
-// Stub the auth hook so `authenticatedApi.raw('/prompts', ...)` returns a
-// successful Response. Without this, `useAuth()` returns the provider's
-// stub context which throws `Not authenticated` and triggers stderr noise.
-// The test's assertion is on the *audio upload* step (which fires before
-// the API call), so the API itself just needs to not throw.
-const mockApiRaw = vi.fn().mockResolvedValue({
-  ok: true,
-  json: vi.fn().mockResolvedValue({ success: true, data: { promptId: 'prompt789' } }),
-});
+// Stub the auth hook so `authenticatedApi.postData('/prompts', ...)` returns
+// the unwrapped envelope's `data` field. Without this, `useAuth()` returns
+// the provider's stub context which throws `Not authenticated` and triggers
+// stderr noise.
+const mockApiPostData = vi.fn().mockResolvedValue({ promptId: 'prompt789' });
 vi.mock('@/components/auth/FirebaseAuthProvider', () => ({
   useAuth: () => ({
-    authenticatedApi: { raw: mockApiRaw },
+    authenticatedApi: { postData: mockApiPostData },
   }),
 }));
 
@@ -75,5 +71,40 @@ describe('usePromptCreation', () => {
       expect.any(String),
       expect.objectContaining({ contentType: 'audio/webm' })
     );
+  });
+
+  it('sends a JSON body (NOT FormData) to POST /prompts', async () => {
+    // Regression test for the bug where the client sent multipart/form-data
+    // while core-api only accepts JSON since PR #413 — every prompt create
+    // returned 400 "Invalid JSON body". The fix switched the client to
+    // `authenticatedApi.postData`, which JSON-stringifies its body.
+    const { result } = renderHook(() => usePromptCreation());
+
+    const testBlob = new Blob(['test-audio'], { type: 'audio/webm' });
+    await act(async () => {
+      result.current.actions.setAudioBlob(testBlob);
+      result.current.actions.setTitle('Test Prompt');
+      result.current.actions.setDescription('A description');
+      result.current.actions.setAsGreeting(true);
+    });
+
+    await act(async () => {
+      await result.current.actions.handleSubmitPrompt();
+    });
+
+    expect(mockApiPostData).toHaveBeenCalledWith(
+      '/prompts',
+      {
+        title: 'Test Prompt',
+        description: 'A description',
+        audioUrl: 'http://example.com/audio.webm',
+        setAsGreeting: true,
+      },
+    );
+    // Belt-and-suspenders: confirm the body argument is a plain object, not
+    // FormData or any other shape — preserves the bug-fix's intent if someone
+    // later adds extra `expect.objectContaining(...)` matchers above.
+    const bodyArg = mockApiPostData.mock.calls[0][1];
+    expect(bodyArg).not.toBeInstanceOf(FormData);
   });
 });
