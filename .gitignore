@@ -66,6 +66,7 @@ apps/web/public/sw.js
 /scripts/*
 !/scripts/sync-public-core.sh
 !/scripts/migrate-reply-notes-to-enrichments.ts
+!/scripts/migrate-reply-ai-fields-to-enrichments.ts
 
 # log files
 *.log
