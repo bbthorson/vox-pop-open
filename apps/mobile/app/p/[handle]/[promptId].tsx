@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { View, Text, ActivityIndicator, Alert, StyleSheet } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
-import { apiClient } from '../../../src/lib/api-client';
+import { apiClient, getAudioProxyUrl } from '../../../src/lib/api-client';
 import { TwoDotsLayout } from '../../../src/components/two-dots/TwoDotsLayout';
 import { colors, fonts, spacing } from '../../../src/theme';
 
@@ -100,7 +100,7 @@ export default function PublicPromptScreen() {
             <TwoDotsLayout
                 title={data.prompt.record.title}
                 description={data.prompt.record.description}
-                audioUrl={data.prompt.record.audioUrl}
+                audioUrl={getAudioProxyUrl(data.prompt.record.audioUrl)}
                 onReplyAccept={handleReplyAccept}
             />
         </View>

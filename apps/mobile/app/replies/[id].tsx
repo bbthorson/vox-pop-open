@@ -5,11 +5,11 @@ import { useMemo, useCallback } from 'react';
 import { FileText, Share2 } from 'lucide-react-native';
 import type { ReplyView } from '@vox-pop/shared';
 import AudioPlayer from '../../src/components/AudioPlayer';
+import { getAudioProxyUrl } from '../../src/lib/api-client';
 import InsightBadge from '../../src/components/InsightBadge';
 import { NotesField } from '../../src/components/NotesField';
 import EmptyState from '../../src/components/EmptyState';
 import { replyService } from '../../src/services/replies';
-import { APP_CONFIG } from '../../src/config/app';
 import { colors, radius, fonts, spacing } from '../../src/theme';
 import { getEngagementScoreColor } from '../../src/lib/engagement';
 
@@ -30,8 +30,10 @@ export default function ReplyDetailScreen() {
 
     const handleShareAudio = useCallback(async () => {
         if (!reply?.record.audioUrl) return;
-        const audioUrl = reply.enhancedAudioUrl || reply.record.audioUrl;
-        const proxyUrl = `${APP_CONFIG.BASE_URL}/api/v1/audio?url=${encodeURIComponent(audioUrl)}`;
+        // Single source of truth for the proxy URL — was previously
+        // hand-built here with `${APP_CONFIG.BASE_URL}/api/v1/audio?...`.
+        // Centralized in `getAudioProxyUrl` as part of the Phase 2 wrap.
+        const proxyUrl = getAudioProxyUrl(reply.enhancedAudioUrl || reply.record.audioUrl);
         try {
             await RNShare.share({ url: proxyUrl, message: proxyUrl });
         } catch {
@@ -85,7 +87,7 @@ export default function ReplyDetailScreen() {
             {reply.record.audioUrl && (
                 <View style={styles.section}>
                     <AudioPlayer
-                        uri={reply.enhancedAudioUrl || reply.record.audioUrl}
+                        uri={getAudioProxyUrl(reply.enhancedAudioUrl || reply.record.audioUrl)}
                         duration={reply.duration ? reply.duration * 1000 : undefined}
                         peaks={reply.record.waveformPeaks}
                     />

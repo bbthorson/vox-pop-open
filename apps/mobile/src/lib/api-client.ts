@@ -4,6 +4,25 @@ import { unwrapEnvelope } from './envelope';
 const HOST = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000';
 const BASE = `${HOST}/api/v1`;
 
+/**
+ * Wraps a raw Firebase Storage URL through the core-api audio proxy
+ * (`GET /api/v1/audio?url=...`), which 302s to a short-lived signed
+ * URL. Mirrors the equivalent helpers in apps/web and apps/embed.
+ *
+ * Idempotent — passing an already-proxied URL returns it unchanged.
+ * Defends against future call-site bugs where a proxy URL gets passed
+ * back through. Caught one such bug in `handleShareAudio` during the
+ * Phase 2 rollout (a manually-built proxy URL was being re-wrapped).
+ *
+ * Phase 2 of `specs/signed-url-migration.md` — every audio playback
+ * site routes through this so the eventual `storage.rules` lockdown
+ * doesn't break the AudioPlayer's `uri={...}` source on native.
+ */
+export function getAudioProxyUrl(audioUrl: string): string {
+    if (audioUrl.includes('/api/v1/audio?url=')) return audioUrl;
+    return `${BASE}/audio?url=${encodeURIComponent(audioUrl)}`;
+}
+
 async function getAuthHeaders(): Promise<Record<string, string>> {
     const user = auth().currentUser;
     if (!user) return {};

@@ -6,6 +6,7 @@ import { User, Mic, AlertCircle, MessageSquare } from 'lucide-react-native';
 import { peopleService } from '../../src/services/people';
 import { NotesField } from '../../src/components/NotesField';
 import AudioPlayer from '../../src/components/AudioPlayer';
+import { getAudioProxyUrl } from '../../src/lib/api-client';
 import EmptyState from '../../src/components/EmptyState';
 import type { ReplyView } from '@vox-pop/shared';
 import { colors, radius, fonts, spacing } from '../../src/theme';
@@ -148,7 +149,7 @@ export default function PersonDetailScreen() {
                     )}
                     {item.record.audioUrl && (
                         <AudioPlayer
-                            uri={item.enhancedAudioUrl || item.record.audioUrl}
+                            uri={getAudioProxyUrl(item.enhancedAudioUrl || item.record.audioUrl)}
                             duration={item.duration ? item.duration * 1000 : undefined}
                             peaks={item.record.waveformPeaks}
                         />

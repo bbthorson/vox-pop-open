@@ -11,6 +11,7 @@ import type { ReplyView } from '@vox-pop/shared';
 import AudioPlayer from './AudioPlayer';
 import { colors, fonts, radius, spacing } from '../theme';
 import { getEngagementScoreColor } from '../lib/engagement';
+import { getAudioProxyUrl } from '../lib/api-client';
 
 interface ReplyListItemProps {
   reply: ReplyView;
@@ -181,7 +182,7 @@ export function ReplyListItem({
 
         {reply.record.audioUrl && (
           <AudioPlayer
-            uri={reply.enhancedAudioUrl || reply.record.audioUrl}
+            uri={getAudioProxyUrl(reply.enhancedAudioUrl || reply.record.audioUrl)}
             duration={reply.duration ? reply.duration * 1000 : undefined}
             peaks={reply.record.waveformPeaks}
             onPlaybackComplete={() => onPlaybackComplete(reply)}
