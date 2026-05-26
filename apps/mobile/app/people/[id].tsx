@@ -148,7 +148,7 @@ export default function PersonDetailScreen() {
                     )}
                     {item.record.audioUrl && (
                         <AudioPlayer
-                            uri={item.record.enhancedAudioUrl || item.record.audioUrl}
+                            uri={item.enhancedAudioUrl || item.record.audioUrl}
                             duration={item.duration ? item.duration * 1000 : undefined}
                             peaks={item.record.waveformPeaks}
                         />

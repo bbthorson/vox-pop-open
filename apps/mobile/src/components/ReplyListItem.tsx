@@ -157,7 +157,7 @@ export function ReplyListItem({
                 <Text style={styles.archivedBadgeText}>Archived</Text>
               </View>
             )}
-            {reply.record.aiStatus === 'skipped_too_short' && (
+            {reply.aiStatus === 'skipped_too_short' && (
               <View style={styles.archivedBadge}>
                 <Text style={styles.archivedBadgeText}>
                   {typeof reply.duration === 'number'
@@ -181,7 +181,7 @@ export function ReplyListItem({
 
         {reply.record.audioUrl && (
           <AudioPlayer
-            uri={reply.record.enhancedAudioUrl || reply.record.audioUrl}
+            uri={reply.enhancedAudioUrl || reply.record.audioUrl}
             duration={reply.duration ? reply.duration * 1000 : undefined}
             peaks={reply.record.waveformPeaks}
             onPlaybackComplete={() => onPlaybackComplete(reply)}

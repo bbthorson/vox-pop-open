@@ -165,7 +165,7 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                         {reply.record.audioUrl && (
                             <div className="flex justify-end mt-2">
                                 <a
-                                    href={getAudioProxyUrl(reply.record.enhancedAudioUrl || reply.record.audioUrl)}
+                                    href={getAudioProxyUrl(reply.enhancedAudioUrl || reply.record.audioUrl)}
                                     download
                                     target="_blank"
                                     rel="noopener noreferrer"

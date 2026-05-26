@@ -30,7 +30,7 @@ export default function ReplyDetailScreen() {
 
     const handleShareAudio = useCallback(async () => {
         if (!reply?.record.audioUrl) return;
-        const audioUrl = reply.record.enhancedAudioUrl || reply.record.audioUrl;
+        const audioUrl = reply.enhancedAudioUrl || reply.record.audioUrl;
         const proxyUrl = `${APP_CONFIG.BASE_URL}/api/v1/audio?url=${encodeURIComponent(audioUrl)}`;
         try {
             await RNShare.share({ url: proxyUrl, message: proxyUrl });
@@ -85,12 +85,12 @@ export default function ReplyDetailScreen() {
             {reply.record.audioUrl && (
                 <View style={styles.section}>
                     <AudioPlayer
-                        uri={reply.record.enhancedAudioUrl || reply.record.audioUrl}
+                        uri={reply.enhancedAudioUrl || reply.record.audioUrl}
                         duration={reply.duration ? reply.duration * 1000 : undefined}
                         peaks={reply.record.waveformPeaks}
                     />
                     <View style={styles.audioActions}>
-                        {reply.record.enhancedAudioUrl && (
+                        {reply.enhancedAudioUrl && (
                             <Text style={styles.enhancedLabel}>Enhanced audio</Text>
                         )}
                         <TouchableOpacity onPress={handleShareAudio} style={styles.shareButton}>

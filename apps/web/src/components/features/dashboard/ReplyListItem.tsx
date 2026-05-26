@@ -84,9 +84,9 @@ export const ReplyListItem = memo(function ReplyListItem({
     const preloadAudio = useCallback(() => {
         if (preloadedRef.current || !reply.record.audioUrl) return;
         preloadedRef.current = true;
-        const url = getAudioProxyUrl(reply.record.enhancedAudioUrl || reply.record.audioUrl);
+        const url = getAudioProxyUrl(reply.enhancedAudioUrl || reply.record.audioUrl);
         fetch(url, { credentials: 'same-origin', redirect: 'manual' }).catch(() => { });
-    }, [reply.record.audioUrl, reply.record.enhancedAudioUrl]);
+    }, [reply.record.audioUrl, reply.enhancedAudioUrl]);
 
     const handleRowSelect = () => {
         if (isMultiSelectMode && onToggleCheck) {
@@ -132,7 +132,7 @@ export const ReplyListItem = memo(function ReplyListItem({
     // keyed off `aiStatus` so the row still says something useful instead
     // of going blank.
     const transcriptionPlaceholder = (() => {
-        switch (reply.record.aiStatus) {
+        switch (reply.aiStatus) {
             case 'skipped_too_short':
                 return 'Audio too short to transcribe';
             case 'error':
