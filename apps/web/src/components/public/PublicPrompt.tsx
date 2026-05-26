@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { ProfileView, PromptView } from 'shared/types';
 import { APP_CONFIG } from '@/config/app';
+import { getAudioProxyUrl } from '@/config/dashboard';
 import { Share2 } from 'lucide-react';
 import { useAuth } from '@/components/auth/FirebaseAuthProvider';
 import { RecaptchaVerifier } from '@/lib/firebase/client';
@@ -167,7 +168,7 @@ function EmbedPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Prompt
                         >
                             {prompt.record.audioUrl ? (
                                 <ListenDot
-                                    audioUrl={prompt.record.audioUrl}
+                                    audioUrl={getAudioProxyUrl(prompt.record.audioUrl)}
                                     peaks={prompt.record.waveformPeaks}
                                 />
                             ) : (
@@ -495,7 +496,7 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
                                     >
                                         {prompt.record.audioUrl ? (
                                             <ListenDot
-                                                audioUrl={prompt.record.audioUrl}
+                                                audioUrl={getAudioProxyUrl(prompt.record.audioUrl)}
                                                 peaks={prompt.record.waveformPeaks}
                                             />
                                         ) : (

@@ -106,7 +106,15 @@ const nextConfig = {
           // with the server render → React #418.
           `connect-src ${connectSrc}`,
           "frame-src 'self' https://*.firebaseapp.com https://www.google.com https://www.gstatic.com",
-          "media-src 'self' blob: https://firebasestorage.googleapis.com",
+          // Audio playback hits two origins via redirect chain:
+          //   1. `<audio src="${coreApiBaseUrl}/api/v1/audio?url=...">` — initial fetch.
+          //   2. `https://firebasestorage.googleapis.com/...` — the 302 target.
+          // CSP applies to both, so `media-src` must allow both. Phase 1 of
+          // the signed-URL migration deployed the proxy; Phase 2 (this PR's
+          // companion changes) routes every playback caller through it so
+          // a future `storage.rules` lockdown can land without breaking
+          // <audio> tags. See `specs/signed-url-migration.md`.
+          `media-src 'self' blob: https://firebasestorage.googleapis.com ${coreApiBaseUrl ?? ''}`.trim(),
           "worker-src 'self' blob:",
           "object-src 'none'",
           "base-uri 'self'",

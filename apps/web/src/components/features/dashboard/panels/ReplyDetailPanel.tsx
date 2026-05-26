@@ -149,20 +149,24 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                 </div>
 
                 <div className="p-5 space-y-5">
-                    {/* Audio Player */}
-                    <div className="p-4 bg-secondary/10 rounded-xl border border-border/50">
-                        <AudioPlayer
-                            audioUrl={reply.record.audioUrl}
-                            peaks={reply.record.waveformPeaks}
-                            audioDuration={reply.duration}
-                            variant="default"
-                            height={48}
-                            mediaSession={{
-                                title: reply.author.displayName || handle,
-                                artist: 'Vox Pop reply',
-                            }}
-                        />
-                        {reply.record.audioUrl && (
+                    {/* Audio Player. `audioUrl` is required by ReplyRecordSchema
+                        so the truthy guard is defense-in-depth — it pairs the
+                        AudioPlayer with the same gate already protecting the
+                        download link below, so a hypothetical schema bypass
+                        doesn't render a player pointing at `/api/v1/audio?url=`. */}
+                    {reply.record.audioUrl && (
+                        <div className="p-4 bg-secondary/10 rounded-xl border border-border/50">
+                            <AudioPlayer
+                                audioUrl={getAudioProxyUrl(reply.record.audioUrl)}
+                                peaks={reply.record.waveformPeaks}
+                                audioDuration={reply.duration}
+                                variant="default"
+                                height={48}
+                                mediaSession={{
+                                    title: reply.author.displayName || handle,
+                                    artist: 'Vox Pop reply',
+                                }}
+                            />
                             <div className="flex justify-end mt-2">
                                 <a
                                     href={getAudioProxyUrl(reply.enhancedAudioUrl || reply.record.audioUrl)}
@@ -175,8 +179,8 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                                     Download audio
                                 </a>
                             </div>
-                        )}
-                    </div>
+                        </div>
+                    )}
 
                     {/* Transcription */}
                     <div>

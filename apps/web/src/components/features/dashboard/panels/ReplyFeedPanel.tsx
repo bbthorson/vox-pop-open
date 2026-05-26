@@ -16,6 +16,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ReplyListItem } from '../ReplyListItem';
 import type { ReplyView, PromptView } from 'shared/types';
+import { getAudioProxyUrl } from '@/config/dashboard';
 import type {
     ReplyFeedFilters,
     FeedStatusFilter,
@@ -136,12 +137,17 @@ export function ReplyFeedPanel({
             setPlayingId(null);
             if (audioRef.current) audioRef.current.pause();
         } else {
+            // Defense in depth — `audioUrl` is required by ReplyRecordSchema,
+            // but skip playback if a schema bypass ever lets an empty URL
+            // through (would otherwise produce a network request to
+            // `/api/v1/audio?url=`).
+            if (!reply.record.audioUrl) return;
             if (!audioRef.current) {
                 audioRef.current = new Audio();
             } else {
                 audioRef.current.pause();
             }
-            audioRef.current.src = reply.record.audioUrl;
+            audioRef.current.src = getAudioProxyUrl(reply.record.audioUrl);
             audioRef.current.onended = () => setPlayingId(null);
             const p = audioRef.current.play();
             if (p !== undefined) p.catch((err) => {

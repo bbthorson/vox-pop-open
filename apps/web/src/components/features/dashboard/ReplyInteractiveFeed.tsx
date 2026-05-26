@@ -12,6 +12,7 @@ import { toast } from 'sonner';
 import { ReplyList } from './ReplyList';
 import { Badge } from '@/components/ui/badge';
 import { PromptActionBar } from './PromptActionBar';
+import { getAudioProxyUrl } from '@/config/dashboard';
 
 const ReplyDetailPanel = dynamic(
     () => import('./panels/ReplyDetailPanel').then(m => m.ReplyDetailPanel),
@@ -60,6 +61,11 @@ export function ReplyInteractiveFeed({ prompt, replies }: ReplyInteractiveFeedPr
             setPlayingId(null);
             if (audioRef.current) audioRef.current.pause();
         } else {
+            // Defense in depth — `audioUrl` is required by ReplyRecordSchema,
+            // but skip playback if a schema bypass ever lets an empty URL
+            // through (would otherwise produce a network request to
+            // `/api/v1/audio?url=`).
+            if (!reply.record.audioUrl) return;
             // ⚡ Bolt Optimization: Reuse the same Audio instance instead of creating new ones.
             // This reduces object allocation and garbage collection overhead during list interactions.
             if (!audioRef.current) {
@@ -68,7 +74,7 @@ export function ReplyInteractiveFeed({ prompt, replies }: ReplyInteractiveFeedPr
                 audioRef.current.pause();
             }
 
-            audioRef.current.src = reply.record.audioUrl;
+            audioRef.current.src = getAudioProxyUrl(reply.record.audioUrl);
             audioRef.current.onended = () => setPlayingId(null);
 
             // Handle potential play interruptions (e.g. quick switching)
@@ -135,7 +141,7 @@ export function ReplyInteractiveFeed({ prompt, replies }: ReplyInteractiveFeedPr
                             {prompt.record.audioUrl && (
                                 <div className="mb-3">
                                     <AudioPlayer
-                                        audioUrl={prompt.record.audioUrl}
+                                        audioUrl={getAudioProxyUrl(prompt.record.audioUrl)}
                                         peaks={prompt.record.waveformPeaks}
                                         // key changes when prompt changes to reset player state
                                         key={prompt.record.id}

@@ -186,10 +186,16 @@ describe('PublicPrompt', () => {
     expect(screen.queryByText(/A prompt from/)).toBeNull();
   });
 
-  it('renders ListenDot when audioUrl exists', () => {
+  it('renders ListenDot with the audio URL routed through the proxy', () => {
+    // Phase 2 of `specs/signed-url-migration.md` — public-page playback
+    // goes through `/api/v1/audio?url=...` so the eventual storage.rules
+    // lockdown doesn't break <audio> tags. `NEXT_PUBLIC_CORE_API_BASE_URL`
+    // is undefined in this test env, so the proxy URL is relative.
     render(<PublicPrompt user={mockUser} prompt={mockPrompt} />);
     const listenDot = screen.getByTestId('listen-dot');
-    expect(listenDot.getAttribute('data-audio-url')).toBe('https://test.com/audio.mp3');
+    const proxiedUrl = listenDot.getAttribute('data-audio-url') || '';
+    expect(proxiedUrl).toContain('/api/v1/audio?url=');
+    expect(proxiedUrl).toContain(encodeURIComponent('https://test.com/audio.mp3'));
   });
 
   it('renders text-only fallback when audioUrl is missing', () => {
