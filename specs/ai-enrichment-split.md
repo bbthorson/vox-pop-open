@@ -136,29 +136,53 @@ Estimate: ~10 files, +200/-50.
 **Goal:** new AI writes land in the enrichment namespace. Old readers
 keep working because canonical also gets the write (dual-write).
 
+- `functions/src/services/replyEnrichmentDualWrite.ts` **(new)**:
+  shared helper that splits an update into canonical-vs-enrichment
+  partials and issues both writes (parallel for normal calls,
+  transaction-aware variant for `transcribeAndScore`'s aggregate path).
+  Encapsulates the AI-enrichment field set so callers don't have to
+  know which fields move and which stay canonical.
 - `functions/src/triggers/replies.ts`: the `replies/{id}` onCreate
-  trigger that kicks off AI processing. Change it to ALSO write its
-  enrichment outputs to `enrichments/replies/items/{id}`. Don't remove
-  the canonical writes yet.
-- `functions/src/services/aiService.ts`: every place that does
-  `firestore.doc(replies/${id}).update({ transcription, aiSummary, ...
-  })` becomes a two-write: same canonical write, then a parallel
-  write to the enrichment. Use a small helper to keep the dual-write
-  consistent across call-sites.
-- `functions/src/services/voiceIsolationService.ts`: same shape for
-  `enhancedAudioUrl` + `enhancedStoragePath`.
-- `functions/src/callable/generateVideo.ts`: same shape for the
-  `socialVideo*` cluster.
-- `functions/src/triggers/prompts.ts`: if it touches reply enrichment
-  fields (it does today during prompt-deletion cascade — needs
-  verification), update to delete from the enrichment doc too.
-- Test updates: the AI service tests assert on the canonical doc
-  shape today; add parallel assertions on the enrichment doc.
+  trigger that kicks off AI processing. `transcribeAndScore` does the
+  canonical writes (the AI services it calls are pure-compute and
+  don't touch Firestore). Replace each canonical `.update(updates)`
+  with `dualWriteReplyUpdate(replyId, updates)` (or the in-transaction
+  variant for the aggregate-write block).
+- `functions/src/callable/generateVideo.ts`: `generateSocialVideo`
+  writes the `socialVideo*` fields. Same replacement pattern, but
+  branched on `entityType === "reply"` — prompts use this same
+  callable but don't have a reply enrichment doc, so the prompt branch
+  keeps `docRef.update(...)`.
+- Tests: `functions/src/services/replyEnrichmentDualWrite.test.ts`
+  exercises `splitReplyUpdate`, `dualWriteReplyUpdate`, and the
+  transaction-aware variant. Mocks `firebase-admin`'s `db` chain. The
+  end-to-end behavior of the trigger / callable themselves isn't
+  unit-tested today (existing `aiService.test.ts` covers only the pure
+  compute service); verifying the dual-write end-to-end happens in
+  the post-deploy smoke probe.
+
+**Files the original spec listed that DON'T need changes:**
+
+- `functions/src/services/aiService.ts` — pure compute, no Firestore
+  writes; nothing to redirect.
+- `functions/src/services/voiceIsolationService.ts` — same, pure
+  compute. Returns `{enhancedStoragePath, enhancedAudioUrl}` to its
+  caller (the trigger) which does the write.
+- `functions/src/triggers/prompts.ts` — no `onPromptDeleted` cascade
+  exists today. `onPromptUpdated` (archive cascade) only writes
+  `status: "archived"` to replies, which isn't an enrichment field —
+  no dual-write needed there either. If a prompt-deletion cascade is
+  added later, it would need to delete the enrichment doc alongside
+  the reply doc; out of scope for Stage 2.
 
 After stage 2: writers are dual, readers still single (from canonical).
 Safe to deploy because old behavior is preserved.
 
-Estimate: ~12 files, +400/-100 (mostly in functions/).
+Estimate: ~4 files of code change (1 new helper + 2 writers + 1 test
+file) + spec correction. Net diff ~+200/-30. Smaller than the original
+"~12 files / +400/-100" estimate because the spec mischaracterized
+where the canonical writes actually live (the AI services are pure
+compute; only the trigger and callable touch Firestore).
 
 ### Stage 3 — Reader migration (apps/web + apps/mobile + packages/core)
 

@@ -3,6 +3,7 @@ import * as logger from "firebase-functions/logger";
 import { db } from "../admin";
 import { generateWaveformVideo } from "../services/videoService";
 import type { AspectRatio } from "../services/videoService";
+import { dualWriteReplyUpdate } from "../services/replyEnrichmentDualWrite";
 
 /**
  * HTTPS Callable: Generate a social share video for a prompt or reply.
@@ -100,8 +101,14 @@ export const generateSocialVideo = onCall(
             handle = userDoc.data()?.handle || "anonymous";
         }
 
-        // 6. Mark as pending
-        await docRef.update({ socialVideoStatus: "pending" });
+        // 6. Mark as pending — dual-write reply updates per Stage 2 of the
+        // AI-enrichment split (specs/ai-enrichment-split.md). Prompts don't
+        // have an enrichment doc, so the prompt branch writes canonical only.
+        if (entityType === "reply") {
+            await dualWriteReplyUpdate(entityId, { socialVideoStatus: "pending" });
+        } else {
+            await docRef.update({ socialVideoStatus: "pending" });
+        }
 
         try {
             // 7. Generate the video
@@ -119,13 +126,19 @@ export const generateSocialVideo = onCall(
                 aspectRatio,
             });
 
-            // 8. Update Firestore with the result
-            await docRef.update({
+            // 8. Update Firestore with the result. Same prompt-vs-reply split
+            // as the pending-status write above.
+            const successUpdate = {
                 socialVideoUrl: result.videoUrl,
                 socialVideoStoragePath: result.storagePath,
                 socialVideoStatus: "complete",
                 socialVideoSourceAudio: data.audioUrl || data.storagePath,
-            });
+            };
+            if (entityType === "reply") {
+                await dualWriteReplyUpdate(entityId, successUpdate);
+            } else {
+                await docRef.update(successUpdate);
+            }
 
             logger.log("[generateSocialVideo] Complete", {
                 entityType,
@@ -145,10 +158,15 @@ export const generateSocialVideo = onCall(
                 error,
             });
 
-            await docRef.update({
+            const errorUpdate = {
                 socialVideoStatus: "error",
                 socialVideoError: (error as Error).message || "Unknown error",
-            });
+            };
+            if (entityType === "reply") {
+                await dualWriteReplyUpdate(entityId, errorUpdate);
+            } else {
+                await docRef.update(errorUpdate);
+            }
 
             throw new HttpsError(
                 "internal",
