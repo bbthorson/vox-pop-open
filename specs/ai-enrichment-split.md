@@ -215,15 +215,42 @@ Estimate: ~8 files, +120/-120 (mostly mechanical renames).
 - `packages/shared/types/records.ts`: REMOVE the 15 paid-tier fields
   from `ReplyRecordSchema`. Add a Zod `.passthrough()` if needed for
   one release cycle so existing docs with the old fields parse, then
-  remove the passthrough in the cleanup commit.
+  remove the passthrough in the cleanup commit. (`notes` is already
+  not on `ReplyRecordSchema` — see § "The `notes` special case" below.)
 - `functions/src/**`: remove the dual-write — write only to the
   enrichment doc. Update the helper from stage 2 to be single-write.
 - `scripts/migrate-reply-ai-fields-to-enrichments.ts`: idempotent
   migration script. For each canonical `replies/{id}` doc:
-  1. Read the 15 paid-tier fields off canonical.
-  2. Write them to `enrichments/replies/items/{id}` (merge), only if
-     they're not already there (idempotency).
+  1. Read the **16 fields** off canonical — the 15 paid-tier fields
+     plus `notes` (see § "The `notes` special case" below for why
+     notes joined the list during Stage 2).
+  2. Write them to `enrichments/replies/items/{id}` (merge).
+     - **For the 15 paid-tier fields**: vanilla `set(payload, {merge: true})`
+       is fine. Canonical and enrichment values are identical during
+       Stages 2–3 dual-write, so overwriting is a no-op.
+     - **For `notes`**: write only if the enrichment doc does not
+       exist at all. If the enrichment doc exists, its `notes` field
+       (or lack thereof) is ground truth — it's either a user edit, a
+       user clearing their notes, or a Stage 2–3 dual-write. Checking
+       for the *field's* presence isn't enough: a user who cleared
+       their notes would have an enrichment doc with `notes` absent,
+       and a field-presence check would clobber that intentional
+       deletion with the canonical orphan (`aiResult.summary`
+       default). Doc-existence is the right granularity because
+       pre-Stage-2 the enrichment doc was created lazily on first
+       `updateReplyNotes` call; post-Stage-2 it's created on first
+       `transcribeAndScore` write. Either way, "doc exists" means
+       "something authoritative has touched this reply's notes."
   3. Strip them from canonical via `FieldValue.delete()`.
+     - **For the 15 paid-tier fields**: necessary — readers stop using
+       canonical in Stage 3, so the strip cleans up storage and
+       enforces the new shape.
+     - **For `notes`**: storage-cleanup only, not a correctness
+       requirement. Canonical's `notes` is already invisible to the
+       read path (canonical's `ReplyRecordSchema` doesn't declare it,
+       so Zod strips on read). Including notes in the strip step keeps
+       the canonical doc tidy and avoids confusion for anyone
+       inspecting raw Firestore data.
 
   Use `.stream()` not `.get()` — the replies collection is the
   largest in the system. `--dry-run` mode required. Two-phase write
@@ -238,6 +265,37 @@ Estimate: ~8 files, +120/-120 (mostly mechanical renames).
 - `firestore.rules`: confirm the existing `enrichments/replies/**`
   rule block (added in PR #403) covers all the new fields. It
   probably already does — the rule is field-agnostic.
+
+#### The `notes` special case
+
+Discovered while implementing Stage 2 (PR #486). `notes` is **not** in
+the spec's § 1 table of canonical-record AI fields — and intentionally
+so, because `notes` was never declared on `ReplyRecordSchema`. But it
+*was* being written to canonical by `transcribeAndScore`'s
+`notes: aiResult.summary` default, then silently stripped by Zod on
+every read. The hydrator only ever read `notes` from the enrichment
+doc, so the default AI summary never reached the UI — users saw empty
+notes until they manually edited.
+
+Stage 2 (PR #486) added `notes` to the dual-write helper's
+`AI_ENRICHMENT_FIELDS` set, which:
+
+- Routes new `transcribeAndScore` writes into the enrichment doc too,
+  so the AI-generated default summary is now visible from Stage 2
+  onward.
+- Preserves the user-edit path (`updateReplyNotes` API still writes
+  to enrichment directly; `set` with `merge: true` and chronological
+  ordering mean user edits override the default).
+
+For Stage 4 this means two things:
+
+1. The migration script must include `notes` in its field list, but
+   only write it if the enrichment doc does not exist — user edits
+   or deletions in enrichment must not be clobbered by canonical
+   orphans (see the migration script's step 2 above for the
+   doc-existence vs. field-presence reasoning).
+2. The canonical strip is a tidiness pass for `notes`, not a
+   correctness requirement (see step 3 above).
 
 Estimate: ~6 files in code + 1 migration script, +150/-300.
 
