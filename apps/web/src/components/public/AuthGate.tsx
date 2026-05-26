@@ -33,7 +33,7 @@ interface AuthGateProps {
  *
  * Off-domain embed auth used to happen here too (via a popup flow) — that
  * was replaced by the embed-redirect flow (see `ReplyDot` embed path +
- * `POST /api/v1/uploads/pending`), so this component is on-site only.
+ * `POST /api/v1/audio/upload-pending`), so this component is on-site only.
  */
 export function AuthGate({
     onAuthenticated,

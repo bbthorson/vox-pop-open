@@ -47,7 +47,7 @@ interface PublicPromptProps {
  *   in a bottom sheet).
  * - Embed (?mode=embed): trimmed composition for narrow, chrome-less
  *   iframes. Auth and merge-success never fire in-frame — the record →
- *   accept flow POSTs to /uploads/pending and navigates the top frame
+ *   accept flow POSTs to /api/v1/audio/upload-pending and navigates the top frame
  *   to voxpop.com/@handle/promptId?pending=<id>, where OTP completes on
  *   our origin. See PR #305 + specs/audio-pipeline.md.
  * - Card (?mode=card): static `PromptCard` for OG preview contexts.
