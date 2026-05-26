@@ -248,29 +248,21 @@ async function main(): Promise<void> {
     };
 
     // Stream rather than `.get()` — the replies collection is the largest in
-    // the system. Process sequentially so the per-doc enrichment read +
-    // two-step write stay ordered and memory stays bounded.
-    //
-    // Sequential is a deliberate choice (Gemini review on #494 suggested
-    // bounded concurrency for speed). This is a one-shot migration on a
-    // pre-beta dataset (tens-to-hundreds of replies); sequential is fast
-    // enough and avoids the verification risk of concurrent error
-    // propagation / pause-resume bookkeeping in a prod data tool. If a
-    // `--dry-run` ever reports a large `scanned` count (thousands+), adding
-    // a bounded-concurrency pool here is a quick follow-up — the per-doc
-    // handler is already independent (each reply → its own enrichment doc).
-    await new Promise<void>((resolve, reject) => {
-        let pending = Promise.resolve();
-        const stream = replies.stream();
-        stream.on('data', (doc: FirebaseFirestore.QueryDocumentSnapshot) => {
-            counters.scanned += 1;
-            pending = pending.then(() => processReplyDoc(doc, enrichments, replies, counters));
-        });
-        stream.on('end', () => {
-            pending.then(resolve).catch(reject);
-        });
-        stream.on('error', reject);
-    });
+    // the system. `for await...of` over the stream processes sequentially
+    // (per-doc enrichment read + two-step write stay ordered) AND applies
+    // backpressure: the loop body's `await` pauses the underlying stream, so
+    // documents aren't all buffered into memory at once. This is the fix for
+    // the OOM risk in the original `stream.on('data')` + `pending.then()`
+    // chain, which was non-blocking and queued every doc's promise eagerly
+    // (Gemini review on #494). Backpressure + sequential is strictly better
+    // than bounded concurrency here — same memory safety, none of the
+    // concurrent error-propagation / pause-resume bookkeeping risk in a
+    // one-shot prod data tool.
+    const stream = replies.stream() as AsyncIterable<FirebaseFirestore.QueryDocumentSnapshot>;
+    for await (const doc of stream) {
+        counters.scanned += 1;
+        await processReplyDoc(doc, enrichments, replies, counters);
+    }
 
     console.log('[migrate-ai] summary:');
     console.log(`  scanned:                  ${counters.scanned}`);
