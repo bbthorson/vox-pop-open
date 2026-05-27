@@ -6,10 +6,21 @@ service firebase.storage {
     // User Prompts (main profile prompt audio, corresponds to VoxPopUser.promptAudioUrl)
     // Path: prompts/{userId}/{fileName}
     match /prompts/{userId}/{anyFileNameInside} {
-      // Anybody can read prompt audio files.
-      // TODO: To support private archiving, we must move to Signed URLs or a Proxy.
-      allow read: if true;
+      // Step D of the signed-URL migration (specs/signed-url-migration.md):
+      // direct reads are DENIED. ALL audio playback goes through the
+      // core-api audio proxy (GET /api/v1/audio?url=...), which mints
+      // short-lived SIGNED URLs via the Admin SDK — signed URLs are
+      // GCS-signature-validated and bypass these rules entirely. No
+      // legitimate read path hits these rules anymore: apps/web + mobile +
+      // embed playback route through the proxy (PRs #491/#492) and RSS
+      // enclosures do too (#499). Combined with token revocation (Step B,
+      // #500) + uniform bucket-level access + private bucket IAM, this
+      // fully locks down prompt audio.
+      allow read: if false;
       // Only the authenticated owner can write/update their prompt audio.
+      // (Largely vestigial post-Step-A — new uploads go through core-api's
+      // Admin SDK to `audio/`, not the client SDK to `prompts/` — but kept
+      // for any remaining legacy client write path.)
       allow write: if request.auth != null && request.auth.uid == userId
                       && request.resource.size < 50 * 1024 * 1024 // Max 50MB
                       && request.resource.contentType.matches('audio/.*');
@@ -18,8 +29,9 @@ service firebase.storage {
     // Replies Audio
     // Path: replies/{promptId}/{replyId}
     match /replies/{promptId}/{replyId} {
-      // Public read allows playback on public pages.
-      allow read: if true;
+      // Direct reads DENIED — playback is signed-URL-only via the proxy.
+      // See the prompts/ block above for the full rationale.
+      allow read: if false;
       allow write: if request.auth != null
                       // Ensure the filename starts with the user's UID to prevent overwriting others' files
                       && replyId.matches(request.auth.uid + '_[a-zA-Z0-9_-]+')
@@ -30,6 +42,10 @@ service firebase.storage {
     // User Avatars
     // Path: avatars/{userId}_{timestamp}
     match /avatars/{fileName} {
+      // Avatars stay publicly readable — NOT part of the audio signed-URL
+      // migration. They're served directly via their tokenized download
+      // URL (`<img src={avatarUrl}>`), not through the audio proxy, so
+      // their read access + download tokens are intentionally left intact.
       allow read: if true;
       allow write: if request.auth != null
                       && fileName.matches(request.auth.uid + '_.*')
