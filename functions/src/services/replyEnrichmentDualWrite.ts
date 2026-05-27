@@ -101,7 +101,13 @@ export function splitReplyUpdate(
     };
 }
 
-function replyEnrichmentRef(replyId: string): admin.firestore.DocumentReference {
+/**
+ * Reference to a reply's enrichment doc (`enrichments/replies/items/{id}`).
+ * Exported so readers that need the AI fields at their new home (e.g. the
+ * `transcribeAndScore` idempotency guard, Stage 4b-i) share one path
+ * definition with the writers here.
+ */
+export function replyEnrichmentRef(replyId: string): admin.firestore.DocumentReference {
     return db
         .collection("enrichments")
         .doc("replies")

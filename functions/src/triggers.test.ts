@@ -14,25 +14,55 @@ vi.mock("./services/waveformService", () => ({
   computePeaks: vi.fn(),
 }));
 
-// Mock firebase-admin
+// Mock firebase-admin.
+//
+// The mock supports the full surface transcribeAndScore touches as of the
+// AI-enrichment split: the nested enrichment collection path
+// (`collection('enrichments').doc('replies').collection('items').doc(id)`),
+// per-doc `set` (dual-write), `runTransaction` (the aggregate increment),
+// and `FieldValue` (increments). `mockUpdate` / `mockSet` are shared across
+// every doc so assertions can inspect the canonical update + enrichment set
+// regardless of which path produced them. (Before this, the mock only had
+// `update` + `get` on a flat doc — it predated Stage 2's dual-write +
+// transaction writes, so these trigger tests had silently rotted. The
+// functions package has no `test` script, so the failures weren't in CI.)
 const mockUpdate = vi.fn();
+const mockSet = vi.fn();
 vi.mock("firebase-admin", () => {
-  const mockDoc = vi.fn(() => ({
+  // Recursive doc/collection factory so arbitrarily-nested paths resolve.
+  const makeDoc: () => Record<string, unknown> = () => ({
     update: mockUpdate,
+    set: mockSet,
     get: vi.fn().mockResolvedValue({
       exists: true,
       data: () => ({ authorId: "user-123" }),
     }),
-  }));
-  const mockCollection = vi.fn(() => ({
-    doc: mockDoc,
-  }));
+    collection: vi.fn(() => ({ doc: makeDoc })),
+  });
+  const mockCollection = vi.fn(() => ({ doc: makeDoc }));
+  const firestoreFn = vi.fn(() => ({
+    collection: mockCollection,
+    runTransaction: async (fn: (t: unknown) => unknown) =>
+      fn({
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        get: (ref: any) => ref.get(),
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        update: (ref: any, data: unknown) => ref.update(data),
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        set: (ref: any, data: unknown, opts?: unknown) => ref.set(data, opts),
+      }),
+  })) as unknown as { (): unknown; FieldValue: Record<string, unknown> };
+  firestoreFn.FieldValue = {
+    increment: (n: number) => ({ __op: "increment", n }),
+    serverTimestamp: () => ({ __op: "serverTimestamp" }),
+    arrayUnion: (...v: unknown[]) => ({ __op: "arrayUnion", v }),
+    arrayRemove: (...v: unknown[]) => ({ __op: "arrayRemove", v }),
+    delete: () => ({ __op: "delete" }),
+  };
   return {
     apps: [],
     initializeApp: vi.fn(),
-    firestore: vi.fn(() => ({
-      collection: mockCollection,
-    })),
+    firestore: firestoreFn,
     storage: vi.fn(() => ({
       bucket: vi.fn(() => ({
         name: "test-bucket",
@@ -81,7 +111,12 @@ describe("Cloud Function Triggers", () => {
       const event = {
         data: {
           data: () => replyData,
-          ref: { update: mockUpdate },
+          // `ref` needs `get` too — the success path's aggregate transaction
+          // does `t.get(snapshot.ref)` to read currentStatus before writing.
+          ref: {
+            update: mockUpdate,
+            get: vi.fn().mockResolvedValue({ exists: true, data: () => replyData }),
+          },
         },
         params: { replyId: "reply-123" },
       };

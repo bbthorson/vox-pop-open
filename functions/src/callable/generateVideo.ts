@@ -3,7 +3,7 @@ import * as logger from "firebase-functions/logger";
 import { db } from "../admin";
 import { generateWaveformVideo } from "../services/videoService";
 import type { AspectRatio } from "../services/videoService";
-import { dualWriteReplyUpdate } from "../services/replyEnrichmentDualWrite";
+import { dualWriteReplyUpdate, replyEnrichmentRef } from "../services/replyEnrichmentDualWrite";
 
 /**
  * HTTPS Callable: Generate a social share video for a prompt or reply.
@@ -72,15 +72,39 @@ export const generateSocialVideo = onCall(
             );
         }
 
-        // 4. Check for cached video
-        if (data.socialVideoUrl && data.socialVideoStatus === "complete") {
+        // 4. Check for cached video. The socialVideo* fields live in the
+        // enrichment doc for REPLIES as of the AI-enrichment split; prompts
+        // keep them on canonical (not migrated). Read the reply's from
+        // enrichment, falling back to canonical during the dual-write window
+        // (Stage 4b-i); prompts read canonical directly.
+        let cachedVideo: {
+            url?: string;
+            status?: string;
+            storagePath?: string;
+        };
+        if (entityType === "reply") {
+            const enrichment = (await replyEnrichmentRef(entityId).get()).data();
+            cachedVideo = {
+                url: enrichment?.socialVideoUrl ?? data.socialVideoUrl,
+                status: enrichment?.socialVideoStatus ?? data.socialVideoStatus,
+                storagePath: enrichment?.socialVideoStoragePath ?? data.socialVideoStoragePath,
+            };
+        } else {
+            cachedVideo = {
+                url: data.socialVideoUrl,
+                status: data.socialVideoStatus,
+                storagePath: data.socialVideoStoragePath,
+            };
+        }
+
+        if (cachedVideo.url && cachedVideo.status === "complete") {
             logger.log("[generateSocialVideo] Returning cached video", {
                 entityType,
                 entityId,
             });
             return {
-                videoUrl: data.socialVideoUrl,
-                storagePath: data.socialVideoStoragePath,
+                videoUrl: cachedVideo.url,
+                storagePath: cachedVideo.storagePath,
                 cached: true,
             };
         }

@@ -13,6 +13,7 @@ import { computePeaks } from "../services/waveformService";
 import {
     dualWriteReplyUpdate,
     dualWriteReplyUpdateInTransaction,
+    replyEnrichmentRef,
 } from "../services/replyEnrichmentDualWrite";
 
 export const onReplyCreated = onDocumentCreated(
@@ -329,10 +330,16 @@ export const transcribeAndScore = onDocumentCreated(
             return;
         }
 
+        // Idempotency guard against re-fires (retries / backfills). `aiStatus`
+        // lives in the enrichment doc as of the AI-enrichment split — read it
+        // there, falling back to canonical during the dual-write window
+        // (Stage 4b-i). Stage 4b-ii drops the canonical fallback.
+        const priorEnrichment = (await replyEnrichmentRef(replyId).get()).data();
+        const priorAiStatus = priorEnrichment?.aiStatus ?? replyData.aiStatus;
         if (
-            replyData.aiStatus === "complete" ||
-            replyData.aiStatus === "pending" ||
-            replyData.aiStatus === "skipped_too_short"
+            priorAiStatus === "complete" ||
+            priorAiStatus === "pending" ||
+            priorAiStatus === "skipped_too_short"
         ) {
             return;
         }
@@ -436,9 +443,17 @@ export const transcribeAndScore = onDocumentCreated(
             const promptRef = db.collection("prompts").doc(replyData.promptId);
 
             await db.runTransaction(async (t) => {
-                const replyDoc = await t.get(snapshot.ref);
+                // All reads before writes (Firestore txn rule). The
+                // double-increment guard keys off the PRIOR aiStatus, which
+                // lives in the enrichment doc as of the AI-enrichment split —
+                // read it there, falling back to canonical during the
+                // dual-write window (Stage 4b-i).
+                const [replyDoc, enrichmentDoc] = await Promise.all([
+                    t.get(snapshot.ref),
+                    t.get(replyEnrichmentRef(replyId)),
+                ]);
                 const currentReplyData = replyDoc.data();
-                const prevAiStatus = currentReplyData?.aiStatus;
+                const prevAiStatus = enrichmentDoc.data()?.aiStatus ?? currentReplyData?.aiStatus;
                 const currentStatus = currentReplyData?.status ?? "live";
 
                 // Dual-write the reply update (canonical + enrichment) inside
