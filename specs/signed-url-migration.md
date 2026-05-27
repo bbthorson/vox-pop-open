@@ -108,42 +108,81 @@ ordering:
 - `--dry-run` required. The proxy already reads both URL formats, so
   playback is unaffected during/after the migration.
 
-### Step C — RSS enclosure proxy wrap (ships WITH the lockdown, not before)
+### Step C — RSS enclosure proxy wrap (ships + deploys BEFORE the lockdown)
 
-- `apps/web/src/app/(public)/feeds/[handle]/rss/route.ts:250` — wrap the
-  enclosure URL through the audio proxy so podcast clients get a stable
-  proxy URL that 302s to a fresh signed URL per fetch.
+- `apps/web/src/app/(public)/feeds/[handle]/rss/route.ts` — wrap the
+  enclosure URL through the audio proxy (`getAudioProxyUrl`) so podcast
+  clients get a stable proxy URL that 302s to a fresh signed URL per fetch.
+  `getAudioProxyUrl` yields an absolute URL in prod (the core-api origin
+  from `NEXT_PUBLIC_CORE_API_BASE_URL`) — required for external clients.
 - **Podcast-client caveat:** most major clients (Apple Podcasts, Overcast,
   Spotify) follow 302 for enclosures; some niche clients may not. The
   signed URL has a 1-hour expiry, but the *enclosure* URL (the proxy URL)
   is stable — clients re-fetch it and get a fresh signed URL each time.
   Acceptable for beta; revisit if a client-compat complaint surfaces.
-- Only worth shipping alongside the rules flip — before the flip it just
-  adds a 302 hop with no security gain.
+- Must be LIVE before the lockdown event (Step B + D): once tokens are
+  revoked + rules flip, the raw `firebasestorage.googleapis.com?token=`
+  enclosure URL would 403. Shipping C first (with the negligible 302 hop)
+  de-risks the lockdown rather than bundling RSS into it.
 
-### Step D — lock down storage.rules + verify bucket IAM
+### Step D — lock down storage.rules (rules flip only — IAM/ACL already private)
+
+**Bucket-access investigation (2026-05-26) — Step D is simpler than the
+original draft assumed.** Checked the live bucket
+(`vox-pop-simple.firebasestorage.app`):
+
+- **IAM policy:** no `allUsers` / `allAuthenticatedUsers` binding. Only
+  project-team roles (`legacyBucketOwner` → editors/owners,
+  `legacyBucketReader` → viewers). So the `storage.googleapis.com`
+  GCS-direct path is already private — **no IAM op needed.**
+- **Object ACLs:** the bucket *was* on fine-grained ACLs
+  (`uniform_bucket_level_access = False`), so object ACLs were live. But a
+  sampled `replies/.../*.webm` object's ACL had only project-team +
+  Firebase service-agent entities — **no public ACL.** The upload code
+  never sets `publicRead`.
+- **Hardening applied:** enabled **uniform bucket-level access**
+  (`gcloud storage buckets update gs://... --uniform-bucket-level-access`)
+  so object ACLs are ignored entirely and access defers to IAM (private).
+  Permanently closes the object-ACL vector. Safe because all playback goes
+  through the proxy's signed URLs (GCS-signature-validated, IAM/ACL/rules-
+  independent) and dev access is preserved via the IAM project roles.
+
+So the only remaining public-read vector is `storage.rules`:
 
 - `storage.rules`: `prompts/**` + `replies/**` → `allow read: if false`
-  (all reads now go through signed URLs from the proxy; no legitimate
+  (all reads go through signed URLs from the proxy; no legitimate
   Firebase-rules-governed read path remains). **Avatars stay
-  `allow read: if true`** — they're not part of the audio migration.
-- **Verify bucket IAM** (manual, gcloud/console): confirm no
-  `allUsers:objectViewer` binding on the bucket. If present, remove it —
-  otherwise `storage.googleapis.com` GCS-direct URLs stay public
-  regardless of `storage.rules`. This is the one step that can't be done
-  from the codebase.
-- Deploy + smoke test: playback still works (via proxy), direct URL access
-  returns 403.
+  `allow read: if true`** — not part of the audio migration.
+- That's it — no gcloud IAM op, no ACL migration. The download-token
+  vector is closed by Step A (no new tokens) + Step B (revoke existing).
+- Deploy + smoke test: playback still works (via proxy), direct
+  `firebasestorage.googleapis.com` access (tokenless) returns 403.
 
 ### Sequencing + risk
 
-- Steps A + B are code-only, no blast radius — safe to ship independently.
-- Step C + D ship together (RSS wrap only pays off once direct access is
-  blocked).
-- Solo-user rollout (per `feedback_solo_user_rollout_style.md`) means we can
-  flip-and-debug rather than stage, but Step D is the one with real blast
-  radius (breaks ALL audio if a consumer was missed) — verify the playback
-  audit from PRs #491/#492 is exhaustive before flipping.
+Corrected ordering (the original "Step C + D ship together" missed that
+the RSS wrap must precede the lockdown, and that the token-revocation +
+rules-flip are the actual lockdown event):
+
+1. **Step A** (PR #497, merged) — apps/web uploads via core-api. New
+   content is token-free.
+2. **Step C** (RSS wrap) — ships + deploys FIRST. After it's live,
+   podcast clients fetch the proxy URL, so the lockdown won't break RSS.
+3. **The lockdown event** (after C is live):
+   - **Step B** — run the token-revocation script (revokes download
+     tokens on existing objects; hard cutover per Brad).
+   - **Step D** — deploy the `storage.rules` flip.
+   - Order within the event: flip rules, then revoke tokens (or together) —
+     both vectors must close; either order leaves a brief window, which is
+     fine pre-beta.
+4. Smoke test: dashboard + public + embed playback (all via proxy) still
+   works; a raw `firebasestorage.googleapis.com` URL returns 403.
+
+Solo-user rollout (per `feedback_solo_user_rollout_style.md`) means
+flip-and-debug rather than staged. Step D is the one with real blast
+radius (breaks ALL audio if a playback consumer was missed) — the
+PRs #491/#492 audit covered apps/web + mobile + embed, and Step C covers
+RSS, so the consumer set is believed exhaustive. Verify before flipping.
 
 ---
 

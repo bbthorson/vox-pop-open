@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { APP_CONFIG } from '@/config/app';
+import { getAudioProxyUrl } from '@/config/dashboard';
 import type { PromptView, ProfileView, OrganizationView } from 'shared/types';
 
 export const revalidate = 60;
@@ -245,9 +246,31 @@ function generateRss(opts: RssOptions): string {
         const itemDescription = p.record.description || p.record.aiSummary || '';
         const pubDate = toRfc2822(p.record.createdAt);
 
+        // Route the enclosure through the audio proxy (Step C of
+        // specs/signed-url-migration.md) so the URL podcast clients fetch is
+        // a stable proxy URL that 302s to a fresh signed URL per request.
+        // Required before the storage.rules lockdown — once direct
+        // firebasestorage access is denied + tokens revoked, the raw
+        // `p.record.audioUrl` would 403 for podcast clients. The proxy
+        // generates a signed URL (GCS-signature-validated, rules-independent)
+        // on each fetch. `getAudioProxyUrl` yields an absolute URL in prod
+        // (NEXT_PUBLIC_CORE_API_BASE_URL = the core-api origin) — required
+        // since RSS enclosures are consumed by external clients.
         let enclosure = '';
         if (p.record.audioUrl) {
-            enclosure = `<enclosure url="${escapeXml(p.record.audioUrl)}" type="audio/mpeg" length="0" />`;
+            // `getAudioProxyUrl` is absolute in prod (NEXT_PUBLIC_CORE_API_BASE_URL
+            // = the core-api origin), but returns a relative `/api/v1/audio?...`
+            // if that var is unset (local dev / config omission). A relative URL
+            // is fine for in-app playback (the browser resolves it) but INVALID
+            // in an RSS enclosure — external podcast clients can't resolve it.
+            // Force absolute by prepending apps/web's origin when relative; in
+            // dev, apps/web and core-api are same-origin so this resolves
+            // correctly, and in prod the proxy URL is already absolute (no-op).
+            let proxyUrl = getAudioProxyUrl(p.record.audioUrl);
+            if (proxyUrl.startsWith('/')) {
+                proxyUrl = `${APP_CONFIG.BASE_URL}${proxyUrl}`;
+            }
+            enclosure = `<enclosure url="${escapeXml(proxyUrl)}" type="audio/mpeg" length="0" />`;
         }
 
         return `    <item>
