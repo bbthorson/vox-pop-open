@@ -57,9 +57,9 @@ OAuth handshakes — none of which a third-party client needs to call.
 | # | PR scope | Routes | Status |
 |---|---|---|---|
 | 1 | Toolchain pilot: `/users/*` | users.ts (list, GET :handle), users-me.ts (GET/PATCH /me, /me/organizations, /me/delete, /me/handle, /me/handle/available), users-actions.ts (switch-org), users-prompts.ts, users-profile.ts | Merged (#504) |
-| 2 | `/prompts/*` | prompts.ts, prompts-public.ts, prompts-replies.ts | This PR |
-| 3 | `/replies/*` | replies.ts, replies-search.ts, replies-feed.ts | Pending |
-| 4 | `/auth/*` | atproto.ts (just the public-facing pieces; OAuth callback/authorize/client-metadata stay plain Hono) | Pending |
+| 2 | `/prompts/*` | prompts.ts, prompts-public.ts, prompts-replies.ts | Merged (#505) |
+| 3 | `/replies/*` | replies.ts, replies-search.ts, replies-feed.ts | Merged (#506) |
+| 4 | `/auth/*` (+ info description) | atproto.ts (just `disconnect`; OAuth callback/authorize/client-metadata stay plain Hono). Adds Authentication + Envelope narrative to `info.description`. | This PR |
 | 5 | Docs site: embed Scalar | `vox-pop-core/docs/src/components/ApiReference.astro` reading `openapi.json` | Pending |
 
 PR 1 is the toolchain pilot — gets `@hono/zod-openapi` installed, sets up the `openapi.json` build step, validates the workflow on a small surface before fanning out.
