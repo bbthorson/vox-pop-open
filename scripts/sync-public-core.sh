@@ -72,8 +72,38 @@ for prefix in "${SUBTREES[@]}"; do
         fi
     else
         echo "→ subtree merge origin/$branch into $prefix"
-        if ! git subtree merge --prefix="$prefix" -m "sync: $prefix from private master" "origin/$branch"; then
-            echo "✗ merge conflict in $prefix — resolve manually then re-run" >&2
+        merge_err=$(mktemp)
+        err=0
+        if ! git subtree merge --prefix="$prefix" -m "sync: $prefix from private master" "origin/$branch" 2>"$merge_err"; then
+            # "Unrelated histories" case: the prefix was committed
+            # directly to public main before subtree-sync was set up
+            # (the path lexicons/ took — PR #1 on the public repo
+            # added it via a normal commit, not a subtree add). The
+            # `sync-${prefix}` branch has the private repo's history;
+            # public main has the direct-commit history; they share
+            # no ancestor. One-time bridge via the subtree merge
+            # strategy + --allow-unrelated-histories. After this
+            # commit lands on public main, subsequent syncs see a
+            # common ancestor and behave normally.
+            if grep -q "refusing to merge unrelated histories" "$merge_err"; then
+                echo "→ unrelated histories detected; bridging via --allow-unrelated-histories"
+                if ! git merge -Xsubtree="$prefix" --no-ff --allow-unrelated-histories \
+                        -m "sync: bridge $prefix unrelated histories" "origin/$branch"; then
+                    cat "$merge_err" >&2
+                    echo "✗ bridge merge failed for $prefix — resolve manually" >&2
+                    err=1
+                fi
+            else
+                cat "$merge_err" >&2
+                echo "✗ merge conflict in $prefix — resolve manually then re-run" >&2
+                err=1
+            fi
+        fi
+        # One cleanup + one exit for every failure path above. Adding a
+        # new error branch only requires setting `err=1`; the cleanup
+        # stays correct without per-branch duplication.
+        rm -f "$merge_err"
+        if [ "$err" -ne 0 ]; then
             exit 1
         fi
     fi
