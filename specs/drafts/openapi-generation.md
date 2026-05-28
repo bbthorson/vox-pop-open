@@ -45,16 +45,22 @@ Slightly more verbose, but the metadata is now load-bearing for docs. Worth it.
 
 ## 3. Sub-PRs (one per endpoint family)
 
-After the cleanup PRs, the open-core surface has 7 namespaces:
+**Public-doc scope (decided 2026-05-30):** only the four core resources
+appear in the published OpenAPI spec — `/users`, `/prompts`, `/replies`,
+`/auth`. Utility / transport / OAuth-integration routes (`/audio`,
+`/resolve`, `/rss`, `/atproto` OAuth flow) stay as plain Hono routes —
+they keep working at runtime but are intentionally omitted from
+`openapi.json`. They're either transport plumbing (audio proxy +
+uploads), discovery utilities (resolve, RSS parsing), or origin-coupled
+OAuth handshakes — none of which a third-party client needs to call.
 
-| # | PR scope | Routes |
-|---|---|---|
-| 1 | Toolchain pilot: `/users/*` | users.ts (list, GET :handle), users-me.ts (GET/PATCH /me, /me/organizations, /me/delete, /me/handle, /me/handle/available), users-actions.ts (switch-org), users-prompts.ts, users-profile.ts |
-| 2 | `/prompts/*` | prompts.ts, prompts-public.ts, prompts-replies.ts |
-| 3 | `/replies/*` | replies.ts, replies-search.ts |
-| 4 | `/audio/*` | audio.ts, audio-upload.ts, audio-upload-pending.ts |
-| 5 | `/auth`, `/resolve`, `/rss` | small trailing surfaces |
-| 6 | Docs site: embed Scalar | `vox-pop-core/docs/src/components/ApiReference.astro` reading `openapi.json` |
+| # | PR scope | Routes | Status |
+|---|---|---|---|
+| 1 | Toolchain pilot: `/users/*` | users.ts (list, GET :handle), users-me.ts (GET/PATCH /me, /me/organizations, /me/delete, /me/handle, /me/handle/available), users-actions.ts (switch-org), users-prompts.ts, users-profile.ts | Merged (#504) |
+| 2 | `/prompts/*` | prompts.ts, prompts-public.ts, prompts-replies.ts | This PR |
+| 3 | `/replies/*` | replies.ts, replies-search.ts, replies-feed.ts | Pending |
+| 4 | `/auth/*` | atproto.ts (just the public-facing pieces; OAuth callback/authorize/client-metadata stay plain Hono) | Pending |
+| 5 | Docs site: embed Scalar | `vox-pop-core/docs/src/components/ApiReference.astro` reading `openapi.json` | Pending |
 
 PR 1 is the toolchain pilot — gets `@hono/zod-openapi` installed, sets up the `openapi.json` build step, validates the workflow on a small surface before fanning out.
 
@@ -113,6 +119,8 @@ Per family:
 ## 7. Out of scope
 
 - **Apps/web's API surface.** The hosted-product endpoints in apps/web (organizations CRUD, people CRM, notifications, /users/me/inbox if it comes back) are NOT in the open-core spec by design. They stay in `docs/API.md` as an internal reference.
+- **Transport/utility namespaces** — `/audio/*`, `/resolve`, `/rss/parse`, and the OAuth-flow halves of `/atproto/*` (authorize / callback / client-metadata.json). These stay as plain Hono routes — they keep working but don't appear in the public spec. Documenting transport plumbing for third-party clients adds noise without adding capability.
+- **System-auth namespaces** — `/system/*` (rate-limit-check, atproto-state, auth/mint-session-cookie, users/:uid/bluesky-identity, replies). Internal apps/web ↔ core-api glue; not for external consumption.
 - **Versioning.** v1 is the only version today; OpenAPI handles that fine via the `info.version` field. When v2 lands (e.g., AT Proto record format), we generate a separate spec.
 
 ---
@@ -120,7 +128,7 @@ Per family:
 ## 8. Effort
 
 - PR 1 (pilot): ~4 hours.
-- PRs 2-5 (route family conversions): ~3 hours each = 12 hours.
-- PR 6 (docs site embed): ~1 hour.
+- PRs 2-4 (route family conversions): ~3 hours each = 9 hours.
+- PR 5 (docs site embed): ~1 hour.
 
-Total: ~2 days. Can be paced one PR at a time.
+Total: ~1.5 days. Can be paced one PR at a time.
