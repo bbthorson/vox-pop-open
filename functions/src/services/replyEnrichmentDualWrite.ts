@@ -1,55 +1,45 @@
 /**
- * @proprietary Tier 2 — Stage 2 of the AI-enrichment split
+ * @proprietary Tier 2 — split-write helper for the AI-enrichment split
  * (`specs/ai-enrichment-split.md`).
  *
- * functions/ writers dual-write AI-derived reply fields to BOTH the
- * canonical `replies/{id}` doc AND the new `enrichments/replies/items/{id}`
- * doc. This helper keeps the split consistent across writers
- * (`transcribeAndScore` and `generateSocialVideo` today; future writers
- * should adopt it too).
+ * functions/ writers update reply state via this helper, which routes
+ * each field to its single home:
+ *   - AI-derived fields (transcription, sentiment, AI cluster, voice
+ *     isolation, social-share video, plus the `notes` AI-summary
+ *     default) → `enrichments/replies/items/{id}`.
+ *   - Everything else (waveformPeaks, audioDurationSec, status flips,
+ *     etc.) → canonical `replies/{id}`.
  *
- * Lifecycle:
+ * Stage 4 of the migration retired the dual-write phase: canonical no
+ * longer carries the lifted fields, so writing them there would just
+ * pollute storage. Callers continue to pass a flat update map; the
+ * splitter routes appropriately.
  *
- * - **Stage 1** (already shipped): Schema scaffolding only. Hydrator
- *   applies enrichment-precedence over canonical for the lifted fields;
- *   enrichment doc is empty so canonical wins everywhere.
- * - **Stage 2** (this commit): Writers populate both. Hydrator's
- *   enrichment-precedence starts returning values from enrichment.
- *   Readers don't care because they still source `reply.record.X`
- *   (apps/web + apps/mobile haven't migrated yet).
- * - **Stage 3**: Reader migration — `reply.record.X` → `reply.X` (lifted
- *   form). Dual-write still active.
- * - **Stage 4**: Canonical-strip + one-shot migration. The `canonical`
- *   branch of this helper goes away then.
- *
- * `waveformPeaks` and `audioDurationSec` are intentionally NOT in the
- * enrichment field set — they stay on canonical per spec § 5 (ffmpeg
- * outputs, not paid-tier AI; self-hosters without paid AI still need
- * them on every reply for the audio player).
+ * `waveformPeaks` and `audioDurationSec` stay on canonical per spec § 5
+ * (ffmpeg outputs, not paid-tier AI; self-hosters without paid AI still
+ * need them on every reply for the audio player).
  */
 import * as admin from "firebase-admin";
 import { db } from "../admin";
 
 /**
- * The set of `ReplyRecord` fields that move to the enrichment namespace
- * in Stage 4. During Stages 2–3 they're written to both canonical and
- * enrichment. Mirrors `ReplyEnrichmentRecordSchema`'s fields from
+ * The set of `ReplyRecord` fields that live on the enrichment doc
+ * (`enrichments/replies/items/{id}`) instead of canonical. The
+ * split-write helpers route any update to one of these fields into
+ * the enrichment doc; everything else stays canonical. Mirrors
+ * `ReplyEnrichmentRecordSchema`'s fields from
  * `packages/shared/types/records.ts`.
  *
  * Update this set if `ReplyEnrichmentRecordSchema` adds a new lifted
- * field — drift between the two breaks the dual-write equivalence
- * during Stages 2–3.
+ * field — drift between the two means writes for the new field would
+ * silently land on the wrong doc.
  *
  * **`notes` belongs here even though the spec's § 1 table doesn't list
  * it.** Reasoning: `transcribeAndScore` writes `notes: aiResult.summary`
- * to the canonical doc as a default, but canonical's `ReplyRecordSchema`
- * doesn't declare `notes`, so Zod strips it at parse time. Pre-Stage-2,
- * the default summary was effectively orphaned — the hydrator only ever
- * reads `notes` from enrichment, so users saw empty notes until they
- * manually edited. Dual-writing `notes` here recovers the intended
- * default-notes UX *and* prevents Stage 4 data loss when canonical
- * writes are stripped. (Manual user edits via `updateReplyNotes` already
- * write directly to the enrichment doc — those keep working unchanged.)
+ * as a default initial value, and the hydrator only ever reads `notes`
+ * from enrichment. Routing it here is what makes that default surface
+ * in the UI. Manual user edits via `updateReplyNotes` already write
+ * directly to the enrichment doc — those keep working unchanged.
  */
 const AI_ENRICHMENT_FIELDS = new Set<string>([
     // AI core (Gemini-generated)
@@ -74,29 +64,28 @@ const AI_ENRICHMENT_FIELDS = new Set<string>([
 ]);
 
 /**
- * Splits an update map by destination: which fields move to the
- * enrichment doc, which stay on the canonical reply. Exported for tests
- * and for the in-transaction variant.
- *
- * Note that during Stages 2–3 the `canonical` branch receives the FULL
- * update (including fields that the enrichment also gets) — dual-write,
- * not split-write. Stage 4 will narrow the canonical branch to drop the
- * enrichment-only fields.
+ * Splits an update map by destination: AI-cluster fields go to the
+ * enrichment doc, everything else stays on the canonical reply.
+ * Returns `null` for either branch when that branch has nothing to
+ * write — callers should skip the corresponding Firestore op.
  */
 export function splitReplyUpdate(
     updates: Record<string, unknown>,
 ): {
-    canonical: Record<string, unknown>;
+    canonical: Record<string, unknown> | null;
     enrichment: Record<string, unknown> | null;
 } {
+    const canonical: Record<string, unknown> = {};
     const enrichment: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(updates)) {
         if (AI_ENRICHMENT_FIELDS.has(key)) {
             enrichment[key] = value;
+        } else {
+            canonical[key] = value;
         }
     }
     return {
-        canonical: updates,
+        canonical: Object.keys(canonical).length > 0 ? canonical : null,
         enrichment: Object.keys(enrichment).length > 0 ? enrichment : null,
     };
 }
@@ -116,14 +105,14 @@ export function replyEnrichmentRef(replyId: string): admin.firestore.DocumentRef
 }
 
 /**
- * Dual-writes an update to a reply's canonical doc AND the enrichment
- * doc. Use in place of `db.collection("replies").doc(replyId).update(updates)`
- * in any writer that touches AI-derived fields.
+ * Routes an update to its proper home — AI-cluster fields land on the
+ * enrichment doc, everything else on the canonical reply doc. Use in
+ * place of `db.collection("replies").doc(replyId).update(updates)` in
+ * any writer that may touch AI-derived fields.
  *
- * Both writes are issued in parallel via `Promise.all`. If the canonical
- * write succeeds but the enrichment write fails (or vice versa), the
- * next dual-write call recovers drift because the enrichment write uses
- * `set` with `merge: true` (idempotent).
+ * Writes are issued in parallel via `Promise.all`. The enrichment write
+ * uses `set` with `merge: true` (idempotent), so a partial failure
+ * recovers on the next call.
  *
  * For transactional consistency with prompt-aggregate writes (the
  * `transcribeAndScore` aggregate path), use
@@ -134,9 +123,10 @@ export async function dualWriteReplyUpdate(
     updates: Record<string, unknown>,
 ): Promise<void> {
     const { canonical, enrichment } = splitReplyUpdate(updates);
-    const writes: Promise<unknown>[] = [
-        db.collection("replies").doc(replyId).update(canonical),
-    ];
+    const writes: Promise<unknown>[] = [];
+    if (canonical) {
+        writes.push(db.collection("replies").doc(replyId).update(canonical));
+    }
     if (enrichment) {
         writes.push(replyEnrichmentRef(replyId).set(enrichment, { merge: true }));
     }
@@ -144,10 +134,10 @@ export async function dualWriteReplyUpdate(
 }
 
 /**
- * Transaction-aware variant. Adds both writes to an in-flight
- * transaction so the canonical write, the enrichment write, and any
- * other transactional writes (e.g. the prompt-aggregate update in
- * `transcribeAndScore`) commit atomically.
+ * Transaction-aware variant. Queues the canonical and/or enrichment
+ * writes on an in-flight transaction so they commit atomically with
+ * any other transactional writes (e.g. the prompt-aggregate update in
+ * `transcribeAndScore`).
  *
  * Callers must NOT await — Firestore transactions queue writes and
  * commit them at the end of the transaction callback.
@@ -158,7 +148,9 @@ export function dualWriteReplyUpdateInTransaction(
     updates: Record<string, unknown>,
 ): void {
     const { canonical, enrichment } = splitReplyUpdate(updates);
-    t.update(db.collection("replies").doc(replyId), canonical);
+    if (canonical) {
+        t.update(db.collection("replies").doc(replyId), canonical);
+    }
     if (enrichment) {
         t.set(replyEnrichmentRef(replyId), enrichment, { merge: true });
     }

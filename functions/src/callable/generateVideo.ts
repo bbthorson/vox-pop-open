@@ -72,11 +72,10 @@ export const generateSocialVideo = onCall(
             );
         }
 
-        // 4. Check for cached video. The socialVideo* fields live in the
-        // enrichment doc for REPLIES as of the AI-enrichment split; prompts
-        // keep them on canonical (not migrated). Read the reply's from
-        // enrichment, falling back to canonical during the dual-write window
-        // (Stage 4b-i); prompts read canonical directly.
+        // 4. Check for cached video. For REPLIES the socialVideo* fields
+        // live on the enrichment doc post Stage 4 of the AI-enrichment
+        // split; PROMPTS still carry these fields on canonical (not
+        // migrated).
         let cachedVideo: {
             url?: string;
             status?: string;
@@ -85,9 +84,9 @@ export const generateSocialVideo = onCall(
         if (entityType === "reply") {
             const enrichment = (await replyEnrichmentRef(entityId).get()).data();
             cachedVideo = {
-                url: enrichment?.socialVideoUrl ?? data.socialVideoUrl,
-                status: enrichment?.socialVideoStatus ?? data.socialVideoStatus,
-                storagePath: enrichment?.socialVideoStoragePath ?? data.socialVideoStoragePath,
+                url: enrichment?.socialVideoUrl,
+                status: enrichment?.socialVideoStatus,
+                storagePath: enrichment?.socialVideoStoragePath,
             };
         } else {
             cachedVideo = {
@@ -125,9 +124,9 @@ export const generateSocialVideo = onCall(
             handle = userDoc.data()?.handle || "anonymous";
         }
 
-        // 6. Mark as pending — dual-write reply updates per Stage 2 of the
-        // AI-enrichment split (specs/ai-enrichment-split.md). Prompts don't
-        // have an enrichment doc, so the prompt branch writes canonical only.
+        // 6. Mark as pending. For replies the split-write helper routes
+        // socialVideo* fields to the enrichment doc. Prompts don't have
+        // an enrichment doc, so the prompt branch writes canonical only.
         if (entityType === "reply") {
             await dualWriteReplyUpdate(entityId, { socialVideoStatus: "pending" });
         } else {

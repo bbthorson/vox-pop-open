@@ -1,14 +1,21 @@
 # Reply AI-Enrichment Split — staged migration plan
 
-> **Status:** Design draft — no code. Captured 2026-05-24. The
-> data-separation backlog at `specs/data-separation.md` § 11 candidate
-> #3 ("AI enrichments to namespace") is the largest of the outstanding
-> migrations: 17 post-canonical fields on `ReplyRecord` today, of which
-> 15 move (see § 1 for the per-field call); ~22 reader sites, ~58
-> writer call-sites across `functions/`, plus migration tooling.
-> A single-PR move is realistic but risky. This doc proposes a
-> four-stage plan so each stage can be reviewed and rolled back
-> independently.
+> **Status:** Migration complete (Stage 4b-ii landed). Stages 1–3 + 4a
+> (backfill script) + 4b-i (reader migration) shipped via prior PRs; the
+> final schema strip + dual-write → split-write conversion are in this
+> stage's PR. After the PR deploys, run the migration script with
+> `--strip-canonical` to clean residual canonical fields. The 15 paid-
+> tier AI fields now live solely on `enrichments/replies/items/{id}`;
+> only ingestion-time outputs (waveform peaks + audio duration) and the
+> audio refs remain canonical.
+>
+> **Original context:** the data-separation backlog at
+> `specs/data-separation.md` § 11 candidate #3 ("AI enrichments to
+> namespace") was the largest of the outstanding migrations: 17
+> post-canonical fields on `ReplyRecord`, of which 15 moved (see § 1 for
+> the per-field call); ~22 reader sites, ~58 writer call-sites across
+> `functions/`, plus migration tooling. A single-PR move was rejected as
+> too risky; the four-stage plan below is what shipped.
 
 ## 1. What's actually on the canonical `ReplyRecord` today
 

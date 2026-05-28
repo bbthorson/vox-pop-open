@@ -330,12 +330,11 @@ export const transcribeAndScore = onDocumentCreated(
             return;
         }
 
-        // Idempotency guard against re-fires (retries / backfills). `aiStatus`
-        // lives in the enrichment doc as of the AI-enrichment split — read it
-        // there, falling back to canonical during the dual-write window
-        // (Stage 4b-i). Stage 4b-ii drops the canonical fallback.
+        // Idempotency guard against re-fires (retries / backfills).
+        // `aiStatus` lives on the enrichment doc post Stage 4 of the
+        // AI-enrichment split.
         const priorEnrichment = (await replyEnrichmentRef(replyId).get()).data();
-        const priorAiStatus = priorEnrichment?.aiStatus ?? replyData.aiStatus;
+        const priorAiStatus = priorEnrichment?.aiStatus;
         if (
             priorAiStatus === "complete" ||
             priorAiStatus === "pending" ||
@@ -344,8 +343,8 @@ export const transcribeAndScore = onDocumentCreated(
             return;
         }
 
-        // Set pending status — dual-writes to canonical + enrichment per
-        // Stage 2 of the AI-enrichment split (specs/ai-enrichment-split.md).
+        // Set pending status — routes to the enrichment doc via the
+        // split-write helper (specs/ai-enrichment-split.md).
         await dualWriteReplyUpdate(replyId, { aiStatus: "pending" });
 
         const updateData: Record<string, unknown> = {};
@@ -390,8 +389,8 @@ export const transcribeAndScore = onDocumentCreated(
 
         // Duration gate: skip AI for clips under the threshold. Still persist
         // waveform + duration so the UI can render "Too short · Xs".
-        // Dual-write so the enrichment doc gets `aiStatus: "skipped_too_short"`
-        // (waveformPeaks + audioDurationSec stay canonical per spec § 5).
+        // Split-write routes `aiStatus` to the enrichment doc and the
+        // waveform fields to canonical (per spec § 5).
         if (waveform && waveform.durationSec < MIN_TRANSCRIBE_DURATION_SEC) {
             logger.log(`Reply ${replyId} is ${waveform.durationSec.toFixed(2)}s (< ${MIN_TRANSCRIBE_DURATION_SEC}s); skipping AI enrichment.`);
             await dualWriteReplyUpdate(replyId, {
@@ -444,21 +443,26 @@ export const transcribeAndScore = onDocumentCreated(
 
             await db.runTransaction(async (t) => {
                 // All reads before writes (Firestore txn rule). The
-                // double-increment guard keys off the PRIOR aiStatus, which
-                // lives in the enrichment doc as of the AI-enrichment split —
-                // read it there, falling back to canonical during the
-                // dual-write window (Stage 4b-i).
+                // double-increment guard keys off the prior `aiStatus`,
+                // which lives on the enrichment doc post Stage 4.
                 const [replyDoc, enrichmentDoc] = await Promise.all([
                     t.get(snapshot.ref),
                     t.get(replyEnrichmentRef(replyId)),
                 ]);
+                // The AI work above can take minutes — the reply may have
+                // been deleted in the interim. Bail before writes so the
+                // transaction doesn't fail trying to update a missing doc.
+                if (!replyDoc.exists) {
+                    logger.warn(`Reply ${replyId} was deleted during AI enrichment; aborting aggregate update.`);
+                    return;
+                }
                 const currentReplyData = replyDoc.data();
-                const prevAiStatus = enrichmentDoc.data()?.aiStatus ?? currentReplyData?.aiStatus;
+                const prevAiStatus = enrichmentDoc.data()?.aiStatus;
                 const currentStatus = currentReplyData?.status ?? "live";
 
-                // Dual-write the reply update (canonical + enrichment) inside
-                // the transaction so the canonical write, the enrichment write,
-                // and the prompt-aggregate update all commit atomically.
+                // Split-write the reply update inside the transaction so
+                // the canonical write, the enrichment write, and the
+                // prompt-aggregate update all commit atomically.
                 dualWriteReplyUpdateInTransaction(t, replyId, updateData);
 
                 // Idempotency: a reply that already completed enrichment must
@@ -475,9 +479,9 @@ export const transcribeAndScore = onDocumentCreated(
                 });
             });
         } else {
-            // Non-complete path (e.g. aiStatus: "error"). Dual-write so the
-            // enrichment doc records the same failure state for hydrator
-            // precedence in Stages 3+.
+            // Non-complete path (e.g. aiStatus: "error"). Split-write so
+            // the enrichment doc records the failure state for the
+            // hydrator.
             await dualWriteReplyUpdate(replyId, updateData);
         }
     },

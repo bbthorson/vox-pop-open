@@ -59,21 +59,16 @@ beforeEach(() => {
 });
 
 describe("splitReplyUpdate", () => {
-    it("routes AI-cluster fields to enrichment and keeps full update on canonical", () => {
+    it("routes AI-cluster fields to enrichment only — canonical is null when nothing non-AI remains", () => {
         const { canonical, enrichment } = splitReplyUpdate({
             aiStatus: "complete",
             aiSummary: "Hi there",
             transcription: "Hello world",
             sentiment: "Positive",
         });
-        // Canonical receives the full update during Stages 2–3 (dual-write,
-        // not split-write — Stage 4 narrows this).
-        expect(canonical).toEqual({
-            aiStatus: "complete",
-            aiSummary: "Hi there",
-            transcription: "Hello world",
-            sentiment: "Positive",
-        });
+        // Post Stage 4: AI fields no longer live on canonical, so an
+        // AI-only update produces no canonical payload.
+        expect(canonical).toBeNull();
         expect(enrichment).toEqual({
             aiStatus: "complete",
             aiSummary: "Hi there",
@@ -82,7 +77,7 @@ describe("splitReplyUpdate", () => {
         });
     });
 
-    it("keeps waveformPeaks and audioDurationSec canonical-only (per spec § 5)", () => {
+    it("keeps waveformPeaks and audioDurationSec canonical-only (per spec § 5) and splits mixed updates", () => {
         const { canonical, enrichment } = splitReplyUpdate({
             waveformPeaks: [0.1, 0.5, 0.3],
             audioDurationSec: 12.5,
@@ -91,9 +86,7 @@ describe("splitReplyUpdate", () => {
         expect(canonical).toEqual({
             waveformPeaks: [0.1, 0.5, 0.3],
             audioDurationSec: 12.5,
-            aiStatus: "complete",
         });
-        // Only aiStatus crosses the AI-enrichment field boundary.
         expect(enrichment).toEqual({ aiStatus: "complete" });
     });
 
@@ -108,18 +101,16 @@ describe("splitReplyUpdate", () => {
         expect(enrichment).toBeNull();
     });
 
-    it("routes `notes` (initial AI-summary default) to the enrichment doc — fixes orphan bug from pre-Stage-2", () => {
+    it("routes `notes` (initial AI-summary default) to the enrichment doc", () => {
         // `transcribeAndScore` writes `notes: aiResult.summary` as a default
-        // initial value. Pre-Stage-2, this was orphaned in canonical because
-        // canonical's ReplyRecordSchema doesn't declare `notes` (Zod strips
-        // it at parse time) — hydrator only reads notes from enrichment. The
-        // dual-write helper must route notes to enrichment so the default
-        // surface re-emerges, AND so Stage 4's canonical strip doesn't lose
-        // notes that haven't been manually edited.
-        const { enrichment } = splitReplyUpdate({
+        // initial value; the hydrator only reads notes from enrichment, so
+        // it must land there. Manual user edits via `updateReplyNotes`
+        // already write directly to the enrichment doc.
+        const { canonical, enrichment } = splitReplyUpdate({
             notes: "AI-generated summary",
             transcription: "Hello world",
         });
+        expect(canonical).toBeNull();
         expect(enrichment).toEqual({
             notes: "AI-generated summary",
             transcription: "Hello world",
@@ -127,7 +118,7 @@ describe("splitReplyUpdate", () => {
     });
 
     it("includes voice-isolation and social-video fields in the enrichment set", () => {
-        const { enrichment } = splitReplyUpdate({
+        const { canonical, enrichment } = splitReplyUpdate({
             enhancedAudioUrl: "https://example.com/enhanced.webm",
             enhancedStoragePath: "/audio/enhanced/r1.webm",
             socialVideoUrl: "https://example.com/r1.mp4",
@@ -136,6 +127,7 @@ describe("splitReplyUpdate", () => {
             socialVideoError: undefined,
             socialVideoSourceAudio: "https://example.com/audio.webm",
         });
+        expect(canonical).toBeNull();
         expect(enrichment).toEqual({
             enhancedAudioUrl: "https://example.com/enhanced.webm",
             enhancedStoragePath: "/audio/enhanced/r1.webm",
@@ -149,15 +141,30 @@ describe("splitReplyUpdate", () => {
 });
 
 describe("dualWriteReplyUpdate", () => {
-    it("issues canonical update and enrichment set-with-merge in parallel", async () => {
+    it("routes AI-only updates to enrichment only — no canonical write", async () => {
         await dualWriteReplyUpdate("reply-1", {
+            aiStatus: "complete",
+            transcription: "Hello",
+        });
+        expect(updateMock).not.toHaveBeenCalled();
+        expect(setMock).toHaveBeenCalledTimes(1);
+        expect(setMock).toHaveBeenCalledWith(
+            { aiStatus: "complete", transcription: "Hello" },
+            { merge: true },
+        );
+    });
+
+    it("splits mixed updates — canonical gets non-AI fields, enrichment gets AI fields", async () => {
+        await dualWriteReplyUpdate("reply-1", {
+            waveformPeaks: [0.1, 0.5],
+            audioDurationSec: 5.0,
             aiStatus: "complete",
             transcription: "Hello",
         });
         expect(updateMock).toHaveBeenCalledTimes(1);
         expect(updateMock).toHaveBeenCalledWith({
-            aiStatus: "complete",
-            transcription: "Hello",
+            waveformPeaks: [0.1, 0.5],
+            audioDurationSec: 5.0,
         });
         expect(setMock).toHaveBeenCalledTimes(1);
         expect(setMock).toHaveBeenCalledWith(
@@ -177,7 +184,7 @@ describe("dualWriteReplyUpdate", () => {
 });
 
 describe("dualWriteReplyUpdateInTransaction", () => {
-    it("queues both writes onto the transaction (canonical update + enrichment set-with-merge)", () => {
+    it("queues enrichment write only when the update is AI-only", () => {
         const txUpdate = vi.fn();
         const txSet = vi.fn();
         const tx = {
@@ -190,15 +197,38 @@ describe("dualWriteReplyUpdateInTransaction", () => {
             transcription: "Hello",
         });
 
-        expect(txUpdate).toHaveBeenCalledTimes(1);
-        expect(txUpdate).toHaveBeenCalledWith(
-            expect.anything(),
-            { aiStatus: "complete", transcription: "Hello" },
-        );
+        expect(txUpdate).not.toHaveBeenCalled();
         expect(txSet).toHaveBeenCalledTimes(1);
         expect(txSet).toHaveBeenCalledWith(
             expect.anything(),
             { aiStatus: "complete", transcription: "Hello" },
+            { merge: true },
+        );
+    });
+
+    it("queues both writes for mixed updates", () => {
+        const txUpdate = vi.fn();
+        const txSet = vi.fn();
+        const tx = {
+            update: txUpdate,
+            set: txSet,
+        } as unknown as Parameters<typeof dualWriteReplyUpdateInTransaction>[0];
+
+        dualWriteReplyUpdateInTransaction(tx, "reply-1", {
+            waveformPeaks: [0.1, 0.5],
+            audioDurationSec: 5.0,
+            aiStatus: "complete",
+        });
+
+        expect(txUpdate).toHaveBeenCalledTimes(1);
+        expect(txUpdate).toHaveBeenCalledWith(
+            expect.anything(),
+            { waveformPeaks: [0.1, 0.5], audioDurationSec: 5.0 },
+        );
+        expect(txSet).toHaveBeenCalledTimes(1);
+        expect(txSet).toHaveBeenCalledWith(
+            expect.anything(),
+            { aiStatus: "complete" },
             { merge: true },
         );
     });
