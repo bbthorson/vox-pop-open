@@ -5,6 +5,12 @@ node_modules/
 .pnp
 .pnp.js
 
+# core-api OpenAPI runner — bundled artifact written + cleaned up by
+# `npm run gen:openapi`. Should never persist on disk; ignored as a
+# safety net in case the script aborts mid-run.
+apps/core-api/.openapi-runner/
+apps/core-api/src/__gen-openapi-runner.ts
+
 # testing
 coverage/
 
