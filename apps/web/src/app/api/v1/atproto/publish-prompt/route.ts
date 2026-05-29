@@ -169,6 +169,42 @@ export const POST = protectedRoute(async (req: NextRequest, { uid }) => {
             // publisher signature.
             prompt: promptRecord as Parameters<typeof publishPromptToAtproto>[0]['prompt'],
         });
+
+        // 3. Best-effort persist of the at:// URI back onto the
+        //    PromptRecord via core-api. The PDS-side publish is the
+        //    authoritative success signal — if this local persist
+        //    fails, we still return 200 to the client because the
+        //    record exists on their PDS. The field is purely a
+        //    cross-reference for future apps/web reads (e.g.
+        //    "view on Bluesky" link).
+        try {
+            const patchRes = await fetch(
+                `${coreApi}/api/v1/prompts/${encodeURIComponent(promptId)}/atproto-uri`,
+                {
+                    method: 'PATCH',
+                    headers: { ...headers, 'content-type': 'application/json' },
+                    body: JSON.stringify({ atprotoUri: atUri }),
+                    signal: AbortSignal.timeout(CORE_API_TIMEOUT_MS),
+                },
+            );
+            if (!patchRes.ok) {
+                logger.warn(
+                    { uid, promptId, atUri, status: patchRes.status },
+                    '[atproto-publish] persist atprotoUri failed (non-fatal)',
+                );
+            }
+        } catch (persistErr) {
+            logger.warn(
+                {
+                    err: persistErr instanceof Error ? persistErr.message : String(persistErr),
+                    uid,
+                    promptId,
+                    atUri,
+                },
+                '[atproto-publish] persist atprotoUri threw (non-fatal)',
+            );
+        }
+
         return NextResponse.json({ status: 'success', atUri });
     } catch (err) {
         if (err instanceof AtprotoNoSessionError) {

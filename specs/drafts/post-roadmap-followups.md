@@ -56,16 +56,12 @@ Handoff doc — picks up after the merge of the May 2026 roadmap series (Stage 4
 
 ### 3. AT Protocol follow-ups (deferred from #509, in priority order)
 
-**3a. Persist `atprotoUri` back to the PromptRecord** (small, ~1 hour)
-- Currently the publisher returns the `at://` URI but apps/web doesn't store it. `PromptRecord.atprotoUri?: string` already exists on the schema.
-- Need a small core-api endpoint to set it. Options:
-  - **(recommended)** Add `PATCH /api/v1/prompts/{promptId}/atproto-uri` (mirror the existing `/status` patch shape — same auth, same ownership check, narrow scope so the field can't be misused).
-  - Add a general-purpose `PATCH /api/v1/prompts/{promptId}` accepting partial fields. Wider blast radius; defer to a separate refactor.
-- After the endpoint exists: in `apps/web/src/app/api/v1/atproto/publish-prompt/route.ts`, after `publishPromptToAtproto` returns the URI, PATCH it onto the prompt before returning the success envelope.
+**3a. Persist `atprotoUri` back to the PromptRecord** — **DONE**
+- Shipped: `PATCH /api/v1/prompts/{promptId}/atproto-uri` in core-api (narrow-scope variant, mirrors `/status`). Service method `setPromptAtprotoUri` on `PromptService`. 6 new tests in `prompts.test.ts`. Spec regenerated (28 paths).
+- Orchestrator wired: `apps/web/src/app/api/v1/atproto/publish-prompt/route.ts` now best-effort PATCHes after a successful publish. PATCH failures log a warn and still return 200 — the PDS-side publish is the authoritative success signal, so we don't gate the response on the local persist.
 
-**3b. Disconnect UI in Settings** (small, ~30 minutes)
-- `POST /api/v1/atproto/disconnect` (core-api) already exists but `apps/web/src/components/features/user/SettingsForm.tsx` has no button calling it. Users currently can't unlink their Bluesky identity once connected.
-- Add a "Disconnect" button next to the connected-handle display (the `atprotoConnected && initialData.bluesky?.handle` branch around line 791). On click, POST to `/api/v1/atproto/disconnect`, then refresh the form data.
+**3b. Disconnect UI in Settings** — **DONE (already shipped pre-doc)**
+- Verified existing implementation: handler at `SettingsForm.tsx:196` calls `authenticatedApi.postData('/atproto/disconnect', undefined)`; Disconnect button at `SettingsForm.tsx:797` renders next to the connected-handle display. Doc was outdated when written — the wiring landed earlier in PR `4e937a48` (initial AT Proto OAuth integration).
 
 **3c. Profile publishing** (medium, ~3 hours)
 - The transformer `profileRecordToLexicon` already exists in `packages/core/services/atproto-lexicon.ts`. The mechanics mirror prompt publishing exactly — restore session, `putRecord` with `collection: NSID.Profile, rkey: 'self'`.
@@ -97,9 +93,9 @@ The user mentioned having "a number of bugs to work on" at the start. They didn'
 
 For a single fresh session, the highest-leverage order:
 
-1. **Run the manual sync + deploy docs** (15 min) — gets the public docs site live with the live API reference. Unblocks any onboarding work.
-2. **Set `SESSION_ENCRYPTION_KEY` in prod + smoke-test AT Proto publish** (30 min) — confirms the MVP works end-to-end.
-3. **3a (persist atprotoUri) + 3b (disconnect UI)** (2 hours together) — small, completes the AT Proto user-facing surface.
+1. ~~**Run the manual sync + deploy docs**~~ — **done** (docs site live with 28-path spec).
+2. ~~**Set `SESSION_ENCRYPTION_KEY` in prod + smoke-test AT Proto publish**~~ — **done** (PR #512; smoke tested).
+3. ~~**3a (persist atprotoUri) + 3b (disconnect UI)**~~ — **done** (3a in this PR; 3b was already shipped).
 4. **Bug list** — ask the user.
 5. **3c–3e** — only if there's appetite for more AT Proto polish before pivoting elsewhere.
 
