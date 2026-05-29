@@ -157,3 +157,17 @@ env:
     secret: SYSTEM_AUTH_TOKEN
     availability:
       - RUNTIME
+  # AES-256-GCM key for AT Protocol DPoP session encryption. Used by
+  # apps/web/src/lib/atproto/session-crypto.ts to encrypt
+  # NodeSavedSession blobs before storing them via core-api's
+  # /system/atproto-session endpoint — core-api holds only opaque
+  # ciphertext and never sees this key. RUNTIME-only (the build doesn't
+  # decrypt; only the running server does).
+  #
+  # Rotation: setting a new value invalidates all existing AT Proto
+  # sessions. Users see a "session expired" error on next publish and
+  # re-link from Settings. Pre-beta, that's acceptable.
+  - variable: SESSION_ENCRYPTION_KEY
+    secret: SESSION_ENCRYPTION_KEY
+    availability:
+      - RUNTIME
