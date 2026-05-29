@@ -180,8 +180,35 @@ export function usePromptCreation({
 
   /**
    * Handles the submission of the prompt.
-   * "Submit & Fly" pattern: validates, navigates to dashboard immediately with a toast,
-   * and completes the upload + API call in the background.
+   *
+   * "Save-first" pattern (was "Submit & Fly" pre-2026-05-29 — see
+   * `specs/drafts/post-roadmap-followups.md` § Bug 3 / PR #514). The
+   * old order was: dispatch SUBMIT_PROMPT → router.push('/dashboard')
+   * → background upload + POST. That caused two real problems:
+   *
+   *   1. The route-group transition `(focus)` → `(dashboard)` can fall
+   *      back to a hard navigation in some browsers/Next configs. With
+   *      the form still mounted and `audioBlob`/`title`/`description`
+   *      still in state, the unsaved-changes `beforeunload` listener
+   *      (CreatePromptForm.tsx) fired and the browser threw a native
+   *      "Leave this page?" dialog right after the user clicked
+   *      Publish. Confusing and broken-looking.
+   *
+   *   2. If the upload or POST failed, the user had already navigated
+   *      away — the only surface was a toast on /dashboard with no
+   *      retry path. The recorded audio was gone (form state lost).
+   *
+   * New order: await upload + POST inline, navigate ONLY on success.
+   * `promptSubmitted` flips → form returns null → its `beforeunload`
+   * effect cleanup runs and removes the listener BEFORE router.push,
+   * so no native dialog. On error, the form stays mounted with the
+   * error in the Alert, audio still in memory, user can retry without
+   * re-recording.
+   *
+   * Trade-off: ~1–3s perceived delay between click and navigation
+   * (the upload + POST round-trip), shown as a "Publishing..." spinner
+   * on the submit button. Acceptable — the previous "instant" feel was
+   * masking silently-broken creates.
    */
   const handleSubmitPrompt = useCallback(async () => {
     if (!state.audioBlob) {
@@ -196,7 +223,11 @@ export function usePromptCreation({
 
     dispatch({ type: 'SUBMIT_PROMPT' });
 
-    // Capture values before navigating away (state may reset)
+    // Capture values up-front for use after async boundaries — even
+    // though we no longer navigate before the await, keep the captures
+    // so a state mutation racing the submit (e.g. typing one more
+    // character while the request is in flight) can't change what
+    // we're sending.
     const audioBlob = state.audioBlob;
     const title = state.title;
     const description = state.description;
@@ -204,19 +235,8 @@ export function usePromptCreation({
     const publishToAtproto = state.publishToAtproto;
     const contentType = audioBlob.type || 'audio/webm';
 
-    // Navigate immediately — don't wait for upload
-    if (onNavigateAway) {
-      onNavigateAway();
-    } else {
-      router.push('/dashboard');
-    }
     const toastId = toast.loading('Saving your prompt...');
 
-    // Clear drafts since we're committing
-    sessionStorage.removeItem('createPromptDraft');
-    import('idb-keyval').then(({ del }) => del('createPromptAudioDraft')).catch(() => {});
-
-    // Background upload + API call
     try {
       // Upload through core-api's authenticated /audio/upload endpoint
       // rather than the Firebase client SDK. apps/web no longer touches
@@ -251,12 +271,35 @@ export function usePromptCreation({
       }
 
       toast.success('Prompt created!', { id: toastId });
+
+      // Clear drafts NOW — only after a confirmed save. The previous
+      // flow cleared them before the POST, which meant a failed POST
+      // wiped the recovery copy in addition to losing the in-memory
+      // state.
+      sessionStorage.removeItem('createPromptDraft');
+      import('idb-keyval').then(({ del }) => del('createPromptAudioDraft')).catch(() => {});
+
+      // Flip `promptSubmitted` BEFORE navigating. The form's render
+      // short-circuits to `null`, which triggers the unsaved-changes
+      // `beforeunload` effect cleanup — so the browser native "Leave
+      // this page?" dialog can't fire on the subsequent router.push.
       dispatch({ type: 'PROMPT_SUBMITTED', payload: newPromptId });
+
+      // Navigate AFTER the save succeeded. This is the part of the
+      // flow the rewrite specifically targets — under the old order,
+      // this ran before the upload had even started.
+      if (onNavigateAway) {
+        onNavigateAway();
+      } else {
+        router.push('/dashboard');
+      }
 
       // Fire-and-forget AT Protocol publish if the user opted in.
       // Non-blocking: the local prompt is already saved; PDS failure
       // surfaces as a warning toast and doesn't roll back. apps/web's
       // route handler owns the DPoP session restore + putRecord.
+      // The toast surfaces from /dashboard since navigation has
+      // already happened — `toast` is a global singleton.
       if (publishToAtproto) {
         const publishToastId = toast.loading('Publishing to AT Protocol…');
         authenticatedApi.postData<{ atUri?: string }>('/atproto/publish-prompt', { promptId: newPromptId })
@@ -282,6 +325,11 @@ export function usePromptCreation({
     } catch (error) {
       console.error('Error submitting prompt:', error);
       toast.error((error as Error).message || 'Failed to save prompt. Please try again.', { id: toastId });
+      // Form stays mounted (no navigation has happened yet) — the
+      // SET_ERROR dispatch surfaces the message in the in-form Alert
+      // and `isLoading` flips back to false so the Publish button
+      // re-enables. Drafts are deliberately NOT cleared, so a refresh
+      // recovers the audio + metadata.
       dispatch({ type: 'SET_ERROR', payload: (error as Error).message || 'Failed to submit prompt.' });
     }
   }, [state.audioBlob, state.title, state.description, state.setAsGreeting, state.publishToAtproto, router, onNavigateAway, authenticatedApi]);

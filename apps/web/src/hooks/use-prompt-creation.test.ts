@@ -2,10 +2,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { usePromptCreation } from './use-prompt-creation';
 
-// Mock Next.js navigation
+// Mock Next.js navigation. Hoist a stable `push` so save-first ordering
+// invariants are assertable (e.g. push must NOT run on POST failure, must
+// run AFTER postData on success).
+const mockRouterPush = vi.fn();
 vi.mock('next/navigation', () => ({
   useRouter: () => ({
-    push: vi.fn(),
+    push: mockRouterPush,
     replace: vi.fn(),
     prefetch: vi.fn(),
     back: vi.fn(),
@@ -98,5 +101,88 @@ describe('usePromptCreation', () => {
     // FormData — preserves the #489 fix's intent.
     const bodyArg = mockApiPostData.mock.calls[0][1];
     expect(bodyArg).not.toBeInstanceOf(FormData);
+  });
+
+  // Save-first ordering — regression coverage for Bug 3
+  // (see specs/drafts/post-roadmap-followups.md). Pre-fix, router.push ran
+  // BEFORE the upload + POST, which (a) caused the browser native
+  // "Leave this page?" dialog to fire on the (focus)→(dashboard)
+  // route-group transition and (b) silently lost prompts on POST failure
+  // because the user had already navigated away with no retry surface.
+  it('navigates to /dashboard only AFTER /prompts POST succeeds', async () => {
+    const { result } = renderHook(() => usePromptCreation());
+    const testBlob = new Blob(['x'], { type: 'audio/webm' });
+
+    // Stagger postData so we can observe ordering — if router.push runs
+    // before postData resolves, this assertion catches the regression.
+    let postSettled = false;
+    mockApiPostData.mockImplementationOnce(async () => {
+      // Simulate a real round-trip — push should still be deferred to
+      // after this resolves.
+      await new Promise((r) => setTimeout(r, 5));
+      postSettled = true;
+      return { promptId: 'prompt789' };
+    });
+
+    await act(async () => {
+      result.current.actions.setAudioBlob(testBlob);
+      result.current.actions.setTitle('Test Prompt');
+    });
+
+    await act(async () => {
+      await result.current.actions.handleSubmitPrompt();
+    });
+
+    // postData ran first, push ran second.
+    expect(postSettled).toBe(true);
+    expect(mockRouterPush).toHaveBeenCalledWith('/dashboard');
+    // And the relative order is enforced via mock invocation timestamps:
+    // the first push call must come after the first postData call.
+    expect(mockApiPostData.mock.invocationCallOrder[0])
+      .toBeLessThan(mockRouterPush.mock.invocationCallOrder[0]);
+  });
+
+  it('does NOT navigate when the /prompts POST fails', async () => {
+    const { result } = renderHook(() => usePromptCreation());
+    const testBlob = new Blob(['x'], { type: 'audio/webm' });
+
+    mockApiPostData.mockRejectedValueOnce(new Error('PDS down'));
+
+    await act(async () => {
+      result.current.actions.setAudioBlob(testBlob);
+      result.current.actions.setTitle('Test Prompt');
+    });
+
+    await act(async () => {
+      await result.current.actions.handleSubmitPrompt();
+    });
+
+    expect(mockRouterPush).not.toHaveBeenCalled();
+    // Form state retains the audio + title so the user can retry without
+    // re-recording — this is the recovery affordance Bug 3 was missing.
+    expect(result.current.state.audioBlob).toBe(testBlob);
+    expect(result.current.state.title).toBe('Test Prompt');
+    expect(result.current.state.error).toBe('PDS down');
+    expect(result.current.state.promptSubmitted).toBe(false);
+  });
+
+  it('calls onNavigateAway (not router.push) after success when provided', async () => {
+    const mockOnNavigateAway = vi.fn();
+    const { result } = renderHook(() =>
+      usePromptCreation({ onNavigateAway: mockOnNavigateAway }),
+    );
+    const testBlob = new Blob(['x'], { type: 'audio/webm' });
+
+    await act(async () => {
+      result.current.actions.setAudioBlob(testBlob);
+      result.current.actions.setTitle('Test Prompt');
+    });
+
+    await act(async () => {
+      await result.current.actions.handleSubmitPrompt();
+    });
+
+    expect(mockOnNavigateAway).toHaveBeenCalledOnce();
+    expect(mockRouterPush).not.toHaveBeenCalled();
   });
 });

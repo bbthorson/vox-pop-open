@@ -78,9 +78,25 @@ Handoff doc — picks up after the merge of the May 2026 roadmap series (Stage 4
 - Settings page button: "Publish all my prompts to AT Protocol". Lists all the user's live prompts, calls `/api/v1/atproto/publish-prompt` for each (rate-limited client-side — one every ~3 seconds to avoid hammering the PDS).
 - Track progress via a counter + cancel button. On retries this writes to the queue from 3d if it exists; otherwise inline.
 
-### 4. Bugs from the user's backlog (the original ask at the start of this session)
+### 4. Bugs from the user's backlog
 
-The user mentioned having "a number of bugs to work on" at the start. They didn't enumerate them. **In a fresh session, ask the user to list the bugs they want to tackle.**
+Enumerated 2026-05-29:
+
+- **Bug 1** — Unauthenticated reply on public prompt pages throws "Authentication not ready" (from `AuthGate.tsx:98`). Pending. Likely a reCAPTCHA or `authService` init race when the AuthGate sheet opens.
+- **Bug 2** — Authenticated reply on public prompt pages also fails. Pending. Distinct from Bug 1; likely the same component family.
+- **Bug 3** — **DONE (this PR).** Clicking Publish on `/prompts/new` triggered the native "Leave this page?" dialog and silently lost the prompt. Root cause: the "Submit & Fly" pattern called `router.push('/dashboard')` *before* the upload + POST. The `(focus)` → `(dashboard)` route-group transition fell back to a hard navigation in the user's environment, and the form's `beforeunload` listener (firing because `audioBlob`/`title`/`description` were still in state) threw the dialog. If the user dismissed it, the in-flight upload was interrupted. Fixed by rewriting to save-first: await upload + POST inline, navigate ONLY on success, keep the form mounted on failure so the user can retry without re-recording. Added regression tests pinning the ordering invariants. Also added `isSubmitting`-gated short-circuit in the `beforeunload` listener as belt-and-suspenders defense.
+- **Bug 4** — Listen and Record buttons too small on `/prompts/new` and public prompt pages. Pending. Pure CSS/sizing tweak.
+
+### 4a. Loading paradigm follow-up (raised alongside Bug 3)
+
+The save-first fix for Bug 3 inverted the ordering on `/prompts/new`. The user observed that the broader SSR-heavy paradigm — used by `(focus)/settings/page.tsx`, `(dashboard)/dashboard/page.tsx`, `(dashboard)/layout.tsx`, the onboard page, and the public profile / prompt pages — has a related shape: every navigation triggers `await serverProxy.…` calls server-side; every save triggers `router.refresh()` which re-fetches the whole layout's data. Cold loads do 1–N round-trips; saves do another full refresh.
+
+**Candidates for a future paradigm shift** (deferred — bigger than one PR):
+- Replace `router.refresh()` with granular SWR-style mutations on the changed key only.
+- Move heavy reads (orgs list, user profile) to client-side `useSWR` with a server-passed initial hydration value, so first paint is still warm but subsequent navigations hit the cache.
+- Optimistic updates on form saves with rollback on failure, removing the perceived blocking save.
+
+Not in scope for any one bug; flagged here so it doesn't get lost.
 
 ### 5. Other deferred specs (informational — pick if priorities allow)
 
@@ -95,9 +111,10 @@ For a single fresh session, the highest-leverage order:
 
 1. ~~**Run the manual sync + deploy docs**~~ — **done** (docs site live with 28-path spec).
 2. ~~**Set `SESSION_ENCRYPTION_KEY` in prod + smoke-test AT Proto publish**~~ — **done** (PR #512; smoke tested).
-3. ~~**3a (persist atprotoUri) + 3b (disconnect UI)**~~ — **done** (3a in this PR; 3b was already shipped).
-4. **Bug list** — ask the user.
+3. ~~**3a (persist atprotoUri) + 3b (disconnect UI)**~~ — **done** (3a in #513; 3b was already shipped).
+4. **Bug list** — Bug 3 done in this PR. Bugs 1/2/4 still pending.
 5. **3c–3e** — only if there's appetite for more AT Proto polish before pivoting elsewhere.
+6. **4a (loading paradigm shift)** — speculative; only if cold-load latency becomes a measured pain.
 
 ## Useful context for the fresh session
 

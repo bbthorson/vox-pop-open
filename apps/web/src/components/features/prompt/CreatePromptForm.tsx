@@ -80,6 +80,14 @@ export default function CreatePromptForm({
 
   React.useEffect(() => {
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      // Suppress the dialog once the save has succeeded. We deliberately
+      // do NOT suppress it during the active upload window (`isLoading`)
+      // — the audio is in flight at that point, and a tab close / hard
+      // reload would abort the upload and lose the user's recording.
+      // The save-first flow already prevents the original Bug 3 scenario
+      // (router.push during upload) since `router.push` only runs after
+      // PROMPT_SUBMITTED flips this branch to `return`. See PR #514 / #515.
+      if (promptSubmitted) return;
       if (audioBlob || title || description) {
         e.preventDefault();
         e.returnValue = "";
@@ -87,7 +95,7 @@ export default function CreatePromptForm({
     };
     window.addEventListener("beforeunload", handleBeforeUnload);
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, [audioBlob, title, description]);
+  }, [audioBlob, title, description, promptSubmitted]);
 
   const [isRecording, setIsRecording] = React.useState(false);
   const [recordPhase, setRecordPhase] = React.useState<RecordPhase>('idle');
