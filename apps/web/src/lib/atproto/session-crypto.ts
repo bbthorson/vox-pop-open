@@ -62,10 +62,19 @@ export function encryptSession(value: unknown): string {
  * malformed input) — the OAuth library treats a missing/invalid
  * session as "user must re-authenticate", which is the right behavior
  * for cryptographic failures too.
+ *
+ * **Config errors are not swallowed.** `deriveKey()` is called BEFORE
+ * the try/catch — if `SESSION_ENCRYPTION_KEY` is missing or empty, we
+ * throw rather than return undefined. Reason: the session-store's
+ * `get` interprets `undefined` as a corrupt session and triggers a
+ * best-effort delete. If a transient misconfig made every decrypt
+ * return undefined, we'd erase every linked Bluesky session in
+ * Firestore. A thrown config error surfaces as a 5xx the user can
+ * retry; missing sessions don't.
  */
 export function decryptSession<T = unknown>(encoded: string): T | undefined {
+    const key = deriveKey();
     try {
-        const key = deriveKey();
         const buf = Buffer.from(encoded, 'base64url');
         if (buf.length < IV_LENGTH + AUTH_TAG_LENGTH + 1) {
             return undefined;

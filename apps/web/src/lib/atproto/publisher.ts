@@ -75,9 +75,33 @@ export async function publishPromptToAtproto(
     //    links but caps the worst case so a hung storage backend
     //    doesn't block the Next.js route handler past the platform
     //    execution limit.
+    //
+    //    URL handling: `PromptRecord.audioUrl` is schema-enforced as
+    //    a full URL (`z.string().url()`), so today every stored value
+    //    is absolute. Future audio-routing changes could surface
+    //    server-relative paths (e.g. `/api/v1/audio?url=...`) — Node's
+    //    `fetch` would TypeError on those. Defense-in-depth: if the
+    //    URL starts with `/`, resolve against `CORE_API_BASE_URL`
+    //    (where the audio proxy lives).
     let augmentedPrompt: PromptRecord = prompt;
     if (prompt.audioUrl && !prompt.audio) {
-        const audioRes = await fetch(prompt.audioUrl, {
+        // Detect absolute URLs by the presence of a scheme (RFC 3986).
+        // The regex covers `https:`, `http:`, `data:`, `blob:`, etc.;
+        // anything else (`/path`, `//host/path`, bare `path`) is
+        // treated as relative and resolved via the URL constructor.
+        // The constructor handles all three relative forms correctly:
+        //   - `/path` + base → base.origin + path
+        //   - `//host/path` + base → base.scheme + path
+        //   - `path` + base → base.dir + path
+        let audioFetchUrl = prompt.audioUrl;
+        if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(audioFetchUrl)) {
+            const base = process.env.CORE_API_BASE_URL;
+            if (!base) {
+                throw new Error('CORE_API_BASE_URL must be set to resolve relative audio URLs');
+            }
+            audioFetchUrl = new URL(audioFetchUrl, base).toString();
+        }
+        const audioRes = await fetch(audioFetchUrl, {
             signal: AbortSignal.timeout(30_000),
         });
         if (!audioRes.ok) {
