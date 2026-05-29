@@ -1,6 +1,7 @@
 import { NodeOAuthClient, type NodeSavedState, type NodeSavedStateStore, type NodeSavedSession, type NodeSavedSessionStore } from '@atproto/oauth-client-node';
 import { APP_CONFIG } from '@/config/app';
 import logger from '@/lib/logger';
+import { encryptSession, decryptSession } from './session-crypto';
 
 // =============================================================================
 // HTTP-backed StateStore via core-api system endpoint
@@ -98,22 +99,98 @@ function createHttpStateStore(): NodeSavedStateStore {
 }
 
 // =============================================================================
-// In-memory SessionStore (we only need identity, not persistent PDS sessions)
+// HTTP-backed SessionStore via core-api system endpoint
 // =============================================================================
+//
+// Mirrors the StateStore pattern above but stores per-DID DPoP sessions
+// (long-lived; refreshed by the OAuth client). Plaintext sessions hold
+// PDS-impersonation material, so apps/web encrypts client-side with
+// `SESSION_ENCRYPTION_KEY` (AES-256-GCM) before PUTting. core-api never
+// holds the encryption key and never sees plaintext.
+//
+// Without this persistent store, `getAtprotoOAuthClient().restore(did)`
+// would return `undefined` after every process restart — the publisher
+// would then have no way to call the user's PDS without forcing them
+// to re-authorize. With it, the OAuth client transparently refreshes
+// stale tokens via the saved refresh token.
 
-const sessionMap = new Map<string, NodeSavedSession>();
+const SESSION_ENDPOINT_PATH = '/api/v1/system/atproto-session';
 
-function createInMemorySessionStore(): NodeSavedSessionStore {
+function sessionUrl(key: string): string {
+    const base = process.env.CORE_API_BASE_URL;
+    if (!base) {
+        throw new Error('CORE_API_BASE_URL must be set for AT Proto OAuth session storage');
+    }
+    return `${base.replace(/\/$/, '')}${SESSION_ENDPOINT_PATH}/${encodeURIComponent(key)}`;
+}
+
+function createHttpSessionStore(): NodeSavedSessionStore {
+    // Standalone `del` so the `get` corrupt-cleanup path doesn't go
+    // through `this.del`. If the OAuth library destructures the store
+    // methods (e.g. `const { get } = sessionStore`), `this` would be
+    // undefined and the cleanup call would crash the get — turning a
+    // graceful "treat as missing" path into a hard error.
+    const del = async (key: string): Promise<void> => {
+        const res = await fetch(sessionUrl(key), {
+            method: 'DELETE',
+            headers: systemAuthHeader(),
+            signal: AbortSignal.timeout(STATE_FETCH_TIMEOUT_MS),
+        });
+        if (!res.ok) {
+            const body = await res.text().catch(() => '');
+            logger.error({ status: res.status, body }, '[atproto] session DELETE failed');
+            throw new Error(`AT Proto session DELETE failed: ${res.status}`);
+        }
+    };
+
     return {
         async get(key: string) {
-            return sessionMap.get(key);
+            const res = await fetch(sessionUrl(key), {
+                method: 'GET',
+                headers: systemAuthHeader(),
+                signal: AbortSignal.timeout(STATE_FETCH_TIMEOUT_MS),
+            });
+            if (res.status === 404) return undefined;
+            if (!res.ok) {
+                const body = await res.text().catch(() => '');
+                logger.error({ status: res.status, body }, '[atproto] session GET failed');
+                throw new Error(`AT Proto session GET failed: ${res.status}`);
+            }
+            const envelope = (await res.json()) as { success?: boolean; data?: { ciphertext?: string } };
+            const ciphertext = envelope?.data?.ciphertext;
+            if (!envelope?.success || typeof ciphertext !== 'string') {
+                throw new Error('AT Proto session GET returned malformed envelope');
+            }
+            const decrypted = decryptSession<NodeSavedSession>(ciphertext);
+            if (!decrypted) {
+                // Tampered or wrong-key ciphertext. Surface as "no
+                // session" — the OAuth library will treat that the
+                // same as a logged-out user, forcing re-auth. Also
+                // best-effort delete the corrupt doc so we don't keep
+                // failing on it. Use the closure-captured `del` so
+                // this works even if the consumer destructured the
+                // store methods.
+                logger.warn({ key }, '[atproto] session decryption failed; treating as missing');
+                del(key).catch(() => undefined);
+                return undefined;
+            }
+            return decrypted;
         },
         async set(key: string, value: NodeSavedSession) {
-            sessionMap.set(key, value);
+            const ciphertext = encryptSession(value);
+            const res = await fetch(sessionUrl(key), {
+                method: 'PUT',
+                headers: { ...systemAuthHeader(), 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ciphertext }),
+                signal: AbortSignal.timeout(STATE_FETCH_TIMEOUT_MS),
+            });
+            if (!res.ok) {
+                const body = await res.text().catch(() => '');
+                logger.error({ status: res.status, body }, '[atproto] session PUT failed');
+                throw new Error(`AT Proto session PUT failed: ${res.status}`);
+            }
         },
-        async del(key: string) {
-            sessionMap.delete(key);
-        },
+        del,
     };
 }
 
@@ -161,7 +238,7 @@ export function getAtprotoOAuthClient(): NodeOAuthClient {
     _client = new NodeOAuthClient({
         clientMetadata,
         stateStore: createHttpStateStore(),
-        sessionStore: createInMemorySessionStore(),
+        sessionStore: createHttpSessionStore(),
     });
 
     return _client;

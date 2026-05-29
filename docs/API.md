@@ -103,6 +103,25 @@ Registers an FCM push token for the authenticated user.
 #### `POST /api/v1/notifications/disable-token`
 Removes an FCM push token for the authenticated user.
 
+### AT Protocol — apps/web only
+
+The AT Protocol OAuth flow lives on apps/web because the redirect URI is registered to apps/web's origin. The publisher also lives here because the DPoP-bound session is held by the `@atproto/oauth-client-node` agent on this side — core-api stays ignorant of AT Proto sessions by design.
+
+#### `POST /api/v1/atproto/authorize`
+Initiates the AT Protocol OAuth flow. Returns the authorization URL the frontend redirects the user to.
+- **Body:** `{ handle: string }`
+
+#### `GET /api/v1/atproto/callback`
+OAuth callback handler. Exchanges the auth code for a session, persists the encrypted session via core-api's `/system/atproto-session/:did`, and writes the `{ handle, did }` identity onto the user's record via `/system/users/{uid}/bluesky-identity`. Redirects to `/settings`.
+
+#### `GET /api/v1/atproto/client-metadata.json`
+Serves the client metadata JSON that the PDS reads during the OAuth handshake. Production-only.
+
+#### `POST /api/v1/atproto/publish-prompt`
+Publishes a prompt to the authenticated viewer's AT Protocol PDS at the `com.voxpop.audio.prompt` lexicon. The viewer must have a linked Bluesky identity (`bluesky.did` on their user record). Returns the resulting `at://` URI on success.
+- **Body:** `{ promptId: string }`
+- **Errors:** 404 (prompt not found), 409 (no linked identity OR session expired — viewer should reconnect from Settings), 502 (PDS rejected the putRecord). The local prompt is unaffected by PDS-side failures.
+
 ### Public Prompts
 
 #### `GET /api/v1/prompts/public/{handle}/{promptId}`

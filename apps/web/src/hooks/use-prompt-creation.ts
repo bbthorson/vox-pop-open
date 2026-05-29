@@ -18,6 +18,14 @@ interface PromptCreationState {
   promptSubmitted: boolean;
   newPromptId: string | null;
   setAsGreeting: boolean;
+  /**
+   * Whether to publish this prompt to the user's AT Protocol PDS after
+   * creation. Off by default. The form only enables the checkbox when
+   * the user has a linked AT Proto identity; failures here are
+   * non-fatal — the prompt persists locally either way and the user
+   * sees a warning toast.
+   */
+  publishToAtproto: boolean;
 }
 
 /**
@@ -30,6 +38,7 @@ type PromptCreationAction =
   | { type: 'SET_TITLE'; payload: string }
   | { type: 'SET_DESCRIPTION'; payload: string }
   | { type: 'SET_AS_GREETING'; payload: boolean }
+  | { type: 'SET_PUBLISH_TO_ATPROTO'; payload: boolean }
   | { type: 'SUBMIT_PROMPT' }
   | { type: 'PROMPT_SUBMITTED'; payload: string }
   | { type: 'SET_ERROR'; payload: string | null }
@@ -50,6 +59,7 @@ const initialState: PromptCreationState = {
   promptSubmitted: false,
   newPromptId: null,
   setAsGreeting: false,
+  publishToAtproto: false,
 };
 
 // 3. Reducer Function
@@ -74,6 +84,8 @@ function promptCreationReducer(state: PromptCreationState, action: PromptCreatio
       return { ...state, description: action.payload };
     case 'SET_AS_GREETING':
       return { ...state, setAsGreeting: action.payload };
+    case 'SET_PUBLISH_TO_ATPROTO':
+      return { ...state, publishToAtproto: action.payload };
     case 'SUBMIT_PROMPT':
       return { ...state, isLoading: true, error: null };
     case 'PROMPT_SUBMITTED':
@@ -161,6 +173,11 @@ export function usePromptCreation({
     dispatch({ type: 'SET_AS_GREETING', payload: value });
   }, []);
 
+  // Action: Set whether to publish to AT Protocol on create.
+  const setPublishToAtproto = useCallback((value: boolean) => {
+    dispatch({ type: 'SET_PUBLISH_TO_ATPROTO', payload: value });
+  }, []);
+
   /**
    * Handles the submission of the prompt.
    * "Submit & Fly" pattern: validates, navigates to dashboard immediately with a toast,
@@ -184,6 +201,7 @@ export function usePromptCreation({
     const title = state.title;
     const description = state.description;
     const setAsGreeting = state.setAsGreeting;
+    const publishToAtproto = state.publishToAtproto;
     const contentType = audioBlob.type || 'audio/webm';
 
     // Navigate immediately — don't wait for upload
@@ -235,6 +253,26 @@ export function usePromptCreation({
       toast.success('Prompt created!', { id: toastId });
       dispatch({ type: 'PROMPT_SUBMITTED', payload: newPromptId });
 
+      // Fire-and-forget AT Protocol publish if the user opted in.
+      // Non-blocking: the local prompt is already saved; PDS failure
+      // surfaces as a warning toast and doesn't roll back. apps/web's
+      // route handler owns the DPoP session restore + putRecord.
+      if (publishToAtproto) {
+        const publishToastId = toast.loading('Publishing to AT Protocol…');
+        authenticatedApi.postData<{ atUri?: string }>('/atproto/publish-prompt', { promptId: newPromptId })
+          .then((res) => {
+            if (res?.atUri) {
+              toast.success('Published to AT Protocol', { id: publishToastId });
+            } else {
+              toast.dismiss(publishToastId);
+            }
+          })
+          .catch((err) => {
+            const message = err instanceof Error ? err.message : 'Failed to publish to AT Protocol';
+            toast.warning(message, { id: publishToastId });
+          });
+      }
+
       // Request notification permission after prompt creation.
       // Natural moment — user just created something they'll want replies to.
       // FCM token registration is handled by PermissionCheckModal in the dashboard layout.
@@ -246,7 +284,7 @@ export function usePromptCreation({
       toast.error((error as Error).message || 'Failed to save prompt. Please try again.', { id: toastId });
       dispatch({ type: 'SET_ERROR', payload: (error as Error).message || 'Failed to submit prompt.' });
     }
-  }, [state.audioBlob, state.title, state.description, state.setAsGreeting, router, onNavigateAway, authenticatedApi]);
+  }, [state.audioBlob, state.title, state.description, state.setAsGreeting, state.publishToAtproto, router, onNavigateAway, authenticatedApi]);
 
   // Action: Reset the state to its initial values.
   const reset = useCallback(() => {
@@ -263,6 +301,7 @@ export function usePromptCreation({
       setTitle,
       setDescription,
       setAsGreeting,
+      setPublishToAtproto,
       handleSubmitPrompt,
       reset,
     },
