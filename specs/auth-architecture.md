@@ -1,5 +1,42 @@
 # Authentication Architecture
 
+> **Migration in progress (2026-05-30).** The client-side auth surface
+> described below is being rebuilt against a typed port + adapter
+> pattern. The canonical contract landed in PR #517 at
+> [`packages/core/ports/auth-port.ts`](../packages/core/ports/auth-port.ts);
+> the full migration plan (Steps 2–7, plus Step 8 future-flagged) lives
+> at [`specs/drafts/auth-hardening.md`](drafts/auth-hardening.md). This
+> doc still describes what's *deployed* (e.g. `AuthService`,
+> `useAuth()`'s current shape, the racing readiness signals); each
+> step's PR will fold its post-state into this doc, and after Phase A
+> completes `auth-hardening.md` will be folded in here as well so
+> there's a single canonical client-side auth reference.
+>
+> **See also** (sibling tier-1 / tier-2 docs):
+>
+> - [`specs/data-separation.md`](data-separation.md) § identity service —
+>   tier classification: identity *primitives* (canonical user record,
+>   AT-Proto OAuth writes) are tier-1 (`apps/core-api`); identity
+>   *service* (people / phone-merge / CRM) is the future tier-2
+>   `apps/identity/`.
+> - [`specs/people-enrichment-split.md`](people-enrichment-split.md) —
+>   data design for the eventual `apps/identity/` extraction (CRM
+>   notes, identity-merge state, `personId = "${viewerUid}_${targetUid}"`
+>   shape). Deferred until `apps/identity/` is on the near-term
+>   roadmap.
+> - [`specs/people-lexicon-prior-art.md`](people-lexicon-prior-art.md) —
+>   AT-Protocol lexicon design (`com.voxpop.people.contact` record
+>   type + `com.voxpop.people.*` RPC namespace) for the eventual
+>   `apps/identity/` surface.
+> - [`specs/drafts/auth-passkeys.md`](drafts/auth-passkeys.md) —
+>   passkey implementation plan. Drafted against the legacy
+>   `useAuth()` shape; will be re-derived against the new port
+>   (Step 5 sibling work) before any code lands.
+> - [`specs/4c-atproto-prompts.md`](4c-atproto-prompts.md) — AT-Proto
+>   OAuth flow that today writes identity into core-api system
+>   endpoints; will swap to a `DidAuthAdapter` against `AuthPort` in
+>   Step 8 of the migration.
+
 ## Overview
 
 All client-side authentication flows are centralized through a single `AuthService` abstraction layer. This ensures consistent behavior across the web app, embeddable widget, and future mobile app.
