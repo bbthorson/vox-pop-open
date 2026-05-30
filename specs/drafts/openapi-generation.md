@@ -1,6 +1,6 @@
 # Auto-Generated API Reference via @hono/zod-openapi — Plan
 
-> **Status:** Plan, no code yet. Step 2 of the docs-site plan (after the Astro Starlight scaffold at `vox-pop-core/docs/`).
+> **Status: ✅ Complete (2026-05-29).** All five PRs shipped — see the table in § 3. The OpenAPI spec is generated from Zod schemas on every `apps/core-api` build, lives at `apps/core-api/openapi.json` (28 paths after PR #517's `atproto-uri` addition), and renders via Scalar at `docs.phonicfactory.com/api/reference/`.
 > **Owner:** Open-core API surface — work lands on private master, syncs to public.
 > **Scope:** `apps/core-api/src/adapters/inbound/rest/*.ts` + docs site embedding.
 
@@ -60,7 +60,7 @@ OAuth handshakes — none of which a third-party client needs to call.
 | 2 | `/prompts/*` | prompts.ts, prompts-public.ts, prompts-replies.ts | Merged (#505) |
 | 3 | `/replies/*` | replies.ts, replies-search.ts, replies-feed.ts | Merged (#506) |
 | 4 | `/auth/*` (+ info description) | atproto.ts (just `disconnect`; OAuth callback/authorize/client-metadata stay plain Hono). Adds Authentication + Envelope narrative to `info.description`. | This PR |
-| 5 | Docs site: embed Scalar | `vox-pop-core/docs/src/components/ApiReference.astro` reading `openapi.json` | Pending |
+| 5 | Docs site: embed Scalar | `vox-pop-core/docs/src/components/ApiReference.astro` reading `openapi.json` | Merged (`vox-pop-core#3`) |
 
 PR 1 is the toolchain pilot — gets `@hono/zod-openapi` installed, sets up the `openapi.json` build step, validates the workflow on a small surface before fanning out.
 

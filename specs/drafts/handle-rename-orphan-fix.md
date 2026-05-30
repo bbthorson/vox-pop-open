@@ -1,7 +1,7 @@
 # Handle-rename Orphan Doc — Fix Plan
 
-> **Status:** Plan, no code yet. Fix shape known; small targeted PR.
-> **Owner:** Follow-up to PR #380.
+> **Status: ✅ Complete.** Shipped in two passes: the PATCH /users/me path at `users-me.ts` (2026-04-24), and the dedicated `POST /api/v1/users/me/handle` flow in PR #446 (2026-05-22). Four regression test cases live in `users-me.test.ts`. The apps/web duplicate route was deleted in the open-core cleanup. Draft preserved for the runbook value if a similar transactional-release pattern needs re-deriving.
+> **Owner:** Was a follow-up to PR #380; resolved by PR #446.
 > **Scope:** `apps/core-api/src/adapters/inbound/rest/users-me.ts` only.
 
 ---

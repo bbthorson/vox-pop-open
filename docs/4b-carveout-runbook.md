@@ -260,9 +260,9 @@ As of 2026-05-24, the public mirror carries seven subtree prefixes (in `SUBTREES
 - `packages/embed-ui/` — composed React components shared between apps/web and apps/embed (PR #449).
 - `lexicons/` — AT Protocol lexicon JSON files (Phase 4c open-core surface). MIT-licensed; the public protocol definitions self-hosters and federation peers need.
 
-Still planned, not yet shipped:
+Originally planned for GitHub Pages, ultimately shipped on Firebase Hosting:
 
-- **GitHub Pages docs site** — landing + API reference + embed how-to. Will land once apps/embed's hosting story is verified.
+- **Docs site at `docs.phonicfactory.com`** — Astro Starlight + Firebase Hosting (manual deploy from `vox-pop-core/docs/`). Replaced the GitHub-Pages plan once apps/embed's Firebase Hosting story was working — sharing the same hosting target keeps the deploy story consistent. Carries the landing, self-hosting guide, and the live Scalar-rendered API reference (`/api/reference`, fed by `apps/core-api/openapi.json`).
 
 ## Post-mortem: 2026-05-24 rollout outage
 

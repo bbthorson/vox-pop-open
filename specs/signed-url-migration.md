@@ -1,5 +1,15 @@
 # Signed URL Migration Plan
 
+> **Status: ✅ Complete (2026-05-28).** All four steps shipped:
+> - Step A — apps/web uploads via core-api (path-based, token-free) — PR #497
+> - Step B — token-revocation script + run against existing audio — PR #500
+> - Step C — RSS enclosure proxy wrap — PR #499
+> - Step D — `storage.rules` lockdown (`allow read: if false` on `prompts/**` + `replies/**`) — PR #501
+>
+> Bucket IAM was already private (2026-05-26 audit); uniform bucket-level access enabled in the same pass to close the object-ACL vector. All audio playback now routes through the core-api audio proxy, which mints short-lived signed URLs via the Admin SDK. Direct `firebasestorage.googleapis.com` access returns 403; tokenized URLs are revoked. Avatar bucket reads stay public (`allow read: if true` on `avatars/**`) — not in this migration's scope.
+>
+> The plan content below is preserved for historical reference / runbook value if the lockdown ever needs to be undone or re-applied.
+
 ## Problem
 
 All audio files in Firebase Storage (prompts, replies) are world-readable via direct URLs. This means:
