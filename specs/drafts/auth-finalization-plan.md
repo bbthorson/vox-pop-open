@@ -40,18 +40,14 @@
 | #517 | **Step 1** — `packages/core/ports/auth-port.ts` (the canonical contract) |
 | #518 | Bug 4 — Listen/Record button sizes + Play-icon margin fix |
 
-### In flight
-
-| PR | What | Status |
-|---|---|---|
-| #519 | First Phase B item — cross-reference block + roadmap pointer on `auth-architecture.md` | Open, ready for review at branch creation time. May merge before you read this. |
-
 ### What's done so far in the migration
 
 Per `auth-hardening.md` § 2.2 sequenced steps:
 
 - **Step 1: Define the canonical `AuthPort` contract** — ✅ Landed in #517.
-- **Step 4: Drop default `forceRefresh: true`** — ⚠️ Partially landed in #515 (`ReplyDot.submitReply` only). The remaining sweep across other callers is still ahead.
+- **Step 2: `FirebaseAuthAdapter`** — ✅ Landed in #522.
+- **Step 3: `StubAuthAdapter`** — PR #523 in review (the adapter + tests; call-site wiring deferred to Step 6 per its scope note).
+- **Step 4: Drop default `forceRefresh: true`** — ✅ Complete. Verified there are no remaining per-action force-refresh call sites to sweep: `ReplyDot.submitReply` was fixed in #515, and the `apps/web` `authenticatedApi` architecture already makes force-refresh opt-in (`getTokenOrThrow` defaults `false`; only the 401-retry path forces `true`). The only `getIdToken(true)` calls anywhere (apps/web, embed-ui, mobile) are 401-retry paths — the legitimate case. See the Step 4 section below for the audit.
 - All other steps — ahead.
 
 ## Definition of "finalized"
@@ -122,22 +118,26 @@ Each step is an independently shippable PR with explicit acceptance criteria fro
 
 **Task:** #14
 
-#### Step 4 — Drop default `forceRefresh: true` (broad sweep)
+#### Step 4 — Drop default `forceRefresh: true` (broad sweep) ✅ Complete (no code changes — verified)
 
-**Effort:** 1–2 hours.
+**Effort:** 1–2 hours (turned out to be a verification pass, not a sweep).
 
 **Goal:** Honor the priority lever signaled at the start of the planning conversation. `ReplyDot.submitReply` already changed in #515; sweep the rest.
 
-**Concrete moves:**
-- `grep -rn "getToken(true)\|forceRefresh.*true" apps/web/src packages/embed-ui/src` and inspect each call.
-- For each user-triggered call site, drop the `forceRefresh: true` argument (or pass `{ forceRefresh: false }` explicitly post-Step 5 when the signature switches to options-object).
-- Keep `forceRefresh: true` on the 401-retry path in `apps/web/src/lib/api/authenticated-client.ts:53` — that's the legitimate case.
+**Outcome:** There was nothing left to sweep. The audit below found **zero** remaining per-action force-refresh call sites. The premise from `auth-hardening.md` § Step 4 ("the current adapter passes `forceRefresh: true` on every protected call") describes a pre-#515 state that no longer exists — the `authenticatedApi` refactor (`feat(auth): add authenticated API client with TokenProvider abstraction`) already made force-refresh opt-in, and #515 fixed the one remaining hardcoded caller (`ReplyDot`).
+
+**Audit (run on master after #515):**
+- `grep -rn "getIdToken(true)\|getToken(true)\|forceRefresh: true" apps/web/src packages/embed-ui/src apps/mobile/src` →
+  - **apps/web:** none. `authenticated-client.ts` `getTokenOrThrow(forceRefresh = false)` defaults `false`; the only force-true is the 401-retry at `authenticated-client.ts:53` (legitimate). `FirebaseAuthProvider` and `PublicPrompt` *pass through* `forceRefresh`, never hardcode `true`.
+  - **packages/embed-ui:** none. The `getToken(true)` strings in `ReplyDot.tsx` are explanatory comments documenting the #515 fix; the actual call uses the default (`forceRefresh: false`).
+  - **apps/mobile:** three `getIdToken(true)` calls (`api-client.ts:95`, `api-client.ts:200`, `telephony-client.ts:86`) — all 401-retry paths ("Auto-retry once on 401 with a forced token refresh"), the legitimate case. (Mobile is also outside this finalization's apps/web scope.)
+- `forceRefresh: true` on the 401-retry path in `apps/web/src/lib/api/authenticated-client.ts:53` is **retained** — that's the legitimate case.
 
 **Acceptance:**
-- Manual smoke: a reply submit / prompt create / settings save no longer pays a 200ms–3s network round-trip on every action.
-- No regression on 401-retry: an explicitly-staled token still triggers refresh-then-retry.
+- ✅ No per-action force-refresh remains: a reply submit / prompt create / settings save uses the cached token (Firebase auto-refreshes ~5 min before expiry).
+- ✅ No regression on 401-retry: an explicitly-staled token still triggers refresh-then-retry (`authenticated-client.ts:53`, and the mobile equivalents).
 
-**Blocks:** Nothing structurally; this is a behavior-only sweep.
+**Blocks:** Nothing structurally; this was a behavior-only verification.
 
 **Task:** #15
 
