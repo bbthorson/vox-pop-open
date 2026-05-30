@@ -4,8 +4,7 @@ import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Check, Phone } from 'lucide-react';
 import { useAuth } from '@/components/auth/FirebaseAuthProvider';
-import { type ConfirmationResult } from '@/lib/firebase/client';
-import { initRecaptchaVerifier } from '@/lib/auth/recaptcha-init';
+import { useAuthAdapter } from '@/components/auth/auth-adapter-scope';
 import { describeAuthError } from '@/lib/auth/auth-error-messages';
 import { useTwoDotsAuth } from './TwoDotsAuthContext';
 import { DialPad } from './DialPad';
@@ -41,8 +40,12 @@ export function AuthGate({
     onAuthenticated,
     onCancel,
 }: AuthGateProps) {
-    const { user, auth: firebaseAuth, authService, authenticatedApi } = useAuth();
-    const { setBottomDotAction, recaptchaRef, setRecaptchaReady } = useTwoDotsAuth();
+    const { user, authenticatedApi } = useAuth();
+    const { setBottomDotAction } = useTwoDotsAuth();
+    // The auth port for this subtree — the Firebase adapter on the prompt
+    // route (injected by AuthenticatedProviders). reCAPTCHA + phone sign-in
+    // now go through it; the adapter owns lazy reCAPTCHA init + caching.
+    const auth = useAuthAdapter();
 
     const isReturningUser = user && !!user.phoneNumber;
     const [phase, setPhase] = useState<AuthGatePhase>(() =>
@@ -54,11 +57,10 @@ export function AuthGate({
     const [isProcessing, setIsProcessing] = useState(false);
     const [selectedCountryCode, setSelectedCountryCode] = useState<CountryCode>('+1');
 
-    const confirmationRef = useRef<ConfirmationResult | null>(null);
+    // The confirmationId handle returned by `auth.signIn` — fed back to
+    // `auth.confirmSignIn` with the OTP.
+    const confirmationRef = useRef<string | null>(null);
     const pendingDialRef = useRef<string | null>(null);
-
-    // reCAPTCHA verifier is pre-initialized by EditorialPublicPrompt and shared
-    // via context so the Google script is ready before the sheet opens.
 
     // Create session cookie after successful auth.
     // authenticatedApi uses authService.currentUser internally, so it always
@@ -96,70 +98,37 @@ export function AuthGate({
         setIsProcessing(true);
         setPhoneNumber(fullNumber);
 
-        if (!authService) {
-            // Auth subsystem hasn't settled yet — pull the canonical copy
-            // from the shared catalog rather than an inline string.
-            setError(describeAuthError({ code: 'hydrating' }).message);
-            setIsProcessing(false);
-            return;
-        }
-
-        // Lazy reCAPTCHA initialization. The preload in
-        // `EditorialPublicPrompt` usually has the verifier ready by the
-        // time the user clicks Send — but fast users (or users arriving
-        // via the embed-redirect handoff, which opens this sheet on mount)
-        // can hit this branch with `recaptchaRef.current === null`.
-        // Initialize on-demand against the same `recaptcha-preload` div
-        // the preload uses; if the preload eventually resolves we'll just
-        // throw away its result via the cleanup. See Bug 1 in
-        // `specs/drafts/post-roadmap-followups.md`.
-        if (!recaptchaRef.current) {
-            if (!firebaseAuth) {
-                setError('Verification service is initializing. Please try again in a moment.');
-                setIsProcessing(false);
-                return;
-            }
-            try {
-                const verifier = await initRecaptchaVerifier(firebaseAuth);
-                recaptchaRef.current = verifier;
-                setRecaptchaReady(true);
-            } catch (err) {
-                console.error('Lazy reCAPTCHA init failed:', err);
-                const msg = (err as { message?: string })?.message ?? '';
-                if (msg.includes('Invalid domain') || msg.includes('invalid-site-key')) {
-                    setError('Phone verification is not configured for this domain. Please contact the site owner.');
-                } else {
-                    setError('Could not start verification. Please refresh and try again.');
-                }
-                setIsProcessing(false);
-                return;
-            }
-        }
-
         try {
-            const result = await authService.signInWithPhoneNumber(
-                fullNumber,
-                recaptchaRef.current,
-            );
-            confirmationRef.current = result;
-            setPhase('otp');
-        } catch (err: unknown) {
-            const code = (err as { code?: string })?.code;
-            const msg = (err as { message?: string })?.message ?? '';
-            if (code === 'auth/invalid-phone-number') {
-                setError('Invalid phone number. Please check and try again.');
-            } else if (code === 'auth/too-many-requests') {
-                setError('Too many attempts. Please wait and try again.');
-            } else if (msg.includes('Invalid domain for site key') || msg.includes('invalid-site-key')) {
-                setError('Phone verification is not configured for this domain. Please contact the site owner.');
-            } else {
-                setError('Could not send verification code. Please try again.');
+            // Acquire the reCAPTCHA verifier from the auth port. The adapter
+            // owns lazy init + caching (idempotent), so there's no preload
+            // race — this works even when the sheet opens immediately on a
+            // `?pending=` embed handoff (Bug 1). Misconfiguration surfaces as
+            // a typed AuthError, not an opaque DOM error.
+            const verifierResult = await auth.getRecaptchaVerifier();
+            if (!verifierResult.ok) {
+                setError(describeAuthError(verifierResult.error).message);
+                return;
             }
-            console.error('Phone auth error:', err);
+
+            // Send the OTP via the port. The adapter classifies Firebase
+            // errors (invalid phone, too-many-requests, captcha misconfig)
+            // into typed AuthError codes; the shared catalog renders the copy.
+            const signInResult = await auth.signIn({
+                method: 'firebase-phone',
+                phoneNumber: fullNumber,
+                verifier: verifierResult.value,
+            });
+            if (!signInResult.ok) {
+                setError(describeAuthError(signInResult.error).message);
+                return;
+            }
+
+            confirmationRef.current = signInResult.value.confirmationId;
+            setPhase('otp');
         } finally {
             setIsProcessing(false);
         }
-    }, [authService, firebaseAuth, recaptchaRef, setRecaptchaReady]);
+    }, [auth]);
 
     // Track dial pad digit changes — only update context when mode transitions
     const currentModeRef = useRef<'cancel' | 'dial'>('cancel');
@@ -202,38 +171,41 @@ export function AuthGate({
     // Uses confirmationResult.confirm(code) which atomically handles both
     // new phone numbers (creates account) and existing ones (signs in).
     const handleVerifyOtp = useCallback(async (code: string) => {
-        if (!confirmationRef.current) return;
+        // Capture the handle in a local: a single stable read, immune to the
+        // ref changing across the await below.
+        const confirmationId = confirmationRef.current;
+        if (!confirmationId) return;
         setError(null);
         setIsProcessing(true);
 
         try {
-            await confirmationRef.current.confirm(code);
+            const result = await auth.confirmSignIn({
+                method: 'firebase-phone',
+                confirmationId,
+                code,
+            });
+            if (!result.ok) {
+                // Wrong/expired OTP etc. — typed by the adapter, copy from
+                // the shared catalog.
+                setError(describeAuthError(result.error).message);
+                return;
+            }
 
             // Create session cookie from the now-authenticated user
             await createSession();
 
             setPhase('ready');
-            // onAuthenticated triggers reply submission — run outside this
-            // try/catch so submission errors don't mask as "Verification failed"
+            // onAuthenticated triggers reply submission — run in its own
+            // try/catch so submission errors don't mask as a verify failure.
             try {
                 onAuthenticated();
             } catch (submitErr) {
                 console.error('Post-auth action failed:', submitErr);
             }
-        } catch (err: unknown) {
-            const message = (err as { code?: string })?.code;
-            if (message === 'auth/invalid-verification-code') {
-                setError('Invalid code. Please try again.');
-            } else if (message === 'auth/code-expired') {
-                setError('Code expired. Please request a new one.');
-            } else {
-                setError('Verification failed. Please try again.');
-            }
-            console.error('OTP verification error:', err);
         } finally {
             setIsProcessing(false);
         }
-    }, [createSession, onAuthenticated]);
+    }, [auth, createSession, onAuthenticated]);
 
     // Format phone for display: +15558675309 → (555) 867-5309
     const formatPhone = (phone: string | null): string => {

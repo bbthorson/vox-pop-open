@@ -275,14 +275,15 @@ User-facing copy for those errors has a single source of truth: **`apps/web/src/
 
 ## reCAPTCHA Initialization
 
-The invisible reCAPTCHA verifier is **eagerly initialized** in `EditorialPublicPrompt` (not in `AuthGate`) so the Google reCAPTCHA script loads in the background while the user is listening or recording. The verifier is shared via `TwoDotsAuthContext` and consumed by `AuthGate` when the user reaches the phone auth step.
+reCAPTCHA is an **`AuthPort` responsibility**, not a public-page concern (Step 7 of the auth finalization). Any surface that needs phone-OTP acquires the verifier through `auth.getRecaptchaVerifier()` (where `auth = useAuthAdapter()`); the adapter owns lazy initialization + caching:
 
-This avoids a noticeable delay between entering a phone number and receiving the OTP, since the reCAPTCHA script (~200KB) would otherwise need to load on-demand. The embed iframe does not initialize reCAPTCHA — auth happens on our top-level domain after the pending-upload redirect.
+- `FirebaseAuthAdapter.getRecaptchaVerifier()` renders the invisible verifier on first call and caches it (idempotent). It returns the verifier through a `Proxy` that forwards the full Firebase `ApplicationVerifier` surface (including `type: 'recaptcha'`, required by `signInWithPhoneNumber`) while intercepting `clear()` to invalidate the cache so the next call re-renders a fresh one.
+- `PublicPrompt` (editorial) warms it on mount via a fire-and-forget `auth.getRecaptchaVerifier()` so the Google script (~200KB) loads in the background while the user listens/records.
+- `AuthGate` calls the same idempotent `getRecaptchaVerifier()` when the user submits their phone number, then `auth.signIn({ method: 'firebase-phone', ... })`. Because acquisition is lazy + cached on the adapter, there's **no preload race** — the sheet opening immediately on a `?pending=` embed handoff (Bug 1) just triggers on-demand init.
 
-**Key files:**
-- `TwoDotsLayout.tsx` — creates `RecaptchaVerifier` on mount, stores in context
-- `TwoDotsAuthContext.tsx` — holds `recaptchaRef` and `recaptchaReady` state
-- `AuthGate.tsx` — consumes `recaptchaRef` from context (no local initialization)
+This replaced the old `TwoDotsAuthContext.recaptchaRef`/`recaptchaReady` plumbing (now removed) and the standalone `initRecaptchaVerifier` calls in `AuthGate`/`PublicPrompt`. `lib/auth/recaptcha-init.ts` remains as an adapter-internal helper (used only by `firebase-adapter-instance.ts`). The embed iframe still never initializes reCAPTCHA — auth happens on our top-level domain after the pending-upload redirect.
+
+> **Other phone surfaces** (`LoginWidget`, `SettingsForm`, the settings link-phone page) still construct their own `RecaptchaVerifier` directly — they're separate from the public-prompt TwoDots flow and migrate onto the port in Phase C.
 
 ## Country Code Support
 

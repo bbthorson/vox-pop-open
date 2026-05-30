@@ -1,7 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useCallback, useMemo, useRef } from 'react';
-import type { RecaptchaVerifier } from '@/lib/firebase/client';
+import React, { createContext, useContext, useState, useCallback, useMemo } from 'react';
 
 interface AuthGateState {
     /** Whether the auth gate is currently showing */
@@ -38,12 +37,6 @@ interface TwoDotsAuthContextValue {
     bottomDotAction: BottomDotAction | null;
     /** Called by AuthGate to update what the bottom dot does. */
     setBottomDotAction: (action: BottomDotAction | null) => void;
-    /** Shared reCAPTCHA verifier — initialized eagerly by EditorialPublicPrompt, consumed by AuthGate. */
-    recaptchaRef: React.MutableRefObject<RecaptchaVerifier | null>;
-    /** Whether the reCAPTCHA verifier is ready. */
-    recaptchaReady: boolean;
-    /** Mark reCAPTCHA as ready (called after initialization). */
-    setRecaptchaReady: (ready: boolean) => void;
     /** Merge animation state — dots combine after successful submission. */
     mergeState: MergeState | null;
     /** Trigger the dots-merge animation after successful submission. */
@@ -72,8 +65,6 @@ export function TwoDotsAuthProvider({ children }: { children: React.ReactNode })
         handlers: null,
     });
     const [bottomDotAction, setBottomDotAction] = useState<BottomDotAction | null>(null);
-    const recaptchaRef = useRef<RecaptchaVerifier | null>(null);
-    const [recaptchaReady, setRecaptchaReady] = useState(false);
     const [mergeState, setMergeState] = useState<MergeState | null>(null);
 
     const resetMerge = useCallback(() => {
@@ -98,13 +89,10 @@ export function TwoDotsAuthProvider({ children }: { children: React.ReactNode })
         dismissAuth,
         bottomDotAction,
         setBottomDotAction,
-        recaptchaRef,
-        recaptchaReady,
-        setRecaptchaReady,
         mergeState,
         setMergeState,
         resetMerge,
-    }), [authGate, requestAuth, dismissAuth, bottomDotAction, recaptchaReady, mergeState, resetMerge]);
+    }), [authGate, requestAuth, dismissAuth, bottomDotAction, mergeState, resetMerge]);
 
     return (
         <TwoDotsAuthContext.Provider value={value}>

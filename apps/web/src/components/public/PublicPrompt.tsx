@@ -9,7 +9,7 @@ import { APP_CONFIG } from '@/config/app';
 import { getAudioProxyUrl } from '@/config/dashboard';
 import { Share2 } from 'lucide-react';
 import { useAuth } from '@/components/auth/FirebaseAuthProvider';
-import { initRecaptchaVerifier, DEFAULT_RECAPTCHA_CONTAINER_ID } from '@/lib/auth/recaptcha-init';
+import { useAuthAdapter } from '@/components/auth/auth-adapter-scope';
 import { jsonLd } from '@/lib/utils/json-ld';
 import { cn } from '@/lib/utils';
 import { uploadAudioViaCore } from '@/lib/api/upload-audio';
@@ -226,13 +226,12 @@ function EmbedPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Prompt
 // =============================================================================
 
 function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: PromptView }) {
-    const { auth, authenticatedApi, authService, user: authedUser } = useAuth();
+    const { authenticatedApi, authService, user: authedUser } = useAuth();
+    const authPort = useAuthAdapter();
     const {
         mergeState,
         setMergeState,
         resetMerge,
-        recaptchaRef,
-        setRecaptchaReady,
         requestAuth,
         dismissAuth,
     } = useTwoDotsAuth();
@@ -345,42 +344,16 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
         );
     }, [pendingUploadId, requestAuth, dismissAuth, submitPendingReply, clearPendingParam]);
 
-    // Eagerly initialize invisible reCAPTCHA so the Google script is
-    // ready before the user opens the auth sheet (perf win). The init
-    // is async — if the user is fast or comes back from an embed-redirect
-    // handoff that opens the sheet immediately, the AuthGate has a
-    // matching lazy-init fallback that creates the verifier on-demand
-    // (see `initRecaptchaVerifier` in `lib/auth/recaptcha-init.ts`).
+    // Eagerly warm the invisible reCAPTCHA so the Google script loads in the
+    // background before the user opens the auth sheet (perf win). The auth
+    // port owns lazy init + caching, so this is just a fire-and-forget hint:
+    // AuthGate calls the same idempotent `getRecaptchaVerifier()` later and
+    // reuses whatever this warmed. No ref, no readiness flag, no preload race
+    // (the old amplifier of Bug 1) — and errors here are non-fatal because
+    // AuthGate re-requests and surfaces a real message if it still fails.
     useEffect(() => {
-        if (!auth || recaptchaRef.current) return;
-
-        let cancelled = false;
-        const init = async () => {
-            try {
-                const verifier = await initRecaptchaVerifier(auth, DEFAULT_RECAPTCHA_CONTAINER_ID);
-                if (cancelled) {
-                    try { verifier.clear(); } catch { /* already cleared */ }
-                    return;
-                }
-                recaptchaRef.current = verifier;
-                setRecaptchaReady(true);
-            } catch (err) {
-                console.error('Failed to pre-initialize reCAPTCHA:', err);
-                // Don't set recaptchaReady — AuthGate's lazy fallback will
-                // try again when the user submits their phone number, and
-                // surface a clearer error to the user if that also fails.
-            }
-        };
-
-        init();
-
-        return () => {
-            cancelled = true;
-            try { recaptchaRef.current?.clear(); } catch { /* may already be cleared */ }
-            recaptchaRef.current = null;
-            setRecaptchaReady(false);
-        };
-    }, [auth, recaptchaRef, setRecaptchaReady]);
+        void authPort.getRecaptchaVerifier();
+    }, [authPort]);
 
     // Canonical URL — derived from config + prompt, not window.location, so
     // query strings (utm params, ?mode=embed, etc.) don't leak into shares.

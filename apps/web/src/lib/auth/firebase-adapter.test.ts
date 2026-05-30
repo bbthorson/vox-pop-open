@@ -268,6 +268,32 @@ describe('FirebaseAuthAdapter — getRecaptchaVerifier', () => {
         expect(createRecaptchaVerifier).toHaveBeenCalledTimes(1);
     });
 
+    it('forwards the underlying verifier properties (Firebase `type`, other methods) through the wrapper', async () => {
+        // The returned verifier is handed to signInWithPhoneNumber, which
+        // requires a full ApplicationVerifier — most critically
+        // `type === 'recaptcha'`. The wrapper must forward it (and any other
+        // SDK field), not drop it to a bare { verify, clear } object.
+        const underlying = {
+            type: 'recaptcha',
+            verify: vi.fn().mockResolvedValue('tok'),
+            clear: vi.fn(),
+            render: vi.fn().mockResolvedValue(undefined),
+        };
+        const createRecaptchaVerifier = vi.fn(async () => underlying);
+        const { adapter } = makeHarness({
+            createRecaptchaVerifier: createRecaptchaVerifier as unknown as () => Promise<RecaptchaVerifierLike>,
+        });
+        const result = await adapter.getRecaptchaVerifier();
+        expect(result.ok).toBe(true);
+        if (result.ok) {
+            const v = result.value as RecaptchaVerifierLike & { type?: string; render?: () => unknown };
+            expect(v.type).toBe('recaptcha'); // forwarded — the Step 7 fix
+            expect(typeof v.render).toBe('function'); // arbitrary methods forwarded too
+            await expect(v.verify()).resolves.toBe('tok');
+            expect(underlying.verify).toHaveBeenCalledTimes(1);
+        }
+    });
+
     it('de-dupes concurrent calls into one factory invocation', async () => {
         const { adapter, createRecaptchaVerifier } = makeHarness();
         const [a, b] = await Promise.all([

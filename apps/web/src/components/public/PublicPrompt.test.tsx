@@ -31,22 +31,18 @@ vi.mock('@/lib/firebase/client', () => ({
   RecaptchaVerifier: vi.fn(),
 }));
 
-// Mock the two-dots auth context. Extended shape covers the fields the
-// editorial prompt page reads (mergeState, recaptchaRef, resetMerge,
-// setRecaptchaReady) so destructuring doesn't blow up.
+// Mock the two-dots auth context. Shape covers the fields the editorial
+// prompt page reads (mergeState, resetMerge, requestAuth, dismissAuth) so
+// destructuring doesn't blow up. reCAPTCHA now lives on the auth port
+// (useAuthAdapter), not this context — see Step 7 of the auth finalization.
 vi.mock('./TwoDotsAuthContext', () => ({
   TwoDotsAuthProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   useTwoDotsAuth: () => ({
     authGate: { isActive: false, handlers: null },
     requestAuth: vi.fn(),
     dismissAuth: vi.fn(),
-    bearerToken: null,
-    setBearerToken: vi.fn(),
     bottomDotAction: null,
     setBottomDotAction: vi.fn(),
-    recaptchaRef: { current: null },
-    recaptchaReady: false,
-    setRecaptchaReady: vi.fn(),
     mergeState: null,
     setMergeState: vi.fn(),
     resetMerge: vi.fn(),

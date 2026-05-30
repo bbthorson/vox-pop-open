@@ -228,20 +228,35 @@ export class FirebaseAuthAdapter implements AuthPort {
         this.recaptchaInflight = (async () => {
             try {
                 const verifier = await this.deps.createRecaptchaVerifier();
-                // The port promises a *freshly-rendered* verifier after a
-                // prior one is cleared. Wrap `clear()` to drop the cache so
-                // the next call re-renders rather than handing back a dead
-                // instance. The identity guard prevents a stale wrapper's
-                // late `clear()` from nulling a newer cached verifier.
-                const wrapped: RecaptchaVerifierLike = {
-                    verify: () => verifier.verify(),
-                    clear: () => {
-                        verifier.clear();
-                        if (this.recaptchaVerifier === wrapped) {
-                            this.recaptchaVerifier = null;
+                // Wrap via Proxy rather than a bare `{ verify, clear }` object.
+                // The returned verifier is handed to `signInWithPhoneNumber`,
+                // which requires a full Firebase `ApplicationVerifier` — most
+                // importantly `type === 'recaptcha'`. A hand-built object drops
+                // `type` (and any other field the SDK reads) and fails with
+                // `auth/argument-error`. The Proxy forwards every property of
+                // the real verifier (and even passes `instanceof
+                // RecaptchaVerifier`), intercepting ONLY `clear()` to invalidate
+                // this adapter's cache so the next call re-renders a fresh
+                // verifier (the port's "freshly-rendered after clear" promise).
+                // The identity guard stops a stale wrapper's late `clear()` from
+                // evicting a newer cached verifier.
+                // Arrow `get` trap keeps `this` lexically bound to the adapter
+                // (the engine's would-be `this` = the handler is ignored), so
+                // no `this`-aliasing is needed.
+                const wrapped: RecaptchaVerifierLike = new Proxy(verifier, {
+                    get: (target, prop) => {
+                        if (prop === 'clear') {
+                            return () => {
+                                target.clear();
+                                if (this.recaptchaVerifier === wrapped) {
+                                    this.recaptchaVerifier = null;
+                                }
+                            };
                         }
+                        const value = Reflect.get(target, prop);
+                        return typeof value === 'function' ? value.bind(target) : value;
                     },
-                };
+                });
                 this.recaptchaVerifier = wrapped;
                 return ok(wrapped);
             } catch (error) {

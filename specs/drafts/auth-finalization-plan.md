@@ -50,7 +50,8 @@ Per `auth-hardening.md` § 2.2 sequenced steps:
 - **Step 4: Drop default `forceRefresh: true`** — ✅ Complete. Verified there are no remaining per-action force-refresh call sites to sweep: `ReplyDot.submitReply` was fixed in #515, and the `apps/web` `authenticatedApi` architecture already makes force-refresh opt-in (`getTokenOrThrow` defaults `false`; only the 401-retry path forces `true`). The only `getIdToken(true)` calls anywhere (apps/web, embed-ui, mobile) are 401-retry paths — the legitimate case. See the Step 4 section below for the audit.
 - **Step 5: `Result` migration + error catalog** — 🟡 Catalog landed: `apps/web/src/lib/auth/auth-error-messages.ts` (`describeAuthError` with the exhaustiveness canary) + apps/web consumers (`AuthGate`, dashboard error boundary) source copy from it; `auth-architecture.md` § Token Handling updated (B.2). **Deferred:** wiring the `Result`-returning `getToken` through to call sites — folded into the incremental per-consumer migration (now Phase C). See the Step 5 section.
 - **Step 6: Hoist provider + adapter injection** — 🟡 Topology landed (PR #526): `AuthAdapterScope` + `useAuthAdapter()` (Firebase-free, stub default) mounted at root; `AuthenticatedProviders` injects the Firebase adapter as a module singleton (state survives cross-group remount); B.3 doc fold done. Per the "topology first" decision, the legacy `useAuth()`/`FirebaseAuthProvider` + all 27 consumers are **untouched** — migrating them onto `useAuthAdapter()` and retiring the per-layout provider (which fully closes the remount race) is **Phase C** via the `port-useauth-consumer` skill. See the Step 6 section for the scope decision.
-- All other steps — ahead.
+- **Step 7: reCAPTCHA into `AuthPort`** — 🟡 Landed (PR #527, pending manual QA). `AuthGate`/`PublicPrompt` now acquire the verifier + run phone sign-in through `useAuthAdapter()` (`getRecaptchaVerifier` + `signIn` + `confirmSignIn`); error copy comes from the Step 5 catalog. `TwoDotsAuthContext` lost its `recaptchaRef`/`recaptchaReady`/`setRecaptchaReady`. Also fixed a latent Step-2 adapter bug: `getRecaptchaVerifier` now returns a `Proxy` that forwards the full Firebase `ApplicationVerifier` (incl. `type`), so the verifier is actually usable by `signInWithPhoneNumber` (a bare `{verify,clear}` failed `auth/argument-error`). B.4 doc fold done. **Acceptance gate:** the Bug-1 live reCAPTCHA/SMS flow can't run in CI — needs manual QA before merge. See the Step 7 section.
+- **Remaining:** the 27-consumer `Result` migration (Phase C) + the other phone surfaces (`LoginWidget`/`SettingsForm`/link-phone) onto the port; doc fold B.5 (after all Phase A) ; B.6 passkeys re-derive; Phase C tooling/memory; B.7 delete this plan.
 
 ## Definition of "finalized"
 
@@ -218,11 +219,17 @@ Each step is an independently shippable PR with explicit acceptance criteria fro
 
 **Task:** #17
 
-#### Step 7 — Move reCAPTCHA into `AuthPort`
+#### Step 7 — Move reCAPTCHA into `AuthPort` 🟡 Landed (PR #527, pending manual QA)
 
-**Effort:** ~¼ day.
+**Effort:** ~¼ day (ran longer — it's a live-flow consumer port, not a swap).
 
 **Goal:** reCAPTCHA stops being a public-page-specific concern; any surface that wants phone-OTP gets it via `auth.getRecaptchaVerifier()`.
+
+**What actually happened (notes from execution):**
+- It was **not** a standalone swap. To consume `auth.getRecaptchaVerifier()`, `AuthGate`/`PublicPrompt` had to read the adapter via `useAuthAdapter()` — i.e. Step 7 *is* a Phase-C-style consumer port of those two components. And the verifier can't be passed to the legacy `authService.signInWithPhoneNumber` (see the adapter bug below), so the sign-in + OTP-confirm paths also moved onto `auth.signIn` / `auth.confirmSignIn`. Their bespoke error strings now route through the Step 5 catalog.
+- **Latent Step-2 bug fixed:** `getRecaptchaVerifier()` previously returned a bare `{ verify, clear }` wrapper. Firebase's `signInWithPhoneNumber` needs a full `ApplicationVerifier` (notably `type: 'recaptcha'`), so that wrapper would have failed `auth/argument-error` the first time a consumer actually used it. It was unreachable until this step (topology-first). Now it returns a `Proxy` that forwards the real verifier's whole surface while intercepting `clear()` for cache invalidation.
+- **Scope held:** only the public-prompt TwoDots flow moved. `LoginWidget`, `SettingsForm`, and the settings link-phone page still construct their own `RecaptchaVerifier` — separate surfaces, Phase C.
+- **Acceptance is manual:** the Bug-1 scenario (auth sheet on `?pending=` mount, no "Authentication not ready") and the real reCAPTCHA/SMS round-trip can't run in vitest/CI. The adapter logic (`getRecaptchaVerifier` Proxy/`type`-forwarding, `signIn`/`confirmSignIn` classification) and catalog copy are unit-tested; the end-to-end flow needs manual QA on the emulator/device before merge.
 
 **Concrete moves:**
 - `FirebaseAuthAdapter.getRecaptchaVerifier()` implements the lazy-init logic factored out of `apps/web/src/lib/auth/recaptcha-init.ts` (the helper PR #515 introduced).
