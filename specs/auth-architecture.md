@@ -245,6 +245,22 @@ interface TokenProvider {
 
 The `FirebaseAuthProvider` creates an `authenticatedApi` instance backed by Firebase Auth. When migrating to DID-based auth (AT Protocol), implement a new `TokenProvider` that returns DID credentials — no other code changes needed.
 
+### Typed Errors: `Result<T, AuthError>` + the message catalog
+
+> **Migration in progress** (`specs/drafts/auth-finalization-plan.md` § Phase A). The pieces below land incrementally; this subsection describes the target shape and what's already in place.
+
+The legacy `getToken(): Promise<string | null>` overloads a silent `null` across four distinct meanings (not signed in / hydrating / refresh failed / lost mid-call). The canonical `AuthPort` (`packages/core/ports/auth-port.ts`) replaces it with `getToken(): Promise<Result<string, AuthError>>` — failure is part of the signature, and every variant is a typed `AuthError` discriminated by `code`.
+
+User-facing copy for those errors has a single source of truth: **`apps/web/src/lib/auth/auth-error-messages.ts`**. `describeAuthError(error: AuthError) → { message, recovery }` switches exhaustively on `code` (and on `which` for `invalid-credential`). The `never`-assignment in its `default` branch is a **compile-time canary**: adding a new `AuthError` variant without a copy + recovery mapping fails the build. The `recovery` hint (`'sign-in' | 'refresh' | 'wait' | 'contact-support'`) lets a surface pick the right affordance. This collapses the previously-fragmented inline strings ("Authentication not ready", "Session expired…", etc.) into one map.
+
+**Status:**
+- ✅ Contract (`AuthPort`, `Result`, `AuthError`) — `packages/core/ports/auth-port.ts`.
+- ✅ Adapters returning `Result` — `firebase-adapter.ts`, `stub-adapter.ts`.
+- ✅ Message catalog — `auth-error-messages.ts`; apps/web consumers (`AuthGate`, the dashboard error boundary) source their auth copy from it.
+- ⬜ Wiring the `Result`-returning `getToken` through to all call sites (and retiring the `TokenProvider` `string | null` shape above) — lands with the provider hoist (Step 6), when call sites read from an injected adapter.
+
+> **embed-ui boundary:** the portable `ReplyDot` (`packages/embed-ui`) keeps its own inline strings — that package takes no `@vox-pop/core`/apps-web dependency (see `packages/embed-ui/src/ports.ts`), so it can't (and shouldn't) consume this catalog.
+
 ## reCAPTCHA Initialization
 
 The invisible reCAPTCHA verifier is **eagerly initialized** in `EditorialPublicPrompt` (not in `AuthGate`) so the Google reCAPTCHA script loads in the background while the user is listening or recording. The verifier is shared via `TwoDotsAuthContext` and consumed by `AuthGate` when the user reaches the phone auth step.

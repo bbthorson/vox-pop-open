@@ -6,6 +6,7 @@ import { Check, Phone } from 'lucide-react';
 import { useAuth } from '@/components/auth/FirebaseAuthProvider';
 import { type ConfirmationResult } from '@/lib/firebase/client';
 import { initRecaptchaVerifier } from '@/lib/auth/recaptcha-init';
+import { describeAuthError } from '@/lib/auth/auth-error-messages';
 import { useTwoDotsAuth } from './TwoDotsAuthContext';
 import { DialPad } from './DialPad';
 import { OtpInput } from './OtpInput';
@@ -96,7 +97,9 @@ export function AuthGate({
         setPhoneNumber(fullNumber);
 
         if (!authService) {
-            setError('Authentication not ready. Please try again.');
+            // Auth subsystem hasn't settled yet — pull the canonical copy
+            // from the shared catalog rather than an inline string.
+            setError(describeAuthError({ code: 'hydrating' }).message);
             setIsProcessing(false);
             return;
         }

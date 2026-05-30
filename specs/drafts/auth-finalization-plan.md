@@ -48,6 +48,7 @@ Per `auth-hardening.md` § 2.2 sequenced steps:
 - **Step 2: `FirebaseAuthAdapter`** — ✅ Landed in #522.
 - **Step 3: `StubAuthAdapter`** — PR #523 in review (the adapter + tests; call-site wiring deferred to Step 6 per its scope note).
 - **Step 4: Drop default `forceRefresh: true`** — ✅ Complete. Verified there are no remaining per-action force-refresh call sites to sweep: `ReplyDot.submitReply` was fixed in #515, and the `apps/web` `authenticatedApi` architecture already makes force-refresh opt-in (`getTokenOrThrow` defaults `false`; only the 401-retry path forces `true`). The only `getIdToken(true)` calls anywhere (apps/web, embed-ui, mobile) are 401-retry paths — the legitimate case. See the Step 4 section below for the audit.
+- **Step 5: `Result` migration + error catalog** — 🟡 Catalog landed: `apps/web/src/lib/auth/auth-error-messages.ts` (`describeAuthError` with the exhaustiveness canary) + apps/web consumers (`AuthGate`, dashboard error boundary) source copy from it; `auth-architecture.md` § Token Handling updated (B.2). **Deferred to Step 6:** wiring the `Result`-returning `getToken` through to call sites — those only read from an injected adapter once the provider hoists, so the per-caller `result.ok`/`result.error.code` migration rides with Step 6 rather than fighting the legacy `authenticatedApi` (`Promise<string | null>`) surface. See the Step 5 section for the slicing rationale.
 - All other steps — ahead.
 
 ## Definition of "finalized"
@@ -141,11 +142,20 @@ Each step is an independently shippable PR with explicit acceptance criteria fro
 
 **Task:** #15
 
-#### Step 5 — Migrate to `Result<T, AuthError>` + collapsed error catalog
+#### Step 5 — Migrate to `Result<T, AuthError>` + collapsed error catalog 🟡 Catalog landed; call-site migration folded into Step 6
 
 **Effort:** ½–1 day. Mechanical migration; touches many files.
 
 **Goal:** All `getToken()` callers handle the typed error union exhaustively. Single shared error-message catalog.
+
+**Slicing decision (made when Step 5 was executed):** the catalog half shipped as its own PR; the call-site `Result` half folds into Step 6. Reason — a `Result`-returning `getToken` only *reaches* a call site once the call site reads from an injected `AuthPort` adapter, which is exactly what the Step 6 hoist does. Until then, callers use the legacy `authenticatedApi` (`Promise<string | null>`). Rewriting them to `result.ok`/`result.error.code` before the adapter is wired would mean building a throwaway transitional bridge over `authenticatedApi`. So Step 5's PR delivered the catalog + collapsed the apps/web display strings (the parts that are real *now*), and Step 6 carries the per-caller `Result` switch as it wires each layout's adapter.
+
+**What landed in the Step 5 PR:**
+- ✅ `apps/web/src/lib/auth/auth-error-messages.ts` — `describeAuthError` with the exhaustiveness canary, full tests.
+- ✅ apps/web consumers collapsed onto the catalog: `AuthGate` ("Authentication not ready" → `hydrating`), the dashboard error boundary (session-expired → `refresh-failed`).
+- ✅ `auth-architecture.md` § Client-Side Token Handling updated with the catalog + `Result` direction (this is the B.2 doc fold, done early per the doc-update discipline).
+- ❎ **`ReplyDot` is NOT a catalog consumer** — `packages/embed-ui` takes no `@vox-pop/core`/apps-web dependency (it's the portable carve-out; see its `ports.ts`). Its inline strings stay. The plan's original consumer list named ReplyDot, but the package boundary forbids it.
+- ❎ **"Failed to send reply." stays put** — it's a generic submit/network failure, not an `AuthError`, so it doesn't belong in the auth catalog.
 
 **Concrete moves:**
 - New `apps/web/src/lib/auth/auth-error-messages.ts`:
