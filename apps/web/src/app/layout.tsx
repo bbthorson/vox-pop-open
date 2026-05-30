@@ -4,6 +4,7 @@ import { ThemeProvider } from 'next-themes';
 
 import { cn } from '@/lib/utils';
 import ClientProviders from '@/components/layout/ClientProviders';
+import { AuthAdapterScope } from '@/components/auth/auth-adapter-scope';
 import AppLayout from '@/components/layout/AppLayout';
 import type { Metadata, Viewport } from 'next';
 
@@ -77,9 +78,17 @@ export default function RootLayout({
           */}
           <ClientProviders>
             <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
-              <AppLayout>
-                {children}
-              </AppLayout>
+              {/* Root AuthPort scope — defaults to the Firebase-free stub
+                  adapter, so anonymous routes stay SDK-free. Authenticated
+                  layouts override it with the Firebase adapter via
+                  AuthenticatedProviders. This root mount is what survives
+                  cross-route-group navigation (Step 6 of the auth
+                  finalization). */}
+              <AuthAdapterScope>
+                <AppLayout>
+                  {children}
+                </AppLayout>
+              </AuthAdapterScope>
             </ThemeProvider>
           </ClientProviders>
         </main>

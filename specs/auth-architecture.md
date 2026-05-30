@@ -88,7 +88,19 @@ The embed iframe does not authenticate in place. `ReplyDot` with `isEmbed={true}
 
 ### FirebaseAuthProvider (`components/auth/FirebaseAuthProvider.tsx`)
 
-React context providing `user`, `authService`, `authenticatedApi`, and `logout` to the component tree. The `authenticatedApi` instance is created here with a `TokenProvider` backed by `authService.currentUser`.
+React context providing `user`, `authService`, `authenticatedApi`, and `logout` to the component tree. The `authenticatedApi` instance is created here with a `TokenProvider` backed by `authService.currentUser`. This is the **legacy** auth surface every current `useAuth()` consumer reads from; it's being migrated onto `AuthAdapterScope` / `AuthPort` (below) incrementally.
+
+### AuthAdapterScope (`components/auth/auth-adapter-scope.tsx`)
+
+> **Migration in progress** (`specs/drafts/auth-finalization-plan.md` § Phase A, Step 6 — "topology first" slice).
+
+The root-persistent provider for the `AuthPort`. It holds the *current* adapter, read via `useAuthAdapter(): AuthPort` (the action-half: `getToken`/`signIn`/…). State is read via `useAuthState(): AuthState` — a `useSyncExternalStore`-based hook that snapshots `signed-out` on the server/initial-hydration pass (matching the stub the server renders with), so Phase-C consumers migrating their `user`/`loading` reads don't hit SSR↔client hydration mismatches.
+
+- **Root mount** (`app/layout.tsx`): an `<AuthAdapterScope>` defaulting to the Firebase-free `stubAuthAdapter`. Because it lives at the root, it survives cross-route-group navigation — unlike the per-route-group `AuthenticatedProviders` mounts, whose unmount/remount was the race that amplified Bug 3.
+- **Per-layout injection**: `AuthenticatedProviders` overrides the scope with the Firebase adapter from `lib/auth/firebase-adapter-instance.ts` (`getFirebaseAuthAdapter()`). That adapter is a **module singleton**, so its `onAuthStateChanged` subscription + state persist even when the injecting scope remounts.
+- **SDK-chunk boundary**: `auth-adapter-scope.tsx` imports only the stub + the port (no Firebase), so the root mount keeps anonymous routes SDK-free (PR #397). The Firebase wiring is reachable only through `AuthenticatedProviders` (an authenticated-only path).
+
+**Coexistence + what's next:** this runs *alongside* the legacy `FirebaseAuthProvider` — the legacy `useAuth()` shape is unchanged and remains the contract for all 27 current consumers. Migrating them onto `useAuthAdapter()` (and then retiring the per-layout `FirebaseAuthProvider`, which fully closes the remount race) is **Phase C**, done one consumer at a time via the `port-useauth-consumer` skill.
 
 ## Phone Number Storage
 

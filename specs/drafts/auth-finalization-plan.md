@@ -48,7 +48,8 @@ Per `auth-hardening.md` § 2.2 sequenced steps:
 - **Step 2: `FirebaseAuthAdapter`** — ✅ Landed in #522.
 - **Step 3: `StubAuthAdapter`** — PR #523 in review (the adapter + tests; call-site wiring deferred to Step 6 per its scope note).
 - **Step 4: Drop default `forceRefresh: true`** — ✅ Complete. Verified there are no remaining per-action force-refresh call sites to sweep: `ReplyDot.submitReply` was fixed in #515, and the `apps/web` `authenticatedApi` architecture already makes force-refresh opt-in (`getTokenOrThrow` defaults `false`; only the 401-retry path forces `true`). The only `getIdToken(true)` calls anywhere (apps/web, embed-ui, mobile) are 401-retry paths — the legitimate case. See the Step 4 section below for the audit.
-- **Step 5: `Result` migration + error catalog** — 🟡 Catalog landed: `apps/web/src/lib/auth/auth-error-messages.ts` (`describeAuthError` with the exhaustiveness canary) + apps/web consumers (`AuthGate`, dashboard error boundary) source copy from it; `auth-architecture.md` § Token Handling updated (B.2). **Deferred to Step 6:** wiring the `Result`-returning `getToken` through to call sites — those only read from an injected adapter once the provider hoists, so the per-caller `result.ok`/`result.error.code` migration rides with Step 6 rather than fighting the legacy `authenticatedApi` (`Promise<string | null>`) surface. See the Step 5 section for the slicing rationale.
+- **Step 5: `Result` migration + error catalog** — 🟡 Catalog landed: `apps/web/src/lib/auth/auth-error-messages.ts` (`describeAuthError` with the exhaustiveness canary) + apps/web consumers (`AuthGate`, dashboard error boundary) source copy from it; `auth-architecture.md` § Token Handling updated (B.2). **Deferred:** wiring the `Result`-returning `getToken` through to call sites — folded into the incremental per-consumer migration (now Phase C). See the Step 5 section.
+- **Step 6: Hoist provider + adapter injection** — 🟡 Topology landed (PR #526): `AuthAdapterScope` + `useAuthAdapter()` (Firebase-free, stub default) mounted at root; `AuthenticatedProviders` injects the Firebase adapter as a module singleton (state survives cross-group remount); B.3 doc fold done. Per the "topology first" decision, the legacy `useAuth()`/`FirebaseAuthProvider` + all 27 consumers are **untouched** — migrating them onto `useAuthAdapter()` and retiring the per-layout provider (which fully closes the remount race) is **Phase C** via the `port-useauth-consumer` skill. See the Step 6 section for the scope decision.
 - All other steps — ahead.
 
 ## Definition of "finalized"
@@ -181,11 +182,20 @@ Each step is an independently shippable PR with explicit acceptance criteria fro
 
 **Task:** #16
 
-#### Step 6 — Hoist `AuthProvider` to root + per-layout adapter injection
+#### Step 6 — Hoist `AuthProvider` to root + per-layout adapter injection 🟡 Topology landed; consumer migration → Phase C
 
 **Effort:** ½–1 day. Most architectural step.
 
 **Goal:** Eliminate the cross-route-group remount race (Bug 3's amplifier).
+
+**Scope decision (made when Step 6 was executed — "topology first"):** the concrete moves below entangle two things the linear plan numbering obscured: (a) the *topology* (root-persistent adapter provider + per-layout injection), and (b) migrating all **27** `useAuth()` consumers off the rich legacy context (`authenticatedApi`/`authService`/raw `auth`/`logout`/…) onto the narrower `AuthPort`. (b) is large and risky, and the plan *already* allocates it to Phase C's `port-useauth-consumer` skill (one consumer at a time). So Step 6 shipped **(a) only**:
+
+- ✅ `auth-adapter-scope.tsx` — `AuthAdapterScope` + `useAuthAdapter()`, Firebase-free, context defaults to `stubAuthAdapter`.
+- ✅ Root `<AuthAdapterScope>` mount in `app/layout.tsx` (stub default) — the root-persistent holder.
+- ✅ `lib/auth/firebase-adapter-instance.ts` — `getFirebaseAuthAdapter()`, a lazy client-side **module singleton** wiring the real `FirebaseAuthService` + `initRecaptchaVerifier`; SSR/no-Firebase falls back to the stub. Injected via `AuthenticatedProviders` (one edit covers all 6 authenticated layouts) — kept there rather than editing each layout, and *alongside* (not replacing) `FirebaseAuthProvider`.
+- ✅ Because the adapter is a singleton, its `onAuthStateChanged` state survives the `AuthAdapterScope` remount on cross-group nav — the real structural win available without touching consumers.
+- ❎ The legacy `FirebaseAuthProvider` is **not** retired and the 27 consumers are **not** migrated — that's Phase C. The remount race is therefore *mitigated* (adapter state is stable) but only *fully* closed once consumers read from `useAuthAdapter()` and the per-layout legacy provider is removed.
+- ❎ "Each `<AuthenticatedProviders>` wrap replaced" (below) did NOT happen — `AuthAdapterScope` was *added* inside `AuthenticatedProviders`, not swapped in, since the legacy surface must stay live for unported consumers.
 
 **Concrete moves:**
 - New `apps/web/src/components/auth/auth-adapter-scope.tsx` — `<AuthAdapterScope adapter={...}>` thin context provider.
