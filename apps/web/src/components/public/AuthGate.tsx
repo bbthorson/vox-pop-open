@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Check, Phone } from 'lucide-react';
 import { useAuth } from '@/components/auth/FirebaseAuthProvider';
 import { type ConfirmationResult } from '@/lib/firebase/client';
+import { initRecaptchaVerifier } from '@/lib/auth/recaptcha-init';
 import { useTwoDotsAuth } from './TwoDotsAuthContext';
 import { DialPad } from './DialPad';
 import { OtpInput } from './OtpInput';
@@ -39,8 +40,8 @@ export function AuthGate({
     onAuthenticated,
     onCancel,
 }: AuthGateProps) {
-    const { user, authService, authenticatedApi } = useAuth();
-    const { setBottomDotAction, recaptchaRef } = useTwoDotsAuth();
+    const { user, auth: firebaseAuth, authService, authenticatedApi } = useAuth();
+    const { setBottomDotAction, recaptchaRef, setRecaptchaReady } = useTwoDotsAuth();
 
     const isReturningUser = user && !!user.phoneNumber;
     const [phase, setPhase] = useState<AuthGatePhase>(() =>
@@ -94,10 +95,42 @@ export function AuthGate({
         setIsProcessing(true);
         setPhoneNumber(fullNumber);
 
-        if (!authService || !recaptchaRef.current) {
+        if (!authService) {
             setError('Authentication not ready. Please try again.');
             setIsProcessing(false);
             return;
+        }
+
+        // Lazy reCAPTCHA initialization. The preload in
+        // `EditorialPublicPrompt` usually has the verifier ready by the
+        // time the user clicks Send — but fast users (or users arriving
+        // via the embed-redirect handoff, which opens this sheet on mount)
+        // can hit this branch with `recaptchaRef.current === null`.
+        // Initialize on-demand against the same `recaptcha-preload` div
+        // the preload uses; if the preload eventually resolves we'll just
+        // throw away its result via the cleanup. See Bug 1 in
+        // `specs/drafts/post-roadmap-followups.md`.
+        if (!recaptchaRef.current) {
+            if (!firebaseAuth) {
+                setError('Verification service is initializing. Please try again in a moment.');
+                setIsProcessing(false);
+                return;
+            }
+            try {
+                const verifier = await initRecaptchaVerifier(firebaseAuth);
+                recaptchaRef.current = verifier;
+                setRecaptchaReady(true);
+            } catch (err) {
+                console.error('Lazy reCAPTCHA init failed:', err);
+                const msg = (err as { message?: string })?.message ?? '';
+                if (msg.includes('Invalid domain') || msg.includes('invalid-site-key')) {
+                    setError('Phone verification is not configured for this domain. Please contact the site owner.');
+                } else {
+                    setError('Could not start verification. Please refresh and try again.');
+                }
+                setIsProcessing(false);
+                return;
+            }
         }
 
         try {
@@ -123,7 +156,7 @@ export function AuthGate({
         } finally {
             setIsProcessing(false);
         }
-    }, [authService, recaptchaRef]);
+    }, [authService, firebaseAuth, recaptchaRef, setRecaptchaReady]);
 
     // Track dial pad digit changes — only update context when mode transitions
     const currentModeRef = useRef<'cancel' | 'dial'>('cancel');

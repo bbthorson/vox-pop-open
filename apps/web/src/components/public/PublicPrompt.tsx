@@ -9,7 +9,7 @@ import { APP_CONFIG } from '@/config/app';
 import { getAudioProxyUrl } from '@/config/dashboard';
 import { Share2 } from 'lucide-react';
 import { useAuth } from '@/components/auth/FirebaseAuthProvider';
-import { RecaptchaVerifier } from '@/lib/firebase/client';
+import { initRecaptchaVerifier, DEFAULT_RECAPTCHA_CONTAINER_ID } from '@/lib/auth/recaptcha-init';
 import { jsonLd } from '@/lib/utils/json-ld';
 import { cn } from '@/lib/utils';
 import { uploadAudioViaCore } from '@/lib/api/upload-audio';
@@ -345,22 +345,19 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
         );
     }, [pendingUploadId, requestAuth, dismissAuth, submitPendingReply, clearPendingParam]);
 
-    // Eagerly initialize invisible reCAPTCHA so the Google script is ready
-    // before the user hits the auth sheet, ensuring editorial pages get the preload win.
+    // Eagerly initialize invisible reCAPTCHA so the Google script is
+    // ready before the user opens the auth sheet (perf win). The init
+    // is async — if the user is fast or comes back from an embed-redirect
+    // handoff that opens the sheet immediately, the AuthGate has a
+    // matching lazy-init fallback that creates the verifier on-demand
+    // (see `initRecaptchaVerifier` in `lib/auth/recaptcha-init.ts`).
     useEffect(() => {
         if (!auth || recaptchaRef.current) return;
 
         let cancelled = false;
         const init = async () => {
             try {
-                const verifier = new RecaptchaVerifier(auth, 'recaptcha-preload', {
-                    size: 'invisible',
-                    callback: () => {},
-                    'expired-callback': () => {
-                        // Do NOT recreate — Firebase fetches a fresh token on next use.
-                    },
-                });
-                await verifier.render();
+                const verifier = await initRecaptchaVerifier(auth, DEFAULT_RECAPTCHA_CONTAINER_ID);
                 if (cancelled) {
                     try { verifier.clear(); } catch { /* already cleared */ }
                     return;
@@ -369,6 +366,9 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
                 setRecaptchaReady(true);
             } catch (err) {
                 console.error('Failed to pre-initialize reCAPTCHA:', err);
+                // Don't set recaptchaReady — AuthGate's lazy fallback will
+                // try again when the user submits their phone number, and
+                // surface a clearer error to the user if that also fails.
             }
         };
 
