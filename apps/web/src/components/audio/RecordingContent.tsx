@@ -175,20 +175,27 @@ export function RecordingContent({
             )}
 
             <AnimatePresence mode="wait">
-                {/* IDLE — Mic button */}
+                {/* IDLE — Mic button.
+                    Bug 4 — bumped one tier across all phases. The new-prompt
+                    page is a focused single-purpose surface, so it stays one
+                    tier larger than ReplyDot's primary (80px). Idle is the
+                    biggest (96px) since it's the sole control on screen at
+                    that point; recording + review primary unify at 80px so
+                    the central button doesn't grow-then-shrink as the phase
+                    changes. */}
                 {phase === 'idle' && (
                     <motion.button
                         key="idle"
                         type="button"
                         onClick={handleTapToRecord}
-                        className="w-20 h-20 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-lg"
+                        className="w-24 h-24 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-lg"
                         {...phaseTransition}
                         {...buttonScalePrimary}
                         aria-label="Start recording"
                         data-testid="record-audio-button"
                     >
                         <motion.span {...micBreathing}>
-                            <Mic className="h-8 w-8" />
+                            <Mic className="h-10 w-10" />
                         </motion.span>
                     </motion.button>
                 )}
@@ -203,11 +210,11 @@ export function RecordingContent({
                         <motion.button
                             type="button"
                             onClick={handleStop}
-                            className="w-16 h-16 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-lg"
+                            className="w-20 h-20 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-lg"
                             {...buttonScaleSecondary}
                             aria-label="Stop recording"
                         >
-                            <Square className="h-6 w-6 fill-current" />
+                            <Square className="h-8 w-8 fill-current" />
                         </motion.button>
                     </motion.div>
                 )}
@@ -219,30 +226,35 @@ export function RecordingContent({
                         className="flex items-center gap-4"
                         {...phaseTransition}
                     >
-                        {/* Play/pause preview */}
+                        {/* Play/pause preview — primary on this phase, matches recording-stop size */}
                         <motion.button
                             type="button"
                             onClick={handlePlayback}
-                            className="w-14 h-14 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-lg"
+                            className="w-20 h-20 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-lg"
                             {...buttonScaleSecondary}
                             aria-label={isPlayingBack ? 'Pause preview' : 'Play preview'}
                         >
                             {isPlayingBack ? (
-                                <Pause className="h-6 w-6" />
+                                <Pause className="h-8 w-8" />
                             ) : (
-                                <Play className="h-6 w-6 ml-0.5" />
+                                /* `ml-1` (was `ml-0.5`) — Play triangle's
+                                   visual centroid offset is ~icon/6, so a
+                                   32px Play needs ~5.3px of compensating
+                                   left margin. The icon scaled up in Bug 4
+                                   but the margin didn't. */
+                                <Play className="h-8 w-8 ml-1" />
                             )}
                         </motion.button>
 
-                        {/* Re-record */}
+                        {/* Re-record — secondary, w-12 h-12 (was w-10 h-10) */}
                         <motion.button
                             type="button"
                             onClick={handleDiscard}
-                            className="w-10 h-10 rounded-full border-2 border-border bg-card flex items-center justify-center"
+                            className="w-12 h-12 rounded-full border-2 border-border bg-card flex items-center justify-center"
                             {...buttonScaleSecondary}
                             aria-label="Re-record"
                         >
-                            <RotateCcw className="h-4 w-4 text-muted-foreground" />
+                            <RotateCcw className="h-5 w-5 text-muted-foreground" />
                         </motion.button>
                     </motion.div>
                 )}
