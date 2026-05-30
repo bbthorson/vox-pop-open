@@ -1,0 +1,300 @@
+/**
+ * FirebaseAuthAdapter — the Firebase-backed implementation of `AuthPort`.
+ *
+ * Step 2 of `specs/drafts/auth-finalization-plan.md` (§ Phase A). It wraps
+ * the Firebase SDK plumbing that today lives inline in
+ * `components/auth/FirebaseAuthProvider.tsx` — the `onAuthStateChanged`
+ * listener, the `getIdToken` call, the `signInWithPhoneNumber` flow, and
+ * the lazy reCAPTCHA init — behind the canonical port contract.
+ *
+ * ## Design: dependency injection, not direct SDK imports
+ *
+ * The adapter never imports the heavy Firebase client module at runtime.
+ * It takes its Firebase surface via {@link FirebaseAuthAdapterDeps}:
+ *   - an {@link AuthService} (the existing injectable wrapper around the
+ *     `Auth` instance — `currentUser`, `onAuthStateChanged`,
+ *     `signInWithPhoneNumber`, `signOut`)
+ *   - a `createRecaptchaVerifier` factory (wraps `initRecaptchaVerifier`)
+ *
+ * Two payoffs:
+ *   1. Tests inject lightweight fakes — no `firebase/auth` mock, no jsdom
+ *      IndexedDB dance for the SDK's persistence layer.
+ *   2. The adapter stays SDK-chunk-neutral. Only `import type` references
+ *      reach into `firebase/auth`, and those erase at compile time, so the
+ *      ~200kB savings on anonymous routes (PR #397) survive the migration.
+ *
+ * The concrete wiring (real `FirebaseAuthService` + a factory that calls
+ * `initRecaptchaVerifier(firebaseAuth)`) is assembled by the provider in
+ * Step 6's hoist; for Step 2 the adapter exists and is unit-tested, and
+ * the provider delegates its token retrieval through it.
+ *
+ * State is driven solely by the auth-state listener (mirroring today's
+ * provider). `getToken` failures surface as `Result` errors without
+ * mutating the state machine — recovery is the caller's concern, and the
+ * `refresh-failed` *state* (vs. the `refresh-failed` *error code*) is a
+ * later concern once a real refresh-failure signal exists to drive it.
+ */
+
+import type { ConfirmationResult, RecaptchaVerifier } from 'firebase/auth';
+import type { AuthService } from '@/services/auth-service';
+import {
+    ok,
+    err,
+    type AuthPort,
+    type AuthState,
+    type AuthError,
+    type RecaptchaVerifierLike,
+    type SignInOptions,
+    type SignInResult,
+    type ConfirmSignInOptions,
+    type Result,
+} from '@vox-pop/core/ports/auth-port';
+
+/**
+ * The minimal Firebase surface the adapter needs, injected rather than
+ * imported. See the file header for why.
+ */
+export interface FirebaseAuthAdapterDeps {
+    /** Wraps the live `Auth` instance — sign-in/out, state listener, current user. */
+    authService: AuthService;
+    /**
+     * Lazily construct + render a reCAPTCHA verifier. The real wiring
+     * passes `() => initRecaptchaVerifier(firebaseAuth)` from
+     * `lib/auth/recaptcha-init.ts`. Rejects on misconfiguration (bad
+     * site key, unallowlisted domain) — the adapter maps that to
+     * `verification-misconfigured`.
+     */
+    createRecaptchaVerifier: () => Promise<RecaptchaVerifierLike>;
+}
+
+/** Best-effort message extraction for the `cause` fields on `AuthError`. */
+function messageOf(error: unknown): string {
+    if (error instanceof Error) return error.message;
+    if (typeof error === 'string') return error;
+    return String(error);
+}
+
+/** Read a Firebase `auth/*` error code off an unknown thrown value. */
+function firebaseCode(error: unknown): string | undefined {
+    if (error && typeof error === 'object' && 'code' in error) {
+        const code = (error as { code: unknown }).code;
+        if (typeof code === 'string') return code;
+    }
+    return undefined;
+}
+
+/**
+ * Map a thrown Firebase Auth error onto the typed {@link AuthError}
+ * catalog. Credential rejections are flagged by `which` ('phone' for the
+ * `signIn` step, 'code' for the OTP `confirmSignIn` step) so the Step 5
+ * message catalog can pick the right copy. Anything unrecognized — and
+ * anything without a Firebase `auth/*` code at all (network failures,
+ * programming errors) — lands as `internal-error` carrying the original
+ * message for logs, rather than masquerading as a bad credential.
+ */
+function classifySignInError(error: unknown): AuthError {
+    const code = firebaseCode(error);
+    switch (code) {
+        case 'auth/invalid-phone-number':
+        case 'auth/missing-phone-number':
+            return { code: 'invalid-credential', which: 'phone' };
+        case 'auth/invalid-verification-code':
+        case 'auth/missing-verification-code':
+        case 'auth/code-expired':
+            return { code: 'invalid-credential', which: 'code' };
+        case 'auth/too-many-requests':
+            return { code: 'rate-limited' };
+        case 'auth/captcha-check-failed':
+        case 'auth/invalid-app-credential':
+        case 'auth/missing-app-credential':
+            return { code: 'verification-misconfigured', cause: messageOf(error) };
+        default:
+            return { code: 'internal-error', cause: messageOf(error) };
+    }
+}
+
+export class FirebaseAuthAdapter implements AuthPort {
+    private state: AuthState = { status: 'hydrating' };
+    private readonly subscribers = new Set<(state: AuthState) => void>();
+
+    /** Resolvers parked by `whenReady` while the adapter is still hydrating. */
+    private readonly readyWaiters = new Set<(state: AuthState) => void>();
+
+    /** Cached verifier — `getRecaptchaVerifier` is idempotent. */
+    private recaptchaVerifier: RecaptchaVerifierLike | null = null;
+    /** De-dupes concurrent `getRecaptchaVerifier` calls before the cache fills. */
+    private recaptchaInflight: Promise<Result<RecaptchaVerifierLike, AuthError>> | null = null;
+
+    /** Pending phone confirmations keyed by `confirmationId` (Firebase `verificationId`). */
+    private readonly pendingConfirmations = new Map<string, ConfirmationResult>();
+
+    constructor(private readonly deps: FirebaseAuthAdapterDeps) {
+        // Single source of truth for state — collapses the racing
+        // `loading`/`user`/`currentUser` signals the provider juggled.
+        this.deps.authService.onAuthStateChanged((user) => {
+            this.transition(
+                user
+                    ? {
+                          status: 'signed-in',
+                          user: { uid: user.uid, phoneNumber: user.phoneNumber ?? null },
+                      }
+                    : { status: 'signed-out' },
+            );
+        });
+    }
+
+    private transition(next: AuthState): void {
+        this.state = next;
+        for (const cb of this.subscribers) cb(next);
+        // `whenReady` only captures the *initial* settle — once we leave
+        // `hydrating`, flush and drop every parked waiter.
+        if (next.status !== 'hydrating' && this.readyWaiters.size > 0) {
+            for (const resolve of this.readyWaiters) resolve(next);
+            this.readyWaiters.clear();
+        }
+    }
+
+    // -- Reactive state --------------------------------------------------------
+
+    subscribe(callback: (state: AuthState) => void): () => void {
+        this.subscribers.add(callback);
+        callback(this.state); // fire immediately with current state
+        return () => {
+            this.subscribers.delete(callback);
+        };
+    }
+
+    getState(): AuthState {
+        return this.state;
+    }
+
+    whenReady(timeoutMs = 10000): Promise<Result<AuthState, AuthError>> {
+        if (this.state.status !== 'hydrating') {
+            return Promise.resolve(ok(this.state));
+        }
+        return new Promise((resolve) => {
+            let settled = false;
+            const waiter = (state: AuthState) => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                resolve(ok(state));
+            };
+            const timer = setTimeout(() => {
+                if (settled) return;
+                settled = true;
+                this.readyWaiters.delete(waiter);
+                // Still hydrating after the deadline — let the caller show a
+                // "still loading…" affordance rather than hang forever.
+                resolve(err({ code: 'hydrating' }));
+            }, timeoutMs);
+            this.readyWaiters.add(waiter);
+        });
+    }
+
+    // -- Token retrieval -------------------------------------------------------
+
+    async getToken(opts?: { forceRefresh?: boolean }): Promise<Result<string, AuthError>> {
+        if (this.state.status === 'hydrating') {
+            return err({ code: 'hydrating' });
+        }
+        const user = this.deps.authService.currentUser;
+        if (!user) {
+            return err({ code: 'not-signed-in' });
+        }
+        try {
+            const token = await user.getIdToken(opts?.forceRefresh ?? false);
+            return ok(token);
+        } catch (error) {
+            // If the user vanished mid-call (cross-tab sign-out), that's a
+            // distinct, recoverable race — surface it as `session-lost` so
+            // the caller can re-prompt rather than treat it as a refresh bug.
+            if (!this.deps.authService.currentUser) {
+                return err({ code: 'session-lost' });
+            }
+            return err({ code: 'refresh-failed', cause: messageOf(error) });
+        }
+    }
+
+    // -- reCAPTCHA -------------------------------------------------------------
+
+    getRecaptchaVerifier(): Promise<Result<RecaptchaVerifierLike, AuthError>> {
+        if (this.recaptchaVerifier) {
+            return Promise.resolve(ok(this.recaptchaVerifier));
+        }
+        if (this.recaptchaInflight) {
+            return this.recaptchaInflight;
+        }
+        this.recaptchaInflight = (async () => {
+            try {
+                const verifier = await this.deps.createRecaptchaVerifier();
+                // The port promises a *freshly-rendered* verifier after a
+                // prior one is cleared. Wrap `clear()` to drop the cache so
+                // the next call re-renders rather than handing back a dead
+                // instance. The identity guard prevents a stale wrapper's
+                // late `clear()` from nulling a newer cached verifier.
+                const wrapped: RecaptchaVerifierLike = {
+                    verify: () => verifier.verify(),
+                    clear: () => {
+                        verifier.clear();
+                        if (this.recaptchaVerifier === wrapped) {
+                            this.recaptchaVerifier = null;
+                        }
+                    },
+                };
+                this.recaptchaVerifier = wrapped;
+                return ok(wrapped);
+            } catch (error) {
+                return err({ code: 'verification-misconfigured', cause: messageOf(error) });
+            } finally {
+                this.recaptchaInflight = null;
+            }
+        })();
+        return this.recaptchaInflight;
+    }
+
+    // -- Sign-in lifecycle -----------------------------------------------------
+
+    async signIn(opts: SignInOptions): Promise<Result<SignInResult, AuthError>> {
+        try {
+            // The port's `RecaptchaVerifierLike` is a structural subset of
+            // Firebase's `RecaptchaVerifier` (both expose `verify`/`clear`),
+            // so the real verifier passes through unchanged; the cast just
+            // satisfies the SDK signature.
+            const confirmation = await this.deps.authService.signInWithPhoneNumber(
+                opts.phoneNumber,
+                opts.verifier as unknown as RecaptchaVerifier,
+            );
+            this.pendingConfirmations.set(confirmation.verificationId, confirmation);
+            return ok({ method: 'firebase-phone', confirmationId: confirmation.verificationId });
+        } catch (error) {
+            return err(classifySignInError(error));
+        }
+    }
+
+    async confirmSignIn(opts: ConfirmSignInOptions): Promise<Result<void, AuthError>> {
+        const confirmation = this.pendingConfirmations.get(opts.confirmationId);
+        if (!confirmation) {
+            // No live confirmation for this handle — the OTP can't be checked.
+            return err({ code: 'invalid-credential', which: 'token' });
+        }
+        try {
+            await confirmation.confirm(opts.code);
+            this.pendingConfirmations.delete(opts.confirmationId);
+            // State flips to `signed-in` via the auth-state listener.
+            return ok(undefined);
+        } catch (error) {
+            return err(classifySignInError(error));
+        }
+    }
+
+    async signOut(): Promise<Result<void, AuthError>> {
+        try {
+            await this.deps.authService.signOut();
+            // State flips to `signed-out` via the auth-state listener.
+            return ok(undefined);
+        } catch (error) {
+            return err({ code: 'internal-error', cause: messageOf(error) });
+        }
+    }
+}
