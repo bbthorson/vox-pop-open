@@ -63,6 +63,19 @@ const nextConfig = {
     // client-caller-split flip stay in lockstep. See specs/client-caller-split.md
     // and specs/auth-architecture.md § Cross-Origin Topology.
     const coreApiBaseUrl = process.env.NEXT_PUBLIC_CORE_API_BASE_URL;
+
+    // Scope the GCS `media-src` allowance to OUR bucket (least privilege)
+    // rather than all of `storage.googleapis.com`. Signed-URL paths are
+    // `/<bucket>/<object>`, so the bucket name is the first path segment.
+    // The TRAILING SLASH is required: a CSP source whose path ends in `/`
+    // matches by prefix (so `/<bucket>/prompts/x.webm` matches), whereas one
+    // without it matches the path EXACTLY — which would block every object.
+    // Falls back to the bare host if the (normally required) bucket env is
+    // unset, so playback never breaks in a misconfigured dev build.
+    const storageBucket = process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET;
+    const mediaStorageSrc = storageBucket
+      ? `https://storage.googleapis.com/${storageBucket}/`
+      : 'https://storage.googleapis.com';
     const connectSrc = [
       "'self'",
       'https://apis.google.com',
@@ -108,13 +121,18 @@ const nextConfig = {
           "frame-src 'self' https://*.firebaseapp.com https://www.google.com https://www.gstatic.com",
           // Audio playback hits two origins via redirect chain:
           //   1. `<audio src="${coreApiBaseUrl}/api/v1/audio?url=...">` — initial fetch.
-          //   2. `https://firebasestorage.googleapis.com/...` — the 302 target.
-          // CSP applies to both, so `media-src` must allow both. Phase 1 of
-          // the signed-URL migration deployed the proxy; Phase 2 (this PR's
-          // companion changes) routes every playback caller through it so
-          // a future `storage.rules` lockdown can land without breaking
-          // <audio> tags. See `specs/signed-url-migration.md`.
-          `media-src 'self' blob: https://firebasestorage.googleapis.com ${coreApiBaseUrl ?? ''}`.trim(),
+          //   2. `https://storage.googleapis.com/<bucket>/...?GoogleAccessId=...&Signature=...`
+          //      — the 302 target. The proxy mints an Admin SDK *signed URL*
+          //      (`StorageService.getSignedUrl`), and those are served from
+          //      `storage.googleapis.com` — NOT `firebasestorage.googleapis.com`
+          //      (the legacy download-token host, now 403'd by `storage.rules`).
+          // CSP applies to the final redirected URL, so `media-src` must allow
+          // it — scoped to our bucket via `mediaStorageSrc` (see above).
+          // `firebasestorage.googleapis.com` is kept only for any legacy
+          // tokenized URLs still in flight. Phase 1 of the signed-URL migration
+          // deployed the proxy; Phase 2 routed every playback caller through it.
+          // See `specs/signed-url-migration.md`.
+          `media-src 'self' blob: ${mediaStorageSrc} https://firebasestorage.googleapis.com ${coreApiBaseUrl ?? ''}`.trim(),
           "worker-src 'self' blob:",
           "object-src 'none'",
           "base-uri 'self'",
