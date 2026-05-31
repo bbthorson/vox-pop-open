@@ -2,9 +2,11 @@
 
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useAuth } from '@/components/auth/FirebaseAuthProvider';
+import { useAuthAdapter, useAuthState } from '@/components/auth/auth-adapter-scope';
+import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
+import { describeAuthError } from '@/lib/auth/auth-error-messages';
 import type { ProfileView } from 'shared/types';
-import { storage, RecaptchaVerifier } from '@/lib/firebase/client';
+import { storage } from '@/lib/firebase/client';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -82,7 +84,10 @@ export interface OrgOption {
 }
 
 export default function SettingsForm({ initialData, organizations = [] }: { initialData: ProfileView; organizations?: OrgOption[] }) {
-  const { user: authUser, logout: firebaseLogout, auth, authService, authenticatedApi } = useAuth();
+  const authAdapter = useAuthAdapter();
+  const authState = useAuthState();
+  const authUser = authState.status === 'signed-in' ? authState.user : null;
+  const authenticatedApi = useAuthenticatedApi();
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -104,7 +109,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
     }
   }, [searchParams, router]);
 
-  const defaultHandle = initialData.handle || authUser?.displayName?.replace(/[^a-zA-Z0-9_]/g, '').toLowerCase() || '';
+  const defaultHandle = initialData.handle || '';
 
   const {
     register,
@@ -169,7 +174,11 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
 
   const handleLogout = async () => {
     try {
-      await firebaseLogout();
+      const r = await authAdapter.signOut();
+      if (!r.ok) {
+        toast.error('Logout failed. Please try again.');
+        return;
+      }
       router.push('/');
     } catch (err) {
       console.error('Logout failed:', err);
@@ -223,7 +232,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
     try {
       await authenticatedApi.postData('/users/me/delete', { confirm: true });
       toast.success('Account deactivated.');
-      await firebaseLogout();
+      await authAdapter.signOut();
       router.push('/');
     } catch (err) {
       console.error('Delete account error:', err);
@@ -232,7 +241,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
       setDeleteLoading(false);
       setDeleteDialogOpen(false);
     }
-  }, [firebaseLogout, router, authenticatedApi]);
+  }, [authAdapter, router, authenticatedApi]);
 
   const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -294,13 +303,10 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
   const [linkLoading, setLinkLoading] = useState(false);
   const [linkError, setLinkError] = useState<string | null>(null);
   const [linkVerificationId, setLinkVerificationId] = useState<string | null>(null);
-  const recaptchaRef = useRef<HTMLDivElement>(null);
-  const recaptchaVerifierRef = useRef<InstanceType<typeof RecaptchaVerifier> | null>(null);
 
   const hasPhone = !!(authUser?.phoneNumber || initialData.phoneNumber);
 
   const handleSendLinkOtp = useCallback(async () => {
-    if (!authService || !auth) return;
     const digits = linkPhone.replace(/\D/g, '');
     if (digits.length !== 10) {
       setLinkError('Please enter a 10-digit US phone number.');
@@ -309,23 +315,28 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
     setLinkLoading(true);
     setLinkError(null);
     try {
-      if (!recaptchaVerifierRef.current && recaptchaRef.current) {
-        recaptchaVerifierRef.current = new RecaptchaVerifier(auth, recaptchaRef.current, { size: 'invisible' });
+      // The adapter owns reCAPTCHA (lazy init + caching) — no manual
+      // RecaptchaVerifier construction here. `linkPhone`/`confirmLinkPhone`
+      // bind the credential to the current user without disturbing the session.
+      const verifierResult = await authAdapter.getRecaptchaVerifier();
+      if (!verifierResult.ok) {
+        setLinkError(describeAuthError(verifierResult.error).message);
+        return;
       }
-      const confirmation = await authService.signInWithPhoneNumber(`+1${digits}`, recaptchaVerifierRef.current!);
-      setLinkVerificationId(confirmation.verificationId);
+      const result = await authAdapter.linkPhone({ phoneNumber: `+1${digits}`, verifier: verifierResult.value });
+      if (!result.ok) {
+        setLinkError(describeAuthError(result.error).message);
+        return;
+      }
+      setLinkVerificationId(result.value.confirmationId);
       setLinkStep('otp');
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to send code';
-      setLinkError(msg.includes('too-many-requests') ? 'Too many attempts. Please wait.' : msg);
-      recaptchaVerifierRef.current = null;
     } finally {
       setLinkLoading(false);
     }
-  }, [authService, auth, linkPhone]);
+  }, [authAdapter, linkPhone]);
 
   const handleVerifyAndLinkPhone = useCallback(async () => {
-    if (!authService || !authUser || !linkVerificationId) return;
+    if (!authUser || !linkVerificationId) return;
     if (linkOtp.length !== 6) {
       setLinkError('Please enter the 6-digit code.');
       return;
@@ -333,25 +344,19 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
     setLinkLoading(true);
     setLinkError(null);
     try {
-      const credential = authService.createPhoneCredential(linkVerificationId, linkOtp);
-      await authService.linkWithCredential(authUser, credential);
+      const result = await authAdapter.confirmLinkPhone({ confirmationId: linkVerificationId, code: linkOtp });
+      if (!result.ok) {
+        setLinkError(describeAuthError(result.error).message);
+        if (result.error.code === 'invalid-credential' && result.error.which === 'code') setLinkOtp('');
+        return;
+      }
       setLinkStep('linked');
       toast.success('Phone number linked!');
       router.refresh();
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to link';
-      if (msg.includes('invalid-verification-code')) {
-        setLinkError('Incorrect code. Please try again.');
-        setLinkOtp('');
-      } else if (msg.includes('credential-already-in-use')) {
-        setLinkError('This phone number is already linked to another account.');
-      } else {
-        setLinkError(msg);
-      }
     } finally {
       setLinkLoading(false);
     }
-  }, [authService, authUser, linkVerificationId, linkOtp, router]);
+  }, [authAdapter, authUser, linkVerificationId, linkOtp, router]);
 
   const phoneNumber = authUser?.phoneNumber || initialData.phoneNumber;
   const displayAvatar = avatarPreview || initialData.avatarUrl;
@@ -676,7 +681,6 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
                       Cancel
                     </Button>
                   </div>
-                  <div ref={recaptchaRef} />
                 </div>
               )}
 

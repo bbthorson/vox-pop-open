@@ -12,20 +12,33 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-vi.mock('@/components/auth/FirebaseAuthProvider', () => ({
-  useAuth: () => ({
+// Phase C: SettingsForm now reads the typed AuthPort hooks
+// (useAuthState/useAuthAdapter) + useAuthenticatedApi instead of useAuth.
+// Mock the port hooks directly — the test only asserts the component
+// renders, so a signed-in state + a stubbed adapter/api suffice.
+vi.mock('@/components/auth/auth-adapter-scope', () => ({
+  useAuthState: () => ({
+    status: 'signed-in',
     user: { uid: 'user-1', phoneNumber: '+1234567890' },
-    logout: vi.fn(),
-    // CallForwardingSetup (rendered inside SettingsForm) reads
-    // `authenticatedApi.telephony.{get,post,delete}` to hit
-    // apps/telephony directly post-PR-E4. Stub all three so the
-    // component renders; the test doesn't assert on telephony calls.
-    authenticatedApi: {
-      telephony: {
-        get: vi.fn().mockResolvedValue({ data: null }),
-        post: vi.fn().mockResolvedValue({ data: null }),
-        delete: vi.fn().mockResolvedValue(undefined),
-      },
+  }),
+  useAuthAdapter: () => ({
+    signOut: vi.fn().mockResolvedValue({ ok: true, value: undefined }),
+    getRecaptchaVerifier: vi.fn(),
+    linkPhone: vi.fn(),
+    confirmLinkPhone: vi.fn(),
+  }),
+}));
+
+vi.mock('@/components/auth/use-authenticated-api', () => ({
+  // CallForwardingSetup (rendered inside SettingsForm) reads
+  // `authenticatedApi.telephony.{get,post,delete}` to hit
+  // apps/telephony directly post-PR-E4. Stub all three so the
+  // component renders; the test doesn't assert on telephony calls.
+  useAuthenticatedApi: () => ({
+    telephony: {
+      get: vi.fn().mockResolvedValue({ data: null }),
+      post: vi.fn().mockResolvedValue({ data: null }),
+      delete: vi.fn().mockResolvedValue(undefined),
     },
   }),
 }));
