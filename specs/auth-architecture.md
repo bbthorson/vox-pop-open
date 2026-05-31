@@ -70,15 +70,15 @@ All client-side authentication flows are centralized through a single `AuthServi
 
 Single abstraction over Firebase Auth. All client-side auth calls go through this interface:
 
-- `signInWithPhoneNumber()` — Replier OTP flow
-- `sendMagicLink()` / `signInWithMagicLink()` — Creator email flow
+- `signInWithPhoneNumber()` — Replier OTP flow (also the creator flow now)
+- `sendMagicLink()` / `signInWithMagicLink()` — Creator email flow. **Scheduled for removal** (unused; OTP covers creators) — see [`specs/drafts/identity-roadmap.md`](drafts/identity-roadmap.md) § Decision 1.
 - `signInWithCustomToken()` — Custom token flows (e.g., dev login)
 
 **Rule:** No component may import raw Firebase Auth functions. All auth operations go through `AuthService`.
 
 ### LoginWidget (`components/features/user/LoginWidget.tsx`)
 
-Unified login UI presenting both phone OTP and email magic link options. The default view shows phone input with a "Use email instead" toggle.
+Unified login UI presenting both phone OTP and email magic link options. The default view shows phone input with a "Use email instead" toggle. **The magic-link path is being removed** (→ phone-OTP-only) as part of the `useAuth` → port migration — see [`specs/drafts/identity-roadmap.md`](drafts/identity-roadmap.md) § Decision 1.
 
 **Post-login redirect:** After successful OTP or magic link verification, the widget uses `window.location.href` (full page navigation) — **not** `router.push()`. This is critical because `router.push` does a client-side RSC fetch that can race with cookie availability, especially in PWA standalone mode, causing a redirect loop where the server-side dashboard layout rejects the not-yet-available `__session` cookie.
 
@@ -394,16 +394,25 @@ reCAPTCHA as a port method.
 
 > Forward-looking items folded in from `auth-hardening.md`. Not scheduled —
 > each ships when the timing's right; none gates "finalized."
+>
+> **The identity direction is scoped in
+> [`specs/drafts/identity-roadmap.md`](drafts/identity-roadmap.md)** —
+> dropping magic link, AT-Proto login (Phase I) → vox-pop-issued
+> `@x.voxpop.audio` handles (Phase II), and the deferred org-identity
+> question. The `DidAuthAdapter` below is that roadmap's Phase I.
 
-### `DidAuthAdapter` for AT-Proto OAuth (the "Step 8" the port was shaped for)
+### `DidAuthAdapter` for AT-Proto login (the "Step 8" the port was shaped for)
 
-A new `apps/web/src/lib/auth/did-adapter.ts` implementing `AuthPort`
-against `@atproto/oauth-client-browser`. Because consumers depend on the
-port (not on `FirebaseAuthAdapter`), AT-Proto becomes an **adapter swap** —
-inject `DidAuthAdapter` on the layouts that want DID-backed auth — not a
-component rewrite. It can coexist with `FirebaseAuthAdapter` during
-migration. See [`specs/4c-atproto-prompts.md`](4c-atproto-prompts.md) for
-the OAuth flow that today writes identity via core-api system endpoints.
+A new `DidAuthAdapter` implementing `AuthPort`. Because consumers depend on
+the port (not on `FirebaseAuthAdapter`), AT-Proto becomes an **adapter
+swap** — not a component rewrite — and it can coexist with
+`FirebaseAuthAdapter`. The near-term shape (per the identity roadmap):
+reuse the **existing OAuth handshake** (`authorize`/`callback`/
+`client-metadata.json`, `@atproto/oauth-client-node`, DPoP) that
+[`specs/4c-atproto-prompts.md`](4c-atproto-prompts.md) built for *publishing*,
+then bridge **DID → a Firebase custom token** so the existing session-cookie
++ UID machinery is untouched. (That custom-token `signIn` variant is the one
+deliberately omitted from the port until it had a consumer — this is it.)
 
 ### Embed port as a `Pick<>` of the canonical port
 
