@@ -22,7 +22,10 @@ const NotificationManager: React.FC = () => {
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | null>(null);
   const [fcmSupported, setFcmSupported] = useState(true); // Assume supported initially
 
+  const isSignedIn = authState.status === 'signed-in';
+
   useEffect(() => {
+    if (!isSignedIn) return;
     isSupported().then(supported => {
       if (!supported) {
         console.warn("FCM is not supported in this browser/context.");
@@ -31,10 +34,11 @@ const NotificationManager: React.FC = () => {
         setNotificationPermission(Notification.permission);
       }
     });
-  }, []);
+  }, [isSignedIn]);
 
   // Handle foreground messages
   useEffect(() => {
+    if (!isSignedIn) return;
     if (notificationPermission === 'granted' && fcmSupported) {
       try {
         const messaging = getMessaging(app);
@@ -49,10 +53,22 @@ const NotificationManager: React.FC = () => {
           console.error("Failed to initialize messaging listener", e);
       }
     }
-  }, [notificationPermission, fcmSupported]);
+  }, [isSignedIn, notificationPermission, fcmSupported]);
 
   // Handle App Badge updates based on unread count
   useEffect(() => {
+    if (!isSignedIn) {
+      // Clear any stale badge left from a prior signed-in session. The
+      // effect no longer falls through to the unreadCount===0 clear path
+      // below now that it's gated on isSignedIn, so do it explicitly on
+      // the signed-out transition.
+      if ('clearAppBadge' in navigator) {
+        navigator.clearAppBadge().catch((e) => {
+          console.error("Error clearing app badge:", e);
+        });
+      }
+      return;
+    }
     // Only run if the API is supported
     if ('setAppBadge' in navigator) {
       if (counts.unreadCount > 0) {
@@ -65,12 +81,15 @@ const NotificationManager: React.FC = () => {
         });
       }
     }
-  }, [counts.unreadCount]);
+  }, [isSignedIn, counts.unreadCount]);
 
   // Only render notification logic if user is authenticated. The signed-out
   // server/hydration snapshot means "not yet signed-in" falls through here
-  // too — a single clean transition (see the AuthPort SSR nuance).
-  if (authState.status !== 'signed-in') return null;
+  // too — a single clean transition (see the AuthPort SSR nuance). Note the
+  // effects above are *also* gated on `isSignedIn`: React runs hooks before
+  // this return, so the guard here alone would not stop them from firing for
+  // a signed-out user (the nit Gemini surfaced in PR #540).
+  if (!isSignedIn) return null;
 
   // This component doesn't render anything itself in the main DOM,
   // but it provides the button in the settings page.
