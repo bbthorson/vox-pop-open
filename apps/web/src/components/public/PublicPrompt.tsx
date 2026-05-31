@@ -8,8 +8,8 @@ import { ProfileView, PromptView } from 'shared/types';
 import { APP_CONFIG } from '@/config/app';
 import { getAudioProxyUrl } from '@/config/dashboard';
 import { Share2 } from 'lucide-react';
-import { useAuth } from '@/components/auth/FirebaseAuthProvider';
-import { useAuthAdapter } from '@/components/auth/auth-adapter-scope';
+import { useAuthAdapter, useAuthState } from '@/components/auth/auth-adapter-scope';
+import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
 import { jsonLd } from '@/lib/utils/json-ld';
 import { cn } from '@/lib/utils';
 import { uploadAudioViaCore } from '@/lib/api/upload-audio';
@@ -226,8 +226,10 @@ function EmbedPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Prompt
 // =============================================================================
 
 function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: PromptView }) {
-    const { authenticatedApi, authService, user: authedUser } = useAuth();
     const authPort = useAuthAdapter();
+    const authState = useAuthState();
+    const authedUser = authState.status === 'signed-in' ? authState.user : null;
+    const authenticatedApi = useAuthenticatedApi();
     const {
         mergeState,
         setMergeState,
@@ -252,13 +254,23 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
             user: authedUser
                 ? { uid: authedUser.uid, phoneNumber: authedUser.phoneNumber ?? undefined }
                 : null,
-            authService: authService ? { currentUser: authService.currentUser } : null,
+            // `currentUser` is a live getter over the port's synchronous state,
+            // not a snapshot — ReplyDot reads it at submit time to get the
+            // *current* uid (immune to stale React state), the same liveness
+            // the legacy `authService.currentUser` provided. `authPort` is a
+            // stable singleton, so the memo identity doesn't churn.
+            authService: {
+                get currentUser() {
+                    const s = authPort.getState();
+                    return s.status === 'signed-in' ? { uid: s.user.uid } : null;
+                },
+            },
             authenticatedApi: {
                 getToken: (forceRefresh) => authenticatedApi.getToken(forceRefresh),
                 postData: (path, body) => authenticatedApi.postData(path, body),
             },
         }),
-        [authedUser, authService, authenticatedApi],
+        [authedUser, authPort, authenticatedApi],
     );
     // On-domain reply upload goes through core-api's authenticated
     // /audio/upload endpoint (Step A of specs/signed-url-migration.md).

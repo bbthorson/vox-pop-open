@@ -8,21 +8,11 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-// Mock the auth context — the editorial path's EditorialPublicPrompt calls
-// useAuth() for its reCAPTCHA preload effect. Returning `auth: null` short-
-// circuits the effect, and the rest of the mock matches the hook's shape
-// in case other code paths reach for it.
-vi.mock('@/components/auth/FirebaseAuthProvider', () => ({
-  useAuth: () => ({
-    auth: null,
-    user: null,
-    loading: false,
-    authService: null,
-    authenticatedApi: { getToken: vi.fn(), post: vi.fn(), get: vi.fn(), raw: vi.fn() },
-    logout: vi.fn(),
-    loginWithToken: vi.fn(),
-  }),
-}));
+// Auth: post-Phase-C, EditorialPublicPrompt reads the AuthPort hooks
+// (useAuthAdapter / useAuthState / useAuthenticatedApi), not legacy
+// useAuth(). With no <AuthAdapterScope> wrapper here they fall back to the
+// signed-out stub adapter — exactly the anonymous-visitor state these
+// composition tests want, so no auth mock is needed.
 
 // Mock Firebase client — PublicPrompt imports RecaptchaVerifier directly;
 // without this mock the firebase SDK tries to initialize and throws
