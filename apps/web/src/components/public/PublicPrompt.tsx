@@ -474,13 +474,19 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
                             windows were clipping dots and the horizontal "phone
                             cans across a table" gesture reinforces the brand).
 
-                            Dot sizing: `dvmin`, not `vmin` — static vmin doesn't
-                            retract when iOS Safari's URL bar collapses, so dots
-                            overshoot the visible viewport. Mobile floor is 10rem
-                            (8rem/128px read cramped in field review); desktop
-                            floor bumps to 12rem because horizontal frees vertical
-                            space, and cap lifts to 18rem so wide desktops get
-                            hero-scale dots. */}
+                            Dot sizing: mobile uses `dvh` (height), NOT `dvmin`.
+                            On a portrait phone `dvmin` == width, so it can't tell
+                            a short phone (iPhone SE, 667px) from a tall one (932px)
+                            and a static floor forces the same big dot on both —
+                            which clips ~80px off each dot inside the h-dvh shell on
+                            short viewports (measured 2026-05-31). `24dvh` instead
+                            ties dot size to available height: it floors at 10rem on
+                            short phones (matching the original, no clip) and grows
+                            toward the 15rem cap on tall phones, filling the space
+                            that previously read as cramped. `dvh` (dynamic) also
+                            retracts as iOS Safari's URL bar expands. Desktop (md+)
+                            keeps `dvmin` — there the layout is horizontal and the
+                            short axis IS height. */}
                         <div className="w-full max-w-xl md:max-w-none">
                             <DotPair
                                 orientation="responsive"
@@ -488,7 +494,7 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
                                     <DotMark
                                         variant="filled"
                                         tone="primary"
-                                        className="size-[clamp(10rem,32dvmin,14rem)] md:size-[clamp(12rem,22dvmin,18rem)]"
+                                        className="size-[clamp(10rem,24dvh,15rem)] md:size-[clamp(12rem,22dvmin,18rem)]"
                                         label="LISTEN"
                                         layoutId="listen-dot"
                                     >
@@ -508,7 +514,7 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
                                     <DotMark
                                         variant="ring"
                                         tone="accent-warm"
-                                        className="size-[clamp(10rem,32dvmin,14rem)] md:size-[clamp(12rem,22dvmin,18rem)]"
+                                        className="size-[clamp(10rem,24dvh,15rem)] md:size-[clamp(12rem,22dvmin,18rem)]"
                                         label="REPLY"
                                         layoutId="reply-dot"
                                     >
