@@ -84,10 +84,6 @@ describe('StubAuthAdapter — fallible calls reject with not-signed-in', () => {
         });
     });
 
-    it('isEmailSignInLink returns false (no email-link concept)', () => {
-        expect(stubAuthAdapter.isEmailSignInLink('https://app.example.com/finish?oobCode=x')).toBe(false);
-    });
-
     it('linkPhone returns err(not-signed-in)', async () => {
         expect(
             await stubAuthAdapter.linkPhone({

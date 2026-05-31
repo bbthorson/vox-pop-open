@@ -538,63 +538,6 @@ describe('FirebaseAuthAdapter — sign-in lifecycle', () => {
     });
 });
 
-// --- magic link --------------------------------------------------------------
-
-describe('FirebaseAuthAdapter — email magic link', () => {
-    it('signIn(firebase-email-link) sends the link and returns the method', async () => {
-        const { adapter, authService } = makeHarness();
-        vi.mocked(authService.sendMagicLink).mockResolvedValue(undefined);
-        const result = await adapter.signIn({ method: 'firebase-email-link', email: 'creator@example.com' });
-        expect(result).toEqual({ ok: true, value: { method: 'firebase-email-link' } });
-        expect(authService.sendMagicLink).toHaveBeenCalledWith('creator@example.com');
-    });
-
-    it('signIn(firebase-email-link) maps an invalid email to invalid-credential(email)', async () => {
-        const { adapter, authService } = makeHarness();
-        vi.mocked(authService.sendMagicLink).mockRejectedValue(
-            Object.assign(new Error('bad email'), { code: 'auth/invalid-email' }),
-        );
-        const result = await adapter.signIn({ method: 'firebase-email-link', email: 'nope' });
-        expect(result).toEqual({ ok: false, error: { code: 'invalid-credential', which: 'email' } });
-    });
-
-    it('confirmSignIn(firebase-email-link) completes via signInWithMagicLink', async () => {
-        const { adapter, authService } = makeHarness();
-        vi.mocked(authService.signInWithMagicLink).mockResolvedValue(makeFakeUser());
-        const result = await adapter.confirmSignIn({
-            method: 'firebase-email-link',
-            email: 'creator@example.com',
-            url: 'https://app.example.com/finish?oobCode=xyz',
-        });
-        expect(result).toEqual({ ok: true, value: undefined });
-        expect(authService.signInWithMagicLink).toHaveBeenCalledWith(
-            'creator@example.com',
-            'https://app.example.com/finish?oobCode=xyz',
-        );
-    });
-
-    it('confirmSignIn(firebase-email-link) maps an expired link to invalid-credential(email)', async () => {
-        const { adapter, authService } = makeHarness();
-        vi.mocked(authService.signInWithMagicLink).mockRejectedValue(
-            Object.assign(new Error('expired'), { code: 'auth/expired-action-code' }),
-        );
-        const result = await adapter.confirmSignIn({
-            method: 'firebase-email-link',
-            email: 'creator@example.com',
-            url: 'https://app.example.com/finish?oobCode=stale',
-        });
-        expect(result).toEqual({ ok: false, error: { code: 'invalid-credential', which: 'email' } });
-    });
-
-    it('isEmailSignInLink delegates to the auth service', () => {
-        const { adapter, authService } = makeHarness();
-        vi.mocked(authService.isSignInWithEmailLink).mockReturnValue(true);
-        expect(adapter.isEmailSignInLink('https://app.example.com/finish?oobCode=xyz')).toBe(true);
-        vi.mocked(authService.isSignInWithEmailLink).mockReturnValue(false);
-        expect(adapter.isEmailSignInLink('https://app.example.com/')).toBe(false);
-    });
-});
-
 // --- link phone to current account -------------------------------------------
 
 describe('FirebaseAuthAdapter — linkPhone / confirmLinkPhone', () => {

@@ -346,11 +346,12 @@ Runs after Step 5 (when the new patterns are stable enough to be worth codifying
 > **Direction update (2026-05-31):** **magic link is being dropped** (unused;
 > OTP covers creators — see [`identity-roadmap.md`](identity-roadmap.md)
 > § Decision 1). So the remaining consumer migrations change shape:
+> - **Magic-link port surface removed** (its own PR, ahead of LoginWidget):
+>   the orphaned #535 `firebase-email-link` variants, `isEmailSignInLink`,
+>   `which: 'email'` + adapter/catalog/tests. `linkPhone`/`confirmLinkPhone`
+>   stay.
 > - **`LoginWidget` (Batch 3 PR B) → phone-OTP-only**: delete the magic-link
->   UI/flow rather than migrate it, and **remove the orphaned magic-link
->   port surface** added in #535 (the `firebase-email-link` variants,
->   `isEmailSignInLink`, `which: 'email'` + adapter/catalog/tests).
->   `linkPhone`/`confirmLinkPhone` stay.
+>   UI/flow rather than migrate it.
 > - `AuthService.sendMagicLink`/`signInWithMagicLink`/`isSignInWithEmailLink`
 >   get deleted in the same pass.
 > - After the migration completes, the next *new* capability is the

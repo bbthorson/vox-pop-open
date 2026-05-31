@@ -44,9 +44,10 @@
     `ConfirmSignInOptions` variants, `AuthPort.isEmailSignInLink`, the
     `AuthError` `invalid-credential.which: 'email'` value + its catalog
     copy, and the corresponding `FirebaseAuthAdapter` /
-    `StubAuthAdapter` impls + tests. (Done during the LoginWidget PR — it's
-    where the UI removal lands too.) **`linkPhone` / `confirmLinkPhone`
-    stay** — they're the Settings link-phone flow, not email.
+    `StubAuthAdapter` impls + tests. (Stripped in a dedicated PR ahead of
+    the LoginWidget migration — orphaned surface, no consumer.)
+    **`linkPhone` / `confirmLinkPhone` stay** — they're the Settings
+    link-phone flow, not email.
   - `AuthService.sendMagicLink` / `signInWithMagicLink` /
     `isSignInWithEmailLink` become dead and can be removed from
     `auth-service.ts` in the same pass.

@@ -38,7 +38,6 @@ function makeAdapter(getToken: AuthPort['getToken']): AuthPort {
         getRecaptchaVerifier: () => Promise.resolve(err({ code: 'not-signed-in' })),
         signIn: () => Promise.resolve(err({ code: 'not-signed-in' })),
         confirmSignIn: () => Promise.resolve(err({ code: 'not-signed-in' })),
-        isEmailSignInLink: () => false,
         linkPhone: () => Promise.resolve(err({ code: 'not-signed-in' })),
         confirmLinkPhone: () => Promise.resolve(err({ code: 'not-signed-in' })),
         signOut: () => Promise.resolve(err({ code: 'not-signed-in' })),

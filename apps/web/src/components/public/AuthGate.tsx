@@ -122,12 +122,6 @@ export function AuthGate({
                 setError(describeAuthError(signInResult.error).message);
                 return;
             }
-            // Narrow the SignInResult union — this gate only does phone OTP,
-            // so the result is always the phone variant (with a confirmationId).
-            if (signInResult.value.method !== 'firebase-phone') {
-                setError(describeAuthError({ code: 'internal-error', cause: 'unexpected sign-in method' }).message);
-                return;
-            }
 
             confirmationRef.current = signInResult.value.confirmationId;
             setPhase('otp');
