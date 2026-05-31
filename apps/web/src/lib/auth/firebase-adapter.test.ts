@@ -537,3 +537,131 @@ describe('FirebaseAuthAdapter — sign-in lifecycle', () => {
         });
     });
 });
+
+// --- magic link --------------------------------------------------------------
+
+describe('FirebaseAuthAdapter — email magic link', () => {
+    it('signIn(firebase-email-link) sends the link and returns the method', async () => {
+        const { adapter, authService } = makeHarness();
+        vi.mocked(authService.sendMagicLink).mockResolvedValue(undefined);
+        const result = await adapter.signIn({ method: 'firebase-email-link', email: 'creator@example.com' });
+        expect(result).toEqual({ ok: true, value: { method: 'firebase-email-link' } });
+        expect(authService.sendMagicLink).toHaveBeenCalledWith('creator@example.com');
+    });
+
+    it('signIn(firebase-email-link) maps an invalid email to invalid-credential(email)', async () => {
+        const { adapter, authService } = makeHarness();
+        vi.mocked(authService.sendMagicLink).mockRejectedValue(
+            Object.assign(new Error('bad email'), { code: 'auth/invalid-email' }),
+        );
+        const result = await adapter.signIn({ method: 'firebase-email-link', email: 'nope' });
+        expect(result).toEqual({ ok: false, error: { code: 'invalid-credential', which: 'email' } });
+    });
+
+    it('confirmSignIn(firebase-email-link) completes via signInWithMagicLink', async () => {
+        const { adapter, authService } = makeHarness();
+        vi.mocked(authService.signInWithMagicLink).mockResolvedValue(makeFakeUser());
+        const result = await adapter.confirmSignIn({
+            method: 'firebase-email-link',
+            email: 'creator@example.com',
+            url: 'https://app.example.com/finish?oobCode=xyz',
+        });
+        expect(result).toEqual({ ok: true, value: undefined });
+        expect(authService.signInWithMagicLink).toHaveBeenCalledWith(
+            'creator@example.com',
+            'https://app.example.com/finish?oobCode=xyz',
+        );
+    });
+
+    it('confirmSignIn(firebase-email-link) maps an expired link to invalid-credential(email)', async () => {
+        const { adapter, authService } = makeHarness();
+        vi.mocked(authService.signInWithMagicLink).mockRejectedValue(
+            Object.assign(new Error('expired'), { code: 'auth/expired-action-code' }),
+        );
+        const result = await adapter.confirmSignIn({
+            method: 'firebase-email-link',
+            email: 'creator@example.com',
+            url: 'https://app.example.com/finish?oobCode=stale',
+        });
+        expect(result).toEqual({ ok: false, error: { code: 'invalid-credential', which: 'email' } });
+    });
+
+    it('isEmailSignInLink delegates to the auth service', () => {
+        const { adapter, authService } = makeHarness();
+        vi.mocked(authService.isSignInWithEmailLink).mockReturnValue(true);
+        expect(adapter.isEmailSignInLink('https://app.example.com/finish?oobCode=xyz')).toBe(true);
+        vi.mocked(authService.isSignInWithEmailLink).mockReturnValue(false);
+        expect(adapter.isEmailSignInLink('https://app.example.com/')).toBe(false);
+    });
+});
+
+// --- link phone to current account -------------------------------------------
+
+describe('FirebaseAuthAdapter — linkPhone / confirmLinkPhone', () => {
+    function fakeConfirmation(verificationId: string): ConfirmationResult {
+        return { verificationId, confirm: vi.fn() } as unknown as ConfirmationResult;
+    }
+
+    it('linkPhone returns not-signed-in when there is no current user', async () => {
+        const { adapter } = makeHarness();
+        const result = await adapter.linkPhone({ phoneNumber: '+15555550100', verifier: makeFakeVerifier() });
+        expect(result).toEqual({ ok: false, error: { code: 'not-signed-in' } });
+    });
+
+    it('linkPhone sends the OTP (without signing in) and returns the confirmationId', async () => {
+        const { adapter, authService } = makeHarness();
+        authService.emit(makeFakeUser()); // a current user exists
+        vi.mocked(authService.signInWithPhoneNumber).mockResolvedValue(fakeConfirmation('vid-link'));
+        const result = await adapter.linkPhone({ phoneNumber: '+15555550199', verifier: makeFakeVerifier() });
+        expect(result).toEqual({ ok: true, value: { confirmationId: 'vid-link' } });
+        // The current user is untouched — no confirm() was called.
+        expect(authService.signInWithPhoneNumber).toHaveBeenCalled();
+    });
+
+    it('confirmLinkPhone binds the phone credential + emits the updated state', async () => {
+        const { adapter, authService } = makeHarness();
+        // Signed in with no phone yet.
+        const user = makeFakeUser({ phoneNumber: null });
+        authService.emit(user);
+        const credential = { providerId: 'phone' };
+        vi.mocked(authService.createPhoneCredential).mockReturnValue(credential as never);
+        // linkWithCredential resolves with the post-link user (now with a phone).
+        vi.mocked(authService.linkWithCredential).mockResolvedValue(
+            makeFakeUser({ phoneNumber: '+15555550199' }),
+        );
+
+        const seen: AuthState[] = [];
+        adapter.subscribe((s) => seen.push(s));
+
+        const result = await adapter.confirmLinkPhone({ confirmationId: 'vid-link', code: '123456' });
+        expect(result).toEqual({ ok: true, value: undefined });
+        expect(authService.createPhoneCredential).toHaveBeenCalledWith('vid-link', '123456');
+        expect(authService.linkWithCredential).toHaveBeenCalledWith(user, credential);
+        // Firebase doesn't fire onAuthStateChanged on a link — the adapter
+        // emits the transition itself so subscribers see the new phone.
+        expect(adapter.getState()).toEqual({
+            status: 'signed-in',
+            user: { uid: 'user-1', phoneNumber: '+15555550199' },
+        });
+        expect(seen.at(-1)).toEqual({
+            status: 'signed-in',
+            user: { uid: 'user-1', phoneNumber: '+15555550199' },
+        });
+    });
+
+    it('confirmLinkPhone returns session-lost when the user vanished', async () => {
+        const { adapter } = makeHarness();
+        const result = await adapter.confirmLinkPhone({ confirmationId: 'vid-link', code: '123456' });
+        expect(result).toEqual({ ok: false, error: { code: 'session-lost' } });
+    });
+
+    it('confirmLinkPhone maps a wrong OTP to invalid-credential(code)', async () => {
+        const { adapter, authService } = makeHarness();
+        authService.emit(makeFakeUser());
+        vi.mocked(authService.createPhoneCredential).mockImplementation(() => {
+            throw Object.assign(new Error('bad code'), { code: 'auth/invalid-verification-code' });
+        });
+        const result = await adapter.confirmLinkPhone({ confirmationId: 'vid-link', code: '000000' });
+        expect(result).toEqual({ ok: false, error: { code: 'invalid-credential', which: 'code' } });
+    });
+});

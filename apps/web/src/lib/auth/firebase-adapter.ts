@@ -47,6 +47,8 @@ import {
     type SignInOptions,
     type SignInResult,
     type ConfirmSignInOptions,
+    type LinkPhoneOptions,
+    type ConfirmLinkPhoneOptions,
     type Result,
 } from '@vox-pop/core/ports/auth-port';
 
@@ -102,6 +104,12 @@ function classifySignInError(error: unknown): AuthError {
         case 'auth/missing-verification-code':
         case 'auth/code-expired':
             return { code: 'invalid-credential', which: 'code' };
+        case 'auth/invalid-email':
+        case 'auth/invalid-action-code':
+        case 'auth/expired-action-code':
+        case 'auth/invalid-email-link':
+            // Magic-link failures: bad email, or an expired/invalid link.
+            return { code: 'invalid-credential', which: 'email' };
         case 'auth/too-many-requests':
             return { code: 'rate-limited' };
         case 'auth/captcha-check-failed':
@@ -272,6 +280,13 @@ export class FirebaseAuthAdapter implements AuthPort {
 
     async signIn(opts: SignInOptions): Promise<Result<SignInResult, AuthError>> {
         try {
+            if (opts.method === 'firebase-email-link') {
+                // Send the magic link; completion happens on the landing
+                // page via `confirmSignIn`. No handle — the link carries it.
+                await this.deps.authService.sendMagicLink(opts.email);
+                return ok({ method: 'firebase-email-link' });
+            }
+            // method === 'firebase-phone'
             // The port's `RecaptchaVerifierLike` is a structural subset of
             // Firebase's `RecaptchaVerifier` (both expose `verify`/`clear`),
             // so the real verifier passes through unchanged; the cast just
@@ -288,6 +303,16 @@ export class FirebaseAuthAdapter implements AuthPort {
     }
 
     async confirmSignIn(opts: ConfirmSignInOptions): Promise<Result<void, AuthError>> {
+        if (opts.method === 'firebase-email-link') {
+            try {
+                await this.deps.authService.signInWithMagicLink(opts.email, opts.url);
+                // State flips to `signed-in` via the auth-state listener.
+                return ok(undefined);
+            } catch (error) {
+                return err(classifySignInError(error));
+            }
+        }
+        // method === 'firebase-phone'
         const confirmation = this.pendingConfirmations.get(opts.confirmationId);
         if (!confirmation) {
             // No live confirmation for this handle — the OTP can't be checked.
@@ -297,6 +322,62 @@ export class FirebaseAuthAdapter implements AuthPort {
             await confirmation.confirm(opts.code);
             this.pendingConfirmations.delete(opts.confirmationId);
             // State flips to `signed-in` via the auth-state listener.
+            return ok(undefined);
+        } catch (error) {
+            return err(classifySignInError(error));
+        }
+    }
+
+    isEmailSignInLink(url: string): boolean {
+        return this.deps.authService.isSignInWithEmailLink(url);
+    }
+
+    // -- Credential linking (state-preserving) ---------------------------------
+
+    async linkPhone(opts: LinkPhoneOptions): Promise<Result<{ confirmationId: string }, AuthError>> {
+        if (!this.deps.authService.currentUser) {
+            // Nothing to link to — linking binds a credential to the
+            // *current* user, so a session is required.
+            return err({ code: 'not-signed-in' });
+        }
+        try {
+            // `signInWithPhoneNumber` only SENDS the OTP + yields a
+            // `verificationId` here — it does not sign anyone in until
+            // `.confirm()` is called (which we deliberately don't; we link
+            // the resulting credential instead). So the current session is
+            // untouched.
+            const confirmation = await this.deps.authService.signInWithPhoneNumber(
+                opts.phoneNumber,
+                opts.verifier as unknown as RecaptchaVerifier,
+            );
+            return ok({ confirmationId: confirmation.verificationId });
+        } catch (error) {
+            return err(classifySignInError(error));
+        }
+    }
+
+    async confirmLinkPhone(opts: ConfirmLinkPhoneOptions): Promise<Result<void, AuthError>> {
+        const user = this.deps.authService.currentUser;
+        if (!user) {
+            // The session vanished between linkPhone and confirm.
+            return err({ code: 'session-lost' });
+        }
+        try {
+            const credential = this.deps.authService.createPhoneCredential(
+                opts.confirmationId,
+                opts.code,
+            );
+            const linkedUser = await this.deps.authService.linkWithCredential(user, credential);
+            // Firebase does NOT fire onAuthStateChanged on a credential link
+            // (same user, just updated providerData/phoneNumber) — so the
+            // listener won't refresh our state machine. Emit the transition
+            // ourselves with the post-link profile, or subscribers
+            // (useAuthState) keep seeing the stale `phoneNumber: null` until
+            // a reload.
+            this.transition({
+                status: 'signed-in',
+                user: { uid: linkedUser.uid, phoneNumber: linkedUser.phoneNumber ?? null },
+            });
             return ok(undefined);
         } catch (error) {
             return err(classifySignInError(error));

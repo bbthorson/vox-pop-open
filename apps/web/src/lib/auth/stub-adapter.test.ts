@@ -83,6 +83,25 @@ describe('StubAuthAdapter — fallible calls reject with not-signed-in', () => {
             error: { code: 'not-signed-in' },
         });
     });
+
+    it('isEmailSignInLink returns false (no email-link concept)', () => {
+        expect(stubAuthAdapter.isEmailSignInLink('https://app.example.com/finish?oobCode=x')).toBe(false);
+    });
+
+    it('linkPhone returns err(not-signed-in)', async () => {
+        expect(
+            await stubAuthAdapter.linkPhone({
+                phoneNumber: '+15555550100',
+                verifier: { verify: async () => 't', clear: () => {} },
+            }),
+        ).toEqual({ ok: false, error: { code: 'not-signed-in' } });
+    });
+
+    it('confirmLinkPhone returns err(not-signed-in)', async () => {
+        expect(
+            await stubAuthAdapter.confirmLinkPhone({ confirmationId: 'vid', code: '123456' }),
+        ).toEqual({ ok: false, error: { code: 'not-signed-in' } });
+    });
 });
 
 describe('StubAuthAdapter — singleton', () => {

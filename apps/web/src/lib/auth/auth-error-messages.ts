@@ -119,6 +119,11 @@ export function describeAuthError(error: AuthError): AuthErrorMessage {
                         message: 'Your sign-in expired or was invalid. Please sign in again.',
                         recovery: 'sign-in',
                     };
+                case 'email':
+                    return {
+                        message: 'That sign-in link is invalid or expired. Please request a new one.',
+                        recovery: 'sign-in',
+                    };
                 default:
                     // Canary for the inner `which` union + runtime fallback.
                     return assertNever(error.which);

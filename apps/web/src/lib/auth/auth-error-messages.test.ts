@@ -28,6 +28,7 @@ const ALL_ERRORS: AuthError[] = [
     { code: 'invalid-credential', which: 'phone' },
     { code: 'invalid-credential', which: 'code' },
     { code: 'invalid-credential', which: 'token' },
+    { code: 'invalid-credential', which: 'email' },
     { code: 'rate-limited' },
     { code: 'rate-limited', retryAfterSeconds: 30 },
     { code: 'internal-error', cause: 'Firebase: Unknown error' },
@@ -93,6 +94,12 @@ describe('describeAuthError — copy + recovery per code', () => {
 
     it('invalid-credential which=token → sign-in', () => {
         expect(describeAuthError({ code: 'invalid-credential', which: 'token' }).recovery).toBe('sign-in');
+    });
+
+    it('invalid-credential which=email → sign-in (magic-link copy)', () => {
+        const r = describeAuthError({ code: 'invalid-credential', which: 'email' });
+        expect(r.recovery).toBe('sign-in');
+        expect(r.message).toMatch(/link/i);
     });
 
     it('rate-limited without retryAfterSeconds → generic wait copy', () => {

@@ -39,6 +39,8 @@ import {
     type SignInOptions,
     type SignInResult,
     type ConfirmSignInOptions,
+    type LinkPhoneOptions,
+    type ConfirmLinkPhoneOptions,
     type Result,
 } from '@vox-pop/core/ports/auth-port';
 
@@ -94,6 +96,20 @@ export class StubAuthAdapter implements AuthPort {
     }
 
     confirmSignIn(_opts: ConfirmSignInOptions): Promise<Result<void, AuthError>> {
+        return Promise.resolve(err(NOT_SIGNED_IN));
+    }
+
+    isEmailSignInLink(_url: string): boolean {
+        // The stub has no email-link concept — anonymous surfaces never
+        // complete a magic-link sign-in.
+        return false;
+    }
+
+    linkPhone(_opts: LinkPhoneOptions): Promise<Result<{ confirmationId: string }, AuthError>> {
+        return Promise.resolve(err(NOT_SIGNED_IN));
+    }
+
+    confirmLinkPhone(_opts: ConfirmLinkPhoneOptions): Promise<Result<void, AuthError>> {
         return Promise.resolve(err(NOT_SIGNED_IN));
     }
 
