@@ -8,8 +8,6 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import {
   db,
-  RecaptchaVerifier,
-  type ConfirmationResult,
   doc,
   getDoc,
   setDoc,
@@ -20,7 +18,9 @@ import { Input } from "../../ui/input";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "../../ui/form";
 import { Loader2, KeyRound, ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
-import { useAuth } from '../../auth/FirebaseAuthProvider';
+import { useAuthAdapter, useAuthState } from '../../auth/auth-adapter-scope';
+import { useAuthenticatedApi } from '../../auth/use-authenticated-api';
+import { describeAuthError } from '@/lib/auth/auth-error-messages';
 import type { ProfileView } from 'shared/types';
 import { getRedirectPath } from '@/lib/navigation';
 import { APP_CONFIG } from '@/config/app';
@@ -112,16 +112,16 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
 
   // State to track if an async operation is in progress.
   const [isLoading, setIsLoading] = useState(false);
-  // Stores the confirmation result from Firebase after sending the OTP.
-  const [confirmationResult, setConfirmationResult] = useState<ConfirmationResult | null>(null);
+  // The confirmation handle returned by `auth.signIn` — fed back to
+  // `auth.confirmSignIn` with the OTP. (The port abstracts away Firebase's
+  // ConfirmationResult; we only need the opaque id.)
+  const [confirmationId, setConfirmationId] = useState<string | null>(null);
   // The current step in the login process. Phone-first: everyone starts here.
   const [currentStep, setCurrentStep] = useState<LoginStep>('enterPhone');
   // Holds any global error messages to be displayed to the user.
   const [globalError, setGlobalError] = useState<string | null>(null);
   // Stores the phone number that has been successfully sent an OTP.
   const [verifiedPhoneNumber, setVerifiedPhoneNumber] = useState<string | null>(null);
-  // A ref to hold the reCAPTCHA verifier instance.
-  const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
   // State to track where to redirect after successful login
   const [redirectPath, setRedirectPath] = useState<string | null>(null);
   // State to track dev login auto-sequence
@@ -145,24 +145,14 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
   const paramPhone = searchParams.get('phone');
   const paramMode = searchParams.get('mode');
   const paramOrigin = searchParams.get('origin');
-  const { auth, authService, authenticatedApi, user, logout } = useAuth();
-
-  useEffect(() => {
-    if (auth) {
-      // Initialize the reCAPTCHA verifier if it doesn't exist yet.
-      if (!recaptchaVerifierRef.current) {
-        recaptchaVerifierRef.current = new RecaptchaVerifier(auth, 'recaptcha-container', {
-          size: 'invisible',
-          callback: () => {
-            // reCAPTCHA solved, allow sign-in.
-          },
-          'expired-callback': () => {
-            // Response expired. Ask user to solve reCAPTCHA again.
-          }
-        });
-      }
-    }
-  }, [auth]);
+  // AuthPort surface (Phase C migration off the legacy `useAuth()` context).
+  // The adapter owns reCAPTCHA (lazy, via `getRecaptchaVerifier`), so the
+  // eager mount-time `RecaptchaVerifier` construction + `#recaptcha-container`
+  // div this widget used to manage are gone.
+  const authAdapter = useAuthAdapter();
+  const authState = useAuthState();
+  const user = authState.status === 'signed-in' ? authState.user : null;
+  const authenticatedApi = useAuthenticatedApi();
 
   // Effect to handle redirection after successful login and auth state update.
   // Uses window.location.href (full page navigation) instead of router.push
@@ -208,12 +198,12 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
           // If session sync fails (e.g., invalid token) or profile check fails,
           // log the user out to break the potential redirect loop.
           setIsCheckingAuth(false);
-          await logout();
+          await authAdapter.signOut();
         }
       };
       syncSessionAndRedirect();
     }
-  }, [redirectPath, user, isLoading, currentStep, logout, authenticatedApi, paramRedirect]);
+  }, [redirectPath, user, isLoading, currentStep, authAdapter, authenticatedApi, paramRedirect]);
 
   // Form instance for the OTP input.
   const otpForm = useForm<z.infer<typeof otpSchema>>({
@@ -239,51 +229,53 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
       return false;
     }
 
-    // Ensure reCAPTCHA is initialized.
-    if (!recaptchaVerifierRef.current) {
-      console.error('RecaptchaVerifier not initialized');
-      setGlobalError('RecaptchaVerifier not initialized');
-      setIsLoading(false);
-      return false;
-    }
-
-    if (!authService) {
-      console.error('AuthService not available');
-      setGlobalError('Authentication service unavailable');
-      setIsLoading(false);
-      return false;
-    }
-
     try {
-      // Send OTP to the formatted phone number.
-      const fullPhoneNumber = `${countryCode}${input}`;
-      const confirmation = await authService.signInWithPhoneNumber(fullPhoneNumber, recaptchaVerifierRef.current)
-        .catch((error) => {
-          console.error('LoginWidget: Error sending OTP:', error);
-          const firebaseError = error as { code?: string; message?: string };
-          const errorMessage = firebaseError.code === 'auth/too-many-requests'
-            ? 'Too many requests. Please try again later.'
-            : firebaseError.message || 'Failed to send code. Please try again.';
-          setGlobalError(errorMessage);
-          toast.error(errorMessage);
-          throw error;
-        });
+      // Acquire the reCAPTCHA verifier from the auth port (the adapter owns
+      // lazy init + caching), then send the OTP through the port. The adapter
+      // classifies Firebase failures (invalid phone, too-many-requests,
+      // captcha misconfig) into typed AuthError codes; the shared catalog
+      // renders the user-facing copy.
+      const verifierResult = await authAdapter.getRecaptchaVerifier();
+      if (!verifierResult.ok) {
+        const message = describeAuthError(verifierResult.error).message;
+        setGlobalError(message);
+        toast.error(message);
+        return false;
+      }
 
-      // Store confirmation result and move to the OTP verification step.
-      setConfirmationResult(confirmation);
+      const fullPhoneNumber = `${countryCode}${input}`;
+      const signInResult = await authAdapter.signIn({
+        method: 'firebase-phone',
+        phoneNumber: fullPhoneNumber,
+        verifier: verifierResult.value,
+      });
+      if (!signInResult.ok) {
+        const message = describeAuthError(signInResult.error).message;
+        setGlobalError(message);
+        toast.error(message);
+        return false;
+      }
+
+      // Store the confirmation handle and move to the OTP verification step.
+      setConfirmationId(signInResult.value.confirmationId);
       setVerifiedPhoneNumber(fullPhoneNumber);
       toast.success('Code sent!', { description: `A verification code has been sent to ${fullPhoneNumber}.` });
       setResendCooldown(30);
       setCurrentStep('verifyOtp');
       return true;
     } catch (error) {
-      console.error('LoginWidget: Error sending OTP:', error);
-      // Error already handled/setGlobalError above
+      // The port methods return typed Results rather than throwing, so this
+      // only fires on an unexpected runtime fault (network, adapter bug).
+      // Surface it instead of leaving an unhandled rejection + stuck UI.
+      console.error('LoginWidget: Unexpected error sending OTP:', error);
+      const message = error instanceof Error ? error.message : 'Failed to send code. Please try again.';
+      setGlobalError(message);
+      toast.error(message);
       return false;
     } finally {
       setIsLoading(false);
     }
-  }, [authService, countryCode]);
+  }, [authAdapter, countryCode]);
 
 
   /**
@@ -291,25 +283,38 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
    * Verifies the OTP and signs the user in.
    */
   const handleOtpSubmit = useCallback(async (data: z.infer<typeof otpSchema>) => {
-    if (!confirmationResult) {
+    if (!confirmationId) {
       setGlobalError('Verification expired. Please re-enter your phone number.');
       setCurrentStep('enterPhone');
-      return;
-    }
-    if (!authService) {
-      setGlobalError('Authentication service unavailable');
       return;
     }
 
     setIsLoading(true);
     setGlobalError(null);
     try {
-      await confirmationResult.confirm(data.otp);
-
-      const currentUser = authService.currentUser;
-      if (!currentUser) {
-        throw new Error("User not found after verification.");
+      // Confirm the OTP through the port. Wrong/expired codes come back as a
+      // typed AuthError (not a throw) — render the catalog copy and bail.
+      const confirmResult = await authAdapter.confirmSignIn({
+        method: 'firebase-phone',
+        confirmationId,
+        code: data.otp,
+      });
+      if (!confirmResult.ok) {
+        const message = describeAuthError(confirmResult.error).message;
+        setGlobalError(message);
+        toast.error(message, { description: 'Verification failed' });
+        setIsLoading(false);
+        return;
       }
+
+      // The adapter's auth-state listener fires before `confirmSignIn`
+      // resolves, so the signed-in uid is readable synchronously here — the
+      // same guarantee the legacy `authService.currentUser` read relied on.
+      const state = authAdapter.getState();
+      if (state.status !== 'signed-in') {
+        throw new Error('User not found after verification.');
+      }
+      const uid = state.user.uid;
 
       // Create a session for the user on the backend (authenticatedApi handles token + retry).
       await authenticatedApi.post('/auth/session');
@@ -317,7 +322,7 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
       toast.success('You are now logged in.', { description: 'Verification Successful!' });
       otpForm.reset();
 
-      const userDocRef = doc(db, 'users', currentUser.uid);
+      const userDocRef = doc(db, 'users', uid);
       const userDocSnap = await getDoc(userDocRef);
       const userData = userDocSnap.exists() ? userDocSnap.data() as ProfileView : null;
 
@@ -332,7 +337,7 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
             type: 'vox-pop-auth-success',
             token,
             user: {
-              uid: currentUser.uid,
+              uid,
               handle: userData?.handle || null
             }
           }, targetOrigin);
@@ -353,14 +358,18 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
         console.log('[LoginWidget] New user, creating profile and proceeding to replier info info');
 
         const newUser: Partial<ProfileView> = {
-          id: currentUser.uid,
+          id: uid,
           handle: "",
           // phoneNumber: removed to prevent PII leak in public user document
           createdAt: new Date(),
         };
         await setDoc(userDocRef, newUser);
 
-        // Transition to collectReplierInfo
+        // Transition to collectReplierInfo. Reset the loading flag — unlike
+        // the 'completed' path (which shows its own redirect spinner), the
+        // replier-info form's "Continue" button is gated on `isLoading`, so
+        // leaving it true would strand new users with a disabled button.
+        setIsLoading(false);
         setCurrentStep('collectReplierInfo');
       }
     } catch (error) {
@@ -371,16 +380,17 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
       toast.error(errorMessage, { description: 'Verification failed' });
       setIsLoading(false);
     }
-  }, [confirmationResult, authService, authenticatedApi, otpForm, onLoginSuccess, paramMode, paramOrigin, paramRedirect]);
+  }, [confirmationId, authAdapter, authenticatedApi, otpForm, onLoginSuccess, paramMode, paramOrigin, paramRedirect]);
 
   const handleReplierInfoSubmit = useCallback(async (data: z.infer<typeof replierInfoSchema>) => {
     setIsLoading(true);
     setGlobalError(null);
     try {
-      const currentUser = authService?.currentUser;
-      if (!currentUser) throw new Error("Not logged in");
+      const state = authAdapter.getState();
+      if (state.status !== 'signed-in') throw new Error("Not logged in");
+      const uid = state.user.uid;
 
-      await setDoc(doc(db, 'users', currentUser.uid), {
+      await setDoc(doc(db, 'users', uid), {
         displayName: data.displayName,
         bio: data.bio || ""
       }, { merge: true });
@@ -394,7 +404,7 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
           type: 'vox-pop-auth-success',
           token,
           user: {
-            uid: currentUser.uid,
+            uid,
             handle: ""
           }
         }, targetOrigin);
@@ -423,7 +433,7 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
     } finally {
       setIsLoading(false);
     }
-  }, [authService, authenticatedApi, paramMode, paramOrigin, paramRedirect]);
+  }, [authAdapter, authenticatedApi, paramMode, paramOrigin, paramRedirect]);
 
   // Check for a `?phone=` query param and prefill the dialpad. The DialPad
   // reads `initialDigits` once on mount; setting `phoneDigits` state also
@@ -500,8 +510,8 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
 
   return (
     <div className={`w-full ${className || ''}`}>
-      {/* This container is used by Firebase to render the reCAPTCHA widget. */}
-      <div id="recaptcha-container"></div>
+      {/* reCAPTCHA is owned by the auth adapter (lazy, via
+          `getRecaptchaVerifier`) — no widget container to render here. */}
 
       {/* Loading state while checking existing auth */}
       {isCheckingAuth && (
