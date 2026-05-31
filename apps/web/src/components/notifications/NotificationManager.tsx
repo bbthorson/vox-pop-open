@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { useAuth } from '../auth/FirebaseAuthProvider';
+import { useAuthState } from '../auth/auth-adapter-scope';
 import {
   isFcmSupported as isSupported,
   onMessage,
@@ -17,7 +17,7 @@ import { useNotifications } from '@/hooks/use-notifications';
 // VAPID key is now managed in useNotifications hook
 
 const NotificationManager: React.FC = () => {
-  const { user, loading: authLoading } = useAuth();
+  const authState = useAuthState();
   const { counts } = useBadgeCounts();
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | null>(null);
   const [fcmSupported, setFcmSupported] = useState(true); // Assume supported initially
@@ -67,8 +67,10 @@ const NotificationManager: React.FC = () => {
     }
   }, [counts.unreadCount]);
 
-  // Only render notification logic if user is authenticated
-  if (authLoading || !user) return null;
+  // Only render notification logic if user is authenticated. The signed-out
+  // server/hydration snapshot means "not yet signed-in" falls through here
+  // too — a single clean transition (see the AuthPort SSR nuance).
+  if (authState.status !== 'signed-in') return null;
 
   // This component doesn't render anything itself in the main DOM,
   // but it provides the button in the settings page.

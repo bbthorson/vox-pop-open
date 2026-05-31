@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { db, doc, onSnapshot, DocumentSnapshot, FirestoreError } from '@/lib/firebase/client';
-import { useAuth } from '../components/auth/FirebaseAuthProvider';
+import { useAuthState } from '@/components/auth/auth-adapter-scope';
 
 export interface BadgeCounts {
   unreadCount: number;
@@ -10,18 +10,22 @@ export interface BadgeCounts {
 }
 
 export const useBadgeCounts = () => {
-  const { user } = useAuth();
+  const authState = useAuthState();
+  const uid = authState.status === 'signed-in' ? authState.user.uid : null;
   const [counts, setCounts] = useState<BadgeCounts>({ unreadCount: 0, newReplierCount: 0 });
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!user?.uid) {
+    if (!uid) {
       setCounts({ unreadCount: 0, newReplierCount: 0 });
       setLoading(false);
       return;
     }
 
-    const userDocRef = doc(db, 'users', user.uid);
+    // Reset to loading when (re)subscribing for a uid so a null→uid
+    // transition doesn't briefly surface stale zeroed counts as "loaded".
+    setLoading(true);
+    const userDocRef = doc(db, 'users', uid);
     
     const unsubscribe = onSnapshot(userDocRef, (doc: DocumentSnapshot) => {
       if (doc.exists()) {
@@ -40,7 +44,7 @@ export const useBadgeCounts = () => {
     });
 
     return () => unsubscribe();
-  }, [user?.uid]);
+  }, [uid]);
 
   return { counts, loading };
 };
