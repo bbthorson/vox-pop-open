@@ -1,7 +1,8 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useAuth } from '@/components/auth/FirebaseAuthProvider';
+import { useAuthState } from '@/components/auth/auth-adapter-scope';
+import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
 import { db, doc, getDoc } from '@/lib/firebase/client';
 import { toast } from 'sonner';
 import { getRedirectPath } from '@/lib/navigation';
@@ -11,7 +12,11 @@ import { ApiError } from '@/lib/api/client';
 export type WizardStep = 'identity' | 'profile';
 
 export function useOnboarding() {
-  const { user, authenticatedApi } = useAuth();
+  // Phase C: read auth via the port. `user` here is the canonical
+  // `{ uid, phoneNumber }` (the hook only uses `user.uid` + truthiness).
+  const authState = useAuthState();
+  const user = authState.status === 'signed-in' ? authState.user : null;
+  const authenticatedApi = useAuthenticatedApi();
   const router = useRouter();
   const searchParams = useSearchParams();
 

@@ -3,8 +3,8 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Check, Phone } from 'lucide-react';
-import { useAuth } from '@/components/auth/FirebaseAuthProvider';
-import { useAuthAdapter } from '@/components/auth/auth-adapter-scope';
+import { useAuthAdapter, useAuthState } from '@/components/auth/auth-adapter-scope';
+import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
 import { describeAuthError } from '@/lib/auth/auth-error-messages';
 import { useTwoDotsAuth } from './TwoDotsAuthContext';
 import { DialPad } from './DialPad';
@@ -40,17 +40,34 @@ export function AuthGate({
     onAuthenticated,
     onCancel,
 }: AuthGateProps) {
-    const { user, authenticatedApi } = useAuth();
     const { setBottomDotAction } = useTwoDotsAuth();
     // The auth port for this subtree — the Firebase adapter on the prompt
     // route (injected by AuthenticatedProviders). reCAPTCHA + phone sign-in
     // now go through it; the adapter owns lazy reCAPTCHA init + caching.
     const auth = useAuthAdapter();
+    const authenticatedApi = useAuthenticatedApi();
+    // Read auth state via the port; `user` here is the canonical
+    // `{ uid, phoneNumber }` (this gate only reads `user.phoneNumber`).
+    const authState = useAuthState();
+    const user = authState.status === 'signed-in' ? authState.user : null;
 
     const isReturningUser = user && !!user.phoneNumber;
     const [phase, setPhase] = useState<AuthGatePhase>(() =>
         isReturningUser ? 'confirm' : 'dialpad'
     );
+
+    // The `phase` initializer runs once on mount. If the gate mounts before
+    // auth has settled (e.g. the `?pending=` embed handoff opens the sheet
+    // immediately), `isReturningUser` starts false → initial `dialpad`. When
+    // auth then resolves to a returning user, promote them to the confirm
+    // screen rather than leaving them stranded on the dialpad. Only ever
+    // moves dialpad → confirm (the always-correct direction for a returning
+    // user); never interferes with the otp/verifying/ready phases.
+    useEffect(() => {
+        if (isReturningUser && phase === 'dialpad') {
+            setPhase('confirm');
+        }
+    }, [isReturningUser, phase]);
 
     const [error, setError] = useState<string | null>(null);
     const [phoneNumber, setPhoneNumber] = useState<string | null>(null);
