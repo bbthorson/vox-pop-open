@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useAuth } from '@/components/auth/FirebaseAuthProvider';
+import { useAuthState } from '@/components/auth/auth-adapter-scope';
+import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
 import {
     db,
     app,
@@ -16,7 +17,9 @@ import { toast } from 'sonner';
 const VAPID_KEY = process.env.NEXT_PUBLIC_FCM_VAPID_KEY;
 
 export function useNotifications() {
-    const { user, auth, authenticatedApi, loading: authLoading } = useAuth();
+    const authState = useAuthState();
+    const authenticatedApi = useAuthenticatedApi();
+    const user = authState.status === 'signed-in' ? authState.user : null;
     const [permission, setPermission] = useState<NotificationPermission | null>(null);
     const [fcmSupported, setFcmSupported] = useState(true);
     const [isTokenStored, setIsTokenStored] = useState(false);
@@ -78,9 +81,11 @@ export function useNotifications() {
             // Detailed diagnostic for missing permissions
             const err = error as { code?: string; message?: string };
             if (err?.code === 'permission-denied' || err?.message?.includes('Missing or insufficient permissions')) {
+                // The AuthPort collapses the previously-racing identity signals
+                // (`user` / `authService.currentUser`) into one canonical state,
+                // so the old hook-uid-vs-Firebase-uid comparison is obsolete.
                 console.error("[useNotifications] Permission Denied Diagnostic:", {
                     hookUserUid: user?.uid,
-                    firebaseAuthCurrentUserUid: auth?.currentUser?.uid,
                     configProjectId: firebaseConfig?.projectId,
                     envProjectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
                     isEmulators: window.EMULATORS_STARTED
@@ -89,14 +94,16 @@ export function useNotifications() {
 
             setIsTokenStored(false);
         }
-    }, [user, fcmSupported, auth]);
+    }, [user, fcmSupported]);
 
-    // Re-check token when user or auth state changes
+    // Re-check token status whenever the auth identity changes. Called
+    // unconditionally (not gated on `user`) so a sign-out transition resets
+    // `isTokenStored` to false — `checkTokenStatus` already short-circuits on
+    // `!user` via its own internal guard. `checkTokenStatus`'s identity tracks
+    // `[user, fcmSupported]`, so this re-runs on exactly those transitions.
     useEffect(() => {
-        if (!authLoading && user) {
-            checkTokenStatus();
-        }
-    }, [user, authLoading, checkTokenStatus]);
+        checkTokenStatus();
+    }, [checkTokenStatus]);
 
     const requestPermission = async () => {
         if (!fcmSupported) {

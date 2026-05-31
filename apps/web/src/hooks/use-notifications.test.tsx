@@ -1,0 +1,92 @@
+import React from 'react';
+import { renderHook, act } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { AuthPort, AuthState } from '@vox-pop/core/ports/auth-port';
+import { ok, err } from '@vox-pop/core/ports/auth-port';
+import { AuthAdapterScope } from '@/components/auth/auth-adapter-scope';
+import { useNotifications } from './use-notifications';
+
+/**
+ * Regression test added with the Phase C migration of `useNotifications`
+ * off legacy `useAuth()` (`user` / `authenticatedApi`) onto
+ * `useAuthState()` + `useAuthenticatedApi()`. The hook gates its
+ * token-registration HTTP calls on the signed-in `user`, so we assert the
+ * signed-out path short-circuits (toast + no HTTP) without reaching the
+ * authenticated API. Exercises the real `useAuthState` / `useAuthenticatedApi`
+ * seams under an `AuthAdapterScope`, not a mock of them.
+ */
+
+const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }));
+
+vi.mock('sonner', () => ({
+    toast: Object.assign(vi.fn(), { error: toastError, success: vi.fn() }),
+}));
+
+// FCM client surface: report supported so the signed-out gate (not the
+// unsupported gate) is the one under test.
+vi.mock('@/lib/firebase/client', () => ({
+    db: { __db: true },
+    app: { __app: true },
+    getMessaging: vi.fn(() => ({})),
+    getToken: vi.fn(() => Promise.resolve('fcm-token')),
+    isFcmSupported: vi.fn(() => Promise.resolve(true)),
+    doc: vi.fn(),
+    getDoc: vi.fn(),
+    firebaseConfig: { projectId: 'demo' },
+}));
+
+function fakeAdapter(state: AuthState): AuthPort {
+    return {
+        subscribe: () => () => {},
+        getState: () => state,
+        whenReady: () => Promise.resolve(ok(state)),
+        getToken: () => Promise.resolve(err({ code: 'not-signed-in' })),
+        getRecaptchaVerifier: () => Promise.resolve(err({ code: 'not-signed-in' })),
+        signIn: () => Promise.resolve(err({ code: 'not-signed-in' })),
+        confirmSignIn: () => Promise.resolve(err({ code: 'not-signed-in' })),
+        linkPhone: () => Promise.resolve(err({ code: 'not-signed-in' })),
+        confirmLinkPhone: () => Promise.resolve(err({ code: 'not-signed-in' })),
+        signOut: () => Promise.resolve(err({ code: 'not-signed-in' })),
+    };
+}
+
+function makeWrapper(state: AuthState) {
+    const Wrapper = ({ children }: { children: React.ReactNode }) => (
+        <AuthAdapterScope adapter={fakeAdapter(state)}>{children}</AuthAdapterScope>
+    );
+    return Wrapper;
+}
+
+describe('useNotifications', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it('signed-out → requestPermission short-circuits with a login toast', async () => {
+        const { result } = renderHook(() => useNotifications(), {
+            wrapper: makeWrapper({ status: 'signed-out' }),
+        });
+
+        let returned: boolean | undefined;
+        await act(async () => {
+            returned = await result.current.requestPermission();
+        });
+
+        expect(returned).toBe(false);
+        expect(toastError).toHaveBeenCalledWith('Please log in first.');
+    });
+
+    it('signed-out → disableNotifications is a no-op', async () => {
+        const { result } = renderHook(() => useNotifications(), {
+            wrapper: makeWrapper({ status: 'signed-out' }),
+        });
+
+        await act(async () => {
+            await result.current.disableNotifications();
+        });
+
+        // No token lookup or HTTP — the guard returns before touching FCM.
+        const { getToken } = await import('@/lib/firebase/client');
+        expect(getToken).not.toHaveBeenCalled();
+    });
+});
