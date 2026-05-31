@@ -12,23 +12,6 @@ vi.mock('@/lib/firebase/client', () => ({
     db: {},
 }));
 
-// Mock useAuth — PerformanceTab itself no longer reads the profile while
-// gating is centralised pre-beta, but useDashboardData (via descendants)
-// still pulls authenticatedApi out of context.
-vi.mock('@/components/auth/FirebaseAuthProvider', () => ({
-    useAuth: () => ({
-        user: { uid: 'viewer-1' },
-        loading: false,
-        authenticatedApi: {
-            get: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
-            getData: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
-            post: vi.fn(),
-            patch: vi.fn(),
-            patchData: vi.fn(),
-        },
-    }),
-}));
-
 function makePrompts(): PromptView[] {
     return [{
         record: {

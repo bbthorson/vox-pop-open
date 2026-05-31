@@ -53,6 +53,25 @@ import {
 } from '@vox-pop/core/ports/auth-port';
 
 /**
+ * Server-session-cookie sync. The Firebase ID token is the client
+ * credential; the httpOnly `__session` cookie is the server's
+ * RSC-readable mirror of it. `refresh()` re-mints the cookie from the
+ * current token; `clear()` deletes it. Both are best-effort (the caller
+ * swallows failures — a stale/missing cookie just means the next RSC
+ * request re-authenticates via the Bearer path).
+ *
+ * Injected (not imported) so the adapter stays HTTP-client-agnostic and
+ * unit-testable; the real wiring in `firebase-adapter-instance.ts` backs
+ * it with `POST` / `DELETE /auth/session`. Omitted on the SSR/stub path.
+ */
+export interface SessionSync {
+    /** Re-mint the `__session` cookie from the current ID token. */
+    refresh(): Promise<void>;
+    /** Delete the `__session` cookie. */
+    clear(): Promise<void>;
+}
+
+/**
  * The minimal Firebase surface the adapter needs, injected rather than
  * imported. See the file header for why.
  */
@@ -67,6 +86,16 @@ export interface FirebaseAuthAdapterDeps {
      * `verification-misconfigured`.
      */
     createRecaptchaVerifier: () => Promise<RecaptchaVerifierLike>;
+    /**
+     * Optional server-session-cookie lifecycle. When provided, the adapter
+     * keeps the `__session` cookie alive on every ID-token rotation and
+     * clears it on `signOut`. This is the behaviour that used to live in
+     * `FirebaseAuthProvider` (`onIdTokenChanged` → `POST /auth/session`,
+     * `logout` → `DELETE /auth/session`); it moved here when that provider
+     * was retired, so every `signOut` caller gets correct teardown. Omitted
+     * in SSR / unit tests.
+     */
+    sessionSync?: SessionSync;
 }
 
 /** Best-effort message extraction for the `cause` fields on `AuthError`. */
@@ -143,6 +172,21 @@ export class FirebaseAuthAdapter implements AuthPort {
                     : { status: 'signed-out' },
             );
         });
+
+        // Keep the server `__session` cookie alive: re-mint it whenever
+        // Firebase rotates the ID token (sign-in + ~hourly refresh). Mirrors
+        // the retired provider's `onIdTokenChanged` → `POST /auth/session`.
+        // Best-effort + fire-and-forget — a failed sync must not wedge auth.
+        if (this.deps.sessionSync) {
+            const sessionSync = this.deps.sessionSync;
+            this.deps.authService.onIdTokenChanged((user) => {
+                if (user) {
+                    void sessionSync.refresh().catch((error) => {
+                        console.warn('[FirebaseAuthAdapter] session refresh failed:', error);
+                    });
+                }
+            });
+        }
     }
 
     private transition(next: AuthState): void {
@@ -359,6 +403,16 @@ export class FirebaseAuthAdapter implements AuthPort {
 
     async signOut(): Promise<Result<void, AuthError>> {
         try {
+            // Delete the server `__session` cookie first (best-effort — a
+            // failed clear must not block client sign-out). Mirrors the
+            // retired provider's `logout` (`DELETE /auth/session` → signOut).
+            if (this.deps.sessionSync) {
+                try {
+                    await this.deps.sessionSync.clear();
+                } catch (error) {
+                    console.warn('[FirebaseAuthAdapter] session clear failed:', error);
+                }
+            }
             await this.deps.authService.signOut();
             // State flips to `signed-out` via the auth-state listener.
             return ok(undefined);

@@ -23,6 +23,8 @@ beforeEach(() => {
 interface FakeAuthService extends AuthService {
     /** Fire the auth-state listener with the given user (or null = signed out). */
     emit(user: User | null): void;
+    /** Fire the ID-token listener (token rotation / sign-in) with the given user. */
+    emitIdToken(user: User | null): void;
 }
 
 function makeFakeUser(overrides: Partial<User> = {}): User {
@@ -36,12 +38,19 @@ function makeFakeUser(overrides: Partial<User> = {}): User {
 
 function makeFakeAuthService(): FakeAuthService {
     let listener: ((user: User | null) => void) | null = null;
+    let idTokenListener: ((user: User | null) => void) | null = null;
     const svc = {
         currentUser: null as User | null,
         onAuthStateChanged: vi.fn((cb: (user: User | null) => void) => {
             listener = cb;
             return () => {
                 listener = null;
+            };
+        }),
+        onIdTokenChanged: vi.fn((cb: (user: User | null) => void) => {
+            idTokenListener = cb;
+            return () => {
+                idTokenListener = null;
             };
         }),
         signInWithPhoneNumber: vi.fn(),
@@ -52,6 +61,10 @@ function makeFakeAuthService(): FakeAuthService {
         emit(user: User | null) {
             svc.currentUser = user;
             listener?.(user);
+        },
+        emitIdToken(user: User | null) {
+            svc.currentUser = user;
+            idTokenListener?.(user);
         },
     };
     return svc as unknown as FakeAuthService;
@@ -80,6 +93,56 @@ function makeHarness(overrides: Partial<FirebaseAuthAdapterDeps> = {}): Harness 
     });
     return { adapter, authService, createRecaptchaVerifier };
 }
+
+// --- Session cookie sync -----------------------------------------------------
+
+describe('FirebaseAuthAdapter — session cookie sync', () => {
+    function makeSessionSync() {
+        return {
+            refresh: vi.fn().mockResolvedValue(undefined),
+            clear: vi.fn().mockResolvedValue(undefined),
+        };
+    }
+
+    it('refreshes the session cookie on an ID-token change while signed in', () => {
+        const sessionSync = makeSessionSync();
+        const { authService } = makeHarness({ sessionSync });
+        authService.emitIdToken(makeFakeUser());
+        expect(sessionSync.refresh).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not refresh on an ID-token change when signed out', () => {
+        const sessionSync = makeSessionSync();
+        const { authService } = makeHarness({ sessionSync });
+        authService.emitIdToken(null);
+        expect(sessionSync.refresh).not.toHaveBeenCalled();
+    });
+
+    it('clears the session cookie on signOut', async () => {
+        const sessionSync = makeSessionSync();
+        const { adapter } = makeHarness({ sessionSync });
+        await adapter.signOut();
+        expect(sessionSync.clear).toHaveBeenCalledTimes(1);
+    });
+
+    it('still signs out (ok) if clearing the session cookie throws', async () => {
+        const sessionSync = {
+            refresh: vi.fn().mockResolvedValue(undefined),
+            clear: vi.fn().mockRejectedValue(new Error('network')),
+        };
+        const { adapter, authService } = makeHarness({ sessionSync });
+        const result = await adapter.signOut();
+        expect(result.ok).toBe(true);
+        expect(authService.signOut).toHaveBeenCalledTimes(1);
+    });
+
+    it('omitting sessionSync is safe — no ID-token subscription, signOut still works', async () => {
+        const { adapter, authService } = makeHarness();
+        expect(authService.onIdTokenChanged).not.toHaveBeenCalled();
+        const result = await adapter.signOut();
+        expect(result.ok).toBe(true);
+    });
+});
 
 // --- State machine -----------------------------------------------------------
 

@@ -7,6 +7,7 @@ import {
     signInWithPhoneNumber,
     signOut,
     onAuthStateChanged,
+    onIdTokenChanged,
     linkWithCredential,
     PhoneAuthProvider,
     signInWithCustomToken,
@@ -17,6 +18,12 @@ export interface AuthService {
     signInWithPhoneNumber(phoneNumber: string, appVerifier: RecaptchaVerifier): Promise<ConfirmationResult>;
     signOut(): Promise<void>;
     onAuthStateChanged(callback: (user: User | null) => void): () => void;
+    /**
+     * Fires on sign-in/out AND on every ID-token refresh (~hourly), unlike
+     * `onAuthStateChanged`. Used to keep the server `__session` cookie in
+     * sync with the rotating Firebase ID token.
+     */
+    onIdTokenChanged(callback: (user: User | null) => void): () => void;
     /** Link a phone credential to an existing account (used by settings/link-phone, NOT by public prompt auth) */
     linkWithCredential(user: User, credential: AuthCredential): Promise<User>;
     signInWithCustomToken(token: string): Promise<User>;
@@ -44,6 +51,10 @@ export class FirebaseAuthService implements AuthService {
 
     onAuthStateChanged(callback: (user: User | null) => void): () => void {
         return onAuthStateChanged(this.auth, callback);
+    }
+
+    onIdTokenChanged(callback: (user: User | null) => void): () => void {
+        return onIdTokenChanged(this.auth, callback);
     }
 
     async linkWithCredential(user: User, credential: AuthCredential): Promise<User> {

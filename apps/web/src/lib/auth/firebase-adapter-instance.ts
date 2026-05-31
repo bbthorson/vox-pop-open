@@ -35,11 +35,42 @@
 import { auth as firebaseAuth } from '@/lib/firebase/client';
 import { FirebaseAuthService } from '@/services/auth-service';
 import { initRecaptchaVerifier } from '@/lib/auth/recaptcha-init';
-import { FirebaseAuthAdapter } from '@/lib/auth/firebase-adapter';
+import { FirebaseAuthAdapter, type SessionSync } from '@/lib/auth/firebase-adapter';
 import { stubAuthAdapter } from '@/lib/auth/stub-adapter';
+import { createAuthenticatedApi } from '@/lib/api/authenticated-client';
+import { api } from '@/lib/api/client';
+import type { Auth } from '@/lib/firebase/client';
 import type { AuthPort } from '@vox-pop/core/ports/auth-port';
 
 let instance: AuthPort | null = null;
+
+/**
+ * Server `__session` cookie lifecycle, wired exactly as the retired
+ * `FirebaseAuthProvider` did:
+ *   - `refresh` → `POST /auth/session` with the current ID token (the
+ *     server mints the httpOnly cookie from the Bearer). Uses an
+ *     authenticated client backed by the live `currentUser.getIdToken`.
+ *   - `clear` → `DELETE /auth/session` (the cookie itself authorizes its
+ *     own deletion; same-origin `api`).
+ * Both `/auth/session` paths are same-origin (SAME_ORIGIN_PATHS carve-out
+ * in `lib/api/client.ts`), so no `CORE_API_BASE_URL` rewrite applies.
+ */
+function createSessionSync(auth: Auth): SessionSync {
+    const authedApi = createAuthenticatedApi({
+        getToken: async (forceRefresh) => {
+            const user = auth.currentUser;
+            return user ? user.getIdToken(forceRefresh) : null;
+        },
+    });
+    return {
+        refresh: async () => {
+            await authedApi.post('/auth/session');
+        },
+        clear: async () => {
+            await api.delete('/auth/session');
+        },
+    };
+}
 
 /**
  * The shared Firebase-backed `AuthPort`. Constructed once on the client;
@@ -55,6 +86,7 @@ export function getFirebaseAuthAdapter(): AuthPort {
         instance = new FirebaseAuthAdapter({
             authService: new FirebaseAuthService(auth),
             createRecaptchaVerifier: () => initRecaptchaVerifier(auth),
+            sessionSync: createSessionSync(auth),
         });
     }
     return instance;

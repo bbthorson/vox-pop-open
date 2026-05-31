@@ -13,12 +13,6 @@ vi.mock('@/hooks/use-prompt-creation', () => ({
   usePromptCreation: vi.fn(),
 }));
 
-vi.mock('@/components/auth/FirebaseAuthProvider', () => ({
-  useAuth: () => ({
-    user: { uid: 'user-1' }
-  }),
-}));
-
 vi.mock('idb-keyval', () => ({
   get: vi.fn(() => Promise.resolve(null)),
   set: vi.fn(() => Promise.resolve()),

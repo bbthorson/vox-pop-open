@@ -10,10 +10,6 @@ vi.mock('@/lib/firebase/client', () => ({
     db: {},
 }));
 
-vi.mock('@/components/auth/FirebaseAuthProvider', () => ({
-    useAuth: () => ({ user: { uid: 'u' }, authenticatedApi: { get: vi.fn(), post: vi.fn(), patch: vi.fn() }, loading: false }),
-}));
-
 function makePrompt(opts: {
     id: string;
     title?: string;

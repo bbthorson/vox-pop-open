@@ -77,19 +77,6 @@ vi.mock('@/lib/api/client', () => ({
     },
 }));
 
-// Mock useAuth — the reply hooks (use-reply-status, use-bulk-actions) consume
-// authenticatedApi post auth-hygiene sweep.
-vi.mock('@/components/auth/FirebaseAuthProvider', () => ({
-    useAuth: () => ({
-        authenticatedApi: {
-            get: vi.fn().mockResolvedValue({}),
-            post: vi.fn().mockResolvedValue({}),
-            patch: vi.fn().mockResolvedValue({}),
-            delete: vi.fn().mockResolvedValue({}),
-        },
-    }),
-}));
-
 describe('ReplyInteractiveFeed', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
