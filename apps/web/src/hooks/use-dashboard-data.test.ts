@@ -10,15 +10,15 @@ vi.mock('@tanstack/react-query', () => ({
   useQueryClient: vi.fn(),
 }));
 
-// Mock useAuth — this hook needs authenticatedApi from context.
-vi.mock('@/components/auth/FirebaseAuthProvider', () => ({
-  useAuth: () => ({
-    authenticatedApi: {
-      get: vi.fn(),
-      post: vi.fn(),
-      patch: vi.fn(),
-      delete: vi.fn(),
-    },
+// The hook gets its client from `useAuthenticatedApi()` (Phase C). React
+// Query is fully mocked below, so the client is never actually invoked —
+// this just satisfies the hook's render-time call.
+vi.mock('@/components/auth/use-authenticated-api', () => ({
+  useAuthenticatedApi: () => ({
+    get: vi.fn(),
+    post: vi.fn(),
+    patch: vi.fn(),
+    delete: vi.fn(),
   }),
 }));
 

@@ -1,7 +1,7 @@
 import { useReducer, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { useAuth } from '@/components/auth/FirebaseAuthProvider';
+import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
 
 // 1. State Interface and Action Types
 
@@ -136,12 +136,12 @@ export function usePromptCreation({
   // Post-flip (NEXT_PUBLIC_CORE_API_BASE_URL set, `api.phonicfactory.com`
   // as a separate origin from `voxpop.phonicfactory.com`), cookies aren't
   // sent cross-origin and the bare client attaches no Authorization
-  // header → 401 → "Failed to create prompt" for every user. Switch to
-  // `authenticatedApi.raw`, which attaches a fresh Firebase ID token via
-  // the FirebaseAuthProvider's `getToken` callback. Matches the auth-
-  // hygiene rule in CLAUDE.md ("protected `/api/v1/*` callers must use
-  // `authenticatedApi`").
-  const { authenticatedApi } = useAuth();
+  // header → 401 → "Failed to create prompt" for every user. Uses
+  // `authenticatedApi.raw`, which attaches a fresh token via the
+  // AuthPort adapter's `getToken` (Phase C: was the FirebaseAuthProvider
+  // callback). Matches the auth-hygiene rule in CLAUDE.md ("protected
+  // `/api/v1/*` callers must use `authenticatedApi`").
+  const authenticatedApi = useAuthenticatedApi();
 
   // Action: Start the audio recording.
   const startRecording = useCallback(() => {

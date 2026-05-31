@@ -3,7 +3,7 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef } from 'react';
 import type { ReplyView } from 'shared/types';
-import { useAuth } from '@/components/auth/FirebaseAuthProvider';
+import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
 import {
     replyFeedFilterKey,
     type FeedReadFilter,
@@ -61,7 +61,7 @@ function buildPath(filters: ReplyFeedFilters, cursor: string | undefined): strin
 }
 
 export function useReplyFeed(filters: ReplyFeedFilters) {
-    const { authenticatedApi } = useAuth();
+    const authenticatedApi = useAuthenticatedApi();
 
     const query = useInfiniteQuery({
         queryKey: ['replies-feed', replyFeedFilterKey(filters)],

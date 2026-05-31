@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import type { PromptView, ReplyView } from 'shared/types';
 import { useMemo } from 'react';
-import { useAuth } from '@/components/auth/FirebaseAuthProvider';
+import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
 
 // Paginated standard shape post envelope-Phase-3: `data.items` holds
 // the array, `data.nextCursor` the cursor. `apiData<PromptPage>` unwraps
@@ -18,7 +18,7 @@ interface UseDashboardDataProps {
 }
 
 export function useDashboardData({ searchQuery = '', activePromptId, showArchived = false }: UseDashboardDataProps = {}) {
-    const { authenticatedApi } = useAuth();
+    const authenticatedApi = useAuthenticatedApi();
 
     // 1. Prompts Query
     // Note: RecentPromptsListClient's onSnapshot listener writes into this cache

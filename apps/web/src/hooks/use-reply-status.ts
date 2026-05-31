@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useAuth } from '@/components/auth/FirebaseAuthProvider';
+import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
 import type { ReplyView } from 'shared/types';
 import { toast } from 'sonner';
 
@@ -11,7 +11,7 @@ interface UseReplyStatusOptions {
 
 export function useReplyStatusMutation({ activePromptId }: UseReplyStatusOptions = {}) {
   const queryClient = useQueryClient();
-  const { authenticatedApi } = useAuth();
+  const authenticatedApi = useAuthenticatedApi();
 
   return useMutation({
     mutationFn: async ({ replyId, status }: { replyId: string; status: ReplyStatus }) => {

@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useAuth } from '@/components/auth/FirebaseAuthProvider';
+import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
 import type { ReplyView } from 'shared/types';
 import { TIMING } from '@/config/timing';
 import { useDebounce } from './use-debounce';
@@ -36,7 +36,7 @@ interface SearchResponse {
 const MIN_QUERY_LENGTH = 2;
 
 export function useReplySearch(query: string, filters: ReplySearchFilters = {}) {
-    const { authenticatedApi } = useAuth();
+    const authenticatedApi = useAuthenticatedApi();
     const debouncedQuery = useDebounce(query, TIMING.SEARCH_DEBOUNCE);
 
     // Stable projection of the filter object for both the queryKey and the

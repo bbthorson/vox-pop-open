@@ -34,10 +34,10 @@ vi.mock('@/lib/api/upload-audio', () => ({
 // asserted).
 const mockApiPostData = vi.fn().mockResolvedValue({ promptId: 'prompt789' });
 const mockApiRaw = vi.fn();
-vi.mock('@/components/auth/FirebaseAuthProvider', () => ({
-  useAuth: () => ({
-    authenticatedApi: { postData: mockApiPostData, raw: mockApiRaw },
-  }),
+// The hook now gets its client from `useAuthenticatedApi()` (Phase C),
+// not `useAuth().authenticatedApi` — mock the new hook.
+vi.mock('@/components/auth/use-authenticated-api', () => ({
+  useAuthenticatedApi: () => ({ postData: mockApiPostData, raw: mockApiRaw }),
 }));
 
 describe('usePromptCreation', () => {
