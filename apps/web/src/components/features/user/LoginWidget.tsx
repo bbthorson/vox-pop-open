@@ -18,7 +18,7 @@ import {
 import { Button } from '../../ui/button';
 import { Input } from "../../ui/input";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "../../ui/form";
-import { Loader2, KeyRound, ArrowLeft, Mail, ExternalLink } from 'lucide-react';
+import { Loader2, KeyRound, ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../../auth/FirebaseAuthProvider';
 import type { ProfileView } from 'shared/types';
@@ -36,12 +36,6 @@ const PHASE_TRANSITION = {
   exit: { opacity: 0, y: -8 },
   transition: { duration: 0.22, ease: [0.4, 0, 0.2, 1] as [number, number, number, number] },
 };
-
-// Schema for validating the input (phone or email).
-// Phone digit count is validated dynamically per country code in the submit handler.
-const loginSchema = z.object({
-  identifier: z.string().min(1, "This field is required"),
-});
 
 // Validate redirect URLs: only allow relative paths to prevent open redirects.
 // Absolute URLs (even https://) are rejected because an attacker could craft
@@ -76,37 +70,9 @@ const otpSchema = z.object({
 // Default country code for phone numbers (extensible via CountryCodeSelect).
 const DEFAULT_COUNTRY_CODE: CountryCode = '+1';
 
-/**
- * Maps common email domains to their webmail URLs.
- * Returns null for unrecognized domains (custom/corporate mail).
- */
-function getEmailProviderUrl(email: string): { name: string; url: string } | null {
-  const domain = email.split('@')[1]?.toLowerCase();
-  if (!domain) return null;
-
-  const providers: Record<string, { name: string; url: string }> = {
-    'gmail.com':       { name: 'Gmail',       url: 'https://mail.google.com' },
-    'googlemail.com':  { name: 'Gmail',       url: 'https://mail.google.com' },
-    'outlook.com':     { name: 'Outlook',     url: 'https://outlook.live.com' },
-    'hotmail.com':     { name: 'Outlook',     url: 'https://outlook.live.com' },
-    'live.com':        { name: 'Outlook',     url: 'https://outlook.live.com' },
-    'yahoo.com':       { name: 'Yahoo Mail',  url: 'https://mail.yahoo.com' },
-    'icloud.com':      { name: 'iCloud Mail', url: 'https://www.icloud.com/mail' },
-    'me.com':          { name: 'iCloud Mail', url: 'https://www.icloud.com/mail' },
-    'mac.com':         { name: 'iCloud Mail', url: 'https://www.icloud.com/mail' },
-    'protonmail.com':  { name: 'Proton Mail', url: 'https://mail.proton.me' },
-    'proton.me':       { name: 'Proton Mail', url: 'https://mail.proton.me' },
-    'aol.com':         { name: 'AOL Mail',    url: 'https://mail.aol.com' },
-    'zoho.com':        { name: 'Zoho Mail',   url: 'https://mail.zoho.com' },
-    'fastmail.com':    { name: 'Fastmail',    url: 'https://www.fastmail.com' },
-  };
-
-  return providers[domain] ?? null;
-}
-
 // Defines the possible steps in the login flow.
 
-type LoginStep = 'enterPhone' | 'enterEmail' | 'verifyOtp' | 'emailSent' | 'collectReplierInfo' | 'completed' | 'error';
+type LoginStep = 'enterPhone' | 'verifyOtp' | 'collectReplierInfo' | 'completed' | 'error';
 
 const replierInfoSchema = z.object({
   displayName: z.string().min(2, "Name must be at least 2 characters").max(50, "Name is too long"),
@@ -154,11 +120,6 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
   const [globalError, setGlobalError] = useState<string | null>(null);
   // Stores the phone number that has been successfully sent an OTP.
   const [verifiedPhoneNumber, setVerifiedPhoneNumber] = useState<string | null>(null);
-  // Stores the email for magic link flow.
-  const [emailToVerify, setEmailToVerify] = useState<string | null>(null);
-  // When magic link lands but localStorage email is missing, prompt in-page
-  const [needsMagicLinkEmail, setNeedsMagicLinkEmail] = useState(false);
-  const [magicLinkEmailInput, setMagicLinkEmailInput] = useState('');
   // A ref to hold the reCAPTCHA verifier instance.
   const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
   // State to track where to redirect after successful login
@@ -203,129 +164,6 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
     }
   }, [auth]);
 
-  // Effect to handle Magic Link verification on mount
-  useEffect(() => {
-    const verifyMagicLink = async () => {
-      if (!authService || !auth) return;
-      if (authService.isSignInWithEmailLink(window.location.href)) {
-        console.log('[LoginWidget] Detected Magic Link sign-in');
-        setIsLoading(true);
-        const email = window.localStorage.getItem('emailForSignIn');
-        if (!email) {
-          // Email missing from localStorage (private browsing or different device).
-          // Show an in-page form instead of a jarring window.prompt().
-          setNeedsMagicLinkEmail(true);
-          setIsLoading(false);
-          return;
-        }
-
-        if (email) {
-          try {
-            await authService.signInWithMagicLink(email, window.location.href);
-            window.localStorage.removeItem('emailForSignIn');
-
-            const currentUser = authService.currentUser;
-            if (currentUser) {
-              // Create session cookie (authenticatedApi handles token + retry)
-              await authenticatedApi.post('/auth/session');
-              toast.success('Successfully signed in with email!');
-
-              // Handle popup mode (e.g. embedded widget auth)
-              const mode = paramMode;
-              const targetOrigin = getValidatedPopupOrigin(paramOrigin);
-              if (mode === 'popup' || window.opener) {
-                const token = await authenticatedApi.getToken();
-                const userDocRef = doc(db, 'users', currentUser.uid);
-                const userDocSnap = await getDoc(userDocRef);
-                const userData = userDocSnap.exists() ? userDocSnap.data() as ProfileView : null;
-                window.opener?.postMessage({
-                  type: 'vox-pop-auth-success',
-                  token,
-                  user: { uid: currentUser.uid, handle: userData?.handle || null }
-                }, targetOrigin);
-                window.close();
-                return;
-              }
-
-              // Check user profile and redirect (mirrors OTP success path)
-              const userDocRef = doc(db, 'users', currentUser.uid);
-              const userDocSnap = await getDoc(userDocRef);
-              setCurrentStep('completed');
-
-              if (userDocSnap.exists()) {
-                const userProfile = userDocSnap.data() as ProfileView;
-                const returnUrl = paramRedirect;
-                const finalRedirect = isValidRedirect(returnUrl) ? returnUrl : getRedirectPath(userProfile);
-                onLoginSuccess?.(userProfile);
-                setRedirectPath(finalRedirect!);
-              } else {
-                // New user — create profile stub and redirect to onboarding
-                const newUser: Partial<ProfileView> = {
-                  id: currentUser.uid,
-                  handle: "",
-                  createdAt: new Date(),
-                };
-                await setDoc(userDocRef, newUser);
-                const returnUrl = paramRedirect;
-                if (returnUrl && isValidRedirect(returnUrl)) {
-                  setRedirectPath(`/onboard?redirect=${encodeURIComponent(returnUrl)}`);
-                } else {
-                  setRedirectPath('/onboard');
-                }
-              }
-            }
-          } catch (error) {
-            console.error('Error signing in with magic link', error);
-            setGlobalError('Failed to sign in with email link. It may have expired.');
-            toast.error('Sign-in failed');
-          }
-        }
-        setIsLoading(false);
-      }
-    };
-
-    verifyMagicLink();
-  }, [auth, authService, authenticatedApi, onLoginSuccess, paramMode, paramOrigin, paramRedirect]);
-
-  // Handle magic link email confirmation when localStorage is empty
-  const handleMagicLinkEmailConfirm = useCallback(async () => {
-    if (!magicLinkEmailInput.trim() || !authService) return;
-    setIsLoading(true);
-    setGlobalError(null);
-    try {
-      await authService.signInWithMagicLink(magicLinkEmailInput.trim(), window.location.href);
-      window.localStorage.removeItem('emailForSignIn');
-      setNeedsMagicLinkEmail(false);
-
-      const currentUser = authService.currentUser;
-      if (currentUser) {
-        await authenticatedApi.post('/auth/session');
-        toast.success('Successfully signed in with email!');
-        const userDocRef = doc(db, 'users', currentUser.uid);
-        const userDocSnap = await getDoc(userDocRef);
-        setCurrentStep('completed');
-        if (userDocSnap.exists()) {
-          const userProfile = userDocSnap.data() as ProfileView;
-          const returnUrl = paramRedirect;
-          const finalRedirect = isValidRedirect(returnUrl) ? returnUrl : getRedirectPath(userProfile);
-          onLoginSuccess?.(userProfile);
-          setRedirectPath(finalRedirect!);
-        } else {
-          const newUser: Partial<ProfileView> = { id: currentUser.uid, handle: "", createdAt: new Date() };
-          await setDoc(userDocRef, newUser);
-          const returnUrl = paramRedirect;
-          setRedirectPath(returnUrl && isValidRedirect(returnUrl) ? `/onboard?redirect=${encodeURIComponent(returnUrl)}` : '/onboard');
-        }
-      }
-    } catch (error) {
-      console.error('Error confirming magic link email:', error);
-      setGlobalError('Failed to sign in. The link may have expired.');
-      toast.error('Sign-in failed');
-    } finally {
-      setIsLoading(false);
-    }
-  }, [magicLinkEmailInput, authService, authenticatedApi, onLoginSuccess, paramRedirect]);
-
   // Effect to handle redirection after successful login and auth state update.
   // Uses window.location.href (full page navigation) instead of router.push
   // to guarantee the fresh __session cookie is included in the request.
@@ -337,8 +175,7 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
       isRedirectingRef.current = true;
       console.log('[LoginWidget] Redirecting via window.location.href to:', redirectPath);
       window.location.href = redirectPath;
-    } else if (user && !isLoading && currentStep === 'enterPhone' && !authService?.isSignInWithEmailLink(window.location.href)) {
-      // NOTE: Added check for authService?.isSignInWithEmailLink to avoid redirecting too early during magic link verify
+    } else if (user && !isLoading && currentStep === 'enterPhone') {
       // If the user is already logged in and lands on this page, we must ensure
       // the server-side session is valid before redirecting.
       // This prevents a redirect loop if the session cookie is missing/expired.
@@ -376,13 +213,7 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
       };
       syncSessionAndRedirect();
     }
-  }, [redirectPath, user, isLoading, currentStep, logout, authService, authenticatedApi, paramRedirect]);
-
-  // Form instance for the identifier input.
-  const loginForm = useForm<z.infer<typeof loginSchema>>({
-    resolver: zodResolver(loginSchema),
-    defaultValues: { identifier: '' },
-  });
+  }, [redirectPath, user, isLoading, currentStep, logout, authenticatedApi, paramRedirect]);
 
   // Form instance for the OTP input.
   const otpForm = useForm<z.infer<typeof otpSchema>>({
@@ -395,7 +226,7 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
     defaultValues: { displayName: '', bio: '' },
   });
 
-  const handlePhoneSubmit = useCallback(async (data: z.infer<typeof loginSchema>): Promise<boolean> => {
+  const handlePhoneSubmit = useCallback(async (data: { identifier: string }): Promise<boolean> => {
     setIsLoading(true);
     setGlobalError(null);
     const input = data.identifier.replace(/\D/g, ''); // Strip formatting
@@ -453,37 +284,6 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
       setIsLoading(false);
     }
   }, [authService, countryCode]);
-
-  const handleEmailSubmit = useCallback(async (data: z.infer<typeof loginSchema>): Promise<boolean> => {
-    setIsLoading(true);
-    setGlobalError(null);
-    const input = data.identifier.trim();
-
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(input)) {
-      setGlobalError('Enter a valid email address');
-      setIsLoading(false);
-      return false;
-    }
-
-    if (!authService) return false;
-    try {
-      await authService.sendMagicLink(input);
-      window.localStorage.setItem('emailForSignIn', input);
-      setEmailToVerify(input);
-      setCurrentStep('emailSent');
-      toast.success('Magic Link Sent!', { description: `Check your email at ${input}` });
-      return true;
-    } catch (error: unknown) {
-      console.error('Error sending magic link:', error);
-      const errorMessage = error instanceof Error ? error.message : 'Failed to send magic link.';
-      setGlobalError(errorMessage);
-      toast.error('Failed to send link');
-      return false;
-    } finally {
-      setIsLoading(false);
-    }
-  }, [authService]);
 
 
   /**
@@ -689,8 +489,8 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
   // Step progress indicator
   const stepProgress = (() => {
     switch (currentStep) {
-      case 'enterPhone': case 'enterEmail': return 1;
-      case 'verifyOtp': case 'emailSent': return 2;
+      case 'enterPhone': return 1;
+      case 'verifyOtp': return 2;
       case 'collectReplierInfo': return 3;
       case 'completed': return 4;
       default: return 0;
@@ -712,7 +512,7 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
       )}
 
       {/* Step progress dots (hidden for email flow which has fewer steps) */}
-      {!isCheckingAuth && currentStep !== 'completed' && currentStep !== 'error' && currentStep !== 'enterEmail' && currentStep !== 'emailSent' && (
+      {!isCheckingAuth && currentStep !== 'completed' && currentStep !== 'error' && (
         <div className="flex items-center justify-center gap-2 mb-6" role="progressbar" aria-valuenow={stepProgress} aria-valuemin={0} aria-valuemax={totalSteps} aria-label="Login progress">
           {Array.from({ length: totalSteps }, (_, i) => (
             <div
@@ -725,39 +525,12 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
         </div>
       )}
 
-      {/* Magic link email confirmation (when localStorage is missing) */}
-      {needsMagicLinkEmail && (
-        <motion.div key="needsMagicLinkEmail" {...PHASE_TRANSITION} className="space-y-4">
-          <div className="text-center space-y-2">
-            <Mail className="h-10 w-10 text-primary mx-auto" />
-            <h3 className="text-lg font-medium">Confirm your email</h3>
-            <p className="text-sm text-muted-foreground">
-              Please enter the email address you used to sign in.
-            </p>
-          </div>
-          <div className="relative">
-            <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-            <Input
-              placeholder="user@example.com"
-              value={magicLinkEmailInput}
-              onChange={(e) => setMagicLinkEmailInput(e.target.value)}
-              className="pl-10"
-              autoFocus
-            />
-          </div>
-          {globalError && <p className="text-sm text-destructive text-center">{globalError}</p>}
-          <Button onClick={handleMagicLinkEmailConfirm} disabled={isLoading || !magicLinkEmailInput.trim()} className="w-full">
-            {isLoading ? <Loader2 className="animate-spin h-5 w-5" /> : 'Confirm'}
-          </Button>
-        </motion.div>
-      )}
-
       {/* Phases swap with a shared slide-up transition. No `mode="wait"`
           because tests (and users with reduced-motion) need the next phase
           to mount immediately rather than wait for an exit animation. */}
       <AnimatePresence>
         {/* Step 1a: Phone Entry — DialPad-driven */}
-        {currentStep === 'enterPhone' && !isCheckingAuth && !needsMagicLinkEmail && (
+        {currentStep === 'enterPhone' && !isCheckingAuth && (
           <motion.div key="enterPhone" {...PHASE_TRANSITION} className="space-y-6">
             <DialPad
               error={globalError}
@@ -778,17 +551,6 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
               >
                 {isLoading ? <Loader2 className="animate-spin h-5 w-5" /> : 'Send code'}
               </Button>
-              <button
-                type="button"
-                className="w-full text-sm text-muted-foreground hover:text-foreground transition-colors py-2"
-                onClick={() => {
-                  setGlobalError(null);
-                  loginForm.reset();
-                  setCurrentStep('enterEmail');
-                }}
-              >
-                Use email instead
-              </button>
             </div>
             {process.env.NODE_ENV === 'development' && (
               <Button
@@ -810,104 +572,11 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
           </motion.div>
         )}
 
-        {/* Step 1b: Email Entry */}
-        {currentStep === 'enterEmail' && (
-          <motion.div key="enterEmail" {...PHASE_TRANSITION}>
-            <Form {...loginForm}>
-              <form onSubmit={loginForm.handleSubmit(handleEmailSubmit)} className="space-y-6">
-                <FormField
-                  control={loginForm.control}
-                  name="identifier"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel htmlFor="identifier">Email Address</FormLabel>
-                      <FormControl>
-                        <div className="relative">
-                          <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-                          <Input id="identifier" placeholder="user@example.com" {...field} className="pl-10" />
-                        </div>
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <div className="space-y-2">
-                  <Button type="submit" disabled={isLoading} className="w-full">
-                    {isLoading ? <Loader2 className="animate-spin h-5 w-5" /> : 'Send Magic Link'}
-                  </Button>
-                  <button
-                    type="button"
-                    className="w-full text-sm text-muted-foreground hover:text-foreground transition-colors py-2"
-                    onClick={() => {
-                      setGlobalError(null);
-                      loginForm.reset();
-                      setCurrentStep('enterPhone');
-                    }}
-                  >
-                    Use phone instead
-                  </button>
-                </div>
-                <p className="text-[10px] text-muted-foreground text-center">
-                  Protected by reCAPTCHA{' '}
-                  <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" className="underline">Privacy</a>
-                  {' · '}
-                  <a href="https://policies.google.com/terms" target="_blank" rel="noopener noreferrer" className="underline">Terms</a>
-                </p>
-              </form>
-            </Form>
-          </motion.div>
-        )}
       </AnimatePresence>
 
-      {(currentStep === 'enterPhone' || currentStep === 'enterEmail') && globalError && (
+      {currentStep === 'enterPhone' && globalError && (
         <p className="text-sm text-destructive text-center mt-4">{globalError}</p>
       )}
-
-      {/* Step 1.5: Email Sent State */}
-      {currentStep === 'emailSent' && (() => {
-        const provider = emailToVerify ? getEmailProviderUrl(emailToVerify) : null;
-        return (
-          <motion.div key="emailSent" {...PHASE_TRANSITION} className="space-y-6 text-center">
-            <div className="flex justify-center">
-              <Mail className="h-12 w-12 text-primary" />
-            </div>
-            <div className="space-y-2">
-              <h3 className="text-lg font-medium">Check your email</h3>
-              <p className="text-muted-foreground text-sm">
-                We sent a sign-in link to <span className="font-semibold">{emailToVerify}</span>
-              </p>
-            </div>
-            {provider && (
-              <Button
-                variant="default"
-                className="w-full"
-                onClick={() => window.open(provider.url, '_blank', 'noopener')}
-              >
-                <ExternalLink className="h-4 w-4 mr-2" />
-                Open {provider.name}
-              </Button>
-            )}
-            <Button
-              variant={provider ? 'outline' : 'default'}
-              disabled={isLoading}
-              onClick={async () => {
-                if (!emailToVerify) return;
-                await handleEmailSubmit({ identifier: emailToVerify });
-              }}
-              className="w-full"
-            >
-              {isLoading ? 'Sending...' : 'Resend Link'}
-            </Button>
-            <Button
-              variant="ghost"
-              onClick={() => setCurrentStep('enterPhone')}
-              className="w-full"
-            >
-              <ArrowLeft className="h-4 w-4 mr-2" /> Back
-            </Button>
-          </motion.div>
-        );
-      })()}
 
       {/* Step 2: OTP verification form */}
       {currentStep === 'verifyOtp' && (

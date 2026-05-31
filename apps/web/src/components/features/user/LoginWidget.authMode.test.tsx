@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import LoginWidget from './LoginWidget';
 import { useAuth } from '../../auth/FirebaseAuthProvider';
 import { useSearchParams, useRouter } from 'next/navigation';
@@ -48,28 +47,12 @@ describe('LoginWidget unified flow', () => {
         } as unknown as ReturnType<typeof useAuth>);
     });
 
-    it('should start on phone entry by default', () => {
+    it('starts on phone entry (the DialPad) — phone-OTP-only after the magic-link drop', () => {
         render(<LoginWidget />);
-        // DialPad renders its own prompt text + numeric keys instead of a
-        // labeled <Input>. Presence of the "1" key + "Use email instead"
-        // link is enough to assert the phone phase is mounted.
+        // DialPad renders numeric keys; the "1" key confirms the phone phase
+        // is mounted. The "Use email instead" toggle is gone — magic link was
+        // dropped, so phone OTP is the sole login path.
         expect(screen.getByRole('button', { name: '1' })).toBeDefined();
-        expect(screen.getByText('Use email instead')).toBeDefined();
-    });
-
-    it('should switch to email entry when "Use email instead" is clicked', async () => {
-        const user = userEvent.setup();
-        render(<LoginWidget />);
-        await user.click(screen.getByText('Use email instead'));
-        expect(screen.getByLabelText(/Email Address/i)).toBeDefined();
-        expect(screen.getByText('Use phone instead')).toBeDefined();
-    });
-
-    it('should switch back to phone from email entry', async () => {
-        const user = userEvent.setup();
-        render(<LoginWidget />);
-        await user.click(screen.getByText('Use email instead'));
-        await user.click(screen.getByText('Use phone instead'));
-        expect(screen.getByRole('button', { name: '1' })).toBeDefined();
+        expect(screen.queryByText('Use email instead')).toBeNull();
     });
 });
