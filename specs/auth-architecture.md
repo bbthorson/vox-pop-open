@@ -1,16 +1,22 @@
 # Authentication Architecture
 
-> **Migration in progress (2026-05-30).** The client-side auth surface
-> described below is being rebuilt against a typed port + adapter
-> pattern. The canonical contract landed in PR #517 at
-> [`packages/core/ports/auth-port.ts`](../packages/core/ports/auth-port.ts);
-> the full migration plan (Steps 2–7, plus Step 8 future-flagged) lives
-> at [`specs/drafts/auth-hardening.md`](drafts/auth-hardening.md). This
-> doc still describes what's *deployed* (e.g. `AuthService`,
-> `useAuth()`'s current shape, the racing readiness signals); each
-> step's PR will fold its post-state into this doc, and after Phase A
-> completes `auth-hardening.md` will be folded in here as well so
-> there's a single canonical client-side auth reference.
+> **Status (2026-05-30): Phase A complete.** The client-side auth surface
+> has been rebuilt against a typed port + adapter pattern. The canonical
+> contract lives at [`packages/core/ports/auth-port.ts`](../packages/core/ports/auth-port.ts)
+> (PR #517); the `FirebaseAuthAdapter` + `StubAuthAdapter`, the
+> root-mounted `AuthAdapterScope`, the `Result`/`AuthError` message
+> catalog, and reCAPTCHA-on-the-port have all landed (Steps 2–7). The
+> design doc that drove this work has been **folded into this doc** — its
+> rationale into [Background](#background-why-the-typed-auth-port-exists),
+> its forward-looking parts into [Future Work](#future-work). This is now
+> the single canonical client-side auth reference.
+>
+> **Still deployed (legacy):** the `FirebaseAuthProvider` + `useAuth()`
+> shape documented below is what most components still read. Migrating
+> those ~27 consumers onto `useAuthAdapter()` / `useAuthState()` — and
+> retiring the legacy provider, which fully closes the remount race — is
+> **Phase C**, tracked in
+> [`specs/drafts/auth-finalization-plan.md`](drafts/auth-finalization-plan.md).
 >
 > **See also** (sibling tier-1 / tier-2 docs):
 >
@@ -337,3 +343,83 @@ Firestore rules already check org membership via `exists(organizations/{authorId
 | `/api/v1/organizations/{orgId}/invites` | POST | admin+ | Create invite |
 | `/api/v1/organizations/{orgId}/invites/{inviteId}` | POST | authenticated | Accept invite |
 | `/api/v1/users/switch-org` | POST | authenticated | Switch active org context |
+
+## Background: Why the typed auth port exists
+
+> Folded in from the now-removed `specs/drafts/auth-hardening.md` (B.5 of
+> the auth finalization). Kept as the design rationale; the *live* shape is
+> documented in the sections above and in the contract at
+> [`packages/core/ports/auth-port.ts`](../packages/core/ports/auth-port.ts).
+
+### The failure modes that motivated it
+
+Bugs 1–3 from the post-roadmap follow-ups all traced back to the same
+client-side auth design seams:
+
+1. **Silent `null` from `getToken()`** — overloaded across four distinct
+   meanings (not signed in / hydrating / refresh failed / lost mid-call).
+   Callers couldn't tell which, so error copy + recovery were guesswork.
+2. **Aggressive `forceRefresh: true`** on every protected call — a
+   200ms–3s token round-trip per action, for no benefit.
+3. **Three racing readiness signals** (`loading: boolean`,
+   `user: User | null`, `authService.currentUser`) with no single source
+   of truth.
+4. **Per-route-group `<AuthenticatedProviders>` mounts** → cross-layout
+   remount races (Bug 3's amplifier).
+5. **Five fragmented user-facing error strings** for three underlying
+   causes.
+6. **reCAPTCHA filed under public-page UX** rather than auth
+   infrastructure.
+
+The port collapses these: a Zod-validated `AuthState` machine (one source
+of truth), `Result<T, AuthError>` token retrieval (exhaustive handling,
+no silent `null`), opt-in `forceRefresh`, one root-mounted provider with
+per-layout adapter injection, a single `AuthError`→copy catalog, and
+reCAPTCHA as a port method.
+
+### Design principles it's anchored to
+
+| Principle | What it means for auth |
+|---|---|
+| **Hexagonal ports + adapters** | The auth contract is a port; Firebase / stub / future DID are interchangeable adapters that satisfy it. |
+| **Zod at boundaries** | Auth state + error are Zod-validated discriminated unions, not free-form TS shapes that drift. |
+| **Type safety non-negotiable** | No silent `null`; exhaustive matching on state + error variants, enforced by the compiler. |
+| **Public-first API** | The surface is shaped like a shippable SDK — small, principled, no internal Firebase handles leaking out. |
+| **DID-portable** | The contract anticipates AT-Proto OAuth as a same-shape adapter, not a future refactor. |
+| **Embed-portable** | The same port serves Firebase-backed apps/web and the anonymous `apps/embed` flow. |
+| **Lazy SDK loading** | Provider hoisting must not regress the ~200kB anonymous-route chunk savings (PR #397). |
+
+## Future Work
+
+> Forward-looking items folded in from `auth-hardening.md`. Not scheduled —
+> each ships when the timing's right; none gates "finalized."
+
+### `DidAuthAdapter` for AT-Proto OAuth (the "Step 8" the port was shaped for)
+
+A new `apps/web/src/lib/auth/did-adapter.ts` implementing `AuthPort`
+against `@atproto/oauth-client-browser`. Because consumers depend on the
+port (not on `FirebaseAuthAdapter`), AT-Proto becomes an **adapter swap** —
+inject `DidAuthAdapter` on the layouts that want DID-backed auth — not a
+component rewrite. It can coexist with `FirebaseAuthAdapter` during
+migration. See [`specs/4c-atproto-prompts.md`](4c-atproto-prompts.md) for
+the OAuth flow that today writes identity via core-api system endpoints.
+
+### Embed port as a `Pick<>` of the canonical port
+
+`packages/embed-ui`'s `AuthProvider` interface (used by `ReplyDot`) can
+become `Pick<AuthPort, 'subscribe' | 'getState' | 'getToken'>` — the read +
+token surface the iframe needs (sign-in happens on the host domain after
+the embed-redirect handoff). Keeping it a `Pick<>` rather than optional
+methods on the full port keeps apps/web call sites null-check-free. Blocked
+on embed-ui taking a `@vox-pop/core` dependency, which the carve-out
+currently avoids.
+
+### Open questions
+
+- **Adapter swap mid-session.** Can the adapter change while a session is
+  live (e.g. phone-via-Firebase → DID without re-auth)? A `DidAuthAdapter`
+  design dependency — flagged so the adapter API doesn't preclude it.
+- **4a loading-paradigm overlap.** Auth-hydration UX (skeleton vs. blank
+  vs. SSR-rendered) is part of the separate 4a loading-paradigm work. The
+  port already exposes hydration via `state.status === 'hydrating'`, so 4a
+  can key off it without inventing another `loading` flag.

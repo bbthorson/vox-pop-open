@@ -16,11 +16,12 @@
 > the "finalization done" summary.
 >
 > **Companion docs (read alongside):**
-> - [`specs/drafts/auth-hardening.md`](auth-hardening.md) — the design.
->   The contract shape + migration steps. Each step in Phase A below
->   corresponds 1:1 with a step in the hardening spec § 2.2.
-> - [`specs/auth-architecture.md`](../auth-architecture.md) — the live
->   architecture doc. Will absorb auth-hardening.md at Phase B § B.5.
+> - [`specs/auth-architecture.md`](../auth-architecture.md) — the live,
+>   now-canonical architecture doc. As of B.5 it has **absorbed**
+>   `auth-hardening.md` (the design rationale → its § Background; the
+>   forward-looking parts → its § Future Work). `auth-hardening.md` was
+>   deleted in that fold — git history has the original for anyone who
+>   wants the as-written design.
 > - [`specs/drafts/post-roadmap-followups.md`](post-roadmap-followups.md)
 >   — handoff doc that catalogued Bugs 1–4 and led to this work.
 
@@ -42,7 +43,7 @@
 
 ### What's done so far in the migration
 
-Per `auth-hardening.md` § 2.2 sequenced steps:
+Per the sequenced steps (originally `auth-hardening.md` § 2.2, now detailed in this plan below):
 
 - **Step 1: Define the canonical `AuthPort` contract** — ✅ Landed in #517.
 - **Step 2: `FirebaseAuthAdapter`** — ✅ Landed in #522.
@@ -60,7 +61,7 @@ Tight scope:
 1. **Client-side auth runs against `AuthPort`** end-to-end. No more direct `firebase/auth` imports from React components; no `useAuth()` callers reading from a state machine that doesn't exist.
 2. **Server-side auth** (`require-session`, the session cookie verification path) is **unchanged** — settled in PR-F3b, stays settled.
 3. **`apps/identity/` is not built** — but every decision in the new auth surface is verified DID-portable and tier-2-friendly via the docs. Future extraction is "drop-in adapter + extract people/CRM," not a redesign.
-4. **One canonical doc** for the client-side auth/identity story. `auth-architecture.md` becomes the live description; `auth-hardening.md` folds in.
+4. **One canonical doc** for the client-side auth/identity story. `auth-architecture.md` is the live description; the design doc has folded in (B.5 done). ✅
 5. **Cross-references in place** — anyone reading `auth-architecture.md` finds their way to `people-enrichment-split.md` / `people-lexicon-prior-art.md` / `data-separation.md` § identity service without grepping. (✅ landed in #519.)
 
 What's **not** in "finalized":
@@ -74,7 +75,7 @@ What's **not** in "finalized":
 
 ### Phase A — Land the migration (Steps 2–7)
 
-Each step is an independently shippable PR with explicit acceptance criteria from `auth-hardening.md` § 2.2.
+Each step is an independently shippable PR with explicit acceptance criteria (originally from `auth-hardening.md` § 2.2, now detailed in this plan below).
 
 #### Step 2 — `FirebaseAuthAdapter` implementing `AuthPort`
 
@@ -285,16 +286,16 @@ Runs in parallel with Phase A — each Phase-A step has a doc consequence.
 
 **Task:** #19
 
-#### B.5 — Fold `auth-hardening.md` INTO `auth-architecture.md`
+#### B.5 — Fold `auth-hardening.md` INTO `auth-architecture.md` ✅ Done
 
-**After:** All of Phase A (Steps 2–7) complete.
+**After:** All of Phase A (Steps 2–7) complete. ✅
 
-**What happens:**
-- The "Failure modes catalog" from `auth-hardening.md` Part 1 becomes a "Historical: why this exists" section in `auth-architecture.md`.
-- The Part 1 design (port shape, adapter strategy, React surface) merges into the appropriate existing sections of `auth-architecture.md` — most should already be there post-B.2/B.3/B.4.
-- Step 8 (DID adapter) becomes a forward-looking "Future work" section.
-- Delete `specs/drafts/auth-hardening.md` (it's now historical and lives in git history if anyone wants the source).
-- **DO NOT** delete `specs/drafts/auth-finalization-plan.md` (this file) yet — Phase B.6 and Phase C still depend on the per-step instructions inside it. The deletion happens in B.7 below, as the very last commit of the finalization.
+**What happened:**
+- The failure-modes catalog from `auth-hardening.md` Part 1 became the `auth-architecture.md` § "Background: Why the typed auth port exists" section (failure modes + design-principles table).
+- The Part 1 design (port shape, adapter strategy, React surface) was already captured in `auth-architecture.md` post-B.2/B.3/B.4 (the `Result`/catalog, `AuthAdapterScope`, and reCAPTCHA sections) + the contract code, so it wasn't re-duplicated.
+- Step 8 (DID adapter) + the open questions (adapter-swap-mid-session, 4a overlap) + the embed `Pick<>` design became `auth-architecture.md` § "Future Work".
+- Deleted `specs/drafts/auth-hardening.md` (the original lives in git history). Its top-banner pointer + the "where the contract lives" entry in this plan were repointed at the folded sections.
+- **DID NOT** delete `specs/drafts/auth-finalization-plan.md` (this file) — Phase B.6 and Phase C still depend on the per-step instructions inside it. The deletion happens in B.7, as the very last commit of the finalization.
 
 **Effort:** 1–2 hours.
 
@@ -443,8 +444,8 @@ The plan tasks are scaffolded in the project task list as #13–#21 (live at pla
 ### Where the contract lives
 - **Canonical contract:** `packages/core/ports/auth-port.ts` (landed in #517)
 - **Tests:** `packages/core/ports/auth-port.test.ts` (26 tests, pinning every variant + the exhaustive-switch pattern)
-- **Design:** `specs/drafts/auth-hardening.md` (the spec; folds into auth-architecture.md at Phase B.5)
-- **Live architecture:** `specs/auth-architecture.md` (the eventual single canonical doc)
+- **Design:** folded into `specs/auth-architecture.md` §§ Background + Future Work as of B.5 (the original `auth-hardening.md` was deleted; see git history).
+- **Live architecture:** `specs/auth-architecture.md` (the single canonical doc).
 
 ### Things to NOT redo
 - Don't re-derive the contract shape — it's locked in #517 + #516.
