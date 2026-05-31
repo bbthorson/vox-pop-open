@@ -4,7 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { User, LogIn } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { useAuth } from '@/components/auth/FirebaseAuthProvider';
+import { useAuthState } from '@/components/auth/auth-adapter-scope';
 
 /**
  * Centered @handle link for the header on public prompt pages.
@@ -27,11 +27,16 @@ export function PublicPromptHeaderHandle({ handle }: { handle: string }) {
  * or a sign-in link if not.
  */
 export function PublicPageHeaderAction() {
-  const { user, loading } = useAuth();
+  // Read-state migration onto the AuthPort (Phase C). `useAuthState()`'s
+  // server/first-paint snapshot is `signed-out`, so we branch on
+  // `signed-in` vs. not — no `hydrating → null` branch is needed (and it
+  // would add an extra transition). On anonymous routes the stub adapter
+  // reports `signed-out` → "Sign in" (unchanged). On an authed route the
+  // worst case is a brief "Sign in" before the adapter settles to
+  // `signed-in` → the dashboard icon — acceptable for a header affordance.
+  const authState = useAuthState();
 
-  if (loading) return null;
-
-  if (user) {
+  if (authState.status === 'signed-in') {
     return (
       <Button variant="ghost" size="icon" asChild title="My Dashboard" aria-label="My Dashboard">
         <Link href="/dashboard">

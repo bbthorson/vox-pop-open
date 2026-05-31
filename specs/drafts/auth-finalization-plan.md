@@ -343,7 +343,9 @@ No code lands; the draft just stays buildable for whenever product wants passkey
 
 Runs after Step 5 (when the new patterns are stable enough to be worth codifying).
 
-#### C.1 — New skill: `port-useauth-consumer`
+#### C.1 — New skill: `port-useauth-consumer` ✅ Skill + read-state pilot landed
+
+**Status:** The skill exists at `.claude/skills/port-useauth-consumer/SKILL.md`, grounded in a **read-state pilot**: `PublicPageHeaderAction` (`PublicPromptHeaderActions.tsx`) migrated `user`/`loading` → `useAuthState()`, with a new `PublicPromptHeaderActions.test.tsx` (3 states under a fake-adapter `AuthAdapterScope`). The pilot surfaced two findings now baked into the skill: (1) the **`authenticatedApi` category** (18/27 consumers) needs a `useAuthenticatedApi()` hook (token-provider backed by `adapter.getToken`) — build it in the first HTTP batch; (2) the **`useAuthState()` SSR snapshot is `signed-out`**, so branch on `signed-in` vs. not (a `hydrating → null` branch adds an extra transition); add a `mounted` guard only when zero-flash is required. The skill also documents the batch order + the final-batch `FirebaseAuthProvider` retirement.
 
 **What:** Mechanically port one `useAuth()` consumer from the legacy shape to the new `AuthPort` shape. Recipe:
 1. Identify which port methods the caller uses (typically `getToken`, `signIn`, sometimes `state.user`).
