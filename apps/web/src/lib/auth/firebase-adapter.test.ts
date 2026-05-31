@@ -49,9 +49,6 @@ function makeFakeAuthService(): FakeAuthService {
         linkWithCredential: vi.fn(),
         signInWithCustomToken: vi.fn(),
         createPhoneCredential: vi.fn(),
-        sendMagicLink: vi.fn(),
-        isSignInWithEmailLink: vi.fn(),
-        signInWithMagicLink: vi.fn(),
         emit(user: User | null) {
             svc.currentUser = user;
             listener?.(user);

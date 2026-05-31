@@ -14,9 +14,6 @@ import {
   type ConfirmationResult,
   signInWithCustomToken,
   connectAuthEmulator,
-  sendSignInLinkToEmail,
-  isSignInWithEmailLink,
-  signInWithEmailLink,
   initializeRecaptchaConfig
 } from 'firebase/auth';
 import {
@@ -185,9 +182,6 @@ export {
   linkWithCredential,
   PhoneAuthProvider,
   signInWithCustomToken,
-  sendSignInLinkToEmail,
-  isSignInWithEmailLink,
-  signInWithEmailLink,
   // messaging
   getMessaging,
   getToken,

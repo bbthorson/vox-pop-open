@@ -10,9 +10,6 @@ import {
     linkWithCredential,
     PhoneAuthProvider,
     signInWithCustomToken,
-    sendSignInLinkToEmail,
-    isSignInWithEmailLink,
-    signInWithEmailLink,
 } from '@/lib/firebase/client';
 
 export interface AuthService {
@@ -24,9 +21,6 @@ export interface AuthService {
     linkWithCredential(user: User, credential: AuthCredential): Promise<User>;
     signInWithCustomToken(token: string): Promise<User>;
     createPhoneCredential(verificationId: string, verificationCode: string): AuthCredential;
-    sendMagicLink(email: string): Promise<void>;
-    isSignInWithEmailLink(url: string): boolean;
-    signInWithMagicLink(email: string, url: string): Promise<ConfirmationResult | User>;
 }
 
 export class FirebaseAuthService implements AuthService {
@@ -64,25 +58,5 @@ export class FirebaseAuthService implements AuthService {
 
     createPhoneCredential(verificationId: string, verificationCode: string): AuthCredential {
         return PhoneAuthProvider.credential(verificationId, verificationCode);
-    }
-
-    async sendMagicLink(email: string): Promise<void> {
-        const actionCodeSettings = {
-            // URL you want to redirect back to. The domain (www.example.com) for this
-            // URL must be in the authorized domains list in the Firebase Console.
-            url: window.location.href,
-            // This must be true.
-            handleCodeInApp: true,
-        };
-        return sendSignInLinkToEmail(this.auth, email, actionCodeSettings);
-    }
-
-    isSignInWithEmailLink(url: string): boolean {
-        return isSignInWithEmailLink(this.auth, url);
-    }
-
-    async signInWithMagicLink(email: string, url: string): Promise<ConfirmationResult | User> {
-        const result = await signInWithEmailLink(this.auth, email, url);
-        return result.user;
     }
 }
