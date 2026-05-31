@@ -10,7 +10,7 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useAuth } from '@/components/auth/FirebaseAuthProvider';
+import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
 import { cn } from '@/lib/utils';
 
 interface OrgOption {
@@ -32,7 +32,7 @@ interface OrgContextSwitcherProps {
  */
 export function OrgContextSwitcher({ currentOrgId, orgs }: OrgContextSwitcherProps) {
     const router = useRouter();
-    const { authenticatedApi } = useAuth();
+    const authenticatedApi = useAuthenticatedApi();
 
     const handleSwitch = useCallback(async (orgId: string | null) => {
         if (orgId === currentOrgId) return;

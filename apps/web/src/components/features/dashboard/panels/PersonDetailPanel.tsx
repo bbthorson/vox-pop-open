@@ -14,7 +14,7 @@ import { PanelHeader } from '@/components/layout/PanelHeader';
 import { Skeleton } from '@/components/ui/skeleton';
 import { getInitials } from '@/lib/utils/get-initials';
 import { TIMING } from '@/config/timing';
-import { useAuth } from '@/components/auth/FirebaseAuthProvider';
+import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
 import { NotesField } from '../NotesField';
 import type { EnrichedReplier, ReplyView } from 'shared/types';
 
@@ -42,7 +42,7 @@ interface PersonDetailPanelProps {
  * Replies and Performance tabs already use.
  */
 export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
-    const { authenticatedApi } = useAuth();
+    const authenticatedApi = useAuthenticatedApi();
     const queryClient = useQueryClient();
     const [newTag, setNewTag] = useState('');
     const handle = person?.profile.handle ?? null;

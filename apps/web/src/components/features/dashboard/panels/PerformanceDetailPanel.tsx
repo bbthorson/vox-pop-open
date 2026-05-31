@@ -7,7 +7,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Archive, ArrowLeft, BarChart3, Eye } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
-import { useAuth } from '@/components/auth/FirebaseAuthProvider';
+import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
 import { PanelHeader } from '@/components/layout/PanelHeader';
 import { PromptActionMenu } from '../PromptActionMenu';
 
@@ -27,7 +27,7 @@ interface PerformanceDetailPanelProps {
  */
 export function PerformanceDetailPanel({ prompt, onBack }: PerformanceDetailPanelProps) {
     const queryClient = useQueryClient();
-    const { authenticatedApi } = useAuth();
+    const authenticatedApi = useAuthenticatedApi();
     const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
 
     if (!prompt) {

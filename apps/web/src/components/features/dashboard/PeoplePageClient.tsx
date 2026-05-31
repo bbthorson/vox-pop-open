@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { PeopleClient } from '@/components/features/dashboard/PeopleClient';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TIMING } from '@/config/timing';
-import { useAuth } from '@/components/auth/FirebaseAuthProvider';
+import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
 import type { EnrichedReplier } from 'shared/types';
 
 interface PeopleListData {
@@ -30,7 +30,7 @@ export function PeoplePageClient({
   initialPersonId,
   currentOrgId = null,
 }: PeoplePageClientProps) {
-  const { authenticatedApi } = useAuth();
+  const authenticatedApi = useAuthenticatedApi();
 
   // Data is pre-populated via server-side HydrationBoundary in
   // dashboard/page.tsx, which sets the cache to `{ enrichedRepliers }`

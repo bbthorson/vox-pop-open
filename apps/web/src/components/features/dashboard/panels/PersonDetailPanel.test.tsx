@@ -13,18 +13,19 @@ vi.mock('@/lib/firebase/client', () => ({
 
 const mockGet = vi.fn();
 const mockPost = vi.fn();
-vi.mock('@/components/auth/FirebaseAuthProvider', () => ({
-    useAuth: () => ({
-        user: { uid: 'viewer-1' },
-        loading: false,
-        authenticatedApi: {
-            get: mockGet,
-            getData: mockGet,
-            patchData: vi.fn(),
-            post: mockPost,
-            patch: vi.fn(),
-        },
-    }),
+// PersonDetailPanel reads its client from `useAuthenticatedApi()` (Phase C).
+// Return a STABLE reference (matching production's memoized hook) so the
+// panel's `useCallback`s keyed on `authenticatedApi` don't re-create each
+// render. (`mock`-prefixed so vitest allows it inside the hoisted factory.)
+const mockAuthenticatedApi = {
+    get: mockGet,
+    getData: mockGet,
+    patchData: vi.fn(),
+    post: mockPost,
+    patch: vi.fn(),
+};
+vi.mock('@/components/auth/use-authenticated-api', () => ({
+    useAuthenticatedApi: () => mockAuthenticatedApi,
 }));
 
 // NotesField does its own debounce + save; just stub it to its initialValue

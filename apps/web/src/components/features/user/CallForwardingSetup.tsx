@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Phone, CheckCircle, AlertCircle, Loader2, Copy, PhoneForwarded, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { useAuth } from '@/components/auth/FirebaseAuthProvider';
+import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
 import { StepProgressBar } from '@/components/ui/step-progress-bar';
 
 type WizardStep = 'idle' | 'phone-input' | 'tier-select' | 'instructions' | 'verifying' | 'verified' | 'failed';
@@ -44,7 +44,7 @@ const STEP_PROGRESS: Record<WizardStep, number> = {
 };
 
 export default function CallForwardingSetup() {
-    const { authenticatedApi } = useAuth();
+    const authenticatedApi = useAuthenticatedApi();
     const api = authenticatedApi.telephony;
     const [step, setStep] = useState<WizardStep>('idle');
     const [phone, setPhone] = useState('');

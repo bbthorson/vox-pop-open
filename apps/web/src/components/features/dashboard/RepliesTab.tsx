@@ -14,7 +14,7 @@ import {
 import { useReplySearch } from '@/hooks/use-reply-search';
 import { useReplyStatusMutation } from '@/hooks/use-reply-status';
 import { useUrlSyncedSelection } from '@/hooks/use-url-synced-selection';
-import { useAuth } from '@/components/auth/FirebaseAuthProvider';
+import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
 import { ApiError } from '@/lib/api/client';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { PromptView, ReplyView } from 'shared/types';
@@ -206,7 +206,7 @@ export function RepliesTab({
     // hydrated that key in `page.tsx`, in which case the first paint is
     // instant; otherwise the query fires once on mount.
     const inFeedReply = replies.find((r) => r.record.id === selectedReplyId) ?? null;
-    const { authenticatedApi } = useAuth();
+    const authenticatedApi = useAuthenticatedApi();
     const fallbackReplyQuery = useQuery({
         queryKey: ['reply', selectedReplyId],
         // Only fetch when (a) an id is selected and (b) it's not already in

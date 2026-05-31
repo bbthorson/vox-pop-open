@@ -6,7 +6,7 @@ import { Archive, Eye } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
-import { useAuth } from '@/components/auth/FirebaseAuthProvider';
+import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
 import { PromptActionMenu } from './PromptActionMenu';
 
 interface PromptActionBarProps {
@@ -24,7 +24,7 @@ interface PromptActionBarProps {
  */
 export function PromptActionBar({ prompt, size = 'compact' }: PromptActionBarProps) {
     const queryClient = useQueryClient();
-    const { authenticatedApi } = useAuth();
+    const authenticatedApi = useAuthenticatedApi();
     const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
 
     const isActive = prompt.record.status === 'live';
