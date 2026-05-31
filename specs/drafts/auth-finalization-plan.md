@@ -301,9 +301,13 @@ Runs in parallel with Phase A — each Phase-A step has a doc consequence.
 
 **Task:** #19
 
-#### B.6 — Re-derive `auth-passkeys.md` against `AuthPort`
+#### B.6 — Re-derive `auth-passkeys.md` against `AuthPort` ✅ Done
 
-**After:** Step 5 (the `Result` migration locks in the shape passkeys would integrate against).
+**After:** Step 5 (the `Result` migration locks in the shape passkeys would integrate against). ✅
+
+**What landed:** `auth-passkeys.md` gained a "Client integration against the `AuthPort`" section re-expressing passkey **sign-in** as a `{ method: 'passkey' }` `SignInOptions` variant (single-step — no `confirmSignIn`; `SignInResult` variant `{ method: 'passkey' }`). The `FirebaseAuthAdapter` owns the WebAuthn `startAuthentication` → verify → `signInWithCustomToken` orchestration internally; components call `auth.signIn({ method: 'passkey' })` via `useAuthAdapter()`. Documented: passkey errors map onto the existing `AuthError` catalog except user-cancel (`NotAllowedError`), which needs a `{ code: 'cancelled' }` variant added *when the adapter lands*; **registration** stays a Settings-scoped `registerPasskey()` helper (not a port method — it doesn't change auth state). The legacy-shaped client bits (§§ 6.4 / 8.2 / E.2) are flagged inline as superseded. Backend (§§ 3–11) unchanged — port-independent. No code lands. The `auth-architecture.md` "See also" passkeys line was updated to match.
+
+**Original framing (kept for reference):**
 
 **What changes:** The existing draft at `specs/drafts/auth-passkeys.md` (~395 lines) is shaped against the legacy `useAuth()` API. Rewrite passkey sign-in / register to land as a third `SignInOptions` variant on the port:
 

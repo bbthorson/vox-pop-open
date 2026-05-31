@@ -35,9 +35,10 @@
 >   type + `com.voxpop.people.*` RPC namespace) for the eventual
 >   `apps/identity/` surface.
 > - [`specs/drafts/auth-passkeys.md`](drafts/auth-passkeys.md) —
->   passkey implementation plan. Drafted against the legacy
->   `useAuth()` shape; will be re-derived against the new port
->   (Step 5 sibling work) before any code lands.
+>   passkey implementation plan. Re-derived against the port (B.6): the
+>   passkey *client* flow is a `{ method: 'passkey' }` `SignInOptions`
+>   variant on `AuthPort`; the backend (simplewebauthn endpoints) is
+>   port-independent. Still no code lands.
 > - [`specs/4c-atproto-prompts.md`](4c-atproto-prompts.md) — AT-Proto
 >   OAuth flow that today writes identity into core-api system
 >   endpoints; will swap to a `DidAuthAdapter` against `AuthPort` in

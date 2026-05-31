@@ -3,6 +3,19 @@
 > **Status:** Plan, no code yet. Reviewed by user before implementation begins.
 > **Owner:** Phase E of the HTML5/PWA roadmap (after Phases A, B, D shipped).
 > **Scope:** Web only. Mobile (Expo) deferred.
+>
+> **Re-derived against `AuthPort` (2026-05-30 — Phase B.6 of the auth
+> finalization).** The original draft wired the passkey *client* flow
+> through the legacy `useAuth()` / `signInWithCustomToken` /
+> `FirebaseAuthProvider` plumbing. With the typed auth port now landed
+> ([`packages/core/ports/auth-port.ts`](../../packages/core/ports/auth-port.ts),
+> see [`auth-architecture.md`](../auth-architecture.md)), passkey
+> **sign-in** is re-expressed as a `SignInOptions` variant on the port —
+> see [§ Client integration against the `AuthPort`](#client-integration-against-the-authport).
+> The **backend** design (§§ 3–11: simplewebauthn, the four
+> `/auth/passkey/*` endpoints, the Firestore model) is unchanged — it's
+> independent of the client auth port. Still no code lands; this just
+> keeps the draft buildable against the current architecture.
 
 ---
 
@@ -30,6 +43,87 @@ A "Passkeys" section listing the user's registered passkeys (name + created/last
 - Mobile (Expo) registration or sign-in.
 - Conditional mediation autofill.
 - Account-recovery flow when user loses all passkeys (phone-OTP fallback covers it).
+
+---
+
+## Client integration against the `AuthPort`
+
+> Phase B.6 re-derivation. Supersedes the legacy-`useAuth()`-shaped client
+> bits elsewhere in this doc (flagged inline where they appear).
+
+Passkey **sign-in** is a `SignInOptions` variant on the canonical
+`AuthPort` — not a bespoke `passkey-service.ts` the component calls, and
+not direct `signInWithCustomToken` coupling. The port stays the single
+client-side auth surface; passkeys are one more `method`.
+
+### The port additions
+
+```ts
+// packages/core/ports/auth-port.ts — extended when the passkey adapter lands
+export type SignInOptions =
+    | { method: 'firebase-phone'; phoneNumber: string; verifier: RecaptchaVerifierLike }
+    | { method: 'passkey'; userVerification?: 'required' | 'preferred' };  // ← new
+
+export type SignInResult =
+    | { method: 'firebase-phone'; confirmationId: string }
+    | { method: 'passkey' };  // ← new: single-step, no confirm
+```
+
+Passkey sign-in is **single-step** — unlike phone-OTP there's no
+`confirmSignIn` round-trip (the OS biometric prompt *is* the second
+factor). `signIn({ method: 'passkey' })` resolves directly to signed-in,
+so the caller never touches `confirmSignIn` for this method.
+
+### What the adapter does (orchestration moves off the component)
+
+`FirebaseAuthAdapter.signIn({ method: 'passkey', ... })` owns the whole
+WebAuthn dance the original §§ 6.4 / 8.2 / E.2 put in a component-level
+`passkey-service.ts`:
+
+1. `POST /auth/passkey/authenticate/options` → `{ options, challengeId }`.
+2. `startAuthentication(options)` — the `@simplewebauthn/browser` call; the OS picker.
+3. `POST /auth/passkey/authenticate/verify` → `{ customToken, uid }`.
+4. `signInWithCustomToken(customToken)` — **inside the adapter**, against its
+   injected Firebase `Auth`. The `onIdTokenChanged` listener (now the
+   adapter's, not `FirebaseAuthProvider`'s) flips state to `signed-in` and
+   the session-cookie sync runs — same as every other sign-in path.
+5. Returns `ok({ method: 'passkey' })`.
+
+No component imports `@simplewebauthn/browser` or calls
+`signInWithCustomToken`. `LoginWidget`'s "Sign in with a passkey" button
+just calls `auth.signIn({ method: 'passkey' })` (where `auth =
+useAuthAdapter()`) and branches on the `Result`.
+
+### Errors → the typed `AuthError` catalog
+
+Passkey failures map onto the existing `AuthError` union (rendered via
+`describeAuthError`, see `auth-error-messages.ts`):
+
+| Passkey failure | `AuthError` | Notes |
+|---|---|---|
+| Verify failed (bad assertion, RP/origin mismatch) | `invalid-credential` `which: 'token'` | server 401 |
+| Counter rollback (cloned credential) | `invalid-credential` `which: 'token'` | server 401 + security log |
+| Rate-limited (`RATE_LIMITS.auth`) | `rate-limited` | |
+| Custom-token mint / network failure | `internal-error` | |
+| **User dismissed the OS prompt** (`NotAllowedError`) | **needs a new `cancelled` code** | Not a failure — distinct UX (no error toast). Per the port's "no speculative codes" rule, add `{ code: 'cancelled' }` to `AuthErrorSchema` **when the passkey adapter actually lands**, not before. |
+
+### Registration is NOT on the port
+
+Adding a passkey from Settings happens while the user is **already signed
+in** — it doesn't change auth *state*, so it's not a `signIn` variant and
+doesn't belong on the `AuthPort` (which models state + token + sign-in
+lifecycle). Keep registration as a small Settings-scoped concern: a
+`registerPasskey()` helper (the `passkey-service` of the original E.3
+plan) that calls `register/options` + `register/verify` directly and
+refreshes the list. It acquires its token via `auth.getToken()`, but it's
+not a port method.
+
+### Consumer-migration ordering
+
+`LoginWidget` + `SettingsForm` are two of the ~27 `useAuth()` consumers
+Phase C migrates onto `useAuthAdapter()`. Passkeys should land **after**
+those two are ported (or port them as part of the passkey work) — the
+button code above assumes `useAuthAdapter()`, not the legacy `useAuth()`.
 
 ---
 
@@ -213,7 +307,7 @@ All four mount under `/api/v1/auth/passkey/`. Implemented in new file `apps/core
 7. Mint a Firebase custom token: `getAdminAuth().createCustomToken(uid)`.
 8. Return `{ ok: true, customToken, uid }`.
 
-**Client follow-up:** call `signInWithCustomToken(customToken)` (already exists in [auth-service.ts](apps/web/src/services/auth-service.ts)). This triggers `onIdTokenChanged` in `FirebaseAuthProvider`, which posts to `/auth/session` and creates the `__session` cookie — same as every other sign-in path.
+**Client follow-up:** the **`FirebaseAuthAdapter` (not the component)** completes sign-in — it calls `signInWithCustomToken(customToken)` against its injected `Auth`, which triggers `onIdTokenChanged` → `/auth/session` cookie creation, same as every other path. Callers see only `auth.signIn({ method: 'passkey' })` resolving to `ok`. See [§ Client integration against the `AuthPort`](#client-integration-against-the-authport) — this supersedes the original "component calls `signInWithCustomToken`" framing.
 
 **Error cases:** 400 challenge invalid, 401 verification failed, 401 counter rollback detected (log loud).
 
@@ -289,6 +383,15 @@ LoginWidget                 Client passkey-service                core-api      
 ```
 
 ---
+
+> **Post-re-derivation note (B.6):** in the sign-in walkthrough (8.2), the
+> "Client passkey-service" column is the **`FirebaseAuthAdapter`** —
+> `startAuthentication` and `signInWithCustomToken` run *inside*
+> `auth.signIn({ method: 'passkey' })`, not in a component. The component
+> (`LoginWidget`) only calls the port method and branches on the `Result`.
+> In the registration walkthrough (8.1), the column represents the
+> Settings-scoped `registerPasskey()` helper, which is **not** a port
+> method (the user is already signed in). See [§ Client integration against the `AuthPort`](#client-integration-against-the-authport).
 
 ## 9. Rate limiting
 
@@ -374,8 +477,9 @@ simplewebauthn ships test fixtures we can use to forge valid assertions.
 
 ### E.2 — Frontend service + login button (next milestone)
 - `apps/web/package.json` — add `@simplewebauthn/browser`
-- `apps/web/src/services/passkey-service.ts` — wraps browser API + HTTP calls
-- `apps/web/src/components/features/user/LoginWidget.tsx` — "Sign in with a passkey" button
+- `apps/web/src/lib/auth/firebase-adapter.ts` — implement the `{ method: 'passkey' }` `signIn` branch (the WebAuthn `startAuthentication` → verify → `signInWithCustomToken` orchestration; extend `SignInOptions`/`SignInResult` on the port). A thin `passkey-service.ts` helper can hold the `@simplewebauthn/browser` + HTTP glue the adapter calls — but the public surface is `auth.signIn({ method: 'passkey' })`, not a service the component imports.
+- `apps/web/src/components/features/user/LoginWidget.tsx` — "Sign in with a passkey" button calling `auth.signIn({ method: 'passkey' })` (`auth = useAuthAdapter()`). Port `LoginWidget` off legacy `useAuth()` first (Phase C).
+- Add a `{ code: 'cancelled' }` variant to `AuthErrorSchema` + a `describeAuthError` mapping (user dismissed the OS prompt — the one new error code passkeys genuinely need).
 
 ### E.3 — SettingsForm passkey management
 - `apps/web/src/components/features/user/SettingsForm.tsx` — add passkeys section
