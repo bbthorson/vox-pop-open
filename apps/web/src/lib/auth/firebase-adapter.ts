@@ -133,6 +133,9 @@ function classifySignInError(error: unknown): AuthError {
         case 'auth/missing-verification-code':
         case 'auth/code-expired':
             return { code: 'invalid-credential', which: 'code' };
+        case 'auth/credential-already-in-use':
+        case 'auth/provider-already-linked':
+            return { code: 'credential-in-use' };
         case 'auth/too-many-requests':
             return { code: 'rate-limited' };
         case 'auth/captcha-check-failed':

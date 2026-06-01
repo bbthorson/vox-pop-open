@@ -123,6 +123,11 @@ export function describeAuthError(error: AuthError): AuthErrorMessage {
                     // Canary for the inner `which` union + runtime fallback.
                     return assertNever(error.which);
             }
+        case 'credential-in-use':
+            return {
+                message: 'That phone number is already linked to a different account. Please use a different number.',
+                recovery: 'refresh',
+            };
         case 'rate-limited':
             return {
                 message: error.retryAfterSeconds

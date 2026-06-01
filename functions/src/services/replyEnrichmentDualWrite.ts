@@ -21,6 +21,7 @@
  */
 import * as admin from "firebase-admin";
 import { db } from "../admin";
+import type { ReplyEnrichmentRecord } from "@vox-pop/shared";
 
 /**
  * The set of `ReplyRecord` fields that live on the enrichment doc
@@ -30,38 +31,39 @@ import { db } from "../admin";
  * `ReplyEnrichmentRecordSchema`'s fields from
  * `packages/shared/types/records.ts`.
  *
- * Update this set if `ReplyEnrichmentRecordSchema` adds a new lifted
- * field — drift between the two means writes for the new field would
- * silently land on the wrong doc.
- *
  * **`notes` belongs here even though the spec's § 1 table doesn't list
  * it.** Reasoning: `transcribeAndScore` writes `notes: aiResult.summary`
  * as a default initial value, and the hydrator only ever reads `notes`
  * from enrichment. Routing it here is what makes that default surface
  * in the UI. Manual user edits via `updateReplyNotes` already write
  * directly to the enrichment doc — those keep working unchanged.
+ *
+ * The `satisfies` guard below is a compile-time exhaustiveness check:
+ * if `ReplyEnrichmentRecordSchema` adds or removes a field (excluding
+ * `id`), TypeScript will error here, prompting a sync of this set.
  */
-const AI_ENRICHMENT_FIELDS = new Set<string>([
-    // AI core (Gemini-generated)
-    "aiStatus",
-    "aiError",
-    "aiSummary",
-    "aiLabels",
-    "transcription",
-    "sentiment",
-    "energyLevel",
-    "engagementScore",
-    "notes",
-    // Voice isolation (paid tier)
-    "enhancedAudioUrl",
-    "enhancedStoragePath",
-    // Social-share video (paid tier)
-    "socialVideoUrl",
-    "socialVideoStoragePath",
-    "socialVideoStatus",
-    "socialVideoError",
-    "socialVideoSourceAudio",
-]);
+type _EnrichmentField = Exclude<keyof ReplyEnrichmentRecord, "id">;
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+const _AI_ENRICHMENT_FIELDS_GUARD = {
+    notes: true,
+    aiStatus: true,
+    aiError: true,
+    aiSummary: true,
+    aiLabels: true,
+    transcription: true,
+    sentiment: true,
+    energyLevel: true,
+    engagementScore: true,
+    enhancedAudioUrl: true,
+    enhancedStoragePath: true,
+    socialVideoUrl: true,
+    socialVideoStoragePath: true,
+    socialVideoStatus: true,
+    socialVideoError: true,
+    socialVideoSourceAudio: true,
+} satisfies Record<_EnrichmentField, true>;
+
+const AI_ENRICHMENT_FIELDS = new Set<string>(Object.keys(_AI_ENRICHMENT_FIELDS_GUARD));
 
 /**
  * Splits an update map by destination: AI-cluster fields go to the

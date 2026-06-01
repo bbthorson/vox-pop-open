@@ -2,8 +2,8 @@
   "mcpServers": {
     "firebase": {
       "type": "stdio",
-      "command": "npx",
-      "args": ["firebase-tools", "experimental:mcp"]
+      "command": "firebase",
+      "args": ["experimental:mcp"]
     }
   }
 }
