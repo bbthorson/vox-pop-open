@@ -141,7 +141,18 @@ jobs:
                 # ancestor and behave normally.
                 if grep -q "refusing to merge unrelated histories" "$merge_err"; then
                   echo "→ unrelated histories detected; bridging via --allow-unrelated-histories"
-                  if ! git merge -Xsubtree="$prefix" --no-ff --allow-unrelated-histories \
+                  # `-Xtheirs` auto-resolves the inevitable add/add conflict
+                  # when both histories independently created the same file
+                  # (e.g. lexicons/README.md — added directly on public in
+                  # PR #1, and present in private's synced history). Private
+                  # is the source of truth for every synced subtree ("never
+                  # edit on public"), so favouring the incoming side is
+                  # correct. This only fires for the ONE-TIME bridge: once the
+                  # merge commit lands, future syncs share a common ancestor
+                  # and never reach this branch. Without it the bridge aborts
+                  # and the WHOLE sync fails — silently stranding core-api
+                  # behind master (this blocked the #529 /replies fix for days).
+                  if ! git merge -Xsubtree="$prefix" -Xtheirs --no-ff --allow-unrelated-histories \
                       -m "sync: bridge $prefix unrelated histories ($GITHUB_SHA)" \
                       "origin/$branch"; then
                     cat "$merge_err"

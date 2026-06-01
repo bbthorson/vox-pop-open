@@ -87,7 +87,13 @@ for prefix in "${SUBTREES[@]}"; do
             # common ancestor and behave normally.
             if grep -q "refusing to merge unrelated histories" "$merge_err"; then
                 echo "→ unrelated histories detected; bridging via --allow-unrelated-histories"
-                if ! git merge -Xsubtree="$prefix" --no-ff --allow-unrelated-histories \
+                # `-Xtheirs` auto-resolves the add/add conflict when both
+                # histories independently created the same file (e.g.
+                # lexicons/README.md). Private is the source of truth for
+                # synced subtrees, so favouring the incoming side is correct.
+                # One-time only: after the bridge commit lands, future syncs
+                # share a common ancestor. Mirrors sync-public-core.yml.
+                if ! git merge -Xsubtree="$prefix" -Xtheirs --no-ff --allow-unrelated-histories \
                         -m "sync: bridge $prefix unrelated histories" "origin/$branch"; then
                     cat "$merge_err" >&2
                     echo "✗ bridge merge failed for $prefix — resolve manually" >&2
