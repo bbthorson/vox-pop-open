@@ -123,6 +123,12 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Deployment manifests — written by the deploy script via Admin SDK.
+    // Not meaningful to end users; block all client access.
+    match /_deployments/{docId} {
+      allow read, write: if false;
+    }
+
 
     // Organizations Collection
     match /organizations/{orgId} {
