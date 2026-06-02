@@ -1,8 +1,8 @@
 # Embed Widget Carve-Out — Design Sketch
 
-> **Status:** Design sketch, no code yet. User flagged as a target after the open-core cleanup completes.
-> **Owner:** Future open-core work — the embed bundle ships alongside `vox-pop-core` once carved out.
-> **Scope:** New `apps/embed/` workspace (Vite + React), new `packages/embed-ui/` (shared UI), plus minimal apps/web changes.
+> **Status:** Phase 1 shipped — `apps/embed/` (Vite + React) and `packages/embed-ui/` (shared UI) both exist. Phases 2–4 deferred.
+> **Owner:** Open-core work — the embed bundle ships alongside `vox-pop-core`.
+> **Scope:** `apps/embed/` workspace, `packages/embed-ui/` (shared UI), plus minimal apps/web changes.
 
 ---
 

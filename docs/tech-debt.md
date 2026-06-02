@@ -137,7 +137,7 @@ lexicon exists, else it would leak premium AI output fields. Reference:
 
 ### Embed widget carve-out (Phases 2–4)
 
-**Spec:** `specs/drafts/embed-widget-carve-out.md` — Phase 1 likely done; Phases 2–4 deferred.
+**Spec:** `specs/drafts/embed-widget-carve-out.md` — Phase 1 shipped (`apps/embed/` + `packages/embed-ui/` exist); Phases 2–4 deferred.
 
 ---
 
@@ -182,7 +182,7 @@ Decisions needed before implementation can start.
 |---|----------|---------------|
 | 1 | **Read-path latency** — Two Firestore reads per record (canonical + enrichment). Worth measuring before optimizing. | `specs/data-separation.md` § 13 |
 | 2 | **Identity-merge deployable threshold** — When does `apps/identity/` earn its own service vs. staying in apps/web? | `specs/data-separation.md` § 13 |
-| 3 | **Embed widget home** — When does `packages/embed-ui/` graduate to `apps/embed/`? | `specs/data-separation.md` § 13 |
+| 3 | **Embed widget Phase 2–4** — Snippet generator, OAuth popup, AT Proto sign-in. When do these get prioritized? | `specs/drafts/embed-widget-carve-out.md` |
 | 4 | **API gateway** — Programmatic POST access: direct on `apps/core-api` or build `apps/api-gateway/`? | `specs/data-separation.md` § 13 |
 | 5 | **Partial enrichment failure** — Serve `partial-with-null` or `500` when a tier-2 enrichment read fails? | `specs/data-separation.md` § 13 |
 | 6 | **Auth adapter swap mid-session** — Can the adapter change while a session is live? | `specs/auth-architecture.md` § Future Work |
