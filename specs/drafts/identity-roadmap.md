@@ -1,9 +1,8 @@
 # Identity roadmap
 
-> **Status:** Scoping draft, authored 2026-05-31. Captures the direction
-> decisions taken while finishing the auth finalization (the `useAuth` →
-> `AuthPort` migration). Not an implementation plan per feature yet — each
-> phase below gets its own scoped PR/spec when it's picked up.
+> **Status:** Phase I shipped 2026-06-02 (PR #552). Phase II and org identity
+> remain deferred. See `docs/tech-debt.md` § Deferred Features for Phase II
+> scope.
 >
 > **Companion docs:**
 > - [`specs/auth-architecture.md`](../auth-architecture.md) — the live
@@ -63,7 +62,7 @@ The long-term goal is vox-pop-native AT-Proto identities (e.g.
 `@brad.voxpop.audio`). That's **two distinct builds** — important not to
 conflate them:
 
-### Phase I — Log in with an *existing* Bluesky DID (near-term, low infra)
+### Phase I — Log in with an *existing* Bluesky DID ✅ shipped PR #552
 
 The user signs in with their existing `@handle.bsky.social`. Mechanism:
 
@@ -124,13 +123,10 @@ identity, the options are:
 Deferred pending a product call on whether an org authenticates *as itself*,
 and why. No code until then.
 
-## Suggested sequencing
+## Sequencing
 
-1. **Finish the `useAuth` → port migration, magic-link dropped** —
-   `LoginWidget` (phone-only) → `SettingsForm` → public consumers → retire
-   `FirebaseAuthProvider`. Gets to the clean, fully-port-based foundation.
-2. **`DidAuthAdapter` (Phase I — login with existing Bluesky)** — the first
-   real new capability, on the completed port foundation.
+1. ~~Finish the `useAuth` → port migration~~ — **done** (PR #551 and prior).
+2. ~~**`DidAuthAdapter` (Phase I)**~~ — **done** (PR #552).
 3. **Org identity** + **Phase II (`voxpop.audio` handles)** — separate
    design passes when prioritized.
 

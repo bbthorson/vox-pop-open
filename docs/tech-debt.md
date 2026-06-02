@@ -4,7 +4,7 @@ Living registry of code-theory drift, deferred migrations, and open design
 questions. **This is the single source of truth for "what's left."** Update
 it when items are resolved or newly discovered.
 
-_Last updated: 2026-06-02 (pass 2)_
+_Last updated: 2026-06-02 (pass 3)_
 
 > **2026-06-02 finalization pass.** The auth/identity migration is **complete
 > end-to-end** (typed `AuthPort` + adapters; all consumers on
@@ -263,3 +263,18 @@ Cleared from this registry (kept here briefly so they aren't re-investigated):
 - **PR-F3b stage 5 verified complete** — `system-bluesky-identity.ts` has no
   `firebase-admin` import; `apps/web/src/app/api/v1/atproto/callback/route.ts`
   already routes writes through the system endpoint. The drift entry was stale.
+
+---
+
+## Resolved in the 2026-06-02 (pass 3)
+
+- **AT Proto login — Phase I shipped (PR #552)** — Creators can now sign in
+  with their Bluesky identity (`@handle.bsky.social`) via AT Proto OAuth.
+  New users auto-derive a Vox Pop handle from their Bluesky handle and land
+  directly in the dashboard. Existing users who had previously connected
+  Bluesky are found by DID. Identity stays Firebase-backed (custom token
+  bridge). SMS/phone OTP continues unchanged.
+  Key files: `apps/core-api/…/system-atproto-signin.ts`,
+  `apps/web/…/authorize-login/`, `apps/web/…/consume-token/`,
+  `apps/web/…/complete-atproto-login/`, `packages/core/ports/auth-port.ts`
+  (`did-oauth` variants), `apps/web/…/firebase-adapter.ts`.
