@@ -63,7 +63,7 @@ in the file describe the role each origin plays.
 - `packages/embed-ui/src/components/ReplyDot.tsx` doc comment
   (example URL).
 - `specs/auth-architecture.md` — cross-origin topology table.
-- `specs/client-caller-split.md` — historical decision record.
+- `docs/decisions/client-caller-split.md` — historical decision record.
 - `specs/decoupling-migration.md` — Phase-4 narrative.
 - `specs/drafts/embed-widget-carve-out.md` — draft proposal.
 - `specs/drafts/openapi-generation.md` — draft proposal.

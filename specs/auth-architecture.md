@@ -1,22 +1,24 @@
 # Authentication Architecture
 
-> **Status (2026-05-30): Phase A complete.** The client-side auth surface
-> has been rebuilt against a typed port + adapter pattern. The canonical
-> contract lives at [`packages/core/ports/auth-port.ts`](../packages/core/ports/auth-port.ts)
+> **Status (2026-06-02): Finalization complete.** The client-side auth
+> surface has been rebuilt against a typed port + adapter pattern and the
+> migration is **done end-to-end**. The canonical contract lives at
+> [`packages/core/ports/auth-port.ts`](../packages/core/ports/auth-port.ts)
 > (PR #517); the `FirebaseAuthAdapter` + `StubAuthAdapter`, the
 > root-mounted `AuthAdapterScope`, the `Result`/`AuthError` message
-> catalog, and reCAPTCHA-on-the-port have all landed (Steps 2–7). The
-> design doc that drove this work has been **folded into this doc** — its
-> rationale into [Background](#background-why-the-typed-auth-port-exists),
-> its forward-looking parts into [Future Work](#future-work). This is now
-> the single canonical client-side auth reference.
+> catalog, and reCAPTCHA-on-the-port all landed (Steps 2–7). The design
+> doc that drove this work was folded into this doc — its rationale into
+> [Background](#background-why-the-typed-auth-port-exists), its
+> forward-looking parts into [Future Work](#future-work). This is the
+> single canonical client-side auth reference.
 >
-> **Still deployed (legacy):** the `FirebaseAuthProvider` + `useAuth()`
-> shape documented below is what most components still read. Migrating
-> those ~27 consumers onto `useAuthAdapter()` / `useAuthState()` — and
-> retiring the legacy provider, which fully closes the remount race — is
-> **Phase C**, tracked in
-> [`specs/drafts/auth-finalization-plan.md`](drafts/auth-finalization-plan.md).
+> **Legacy provider retired.** The old `FirebaseAuthProvider` + `useAuth()`
+> context is **gone**: every consumer now reads the port via
+> `useAuthState()` / `useAuthAdapter()` / `useAuthenticatedApi()`, magic
+> link was dropped (phone-OTP only), and the per-layout provider was
+> removed — fully closing the cross-route-group remount race. The
+> `auth-finalization-plan.md` workplan that sequenced this was retired on
+> completion (its reasoning is in git history).
 >
 > **See also** (sibling tier-1 / tier-2 docs):
 >
@@ -93,13 +95,17 @@ Unified login UI presenting both phone OTP and email magic link options. The def
 
 The embed iframe does not authenticate in place. `ReplyDot` with `isEmbed={true}` skips the auth dance entirely: on submit, it POSTs the recorded blob to `POST /api/v1/uploads/pending` (anonymous) and navigates the top frame to `voxpop.com/@handle/promptId?pending=<id>`. All auth + reply creation runs on our origin from there. See "Embedded Widget Auth" below for the full protocol.
 
-### FirebaseAuthProvider (`components/auth/FirebaseAuthProvider.tsx`)
+### FirebaseAuthProvider (retired)
 
-React context providing `user`, `authService`, `authenticatedApi`, and `logout` to the component tree. The `authenticatedApi` instance is created here with a `TokenProvider` backed by `authService.currentUser`. This is the **legacy** auth surface every current `useAuth()` consumer reads from; it's being migrated onto `AuthAdapterScope` / `AuthPort` (below) incrementally.
+The former `components/auth/FirebaseAuthProvider.tsx` React context (which
+exposed `user` / `authService` / `authenticatedApi` / `logout` via
+`useAuth()`) has been **removed**. Its responsibilities now split across the
+`AuthPort` surface: auth state via `useAuthState()`, actions
+(`getToken` / `signIn` / `getRecaptchaVerifier`) via `useAuthAdapter()`, and
+the authenticated HTTP client via `useAuthenticatedApi()` — all backed by the
+module-singleton `FirebaseAuthAdapter` (see `AuthAdapterScope` below).
 
 ### AuthAdapterScope (`components/auth/auth-adapter-scope.tsx`)
-
-> **Migration in progress** (`specs/drafts/auth-finalization-plan.md` § Phase A, Step 6 — "topology first" slice).
 
 The root-persistent provider for the `AuthPort`. It holds the *current* adapter, read via `useAuthAdapter(): AuthPort` (the action-half: `getToken`/`signIn`/…). State is read via `useAuthState(): AuthState` — a `useSyncExternalStore`-based hook that snapshots `signed-out` on the server/initial-hydration pass (matching the stub the server renders with), so Phase-C consumers migrating their `user`/`loading` reads don't hit SSR↔client hydration mismatches.
 
@@ -107,7 +113,10 @@ The root-persistent provider for the `AuthPort`. It holds the *current* adapter,
 - **Per-layout injection**: `AuthenticatedProviders` overrides the scope with the Firebase adapter from `lib/auth/firebase-adapter-instance.ts` (`getFirebaseAuthAdapter()`). That adapter is a **module singleton**, so its `onAuthStateChanged` subscription + state persist even when the injecting scope remounts.
 - **SDK-chunk boundary**: `auth-adapter-scope.tsx` imports only the stub + the port (no Firebase), so the root mount keeps anonymous routes SDK-free (PR #397). The Firebase wiring is reachable only through `AuthenticatedProviders` (an authenticated-only path).
 
-**Coexistence + what's next:** this runs *alongside* the legacy `FirebaseAuthProvider` — the legacy `useAuth()` shape is unchanged and remains the contract for all 27 current consumers. Migrating them onto `useAuthAdapter()` (and then retiring the per-layout `FirebaseAuthProvider`, which fully closes the remount race) is **Phase C**, done one consumer at a time via the `port-useauth-consumer` skill.
+**End state:** the legacy `FirebaseAuthProvider` has been **retired**. Every
+consumer reads from `useAuthState()` / `useAuthAdapter()` /
+`useAuthenticatedApi()`, and there is no per-layout provider mount left — so
+the remount race is *fully closed*, not merely mitigated.
 
 ## Phone Number Storage
 
@@ -131,9 +140,9 @@ The on-site flow uses `confirmationResult.confirm(code)` as a single atomic oper
 - `SameSite: lax` prevents cross-site cookie leakage
 - Session creation (`POST /auth/session`) and deletion (`DELETE /auth/session`) both enforce CSRF via `verifyOrigin()`
 
-### Client-side session sync (`FirebaseAuthProvider`)
-- An `onIdTokenChanged` listener calls `POST /auth/session` whenever Firebase refreshes the ID token, keeping the `__session` cookie alive
-- LoginWidget also calls `POST /auth/session` explicitly during the OTP/magic-link flow — both calls are idempotent
+### Client-side session sync (`FirebaseAuthAdapter`)
+- An `onIdTokenChanged` listener (in `lib/auth/firebase-adapter.ts`, via `services/auth-service.ts`) calls `POST /auth/session` whenever Firebase refreshes the ID token, keeping the `__session` cookie alive
+- LoginWidget also calls `POST /auth/session` explicitly during the phone-OTP flow — both calls are idempotent
 
 ### Protection chain
 1. **Middleware** (`middleware.ts`) — fast short-circuit: redirects to `/login` if `__session` cookie is missing on protected routes (`/dashboard`, `/onboard`)
@@ -262,11 +271,9 @@ interface TokenProvider {
 }
 ```
 
-The `FirebaseAuthProvider` creates an `authenticatedApi` instance backed by Firebase Auth. When migrating to DID-based auth (AT Protocol), implement a new `TokenProvider` that returns DID credentials — no other code changes needed.
+The authenticated HTTP client is obtained via `useAuthenticatedApi()`, whose `TokenProvider` is backed by the `FirebaseAuthAdapter`'s `getToken`. When migrating to DID-based auth (AT Protocol), implement a new `AuthPort` adapter (and/or `TokenProvider`) that returns DID credentials — no consumer code changes needed.
 
 ### Typed Errors: `Result<T, AuthError>` + the message catalog
-
-> **Migration in progress** (`specs/drafts/auth-finalization-plan.md` § Phase A). The pieces below land incrementally; this subsection describes the target shape and what's already in place.
 
 The legacy `getToken(): Promise<string | null>` overloads a silent `null` across four distinct meanings (not signed in / hydrating / refresh failed / lost mid-call). The canonical `AuthPort` (`packages/core/ports/auth-port.ts`) replaces it with `getToken(): Promise<Result<string, AuthError>>` — failure is part of the signature, and every variant is a typed `AuthError` discriminated by `code`.
 
@@ -276,7 +283,7 @@ User-facing copy for those errors has a single source of truth: **`apps/web/src/
 - ✅ Contract (`AuthPort`, `Result`, `AuthError`) — `packages/core/ports/auth-port.ts`.
 - ✅ Adapters returning `Result` — `firebase-adapter.ts`, `stub-adapter.ts`.
 - ✅ Message catalog — `auth-error-messages.ts`; apps/web consumers (`AuthGate`, the dashboard error boundary) source their auth copy from it.
-- ⬜ Wiring the `Result`-returning `getToken` through to all call sites (and retiring the `TokenProvider` `string | null` shape above) — lands with the provider hoist (Step 6), when call sites read from an injected adapter.
+- ✅ All call sites read the `Result`-returning `getToken` from the injected adapter (via `useAuthAdapter()` / `useAuthenticatedApi()`); the legacy `Promise<string | null>` provider shape is gone.
 
 > **embed-ui boundary:** the portable `ReplyDot` (`packages/embed-ui`) keeps its own inline strings — that package takes no `@vox-pop/core`/apps-web dependency (see `packages/embed-ui/src/ports.ts`), so it can't (and shouldn't) consume this catalog.
 
@@ -290,7 +297,7 @@ reCAPTCHA is an **`AuthPort` responsibility**, not a public-page concern (Step 7
 
 This replaced the old `TwoDotsAuthContext.recaptchaRef`/`recaptchaReady` plumbing (now removed) and the standalone `initRecaptchaVerifier` calls in `AuthGate`/`PublicPrompt`. `lib/auth/recaptcha-init.ts` remains as an adapter-internal helper (used only by `firebase-adapter-instance.ts`). The embed iframe still never initializes reCAPTCHA — auth happens on our top-level domain after the pending-upload redirect.
 
-> **Other phone surfaces** (`LoginWidget`, `SettingsForm`, the settings link-phone page) still construct their own `RecaptchaVerifier` directly — they're separate from the public-prompt TwoDots flow and migrate onto the port in Phase C.
+> **All phone surfaces are on the port.** `LoginWidget`, `SettingsForm`, and the settings link-phone page now acquire the verifier via `authAdapter.getRecaptchaVerifier()` too — the eager mount-time `RecaptchaVerifier` + `#recaptcha-container` were removed. No surface constructs `RecaptchaVerifier` directly anymore.
 
 ## Country Code Support
 

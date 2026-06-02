@@ -2,7 +2,7 @@
 
 > **Status:** Draft, under review. Codifies the architectural model for *what goes where* in the Vox Pop codebase. Companion to [`architecture.md`](architecture.md) (server-side topology) and [`decoupling-migration.md`](decoupling-migration.md) (the migration that got us here).
 > **Owner:** Brad.
-> **Supersedes:** [`drafts/apps-web-service-shim-retirement.md`](drafts/apps-web-service-shim-retirement.md) (the "pure-HTTP apps/web" target is wrong — see §10).
+> **Supersedes:** the former `drafts/apps-web-service-shim-retirement.md` draft (since deleted; in git history) — its "pure-HTTP apps/web" target is wrong, see §10.
 
 ---
 
@@ -282,7 +282,7 @@ When a replier deletes, the creator shouldn't see content silently vanish. Tombs
 
 ## 10. Relationship to Service-Shim Retirement
 
-[`drafts/apps-web-service-shim-retirement.md`](drafts/apps-web-service-shim-retirement.md) is superseded by this spec. Its goal — *"apps/web becomes a pure HTTP client of core-api"* — is wrong under this model:
+The former `drafts/apps-web-service-shim-retirement.md` draft (now deleted; preserved in git history) was superseded by this spec. Its goal — *"apps/web becomes a pure HTTP client of core-api"* — is wrong under this model:
 
 - apps/web is a tier-3 client AND embeds a tier-3-physical/tier-2-logical web door. It legitimately has frontend orchestration that's neither tier-2 backend code nor pure HTTP-pass-through.
 - The IVR services in `apps/web/src/services/ivr/` aren't shims to retire — they're tier-2 telephony code in the wrong directory. The right move is to **relocate** them to `apps/telephony/`, not delete them.
@@ -359,4 +359,4 @@ Worked example: see the people split outline in §11 candidate #2.
   - **Replies don't publish to AT Proto firehose**; events do, publishing doesn't.
   - **Manual link for identity merging**, with creator-mediated CRM suggestions as a UX layer.
   - **Authenticated repliers cascade-delete; anonymous repliers via verified deletion or retention window.**
-- Supersedes [`drafts/apps-web-service-shim-retirement.md`](drafts/apps-web-service-shim-retirement.md). The retirement draft's "pure-HTTP apps/web" target is wrong under the new model.
+- Supersedes the former `drafts/apps-web-service-shim-retirement.md` (deleted; in git history). The retirement draft's "pure-HTTP apps/web" target is wrong under the new model.

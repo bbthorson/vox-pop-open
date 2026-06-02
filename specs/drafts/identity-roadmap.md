@@ -8,8 +8,10 @@
 > **Companion docs:**
 > - [`specs/auth-architecture.md`](../auth-architecture.md) — the live
 >   client-side auth architecture (the `AuthPort` + adapters).
-> - [`specs/drafts/auth-finalization-plan.md`](auth-finalization-plan.md)
->   — the in-flight `useAuth` → port migration (Phase C).
+> - The `useAuth` → `AuthPort` migration that motivated these decisions is
+>   **complete** (the old `auth-finalization-plan.md` workplan was retired
+>   once it landed; see git history). Its end state lives in
+>   `specs/auth-architecture.md`.
 > - [`specs/4c-atproto-prompts.md`](../4c-atproto-prompts.md) — the
 >   existing AT-Proto OAuth handshake (for prompt *publishing*), which the
 >   login work below reuses.

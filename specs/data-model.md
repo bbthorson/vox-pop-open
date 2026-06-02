@@ -99,10 +99,9 @@ classDiagram
 ### 3. Reply
 *   **Collection:** `replies`
 *   **The "Enriched Record" Pattern**:
-    *   We store AI metadata (`transcription`, `aiSummary`, `sentiment`, etc.) directly on the Reply and Prompt documents in Firestore.
-    *   These fields are defined as optional in `shared/types/records.ts`.
-    *   *Governance*: While these fields exist in the schema, they are primarily written by trusted Cloud Functions triggered by audio uploads.
-    *   *Visibility*: These fields are hydrated into `ReplyView` and `PromptView` for presentation in the UI.
+    *   AI metadata (`transcription`, `aiSummary`, `sentiment`, etc.) lives in the tier-2 **sibling namespace** at `enrichments/replies/items/{id}` (and the prompt equivalent) — *not* on the canonical Reply/Prompt documents. This is the end state of the AI-enrichment split (Stage 4b-ii, PR #503; migration script run in prod). Canonical records carry only user input, timestamps, and owner IDs, per § 1 above.
+    *   *Governance*: Enrichment documents are written by trusted Cloud Functions (transcription, AI tagging) triggered by audio uploads, via the deps-layer enrichment write methods (`updateReplyEnrichment` etc.) — never the canonical-record write path.
+    *   *Visibility*: These fields are lifted into `ReplyView` / `PromptView` at hydration time for presentation, populated only when the viewer is the authoring party (`includePrivateData`).
 
 ## AT Protocol Alignment (Future Proofing)
 We follow AT Protocol naming conventions where possible to ease future federation:

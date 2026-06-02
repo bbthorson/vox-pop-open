@@ -185,6 +185,4 @@ Read these specific architectural documents when working in their domains:
 *   **Upload Scanning Plan:** Read `specs/upload-scanning.md`
 *   **Open-Source Carve-Out Runbook (Phase 4b):** Read `docs/4b-carveout-runbook.md`
 *   **Feature Gates (pre-beta paid-feature registry):** Read `docs/feature-gates.md` whenever building a feature that should be paid-gated — add an entry, ship ungated, gates go in via one consolidated pass before beta.
-*   **Auth Migration Plan (Phase C — porting ~27 consumers off legacy `useAuth()`):** Read `specs/drafts/auth-finalization-plan.md` before touching auth hooks or `LoginWidget`.
-*   **AT Protocol follow-ups + loading paradigm candidates (post-May-2026 roadmap):** Read `specs/drafts/post-roadmap-followups.md`.
-*   **Tech Debt and Architecture Drift (living registry of known deviations):** Read `docs/tech-debt.md`.
+*   **Tech Debt, Architecture Drift, and remaining work (the single "what's left" registry — AT Protocol polish, loading-paradigm candidates, deferred migrations):** Read `docs/tech-debt.md`.
