@@ -22,24 +22,32 @@ vi.mock("./services/waveformService", () => ({
 // per-doc `set` (dual-write), `runTransaction` (the aggregate increment),
 // and `FieldValue` (increments). `mockUpdate` / `mockSet` are shared across
 // every doc so assertions can inspect the canonical update + enrichment set
-// regardless of which path produced them. (Before this, the mock only had
-// `update` + `get` on a flat doc — it predated Stage 2's dual-write +
-// transaction writes, so these trigger tests had silently rotted. The
-// functions package has no `test` script, so the failures weren't in CI.)
+// regardless of which path produced them.
+//
+// `mockEnrichmentGet` is the configurable get stub for the enrichment doc
+// (`enrichments/replies/items/{id}`). The idempotency guard in
+// `transcribeAndScore` reads `aiStatus` from this doc — tests that exercise
+// the guard set `mockEnrichmentGet.mockResolvedValueOnce(...)` before running.
+// Default: `{ exists: false, data: () => ({}) }` (no prior enrichment →
+// trigger proceeds normally).
 const mockUpdate = vi.fn();
 const mockSet = vi.fn();
+const mockEnrichmentGet = vi.fn();
+const mockDefaultGet = vi.fn();
+
 vi.mock("firebase-admin", () => {
-  // Recursive doc/collection factory so arbitrarily-nested paths resolve.
-  const makeDoc: () => Record<string, unknown> = () => ({
+  // Produces a doc mock. `isEnrichmentItem` is true for docs under
+  // `enrichments/replies/items/` — those use `mockEnrichmentGet` so tests
+  // can configure the idempotency guard independently.
+  const makeDoc = (isEnrichmentItem = false): Record<string, unknown> => ({
     update: mockUpdate,
     set: mockSet,
-    get: vi.fn().mockResolvedValue({
-      exists: true,
-      data: () => ({ authorId: "user-123" }),
-    }),
-    collection: vi.fn(() => ({ doc: makeDoc })),
+    get: isEnrichmentItem ? mockEnrichmentGet : mockDefaultGet,
+    collection: vi.fn((name: string) => ({
+      doc: (_id?: string) => makeDoc(name === "items"),
+    })),
   });
-  const mockCollection = vi.fn(() => ({ doc: makeDoc }));
+  const mockCollection = vi.fn(() => ({ doc: (_id?: string) => makeDoc() }));
   const firestoreFn = vi.fn(() => ({
     collection: mockCollection,
     runTransaction: async (fn: (t: unknown) => unknown) =>
@@ -78,6 +86,7 @@ vi.mock("firebase-admin", () => {
 vi.mock("firebase-functions/logger", () => ({
   log: vi.fn(),
   error: vi.fn(),
+  warn: vi.fn(),
 }));
 
 // Import the functions AFTER mocking
@@ -86,6 +95,10 @@ import { transcribeAndScore, onPromptCreatedTranscription } from "./index";
 describe("Cloud Function Triggers", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // Default enrichment doc: no prior enrichment → trigger proceeds.
+    mockEnrichmentGet.mockResolvedValue({ exists: false, data: () => ({}) });
+    // Default canonical doc: generic data (used for prompt/user lookups).
+    mockDefaultGet.mockResolvedValue({ exists: true, data: () => ({ authorId: "user-123" }) });
   });
 
   describe("transcribeAndScore (Reply Trigger)", () => {
@@ -103,7 +116,7 @@ describe("Cloud Function Triggers", () => {
       expect(aiService.enrichAudio).not.toHaveBeenCalled();
     });
 
-    it("should call aiService and update reply on success", async () => {
+    it("should call aiService and write AI result to enrichment doc", async () => {
       const replyData = {
         audioUrl: "https://example.com/audio.webm",
         storagePath: "replies/123.webm",
@@ -141,10 +154,21 @@ describe("Cloud Function Triggers", () => {
         replyData.storagePath,
         true,
       );
-      expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({
-        transcription: "Mocked transcript",
-        aiStatus: "complete",
-      }));
+      // AI-derived fields land on the enrichment doc (set with merge), not
+      // the canonical reply. Waveform fields stay on canonical (mockUpdate).
+      expect(mockSet).toHaveBeenCalledWith(
+        expect.objectContaining({
+          transcription: "Mocked transcript",
+          aiStatus: "complete",
+        }),
+        { merge: true },
+      );
+      expect(mockUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          waveformPeaks: [0.1, 0.5, 0.3],
+          audioDurationSec: 10,
+        }),
+      );
     });
 
     it("should skip AI and mark skipped_too_short when audio is under the threshold", async () => {
@@ -171,24 +195,31 @@ describe("Cloud Function Triggers", () => {
       // Gemini should not be called for short audio
       expect(aiService.enrichAudio).not.toHaveBeenCalled();
 
-      // Final update should carry the skipped state plus waveform + duration
-      const skipUpdate = mockUpdate.mock.calls.find(
-        (call) => call[0]?.aiStatus === "skipped_too_short",
+      // aiStatus goes to the enrichment doc (mockSet); waveform stays on canonical (mockUpdate).
+      expect(mockSet).toHaveBeenCalledWith(
+        expect.objectContaining({ aiStatus: "skipped_too_short" }),
+        { merge: true },
       );
-      if (!skipUpdate) throw new Error("Expected an update with aiStatus=skipped_too_short");
-      expect(skipUpdate[0]).toMatchObject({
-        aiStatus: "skipped_too_short",
-        audioDurationSec: 1.4,
-        waveformPeaks: [0.1, 0.2],
-      });
+      expect(mockUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          audioDurationSec: 1.4,
+          waveformPeaks: [0.1, 0.2],
+        }),
+      );
     });
 
     it("should be idempotent for replies already marked skipped_too_short", async () => {
+      // The idempotency guard reads aiStatus from the enrichment doc, not the
+      // canonical reply. Configure the enrichment mock to return the prior state.
+      mockEnrichmentGet.mockResolvedValueOnce({
+        exists: true,
+        data: () => ({ aiStatus: "skipped_too_short" }),
+      });
+
       const event = {
         data: {
           data: () => ({
             audioUrl: "https://example.com/audio.webm",
-            aiStatus: "skipped_too_short",
           }),
           ref: { update: mockUpdate },
         },
