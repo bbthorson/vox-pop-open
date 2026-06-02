@@ -8,48 +8,46 @@ export const dynamic = 'force-dynamic';
 /**
  * GET /api/v1/atproto/callback
  *
- * Handles the OAuth callback from the user's PDS (Bluesky). Exchanges
- * the authorization code for a session, extracts the DID + handle, and
- * stores them on the user's profile via core-api's bluesky-identity
- * system endpoint.
+ * Handles the OAuth callback from the user's PDS (Bluesky). Dispatches on
+ * `state.mode`:
  *
- * Stays on apps/web because the OAuth callback URL is PDS-registered
- * to this origin (moving the registered URL across every PDS would be a
- * separate, much larger effort). PR-F3b stage 5 migrated the Firestore
- * write itself to `POST /api/v1/system/users/:uid/bluesky-identity` on
- * core-api — apps/web's role is now PDS-handshake orchestration only,
- * no direct database access.
+ *   - **`'connect'` (or absent):** existing behaviour — the user was already
+ *     signed in and connected their Bluesky identity. Writes `{handle, did}`
+ *     to their profile via core-api's system endpoint and redirects to
+ *     `/settings?atproto=connected`.
+ *
+ *   - **`'login'`:** new AT Proto login flow — the user authenticated via
+ *     Bluesky as their primary sign-in. Calls
+ *     `POST /api/v1/system/atproto/signin` on core-api to find or create the
+ *     Firebase user for this DID, then sets a short-lived HttpOnly
+ *     `__atproto_pending_token` cookie and redirects to
+ *     `/complete-atproto-login`, where the client exchanges it for a full
+ *     Firebase session.
+ *
+ * Stays on apps/web because the OAuth callback URL is PDS-registered to this
+ * origin. Both write operations are delegated to core-api system endpoints —
+ * apps/web has no direct Firestore access here.
  */
 
-/**
- * Per-request timeout for the bluesky-identity HTTP call. 5s is
- * generous for a Firestore round-trip (typical p99 under 500ms) and
- * bounded enough that a hung core-api can't indefinitely stall the
- * post-OAuth redirect.
- */
-const IDENTITY_WRITE_TIMEOUT_MS = 5_000;
+const SYSTEM_CALL_TIMEOUT_MS = 5_000;
 
+/** Call core-api to store {handle, did} on an existing user (connect flow). */
 async function writeBlueskyIdentity(
     uid: string,
     identity: { handle: string; did: string },
 ): Promise<{ ok: boolean; reason?: string }> {
     const base = process.env.CORE_API_BASE_URL;
     const systemToken = process.env.SYSTEM_AUTH_TOKEN;
-    if (!base || !systemToken) {
-        return { ok: false, reason: 'misconfig' };
-    }
+    if (!base || !systemToken) return { ok: false, reason: 'misconfig' };
 
     const url = `${base.replace(/\/$/, '')}/api/v1/system/users/${encodeURIComponent(uid)}/bluesky-identity`;
     let res: Response;
     try {
         res = await fetch(url, {
             method: 'PUT',
-            headers: {
-                Authorization: `Bearer ${systemToken}`,
-                'Content-Type': 'application/json',
-            },
+            headers: { Authorization: `Bearer ${systemToken}`, 'Content-Type': 'application/json' },
             body: JSON.stringify(identity),
-            signal: AbortSignal.timeout(IDENTITY_WRITE_TIMEOUT_MS),
+            signal: AbortSignal.timeout(SYSTEM_CALL_TIMEOUT_MS),
         });
     } catch (err) {
         logger.error({ err }, '[AT Proto] bluesky-identity HTTP failed');
@@ -65,6 +63,39 @@ async function writeBlueskyIdentity(
     return { ok: true };
 }
 
+/** Call core-api to find/create a Firebase user for this DID (login flow). */
+async function signInWithAtprotoDid(
+    did: string,
+    handle: string,
+): Promise<{ ok: boolean; customToken?: string; reason?: string }> {
+    const base = process.env.CORE_API_BASE_URL;
+    const systemToken = process.env.SYSTEM_AUTH_TOKEN;
+    if (!base || !systemToken) return { ok: false, reason: 'misconfig' };
+
+    const url = `${base.replace(/\/$/, '')}/api/v1/system/atproto/signin`;
+    let res: Response;
+    try {
+        res = await fetch(url, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${systemToken}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ did, handle }),
+            signal: AbortSignal.timeout(SYSTEM_CALL_TIMEOUT_MS),
+        });
+    } catch (err) {
+        logger.error({ err }, '[AT Proto] atproto-signin HTTP failed');
+        return { ok: false, reason: 'transport' };
+    }
+
+    if (!res.ok) {
+        const body = await res.text().catch(() => '');
+        logger.error({ status: res.status, body }, '[AT Proto] atproto-signin rejected');
+        return { ok: false, reason: `upstream_${res.status}` };
+    }
+
+    const json = await res.json();
+    return { ok: true, customToken: json.data?.customToken };
+}
+
 export async function GET(req: NextRequest) {
     const params = req.nextUrl.searchParams;
 
@@ -72,30 +103,68 @@ export async function GET(req: NextRequest) {
         const client = getAtprotoOAuthClient();
         const { session, state } = await client.callback(params);
 
-        // Decode the state to get the Firebase UID
         if (!state) {
-            console.error('[AT Proto] Callback missing state parameter');
+            logger.error('[AT Proto] Callback missing state parameter');
             return NextResponse.redirect(new URL('/settings?atproto=error&reason=missing_state', APP_CONFIG.BASE_URL));
         }
 
-        let uid: string;
-        let inputHandle: string;
+        let decoded: { mode?: string; uid?: string; handle?: string } | null = null;
         try {
-            const decoded = JSON.parse(Buffer.from(state, 'base64url').toString());
-            uid = decoded.uid;
-            inputHandle = decoded.handle;
+            const payload = JSON.parse(Buffer.from(state, 'base64url').toString());
+            if (payload && typeof payload === 'object') decoded = payload;
         } catch {
-            console.error('[AT Proto] Failed to decode state');
-            return NextResponse.redirect(new URL('/settings?atproto=error&reason=invalid_state', APP_CONFIG.BASE_URL));
+            // ignore — decoded stays null
         }
 
-        const did = session.did;
-        // Use the handle the user provided (which was validated by the PDS during auth)
-        const handle = inputHandle;
+        if (!decoded) {
+            logger.error('[AT Proto] Failed to decode state');
+            return NextResponse.redirect(new URL('/login?error=atproto_invalid_state', APP_CONFIG.BASE_URL));
+        }
 
-        // PR-F3b stage 5: write via core-api system endpoint, not
-        // firebase-admin directly. apps/web no longer has Firestore
-        // access here.
+        const { mode, uid, handle: inputHandle } = decoded;
+        const did = session.did;
+        const handle = inputHandle ?? '';
+
+        // ── Login flow (mode === 'login') ──────────────────────────────────────
+        if (mode === 'login') {
+            try {
+                const result = await signInWithAtprotoDid(did, handle);
+                if (!result.ok || !result.customToken) {
+                    const reason = encodeURIComponent(result.reason ?? 'signin_failed');
+                    return NextResponse.redirect(
+                        new URL(`/login?error=atproto_${reason}`, APP_CONFIG.BASE_URL),
+                    );
+                }
+
+                // Store the custom token in a short-lived HttpOnly cookie.
+                // The completion page reads it via GET /api/v1/atproto/consume-token,
+                // exchanges it for a Firebase session, then navigates to /dashboard.
+                const response = NextResponse.redirect(
+                    new URL('/complete-atproto-login', APP_CONFIG.BASE_URL),
+                );
+                response.cookies.set('__atproto_pending_token', result.customToken, {
+                    httpOnly: true,
+                    secure: process.env.NODE_ENV === 'production',
+                    sameSite: 'lax',
+                    maxAge: 120, // 2-minute window to consume
+                    path: '/',
+                });
+                logger.info({ did }, '[AT Proto] login flow: pending token set, redirecting to completion page');
+                return response;
+            } catch (loginErr) {
+                logger.error({ err: loginErr }, '[AT Proto] Login flow failed unexpectedly');
+                return NextResponse.redirect(
+                    new URL('/login?error=atproto_signin_failed', APP_CONFIG.BASE_URL),
+                );
+            }
+        }
+
+        // ── Connect flow (mode === 'connect' or absent — legacy compat) ────────
+        if (!uid) {
+            logger.error('[AT Proto] Connect callback missing uid in state');
+            return NextResponse.redirect(new URL('/settings?atproto=error&reason=missing_uid', APP_CONFIG.BASE_URL));
+        }
+
         const result = await writeBlueskyIdentity(uid, { handle, did });
         if (!result.ok) {
             const reason = encodeURIComponent(result.reason ?? 'write_failed');
@@ -104,11 +173,10 @@ export async function GET(req: NextRequest) {
             );
         }
 
-        console.log(`[AT Proto] Connected ${handle} (${did}) to user ${uid}`);
-
+        logger.info({ did, handle, uid }, '[AT Proto] connected Bluesky identity to user');
         return NextResponse.redirect(new URL('/settings?atproto=connected', APP_CONFIG.BASE_URL));
     } catch (error) {
-        console.error('[AT Proto] Callback error:', error);
+        logger.error({ err: error }, '[AT Proto] Callback error');
         const reason = encodeURIComponent(error instanceof Error ? error.message : 'unknown');
         return NextResponse.redirect(new URL(`/settings?atproto=error&reason=${reason}`, APP_CONFIG.BASE_URL));
     }

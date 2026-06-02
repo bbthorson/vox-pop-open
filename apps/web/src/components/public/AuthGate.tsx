@@ -140,6 +140,7 @@ export function AuthGate({
                 return;
             }
 
+            if (signInResult.value.method !== 'firebase-phone') return;
             confirmationRef.current = signInResult.value.confirmationId;
             setPhase('otp');
         } finally {

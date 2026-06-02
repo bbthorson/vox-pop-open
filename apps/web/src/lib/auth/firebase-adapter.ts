@@ -320,6 +320,27 @@ export class FirebaseAuthAdapter implements AuthPort {
     // -- Sign-in lifecycle -----------------------------------------------------
 
     async signIn(opts: SignInOptions): Promise<Result<SignInResult, AuthError>> {
+        // AT Protocol OAuth redirect — call the unauthenticated authorize-login
+        // route, get back a PDS redirect URL, and return it to the caller.
+        // The user navigates there; on return the callback route completes sign-in.
+        if (opts.method === 'did-oauth') {
+            try {
+                const res = await fetch('/api/v1/atproto/authorize-login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ handle: opts.handle }),
+                });
+                if (!res.ok) {
+                    const body = await res.json().catch(() => ({})) as { message?: string };
+                    return err({ code: 'internal-error', cause: body.message ?? `authorize-login ${res.status}` });
+                }
+                const { url } = await res.json() as { url: string };
+                return ok({ method: 'did-oauth', redirectUrl: url });
+            } catch (error) {
+                return err({ code: 'internal-error', cause: messageOf(error) });
+            }
+        }
+
         try {
             // The port's `RecaptchaVerifierLike` is a structural subset of
             // Firebase's `RecaptchaVerifier` (both expose `verify`/`clear`),

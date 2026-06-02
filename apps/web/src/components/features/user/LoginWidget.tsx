@@ -16,7 +16,7 @@ import {
 import { Button } from '../../ui/button';
 import { Input } from "../../ui/input";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "../../ui/form";
-import { Loader2, KeyRound, ArrowLeft } from 'lucide-react';
+import { Loader2, KeyRound, ArrowLeft, AtSign } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuthAdapter, useAuthState } from '../../auth/auth-adapter-scope';
 import { useAuthenticatedApi } from '../../auth/use-authenticated-api';
@@ -137,6 +137,12 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
   const [isCheckingAuth, setIsCheckingAuth] = useState(false);
   // Resend cooldown timer (seconds remaining)
   const [resendCooldown, setResendCooldown] = useState(0);
+  // Bluesky login: whether the handle input is expanded
+  const [showBlueskyInput, setShowBlueskyInput] = useState(false);
+  // Bluesky login: handle value
+  const [blueskyHandle, setBlueskyHandle] = useState('');
+  // Bluesky login: in-flight flag
+  const [isBlueskyLoading, setIsBlueskyLoading] = useState(false);
 
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -145,6 +151,7 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
   const paramPhone = searchParams.get('phone');
   const paramMode = searchParams.get('mode');
   const paramOrigin = searchParams.get('origin');
+  const paramError = searchParams.get('error');
   // AuthPort surface (Phase C migration off the legacy `useAuth()` context).
   // The adapter owns reCAPTCHA (lazy, via `getRecaptchaVerifier`), so the
   // eager mount-time `RecaptchaVerifier` construction + `#recaptcha-container`
@@ -257,6 +264,7 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
       }
 
       // Store the confirmation handle and move to the OTP verification step.
+      if (signInResult.value.method !== 'firebase-phone') return false;
       setConfirmationId(signInResult.value.confirmationId);
       setVerifiedPhoneNumber(fullPhoneNumber);
       toast.success('Code sent!', { description: `A verification code has been sent to ${fullPhoneNumber}.` });
@@ -435,6 +443,17 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
     }
   }, [authAdapter, authenticatedApi, paramMode, paramOrigin, paramRedirect]);
 
+  // Show errors returned from the AT Proto callback (e.g. OAuth cancelled)
+  useEffect(() => {
+    if (paramError) {
+      const messages: Record<string, string> = {
+        atproto_token_missing: 'Bluesky sign-in timed out. Please try again.',
+        atproto_signin_failed: 'Bluesky sign-in failed. Please try again.',
+      };
+      setGlobalError(messages[paramError] ?? 'Sign-in error. Please try again.');
+    }
+  }, [paramError]);
+
   // Check for a `?phone=` query param and prefill the dialpad. The DialPad
   // reads `initialDigits` once on mount; setting `phoneDigits` state also
   // ensures the submit button enables if the param is already complete.
@@ -456,6 +475,30 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
       setIsDevLoginInProgress(false);
     }
   }, [isDevLoginInProgress, currentStep, otpForm, handleOtpSubmit]);
+
+  const handleBlueskySignIn = useCallback(async () => {
+    const handle = blueskyHandle.trim().replace(/^@/, '');
+    if (!handle) {
+      setGlobalError('Enter your Bluesky handle (e.g. you.bsky.social)');
+      return;
+    }
+    setIsBlueskyLoading(true);
+    setGlobalError(null);
+    try {
+      const result = await authAdapter.signIn({ method: 'did-oauth', handle });
+      if (!result.ok) {
+        setGlobalError('Could not start Bluesky sign-in. Please try again.');
+        return;
+      }
+      // Redirect to PDS — leaves this app; the callback returns to /complete-atproto-login
+      if (result.value.method !== 'did-oauth') return;
+      window.location.href = result.value.redirectUrl;
+    } catch {
+      setGlobalError('Could not start Bluesky sign-in. Please try again.');
+    } finally {
+      setIsBlueskyLoading(false);
+    }
+  }, [authAdapter, blueskyHandle]);
 
   /**
    * Handles the development login flow.
@@ -561,6 +604,59 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
               >
                 {isLoading ? <Loader2 className="animate-spin h-5 w-5" /> : 'Send code'}
               </Button>
+
+              <div className="flex items-center gap-2 my-1">
+                <div className="flex-1 h-px bg-border" />
+                <span className="text-xs text-muted-foreground">or</span>
+                <div className="flex-1 h-px bg-border" />
+              </div>
+
+              {!showBlueskyInput ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full"
+                  disabled={isLoading}
+                  onClick={() => setShowBlueskyInput(true)}
+                >
+                  <AtSign className="h-4 w-4 mr-2" />
+                  Sign in with Bluesky
+                </Button>
+              ) : (
+                <div className="space-y-2">
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      placeholder="you.bsky.social"
+                      value={blueskyHandle}
+                      onChange={(e) => setBlueskyHandle(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') void handleBlueskySignIn(); }}
+                      className="flex-1 rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                      aria-label="Bluesky handle"
+                      autoFocus
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => { setShowBlueskyInput(false); setBlueskyHandle(''); }}
+                    >
+                      <ArrowLeft className="h-4 w-4" />
+                    </Button>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full"
+                    disabled={isBlueskyLoading || !blueskyHandle.trim()}
+                    onClick={() => void handleBlueskySignIn()}
+                  >
+                    {isBlueskyLoading
+                      ? <Loader2 className="animate-spin h-4 w-4 mr-2" />
+                      : <AtSign className="h-4 w-4 mr-2" />}
+                    Continue with Bluesky
+                  </Button>
+                </div>
+              )}
             </div>
             {process.env.NODE_ENV === 'development' && (
               <Button

@@ -108,11 +108,18 @@ Removes an FCM push token for the authenticated user.
 The AT Protocol OAuth flow lives on apps/web because the redirect URI is registered to apps/web's origin. The publisher also lives here because the DPoP-bound session is held by the `@atproto/oauth-client-node` agent on this side — core-api stays ignorant of AT Proto sessions by design.
 
 #### `POST /api/v1/atproto/authorize`
-Initiates the AT Protocol OAuth flow. Returns the authorization URL the frontend redirects the user to.
+Initiates the AT Protocol OAuth flow for an **already-authenticated** user connecting their Bluesky identity. Returns the authorization URL the frontend redirects the user to.
+- **Body:** `{ handle: string }`
+
+#### `POST /api/v1/atproto/authorize-login`
+Initiates the AT Protocol OAuth flow for an **unauthenticated** user signing in via Bluesky. No Firebase session required. Encodes `mode: 'login'` in OAuth state so the callback can distinguish this path from the connect flow.
 - **Body:** `{ handle: string }`
 
 #### `GET /api/v1/atproto/callback`
-OAuth callback handler. Exchanges the auth code for a session, persists the encrypted session via core-api's `/system/atproto-session/:did`, and writes the `{ handle, did }` identity onto the user's record via `/system/users/{uid}/bluesky-identity`. Redirects to `/settings`.
+OAuth callback handler. Dispatches on `state.mode`: `'connect'` writes `{ handle, did }` onto the existing user's record and redirects to `/settings`; `'login'` calls `POST /api/v1/system/atproto/signin` on core-api to find or create a Firebase user, sets a short-lived `__atproto_pending_token` HttpOnly cookie, and redirects to `/complete-atproto-login`.
+
+#### `GET /api/v1/atproto/consume-token`
+One-shot endpoint consumed by the `/complete-atproto-login` page. Returns the pending custom token from the `__atproto_pending_token` cookie and immediately clears it. Returns 400 if the cookie is absent or expired.
 
 #### `GET /api/v1/atproto/client-metadata.json`
 Serves the client metadata JSON that the PDS reads during the OAuth handshake. Production-only.
