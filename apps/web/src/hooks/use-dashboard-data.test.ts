@@ -1,7 +1,7 @@
 import { renderHook } from '@testing-library/react';
 import { useDashboardData } from './use-dashboard-data';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { type UseInfiniteQueryResult, type UseQueryResult, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 
 // Mock react-query
 vi.mock('@tanstack/react-query', () => ({
@@ -42,13 +42,11 @@ describe('useDashboardData', () => {
       hasNextPage: false,
       isFetchingNextPage: false,
       isLoading: false,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } as any);
+    } as unknown as UseInfiniteQueryResult);
     vi.mocked(useQuery).mockReturnValue({
       data: [],
       isLoading: false,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } as any);
+    } as unknown as UseQueryResult);
   });
 
   it('should fetch prompts with search query', () => {

@@ -121,12 +121,12 @@ describe("Cloud Function Triggers", () => {
         params: { replyId: "reply-123" },
       };
 
-      (computePeaks as any).mockResolvedValue({
+      vi.mocked(computePeaks).mockResolvedValue({
         peaks: [0.1, 0.5, 0.3],
         durationSec: 10,
       });
 
-      (aiService.enrichAudio as any).mockResolvedValue({
+      vi.mocked(aiService.enrichAudio).mockResolvedValue({
         transcription: "Mocked transcript",
         sentiment: "Positive",
         tags: ["tag1"],
@@ -160,7 +160,7 @@ describe("Cloud Function Triggers", () => {
         params: { replyId: "reply-short" },
       };
 
-      (computePeaks as any).mockResolvedValue({
+      vi.mocked(computePeaks).mockResolvedValue({
         peaks: [0.1, 0.2],
         durationSec: 1.4,
       });
@@ -231,7 +231,7 @@ describe("Cloud Function Triggers", () => {
         params: { promptId: "prompt-123" },
       };
 
-      (aiService.enrichAudio as any).mockResolvedValue({
+      vi.mocked(aiService.enrichAudio).mockResolvedValue({
         transcription: "Creator transcript",
         tags: ["creator"],
         summary: "Creator summary",

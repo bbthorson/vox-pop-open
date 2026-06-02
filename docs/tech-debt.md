@@ -4,7 +4,7 @@ Living registry of code-theory drift, deferred migrations, and open design
 questions. **This is the single source of truth for "what's left."** Update
 it when items are resolved or newly discovered.
 
-_Last updated: 2026-06-02_
+_Last updated: 2026-06-02 (pass 2)_
 
 > **2026-06-02 finalization pass.** The auth/identity migration is **complete
 > end-to-end** (typed `AuthPort` + adapters; all consumers on
@@ -12,6 +12,12 @@ _Last updated: 2026-06-02_
 > `FirebaseAuthProvider` + `useAuth()` removed; magic link dropped). Its
 > workplan docs were retired and several drift entries below were cleared —
 > see [Resolved in this pass](#resolved-in-the-2026-06-02-pass) at the bottom.
+>
+> **2026-06-02 architecture drift pass.** Items 1–5 from the drift registry
+> cleared: `fcm-token-store` moved to the outbound adapter layer; pino logger
+> injected into all five `packages/core` services; `as any` casts in three
+> test files replaced; `getUserRecordByUid` implemented; PR-F3b stage 5 verified
+> complete. See [Resolved in the 2026-06-02 (pass 2)](#resolved-in-the-2026-06-02-pass-2).
 
 ---
 
@@ -19,19 +25,7 @@ _Last updated: 2026-06-02_
 
 Code that deviates from the documented hexagonal architecture.
 
-### 1. FCM token store in the wrong layer
-
-**File:** `apps/core-api/src/lib/fcm-token-store.ts`
-
-**Rule:** All Firebase-specific code lives in `apps/core-api/src/adapters/outbound/firebase/`.
-
-**Drift:** `fcm-token-store.ts` imports `firebase-admin/firestore` directly and sits in `lib/`. The `notifications.ts` route handler calls it directly — no port, no service, no `CoreServices` indirection. The file's own comment at line 17 acknowledges this and defers a proper service abstraction.
-
-**Fix:** Move file to `apps/core-api/src/adapters/outbound/firebase/`. No port or domain service needed at current scope.
-
----
-
-### 2. Direct Firebase imports in `functions/` outside the adapter layer (blocked)
+### 1. Direct Firebase imports in `functions/` outside the adapter layer (blocked)
 
 **Files:** `functions/src/utils/storage.ts`, `functions/src/triggers/*` (e.g. `organizations.ts`, `replies.ts`), `functions/src/services/*` (`waveformService.ts`, `aiService.ts`, `voiceIsolationService.ts`, `replyEnrichmentDualWrite.ts`, `videoService.ts`), and the IVR/Twilio adapters under `functions/src/ivr/*`.
 
@@ -41,52 +35,13 @@ Code that deviates from the documented hexagonal architecture.
 
 ---
 
-### 3. IVR / telephony not yet extracted to `apps/telephony/`
+### 2. IVR / telephony not yet extracted to `apps/telephony/`
 
 **Drift:** IVR code still lives in `functions/src/ivr/*`. The tier-2 data-separation model calls for it to become its own deployable.
 
 **Tracked in:** `specs/data-separation.md` § 5.
 
 ---
-
-### 4. `console.*` logging in `packages/core/services/`
-
-**Rule:** `packages/core` services must have no Firebase imports and should receive a logger dependency — pino is used in `apps/core-api`.
-
-**Files:** `services/users.ts`, `services/prompts.ts`, `services/rss.ts`, `services/feeds.ts`, `services/replies.ts`
-
-**Drift:** These services call `console.error` / `console.warn` directly instead of using an injected logger. Any structured log context (request ID, etc.) is lost.
-
-**Fix:** Accept a `Logger` dependency via constructor or parameter injection; pass the pino instance from the binding layer.
-
----
-
-### 5. `as any` casts in test files
-
-**Rule:** No raw casts (`as any`). Use proper test doubles or `as unknown as T` with a comment.
-
-**Files (test-only):**
-- `apps/core-api/src/adapters/inbound/rest/resolve.test.ts` lines 66, 87
-- `apps/web/src/hooks/use-dashboard-data.test.ts` lines 46, 51
-- `functions/src/triggers.test.ts` lines 124, 129, 163, 234
-
-**Note:** `as unknown as T` in fixture construction across other test files is the accepted pattern and does not need fixing.
-
----
-
-### 6. One `notYetPorted` stub still throwing in core-api outbound adapters
-
-**File:** `apps/core-api/src/adapters/outbound/firebase/users-dependencies.ts` (~line 228) — `getUserRecordByUid` throws `notYetPorted`.
-
-**Context:** An intentional staging stub. The organizations-write and reply-write stubs that previously sat alongside it (Batch A4/A5) have since been implemented; this is the last one. Document here so the batch can be tracked to completion.
-
----
-
-### 7. Last `firebase-admin` import in `apps/core-api` pending removal (PR-F3b stage 5)
-
-**File:** `apps/core-api/src/adapters/inbound/rest/system-bluesky-identity.ts`
-
-**Drift:** A comment (~line 21) marks this as "the last production `firebase-admin` user in apps/web" deferred to PR-F3b stage 5. The route itself reaches Firebase via `userService`; the residual direct dependency is what's flagged for removal. Not yet done.
 
 ---
 
@@ -285,3 +240,26 @@ Cleared from this registry (kept here briefly so they aren't re-investigated):
 
 - `specs/client-caller-split.md` → `docs/decisions/client-caller-split.md`
   (historical decision record; Option B, 2026-04-26).
+
+---
+
+## Resolved in the 2026-06-02 (pass 2)
+
+- **`fcm-token-store.ts` moved to outbound adapter layer** — moved from
+  `apps/core-api/src/lib/` to `apps/core-api/src/adapters/outbound/firebase/`;
+  import in `notifications.ts` and its test updated.
+- **Pino logger injected into `packages/core` services** — `Logger` interface
+  added at `packages/core/ports/logger.ts`; `UserService`, `PromptService`,
+  `ReplyService`, `FeedService`, `RssService` all accept an optional `Logger`
+  (default: `defaultLogger` / console). `core-services-firebase.ts` passes the
+  pino instance to the four binding-layer-constructed services.
+- **`as any` casts removed from 3 test files** — `resolve.test.ts`,
+  `use-dashboard-data.test.ts`, and `triggers.test.ts` all migrated to
+  `as unknown as T` / `vi.mocked()` patterns.
+- **`getUserRecordByUid` implemented** — `notYetPorted` stub replaced with a
+  real Firestore + `UserRecordSchema.safeParse` implementation in
+  `users-dependencies.ts`. The `notYetPorted` helper removed (no remaining
+  callers).
+- **PR-F3b stage 5 verified complete** — `system-bluesky-identity.ts` has no
+  `firebase-admin` import; `apps/web/src/app/api/v1/atproto/callback/route.ts`
+  already routes writes through the system endpoint. The drift entry was stale.
