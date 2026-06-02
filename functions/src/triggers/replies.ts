@@ -104,31 +104,37 @@ export const onReplyCreated = onDocumentCreated(
                 `${baseUrl}/@${handle}` +
                 `/${encodeURIComponent(validReply.promptId || "")}`;
 
-            const payload = {
+            const fcmMessage = {
                 notification: {
                     title: notificationTitle,
                     body: notificationBody,
-                    icon: "/icons/icon-192x192.png",
-                    badge: newUnreadCount.toString(),
                 },
                 data: {
                     url: clickUrl,
                     replyId: replyId,
                 },
+                // icon is web-push-specific; badge count goes in APNS for iOS.
+                // Both were previously on the top-level notification object,
+                // which FCM HTTP v1 API rejects.
+                webpush: {
+                    notification: {
+                        icon: "/icons/icon-192x192.png",
+                    },
+                },
+                apns: {
+                    payload: {
+                        aps: {
+                            badge: newUnreadCount,
+                        },
+                    },
+                },
+                tokens: tokens,
             };
 
             logger.log(
-                "[onReplyCreated] Sending notification payload:",
-                payload,
-                "to tokens:",
+                "[onReplyCreated] Sending notification to tokens:",
                 tokens,
             );
-
-            const fcmMessage = {
-                notification: payload.notification,
-                data: payload.data,
-                tokens: tokens,
-            };
 
             const response = await admin.messaging().sendEachForMulticast(fcmMessage);
             if (response.failureCount > 0) {
