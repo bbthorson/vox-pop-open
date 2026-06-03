@@ -42,7 +42,9 @@ Both registers share one token foundation (`:root` CSS variables in `globals.css
 - **This doc** covers the Workspace register.
 - **Editorial register**: see `specs/design-system-public.md` for tokens, typography, dot vocabulary, and component inventory.
 
-Never apply editorial tokens inside `/dashboard` routes. Never apply workspace tokens to creator public pages. The `PanelHeader` title switched to Arvo is the only sanctioned crossover — a subtle editorial nod within workspace density.
+Never apply editorial tokens inside `/dashboard` routes. Never apply workspace tokens to creator public pages. The `PanelHeader` title switched to Arvo is the only sanctioned _token_ crossover — a subtle editorial nod within workspace density.
+
+**Shared dot components are not a token crossover.** `DotMark`, `ListenDot`, and `HairlineRipple` (all in `@vox-pop/embed-ui`) are register-agnostic: they read whatever `--primary` / `--surface-raised` / shadow tokens are in scope (the `:root` "Cross-register semantic tokens" shared by both registers), and never pull in the `.theme-editorial` overlay. So the dashboard reuses the same dot primitive + hairline visualizer as the public pages — it simply resolves the workspace coral. The two _token_ registers stay separate; only the _component_ layer is unified.
 
 ## Goal
 Establish a professional, high-density "Dashboard" architecture inspired by modern dev tools (Linear, Vercel, Jules).
@@ -125,16 +127,16 @@ The **colon** (`:`) is a brandable URL delimiter unique to Vox Pop — two dots,
 
 ### Components
 
-- `DotMark` (`components/public/dots/DotMark.tsx`) — Canonical circle primitive. `variant` × `tone` API. Replaces the legacy `components/ui/Dot.tsx` on public pages.
-- `DotPair` (`components/public/dots/DotPair.tsx`) — Spatial arrangement primitive. Vertical column (listen · between · reply). An `orbit` variant shipped in PR #301 and was removed as dead code.
+- `DotMark` (`packages/embed-ui/src/components/DotMark.tsx`) — The **single, register-agnostic** circle primitive. `variant` × `tone` API. Used across public pages, embed, the new-prompt page, and the dashboard reply detail. Replaced the legacy `components/ui/Dot.tsx` everywhere (that file is now deleted).
+- `DotPair` (`packages/embed-ui/src/components/DotPair.tsx`) — Spatial arrangement primitive. Vertical column (listen · between · reply). An `orbit` variant shipped in PR #301 and was removed as dead code.
 - `TwoDotsAuthContext` — Shared state bus: auth gate, merge state, reCAPTCHA verifier.
-- `ListenDot` — Audio playback UI (progress ring, play/pause, RadialBlob).
+- `ListenDot` — Audio playback UI (progress ring, play/pause, `HairlineRipple`). Register-agnostic; the dashboard reply detail reuses it inside a `DotMark`, passing optional `mediaSession` for lockscreen controls.
+- `HairlineRipple` (`packages/embed-ui/src/components/HairlineRipple.tsx`) — The production audio visualizer: concentric hairline rings on a heartbeat cadence, accelerating with amplitude. Honors `prefers-reduced-motion`. Replaced `RadialBlob` (PR #563). Also used standalone as the "now playing" micro-ripple on dashboard reply rows.
 - `ReplyDot` — Recording state machine (idle → recording → review → send → success).
 - `MergedDotSuccess` — Editorial success layout (merged DotMark + serif line + secondary actions).
 - `AuthGate` — Phone OTP flow (phone entry → OTP verification).
 - `AuthGateSheet` — Bottom-sheet wrapper around `AuthGate` used on the editorial prompt page.
 - `TwoDotsLayout` — Legacy vertical composition. **Retired and deleted**. Embed and card viewports have been fully migrated to use the modular `PublicPrompt.tsx` responsive layouts.
-- `Dot` (`components/ui/Dot.tsx`) — Legacy circle container. **Deprecated on editorial pages**; kept for embed + back-compat callers.
 
 ### Canvas and CSS Variables
 

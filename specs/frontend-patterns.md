@@ -320,4 +320,13 @@ When set, the player claims the global `navigator.mediaSession` on play — popu
 
 Because MediaSession is a browser-global singleton, `AudioPlayer` uses a module-scoped `currentMediaSessionOwner` token: whichever instance most recently emitted `play` becomes the owner, and previous owners check ownership via identity comparison before mirroring state. Cleanup on unmount only clears the global if this instance is still the owner — otherwise it would stomp on whatever player took over.
 
-Current call sites: `ReplyDetailPanel` (reply audio), `ReplyListPanel` and `ReplyInteractiveFeed` (prompt audio). When adding a new playback surface, pass a `mediaSession` prop with a meaningful `title` (the user-visible label on the lockscreen) and `artist` (typically the speaker or "Vox Pop reply" / "Vox Pop prompt").
+`ListenDot` (`@vox-pop/embed-ui`) accepts the **same** `mediaSession` prop shape, backed by a plain `HTMLAudioElement` instead of WaveSurfer, and uses the same owner-token pattern. The dashboard reply detail (`ReplyDetailPanel`) drives lockscreen controls through the listen-dot's `mediaSession`, not `AudioPlayer`.
+
+When adding a new playback surface, pass a `mediaSession` prop with a meaningful `title` (the user-visible label on the lockscreen) and `artist` (typically the speaker or "Vox Pop reply" / "Vox Pop prompt").
+
+### MediaSession authoring rules (recurring review gotchas)
+
+These two bite every audio/visualizer surface and show up repeatedly in code review — apply them up front:
+
+- **Read mutable values from a ref inside long-lived handlers, never close over a local.** `setActionHandler('play' | 'pause' | 'seekto', …)` (and any `requestAnimationFrame` loop or effect-scoped subscription) outlives the render that installed it. If you capture the local `audio`/`analyser`/prop value, a later `audioUrl` change swaps `audioRef.current` while the handler still drives the old, destroyed instance — lockscreen keys silently control nothing. Read `audioRef.current` (or a `latestPropRef`) at call time. Same reason `AudioPlayer` keeps `mediaSessionRef`.
+- **Guard bare `navigator` / `window` for SSR + test environments.** Module-level helpers and anything reachable outside a user-gesture/effect must check `typeof navigator === 'undefined'` (or `typeof window === 'undefined'`) before touching the global — `'mediaSession' in navigator` throws if `navigator` is undefined. `'use client'` is not enough: the module is still evaluated server-side, and jsdom/Vitest may lack the API.

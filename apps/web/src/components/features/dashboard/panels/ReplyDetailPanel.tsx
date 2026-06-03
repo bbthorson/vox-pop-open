@@ -8,7 +8,8 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { PanelHeader } from '@/components/layout/PanelHeader';
 import { getInitials } from '@/lib/utils/get-initials';
-import AudioPlayer from '@/components/audio/DynamicAudioPlayer';
+import { formatDuration } from '@/lib/utils';
+import { DotMark, ListenDot } from '@vox-pop/embed-ui';
 import { NotesField } from '../NotesField';
 import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
 import { getAudioProxyUrl } from '@/config/dashboard';
@@ -149,34 +150,37 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                 </div>
 
                 <div className="p-5 space-y-5">
-                    {/* Audio Player. `audioUrl` is required by ReplyRecordSchema
-                        so the truthy guard is defense-in-depth — it pairs the
-                        AudioPlayer with the same gate already protecting the
-                        download link below, so a hypothetical schema bypass
-                        doesn't render a player pointing at `/api/v1/audio?url=`. */}
+                    {/* Audio listen-dot — the panel's audio hero. The unified
+                        DotMark + ListenDot stack shared with public pages; here
+                        it resolves the workspace coral (`--primary`) since the
+                        dashboard never carries the editorial overlay. `audioUrl`
+                        is required by ReplyRecordSchema, so the truthy guard is
+                        defense-in-depth — it pairs the player with the same gate
+                        protecting the download link below. */}
                     {reply.record.audioUrl && (
-                        <div className="p-4 bg-secondary/10 rounded-xl border border-border/50">
-                            <AudioPlayer
-                                audioUrl={getAudioProxyUrl(reply.record.audioUrl)}
-                                peaks={reply.record.waveformPeaks}
-                                audioDuration={reply.duration}
-                                variant="default"
-                                height={48}
-                                mediaSession={{
-                                    title: reply.author.displayName || handle,
-                                    artist: 'Vox Pop reply',
-                                }}
-                            />
-                            <div className="flex justify-end mt-2">
+                        <div className="flex flex-col items-center gap-4 py-2">
+                            <DotMark variant="filled" tone="primary" className="w-40 h-40">
+                                <ListenDot
+                                    audioUrl={getAudioProxyUrl(reply.record.audioUrl)}
+                                    peaks={reply.record.waveformPeaks}
+                                    mediaSession={{
+                                        title: reply.author.displayName || handle,
+                                        artist: 'Vox Pop reply',
+                                    }}
+                                />
+                            </DotMark>
+                            <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                                <span className="tabular-nums">{formatDuration(reply.duration ?? 0)}</span>
+                                <span aria-hidden>·</span>
                                 <a
                                     href={getAudioProxyUrl(reply.enhancedAudioUrl || reply.record.audioUrl)}
                                     download
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                                    className="inline-flex items-center gap-1.5 hover:text-foreground transition-colors"
                                 >
                                     <Download className="h-3.5 w-3.5" />
-                                    Download audio
+                                    Download
                                 </a>
                             </div>
                         </div>

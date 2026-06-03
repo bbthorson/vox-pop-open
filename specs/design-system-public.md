@@ -73,18 +73,22 @@ Width containers: `max-w-prose` (62ch) for text, `max-w-editorial` (72rem) for p
 
 ## 4. Dot vocabulary
 
-The two-dots metaphor is the brand core. Editorial pages express it via two primitives in `components/public/dots/`.
+The two-dots metaphor is the brand core. The dot primitives live in `@vox-pop/embed-ui` (shared with the standalone embed app) and are **register-agnostic** — they read the in-scope `--primary` and shared `:root` surface/shadow tokens, so the same components render editorial coral on public pages and workspace coral in the dashboard. The two _token_ registers stay separate; the dot _components_ are unified (see `design-system.md` § Registers).
 
 ### DotMark
 
-The circular visual primitive.
+The single circular visual primitive (`packages/embed-ui/src/components/DotMark.tsx`).
 
 - `variant`: `filled` (has content), `ring` (awaiting content), `ghost` (merged/quiescent).
 - `tone`: `primary` (coral), `accent-warm` (terracotta — reply dot), `muted` (neutral for ghost/merged).
 - `size`: explicit pixel size; falls back to `className` sizing.
 - `label`: optional Arvo small-caps label rendered inside the circle (auto-hides below 140px).
 
-Every public-page circle should be a `DotMark` — not a bare `<div className="rounded-full">`.
+Every public-page circle should be a `DotMark` — not a bare `<div className="rounded-full">`. The legacy `components/ui/Dot.tsx` has been deleted; all surfaces use `DotMark`.
+
+### HairlineRipple
+
+The production audio visualizer (`packages/embed-ui/src/components/HairlineRipple.tsx`) — concentric hairline rings spawning at the dot edge on a heartbeat cadence, accelerating/brightening with audio amplitude, honoring `prefers-reduced-motion` (static rings, no RAF). Rendered inside `ListenDot`/`ReplyDot`, and standalone as the dashboard's "now playing" micro-ripple. Replaced `RadialBlob` in PR #563.
 
 ### DotPair
 

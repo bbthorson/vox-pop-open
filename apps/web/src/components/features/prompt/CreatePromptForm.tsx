@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Dot } from "@/components/ui/Dot";
+import { DotMark } from "@vox-pop/embed-ui";
 import { RecordingContent, type RecordPhase } from "@/components/audio/RecordingContent";
 import { AlertCircle, Loader2 } from "lucide-react";
 import { cn, formatDuration } from "@/lib/utils";
@@ -159,7 +159,7 @@ export default function CreatePromptForm({
 
       {/* Record Dot */}
       <div className="flex flex-col items-center gap-4">
-        <Dot variant="filled" className="w-44 h-44 md:w-56 md:h-56">
+        <DotMark variant="filled" tone="primary" className="w-44 h-44 md:w-56 md:h-56">
           <RecordingContent
             onRecordingComplete={(blob) => setAudioBlob(blob)}
             onDiscard={() => setAudioBlob(null)}
@@ -173,7 +173,7 @@ export default function CreatePromptForm({
             onPhaseChange={setRecordPhase}
             onRecordingSecondsChange={setRecordingSeconds}
           />
-        </Dot>
+        </DotMark>
         <div className="text-center">
           {/* Fixed-height timer slot — always occupies space so the helper
               text below (and everything after it) doesn't jump when recording

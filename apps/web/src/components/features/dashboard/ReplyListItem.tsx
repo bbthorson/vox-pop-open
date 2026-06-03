@@ -1,7 +1,9 @@
 import { memo, useState, useRef, useCallback, Fragment } from 'react';
+import { useReducedMotion } from 'framer-motion';
 import type { ReplyView } from 'shared/types';
 import { MessageSquare, Play, Pause, CheckSquare } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
+import { HairlineRipple } from '@vox-pop/embed-ui';
 import { cn, formatDuration } from '@/lib/utils';
 import { DashboardListRow } from '@/components/layout/DashboardListRow';
 import { ReplyListItemMenu } from './ReplyListItemMenu';
@@ -71,6 +73,7 @@ export const ReplyListItem = memo(function ReplyListItem({
 }: ReplyListItemProps) {
     const handle = reply.author.handle || reply.author.phoneNumber || 'Anonymous';
     const isArchived = reply.record.status === 'archived';
+    const reducedMotion = useReducedMotion() ?? false;
 
     const delay = Math.min(index * TIMING.ANIMATION.STAGGER_STEP, TIMING.ANIMATION.STAGGER_MAX);
 
@@ -248,23 +251,37 @@ export const ReplyListItem = memo(function ReplyListItem({
 
     const rightSlot = (
         <>
-            <button
-                type="button"
-                onClick={(e) => {
-                    e.stopPropagation();
-                    onTogglePlay(reply, e);
-                }}
-                className={cn(
-                    'p-1.5 rounded-full cursor-pointer focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none transition-colors',
-                    isPlaying
-                        ? 'bg-primary text-primary-foreground'
-                        : 'hover:bg-accent text-muted-foreground hover:text-foreground',
+            {/* "Now playing" hairline — the same brand mark the dots use, shrunk
+                to a micro-ripple behind the active row's button. Only the playing
+                row mounts it (playback is single-instance), so at most one canvas
+                animates at a time. */}
+            <span className="relative inline-flex items-center justify-center">
+                {isPlaying && (
+                    <HairlineRipple
+                        dotSize={28}
+                        reach={8}
+                        active
+                        reducedMotion={reducedMotion}
+                    />
                 )}
-                aria-label={isPlaying ? `Pause reply from ${handle}` : `Play reply from ${handle}`}
-                title={isPlaying ? 'Pause' : 'Play'}
-            >
-                {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-            </button>
+                <button
+                    type="button"
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        onTogglePlay(reply, e);
+                    }}
+                    className={cn(
+                        'relative z-10 p-1.5 rounded-full cursor-pointer focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none transition-colors',
+                        isPlaying
+                            ? 'bg-primary text-primary-foreground'
+                            : 'hover:bg-accent text-muted-foreground hover:text-foreground',
+                    )}
+                    aria-label={isPlaying ? `Pause reply from ${handle}` : `Play reply from ${handle}`}
+                    title={isPlaying ? 'Pause' : 'Play'}
+                >
+                    {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                </button>
+            </span>
             {onStatusChange && !isMultiSelectMode && (
                 <ReplyListItemMenu
                     isArchived={isArchived}
