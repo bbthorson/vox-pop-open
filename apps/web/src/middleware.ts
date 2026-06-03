@@ -2,8 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 
 const SESSION_COOKIE_NAME = '__session';
 
-// Routes that require authentication (cookie must exist)
-const PROTECTED_PREFIXES = ['/dashboard', '/onboard'];
+// Routes that require authentication (cookie must exist). Edge-level
+// cookie-presence bounce — a cheap 307 before any RSC renders. Must stay in
+// sync with the route groups whose layouts call `requireSession()`:
+// (dashboard) and (focus). `/prompts` covers /prompts/new; public prompt
+// pages live at /@handle/id, never under /prompts.
+const PROTECTED_PREFIXES = ['/dashboard', '/onboard', '/settings', '/prompts'];
 
 // Routes that should never be processed by middleware
 const PUBLIC_PREFIXES = [

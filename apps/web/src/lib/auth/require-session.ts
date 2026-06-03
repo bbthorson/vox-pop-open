@@ -1,4 +1,5 @@
 import 'server-only';
+import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { verifySessionCookie, type VerifiedSession } from '@/lib/auth/session-verifier';
@@ -9,6 +10,11 @@ import { getRedirectPath } from '@/lib/navigation';
  * Server-side guard: read the session cookie, verify it, and return the
  * decoded session. If the cookie is missing or verification throws, bounces
  * the request to the login flow instead of letting the render crash.
+ *
+ * Wrapped in React `cache()` so the cookie verification runs at most once per
+ * request even when several layouts/pages call it (e.g. the (dashboard) layout
+ * and the dashboard page, or `requireProfile` plus the settings page) — same
+ * request-scoped dedup convention as the `getCached*` serverProxy methods.
  *
  * On verification failure, the stale cookie is best-effort-cleared so
  * middleware won't pass it through again — breaks the "ghost session" loop
@@ -22,7 +28,7 @@ import { getRedirectPath } from '@/lib/navigation';
  * layouts that need a verified session should call this instead of
  * repeating the guard inline.
  */
-export async function requireSession(): Promise<VerifiedSession> {
+export const requireSession = cache(async (): Promise<VerifiedSession> => {
     const cookieStore = await cookies();
     const sessionCookie = cookieStore.get(SESSION_COOKIE_NAME)?.value;
     if (!sessionCookie) {
@@ -41,4 +47,4 @@ export async function requireSession(): Promise<VerifiedSession> {
         }
         redirect(getRedirectPath(null));
     }
-}
+});

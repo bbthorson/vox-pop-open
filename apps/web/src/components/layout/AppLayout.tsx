@@ -56,6 +56,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         isDashboard,
         isFocus,
         isEmbed,
+        isLogin,
         publicHandle,
         isPublicPromptPage,
         isEditorialPublic,
@@ -138,7 +139,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             className={cn(
                 isDashboard ? 'flex-row' : '',
                 isEditorialPublic && 'theme-editorial',
-                isPublicPromptPage && 'h-dvh overflow-hidden'
+                // Pin login + public prompt pages to exactly one viewport (no scroll).
+                (isPublicPromptPage || isLogin) && 'h-dvh overflow-hidden'
             )}
         >
             {/* Sidebar - Only for dashboard */}
@@ -154,7 +156,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <div
                 className={cn(
                     isDashboard ? "flex-1 flex flex-col min-w-0" : "flex-1 flex flex-col",
-                    isPublicPromptPage && "min-h-0"
+                    (isPublicPromptPage || isLogin) && "min-h-0"
                 )}
             >
                 <AppHeader
@@ -185,7 +187,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                             ? "flex-1 overflow-hidden relative pb-16 md:pb-0"
                             : isPublicPromptPage
                                 ? "flex-1 min-h-0 overflow-hidden flex flex-col items-center justify-center"
-                                : "flex-grow"
+                                : isLogin
+                                    // Fill the dvh-capped column and clip overflow; FocusCard
+                                    // (flex-grow) handles vertical centering of the form itself.
+                                    ? "flex-1 min-h-0 overflow-hidden flex flex-col"
+                                    : "flex-grow"
                     }
                 >
                     {children}

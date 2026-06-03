@@ -1,29 +1,24 @@
-import { redirect } from 'next/navigation';
-import { requireSession } from '@/lib/auth/require-session';
 import { serverProxy } from '@/lib/api/server-proxy';
-import { getRedirectPath } from '@/lib/navigation';
+import { requireSession } from '@/lib/auth/require-session';
+import { requireProfile } from '@/lib/auth/require-profile';
 import SettingsForm from '@/components/features/user/SettingsForm';
 import FocusCard from '@/components/layout/FocusCard';
 
 export default async function SettingsPage() {
-  // The (focus) layout already verified the session cookie exists and is valid.
-  // `requireSession` re-checks here to extract the UID for the user data
-  // fetch — and crucially, guards against a missing/invalid cookie that
-  // would otherwise hit `verifySessionCookie(undefined!)` and throw jose's
-  // opaque `ERR_JWS_INVALID` instead of redirecting cleanly to /login.
+  // Settings needs a fully provisioned user, so it shares the session+profile
+  // guard with the (dashboard) layout via `requireProfile` (verifies the
+  // session, loads the profile, and bounces to login/onboard if it's missing).
+  //
+  // The verified UID comes from `requireSession` so the profile and the user's
+  // organizations can be fetched in parallel rather than waterfalling. Both
+  // `requireSession` and `requireProfile` are React-`cache()`-wrapped, so the
+  // session is verified exactly once despite the two calls.
   const { uid: currentUserId } = await requireSession();
 
-  const [profileUser, userOrgs] = await Promise.all([
-    serverProxy.users.getUserDataByUid(currentUserId).catch((error) => {
-      console.error('Error fetching user data:', error);
-      return null;
-    }),
+  const [{ profile: profileUser }, userOrgs] = await Promise.all([
+    requireProfile(),
     serverProxy.organizations.getUserOrganizations(currentUserId).catch(() => []),
   ]);
-
-  if (!profileUser) {
-    return redirect(getRedirectPath(null));
-  }
 
   const orgOptions = userOrgs.map((o) => ({
     id: o.record.id,

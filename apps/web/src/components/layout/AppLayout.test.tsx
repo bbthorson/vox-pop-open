@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import AppLayout from './AppLayout';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSelectedLayoutSegments } from 'next/navigation';
 import React, { useEffect } from 'react';
 
 // Mock next/navigation
@@ -12,6 +12,10 @@ import React, { useEffect } from 'react';
 const mockRouter = { replace: vi.fn(), push: vi.fn() };
 vi.mock('next/navigation', () => ({
   usePathname: vi.fn(),
+  // Chrome variant is now derived from the active route group via
+  // useSelectedLayoutSegments (see useLayoutVariant); usePathname only drives
+  // AppLayout's tab logic. Default to a dashboard segment list.
+  useSelectedLayoutSegments: vi.fn(() => ['(dashboard)', 'dashboard']),
   useRouter: () => mockRouter,
   useSearchParams: () => new URLSearchParams(),
 }));
@@ -52,6 +56,7 @@ describe('AppLayout', () => {
 
   it('renders with standardized data-testids', () => {
     vi.mocked(usePathname).mockReturnValue('/dashboard');
+    vi.mocked(useSelectedLayoutSegments).mockReturnValue(['(dashboard)', 'dashboard']);
     render(<AppLayout>Content</AppLayout>);
     expect(screen.getByTestId('layout-main')).toBeDefined();
     expect(screen.getByTestId('mock-sidebar')).toBeDefined();
@@ -59,6 +64,7 @@ describe('AppLayout', () => {
 
   it('preserves Sidebar instance when navigating within dashboard', () => {
     vi.mocked(usePathname).mockReturnValue('/dashboard');
+    vi.mocked(useSelectedLayoutSegments).mockReturnValue(['(dashboard)', 'dashboard']);
     const { rerender } = render(<AppLayout>Content</AppLayout>);
 
     expect(sidebarMountCount).toBe(1);
@@ -73,13 +79,15 @@ describe('AppLayout', () => {
   it('unmounts Sidebar when navigating from dashboard to focus route', () => {
     // 1. Initial render at /dashboard
     vi.mocked(usePathname).mockReturnValue('/dashboard');
+    vi.mocked(useSelectedLayoutSegments).mockReturnValue(['(dashboard)', 'dashboard']);
     const { rerender } = render(<AppLayout>Content</AppLayout>);
 
     expect(screen.queryByTestId('mock-sidebar')).not.toBeNull();
     expect(sidebarMountCount).toBe(1);
 
-    // 2. Change pathname to /settings (focus variant)
+    // 2. Navigate to /settings (focus group → focus variant, no sidebar)
     vi.mocked(usePathname).mockReturnValue('/settings');
+    vi.mocked(useSelectedLayoutSegments).mockReturnValue(['(focus)', 'settings']);
     rerender(<AppLayout>Content</AppLayout>);
 
     // 3. Sidebar should be gone

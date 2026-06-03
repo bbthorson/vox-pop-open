@@ -1,21 +1,22 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { usePathname } from 'next/navigation';
+import { useSelectedLayoutSegments } from 'next/navigation';
 import { useLayoutVariant } from './use-layout-variant';
 
 vi.mock('next/navigation', () => ({
-    usePathname: vi.fn(),
+    useSelectedLayoutSegments: vi.fn(),
 }));
 
-const mockedUsePathname = vi.mocked(usePathname);
+const mockedSegments = vi.mocked(useSelectedLayoutSegments);
 
 describe('useLayoutVariant', () => {
     beforeEach(() => {
         window.history.replaceState(null, '', '/');
+        mockedSegments.mockReturnValue([]);
     });
 
     it('detects dashboard variant', () => {
-        mockedUsePathname.mockReturnValue('/dashboard');
+        mockedSegments.mockReturnValue(['(dashboard)', 'dashboard']);
         const { result } = renderHook(() => useLayoutVariant());
         expect(result.current.variant).toBe('dashboard');
         expect(result.current.isDashboard).toBe(true);
@@ -25,22 +26,37 @@ describe('useLayoutVariant', () => {
     });
 
     it('detects focus variant for /prompts/new', () => {
-        mockedUsePathname.mockReturnValue('/prompts/new');
+        mockedSegments.mockReturnValue(['(focus)', 'prompts', 'new']);
         const { result } = renderHook(() => useLayoutVariant());
         expect(result.current.variant).toBe('focus');
         expect(result.current.isFocus).toBe(true);
     });
 
-    it('detects focus variant for /settings, /onboard, /login', () => {
-        for (const path of ['/settings', '/onboard', '/login']) {
-            mockedUsePathname.mockReturnValue(path);
+    it('detects focus variant for /settings, /onboard (focus group) and /login', () => {
+        const cases: string[][] = [
+            ['(focus)', 'settings'],
+            ['(focus)', 'onboard'],
+            ['(public)', 'login'],
+        ];
+        for (const segments of cases) {
+            mockedSegments.mockReturnValue(segments);
             const { result } = renderHook(() => useLayoutVariant());
             expect(result.current.variant).toBe('focus');
         }
     });
 
+    it('flags only /login (not other focus routes) for dvh pinning', () => {
+        mockedSegments.mockReturnValue(['(public)', 'login']);
+        expect(renderHook(() => useLayoutVariant()).result.current.isLogin).toBe(true);
+
+        for (const segments of [['(focus)', 'settings'], ['(focus)', 'onboard'], ['(focus)', 'prompts', 'new']]) {
+            mockedSegments.mockReturnValue(segments);
+            expect(renderHook(() => useLayoutVariant()).result.current.isLogin).toBe(false);
+        }
+    });
+
     it('detects creator profile page (/@handle)', () => {
-        mockedUsePathname.mockReturnValue('/@brad');
+        mockedSegments.mockReturnValue(['(public)', '@brad']);
         const { result } = renderHook(() => useLayoutVariant());
         expect(result.current.variant).toBe('public');
         expect(result.current.publicHandle).toBe('brad');
@@ -49,7 +65,7 @@ describe('useLayoutVariant', () => {
     });
 
     it('detects creator prompt page (/@handle/promptId)', () => {
-        mockedUsePathname.mockReturnValue('/@brad/my-prompt');
+        mockedSegments.mockReturnValue(['(public)', '@brad', 'my-prompt']);
         const { result } = renderHook(() => useLayoutVariant());
         expect(result.current.variant).toBe('public');
         expect(result.current.publicHandle).toBe('brad');
@@ -58,22 +74,29 @@ describe('useLayoutVariant', () => {
     });
 
     it('detects bare-handle profile page (/handle without @)', () => {
-        mockedUsePathname.mockReturnValue('/brad');
+        mockedSegments.mockReturnValue(['(public)', 'brad']);
         const { result } = renderHook(() => useLayoutVariant());
         expect(result.current.variant).toBe('public');
         expect(result.current.publicHandle).toBe('brad');
     });
 
-    it('does NOT treat known public app routes as creator handles', () => {
-        for (const route of ['/login', '/pricing', '/docs', '/api']) {
-            mockedUsePathname.mockReturnValue(route);
+    it('does NOT treat static public/marketing routes as creator handles', () => {
+        const cases: string[][] = [
+            ['(public)', 'login'],
+            ['(public)', 'dev-login'],
+            ['(public)', 'complete-atproto-login'],
+            ['(marketing)', 'pricing'],
+            ['docs'],
+        ];
+        for (const segments of cases) {
+            mockedSegments.mockReturnValue(segments);
             const { result } = renderHook(() => useLayoutVariant());
             expect(result.current.publicHandle).toBeNull();
         }
     });
 
     it('isEmbed flips after mount when ?mode=embed is in URL', async () => {
-        mockedUsePathname.mockReturnValue('/@brad/my-prompt');
+        mockedSegments.mockReturnValue(['(public)', '@brad', 'my-prompt']);
         window.history.replaceState(null, '', '/@brad/my-prompt?mode=embed');
         const { result, rerender } = renderHook(() => useLayoutVariant());
         // First render: SSR-shape (isEmbed=false to match server)

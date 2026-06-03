@@ -1,23 +1,39 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { usePathname } from 'next/navigation';
+import { useSelectedLayoutSegments } from 'next/navigation';
 
 export type LayoutVariant = 'dashboard' | 'focus' | 'public';
 
-/** Routes that look like `/handle` but are actually app pages, not creator profiles. */
-const KNOWN_PUBLIC_APP_ROUTES = [
-    'login', 'dev-login', 'growth', 'pricing', 'open', 'docs', 'auth', 'api', 'privacy', 'terms',
-];
+/**
+ * Route-group folder names (Next.js App Router). These are the first segment
+ * returned by `useSelectedLayoutSegments()` and map 1:1 to the layouts under
+ * `apps/web/src/app/`. Variant is derived from group membership rather than a
+ * hand-maintained path-prefix list, so moving a page between groups updates
+ * its chrome automatically.
+ */
+const GROUP = {
+    dashboard: '(dashboard)',
+    focus: '(focus)',
+    public: '(public)',
+    marketing: '(marketing)',
+} as const;
 
-/** Routes that get the minimal-chrome "focus" variant. */
-const FOCUS_ROUTE_PREFIXES = ['/prompts/new', '/onboard', '/settings', '/login'];
+/**
+ * Static pages that live in the `(public)` group alongside the dynamic
+ * `[handle]` route. Next routes these to their static folders, so a handle
+ * literally named e.g. "login" is unreachable — which is exactly why we can
+ * treat "second segment is one of these" as "not a creator handle". This is
+ * the inherent set of non-handle public pages, not a chrome config.
+ */
+const PUBLIC_STATIC_ROUTES = ['login', 'dev-login', 'complete-atproto-login'];
 
 interface LayoutVariantValue {
     variant: LayoutVariant;
     isDashboard: boolean;
     isFocus: boolean;
     isEmbed: boolean;
+    isLogin: boolean;
     publicHandle: string | null;
     isPublicPromptPage: boolean;
     isEditorialPublic: boolean;
@@ -39,6 +55,13 @@ function getSearchParam(name: string): string | null {
  * we're on an embed page, what the creator handle is on public pages,
  * whether the editorial theme should apply).
  *
+ * Chrome is keyed off the active route *group* via `useSelectedLayoutSegments()`
+ * — which includes route-group folders like `(focus)` in its output and
+ * resolves correctly during SSR, so there's no flash and no path-prefix list to
+ * keep in sync with the route tree. `AppLayout` is rendered inside the root
+ * layout, so `segments[0]` is the matched route group and `segments[1]` is the
+ * page (or dynamic `[handle]` value) within it.
+ *
  * Two-phase pattern for `isEmbed`: server-side `getSearchParam` returns
  * null, so the first render always sees `isEmbed=false`. After mount, a
  * `useEffect` reads the actual param and flips state if needed. This avoids
@@ -46,40 +69,48 @@ function getSearchParam(name: string): string | null {
  * effects (Framer Motion enter-animations, etc.).
  */
 export function useLayoutVariant(): LayoutVariantValue {
-    const pathname = usePathname();
+    const segments = useSelectedLayoutSegments();
+    const group = segments[0] ?? null;
+    const sub = segments[1] ?? null;
 
+    // Re-read the `?mode=` search param whenever the route changes. `segments`
+    // is a fresh array each render, so key the effect off a stable string.
+    const routeKey = segments.join('/');
     const [mode, setMode] = useState<string | null>(null);
     useEffect(() => {
         setMode(getSearchParam('mode'));
-    }, [pathname]);
+    }, [routeKey]);
     const isEmbed = mode === 'embed' || mode === 'card';
 
-    const isDashboard = pathname?.startsWith('/dashboard') ?? false;
-    const isFocus = FOCUS_ROUTE_PREFIXES.some(prefix => pathname?.startsWith(prefix)) ?? false;
+    const isDashboard = group === GROUP.dashboard;
+
+    // Login lives in `(public)` (it must NOT require a session) but wears the
+    // minimal-chrome focus look and pins to one viewport (`isLogin` → h-dvh in
+    // AppLayout). It's the one place auth-boundary (route group) and visual
+    // treatment legitimately diverge, so it's the one explicit exception.
+    const isLogin = group === GROUP.public && sub === 'login';
+    const isFocus = group === GROUP.focus || isLogin;
+
     const variant: LayoutVariant = isDashboard ? 'dashboard' : isFocus ? 'focus' : 'public';
 
-    // Public-page handle extraction:
-    //   Prompt page: /@brad/prompt-id or /brad/prompt-id (two segments)
-    //   Profile page: /@brad or /brad (one segment, excluding KNOWN_PUBLIC_APP_ROUTES)
-    const publicPromptMatch = !isDashboard && !isFocus && pathname
-        ? pathname.match(/^\/@([^/]+)\/(.+)$/) || pathname.match(/^\/([^/]+)\/(.+)$/)
-        : null;
-    const profileSegment = !isDashboard && !isFocus && !publicPromptMatch && pathname
-        ? pathname.match(/^\/@?([^/]+)$/)
-        : null;
-    const publicProfileMatch = profileSegment && !KNOWN_PUBLIC_APP_ROUTES.includes(profileSegment[1])
-        ? profileSegment
-        : null;
-    const publicHandle = publicPromptMatch?.[1] || publicProfileMatch?.[1] || null;
+    // Creator pages live under `(public)/[handle]` and
+    // `(public)/[handle]/[promptId]`. The dynamic `[handle]` segment only
+    // matches values Next didn't route to a static `(public)` page, so the
+    // static-route guard is all that's needed to tell a profile from /login.
+    // `[handle]` carries the raw URL value (`@brad` or `brad`); strip the `@`.
+    const isHandlePage =
+        group === GROUP.public && !!sub && !PUBLIC_STATIC_ROUTES.includes(sub);
+    const publicHandle = isHandlePage ? sub.replace(/^@/, '') : null;
 
+    const isPublicPromptPage = isHandlePage && !!segments[2];
     const isEditorialPublic = variant === 'public' && !!publicHandle;
-    const isPublicPromptPage = variant === 'public' && !!publicPromptMatch;
 
     return {
         variant,
         isDashboard,
         isFocus,
         isEmbed,
+        isLogin,
         publicHandle,
         isPublicPromptPage,
         isEditorialPublic,
