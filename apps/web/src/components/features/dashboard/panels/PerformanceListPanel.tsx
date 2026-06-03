@@ -78,16 +78,19 @@ export function PerformanceListPanel({ prompts, selectedPromptId, onSelectPrompt
                         aria-label="Search prompts"
                     />
                 </div>
-                <Select value={sortKey} onValueChange={(v) => setSortKey(v as SortKey)}>
-                    <SelectTrigger className="h-8 w-40" aria-label="Sort by">
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        {SORT_OPTIONS.map(opt => (
-                            <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
+                <div className="flex items-center gap-1.5 shrink-0">
+                    <label htmlFor="performance-sort-select" className="text-xs text-muted-foreground select-none">Sort</label>
+                    <Select value={sortKey} onValueChange={(v) => setSortKey(v as SortKey)}>
+                        <SelectTrigger id="performance-sort-select" className="h-8 w-40" aria-label="Sort by">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {SORT_OPTIONS.map(opt => (
+                                <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                </div>
             </PanelControls>
 
             <div className="flex-1 overflow-y-auto">

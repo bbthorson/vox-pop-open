@@ -197,13 +197,15 @@ export function ReplyFeedPanel({
                     Prompt-scope filter dropped from the header — users
                     toggle prompt scope by clicking the prompt-pill on any
                     reply row. */}
-                <Select
-                    value={currentView}
-                    onValueChange={(v) =>
-                        onChangeFilters({ ...filters, ...viewToFilterPatch(v as FeedView) })
-                    }
-                >
-                    <SelectTrigger className="h-8 w-40" aria-label="View">
+                <div className="flex items-center gap-1.5 shrink-0">
+                    <label htmlFor="reply-view-select" className="text-xs text-muted-foreground select-none">View</label>
+                    <Select
+                        value={currentView}
+                        onValueChange={(v) =>
+                            onChangeFilters({ ...filters, ...viewToFilterPatch(v as FeedView) })
+                        }
+                    >
+                    <SelectTrigger id="reply-view-select" className="h-8 w-32" aria-label="View">
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -213,7 +215,8 @@ export function ReplyFeedPanel({
                             </SelectItem>
                         ))}
                     </SelectContent>
-                </Select>
+                    </Select>
+                </div>
             </PanelControls>
 
             <div className="flex-1 overflow-y-auto">
