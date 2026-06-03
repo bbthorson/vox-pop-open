@@ -221,12 +221,12 @@ export function AuthGate({
                         exit={{ opacity: 0, y: -8 }}
                         className="flex flex-col items-center gap-3"
                     >
-                        <div className="text-xs text-muted-foreground">
+                        <div className="text-xs text-ink-subtle">
                             Reply as
                         </div>
-                        <div className="flex items-center gap-2 px-4 py-2 rounded-xl border border-border bg-card/50">
-                            <Phone className="h-3.5 w-3.5 text-muted-foreground" />
-                            <span className="text-sm font-medium">
+                        <div className="flex items-center gap-2 px-4 py-2 rounded-xl border border-rule/60 bg-surface-sunken">
+                            <Phone className="h-3.5 w-3.5 text-ink-muted" />
+                            <span className="text-sm font-medium text-ink-strong">
                                 {formatPhone(user.phoneNumber)}
                             </span>
                         </div>
@@ -276,7 +276,7 @@ export function AuthGate({
                                 autoComplete="tel-national"
                                 inputMode="numeric"
                                 autoFocus
-                                className="flex-1 rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                                className="flex-1 rounded-md border border-rule bg-surface-raised text-ink-strong px-3 py-2 text-sm placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-primary"
                             />
                         </div>
                         {error && (
@@ -291,11 +291,11 @@ export function AuthGate({
                             {isProcessing && <Loader2 className="animate-spin h-4 w-4 mr-2" />}
                             Send code
                         </Button>
-                        <p className="text-[10px] text-muted-foreground/60 text-center">
+                        <p className="text-[11px] text-ink-subtle text-center">
                             Protected by reCAPTCHA{' '}
-                            <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" className="underline">Privacy</a>
+                            <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Privacy</a>
                             {' · '}
-                            <a href="https://policies.google.com/terms" target="_blank" rel="noopener noreferrer" className="underline">Terms</a>
+                            <a href="https://policies.google.com/terms" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Terms</a>
                         </p>
                     </motion.div>
                 )}
@@ -333,7 +333,7 @@ export function AuthGate({
                         <div className="w-10 h-10 rounded-full bg-success/20 flex items-center justify-center">
                             <Check className="h-5 w-5 text-success" />
                         </div>
-                        <span className="text-xs text-muted-foreground">Connected</span>
+                        <span className="text-xs text-ink-muted">Connected</span>
                     </motion.div>
                 )}
             </AnimatePresence>

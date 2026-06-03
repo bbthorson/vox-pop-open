@@ -98,7 +98,7 @@ describe('CreatePromptForm', () => {
       render(<CreatePromptForm />);
     });
 
-    expect(screen.getByText('5/100')).toBeDefined();
-    expect(screen.getByTestId('prompt-title-input')).toHaveAttribute('maxLength', '100');
+    expect(screen.getByText('5/80')).toBeDefined();
+    expect(screen.getByTestId('prompt-title-input')).toHaveAttribute('maxLength', '80');
   });
 });

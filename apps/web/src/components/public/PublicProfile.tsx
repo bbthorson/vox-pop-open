@@ -1,13 +1,12 @@
 'use client';
 
 import React from 'react';
-import { motion } from 'framer-motion';
+import { motion, MotionConfig } from 'framer-motion';
 import { ProfileView, PromptView } from 'shared/types';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { getInitials } from '@/lib/utils/get-initials';
 import { jsonLd } from '@/lib/utils/json-ld';
 import { APP_CONFIG } from '@/config/app';
-import { TIMING } from '@/config/timing';
 
 import { EditorialPromptCard } from '@/components/public/EditorialPromptCard';
 import { EditorialDivider } from '@/components/public/EditorialDivider';
@@ -40,6 +39,7 @@ export function PublicProfile({ user, prompts }: PublicProfileProps) {
     const [featured, ...rest] = prompts;
 
     return (
+        <MotionConfig reducedMotion="user">
         <div className="w-full max-w-editorial mx-auto px-6 py-10 md:py-14">
             {/* Structured data for SEO. Use jsonLd() to escape `<` in user-
                 controlled fields (displayName, bio, handle) — JSON.stringify
@@ -100,7 +100,7 @@ export function PublicProfile({ user, prompts }: PublicProfileProps) {
                                             href={user.website}
                                             target="_blank"
                                             rel="noopener noreferrer me"
-                                            className="text-accent-warm hover:underline underline-offset-2 break-all"
+                                            className="text-accent-warm underline underline-offset-2 decoration-accent-warm/40 hover:decoration-accent-warm break-all"
                                         >
                                             {user.website.replace(/^https?:\/\//, '').replace(/\/$/, '')}
                                         </a>
@@ -112,7 +112,7 @@ export function PublicProfile({ user, prompts }: PublicProfileProps) {
                                             href={link.url}
                                             target="_blank"
                                             rel="noopener noreferrer me"
-                                            className="text-accent-warm hover:underline underline-offset-2 break-all"
+                                            className="text-accent-warm underline underline-offset-2 decoration-accent-warm/40 hover:decoration-accent-warm break-all"
                                         >
                                             {link.label}
                                         </a>
@@ -124,7 +124,7 @@ export function PublicProfile({ user, prompts }: PublicProfileProps) {
                                             href={`https://bsky.app/profile/${user.bluesky.handle}`}
                                             target="_blank"
                                             rel="noopener noreferrer me"
-                                            className="text-accent-warm hover:underline underline-offset-2 break-all"
+                                            className="text-accent-warm underline underline-offset-2 decoration-accent-warm/40 hover:decoration-accent-warm break-all"
                                         >
                                             @{user.bluesky.handle} on Bluesky
                                         </a>
@@ -181,42 +181,28 @@ export function PublicProfile({ user, prompts }: PublicProfileProps) {
                     />
 
                     {prompts.length > 0 ? (
+                        // Prompt cards render eagerly (no per-item entrance
+                        // animation): the list is the reason the page exists,
+                        // so it must be painted in SSR and visible immediately
+                        // rather than held at opacity:0 behind a staggered
+                        // reveal that only runs after hydration. The section
+                        // wrapper above still carries a single short fade.
                         <div className="flex flex-col gap-6">
                             {featured && (
-                                <motion.div
-                                    initial={{ opacity: 0, y: 10 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    transition={{
-                                        delay: 0.3,
-                                        duration: 0.3,
-                                    }}
-                                >
-                                    <EditorialPromptCard
-                                        prompt={featured}
-                                        handle={user.handle!}
-                                        variant="featured"
-                                    />
-                                </motion.div>
+                                <EditorialPromptCard
+                                    prompt={featured}
+                                    handle={user.handle!}
+                                    variant="featured"
+                                />
                             )}
 
-                            {rest.map((prompt, index) => (
-                                <motion.div
+                            {rest.map((prompt) => (
+                                <EditorialPromptCard
                                     key={prompt.record.id}
-                                    initial={{ opacity: 0, y: 6 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    transition={{
-                                        delay:
-                                            0.4 +
-                                            index * (TIMING.ANIMATION.STAGGER_STEP / 1000),
-                                        duration: 0.25,
-                                    }}
-                                >
-                                    <EditorialPromptCard
-                                        prompt={prompt}
-                                        handle={user.handle!}
-                                        variant="compact"
-                                    />
-                                </motion.div>
+                                    prompt={prompt}
+                                    handle={user.handle!}
+                                    variant="compact"
+                                />
                             ))}
                         </div>
                     ) : (
@@ -234,5 +220,6 @@ export function PublicProfile({ user, prompts }: PublicProfileProps) {
                 </motion.section>
             </div>
         </div>
+        </MotionConfig>
     );
 }

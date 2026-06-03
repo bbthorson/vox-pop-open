@@ -207,7 +207,7 @@ export default function CreatePromptForm({
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="E.g., What inspired you to start your business?"
-          maxLength={100}
+          maxLength={80}
           className={cn(
             title.length > 0 && title.length < 3 && "border-destructive focus-visible:ring-destructive"
           )}
@@ -217,8 +217,8 @@ export default function CreatePromptForm({
           {title.length > 0 && title.length < 3 ? (
             <p className="text-sm text-destructive" role="alert">At least 3 characters</p>
           ) : <span />}
-          <span className={cn("text-xs", title.length >= 90 ? "text-warning" : "text-muted-foreground")}>
-            {title.length}/100
+          <span className={cn("text-xs", title.length >= 72 ? "text-warning" : "text-muted-foreground")}>
+            {title.length}/80
           </span>
         </div>
       </div>
@@ -232,12 +232,12 @@ export default function CreatePromptForm({
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           placeholder="Add context (optional)..."
-          maxLength={500}
+          maxLength={200}
           className="min-h-[80px] resize-none"
         />
         <div className="flex justify-end">
-          <span className={cn("text-xs", description.length >= 450 ? "text-warning" : "text-muted-foreground")}>
-            {description.length}/500
+          <span className={cn("text-xs", description.length >= 180 ? "text-warning" : "text-muted-foreground")}>
+            {description.length}/200
           </span>
         </div>
       </div>

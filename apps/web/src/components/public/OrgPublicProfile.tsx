@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import { motion } from 'framer-motion';
+import { motion, MotionConfig } from 'framer-motion';
 import { type OrganizationView, type PromptView } from 'shared/types';
 import type { RssSummary } from '@vox-pop/core/services/rss';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -20,7 +20,6 @@ import { Globe, Headphones, Mic } from 'lucide-react';
 import { getInitials } from '@/lib/utils/get-initials';
 import { jsonLd } from '@/lib/utils/json-ld';
 import { APP_CONFIG } from '@/config/app';
-import { TIMING } from '@/config/timing';
 
 interface OrgPublicProfileProps {
     org: OrganizationView;
@@ -82,6 +81,7 @@ export function OrgPublicProfile({ org, prompts, rssSummary }: OrgPublicProfileP
     }, [episodes, prompts]);
 
     return (
+        <MotionConfig reducedMotion="user">
         <div className="w-full max-w-editorial mx-auto px-6 py-10 md:py-14">
             <script
                 type="application/ld+json"
@@ -211,118 +211,66 @@ export function OrgPublicProfile({ org, prompts, rssSummary }: OrgPublicProfileP
                             </TabsList>
 
                             <TabsContent value="all" className="flex flex-col gap-6">
-                                {interleavedItems.map((item, index) => (
-                                    <motion.div
-                                        key={item.type === 'prompt' ? item.data.record.id : `ep-${index}`}
-                                        initial={{ opacity: 0, y: 6 }}
-                                        animate={{ opacity: 1, y: 0 }}
-                                        transition={{
-                                            delay: 0.3 + index * (TIMING.ANIMATION.STAGGER_STEP / 1000),
-                                            duration: 0.25,
-                                        }}
-                                    >
-                                        {item.type === 'prompt' ? (
-                                            <EditorialPromptCard
-                                                prompt={item.data}
-                                                handle={record.slug}
-                                                variant="compact"
-                                                showAuthor
-                                            />
-                                        ) : (
-                                            <EpisodeRow item={item.data} />
-                                        )}
-                                    </motion.div>
-                                ))}
-                            </TabsContent>
-
-                            <TabsContent value="listen" className="flex flex-col gap-6">
-                                {episodes.map((ep, index) => (
-                                    <motion.div
-                                        key={`ep-${index}`}
-                                        initial={{ opacity: 0, y: 6 }}
-                                        animate={{ opacity: 1, y: 0 }}
-                                        transition={{
-                                            delay: 0.3 + index * (TIMING.ANIMATION.STAGGER_STEP / 1000),
-                                            duration: 0.25,
-                                        }}
-                                    >
-                                        <EpisodeRow item={ep} />
-                                    </motion.div>
-                                ))}
-                            </TabsContent>
-
-                            <TabsContent value="respond" className="flex flex-col gap-6">
-                                {prompts.map((prompt, index) => (
-                                    <motion.div
-                                        key={prompt.record.id}
-                                        initial={{ opacity: 0, y: 6 }}
-                                        animate={{ opacity: 1, y: 0 }}
-                                        transition={{
-                                            delay: 0.3 + index * (TIMING.ANIMATION.STAGGER_STEP / 1000),
-                                            duration: 0.25,
-                                        }}
-                                    >
+                                {interleavedItems.map((item, index) =>
+                                    item.type === 'prompt' ? (
                                         <EditorialPromptCard
-                                            prompt={prompt}
+                                            key={item.data.record.id}
+                                            prompt={item.data}
                                             handle={record.slug}
                                             variant="compact"
                                             showAuthor
                                         />
-                                    </motion.div>
+                                    ) : (
+                                        <EpisodeRow key={item.data.link || `ep-${index}`} item={item.data} />
+                                    )
+                                )}
+                            </TabsContent>
+
+                            <TabsContent value="listen" className="flex flex-col gap-6">
+                                {episodes.map((ep, index) => (
+                                    <EpisodeRow key={ep.link || `ep-${index}`} item={ep} />
+                                ))}
+                            </TabsContent>
+
+                            <TabsContent value="respond" className="flex flex-col gap-6">
+                                {prompts.map((prompt) => (
+                                    <EditorialPromptCard
+                                        key={prompt.record.id}
+                                        prompt={prompt}
+                                        handle={record.slug}
+                                        variant="compact"
+                                        showAuthor
+                                    />
                                 ))}
                             </TabsContent>
                         </Tabs>
                     ) : hasEpisodes ? (
                         <div className="flex flex-col gap-6">
                             {episodes.map((ep, index) => (
-                                <motion.div
-                                    key={`ep-${index}`}
-                                    initial={{ opacity: 0, y: 6 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    transition={{
-                                        delay: 0.3 + index * (TIMING.ANIMATION.STAGGER_STEP / 1000),
-                                        duration: 0.25,
-                                    }}
-                                >
-                                    <EpisodeRow item={ep} />
-                                </motion.div>
+                                <EpisodeRow key={ep.link || `ep-${index}`} item={ep} />
                             ))}
                         </div>
                     ) : hasPrompts ? (
+                        // Content renders eagerly — see PublicProfile for the
+                        // rationale (the stream is SSR-visible, not held behind
+                        // a staggered post-hydration reveal).
                         <div className="flex flex-col gap-6">
                             {featuredPrompt && (
-                                <motion.div
-                                    initial={{ opacity: 0, y: 10 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    transition={{ delay: 0.3, duration: 0.3 }}
-                                >
-                                    <EditorialPromptCard
-                                        prompt={featuredPrompt}
-                                        handle={record.slug}
-                                        variant="featured"
-                                        showAuthor
-                                    />
-                                </motion.div>
+                                <EditorialPromptCard
+                                    prompt={featuredPrompt}
+                                    handle={record.slug}
+                                    variant="featured"
+                                    showAuthor
+                                />
                             )}
-                            {restPrompts.map((prompt, index) => (
-                                <motion.div
+                            {restPrompts.map((prompt) => (
+                                <EditorialPromptCard
                                     key={prompt.record.id}
-                                    initial={{ opacity: 0, y: 6 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    transition={{
-                                        delay:
-                                            0.4 +
-                                            index * (TIMING.ANIMATION.STAGGER_STEP / 1000),
-                                        duration: 0.25,
-                                    }}
-                                >
-                                    <EditorialPromptCard
-                                        prompt={prompt}
-                                        handle={record.slug}
-                                        variant="compact"
-                                        showAuthor
-                                    />
-                                </motion.div>
+                                    prompt={prompt}
+                                    handle={record.slug}
+                                    variant="compact"
+                                    showAuthor
+                                />
                             ))}
                         </div>
                     ) : (
@@ -341,5 +289,6 @@ export function OrgPublicProfile({ org, prompts, rssSummary }: OrgPublicProfileP
                 </motion.section>
             </div>
         </div>
+        </MotionConfig>
     );
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { ProfileView, PromptView } from 'shared/types';
@@ -97,7 +97,7 @@ export function PublicPrompt({ user, prompt, mode }: PublicPromptProps) {
 
     if (isEmbed) {
         return (
-            <>
+            <MotionConfig reducedMotion="user">
                 {ldJson}
                 {/* Provider stays even though embed never triggers auth —
                     ReplyDot calls useTwoDotsAuth() unconditionally (React
@@ -106,17 +106,17 @@ export function PublicPrompt({ user, prompt, mode }: PublicPromptProps) {
                 <TwoDotsAuthProvider>
                     <EmbedPublicPrompt user={user} prompt={prompt} />
                 </TwoDotsAuthProvider>
-            </>
+            </MotionConfig>
         );
     }
 
     return (
-        <>
+        <MotionConfig reducedMotion="user">
             {ldJson}
             <TwoDotsAuthProvider>
                 <EditorialPublicPrompt user={user} prompt={prompt} />
             </TwoDotsAuthProvider>
-        </>
+        </MotionConfig>
     );
 }
 

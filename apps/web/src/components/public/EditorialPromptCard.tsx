@@ -2,7 +2,6 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { motion } from 'framer-motion';
 import { Play } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { type PromptView } from 'shared/types';
@@ -46,21 +45,20 @@ export function EditorialPromptCard({
     const replyCount = prompt.replyCount ?? 0;
     const isFeatured = variant === 'featured';
 
+    // Entrance animation is owned by the caller (PublicProfile /
+    // OrgPublicProfile wrap each card in a staggered motion.div). This
+    // component stays a plain link so cards don't animate twice. Hover is
+    // pure CSS, so no Framer dependency is needed here.
     return (
-        <motion.div
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.25 }}
+        <Link
+            href={`/${handle}/${record.id}`}
+            prefetch={false}
+            className={cn(
+                'group block rounded-2xl border border-rule/60 bg-surface-raised transition-all duration-200 hover:border-primary/40 hover:shadow-editorial',
+                isFeatured ? 'p-6 md:p-8' : 'p-5',
+                className
+            )}
         >
-            <Link
-                href={`/${handle}/${record.id}`}
-                prefetch={false}
-                className={cn(
-                    'group block rounded-2xl border border-rule/60 bg-surface-raised transition-all duration-200 hover:border-primary/40 hover:shadow-editorial',
-                    isFeatured ? 'p-6 md:p-8' : 'p-5',
-                    className
-                )}
-            >
                 <div className="flex items-start gap-4">
                     <div className="flex-1 min-w-0">
                         {/* Top-meta row: featured badge or author */}
@@ -123,7 +121,6 @@ export function EditorialPromptCard({
                         </div>
                     </div>
                 </div>
-            </Link>
-        </motion.div>
+        </Link>
     );
 }
