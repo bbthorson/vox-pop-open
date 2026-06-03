@@ -50,7 +50,7 @@ export function AuthGateSheet() {
                         Sign in to send your reply
                     </SheetTitle>
                     <SheetDescription className="text-ink-muted">
-                        We use your phone number to keep replies connected to a real person.
+                        Your reply stays private — your number just keeps it tied to a real person.
                     </SheetDescription>
                 </SheetHeader>
 

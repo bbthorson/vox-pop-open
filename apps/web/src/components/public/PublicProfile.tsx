@@ -63,8 +63,8 @@ export function PublicProfile({ user, prompts }: PublicProfileProps) {
                 {/* Identity rail */}
                 <motion.aside
                     className="flex flex-col items-center md:items-start text-center md:text-left gap-5"
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
+                    initial={{ y: 8 }}
+                    animate={{ y: 0 }}
                     transition={{ duration: 0.3 }}
                 >
                     <div
@@ -158,8 +158,8 @@ export function PublicProfile({ user, prompts }: PublicProfileProps) {
                 {/* Prompt stream */}
                 <motion.section
                     className="flex flex-col gap-6"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
+                    initial={{ y: 8 }}
+                    animate={{ y: 0 }}
                     transition={{ delay: 0.15, duration: 0.3 }}
                 >
                     <div className="flex items-baseline justify-between">
