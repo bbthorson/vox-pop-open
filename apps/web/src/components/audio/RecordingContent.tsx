@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Mic, Square, Play, Pause, RotateCcw } from 'lucide-react';
-import { useAudioRecorder, useContainerSize, RadialBlob } from '@vox-pop/embed-ui';
+import { useAudioRecorder, useContainerSize, HairlineRipple } from '@vox-pop/embed-ui';
 import {
     phaseTransition,
     micBreathing,
@@ -35,11 +35,11 @@ interface RecordingContentProps {
 /**
  * RecordingContent — Recording UI designed to fill a Dot container.
  *
- * Renders idle/recording/review phases with RadialBlob visualization.
+ * Renders idle/recording/review phases with HairlineRipple visualization.
  * Does NOT render its own circle — expects to be placed inside a `<Dot>`.
  *
  * Follows the same pattern as ListenDot and ReplyDot: uses useContainerSize
- * on a w-full h-full wrapper to measure the parent dot for RadialBlob sizing.
+ * on a w-full h-full wrapper to measure the parent dot for HairlineRipple sizing.
  */
 export function RecordingContent({
     onRecordingComplete,
@@ -56,6 +56,7 @@ export function RecordingContent({
     const audioPlaybackRef = useRef<HTMLAudioElement | null>(null);
     const audioUrlRef = useRef<string | null>(null);
     const { containerRef, size: dotSize } = useContainerSize();
+    const reducedMotion = useReducedMotion() ?? false;
 
     const recordingStartRef = useRef<number>(0);
 
@@ -164,13 +165,14 @@ export function RecordingContent({
 
     return (
         <div ref={containerRef} className="relative flex items-center justify-center w-full h-full">
-            {/* RadialBlob — renders behind content, extends beyond dot */}
+            {/* HairlineRipple — renders behind content, extends beyond dot */}
             {showBlob && dotSize > 0 && (
-                <RadialBlob
+                <HairlineRipple
                     analyser={analyserNode}
                     dotSize={dotSize}
                     reach={28}
                     active
+                    reducedMotion={reducedMotion}
                 />
             )}
 

@@ -28,7 +28,7 @@ export default {
         // `@vox-pop/embed-ui` source — Tailwind's JIT scans for class names
         // (regex-greps the files), so we point at src rather than the
         // built dist. PR 3 of the embed carve-out moved ReplyDot,
-        // ListenDot, DotMark, DotPair, RadialBlob, MergedDotSuccess,
+        // ListenDot, DotMark, DotPair, HairlineRipple, MergedDotSuccess,
         // PromptCard, and typography into this package.
         '../../packages/embed-ui/src/**/*.{ts,tsx}',
     ],
