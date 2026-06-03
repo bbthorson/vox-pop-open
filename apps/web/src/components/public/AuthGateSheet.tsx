@@ -8,7 +8,6 @@ import {
     SheetTitle,
     SheetDescription,
 } from '@/components/ui/sheet';
-import { Button } from '@/components/ui/button';
 import { Loader2 } from 'lucide-react';
 import { AuthGate } from './AuthGate';
 import { useTwoDotsAuth } from './TwoDotsAuthContext';
@@ -25,7 +24,7 @@ import { useTwoDotsAuth } from './TwoDotsAuthContext';
  * action that we surface as the sheet's primary footer button.
  */
 export function AuthGateSheet() {
-    const { authGate, bottomDotAction } = useTwoDotsAuth();
+    const { authGate } = useTwoDotsAuth();
 
     const handlers = authGate.handlers;
 
@@ -64,23 +63,6 @@ export function AuthGateSheet() {
                     )}
                 </div>
 
-                {/*
-                  Primary submit rendered in the sheet footer rather than on the
-                  bottom dot. AuthGate publishes the submit trigger via
-                  `bottomDotAction` — we read it here and surface it as the main
-                  CTA when the dialpad is complete.
-                */}
-                {bottomDotAction?.mode === 'dial' && (
-                    <div className="mt-6">
-                        <Button
-                            onClick={bottomDotAction.onTrigger}
-                            className="w-full"
-                            size="lg"
-                        >
-                            Send verification code
-                        </Button>
-                    </div>
-                )}
             </SheetContent>
         </Sheet>
     );

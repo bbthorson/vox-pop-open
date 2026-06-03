@@ -2,14 +2,14 @@
 
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Check, Phone } from 'lucide-react';
+import { Check, Loader2, Phone } from 'lucide-react';
 import { useAuthAdapter, useAuthState } from '@/components/auth/auth-adapter-scope';
 import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
 import { describeAuthError } from '@/lib/auth/auth-error-messages';
 import { useTwoDotsAuth } from './TwoDotsAuthContext';
-import { DialPad } from './DialPad';
 import { OtpInput } from './OtpInput';
-import type { CountryCode } from '@/components/ui/CountryCodeSelect';
+import { Button } from '@/components/ui/button';
+import CountryCodeSelect, { type CountryCode, getMaxDigits } from '@/components/ui/CountryCodeSelect';
 
 type AuthGatePhase =
     | 'confirm'     // Returning user — confirm identity
@@ -73,11 +73,9 @@ export function AuthGate({
     const [phoneNumber, setPhoneNumber] = useState<string | null>(null);
     const [isProcessing, setIsProcessing] = useState(false);
     const [selectedCountryCode, setSelectedCountryCode] = useState<CountryCode>('+1');
+    const [phoneDigits, setPhoneDigits] = useState('');
 
-    // The confirmationId handle returned by `auth.signIn` — fed back to
-    // `auth.confirmSignIn` with the OTP.
     const confirmationRef = useRef<string | null>(null);
-    const pendingDialRef = useRef<string | null>(null);
 
     // Create session cookie after successful auth.
     // authenticatedApi uses authService.currentUser internally, so it always
@@ -148,41 +146,9 @@ export function AuthGate({
         }
     }, [auth]);
 
-    // Track dial pad digit changes — only update context when mode transitions
-    const currentModeRef = useRef<'cancel' | 'dial'>('cancel');
-    const handleDialRef = useRef(handleDial);
-    handleDialRef.current = handleDial;
-
-    const selectedCountryCodeRef = useRef(selectedCountryCode);
-    selectedCountryCodeRef.current = selectedCountryCode;
-
-    const handleDigitsChange = useCallback((_digits: string, isComplete: boolean) => {
-        if (isComplete) {
-            pendingDialRef.current = `${selectedCountryCodeRef.current}${_digits}`;
-            if (currentModeRef.current !== 'dial') {
-                currentModeRef.current = 'dial';
-                setBottomDotAction({
-                    mode: 'dial',
-                    onTrigger: () => {
-                        if (pendingDialRef.current) handleDialRef.current(pendingDialRef.current);
-                    },
-                });
-            }
-        } else {
-            pendingDialRef.current = null;
-            if (currentModeRef.current !== 'cancel') {
-                currentModeRef.current = 'cancel';
-                setBottomDotAction({ mode: 'cancel', onTrigger: onCancel });
-            }
-        }
-    }, [setBottomDotAction, onCancel]);
-
-    // Set bottom dot action on phase transitions (not dialpad — digits handler owns that)
+    // Keep the bottom dot in cancel mode across all phases
     useEffect(() => {
-        if (phase !== 'dialpad') {
-            currentModeRef.current = 'cancel';
-            setBottomDotAction({ mode: 'cancel', onTrigger: onCancel });
-        }
+        setBottomDotAction({ mode: 'cancel', onTrigger: onCancel });
     }, [phase, setBottomDotAction, onCancel]);
 
     // Handle OTP verification.
@@ -224,6 +190,15 @@ export function AuthGate({
             setIsProcessing(false);
         }
     }, [auth, createSession, onAuthenticated]);
+
+    // Format raw digits for display — US formatting only for +1.
+    const formatPhoneDisplay = (digits: string, countryCode: string): string => {
+        if (countryCode !== '+1') return digits;
+        if (digits.length === 0) return '';
+        if (digits.length <= 3) return `(${digits}`;
+        if (digits.length <= 6) return `(${digits.slice(0, 3)}) ${digits.slice(3)}`;
+        return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+    };
 
     // Format phone for display: +15558675309 → (555) 867-5309
     const formatPhone = (phone: string | null): string => {
@@ -273,22 +248,50 @@ export function AuthGate({
                     </motion.div>
                 )}
 
-                {/* DIAL PAD — Enter phone number */}
+                {/* PHONE INPUT — Enter phone number */}
                 {phase === 'dialpad' && (
                     <motion.div
                         key="dialpad"
                         initial={{ opacity: 0, y: 8 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -8 }}
-                        className="flex flex-col items-center w-full h-full"
+                        className="flex flex-col gap-3 w-full"
                     >
-                        <DialPad
-                            error={error}
-                            countryCode={selectedCountryCode}
-                            onCountryCodeChange={setSelectedCountryCode}
-                            onDigitsChange={handleDigitsChange}
-                        />
-                        <p className="text-[10px] text-muted-foreground mt-2">
+                        <div className="flex items-center gap-2">
+                            <CountryCodeSelect
+                                value={selectedCountryCode}
+                                onChange={(code) => {
+                                    setSelectedCountryCode(code);
+                                    setPhoneDigits('');
+                                }}
+                            />
+                            <input
+                                type="tel"
+                                placeholder={selectedCountryCode === '+1' ? '(555) 867-5309' : 'Phone number'}
+                                value={formatPhoneDisplay(phoneDigits, selectedCountryCode)}
+                                onChange={(e) => {
+                                    const raw = e.target.value.replace(/\D/g, '').slice(0, getMaxDigits(selectedCountryCode));
+                                    setPhoneDigits(raw);
+                                }}
+                                autoComplete="tel-national"
+                                inputMode="numeric"
+                                autoFocus
+                                className="flex-1 rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                            />
+                        </div>
+                        {error && (
+                            <p className="text-xs text-destructive">{error}</p>
+                        )}
+                        <Button
+                            type="button"
+                            className="w-full"
+                            disabled={isProcessing || phoneDigits.length !== getMaxDigits(selectedCountryCode)}
+                            onClick={() => void handleDial(`${selectedCountryCode}${phoneDigits}`)}
+                        >
+                            {isProcessing && <Loader2 className="animate-spin h-4 w-4 mr-2" />}
+                            Send code
+                        </Button>
+                        <p className="text-[10px] text-muted-foreground/60 text-center">
                             Protected by reCAPTCHA{' '}
                             <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" className="underline">Privacy</a>
                             {' · '}

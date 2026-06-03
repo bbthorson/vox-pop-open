@@ -16,7 +16,8 @@ import {
 import { Button } from '../../ui/button';
 import { Input } from "../../ui/input";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "../../ui/form";
-import { Loader2, KeyRound, ArrowLeft, AtSign } from 'lucide-react';
+import { Loader2, ArrowLeft, AtSign } from 'lucide-react';
+import { OtpInput } from '@/components/public/OtpInput';
 import { toast } from 'sonner';
 import { useAuthAdapter, useAuthState } from '../../auth/auth-adapter-scope';
 import { useAuthenticatedApi } from '../../auth/use-authenticated-api';
@@ -24,8 +25,7 @@ import { describeAuthError } from '@/lib/auth/auth-error-messages';
 import type { ProfileView } from 'shared/types';
 import { getRedirectPath } from '@/lib/navigation';
 import { APP_CONFIG } from '@/config/app';
-import { type CountryCode, getMaxDigits } from '../../ui/CountryCodeSelect';
-import { DialPad } from '@/components/public/DialPad';
+import CountryCodeSelect, { type CountryCode, getMaxDigits } from '../../ui/CountryCodeSelect';
 import { api, ApiError } from '@/lib/api/client';
 
 // Shared phase-transition props — slide-up feel between steps, matching the
@@ -62,10 +62,23 @@ const getValidatedPopupOrigin = (rawOrigin: string | null): string => {
   return APP_CONFIG.BASE_URL;
 };
 
-// Schema for validating the OTP input.
-const otpSchema = z.object({
-  otp: z.string().length(6, 'Code must be 6 digits'),
-});
+// Format an E.164 number (+15558675309) for display: (555) 867-5309 (US only)
+const formatPhone = (phone: string): string => {
+  if (!phone.startsWith('+1')) return phone;
+  const digits = phone.replace(/\D/g, '');
+  const local = digits.length > 10 ? digits.slice(-10) : digits;
+  if (local.length !== 10) return phone;
+  return `(${local.slice(0, 3)}) ${local.slice(3, 6)}-${local.slice(6)}`;
+};
+
+// Format raw digits as a phone number display — US formatting only for +1.
+const formatPhoneDisplay = (digits: string, countryCode: string): string => {
+  if (countryCode !== '+1') return digits;
+  if (digits.length === 0) return '';
+  if (digits.length <= 3) return `(${digits}`;
+  if (digits.length <= 6) return `(${digits.slice(0, 3)}) ${digits.slice(3)}`;
+  return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+};
 
 // Default country code for phone numbers (extensible via CountryCodeSelect).
 const DEFAULT_COUNTRY_CODE: CountryCode = '+1';
@@ -212,12 +225,6 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
     }
   }, [redirectPath, user, isLoading, currentStep, authAdapter, authenticatedApi, paramRedirect]);
 
-  // Form instance for the OTP input.
-  const otpForm = useForm<z.infer<typeof otpSchema>>({
-    resolver: zodResolver(otpSchema),
-    defaultValues: { otp: '' },
-  });
-
   const replierInfoForm = useForm<z.infer<typeof replierInfoSchema>>({
     resolver: zodResolver(replierInfoSchema),
     defaultValues: { displayName: '', bio: '' },
@@ -286,11 +293,7 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
   }, [authAdapter, countryCode]);
 
 
-  /**
-   * Handles the submission of the OTP form.
-   * Verifies the OTP and signs the user in.
-   */
-  const handleOtpSubmit = useCallback(async (data: z.infer<typeof otpSchema>) => {
+  const handleOtpSubmit = useCallback(async (code: string) => {
     if (!confirmationId) {
       setGlobalError('Verification expired. Please re-enter your phone number.');
       setCurrentStep('enterPhone');
@@ -300,12 +303,10 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
     setIsLoading(true);
     setGlobalError(null);
     try {
-      // Confirm the OTP through the port. Wrong/expired codes come back as a
-      // typed AuthError (not a throw) — render the catalog copy and bail.
       const confirmResult = await authAdapter.confirmSignIn({
         method: 'firebase-phone',
         confirmationId,
-        code: data.otp,
+        code,
       });
       if (!confirmResult.ok) {
         const message = describeAuthError(confirmResult.error).message;
@@ -328,7 +329,6 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
       await authenticatedApi.post('/auth/session');
 
       toast.success('You are now logged in.', { description: 'Verification Successful!' });
-      otpForm.reset();
 
       const userDocRef = doc(db, 'users', uid);
       const userDocSnap = await getDoc(userDocRef);
@@ -388,7 +388,7 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
       toast.error(errorMessage, { description: 'Verification failed' });
       setIsLoading(false);
     }
-  }, [confirmationId, authAdapter, authenticatedApi, otpForm, onLoginSuccess, paramMode, paramOrigin, paramRedirect]);
+  }, [confirmationId, authAdapter, authenticatedApi, onLoginSuccess, paramMode, paramOrigin, paramRedirect]);
 
   const handleReplierInfoSubmit = useCallback(async (data: z.infer<typeof replierInfoSchema>) => {
     setIsLoading(true);
@@ -469,12 +469,10 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
   // Effect to handle dev login auto-sequence
   useEffect(() => {
     if (isDevLoginInProgress && currentStep === 'verifyOtp') {
-      const testOtp = '123456';
-      otpForm.setValue('otp', testOtp);
-      handleOtpSubmit({ otp: testOtp });
+      handleOtpSubmit('123456');
       setIsDevLoginInProgress(false);
     }
-  }, [isDevLoginInProgress, currentStep, otpForm, handleOtpSubmit]);
+  }, [isDevLoginInProgress, currentStep, handleOtpSubmit]);
 
   const handleBlueskySignIn = useCallback(async () => {
     const handle = blueskyHandle.trim().replace(/^@/, '');
@@ -539,18 +537,6 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
     return () => clearTimeout(timer);
   }, [resendCooldown]);
 
-  // Step progress indicator
-  const stepProgress = (() => {
-    switch (currentStep) {
-      case 'enterPhone': return 1;
-      case 'verifyOtp': return 2;
-      case 'collectReplierInfo': return 3;
-      case 'completed': return 4;
-      default: return 0;
-    }
-  })();
-  const totalSteps = 3;
-
   return (
     <div className={`w-full ${className || ''}`}>
       {/* reCAPTCHA is owned by the auth adapter (lazy, via
@@ -564,106 +550,104 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
         </div>
       )}
 
-      {/* Step progress dots (hidden for email flow which has fewer steps) */}
-      {!isCheckingAuth && currentStep !== 'completed' && currentStep !== 'error' && (
-        <div className="flex items-center justify-center gap-2 mb-6" role="progressbar" aria-valuenow={stepProgress} aria-valuemin={0} aria-valuemax={totalSteps} aria-label="Login progress">
-          {Array.from({ length: totalSteps }, (_, i) => (
-            <div
-              key={i}
-              className={`h-1.5 rounded-full transition-all duration-300 ${
-                i < stepProgress ? 'w-6 bg-primary' : i === stepProgress ? 'w-6 bg-primary/50' : 'w-3 bg-border'
-              }`}
-            />
-          ))}
-        </div>
-      )}
-
-      {/* Phases swap with a shared slide-up transition. No `mode="wait"`
-          because tests (and users with reduced-motion) need the next phase
-          to mount immediately rather than wait for an exit animation. */}
       <AnimatePresence>
-        {/* Step 1a: Phone Entry — DialPad-driven */}
+        {/* Step 1: Phone entry — plain input */}
         {currentStep === 'enterPhone' && !isCheckingAuth && (
-          <motion.div key="enterPhone" {...PHASE_TRANSITION} className="space-y-6">
-            <DialPad
-              error={globalError}
-              countryCode={countryCode}
-              onCountryCodeChange={setCountryCode}
-              onDigitsChange={(digits) => setPhoneDigits(digits)}
-              initialDigits={phoneDigits}
-            />
-            <div className="space-y-2">
+          <motion.div key="enterPhone" {...PHASE_TRANSITION} className="space-y-4">
+            <div className="flex items-center gap-2">
+              <CountryCodeSelect
+                value={countryCode}
+                onChange={(code) => {
+                  setCountryCode(code);
+                  setPhoneDigits('');
+                }}
+              />
+              <Input
+                type="tel"
+                placeholder={countryCode === '+1' ? '(555) 867-5309' : 'Phone number'}
+                value={formatPhoneDisplay(phoneDigits, countryCode)}
+                onChange={(e) => {
+                  const raw = e.target.value.replace(/\D/g, '').slice(0, getMaxDigits(countryCode));
+                  setPhoneDigits(raw);
+                }}
+                autoComplete="tel-national"
+                inputMode="numeric"
+                className="flex-1"
+                autoFocus
+              />
+            </div>
+            {globalError && <p className="text-sm text-destructive">{globalError}</p>}
+            <Button
+              type="button"
+              disabled={isLoading || phoneDigits.length !== getMaxDigits(countryCode)}
+              className="w-full"
+              onClick={() => {
+                if (phoneDigits.length !== getMaxDigits(countryCode)) return;
+                void handlePhoneSubmit({ identifier: phoneDigits });
+              }}
+            >
+              {isLoading ? <Loader2 className="animate-spin h-5 w-5" /> : 'Send code'}
+            </Button>
+
+            <div className="flex items-center gap-2">
+              <div className="flex-1 h-px bg-border" />
+              <span className="text-xs text-muted-foreground">or</span>
+              <div className="flex-1 h-px bg-border" />
+            </div>
+
+            {!showBlueskyInput ? (
               <Button
                 type="button"
-                disabled={isLoading || phoneDigits.length !== getMaxDigits(countryCode)}
+                variant="outline"
                 className="w-full"
-                onClick={() => {
-                  if (phoneDigits.length !== getMaxDigits(countryCode)) return;
-                  void handlePhoneSubmit({ identifier: phoneDigits });
-                }}
+                disabled={isLoading}
+                onClick={() => setShowBlueskyInput(true)}
               >
-                {isLoading ? <Loader2 className="animate-spin h-5 w-5" /> : 'Send code'}
+                <AtSign className="h-4 w-4 mr-2" />
+                Sign in with Bluesky
               </Button>
-
-              <div className="flex items-center gap-2 my-1">
-                <div className="flex-1 h-px bg-border" />
-                <span className="text-xs text-muted-foreground">or</span>
-                <div className="flex-1 h-px bg-border" />
-              </div>
-
-              {!showBlueskyInput ? (
+            ) : (
+              <div className="space-y-2">
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="you.bsky.social"
+                    value={blueskyHandle}
+                    onChange={(e) => setBlueskyHandle(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') void handleBlueskySignIn(); }}
+                    className="flex-1 rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                    aria-label="Bluesky handle"
+                    autoFocus
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => { setShowBlueskyInput(false); setBlueskyHandle(''); }}
+                  >
+                    <ArrowLeft className="h-4 w-4" />
+                  </Button>
+                </div>
                 <Button
                   type="button"
                   variant="outline"
                   className="w-full"
-                  disabled={isLoading}
-                  onClick={() => setShowBlueskyInput(true)}
+                  disabled={isBlueskyLoading || !blueskyHandle.trim()}
+                  onClick={() => void handleBlueskySignIn()}
                 >
-                  <AtSign className="h-4 w-4 mr-2" />
-                  Sign in with Bluesky
+                  {isBlueskyLoading
+                    ? <Loader2 className="animate-spin h-4 w-4 mr-2" />
+                    : <AtSign className="h-4 w-4 mr-2" />}
+                  Continue with Bluesky
                 </Button>
-              ) : (
-                <div className="space-y-2">
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      placeholder="you.bsky.social"
-                      value={blueskyHandle}
-                      onChange={(e) => setBlueskyHandle(e.target.value)}
-                      onKeyDown={(e) => { if (e.key === 'Enter') void handleBlueskySignIn(); }}
-                      className="flex-1 rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                      aria-label="Bluesky handle"
-                      autoFocus
-                    />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => { setShowBlueskyInput(false); setBlueskyHandle(''); }}
-                    >
-                      <ArrowLeft className="h-4 w-4" />
-                    </Button>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="w-full"
-                    disabled={isBlueskyLoading || !blueskyHandle.trim()}
-                    onClick={() => void handleBlueskySignIn()}
-                  >
-                    {isBlueskyLoading
-                      ? <Loader2 className="animate-spin h-4 w-4 mr-2" />
-                      : <AtSign className="h-4 w-4 mr-2" />}
-                    Continue with Bluesky
-                  </Button>
-                </div>
-              )}
-            </div>
+              </div>
+            )}
+
             {process.env.NODE_ENV === 'development' && (
               <Button
                 type="button"
                 variant="secondary"
                 disabled={isLoading}
-                className="w-full mt-2"
+                className="w-full"
                 onClick={handleDevLogin}
               >
                 Dev Login (555-555-5555)
@@ -678,71 +662,33 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
           </motion.div>
         )}
 
-      </AnimatePresence>
-
-      {currentStep === 'enterPhone' && globalError && (
-        <p className="text-sm text-destructive text-center mt-4">{globalError}</p>
-      )}
-
-      {/* Step 2: OTP verification form */}
-      {currentStep === 'verifyOtp' && (
-        <motion.div key="verifyOtp" {...PHASE_TRANSITION}>
-        <Form {...otpForm}>
-          <form onSubmit={otpForm.handleSubmit(handleOtpSubmit)} className="space-y-4">
-            <p className="text-center text-sm text-muted-foreground">
-              Enter the code sent to {verifiedPhoneNumber}
-            </p>
-            <FormField
-              control={otpForm.control}
-              name="otp"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel htmlFor="otp">Verification Code</FormLabel>
-                  <FormControl>
-                    <div className="relative">
-                      <KeyRound className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-                      <Input
-                        id="otp"
-                        placeholder="123456"
-                        {...field}
-                        className="pl-10 text-center tracking-widest"
-                        maxLength={6}
-                        autoComplete="one-time-code"
-                        inputMode="numeric"
-                        pattern="[0-9]*"
-                      />
-                    </div>
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
+        {/* Step 2: OTP verification */}
+        {currentStep === 'verifyOtp' && (
+          <motion.div key="verifyOtp" {...PHASE_TRANSITION} className="space-y-4">
+            <OtpInput
+              onComplete={(code) => void handleOtpSubmit(code)}
+              isVerifying={isLoading}
+              error={globalError}
+              phoneNumber={verifiedPhoneNumber ? formatPhone(verifiedPhoneNumber) : undefined}
+              onBack={() => setCurrentStep('enterPhone')}
             />
-            {globalError && <p className="text-sm text-destructive text-center">{globalError}</p>}
-            <div className="flex gap-2">
-              <Button type="button" variant="outline" onClick={() => setCurrentStep('enterPhone')} className="w-full">
-                <ArrowLeft className="h-4 w-4 mr-2" /> Back
-              </Button>
-              <Button type="submit" disabled={isLoading} className="w-full">
-                {isLoading ? <Loader2 className="animate-spin h-5 w-5" /> : 'Verify'}
-              </Button>
-            </div>
             <button
               type="button"
               disabled={resendCooldown > 0 || isLoading}
-              className="w-full text-sm text-muted-foreground hover:text-foreground transition-colors py-2 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full text-sm text-muted-foreground hover:text-foreground transition-colors py-1 disabled:opacity-50 disabled:cursor-not-allowed"
               onClick={() => {
                 if (verifiedPhoneNumber) {
-                  const digits = verifiedPhoneNumber.replace(/^\+\d+/, '');
-                  handlePhoneSubmit({ identifier: digits });
+                  const digits = verifiedPhoneNumber.slice(countryCode.length);
+                  void handlePhoneSubmit({ identifier: digits });
                 }
               }}
             >
               {resendCooldown > 0 ? `Resend code in ${resendCooldown}s` : 'Resend code'}
             </button>
-          </form>
-        </Form>
-        </motion.div>
-      )}
+          </motion.div>
+        )}
+
+      </AnimatePresence>
 
       {/* Step 2.5: Replier Info Collection */}
       {currentStep === 'collectReplierInfo' && (

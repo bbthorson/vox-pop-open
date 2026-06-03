@@ -54,12 +54,12 @@ describe('LoginWidget unified flow', () => {
         vi.mocked(useSearchParams).mockReturnValue(new URLSearchParams() as unknown as ReturnType<typeof useSearchParams>);
     });
 
-    it('starts on phone entry (the DialPad) — phone-OTP-only after the magic-link drop', () => {
+    it('starts on phone entry — phone-OTP-only after the magic-link drop', () => {
         renderSignedOut();
-        // DialPad renders numeric keys; the "1" key confirms the phone phase
-        // is mounted. The "Use email instead" toggle is gone — magic link was
-        // dropped, so phone OTP is the sole login path.
-        expect(screen.getByRole('button', { name: '1' })).toBeDefined();
+        // Phone input and Send code button confirm the phone phase is mounted.
+        // The dial pad and "Use email instead" toggle are gone.
+        expect(screen.getByRole('textbox')).toBeDefined();
+        expect(screen.getByRole('button', { name: 'Send code' })).toBeDefined();
         expect(screen.queryByText('Use email instead')).toBeNull();
     });
 });
