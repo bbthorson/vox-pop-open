@@ -1,4 +1,4 @@
-import { memo, useState, useRef, useCallback, Fragment } from 'react';
+import { memo, useState, useRef, useCallback, useEffect, Fragment } from 'react';
 import { useReducedMotion } from 'framer-motion';
 import type { ReplyView } from 'shared/types';
 import { MessageSquare, Play, Pause, CheckSquare } from 'lucide-react';
@@ -83,13 +83,36 @@ export const ReplyListItem = memo(function ReplyListItem({
     const [menuOpen, setMenuOpen] = useState(false);
     const preloadedRef = useRef(false);
 
-    // Pre-warm the audio proxy cache on hover so playback starts faster
+    // Pre-warm the audio proxy cache on hover (desktop) or first touch (mobile)
+    // so playback starts faster. Idempotent via `preloadedRef`.
     const preloadAudio = useCallback(() => {
         if (preloadedRef.current || !reply.record.audioUrl) return;
         preloadedRef.current = true;
         const url = getAudioProxyUrl(reply.enhancedAudioUrl || reply.record.audioUrl);
         fetch(url, { credentials: 'same-origin', redirect: 'manual' }).catch(() => { });
     }, [reply.record.audioUrl, reply.enhancedAudioUrl]);
+
+    // On touch, `pointerdown` also fires at the start of a scroll fling — so we
+    // can't preload eagerly there or flicking the list would fetch audio for
+    // every row the finger grazes. Defer the touch preload briefly and cancel
+    // it if the finger moves/lifts, so it only commits on a deliberate tap.
+    // Mouse/pen are deliberate, so they preload immediately.
+    const preloadTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const cancelPreload = useCallback(() => {
+        if (preloadTimeoutRef.current) {
+            clearTimeout(preloadTimeoutRef.current);
+            preloadTimeoutRef.current = null;
+        }
+    }, []);
+    const handlePreloadPointerDown = useCallback((e: React.PointerEvent) => {
+        if (e.pointerType === 'touch') {
+            cancelPreload();
+            preloadTimeoutRef.current = setTimeout(preloadAudio, 150);
+        } else {
+            preloadAudio();
+        }
+    }, [cancelPreload, preloadAudio]);
+    useEffect(() => cancelPreload, [cancelPreload]);
 
     const handleRowSelect = () => {
         if (isMultiSelectMode && onToggleCheck) {
@@ -301,6 +324,10 @@ export const ReplyListItem = memo(function ReplyListItem({
                 animationFillMode: 'both'
             }}
             onMouseEnter={preloadAudio}
+            onPointerDown={handlePreloadPointerDown}
+            onPointerMove={cancelPreload}
+            onPointerUp={cancelPreload}
+            onPointerCancel={cancelPreload}
         >
             <DashboardListRow
                 isSelected={isSelected}

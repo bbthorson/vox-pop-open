@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Loader2, AlertCircle, CheckCircle2 } from "lucide-react";
+import AuthPageLayout from "@/components/layout/AuthPageLayout";
 import { auth } from "@/lib/firebase/client";
 import { signInWithCustomToken } from "firebase/auth";
 import { api, ApiError } from '@/lib/api/client';
@@ -39,8 +40,8 @@ export default function DevLoginPage() {
     };
 
     return (
-        <div className="flex min-h-dvh items-center justify-center p-4 bg-background">
-            <Card className="w-full max-w-md">
+        <AuthPageLayout>
+            <Card className="w-full max-w-md mx-auto">
                 <CardHeader>
                     <CardTitle>Dev Environment Login</CardTitle>
                     <CardDescription>
@@ -84,6 +85,6 @@ export default function DevLoginPage() {
                     </Button>
                 </CardContent>
             </Card>
-        </div>
+        </AuthPageLayout>
     );
 }

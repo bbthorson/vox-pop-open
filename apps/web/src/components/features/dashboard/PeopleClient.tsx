@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { WorkspaceLayout } from '@/components/layout/WorkspaceLayout';
 import { useUrlSyncedSelection } from '@/hooks/use-url-synced-selection';
+import { useDashboardTab } from '@/contexts/DashboardTabContext';
 import { PeopleListPanel } from './panels/PeopleListPanel';
 import type { EnrichedReplier } from 'shared/types';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -35,7 +36,21 @@ interface PeopleClientProps {
 }
 
 export function PeopleClient({ enrichedRepliers, initialPersonId }: PeopleClientProps) {
-    const [selectedPersonId, setSelectedPersonId] = useUrlSyncedSelection('person', initialPersonId ?? null);
+    const [selectedPersonId, setSelectedPersonId, resetPersonSelection] = useUrlSyncedSelection('person', initialPersonId ?? null);
+
+    const listScrollRef = useRef<HTMLDivElement>(null);
+
+    // Reset-to-list on bottom-nav tab tap — see RepliesTab for the full
+    // rationale (mount-skip guard preserves deep-linked `?person=` selections;
+    // `switchTab` already stripped the param so we reset URL-silently).
+    const { resetNonce } = useDashboardTab();
+    const seenNonceRef = useRef(resetNonce);
+    useEffect(() => {
+        if (resetNonce === seenNonceRef.current) return;
+        seenNonceRef.current = resetNonce;
+        resetPersonSelection();
+        listScrollRef.current?.scrollTo({ top: 0 });
+    }, [resetNonce, resetPersonSelection]);
 
     const handleSelectPerson = (replier: EnrichedReplier) => {
         setSelectedPersonId(replier.profile.handle || replier.profile.id);
@@ -52,6 +67,7 @@ export function PeopleClient({ enrichedRepliers, initialPersonId }: PeopleClient
             onEscape={selectedPerson ? handleClearPerson : undefined}
             listPane={
                 <PeopleListPanel
+                    scrollRef={listScrollRef}
                     enrichedRepliers={enrichedRepliers}
                     selectedPersonId={selectedPersonId || undefined}
                     onSelectPerson={handleSelectPerson}

@@ -45,9 +45,11 @@ describe('useLayoutVariant', () => {
         }
     });
 
-    it('flags only /login (not other focus routes) for dvh pinning', () => {
-        mockedSegments.mockReturnValue(['(public)', 'login']);
-        expect(renderHook(() => useLayoutVariant()).result.current.isLogin).toBe(true);
+    it('flags all static public auth routes (not other focus routes) for dvh pinning', () => {
+        for (const segments of [['(public)', 'login'], ['(public)', 'dev-login'], ['(public)', 'complete-atproto-login']]) {
+            mockedSegments.mockReturnValue(segments);
+            expect(renderHook(() => useLayoutVariant()).result.current.isLogin).toBe(true);
+        }
 
         for (const segments of [['(focus)', 'settings'], ['(focus)', 'onboard'], ['(focus)', 'prompts', 'new']]) {
             mockedSegments.mockReturnValue(segments);

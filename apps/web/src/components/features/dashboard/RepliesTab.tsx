@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState, Suspense } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, Suspense } from 'react';
 import dynamic from 'next/dynamic';
 import { useQuery } from '@tanstack/react-query';
 import { WorkspaceLayout } from '@/components/layout/WorkspaceLayout';
+import { useDashboardTab } from '@/contexts/DashboardTabContext';
 import { ReplyFeedPanel } from './panels/ReplyFeedPanel';
 import {
     useReplyFeed,
@@ -76,8 +77,27 @@ export function RepliesTab({
         readStatus: initialReadStatus ?? DEFAULT_FILTERS.readStatus,
     }));
     // Selection uses the shared URL-sync hook (push-based, popstate-listening,
-    // other params preserved).
-    const [selectedReplyId, setSelectedReplyId] = useUrlSyncedSelection('replyId', initialReplyId ?? null);
+    // other params preserved). `resetReplySelection` nulls the selection without
+    // touching the URL — used by the tab-tap reset effect below.
+    const [selectedReplyId, setSelectedReplyId, resetReplySelection] = useUrlSyncedSelection('replyId', initialReplyId ?? null);
+
+    // Scroll container for the reply list — reset to top when the tab is tapped.
+    const listScrollRef = useRef<HTMLDivElement>(null);
+
+    // Reset-to-list on bottom-nav tab tap. `resetNonce` bumps on every tap
+    // (including a re-tap of the active tab). The mount-skip guard is critical:
+    // without it, a direct deep-link to `/dashboard?replyId=xyz` would clear the
+    // SSR-seeded selection on first paint — breaking the deep link and the
+    // no-refetch hydration path. `switchTab` already stripped `?replyId` from
+    // the URL, so we use the URL-silent `resetReplySelection` here.
+    const { resetNonce } = useDashboardTab();
+    const seenNonceRef = useRef(resetNonce);
+    useEffect(() => {
+        if (resetNonce === seenNonceRef.current) return;
+        seenNonceRef.current = resetNonce;
+        resetReplySelection();
+        listScrollRef.current?.scrollTo({ top: 0 });
+    }, [resetNonce, resetReplySelection]);
 
     // Search query is owned here so it can be threaded into both the panel's
     // Input and the `useReplySearch` hook below — and into ReplyListItem for
@@ -241,6 +261,7 @@ export function RepliesTab({
             onEscape={selectedReplyId ? handleClearSelection : undefined}
             listPane={
                 <ReplyFeedPanel
+                    scrollRef={listScrollRef}
                     replies={replies}
                     promptsById={promptsById}
                     allPrompts={initialPrompts}

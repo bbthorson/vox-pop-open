@@ -84,11 +84,14 @@ export function useLayoutVariant(): LayoutVariantValue {
 
     const isDashboard = group === GROUP.dashboard;
 
-    // Login lives in `(public)` (it must NOT require a session) but wears the
-    // minimal-chrome focus look and pins to one viewport (`isLogin` → h-dvh in
-    // AppLayout). It's the one place auth-boundary (route group) and visual
-    // treatment legitimately diverge, so it's the one explicit exception.
-    const isLogin = group === GROUP.public && sub === 'login';
+    // The auth entry pages (`/login`, `/dev-login`, `/complete-atproto-login`)
+    // live in `(public)` — they must NOT require a session — but wear the
+    // minimal-chrome focus look and pin to one viewport (`isLogin` → h-dvh in
+    // AppLayout). This is the one place auth-boundary (route group) and visual
+    // treatment legitimately diverge. All three share the same minimalist shell
+    // (`AuthPageLayout`), so they're classified together off the static-route
+    // list rather than just `/login`.
+    const isLogin = group === GROUP.public && !!sub && PUBLIC_STATIC_ROUTES.includes(sub);
     const isFocus = group === GROUP.focus || isLogin;
 
     const variant: LayoutVariant = isDashboard ? 'dashboard' : isFocus ? 'focus' : 'public';

@@ -85,6 +85,14 @@ The application uses specific animations to enhance user feedback without being 
 **Description:** A red, breathing box-shadow animation used to indicate an active recording state. It is applied to containers (e.g., in `FocusLayout`) to provide a clear visual cue that the application is currently capturing audio.
 **Implementation:** Defined in `globals.css` as `@keyframes breathing-glow` and applied via the `[data-recording="true"]` selector.
 
+### Mobile Dashboard Navigation (Workspace register)
+
+Workspace-register only — the dashboard at `/dashboard` on mobile (`< md`). Built on framer-motion (already a dependency); see `specs/frontend-patterns.md` § Mobile List ↔ Detail Layout for the mechanics.
+
+- **List ↔ detail panes** (`WorkspaceLayout`): the detail pane slides in over a still-mounted list via `AnimatePresence` (paired enter/exit), and can be **swiped right to dismiss** (drag follows the finger; commits past the distance/velocity thresholds in `config/timing.ts` `GESTURE`). Slide duration is `ANIMATION.PANE_SLIDE_MS`, easing `cubic-bezier(0.4,0,0.2,1)`.
+- **Bottom nav** (`MobileBottomNav`): an animated active indicator slides between tabs via a shared `layoutId` (spring); icons give `whileTap` scale feedback; tapping fires a short `navigator.vibrate(8)` haptic (guarded — no-op where unsupported).
+- **Reduced motion:** honored per-component via framer-motion `useReducedMotion()` — drag disabled, slides become opacity crossfades, the nav indicator moves instantly. There is no global `prefers-reduced-motion` CSS guard; do not rely on one.
+
 ## 4. Dashboard Controls
 
 To maintain a consistent and high-density view across both mobile and desktop environments, dashboard controls should follow this pattern:

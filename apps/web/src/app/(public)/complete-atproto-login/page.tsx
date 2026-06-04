@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { auth } from '@/lib/firebase/client';
 import { signInWithCustomToken, signOut } from 'firebase/auth';
 import { Loader2, AlertCircle } from 'lucide-react';
+import AuthPageLayout from '@/components/layout/AuthPageLayout';
 
 /**
  * Completion page for the AT Protocol login flow.
@@ -84,21 +85,21 @@ export default function CompleteAtprotoLoginPage() {
 
     if (error) {
         return (
-            <div className="flex min-h-dvh items-center justify-center p-4 bg-background">
+            <AuthPageLayout>
                 <div className="flex flex-col items-center gap-3 text-center">
                     <AlertCircle className="h-10 w-10 text-destructive" />
                     <p className="text-sm text-muted-foreground">Sign-in failed. Redirecting…</p>
                 </div>
-            </div>
+            </AuthPageLayout>
         );
     }
 
     return (
-        <div className="flex min-h-dvh items-center justify-center p-4 bg-background">
-            <div className="flex flex-col items-center gap-3">
+        <AuthPageLayout>
+            <div className="flex flex-col items-center gap-3 text-center">
                 <Loader2 className="h-10 w-10 animate-spin text-primary" />
                 <p className="text-sm text-muted-foreground">Signing you in…</p>
             </div>
-        </div>
+        </AuthPageLayout>
     );
 }

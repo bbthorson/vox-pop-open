@@ -73,6 +73,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     // Prompts tab retired in phase 6); we rewrite the URL in place so the
     // alias doesn't keep round-tripping on every navigation.
     const [activeTab, setActiveTab] = useState<DashboardTab>('replies');
+    // Bumped on every `switchTab` call so tabs reset their open detail + scroll
+    // to top when their bottom-nav tab is tapped (including a re-tap of the
+    // active tab). See DashboardTabContext for the subscriber contract.
+    const [resetNonce, setResetNonce] = useState(0);
     useEffect(() => {
         const t = getSearchParam('tab');
         if (t === 'prompts') {
@@ -91,10 +95,18 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
     const switchTab = useCallback((tab: DashboardTab) => {
         setActiveTab(tab);
-        // Preserve existing URL params (promptId, replyId, person) when switching tabs.
+        // Bump the reset nonce so the target tab clears any open detail and
+        // scrolls its list to top. Fires even when `tab === activeTab` (re-tap),
+        // so tapping the current tab also resets to the list.
+        setResetNonce((n) => n + 1);
+        // Drop selection params so the URL matches the reset-to-list state.
+        // The tab's own selection state is cleared via the nonce effect (which
+        // uses `resetSilently` to avoid re-writing the URL we just cleaned).
+        const params = new URLSearchParams(window.location.search);
+        params.delete('replyId');
+        params.delete('person');
         // Replies is the default tab — strip `?tab=replies` from the URL so
         // the landing URL stays clean.
-        const params = new URLSearchParams(window.location.search);
         if (tab !== 'replies') params.set('tab', tab);
         else params.delete('tab');
         const qs = params.toString();
@@ -105,8 +117,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     }, []);
 
     const tabContextValue = useMemo(
-        () => ({ activeTab, switchTab }),
-        [activeTab, switchTab]
+        () => ({ activeTab, switchTab, resetNonce }),
+        [activeTab, switchTab, resetNonce]
     );
 
     // =========================================================================

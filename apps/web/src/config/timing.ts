@@ -43,5 +43,15 @@ export const TIMING = {
         STAGGER_STEP: 30,
         /** Maximum stagger delay cap (ms) */
         STAGGER_MAX: 600,
+        /** Mobile list↔detail pane slide duration (ms) */
+        PANE_SLIDE_MS: 220,
+    },
+
+    /** Touch-gesture thresholds (mobile list↔detail swipe-back) */
+    GESTURE: {
+        /** Min horizontal drag distance to commit a swipe-back dismiss (px) */
+        SWIPE_DISMISS_PX: 96,
+        /** Min horizontal fling velocity to commit a dismiss (px/s) */
+        SWIPE_DISMISS_VELOCITY: 400,
     },
 } as const;

@@ -89,6 +89,22 @@ All four methods (`getPeopleList`, `getPersonReplies`, `getPersonNotes`, `update
 
 ---
 
+### `NotificationManager` re-mounts on cross-group navigation
+
+**File:** `apps/web/src/components/layout/AuthenticatedProviders.tsx`
+
+Each route-group layout (`(dashboard)`, `(focus)`) wraps children in `AuthenticatedProviders`, which mounts `NotificationManager`. Navigating between groups (e.g. dashboard → `/settings` → dashboard) unmounts/remounts the wrapper, re-registering the FCM token each time. Harmless (idempotent, side-effect-free) but wasteful. **Optional fix:** hoist `NotificationManager` to the root once anonymous routes can tolerate it, or memoize its registration effect. Surfaced during the `(focus)`-route review (see decision below).
+
+---
+
+### Login phone-OTP flow duplicated (`LoginWidget` vs `AuthGate`)
+
+**Files:** `apps/web/src/components/features/user/LoginWidget.tsx`, `apps/web/src/components/public/AuthGate.tsx`
+
+The phone-OTP state machine (dialpad → OTP → confirm) plus `CountryCodeSelect`/`OtpInput` is implemented twice. The Phase-4 auth-shell consolidation (`AuthPageLayout`) unified the page chrome but deliberately left this deeper dedup out of scope. **Future:** extract a shared `usePhoneOtpFlow()` hook + `<PhoneInput>` component. Tracked in `specs/auth-architecture.md` § Auth page shell.
+
+---
+
 ## Deferred Features
 
 ### AT Protocol follow-ups (3c–3e)
@@ -186,6 +202,10 @@ Decisions needed before implementation can start.
 | 4 | **API gateway** — Programmatic POST access: direct on `apps/core-api` or build `apps/api-gateway/`? | `specs/data-separation.md` § 13 |
 | 5 | **Partial enrichment failure** — Serve `partial-with-null` or `500` when a tier-2 enrichment read fails? | `specs/data-separation.md` § 13 |
 | 6 | **Auth adapter swap mid-session** — Can the adapter change while a session is live? | `specs/auth-architecture.md` § Future Work |
+
+### Recorded decisions
+
+- **Keep the `(focus)` route group (2026-06-04).** Investigated whether `(focus)` (`/prompts/new`, `/settings`, `/onboard`) hurts navigation performance. It does **not**: the persistent `AppLayout` shell stays mounted across dashboard ↔ focus nav, and the React Query cache + auth state survive (QueryClient lives at the root in `ClientProviders`; the Firebase adapter is a module singleton, so the per-group `AuthenticatedProviders` remount doesn't reset auth). The group exists deliberately to fix an auth-boundary mismatch (PR #397 — sheet overlays sat above the Firebase auth boundary) and to keep the Firebase SDK off anonymous routes. Only side cost is the `NotificationManager` FCM re-registration noted above. **Verdict: no structural change.**
 
 ---
 

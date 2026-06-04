@@ -1,26 +1,31 @@
 'use client';
 
 import * as React from 'react';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { useMediaQuery } from '@/hooks/use-media-query';
+import { TIMING } from '@/config/timing';
 
 interface WorkspaceLayoutProps {
     listPane: React.ReactNode;
     detailPane: React.ReactNode;
     activeMobilePane?: 'list' | 'detail';
     /**
-     * Optional callback fired when the user presses Escape while a detail
-     * pane is open (or on desktop, any time the layout is mounted with a
-     * selection). Tabs typically pass their `handleClearSelection` to
-     * symmetrize with the back-button click path.
+     * Optional callback fired when the user dismisses the detail pane — via
+     * Escape, the detail's Back button, or (mobile) a swipe-back gesture. Tabs
+     * pass their `handleClearSelection` so every dismissal path clears the
+     * selection + URL param identically.
      */
     onEscape?: () => void;
     className?: string;
 }
 
-const PANE_DEPTH = { list: 0, detail: 1 } as const;
-const SLIDE_IN_RIGHT = 'animate-in slide-in-from-right duration-200 ease-[cubic-bezier(0.4,0,0.2,1)]';
-const SLIDE_IN_LEFT = 'animate-in slide-in-from-left duration-200 ease-[cubic-bezier(0.4,0,0.2,1)]';
+const PANE_EASE = [0.4, 0, 0.2, 1] as const;
+const PANE_TRANSITION = {
+    type: 'tween' as const,
+    duration: TIMING.ANIMATION.PANE_SLIDE_MS / 1000,
+    ease: PANE_EASE,
+};
 
 export function WorkspaceLayout({
     listPane,
@@ -30,25 +35,12 @@ export function WorkspaceLayout({
     className,
 }: WorkspaceLayoutProps) {
     const isMd = useMediaQuery('(min-width: 768px)');
+    const reduceMotion = useReducedMotion();
 
-    const prevActiveRef = React.useRef(activeMobilePane);
-    const currentDepth = PANE_DEPTH[activeMobilePane];
-    const prevDepth = PANE_DEPTH[prevActiveRef.current];
-    const slideClass =
-        currentDepth === prevDepth
-            ? ''
-            : currentDepth > prevDepth
-                ? SLIDE_IN_RIGHT
-                : SLIDE_IN_LEFT;
-
-    React.useEffect(() => {
-        prevActiveRef.current = activeMobilePane;
-    }, [activeMobilePane]);
-
-    // Escape closes the detail pane (or clears selection on desktop where
-    // both panes are visible). Guard against the user pressing Escape while
-    // focused inside a text input or contentEditable — those handle Escape
-    // for their own concerns (cancel inline edit, close native autocomplete).
+    // Escape closes the detail pane (or clears selection on desktop where both
+    // panes are visible). Guard against the user pressing Escape while focused
+    // inside a text input or contentEditable — those handle Escape for their own
+    // concerns (cancel inline edit, close native autocomplete).
     React.useEffect(() => {
         if (!onEscape) return;
         const handler = (e: KeyboardEvent) => {
@@ -62,37 +54,63 @@ export function WorkspaceLayout({
         return () => window.removeEventListener('keydown', handler);
     }, [onEscape]);
 
-    return (
-        <div className={cn('flex w-full h-full overflow-hidden relative', className)}>
-            {/* List pane — 420–480px on md+; full width on mobile. */}
-            {(isMd || activeMobilePane === 'list') && (
-                <div
-                    className={cn(
-                        'flex-col border-r border-border bg-surface-raised h-full',
-                        'w-full md:w-[400px] lg:w-[460px] xl:w-[500px] flex-shrink-0',
-                        activeMobilePane === 'list'
-                            ? `flex absolute inset-0 z-30 md:static md:flex ${slideClass} md:animate-none`
-                            : 'hidden md:flex'
-                    )}
-                >
+    // Desktop (md+): both panes side-by-side, no animation, no gesture. Early
+    // return keeps framer-motion out of the desktop render path entirely.
+    if (isMd) {
+        return (
+            <div className={cn('flex w-full h-full overflow-hidden relative', className)}>
+                <div className="flex flex-col border-r border-border bg-surface-raised h-full w-[400px] lg:w-[460px] xl:w-[500px] flex-shrink-0">
                     {listPane}
                 </div>
-            )}
-
-            {/* Detail pane — flex-1 on md+; full width when active on mobile. */}
-            {(isMd || activeMobilePane === 'detail') && (
-                <div
-                    className={cn(
-                        'flex-col bg-background h-full',
-                        'w-full md:flex-1',
-                        activeMobilePane === 'detail'
-                            ? `flex absolute inset-0 z-30 md:static md:flex ${slideClass} md:animate-none`
-                            : 'hidden md:flex'
-                    )}
-                >
+                <div className="flex flex-col bg-background h-full flex-1">
                     {detailPane}
                 </div>
-            )}
+            </div>
+        );
+    }
+
+    // Mobile (<md): the list stays mounted underneath so its scroll/state
+    // persist and it's revealed during the swipe-back. The detail pane slides
+    // over it via AnimatePresence (paired enter/exit) and can be dragged right
+    // to dismiss. `initial={false}` suppresses the enter animation on first
+    // paint (deep-linked `?replyId=` should appear instantly, not slide in).
+    return (
+        <div className={cn('relative w-full h-full overflow-hidden', className)}>
+            {/* While the detail pane covers the list, mark the list `inert` so
+                screen readers and Tab focus can't reach the hidden rows underneath. */}
+            <div
+                className="absolute inset-0 z-20 flex flex-col bg-surface-raised"
+                inert={activeMobilePane === 'detail'}
+            >
+                {listPane}
+            </div>
+
+            <AnimatePresence initial={false}>
+                {activeMobilePane === 'detail' && (
+                    <motion.div
+                        key="detail"
+                        className="absolute inset-0 z-30 flex flex-col bg-background"
+                        // Drag-to-dismiss: rightward only, elastic rubber-band.
+                        // Disabled under reduced motion.
+                        drag={reduceMotion ? false : 'x'}
+                        dragDirectionLock
+                        dragConstraints={{ left: 0, right: 0 }}
+                        dragElastic={{ left: 0, right: 0.9 }}
+                        onDragEnd={(_, info) => {
+                            const committed =
+                                info.offset.x > TIMING.GESTURE.SWIPE_DISMISS_PX ||
+                                info.velocity.x > TIMING.GESTURE.SWIPE_DISMISS_VELOCITY;
+                            if (committed) onEscape?.();
+                        }}
+                        initial={reduceMotion ? { opacity: 0 } : { x: '100%' }}
+                        animate={reduceMotion ? { opacity: 1 } : { x: 0 }}
+                        exit={reduceMotion ? { opacity: 0 } : { x: '100%' }}
+                        transition={PANE_TRANSITION}
+                    >
+                        {detailPane}
+                    </motion.div>
+                )}
+            </AnimatePresence>
         </div>
     );
 }

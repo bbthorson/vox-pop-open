@@ -67,30 +67,30 @@ All navigation state lives in URL search params on `/dashboard`:
 |-------|---------|---------|
 | `promptId` | Selected prompt (shows reply list) | `?promptId=abc123` |
 | `replyId` | Selected reply (shows detail panel) | `?promptId=abc123&replyId=xyz` |
-| `tab` | Active tab (omitted = prompts) | `?tab=people` |
+| `tab` | Active tab (omitted = replies) | `?tab=people` |
 | `person` | Selected person on People tab | `?tab=people&person=handle` |
 
 ### Navigation Rules
 
 1. **Prompt/reply/person selection uses `window.history.pushState`** — creates history entries for back/forward without triggering server component re-render.
-2. **Tab switching uses `window.history.replaceState`** — changes the tab param but preserves other params and doesn't add a history entry.
+2. **Tab switching uses `window.history.replaceState`** — sets the `tab` param (stripped for the default `replies` tab) and **clears the `replyId`/`person` selection params** so a tab tap always lands on that tab's list, never a stale detail pane.
 3. **Browser back/forward** — a `popstate` listener reads the URL and syncs React state.
 4. **Server component renders on initial load and full refresh** — reads params from `searchParams`, fetches data, and hydrates React Query cache.
 5. **Prompt list items** use `<Link>` with `onClick` interceptor — regular clicks are client-side, right-click/new-tab still works via the `href`.
+6. **Tab-tap reset-to-list** — `DashboardTabContext` carries a monotonic `resetNonce` that `switchTab` bumps on every tap (including a re-tap of the active tab). Each tab subscribes (`RepliesTab`, `PeopleClient`) and, via a mount-skip-guarded effect, clears its selection (`useUrlSyncedSelection`'s URL-silent `resetSilently`) and scrolls its list to the top. The mount-skip guard preserves deep-linked `?replyId=`/`?person=` selections on first paint (no self-clear, no extra fetch).
 
 ### Why Not Next.js `router.push`?
 
 `router.push`/`router.replace` re-execute the page server component, which refetches all data. Since the dashboard already has real-time Firestore listeners and React Query cache, a server re-render is wasteful and causes visible loading flicker.
 
-### Three-Pane Layout (Mobile)
+### Mobile List ↔ Detail Layout (`WorkspaceLayout`)
 
-`ThreePaneLayout` shows one pane at a time on mobile (`< 1024px`), determined by `activeMobilePane`:
+`WorkspaceLayout` is the two-pane list/detail container. On desktop (`md+`, ≥768px) both panes render side-by-side. On mobile it shows one pane at a time, driven by `activeMobilePane` (`'list' | 'detail'`):
 
-- `'left'` — No prompt selected (prompt list)
-- `'middle'` — Prompt selected, no reply (reply list)
-- `'right'` — Reply selected (reply detail)
-
-On desktop, all three panes are visible simultaneously.
+- The **list pane stays mounted underneath** (so its scroll/state persist).
+- The **detail pane** slides over it via framer-motion `AnimatePresence` (paired enter/exit; `initial={false}` so a deep-linked detail appears instantly rather than animating in).
+- **Swipe-back gesture**: the detail pane is draggable rightward (`drag="x"`, direction-locked, elastic). Past the distance/velocity thresholds in `config/timing.ts` (`GESTURE.SWIPE_DISMISS_PX` / `SWIPE_DISMISS_VELOCITY`) it commits to the same `onEscape` clear-selection path used by the Back button and Escape key.
+- **Reduced motion**: `useReducedMotion()` disables drag and swaps the slide for an opacity crossfade. (There is no global reduced-motion CSS guard — handle it per-component via framer-motion.)
 
 ## API Clients (client-side)
 

@@ -91,6 +91,18 @@ Unified login UI presenting both phone OTP and email magic link options. The def
 - Existing user without handle → `/onboard`
 - New user → inline replier info form → `/dashboard`
 
+### Auth page shell (`AuthPageLayout`)
+
+The three public auth entry pages share one minimalist shell so they stop hand-rolling divergent centered-card chrome:
+
+- `/login` — `LoginWidget` (phone OTP + Bluesky OAuth + dev-login button)
+- `/dev-login` — emulator custom-token bypass (a single "Login as Dev User" button)
+- `/complete-atproto-login` — stateless AT-Proto OAuth callback (spinner → redirect)
+
+All three live in `(public)` (they must not require a session) and render inside `components/layout/AuthPageLayout.tsx` (a thin wrapper over `FocusCard` + the skip link). `useLayoutVariant` classifies all three as `isLogin` (off the `PUBLIC_STATIC_ROUTES` list, not just `/login`), so `AppLayout` pins them to one viewport (`h-dvh`, no footer) consistently.
+
+> **Future dedup (deferred):** the phone-OTP state machine + `CountryCodeSelect`/`OtpInput` is implemented twice — in `LoginWidget` and in the public-prompt `AuthGate`. Extracting a shared `usePhoneOtpFlow()` hook + `<PhoneInput>` is tracked in `docs/tech-debt.md`.
+
 ### Embed Flow (pending-upload redirect)
 
 The embed iframe does not authenticate in place. `ReplyDot` with `isEmbed={true}` skips the auth dance entirely: on submit, it POSTs the recorded blob to `POST /api/v1/uploads/pending` (anonymous) and navigates the top frame to `voxpop.com/@handle/promptId?pending=<id>`. All auth + reply creation runs on our origin from there. See "Embedded Widget Auth" below for the full protocol.

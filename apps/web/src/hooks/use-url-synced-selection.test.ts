@@ -66,6 +66,18 @@ describe('useUrlSyncedSelection', () => {
         expect(result.current[0]).toBeNull();
     });
 
+    it('resetSilently nulls the selection without writing the URL', () => {
+        window.history.replaceState(null, '', '/dashboard?replyId=xyz');
+        const { result } = renderHook(() => useUrlSyncedSelection('replyId', 'xyz'));
+        act(() => result.current[2]());
+        expect(result.current[0]).toBeNull();
+        // The hook must NOT push a history entry — the tab-tap reset path
+        // (`switchTab`) already cleaned the param off the URL; the caller owns
+        // the URL here. A redundant pushState would add a spurious back stop.
+        expect(pushStateSpy).not.toHaveBeenCalled();
+        expect(window.location.search).toContain('replyId=xyz');
+    });
+
     it('preserves the URL hash when setting', () => {
         window.history.replaceState(null, '', '/dashboard?tab=replies#settings');
         const { result } = renderHook(() => useUrlSyncedSelection('replyId', null));

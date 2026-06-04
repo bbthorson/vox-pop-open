@@ -22,11 +22,16 @@ import { useCallback, useEffect, useState } from 'react';
  *
  * @param paramName - the URL search param to mirror (e.g., `'replyId'`)
  * @param initialValue - the initial selection from server props (or null)
+ * @returns `[value, setSelection, resetSilently]` — `resetSilently` nulls the
+ *   local selection WITHOUT touching the URL (no `pushState`). Used by the
+ *   tab-tap reset path, where `switchTab` has already stripped the param from
+ *   the URL via `replaceState`; calling the normal setter there would push a
+ *   redundant history entry.
  */
 export function useUrlSyncedSelection(
     paramName: string,
     initialValue: string | null,
-): [string | null, (next: string | null) => void] {
+): [string | null, (next: string | null) => void, () => void] {
     const [value, setValue] = useState<string | null>(initialValue);
 
     const setSelection = useCallback(
@@ -49,6 +54,10 @@ export function useUrlSyncedSelection(
         [paramName],
     );
 
+    // Null the selection without writing the URL — the caller (tab-tap reset)
+    // has already cleaned the param off the URL itself.
+    const resetSilently = useCallback(() => setValue(null), []);
+
     useEffect(() => {
         const onPopState = () => {
             const sp = new URLSearchParams(window.location.search);
@@ -58,5 +67,5 @@ export function useUrlSyncedSelection(
         return () => window.removeEventListener('popstate', onPopState);
     }, [paramName]);
 
-    return [value, setSelection];
+    return [value, setSelection, resetSilently];
 }

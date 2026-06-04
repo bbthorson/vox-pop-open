@@ -17,6 +17,8 @@ import { DashboardListRow } from '@/components/layout/DashboardListRow';
 import type { EnrichedReplier } from 'shared/types';
 
 interface PeopleListPanelProps {
+    /** Ref to the scroll container — lets the parent reset scroll to top. */
+    scrollRef?: React.Ref<HTMLDivElement>;
     enrichedRepliers: EnrichedReplier[];
     selectedPersonId?: string;
     onSelectPerson: (replier: EnrichedReplier) => void;
@@ -30,7 +32,7 @@ const SORT_OPTIONS: { value: SortKey; label: string }[] = [
     { value: 'name', label: 'Name' },
 ];
 
-export function PeopleListPanel({ enrichedRepliers, selectedPersonId, onSelectPerson }: PeopleListPanelProps) {
+export function PeopleListPanel({ scrollRef, enrichedRepliers, selectedPersonId, onSelectPerson }: PeopleListPanelProps) {
     const [sortBy, setSortBy] = useState<SortKey>('recent');
     const [query, setQuery] = useState('');
 
@@ -108,7 +110,7 @@ export function PeopleListPanel({ enrichedRepliers, selectedPersonId, onSelectPe
                 </div>
             </PanelControls>
 
-            <div className="flex-1 overflow-y-auto">
+            <div ref={scrollRef} className="flex-1 overflow-y-auto">
                 {sorted.length === 0 ? (
                     <div className="h-full flex items-center justify-center p-6">
                         <EmptyState

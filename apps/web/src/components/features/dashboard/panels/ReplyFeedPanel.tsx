@@ -24,6 +24,8 @@ import type {
 } from '@/hooks/use-reply-feed';
 
 interface ReplyFeedPanelProps {
+    /** Ref to the scroll container — lets the parent reset scroll to top. */
+    scrollRef?: React.Ref<HTMLDivElement>;
     replies: ReplyView[];
     /**
      * Lookup map for resolving the prompt-title chip on each reply row.
@@ -99,6 +101,7 @@ function viewToFilterPatch(view: FeedView): {
 }
 
 export function ReplyFeedPanel({
+    scrollRef,
     replies,
     promptsById,
     allPrompts,
@@ -219,7 +222,7 @@ export function ReplyFeedPanel({
                 </div>
             </PanelControls>
 
-            <div className="flex-1 overflow-y-auto">
+            <div ref={scrollRef} className="flex-1 overflow-y-auto">
                 {isLoading && replies.length === 0 ? (
                     <div className="p-4 space-y-3">
                         {[1, 2, 3, 4].map((i) => (

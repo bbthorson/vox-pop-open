@@ -1,11 +1,20 @@
 'use client';
 
+import { motion, useReducedMotion } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { NAV_ITEMS } from '@/config/navigation';
 import { useDashboardTab } from '@/contexts/DashboardTabContext';
 
+/** Light haptic tick on tab tap. No-op where unsupported (desktop, iOS Safari). */
+function tapHaptic() {
+  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    navigator.vibrate(8);
+  }
+}
+
 export function MobileBottomNav() {
   const { activeTab, switchTab } = useDashboardTab();
+  const reduceMotion = useReducedMotion();
 
   return (
     <div
@@ -20,14 +29,33 @@ export function MobileBottomNav() {
             key={item.tab}
             type="button"
             aria-current={isActive ? 'page' : undefined}
-            onClick={() => switchTab(item.tab)}
+            onClick={() => {
+              tapHaptic();
+              switchTab(item.tab);
+            }}
             data-testid={`mobile-nav-link-${item.label.toLowerCase()}`}
             className={cn(
-              "flex flex-col items-center justify-center gap-1 min-w-[64px] h-full transition-colors",
+              "relative flex flex-col items-center justify-center gap-1 min-w-[64px] h-full transition-colors",
               isActive ? "text-primary" : "text-muted-foreground hover:text-foreground"
             )}
           >
-            <item.icon className={cn("w-6 h-6", isActive && "stroke-[2.5px]")} />
+            {/* Sliding active indicator — shared `layoutId` animates it between
+                tabs with no manual measurement. Decorative, so aria-hidden. */}
+            {isActive && (
+              <motion.span
+                layoutId="bottomNavIndicator"
+                aria-hidden="true"
+                className="absolute top-0 h-0.5 w-8 rounded-full bg-primary"
+                transition={
+                  reduceMotion
+                    ? { duration: 0 }
+                    : { type: 'spring', stiffness: 500, damping: 35 }
+                }
+              />
+            )}
+            <motion.span whileTap={reduceMotion ? undefined : { scale: 0.88 }}>
+              <item.icon className={cn("w-6 h-6", isActive && "stroke-[2.5px]")} />
+            </motion.span>
             <span className="text-xs font-medium">{item.label}</span>
           </button>
         );
