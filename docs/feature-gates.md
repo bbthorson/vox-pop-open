@@ -19,6 +19,18 @@ When the consolidation PR lands, prefer `tier` gates by default. Use `flag` only
 | Call forwarding — dedicated number ("paid" tier) | [`apps/web/src/components/features/user/CallForwardingSetup.tsx`](../apps/web/src/components/features/user/CallForwardingSetup.tsx) — already gates "Dedicated Number" wizard step on `config.tier === 'paid'` (call-forwarding-record-specific tier, not user tier). | n/a | **In place** (different gate dimension; included for completeness) |
 | Organizations (create + manage) | **Blocked on UI.** Core-api side is ready — `POST /api/v1/organizations` in [`apps/core-api/src/adapters/inbound/rest/organizations.ts`](../apps/core-api/src/adapters/inbound/rest/organizations.ts) returns 403 with `code: 'TIER_REQUIRED'` when viewer's `tier !== 'creator_pro'`. Apps/web has org *context switching*, *public org profile*, and *settings org reference*, but **the create + manage UI doesn't exist yet** — there's no surface for the gate to attach to. Decide before the consolidation pass: either build the org create/manage UI (then gate it per this entry), or remove this entry until the UI is on a roadmap. | `tier` | Blocked (no UI to gate) |
 
+## Consumer call app (planned — see [`specs/consumer-call-app.md`](../specs/consumer-call-app.md))
+
+These are **not built yet**; they're recorded here so the consumer-app build ships ungated and the
+gates land in the consolidation pass like everything else. The dedicated-number gate already has a
+precedent (the call-forwarding row above), which these mirror.
+
+| Feature | Surface | Gate type | Status |
+| :--- | :--- | :--- | :--- |
+| Dedicated number (consumer) | Same `CallForwardingConfig.tier === 'paid'` dimension as the existing call-forwarding row, surfaced in the consumer mobile onboarding (`apps/mobile`). | n/a (record tier) | Planned (reuses existing gate dimension) |
+| Capture-all calling | The Phase-2 capture-all mode in `apps/mobile` (unconditional forwarding / give-out-a-number / native screening). Free tier = missed-call rewrite only; paid unlocks capture-all. | `tier` | Planned (feature design-only; see spec § 4) |
+| Scheduled callbacks | The A↔B↔Vox Pop bridge — every callback is up to three Twilio legs, a real cost vector. Gate the *propose/schedule* affordance. See [`specs/callback-scheduling.md`](../specs/callback-scheduling.md) § 6. | `tier` | Planned (design-only this round) |
+
 ## Future additions go below
 
 Add an entry the moment you build a feature that *should* be gated but is shipping ungated for the build-up. Include the file path and the precise behaviour the gate should change so the consolidation PR is mechanical.

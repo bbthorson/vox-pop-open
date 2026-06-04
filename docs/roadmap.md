@@ -27,12 +27,25 @@ Explore integrating Gemini AI to enhance the user experience for both creators a
 - **BYO API Key:** Support users bringing their own Gemini API key to control costs.
 - **Account Gating:** Gate access to AI features based on account type (e.g., Free vs. Pro).
 
-### Consumer Voicemail Replacement
-> **Status (2026-06):** Foundational telephony/IVR plumbing is in flight (`functions/src/ivr/*`, slated for extraction to `apps/telephony/` per [`specs/data-separation.md`](../specs/data-separation.md) § 5). The unified-inbox product framing below remains exploratory.
+### Consumer Call App — turning calls into async voice
+> **Status (2026-06):** Strategy + design locked. The mobile app becomes a **consumer call-killer**
+> (separate brand, shared backend); the web app stays the business/podcaster surface. Full strategy
+> in [`specs/consumer-call-app.md`](../specs/consumer-call-app.md); the scheduled-callback escape
+> hatch is designed in [`specs/callback-scheduling.md`](../specs/callback-scheduling.md). The
+> telephony/IVR plumbing this builds on now ships in `apps/telephony/`.
 
-Expand the platform to replace traditional voicemail for consumers.
+Replace the disruptive phone call with async voice messaging, with a trustworthy escape hatch so an
+urgent call can still happen without inconveniencing the receiver.
 
-**Key Concepts:**
-- **Missed Call Handling:** Missed calls are routed to the Vox Pop inbox.
-- **Greetings as Prompts:** Voicemail greetings are structured as Vox Pop Prompts.
-- **Unified Inbox:** Seamlessly manage voicemail alongside other audio responses.
+**Phased plan (see the spec for detail):**
+- **Phase 1 (build, scoped):** Rewrite *missed* calls only — reuse existing conditional forwarding →
+  IVR → reply → inbox. Add the **screening allowlist** data model (allow/screen rules + time-boxed
+  exceptions) and a consumer onboarding flow. Ship ungated.
+- **Phase 2+ (design only now):** **Capture-all** (unconditional forwarding / give-out-a-number /
+  native OS screening — with the iOS labeling-only constraint documented); **contact sync** feeding
+  the allowlist (home: the deferred `apps/identity/` service); **scheduled callbacks** (the A↔B↔Vox
+  Pop bridge — first time-based execution in the stack, via Cloud Tasks + telephony).
+- **Research only:** An open (possibly AT-Proto) spam-number directory — risk-first; not committed.
+
+**North star (years out):** infrastructure a telecom could adopt to sunset legacy voice. Framing
+only.

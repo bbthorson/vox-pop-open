@@ -4,6 +4,12 @@
 
 The mobile app (`apps/mobile/`) is built with **Expo** (React Native) using **Expo Router** for file-based navigation. It targets both iOS and Android and shares types with the web app and cloud functions via `@vox-pop/shared`.
 
+> **Product direction (2026-06):** The mobile app is becoming a **distinct consumer product** — a
+> "call-killer" that turns calls into async voice — under its own brand, on the *same* backend. The
+> web app remains the business/podcaster surface. This doc describes the current app
+> structure/components; the product strategy, capture phases, screening/allowlist model, contact
+> sync, and codebase/hosting placement live in [`consumer-call-app.md`](./consumer-call-app.md).
+
 ## Source Status
 
 **Closed-source, in the private monorepo.** Resolved 2026-04-23. `apps/mobile` stays alongside `apps/web` in `vox-pop-simple` through Phase 4 and beyond; it is NOT extracted into the public core repo. Long-term the mobile client's interfaces are open-sourceable, but the decision is deferred until (a) the product stabilizes and (b) the Kotlin-native-voicemail rearchitecture concludes. See [`decoupling-migration.md`](decoupling-migration.md) End State table for the per-client openness map.
