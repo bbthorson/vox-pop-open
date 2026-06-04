@@ -62,4 +62,14 @@ describe('LoginWidget unified flow', () => {
         expect(screen.getByRole('button', { name: 'Send code' })).toBeDefined();
         expect(screen.queryByText('Use email instead')).toBeNull();
     });
+
+    it('prefills a full E.164 ?phone= by stripping the US country code', () => {
+        // +15558675309 must become (555) 867-5309, not (155) 586-7530 — the
+        // leading `1` is the country code, not a local digit.
+        vi.mocked(useSearchParams).mockReturnValue(
+            new URLSearchParams('phone=%2B15558675309') as unknown as ReturnType<typeof useSearchParams>,
+        );
+        renderSignedOut();
+        expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe('(555) 867-5309');
+    });
 });

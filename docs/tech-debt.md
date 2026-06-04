@@ -89,19 +89,13 @@ All four methods (`getPeopleList`, `getPersonReplies`, `getPersonNotes`, `update
 
 ---
 
-### `NotificationManager` re-mounts on cross-group navigation
+### Phone-OTP flow not shared with mobile
 
-**File:** `apps/web/src/components/layout/AuthenticatedProviders.tsx`
+**File:** `apps/mobile/app/login.tsx`
 
-Each route-group layout (`(dashboard)`, `(focus)`) wraps children in `AuthenticatedProviders`, which mounts `NotificationManager`. Navigating between groups (e.g. dashboard → `/settings` → dashboard) unmounts/remounts the wrapper, re-registering the FCM token each time. Harmless (idempotent, side-effect-free) but wasteful. **Optional fix:** hoist `NotificationManager` to the root once anonymous routes can tolerate it, or memoize its registration effect. Surfaced during the `(focus)`-route review (see decision below).
+The web phone-OTP duplication between `LoginWidget` and `AuthGate` was resolved by extracting `usePhoneOtpFlow()` + `<PhoneInput>` (`apps/web/src/components/auth/`) and the shared `formatPhone`/`formatPhoneDisplay` helpers (`apps/web/src/lib/phone-format.ts`). Mobile's login was deliberately left out of that pass: it uses `@react-native-firebase/auth` directly (not the web `AuthPort`), and the hook/`PhoneInput`/`CountryCodeSelect`/`OtpInput` are web components RN can't consume. **Future (only if mobile sharing is wanted):** lift the pure `formatPhone`/`formatPhoneDisplay` helpers into a `packages/*` module so both web and mobile can import them — the only realistically shareable piece.
 
----
-
-### Login phone-OTP flow duplicated (`LoginWidget` vs `AuthGate`)
-
-**Files:** `apps/web/src/components/features/user/LoginWidget.tsx`, `apps/web/src/components/public/AuthGate.tsx`
-
-The phone-OTP state machine (dialpad → OTP → confirm) plus `CountryCodeSelect`/`OtpInput` is implemented twice. The Phase-4 auth-shell consolidation (`AuthPageLayout`) unified the page chrome but deliberately left this deeper dedup out of scope. **Future:** extract a shared `usePhoneOtpFlow()` hook + `<PhoneInput>` component. Tracked in `specs/auth-architecture.md` § Auth page shell.
+> The `NotificationManager` FCM remount churn (it re-probed support + re-subscribed the foreground `onMessage` listener on every cross-group navigation) was resolved alongside this: the listener setup now lives in a module-scoped, idempotent `ensureForegroundMessageListener` (`apps/web/src/lib/firebase/foreground-messages.ts`), so remounts are no-ops.
 
 ---
 

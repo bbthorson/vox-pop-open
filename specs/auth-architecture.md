@@ -101,7 +101,7 @@ The three public auth entry pages share one minimalist shell so they stop hand-r
 
 All three live in `(public)` (they must not require a session) and render inside `components/layout/AuthPageLayout.tsx` (a thin wrapper over `FocusCard` + the skip link). `useLayoutVariant` classifies all three as `isLogin` (off the `PUBLIC_STATIC_ROUTES` list, not just `/login`), so `AppLayout` pins them to one viewport (`h-dvh`, no footer) consistently.
 
-> **Future dedup (deferred):** the phone-OTP state machine + `CountryCodeSelect`/`OtpInput` is implemented twice — in `LoginWidget` and in the public-prompt `AuthGate`. Extracting a shared `usePhoneOtpFlow()` hook + `<PhoneInput>` is tracked in `docs/tech-debt.md`.
+> **Shared phone-OTP flow:** the phone-OTP state machine (validate → reCAPTCHA → `signIn` → confirmation handle → `confirmSignIn` → resend cooldown) lives in `usePhoneOtpFlow()` (`apps/web/src/components/auth/use-phone-otp-flow.ts`), and the country-selector + phone field in `<PhoneInput>` (`apps/web/src/components/auth/PhoneInput.tsx` — `variant="default"` for the dashboard `<Input>` look, `variant="plain"` for `AuthGate`'s bottom-sheet theme). Both `LoginWidget` and the public-prompt `AuthGate` consume them; each keeps only its own post-success orchestration (LoginWidget: session + profile lookup + redirect/popup/replier-info; AuthGate: `createSession` + `onAuthenticated`). `sendOtp`/`verifyOtp` return discriminated results so the hook owns no navigation. The shared `formatPhone`/`formatPhoneDisplay` helpers live in `apps/web/src/lib/phone-format.ts`. Mobile (`apps/mobile/app/login.tsx`) is intentionally not on this hook — see `docs/tech-debt.md` § "Phone-OTP flow not shared with mobile".
 
 ### Embed Flow (pending-upload redirect)
 

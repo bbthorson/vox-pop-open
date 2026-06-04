@@ -22,10 +22,13 @@ import { toast } from 'sonner';
 import { useAuthAdapter, useAuthState } from '../../auth/auth-adapter-scope';
 import { useAuthenticatedApi } from '../../auth/use-authenticated-api';
 import { describeAuthError } from '@/lib/auth/auth-error-messages';
+import { usePhoneOtpFlow } from '@/components/auth/use-phone-otp-flow';
+import { PhoneInput } from '@/components/auth/PhoneInput';
+import { formatPhone } from '@/lib/phone-format';
 import type { ProfileView } from 'shared/types';
 import { getRedirectPath } from '@/lib/navigation';
 import { APP_CONFIG } from '@/config/app';
-import CountryCodeSelect, { type CountryCode, getMaxDigits } from '../../ui/CountryCodeSelect';
+import { getMaxDigits } from '../../ui/CountryCodeSelect';
 import { api, ApiError } from '@/lib/api/client';
 
 // Shared phase-transition props — slide-up feel between steps, matching the
@@ -61,27 +64,6 @@ const getValidatedPopupOrigin = (rawOrigin: string | null): string => {
   }
   return APP_CONFIG.BASE_URL;
 };
-
-// Format an E.164 number (+15558675309) for display: (555) 867-5309 (US only)
-const formatPhone = (phone: string): string => {
-  if (!phone.startsWith('+1')) return phone;
-  const digits = phone.replace(/\D/g, '');
-  const local = digits.length > 10 ? digits.slice(-10) : digits;
-  if (local.length !== 10) return phone;
-  return `(${local.slice(0, 3)}) ${local.slice(3, 6)}-${local.slice(6)}`;
-};
-
-// Format raw digits as a phone number display — US formatting only for +1.
-const formatPhoneDisplay = (digits: string, countryCode: string): string => {
-  if (countryCode !== '+1') return digits;
-  if (digits.length === 0) return '';
-  if (digits.length <= 3) return `(${digits}`;
-  if (digits.length <= 6) return `(${digits.slice(0, 3)}) ${digits.slice(3)}`;
-  return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
-};
-
-// Default country code for phone numbers (extensible via CountryCodeSelect).
-const DEFAULT_COUNTRY_CODE: CountryCode = '+1';
 
 // Defines the possible steps in the login flow.
 
@@ -125,31 +107,18 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
 
   // State to track if an async operation is in progress.
   const [isLoading, setIsLoading] = useState(false);
-  // The confirmation handle returned by `auth.signIn` — fed back to
-  // `auth.confirmSignIn` with the OTP. (The port abstracts away Firebase's
-  // ConfirmationResult; we only need the opaque id.)
-  const [confirmationId, setConfirmationId] = useState<string | null>(null);
   // The current step in the login process. Phone-first: everyone starts here.
   const [currentStep, setCurrentStep] = useState<LoginStep>('enterPhone');
   // Holds any global error messages to be displayed to the user.
   const [globalError, setGlobalError] = useState<string | null>(null);
-  // Stores the phone number that has been successfully sent an OTP.
-  const [verifiedPhoneNumber, setVerifiedPhoneNumber] = useState<string | null>(null);
   // State to track where to redirect after successful login
   const [redirectPath, setRedirectPath] = useState<string | null>(null);
   // State to track dev login auto-sequence
   const [isDevLoginInProgress, setIsDevLoginInProgress] = useState(false);
   // Guard against duplicate redirect navigations
   const isRedirectingRef = useRef(false);
-  // Country code for phone input (US-only for now, extensible later)
-  const [countryCode, setCountryCode] = useState<CountryCode>(DEFAULT_COUNTRY_CODE);
-  // Digits entered into the DialPad (without country code) — drives the
-  // Send-code button's enabled state. Seeded from the `?phone=` deep-link.
-  const [phoneDigits, setPhoneDigits] = useState('');
   // Show loading spinner while checking if user is already authenticated
   const [isCheckingAuth, setIsCheckingAuth] = useState(false);
-  // Resend cooldown timer (seconds remaining)
-  const [resendCooldown, setResendCooldown] = useState(0);
   // Bluesky login: whether the handle input is expanded
   const [showBlueskyInput, setShowBlueskyInput] = useState(false);
   // Bluesky login: handle value
@@ -173,6 +142,34 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
   const authState = useAuthState();
   const user = authState.status === 'signed-in' ? authState.user : null;
   const authenticatedApi = useAuthenticatedApi();
+
+  // Shared phone-OTP state machine (country code, digits, send/verify/resend,
+  // confirmation handle, cooldown) — see `usePhoneOtpFlow`. Seeded from the
+  // `?phone=` deep link. This widget keeps its own `globalError`/`isLoading`
+  // for the surrounding flow (Bluesky, dev login, session/profile work) and
+  // translates the hook's typed errors into that single error string.
+  // `?phone=` may arrive as raw local digits or a full E.164 number. Strip a
+  // leading US country code (an 11-digit number starting with `1`) so we don't
+  // shove the `1` into the local digits and chop the last digit; otherwise just
+  // clamp to the local max.
+  const cleanParamPhone = paramPhone ? paramPhone.replace(/\D/g, '') : '';
+  const initialDigits = cleanParamPhone.startsWith('1') && cleanParamPhone.length === 11
+    ? cleanParamPhone.slice(1)
+    : cleanParamPhone.slice(0, getMaxDigits('+1'));
+  const {
+    countryCode,
+    setCountryCode,
+    phoneDigits,
+    setPhoneDigits,
+    isPhoneComplete,
+    confirmationId,
+    sentPhoneNumber,
+    isProcessing,
+    resendCooldown,
+    sendOtp,
+    verifyOtp,
+    resend,
+  } = usePhoneOtpFlow({ initialDigits });
 
   // Effect to handle redirection after successful login and auth state update.
   // Uses window.location.href (full page navigation) instead of router.push
@@ -231,66 +228,24 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
   });
 
   const handlePhoneSubmit = useCallback(async (data: { identifier: string }): Promise<boolean> => {
-    setIsLoading(true);
     setGlobalError(null);
-    const input = data.identifier.replace(/\D/g, ''); // Strip formatting
 
-    // Validate digit count for selected country
-    const expectedDigits = getMaxDigits(countryCode);
-    if (input.length !== expectedDigits) {
-      setGlobalError(`Enter a valid ${expectedDigits}-digit phone number`);
-      setIsLoading(false);
-      return false;
-    }
-
-    try {
-      // Acquire the reCAPTCHA verifier from the auth port (the adapter owns
-      // lazy init + caching), then send the OTP through the port. The adapter
-      // classifies Firebase failures (invalid phone, too-many-requests,
-      // captcha misconfig) into typed AuthError codes; the shared catalog
-      // renders the user-facing copy.
-      const verifierResult = await authAdapter.getRecaptchaVerifier();
-      if (!verifierResult.ok) {
-        const message = describeAuthError(verifierResult.error).message;
-        setGlobalError(message);
-        toast.error(message);
-        return false;
-      }
-
-      const fullPhoneNumber = `${countryCode}${input}`;
-      const signInResult = await authAdapter.signIn({
-        method: 'firebase-phone',
-        phoneNumber: fullPhoneNumber,
-        verifier: verifierResult.value,
-      });
-      if (!signInResult.ok) {
-        const message = describeAuthError(signInResult.error).message;
-        setGlobalError(message);
-        toast.error(message);
-        return false;
-      }
-
-      // Store the confirmation handle and move to the OTP verification step.
-      if (signInResult.value.method !== 'firebase-phone') return false;
-      setConfirmationId(signInResult.value.confirmationId);
-      setVerifiedPhoneNumber(fullPhoneNumber);
-      toast.success('Code sent!', { description: `A verification code has been sent to ${fullPhoneNumber}.` });
-      setResendCooldown(30);
-      setCurrentStep('verifyOtp');
-      return true;
-    } catch (error) {
-      // The port methods return typed Results rather than throwing, so this
-      // only fires on an unexpected runtime fault (network, adapter bug).
-      // Surface it instead of leaving an unhandled rejection + stuck UI.
-      console.error('LoginWidget: Unexpected error sending OTP:', error);
-      const message = error instanceof Error ? error.message : 'Failed to send code. Please try again.';
+    // Send via the shared hook: it validates the digit count, acquires the
+    // reCAPTCHA verifier, sends the OTP and stores the confirmation handle,
+    // returning a typed error on failure (which we surface as `globalError`).
+    const result = await sendOtp({ digits: data.identifier });
+    if (!result.ok) {
+      const message = describeAuthError(result.error).message;
       setGlobalError(message);
       toast.error(message);
       return false;
-    } finally {
-      setIsLoading(false);
     }
-  }, [authAdapter, countryCode]);
+
+    const fullPhoneNumber = `${countryCode}${data.identifier.replace(/\D/g, '')}`;
+    toast.success('Code sent!', { description: `A verification code has been sent to ${fullPhoneNumber}.` });
+    setCurrentStep('verifyOtp');
+    return true;
+  }, [sendOtp, countryCode]);
 
 
   const handleOtpSubmit = useCallback(async (code: string) => {
@@ -303,27 +258,17 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
     setIsLoading(true);
     setGlobalError(null);
     try {
-      const confirmResult = await authAdapter.confirmSignIn({
-        method: 'firebase-phone',
-        confirmationId,
-        code,
-      });
-      if (!confirmResult.ok) {
-        const message = describeAuthError(confirmResult.error).message;
+      // The hook confirms the code and returns the signed-in uid; this widget
+      // owns everything after (session, profile lookup, popup/redirect/replier).
+      const res = await verifyOtp(code);
+      if (!res.ok) {
+        const message = describeAuthError(res.error).message;
         setGlobalError(message);
         toast.error(message, { description: 'Verification failed' });
         setIsLoading(false);
         return;
       }
-
-      // The adapter's auth-state listener fires before `confirmSignIn`
-      // resolves, so the signed-in uid is readable synchronously here — the
-      // same guarantee the legacy `authService.currentUser` read relied on.
-      const state = authAdapter.getState();
-      if (state.status !== 'signed-in') {
-        throw new Error('User not found after verification.');
-      }
-      const uid = state.user.uid;
+      const uid = res.uid;
 
       // Create a session for the user on the backend (authenticatedApi handles token + retry).
       await authenticatedApi.post('/auth/session');
@@ -388,7 +333,7 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
       toast.error(errorMessage, { description: 'Verification failed' });
       setIsLoading(false);
     }
-  }, [confirmationId, authAdapter, authenticatedApi, onLoginSuccess, paramMode, paramOrigin, paramRedirect]);
+  }, [confirmationId, verifyOtp, authenticatedApi, onLoginSuccess, paramMode, paramOrigin, paramRedirect]);
 
   const handleReplierInfoSubmit = useCallback(async (data: z.infer<typeof replierInfoSchema>) => {
     setIsLoading(true);
@@ -454,17 +399,22 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
     }
   }, [paramError]);
 
-  // Check for a `?phone=` query param and prefill the dialpad. The DialPad
-  // reads `initialDigits` once on mount; setting `phoneDigits` state also
-  // ensures the submit button enables if the param is already complete.
-  useEffect(() => {
-    const phone = paramPhone;
-    if (phone) {
-      setCurrentStep('enterPhone');
-      const digits = phone.replace(/\D/g, '').slice(0, getMaxDigits(countryCode));
-      setPhoneDigits(digits);
+  // The `?phone=` deep link is seeded into `usePhoneOtpFlow({ initialDigits })`
+  // above (read once on mount), so no prefill effect is needed here.
+
+  // Resend the OTP to the already-captured number, with a success/error toast.
+  const handleResend = useCallback(async () => {
+    const result = await resend();
+    if (!result.ok) {
+      const message = describeAuthError(result.error).message;
+      setGlobalError(message);
+      toast.error(message);
+      return;
     }
-  }, [paramPhone, countryCode]);
+    toast.success('Code sent!', {
+      description: sentPhoneNumber ? `A verification code has been sent to ${sentPhoneNumber}.` : undefined,
+    });
+  }, [resend, sentPhoneNumber]);
 
   // Effect to handle dev login auto-sequence
   useEffect(() => {
@@ -530,13 +480,6 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
     }
   };
 
-  // Resend cooldown countdown
-  useEffect(() => {
-    if (resendCooldown <= 0) return;
-    const timer = setTimeout(() => setResendCooldown((c) => c - 1), 1000);
-    return () => clearTimeout(timer);
-  }, [resendCooldown]);
-
   return (
     <div className={`w-full ${className || ''}`}>
       {/* reCAPTCHA is owned by the auth adapter (lazy, via
@@ -554,39 +497,26 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
         {/* Step 1: Phone entry — plain input */}
         {currentStep === 'enterPhone' && !isCheckingAuth && (
           <motion.div key="enterPhone" {...PHASE_TRANSITION} className="space-y-4">
-            <div className="flex items-center gap-2">
-              <CountryCodeSelect
-                value={countryCode}
-                onChange={(code) => {
-                  setCountryCode(code);
-                  setPhoneDigits('');
-                }}
-              />
-              <Input
-                type="tel"
-                placeholder={countryCode === '+1' ? '(555) 867-5309' : 'Phone number'}
-                value={formatPhoneDisplay(phoneDigits, countryCode)}
-                onChange={(e) => {
-                  const raw = e.target.value.replace(/\D/g, '').slice(0, getMaxDigits(countryCode));
-                  setPhoneDigits(raw);
-                }}
-                autoComplete="tel-national"
-                inputMode="numeric"
-                className="flex-1"
-                autoFocus
-              />
-            </div>
+            <PhoneInput
+              countryCode={countryCode}
+              onCountryChange={setCountryCode}
+              digits={phoneDigits}
+              onDigitsChange={setPhoneDigits}
+              disabled={isLoading || isProcessing}
+              autoFocus
+              inputClassName="flex-1"
+            />
             {globalError && <p className="text-sm text-destructive">{globalError}</p>}
             <Button
               type="button"
-              disabled={isLoading || phoneDigits.length !== getMaxDigits(countryCode)}
+              disabled={isLoading || isProcessing || !isPhoneComplete}
               className="w-full"
               onClick={() => {
-                if (phoneDigits.length !== getMaxDigits(countryCode)) return;
+                if (!isPhoneComplete) return;
                 void handlePhoneSubmit({ identifier: phoneDigits });
               }}
             >
-              {isLoading ? <Loader2 className="animate-spin h-5 w-5" /> : 'Send code'}
+              {(isLoading || isProcessing) ? <Loader2 className="animate-spin h-5 w-5" /> : 'Send code'}
             </Button>
 
             <div className="flex items-center gap-2">
@@ -669,19 +599,14 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
               onComplete={(code) => void handleOtpSubmit(code)}
               isVerifying={isLoading}
               error={globalError}
-              phoneNumber={verifiedPhoneNumber ? formatPhone(verifiedPhoneNumber) : undefined}
+              phoneNumber={formatPhone(sentPhoneNumber) || undefined}
               onBack={() => setCurrentStep('enterPhone')}
             />
             <button
               type="button"
-              disabled={resendCooldown > 0 || isLoading}
+              disabled={resendCooldown > 0 || isLoading || isProcessing}
               className="w-full text-sm text-muted-foreground hover:text-foreground transition-colors py-1 disabled:opacity-50 disabled:cursor-not-allowed"
-              onClick={() => {
-                if (verifiedPhoneNumber) {
-                  const digits = verifiedPhoneNumber.slice(countryCode.length);
-                  void handlePhoneSubmit({ identifier: digits });
-                }
-              }}
+              onClick={() => void handleResend()}
             >
               {resendCooldown > 0 ? `Resend code in ${resendCooldown}s` : 'Resend code'}
             </button>

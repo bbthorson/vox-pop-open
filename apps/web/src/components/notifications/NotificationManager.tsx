@@ -1,14 +1,8 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { useAuthState } from '../auth/auth-adapter-scope';
-import {
-  isFcmSupported as isSupported,
-  onMessage,
-  getMessaging,
-  app,
-} from '@/lib/firebase/client';
-import { toast } from 'sonner';
+import { registerForegroundMessageListener } from '@/lib/firebase/foreground-messages';
 import { Button } from '../ui/button';
 import { Bell, BellOff } from 'lucide-react';
 import { useBadgeCounts } from '@/hooks/use-badge-counts';
@@ -19,41 +13,19 @@ import { useNotifications } from '@/hooks/use-notifications';
 const NotificationManager: React.FC = () => {
   const authState = useAuthState();
   const { counts } = useBadgeCounts();
-  const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | null>(null);
-  const [fcmSupported, setFcmSupported] = useState(true); // Assume supported initially
 
   const isSignedIn = authState.status === 'signed-in';
 
+  // Subscribe to FCM foreground-message toasts. The support probe inside the
+  // helper is cached, so the wasteful re-probe on cross-group remounts is gone
+  // (docs/tech-debt.md → "NotificationManager re-mounts on cross-group
+  // navigation"); the cheap `onMessage` subscription stays tied to this
+  // effect's lifecycle, so it's torn down on unmount / sign-out rather than
+  // lingering and toasting another user's notification on a shared browser.
   useEffect(() => {
     if (!isSignedIn) return;
-    isSupported().then(supported => {
-      if (!supported) {
-        console.warn("FCM is not supported in this browser/context.");
-        setFcmSupported(false);
-      } else if (typeof window !== 'undefined' && 'Notification' in window) {
-        setNotificationPermission(Notification.permission);
-      }
-    });
+    return registerForegroundMessageListener();
   }, [isSignedIn]);
-
-  // Handle foreground messages
-  useEffect(() => {
-    if (!isSignedIn) return;
-    if (notificationPermission === 'granted' && fcmSupported) {
-      try {
-        const messaging = getMessaging(app);
-        const unsubscribe = onMessage(messaging, (payload) => {
-          console.log('Message received in foreground. ', payload);
-          toast(payload.notification?.title || 'New Message', {
-            description: payload.notification?.body || 'You have a new audio message.',
-          });
-        });
-        return () => unsubscribe();
-      } catch (e) {
-          console.error("Failed to initialize messaging listener", e);
-      }
-    }
-  }, [isSignedIn, notificationPermission, fcmSupported]);
 
   // Handle App Badge updates based on unread count
   useEffect(() => {

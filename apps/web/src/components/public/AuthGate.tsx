@@ -1,15 +1,17 @@
 'use client';
 
-import React, { useState, useRef, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Check, Loader2, Phone } from 'lucide-react';
-import { useAuthAdapter, useAuthState } from '@/components/auth/auth-adapter-scope';
+import { useAuthState } from '@/components/auth/auth-adapter-scope';
 import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
 import { describeAuthError } from '@/lib/auth/auth-error-messages';
+import { usePhoneOtpFlow } from '@/components/auth/use-phone-otp-flow';
+import { PhoneInput } from '@/components/auth/PhoneInput';
+import { formatPhone } from '@/lib/phone-format';
 import { useTwoDotsAuth } from './TwoDotsAuthContext';
 import { OtpInput } from './OtpInput';
 import { Button } from '@/components/ui/button';
-import CountryCodeSelect, { type CountryCode, getMaxDigits } from '@/components/ui/CountryCodeSelect';
 
 type AuthGatePhase =
     | 'confirm'     // Returning user — confirm identity
@@ -32,6 +34,12 @@ interface AuthGateProps {
  * submit a reply. Handles returning users (confirm), new users (dialpad →
  * OTP), and session creation. The phases slide up/down via Framer Motion.
  *
+ * The phone-OTP mechanics (dialpad input + send + verify + confirmation
+ * handle) are shared with `LoginWidget` via `usePhoneOtpFlow` + `<PhoneInput>`;
+ * this component owns only its bottom-sheet specifics: the returning-user
+ * `confirm` phase, session creation, the `TwoDotsAuthContext` bottom-dot
+ * wiring, and the `onAuthenticated`/`onCancel` callbacks.
+ *
  * Off-domain embed auth used to happen here too (via a popup flow) — that
  * was replaced by the embed-redirect flow (see `ReplyDot` embed path +
  * `POST /api/v1/audio/upload-pending`), so this component is on-site only.
@@ -41,15 +49,25 @@ export function AuthGate({
     onCancel,
 }: AuthGateProps) {
     const { setBottomDotAction } = useTwoDotsAuth();
-    // The auth port for this subtree — the Firebase adapter on the prompt
-    // route (injected by AuthenticatedProviders). reCAPTCHA + phone sign-in
-    // now go through it; the adapter owns lazy reCAPTCHA init + caching.
-    const auth = useAuthAdapter();
     const authenticatedApi = useAuthenticatedApi();
     // Read auth state via the port; `user` here is the canonical
     // `{ uid, phoneNumber }` (this gate only reads `user.phoneNumber`).
     const authState = useAuthState();
     const user = authState.status === 'signed-in' ? authState.user : null;
+
+    // Shared phone-OTP state machine (dialpad input + send + verify + resend).
+    const {
+        countryCode,
+        setCountryCode,
+        phoneDigits,
+        setPhoneDigits,
+        isPhoneComplete,
+        sentPhoneNumber,
+        isProcessing,
+        error: otpError,
+        sendOtp,
+        verifyOtp,
+    } = usePhoneOtpFlow();
 
     const isReturningUser = user && !!user.phoneNumber;
     const [phase, setPhase] = useState<AuthGatePhase>(() =>
@@ -69,13 +87,10 @@ export function AuthGate({
         }
     }, [isReturningUser, phase]);
 
-    const [error, setError] = useState<string | null>(null);
-    const [phoneNumber, setPhoneNumber] = useState<string | null>(null);
-    const [isProcessing, setIsProcessing] = useState(false);
-    const [selectedCountryCode, setSelectedCountryCode] = useState<CountryCode>('+1');
-    const [phoneDigits, setPhoneDigits] = useState('');
-
-    const confirmationRef = useRef<string | null>(null);
+    // The `confirm` phase (returning user) is separate from the OTP flow, so
+    // it carries its own in-flight + error state rather than the hook's.
+    const [isConfirming, setIsConfirming] = useState(false);
+    const [confirmError, setConfirmError] = useState<string | null>(null);
 
     // Create session cookie after successful auth.
     // authenticatedApi uses authService.currentUser internally, so it always
@@ -91,7 +106,8 @@ export function AuthGate({
 
     // Handle returning user confirmation
     const handleConfirm = useCallback(async () => {
-        setIsProcessing(true);
+        setIsConfirming(true);
+        setConfirmError(null);
         try {
             await createSession();
             setPhase('ready');
@@ -101,113 +117,44 @@ export function AuthGate({
                 console.error('Post-auth action failed:', submitErr);
             }
         } catch {
-            setError('Something went wrong. Please try again.');
+            setConfirmError('Something went wrong. Please try again.');
         } finally {
-            setIsProcessing(false);
+            setIsConfirming(false);
         }
     }, [createSession, onAuthenticated]);
 
-    // Handle dial pad submission
-    const handleDial = useCallback(async (fullNumber: string) => {
-        setError(null);
-        setIsProcessing(true);
-        setPhoneNumber(fullNumber);
-
-        try {
-            // Acquire the reCAPTCHA verifier from the auth port. The adapter
-            // owns lazy init + caching (idempotent), so there's no preload
-            // race — this works even when the sheet opens immediately on a
-            // `?pending=` embed handoff (Bug 1). Misconfiguration surfaces as
-            // a typed AuthError, not an opaque DOM error.
-            const verifierResult = await auth.getRecaptchaVerifier();
-            if (!verifierResult.ok) {
-                setError(describeAuthError(verifierResult.error).message);
-                return;
-            }
-
-            // Send the OTP via the port. The adapter classifies Firebase
-            // errors (invalid phone, too-many-requests, captcha misconfig)
-            // into typed AuthError codes; the shared catalog renders the copy.
-            const signInResult = await auth.signIn({
-                method: 'firebase-phone',
-                phoneNumber: fullNumber,
-                verifier: verifierResult.value,
-            });
-            if (!signInResult.ok) {
-                setError(describeAuthError(signInResult.error).message);
-                return;
-            }
-
-            if (signInResult.value.method !== 'firebase-phone') return;
-            confirmationRef.current = signInResult.value.confirmationId;
+    // Handle dial pad submission — send the OTP via the shared hook.
+    const handleDial = useCallback(async () => {
+        const result = await sendOtp({ digits: phoneDigits });
+        if (result.ok) {
             setPhase('otp');
-        } finally {
-            setIsProcessing(false);
         }
-    }, [auth]);
+        // On failure the hook sets `otpError`, rendered below the dialpad.
+    }, [sendOtp, phoneDigits]);
 
     // Keep the bottom dot in cancel mode across all phases
     useEffect(() => {
         setBottomDotAction({ mode: 'cancel', onTrigger: onCancel });
     }, [phase, setBottomDotAction, onCancel]);
 
-    // Handle OTP verification.
-    // Uses confirmationResult.confirm(code) which atomically handles both
-    // new phone numbers (creates account) and existing ones (signs in).
+    // Handle OTP verification. The hook confirms the code (atomically signing
+    // in / creating the account); we then create the session and proceed.
     const handleVerifyOtp = useCallback(async (code: string) => {
-        // Capture the handle in a local: a single stable read, immune to the
-        // ref changing across the await below.
-        const confirmationId = confirmationRef.current;
-        if (!confirmationId) return;
-        setError(null);
-        setIsProcessing(true);
+        const res = await verifyOtp(code);
+        if (!res.ok) return; // `otpError` is set by the hook.
 
+        // Create session cookie from the now-authenticated user
+        await createSession();
+
+        setPhase('ready');
+        // onAuthenticated triggers reply submission — run in its own
+        // try/catch so submission errors don't mask as a verify failure.
         try {
-            const result = await auth.confirmSignIn({
-                method: 'firebase-phone',
-                confirmationId,
-                code,
-            });
-            if (!result.ok) {
-                // Wrong/expired OTP etc. — typed by the adapter, copy from
-                // the shared catalog.
-                setError(describeAuthError(result.error).message);
-                return;
-            }
-
-            // Create session cookie from the now-authenticated user
-            await createSession();
-
-            setPhase('ready');
-            // onAuthenticated triggers reply submission — run in its own
-            // try/catch so submission errors don't mask as a verify failure.
-            try {
-                onAuthenticated();
-            } catch (submitErr) {
-                console.error('Post-auth action failed:', submitErr);
-            }
-        } finally {
-            setIsProcessing(false);
+            onAuthenticated();
+        } catch (submitErr) {
+            console.error('Post-auth action failed:', submitErr);
         }
-    }, [auth, createSession, onAuthenticated]);
-
-    // Format raw digits for display — US formatting only for +1.
-    const formatPhoneDisplay = (digits: string, countryCode: string): string => {
-        if (countryCode !== '+1') return digits;
-        if (digits.length === 0) return '';
-        if (digits.length <= 3) return `(${digits}`;
-        if (digits.length <= 6) return `(${digits.slice(0, 3)}) ${digits.slice(3)}`;
-        return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
-    };
-
-    // Format phone for display: +15558675309 → (555) 867-5309
-    const formatPhone = (phone: string | null): string => {
-        if (!phone) return '';
-        const digits = phone.replace(/\D/g, '');
-        const local = digits.length > 10 ? digits.slice(-10) : digits;
-        if (local.length !== 10) return phone;
-        return `(${local.slice(0, 3)}) ${local.slice(3, 6)}-${local.slice(6)}`;
-    };
+    }, [verifyOtp, createSession, onAuthenticated]);
 
     return (
         <div className="w-full h-full flex-grow flex flex-col items-center justify-center">
@@ -234,16 +181,16 @@ export function AuthGate({
                             <motion.button
                                 type="button"
                                 onClick={handleConfirm}
-                                disabled={isProcessing}
+                                disabled={isConfirming}
                                 className="px-4 py-2 rounded-full bg-primary text-primary-foreground text-sm font-medium shadow-md disabled:opacity-50"
                                 whileHover={{ scale: 1.02 }}
                                 whileTap={{ scale: 0.98 }}
                             >
-                                {isProcessing ? 'Connecting...' : "That's me"}
+                                {isConfirming ? 'Connecting...' : "That's me"}
                             </motion.button>
                         </div>
-                        {error && (
-                            <p className="text-xs text-destructive">{error}</p>
+                        {confirmError && (
+                            <p className="text-xs text-destructive">{confirmError}</p>
                         )}
                     </motion.div>
                 )}
@@ -257,36 +204,24 @@ export function AuthGate({
                         exit={{ opacity: 0, y: -8 }}
                         className="flex flex-col gap-3 w-full"
                     >
-                        <div className="flex items-center gap-2">
-                            <CountryCodeSelect
-                                value={selectedCountryCode}
-                                onChange={(code) => {
-                                    setSelectedCountryCode(code);
-                                    setPhoneDigits('');
-                                }}
-                            />
-                            <input
-                                type="tel"
-                                placeholder={selectedCountryCode === '+1' ? '(555) 867-5309' : 'Phone number'}
-                                value={formatPhoneDisplay(phoneDigits, selectedCountryCode)}
-                                onChange={(e) => {
-                                    const raw = e.target.value.replace(/\D/g, '').slice(0, getMaxDigits(selectedCountryCode));
-                                    setPhoneDigits(raw);
-                                }}
-                                autoComplete="tel-national"
-                                inputMode="numeric"
-                                autoFocus
-                                className="flex-1 rounded-md border border-rule bg-surface-raised text-ink-strong px-3 py-2 text-sm placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-primary"
-                            />
-                        </div>
-                        {error && (
-                            <p className="text-xs text-destructive">{error}</p>
+                        <PhoneInput
+                            variant="plain"
+                            countryCode={countryCode}
+                            onCountryChange={setCountryCode}
+                            digits={phoneDigits}
+                            onDigitsChange={setPhoneDigits}
+                            disabled={isProcessing}
+                            autoFocus
+                            inputClassName="flex-1 rounded-md border border-rule bg-surface-raised text-ink-strong px-3 py-2 text-sm placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-primary"
+                        />
+                        {otpError && (
+                            <p className="text-xs text-destructive">{describeAuthError(otpError).message}</p>
                         )}
                         <Button
                             type="button"
                             className="w-full"
-                            disabled={isProcessing || phoneDigits.length !== getMaxDigits(selectedCountryCode)}
-                            onClick={() => void handleDial(`${selectedCountryCode}${phoneDigits}`)}
+                            disabled={isProcessing || !isPhoneComplete}
+                            onClick={() => void handleDial()}
                         >
                             {isProcessing && <Loader2 className="animate-spin h-4 w-4 mr-2" />}
                             Send code
@@ -311,11 +246,10 @@ export function AuthGate({
                         <OtpInput
                             onComplete={handleVerifyOtp}
                             isVerifying={isProcessing}
-                            error={error}
-                            phoneNumber={phoneNumber ? formatPhone(phoneNumber) : undefined}
+                            error={otpError ? describeAuthError(otpError).message : null}
+                            phoneNumber={formatPhone(sentPhoneNumber) || undefined}
                             onBack={() => {
                                 setPhase('dialpad');
-                                setError(null);
                             }}
                         />
                     </motion.div>
