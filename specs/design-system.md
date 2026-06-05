@@ -189,9 +189,9 @@ The two-pane dashboard layout (Replies / Performance / People tabs) uses a fixed
 
 - Single source of truth for the controls row: `px-4 py-2 border-b border-border/50 flex items-center gap-2`.
 - Search input always on the left with `flex-1`; per-panel affordance on the right. The right affordance is:
-  - **Replies:** Filter button (`h-8 border border-input rounded-md`) opening the filter modal
+  - **Replies:** `<Select>` "View" dropdown (`h-8 w-32`) composing the (status × readStatus) matrix into Unread / Live / Archived / All
   - **Performance / People:** `<Select>` dropdown for sort (`h-8 w-40`)
-- One `TODO(search-filter-rework)` landmark inside `PanelControls.tsx` covers the deferred unified search/filter wiring; per-panel search inputs are stubbed today.
+- The per-panel search + filter/sort inputs are fully wired (Replies → server-side reply search + View filter; Performance / People → client-side search + sort). `PanelControls.tsx` is just the shared container; each panel supplies its own inputs as children.
 
 ### DashboardListRow
 

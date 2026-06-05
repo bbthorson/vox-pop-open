@@ -1,9 +1,9 @@
 'use client';
 
-import { useInfiniteQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef } from 'react';
 import type { ReplyView } from 'shared/types';
 import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
+import { useAuthedInfiniteQuery } from '@/hooks/use-authed-query';
 import {
     replyFeedFilterKey,
     type FeedReadFilter,
@@ -63,7 +63,9 @@ function buildPath(filters: ReplyFeedFilters, cursor: string | undefined): strin
 export function useReplyFeed(filters: ReplyFeedFilters) {
     const authenticatedApi = useAuthenticatedApi();
 
-    const query = useInfiniteQuery({
+    // Auth-gated: won't fire until the viewer is signed-in (see use-authed-query).
+    // Prevents the cold-load 401 race when a filter changes mid auth-hydration.
+    const query = useAuthedInfiniteQuery({
         queryKey: ['replies-feed', replyFeedFilterKey(filters)],
         queryFn: ({ pageParam }) =>
             authenticatedApi.getData<ReplyFeedPage>(buildPath(filters, pageParam)),
@@ -109,7 +111,9 @@ export function useReplyFeed(filters: ReplyFeedFilters) {
 
     return {
         replies,
-        isLoading: query.isLoading,
+        // Treat the auth-hydration window as loading so the inbox shows
+        // skeletons rather than an empty flash before the gated query fires.
+        isLoading: query.isLoading || query.isAuthHydrating,
         isFetching: query.isFetching,
         isFetchingNextPage: query.isFetchingNextPage,
         hasNextPage: query.hasNextPage,

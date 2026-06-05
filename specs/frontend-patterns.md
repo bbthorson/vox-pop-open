@@ -55,6 +55,24 @@ return (
 
 Both `/dashboard/prompts` and `/dashboard/people` use this pattern.
 
+### Authenticated data hooks: `useAuthedQuery` / `useAuthedInfiniteQuery`
+
+All dashboard data hooks (`use-reply-feed`, `use-reply-search`,
+`use-dashboard-data`, `PeoplePageClient`) fetch through the shared wrappers in
+`apps/web/src/hooks/use-authed-query.ts` rather than calling `useQuery` /
+`useInfiniteQuery` directly. The wrappers bake in:
+
+- **Auth gating** — `enabled` is AND-ed with `useAuthState().status === 'signed-in'`,
+  so a query never fires while auth is still `hydrating` (which would send an
+  unauthenticated request → core-api `401` → a stale empty result that doesn't
+  self-heal). When auth resolves, the query runs automatically.
+- **Hydrating-aware loading** — they expose `isAuthHydrating` so panels render a
+  loading state during the auth window instead of a spurious empty state; a
+  signed-out viewer resolves to empty (not an infinite spinner).
+
+Pair this with `authenticatedApi.getData<T>()` (auto-unwraps the
+`{ success, data }` envelope) for uniform transport across every tab.
+
 ## Dashboard Navigation Architecture
 
 The dashboard uses a hybrid client-side navigation model that avoids Next.js server re-renders while keeping the URL in sync for refresh and back/forward support.
@@ -181,7 +199,7 @@ import { PanelControls } from '@/components/layout/PanelControls';
 </PanelControls>
 ```
 
-Pattern: search input (`flex-1`) on the left, one affordance on the right (`Select` for sort, or a Filter button on Replies). The single `TODO(search-filter-rework)` comment inside `PanelControls.tsx` is the bookmark for the deferred search/filter wiring; per-panel search inputs are stubbed today.
+Pattern: search input (`flex-1`) on the left, one affordance on the right (`Select` for sort, or a View filter on Replies). The search/filter inputs are fully wired — Replies has server-side reply search (`useReplySearch` → `/api/v1/replies/search`) plus a View filter; People and Performance have client-side search + sort over the loaded list.
 
 ### DashboardListRow
 

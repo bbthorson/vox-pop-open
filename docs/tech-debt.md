@@ -4,7 +4,7 @@ Living registry of code-theory drift, deferred migrations, and open design
 questions. **This is the single source of truth for "what's left."** Update
 it when items are resolved or newly discovered.
 
-_Last updated: 2026-06-02 (pass 3)_
+_Last updated: 2026-06-05 (pass 4)_
 
 > **2026-06-02 finalization pass.** The auth/identity migration is **complete
 > end-to-end** (typed `AuthPort` + adapters; all consumers on
@@ -43,6 +43,16 @@ Code that deviates from the documented hexagonal architecture.
 
 ---
 
+### 3. Workspace packages consumed via stale built `dist/` (no auto-rebuild)
+
+**Drift:** `@vox-pop/shared`, `@vox-pop/core`, `@vox-pop/embed-ui`, `@vox-pop/design-tokens` are consumed by downstream workspaces through their **built `dist/`** (their `main`/`types` point at `dist/`), and those `dist/` dirs are gitignored. There is no root `prebuild`/watch wiring, so editing a package's source does **not** update what downstream typechecks/dev see until that package is rebuilt manually (`npm run build -w @vox-pop/<pkg>`).
+
+**Symptoms seen:** a phantom local typecheck error (`onError` missing on `ReplyDotProps`) from a stale `embed-ui/dist` after `onError` was added to source; the Node-25 `tsx` `shared/errors` runtime failure has the same root (resolution landing on a stale/CJS `dist`). CI is unaffected (it builds packages fresh), so these only bite local dev.
+
+**Fix options:** a root `predev`/`pretypecheck` that builds the packages, TS project references / path-mapping to source, or `tsc -b --watch` on the packages during dev. Low urgency; cheap once chosen.
+
+---
+
 ---
 
 ## Deferred Migrations
@@ -78,14 +88,6 @@ All four methods (`getPeopleList`, `getPersonReplies`, `getPersonNotes`, `update
 **File:** `packages/core/services/atproto-lexicon.ts` line 109
 
 `TODO(profile-rssfeed)`: `rssFeedUrl` lives on `OrganizationRecord`, not `UserRecord`. The profile-publishing orchestrator (feature 3c below) must load the user's primary org and merge the feed URL before calling `putRecord`.
-
----
-
-### Panel search / filter UI stubbed
-
-**File:** `apps/web/src/components/layout/PanelControls.tsx` line 4
-
-`TODO(search-filter-rework)`: Panel-level search inputs have no wiring. Replies has no search at all; People's appbar-driven filtering was removed during header unification. Noted as a single co-designed pass once a filter/sort model is decided.
 
 ---
 
@@ -292,3 +294,35 @@ Cleared from this registry (kept here briefly so they aren't re-investigated):
   `apps/web/…/authorize-login/`, `apps/web/…/consume-token/`,
   `apps/web/…/complete-atproto-login/`, `packages/core/ports/auth-port.ts`
   (`did-oauth` variants), `apps/web/…/firebase-adapter.ts`.
+
+---
+
+## Resolved in the 2026-06-05 pass (pass 4)
+
+- **Panel search / filter is shipped, not stubbed (PR #568)** — the old
+  "Panel search / filter UI stubbed" entry was stale. All three dashboard
+  panels have working search + filter/sort: Replies has **server-side** search
+  (`useReplySearch` → `GET /api/v1/replies/search`) plus a View filter; People
+  and Performance have client-side search + sort over the already-loaded list.
+  `PanelControls.tsx` is the shared container for those wired inputs (the
+  `TODO(search-filter-rework)` landmark was removed). PR #568 additionally
+  fixed a cold-load auth-readiness race in `useReplySearch` (firing before
+  sign-in → spurious 401 / "No matches").
+- **Dashboard data hooks unified on one auth-gated query layer** — all four
+  dashboard data hooks (`use-reply-feed`, `use-reply-search`, `use-dashboard-data`,
+  `PeoplePageClient`) now go through shared `useAuthedQuery` /
+  `useAuthedInfiniteQuery` wrappers (`apps/web/src/hooks/use-authed-query.ts`):
+  identical transport (`authenticatedApi.getData`), the `signed-in` auth gate +
+  hydrating-aware loading on every tab (closing the cold-load 401 race the
+  `useReplyFeed` follow-up tracked), and consistent envelope unwrap. Also fixed a
+  latent bug where `use-dashboard-data` read `res.replies` (the endpoint returns
+  `{ data }`), silently yielding `undefined`. Backend auth posture was audited and
+  already correct (every primary endpoint `requireAuth()` + viewer-scoped). Search
+  strategy (Replies server / People+Performance in-memory) intentionally unchanged.
+- **One-command local dev stack (PR #568)** — `npm run dev:stack` boots
+  emulators + core-api + web + seed; `npm run doctor` preflights Node 22 /
+  Java / ports. The old `dev:full`/`dev:emulators` scripts predated the
+  core-api split and never started core-api. Runbook: `docs/local-dev.md`.
+  Also fixed: the dev seed wrote reply transcriptions to the canonical
+  `ReplyRecord` (silently stripped on read post-Stage-4) instead of
+  `enrichments/replies/items/{id}`, so local reply search matched nothing.

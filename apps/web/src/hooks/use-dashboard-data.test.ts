@@ -16,10 +16,18 @@ vi.mock('@tanstack/react-query', () => ({
 vi.mock('@/components/auth/use-authenticated-api', () => ({
   useAuthenticatedApi: () => ({
     get: vi.fn(),
+    getData: vi.fn(),
     post: vi.fn(),
     patch: vi.fn(),
     delete: vi.fn(),
   }),
+}));
+
+// The hooks now run through `useAuthedQuery`/`useAuthedInfiniteQuery`, which
+// gate `enabled` on auth-readiness. Sign the viewer in so the gate is open and
+// the `enabled` assertions below reflect the caller's own condition.
+vi.mock('@/components/auth/auth-adapter-scope', () => ({
+  useAuthState: () => ({ status: 'signed-in' }),
 }));
 
 describe('useDashboardData', () => {

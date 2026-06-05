@@ -1,10 +1,10 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
 import { PeopleClient } from '@/components/features/dashboard/PeopleClient';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TIMING } from '@/config/timing';
 import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
+import { useAuthedQuery } from '@/hooks/use-authed-query';
 import type { EnrichedReplier } from 'shared/types';
 
 interface PeopleListData {
@@ -48,29 +48,25 @@ export function PeoplePageClient({
   // populated. Without it, the refetch would default to personal
   // context and the user could see the wrong people list after
   // staleTime if they're in an org context.
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isAuthHydrating } = useAuthedQuery({
     queryKey: ['people-list', currentOrgId ?? null],
     queryFn: async (): Promise<PeopleListData> => {
       const path = currentOrgId
         ? `/people/list?orgId=${encodeURIComponent(currentOrgId)}`
         : '/people/list';
-      const res = await authenticatedApi.get<{
-        success: boolean;
-        data: EnrichedReplier[];
-      }>(path);
-      // Defend against API-level non-success bodies (status 200 with
-      // success:false). React Query treats a thrown error correctly
-      // (error state + retries); silently mapping to `[]` would mask
-      // outages by rendering a clean empty list.
-      if (!res.success) {
-        throw new Error('Failed to fetch people list');
-      }
-      return { enrichedRepliers: res.data ?? [] };
+      // `getData` unwraps the standard `{ success, data }` envelope and THROWS
+      // an ApiError on a non-success body — React Query surfaces that as an
+      // error state (with retries) rather than a silently-empty list. Re-wrap
+      // into `{ enrichedRepliers }` so the cache shape matches the SSR seed in
+      // dashboard/page.tsx (`{ enrichedRepliers }`), keeping hydration + refetch
+      // consistent.
+      const enrichedRepliers = await authenticatedApi.getData<EnrichedReplier[]>(path);
+      return { enrichedRepliers: enrichedRepliers ?? [] };
     },
     staleTime: TIMING.STALE_TIME.PEOPLE_LIST,
   });
 
-  if (isLoading || !data) {
+  if (isLoading || isAuthHydrating || !data) {
     return <PeoplePageSkeleton />;
   }
 

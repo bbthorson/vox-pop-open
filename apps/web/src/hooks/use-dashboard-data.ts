@@ -1,7 +1,7 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import type { PromptView, ReplyView } from 'shared/types';
 import { useMemo } from 'react';
 import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
+import { useAuthedInfiniteQuery, useAuthedQuery } from '@/hooks/use-authed-query';
 
 // Paginated standard shape post envelope-Phase-3: `data.items` holds
 // the array, `data.nextCursor` the cursor. `apiData<PromptPage>` unwraps
@@ -30,7 +30,8 @@ export function useDashboardData({ searchQuery = '', activePromptId, showArchive
         hasNextPage,
         isFetchingNextPage,
         isLoading: isLoadingPrompts,
-    } = useInfiniteQuery({
+        isAuthHydrating,
+    } = useAuthedInfiniteQuery({
         queryKey: ['prompts', searchQuery],
         queryFn: ({ pageParam }) => {
             const params = new URLSearchParams({ limit: '20' });
@@ -48,14 +49,13 @@ export function useDashboardData({ searchQuery = '', activePromptId, showArchive
     }, [promptsData]);
 
     // 2. Deep Linked Prompt Query (if not in list)
-    const { data: deepLinkedPrompt } = useQuery({
+    const { data: deepLinkedPrompt } = useAuthedQuery({
         queryKey: ['prompt', activePromptId],
         queryFn: async () => {
             if (!activePromptId) return null;
             try {
-                // The API endpoint `/api/v1/prompts/:promptId` returns an envelope: `{ success: true, data: PromptView }`
-                const res = await authenticatedApi.get<{ success: boolean; data: PromptView }>(`/prompts/${activePromptId}`);
-                return res.data;
+                // `getData` unwraps the standard `{ success, data }` envelope.
+                return await authenticatedApi.getData<PromptView>(`/prompts/${activePromptId}`);
             } catch {
                 return null;
             }
@@ -73,15 +73,16 @@ export function useDashboardData({ searchQuery = '', activePromptId, showArchive
         data: replies = [],
         isLoading: isLoadingReplies,
         refetch: refetchReplies
-    } = useQuery({
+    } = useAuthedQuery({
         queryKey: ['replies', activePromptId, showArchived],
         queryFn: async () => {
             if (!activePromptId) return [];
             const params = new URLSearchParams({ promptId: activePromptId });
             if (showArchived) params.set('includeArchived', 'true');
-            // The API endpoint `/api/v1/replies` returns an envelope: `{ success: true, replies: ReplyView[] }`
-            const res = await authenticatedApi.get<{ success: boolean; replies: ReplyView[] }>(`/replies?${params.toString()}`);
-            return res.replies;
+            // `/api/v1/replies` returns the standard `{ success, data: ReplyView[] }`
+            // envelope; `getData` unwraps it to the array. (The previous `.get`
+            // read a non-existent `res.replies`, silently yielding `undefined`.)
+            return await authenticatedApi.getData<ReplyView[]>(`/replies?${params.toString()}`);
         },
         enabled: !!activePromptId,
     });
@@ -90,8 +91,12 @@ export function useDashboardData({ searchQuery = '', activePromptId, showArchive
         allPrompts,
         activePrompt,
         replies,
-        isLoadingPrompts,
-        isLoadingReplies,
+        // Treat the auth-hydration window as loading so the list shows skeletons
+        // rather than an empty flash before the gated query fires.
+        isLoadingPrompts: isLoadingPrompts || isAuthHydrating,
+        // Same guard for the replies query, but only when a prompt is actually
+        // selected — otherwise replies are legitimately empty, not loading.
+        isLoadingReplies: isLoadingReplies || (isAuthHydrating && !!activePromptId),
         fetchNextPage,
         hasNextPage,
         isFetchingNextPage,

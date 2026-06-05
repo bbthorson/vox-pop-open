@@ -1,12 +1,6 @@
 import React from 'react';
 import { cn } from '@/lib/utils';
 
-// TODO(search-filter-rework): Panel-level search inputs are stubbed today
-// (no wiring). Replies has no search at all; People had appbar-driven
-// filtering that was removed when we unified the headers. Revisit as a
-// single pass across all three panels — likely co-designed with whatever
-// filter/sort model we land on.
-
 interface PanelControlsProps {
     children?: React.ReactNode;
     className?: string;
@@ -14,9 +8,11 @@ interface PanelControlsProps {
 
 /**
  * Controls row that sits directly under a {@link PanelHeader}. Houses
- * the (stubbed) search input on the left and any panel-specific sort
- * or filter trigger on the right. Spacing/border match the panel header
- * for a uniform top-of-panel block across the dashboard tabs.
+ * the panel's search input on the left and any panel-specific sort or
+ * filter trigger on the right. Spacing/border match the panel header
+ * for a uniform top-of-panel block across the dashboard tabs. Each panel
+ * supplies its own wired inputs as children (Replies → server-side reply
+ * search + View filter; People / Performance → client-side search + sort).
  */
 export function PanelControls({ children, className }: PanelControlsProps) {
     return (
