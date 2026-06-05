@@ -76,6 +76,23 @@ const nextConfig = {
     const mediaStorageSrc = storageBucket
       ? `https://storage.googleapis.com/${storageBucket}/`
       : 'https://storage.googleapis.com';
+    // Local Firebase emulators: when emulator mode is on, the client SDK hits
+    // localhost (auth :9099, firestore :8080, storage :9199) instead of the
+    // production `*.googleapis.com` hosts, so connect-src must allow them or
+    // client-side auth/data is CSP-blocked. Gated on the emulator flag — this
+    // is never true in a production build. (core-api :8090 is already covered
+    // via coreApiBaseUrl above.)
+    const emulatorConnectSrc =
+      process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR === 'true'
+        ? [
+            'http://localhost:9099', 'http://127.0.0.1:9099',
+            'http://localhost:8080', 'http://127.0.0.1:8080',
+            'http://localhost:9199', 'http://127.0.0.1:9199',
+            'http://localhost:5001', 'http://127.0.0.1:5001',
+            'ws://localhost:8080', 'ws://127.0.0.1:8080',
+          ]
+        : [];
+
     const connectSrc = [
       "'self'",
       'https://apis.google.com',
@@ -91,6 +108,7 @@ const nextConfig = {
       'https://www.googletagmanager.com',
       'https://www.google-analytics.com',
       coreApiBaseUrl,
+      ...emulatorConnectSrc,
     ].filter(Boolean).join(' ');
 
     const sharedHeaders = [

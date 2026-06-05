@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
+import { useAuthState } from '@/components/auth/auth-adapter-scope';
 import type { ReplyView } from 'shared/types';
 import { TIMING } from '@/config/timing';
 import { useDebounce } from './use-debounce';
@@ -39,6 +40,17 @@ export function useReplySearch(query: string, filters: ReplySearchFilters = {}) 
     const authenticatedApi = useAuthenticatedApi();
     const debouncedQuery = useDebounce(query, TIMING.SEARCH_DEBOUNCE);
 
+    // Gate the request on auth-readiness. `getToken` returns null while the
+    // adapter is still `hydrating`, so firing before sign-in completes sends an
+    // unauthenticated request → core-api 401 → a spurious "No matches" that
+    // never self-heals (the query key doesn't change when auth later resolves).
+    // Waiting for `signed-in` fixes the cold-load-then-immediately-search race.
+    // `isHydrating` is tracked separately so the loading state shows only during
+    // the brief hydration window — NOT forever once auth resolves to signed-out.
+    const authState = useAuthState();
+    const isHydrating = authState.status === 'hydrating';
+    const isAuthReady = authState.status === 'signed-in';
+
     // Stable projection of the filter object for both the queryKey and the
     // URL. Same trick as `useReplyFeed.filterKey` — guards against caller-side
     // key ordering breaking React Query's deep-equal cache lookup.
@@ -65,7 +77,12 @@ export function useReplySearch(query: string, filters: ReplySearchFilters = {}) 
         return params.toString();
     }, [debouncedQuery, filterKey]);
 
-    const isEnabled = debouncedQuery.length >= MIN_QUERY_LENGTH;
+    const hasQuery = debouncedQuery.length >= MIN_QUERY_LENGTH;
+    // Only fire once both conditions hold: a non-trivial query AND auth is
+    // ready (a token is obtainable). When auth later flips to `signed-in`,
+    // `enabled` transitions to true and React Query runs the query — so the
+    // search self-heals instead of being stuck on a stale 401 result.
+    const isEnabled = hasQuery && isAuthReady;
 
     const { data, isLoading, isFetching } = useQuery({
         queryKey: ['reply-search', debouncedQuery, filterKey],
@@ -76,11 +93,13 @@ export function useReplySearch(query: string, filters: ReplySearchFilters = {}) 
 
     return {
         searchResults: data?.items ?? [],
-        // `isSearching` is only meaningful while the hook is enabled — below the
-        // threshold the query is disabled and React Query never sets isLoading.
-        isSearching: isEnabled && (isLoading || isFetching),
+        // Show the loading state while there's a query AND either auth is still
+        // hydrating or an enabled request is in flight. Gating on `isHydrating`
+        // (not `!isAuthReady`) means a signed-out viewer resolves to "No matches"
+        // instead of an infinite spinner.
+        isSearching: hasQuery && (isHydrating || (isEnabled && (isLoading || isFetching))),
         /** True when there's a non-trivial query — feeds the panel's "search mode" branch. */
-        isSearchMode: isEnabled,
+        isSearchMode: hasQuery,
         hasResults: !!data,
     };
 }

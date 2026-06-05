@@ -13,7 +13,7 @@
     "test": "vitest",
     "test:e2e": "playwright test",
     "dev:emulators": "firebase emulators:start --only functions,firestore,auth,storage,hosting,apphosting --import=../../firebase-data --export-on-exit",
-    "dev:full": "firebase emulators:exec --only functions,firestore,auth,storage,hosting,apphosting --import=../../firebase-data --export-on-exit 'node src/scripts/seed-dev-data.mjs && npm run dev'",
+    "dev:full": "echo 'dev:full is deprecated — it never started core-api, which the dashboard now requires. Run the full stack from the repo root:  npm run dev:stack' && exit 1",
     "seed:dev": "node src/scripts/seed-dev-data.mjs"
   },
   "dependencies": {

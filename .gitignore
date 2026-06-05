@@ -35,6 +35,8 @@ pglite-debug.log*
 # local env files
 .env*
 !.env.example
+# Committed emulator-only dev defaults (no real secrets — see the file header).
+!apps/web/.env.development
 .env.local
 .env.development.local
 .env.test.local
@@ -74,6 +76,7 @@ apps/web/public/sw.js
 !/scripts/migrate-reply-notes-to-enrichments.ts
 !/scripts/migrate-reply-ai-fields-to-enrichments.ts
 !/scripts/revoke-audio-download-tokens.ts
+!/scripts/preflight.mjs
 
 # log files
 *.log

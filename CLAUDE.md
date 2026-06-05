@@ -25,11 +25,17 @@ Vox Pop is an engagement and productivity tool for content creators and podcaste
 
 **Dev servers:**
 ```bash
-npm run dev                                     # apps/web — http://localhost:9002
-npm run dev -w @vox-pop/core-api                # apps/core-api — http://localhost:8080
-npx firebase emulators:start --only auth,firestore,functions,storage --project demo-vox-pop
-# Add VOXPOP_USE_EMULATOR=true when starting core-api against emulators
+npm run dev:stack                               # full stack: emulators + core-api + web + seed (preferred)
+npm run doctor                                  # preflight: Node 22, Java on PATH, firebase CLI, free ports
+
+# Individual pieces (see docs/local-dev.md):
+npm run dev                                     # apps/web — http://localhost:3000
+PORT=8090 VOXPOP_USE_EMULATOR=true npm run dev -w @vox-pop/core-api   # apps/core-api — http://localhost:8090
+npx firebase emulators:start --only auth,firestore,storage --project vox-pop-simple
 ```
+Requires Node 22 (not 25 — breaks core-api's tsx dev) and a JDK on PATH (emulators).
+core-api runs on :8090 locally because the firestore emulator owns :8080. Emulator
+dev config is committed at `apps/web/.env.development`.
 
 **Tests:**
 ```bash
@@ -182,6 +188,7 @@ Read these specific architectural documents when working in their domains:
 *   **Scheduled Callbacks (A↔B↔VoxPop bridge escape hatch — design only, Cloud Tasks + telephony):** Read `specs/callback-scheduling.md`
 *   **AT Protocol Lexicon Alignment:** Read `lexicons/README.md`
 *   **AT Protocol Prompt Publishing (Phase 4c plan, in open-core):** Read `specs/4c-atproto-prompts.md`
+*   **Local Dev Stack (one-command `npm run dev:stack` — emulators + core-api + web + seed; ports, env, dev-login, troubleshooting Node 22 / Java / port collisions):** Read `docs/local-dev.md`
 *   **Testing Strategy (Emulators):** Read `specs/testing-strategy.md`
 *   **Signed URL Migration:** Read `specs/signed-url-migration.md`
 *   **Upload Scanning Plan:** Read `specs/upload-scanning.md`

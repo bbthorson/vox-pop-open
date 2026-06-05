@@ -59,6 +59,17 @@ const TEST_USER = {
     bio: 'Audio-first conversations with listeners. Seeded for local dev and Playwright.',
 };
 
+// A second person who replies to TEST_USER's prompts — gives the People tab a
+// real non-self replier to list / search / filter against (the inbox owner
+// never appears in their own People list).
+const SECOND_USER = {
+    uid: 'seed-user-jane',
+    handle: 'janereplies',
+    phoneNumber: '+15555550100',
+    displayName: 'Jane Q. Replier',
+    bio: 'Long-time listener, first-time caller.',
+};
+
 const SEED_AUDIO_URL =
     'https://firebasestorage.googleapis.com/v0/b/demo-vox-pop.firebasestorage.app/o/seed-audio.mp3?alt=media';
 
@@ -88,10 +99,18 @@ const PROMPTS = [
         waveformPeaks: Array.from({ length: 60 }, (_, i) =>
             0.4 + 0.6 * Math.abs(Math.cos(i * 0.3))
         ),
-        replyCount: 2,
+        replyCount: 3,
     },
 ];
 
+// Each reply carries a `transcription` here purely as the fixture's source
+// text. Post Stage 4 of the AI-enrichment split, transcription is NOT a
+// canonical `ReplyRecord` field — the read path (hydration + reply search)
+// sources it solely from the enrichment doc at
+// `enrichments/replies/items/{id}`. So `upsertReplies` writes the canonical
+// record WITHOUT transcription, and `upsertReplyEnrichments` lifts it into the
+// enrichment namespace. Writing it on the record would be silently stripped on
+// read and reply search would match nothing — the bug this fixture once had.
 const REPLIES = [
     {
         id: 'seed-reply-1',
@@ -111,40 +130,53 @@ const REPLIES = [
             'I was absolutely convinced pineapple on pizza was a crime. Humbling.',
         audioDurationSec: 8,
     },
+    {
+        id: 'seed-reply-3',
+        promptId: 'seed-prompt-replies',
+        authorId: SECOND_USER.uid,
+        audioUrl: SEED_AUDIO_URL,
+        transcription:
+            'At 18 I was certain I would never use algebra again. I now write code for a living.',
+        audioDurationSec: 10,
+    },
 ];
 
 // ─── Seed routine ──────────────────────────────────────────────────────────
 
-async function ensureAuthUser() {
+async function ensureAuthUser(user) {
     try {
-        await auth.getUser(TEST_USER.uid);
-    } catch {
+        await auth.getUser(user.uid);
+    } catch (err) {
+        // Only treat "not found" as "create it". Any other error (e.g. the Auth
+        // emulator being unreachable) would otherwise be masked by a secondary
+        // createUser failure — re-throw so the real cause surfaces.
+        if (err?.code !== 'auth/user-not-found') throw err;
         await auth.createUser({
-            uid: TEST_USER.uid,
-            phoneNumber: TEST_USER.phoneNumber,
-            displayName: TEST_USER.displayName,
+            uid: user.uid,
+            phoneNumber: user.phoneNumber,
+            displayName: user.displayName,
         });
-        console.log(`[seed] created auth user ${TEST_USER.uid}`);
+        console.log(`[seed] created auth user ${user.uid}`);
     }
 }
 
-async function upsertHandle() {
+async function upsertHandle(user) {
     await db
         .collection('handles')
-        .doc(TEST_USER.handle)
-        .set({ uid: TEST_USER.uid }, { merge: true });
+        .doc(user.handle)
+        .set({ uid: user.uid }, { merge: true });
 }
 
-async function upsertUser() {
+async function upsertUser(user) {
     await db
         .collection('users')
-        .doc(TEST_USER.uid)
+        .doc(user.uid)
         .set(
             {
-                id: TEST_USER.uid,
-                handle: TEST_USER.handle,
-                displayName: TEST_USER.displayName,
-                bio: TEST_USER.bio,
+                id: user.uid,
+                handle: user.handle,
+                displayName: user.displayName,
+                bio: user.bio,
                 domain: 'voxpop.com',
                 tier: 'free',
                 status: 'active',
@@ -156,10 +188,10 @@ async function upsertUser() {
     // Private PII in subcollection per the existing convention.
     await db
         .collection('users')
-        .doc(TEST_USER.uid)
+        .doc(user.uid)
         .collection('private_data')
         .doc('profile')
-        .set({ phoneNumber: TEST_USER.phoneNumber }, { merge: true });
+        .set({ phoneNumber: user.phoneNumber }, { merge: true });
 }
 
 async function upsertPrompts() {
@@ -197,11 +229,38 @@ async function upsertReplies() {
                     promptId: r.promptId,
                     authorId: r.authorId,
                     audioUrl: r.audioUrl,
-                    transcription: r.transcription,
+                    // NOTE: transcription is intentionally omitted here — it lives
+                    // on the enrichment doc (see upsertReplyEnrichments). audioDurationSec
+                    // stays canonical (ffmpeg output, not AI; the hydrator reads
+                    // `duration` from the record).
                     audioDurationSec: r.audioDurationSec,
                     status: 'live',
                     isRead: false,
                     createdAt: admin.firestore.Timestamp.now(),
+                },
+                { merge: true }
+            );
+    }
+}
+
+// Lift each reply's transcription into the enrichment namespace at
+// `enrichments/replies/items/{id}` — the sole read source post Stage 4 of the
+// AI-enrichment split (see packages/core/services/hydration.ts + the reply
+// search service). `aiStatus: 'complete'` keeps the UI from rendering the
+// "Transcription pending…" placeholder. Shape matches `ReplyEnrichmentRecordSchema`
+// in packages/shared/types/records.ts.
+async function upsertReplyEnrichments() {
+    for (const r of REPLIES) {
+        await db
+            .collection('enrichments')
+            .doc('replies')
+            .collection('items')
+            .doc(r.id)
+            .set(
+                {
+                    id: r.id,
+                    transcription: r.transcription,
+                    aiStatus: 'complete',
                 },
                 { merge: true }
             );
@@ -213,11 +272,14 @@ async function main() {
     console.log(`[seed] firestore emulator: ${process.env.FIRESTORE_EMULATOR_HOST}`);
     console.log(`[seed] auth emulator: ${process.env.FIREBASE_AUTH_EMULATOR_HOST}`);
 
-    await ensureAuthUser();
-    await upsertHandle();
-    await upsertUser();
+    for (const user of [TEST_USER, SECOND_USER]) {
+        await ensureAuthUser(user);
+        await upsertHandle(user);
+        await upsertUser(user);
+    }
     await upsertPrompts();
     await upsertReplies();
+    await upsertReplyEnrichments();
 
     console.log('[seed] done — try:');
     console.log(`       /@${TEST_USER.handle}`);

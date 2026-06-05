@@ -101,33 +101,45 @@ if (typeof window !== 'undefined') {
       console.error("Failed to initialize Firebase services:", e);
     }
 
-    // Activate reCAPTCHA Enterprise for phone auth.
-    // Without this, SDK v12 falls back to legacy reCAPTCHA v2 and the
-    // Enterprise key configured in Firebase console never generates assessments.
-    if (auth) {
+    // Only connect to emulators if explicitly enabled via environment variable.
+    // This prevents auth/network-request-failed errors when emulators aren't running.
+    const useEmulators =
+      process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR === 'true' &&
+      (process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test');
+
+    // CRITICAL ORDERING: `connectAuthEmulator` must run before ANY other auth
+    // use, or Firebase throws `auth/emulator-config-failed`. The reCAPTCHA init
+    // below "uses" auth, so the emulator connect has to come first — otherwise
+    // local client-side auth never connects and every client-authenticated
+    // request (e.g. the Replies search) silently fails with no token.
+    if (auth && useEmulators && !window.EMULATORS_STARTED) {
+      try {
+        // `auth` is guaranteed by the guard above; the others may be undefined
+        // if their getter threw during init — guard each so one failure doesn't
+        // abort the rest of the emulator wiring with a TypeError.
+        connectAuthEmulator(auth, 'http://localhost:9099');
+        if (db) connectFirestoreEmulator(db, 'localhost', 8080);
+        if (storage) connectStorageEmulator(storage, 'localhost', 9199);
+        if (functions) connectFunctionsEmulator(functions, 'localhost', 5001);
+        window.EMULATORS_STARTED = true;
+        console.log('✅ Connected to Firebase emulators');
+      } catch (e) {
+        console.error("Failed to connect to emulators:", e);
+      }
+    }
+
+    // Activate reCAPTCHA Enterprise for phone auth. Without this, SDK v12 falls
+    // back to legacy reCAPTCHA v2 and the Enterprise key configured in the
+    // Firebase console never generates assessments. Skipped under the emulator:
+    // it doesn't validate reCAPTCHA, and initializing it would trip the
+    // connectAuthEmulator guard above.
+    if (auth && !useEmulators) {
       initializeRecaptchaConfig(auth).catch((err) => {
         console.warn('reCAPTCHA Enterprise config failed (non-fatal):', err);
       });
+    } else if (auth && process.env.NODE_ENV === 'development') {
+      console.log('📡 Using production Firebase (emulators not enabled)');
     }
-  }
-
-  // Only connect to emulators if explicitly enabled via environment variable
-  // This prevents auth/network-request-failed errors when emulators aren't running
-  const useEmulators = process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR === 'true';
-
-  if (auth && !window.EMULATORS_STARTED && useEmulators && (process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test')) {
-    try {
-      connectAuthEmulator(auth, 'http://localhost:9099');
-      connectFirestoreEmulator(db, 'localhost', 8080);
-      connectStorageEmulator(storage, 'localhost', 9199);
-      connectFunctionsEmulator(functions, 'localhost', 5001);
-      window.EMULATORS_STARTED = true;
-      console.log('✅ Connected to Firebase emulators');
-    } catch (e) {
-      console.error("Failed to connect to emulators:", e);
-    }
-  } else if (auth && process.env.NODE_ENV === 'development') {
-    console.log('📡 Using production Firebase (emulators not enabled)');
   }
 
   isFcmSupported().then((supported) => {

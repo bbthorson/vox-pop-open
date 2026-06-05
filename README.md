@@ -62,9 +62,12 @@ apps/web (Next.js)              apps/core-api (Hono)
 
 ### Prerequisites
 
-- Node.js 22 (see `.nvmrc`)
+- Node.js 22 (see `.nvmrc`) — newer majors are not supported (Node 25 breaks core-api's dev server)
 - npm
-- A Firebase project (or use the local emulators — see below)
+- A JDK (17+) on your `PATH` — the Firebase emulators run on the JVM
+- A Firebase project (only for deploying against real infra — local dev uses the emulators)
+
+Run `npm run doctor` anytime to check these prerequisites (Node version, Java, Firebase CLI, free ports).
 
 ### Install
 
@@ -74,38 +77,39 @@ cd vox-pop-simple
 npm install
 ```
 
-### Environment
+### Run the full stack (preferred for development)
 
-Copy the example env files and fill in your Firebase project values:
+One command boots the Firebase emulators, core-api, the web app, and seeds dev
+data — all wired together:
+
+```bash
+npm run dev:stack
+```
+
+| Service | URL |
+|---------|-----|
+| Web app (Next.js dashboard) | http://localhost:3000 |
+| Core API (Hono) | http://localhost:8090 |
+| Emulator UI | http://localhost:4000 |
+
+Emulator-only dev config is committed at `apps/web/.env.development` (no real
+secrets), so this works from a clean checkout. To sign in locally without SMS,
+`POST /api/auth/dev-login` (creates a session for the seeded `devtester` user).
+
+See **[`docs/local-dev.md`](docs/local-dev.md)** for the full runbook,
+troubleshooting (Node 22, Java on PATH, port collisions), and how to run pieces
+individually.
+
+### Environment (real backend)
+
+To point the web app at a real Firebase project instead of the emulators, copy
+the example env and fill in your values (this overrides `.env.development`):
 
 ```bash
 cp apps/web/.env.example apps/web/.env.local
 ```
 
-See `apps/web/.env.example` and `functions/.env.example` for all required variables.
-
-### Run
-
-```bash
-# Web app (Next.js dashboard) — http://localhost:9002
-npm run dev
-
-# Core API (Hono) — http://localhost:8080
-npm run dev -w @vox-pop/core-api
-
-# Mobile app
-cd apps/mobile && npm start
-```
-
-### With Firebase emulators (preferred for development)
-
-```bash
-npx firebase emulators:start --only auth,firestore,functions,storage --project demo-vox-pop
-
-# Then in separate terminals:
-npm run dev
-VOXPOP_USE_EMULATOR=true npm run dev -w @vox-pop/core-api
-```
+See `apps/web/.env.example` and `functions/.env.example` for all variables.
 
 ## Verification
 
