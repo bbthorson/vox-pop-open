@@ -143,6 +143,10 @@ export function PublicPrompt({ user, prompt, mode }: PublicPromptProps) {
  *   navigates the top frame before it would render.
  */
 function EmbedPublicPrompt({ user, prompt }: { user: ProfileView; prompt: PromptView }) {
+    // Recording / upload errors surface below the dots — ReplyDot lives inside
+    // a round `overflow-hidden` DotMark that clips wide captions.
+    const [replyError, setReplyError] = useState<string | null>(null);
+
     return (
         <div
             className={cn(
@@ -164,7 +168,7 @@ function EmbedPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Prompt
                         <DotMark
                             variant="filled"
                             tone="primary"
-                            className="size-[clamp(7rem,25vmin,11rem)]"
+                            className="size-[clamp(9rem,32vmin,13rem)]"
                         >
                             {prompt.record.audioUrl ? (
                                 <ListenDot
@@ -182,7 +186,7 @@ function EmbedPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Prompt
                         <DotMark
                             variant="ring"
                             tone="accent-warm"
-                            className="size-[clamp(7rem,25vmin,11rem)]"
+                            className="size-[clamp(9rem,32vmin,13rem)]"
                         >
                             <ReplyDot
                                 promptId={prompt.record.id}
@@ -191,6 +195,7 @@ function EmbedPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Prompt
                                 isEmbed
                                 coreApiBaseUrl={APP_CONFIG.BASE_URL}
                                 hostAppBaseUrl={APP_CONFIG.BASE_URL}
+                                onError={setReplyError}
                             />
                         </DotMark>
                     }
@@ -216,6 +221,14 @@ function EmbedPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Prompt
                         </div>
                     }
                 />
+                {replyError && (
+                    <p
+                        role="alert"
+                        className="mt-3 text-center text-sm text-destructive"
+                    >
+                        {replyError}
+                    </p>
+                )}
             </div>
         </div>
     );
@@ -301,6 +314,10 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
     const searchParams = useSearchParams();
     const pendingUploadId = searchParams.get('pending');
     const [pendingError, setPendingError] = useState<string | null>(null);
+    // In-frame recording / submit errors from ReplyDot. Rendered below the
+    // dots (outside the clipped circle), distinct from `pendingError` which
+    // covers the embed-redirect handoff failure.
+    const [replyError, setReplyError] = useState<string | null>(null);
     const didTriggerPendingAuth = useRef(false);
 
     const clearPendingParam = useCallback(() => {
@@ -525,6 +542,7 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
                                             uploader={uploaderAdapter}
                                             authGate={authGateAdapter}
                                             mergeStateSignal={mergeState}
+                                            onError={setReplyError}
                                         />
                                     </DotMark>
                                 }
@@ -550,6 +568,14 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Pr
                                 }
                             />
                         </div>
+                        {replyError && (
+                            <p
+                                role="alert"
+                                className="mt-4 text-center text-sm text-destructive max-w-prose"
+                            >
+                                {replyError}
+                            </p>
+                        )}
                     </motion.div>
                 )}
             </AnimatePresence>
