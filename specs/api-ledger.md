@@ -1,6 +1,6 @@
 # `/api/v1/*` Ledger
 
-**Status:** built 2026-04-26, refreshed 2026-05-22 (added `POST /api/v1/system/rate-limit/check` for PR-F3b stage 1). **80 unique `(method, path)` pairs.** This is the canonical inventory; the `port-route-to-core-api` skill (Step 0) requires every port to verify the row here before any code is written.
+**Status:** built 2026-04-26, refreshed 2026-05-22 (added `POST /api/v1/system/rate-limit/check` for PR-F3b stage 1), audited 2026-06-06 (Phase-2 docs audit: added the previously-untracked `PATCH /api/v1/prompts/[promptId]/atproto-uri`; corrected the `audio/upload-pending` carve-out — now on the envelope). **81 unique `(method, path)` pairs.** This is the canonical inventory; the `port-route-to-core-api` skill (Step 0) requires every port to verify the row here before any code is written.
 
 ## Envelope contract (post envelope-Phase-4)
 
@@ -17,7 +17,6 @@ Construct error responses through `errorEnvelope(c, message, opts?)` from `apps/
 Carve-outs that intentionally don't conform:
 
 - `GET /api/v1/audio` returns a 302 redirect, not JSON.
-- `POST /api/v1/audio/upload-pending` returns a bare `{ pendingId }` — anonymous embed-flow endpoint, never migrated to the envelope. Tracked as a residual carve-out.
 - Telephony's SIP webhooks return `text/xml` (TwiML).
 - `POST /api/v1/csp-report` and `DELETE /users/me/call-forwarding` (telephony) return `204 No Content` with no body.
 
@@ -53,7 +52,7 @@ Sorted by `path`, then `method`.
 | core-only | POST | /api/v1/atproto/disconnect | — | `apps/core-api/src/adapters/inbound/rest/atproto.ts:23` | bearer-required | none | `{ success: true, data: null }` | Removes AT Protocol identity from user profile. Ported PR-F3b stage 2; client carve-out in `apps/web/src/lib/api/client.ts` SAME_ORIGIN_PATHS updated to drop this path. |
 | core-only | GET | /api/v1/audio | — | `apps/core-api/src/adapters/inbound/rest/audio.ts:38` | public | none (query: `url`) | 302 redirect to signed GCS URL | Audio proxy for `<audio src>`; phase 1 of signed-URL migration |
 | core-only | POST | /api/v1/audio/upload | — | `apps/core-api/src/adapters/inbound/rest/audio-upload.ts:51` | bearer-required | `multipart/form-data` | `{ success: true, data: { audioUrl } }` | 25 MB max; allowed: m4a/mp4/mpeg/webm/ogg/wav. Renamed from legacy `/uploads/audio` in the post-flip cleanup. |
-| core-only | POST | /api/v1/audio/upload-pending | — | `apps/core-api/src/adapters/inbound/rest/audio-upload-pending.ts:48` | public | `multipart/form-data` | `{ pendingId }` (envelope carve-out — bare object) | Anonymous embed-redirect; rate-limit `sensitive`; 10-min TTL. Renamed from legacy `/uploads/pending`. |
+| core-only | POST | /api/v1/audio/upload-pending | — | `apps/core-api/src/adapters/inbound/rest/audio-upload-pending.ts:50` | public | `multipart/form-data` | `{ success: true, data: { pendingId } }` | Anonymous embed-redirect; rate-limit `sensitive`; 10-min TTL. Renamed from legacy `/uploads/pending`. Migrated to the envelope in PR #567 (the embed client `ReplyDot.submitPendingEmbed` reads `data.pendingId`); previously a bare-object carve-out. |
 | web-only-by-design | POST | /api/v1/auth/session | `apps/web/src/app/api/v1/auth/session/route.ts:15` | — | cookie | none | `{ status: 'success' }` (apps/web-local pre-envelope shape; permanent here — endpoint is web-only-by-design) | Next.js session cookie management (per-origin). Stays on apps/web permanently |
 | web-only-by-design | DELETE | /api/v1/auth/session | `apps/web/src/app/api/v1/auth/session/route.ts:35` | — | cookie | none | `{ status: 'success' }` (apps/web-local pre-envelope shape; permanent here — endpoint is web-only-by-design) | Logout cookie clear |
 | core-only | GET | /api/v1/call-forwarding/by-dedicated | — | `apps/core-api/src/adapters/inbound/rest/call-forwarding-lookup.ts:61` | system-auth | none (query: `voxpopNumber`) | `{ success: true, data: { uid } }` | PR-E3. System-auth lookup for paid-tier dedicated number → uid resolution. |
@@ -83,8 +82,9 @@ Sorted by `path`, then `method`.
 | core-only | GET | /api/v1/prompts | — | `apps/core-api/src/adapters/inbound/rest/prompts.ts:60` | bearer-required | `ListQuerySchema` | `{ success: true, data: { items: PromptView[], nextCursor } }` | Viewer's prompts, cursor-paginated |
 | core-only | POST | /api/v1/prompts | — | `apps/core-api/src/adapters/inbound/rest/prompts.ts:123` | bearer-required | `CreatePromptRequestSchema` | `{ success: true, data: { promptId } }` | Accepts JSON or multipart; `Idempotency-Key` on core-api |
 | core-only | GET | /api/v1/prompts/[promptId] | — | `apps/core-api/src/adapters/inbound/rest/prompts.ts:99` | bearer-optional | none | `{ success: true, data: PromptView \| PromptViewPublic }` | Owner-aware projection |
-| core-only | DELETE | /api/v1/prompts/[promptId] | — | `apps/core-api/src/adapters/inbound/rest/prompts.ts:246` | bearer-required | none | `{ success: true, data: null }` | Soft-delete via status |
-| core-only | POST | /api/v1/prompts/[promptId]/read | — | `apps/core-api/src/adapters/inbound/rest/prompts.ts:274` | bearer-required | none | `{ success: true, data: null }` | Mark all visible replies as read |
+| core-only | DELETE | /api/v1/prompts/[promptId] | — | `apps/core-api/src/adapters/inbound/rest/prompts.ts:406` | bearer-required | none | `{ success: true, data: null }` | Soft-delete via status |
+| core-only | PATCH | /api/v1/prompts/[promptId]/atproto-uri | — | `apps/core-api/src/adapters/inbound/rest/prompts.ts:342` | bearer-required | `{ atprotoUri }` (`at://` URI) | `{ success: true, data: null }` | Records the `at://` URI returned by the publisher after a successful `repo.putRecord` on the author's PDS. Owner or active-org member only; narrow-scope (only `atprotoUri` settable). Was untracked until the Phase-2 docs audit. |
+| core-only | POST | /api/v1/prompts/[promptId]/read | — | `apps/core-api/src/adapters/inbound/rest/prompts.ts:454` | bearer-required | none | `{ success: true, data: null }` | Mark all visible replies as read |
 | core-only | GET | /api/v1/prompts/[promptId]/replies | — | `apps/core-api/src/adapters/inbound/rest/prompts-replies.ts:38` | bearer-optional | `QuerySchema (includeArchived?)` | `{ success: true, data: ReplyView[] \| ReplyViewPublic[] }` | Owner-aware projection |
 | core-only | PATCH | /api/v1/prompts/[promptId]/status | — | `apps/core-api/src/adapters/inbound/rest/prompts.ts:206` | bearer-required | `StatusUpdateSchema` | `{ success: true, data: null }` | Owner or org-member |
 | core-only | GET | /api/v1/prompts/public/[handle]/[promptId] | — | `apps/core-api/src/adapters/inbound/rest/prompts-public.ts:25` | public | none | `{ success: true, data: { user, prompt } }` | Legacy mobile endpoint; deprecation gated on mobile rearchitecture (see `memory/project_mobile_rearchitecture.md`) |
@@ -132,13 +132,13 @@ Sorted by `path`, then `method`.
 
 | status | count | comment |
 | :-- | --: | :-- |
-| `core-only` | 64 | Default for `/api/v1/*` post-retirement of the apps/web mirror surface. The post-Phase-5 sweep flipped every remaining `parity` row to `core-only` once verified that the apps/web counterpart no longer exists. Includes 4 newly-tracked rows: `GET /api/v1/replies/[replyId]` (was previously omitted), and `GET / POST / DELETE /api/v1/users/me/call-forwarding` (internal data-layer endpoints called by apps/telephony, paired with the existing PATCH). PR-F3b stage 1 added `POST /api/v1/system/rate-limit/check`. |
+| `core-only` | 65 | Default for `/api/v1/*` post-retirement of the apps/web mirror surface. The post-Phase-5 sweep flipped every remaining `parity` row to `core-only` once verified that the apps/web counterpart no longer exists. Includes 4 newly-tracked rows: `GET /api/v1/replies/[replyId]` (was previously omitted), and `GET / POST / DELETE /api/v1/users/me/call-forwarding` (internal data-layer endpoints called by apps/telephony, paired with the existing PATCH). PR-F3b stage 1 added `POST /api/v1/system/rate-limit/check`. The Phase-2 docs audit (2026-06-06) added `PATCH /api/v1/prompts/[promptId]/atproto-uri` (was untracked). |
 | `telephony-only` | 9 | PR-E4: call-forwarding GET/POST/DELETE/verify + phone-lookup + 4 SIP webhooks (root, handle-input, record, verify-callback). Mobile + dashboard hit telephony directly; Twilio webhook URLs re-pointed in the console. |
 | `web-only-deferred` | 4 | Atproto OAuth — reclassified 2026-04-26, port deferred but not by-design-permanent. |
 | `web-only-by-design` | 3 | Auth/session (POST + DELETE) and csp-report. PR-E3 retired the IVR + SIP webhook entries here. |
 | `parity` | 0 | Reserved for transitional dual-home rows; currently empty post-retirement. |
 | `gap` | 0 | Reserved; currently empty. |
-| **total** | **80** | 79 post the post-Phase-5 sweep; +1 for `POST /api/v1/system/rate-limit/check` (PR-F3b stage 1, this PR). Pre-sweep was 76. |
+| **total** | **81** | 79 post the post-Phase-5 sweep; +1 for `POST /api/v1/system/rate-limit/check` (PR-F3b stage 1); +1 for `PATCH /api/v1/prompts/[promptId]/atproto-uri` (Phase-2 docs audit). Pre-sweep was 76. |
 
 ## Audit findings worth surfacing
 
@@ -153,7 +153,7 @@ Sorted by `path`, then `method`.
    - Corrected 4 rows that referenced `apps/core-api/src/routes/*` (a directory that doesn't exist) — all live under `apps/core-api/src/adapters/inbound/rest/*`.
    - Consolidated path renames: `/api/v1/inbox` → `/api/v1/replies/feed`; `/api/v1/handles/*` → `/api/v1/users/{handles, me/handle, me/handle/available}`; `/api/v1/onboarding/import-rss` + `/api/v1/utils/parse-rss` (two rows) → single `/api/v1/rss/parse`; `/api/v1/uploads/{audio, pending}` → `/api/v1/audio/{upload, upload-pending}`.
    - Added 4 previously-untracked endpoints: `GET /api/v1/replies/[replyId]` and the three internal data-layer rows for `/api/v1/users/me/call-forwarding` (paired with the existing PATCH).
-   - Updated the carve-out list in the envelope-contract section: `GET /api/v1/users/me` is now on the envelope (post-Phase-1c migration), and so is `POST /api/v1/audio/upload` — both removed from the carve-out list. `POST /api/v1/audio/upload-pending` remains as the one residual carve-out.
+   - Updated the carve-out list in the envelope-contract section: `GET /api/v1/users/me` is now on the envelope (post-Phase-1c migration), and so is `POST /api/v1/audio/upload` — both removed from the carve-out list. `POST /api/v1/audio/upload-pending` was the one residual JSON-shape carve-out **until PR #567 migrated it to `{ success: true, data: { pendingId } }`** (corrected here in the Phase-2 docs audit); there are now no residual JSON success-shape carve-outs — only structural ones (302 redirect, TwiML, 204 no-body).
 
    Net row count change: 76 → 79 (−1 from the rss consolidation, +4 from newly-tracked endpoints).
 

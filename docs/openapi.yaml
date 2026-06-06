@@ -667,58 +667,6 @@ paths:
         "404":
           description: Reply not found
 
-  /api/v1/replies/{id}/notes:
-    post:
-      summary: Update reply notes (v1)
-      description: |
-        V1 endpoint for updating private notes on a reply. Requires ownership of the parent prompt.
-        Rate limited to 20 requests per minute.
-      tags: [Replies]
-      security:
-        - BearerAuth: []
-      parameters:
-        - in: path
-          name: id
-          required: true
-          schema:
-            type: string
-          description: Reply ID
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [notes]
-              properties:
-                notes:
-                  type: string
-      responses:
-        "200":
-          description: Notes updated
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  success:
-                    type: boolean
-                  data:
-                    type: object
-                    properties:
-                      replyId:
-                        type: string
-                      notes:
-                        type: string
-        "401":
-          description: Unauthorized
-        "403":
-          description: Not the prompt owner
-        "404":
-          description: Reply not found
-        "429":
-          description: Rate limit exceeded
-
   # ── Audio storage ─────────────────────────────────────────────────────
   #
   # All audio storage operations (upload + anonymous-pending upload + signed-
@@ -803,12 +751,19 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [pendingId]
+                required: [success, data]
                 properties:
-                  pendingId:
-                    type: string
-                    description: Opaque id to pass via `?pending=` on the prompt page
-                    example: pend_38b4b7a2-7c95-4a90-9b6a-12d0f0a7e8c8
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: object
+                    required: [pendingId]
+                    properties:
+                      pendingId:
+                        type: string
+                        description: Opaque id to pass via `?pending=` on the prompt page
+                        example: pend_38b4b7a2-7c95-4a90-9b6a-12d0f0a7e8c8
         "400":
           description: Missing file or promptId, unsupported type, size out of bounds
         "404":
@@ -987,31 +942,3 @@ paths:
           description: Unauthorized
         "429":
           description: Rate limit exceeded
-  /api/v1/users/me/call-forwarding:
-    get:
-      summary: Get user's call forwarding settings
-      responses:
-        '200':
-          description: Call forwarding settings retrieved successfully
-    post:
-      summary: Create or update call forwarding settings
-      responses:
-        '200':
-          description: Call forwarding settings created or updated successfully
-    delete:
-      summary: Delete user's call forwarding settings
-      responses:
-        '200':
-          description: Call forwarding settings deleted successfully
-  /api/v1/users/me/call-forwarding/verify:
-    post:
-      summary: Verify call forwarding
-      responses:
-        '200':
-          description: Call forwarding verification initiated
-  /api/v1/webhooks/sip/verify-callback:
-    post:
-      summary: Verify SIP webhook callback
-      responses:
-        '200':
-          description: Verified

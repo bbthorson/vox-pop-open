@@ -28,31 +28,42 @@ The public spec covers standard CRUD for:
 
 ## Private / Internal API
 
-These endpoints are **not** in the public OpenAPI spec. They power proprietary features, infrastructure, or internal tooling.
+These endpoints are mostly **not** in the public OpenAPI spec — they power proprietary features, infrastructure, or internal tooling. (Exception: the AT Protocol OAuth endpoints below *are* in the public spec, since the Bluesky sign-in flow is public-facing — see that section.)
 
-### Inbox
+**Envelope:** unless explicitly noted as a carve-out, every endpoint here returns the standard envelope — `{ success: true, data: … }` on success (`data: null` for fire-and-forget acks), `{ success: false, error, requestId }` on failure. The per-endpoint notes below describe only the `data` payload.
 
-#### `GET /api/v1/users/me/inbox`
-Apps/web-private composed view: fetches all replies across all of a user's prompts, sorted by date descending. Returns hydrated `ReplyView[]`.
-- **Query:** `?includeArchived=true` to include archived replies.
-- **Note:** This endpoint exists only in apps/web. Core-api exposes the primitives (`/users`, `/prompts`, `/replies`); the inbox composition lives here because "inbox" is a UI concept, not a resource. Other clients (mobile, etc.) compose the same view client-side.
+### Cross-prompt reply feed
+
+#### `GET /api/v1/replies/feed`
+Cross-prompt composed view: a cursor-paginated feed of all replies across the authenticated user's prompts, newest first. Returns `{ items: ReplyViewPublic[], nextCursor }`. Served by core-api (`apps/core-api/src/adapters/inbound/rest/replies-feed.ts`).
+- **Query:** `?limit&cursor&promptId?&status?&readStatus?&dateFrom?&dateTo?`
+- **Note:** **Supersedes the retired `GET /api/v1/users/me/inbox`** — the legacy inbox endpoint no longer exists. "Inbox" was always a UI concept; the feed is the canonical primitive and other clients (mobile, etc.) consume it directly.
 
 ### Reply Lifecycle
+
+#### `GET /api/v1/replies/{replyId}`
+Single-reply lookup — deep-link recovery in the Replies tab. Owner-aware visibility (mirrors `GET /api/v1/replies`).
+- **Returns:** `data` = `ReplyViewPublic`.
 
 #### `PATCH /api/v1/replies/{replyId}/status`
 Updates the status of a reply (archive, delete, restore). Only the prompt author can change reply status.
 - **Body:** `{ status: 'live' | 'archived' | 'deleted' }`
-- **Returns:** `{ status: 'success' }`
+- **Returns:** `data: null`.
+
+#### `PATCH /api/v1/replies/{replyId}/notes`
+Owner-only CRM note on a single reply.
+- **Body:** `NoteSchema`
+- **Returns:** `data: null`.
 
 #### `POST /api/v1/replies/bulk-action`
 Batch operation on multiple replies. Supports marking as read, archiving, deleting, and restoring.
 - **Body:** `{ replyIds: string[], action: 'markRead' | 'archive' | 'delete' | 'restore' }`
-- **Returns:** `{ status: 'success', count: number }`
+- **Returns:** `data: null`.
 
 #### `GET /api/v1/replies/search`
 Full-text search across transcriptions of all replies to the authenticated user's prompts.
 - **Query:** `q` (required, min 2 chars), `promptId?`, `status?` (`live`|`archived`|`all`), `dateFrom?`, `dateTo?`, `readStatus?` (`read`|`unread`|`all`)
-- **Returns:** `{ replies: ReplyViewPublic[], query: string }`
+- **Returns:** `data` = `{ items: ReplyViewPublic[], query: string }`.
 
 ### Organizations
 
@@ -100,20 +111,23 @@ Validates and parses an RSS/Atom feed URL, returns normalized podcast metadata +
 > **Deprecated paths (removed):** the legacy `/api/v1/onboarding/import-rss` and `/api/v1/utils/parse-rss` were consolidated into this single endpoint and no longer exist — the only remaining references are the explanatory comment in `apps/core-api/src/adapters/inbound/rest/rss-parse.ts`. No client should call the old paths.
 - **Body:** `{ url: string }`
 
-### Notifications (Push Infra) — apps/web only
+### Notifications (Push Infra)
 
-Push token registration is hosted-product UX, not an open-core primitive — `/notifications/*` was removed from `@vox-pop/core-api`.
+Served by **core-api** (`apps/core-api/src/adapters/inbound/rest/notifications.ts`, mounted at `app.ts`). Bearer-required; idempotent token writes.
 
 #### `POST /api/v1/notifications/register-token`
-Registers an FCM push token for the authenticated user.
-- **Body:** `{ token: string }`
+Registers an FCM push token for the authenticated user (arrayUnion).
+- **Body:** `FcmTokenRequestSchema` — `{ token: string }`
 
 #### `POST /api/v1/notifications/disable-token`
-Removes an FCM push token for the authenticated user.
+Removes an FCM push token for the authenticated user (arrayRemove).
+- **Body:** `FcmTokenRequestSchema` — `{ token: string }`
 
-### AT Protocol — apps/web only
+### AT Protocol
 
-The AT Protocol OAuth flow lives on apps/web because the redirect URI is registered to apps/web's origin. The publisher also lives here because the DPoP-bound session is held by the `@atproto/oauth-client-node` agent on this side — core-api stays ignorant of AT Proto sessions by design.
+The **OAuth flow + publisher live on apps/web** (the redirect URI is registered to apps/web's origin, and the DPoP-bound session is held by the `@atproto/oauth-client-node` agent there — core-api stays ignorant of AT Proto sessions by design). The **identity-mutation endpoints** (`disconnect`, `prompts/{id}/atproto-uri`) are **core-api**, since they only touch the user/prompt records.
+
+> **Public-spec note:** unlike the rest of this Private/Internal section, the public OAuth endpoints here (`authorize`, `callback`, `disconnect`, `client-metadata.json`) *are* published in [`docs/openapi.yaml`](./openapi.yaml) — the Bluesky sign-in flow is a public-facing surface.
 
 #### `POST /api/v1/atproto/authorize`
 Initiates the AT Protocol OAuth flow for an **already-authenticated** user connecting their Bluesky identity. Returns the authorization URL the frontend redirects the user to.
@@ -136,6 +150,15 @@ Serves the client metadata JSON that the PDS reads during the OAuth handshake. P
 Publishes a prompt to the authenticated viewer's AT Protocol PDS at the `com.voxpop.audio.prompt` lexicon. The viewer must have a linked Bluesky identity (`bluesky.did` on their user record). Returns the resulting `at://` URI on success.
 - **Body:** `{ promptId: string }`
 - **Errors:** 404 (prompt not found), 409 (no linked identity OR session expired — viewer should reconnect from Settings), 502 (PDS rejected the putRecord). The local prompt is unaffected by PDS-side failures.
+
+#### `POST /api/v1/atproto/disconnect` *(core-api)*
+Removes the linked Bluesky identity from the authenticated user's profile (inverse of the connect flow). Bearer-required.
+- **Returns:** `{ success: true, data: null }`.
+
+#### `PATCH /api/v1/prompts/{promptId}/atproto-uri` *(core-api, internal)*
+Records the `at://` URI the publisher gets back from the PDS after a successful `repo.putRecord`. Owner or active-org member only; narrow-scope (only `atprotoUri` is settable). Called by the publish flow above, not directly by UI.
+- **Body:** `{ atprotoUri: string }` (`at://…`)
+- **Returns:** `{ success: true, data: null }`.
 
 ### Public Prompts
 
@@ -213,35 +236,39 @@ Marks a reply as read for the authenticated user.
 #### `POST /api/v1/users/badges/read`
 Clears unread badge count for the authenticated user.
 
-### People / CRM (apps/web only)
+### People / CRM
 
-People-tab endpoints are hosted-product CRM features — `/people/*` was removed from `@vox-pop/core-api`. The endpoints below are served by apps/web's same-origin route handlers.
+Served by **core-api** (`apps/core-api/src/adapters/inbound/rest/people.ts`, mounted at `app.ts`). All bearer-required. The split list/detail endpoints exist to avoid sending full reply payloads on every page load.
 
 #### `GET /api/v1/people/list`
-Lightweight contact list: returns `{ enrichedRepliers }` for the CRM sidebar. Avoids sending full reply payloads on every page load.
+Lightweight contact list: returns `EnrichedReplier[]` for the CRM sidebar. Accepts optional `?orgId` for org context.
 
 #### `GET /api/v1/people`
-Legacy full people endpoint. Returns all contacts with full reply data. Prefer the split endpoints below.
+Legacy full People-tab composite. Returns `{ repliers, enrichedRepliers, promptsWithReplies }` (replies projected through `toReplyViewPublic`). Prefer the split endpoints.
 
 #### `GET /api/v1/people/{handle}/replies`
-On-demand: returns `{ replies, promptTitles }` when a specific person is selected in the CRM.
+On-demand person-detail feed: returns `{ replies: ReplyViewPublic[], promptTitles }` when a contact is selected.
 
 #### `GET /api/v1/people/{handle}/notes`
-Reads CRM notes for a contact.
+Reads per-viewer CRM notes/tags for a contact. Empty defaults (no 404) when no entry exists.
 
 #### `POST /api/v1/people/{handle}/notes`
-Writes/updates CRM notes for a contact. Auto-saves with debounce.
+Writes/updates CRM notes for a contact (merge-write — partial updates don't clobber the other field). Auto-saves with debounce.
+- **Body:** `NotesUpdateSchema` — notes ≤10K; tags ≤50 entries, ≤64 chars each.
 
-### Telephony / SIP
+### Telephony / SIP — `apps/telephony` (tier-2, root-mounted)
 
-#### `GET /api/v1/users/me/phone-lookup`
-Returns line type and carrier info for a phone number (Twilio Lookup v2). Used during call forwarding setup.
+These live on the **apps/telephony** deployable, not core-api, and are **root-mounted (not under `/api/v1/`)**. core-api's own `/api/v1/users/me/call-forwarding` + `/api/v1/call-forwarding/*` rows are the internal data-layer endpoints telephony reads/writes through; see `specs/api-ledger.md` for the full split.
+
+#### `GET /users/me/phone-lookup`
+Returns line type and carrier info for a phone number (Twilio Lookup v2 passthrough). Used during call-forwarding setup. Bearer-required (telephony pass-through).
 - **Query:** `?phone=+1234567890`
 
-#### `POST /api/v1/webhooks/sip`
-#### `POST /api/v1/webhooks/sip/handle-input`
-#### `POST /api/v1/webhooks/sip/record`
-Twilio webhook callbacks for SIP/IVR flows. Not callable by clients.
+#### `POST /webhooks/sip`
+#### `POST /webhooks/sip/handle-input`
+#### `POST /webhooks/sip/record`
+#### `POST /webhooks/sip/verify-callback`
+Twilio webhook callbacks for SIP/IVR flows. Return `text/xml` (TwiML). Not callable by clients; Twilio hits these directly.
 
 ### Phase 3 Preparation — serverProxy-parity read endpoints
 
@@ -287,8 +314,8 @@ Lists prompts in an org context. Auth-required; requester must be a member.
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /api/admin/fix-cors` | Admin CORS fix tool |
 | `/api/seed` | Seeds test data (dev only) |
 | `/api/auth/dev-login` | Dev environment auth bypass |
 | `/api/auth/e2e-login` | E2E test auth bypass |
-| `/api/v1/replies/update-author-data` | Backfill/data maintenance |
+
+> Removed since this table was last written: `GET /api/admin/fix-cors` (deleted in the Phase-4a decoupling — operator equivalent is `gcloud storage buckets update --cors-file=cors.json`) and `POST /api/v1/replies/update-author-data` (backfill route removed; no remaining handler).
