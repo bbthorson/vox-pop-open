@@ -157,6 +157,14 @@ lexicon exists, else it would leak premium AI output fields. Reference:
 
 ---
 
+### Org tier billing reconciliation
+
+New orgs are created with `tier: 'business'` hardcoded (`packages/core/services/organizations.ts` `createOrganization`; schema default also `business` at `packages/shared/types/records.ts` `OrganizationRecordSchema`). This is deliberate — `business` is the entry-level paid org tier in the canonical two-track model (orgs are `business`→`enterprise`; commit `c49f2e7d`). But `POST /api/v1/organizations` is ungated and there is **no Stripe wiring**, so a new org lands at `business` with no `stripeCustomerId`/`subscriptionStatus` — it *looks* paid but isn't. Org `tier` is currently read nowhere that enforces anything (only surfaced read-only in `OrganizationViewSchema`), so the impact today is zero.
+
+**When billing lands:** there's no signal to distinguish orgs that actually paid from orgs that defaulted to `business` at creation. Reconcile then — e.g. treat `business` without an active `subscriptionStatus` as unpaid, or backfill a `free`/grandfathered state. Tie this to the future `apps/billing/` service (`specs/data-separation.md`) and the org-creation gate in `docs/feature-gates.md`.
+
+---
+
 ### Upload scanning (ClamAV)
 
 **Spec:** `specs/upload-scanning.md` — Recommended approach documented. Not urgent for beta.
