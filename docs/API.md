@@ -18,6 +18,12 @@ The public spec covers standard CRUD for:
 - Scalar UI: [`/docs`](https://voxpop.app/docs)
 - AT Protocol Lexicons: [`/lexicons`](../lexicons/)
 
+> **This doc vs. `specs/api-ledger.md`:** `API.md` (here) is the human-readable
+> reference. [`specs/api-ledger.md`](../specs/api-ledger.md) is the **canonical
+> machine inventory** — every `(method, path)` pair, its source file, auth, and
+> response codec. When the two disagree, the ledger wins; the `port-route-to-core-api`
+> skill requires a ledger row before any route is written.
+
 ---
 
 ## Private / Internal API
@@ -89,7 +95,9 @@ Switches the user's active org context by updating Firebase Auth custom claims. 
 ### RSS
 
 #### `POST /api/v1/rss/parse`
-Validates and parses an RSS/Atom feed URL, returns normalized podcast metadata + the first 3 items (preview). Replaces both the legacy `/api/v1/onboarding/import-rss` and `/api/v1/utils/parse-rss`. Public; rate limited per IP.
+Validates and parses an RSS/Atom feed URL, returns normalized podcast metadata + the first 3 items (preview). Public; rate limited per IP.
+
+> **Deprecated paths (removed):** the legacy `/api/v1/onboarding/import-rss` and `/api/v1/utils/parse-rss` were consolidated into this single endpoint and no longer exist — the only remaining references are the explanatory comment in `apps/core-api/src/adapters/inbound/rest/rss-parse.ts`. No client should call the old paths.
 - **Body:** `{ url: string }`
 
 ### Notifications (Push Infra) — apps/web only
@@ -134,10 +142,65 @@ Publishes a prompt to the authenticated viewer's AT Protocol PDS at the `com.vox
 #### `GET /api/v1/prompts/public/{handle}/{promptId}`
 Returns a public prompt by handle and prompt ID. Used by the public prompt page and embeds.
 
-### oEmbed
+### Audio Uploads
+
+#### `POST /api/v1/audio/upload-pending`
+
+**Anonymous** pending-audio upload — the first leg of the cross-app submission
+flow ([`README.md`](README.md) § Intentional decisions → Cross-App Submission Handoff). The
+embed (`apps/embed`) POSTs recorded audio here without auth; the server stores it
+as a *pending* upload and returns a claim token:
+
+```json
+{ "success": true, "data": { "pendingId": "pend_…" } }
+```
+
+The embed then redirects the top frame to `…/@handle/promptId?pending=<pendingId>`,
+where the host app (`apps/web`) completes OTP login and binds the pending upload to
+the now-authenticated uid. **Rate-limited `RATE_LIMITS.sensitive` (5/hr per IP)** —
+no auth, so the per-IP cap is the abuse control. The `{ data: { pendingId } }`
+envelope is load-bearing (`ReplyDot.submitPendingEmbed` reads `data.pendingId`).
+
+### oEmbed & Rich Unfurls
 
 #### `GET /api/oembed?url={url}&format=json`
-oEmbed 1.0 endpoint for Vox Pop prompts. Returns a rich-type response with an iframe embed. Supports auto-discovery via `<link>` tags in prompt page `<head>`. See [oembed.com](https://oembed.com/).
+
+oEmbed 1.0 endpoint (apps/web, `revalidate=300`) that turns a prompt URL into a
+rich embed. Pass a canonical prompt URL (`https://<host>/@{handle}/{promptId}`);
+returns a `type: "rich"` response:
+
+```json
+{
+  "version": "1.0",
+  "type": "rich",
+  "provider_name": "Vox Pop",
+  "title": "<prompt title>",
+  "author_name": "<creator>",
+  "html": "<iframe src=\"https://<host>/@handle/promptId?mode=embed\" width=\"480\" height=\"600\" frameborder=\"0\" allow=\"microphone\" style=\"border-radius:8px;border:1px solid #e5e7eb;\"></iframe>",
+  "thumbnail_url": "<host>/@handle/promptId/opengraph-image",
+  "thumbnail_width": 1200, "thumbnail_height": 630
+}
+```
+
+`maxwidth`/`maxheight` query params clamp the iframe dimensions. Only
+`format=json` is supported (`format=xml` → `501`).
+
+**Two unfurl paths — know which platform uses which:**
+
+1. **oEmbed-discovery platforms** (Slack, Discord, Notion, WordPress, …) read the
+   `<link rel="alternate" type="application/json+oembed" href="…/api/oembed?url=…">`
+   tag emitted in the prompt page `<head>` (via `generateMetadata().alternates`
+   in `apps/web/src/app/(public)/[handle]/[promptId]/page.tsx`), then call this
+   endpoint and render the returned `html` iframe inline.
+2. **OpenGraph / Twitter-card scrapers** (X/Twitter, iMessage, link previews, and
+   the in-app share cards) do **not** call oEmbed — they scrape the OG/Twitter
+   meta tags + the dynamically-rendered card at
+   `/@handle/promptId/opengraph-image` (the same image oEmbed points its
+   `thumbnail_url` at). The **canonical URL** in the page head ties both paths to
+   one address.
+
+So a single shared link unfurls richly whether the destination speaks oEmbed or
+just scrapes OpenGraph.
 
 ### Read Status
 

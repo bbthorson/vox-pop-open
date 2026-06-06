@@ -53,6 +53,22 @@ Code that deviates from the documented hexagonal architecture.
 
 ---
 
+### 4. Response-envelope standardization not enforced on `apps/web` routes
+
+**Standard:** every JSON API returns `{ success: true, data: T }` (paginated: `data = { items, nextCursor }`) or the error envelope `{ success: false, error, requestId }`. Clients unwrap via `unwrapEnvelope()` / `authenticatedApi.getData()`.
+
+**Drift:** the standard is **enforced on core-api** (and `apps/telephony`) by the `vox-pop/no-success-envelope-extras` ESLint rule, and core-api is fully compliant. It is **not** enforced on `apps/web`'s remaining same-origin routes, which return ad-hoc shapes:
+- `api/auth/session` → `{ status: 'success' }`; `api/auth/dev-login` → `{ status, customToken, user }`; `api/auth/e2e-login` → `{ token }`
+- `api/v1/atproto/*` → a `{ status: 'error', message }` / `{ url }` / `{ customToken }` convention
+
+**Why it matters:** non-standard shapes force bespoke client unwrap code, which is fragile — e.g. `use-dashboard-data` read `res.replies` against an endpoint that actually returns `{ data }`, silently yielding `undefined` (fixed in #569). Each ad-hoc shape is one more place a client can read the wrong field.
+
+**Legitimate exceptions (do NOT wrap):** `api/oembed` (must follow the oEmbed 1.0 spec), `api/v1/atproto/client-metadata.json` and `api/docs/spec` (serve external-spec documents verbatim).
+
+**Mandate / fix:** (1) extend the `no-success-envelope-extras` rule to `apps/web/src/app/api/v1/*` (excepting the spec routes above) and migrate the ad-hoc auth/atproto routes; (2) move every client caller off raw `.get<{ success, … }>()` + manual field access onto `.getData()`. Several `apps/web` routes are on the Phase-4a retirement path — confirm a route isn't being deleted before migrating it.
+
+---
+
 ---
 
 ## Deferred Migrations
@@ -198,6 +214,7 @@ Decisions needed before implementation can start.
 | 4 | **API gateway** — Programmatic POST access: direct on `apps/core-api` or build `apps/api-gateway/`? | `specs/data-separation.md` § 13 |
 | 5 | **Partial enrichment failure** — Serve `partial-with-null` or `500` when a tier-2 enrichment read fails? | `specs/data-separation.md` § 13 |
 | 6 | **Auth adapter swap mid-session** — Can the adapter change while a session is live? | `specs/auth-architecture.md` § Future Work |
+| 7 | **Route consolidation** — Move `/settings` + `/prompts/new` from the `(focus)` group into `/dashboard/settings` + `/dashboard/prompts/new`? Semantically cleaner, BUT any shift MUST preserve the 2026-06-04 hard auth boundary (heavy Firebase SDK off anonymous routes) — see [Recorded decisions](#recorded-decisions) below. Don't move `/onboard` (it's a pre-auth route). | this doc + `docs/README.md` § Intentional decisions |
 
 ### Recorded decisions
 
