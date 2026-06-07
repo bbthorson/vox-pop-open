@@ -1,32 +1,17 @@
 /**
  * Shared Framer Motion animation presets.
  *
- * These are the recurring motion patterns used across dot components,
- * auth flows, and phase-based UIs. Centralised here so visual rhythm
- * stays consistent and updates propagate everywhere.
+ * These now live canonically in `@vox-pop/embed-ui` (`src/motion.ts`) so the
+ * dot components there (ReplyDot, ListenDot) and apps/web's RecordingContent
+ * share a single source — no more duplicated inline values drifting apart.
+ *
+ * Re-exported here to keep `@/lib/motion-presets` a stable import path for
+ * apps/web consumers and to give apps/web a home for any future web-only
+ * presets without churning import sites.
  */
-
-/** Standard phase swap — fade + slight scale, used inside AnimatePresence */
-export const phaseTransition = {
-    initial: { opacity: 0, scale: 0.9 },
-    animate: { opacity: 1, scale: 1 },
-    exit: { opacity: 0, scale: 0.9 },
-} as const;
-
-/** Mic icon idle breathing — gentle vertical bob */
-export const micBreathing = {
-    animate: { y: [0, -3, 0] as number[] },
-    transition: { duration: 2, repeat: Infinity, ease: 'easeInOut' as const },
-};
-
-/** Primary action button (large, prominent) — e.g. idle mic, main play */
-export const buttonScalePrimary = {
-    whileHover: { scale: 1.1 },
-    whileTap: { scale: 0.9 },
-} as const;
-
-/** Secondary action button (smaller, supporting) — e.g. stop, discard, re-record */
-export const buttonScaleSecondary = {
-    whileHover: { scale: 1.05 },
-    whileTap: { scale: 0.95 },
-} as const;
+export {
+    phaseTransition,
+    micBreathing,
+    buttonScalePrimary,
+    buttonScaleSecondary,
+} from '@vox-pop/embed-ui';
