@@ -24,5 +24,19 @@
 //     `packages/core/`); writes results back via core's REST API rather than
 //     direct database access.
 //
-// Until the physical relocation lands, this file is a placeholder.
-export {};
+// --- People enrichment (first real hosted-tier code) ---
+// CRM notes/tags + identity-merge over canonical people. Consumed by the
+// `apps/identity` deployable. Storage-agnostic service + port; the Firebase
+// binding lives in apps/identity. See specs/people-enrichment-split.md.
+export {
+    PersonEnrichmentsService,
+    personEnrichmentId,
+    targetUidFromId,
+    uidAlias,
+    UID_ALIAS_PREFIX,
+    type PersonNotes,
+} from './services/person-enrichments';
+export type {
+    PersonEnrichmentsDependencies,
+    PersonEnrichmentUpdate,
+} from './ports/person-enrichments-dependencies';

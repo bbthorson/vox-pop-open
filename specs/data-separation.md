@@ -75,7 +75,7 @@ Firestore (project: vox-pop-simple)
 ├── users/                                       ← canonical (tier 1 writes)
 └── enrichments/
     ├── replies/items/{replyId}                  ← derived (tier 2 writes)
-    └── people/items/{personId}                  ← derived (tier 2 writes, CRM + phone + merge state)
+    └── people/items/{viewerUid}_{targetUid}     ← derived (apps/identity writes: CRM notes/tags + merge aliases)
 ```
 
 **On the `items/` segment:** Firestore paths strictly alternate `collection/doc/collection/doc/...`. The `enrichments/` prefix is a logical namespace; under it we need a doc-level partition (`replies`, `people`, …) and then an `items` sub-collection to hold the actual records. `enrichments/replies/{id}` (3 segments) isn't a valid Firestore path because `replies` would need to be a doc, not a collection. The `items/` segment is the necessary collection slot so the path resolves as `enrichments` (collection) → `replies` (doc) → `items` (collection) → `{id}` (doc).
@@ -125,6 +125,12 @@ apps/
 │                              call-forwarding setup. First concrete tier-2 backend.
 │                              Scaffold + business logic landed in PR-E2 / E3 / E4
 │                              (per decoupling-migration.md).
+├── identity/           tier 2 — Hono. People-enrichment service: per-viewer CRM
+│                              notes/tags + identity-merge at
+│                              enrichments/people/items/{viewerUid}_{targetUid}.
+│                              Verifies bearers locally (firebase-admin); domain
+│                              logic in packages/hosted. See
+│                              specs/people-enrichment-split.md.
 ├── embed/              tier 3 — Vite SPA, the chrome-less iframe. Carved out
 │                              of apps/web `?mode=embed` in PR #450; deploys to
 │                              Firebase Hosting at `embed.phonicfactory.com`.
@@ -132,7 +138,6 @@ apps/
 └── mobile/             tier 3 — Expo. Mobile views + mobile-door.
 
 (future apps/ entries, as they emerge)
-├── identity/           tier 2 — people/CRM/merge service, when it deserves its own deployable.
 └── billing/            tier 2 — Stripe + subscriptions, when monetization goes live.
 
 functions/              tier 2 — Cloud Functions. ASYNC, event-driven enrichers
@@ -187,7 +192,8 @@ When deciding where a new endpoint or service belongs, ask in order:
 | Twilio webhooks (IVR phone door) | 2 | apps/telephony (shipped PR-E3/E4) |
 | Embed widget door | 2 (logical) / 3 (physical) | apps/embed (shipped PR #450); apps/web `?mode=embed` retained for backcompat |
 | Transcription, denoising, AI tags | 2 (async) | functions/ |
-| CRM notes, identity-merge state, phone-replier mapping | 2 | apps/identity/ (future), today in apps/web |
+| CRM notes/tags, identity-merge state | 2 | apps/identity (shipped — notes + merge); served from enrichments/people/items |
+| Contact-sync, phone-replier mapping | 2 | apps/identity (future — Phase-2 consumer-call-app) |
 | Push token registration | 2 | apps/web today (small surface) |
 | Billing / subscription state | 2 | apps/billing/ (future) |
 | Dashboard (creator) UI | 3 | apps/web `/(dashboard)/*` |
@@ -245,11 +251,11 @@ Every door produces a different identity proof. The system has to either treat t
 
 ### Where it lives
 
-An *identity / people service* in tier 2 (eventually `apps/identity/`, today distributed across apps/web). Absorbs:
-- Phone-number ↔ person mappings.
-- CRM notes per (creator, person).
-- Merge / linkage requests + their consent state.
-- Person-level aggregates.
+The *identity / people service* in tier 2 — **`apps/identity/` (shipped)**. Owns:
+- CRM notes/tags per (creator, person) — **shipped**.
+- Merge / linkage state (`aliases` set on the enrichment record) — **shipped** (the creator-mediated manual link above; system-level consent-driven merges are future).
+- Phone-number ↔ person mappings — future (Phase-2 contact-sync).
+- Person-level aggregates — derived at read time by tier-3 clients.
 
 ### Gnarly bits
 

@@ -167,7 +167,10 @@ deletion-of-account flows.
 ## 6. The two-lexicon model for `apps/identity/`
 
 Synthesizing § 3 and § 5: `apps/identity/` would expose **two
-lexicons**, not one.
+lexicons**, not one. (And per § 11, the record lexicon should round-trip
+**vCard 4.0** — the sketch's `externalIds` + `mergedAliases` have since
+been unified into a single vCard/URI-aligned `aliases` set in the live
+schema.)
 
 ### `com.voxpop.people.contact` (record type)
 
@@ -324,6 +327,59 @@ Concrete trigger to revisit: same as
 `specs/people-enrichment-split.md` § 7 — when there's a first ask for
 identity-merge UI, or cross-device CRM sync.
 
+## 11. Interchange standard — vCard 4.0 / jCard (added 2026-06-06)
+
+§§ 2–7 survey the **AT Protocol** prior art. They miss the older, more
+universal layer: the **address-book interchange** standard that every
+contact app already speaks. That's **vCard 4.0 ([RFC 6350](https://datatracker.ietf.org/doc/html/rfc6350))**,
+with its JSON form **jCard ([RFC 7095](https://datatracker.ietf.org/doc/rfc7095/))**.
+iOS Contacts, Android, Google Contacts, and Outlook all import/export
+vCard — so it's the format Phase-2 **contact-sync** will literally
+ingest. (Re-checked 2026-06: no atproto community lexicon has emerged
+that models a contact directory, so we still define our own per § 6 —
+but it should round-trip vCard.)
+
+**Two complementary layers of "compatible":**
+
+- **vCard/jCard = interchange** — import/export + device contact-sync. This
+  is what makes us compatible with *contact apps*.
+- **`com.voxpop.people.*` lexicon = federation/semantic** — portability
+  across the atproto ecosystem (§ 6).
+
+They don't compete: **design the contact lexicon to be vCard-mappable.**
+
+**Field mapping (vCard 4.0 → our model):**
+
+| Our field / need | vCard property | Notes |
+| :--- | :--- | :--- |
+| `notes` | `NOTE` | 1:1 |
+| `tags` | `CATEGORIES` | 1:1 — the standard tag field |
+| identity / merge | `UID` + `CLIENTPIDMAP`/`PID` | see below |
+| external ids (phone/email) | `TEL` / `EMAIL` | what contact-sync imports |
+| atproto handle / DID | `IMPP` / `URL` | network identity |
+| display name | `FN` / `N` | |
+| individual/group/org | `KIND` | |
+| last-heard-from | `REV` | revision timestamp |
+| relationships / grouping | `RELATED`, `MEMBER` | future |
+
+**Merge prior art — `CLIENTPIDMAP`/`PID` beats `matchAndContactIndex`.**
+§ 5b reached for bsky's `matchAndContactIndex` as the identity-merge
+template. vCard's `UID` + `CLIENTPIDMAP`/`PID` mechanism is the older,
+more mature answer to the *same* problem — CardDAV clients use it to
+track which source each property came from and dedup the same person
+synced from multiple devices. "Phone-only contact + @-handle contact are
+the same person" is exactly that. Model merge on it.
+
+**Decision (acted on 2026-06-06):** the live `PersonEnrichmentRecordSchema`
+(`packages/shared/types/records.ts`) adopts a single vCard/URI-aligned
+**`aliases`** set — scheme-prefixed identifiers (`uid:` / `did:` /
+`handle:` / `tel:` / `mailto:`) — instead of the § 6 sketch's separate
+`externalIds` + `mergedAliases`. One field generalizes across networks and
+across the contact-sync import. When `com.voxpop.people.contact` is
+authored (§ 9), keep a canonical vCard↔lexicon mapping table next to it so
+import/export stays lossless, and reuse vCard's vocabulary (`NOTE`,
+`CATEGORIES`, `UID`) for the field names where it maps 1:1.
+
 ## Sources
 
 - AT Protocol contact namespace: <https://github.com/bluesky-social/atproto/tree/main/lexicons/app/bsky/contact>
@@ -333,6 +389,8 @@ identity-merge UI, or cross-device CRM sync.
 - `app.bsky.graph.list.json`: <https://github.com/bluesky-social/atproto/blob/main/lexicons/app/bsky/graph/list.json>
 - `app.bsky.graph.listitem.json`: <https://github.com/bluesky-social/atproto/blob/main/lexicons/app/bsky/graph/listitem.json>
 - Bluesky custom-schemas guide: <https://docs.bsky.app/docs/advanced-guides/custom-schemas>
+- vCard 4.0 (RFC 6350): <https://datatracker.ietf.org/doc/html/rfc6350>
+- jCard — JSON format for vCard (RFC 7095): <https://datatracker.ietf.org/doc/rfc7095/>
 - `lexicon-community/awesome-lexicons` registry: <https://github.com/lexicon-community/awesome-lexicons>
 - Companion: [`specs/people-enrichment-split.md`](./people-enrichment-split.md)
 - Companion: [`lexicons/README.md`](../lexicons/README.md)
