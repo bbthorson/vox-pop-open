@@ -256,6 +256,25 @@ Reads per-viewer CRM notes/tags for a contact. Empty defaults (no 404) when no e
 Writes/updates CRM notes for a contact (merge-write — partial updates don't clobber the other field). Auto-saves with debounce.
 - **Body:** `NotesUpdateSchema` — notes ≤10K; tags ≤50 entries, ≤64 chars each.
 
+### Screening Allowlist (Consumer Call App)
+
+Canonical user-authored config served by **core-api** (tier 1, like call-forwarding) at `users/{uid}/private_data/screening/rules/*`. Phase 1 is CRUD only — the ring-through-vs-async *evaluation* is Phase-2 capture-all behavior in `apps/telephony`. All bearer-required. Ships ungated (the paid gate is the Phase-2 capture-all row in `docs/feature-gates.md`). See `specs/consumer-call-app.md` § 5.
+
+A rule: `{ id, ownerId, e164, label, action: 'allow'|'screen', source: 'manual'|'contact-sync'|'callback', expiresAt, createdAt }`. A time-boxed exception is an `allow` rule with `expiresAt` set.
+
+#### `GET /api/v1/users/me/screening`
+Lists the viewer's rules, newest first. `data` = `ScreeningRuleRecord[]`.
+
+#### `POST /api/v1/users/me/screening`
+Creates a manual rule (server stamps `id`/`ownerId`/`createdAt`, `source: 'manual'`).
+- **Body:** `ScreeningRuleInputSchema` — `{ e164 (E.164), action: 'allow'|'screen', label?, expiresAt? (ISO/epoch-ms or null) }`.
+
+#### `PATCH /api/v1/users/me/screening/{ruleId}`
+Partial update (`label` / `action` / `e164` / `expiresAt`). 404 if the rule doesn't exist. `id`/`ownerId`/`source`/`createdAt` are immutable.
+
+#### `DELETE /api/v1/users/me/screening/{ruleId}`
+Removes a rule (no-op if absent). `data: null`.
+
 ### Telephony / SIP — `apps/telephony` (tier-2, root-mounted)
 
 These live on the **apps/telephony** deployable, not core-api, and are **root-mounted (not under `/api/v1/`)**. core-api's own `/api/v1/users/me/call-forwarding` + `/api/v1/call-forwarding/*` rows are the internal data-layer endpoints telephony reads/writes through; see `specs/api-ledger.md` for the full split.

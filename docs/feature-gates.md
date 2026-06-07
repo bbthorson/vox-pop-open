@@ -28,7 +28,7 @@ precedent (the call-forwarding row above), which these mirror.
 | Feature | Surface | Gate type | Status |
 | :--- | :--- | :--- | :--- |
 | Dedicated number (consumer) | Same `CallForwardingConfig.tier === 'paid'` dimension as the existing call-forwarding row, surfaced in the consumer mobile onboarding (`apps/mobile`). | n/a (record tier) | Planned (reuses existing gate dimension) |
-| Capture-all calling | The Phase-2 capture-all mode in `apps/mobile` (unconditional forwarding / give-out-a-number / native screening). Free tier = missed-call rewrite only; paid unlocks capture-all. | `tier` | Planned (feature design-only; see spec § 4) |
+| Capture-all calling | The Phase-2 capture-all mode in `apps/mobile` (unconditional forwarding / give-out-a-number / native screening). Free tier = missed-call rewrite only; paid unlocks capture-all. **The screening-allowlist data model + CRUD (core-api `GET/POST/PATCH/DELETE /api/v1/users/me/screening`) shipped ungated 2026-06-06** — storing/editing rules is free; the gate is on the *behavioral* evaluation (allow/screen ring-through), which only exists at capture-all. | `tier` | Planned (storage shipped ungated; behavioral gate lands with capture-all — see spec § 4–5) |
 | Scheduled callbacks | The A↔B↔Vox Pop bridge — every callback is up to three Twilio legs, a real cost vector. Gate the *propose/schedule* affordance. See [`specs/callback-scheduling.md`](../specs/callback-scheduling.md) § 6. | `tier` | Planned (design-only this round) |
 
 ## Future additions go below
