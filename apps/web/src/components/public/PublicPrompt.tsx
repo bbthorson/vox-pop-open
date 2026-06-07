@@ -134,9 +134,12 @@ export function PublicPrompt({ user, prompt, mode }: PublicPromptProps) {
  *   doesn't wrap embed children in the themed Shell. Without this the
  *   editorial tokens (`text-ink-*`, `border-accent-warm`, `shadow-editorial`)
  *   fall back to workspace values.
- * - Tighter fluid scales — dots use `clamp(6rem, 20vmin, 12rem)` so both
- *   axes of a narrow iframe contribute. Title floor drops to `1rem`
- *   (vs `1.5rem` on the full page) to fit alongside both dots.
+ * - Fluid dot scale — `clamp(9rem, 32vmin, 13rem)` so both axes of a narrow
+ *   iframe contribute. This MUST stay in sync with the standalone embed widget
+ *   (apps/embed/src/App.tsx), which renders the same prompt — a mismatch makes
+ *   the same prompt look a different size depending on which surface serves the
+ *   iframe. Title floor drops to `1rem` (vs `1.5rem` on the full page) to fit
+ *   alongside both dots.
  * - No share button, no AuthGateSheet, no reCAPTCHA — auth and the share
  *   affordance live on voxpop.com after the top-frame redirect.
  * - Merged-dot success state omitted — `submitPendingEmbed` always

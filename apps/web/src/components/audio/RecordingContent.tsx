@@ -60,6 +60,16 @@ export function RecordingContent({
 
     const recordingStartRef = useRef<number>(0);
 
+    // Emit the initial phase once on mount. `phase` is seeded from
+    // `hasRecording` via useState, which does NOT fire onPhaseChange — so a
+    // restored draft (mounts straight into 'review') would otherwise leave the
+    // parent's recordPhase stuck at the 'idle' default, hiding the detail form.
+    useEffect(() => {
+        onPhaseChange?.(phase);
+        // Mount-only: seed the parent with our starting phase.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
     // Sync phase with external hasRecording state
     useEffect(() => {
         if (hasRecording && phase === 'idle') updatePhase('review');
@@ -178,26 +188,27 @@ export function RecordingContent({
 
             <AnimatePresence mode="wait">
                 {/* IDLE — Mic button.
-                    Bug 4 — bumped one tier across all phases. The new-prompt
-                    page is a focused single-purpose surface, so it stays one
-                    tier larger than ReplyDot's primary (80px). Idle is the
-                    biggest (96px) since it's the sole control on screen at
-                    that point; recording + review primary unify at 80px so
-                    the central button doesn't grow-then-shrink as the phase
-                    changes. */}
+                    Sizing is unified with the canonical ReplyDot
+                    (packages/embed-ui): the central control is w-20 h-20 (80px)
+                    across idle/recording/review so it never grows-then-shrinks
+                    as the phase changes. The "more space" of this focused
+                    single-purpose surface is now carried by the surrounding
+                    DotMark container (it scales up while idle/recording, see
+                    CreatePromptForm) plus the HairlineRipple + breathing-glow,
+                    not by an outsized button. */}
                 {phase === 'idle' && (
                     <motion.button
                         key="idle"
                         type="button"
                         onClick={handleTapToRecord}
-                        className="w-24 h-24 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-lg"
+                        className="w-20 h-20 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-lg"
                         {...phaseTransition}
                         {...buttonScalePrimary}
                         aria-label="Start recording"
                         data-testid="record-audio-button"
                     >
                         <motion.span {...micBreathing}>
-                            <Mic className="h-10 w-10" />
+                            <Mic className="h-9 w-9" />
                         </motion.span>
                     </motion.button>
                 )}
@@ -216,7 +227,7 @@ export function RecordingContent({
                             {...buttonScaleSecondary}
                             aria-label="Stop recording"
                         >
-                            <Square className="h-8 w-8 fill-current" />
+                            <Square className="h-7 w-7 fill-current" />
                         </motion.button>
                     </motion.div>
                 )}
@@ -228,7 +239,13 @@ export function RecordingContent({
                         className="flex items-center gap-4"
                         {...phaseTransition}
                     >
-                        {/* Play/pause preview — primary on this phase, matches recording-stop size */}
+                        {/* Play/pause preview — kept as the 80px PRIMARY here, a
+                            deliberate divergence from ReplyDot's review phase
+                            (where Play is a 48px secondary and Send is primary).
+                            This surface has no in-dot Send — publishing happens
+                            via the form's Publish button — so Play is the only
+                            meaningful in-dot action and earns the primary slot.
+                            Different action sets, not drift. */}
                         <motion.button
                             type="button"
                             onClick={handlePlayback}
@@ -239,16 +256,15 @@ export function RecordingContent({
                             {isPlayingBack ? (
                                 <Pause className="h-8 w-8" />
                             ) : (
-                                /* `ml-1` (was `ml-0.5`) — Play triangle's
-                                   visual centroid offset is ~icon/6, so a
-                                   32px Play needs ~5.3px of compensating
-                                   left margin. The icon scaled up in Bug 4
-                                   but the margin didn't. */
+                                /* `ml-1` — Play triangle's visual centroid
+                                   offset is ~icon/6, so a 32px Play needs
+                                   ~5.3px of compensating left margin to look
+                                   centered. */
                                 <Play className="h-8 w-8 ml-1" />
                             )}
                         </motion.button>
 
-                        {/* Re-record — secondary, w-12 h-12 (was w-10 h-10) */}
+                        {/* Re-record — secondary, w-12 h-12 (matches ReplyDot secondaries) */}
                         <motion.button
                             type="button"
                             onClick={handleDiscard}

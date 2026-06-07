@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { usePromptCreation } from "@/hooks/use-prompt-creation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -127,9 +128,19 @@ export default function CreatePromptForm({
     await handleSubmitPrompt();
   };
 
+  const reducedMotion = useReducedMotion() ?? false;
+
   if (promptSubmitted) return null;
 
   const canSubmit = !!audioBlob && title.trim().length >= 3 && !isLoading && !isRecording;
+
+  // Two-stage flow: the dot owns the screen while capturing (idle/recording),
+  // and the detail form is revealed only once a recording exists (review).
+  // Gate on `audioBlob` too — a restored draft mounts RecordingContent straight
+  // into 'review' without firing onPhaseChange, so recordPhase alone would
+  // still read 'idle' (RecordingContent now also emits its initial phase on
+  // mount, but the audioBlob check is the robust belt-and-suspenders).
+  const showDetails = recordPhase === "review" || !!audioBlob;
 
   return (
     <form
@@ -157,23 +168,47 @@ export default function CreatePromptForm({
         </Alert>
       )}
 
-      {/* Record Dot */}
-      <div className="flex flex-col items-center gap-4">
-        <DotMark variant="filled" tone="primary" className="w-44 h-44 md:w-56 md:h-56">
-          <RecordingContent
-            onRecordingComplete={(blob) => setAudioBlob(blob)}
-            onDiscard={() => setAudioBlob(null)}
-            hasRecording={!!audioBlob}
-            audioBlob={audioBlob}
-            onRecordingStatusChange={(recording) => {
-              setIsRecording(recording);
-              onRecordingStatusChange?.(recording);
-            }}
-            onPermissionError={(err) => setPermissionError(err)}
-            onPhaseChange={setRecordPhase}
-            onRecordingSecondsChange={setRecordingSeconds}
-          />
-        </DotMark>
+      {/* Record Dot.
+          Capture stage (idle/recording): the dot is large and vertically
+          centered — it owns the recording area. Detail stage (review): it
+          shrinks to make room for the form revealed below. The size animates
+          via a CSS transition on the wrapper rather than Framer `layout` —
+          DotMark deliberately disables `layout` for fluid sizing (a vmin tick
+          retriggers layout measurement and cancels the inner mic's enter
+          animation; see DotMark.tsx). `motion-reduce:transition-none` honors
+          reduced-motion (there's no global CSS guard for it). */}
+      <div
+        className={cn(
+          // Animate the min-height too, so discarding a recording
+          // (showDetails true→false) doesn't snap the container to 55vh while
+          // the detail form is still mid-exit. Both endpoints are explicit
+          // lengths (min-h-0 ↔ min-h-[55vh]) — `auto` wouldn't interpolate.
+          "flex flex-col items-center gap-4 transition-[min-height] duration-500 ease-in-out motion-reduce:transition-none",
+          showDetails ? "min-h-0" : "min-h-[55vh] justify-center gap-6"
+        )}
+      >
+        <div
+          className={cn(
+            "transition-[width,height] duration-500 ease-in-out motion-reduce:transition-none",
+            showDetails ? "w-40 h-40" : "w-[min(78vw,22rem)] h-[min(78vw,22rem)]"
+          )}
+        >
+          <DotMark variant="filled" tone="primary" className="w-full h-full">
+            <RecordingContent
+              onRecordingComplete={(blob) => setAudioBlob(blob)}
+              onDiscard={() => setAudioBlob(null)}
+              hasRecording={!!audioBlob}
+              audioBlob={audioBlob}
+              onRecordingStatusChange={(recording) => {
+                setIsRecording(recording);
+                onRecordingStatusChange?.(recording);
+              }}
+              onPermissionError={(err) => setPermissionError(err)}
+              onPhaseChange={setRecordPhase}
+              onRecordingSecondsChange={setRecordingSeconds}
+            />
+          </DotMark>
+        </div>
         <div className="text-center">
           {/* Fixed-height timer slot — always occupies space so the helper
               text below (and everything after it) doesn't jump when recording
@@ -196,94 +231,111 @@ export default function CreatePromptForm({
         </div>
       </div>
 
-      {/* Title */}
-      <div className="space-y-2">
-        <Label htmlFor="title">
-          Title <span className="text-destructive">*</span>
-        </Label>
-        <Input
-          id="title"
-          data-testid="prompt-title-input"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="E.g., What inspired you to start your business?"
-          maxLength={80}
-          className={cn(
-            title.length > 0 && title.length < 3 && "border-destructive focus-visible:ring-destructive"
-          )}
-          aria-invalid={title.length > 0 && title.length < 3}
-        />
-        <div className="flex justify-between">
-          {title.length > 0 && title.length < 3 ? (
-            <p className="text-sm text-destructive" role="alert">At least 3 characters</p>
-          ) : <span />}
-          <span className={cn("text-xs", title.length >= 72 ? "text-warning" : "text-muted-foreground")}>
-            {title.length}/80
-          </span>
-        </div>
-      </div>
+      {/* Detail form — revealed only once a recording exists. Field state lives
+          in usePromptCreation (not local), so unmounting the inputs during the
+          capture stage doesn't lose anything; speech-to-text has typically
+          pre-filled Title + Description by the time this appears. */}
+      <AnimatePresence>
+        {showDetails && (
+          <motion.div
+            key="prompt-details"
+            className="space-y-8"
+            initial={reducedMotion ? false : { opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 16 }}
+            transition={{ duration: 0.35, ease: [0.4, 0, 0.2, 1] }}
+          >
+            {/* Title */}
+            <div className="space-y-2">
+              <Label htmlFor="title">
+                Title <span className="text-destructive">*</span>
+              </Label>
+              <Input
+                id="title"
+                data-testid="prompt-title-input"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="E.g., What inspired you to start your business?"
+                maxLength={80}
+                className={cn(
+                  title.length > 0 && title.length < 3 && "border-destructive focus-visible:ring-destructive"
+                )}
+                aria-invalid={title.length > 0 && title.length < 3}
+              />
+              <div className="flex justify-between">
+                {title.length > 0 && title.length < 3 ? (
+                  <p className="text-sm text-destructive" role="alert">At least 3 characters</p>
+                ) : <span />}
+                <span className={cn("text-xs", title.length >= 72 ? "text-warning" : "text-muted-foreground")}>
+                  {title.length}/80
+                </span>
+              </div>
+            </div>
 
-      {/* Description */}
-      <div className="space-y-2">
-        <Label htmlFor="description">Description</Label>
-        <Textarea
-          id="description"
-          data-testid="prompt-description-input"
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="Add context (optional)..."
-          maxLength={200}
-          className="min-h-[80px] resize-none"
-        />
-        <div className="flex justify-end">
-          <span className={cn("text-xs", description.length >= 180 ? "text-warning" : "text-muted-foreground")}>
-            {description.length}/200
-          </span>
-        </div>
-      </div>
+            {/* Description */}
+            <div className="space-y-2">
+              <Label htmlFor="description">Description</Label>
+              <Textarea
+                id="description"
+                data-testid="prompt-description-input"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Add context (optional)..."
+                maxLength={200}
+                className="min-h-[80px] resize-none"
+              />
+              <div className="flex justify-end">
+                <span className={cn("text-xs", description.length >= 180 ? "text-warning" : "text-muted-foreground")}>
+                  {description.length}/200
+                </span>
+              </div>
+            </div>
 
-      {/*
-        AT Protocol publish opt-in. Always visible — the form doesn't
-        block on knowing whether the viewer has a linked identity (no
-        need to round-trip /users/me at mount). If unconnected, the
-        /atproto/publish-prompt route returns 409 and a warning toast
-        surfaces; the prompt itself still saves successfully.
-      */}
-      <div className="pt-2">
-        <label className="flex items-start gap-3 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={publishToAtproto}
-            onChange={(e) => setPublishToAtproto(e.target.checked)}
-            disabled={isLoading}
-            className="mt-1 h-4 w-4 rounded border-border accent-primary"
-            data-testid="prompt-publish-atproto-input"
-          />
-          <div>
-            <p className="text-sm font-medium text-foreground">Publish to AT Protocol</p>
-            <p className="text-xs text-muted-foreground">
-              Mirror this prompt to your linked Bluesky identity (requires connecting in <span className="italic">Settings → Connections</span>). Failures don&apos;t affect the local prompt.
-            </p>
-          </div>
-        </label>
-      </div>
+            {/*
+              AT Protocol publish opt-in. Always visible — the form doesn't
+              block on knowing whether the viewer has a linked identity (no
+              need to round-trip /users/me at mount). If unconnected, the
+              /atproto/publish-prompt route returns 409 and a warning toast
+              surfaces; the prompt itself still saves successfully.
+            */}
+            <div className="pt-2">
+              <label className="flex items-start gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={publishToAtproto}
+                  onChange={(e) => setPublishToAtproto(e.target.checked)}
+                  disabled={isLoading}
+                  className="mt-1 h-4 w-4 rounded border-border accent-primary"
+                  data-testid="prompt-publish-atproto-input"
+                />
+                <div>
+                  <p className="text-sm font-medium text-foreground">Publish to AT Protocol</p>
+                  <p className="text-xs text-muted-foreground">
+                    Mirror this prompt to your linked Bluesky identity (requires connecting in <span className="italic">Settings → Connections</span>). Failures don&apos;t affect the local prompt.
+                  </p>
+                </div>
+              </label>
+            </div>
 
-      {/* Submit */}
-      <Button
-        type="submit"
-        data-testid="prompt-submit-button"
-        disabled={!canSubmit}
-        className="w-full h-12 text-base"
-      >
-        {isLoading ? (
-          <>
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            Publishing...
-          </>
-        ) : (
-          "Publish"
+            {/* Submit */}
+            <Button
+              type="submit"
+              data-testid="prompt-submit-button"
+              disabled={!canSubmit}
+              className="w-full h-12 text-base"
+            >
+              {isLoading ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Publishing...
+                </>
+              ) : (
+                "Publish"
+              )}
+            </Button>
+          </motion.div>
         )}
-      </Button>
+      </AnimatePresence>
     </form>
   );
 }

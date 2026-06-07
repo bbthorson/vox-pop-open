@@ -48,7 +48,7 @@ describe('CreatePromptForm', () => {
     vi.clearAllMocks();
   });
 
-  it('renders single-page form with record button and submit', async () => {
+  it('shows the record button and hides the detail form during capture (idle)', async () => {
     vi.mocked(usePromptCreation).mockReturnValue({
       state: baseMockState,
       actions: baseMockActions,
@@ -58,10 +58,12 @@ describe('CreatePromptForm', () => {
       render(<CreatePromptForm />);
     });
 
+    // Capture stage: the record dot owns the screen, the detail form is
+    // deferred until a recording exists (recording-first flow).
     expect(screen.getByTestId('create-prompt-container')).toBeDefined();
     expect(screen.getByTestId('record-audio-button')).toBeDefined();
-    expect(screen.getByTestId('prompt-title-input')).toBeDefined();
-    expect(screen.getByTestId('prompt-submit-button')).toBeDefined();
+    expect(screen.queryByTestId('prompt-title-input')).toBeNull();
+    expect(screen.queryByTestId('prompt-submit-button')).toBeNull();
   });
 
   it('renders audio preview and form fields when audio is recorded', async () => {
