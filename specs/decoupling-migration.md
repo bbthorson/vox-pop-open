@@ -4,6 +4,8 @@
 
 **Direction-document, not execution plan.** Vox Pop is pre-beta. This spec describes the target architecture and the phases required to reach it, without committing to dates. It exists so that day-to-day decisions (where to add a new service method, whether to reach for a Firebase-specific API) stay consistent with the long-term shape.
 
+> **Note (2026-06):** Phases **4a** (core-api extraction), **4b** (open-source carve-out), and **4c** (AT Protocol prompt publishing MVP) have **shipped** — see [`docs/roadmap.md`](../docs/roadmap.md) for current phase status. The portability snapshot in the Phase 2 section below reflects pre-DI state and is kept for historical context; current port status lives in the `port-route-to-core-api` / `port-serverproxy-method` skills.
+
 ## End State
 
 Three tiers:

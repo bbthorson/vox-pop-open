@@ -27,24 +27,33 @@ Explore integrating Gemini AI to enhance the user experience for both creators a
 - **BYO API Key:** Support users bringing their own Gemini API key to control costs.
 - **Account Gating:** Gate access to AI features based on account type (e.g., Free vs. Pro).
 
-### Consumer Call App — turning calls into async voice
-> **Status (2026-06):** Strategy + design locked. The mobile app becomes a **consumer call-killer**
-> (separate brand, shared backend); the web app stays the business/podcaster surface. Full strategy
-> in [`specs/consumer-call-app.md`](../specs/consumer-call-app.md); the scheduled-callback escape
-> hatch is designed in [`specs/callback-scheduling.md`](../specs/callback-scheduling.md). The
-> telephony/IVR plumbing this builds on now ships in `apps/telephony/`.
+### Mobile App — "phone + contacts replacement"
+> **Status (2026-06):** Strategy + design locked; greenfield rewrite planned. The mobile app becomes
+> a **consumer call-killer + self-grooming contacts app** (Android-first, separate brand, shared
+> backend); the web app stays the business/podcaster surface. **Unified spec (single source of
+> truth):** [`specs/mobile-app.md`](../specs/mobile-app.md) — it absorbed the former
+> `consumer-call-app.md`. The scheduled-callback escape hatch keeps its deep design in
+> [`specs/callback-scheduling.md`](../specs/callback-scheduling.md); the identity-service CRM +
+> discovery-directory work is in [`specs/people-enrichment-split.md`](../specs/people-enrichment-split.md).
+> The telephony/IVR plumbing this builds on ships in `apps/telephony/`.
 
-Replace the disruptive phone call with async voice messaging, with a trustworthy escape hatch so an
-urgent call can still happen without inconveniencing the receiver.
+Replace the disruptive phone call with async voice messaging (trustworthy escape hatch so an urgent
+call can still happen without inconveniencing the receiver) **and** replace the contacts app with a
+CRM that grooms itself instead of rotting into a junk drawer.
 
 **Phased plan (see the spec for detail):**
-- **Phase 1 (build, scoped):** Rewrite *missed* calls only — reuse existing conditional forwarding →
-  IVR → reply → inbox. Add the **screening allowlist** data model (allow/screen rules + time-boxed
-  exceptions) and a consumer onboarding flow. Ship ungated.
-- **Phase 2+ (design only now):** **Capture-all** (unconditional forwarding / give-out-a-number /
-  native OS screening — with the iOS labeling-only constraint documented); **contact sync** feeding
-  the allowlist (home: the deferred `apps/identity/` service); **scheduled callbacks** (the A↔B↔Vox
-  Pop bridge — first time-based execution in the stack, via Cloud Tasks + telephony).
+- **Phase 0 (greenfield):** New Expo CNG app + op-sqlite local-first contacts core; device-contacts
+  import; lifecycle + the "Attic" (archived = hidden-but-searchable); hybrid sync engine
+  (outbox + delta pull, LWW).
+- **Phase 1 (call-killer core):** Port the audio/reply/recording keepers; rewrite *missed* calls only
+  (reuse conditional forwarding → IVR → reply → inbox); **screening allowlist** UI (model shipped
+  2026-06-06); inbox reframed as voicemail; relationship-score + cadence display.
+- **Phase 2 (identity-service work):** Extend `PersonEnrichmentRecord` (lifecycle / score / cadence /
+  last-interaction); bulk list/delta endpoint; **contact sync** + an **opt-in, hashed discovery
+  directory** (`phone→uid`, enrolled at phone verification — separate consent).
+- **Design only now:** **Capture-all** (unconditional forwarding / give-out-a-number / native Android
+  screening — iOS is labeling-only); **scheduled callbacks** (the A↔B↔Vox Pop bridge, first
+  time-based execution in the stack, Cloud Tasks + telephony).
 - **Research only:** An open (possibly AT-Proto) spam-number directory — risk-first; not committed.
 
 **North star (years out):** infrastructure a telecom could adopt to sunset legacy voice. Framing

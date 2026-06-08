@@ -66,7 +66,6 @@ in the file describe the role each origin plays.
 - `docs/decisions/client-caller-split.md` — historical decision record.
 - `specs/decoupling-migration.md` — Phase-4 narrative.
 - `specs/drafts/embed-widget-carve-out.md` — draft proposal.
-- `specs/drafts/openapi-generation.md` — draft proposal.
 
 ### Not in scope for a hostname migration
 

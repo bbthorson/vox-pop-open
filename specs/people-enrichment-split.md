@@ -19,6 +19,17 @@
 > contacts/people, what shapes we'd reuse, and the two-lexicon model
 > (`com.voxpop.people.contact` record + `com.voxpop.people.*` RPC)
 > for the eventual `apps/identity/` surface.
+>
+> **Update (2026-06): built, and now being extended.** The "do not
+> implement yet" recommendation below (§ 7–8) was **superseded** —
+> `apps/identity/` was extracted as a tier-2 service (PR #574), the
+> `PersonEnrichmentRecord` (Option D keying, § 2/§ 4) ships with
+> `notes` / `tags` / `aliases`, and `GET /people/merge-map` +
+> per-target notes/merge routes are live. The mobile redesign now
+> **extends** this surface — see **§ 9** for the new CRM fields and the
+> opt-in discovery directory. The authoritative product context is
+> [`mobile-app.md`](./mobile-app.md) (§ 5, § 7); this doc is the
+> identity-service design detail it points back to.
 
 ## 1. Current state — what "people" data actually exists today
 
@@ -254,3 +265,66 @@ items/{id}`) is the real mechanical migration in the data-separation
 backlog. That one *does* have a fat canonical record full of paid-tier
 output to slim down — and it has identifier alignment (the reply id is
 the same id used in the enrichment namespace). Tackle that next.
+
+## 9. Mobile-redesign extensions (2026-06)
+
+The mobile "phone + contacts replacement" rewrite ([`mobile-app.md`](./mobile-app.md))
+turns this enrichment surface into the durable, cross-device home for a
+self-grooming contacts CRM. Three additions sit on top of the
+already-built service:
+
+### 9.1 New CRM fields on `PersonEnrichmentRecord`
+
+Add to `PersonEnrichmentRecordSchema`
+([packages/shared/types/records.ts](../packages/shared/types/records.ts)),
+all optional and per-viewer (keyed `${viewerUid}_${targetUid}`, Option D):
+
+- `lifecycleStatus`: `'active' | 'dormant' | 'archived'` — the
+  "anti-junk-drawer" lifecycle. `archived` = the **Attic** (hidden from
+  the mobile main list, still FTS-searchable on-device). **Note:**
+  *blocked* is **not** a lifecycle state — blocking is a
+  `ScreeningRule { action: 'screen' }` in core-api (the behavioral truth
+  telephony reads), so we don't carry two competing block flags.
+- `cadenceDays`: `number` — desired days between contact.
+- `lastInteractionTs`: timestamp — last meaningful interaction (seeded
+  from resolved replies/calls; calendar/call-history backfill is
+  deferred).
+- `relationshipScore`: `number` — **backend-computed** decay score from
+  `lastInteractionTs` vs. `cadenceDays`, so web + mobile show the same
+  number. Compute-on-read initially, or a daily `functions` decay sweep
+  if read-time cost shows up.
+
+These mirror to the device's `crm_enrichment_mirror` table and edit
+offline via the outbox (LWW per field on `updatedAt`).
+
+### 9.2 Bulk list / delta endpoint
+
+Today the service exposes only per-target `GET/POST /people/:targetUid/notes`
+and `GET /people/merge-map`. The device needs to **pull every enrichment
+for a viewer** efficiently to reconcile its mirror. Add a list/delta route
+(e.g. `GET /people/enrichments?since=<ts>`) over the existing
+prefix-range query on the composite doc id; domain logic in
+`packages/hosted/services/person-enrichments.ts`, Firebase binding in
+`apps/identity/src/adapters/outbound/firebase/person-enrichments-dependencies.ts`.
+
+### 9.3 Discovery directory (opt-in, hashed) + `importContacts`
+
+A Bluesky/Signal-style **`HMAC(e164) → uid`** index of users who have
+**opted in** — used to resolve a host's imported address book against
+known VoxPop accounts and write a `tel:`→`uid:` link into the matched
+person's existing `aliases` array.
+
+- **Opt-in is its own consent**, enrolled at **phone verification on the
+  public pages** — *separate* from call-forwarding setup. (Silent
+  enrolment is the move that burned Bluesky/Facebook; don't.)
+- **MVP hashing = transient server-side HMAC**: device sends normalized
+  E.164 over TLS; the service hashes with a server-side pepper, matches,
+  discards plaintext, persists only `HMAC` + uid. No plaintext at rest.
+- **Hardening path = blind pairwise hashing (Argon2id)** so the server
+  never sees plaintext — known upgrade, not MVP.
+- RPC naming aligns with the people-lexicon plan: `importContacts`,
+  `mergeContacts`, `removeData`.
+
+The directory protects *the verified population's* numbers; the host's
+own resolved contacts are the host's first-party data already (they own
+the plaintext). The two are different layers, not a trade-off.

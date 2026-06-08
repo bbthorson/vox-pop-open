@@ -105,7 +105,7 @@ Clients are read-side surfaces that render views. Each client may also embed a *
 | apps/web dashboard | Renders creator's data (prompts, replies, people) | Web door: creator's audio-recording UI |
 | apps/web `/(public)/*` | Renders public profile pages, public prompt pages (audience-facing) | Embed door (test integration on homepage today) |
 | apps/mobile | Renders feed, prompt detail, people list | Mobile door: mobile audio recorder |
-| apps/embed/ (future) | n/a (it's a door, not a viewer) | Embed door: iframe loaded by third-party sites |
+| apps/embed/ (shipped PR #450) | n/a (it's a door, not a viewer) | Embed door: iframe loaded by third-party sites |
 | Future third-party AT Proto clients | Read core-api directly | (depends on the client) |
 
 **Clients only read from tier 1 + tier 2.** They never write directly to Firestore. Writes go through core-api's REST API (for canonical) or hosted service REST APIs (for tier-2-owned state like CRM notes).
@@ -324,9 +324,9 @@ Re-applying the heuristics from §6 to existing endpoints. Status as of 2026-05-
 In rough priority order:
 
 1. ~~**Reply notes split**~~ — **Done** (PR #403). Canonical worked example for the namespace pattern, captured in the `split-to-enrichments` skill.
-2. **People enrichment split** — base list already in core-api (PR-F2). Originally described as moving "phone + CRM-merge fields still co-located with the canonical record" — but on closer inspection there *is* no canonical `PersonRecord`: phone lives in Firebase Auth (external), CRM notes already live in their own subcollection at `users/{viewerUid}/crm/{handle}`, and identity-merge state doesn't exist yet. See [people-enrichment-split.md](people-enrichment-split.md) for the full design pass — including the proposed `personId` shape (`${viewerUid}_${targetUid}`), the phone-caching tradeoff (don't), and the migration plan. The conclusion: implementation deferred until apps/identity/ is being planned; the design doc preserves the answers so they don't have to be re-derived.
+2. ~~**People enrichment split**~~ — **Done** (PR #574). The full design pass in [people-enrichment-split.md](people-enrichment-split.md) chose `personId = ${viewerUid}_${targetUid}` (Option D), kept phone sourced from Firebase Auth (no cache), and shipped the `PersonEnrichmentRecord` (notes/tags/aliases) inside the `apps/identity/` deployable rather than core-api. See that doc's §9 for the in-flight mobile-redesign extensions (lifecycle/score/cadence fields + opt-in discovery directory).
 3. **AI enrichments to namespace** — transcription, summaries, sentiment, voice-isolation output, social-video output etc. currently live in `replies/{id}` canonical record alongside structural fields. Should move to `enrichments/replies/items/{id}` to keep the canonical record minimal. Async writes via `functions/` triggers stay where they are; this is a Firestore field-relocation, not a runtime change. **The migration plan is staged across four PRs** to manage rollback risk — see [ai-enrichment-split.md](ai-enrichment-split.md) for the field-by-field decisions (15 fields move, `waveformPeaks` + `audioDurationSec` intentionally stay canonical), the public-view-strip rules, and the per-stage scope estimates.
-4. **`apps/identity/` deployable** — speculative tier-2 service for phone + CRM-merge + identity-merge. Not planned; tracked here as the natural sequel once the people enrichment split lands.
+4. ~~**`apps/identity/` deployable**~~ — **Done** (PR #574). Tier-2 service carrying per-viewer CRM notes/tags + identity-merge at `enrichments/people/items/{viewerUid}_{targetUid}`; domain logic in `packages/hosted`. See [people-enrichment-split.md](people-enrichment-split.md).
 
 ---
 
@@ -348,7 +348,7 @@ Worked example: see the people split outline in §11 candidate #2.
 ## 13. Open Questions
 
 - **Read-path latency.** Two Firestore reads per record (canonical + enrichments) means ~2× the per-record read cost. Probably fine in practice (Firestore parallel reads are cheap), but worth measuring on real data once we have it.
-- **Where does identity-merge logic live initially?** The "people" enrichment service is a future apps/identity/, but for now this code can sit in apps/web. Question: when does it earn its own deployable? Probably when there's enough surface (phone-merge + email-merge + atproto-merge + creator-CRM-merge UI) to be tedious as part of apps/web.
+- ~~**Where does identity-merge logic live initially?**~~ **Resolved** — it earned its own deployable, `apps/identity/` (PR #574), with domain logic in `packages/hosted`. (Originally expected to sit in apps/web until phone/email/atproto/CRM-merge surfaces accumulated; the mobile-redesign CRM + contact-sync work was the surface that tipped it.)
 - **Embed widget physical home.** Stays in apps/web (test homepage today). When does it graduate to apps/embed/? Trigger: real third-party site embeds → versioning + caching matter → carve out.
 - **API door (programmatic POST).** Do we expose `POST /api/v1/replies` directly on core-api (with a bearer token) and call that "the API door," or build a separate apps/api-gateway/? Probably the former — core-api's REST surface already accepts programmatic calls.
 - **Backpressure on partial enrichment failure.** If core-api primitive fetch succeeds but enrichment read fails, serve partial-with-null enrichment or 500? Probably partial-with-null for resilience; needs a per-feature call.

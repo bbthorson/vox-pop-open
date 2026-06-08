@@ -9,7 +9,7 @@ The onboarding process is implemented as a sequence of granular API calls from t
 ### 1. Identity (Claim Handle)
 The user chooses a unique handle. This establishes their identity in the system.
 
-- **Endpoint:** `POST /api/handles/claim`
+- **Endpoint:** `POST /api/v1/users/me/handle`
 - **Body:** `{ handle: string }`
 - **Result:** Reserves the handle and associates it with the user's UID.
 
@@ -19,13 +19,13 @@ The user is prompted to grant necessary browser permissions (Microphone, Notific
 ### 3. Profile Setup
 The user provides their display name and a brief bio.
 
-- **Endpoint:** `PATCH /api/users/me`
+- **Endpoint:** `PATCH /api/v1/users/me`
 - **Body:** `{ displayName: string, bio: string }`
 
 ### 4. Enrichment & Intent
 The user specifies how they plan to use Vox Pop and optionally provides an RSS feed URL for enrichment.
 
-- **Endpoint:** `PATCH /api/users/me`
+- **Endpoint:** `PATCH /api/v1/users/me`
 - **Body:** `{ usageIntent: string, rssFeedUrl?: string }`
 
 ## Technical Implementation

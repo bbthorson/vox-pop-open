@@ -87,7 +87,7 @@ Design is complete. Implementation deliberately deferred until `apps/identity/` 
 
 **File:** `apps/mobile/src/services/people.ts`
 
-All four methods (`getPeopleList`, `getPersonReplies`, `getPersonNotes`, `updatePersonNotes`) return empty or no-op. Awaiting mobile rewrite architecture decision on data source.
+All four methods (`getPeopleList`, `getPersonReplies`, `getPersonNotes`, `updatePersonNotes`) return empty or no-op. **The architecture decision this was waiting on is now made** ([`specs/mobile-app.md`](../specs/mobile-app.md) § 3, § 5, § 7): the greenfield rewrite owns contacts/CRM via an op-sqlite local mirror synced against the `apps/identity/` service (`PersonEnrichmentRecord`), so this stub is superseded by the rewrite rather than patched in place.
 
 ---
 

@@ -1,6 +1,6 @@
 # Client-side `/api/v1/*` caller split — decision spec
 
-**Status:** Option B approved 2026-04-26 and shipped through Phase 4+ (handler retirement; cross-origin auth handled via server-side bearer-forwarding from apps/web RSC to core-api, rather than the cookie-domain consolidation originally sketched). The current auth topology is documented in [`specs/auth-architecture.md`](auth-architecture.md) § Cross-Origin Topology. This file is retained as the historical decision record.
+**Status:** Option B approved 2026-04-26 and shipped through Phase 4+ (handler retirement; cross-origin auth handled via server-side bearer-forwarding from apps/web RSC to core-api, rather than the cookie-domain consolidation originally sketched). The current auth topology is documented in [`specs/auth-architecture.md`](../../specs/auth-architecture.md) § Cross-Origin Topology. This file is retained as the historical decision record.
 
 **Recommendation (kept for record):** Option B (full flip, except `/auth/session`). Phased rollout via env-var gate, keep apps/web as a fallback during burn-in.
 

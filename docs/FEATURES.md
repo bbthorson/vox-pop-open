@@ -18,7 +18,7 @@ Voice-messaging primitives. Lives in `apps/core-api/`, `packages/core/`, `packag
 | Reply CRUD (create, read, status, notes, bulk actions, author-data) | `apps/core-api/src/adapters/inbound/rest/replies.ts`, `apps/core-api/src/adapters/inbound/rest/prompts-replies.ts`, `packages/core/services/replies.ts` | Phase 4a |
 | User profiles, handle claim + availability check | `apps/core-api/src/adapters/inbound/rest/users-me.ts`, `apps/core-api/src/adapters/inbound/rest/users.ts`, `packages/core/services/users.ts` | Phase 4a |
 | Organizations (create, members, invites, role mgmt, slug uniqueness) | `apps/core-api/src/adapters/inbound/rest/organizations.ts`, `packages/core/services/organizations.ts` | Phase 4a |
-| Inbox aggregation across the viewer's prompts | `apps/core-api/src/routes/inbox.ts` | Phase 4a |
+| Inbox view across the viewer's prompts | Client-side composition over the `/prompts` + `/replies` primitives — no dedicated core-api route | Phase 4a |
 | Reply search across the viewer's replies | `apps/core-api/src/adapters/inbound/rest/replies-search.ts` | Phase 4a |
 | Aggregated profile / org-profile views (public) | `apps/core-api/src/adapters/inbound/rest/users-profile.ts`, `apps/core-api/src/adapters/inbound/rest/organizations.ts` | Phase 4a |
 | Audio storage abstraction + signed-URL serving | `apps/core-api/src/adapters/inbound/rest/audio.ts`, `packages/core/services/storage.ts`, `apps/core-api/src/adapters/outbound/firebase/storage-dependencies.ts` | Phase 4a |

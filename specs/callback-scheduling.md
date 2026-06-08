@@ -1,7 +1,7 @@
 # Spec: Scheduled Callbacks — the escape hatch (design only)
 
 > **Status (2026-06):** Architecture / design only. **No implementation this round.** This is the
-> trust anchor for the consumer call app ([`consumer-call-app.md`](./consumer-call-app.md) § 7):
+> trust anchor for the mobile call-killer ([`mobile-app.md`](./mobile-app.md) § 8):
 > the mechanism that lets people route *every* call to async voice while still believing an urgent
 > call can happen — without the receiver being the one inconvenienced.
 
@@ -38,7 +38,7 @@ Vox Pop calls A → "Ready to talk to B?"
 Call completes → CallbackRequest: completed
 ```
 
-A time-boxed `allow` screening rule (see [`consumer-call-app.md`](./consumer-call-app.md) § 5) is
+A time-boxed `allow` screening rule (see [`mobile-app.md`](./mobile-app.md) § 6) is
 **auto-inserted** around T so the bridge call to B rings through even under capture-all screening.
 
 ## 3. Data model

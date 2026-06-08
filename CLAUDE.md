@@ -184,9 +184,8 @@ Read these specific architectural documents when working in their domains:
 *   **Design System & UI Theme (Workspace):** Read `specs/design-system.md`
 *   **Editorial Register (Public Pages):** Read `specs/design-system-public.md`
 *   **Audio Pipeline (record → upload → AI):** Read `specs/audio-pipeline.md`
-*   **Mobile App (Expo / React Native):** Read `specs/mobile-app.md`
-*   **Consumer Call App (mobile as a consumer call-killer — positioning, capture phases, screening allowlist, contact sync, codebase/hosting placement):** Read `specs/consumer-call-app.md`
-*   **Scheduled Callbacks (A↔B↔VoxPop bridge escape hatch — design only, Cloud Tasks + telephony):** Read `specs/callback-scheduling.md`
+*   **Mobile App (the unified mobile spec — "phone + contacts replacement", Android-first; product strategy, capture phases, hybrid local-first/backend-canonical data model, op-sqlite, contacts/CRM lifecycle + Attic, screening allowlist, contact sync + opt-in discovery directory, callback escape-hatch summary, codebase/hosting, phased build plan):** Read `specs/mobile-app.md`. Single source of truth; `specs/consumer-call-app.md` is now a redirect stub merged into it.
+*   **Scheduled Callbacks (A↔B↔VoxPop bridge escape hatch — design only, Cloud Tasks + telephony; the deep design behind `mobile-app.md` § 8):** Read `specs/callback-scheduling.md`
 *   **AT Protocol Lexicon Alignment:** Read `lexicons/README.md`
 *   **AT Protocol Prompt Publishing (Phase 4c plan, in open-core):** Read `specs/4c-atproto-prompts.md`
 *   **Local Dev Stack (one-command `npm run dev:stack` — emulators + core-api + web + seed; ports, env, dev-login, troubleshooting Node 22 / Java / port collisions):** Read `docs/local-dev.md`
