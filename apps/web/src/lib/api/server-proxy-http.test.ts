@@ -194,9 +194,9 @@ describe('httpImpl.feeds.getCachedHandleResolution', () => {
 
     it('GETs the parity endpoint with cookie forwarded and returns body.data', async () => {
         // Mock fixture satisfies `HandleResolutionSchema`: discriminant + a
-        // minimal valid `ProfileView` (only `id` is strictly required). Zod
-        // fills `.default(0)` fields (unread/newReplier counts) on parse;
-        // expectations include those defaults.
+        // minimal valid `ProfileViewBasic` (only `id` is strictly required).
+        // The public resolve endpoint returns the PII-stripped basic shape, so
+        // there are no admin `.default(0)` fields — the profile round-trips as-is.
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true,
             json: async () => ({ success: true, data: { type: 'user', profile: { id: 'u1' } } }),
@@ -212,7 +212,7 @@ describe('httpImpl.feeds.getCachedHandleResolution', () => {
         expect(init.cache).toBe('no-store');
         expect(result).toEqual({
             type: 'user',
-            profile: { id: 'u1', unreadReplyCount: 0, newReplierCount: 0 },
+            profile: { id: 'u1' },
         });
     });
 
@@ -328,8 +328,9 @@ describe('httpImpl.feeds.getCachedUserProfileData', () => {
         // Mock fixture satisfies `UserProfileDataSchema`: `profileUser` is
         // a minimal valid `ProfileView` (only `id` required), and the two
         // array fields are empty (matches the in-process impl which returns
-        // empty `replies`/`repliers` by design). Zod fills `.default(0)`
-        // fields on parse, so the returned profile includes those defaults.
+        // empty `replies`/`repliers` by design). The public profile endpoint
+        // returns the PII-stripped basic `profileUser` — no admin `.default(0)`
+        // fields — so the profile round-trips as just `{ id }`.
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true,
             status: 200,
@@ -347,7 +348,7 @@ describe('httpImpl.feeds.getCachedUserProfileData', () => {
         expect(init.headers).toEqual({ authorization: 'Bearer profile-session' });
         expect(init.cache).toBe('no-store');
         expect(result).toEqual({
-            profileUser: { id: 'dana_uid', unreadReplyCount: 0, newReplierCount: 0 },
+            profileUser: { id: 'dana_uid' },
             allPromptsWithReplies: [],
             repliers: [],
         });

@@ -4,11 +4,11 @@ import React from 'react';
 import Link from 'next/link';
 import { Play } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { type PromptView } from 'shared/types';
+import { type PromptViewPublic } from 'shared/types';
 import { DotMark, EditorialMeta } from '@vox-pop/embed-ui';
 
 interface EditorialPromptCardProps {
-    prompt: PromptView;
+    prompt: PromptViewPublic;
     /** Handle used in the URL — org slug or user handle. */
     handle: string;
     /**

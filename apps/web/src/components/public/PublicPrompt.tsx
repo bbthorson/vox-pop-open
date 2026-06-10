@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { ProfileView, PromptView } from 'shared/types';
+import { ProfileViewBasic, PromptView } from 'shared/types';
 import { APP_CONFIG } from '@/config/app';
 import { getAudioProxyUrl } from '@/config/dashboard';
 import { Share2 } from 'lucide-react';
@@ -32,7 +32,7 @@ import {
 } from '@vox-pop/embed-ui';
 
 interface PublicPromptProps {
-    user: ProfileView;
+    user: ProfileViewBasic;
     prompt: PromptView;
     mode?: string;
 }
@@ -145,7 +145,7 @@ export function PublicPrompt({ user, prompt, mode }: PublicPromptProps) {
  * - Merged-dot success state omitted — `submitPendingEmbed` always
  *   navigates the top frame before it would render.
  */
-function EmbedPublicPrompt({ user, prompt }: { user: ProfileView; prompt: PromptView }) {
+function EmbedPublicPrompt({ user, prompt }: { user: ProfileViewBasic; prompt: PromptView }) {
     // Recording / upload errors surface below the dots — ReplyDot lives inside
     // a round `overflow-hidden` DotMark that clips wide captions.
     const [replyError, setReplyError] = useState<string | null>(null);
@@ -241,7 +241,7 @@ function EmbedPublicPrompt({ user, prompt }: { user: ProfileView; prompt: Prompt
 // Editorial layout (non-embed)
 // =============================================================================
 
-function EditorialPublicPrompt({ user, prompt }: { user: ProfileView; prompt: PromptView }) {
+function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; prompt: PromptView }) {
     const authPort = useAuthAdapter();
     const authState = useAuthState();
     const authedUser = authState.status === 'signed-in' ? authState.user : null;

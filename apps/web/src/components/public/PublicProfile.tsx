@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { motion, MotionConfig } from 'framer-motion';
-import { ProfileView, PromptView } from 'shared/types';
+import { ProfileViewBasic, PromptViewPublic } from 'shared/types';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { getInitials } from '@/lib/utils/get-initials';
 import { jsonLd } from '@/lib/utils/json-ld';
@@ -19,8 +19,11 @@ import {
 } from '@vox-pop/embed-ui';
 
 interface PublicProfileProps {
-    user: ProfileView;
-    prompts: PromptView[];
+    // Public storefront — the profile is projected to the basic (PII-stripped)
+    // shape by `feedService.getUserProfileData`. This component only ever reads
+    // public fields (handle, displayName, bio, avatar, website, links, bluesky).
+    user: ProfileViewBasic;
+    prompts: PromptViewPublic[];
 }
 
 /**
