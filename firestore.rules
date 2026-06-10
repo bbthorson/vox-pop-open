@@ -10,22 +10,40 @@ service cloud.firestore {
 
     // Users collection
     match /users/{userId} {
-      // A user can be created if they are authenticated and their UID matches.
-      // We explicitly BAN writing phoneNumber to public docs to prevent PII leaks.
-      allow create: if isOwner(userId) && !('phoneNumber' in request.resource.data);
+      // ALLOWLIST (not denylist) of fields a first-party CLIENT may write to its
+      // own user doc. Everything else — tier, status, orgMemberships,
+      // deactivatedAt, email, phoneNumber, isVerified, badges, stats, bluesky,
+      // handle (changes go through /api/users/update), … — is Admin-SDK-only,
+      // set via core-api, which bypasses these rules. An allowlist is
+      // secure-by-default: any new sensitive field is locked out automatically
+      // rather than leaking until someone remembers to add it to a denylist.
+      //
+      // The complete client write surface (verified across web + mobile):
+      //   - create: LoginWidget writes {id, handle, createdAt}
+      //   - update: LoginWidget's replier-info form merges {displayName, bio}
+      function isClientCreateShape() {
+        return request.resource.data.keys().hasOnly(['id', 'handle', 'createdAt', 'displayName', 'bio']);
+      }
+      function onlyEditableFieldsChanged() {
+        // `id`, `createdAt`, `handle`, `tier`, etc. are absent from this set, so
+        // they are immutable from the client (can't be added, removed, or changed).
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'bio']);
+      }
 
-      // Allow authenticated users to read profiles. Public pages use Admin SDK (server-side).
-      allow read: if request.auth != null;
+      // Create: owner only, and only the client-writable fields (which excludes
+      // phoneNumber and every privileged/admin field).
+      allow create: if isOwner(userId) && isClientCreateShape();
 
-      // Only the owner can update their profile.
-      // Updates must not contain phoneNumber.
-      // Updates must not change the handle (handle changes must use the /api/users/update endpoint).
-      // We verify essential schema fields exist in the final document state.
-      allow update: if isOwner(userId)
-                    && request.resource.data.keys().hasAll(['id', 'createdAt'])
-                    && !('phoneNumber' in request.resource.data)
-                    && request.resource.data.handle == resource.data.handle
-                    && request.resource.data.createdAt is timestamp;
+      // Reads: owner-only `get`. `list`/enumeration is blocked entirely — clients
+      // never list users; public profile pages and cross-user reads go through
+      // core-api (Admin SDK), which bypasses these rules.
+      allow get: if isOwner(userId);
+      allow list: if false;
+
+      // Update: owner only, and only displayName/bio may change. This subsumes
+      // the previous guards (no phoneNumber, immutable handle, no tier/status
+      // escalation) — none of those fields are in the editable allowlist.
+      allow update: if isOwner(userId) && onlyEditableFieldsChanged();
 
       // Deleting users should be handled by a server-side process (Admin SDK).
       allow delete: if false;
@@ -154,10 +172,15 @@ service cloud.firestore {
 
       // Members can read the org details
       allow read: if isMember();
-      
-      // Valid authenticated users can create organizations
-      allow create: if request.auth != null;
-      
+
+      // CREATE BLOCKED: org creation goes through core-api
+      // (`createOrganizationWithOwner`, Admin SDK — bypasses these rules). The
+      // old `if request.auth != null` let any signed-in client create an org doc
+      // with arbitrary billing fields (`tier:'enterprise'`, `subscriptionStatus:
+      // 'active'`, `domainVerified:true`), since no client path exists this only
+      // closed an abuse vector.
+      allow create: if false;
+
       // Only admins can update organization details
       allow update: if isOrgAdmin();
 
