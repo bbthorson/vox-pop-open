@@ -19,6 +19,7 @@ import {
 import { Globe, Headphones, Mic } from 'lucide-react';
 import { getInitials } from '@/lib/utils/get-initials';
 import { jsonLd } from '@/lib/utils/json-ld';
+import { safeHref } from '@/lib/utils/safe-href';
 import { APP_CONFIG } from '@/config/app';
 
 interface OrgPublicProfileProps {
@@ -133,7 +134,7 @@ export function OrgPublicProfile({ org, prompts, rssSummary }: OrgPublicProfileP
                         )}
                         {record.websiteUrl && (
                             <a
-                                href={record.websiteUrl}
+                                href={safeHref(record.websiteUrl)}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="mt-1 inline-flex items-center gap-1.5 text-sm text-ink-muted hover:text-ink-strong transition-colors"

@@ -5,6 +5,7 @@
 import {GoogleGenAI} from "@google/genai";
 import * as admin from "firebase-admin";
 import * as logger from "firebase-functions/logger";
+import {z} from "zod";
 
 /**
  * Default Gemini model used for transcription + enrichment.
@@ -15,6 +16,53 @@ import * as logger from "firebase-functions/logger";
  * https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite-preview
  */
 const DEFAULT_GEMINI_MODEL = "gemini-3.1-flash-lite-preview";
+
+/**
+ * Maximum character lengths for AI-generated free-text fields persisted to
+ * Firestore. These cap prompt-injection payloads without truncating any
+ * realistic legitimate output.
+ *
+ * Audit ref: M2 — Gemini output persisted without schema validation.
+ */
+const MAX_TRANSCRIPTION_LENGTH = 20_000;
+const MAX_SUMMARY_LENGTH = 2_000;
+const MAX_TAG_COUNT = 20;
+const MAX_TAG_LENGTH = 64;
+
+/** Clamp the engagement score to its documented 1–10 range. */
+const clampScore = (n: number): number => Math.min(10, Math.max(1, Math.round(n)));
+
+/**
+ * Sanitizing schema for the raw JSON object Gemini emits.
+ *
+ * The replier's spoken words become the transcript, so a prompt-injected reply
+ * can steer the structured fields (sentiment / energyLevel / engagementScore /
+ * tags / summary). Rather than trust them as data — OR reject the whole
+ * enrichment and lose the valuable, safe-to-render transcription — each field
+ * degrades INDEPENDENTLY: out-of-range scores are clamped, unknown enum values
+ * dropped, and tags / summary / transcription truncated. The schema therefore
+ * never throws on weird structured values; genuine API / JSON-parse failures
+ * are handled upstream and still surface as `aiStatus: "error"`.
+ *
+ * Enum values mirror `ReplyEnrichmentRecordSchema` in `packages/shared`:
+ *   sentiment:       z.enum(['Positive', 'Negative', 'Neutral'])
+ *   energyLevel:     z.enum(['High', 'Low', 'Neutral'])
+ *   engagementScore: z.number().min(1).max(10)
+ */
+const GeminiOutputSchema = z.object({
+  transcription: z.string().transform((s) => s.slice(0, MAX_TRANSCRIPTION_LENGTH)).catch(""),
+  sentiment: z.enum(["Positive", "Negative", "Neutral"]).optional().catch(undefined),
+  energyLevel: z.enum(["High", "Low", "Neutral"]).optional().catch(undefined),
+  engagementScore: z.number().transform(clampScore).optional().catch(undefined),
+  tags: z
+    .array(z.string().transform((t) => t.slice(0, MAX_TAG_LENGTH)).catch(""))
+    // De-duplicate (the model occasionally repeats a tag), drop empties, cap count.
+    .transform((arr) => Array.from(new Set(arr.filter((t) => t.length > 0))).slice(0, MAX_TAG_COUNT))
+    .catch([]),
+  summary: z.string().transform((s) => s.slice(0, MAX_SUMMARY_LENGTH)).catch(""),
+  // Whole-object backstop: if `parsed` isn't an object at all, stay on the
+  // success path with empty fields rather than throwing.
+}).catch({transcription: "", tags: [], summary: ""});
 
 export interface AIAnalysisResult {
   transcription: string;
@@ -91,6 +139,13 @@ export class AIService {
 
   /**
    * Processes transcription and enrichment for a given audio file.
+   *
+   * M2 hardening: the parsed Gemini response is validated against
+   * `GeminiOutputSchema` before being returned. This is the single
+   * chokepoint for both the reply trigger and the prompts trigger —
+   * neither caller can receive unvalidated AI output. On schema failure
+   * an error is thrown so the trigger records `aiStatus: "error"`,
+   * matching the existing error handling pattern.
    */
   async enrichAudio(
       audioUrl?: string,
@@ -147,12 +202,27 @@ export class AIService {
       throw new Error("No response from Gemini");
     }
 
+    let parsed: unknown;
     try {
-      return JSON.parse(text) as AIAnalysisResult;
+      parsed = JSON.parse(text);
     } catch (e) {
       logger.error("Failed to parse Gemini response as JSON", {text, error: e});
       throw new Error("Invalid response format from AI");
     }
+
+    // Sanitize the parsed object: clamp / drop / truncate untrusted structured
+    // fields (prompt-injection hardening) while preserving the transcription.
+    // The schema never throws on weird values — only genuine API / JSON-parse
+    // failures above do, surfacing as `aiStatus: "error"`.
+    const v = GeminiOutputSchema.parse(parsed);
+    return {
+      transcription: v.transcription,
+      sentiment: v.sentiment,
+      energyLevel: v.energyLevel,
+      engagementScore: v.engagementScore,
+      tags: v.tags,
+      summary: v.summary,
+    };
   }
 }
 

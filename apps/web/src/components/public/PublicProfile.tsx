@@ -10,6 +10,7 @@ import { APP_CONFIG } from '@/config/app';
 
 import { EditorialPromptCard } from '@/components/public/EditorialPromptCard';
 import { EditorialDivider } from '@/components/public/EditorialDivider';
+import { safeHref } from '@/lib/utils/safe-href';
 import {
     DotMark,
     EditorialDisplay,
@@ -100,7 +101,7 @@ export function PublicProfile({ user, prompts }: PublicProfileProps) {
                                 {user.website && (
                                     <li>
                                         <a
-                                            href={user.website}
+                                            href={safeHref(user.website)}
                                             target="_blank"
                                             rel="noopener noreferrer me"
                                             className="text-accent-warm underline underline-offset-2 decoration-accent-warm/40 hover:decoration-accent-warm break-all"
@@ -112,7 +113,7 @@ export function PublicProfile({ user, prompts }: PublicProfileProps) {
                                 {user.links?.map((link) => (
                                     <li key={`${link.label}:${link.url}`}>
                                         <a
-                                            href={link.url}
+                                            href={safeHref(link.url)}
                                             target="_blank"
                                             rel="noopener noreferrer me"
                                             className="text-accent-warm underline underline-offset-2 decoration-accent-warm/40 hover:decoration-accent-warm break-all"

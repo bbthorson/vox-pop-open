@@ -43,7 +43,7 @@ import type { ReplyEnrichmentRecord } from "@vox-pop/shared";
  * `id`), TypeScript will error here, prompting a sync of this set.
  */
 type _EnrichmentField = Exclude<keyof ReplyEnrichmentRecord, "id">;
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
+ 
 const _AI_ENRICHMENT_FIELDS_GUARD = {
     notes: true,
     aiStatus: true,
