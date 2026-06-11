@@ -19,7 +19,7 @@ const { app } = await import('../../../app.js');
 const ivrServiceMod = await import('../../../lib/ivr-service.js');
 const forwardingMod = await import('../../../lib/forwarding.js');
 
-const SYSTEM_TOKEN = 'test-system-token-xyz';
+const SYSTEM_TOKEN = 'test-system-token-xyz-abcdef-1234'; // 32 chars
 const systemAuth = { authorization: `Bearer ${SYSTEM_TOKEN}` };
 const formContent = 'application/x-www-form-urlencoded';
 

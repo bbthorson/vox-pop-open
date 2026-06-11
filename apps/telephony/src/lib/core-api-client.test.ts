@@ -14,7 +14,7 @@ const originalBase = process.env.CORE_API_BASE_URL;
 const originalToken = process.env.SYSTEM_AUTH_TOKEN;
 
 const BASE = 'https://core-api.test.example';
-const SYSTEM_TOKEN = 'test-system-token-xyz';
+const SYSTEM_TOKEN = 'test-system-token-xyz-abcdef-1234'; // 32 chars
 
 beforeEach(() => {
     process.env.CORE_API_BASE_URL = BASE;

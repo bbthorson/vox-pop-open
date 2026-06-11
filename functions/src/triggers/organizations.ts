@@ -23,13 +23,29 @@ export const onOrgMembershipChanged = onDocumentWritten(
                 .where("userId", "==", userId)
                 .get();
 
-            // Build the orgMemberships map (only accept known roles)
+            // Build the orgMemberships map (only accept known roles).
+            // Use the Firestore document PATH to derive the orgId rather than
+            // trusting the `orgId` field inside the doc body — path params are
+            // authoritative (enforced by Firestore rules); body fields are
+            // client-writable (L8 defense-in-depth fix).
+            // Path shape: organizations/{orgId}/members/{userId}
             const VALID_ROLES = new Set(["owner", "admin", "member", "viewer"]);
             const orgMemberships: Record<string, string> = {};
             for (const doc of membershipsSnapshot.docs) {
                 const data = doc.data();
-                if (data.orgId && data.role && VALID_ROLES.has(data.role)) {
-                    orgMemberships[data.orgId] = data.role;
+                // Path shape: organizations/{orgId}/members/{userId}.
+                //   doc.ref.parent        → the "members" collection
+                //   doc.ref.parent.parent → the org document  (.id = orgId)
+                //   …parent.parent.parent → the grandparent collection
+                // The collectionGroup query matches EVERY "members" subcollection
+                // in the database, so verify the grandparent collection is
+                // "organizations" before trusting the id — otherwise a future
+                // unrelated `.../members` collection could pollute the map.
+                const orgDoc = doc.ref.parent.parent;
+                const orgId = orgDoc?.id;
+                const isOrgMembers = orgDoc?.parent.id === "organizations";
+                if (orgId && isOrgMembers && data.role && VALID_ROLES.has(data.role)) {
+                    orgMemberships[orgId] = data.role;
                 }
             }
 

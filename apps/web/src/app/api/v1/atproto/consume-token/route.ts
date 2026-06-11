@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { rateLimit, RATE_LIMITS } from '@/lib/api/rate-limit';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,6 +16,9 @@ export const dynamic = 'force-dynamic';
  * redirects to `/login?error=atproto_token_missing` in that case.
  */
 export async function GET(req: NextRequest) {
+    const rateLimitResult = await rateLimit(req, RATE_LIMITS.burst);
+    if (rateLimitResult) return rateLimitResult;
+
     const token = req.cookies.get('__atproto_pending_token')?.value;
 
     if (!token) {

@@ -40,6 +40,13 @@ function extractBearer(authHeader: string | undefined): string | null {
     return token || null;
 }
 
+/**
+ * Minimum acceptable length for SYSTEM_AUTH_TOKEN.
+ * Mirrors apps/core-api/src/middleware/system-auth.ts — both services
+ * share the same secret and must enforce the same strength floor.
+ */
+const SYSTEM_AUTH_TOKEN_MIN_LENGTH = 32;
+
 export const requireSystemAuth = (): MiddlewareHandler => {
     return async (c, next) => {
         const expected = process.env.SYSTEM_AUTH_TOKEN;
@@ -49,6 +56,18 @@ export const requireSystemAuth = (): MiddlewareHandler => {
                 '[system-auth] SYSTEM_AUTH_TOKEN env var is unset; refusing',
             );
             return c.json(errorEnvelope(c, 'System auth not configured'), 503);
+        }
+
+        if (expected.trim().length < SYSTEM_AUTH_TOKEN_MIN_LENGTH) {
+            logger.error(
+                {
+                    requestId: c.get('requestId'),
+                    minLength: SYSTEM_AUTH_TOKEN_MIN_LENGTH,
+                    actualLength: expected.trim().length,
+                },
+                '[system-auth] SYSTEM_AUTH_TOKEN is too short; refusing (rotate to ≥32 chars)',
+            );
+            return c.json(errorEnvelope(c, 'System auth misconfigured'), 503);
         }
 
         const presented = extractBearer(c.req.header('authorization'));
