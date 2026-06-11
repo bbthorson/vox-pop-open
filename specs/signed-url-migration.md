@@ -196,6 +196,45 @@ RSS, so the consumer set is believed exhaustive. Verify before flipping.
 
 ---
 
+## Audio-proxy access-control model (M6 — June 2026 security audit)
+
+The June-2026 audit (M6) flagged that the audio proxy
+(`apps/core-api/src/adapters/inbound/rest/audio.ts`) mints a signed URL for any
+allowlisted object path (`audio/`, `prompts/`, `replies/`), checking only that
+a `replies/{promptId}/…` path's parent prompt **exists** — not status,
+visibility, or caller identity. Access reduces to **path unguessability +
+the short-lived signed URL** (the "URL = capability" model).
+
+**Decision: this is the accepted model, by architectural necessity — not an
+oversight.** The proxy is consumed exclusively as native browser requests —
+`<audio src={…}>` and `<a href={…} download>` (see `ReplyInteractiveFeed`,
+`ReplyListItem`, `ReplyDetailPanel`, `ReplyFeedPanel`, RSS). Native
+media/download requests send cookies but **cannot carry an
+`Authorization: Bearer` header**, so per-request auth/ownership checks on this
+route would break all playback and downloads. That's the whole reason the proxy
+exists rather than handing out raw storage URLs.
+
+Two fixes were considered and rejected for the A3 hardening pass:
+
+- **Gate `replies/` on parent-prompt `status === 'live'`.** Rejected — reply
+  audio is *private creator-dashboard content*, never served publicly, and the
+  owner inbox surfaces **archived** prompts (`live-or-archived`). A liveness
+  gate would 403 an owner replaying their own archived prompt's replies (a real
+  regression) while still serving live-prompt reply audio to anyone who guesses
+  the path (so it wouldn't actually close the hole).
+- **Require auth/ownership.** Architecturally blocked by the native-consumption
+  constraint above.
+
+**The real hardening is this migration itself**, already in progress: object
+access gated behind short-lived signed URLs minted per-request (1-hour TTL),
+plus the Step-B/Step-D lockdown that revokes long-lived download tokens and
+flips `storage.rules` so raw storage URLs 403. Once complete, the capability is
+the time-boxed signed URL and path-guessing yields nothing without going through
+the (rate-limited) proxy. No separate per-request auth layer is feasible on the
+proxy. Tracked here rather than as a code change.
+
+---
+
 ## Migration Strategy (original — superseded)
 
 The original three-phase plan (API-proxy → lock-down storage → access-control,
