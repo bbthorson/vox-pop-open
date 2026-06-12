@@ -54,7 +54,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     const {
         variant,
         isDashboard,
-        isFocus,
         isEmbed,
         isLogin,
         publicHandle,

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NextResponse } from 'next/server';
-import { createTestRequest, MOCK_RATE_LIMITS } from '@/test/api-helpers';
+import { createTestRequest } from '@/test/api-helpers';
 
 vi.mock('server-only', () => ({}));
 

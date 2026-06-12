@@ -94,7 +94,6 @@ export async function ensureSessionCookie(request: NextRequest) {
         if (session) {
             await sessionVerifier.verifySessionCookie(session);
         }
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
     } catch (_error) {
         // If verification fails, we should clear the invalid cookie.
         // We track this intent and apply it to the response later.

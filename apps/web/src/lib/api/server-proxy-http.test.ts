@@ -36,7 +36,6 @@ vi.mock('@/lib/constants', () => ({
 }));
 
 import { httpImpl } from './server-proxy-http';
-import { CoreApiFetchError } from './core-api-fetch';
 
 /**
  * Test helper: fake `next/headers`'s `headers()` result. We only ever read
@@ -1075,18 +1074,6 @@ describe('httpImpl.users.getUserDataByUid', () => {
         expect(result).toBeNull();
     });
 });
-
-function aValidMemberView(userId: string) {
-    return {
-        record: {
-            orgId: 'org-1',
-            userId,
-            role: 'member',
-            joinedAt: '2026-04-15T12:00:00Z',
-        },
-        profile: { id: userId, handle: `${userId}-h` },
-    };
-}
 
 function aValidEnrichedReplier(id: string) {
     return {
