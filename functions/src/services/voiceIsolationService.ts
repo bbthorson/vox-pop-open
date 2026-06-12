@@ -83,10 +83,18 @@ export class VoiceIsolationService {
       },
     });
 
-    // Generate a download URL
+    // Generate a short-lived download URL. The canonical reference is
+    // `enhancedStoragePath` below; this URL is only ever consumed by re-wrapping
+    // it through the audio proxy (`getAudioProxyUrl` on web + mobile), which
+    // extracts the object path from the URL string (ignoring the signature) and
+    // mints its own fresh short-lived URL. So a long expiry buys nothing but a
+    // never-expiring credential sitting at rest in the enrichment doc (audit L4)
+    // — keep it short (1 hour).
+    const ENHANCED_URL_TTL_MS = 60 * 60 * 1000;
     const [enhancedUrl] = await enhancedFile.getSignedUrl({
       action: "read",
-      expires: "2099-12-31",
+      // Date object (not a bare number) to avoid any ms-vs-seconds ambiguity.
+      expires: new Date(Date.now() + ENHANCED_URL_TTL_MS),
     });
 
     logger.log(`[VoiceIsolation] Enhanced audio saved to ${enhancedPath}`);
