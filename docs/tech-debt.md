@@ -69,6 +69,18 @@ Code that deviates from the documented hexagonal architecture.
 
 ---
 
+### 5. core-api deploys the MIRROR's *root* `apphosting.yaml`, not `apps/core-api/apphosting.yaml`
+
+**Standard (per CLAUDE.md):** edit `apps/core-api/apphosting.yaml` to change core-api's deployed config; it auto-syncs (private → public mirror) and deploys.
+
+**Drift:** the `vox-pop-core-api` App Hosting backend has `rootDirectory: /` and deploys the **mirror's root `apphosting.yaml`**. The sync workflow only copies the `apps/core-api/` *subtree* into the mirror's `apps/core-api/`; it does **not** sync/generate the mirror's root `apphosting.yaml`, which is hand-maintained and has diverged. So `apps/core-api/apphosting.yaml` is effectively dead config — editing it changes nothing in production.
+
+**How it bit us (2026-06-12):** the A6 `ALLOWED_ORIGINS` change (PR #585, dropping localhost / keeping embed origins) went to `apps/core-api/apphosting.yaml` and never took effect. The deployed (mirror-root) allowlist was missing `embed.phonicfactory.com`, `vox-pop-embed.web.app`, `vox-pop-embed.firebaseapp.com`, so the embed at `vox-pop-embed.web.app` was CORS-blocked. Fixed by editing the mirror root directly (`bbthorson/vox-pop-core` PR). NB the private repo's *own* root `apphosting.yaml` configures the separate `vox-pop` **web** backend — three apphosting.yaml files, easy to confuse.
+
+**Fix (needs a plan):** reconcile so there is one authoritative source for core-api's deploy env — e.g. have the sync generate the mirror root from `apps/core-api/apphosting.yaml` (or delete the dead file and point CLAUDE.md + the 4b runbook at the real one). Until then, **core-api env/secret/origin changes must be made on the mirror's root `apphosting.yaml`.** See `project_core_api_deploys_mirror_root_apphosting` memory + `docs/4b-carveout-runbook.md`.
+
+---
+
 ---
 
 ## Deferred Migrations
