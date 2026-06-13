@@ -3,15 +3,7 @@
 import React, { useRef, useState, useCallback, useEffect } from 'react';
 import { Inbox, Search } from 'lucide-react';
 import { PanelHeader } from '@/components/layout/PanelHeader';
-import { PanelControls } from '@/components/layout/PanelControls';
-import { Input } from '@/components/ui/input';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
+import { PanelSearchFilter } from '@/components/layout/PanelSearchFilter';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ReplyListItem } from '../ReplyListItem';
@@ -183,44 +175,17 @@ export function ReplyFeedPanel({
         <div className="flex flex-col h-full">
             <PanelHeader title="Inbox" />
 
-            <PanelControls>
-                <div className="relative flex-1">
-                    <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
-                    <Input
-                        placeholder="Search replies…"
-                        value={searchQuery}
-                        onChange={(e) => onSearchQueryChange(e.target.value)}
-                        className="pl-7 h-8"
-                        aria-label="Search replies"
-                    />
-                </div>
-                {/* Single "View" Select mirrors the People + Performance
-                    tabs' header shape (search + one filter). Composes the
-                    (status × readStatus) matrix into 4 canonical views.
-                    Prompt-scope filter dropped from the header — users
-                    toggle prompt scope by clicking the prompt-pill on any
-                    reply row. */}
-                <div className="flex items-center gap-1.5 shrink-0">
-                    <label htmlFor="reply-view-select" className="text-xs text-muted-foreground select-none">View</label>
-                    <Select
-                        value={currentView}
-                        onValueChange={(v) =>
-                            onChangeFilters({ ...filters, ...viewToFilterPatch(v as FeedView) })
-                        }
-                    >
-                    <SelectTrigger id="reply-view-select" className="h-8 w-32" aria-label="View">
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        {VIEW_OPTIONS.map((opt) => (
-                            <SelectItem key={opt.value} value={opt.value}>
-                                {opt.label}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
-                    </Select>
-                </div>
-            </PanelControls>
+            <PanelSearchFilter
+                searchValue={searchQuery}
+                onSearchChange={onSearchQueryChange}
+                searchPlaceholder="Search replies…"
+                searchAriaLabel="Search replies"
+                filterId="reply-view-select"
+                filterLabel="View"
+                filterValue={currentView}
+                onFilterChange={(v) => onChangeFilters({ ...filters, ...viewToFilterPatch(v as FeedView) })}
+                filterOptions={VIEW_OPTIONS}
+            />
 
             <div ref={scrollRef} className="flex-1 overflow-y-auto">
                 {isLoading && replies.length === 0 ? (

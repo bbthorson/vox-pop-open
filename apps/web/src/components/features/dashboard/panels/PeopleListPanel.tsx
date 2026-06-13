@@ -3,16 +3,8 @@
 import React, { memo, useState, useMemo } from 'react';
 import { UserCircle, ChevronRight, Phone, Search } from 'lucide-react';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { Input } from '@/components/ui/input';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
 import { PanelHeader } from '@/components/layout/PanelHeader';
-import { PanelControls } from '@/components/layout/PanelControls';
+import { PanelSearchFilter } from '@/components/layout/PanelSearchFilter';
 import { DashboardListRow } from '@/components/layout/DashboardListRow';
 import type { EnrichedReplier } from 'shared/types';
 
@@ -84,31 +76,17 @@ export function PeopleListPanel({ scrollRef, enrichedRepliers, selectedPersonId,
         <div className="flex flex-col h-full">
             <PanelHeader title="People" />
 
-            <PanelControls>
-                <div className="relative flex-1">
-                    <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
-                    <Input
-                        placeholder="Search people…"
-                        value={query}
-                        onChange={(e) => setQuery(e.target.value)}
-                        className="pl-7 h-8"
-                        aria-label="Search people"
-                    />
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                    <label htmlFor="people-sort-select" className="text-xs text-muted-foreground select-none">Sort</label>
-                    <Select value={sortBy} onValueChange={(v) => setSortBy(v as SortKey)}>
-                        <SelectTrigger id="people-sort-select" className="h-8 w-40" aria-label="Sort by">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {SORT_OPTIONS.map(opt => (
-                                <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-                </div>
-            </PanelControls>
+            <PanelSearchFilter
+                searchValue={query}
+                onSearchChange={setQuery}
+                searchPlaceholder="Search people…"
+                searchAriaLabel="Search people"
+                filterId="people-sort-select"
+                filterLabel="Sort"
+                filterValue={sortBy}
+                onFilterChange={(v) => setSortBy(v as SortKey)}
+                filterOptions={SORT_OPTIONS}
+            />
 
             <div ref={scrollRef} className="flex-1 overflow-y-auto">
                 {sorted.length === 0 ? (

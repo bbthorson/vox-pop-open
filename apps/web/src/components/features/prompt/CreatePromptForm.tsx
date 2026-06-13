@@ -11,7 +11,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { DotMark } from "@vox-pop/embed-ui";
 import { RecordingContent, type RecordPhase } from "@/components/audio/RecordingContent";
 import { AlertCircle, Loader2 } from "lucide-react";
-import { cn, formatDuration } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { TIMING } from "@/config/timing";
 import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
 import { generatePromptTitle } from "@/lib/ai/generate-prompt-title";
@@ -100,7 +100,10 @@ export default function CreatePromptForm({
 
   const [isRecording, setIsRecording] = React.useState(false);
   const [recordPhase, setRecordPhase] = React.useState<RecordPhase>('idle');
-  const [recordingSeconds, setRecordingSeconds] = React.useState(0);
+  // Explicit gate: the detail form only reveals after the user taps Send/Accept
+  // in the dot review phase, not automatically on recording stop. This keeps
+  // the dot-first flow intentional — record → preview → commit → fill title.
+  const [formVisible, setFormVisible] = React.useState(false);
 
   // --- Speech-to-text autofill ---
   // Capture the transcript live alongside MediaRecorder. When recording stops,
@@ -134,13 +137,10 @@ export default function CreatePromptForm({
 
   const canSubmit = !!audioBlob && title.trim().length >= 3 && !isLoading && !isRecording;
 
-  // Two-stage flow: the dot owns the screen while capturing (idle/recording),
-  // and the detail form is revealed only once a recording exists (review).
-  // Gate on `audioBlob` too — a restored draft mounts RecordingContent straight
-  // into 'review' without firing onPhaseChange, so recordPhase alone would
-  // still read 'idle' (RecordingContent now also emits its initial phase on
-  // mount, but the audioBlob check is the robust belt-and-suspenders).
-  const showDetails = recordPhase === "review" || !!audioBlob;
+  // Form reveals only after the user explicitly taps Accept in the dot, or if a
+  // draft with both audio and text is restored (the text fields were already
+  // filled, so the user gets straight back to the publish step).
+  const showDetails = formVisible || (!!audioBlob && ((title?.length ?? 0) > 0 || (description?.length ?? 0) > 0));
 
   return (
     <form
@@ -196,7 +196,9 @@ export default function CreatePromptForm({
           <DotMark variant="filled" tone="primary" className="w-full h-full">
             <RecordingContent
               onRecordingComplete={(blob) => setAudioBlob(blob)}
-              onDiscard={() => setAudioBlob(null)}
+              onAccept={() => setFormVisible(true)}
+              acceptLabel="Continue to publishing"
+              onDiscard={() => { setAudioBlob(null); setFormVisible(false); }}
               hasRecording={!!audioBlob}
               audioBlob={audioBlob}
               onRecordingStatusChange={(recording) => {
@@ -205,27 +207,15 @@ export default function CreatePromptForm({
               }}
               onPermissionError={(err) => setPermissionError(err)}
               onPhaseChange={setRecordPhase}
-              onRecordingSecondsChange={setRecordingSeconds}
             />
           </DotMark>
         </div>
         <div className="text-center">
-          {/* Fixed-height timer slot — always occupies space so the helper
-              text below (and everything after it) doesn't jump when recording
-              starts or stops. h-7 matches the text-lg line-height. */}
-          <p
-            className="h-7 text-lg font-mono font-semibold text-destructive tabular-nums"
-            aria-live="polite"
-          >
-            {recordPhase === 'recording' && isRecording
-              ? formatDuration(recordingSeconds, { floor: true, padMinutes: true })
-              : ''}
-          </p>
           <p className="text-sm text-muted-foreground" aria-live="polite">
             {recordPhase === 'recording'
               ? 'Speak clearly. Tap to stop.'
               : recordPhase === 'review'
-                ? 'Tap play to preview, or re-record.'
+                ? 'Preview, send, or discard.'
                 : 'Tap to record.'}
           </p>
         </div>
