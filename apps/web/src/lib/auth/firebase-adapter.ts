@@ -87,6 +87,16 @@ export interface FirebaseAuthAdapterDeps {
      */
     createRecaptchaVerifier: () => Promise<RecaptchaVerifierLike>;
     /**
+     * Optional probe for whether reCAPTCHA Enterprise activation succeeded
+     * (`true`/`false`) or hasn't resolved / isn't applicable (`null`). Read
+     * lazily at send time — not captured at construction — so it reflects the
+     * async `initializeRecaptchaConfig` outcome. Logged alongside phone-OTP
+     * sends so a "Send code succeeds but no SMS" report can distinguish a
+     * misconfigured Enterprise key (`false`) from a delivery/quota issue
+     * (`true`). Omitted in SSR / unit tests.
+     */
+    getRecaptchaEnterpriseReady?: () => boolean | null;
+    /**
      * Optional server-session-cookie lifecycle. When provided, the adapter
      * keeps the `__session` cookie alive on every ID-token rotation and
      * clears it on `signOut`. This is the behaviour that used to live in
@@ -351,9 +361,26 @@ export class FirebaseAuthAdapter implements AuthPort {
                 opts.verifier as unknown as RecaptchaVerifier,
             );
             this.pendingConfirmations.set(confirmation.verificationId, confirmation);
+            // Firebase ACCEPTED the request and returned a verificationId — the
+            // SMS is now Firebase's responsibility. If a user reports the code
+            // screen appearing but no SMS arriving, this success log (paired
+            // with the Enterprise-readiness probe) is the discriminator: the
+            // resolve happened, so the cause is delivery/config (test numbers,
+            // SMS region policy, quota, or a misconfigured Enterprise key) and
+            // not the app's send path. See the OTP delivery checklist.
+            console.info('[auth] phone-OTP send resolved', {
+                hasConfirmationId: Boolean(confirmation.verificationId),
+                recaptchaEnterpriseReady: this.deps.getRecaptchaEnterpriseReady?.() ?? null,
+            });
             return ok({ method: 'firebase-phone', confirmationId: confirmation.verificationId });
         } catch (error) {
-            return err(classifySignInError(error));
+            const authError = classifySignInError(error);
+            console.warn('[auth] phone-OTP send failed', {
+                code: authError.code,
+                firebaseCode: firebaseCode(error),
+                recaptchaEnterpriseReady: this.deps.getRecaptchaEnterpriseReady?.() ?? null,
+            });
+            return err(authError);
         }
     }
 

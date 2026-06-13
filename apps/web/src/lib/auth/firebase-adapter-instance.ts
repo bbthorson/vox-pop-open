@@ -32,7 +32,7 @@
  * this module from any anonymous-route-reachable code.
  */
 
-import { auth as firebaseAuth } from '@/lib/firebase/client';
+import { auth as firebaseAuth, getRecaptchaEnterpriseReady } from '@/lib/firebase/client';
 import { FirebaseAuthService } from '@/services/auth-service';
 import { initRecaptchaVerifier } from '@/lib/auth/recaptcha-init';
 import { FirebaseAuthAdapter, type SessionSync } from '@/lib/auth/firebase-adapter';
@@ -86,6 +86,7 @@ export function getFirebaseAuthAdapter(): AuthPort {
         instance = new FirebaseAuthAdapter({
             authService: new FirebaseAuthService(auth),
             createRecaptchaVerifier: () => initRecaptchaVerifier(auth),
+            getRecaptchaEnterpriseReady,
             sessionSync: createSessionSync(auth),
         });
     }

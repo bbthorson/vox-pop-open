@@ -14,6 +14,16 @@
  * The element ID defaults to `recaptcha-preload`, which is rendered
  * unconditionally by `EditorialPublicPrompt`. Pass an explicit ID
  * for surfaces that need a different container.
+ *
+ * NOTE (reCAPTCHA Enterprise): the project activates reCAPTCHA Enterprise
+ * for phone auth via `initializeRecaptchaConfig(auth)` in
+ * `lib/firebase/client.ts`, while this helper constructs a *v2*
+ * `RecaptchaVerifier`. With SDK v12 that pairing is normally fine (the
+ * verifier defers to the active Enterprise config). But if a "Send code
+ * succeeds, no SMS" report coincides with `recaptchaEnterpriseReady ===
+ * false` (logged by the send path) OR the Firebase console shows zero
+ * Enterprise assessments, this v2/Enterprise split is the next thing to
+ * reconcile — do NOT change it blindly; verify against the console first.
  */
 
 import type { Auth } from 'firebase/auth';

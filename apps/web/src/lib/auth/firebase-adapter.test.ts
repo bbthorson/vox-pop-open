@@ -458,6 +458,34 @@ describe('FirebaseAuthAdapter — sign-in lifecycle', () => {
         expect(authService.signInWithPhoneNumber).toHaveBeenCalledWith('+15555550100', verifier);
     });
 
+    it('signIn reads the reCAPTCHA-Enterprise-readiness probe on both resolve and reject', async () => {
+        const getRecaptchaEnterpriseReady = vi.fn(() => false as boolean | null);
+        const { adapter, authService } = makeHarness({ getRecaptchaEnterpriseReady });
+
+        // Resolve path — probe read for the success diagnostic.
+        vi.mocked(authService.signInWithPhoneNumber).mockResolvedValueOnce(
+            fakeConfirmation('vid-ok'),
+        );
+        await adapter.signIn({
+            method: 'firebase-phone',
+            phoneNumber: '+15555550100',
+            verifier: makeFakeVerifier(),
+        });
+        expect(getRecaptchaEnterpriseReady).toHaveBeenCalled();
+
+        // Reject path — probe read again for the failure diagnostic.
+        getRecaptchaEnterpriseReady.mockClear();
+        vi.mocked(authService.signInWithPhoneNumber).mockRejectedValueOnce(
+            Object.assign(new Error('captcha'), { code: 'auth/captcha-check-failed' }),
+        );
+        await adapter.signIn({
+            method: 'firebase-phone',
+            phoneNumber: '+15555550100',
+            verifier: makeFakeVerifier(),
+        });
+        expect(getRecaptchaEnterpriseReady).toHaveBeenCalled();
+    });
+
     it('signIn maps an invalid phone number to invalid-credential(phone)', async () => {
         const { adapter, authService } = makeHarness();
         vi.mocked(authService.signInWithPhoneNumber).mockRejectedValue(
