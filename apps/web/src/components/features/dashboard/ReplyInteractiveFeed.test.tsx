@@ -4,7 +4,8 @@ import { describe, it, expect, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React from 'react';
 import { ReplyInteractiveFeed } from './ReplyInteractiveFeed';
-import { PromptView, ReplyView, PromptRecord, ReplyRecord, ProfileView } from 'shared/types';
+import { PromptRecord, ReplyRecord } from 'shared/types/records';
+import { PromptView, ReplyView, ProfileView } from 'shared/types/views';
 
 // Mock Firebase client to prevent module-level initialization errors
 vi.mock('@/lib/firebase/client', () => ({

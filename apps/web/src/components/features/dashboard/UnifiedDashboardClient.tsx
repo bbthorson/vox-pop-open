@@ -5,7 +5,7 @@ import React from 'react';
 import { PeoplePageClient } from './PeoplePageClient';
 import { RepliesTab } from './RepliesTab';
 import { PerformanceTab } from './PerformanceTab';
-import type { PromptView } from 'shared/types';
+import type { PromptView } from 'shared/types/views';
 import { useDashboardTab } from '@/contexts/DashboardTabContext';
 
 import { OrgContextSwitcher } from './OrgContextSwitcher';

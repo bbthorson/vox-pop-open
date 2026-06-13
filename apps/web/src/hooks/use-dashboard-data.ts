@@ -1,4 +1,4 @@
-import type { PromptView, ReplyView } from 'shared/types';
+import type { PromptView, ReplyView } from 'shared/types/views';
 import { useMemo } from 'react';
 import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
 import { useAuthedInfiniteQuery, useAuthedQuery } from '@/hooks/use-authed-query';

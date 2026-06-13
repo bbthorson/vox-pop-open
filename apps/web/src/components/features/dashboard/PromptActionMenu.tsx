@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import type { PromptView } from 'shared/types';
+import type { PromptView } from 'shared/types/views';
 import { Link as LinkIcon, Code as CodeIcon, Copy, Check, Share2, Video } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {

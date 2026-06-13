@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { PromptListItem } from './PromptListItem';
-import { PromptView, ProfileView } from 'shared/types';
+import { PromptView, ProfileView } from 'shared/types/views';
 import { describe, it, expect, vi } from 'vitest';
 
 describe('PromptListItem', () => {

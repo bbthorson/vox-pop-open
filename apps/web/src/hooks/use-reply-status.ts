@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
-import type { ReplyView } from 'shared/types';
+import type { ReplyView } from 'shared/types/views';
 import { toast } from 'sonner';
 
 type ReplyStatus = 'live' | 'archived' | 'deleted';

@@ -7,7 +7,7 @@ import { PanelSearchFilter } from '@/components/layout/PanelSearchFilter';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ReplyListItem } from '../ReplyListItem';
-import type { ReplyView, PromptView } from 'shared/types';
+import type { ReplyView, PromptView } from 'shared/types/views';
 import { getAudioProxyUrl } from '@/config/dashboard';
 import type {
     ReplyFeedFilters,

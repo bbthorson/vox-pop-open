@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { ProfileViewBasic, PromptView } from 'shared/types';
+import { ProfileViewBasic, PromptView } from 'shared/types/views';
 import { APP_CONFIG } from '@/config/app';
 import { getAudioProxyUrl } from '@/config/dashboard';
 import { Share2 } from 'lucide-react';

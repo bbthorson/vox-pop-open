@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
-import type { PromptView, ProfileView } from 'shared/types';
+import type { PromptView, ProfileView } from 'shared/types/views';
 import { PerformanceListPanel } from './PerformanceListPanel';
 
 vi.mock('@/lib/firebase/client', () => ({

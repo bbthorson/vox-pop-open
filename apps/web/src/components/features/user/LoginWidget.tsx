@@ -25,7 +25,7 @@ import { describeAuthError } from '@/lib/auth/auth-error-messages';
 import { usePhoneOtpFlow } from '@/components/auth/use-phone-otp-flow';
 import { PhoneInput } from '@/components/auth/PhoneInput';
 import { formatPhone } from '@/lib/phone-format';
-import type { ProfileView } from 'shared/types';
+import type { ProfileView } from 'shared/types/views';
 import { getRedirectPath } from '@/lib/navigation';
 import { APP_CONFIG } from '@/config/app';
 import { getMaxDigits } from '../../ui/CountryCodeSelect';

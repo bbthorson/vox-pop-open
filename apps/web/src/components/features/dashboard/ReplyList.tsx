@@ -1,5 +1,5 @@
 import React, { memo } from 'react';
-import type { ReplyView } from 'shared/types';
+import type { ReplyView } from 'shared/types/views';
 import { ReplyListItem } from './ReplyListItem';
 
 interface ReplyListProps {

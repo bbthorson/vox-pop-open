@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { motion, MotionConfig } from 'framer-motion';
-import { ProfileViewBasic, PromptViewPublic } from 'shared/types';
+import { ProfileViewBasic, PromptViewPublic } from 'shared/types/views';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { getInitials } from '@/lib/utils/get-initials';
 import { jsonLd } from '@/lib/utils/json-ld';

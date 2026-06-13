@@ -1,4 +1,4 @@
-import type { ProfileView } from 'shared/types';
+import type { ProfileView } from 'shared/types/views';
 
 /**
  * Determines the appropriate redirect path for a user based on their profile status.

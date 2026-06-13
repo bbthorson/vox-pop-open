@@ -1,7 +1,7 @@
 import { render, screen, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import SettingsForm from './SettingsForm';
-import { ProfileView } from 'shared/types';
+import { ProfileView } from 'shared/types/views';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({

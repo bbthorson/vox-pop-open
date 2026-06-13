@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useCallback, useEffect } from 'react';
-import type { ReplyView, PromptView } from 'shared/types';
+import type { ReplyView, PromptView } from 'shared/types/views';
 import { MessageSquare, ArrowLeft, Link as LinkIcon } from 'lucide-react';
 import { EmptyState } from '@/components/ui/EmptyState';
 import AudioPlayer from '@/components/audio/DynamicAudioPlayer';

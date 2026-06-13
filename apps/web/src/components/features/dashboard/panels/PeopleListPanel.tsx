@@ -6,7 +6,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { PanelHeader } from '@/components/layout/PanelHeader';
 import { PanelSearchFilter } from '@/components/layout/PanelSearchFilter';
 import { DashboardListRow } from '@/components/layout/DashboardListRow';
-import type { EnrichedReplier } from 'shared/types';
+import type { EnrichedReplier } from 'shared/types/views';
 
 interface PeopleListPanelProps {
     /** Ref to the scroll container — lets the parent reset scroll to top. */

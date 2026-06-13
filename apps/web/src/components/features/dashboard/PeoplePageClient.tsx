@@ -5,7 +5,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { TIMING } from '@/config/timing';
 import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
 import { useAuthedQuery } from '@/hooks/use-authed-query';
-import type { EnrichedReplier } from 'shared/types';
+import type { EnrichedReplier } from 'shared/types/views';
 
 interface PeopleListData {
   enrichedRepliers: EnrichedReplier[];

@@ -2,7 +2,7 @@
 
 import React, { memo, useCallback } from 'react';
 import Link from 'next/link';
-import type { ReplyView } from 'shared/types';
+import type { ReplyView } from 'shared/types/views';
 import { MessageSquare, ArrowLeft, ArrowRight, Archive, Trash2, RotateCcw, Download } from 'lucide-react';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';

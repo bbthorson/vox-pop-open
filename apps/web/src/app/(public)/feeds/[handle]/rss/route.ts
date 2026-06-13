@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { APP_CONFIG } from '@/config/app';
 import { getAudioProxyUrl } from '@/config/dashboard';
-import type { PromptView, ProfileView, OrganizationView } from 'shared/types';
+import type { PromptView, ProfileView, OrganizationView } from 'shared/types/views';
 
 export const revalidate = 60;
 

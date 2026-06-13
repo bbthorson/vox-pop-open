@@ -18,7 +18,7 @@ import { useUrlSyncedSelection } from '@/hooks/use-url-synced-selection';
 import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
 import { ApiError } from '@/lib/api/client';
 import { Skeleton } from '@/components/ui/skeleton';
-import type { PromptView, ReplyView } from 'shared/types';
+import type { PromptView, ReplyView } from 'shared/types/views';
 
 const ReplyDetailPanel = dynamic(
     () => import('./panels/ReplyDetailPanel').then((m) => m.ReplyDetailPanel),

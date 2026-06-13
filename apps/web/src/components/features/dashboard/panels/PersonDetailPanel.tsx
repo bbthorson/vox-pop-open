@@ -16,7 +16,7 @@ import { getInitials } from '@/lib/utils/get-initials';
 import { TIMING } from '@/config/timing';
 import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
 import { NotesField } from '../NotesField';
-import type { EnrichedReplier, ReplyView } from 'shared/types';
+import type { EnrichedReplier, ReplyView } from 'shared/types/views';
 
 interface PersonRepliesData {
     replies: ReplyView[];

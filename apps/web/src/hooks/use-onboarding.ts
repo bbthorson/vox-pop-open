@@ -6,7 +6,7 @@ import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
 import { db, doc, getDoc } from '@/lib/firebase/client';
 import { toast } from 'sonner';
 import { getRedirectPath } from '@/lib/navigation';
-import type { ProfileView } from 'shared/types';
+import type { ProfileView } from 'shared/types/views';
 import { ApiError } from '@/lib/api/client';
 
 export type WizardStep = 'identity' | 'profile';

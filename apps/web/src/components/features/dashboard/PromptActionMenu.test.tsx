@@ -2,7 +2,7 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
-import type { PromptView, ProfileView } from 'shared/types';
+import type { PromptView, ProfileView } from 'shared/types/views';
 import { PromptActionMenu } from './PromptActionMenu';
 
 // PromptActionMenu doesn't call useAuth itself, but the imported

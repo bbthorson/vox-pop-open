@@ -4,7 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { Play } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { type PromptViewPublic } from 'shared/types';
+import { type PromptViewPublic } from 'shared/types/views';
 import { DotMark, EditorialMeta } from '@vox-pop/embed-ui';
 
 interface EditorialPromptCardProps {

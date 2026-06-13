@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import type { PromptView } from 'shared/types';
+import type { PromptView } from 'shared/types/views';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Archive, ArrowLeft, BarChart3, Eye } from 'lucide-react';

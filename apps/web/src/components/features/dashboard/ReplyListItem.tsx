@@ -1,6 +1,6 @@
 import { memo, useState, useRef, useCallback, useEffect, Fragment } from 'react';
 import { useReducedMotion } from 'framer-motion';
-import type { ReplyView } from 'shared/types';
+import type { ReplyView } from 'shared/types/views';
 import { MessageSquare, Play, Pause, CheckSquare } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { HairlineRipple } from '@vox-pop/embed-ui';

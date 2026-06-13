@@ -2,7 +2,7 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { PromptView, ProfileView } from 'shared/types';
+import type { PromptView, ProfileView } from 'shared/types/views';
 import { PerformanceTab } from './PerformanceTab';
 
 // Firebase client init runs at module load on some imports below; stub it.

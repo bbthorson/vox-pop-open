@@ -2,7 +2,7 @@ import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { EnrichedReplier, ProfileView, ReplyView } from 'shared/types';
+import type { EnrichedReplier, ProfileView, ReplyView } from 'shared/types/views';
 import { PersonDetailPanel } from './PersonDetailPanel';
 
 vi.mock('@/lib/firebase/client', () => ({

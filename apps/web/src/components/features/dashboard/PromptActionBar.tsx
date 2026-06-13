@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import type { PromptView } from 'shared/types';
+import type { PromptView } from 'shared/types/views';
 import { Archive, Eye } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';

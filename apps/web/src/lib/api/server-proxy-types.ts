@@ -3,7 +3,7 @@ import type { FeedService } from '@vox-pop/core/services/feeds';
 import type { UserService } from '@vox-pop/core/services/users';
 import type { OrganizationService } from '@vox-pop/core/services/organizations';
 import type { ReplyFeedFilters } from '@vox-pop/core/services/replies';
-import type { ReplyView } from 'shared/types';
+import type { ReplyView } from 'shared/types/views';
 
 /**
  * Contract for the `serverProxy` API surface — what RSC code can call.

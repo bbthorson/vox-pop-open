@@ -2,7 +2,16 @@ import 'server-only';
 import { cache } from 'react';
 import { cookies, headers } from 'next/headers';
 import { z } from 'zod';
-import { EnrichedReplierSchema, HandleResolutionSchema, OrganizationViewSchema, OrgProfileDataSchema, ProfileViewSchema, PromptViewSchema, ReplyViewSchema, UserProfileDataSchema } from 'shared/types';
+import {
+    EnrichedReplierSchema,
+    HandleResolutionSchema,
+    OrganizationViewSchema,
+    OrgProfileDataSchema,
+    ProfileViewSchema,
+    PromptViewSchema,
+    ReplyViewSchema,
+    UserProfileDataSchema,
+} from 'shared/types/views';
 import { APP_CONFIG } from '@/config/app';
 import { SESSION_COOKIE_NAME } from '@/lib/constants';
 import { coreApiFetch, withQuery as withQueryCoreApi } from './core-api-fetch';

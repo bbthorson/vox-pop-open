@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import { PublicPrompt } from './PublicPrompt';
-import { ProfileView, PromptView } from 'shared/types';
+import { ProfileView, PromptView } from 'shared/types/views';
 
 // Mock Next.js navigation
 vi.mock('next/navigation', () => ({

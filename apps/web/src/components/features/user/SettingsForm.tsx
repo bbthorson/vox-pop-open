@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuthAdapter, useAuthState } from '@/components/auth/auth-adapter-scope';
 import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
 import { describeAuthError } from '@/lib/auth/auth-error-messages';
-import type { ProfileView } from 'shared/types';
+import type { ProfileView } from 'shared/types/views';
 import { storage } from '@/lib/firebase/client';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { Button } from '@/components/ui/button';

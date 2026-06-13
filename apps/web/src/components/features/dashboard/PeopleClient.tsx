@@ -6,7 +6,7 @@ import { WorkspaceLayout } from '@/components/layout/WorkspaceLayout';
 import { useUrlSyncedSelection } from '@/hooks/use-url-synced-selection';
 import { useDashboardTab } from '@/contexts/DashboardTabContext';
 import { PeopleListPanel } from './panels/PeopleListPanel';
-import type { EnrichedReplier } from 'shared/types';
+import type { EnrichedReplier } from 'shared/types/views';
 import { Skeleton } from '@/components/ui/skeleton';
 
 const PersonDetailPanel = dynamic(

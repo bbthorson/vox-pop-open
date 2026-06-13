@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import type { PromptView } from 'shared/types';
+import type { PromptView } from 'shared/types/views';
 import { WorkspaceLayout } from '@/components/layout/WorkspaceLayout';
 import { useDashboardData } from '@/hooks/use-dashboard-data';
 import { useUrlSyncedSelection } from '@/hooks/use-url-synced-selection';

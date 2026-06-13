@@ -1,5 +1,5 @@
 import React, { memo } from 'react';
-import type { PromptView } from 'shared/types';
+import type { PromptView } from 'shared/types/views';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { DashboardListRow } from '@/components/layout/DashboardListRow';
 import { formatRelative } from '@/lib/utils/format-relative';

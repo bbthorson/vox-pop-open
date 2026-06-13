@@ -2,7 +2,7 @@
 
 import React, { useMemo } from 'react';
 import { motion, MotionConfig } from 'framer-motion';
-import { type OrganizationView, type PromptView } from 'shared/types';
+import { type OrganizationView, type PromptView } from 'shared/types/views';
 import type { RssSummary } from '@vox-pop/core/services/rss';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';

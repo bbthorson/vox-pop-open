@@ -1,8 +1,8 @@
 import { requireSession } from '@/lib/auth/require-session';
 import { serverProxy } from '@/lib/api/server-proxy';
 import { CoreApiFetchError } from '@/lib/api/core-api-fetch';
-import type { ReplyView } from 'shared/types';
-import { toReplyViewPublic } from 'shared/types';
+import type { ReplyView } from 'shared/types/views';
+import { toReplyViewPublic } from 'shared/types/views';
 import { HydrationBoundary, dehydrate, QueryClient } from '@tanstack/react-query';
 import { UnifiedDashboardClient } from '@/components/features/dashboard/UnifiedDashboardClient';
 import { replyFeedFilterKey } from '@/hooks/reply-feed-key';
