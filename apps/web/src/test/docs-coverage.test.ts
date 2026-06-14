@@ -11,7 +11,10 @@ import { describe, it, expect } from 'vitest';
 // results, and the test silently broke after the monorepo restructure.
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const API_DIR = path.resolve(__dirname, '../app/api');
-const OPENAPI_FILE = path.resolve(__dirname, '../../../../docs/openapi.yaml');
+// The canonical OpenAPI spec is now generated into `apps/core-api/openapi.json`
+// (single source of truth, rendered on the Starlight docs site). apps/web no
+// longer hosts a spec, so this coverage check validates apps/web's residual
+// `/api/*` routes against the human-readable reference, `docs/API.md`.
 const INTERNAL_DOCS_FILE = path.resolve(__dirname, '../../../../docs/API.md');
 
 // Normalize Next.js [param] brackets to OpenAPI {param} braces
@@ -44,17 +47,14 @@ function getApiEndpoints(dir: string, baseRoute: string = '/api'): string[] {
 }
 
 describe('Documentation Coverage', () => {
-    it('should document all API endpoints in openapi.yaml or API.md', () => {
+    it('should document all API endpoints in API.md', () => {
         const endpoints = getApiEndpoints(API_DIR);
-        const openapiContent = fs.readFileSync(OPENAPI_FILE, 'utf-8');
-        const internalDocsContent = fs.readFileSync(INTERNAL_DOCS_FILE, 'utf-8');
-        const docsContent = openapiContent + '\n' + internalDocsContent;
+        const docsContent = fs.readFileSync(INTERNAL_DOCS_FILE, 'utf-8');
 
         const missingEndpoints: string[] = [];
 
         // Endpoints intentionally not documented (meta/infra only)
         const IGNORED_ENDPOINTS = [
-            'GET /api/docs/spec',                     // Serves the OpenAPI spec itself
             'GET /api/v1/audio',                      // Signed URL proxy (infra, not user-facing)
             'POST /api/v1/csp-report',                // CSP violation reporting endpoint (browser-only)
         ];

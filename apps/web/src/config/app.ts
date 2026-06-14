@@ -10,6 +10,15 @@ export const APP_CONFIG = {
     WIDGET_SCRIPT: 'widget.js',
     /** Custom element tag name for the embed widget */
     WIDGET_TAG: 'vox-pop-prompt',
+    /**
+     * Canonical developer / open-core docs site (Astro Starlight, deployed
+     * from the public mirror `vox-pop-core/docs/`). apps/web is an example
+     * app built on the open core, so all developer-facing doc links point
+     * here rather than hosting a duplicate API reference in-app. Becomes
+     * `https://docs.phonicfactory.com` at custom-domain cutover — see
+     * docs/url-migration.md.
+     */
+    DOCS_URL: process.env.NEXT_PUBLIC_DOCS_URL || 'https://vox-pop-docs.web.app',
     /** Contact email for sales inquiries */
     SALES_EMAIL: process.env.NEXT_PUBLIC_SALES_EMAIL || `sales@${domain}`,
     /** Contact email for support and privacy inquiries */

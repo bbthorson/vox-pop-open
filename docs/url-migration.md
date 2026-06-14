@@ -17,7 +17,7 @@ whenever a PR adds a new hardcoded production URL.
 | `api.phonicfactory.com` | apps/core-api | env var + downstream callers' configs |
 | `embed.phonicfactory.com` | apps/embed | `.env.production` + apphosting CORS + canonical-link fallback |
 | `tel.*.phonicfactory.com` (planned) | apps/telephony | not yet provisioned — apphosting.yaml drafted |
-| `docs.phonicfactory.com` (planned) | vox-pop-core/docs | currently at the `*.web.app` default |
+| `docs.phonicfactory.com` (planned) | vox-pop-core/docs | currently at the `*.web.app` default; apps/web pins the same URL as the `DOCS_URL` fallback (see touch-points) |
 
 The default Firebase Hosting `*.web.app` and App Hosting
 `*.hosted.app` URLs stay valid even after custom-domain cutover —
@@ -46,6 +46,11 @@ in the file describe the role each origin plays.
   changing.
 - `apps/web/src/app/(public)/[handle]/[promptId]/page.tsx` —
   hardcoded `EMBED_BASE_URL` fallback for the canonical link.
+- `apps/web/src/config/app.ts` — `DOCS_URL` fallback
+  (`NEXT_PUBLIC_DOCS_URL`); the canonical developer-docs site that the
+  footer "Developer Docs" link and the `/docs` redirect point at.
+- `apps/web/next.config.mjs` — the `/docs` → docs-site redirect
+  destination (mirrors the `DOCS_URL` fallback; keep the two in sync).
 - `functions/.env.example` — `APP_BASE_URL`, `APP_DOMAIN` defaults.
 - `functions/src/services/videoService.ts` — fallback when
   `APP_DOMAIN` env is unset.

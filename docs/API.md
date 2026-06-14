@@ -4,7 +4,16 @@
 
 ## Public API (Open Core)
 
-Interactive documentation is available at [voxpop.app/docs](https://voxpop.app/docs), powered by Scalar and generated from [`docs/openapi.yaml`](./openapi.yaml).
+Interactive documentation lives on the canonical developer docs site,
+[vox-pop-docs.web.app](https://vox-pop-docs.web.app) (Astro Starlight, deployed
+from the public mirror `vox-pop-core/docs/`; planned custom domain
+`docs.phonicfactory.com`). Its API reference is generated from
+[`apps/core-api/openapi.json`](../apps/core-api/openapi.json) — the single
+source of truth, produced from the live Hono route declarations via
+`npm run gen:openapi -w @vox-pop/core-api`.
+
+> apps/web is an *example app* built on the open core, not the docs home —
+> `voxpop.app/docs` redirects to the Starlight site.
 
 The public spec covers standard CRUD for:
 - **Auth** — session management
@@ -14,8 +23,8 @@ The public spec covers standard CRUD for:
 - **Uploads** — audio file uploads
 
 ### Quick Links
-- OpenAPI spec: [`docs/openapi.yaml`](./openapi.yaml)
-- Scalar UI: [`/docs`](https://voxpop.app/docs)
+- OpenAPI spec: [`apps/core-api/openapi.json`](../apps/core-api/openapi.json)
+- Developer docs: [vox-pop-docs.web.app](https://vox-pop-docs.web.app)
 - AT Protocol Lexicons: [`/lexicons`](../lexicons/)
 
 > **This doc vs. `specs/api-ledger.md`:** `API.md` (here) is the human-readable
@@ -123,11 +132,22 @@ Registers an FCM push token for the authenticated user (arrayUnion).
 Removes an FCM push token for the authenticated user (arrayRemove).
 - **Body:** `FcmTokenRequestSchema` — `{ token: string }`
 
+### Session (apps/web)
+
+Session-cookie management lives on apps/web (the `__session` cookie is set on apps/web's own origin). Core-api stays cookie-agnostic — it verifies the cookie as a bearer when apps/web forwards it. See `specs/auth-architecture.md`.
+
+#### `POST /api/v1/auth/session`
+Exchanges a Firebase ID token (sent as `Authorization: Bearer <idToken>`) for a secure HTTP-only `__session` cookie. CSRF-protected via origin check; rate limited to 20/min per IP (`burst`).
+- **Responses:** 200 (cookie set), 401 (invalid token), 429 (rate limited).
+
+#### `DELETE /api/v1/auth/session`
+Clears the `__session` cookie to sign the user out.
+
 ### AT Protocol
 
 The **OAuth flow + publisher live on apps/web** (the redirect URI is registered to apps/web's origin, and the DPoP-bound session is held by the `@atproto/oauth-client-node` agent there — core-api stays ignorant of AT Proto sessions by design). The **identity-mutation endpoints** (`disconnect`, `prompts/{id}/atproto-uri`) are **core-api**, since they only touch the user/prompt records.
 
-> **Public-spec note:** unlike the rest of this Private/Internal section, the public OAuth endpoints here (`authorize`, `callback`, `disconnect`, `client-metadata.json`) *are* published in [`docs/openapi.yaml`](./openapi.yaml) — the Bluesky sign-in flow is a public-facing surface.
+> **Public-spec note:** unlike the rest of this Private/Internal section, the public OAuth endpoints here (`authorize`, `callback`, `disconnect`, `client-metadata.json`) are published in the canonical generated spec (`apps/core-api/openapi.json`, rendered on the [developer docs site](https://vox-pop-docs.web.app)) once their core-api routes are instrumented with `@hono/zod-openapi` — the Bluesky sign-in flow is a public-facing surface.
 
 #### `POST /api/v1/atproto/authorize`
 Initiates the AT Protocol OAuth flow for an **already-authenticated** user connecting their Bluesky identity. Returns the authorization URL the frontend redirects the user to.

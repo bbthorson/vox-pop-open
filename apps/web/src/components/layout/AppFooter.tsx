@@ -3,20 +3,26 @@
 import React from 'react';
 import Link from 'next/link';
 import { Container } from '@/components/layout/Container';
+import { APP_CONFIG } from '@/config/app';
 
-const footerColumns = [
+type FooterLink = { label: string; href: string; external?: boolean };
+
+const footerColumns: { title: string; links: FooterLink[] }[] = [
   {
     title: 'Product',
     links: [
       { label: 'For Creators', href: '/' },
       { label: 'For Networks', href: '/growth' },
+      { label: 'Pricing', href: '/pricing' },
+      { label: 'Help', href: '/help' },
     ],
   },
   {
     title: 'Developers',
     links: [
       { label: 'Open Standards', href: '/open' },
-      { label: 'API Docs', href: '/docs' },
+      // Canonical developer docs live on the Starlight site, not in-app.
+      { label: 'Developer Docs', href: APP_CONFIG.DOCS_URL, external: true },
     ],
   },
   {
@@ -48,15 +54,27 @@ const AppFooter: React.FC = () => {
                 <span className="text-xs font-medium text-muted-foreground/60 uppercase tracking-wider">
                   {column.title}
                 </span>
-                {column.links.map((link) => (
-                  <Link
-                    key={link.href}
-                    href={link.href}
-                    className="text-sm text-muted-foreground hover:text-foreground transition-colors"
-                  >
-                    {link.label}
-                  </Link>
-                ))}
+                {column.links.map((link) =>
+                  link.external ? (
+                    <a
+                      key={link.href}
+                      href={link.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+                    >
+                      {link.label}
+                    </a>
+                  ) : (
+                    <Link
+                      key={link.href}
+                      href={link.href}
+                      className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+                    >
+                      {link.label}
+                    </Link>
+                  )
+                )}
               </div>
             ))}
           </div>

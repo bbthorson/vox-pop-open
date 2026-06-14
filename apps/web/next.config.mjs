@@ -54,6 +54,19 @@ const nextConfig = {
     return config;
   },
 
+  // The in-app Scalar API viewer was retired in favor of the canonical
+  // Starlight docs site (apps/web is an example app on the open core, not
+  // the docs home). Redirect the legacy `/docs` path — and any internal
+  // links still pointing at it — out to that site. Mirrors the
+  // `APP_CONFIG.DOCS_URL` default; keep the two in sync.
+  async redirects() {
+    const docsUrl = process.env.NEXT_PUBLIC_DOCS_URL || 'https://vox-pop-docs.web.app';
+    return [
+      { source: '/docs', destination: docsUrl, permanent: false },
+      { source: '/docs/:path*', destination: docsUrl, permanent: false },
+    ];
+  },
+
   async headers() {
     // CSP `connect-src` allowlist. The core-api origin (when set via
     // NEXT_PUBLIC_CORE_API_BASE_URL) is appended dynamically so the policy
