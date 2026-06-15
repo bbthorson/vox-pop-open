@@ -252,6 +252,36 @@ Decisions needed before implementation can start. All entries below are
 | 5 | **Partial enrichment failure** — Serve `partial-with-null` or `500` when a tier-2 enrichment read fails? | `specs/data-separation.md` § 13 |
 | 6 | **Auth adapter swap mid-session** — Can the adapter change while a session is live? | `specs/auth-architecture.md` § Future Work |
 | 7 | **Route consolidation** — Move `/settings` + `/prompts/new` from the `(focus)` group into `/dashboard/settings` + `/dashboard/prompts/new`? Semantically cleaner, BUT any shift MUST preserve the 2026-06-04 hard auth boundary (heavy Firebase SDK off anonymous routes) — see [Recorded decisions](#recorded-decisions) below. Don't move `/onboard` (it's a pre-auth route). | this doc + `docs/README.md` § Intentional decisions |
+| 8 | **Schema distribution + model-ownership enforcement** — How should the canonical data model reach each consumer, and how do we enforce that only core-api authors it? See the detail block below. | this doc; `specs/decoupling-migration.md`; `specs/data-separation.md` |
+
+> **#8 detail — Schema distribution: shared package vs generated-from-OpenAPI.**
+> The runtime split is already done (Phase 4a: `apps/web` is a pure HTTP client
+> and cannot write canonical data) and schema *authorship* is already
+> effectively core-owned — `apps/web` consumes `@vox-pop/shared` almost entirely
+> as **type-only View imports** and never defines `*RecordSchema` or the request
+> `api-codecs`. The open decisions are about **enforcement** and **distribution
+> channel**, not runtime separation:
+>
+> - **Distribution (a) — shared workspace package (today).** Consumers import
+>   `packages/shared` at compile time. Ergonomic, zero overhead, but couples the
+>   consumer to the monorepo. Right for `apps/web`/`mobile`/`functions` *while
+>   they live in this repo*.
+> - **Distribution (b) — published OpenAPI contract.** Consumers generate a
+>   client/types from `apps/core-api/openapi.json` — how a third-party app
+>   (and the "apps/web is an example app on the open core" positioning, #595)
+>   would consume it. The true "completely separate" end-state; cost is a codegen
+>   pipeline + loss of direct View-type ergonomics.
+> - **Enforcement gap.** `packages/shared` is a monorepo workspace shared by
+>   core-api, web, mobile, and functions, so "a client edits the canonical model"
+>   is prevented today by **convention** (commit shared changes on master), not a
+>   wall.
+>
+> **Leaning (not yet decided):** keep (a) for in-repo consumers; treat
+> `openapi.json` as the versioned contract at the repo boundary (external clients,
+> and any consumer once extracted); add a `CODEOWNERS`/lint guardrail on
+> `packages/shared/types/records.ts` + `api-codecs.ts` so canonical-model changes
+> require core review. Lock + version the model pre-beta. Revisit full
+> generated-client decoupling for `apps/web` only if/when it leaves the monorepo.
 
 ### Recorded decisions
 
