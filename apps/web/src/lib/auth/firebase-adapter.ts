@@ -172,6 +172,12 @@ export class FirebaseAuthAdapter implements AuthPort {
     /** Pending phone confirmations keyed by `confirmationId` (Firebase `verificationId`). */
     private readonly pendingConfirmations = new Map<string, ConfirmationResult>();
 
+    /** Pending link-phone confirmations — separate from sign-in confirmations because
+     *  their `.confirm()` links (not signs in), and we need to keep them alive through
+     *  the two-step linkPhone → confirmLinkPhone flow. The uid of the initiating user
+     *  is stored alongside so confirmLinkPhone can reject a session switch mid-flow. */
+    private readonly pendingLinkConfirmations = new Map<string, { confirmation: ConfirmationResult; uid: string }>();
+
     constructor(private readonly deps: FirebaseAuthAdapterDeps) {
         // Single source of truth for state — collapses the racing
         // `loading`/`user`/`currentUser` signals the provider juggled.
@@ -403,21 +409,25 @@ export class FirebaseAuthAdapter implements AuthPort {
     // -- Credential linking (state-preserving) ---------------------------------
 
     async linkPhone(opts: LinkPhoneOptions): Promise<Result<{ confirmationId: string }, AuthError>> {
-        if (!this.deps.authService.currentUser) {
-            // Nothing to link to — linking binds a credential to the
-            // *current* user, so a session is required.
+        const user = this.deps.authService.currentUser;
+        if (!user) {
             return err({ code: 'not-signed-in' });
         }
         try {
-            // `signInWithPhoneNumber` only SENDS the OTP + yields a
-            // `verificationId` here — it does not sign anyone in until
-            // `.confirm()` is called (which we deliberately don't; we link
-            // the resulting credential instead). So the current session is
-            // untouched.
-            const confirmation = await this.deps.authService.signInWithPhoneNumber(
+            // `linkWithPhoneNumber` (not `signInWithPhoneNumber`) sends the OTP
+            // and returns a ConfirmationResult whose `.confirm()` LINKS the
+            // phone credential to the current user instead of signing in as the
+            // phone user. This preserves the reCAPTCHA Enterprise token context
+            // through to the confirm step — using `signInWithPhoneNumber` here
+            // and then calling `linkWithCredential` with raw parts caused a 400
+            // in ENFORCE mode because the Enterprise token was lost between the
+            // two calls.
+            const confirmation = await this.deps.authService.linkWithPhoneNumber(
+                user,
                 opts.phoneNumber,
                 opts.verifier as unknown as RecaptchaVerifier,
             );
+            this.pendingLinkConfirmations.set(confirmation.verificationId, { confirmation, uid: user.uid });
             return ok({ confirmationId: confirmation.verificationId });
         } catch (error) {
             return err(classifySignInError(error));
@@ -425,17 +435,17 @@ export class FirebaseAuthAdapter implements AuthPort {
     }
 
     async confirmLinkPhone(opts: ConfirmLinkPhoneOptions): Promise<Result<void, AuthError>> {
-        const user = this.deps.authService.currentUser;
-        if (!user) {
-            // The session vanished between linkPhone and confirm.
+        const pending = this.pendingLinkConfirmations.get(opts.confirmationId);
+        if (!pending) {
+            return err({ code: 'invalid-credential', which: 'token' });
+        }
+        const currentUser = this.deps.authService.currentUser;
+        if (!currentUser || currentUser.uid !== pending.uid) {
             return err({ code: 'session-lost' });
         }
         try {
-            const credential = this.deps.authService.createPhoneCredential(
-                opts.confirmationId,
-                opts.code,
-            );
-            const linkedUser = await this.deps.authService.linkWithCredential(user, credential);
+            const userCredential = await pending.confirmation.confirm(opts.code);
+            this.pendingLinkConfirmations.delete(opts.confirmationId);
             // Firebase does NOT fire onAuthStateChanged on a credential link
             // (same user, just updated providerData/phoneNumber) — so the
             // listener won't refresh our state machine. Emit the transition
@@ -444,7 +454,7 @@ export class FirebaseAuthAdapter implements AuthPort {
             // a reload.
             this.transition({
                 status: 'signed-in',
-                user: { uid: linkedUser.uid, phoneNumber: linkedUser.phoneNumber ?? null },
+                user: { uid: userCredential.user.uid, phoneNumber: userCredential.user.phoneNumber ?? null },
             });
             return ok(undefined);
         } catch (error) {

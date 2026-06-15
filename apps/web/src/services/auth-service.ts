@@ -5,6 +5,7 @@ import {
     type RecaptchaVerifier,
     type AuthCredential,
     signInWithPhoneNumber,
+    linkWithPhoneNumber,
     signOut,
     onAuthStateChanged,
     onIdTokenChanged,
@@ -16,6 +17,8 @@ import {
 export interface AuthService {
     currentUser: User | null;
     signInWithPhoneNumber(phoneNumber: string, appVerifier: RecaptchaVerifier): Promise<ConfirmationResult>;
+    /** Send OTP and return a ConfirmationResult whose `.confirm()` LINKS (not signs in) the phone to `user`. */
+    linkWithPhoneNumber(user: User, phoneNumber: string, appVerifier: RecaptchaVerifier): Promise<ConfirmationResult>;
     signOut(): Promise<void>;
     onAuthStateChanged(callback: (user: User | null) => void): () => void;
     /**
@@ -43,6 +46,10 @@ export class FirebaseAuthService implements AuthService {
 
     async signInWithPhoneNumber(phoneNumber: string, appVerifier: RecaptchaVerifier): Promise<ConfirmationResult> {
         return signInWithPhoneNumber(this.auth, phoneNumber, appVerifier);
+    }
+
+    async linkWithPhoneNumber(user: User, phoneNumber: string, appVerifier: RecaptchaVerifier): Promise<ConfirmationResult> {
+        return linkWithPhoneNumber(user, phoneNumber, appVerifier);
     }
 
     async signOut(): Promise<void> {

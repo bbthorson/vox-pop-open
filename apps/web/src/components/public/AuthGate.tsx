@@ -232,6 +232,9 @@ export function AuthGate({
                             {' · '}
                             <a href="https://policies.google.com/terms" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Terms</a>
                         </p>
+                        <p className="text-[11px] text-ink-subtle text-center">
+                            VoIP numbers (e.g. Google Voice) are not supported.
+                        </p>
                     </motion.div>
                 )}
 

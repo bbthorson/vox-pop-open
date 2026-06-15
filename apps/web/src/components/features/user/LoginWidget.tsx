@@ -589,6 +589,9 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
               {' · '}
               <a href="https://policies.google.com/terms" target="_blank" rel="noopener noreferrer" className="underline">Terms</a>
             </p>
+            <p className="text-[10px] text-muted-foreground text-center">
+              VoIP numbers (e.g. Google Voice) are not supported.
+            </p>
           </motion.div>
         )}
 
