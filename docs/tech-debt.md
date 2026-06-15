@@ -4,7 +4,7 @@ Living registry of code-theory drift, deferred migrations, and open design
 questions. **This is the single source of truth for "what's left."** Update
 it when items are resolved or newly discovered.
 
-_Last updated: 2026-06-05 (pass 4)_
+_Last updated: 2026-06-15 (pass 5 — triage tags)_
 
 > **2026-06-02 finalization pass.** The auth/identity migration is **complete
 > end-to-end** (typed `AuthPort` + adapters; all consumers on
@@ -21,11 +21,27 @@ _Last updated: 2026-06-05 (pass 4)_
 
 ---
 
+## Triage tags
+
+Each entry below is tagged so this registry doubles as the minimal GitHub-issue
+list — only `[issue]` items are worth tracking outside this doc:
+
+- **`[issue]`** — actionable backlog; a candidate for a tracked issue / the
+  `Road to Beta` milestone. There are **8**: Architecture Drift #1–#5, the
+  AT Protocol follow-ups (3c–3e), CSP hardening on `apps/core-api`, and the
+  `/api/internal/*` contract.
+- **`[doc-only]`** — a recorded decision, an open design question, or a
+  deferral gated on a product trigger ("when billing lands", "first request
+  for cross-device merge", "only if latency becomes a measured pain"). Stays
+  in this doc; do **not** open an issue until its trigger fires.
+
+---
+
 ## Architecture Drift (Code ≠ Theory)
 
 Code that deviates from the documented hexagonal architecture.
 
-### 1. Direct Firebase imports in `functions/` outside the adapter layer (blocked)
+### 1. Direct Firebase imports in `functions/` outside the adapter layer (blocked) — `[issue]`
 
 **Files:** `functions/src/utils/storage.ts`, `functions/src/triggers/*` (e.g. `organizations.ts`, `replies.ts`), `functions/src/services/*` (`waveformService.ts`, `aiService.ts`, `voiceIsolationService.ts`, `replyEnrichmentDualWrite.ts`, `videoService.ts`), and the IVR/Twilio adapters under `functions/src/ivr/*`.
 
@@ -35,7 +51,7 @@ Code that deviates from the documented hexagonal architecture.
 
 ---
 
-### 2. IVR / telephony not yet extracted to `apps/telephony/`
+### 2. IVR / telephony not yet extracted to `apps/telephony/` — `[issue]`
 
 **Drift:** IVR code still lives in `functions/src/ivr/*`. The tier-2 data-separation model calls for it to become its own deployable.
 
@@ -43,7 +59,7 @@ Code that deviates from the documented hexagonal architecture.
 
 ---
 
-### 3. Workspace packages consumed via stale built `dist/` (no auto-rebuild)
+### 3. Workspace packages consumed via stale built `dist/` (no auto-rebuild) — `[issue]`
 
 **Drift:** `@vox-pop/shared`, `@vox-pop/core`, `@vox-pop/embed-ui`, `@vox-pop/design-tokens` are consumed by downstream workspaces through their **built `dist/`** (their `main`/`types` point at `dist/`), and those `dist/` dirs are gitignored. There is no root `prebuild`/watch wiring, so editing a package's source does **not** update what downstream typechecks/dev see until that package is rebuilt manually (`npm run build -w @vox-pop/<pkg>`).
 
@@ -53,7 +69,7 @@ Code that deviates from the documented hexagonal architecture.
 
 ---
 
-### 4. Response-envelope standardization not enforced on `apps/web` routes
+### 4. Response-envelope standardization not enforced on `apps/web` routes — `[issue]`
 
 **Standard:** every JSON API returns `{ success: true, data: T }` (paginated: `data = { items, nextCursor }`) or the error envelope `{ success: false, error, requestId }`. Clients unwrap via `unwrapEnvelope()` / `authenticatedApi.getData()`.
 
@@ -69,7 +85,7 @@ Code that deviates from the documented hexagonal architecture.
 
 ---
 
-### 5. core-api deploys the MIRROR's *root* `apphosting.yaml`, not `apps/core-api/apphosting.yaml`
+### 5. core-api deploys the MIRROR's *root* `apphosting.yaml`, not `apps/core-api/apphosting.yaml` — `[issue]`
 
 **Standard (per CLAUDE.md):** edit `apps/core-api/apphosting.yaml` to change core-api's deployed config; it auto-syncs (private → public mirror) and deploys.
 
@@ -85,7 +101,7 @@ Code that deviates from the documented hexagonal architecture.
 
 ## Deferred Migrations
 
-### People enrichment split
+### People enrichment split — `[doc-only]`
 
 **Spec:** `specs/people-enrichment-split.md`
 
@@ -95,7 +111,7 @@ Design is complete. Implementation deliberately deferred until `apps/identity/` 
 
 ---
 
-### Mobile `people` service entirely stubbed
+### Mobile `people` service entirely stubbed — `[doc-only]`
 
 **File:** `apps/mobile/src/services/people.ts`
 
@@ -103,7 +119,7 @@ All four methods (`getPeopleList`, `getPersonReplies`, `getPersonNotes`, `update
 
 ---
 
-### AT Proto: blob CID migration incomplete
+### AT Proto: blob CID migration incomplete — `[doc-only]`
 
 **File:** `packages/core/services/atproto-lexicon.ts` line 54
 
@@ -111,7 +127,7 @@ All four methods (`getPeopleList`, `getPersonReplies`, `getPersonNotes`, `update
 
 ---
 
-### AT Proto: profile `rssFeedUrl` not yet wired for publishing
+### AT Proto: profile `rssFeedUrl` not yet wired for publishing — `[doc-only]`
 
 **File:** `packages/core/services/atproto-lexicon.ts` line 109
 
@@ -119,7 +135,7 @@ All four methods (`getPeopleList`, `getPersonReplies`, `getPersonNotes`, `update
 
 ---
 
-### Phone-OTP flow not shared with mobile
+### Phone-OTP flow not shared with mobile — `[doc-only]`
 
 **File:** `apps/mobile/app/login.tsx`
 
@@ -131,7 +147,7 @@ The web phone-OTP duplication between `LoginWidget` and `AuthGate` was resolved 
 
 ## Deferred Features
 
-### AT Protocol follow-ups (3c–3e)
+### AT Protocol follow-ups (3c–3e) — `[issue]`
 
 Optional polish on the AT Protocol prompt-publishing MVP (PR #509). Reply
 publishing is **blocked separately** — deferred until a public-projection
@@ -163,13 +179,13 @@ lexicon exists, else it would leak premium AI output fields. Reference:
 
 ---
 
-### Passkeys
+### Passkeys — `[doc-only]`
 
 **Spec:** `specs/drafts/auth-passkeys.md` — design re-derived against the `AuthPort` (passkey sign-in as a `{ method: 'passkey' }` `SignInOptions` variant; registration as a Settings-scoped helper). No code lands until product asks.
 
 ---
 
-### Org tier billing reconciliation
+### Org tier billing reconciliation — `[doc-only]`
 
 New orgs are created with `tier: 'business'` hardcoded (`packages/core/services/organizations.ts` `createOrganization`; schema default also `business` at `packages/shared/types/records.ts` `OrganizationRecordSchema`). This is deliberate — `business` is the entry-level paid org tier in the canonical two-track model (orgs are `business`→`enterprise`; commit `c49f2e7d`). But `POST /api/v1/organizations` is ungated and there is **no Stripe wiring**, so a new org lands at `business` with no `stripeCustomerId`/`subscriptionStatus` — it *looks* paid but isn't. Org `tier` is currently read nowhere that enforces anything (only surfaced read-only in `OrganizationViewSchema`), so the impact today is zero.
 
@@ -177,25 +193,25 @@ New orgs are created with `tier: 'business'` hardcoded (`packages/core/services/
 
 ---
 
-### Upload scanning (ClamAV)
+### Upload scanning (ClamAV) — `[doc-only]`
 
 **Spec:** `specs/upload-scanning.md` — Recommended approach documented. Not urgent for beta.
 
 ---
 
-### Embed widget carve-out (Phases 2–4)
+### Embed widget carve-out (Phases 2–4) — `[doc-only]`
 
 **Spec:** `specs/drafts/embed-widget-carve-out.md` — Phase 1 shipped (`apps/embed/` + `packages/embed-ui/` exist); Phases 2–4 deferred.
 
 ---
 
-### CSP hardening on `apps/core-api`
+### CSP hardening on `apps/core-api` — `[issue]`
 
 A narrower CSP for the API tier is noted as a post-4a follow-up in `specs/architecture.md` line 68.
 
 ---
 
-### Loading paradigm shift (SWR-style mutations)
+### Loading paradigm shift (SWR-style mutations) — `[doc-only]`
 
 The SSR-heavy read paradigm — used by `(focus)/settings/page.tsx`,
 `(dashboard)/dashboard/page.tsx`, `(dashboard)/layout.tsx`, the onboard page,
@@ -216,15 +232,16 @@ Only worth doing if cold-load latency becomes a measured pain.
 
 ---
 
-### `/api/internal/*` surface undocumented
+### `/api/internal/*` surface undocumented — `[issue]`
 
 The internal REST surface used by hosted-tier services (e.g., `POST /api/internal/enrichments/:replyId`) is defined as a concept in `specs/decoupling-migration.md` lines 92–100 but has no spec, no contract, and no OpenAPI coverage.
 
 ---
 
-## Open Design Questions
+## Open Design Questions — `[doc-only]`
 
-Decisions needed before implementation can start.
+Decisions needed before implementation can start. All entries below are
+`[doc-only]` — record the decision here when made; don't open an issue.
 
 | # | Question | Where it lives |
 |---|----------|---------------|
@@ -239,17 +256,6 @@ Decisions needed before implementation can start.
 ### Recorded decisions
 
 - **Keep the `(focus)` route group (2026-06-04).** Investigated whether `(focus)` (`/prompts/new`, `/settings`, `/onboard`) hurts navigation performance. It does **not**: the persistent `AppLayout` shell stays mounted across dashboard ↔ focus nav, and the React Query cache + auth state survive (QueryClient lives at the root in `ClientProviders`; the Firebase adapter is a module singleton, so the per-group `AuthenticatedProviders` remount doesn't reset auth). The group exists deliberately to fix an auth-boundary mismatch (PR #397 — sheet overlays sat above the Firebase auth boundary) and to keep the Firebase SDK off anonymous routes. Only side cost is the `NotificationManager` FCM re-registration noted above. **Verdict: no structural change.**
-
----
-
-## Documentation Cleanup
-
-### Remaining
-
-| File | Issue |
-|------|-------|
-| `docs/API.md` § People / CRM, Notifications | Already clarified that `/people/*` and `/notifications/*` are apps/web same-origin handlers (not core-api). No action — listed for awareness. |
-| `docs/roadmap.md` § Phase 5 | "Deferred indefinitely" — revisit if AT Proto federation gets prioritized. |
 
 ---
 
