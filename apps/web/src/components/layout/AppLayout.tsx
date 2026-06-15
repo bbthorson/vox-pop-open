@@ -11,7 +11,6 @@ import AppFooter from '@/components/layout/AppFooter';
 import { Button } from '@/components/ui/button';
 import { Plus } from 'lucide-react';
 import { PublicPromptHeaderHandle, PublicPageHeaderAction } from '@/components/public/PublicPromptHeaderActions';
-import { PermissionCheckModal } from '@/components/features/user/PermissionCheckModal';
 import { DashboardTabProvider } from '@/contexts/DashboardTabContext';
 import { useLayoutVariant } from '@/hooks/use-layout-variant';
 import { cn } from '@/lib/utils';
@@ -231,9 +230,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 {/* Mobile Navigation - Only for dashboard */}
                 {isDashboard && <MobileBottomNav />}
             </div>
-
-            {/* Global Modals */}
-            {isDashboard && <PermissionCheckModal />}
         </Shell>
     );
 

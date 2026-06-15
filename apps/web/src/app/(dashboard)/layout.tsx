@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { requireProfile } from '@/lib/auth/require-profile';
 import { getRedirectPath } from '@/lib/navigation';
 import AuthenticatedProviders from '@/components/layout/AuthenticatedProviders';
+import { PermissionCheckModal } from '@/components/features/user/PermissionCheckModal';
 
 /**
  * Dashboard layout — server-side auth gate for the (dashboard) route group.
@@ -32,6 +33,11 @@ export default async function DashboardLayout({
 
   return (
     <AuthenticatedProviders>
+      {/* Inside AuthenticatedProviders so `useNotifications` → `useAuthState`
+          resolves to the real Firebase adapter (not the root stub). Rendered
+          here rather than in the root AppLayout, which sits above every
+          AuthenticatedProviders and would leave the modal signed-out. */}
+      <PermissionCheckModal />
       {children}
     </AuthenticatedProviders>
   );

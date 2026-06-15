@@ -119,33 +119,17 @@ self.addEventListener('fetch', (event) => {
 });
 
 // --- FCM Push Notifications ---
-if (messaging) {
-  messaging.onBackgroundMessage((payload) => {
-    console.log('[sw.js] Received background message ', payload);
-    const notificationTitle = payload.notification?.title || 'New Message';
-    const notificationOptions = {
-      body: payload.notification?.body || 'You have a new audio recording.',
-      icon: payload.notification?.icon || '/icons/icon-192x192.png',
-      data: payload.data
-    };
-    self.registration.showNotification(notificationTitle, notificationOptions)
-      .catch(err => console.error('[sw.js] Error showing notification:', err));
-  });
-}
-
-self.addEventListener('notificationclick', (event) => {
-  event.notification.close();
-  const targetUrl = event.notification.data?.url || '/';
-  event.waitUntil(
-    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
-      for (const client of clientList) {
-        if (client.url === targetUrl && 'focus' in client) {
-          return client.focus();
-        }
-      }
-      if (clients.openWindow) {
-        return clients.openWindow(targetUrl);
-      }
-    })
-  );
-});
+// We intentionally do NOT register an onBackgroundMessage handler here. The
+// backend (functions/src/triggers/replies.ts) sends a `notification` payload,
+// which the FCM SW SDK auto-displays once `firebase.messaging()` is initialized
+// above. Calling showNotification ourselves on top of that produced TWO
+// notifications per push.
+//
+// Click-through is handled entirely by FCM's built-in notificationclick
+// handler via `webpush.fcmOptions.link` in the message. We do NOT register our
+// own notificationclick listener: FCM is the only source of notifications in
+// this SW, and a second listener would run alongside FCM's on every click —
+// opening/focusing the URL twice (and ours could resolve to '/' since the
+// original `data.url` is not reliably present on SDK-rendered notifications).
+// If we ever move to data-only payloads, re-add both an onBackgroundMessage
+// handler (rendering exactly once) and a notificationclick listener.

@@ -120,6 +120,14 @@ export const onReplyCreated = onDocumentCreated(
                     notification: {
                         icon: "/icons/icon-192x192.png",
                     },
+                    // The web notification is auto-displayed by the FCM SW SDK
+                    // (we no longer call showNotification in sw.js, to avoid the
+                    // double-notification). fcmOptions.link is what the
+                    // auto-displayed notification opens on click — data.url is
+                    // not reliably present on SDK-rendered notifications.
+                    fcmOptions: {
+                        link: clickUrl,
+                    },
                 },
                 apns: {
                     payload: {
