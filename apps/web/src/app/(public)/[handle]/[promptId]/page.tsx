@@ -20,7 +20,7 @@ interface PublicPromptPageProps {
  * crawlers and embed-fetching tools.
  */
 const EMBED_BASE_URL =
-  (process.env.NEXT_PUBLIC_EMBED_BASE_URL || 'https://embed.phonicfactory.com')
+  (process.env.NEXT_PUBLIC_EMBED_BASE_URL || 'https://embed.voxpop.phonicfactory.com')
     .replace(/\/$/, '');
 
 export async function generateMetadata({

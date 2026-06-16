@@ -31,7 +31,7 @@ Today and near-term:
 | Door | Channel | Identity proof | Physical location |
 |---|---|---|---|
 | **Web** | Browser, authenticated user records audio in the dashboard | Session cookie / AT Proto OAuth | apps/web (recording UI + audio upload endpoint) |
-| **Embed** | Browser on a third-party website embeds a recorder | Anonymous / guest / per-prompt token | apps/embed (Vite SPA at `embed.phonicfactory.com`); apps/web `?mode=embed` retained for backcompat |
+| **Embed** | Browser on a third-party website embeds a recorder | Anonymous / guest / per-prompt token | apps/embed (Vite SPA at `embed.voxpop.phonicfactory.com`); apps/web `?mode=embed` retained for backcompat |
 | **Phone (IVR)** | Caller dials a Twilio number, leaves a voicemail | Phone number + optional CNAM | apps/telephony (Hono service; PR-E3 + PR-E4 shipped) |
 | **Mobile** | Mobile app user records audio | Session cookie / AT Proto OAuth | apps/mobile |
 | **API** (future) | Programmatic POST | Bearer token | core-api itself, or an api-gateway door |
@@ -133,7 +133,7 @@ apps/
 │                              specs/people-enrichment-split.md.
 ├── embed/              tier 3 — Vite SPA, the chrome-less iframe. Carved out
 │                              of apps/web `?mode=embed` in PR #450; deploys to
-│                              Firebase Hosting at `embed.phonicfactory.com`.
+│                              Firebase Hosting at `embed.voxpop.phonicfactory.com`.
 ├── web/                tier 3 — Next.js. Dashboard + public pages + web-door (recording UI).
 └── mobile/             tier 3 — Expo. Mobile views + mobile-door.
 
