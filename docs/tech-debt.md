@@ -282,6 +282,15 @@ Decisions needed before implementation can start. All entries below are
 > `packages/shared/types/records.ts` + `api-codecs.ts` so canonical-model changes
 > require core review. Lock + version the model pre-beta. Revisit full
 > generated-client decoupling for `apps/web` only if/when it leaves the monorepo.
+>
+> **Execution in flight — `vox-pop-core/specs/plan-a-core-api-contract.md` (Plan
+> A).** That plan operationalizes this ODQ: A6 (dependency-direction lint —
+> `packages/core`/`shared` must not import `apps/*`) is the enforcement half, and
+> A5 (committed public-surface snapshot + CI diff guard) locks *which* endpoints
+> are public. Note A5 guards surface **shape** (path+method), not field-level
+> contract drift (e.g. the `maxLength 100→80` the `openapi.json` regen fixed) —
+> that field-level versioning is Plan D (versioned `@vox-pop/shared`). A1–A7 are
+> private-repo work (`apps/core-api` routes + CI).
 
 ### Recorded decisions
 
