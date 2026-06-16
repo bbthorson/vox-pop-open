@@ -67,6 +67,39 @@ vi.mock('@vox-pop/embed-ui', () => ({
   ListenDot: ({ audioUrl }: { audioUrl: string }) => (
     <div data-testid="listen-dot" data-audio-url={audioUrl} />
   ),
+  // EmbedPrompt — the shared embed composition (the `?mode=embed` branch now
+  // delegates to it). Faithful enough for the composition assertions: themed
+  // wrapper + title/description/handle + an anonymous reply-dot (no adapters).
+  EmbedPrompt: ({
+    promptId,
+    title,
+    description,
+    handle,
+    displayName,
+  }: {
+    promptId: string;
+    title: string;
+    description?: string | null;
+    handle?: string;
+    displayName?: string;
+  }) => (
+    <div className="theme-editorial">
+      <div data-testid="dot-pair">
+        <span>@{handle}</span>
+        <span>{title}</span>
+        {description ? <span>{description}</span> : null}
+        <div
+          data-testid="reply-dot"
+          data-prompt-id={promptId}
+          data-host-name={displayName || handle}
+          data-is-embed="yes"
+          data-has-auth="no"
+          data-has-uploader="no"
+          data-has-auth-gate="no"
+        />
+      </div>
+    </div>
+  ),
   ReplyDot: ({
     promptId,
     hostName,

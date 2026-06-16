@@ -23,6 +23,7 @@ import {
     MergedDotSuccess,
     DotMark,
     DotPair,
+    EmbedPrompt,
     EditorialDisplay,
     EditorialLede,
     EditorialMeta,
@@ -125,115 +126,32 @@ export function PublicPrompt({ user, prompt, mode }: PublicPromptProps) {
 // =============================================================================
 
 /**
- * EmbedPublicPrompt — editorial composition sized for a chrome-less iframe
- * typically 340–480px wide and 420–600px tall.
+ * EmbedPublicPrompt — the `?mode=embed` branch. Renders the shared
+ * `EmbedPrompt` from `@vox-pop/embed-ui` (the single source of the embed
+ * layout, also rendered by the standalone apps/embed bundle), supplying the
+ * apps/web origins and proxying the audio URL through this app's `/api/v1/audio`.
  *
- * Notes vs the main editorial layout:
- * - `theme-editorial` applied directly on this container because
- *   `AppLayout`'s embed branch (apps/web/src/components/layout/AppLayout.tsx)
- *   doesn't wrap embed children in the themed Shell. Without this the
- *   editorial tokens (`text-ink-*`, `border-accent-warm`, `shadow-editorial`)
- *   fall back to workspace values.
- * - Fluid dot scale — `clamp(9rem, 32vmin, 13rem)` so both axes of a narrow
- *   iframe contribute. This MUST stay in sync with the standalone embed widget
- *   (apps/embed/src/App.tsx), which renders the same prompt — a mismatch makes
- *   the same prompt look a different size depending on which surface serves the
- *   iframe. Title floor drops to `1rem` (vs `1.5rem` on the full page) to fit
- *   alongside both dots.
- * - No share button, no AuthGateSheet, no reCAPTCHA — auth and the share
- *   affordance live on voxpop.com after the top-frame redirect.
- * - Merged-dot success state omitted — `submitPendingEmbed` always
- *   navigates the top frame before it would render.
+ * Unlike the full editorial layout, the embed is anonymous-only: no share
+ * button, no AuthGateSheet, no merged-dot success — auth and sharing happen on
+ * voxpop.com after `submitPendingEmbed` redirects the top frame.
  */
 function EmbedPublicPrompt({ user, prompt }: { user: ProfileViewBasic; prompt: PromptView }) {
-    // Recording / upload errors surface below the dots — ReplyDot lives inside
-    // a round `overflow-hidden` DotMark that clips wide captions.
-    const [replyError, setReplyError] = useState<string | null>(null);
-
     return (
-        <div
-            className={cn(
-                'theme-editorial',
-                'relative flex flex-col items-center justify-center',
-                'w-full h-full bg-background text-foreground',
-                'px-4 py-3 overflow-hidden'
-            )}
-        >
-            <div className="w-full max-w-md">
-                <DotPair
-                    listen={
-                        // Embed doesn't render the LISTEN / REPLY labels —
-                        // DotMark positions them inside the dot at ~18% from
-                        // the edge, which collides with the centered mic /
-                        // play content when dots are under ~170px. Filled-
-                        // coral vs ring-accent-warm already carries the
-                        // meaning at narrow iframe widths.
-                        <DotMark
-                            variant="filled"
-                            tone="primary"
-                            className="size-[clamp(9rem,32vmin,13rem)]"
-                        >
-                            {prompt.record.audioUrl ? (
-                                <ListenDot
-                                    audioUrl={getAudioProxyUrl(prompt.record.audioUrl)}
-                                    peaks={prompt.record.waveformPeaks}
-                                />
-                            ) : (
-                                <div className="text-xs text-ink-muted text-center px-3">
-                                    Text-only prompt
-                                </div>
-                            )}
-                        </DotMark>
-                    }
-                    reply={
-                        <DotMark
-                            variant="ring"
-                            tone="accent-warm"
-                            className="size-[clamp(9rem,32vmin,13rem)]"
-                        >
-                            <ReplyDot
-                                promptId={prompt.record.id}
-                                hostName={user.displayName || user.handle || undefined}
-                                creatorHandle={user.handle || undefined}
-                                isEmbed
-                                coreApiBaseUrl={APP_CONFIG.BASE_URL}
-                                hostAppBaseUrl={APP_CONFIG.BASE_URL}
-                                onError={setReplyError}
-                            />
-                        </DotMark>
-                    }
-                    between={
-                        <div className="flex flex-col items-center gap-1 py-0.5">
-                            <EditorialMeta>@{user.handle}</EditorialMeta>
-                            {/* Smaller scale than the full page hero — the
-                                embed competes with two dots inside a 340–480px
-                                iframe, so the 32–44px display clamp would
-                                dominate. 16–24px keeps the title readable
-                                without eating vertical space. */}
-                            <EditorialDisplay
-                                as="h1"
-                                className="text-[clamp(1rem,3.5vw+0.5rem,1.5rem)] leading-tight"
-                            >
-                                {prompt.record.title}
-                            </EditorialDisplay>
-                            {prompt.record.description && (
-                                <EditorialLede className="text-xs md:text-sm leading-snug line-clamp-2">
-                                    {prompt.record.description}
-                                </EditorialLede>
-                            )}
-                        </div>
-                    }
-                />
-                {replyError && (
-                    <p
-                        role="alert"
-                        className="mt-3 text-center text-sm text-destructive"
-                    >
-                        {replyError}
-                    </p>
-                )}
-            </div>
-        </div>
+        <EmbedPrompt
+            promptId={prompt.record.id}
+            title={prompt.record.title}
+            description={prompt.record.description}
+            audioUrl={
+                prompt.record.audioUrl
+                    ? getAudioProxyUrl(prompt.record.audioUrl)
+                    : undefined
+            }
+            waveformPeaks={prompt.record.waveformPeaks}
+            handle={user.handle || undefined}
+            displayName={user.displayName || undefined}
+            coreApiBaseUrl={APP_CONFIG.BASE_URL}
+            hostAppBaseUrl={APP_CONFIG.BASE_URL}
+        />
     );
 }
 
@@ -531,23 +449,18 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
                                     </DotMark>
                                 }
                                 reply={
-                                    <DotMark
-                                        variant="ring"
-                                        tone="accent-warm"
-                                        className="size-[clamp(10rem,24dvh,15rem)] md:size-[clamp(12rem,22dvmin,18rem)]"
-                                        label="REPLY"
-                                        layoutId="reply-dot"
-                                    >
-                                        <ReplyDot
-                                            promptId={prompt.record.id}
-                                            hostName={user.displayName || user.handle || undefined}
-                                            auth={authAdapter}
-                                            uploader={uploaderAdapter}
-                                            authGate={authGateAdapter}
-                                            mergeStateSignal={mergeState}
-                                            onError={setReplyError}
-                                        />
-                                    </DotMark>
+                                    <ReplyDot
+                                        promptId={prompt.record.id}
+                                        hostName={user.displayName || user.handle || undefined}
+                                        auth={authAdapter}
+                                        uploader={uploaderAdapter}
+                                        authGate={authGateAdapter}
+                                        mergeStateSignal={mergeState}
+                                        onError={setReplyError}
+                                        dotClassName="size-[clamp(10rem,24dvh,15rem)] md:size-[clamp(12rem,22dvmin,18rem)]"
+                                        dotLabel="REPLY"
+                                        dotLayoutId="reply-dot"
+                                    />
                                 }
                                 between={
                                     <div className="flex flex-col items-center gap-2 py-1">
