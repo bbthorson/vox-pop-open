@@ -60,7 +60,7 @@ const nextConfig = {
   // links still pointing at it — out to that site. Mirrors the
   // `APP_CONFIG.DOCS_URL` default; keep the two in sync.
   async redirects() {
-    const docsUrl = process.env.NEXT_PUBLIC_DOCS_URL || 'https://vox-pop-docs.web.app';
+    const docsUrl = process.env.NEXT_PUBLIC_DOCS_URL || 'https://docs.voxpop.phonicfactory.com';
     return [
       { source: '/docs', destination: docsUrl, permanent: false },
       { source: '/docs/:path*', destination: docsUrl, permanent: false },
