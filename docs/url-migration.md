@@ -9,15 +9,37 @@ Pattern modelled on [`docs/feature-gates.md`](./feature-gates.md): an
 append-only list, edited as new touch-points land. Update this file
 whenever a PR adds a new hardcoded production URL.
 
+**Naming convention (decided 2026-06-16): nest every VoxPop surface under
+`voxpop.phonicfactory.com`** — i.e. `embed.voxpop.…`, `docs.voxpop.…`,
+`api.voxpop.…` — rather than the old flat `embed.phonicfactory.com` /
+`api.phonicfactory.com`. Rationale: namespaces the product inside the company
+domain, enables a shared `.voxpop.phonicfactory.com` cookie parent, and maps
+1:1 onto a future `*.voxpop.audio` cutover (swap the parent). Migration is
+lazy — live flat domains stay valid in parallel until each surface is moved.
+The authoritative target scheme is the **Active subdomains** table below.
+
 ## Active subdomains
 
-| Subdomain | App | Where it's pinned |
-|---|---|---|
-| `voxpop.phonicfactory.com` (+ `www.` variant) | apps/web | env var + several config files (see touch-point list); `cors.json` carries both apex and `www.` |
-| `api.phonicfactory.com` | apps/core-api | env var + downstream callers' configs |
-| `embed.phonicfactory.com` | apps/embed | `.env.production` + apphosting CORS + canonical-link fallback |
-| `tel.*.phonicfactory.com` (planned) | apps/telephony | not yet provisioned — apphosting.yaml drafted |
-| `docs.phonicfactory.com` (planned) | vox-pop-core/docs | currently at the `*.web.app` default; apps/web pins the same URL as the `DOCS_URL` fallback (see touch-points) |
+| Surface | Live origin today | Target (nested scheme) | Status |
+|---|---|---|---|
+| apps/web | `voxpop.phonicfactory.com` (+ `www.`) | apex role **TBD** (marketing / dashboard / public split — see Q2) | **live**; `cors.json` carries apex + `www.` |
+| apps/core-api | `api.phonicfactory.com` | `api.voxpop.phonicfactory.com` | **live**; nested cutover **deferred** — parallel-domain migration, bundle with the web/public origin changes so client base-URLs + CORS get touched once |
+| apps/embed (`vox-pop-embed` Hosting site) | `vox-pop-embed.web.app` | `embed.voxpop.phonicfactory.com` | **cert minting (2026-06-16)**; not functional until added to core-api `ALLOWED_ORIGINS` (see follow-up below) |
+| vox-pop-core/docs (Starlight) | `*.web.app` default | `docs.voxpop.phonicfactory.com` | **cert minting (2026-06-16)** |
+| apps/telephony | — | `tel.voxpop.phonicfactory.com` (planned) | not provisioned — `apphosting.yaml` drafted |
+
+> **Correction (2026-06-16):** an earlier version of this table listed
+> `embed.phonicfactory.com` as live and pinned. It was **never provisioned** —
+> embed has only ever served from `vox-pop-embed.web.app`. The first custom
+> domain for embed is the nested `embed.voxpop.phonicfactory.com` above.
+
+**Follow-up to make `embed.voxpop.phonicfactory.com` functional** (docs-only
+until done): add `https://embed.voxpop.phonicfactory.com` to core-api
+`ALLOWED_ORIGINS` — on the **mirror's root `apphosting.yaml`**, NOT
+`apps/core-api/apphosting.yaml` (the dead file; see `docs/tech-debt.md` #5 —
+this is the exact spot the A6 CORS incident bit). The embed bundle's
+`VITE_*` base URLs point at what embed *calls* (the API + host app), not its
+own domain, so no rebuild is needed just to serve at the new domain.
 
 The default Firebase Hosting `*.web.app` and App Hosting
 `*.hosted.app` URLs stay valid even after custom-domain cutover —
@@ -36,8 +58,11 @@ in the file describe the role each origin plays.
 - `cors.json` — Cloud Storage CORS allowlist for the audio bucket.
 - `apphosting.yaml` (root) — the apps/web (`vox-pop-simple`) App
   Hosting backend's env + `runConfig.publicDomain`.
-- `apps/core-api/apphosting.yaml` — `ALLOWED_ORIGINS` (the big one;
-  every browser-direct subdomain lives here).
+- **mirror root `apphosting.yaml`** (in `bbthorson/vox-pop-core`) —
+  `ALLOWED_ORIGINS` (the big one; every browser-direct subdomain lives
+  here). NOTE: `apps/core-api/apphosting.yaml` in THIS repo is **dead
+  config** — core-api deploys the mirror's *root* yaml. Edit the mirror.
+  See `docs/tech-debt.md` #5.
 - `apps/telephony/apphosting.yaml` — `CORE_API_BASE_URL`,
   `WEB_BASE_URL`, `ALLOWED_ORIGINS`.
 - `apps/embed/.env.production` — Vite build-time
@@ -96,10 +121,11 @@ prompt record — much heavier than a DNS cutover. Keep NSIDs as
 When the new apex (`voxpop.audio` or similar) is acquired and DNS
 is ready:
 
-1. **Allowlists first** — add the new origins to
-   `apps/core-api/apphosting.yaml` `ALLOWED_ORIGINS`, `cors.json`,
-   and (if extracted) other tier-2 apphosting allowlists.
-   Auto-syncs to the public mirror + redeploys core-api.
+1. **Allowlists first** — add the new origins to core-api
+   `ALLOWED_ORIGINS` (the **mirror root `apphosting.yaml`** — NOT
+   `apps/core-api/apphosting.yaml`, which is dead config; see #5 in
+   `docs/tech-debt.md`), `cors.json`, and (if extracted) other tier-2
+   apphosting allowlists. Redeploys core-api.
 2. **DNS cutover** — add custom domains to each Firebase
    site/backend (App Hosting for web/core-api/telephony, Hosting
    for embed/docs). Wait for SSL provisioning.
