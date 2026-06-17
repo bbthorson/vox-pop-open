@@ -205,7 +205,7 @@ throws (`:66-72`, documented). Access control reduces to path unguessability
 
 **Fix:** gate the `replies/` branch on prompt `status === 'live'` (+ visibility),
 and require auth/ownership for non-live audio. If "URL = capability" is the
-accepted model, document it in `specs/signed-url-migration.md`.
+accepted model, document it in `specs/archive/signed-url-migration.md`.
 
 ### M7 — Stored XSS via `javascript:` URLs in public profile links (frontend)
 

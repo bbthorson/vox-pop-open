@@ -126,7 +126,7 @@ Structured logging: Winston in apps/web, pino in apps/core-api. Both emit JSON t
 
 Shared Firestore-backed rate limiter, ported to both tiers with the same preset configs:
 
-- **apps/web**: `rateLimit(req, RATE_LIMITS.<preset>)` — wraps the Next.js handler, returns a 429 NextResponse on limit.
+- **apps/web**: `rateLimit(req, RATE_LIMITS.<preset>)` — wraps the Next.js handler, returns a 429 NextResponse on limit. Since PR-F3b stage 1 this is a thin **shim** that calls core-api's `POST /api/v1/system/rate-limit/check` (system-auth) over HTTP rather than touching Firestore via `firebase-admin` directly; it fails open via a circuit breaker on transport errors. The call signature is unchanged.
 - **apps/core-api**: `rateLimit(RATE_LIMITS.<preset>)` as Hono middleware — installed per-route (no global rate limit).
 
 ```typescript
@@ -146,8 +146,8 @@ app.get('/some/path', rateLimit(RATE_LIMITS.read), async (c) => { ... });
 
 **Circuit breaker:** After 5 consecutive **systemic** Firestore failures (UNAVAILABLE, INTERNAL, etc.), rate limiting is skipped for 30 seconds (fail-open). Per-request contention errors (`ABORTED`, `FAILED_PRECONDITION`) from transaction conflicts do NOT count toward the circuit threshold — otherwise a single hot IP could trip the global circuit by hammering their own bucket.
 
-**Shared Firestore collection** — both backends currently write to `rate_limits/{ratelimit_<ip>}`, so a burst from one backend's origin temporarily affects the other's bucket. Per-tier collection split is a Post-4a Follow-up.
+**Shared Firestore collection** — all rate-limit state lives in core-api's `rate_limits/{ratelimit_<ip>}` (apps/web reaches it via the HTTP shim above; only core-api touches Firestore). Because both tiers' traffic funnels into the same buckets, a burst from one origin temporarily affects the other. The HTTP-call migration is **done** (PR-F3b stage 1); the genuinely-open follow-up is the **per-tier collection split** (separate bucket namespaces so cross-tier traffic doesn't bleed). Tracked in `docs/tech-debt.md`.
 
 ## Audio Proxy (Signed URLs)
 
-`GET /api/v1/audio?url={encodedAudioUrl}` generates time-limited signed URLs for stored audio files. Validates the storage path prefix (`audio/`, `prompts/`, `replies/`) and checks prompt existence for reply audio. Returns a 302 redirect to the signed URL (1-hour expiry). Lives in apps/core-api. See [`signed-url-migration.md`](signed-url-migration.md) for the migration history.
+`GET /api/v1/audio?url={encodedAudioUrl}` generates time-limited signed URLs for stored audio files. Validates the storage path prefix (`audio/`, `prompts/`, `replies/`) and checks prompt existence for reply audio. Returns a 302 redirect to the signed URL (1-hour expiry). Lives in apps/core-api. See [`signed-url-migration.md`](archive/signed-url-migration.md) for the migration history.

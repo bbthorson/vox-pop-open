@@ -173,7 +173,7 @@ Read these specific architectural documents when working in their domains:
 
 *   **Architecture & REST APIs (two-backend topology):** Read `specs/architecture.md`
 *   **Data Separation (three-tier doors/enrichments/clients model — what goes in core-api vs tier 2 vs apps/web):** Read `specs/data-separation.md`
-*   **AI Enrichment Split (staged migration plan for moving AI fields off ReplyRecord):** Read `specs/ai-enrichment-split.md`
+*   **AI Enrichment Split (staged migration plan for moving AI fields off ReplyRecord):** Read `specs/archive/ai-enrichment-split.md`
 *   **People Enrichment Split (the design behind `apps/identity`):** Read `specs/people-enrichment-split.md`. Companion: `specs/people-lexicon-prior-art.md` (AT Proto + vCard/jCard alignment).
 *   **Identity Service (`apps/identity/` — tier-2, closed):** per-viewer CRM notes/tags + identity-merge at `enrichments/people/items/{viewerUid}_{targetUid}`. Hono; verifies bearers locally; domain logic in `packages/hosted`. The dashboard composes the People view from core-api's canonical reads + this service's notes/merge-map (core-api stays ignorant of identity). See `apps/identity/README.md`.
 *   **Decoupling Migration (apps/web ↔ apps/core-api split — Phase 4a complete):** Read `specs/decoupling-migration.md`
@@ -190,7 +190,7 @@ Read these specific architectural documents when working in their domains:
 *   **AT Protocol Prompt Publishing (Phase 4c plan, in open-core):** Read `specs/4c-atproto-prompts.md`
 *   **Local Dev Stack (one-command `npm run dev:stack` — emulators + core-api + web + seed; ports, env, dev-login, troubleshooting Node 22 / Java / port collisions):** Read `docs/local-dev.md`
 *   **Testing Strategy (Emulators):** Read `specs/testing-strategy.md`
-*   **Signed URL Migration:** Read `specs/signed-url-migration.md`
+*   **Signed URL Migration:** Read `specs/archive/signed-url-migration.md`
 *   **Upload Scanning Plan:** Read `specs/upload-scanning.md`
 *   **Open-Source Carve-Out Runbook (Phase 4b):** Read `docs/4b-carveout-runbook.md`
 *   **Feature Gates (pre-beta paid-feature registry):** Read `docs/feature-gates.md` whenever building a feature that should be paid-gated — add an entry, ship ungated, gates go in via one consolidated pass before beta.

@@ -1,6 +1,8 @@
 # Phase 4c — AT Protocol Prompt Publishing (open-core)
 
-> **Status:** **Open-core scope landed.** The lexicon JSON files, the pure `promptRecordToLexicon` / `profileRecordToLexicon` transforms in [`packages/core/services/atproto-lexicon.ts`](../packages/core/services/atproto-lexicon.ts), the optional `atprotoUri` field on `PromptRecord`, and the `lexicons/` subtree in the public-mirror sync workflow are all in place. The **apps/web publisher** (OAuth agent + `repo.uploadBlob`/`repo.putRecord` + UI trigger + retry queue) is a separate PR — see the "Apps/web PR" section of the execution checklist below.
+> **Status: ✅ Prompt publishing shipped.** Open-core scope (lexicon JSON files, the pure `promptRecordToLexicon` / `profileRecordToLexicon` transforms in [`packages/core/services/atproto-lexicon.ts`](../packages/core/services/atproto-lexicon.ts), the optional `atprotoUri` field on `PromptRecord`, and the `lexicons/` subtree in the public-mirror sync workflow) is all in place. The **apps/web publisher** also shipped — OAuth agent (`apps/web/src/lib/atproto/client.ts`), `repo.uploadBlob`/`repo.putRecord` (`apps/web/src/lib/atproto/publisher.ts`), the `POST /api/v1/atproto/publish-prompt` route, and the opt-in UI checkbox on prompt creation (PR #509; at:// URI persisted back via PR #513). **One deliberate omission:** there is no retry queue — publish is fire-and-forget, and on PDS failure the user gets a non-blocking warning toast.
+>
+> **Still deferred (future phase, not this one):** publishing *replies* to the firehose — intentionally held because reply records carry premium AI-enriched fields (see [`data-separation.md`](data-separation.md) § "Replies are NOT published").
 >
 > **Predecessor:** Phase 4a + 4b (the open-source carve-out). See [`decoupling-migration.md`](decoupling-migration.md) § Phase 4.
 

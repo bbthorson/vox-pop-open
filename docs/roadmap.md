@@ -12,7 +12,7 @@ This document outlines the long-term plans and future features for Vox Pop.
 ## Future Features
 
 ### Gemini AI Integration
-> **Status (2026-06):** Partially shipped, no longer purely speculative. Transcription + summarization run today in `functions/` (Gemini Pro 1.5) and the derived fields live in the tier-2 enrichments namespace (see [`specs/ai-enrichment-split.md`](../specs/ai-enrichment-split.md)). The items below are the *remaining* exploratory surface (BYO-key, sentiment, prompt suggestions, reply scoring).
+> **Status (2026-06):** Partially shipped, no longer purely speculative. Transcription + summarization run today in `functions/` (Gemini Pro 1.5) and the derived fields live in the tier-2 enrichments namespace (see [`specs/archive/ai-enrichment-split.md`](../specs/archive/ai-enrichment-split.md)). The items below are the *remaining* exploratory surface (BYO-key, sentiment, prompt suggestions, reply scoring).
 
 Explore integrating Gemini AI to enhance the user experience for both creators and listeners.
 

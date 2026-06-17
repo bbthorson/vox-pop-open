@@ -20,6 +20,6 @@ This policy covers the open-source Vox Pop codebase. For issues specific to the 
 
 ## Known Design Decisions
 
-- **Audio files are publicly readable** in Firebase Storage by design (for embeddable prompts). A signed URL migration is planned — see `specs/signed-url-migration.md`.
+- **Audio files are served via short-lived signed URLs** minted by core-api (`GET /api/v1/audio`); direct Firebase Storage reads are denied by storage rules. Completed 2026-05-28 — see `specs/archive/signed-url-migration.md` for the migration history.
 - **Firebase API keys** in client-side code are intentionally public. They can only access data according to Firestore/Storage security rules.
 - **Dev login endpoint** (`/api/auth/dev-login`) is restricted to emulator mode and returns 404 in production.

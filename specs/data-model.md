@@ -70,16 +70,17 @@ classDiagram
         +promptId: string
         +authorId: string
         +audioUrl: string
-        +transcription: string
     }
 
     class ReplyEnrichmentRecord {
         +id: string
+        +transcription: string
+        +aiSummary: string
         +notes: string
     }
 
     %% Relationships
-    UserRecord "1" -- "1" UserEnrichment : Has (Sub-collection)
+    UserRecord "1" -- "1" UserEnrichment : Has (same id, sibling namespace)
     UserRecord "1" -- "n" PromptRecord : Creates (authorId)
     UserRecord "1" -- "n" ReplyRecord : Creates (authorId)
     PromptRecord "1" -- "n" ReplyRecord : Receives (promptId)
@@ -89,7 +90,7 @@ classDiagram
 ### 1. User
 *   **Collection:** `users`
 *   **Identity:** Users are keyed by convenience identifiers (e.g., Phone Number) but ultimately identified by a stable UID.
-*   **Enrichment:** High-volume or private machine-generated data (RSS summaries) is stored in the `enrichment` sub-collection to keep the main user record light.
+*   **Enrichment:** High-volume or private machine-generated data (RSS summaries) is stored in the sibling `enrichments/users/items/{uid}` namespace to keep the main user record light.
 
 ### 2. Prompt
 *   **Collection:** `prompts`
