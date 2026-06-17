@@ -15,6 +15,25 @@ Vox Pop follows an **open-core** model with a clean code-level split between the
 
 See [FEATURES.md](docs/FEATURES.md) for the per-feature openness map.
 
+### Platform & connectors
+
+Orthogonal to the open/closed split is a **platform vs. connector** layering
+(Plan B):
+
+- **Platform (the hub)** — `packages/core`, `packages/shared`, `lexicons`,
+  `apps/core-api`. The canonical data model, business logic, and the `/api/v1/*`
+  contract. Everything else depends inward on this; nothing here depends on an
+  app. (Enforced by the dependency-direction lint — Plan A, A6.)
+- **Connectors / consumers** — every `apps/*`. Directional bridges to a surface
+  or modality: `apps/web` (dashboard/BFF), `apps/mobile`, `apps/embed` (egress
+  widget), `apps/telephony` (Twilio/SIP ingress), `apps/identity`. Connectors own
+  their modality and persist canonical state by calling the platform's HTTP API.
+
+A connector's per-owner settings live in the platform behind the uniform
+**connector-config control plane** (`/api/v1/connectors/{connectorType}/config` —
+Plan B); the web settings page is the control-plane UI. See
+[`specs/plan-b-connector-boundaries.md`](specs/plan-b-connector-boundaries.md).
+
 ## Architecture
 
 Two backends, one shared Firestore data plane:

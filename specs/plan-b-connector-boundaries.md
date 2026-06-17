@@ -1,136 +1,235 @@
-# Plan B — Connector boundaries (IVR carve-out + connector-config)
+# Plan B — Connector boundaries (control plane + connector-config primitive)
 
-> **Status:** blocked on Plan A merging · **Authored in:** `vox-pop-core` (public
-> mirror) · **Executes in:** private `vox-pop` repo (new `apps/ivr`, core-api,
-> control-plane primitive), except where noted.
+> **Status:** recalibrated 2026-06-17 · **Authored in:** `vox-pop-core` (public
+> mirror) · **Executes in:** private `vox-pop` repo (core-api control-plane
+> primitive + `apps/telephony` migration), except where noted.
 >
 > Reads on top of `plan-a-core-api-contract.md` — the design rule, the litmus
 > test, and the surface audit there are assumed, not repeated.
 
+## Recalibration note (read first)
+
+The plan as originally authored assumed IVR lived as routes **inside** core-api
+and needed carving into a new `apps/ivr`. **That carve-out already happened** —
+the "PR-E" series shipped it under a different (cleaner) name:
+
+- **#421 (PR-E2)** scaffolded `apps/telephony`.
+- **#423 (PR-E3)** moved the IVR + SIP business logic out of `apps/web` into it.
+- **#426 (PR-E4)** retired `apps/web`'s telephony proxies; dashboard + mobile now
+  call `apps/telephony` directly.
+
+So **B3 (carve IVR out of core-api) is done.** `apps/telephony` *is* the
+telephony connector — a tier-2 app that owns Twilio, SIP webhooks, lookup, and
+provisioning, and persists canonical state by HTTP-calling core-api.
+
+Two consequences for the rest of this plan:
+
+1. **The original B3 instruction to "remove `call-forwarding.ts` /
+   `call-forwarding-lookup.ts` from core-api" is wrong and must NOT be done.**
+   Those are not IVR logic — they are the **canonical call-forwarding data CRUD**
+   (`/api/v1/users/me/call-forwarding`) and the **system-auth SIP-lookup
+   queries** (`/api/v1/call-forwarding/by-phone|by-dedicated|by-uid`) that
+   `apps/telephony` reads/writes over HTTP. Deleting them breaks telephony. They
+   stay — and Plan B's real work is to **reshape** them into the connector-config
+   primitive, not delete them.
+
+2. **B2 is promoted from "spec, don't build" to "build now."** Rationale (from
+   the product owner): a uniform connector-config contract is what unlocks
+   separating *other* ingress/egress points (public pages, embed, future
+   connectors) and lets the web app settings page become a generic control plane.
+   Telephony is the ideal **proof-of-concept** because it is **not live yet** —
+   migrating its config onto the primitive cannot break production.
+
 ## Goal / done-bar
 
-Make the **tier boundaries real**: connectors are their own apps, the core
-exposes a uniform **control plane** for their settings, and ingestion of
-non-REST modalities flows through one explicit path.
+Make the **control plane real and uniform**: the core exposes one contract for
+reading/writing any connector's settings, telephony is migrated onto it as the
+worked example, and the web settings page can drive any connector's config
+through a single shape.
 
 **Done when:**
-- IVR is an **app** (`apps/ivr`), not a set of routes inside core-api.
 - A **connector-config primitive** exists in core (centralized settings,
-  secrets-by-reference) behind a uniform contract — implemented *because IVR
-  needs it*, not speculatively.
+  secrets-by-reference, enable/disable, status) behind a uniform, documented
+  contract — a Plan A primitive (instrumented, tagged `Connectors`, in the A5
+  surface snapshot).
+- **`apps/telephony` reads/writes its call-forwarding config through the
+  primitive** instead of the bespoke `call-forwarding*` endpoints (PoC).
 - The three API planes are explicit and each route lives on the right one.
-- The composition/app-coupled routes have a decided disposition (move or keep).
+- The composition/app-coupled routes have a decided disposition (B4).
 
-## The model (from the design conversation)
+## The model (hub + directional connectors)
 
-The core is a **hub**; every human- or machine-facing surface is a **directional
-connector app**. There are **three API planes**, two of which already exist:
+The core is a **hub**; every human- or machine-facing surface is a
+**directional connector app**. There are **three API planes**:
 
 1. **Consumer API** — `/api/v1/*`, documented (Plan A). Apps built on the core.
 2. **Ingestion API** — `system/*` behind system-auth. The privileged inbound
    write a connector uses for a non-REST modality. `POST /api/v1/system/replies`
-   already *is* this (it's how a captured voicemail becomes a reply).
-3. **Control plane** — connector settings. What a management UI (web app) reads
-   and writes to configure a connector.
+   already *is* this (a captured voicemail becomes a reply). The cross-user
+   `call-forwarding/by-*` lookups are on this plane too (SIP webhook → uid).
+3. **Control plane** — connector settings. What a management UI (the web app
+   settings page) reads/writes to configure a connector. **This is what B2
+   builds and standardizes.**
 
 Connector apps own their **data plane** (the modality bridge) and any
-connector-specific actions (provision a number, run an OAuth dance). `apps/embed`
-is the precedent — a connector already carved out.
+connector-specific actions (provision a number, run an OAuth dance).
+`apps/telephony` and `apps/embed` are the precedents — connectors already carved
+out. The roadmap (product owner): treat the **public pages** and **embed** as
+their own apps too, and carve out further ingress/egress points over time. A
+uniform control plane is the enabler.
 
-## Decisions baked in (carry forward / confirm)
+### The control-plane vision (web settings page as orchestrator)
+
+The web app settings page is the **UI orchestration layer** for the control
+plane. It should pull the required config schema/values from *any* connector
+through the same contract and render/edit them generically — not hard-code a
+bespoke form per connector. B2's contract is designed for exactly this:
+per-connector config under a uniform envelope, fetched by `connectorType`.
+
+## Decisions (carry forward / confirm)
 
 - **Config is centralized in core** as a primitive — one ownership/permission
-  model, one management surface, config is just domain data. (Decided.)
+  model, one management surface, config is just domain data. *(Confirmed.)*
 - **Secrets are NOT centralized** — OAuth/telephony credentials live in a secret
-  store; the config record holds a *reference*, never the raw value. (Decided.)
-- **Build the framework incrementally** — extract the uniform connector contract
-  when IVR forces it (the 2nd real connector). No connector SDK before ~3 real
-  connectors exist. (Decided.)
+  store; the config record holds a *reference* (`secretRef`), never the raw
+  value. *(Confirmed.)* For telephony today the app-level Twilio credentials
+  already live in Secret Manager; per-user config holds only identifiers
+  (`twilioNumberSid`, `voxpopNumber`), which are references, not secrets.
+- **Build the primitive now, not later.** *(Revised.)* The original plan deferred
+  this until a 2nd connector forced it. The product owner has chosen to build it
+  now because it unlocks the broader connector-separation roadmap, and telephony
+  (not live) is a zero-risk PoC. A connector *SDK* / generic framework is still
+  out of scope — this is just the config contract.
+
+## The connector-config primitive (B2 design)
+
+### Record shape (`ConnectorConfigRecord`, in `packages/shared`)
+
+```
+ConnectorConfigRecord {
+  connectorType: string         // 'telephony' | future connectors
+  ownerId: string               // scoping: the owning user (org scoping later)
+  settings: Record<string, unknown>   // typed-opaque, connector-specific blob
+  secretRef?: string            // reference into the secret store; never raw
+  enabled: boolean
+  status: { state: string, detail?: string, updatedAt }  // connector-reported
+  createdAt, updatedAt
+}
+```
+
+- **`settings` is opaque to core** (validation model below). For telephony it
+  carries `{ phoneNumber, lineType, carrier, tier, voxpopNumber, twilioNumberSid }`
+  and the verification fields map onto `status`.
+- Stored per-owner under `connector_configs/{ownerId}/items/{connectorType}` (or
+  reuse the existing `users/{uid}/private_data/*` location during the telephony
+  migration — decided in B3').
+
+### Contract (uniform, documented, tag `Connectors`)
+
+- `GET    /api/v1/connectors/{connectorType}/config`  — read the viewer's config.
+- `PUT    /api/v1/connectors/{connectorType}/config`  — create/replace.
+- `PATCH  /api/v1/connectors/{connectorType}/config`  — partial update.
+- `GET    /api/v1/connectors/{connectorType}/status`  — read status.
+- `POST   /api/v1/connectors/{connectorType}/enable`  — enable.
+- `POST   /api/v1/connectors/{connectorType}/disable` — disable.
+
+User-scoped (the viewer's own config). Cross-user, system-auth lookups (the SIP
+`by-phone`/`by-dedicated` reverse index) are an **ingestion-plane** concern and
+stay as a telephony-specific query surface — they do not fit the per-viewer
+control-plane CRUD and are not part of this primitive.
+
+### Decisions resolved
+
+- **Path namespace:** `/api/v1/connectors/{connectorType}/config` (chosen over
+  `/connector-configs`) — reads as "the {type} connector's config," groups
+  status/enable under the same prefix, and scales to future connector actions.
+- **Validation model — opaque first.** Core enforces the **envelope**
+  (connectorType is known, ownership, enabled/status shape) and stores `settings`
+  as an opaque blob; the **connector validates its own settings** on read. A
+  per-connector schema *registry* (so the web settings page can render
+  schema-driven forms) is a deliberate later step, not now.
+- **Surface guard:** the new paths are a Plan A primitive → instrumented via
+  `OpenAPIHono` + `createRoute`, a new **`Connectors`** entry in `OPENAPI_TAGS`,
+  and added to `apps/core-api/openapi.surface.json` (the A5 guard will force this).
 
 ## Work items
 
-### B1 — Make "core = foundation" explicit *(light; do early)*
-- Plan A's A6 added the `apps → packages` dependency-direction lint. B1 just
-  names the platform: a short note (root README / `CONTRIBUTING`) designating
-  `packages/core`, `packages/shared`, `lexicons`, `apps/core-api` as the
-  **platform**, and `apps/*` as **connectors/consumers**. No file moves.
-- **Accept:** the platform/connector split is written down; lint enforces it.
+### B0 — Recalibrate this plan *(done — this rewrite)*
+- Reflect that B3 shipped as `apps/telephony`; correct the delete-call-forwarding
+  hazard; promote B2 to build-now; capture the control-plane vision.
 
-### B2 — Spec the connector-config primitive *(do before B3; don't implement yet)*
-- Shape: `ConnectorConfigRecord { connectorType, ownerId|orgId, settings (typed
-  opaque blob), secretRef?, enabled, status, createdAt, updatedAt }`.
-- Uniform contract: `getConfig` / `setConfig` / `getStatus` / `enable|disable`,
-  namespaced per connector. **Decision:** path namespace — recommend
-  `/api/v1/connectors/{connectorType}/config` (or `/connector-configs`). Pick one.
-- **Decision:** validation model — core stores the `settings` blob opaque and the
-  connector validates on its own read, **or** core validates against a registered
-  per-connector schema. Recommend: opaque first (core enforces envelope +
-  ownership only); add schema-registration later if the web app wants
-  schema-driven settings forms.
-- It's a **primitive** by the litmus test → it goes in the documented contract
-  (Plan A rules): `OpenAPIHono` + `createRoute`, new **`Connectors`** tag, and it
-  must be added to Plan A's surface snapshot (A5) when it lands.
-- **Accept:** a written spec for the record + endpoints + the secret-ref pattern.
-  No implementation until B3.
+### B1 — Name the platform *(light)*
+- Short note (root README / `CONTRIBUTING`) designating `packages/core`,
+  `packages/shared`, `lexicons`, `apps/core-api` as the **platform**, and
+  `apps/*` as **connectors/consumers**. Plan A's A6 lint already enforces the
+  direction; B1 just writes down what the layers are. No file moves.
+- **Accept:** the platform/connector split is written down.
 
-### B3 — Carve `apps/ivr` out of core-api *(the core of Plan B)*
-- New private app `apps/ivr` owns the telephony **data plane**: webhook intake,
-  voicemail capture, transcoding → writes the result as a reply via
-  `POST /api/v1/system/replies` (existing ingestion plane, system-auth).
-- Implement the **connector-config primitive (B2)** here — IVR is the forcing
-  function. IVR settings (forwarding rules, provisioned number, carrier) live in
-  the config record; telephony credentials live in the secret store via
-  `secretRef`.
-- **Remove** `call-forwarding.ts` / `call-forwarding-lookup.ts` from core-api.
-  They're plain `Hono` (undocumented), so removal doesn't touch the public
-  contract — but confirm no internal caller depends on them before deleting.
-- Web app manages IVR setup/settings through the connector-config primitive (one
-  uniform "Integrations" surface), not bespoke endpoints.
-- **Decision:** `apps/ivr` is almost certainly **private-only** (telephony is
-  closed-tier per the docs) — do **not** add it to the `vox-pop-core` mirror sync.
-- **Accept:** voicemail → reply works end-to-end through `apps/ivr` + the
-  ingestion plane; core-api has no `call-forwarding*` routes; IVR settings are
-  read/written via the connector-config primitive.
+### B2 — Build the connector-config primitive *(the core of recalibrated Plan B)*
+- Add `ConnectorConfigRecord` to `packages/shared` + the request codecs.
+- Implement the uniform control-plane contract in core-api (routes above),
+  instrumented + tagged `Connectors`, added to the surface snapshot.
+- Service + port + firebase adapter following the hexagonal structure.
+- Opaque-settings validation; ownership-scoped; full envelope tests.
+- **Accept:** a client can CRUD a connector's config + read status + enable/disable
+  through the documented contract; `gen:openapi` emits the paths; the A5 guard
+  is green with the new endpoints in the snapshot.
 
-### B4 — Disposition the composition / app-coupled routes *(riskiest; can stage post-launch)*
-- These are plain `Hono` in core-api today: `people` (CRM), `organizations`,
-  `screening`, `notifications` (push tokens). Decide each:
-  - `people`, `screening`, `notifications` — **composition / app-coupled** →
-    candidates to move to the web BFF (`apps/web`).
-  - `organizations` — judgment call: orgs are arguably a **core domain primitive**
-    (users belong to orgs; ownership scoping needs them). Recommend: **keep in
-    core**, and if kept, decide whether to promote to the documented contract.
-- **Caution:** moving live endpoints is the highest-risk work here. Sequence one
-  at a time, behind the existing tests, and defer any that aren't launch-blocking.
-- **Accept:** each route has a recorded disposition (move / keep-internal /
-  promote); anything moved is removed from core-api with callers updated.
+### B3' — Migrate telephony onto the primitive *(PoC; gated on B2)*
+- Point `apps/telephony` at `connectorType: 'telephony'` config instead of the
+  bespoke `users/me/call-forwarding` CRUD. The call-forwarding fields move into
+  `settings`; verification state into `status`.
+- **Decision (B3'):** keep `call_forwarding` storage path or move to
+  `connector_configs/*`; keep the `call-forwarding/by-*` system-auth lookups as
+  the telephony ingestion query surface (they don't belong in the primitive).
+- Safe because telephony is **not live** — no production traffic to break.
+- **Accept:** telephony's setup/verify/SIP flows work end-to-end through the
+  connector-config primitive; the bespoke user-scoped `call-forwarding` CRUD is
+  retired (or thin-shimmed) without breaking the lookup plane.
 
-### B5 — Make the ingestion plane explicit *(docs/codify; low effort)*
-- Codify that `system/*` + system-auth is **the inbound connector contract** —
-  not "internal plumbing to hide" but a deliberate, *connector-author-facing*
-  surface. A short private note (not the public OpenAPI) describing how a
-  connector authenticates (system-auth) and writes (`system/replies`, …).
+### B4 — Disposition the composition / app-coupled routes *(riskiest; stage post-launch)*
+- Plain `Hono` in core-api today: `people` (CRM), `organizations`, `screening`,
+  `notifications`. Decide each:
+  - `people`, `notifications` — composition / app-coupled → candidates to move to
+    the web BFF (`apps/web`).
+  - `screening` — flagged in `records.ts` as canonical user config "owned by
+    core-api like call-forwarding," so it may be a **connector/config** candidate
+    (a future screening connector), not a BFF move. Decide deliberately.
+  - `organizations` — likely a **core domain primitive** (users belong to orgs;
+    ownership scoping needs them). Recommend keep in core; decide whether to
+    promote to the documented contract.
+- **Caution:** moving live endpoints is the highest-risk work. Sequence one at a
+  time, behind existing tests; defer anything not launch-blocking.
+- **Accept:** each route has a recorded disposition; anything moved is removed
+  from core-api with callers updated.
+
+### B5 — Make the ingestion plane explicit *(docs; low effort)*
+- Codify that `system/*` + system-auth (and the `call-forwarding/by-*` lookups)
+  is **the inbound connector contract** — a deliberate, connector-author-facing
+  surface, not "internal plumbing." A short private note describing how a
+  connector authenticates (system-auth) and writes/looks-up.
 - **Accept:** the ingestion contract is written down for connector authors.
 
 ## Sequencing
 
 ```
-B1 (early, light) → B2 (spec) → B3 (carve IVR + implement B2) → B4 (stage, post-launch ok)
-B5 anytime.
+B0 (done) → B1 (light) → B2 (build primitive) → B3' (telephony PoC)
+B4 (stage, post-launch ok) · B5 (anytime)
 ```
-B3 is gated on B2 (need the config shape) and on Plan A (need the ingestion plane
-+ tag rules settled).
+B3' is gated on B2. B2 no longer waits on anything — Plan A landed (#607).
 
 ## Out of scope
 
-- The actual **repo split** (Plan D) — `apps/ivr` is a workspace in the monorepo
-  here, not its own repo yet.
-- The **docs/explanation** of this model (the connector topology page) — that's
-  **Plan C**, executed on the docs site.
+- The actual **repo split** (Plan D) — `apps/telephony` is a workspace here.
+- A **connector SDK / generic framework** — defer until ~3 real connectors.
+- A **per-connector settings-schema registry** (schema-driven web forms) — a
+  follow-on to B2's opaque-settings baseline.
+- The **docs/explanation** of this model (connector topology page) — Plan C.
 
 ## Repo notes
 
-- B1–B5 are **private-repo** work. `apps/ivr` is new and private (not mirrored).
-- The connector-config primitive (B2/B3), being a documented primitive, will flow
-  to the public Scalar reference via the synced `openapi.json` — and must be added
-  to Plan A's surface snapshot when it lands.
+- B2 is a **documented primitive**, so it flows to the public Scalar reference
+  via the synced `openapi.json` and **must** be added to Plan A's surface
+  snapshot when it lands.
+- `apps/telephony` is **private-only** (closed-tier) — not mirrored to
+  `vox-pop-core`. B3' changes are private-repo only.
