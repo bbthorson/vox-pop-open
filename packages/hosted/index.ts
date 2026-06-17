@@ -18,8 +18,8 @@
 //   - Unlike `packages/core/`, this package MAY import from `firebase-admin`,
 //     `firebase-functions`, or any other Firebase SDK. That's the intended
 //     asymmetry: core is provider-agnostic, hosted is free to be specific.
-//   - Hosted code MUST NOT import from `apps/web/` or `apps/mobile/` — the
-//     dependency arrow points client → core ← hosted, never the other way.
+//   - Hosted code MUST NOT import from any client app (`apps/web/`, etc.) —
+//     the dependency arrow points client → core ← hosted, never the other way.
 //   - Hosted consumes core events via `EventPublisher` (defined in
 //     `packages/core/`); writes results back via core's REST API rather than
 //     direct database access.

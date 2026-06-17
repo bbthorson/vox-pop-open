@@ -17,9 +17,8 @@ export type FilterType = typeof DASHBOARD_CONFIG.FILTERS[number]['value'];
  *
  * Idempotent — passing an already-proxied URL returns it unchanged.
  * Defends against future call-site bugs where a proxy URL gets passed
- * back through (cf. apps/mobile's `handleShareAudio` history, which
- * was double-wrapping a manually-built proxy URL until the Phase 2
- * cleanup centralized the logic). Mirrors apps/mobile + apps/embed.
+ * back through (a manually-built proxy URL was double-wrapped until the
+ * Phase 2 cleanup centralized the logic here). Mirrors apps/embed.
  *
  * The audio proxy lives on core-api (apps/web parity removed in the
  * dead-code sweep). NEXT_PUBLIC_CORE_API_BASE_URL is inlined at build

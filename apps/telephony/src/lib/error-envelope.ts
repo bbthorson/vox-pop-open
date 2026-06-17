@@ -3,9 +3,8 @@ import type { Context } from 'hono';
 /**
  * Standard error envelope — mirrors `apps/core-api/src/lib/error-envelope.ts`.
  *
- * Both services share the same client surface (apps/web's `telephonyApi`,
- * apps/mobile's telephony-client.ts), so the response shape must stay
- * uniform with core-api's:
+ * Both services share the same client surface (apps/web's `telephonyApi`),
+ * so the response shape must stay uniform with core-api's:
  *
  *   - Success: `{ success: true, data: T }`
  *   - Failure: `{ success: false, error: { message, code? }, requestId, ... }`

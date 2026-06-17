@@ -15,8 +15,6 @@
  *
  * - **Cloud Functions** (videoService.ts): Maintains its own BRAND copy
  *   using FFmpeg `0x` format. Must be updated manually.
- * - **Mobile** (apps/mobile/src/theme.ts): Light-mode hex values.
- *   Must be updated manually.
  */
 
 // =============================================================================
