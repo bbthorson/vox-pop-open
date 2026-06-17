@@ -203,6 +203,19 @@ control-plane CRUD and are not part of this primitive.
 - **Accept:** each route has a recorded disposition; anything moved is removed
   from core-api with callers updated.
 
+> **Decided dispositions (2026-06-17).** All four were already plain-`Hono`
+> (out of the documented contract), so none were polluting it; the question per
+> route was promote / move / keep.
+> - **organizations** → **promoted to the documented contract** (`Organizations`
+>   tag; all 12 endpoints instrumented). *Done — PR #611.*
+> - **people** → **move to the web BFF** (the composite) + CRM notes toward
+>   `apps/identity`. *Pending — the remaining B4 work.*
+> - **screening** → **keep in core, undocumented.** Not a connector-config fit
+>   (it's a *list* of rules, not a single config doc), and committing a
+>   pre-beta/paid-gated feature to the public contract is premature.
+> - **notifications** → **keep in core, undocumented** (app-coupled FCM push
+>   infrastructure; at most a future "push connector" concern).
+
 ### B5 — Make the ingestion plane explicit *(docs; low effort)*
 - Codify that `system/*` + system-auth (and the `call-forwarding/by-*` lookups)
   is **the inbound connector contract** — a deliberate, connector-author-facing
