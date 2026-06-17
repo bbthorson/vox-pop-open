@@ -83,15 +83,19 @@
       ]
     },
     {
-      "collectionGroup": "private_data",
+      "collectionGroup": "items",
       "queryScope": "COLLECTION_GROUP",
       "fields": [
         {
-          "fieldPath": "phoneNumber",
+          "fieldPath": "connectorType",
           "order": "ASCENDING"
         },
         {
-          "fieldPath": "verificationStatus",
+          "fieldPath": "settings.phoneNumber",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status.data.verificationStatus",
           "order": "ASCENDING"
         },
         {
@@ -101,19 +105,23 @@
       ]
     },
     {
-      "collectionGroup": "private_data",
+      "collectionGroup": "items",
       "queryScope": "COLLECTION_GROUP",
       "fields": [
         {
-          "fieldPath": "voxpopNumber",
+          "fieldPath": "connectorType",
           "order": "ASCENDING"
         },
         {
-          "fieldPath": "tier",
+          "fieldPath": "settings.voxpopNumber",
           "order": "ASCENDING"
         },
         {
-          "fieldPath": "verificationStatus",
+          "fieldPath": "settings.tier",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status.data.verificationStatus",
           "order": "ASCENDING"
         }
       ]

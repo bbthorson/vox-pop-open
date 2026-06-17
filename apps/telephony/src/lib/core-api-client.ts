@@ -59,7 +59,7 @@ export type AuthMode =
     | { mode: 'none' };
 
 export interface CoreApiRequestOptions {
-    method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+    method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
     auth: AuthMode;
     body?: unknown;
     requestId?: string;

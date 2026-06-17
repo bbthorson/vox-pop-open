@@ -188,7 +188,7 @@ describe('POST /users/me/call-forwarding/verify', () => {
 
         expect(res.status).toBe(200);
         expect(forwardingMod.updateVerificationStatus).toHaveBeenCalledWith(
-            { mode: 'user', bearer: 'user-token' },
+            'u-1', // status writes are connector-owned: explicit uid, system-auth
             'verifying',
             undefined,
             1, // sampleConfig has verificationAttempts: 0 → next attempt is 1

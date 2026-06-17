@@ -128,10 +128,7 @@ describe('POST /webhooks/sip/verify-callback', () => {
         });
 
         expect(res.status).toBe(200);
-        expect(forwardingMod.updateVerificationStatus).toHaveBeenCalledWith(
-            { mode: 'system', uid: 'u-1' },
-            'verified',
-        );
+        expect(forwardingMod.updateVerificationStatus).toHaveBeenCalledWith('u-1', 'verified');
     });
 
     it('marks failed when ForwardedFrom does not match', async () => {
@@ -149,7 +146,7 @@ describe('POST /webhooks/sip/verify-callback', () => {
 
         expect(res.status).toBe(200);
         expect(forwardingMod.updateVerificationStatus).toHaveBeenCalledWith(
-            { mode: 'system', uid: 'u-1' },
+            'u-1',
             'failed',
             expect.any(String),
         );

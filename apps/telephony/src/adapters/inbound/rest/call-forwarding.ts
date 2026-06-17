@@ -134,7 +134,9 @@ app.post('/verify', requireUserBearer(), async (c) => {
     }
 
     const nextAttempts = (config.verificationAttempts ?? 0) + 1;
-    await updateVerificationStatus({ mode: 'user', bearer }, 'verifying', undefined, nextAttempts);
+    // Status writes are connector-owned (system-auth, explicit uid) — see
+    // forwarding.ts. The uid is supplied in the verify request body.
+    await updateVerificationStatus(parsed.data.uid, 'verifying', undefined, nextAttempts);
 
     const callbackUrl = `${getWebBaseUrl()}/api/v1/webhooks/sip/verify-callback?uid=${encodeURIComponent(parsed.data.uid)}`;
 
@@ -142,7 +144,7 @@ app.post('/verify', requireUserBearer(), async (c) => {
         await placeVerificationCall(config.phoneNumber, config.voxpopNumber, callbackUrl);
     } catch (err) {
         logger.error({ err }, '[call-forwarding] placeVerificationCall failed');
-        await updateVerificationStatus({ mode: 'user', bearer }, 'failed', 'Failed to place test call');
+        await updateVerificationStatus(parsed.data.uid, 'failed', 'Failed to place test call');
         return c.json(
             errorEnvelope(c, 'Failed to place test call. Check Twilio configuration.'),
             502,

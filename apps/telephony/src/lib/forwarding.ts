@@ -2,55 +2,54 @@ import { lookupLineType } from './lookup.js';
 import { getForwardingInstructions, type ForwardingInstructions } from './carrier-codes.js';
 import { provisionDedicatedNumber, releaseDedicatedNumber } from './twilio-numbers.js';
 import { coreApiRequest, CoreApiClientError, withQuery } from './core-api-client.js';
-import type { CallForwardingConfig } from 'shared/types/records';
+import type { CallForwardingConfig, ConnectorConfigRecord } from 'shared/types/records';
 
 /**
  * Call-forwarding orchestration for the telephony tier. Persists canonical
- * state via HTTP to apps/core-api — does NOT touch Firestore directly (the
- * tier-2 contract per specs/data-separation.md § 5 and apps/telephony's
- * ESLint config which bans firebase-admin imports).
+ * state via HTTP to apps/core-api's **connector-config** control plane (Plan B)
+ * — telephony is the `telephony` connector. Does NOT touch Firestore directly
+ * (the tier-2 contract per specs/data-separation.md § 5 + telephony's ESLint
+ * ban on firebase-admin).
  *
- * Auth dispatch: the call-forwarding read/write functions take a
- * `ForwardingAuth` discriminator. The two modes route to different core-api
- * endpoints:
+ * Storage shape (core-api `connector_configs/{uid}/items/telephony`):
+ *   - `settings`  — the call-forwarding fields (phone, tier, voxpop number, …).
+ *     User-writable via the control plane.
+ *   - `status`    — connector-reported verification lifecycle. NOT user-writable
+ *     (a user must not fake 'verified'); written only via the system-auth
+ *     status-report endpoint. `status.data` carries telephony's rich detail
+ *     (verificationStatus / attempts / failureReason).
+ *   - `enabled`   — forwarding active flag.
  *
- *   - `{ mode: 'user', bearer }`   → /api/v1/users/me/call-forwarding/*
- *                                    (user-bearer auth, uid implicit)
- *   - `{ mode: 'system', uid }`    → /api/v1/call-forwarding/by-uid/:uid
- *                                    (system-auth, uid explicit) — used by
- *                                    the SIP verify-callback webhook flow
- *                                    where there is no user bearer.
+ * This module maps between that envelope and the `CallForwardingConfig` shape
+ * the telephony routes/webhooks still consume.
  *
- * Both backing endpoints call the same `callForwardingService` methods in
- * core-api; the only difference is how the uid is sourced.
+ * Auth dispatch (config reads):
+ *   - `{ mode: 'user', bearer }` → GET /api/v1/connectors/telephony/config
+ *     (user bearer; uid implicit).
+ *   - `{ mode: 'system', uid }`  → GET /api/v1/system/connectors/telephony/config?ownerId=
+ *     (system-auth; uid explicit) — the SIP verify-callback has no user bearer.
  *
- * Functions that don't fit the user/system split:
+ * Status writes always go through the system-auth status-report endpoint with an
+ * explicit uid — status is connector-owned regardless of what triggered the
+ * change. The reverse-index lookups (by-phone/by-dedicated) are always
+ * system-auth (no user is logged in when SIP arrives).
  *
- *   - `findUserByForwardedPhone` / `findUserByDedicatedNumber` — always
- *     system-auth (no user is logged in when SIP arrives).
- *   - `setupForwarding` / `removeForwarding` — always user-bearer
- *     (initiated by the user from the dashboard).
+ * See `specs/plan-b-connector-boundaries.md` and
+ * `specs/connector-ingestion-contract.md`.
  */
+
+const CONNECTOR_TYPE = 'telephony';
+const USER_CONFIG_PATH = `/api/v1/connectors/${CONNECTOR_TYPE}/config`;
+const SYSTEM_CONFIG_PATH = `/api/v1/system/connectors/${CONNECTOR_TYPE}/config`;
+const SYSTEM_STATUS_PATH = `/api/v1/system/connectors/${CONNECTOR_TYPE}/status`;
 
 export type ForwardingAuth =
     | { mode: 'user'; bearer: string }
     | { mode: 'system'; uid: string };
 
-function configPath(auth: ForwardingAuth): string {
-    return auth.mode === 'user'
-        ? '/api/v1/users/me/call-forwarding'
-        : `/api/v1/call-forwarding/by-uid/${encodeURIComponent(auth.uid)}`;
-}
-
-function authForRequest(auth: ForwardingAuth) {
-    return auth.mode === 'user'
-        ? ({ mode: 'user', bearer: auth.bearer } as const)
-        : ({ mode: 'system' } as const);
-}
-
-interface CallForwardingEnvelope {
+interface ConfigEnvelope {
     success: boolean;
-    data: CallForwardingConfig;
+    data: ConnectorConfigRecord;
 }
 
 interface UidEnvelope {
@@ -59,14 +58,47 @@ interface UidEnvelope {
 }
 
 /**
+ * Map a connector-config record onto the `CallForwardingConfig` shape the
+ * telephony routes consume. Verification detail lives in `status.data`; the
+ * defaults mirror a freshly-created config (no verification run yet).
+ */
+function toCallForwardingConfig(rec: ConnectorConfigRecord): CallForwardingConfig {
+    const s = (rec.settings ?? {}) as Record<string, unknown>;
+    const d = (rec.status?.data ?? {}) as Record<string, unknown>;
+    return {
+        phoneNumber: s.phoneNumber as string,
+        lineType: (s.lineType as string | null) ?? null,
+        carrier: (s.carrier as string | null) ?? null,
+        tier: s.tier as 'free' | 'paid',
+        voxpopNumber: s.voxpopNumber as string,
+        twilioNumberSid: (s.twilioNumberSid as string | null) ?? null,
+        verificationStatus: (d.verificationStatus as CallForwardingConfig['verificationStatus']) ?? 'pending',
+        verificationAttempts: (d.verificationAttempts as number) ?? 0,
+        lastVerificationAt: d.lastVerificationAt as CallForwardingConfig['lastVerificationAt'],
+        failureReason: (d.failureReason as string | null) ?? null,
+        enabled: rec.enabled,
+        createdAt: rec.createdAt,
+        updatedAt: rec.updatedAt,
+    };
+}
+
+function readConfigRequest(auth: ForwardingAuth) {
+    return auth.mode === 'user'
+        ? { path: USER_CONFIG_PATH, auth: { mode: 'user', bearer: auth.bearer } as const }
+        : {
+              path: withQuery(SYSTEM_CONFIG_PATH, { ownerId: auth.uid }),
+              auth: { mode: 'system' } as const,
+          };
+}
+
+/**
  * Read a user's call-forwarding config via core-api. Returns null on 404.
  */
 export async function getForwardingConfig(auth: ForwardingAuth): Promise<CallForwardingConfig | null> {
+    const { path, auth: reqAuth } = readConfigRequest(auth);
     try {
-        const res = await coreApiRequest<CallForwardingEnvelope>(configPath(auth), {
-            auth: authForRequest(auth),
-        });
-        return res.data;
+        const res = await coreApiRequest<ConfigEnvelope>(path, { auth: reqAuth });
+        return toCallForwardingConfig(res.data);
     } catch (err) {
         if (err instanceof CoreApiClientError && err.status === 404) {
             return null;
@@ -77,8 +109,9 @@ export async function getForwardingConfig(auth: ForwardingAuth): Promise<CallFor
 
 /**
  * Set up call forwarding for a user. Performs the Twilio line-type lookup,
- * provisions a number if paid tier, then persists the config via core-api.
- * Always runs in user-bearer context (initiated from the dashboard).
+ * provisions a number if paid tier, then persists the config via the
+ * connector-config control plane (user bearer). Verification starts implicitly
+ * 'pending' (the mapper's default until the connector reports otherwise).
  */
 export async function setupForwarding(
     bearer: string,
@@ -102,40 +135,30 @@ export async function setupForwarding(
         }
     }
 
-    const inputConfig = {
-        phoneNumber,
-        lineType: lineInfo.lineType,
-        carrier: lineInfo.carrier,
-        tier,
-        voxpopNumber,
-        twilioNumberSid,
-        verificationStatus: 'pending' as const,
-        verificationAttempts: 0,
-        failureReason: null,
-        enabled: false,
-    };
-
-    const res = await coreApiRequest<CallForwardingEnvelope>(
-        '/api/v1/users/me/call-forwarding',
-        {
-            method: 'POST',
-            auth: { mode: 'user', bearer },
-            body: inputConfig,
+    const res = await coreApiRequest<ConfigEnvelope>(USER_CONFIG_PATH, {
+        method: 'PUT',
+        auth: { mode: 'user', bearer },
+        body: {
+            settings: {
+                phoneNumber,
+                lineType: lineInfo.lineType,
+                carrier: lineInfo.carrier,
+                tier,
+                voxpopNumber,
+                twilioNumberSid,
+            },
+            enabled: false,
         },
-    );
+    });
 
     const instructions = getForwardingInstructions(lineInfo.carrier, voxpopNumber);
-    return { config: res.data, instructions };
+    return { config: toCallForwardingConfig(res.data), instructions };
 }
 
 /**
- * Remove forwarding config and release the dedicated Twilio number if
- * the user was on the paid tier. Twilio release happens BEFORE the
- * core-api delete so a Twilio failure leaves the canonical record
- * intact for retry — otherwise the user would have a stranded Twilio
- * number they can no longer manage from the dashboard. (The original
- * apps/web code swallowed this error; PR-E3 closes that orphan-number
- * window.)
+ * Remove forwarding config and release the dedicated Twilio number if the user
+ * was on the paid tier. Twilio release happens BEFORE the core-api delete so a
+ * Twilio failure leaves the canonical record intact for retry.
  */
 export async function removeForwarding(bearer: string): Promise<void> {
     const config = await getForwardingConfig({ mode: 'user', bearer });
@@ -145,52 +168,57 @@ export async function removeForwarding(bearer: string): Promise<void> {
         await releaseDedicatedNumber(config.twilioNumberSid);
     }
 
-    await coreApiRequest('/api/v1/users/me/call-forwarding', {
+    await coreApiRequest(USER_CONFIG_PATH, {
         method: 'DELETE',
         auth: { mode: 'user', bearer },
     });
 }
 
 /**
- * Update verification status. Called from both user-bearer (the
- * /verify route initiating a test call) and system-auth (the
- * SIP verify-callback webhook completing the verification) contexts.
+ * Report verification status. **Always system-auth with an explicit uid** —
+ * `status` is connector-owned (a user must not be able to set it), so telephony
+ * reports it as a trusted service regardless of whether the trigger was the
+ * user's /verify call or the SIP verify-callback webhook.
  *
- * Sets `lastVerificationAt` and `updatedAt` on every call (the core-api
- * binding does not auto-set these — they're explicit fields on the
- * record). When `attempts` is supplied (only used for `status: 'verifying'`)
- * it's written through as the new `verificationAttempts` count — caller
- * computes `existing + 1` so the rate-limit gate in the route still
- * works.
+ * On `verified` the connector also activates forwarding (`enabled: true`) — the
+ * sanctioned connector-driven activation. `attempts` is written through when
+ * supplied (the /verify rate-limit gate computes `existing + 1`). The coarse
+ * generic `state` mirrors the verification lifecycle for the control-plane UI.
  */
 export async function updateVerificationStatus(
-    auth: ForwardingAuth,
+    uid: string,
     status: 'pending' | 'verifying' | 'verified' | 'failed',
     failureReason?: string,
     attempts?: number,
 ): Promise<void> {
-    const nowIso = new Date().toISOString();
-    const updates: Record<string, unknown> = {
-        verificationStatus: status,
-        lastVerificationAt: nowIso,
-        updatedAt: nowIso,
-    };
+    const state = status === 'verified' ? 'active' : status === 'failed' ? 'error' : 'pending';
 
+    const data: Record<string, unknown> = {
+        verificationStatus: status,
+        lastVerificationAt: new Date().toISOString(),
+    };
+    if (attempts !== undefined) {
+        data.verificationAttempts = attempts;
+    }
     if (status === 'verified') {
-        updates.enabled = true;
-        updates.failureReason = null;
+        data.failureReason = null;
     }
     if (status === 'failed' && failureReason) {
-        updates.failureReason = failureReason;
-    }
-    if (attempts !== undefined) {
-        updates.verificationAttempts = attempts;
+        data.failureReason = failureReason;
     }
 
-    await coreApiRequest(configPath(auth), {
-        method: 'PATCH',
-        auth: authForRequest(auth),
-        body: updates,
+    const body: Record<string, unknown> = {
+        ownerId: uid,
+        status: { state, data },
+    };
+    if (status === 'verified') {
+        body.enabled = true;
+    }
+
+    await coreApiRequest(SYSTEM_STATUS_PATH, {
+        method: 'POST',
+        auth: { mode: 'system' },
+        body,
     });
 }
 

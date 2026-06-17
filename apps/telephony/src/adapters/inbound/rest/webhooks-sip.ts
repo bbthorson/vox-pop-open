@@ -124,7 +124,7 @@ app.post('/verify-callback', requireSystemAuth(), async (c) => {
         }
 
         if (verified) {
-            await updateVerificationStatus({ mode: 'system', uid }, 'verified');
+            await updateVerificationStatus(uid, 'verified');
             return twiml([
                 { type: 'say', text: 'Your VoxPop call forwarding is now verified and active. Goodbye.' },
                 { type: 'hangup' },
@@ -132,7 +132,7 @@ app.post('/verify-callback', requireSystemAuth(), async (c) => {
         }
 
         await updateVerificationStatus(
-            { mode: 'system', uid },
+            uid,
             'failed',
             'Call forwarding header not detected. Your carrier may not support the ForwardedFrom header.',
         );
