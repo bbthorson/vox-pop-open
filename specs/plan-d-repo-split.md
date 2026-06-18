@@ -90,22 +90,28 @@ no repo changes, and are safe pre-launch. They do **not** trip the gate.
   `@/config/app`) — **copy into `apps/marketing`** (cheapest; minor divergence is
   fine for a static site) vs. extract a shared UI package (only worth it if other
   products will consume it). `content/*` + `features/landing/*` move wholesale.
-- **P3 — auth ⟂ viewer seam (grounded 2026-06-18).** `(public)` fuses two
+- **P3 — auth ⟂ viewer seam. Step 1 DONE 2026-06-18.** `(public)` fused two
   products: the public viewer (`[handle]/page.tsx` + `opengraph-image.tsx` +
-  `not-found.tsx` — pure read-only SSR via `server-proxy`, no auth/firebase, the
-  most open-sourceable unit) and the auth surface (`login/`,
+  `not-found.tsx` + `feeds/*/rss` — pure read-only SSR via `server-proxy`, no
+  auth/firebase, the most open-sourceable unit) and the auth surface (`login/`,
   `complete-atproto-login/` [the ATProto-OAuth / DID-first-signup callback],
-  `dev-login/`). **The two halves share nothing internal** — the only common file
-  is `(public)/layout.tsx`, a no-op pass-through (`<>{children}</>`); auth pages
-  get chrome from their own `AuthPageLayout`. So step 1 is a clean, **URL-
-  preserving** move (route-group parens are stripped, so `(auth)/login` still
-  serves `/login` — `middleware.ts`'s hardcoded `/login` redirect and all links
-  keep working): create an `(auth)` group, move the three auth page-dirs in,
-  leave the viewer as `(public)`. Then add a **viewer-purity lint** (`(public)`
-  may not import `firebase/*` or `@/lib/auth/*`), mirroring the marketing rule, to
-  lock the viewer as auth-free SSR. **Step 2 (deployable, gated):** the eventual
-  `auth.voxpop…` origin also pulls `app/api/auth/*`, `app/api/v1/atproto/*`, and
-  the `middleware.ts` session logic — bundled when a trigger fires.
+  `dev-login/`). **The two halves shared nothing internal** — the only common
+  file was `(public)/layout.tsx`, a no-op pass-through (`<>{children}</>`); auth
+  pages get chrome from their own `AuthPageLayout`. **Step 1 executed** as a
+  clean, **URL-preserving** move (route-group parens are stripped, so
+  `(auth)/login` still serves `/login` — `middleware.ts`'s hardcoded `/login`
+  redirect and all links keep working): created an `(auth)` group with a no-op
+  pass-through `layout.tsx`, `git mv`'d the three auth page-dirs in, left the
+  viewer as `(public)`. `login/` + `dev-login/` keep their own
+  `AuthenticatedProviders` sub-layouts. Added the fifth `(auth)` boundary-lint
+  block (and wired `(auth)` into the other four groups' cross-group bans) plus a
+  **viewer-purity lint** (`(public)` may not import `firebase`, `firebase/*`,
+  `@/lib/auth/*`, `@/lib/firebase/*`), mirroring the marketing rule, to lock the
+  viewer as auth-free SSR. Verified: lint green (0 errors), typecheck clean,
+  both new rules proven to fire then reverted. **Step 2 (deployable, gated):**
+  the eventual `auth.voxpop…` origin also pulls `app/api/auth/*`,
+  `app/api/v1/atproto/*`, and the `middleware.ts` session logic — bundled when a
+  trigger fires.
 - **Note:** IVR's in-monorepo decomposition is effectively already done —
   `apps/telephony` is a clean standalone connector. Its only remaining step is the
   actual repo split, which stays gated.
