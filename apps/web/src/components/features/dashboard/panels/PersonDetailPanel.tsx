@@ -16,11 +16,16 @@ import { getInitials } from '@/lib/utils/get-initials';
 import { TIMING } from '@/config/timing';
 import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
 import { NotesField } from '../NotesField';
-import type { EnrichedReplier, ReplyView } from 'shared/types/views';
+import type { EnrichedReplier, PromptView, ReplyView } from 'shared/types/views';
 
-interface PersonRepliesData {
-    replies: ReplyView[];
-    promptTitles: Record<string, string>;
+interface ReplyFeedPage {
+    items: ReplyView[];
+    nextCursor: string | null;
+}
+
+interface PromptPage {
+    items: PromptView[];
+    nextCursor: string | null;
 }
 
 interface RelationshipNotesData {
@@ -29,6 +34,12 @@ interface RelationshipNotesData {
 }
 
 const EMPTY_TAGS: string[] = [];
+const EMPTY_PROMPT_TITLES: Record<string, string> = {};
+
+// How many of the person's most recent replies to surface in the activity
+// timeline. This is a preview (the authoritative all-time count lives in the
+// contact-info "Total replies" row); a single feed page keeps it cheap.
+const ACTIVITY_PAGE_SIZE = 50;
 
 interface PersonDetailPanelProps {
     person: EnrichedReplier | null;
@@ -45,17 +56,38 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
     const authenticatedApi = useAuthenticatedApi();
     const queryClient = useQueryClient();
     const [newTag, setNewTag] = useState('');
-    const handle = person?.profile.handle ?? null;
-    // Per-viewer CRM notes live on the relationships service, keyed on the
-    // target's immutable uid (`profile.id`) — not the mutable handle. The
-    // activity feed below still keys on `handle` (collapsed into the replies
-    // feed in a follow-up).
+    // Both the activity timeline and per-viewer CRM notes key on the target's
+    // immutable uid (`profile.id`) — not the mutable handle. Notes live on the
+    // relationships service; activity is the viewer's cross-prompt reply feed
+    // scoped to this author.
     const targetUid = person?.profile.id ?? null;
 
-    const { data: repliesData, isLoading: isLoadingReplies } = useQuery({
-        queryKey: ['person-replies', handle],
-        queryFn: () => authenticatedApi.getData<PersonRepliesData>(`/people/${encodeURIComponent(handle!)}/replies`),
-        enabled: !!handle,
+    // Activity = the viewer's reply feed filtered to this author. One page of
+    // the most recent replies (see ACTIVITY_PAGE_SIZE).
+    const { data: feedData, isLoading: isLoadingReplies } = useQuery({
+        queryKey: ['person-activity', targetUid],
+        queryFn: () => authenticatedApi.getData<ReplyFeedPage>(
+            `/replies/feed?authorUid=${encodeURIComponent(targetUid!)}&limit=${ACTIVITY_PAGE_SIZE}`,
+        ),
+        enabled: !!targetUid,
+        staleTime: TIMING.STALE_TIME.PERSON_REPLIES,
+    });
+
+    // The feed returns replies, not prompt titles — derive the id→title map
+    // from the viewer's own prompts (the same source the Replies tab uses).
+    // Cached app-wide (not per-person) so switching contacts reuses it.
+    const { data: promptTitles = EMPTY_PROMPT_TITLES } = useQuery({
+        queryKey: ['person-prompt-titles'],
+        queryFn: async () => {
+            const page = await authenticatedApi.getData<PromptPage>('/prompts?limit=100');
+            const map: Record<string, string> = {};
+            // Defensive: a malformed envelope (success:true with a null/empty
+            // payload) shouldn't crash the panel — fall through to the
+            // 'Unknown prompt' label instead.
+            for (const p of page?.items ?? []) map[p.record.id] = p.record.title;
+            return map;
+        },
+        enabled: !!targetUid,
         staleTime: TIMING.STALE_TIME.PERSON_REPLIES,
     });
 
@@ -71,8 +103,7 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
         staleTime: TIMING.STALE_TIME.CRM_NOTES,
     });
 
-    const replies = repliesData?.replies ?? [];
-    const promptTitles = repliesData?.promptTitles ?? {};
+    const replies = feedData?.items ?? [];
     const notes = crmData?.notes ?? '';
     const tags = crmData?.tags ?? EMPTY_TAGS;
 

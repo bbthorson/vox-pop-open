@@ -82,11 +82,12 @@ describe('PersonDetailPanel', () => {
     });
 
     it('renders profile header + contact info + sections when a person is selected', async () => {
-        // First call: /people/:handle/replies → empty activity. Second call:
-        // /people/:handle/notes → notes + tags. Order matters because both
-        // useQuery hooks fire on mount.
+        // The panel fires three queries on mount: the activity feed
+        // (`/replies/feed?authorUid=`), the prompt-title map (`/prompts`),
+        // and the relationships notes (`/notes`). Key the mock by path.
         mockGet.mockImplementation(async (path: string) => {
-            if (path.includes('/replies')) return { replies: [], promptTitles: {} };
+            if (path.includes('/feed')) return { items: [], nextCursor: null };
+            if (path.includes('/prompts')) return { items: [], nextCursor: null };
             if (path.includes('/notes')) return { notes: 'first impression: great voice', tags: ['lead', 'follow-up'] };
             return {};
         });
@@ -125,7 +126,8 @@ describe('PersonDetailPanel', () => {
         } as unknown as ReplyView;
 
         mockGet.mockImplementation(async (path: string) => {
-            if (path.includes('/replies')) return { replies: [reply], promptTitles: { 'p-42': 'My great prompt' } };
+            if (path.includes('/feed')) return { items: [reply], nextCursor: null };
+            if (path.includes('/prompts')) return { items: [{ record: { id: 'p-42', title: 'My great prompt' } }], nextCursor: null };
             if (path.includes('/notes')) return { notes: '', tags: [] };
             return {};
         });
