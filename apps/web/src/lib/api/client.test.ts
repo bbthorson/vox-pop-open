@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { resolveBase, isSameOriginPath, api, telephonyApi, ApiError } from './client';
+import { resolveBase, resolveRelationshipsBase, isSameOriginPath, api, telephonyApi, relationshipsApi, ApiError } from './client';
 
 describe('resolveBase', () => {
     it('returns the relative /api/v1 path when NEXT_PUBLIC_CORE_API_BASE_URL is undefined', () => {
@@ -23,6 +23,28 @@ describe('resolveBase', () => {
         // comment block in lockstep.
         expect(resolveBase('https://core.example.com/api/v1')).toBe(
             'https://core.example.com/api/v1/api/v1',
+        );
+    });
+});
+
+describe('resolveRelationshipsBase', () => {
+    it('returns empty string (same-origin) when the env var is undefined', () => {
+        expect(resolveRelationshipsBase(undefined)).toBe('');
+    });
+
+    it('treats an empty-string env var as unset (same-origin)', () => {
+        expect(resolveRelationshipsBase('')).toBe('');
+    });
+
+    it('returns the configured origin verbatim (root-mounted, no /api/v1)', () => {
+        expect(resolveRelationshipsBase('https://relationships.example.com')).toBe(
+            'https://relationships.example.com',
+        );
+    });
+
+    it('strips a single trailing slash so paths concatenate cleanly', () => {
+        expect(resolveRelationshipsBase('https://relationships.example.com/')).toBe(
+            'https://relationships.example.com',
         );
     });
 });
@@ -236,5 +258,29 @@ describe('telephonyApi *Data variants', () => {
         mockFetch({ body: { success: true, data: { removed: true } } });
         const result = await telephonyApi.deleteData<{ removed: boolean }>('/users/me/call-forwarding');
         expect(result.removed).toBe(true);
+    });
+});
+
+describe('relationshipsApi *Data variants', () => {
+    beforeEach(() => {
+        vi.resetAllMocks();
+    });
+
+    it('getData unwraps the envelope', async () => {
+        mockFetch({ body: { success: true, data: { notes: 'hi', tags: ['vip'] } } });
+
+        const result = await relationshipsApi.getData<{ notes: string; tags: string[] }>('/people/u-bob/notes');
+        expect(result.notes).toBe('hi');
+        expect(result.tags).toEqual(['vip']);
+    });
+
+    it('postData serializes + unwraps', async () => {
+        const fn = mockFetch({ body: { success: true, data: null } });
+
+        await relationshipsApi.postData('/people/u-bob/notes', { notes: 'updated' });
+
+        const [, init] = fn.mock.calls[0];
+        expect((init as RequestInit).method).toBe('POST');
+        expect((init as RequestInit).body).toBe(JSON.stringify({ notes: 'updated' }));
     });
 });

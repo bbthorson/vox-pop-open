@@ -23,7 +23,7 @@ interface PersonRepliesData {
     promptTitles: Record<string, string>;
 }
 
-interface CrmNotesData {
+interface RelationshipNotesData {
     notes: string;
     tags: string[];
 }
@@ -46,6 +46,11 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
     const queryClient = useQueryClient();
     const [newTag, setNewTag] = useState('');
     const handle = person?.profile.handle ?? null;
+    // Per-viewer CRM notes live on the relationships service, keyed on the
+    // target's immutable uid (`profile.id`) — not the mutable handle. The
+    // activity feed below still keys on `handle` (collapsed into the replies
+    // feed in a follow-up).
+    const targetUid = person?.profile.id ?? null;
 
     const { data: repliesData, isLoading: isLoadingReplies } = useQuery({
         queryKey: ['person-replies', handle],
@@ -55,14 +60,14 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
     });
 
     const { data: crmData } = useQuery({
-        queryKey: ['crm-notes', handle],
-        queryFn: async (): Promise<CrmNotesData> => {
-            const data = await authenticatedApi.getData<{ notes?: string; tags?: string[] }>(
-                `/people/${encodeURIComponent(handle!)}/notes`,
+        queryKey: ['relationship-notes', targetUid],
+        queryFn: async (): Promise<RelationshipNotesData> => {
+            const data = await authenticatedApi.relationships.getData<{ notes?: string; tags?: string[] }>(
+                `/people/${encodeURIComponent(targetUid!)}/notes`,
             );
             return { notes: data.notes || '', tags: data.tags || [] };
         },
-        enabled: !!handle,
+        enabled: !!targetUid,
         staleTime: TIMING.STALE_TIME.CRM_NOTES,
     });
 
@@ -72,40 +77,58 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
     const tags = crmData?.tags ?? EMPTY_TAGS;
 
     const handleSaveNotes = useCallback(async (newNotes: string) => {
-        if (!handle) return;
-        await authenticatedApi.post(`/people/${encodeURIComponent(handle)}/notes`, { notes: newNotes });
-        queryClient.setQueryData<CrmNotesData>(['crm-notes', handle], prev => ({
+        if (!targetUid) return;
+        await authenticatedApi.relationships.post(`/people/${encodeURIComponent(targetUid)}/notes`, { notes: newNotes });
+        queryClient.setQueryData<RelationshipNotesData>(['relationship-notes', targetUid], prev => ({
             notes: newNotes,
             tags: prev?.tags ?? [],
         }));
-    }, [handle, queryClient, authenticatedApi]);
+    }, [targetUid, queryClient, authenticatedApi]);
 
     const handleAddTag = useCallback(async () => {
         const trimmed = newTag.trim();
         // Skip duplicate adds — same tag re-submitted is a no-op rather than
         // an array with two copies.
-        if (!handle || !trimmed || tags.includes(trimmed)) {
+        if (!targetUid || !trimmed || tags.includes(trimmed)) {
             setNewTag('');
             return;
         }
+        // Optimistic write — snapshot first so a failed POST rolls back
+        // rather than leaving the UI showing a tag the backend never stored.
+        const previous = queryClient.getQueryData<RelationshipNotesData>(['relationship-notes', targetUid]);
         const updatedTags = [...tags, trimmed];
-        queryClient.setQueryData<CrmNotesData>(['crm-notes', handle], prev => ({
+        queryClient.setQueryData<RelationshipNotesData>(['relationship-notes', targetUid], prev => ({
             notes: prev?.notes ?? '',
             tags: updatedTags,
         }));
         setNewTag('');
-        await authenticatedApi.post(`/people/${encodeURIComponent(handle)}/notes`, { tags: updatedTags });
-    }, [handle, newTag, tags, queryClient, authenticatedApi]);
+        try {
+            await authenticatedApi.relationships.post(`/people/${encodeURIComponent(targetUid)}/notes`, { tags: updatedTags });
+        } catch (err) {
+            // Roll back to the pre-write snapshot (undefined clears the entry,
+            // forcing a refetch of authoritative state on next read).
+            queryClient.setQueryData(['relationship-notes', targetUid], previous);
+            console.error('[PersonDetailPanel] failed to add tag:', err);
+        }
+    }, [targetUid, newTag, tags, queryClient, authenticatedApi]);
 
     const handleRemoveTag = useCallback(async (tagToRemove: string) => {
-        if (!handle) return;
+        if (!targetUid) return;
+        // Optimistic write — snapshot first so a failed POST rolls back
+        // rather than leaving the UI missing a tag still stored in the backend.
+        const previous = queryClient.getQueryData<RelationshipNotesData>(['relationship-notes', targetUid]);
         const updatedTags = tags.filter(t => t !== tagToRemove);
-        queryClient.setQueryData<CrmNotesData>(['crm-notes', handle], prev => ({
+        queryClient.setQueryData<RelationshipNotesData>(['relationship-notes', targetUid], prev => ({
             notes: prev?.notes ?? '',
             tags: updatedTags,
         }));
-        await authenticatedApi.post(`/people/${encodeURIComponent(handle)}/notes`, { tags: updatedTags });
-    }, [handle, tags, queryClient, authenticatedApi]);
+        try {
+            await authenticatedApi.relationships.post(`/people/${encodeURIComponent(targetUid)}/notes`, { tags: updatedTags });
+        } catch (err) {
+            queryClient.setQueryData(['relationship-notes', targetUid], previous);
+            console.error('[PersonDetailPanel] failed to remove tag:', err);
+        }
+    }, [targetUid, tags, queryClient, authenticatedApi]);
 
     if (!person) {
         return (

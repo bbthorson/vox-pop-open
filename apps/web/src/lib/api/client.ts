@@ -63,6 +63,32 @@ export function resolveTelephonyBase(
 const TELEPHONY_BASE = resolveTelephonyBase();
 
 /**
+ * Resolve the relationships service's base URL for browser-side fetches.
+ *
+ * The dashboard's People tab hits the relationships service (today's
+ * `apps/identity`) directly for per-viewer CRM state — notes/tags about a
+ * person. Like telephony, its routes are root-mounted, NOT under `/api/v1`
+ * (e.g. `/people/:targetUid/notes` resolves to
+ * `https://relationships.example/people/:targetUid/notes`).
+ *
+ * If `NEXT_PUBLIC_RELATIONSHIPS_BASE_URL` is unset, falls back to
+ * same-origin (apps/web) — primarily for local dev when the service isn't
+ * running. Production MUST set the env var.
+ *
+ * Exported for unit tests.
+ */
+export function resolveRelationshipsBase(
+    relationshipsBaseUrl: string | undefined = process.env.NEXT_PUBLIC_RELATIONSHIPS_BASE_URL,
+): string {
+    // Strip trailing slash so concatenation with root-mounted paths
+    // (`/people/...`) doesn't yield `//people/...`. Empty-string fallback
+    // resolves to same-origin (dev convenience).
+    return (relationshipsBaseUrl || '').replace(/\/$/, '');
+}
+
+const RELATIONSHIPS_BASE = resolveRelationshipsBase();
+
+/**
  * Paths that must always resolve to the apps/web origin even when
  * NEXT_PUBLIC_CORE_API_BASE_URL is set (i.e. the rest of the client is
  * fetching cross-origin to core-api).
@@ -280,6 +306,56 @@ export const telephonyApi = {
 
     deleteData: async <T>(path: string, init?: RequestInit): Promise<T> => {
         const body = await request<unknown>(path, { ...init, method: 'DELETE' }, TELEPHONY_BASE);
+        return unwrapEnvelope<T>(body);
+    },
+};
+
+/**
+ * Relationships-service browser client. Used by the dashboard's People tab
+ * to hit the relationships service (today's `apps/identity`) directly for
+ * per-viewer CRM state — notes/tags about a person. Paths are root-mounted
+ * on the service, NOT under `/api/v1` — e.g. `/people/:targetUid/notes`
+ * resolves to `https://relationships.example/people/:targetUid/notes`.
+ *
+ * Auth: browser sends the Firebase ID token via the `useAuthenticatedApi()`
+ * `relationships` wrapper at call sites (same token plumbing as `telephony`).
+ *
+ * If `NEXT_PUBLIC_RELATIONSHIPS_BASE_URL` is unset (dev fallback), requests
+ * resolve to same-origin which will 404 — set the env var, or run the
+ * service locally and point at it.
+ */
+export const relationshipsApi = {
+    get: <T = unknown>(path: string, init?: RequestInit) =>
+        request<T>(path, { ...init, method: 'GET' }, RELATIONSHIPS_BASE),
+
+    post: <T = unknown>(path: string, body?: unknown, init?: RequestInit) =>
+        request<T>(
+            path,
+            { ...init, method: 'POST', body: body != null ? JSON.stringify(body) : undefined },
+            RELATIONSHIPS_BASE,
+        ),
+
+    delete: <T = unknown>(path: string, init?: RequestInit) =>
+        request<T>(path, { ...init, method: 'DELETE' }, RELATIONSHIPS_BASE),
+
+    // ---- Envelope-aware variants ---- (see `api.getData` etc. above)
+
+    getData: async <T>(path: string, init?: RequestInit): Promise<T> => {
+        const body = await request<unknown>(path, { ...init, method: 'GET' }, RELATIONSHIPS_BASE);
+        return unwrapEnvelope<T>(body);
+    },
+
+    postData: async <T>(path: string, body?: unknown, init?: RequestInit): Promise<T> => {
+        const raw = await request<unknown>(
+            path,
+            { ...init, method: 'POST', body: body != null ? JSON.stringify(body) : undefined },
+            RELATIONSHIPS_BASE,
+        );
+        return unwrapEnvelope<T>(raw);
+    },
+
+    deleteData: async <T>(path: string, init?: RequestInit): Promise<T> => {
+        const body = await request<unknown>(path, { ...init, method: 'DELETE' }, RELATIONSHIPS_BASE);
         return unwrapEnvelope<T>(body);
     },
 };
