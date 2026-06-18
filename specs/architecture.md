@@ -14,6 +14,73 @@ Phase 4a (apps/web → apps/core-api migration) completed 2026-04-21; see [`deco
 
 **Implication for writing handlers in any tier:** the API conventions below (error shapes, versioned routes, Zod validation, rate limiting, request-id propagation) apply identically across all HTTP-serving deployables. Patterns established in core-api are the canonical reference; tier-2 services and apps/web mirror them.
 
+## Client Surfaces & AT Protocol Posture
+
+> **Decisions recorded 2026-06-18** (forward-looking — not all implemented yet).
+> These set the target client topology and the AT Protocol stance the other
+> specs hang off. Companion docs: [`4c-atproto-prompts.md`](4c-atproto-prompts.md)
+> (publishing), [`auth-architecture.md`](auth-architecture.md) (identity),
+> [`lexicons/README.md`](../lexicons/README.md) (record shapes),
+> [`plan-d-repo-split.md`](plan-d-repo-split.md) (split sequencing).
+
+### Four web products
+
+Today `apps/web` bundles marketing, dashboard, public pages, and the
+web-recording door into one Next.js app. The target is **four separate web
+products**, split in the order below (cheapest/cleanest first). This is the
+concrete client decomposition behind Plan D's split sequencing.
+
+| Product | Rendering | Audience | Open-source posture | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| **Marketing site** | Static | Visitors | n/a | Coopt the existing unused static site + DNS. Keep dead-simple. |
+| **Public prompt viewer** | SSR/SSG | Anyone | Most open-sourceable (reference client) | Feed + single-entity views. SEO + social unfurls matter — **not** a pure SPA. Projection client now; AppView-capable later. |
+| **Dashboard** | CSR SPA | Creators | Closed | Pure bearer-token client of core-api; no SEO. More aligned with "clients are pure HTTP consumers" than today's RSC `serverProxy`. |
+| **Embed** | Interactive widget | Third-party sites | Open (mirrored) | Inline prompt + reply capture. Stays interactive — do **not** collapse to a static oEmbed card. |
+
+**Auth is a cross-cutting *surface*, not a fifth product (yet):** a
+popup-capable auth origin (`auth.voxpop.…`) starts as a route/subdomain folded
+into one of the above and only graduates to its own deployable later (same
+trigger logic as Plan D).
+
+### AT Protocol posture — projection + opt-in publish
+
+- **Stance: projection, not a true AppView.** The public viewer reads
+  core-api's projection (Firestore canonical), while prompts are *additionally*
+  published to the author's PDS opt-in (the Phase 4c path). You get real,
+  portable lexicon records and published profiles **without running an AppView**.
+- **True AppView is deferred**, gated on hosting/renting a PDS. Standing up
+  firehose ingestion + an index + DID resolution + third-party blob serving is
+  weeks of infra that *also* still leaves replies in the closed tier — low
+  payoff pre-launch. The fixed lexicon shapes let the same viewer UI graduate to
+  a true AppView later with no rework.
+- **No self-hosted PDS for now.** A managed/rented PDS is the future
+  friction-reliever (it would let signup mint a DID transparently); parked
+  alongside the `standard.site` option (an ATProto *site-publishing* lexicon —
+  also PDS-dependent, so same gate).
+
+### Identity — DID-native creators, phone repliers
+
+- **Creator accounts are DID-rooted.** A creator account is always created
+  **DID-first** (AT Protocol OAuth; bring-your-own account while there's no
+  hosted PDS); a phone number is an **optional linked secondary** attribute,
+  never the entry point. Going DID-native from day one **obviates the UID→DID
+  migration** the lexicon notes list as future work.
+- **Repliers stay phone-based** (SMS OTP), lightweight, private — never required
+  to hold an AT Protocol account. This preserves broad reply reach.
+- **Pre-launch reset:** today's Firestore is treated as **staging** and will be
+  reset, so we can adopt DID-keyed identity with no migration. (Pre-launch, sole
+  tester — safe.) The "Phone OTP for creators" model documented in
+  `auth-architecture.md` reflects *current* implementation and remains accurate
+  until this reset lands.
+
+### Replies are not published
+
+Replies are **private and never go on the network** — they carry premium AI
+enrichment. The only reply-derived data on the public prompt record is an
+aggregate **`replyCount`** (and optionally `lastReplyAt`). See
+[`lexicons/README.md`](../lexicons/README.md) and
+[`data-separation.md`](data-separation.md) § "Replies are NOT published".
+
 ## Routing Strategy (Web)
 *   `(public)`: Public pages (e.g., `/[handle]` for replying).
 *   `(dashboard)`: Authenticated pages (`/dashboard`, `/settings`, `/new-prompt`).

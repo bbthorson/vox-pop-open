@@ -66,6 +66,32 @@ All client-side authentication flows are centralized through a single `AuthServi
 | **Replier** (returning, has phone) | Skip OTP | Already collected | Automatic |
 | **Replier** (authenticated via email, no phone) | Already auth'd | Prompted to add phone | Before reply |
 
+## Forward decision (2026-06-18): DID-native creators, phone repliers
+
+> **This is a forward-looking pivot, not the current implementation.** Everything
+> below this section in this doc describes the *shipped* state (phone-OTP creators,
+> AT-Proto login as an adapter swap). That stays accurate until the identity reset
+> lands. Anchor: [`architecture.md`](architecture.md) § "Identity — DID-native creators".
+
+- **Creator accounts become DID-rooted.** A creator account is always created
+  **DID-first** (AT Protocol OAuth; bring-your-own account while there is no
+  hosted PDS). A phone number becomes an **optional linked secondary** attribute
+  on a creator account — never the entry point. This *inverts* today's
+  "Phone OTP for creators" model in the Auth Strategy Matrix above.
+- **Repliers are unchanged** — phone/SMS OTP, lightweight, private; never
+  required to hold an AT Protocol account (preserves broad reply reach).
+- **No UID→DID migration.** Today's Firestore is treated as **staging** and will
+  be reset pre-launch (sole tester — safe), so creators are DID-keyed from day
+  one rather than migrated. This obviates the "DID-as-identity migration" future
+  work tracked in [`4c-atproto-prompts.md`](4c-atproto-prompts.md).
+- **No self-hosted PDS for now.** A managed/rented PDS is the future
+  friction-reliever (it would let signup mint a creator DID transparently);
+  until then, DID-first means bring-your-own AT Protocol account at signup.
+- **Auth origin.** The popup-capable auth surface (`auth.voxpop.…`) starts as a
+  route/subdomain folded into an existing web product and graduates to its own
+  deployable later (same trigger logic as Plan D). The `DidAuthAdapter` (already
+  shipped, see Future Work) is the mechanism the creator DID-first flow builds on.
+
 ## Core Components
 
 ### AuthService (`services/auth-service.ts`)

@@ -83,6 +83,76 @@ const config = [
                 ]
             }]
         }
+    },
+    // Plan D pre-staging — route-group boundary isolation.
+    // The four web products live as Next route groups today:
+    // (marketing) / (public) / (dashboard) / (focus). To keep them
+    // lift-out-able (decompose-in-monorepo-first; see specs/plan-d-repo-split.md
+    // and specs/architecture.md § "Client Surfaces & AT Protocol Posture"),
+    // no group may reach into another group's internals. Shared code lives in
+    // @/components, @/lib, @/contexts, etc. — never in a sibling group.
+    // No cross-group imports exist today; this rule keeps it that way.
+    // Route-group dir names contain literal parens, e.g. `(marketing)`. A bare
+    // `(` is only an extglob in minimatch when preceded by `?*+@!`, so these
+    // already match literally — but we escape them (`\\(`/`\\)`) to make the
+    // literal-paren intent explicit and spec-correct.
+    {
+        files: ["src/app/\\(marketing\\)/**/*.{ts,tsx}"],
+        rules: {
+            "no-restricted-imports": ["error", {
+                patterns: [
+                    {
+                        group: ["**/\\(public\\)/**", "**/\\(dashboard\\)/**", "**/\\(focus\\)/**"],
+                        message: "(marketing) must not import another route group's internals. Shared code belongs in @/components, @/lib, @/content. See specs/plan-d-repo-split.md."
+                    },
+                    {
+                        // Marketing is the cheapest, statically-deployable lift-out
+                        // (coopt the existing static site). Keep it auth/API-free.
+                        group: ["@/lib/api/*", "@/lib/auth/*", "@/contexts/*", "@/contexts", "firebase", "firebase/*", "firebase-admin", "firebase-admin/*"],
+                        message: "(marketing) is statically deployable and must stay auth/API-free (no firebase, no @/lib/api, no @/lib/auth, no @/contexts). See specs/architecture.md § Four web products."
+                    }
+                ]
+            }]
+        }
+    },
+    {
+        files: ["src/app/\\(public\\)/**/*.{ts,tsx}"],
+        rules: {
+            "no-restricted-imports": ["error", {
+                patterns: [
+                    {
+                        group: ["**/\\(marketing\\)/**", "**/\\(dashboard\\)/**", "**/\\(focus\\)/**"],
+                        message: "(public) must not import another route group's internals. Shared code belongs in @/components, @/lib, @/contexts. See specs/plan-d-repo-split.md."
+                    }
+                ]
+            }]
+        }
+    },
+    {
+        files: ["src/app/\\(dashboard\\)/**/*.{ts,tsx}"],
+        rules: {
+            "no-restricted-imports": ["error", {
+                patterns: [
+                    {
+                        group: ["**/\\(marketing\\)/**", "**/\\(public\\)/**", "**/\\(focus\\)/**"],
+                        message: "(dashboard) must not import another route group's internals. Shared code belongs in @/components, @/lib, @/contexts. See specs/plan-d-repo-split.md."
+                    }
+                ]
+            }]
+        }
+    },
+    {
+        files: ["src/app/\\(focus\\)/**/*.{ts,tsx}"],
+        rules: {
+            "no-restricted-imports": ["error", {
+                patterns: [
+                    {
+                        group: ["**/\\(marketing\\)/**", "**/\\(public\\)/**", "**/\\(dashboard\\)/**"],
+                        message: "(focus) must not import another route group's internals. Shared code belongs in @/components, @/lib, @/contexts. See specs/plan-d-repo-split.md."
+                    }
+                ]
+            }]
+        }
     }
 ];
 
