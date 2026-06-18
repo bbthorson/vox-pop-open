@@ -7,7 +7,7 @@ Vox Pop is organized into three architectural tiers — see [`data-separation.md
 | Tier | Owns | Open source | Today's deployables |
 | :--- | :--- | :--- | :--- |
 | **Tier 1 — core-api** | Canonical records (prompts, replies, public profiles), identity primitives, visibility rules | ✅ Open | `apps/core-api/` (Hono on Firebase App Hosting) |
-| **Tier 2 — hosted services** | Doors (channel adapters) AND enrichments (derived data over canonical records) | ❌ Commercial | `functions/` (Cloud Functions, async/event-driven); `apps/telephony/` (Twilio phone door, PR-E3/E4); `apps/identity/` (people-enrichment: CRM notes/tags + identity-merge); future `apps/billing/` for real-time HTTP work |
+| **Tier 2 — hosted services** | Doors (channel adapters) AND enrichments (derived data over canonical records) | ❌ Commercial | `functions/` (Cloud Functions, async/event-driven); `apps/telephony/` (Twilio phone door, PR-E3/E4); `apps/relationships/` (people-enrichment: CRM notes/tags + identity-merge); future `apps/billing/` for real-time HTTP work |
 | **Tier 3 — clients** | UI surfaces that read tier 1 + tier 2 and render views | Mixed | `apps/web/` (dashboard + public pages + the web-recording door), `apps/mobile/`, `apps/embed/` (shipped PR #450) |
 
 Phase 4a (apps/web → apps/core-api migration) completed 2026-04-21; see [`decoupling-migration.md`](decoupling-migration.md) for the migration history. apps/web no longer hosts canonical `/api/v1/*` routes that mirror core-api — the surviving routes there are apps/web-only (auth, atproto OAuth, CSP, notifications, webhooks, IVR config, plus a few hybrid orchestration endpoints).

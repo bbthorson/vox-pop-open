@@ -22,20 +22,20 @@
 >
 > **See also** (sibling tier-1 / tier-2 docs):
 >
-> - [`specs/data-separation.md`](data-separation.md) § identity service —
+> - [`specs/data-separation.md`](data-separation.md) § relationships service —
 >   tier classification: identity *primitives* (canonical user record,
 >   AT-Proto OAuth writes) are tier-1 (`apps/core-api`); identity
 >   *service* (people / phone-merge / CRM) is the future tier-2
->   `apps/identity/`.
+>   `apps/relationships/`.
 > - [`specs/people-enrichment-split.md`](people-enrichment-split.md) —
->   data design for the eventual `apps/identity/` extraction (CRM
+>   data design for the eventual `apps/relationships/` extraction (CRM
 >   notes, identity-merge state, `personId = "${viewerUid}_${targetUid}"`
->   shape). Deferred until `apps/identity/` is on the near-term
+>   shape). Deferred until `apps/relationships/` is on the near-term
 >   roadmap.
 > - [`specs/people-lexicon-prior-art.md`](people-lexicon-prior-art.md) —
 >   AT-Protocol lexicon design (`com.voxpop.people.contact` record
 >   type + `com.voxpop.people.*` RPC namespace) for the eventual
->   `apps/identity/` surface.
+>   `apps/relationships/` surface.
 > - [`specs/drafts/auth-passkeys.md`](drafts/auth-passkeys.md) —
 >   passkey implementation plan. Re-derived against the port (B.6): the
 >   passkey *client* flow is a `{ method: 'passkey' }` `SignInOptions`

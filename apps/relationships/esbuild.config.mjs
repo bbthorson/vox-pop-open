@@ -1,7 +1,7 @@
 import { build } from 'esbuild';
 
 /**
- * esbuild production bundle for the identity service. Mirrors
+ * esbuild production bundle for the relationships service. Mirrors
  * `apps/core-api/esbuild.config.mjs` — same rationale: source imports
  * `@vox-pop/hosted/*` and `shared/*` via tsconfig path aliases, which
  * Node's ESM resolver doesn't honor at runtime, so we bundle workspace

@@ -43,7 +43,7 @@ Per [`specs/data-separation.md`](../../specs/data-separation.md) § 5, the long-
 apps/
 ├── core-api/           tier 1 (open-source)
 ├── telephony/          tier 2 (Hono) — phone door + Twilio webhooks
-├── identity/           tier 2 (Hono) — people, CRM, identity merge   [future]
+├── relationships/      tier 2 (Hono) — people, CRM, identity merge
 ├── billing/            tier 2 (Hono) — Stripe + subscriptions       [future]
 └── ...
 

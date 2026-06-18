@@ -9,7 +9,7 @@ export interface PersonEnrichmentUpdate {
 /**
  * Storage port for per-viewer people enrichment (CRM notes/tags + identity
  * merge) at `enrichments/people/items/{viewerUid}_{targetUid}`. The Firebase
- * Admin binding lives in `apps/identity/src/adapters/outbound/firebase/`;
+ * Admin binding lives in `apps/relationships/src/adapters/outbound/firebase/`;
  * the service ({@link PersonEnrichmentsService}) stays storage-agnostic.
  */
 export interface PersonEnrichmentsDependencies {

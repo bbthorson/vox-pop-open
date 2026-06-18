@@ -4,11 +4,11 @@ import globals from "globals";
 import voxPop from "../../eslint-rules/index.mjs";
 
 /**
- * ESLint config for `@vox-pop/identity`.
+ * ESLint config for `@vox-pop/relationships`.
  *
  * Tier-2 service (specs/data-separation.md § 5). Like core-api it MAY use
  * `firebase-admin` (it's a Firebase-wired deployment). The dependency-arrow
- * invariant still holds: identity must not import from `apps/web/` or
+ * invariant still holds: relationships must not import from `apps/web/` or
  * `apps/mobile/`. It consumes the storage-agnostic domain logic from
  * `@vox-pop/hosted` and types from `@vox-pop/shared`; it should NOT import
  * `@vox-pop/core` (that's the open tier-1 surface).
@@ -42,7 +42,7 @@ export default [
                             "../../apps/web/**",
                             "../../apps/mobile/**",
                         ],
-                        message: "identity must not import from apps/web or apps/mobile. Dependency arrow: clients → core ← hosted.",
+                        message: "relationships must not import from apps/web or apps/mobile. Dependency arrow: clients → core ← hosted.",
                     },
                 ],
             }],

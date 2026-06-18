@@ -33,7 +33,7 @@ Explore integrating Gemini AI to enhance the user experience for both creators a
 > backend); the web app stays the business/podcaster surface. **Unified spec (single source of
 > truth):** [`specs/mobile-app.md`](../specs/mobile-app.md) — it absorbed the former
 > `consumer-call-app.md`. The scheduled-callback escape hatch keeps its deep design in
-> [`specs/callback-scheduling.md`](../specs/callback-scheduling.md); the identity-service CRM +
+> [`specs/callback-scheduling.md`](../specs/callback-scheduling.md); the relationships-service CRM +
 > discovery-directory work is in [`specs/people-enrichment-split.md`](../specs/people-enrichment-split.md).
 > The telephony/IVR plumbing this builds on ships in `apps/telephony/`.
 
@@ -48,7 +48,7 @@ CRM that grooms itself instead of rotting into a junk drawer.
 - **Phase 1 (call-killer core):** Port the audio/reply/recording keepers; rewrite *missed* calls only
   (reuse conditional forwarding → IVR → reply → inbox); **screening allowlist** UI (model shipped
   2026-06-06); inbox reframed as voicemail; relationship-score + cadence display.
-- **Phase 2 (identity-service work):** Extend `PersonEnrichmentRecord` (lifecycle / score / cadence /
+- **Phase 2 (relationships-service work):** Extend `PersonEnrichmentRecord` (lifecycle / score / cadence /
   last-interaction); bulk list/delta endpoint; **contact sync** + an **opt-in, hashed discovery
   directory** (`phone→uid`, enrolled at phone verification — separate consent).
 - **Design only now:** **Capture-all** (unconditional forwarding / give-out-a-number / native Android

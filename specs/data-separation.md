@@ -75,7 +75,7 @@ Firestore (project: vox-pop-simple)
 ├── users/                                       ← canonical (tier 1 writes)
 └── enrichments/
     ├── replies/items/{replyId}                  ← derived (tier 2 writes)
-    └── people/items/{viewerUid}_{targetUid}     ← derived (apps/identity writes: CRM notes/tags + merge aliases)
+    └── people/items/{viewerUid}_{targetUid}     ← derived (apps/relationships writes: CRM notes/tags + merge aliases)
 ```
 
 **On the `items/` segment:** Firestore paths strictly alternate `collection/doc/collection/doc/...`. The `enrichments/` prefix is a logical namespace; under it we need a doc-level partition (`replies`, `people`, …) and then an `items` sub-collection to hold the actual records. `enrichments/replies/{id}` (3 segments) isn't a valid Firestore path because `replies` would need to be a doc, not a collection. The `items/` segment is the necessary collection slot so the path resolves as `enrichments` (collection) → `replies` (doc) → `items` (collection) → `{id}` (doc).
@@ -157,7 +157,7 @@ Telephony specifically:
 - **Latency budget** — sub-second TwiML responses; can't share a pool with batch enrichment.
 - **Bursty load** — a viral prompt could mean thousands of concurrent calls; needs independent autoscaling.
 - **Security boundary** — webhook handlers are public endpoints; scoped credentials limit blast radius.
-- **Deployment cadence** — telephony hotfixes shouldn't coordinate with identity-service deploys.
+- **Deployment cadence** — telephony hotfixes shouldn't coordinate with relationships-service deploys.
 
 Same logic applies to future tier-2 services. The pattern: one coherent deployable per `apps/*`, mirroring how `apps/core-api/`, `apps/web/`, `apps/mobile/` are organized today.
 
@@ -192,8 +192,8 @@ When deciding where a new endpoint or service belongs, ask in order:
 | Twilio webhooks (IVR phone door) | 2 | apps/telephony (shipped PR-E3/E4) |
 | Embed widget door | 2 (logical) / 3 (physical) | apps/embed (shipped PR #450); apps/web `?mode=embed` retained for backcompat |
 | Transcription, denoising, AI tags | 2 (async) | functions/ |
-| CRM notes/tags, identity-merge state | 2 | apps/identity (shipped — notes + merge); served from enrichments/people/items |
-| Contact-sync, phone-replier mapping | 2 | apps/identity (future — Phase-2 consumer-call-app) |
+| CRM notes/tags, identity-merge state | 2 | apps/relationships (shipped — notes + merge); served from enrichments/people/items |
+| Contact-sync, phone-replier mapping | 2 | apps/relationships (future — Phase-2 consumer-call-app) |
 | Push token registration | 2 | apps/web today (small surface) |
 | Billing / subscription state | 2 | apps/billing/ (future) |
 | Dashboard (creator) UI | 3 | apps/web `/(dashboard)/*` |
@@ -251,7 +251,7 @@ Every door produces a different identity proof. The system has to either treat t
 
 ### Where it lives
 
-The *identity / people service* in tier 2 — **`apps/identity/` (shipped)**. Owns:
+The *relationships service* in tier 2 — **`apps/relationships/` (shipped)**. Owns:
 - CRM notes/tags per (creator, person) — **shipped**.
 - Merge / linkage state (`aliases` set on the enrichment record) — **shipped** (the creator-mediated manual link above; system-level consent-driven merges are future).
 - Phone-number ↔ person mappings — future (Phase-2 contact-sync).
@@ -308,7 +308,7 @@ Re-applying the heuristics from §6 to existing endpoints. Status as of 2026-05-
 |---|---|---|---|
 | `/api/v1/prompts/*` | core-api | ✅ correct | Canonical |
 | `/api/v1/replies/*` | core-api (notes split landed PR #403) | ✅ correct | Reply notes live in `enrichments/replies/items/{id}` per the namespace pattern; apps/web reply-detail hydration fetches both and merges. Canonical worked example for the pattern. |
-| `/api/v1/people/*` | core-api (ported PR-F2 + PR-F3a) | hybrid | Base list now in core-api; per-viewer CRM notes/tags also on core-api today. Phone/CRM-merge enrichment to a future tier-2 identity service remains future work. |
+| `/api/v1/people/*` | core-api (ported PR-F2 + PR-F3a) | hybrid | Base list now in core-api; per-viewer CRM notes/tags also on core-api today. Phone/CRM-merge enrichment to a future tier-2 relationships service remains future work. |
 | `/api/v1/organizations/*` | core-api (ported PR-A) | core-api | Originally framed as `apps/web` (membership management is hosted-tier), but reversed: all org endpoints were ported to core-api as `core-only`. Membership-as-its-own-service is no longer planned. |
 | `/api/v1/users/me/call-forwarding/*` | core-api (data layer, PR-E1) + apps/telephony (user-facing, PR-E4) | ✅ correct | Data API on core-api; user-facing GET/POST/DELETE/verify on telephony. Dashboard + mobile hit telephony directly. |
 | `/api/v1/users/me/phone-lookup` | apps/telephony (PR-E4) | ✅ correct | Twilio Lookup v2 passthrough. |
@@ -324,9 +324,9 @@ Re-applying the heuristics from §6 to existing endpoints. Status as of 2026-05-
 In rough priority order:
 
 1. ~~**Reply notes split**~~ — **Done** (PR #403). Canonical worked example for the namespace pattern, captured in the `split-to-enrichments` skill.
-2. ~~**People enrichment split**~~ — **Done** (PR #574). The full design pass in [people-enrichment-split.md](people-enrichment-split.md) chose `personId = ${viewerUid}_${targetUid}` (Option D), kept phone sourced from Firebase Auth (no cache), and shipped the `PersonEnrichmentRecord` (notes/tags/aliases) inside the `apps/identity/` deployable rather than core-api. See that doc's §9 for the in-flight mobile-redesign extensions (lifecycle/score/cadence fields + opt-in discovery directory).
+2. ~~**People enrichment split**~~ — **Done** (PR #574). The full design pass in [people-enrichment-split.md](people-enrichment-split.md) chose `personId = ${viewerUid}_${targetUid}` (Option D), kept phone sourced from Firebase Auth (no cache), and shipped the `PersonEnrichmentRecord` (notes/tags/aliases) inside the `apps/relationships/` deployable rather than core-api. See that doc's §9 for the in-flight mobile-redesign extensions (lifecycle/score/cadence fields + opt-in discovery directory).
 3. **AI enrichments to namespace** — transcription, summaries, sentiment, voice-isolation output, social-video output etc. currently live in `replies/{id}` canonical record alongside structural fields. Should move to `enrichments/replies/items/{id}` to keep the canonical record minimal. Async writes via `functions/` triggers stay where they are; this is a Firestore field-relocation, not a runtime change. **The migration plan is staged across four PRs** to manage rollback risk — see [ai-enrichment-split.md](archive/ai-enrichment-split.md) for the field-by-field decisions (15 fields move, `waveformPeaks` + `audioDurationSec` intentionally stay canonical), the public-view-strip rules, and the per-stage scope estimates.
-4. ~~**`apps/identity/` deployable**~~ — **Done** (PR #574). Tier-2 service carrying per-viewer CRM notes/tags + identity-merge at `enrichments/people/items/{viewerUid}_{targetUid}`; domain logic in `packages/hosted`. See [people-enrichment-split.md](people-enrichment-split.md).
+4. ~~**`apps/relationships/` deployable**~~ — **Done** (PR #574). Tier-2 service carrying per-viewer CRM notes/tags + identity-merge at `enrichments/people/items/{viewerUid}_{targetUid}`; domain logic in `packages/hosted`. See [people-enrichment-split.md](people-enrichment-split.md).
 
 ---
 
@@ -348,7 +348,7 @@ Worked example: see the people split outline in §11 candidate #2.
 ## 13. Open Questions
 
 - **Read-path latency.** Two Firestore reads per record (canonical + enrichments) means ~2× the per-record read cost. Probably fine in practice (Firestore parallel reads are cheap), but worth measuring on real data once we have it.
-- ~~**Where does identity-merge logic live initially?**~~ **Resolved** — it earned its own deployable, `apps/identity/` (PR #574), with domain logic in `packages/hosted`. (Originally expected to sit in apps/web until phone/email/atproto/CRM-merge surfaces accumulated; the mobile-redesign CRM + contact-sync work was the surface that tipped it.)
+- ~~**Where does identity-merge logic live initially?**~~ **Resolved** — it earned its own deployable, `apps/relationships/` (PR #574), with domain logic in `packages/hosted`. (Originally expected to sit in apps/web until phone/email/atproto/CRM-merge surfaces accumulated; the mobile-redesign CRM + contact-sync work was the surface that tipped it.)
 - **Embed widget physical home.** Stays in apps/web (test homepage today). When does it graduate to apps/embed/? Trigger: real third-party site embeds → versioning + caching matter → carve out.
 - **API door (programmatic POST).** Do we expose `POST /api/v1/replies` directly on core-api (with a bearer token) and call that "the API door," or build a separate apps/api-gateway/? Probably the former — core-api's REST surface already accepts programmatic calls.
 - **Backpressure on partial enrichment failure.** If core-api primitive fetch succeeds but enrichment read fails, serve partial-with-null enrichment or 500? Probably partial-with-null for resilience; needs a per-feature call.

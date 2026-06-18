@@ -1,8 +1,8 @@
 /**
- * Vox Pop identity service — Hono HTTP entry point.
+ * Vox Pop relationships service — Hono HTTP entry point.
  *
  * Tier-2 deployable owning per-viewer people enrichment (CRM notes/tags +
- * identity-merge). See `apps/identity/README.md` and
+ * identity-merge). See `apps/relationships/README.md` and
  * `specs/people-enrichment-split.md`.
  */
 
@@ -21,7 +21,7 @@ serve(
         port,
     },
     (info) => {
-        console.log(`[identity] listening on http://localhost:${info.port}`);
+        console.log(`[relationships] listening on http://localhost:${info.port}`);
     },
 );
 

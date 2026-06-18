@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ValidationError } from 'shared/errors';
 
 /**
- * Tests for the identity `/people/*` routes (notes + merge + merge-map).
+ * Tests for the relationships `/people/*` routes (notes + merge + merge-map).
  *
  * All routes are auth-required. We mock the service (so no Firestore) and the
  * session-verifier (so a `Bearer` header resolves to a fixed uid), mirroring
@@ -44,7 +44,7 @@ const authed = (body?: unknown): RequestInit => ({
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
 });
 
-describe('identity /people routes', () => {
+describe('relationships /people routes', () => {
     beforeEach(() => {
         vi.resetAllMocks();
         vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'viewer-1' });

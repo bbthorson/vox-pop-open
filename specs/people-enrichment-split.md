@@ -11,25 +11,25 @@
 >
 > This doc proposes a `personId` model, names the fields the enrichment
 > namespace should own, and lays out a migration plan. It explicitly
-> recommends **not implementing this yet** until the apps/identity/
+> recommends **not implementing this yet** until the apps/relationships/
 > deployable is on the near-term roadmap.
 >
 > **Companion doc:** [`specs/people-lexicon-prior-art.md`](./people-lexicon-prior-art.md)
 > covers the lexicon side — what AT Protocol primitives exist for
 > contacts/people, what shapes we'd reuse, and the two-lexicon model
 > (`com.voxpop.people.contact` record + `com.voxpop.people.*` RPC)
-> for the eventual `apps/identity/` surface.
+> for the eventual `apps/relationships/` surface.
 >
 > **Update (2026-06): built, and now being extended.** The "do not
 > implement yet" recommendation below (§ 7–8) was **superseded** —
-> `apps/identity/` was extracted as a tier-2 service (PR #574), the
+> `apps/relationships/` was extracted as a tier-2 service (PR #574), the
 > `PersonEnrichmentRecord` (Option D keying, § 2/§ 4) ships with
 > `notes` / `tags` / `aliases`, and `GET /people/merge-map` +
 > per-target notes/merge routes are live. The mobile redesign now
 > **extends** this surface — see **§ 9** for the new CRM fields and the
 > opt-in discovery directory. The authoritative product context is
 > [`mobile-app.md`](./mobile-app.md) (§ 5, § 7); this doc is the
-> identity-service design detail it points back to.
+> relationships-service design detail it points back to.
 
 ## 1. Current state — what "people" data actually exists today
 
@@ -200,7 +200,7 @@ adds `alternateUid` to the enrichment. (Note the uid-not-handle in the
 URL — supports Option D.)
 
 This is the genuinely new work, and it's why the spec called this out
-as a candidate for `apps/identity/`. It's also the reason the
+as a candidate for `apps/relationships/`. It's also the reason the
 migration isn't urgent: there's no production demand for identity-merge
 yet, so the enrichment namespace would just be a relocation of CRM
 notes with no functional change.
@@ -213,8 +213,8 @@ notes with no functional change.
    `crm-notes-store.ts` helper into a proper `PersonEnrichmentsService`
    in `packages/core/services/`. New dependencies-binding for the
    adapter pattern. Decision point: does this live in core-api still,
-   or in a new `apps/identity/`? Lean toward core-api initially; lift
-   to apps/identity/ when there's a second consumer beyond the people
+   or in a new `apps/relationships/`? Lean toward core-api initially; lift
+   to apps/relationships/ when there's a second consumer beyond the people
    tab (e.g. mobile, embed widget).
 3. **Re-key writes** — change the route from `POST /api/v1/people/:handle/notes`
    to `POST /api/v1/people/:targetUid/notes`. UI sends uid (already
@@ -236,9 +236,9 @@ No new app needed yet.
 
 Cross-referencing `specs/data-separation.md`:
 
-- § 11 candidate #2: *"Lower priority until an identity-service deployable
+- § 11 candidate #2: *"Lower priority until an relationships-service deployable
   is actually being planned."*
-- § 13 open questions: *"When does [apps/identity/] earn its own
+- § 13 open questions: *"When does [apps/relationships/] earn its own
   deployable? Probably when there's enough surface (phone-merge +
   email-merge + atproto-merge + creator-CRM-merge UI) to be tedious
   as part of apps/web."*
@@ -305,7 +305,7 @@ for a viewer** efficiently to reconcile its mirror. Add a list/delta route
 (e.g. `GET /people/enrichments?since=<ts>`) over the existing
 prefix-range query on the composite doc id; domain logic in
 `packages/hosted/services/person-enrichments.ts`, Firebase binding in
-`apps/identity/src/adapters/outbound/firebase/person-enrichments-dependencies.ts`.
+`apps/relationships/src/adapters/outbound/firebase/person-enrichments-dependencies.ts`.
 
 ### 9.3 Discovery directory (opt-in, hashed) + `importContacts`
 

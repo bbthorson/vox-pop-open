@@ -126,7 +126,7 @@ service cloud.firestore {
     // specs/data-separation.md § 3 and specs/people-enrichment-split.md.
     // Path: enrichments/people/items/{viewerUid}_{targetUid}.
     //
-    // CLIENT ACCESS BLOCKED: all reads/writes go through the apps/identity
+    // CLIENT ACCESS BLOCKED: all reads/writes go through the apps/relationships
     // tier-2 service's auth-checked endpoints (it verifies the bearer with
     // firebase-admin, which bypasses these rules). Browsers never touch this
     // namespace directly.

@@ -43,7 +43,7 @@ export function uidAlias(uid: string): string {
  * all Firestore access goes through {@link PersonEnrichmentsDependencies}.
  * Lives in the closed `@vox-pop/hosted` tier (NOT `packages/core`) because
  * CRM + identity-merge are proprietary, hosted-only concerns. Consumed by the
- * `apps/identity` deployable. See `specs/people-enrichment-split.md`.
+ * `apps/relationships` deployable. See `specs/people-enrichment-split.md`.
  */
 export class PersonEnrichmentsService {
     constructor(private readonly deps: PersonEnrichmentsDependencies) {}
@@ -82,7 +82,7 @@ export class PersonEnrichmentsService {
      * Map of `primaryUid → aliases[]` (scheme-prefixed identifiers) for every
      * person this viewer has merged. The client applies the collapse over the
      * (un-merged) people list core-api returns — core-api stays ignorant of
-     * identity (tier-1 must not depend on tier-2), matching `uid:<replierUid>`
+     * this tier-2 state (tier-1 must not depend on tier-2), matching `uid:<replierUid>`
      * entries to fold alternates into their primary.
      */
     async getMergeMap(viewerUid: string): Promise<Record<string, string[]>> {

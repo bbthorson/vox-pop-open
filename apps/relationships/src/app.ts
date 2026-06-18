@@ -5,11 +5,11 @@ import { errorHandler } from './middleware/error-handler.js';
 import { peopleRoute } from './adapters/inbound/rest/people.js';
 
 /**
- * Hono app factory for the identity service (tier-2, closed). Owns per-viewer
+ * Hono app factory for the relationships service (tier-2, closed). Owns per-viewer
  * people enrichment — CRM notes/tags + identity-merge. Mirrors the
  * apps/telephony structure (plain Hono, request-id → CORS → routes →
  * onError). Routes are root-mounted (this service has its own origin); the
- * dashboard calls it directly via `NEXT_PUBLIC_IDENTITY_BASE_URL`.
+ * dashboard calls it directly via `NEXT_PUBLIC_RELATIONSHIPS_BASE_URL`.
  *
  * Exported as a factory so tests build a fresh app per test.
  */
@@ -48,10 +48,10 @@ export function app(): Hono {
         }),
     );
 
-    // 3. Health + service identity. No auth (probes hit these).
+    // 3. Health + service info. No auth (probes hit these).
     a.get('/', (c) =>
         c.json({
-            service: 'vox-pop-identity',
+            service: 'vox-pop-relationships',
             version: '0.1.0',
             status: 'ok',
             requestId: c.get('requestId'),

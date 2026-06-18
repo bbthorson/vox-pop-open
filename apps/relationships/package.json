@@ -1,8 +1,8 @@
 {
-  "name": "@vox-pop/identity",
+  "name": "@vox-pop/relationships",
   "version": "0.1.0",
   "private": true,
-  "description": "Vox Pop identity service (Hono). Tier-2 backend that owns per-viewer people enrichment — CRM notes/tags + identity-merge over canonical people, at enrichments/people/items/{viewerUid}_{targetUid}. Closed source. Consumes the storage-agnostic PersonEnrichmentsService from @vox-pop/hosted. See specs/people-enrichment-split.md + specs/data-separation.md § 5.",
+  "description": "Vox Pop relationships service (Hono). Tier-2 backend that owns per-viewer people enrichment — CRM notes/tags + identity-merge over canonical people, at enrichments/people/items/{viewerUid}_{targetUid}. Closed source. Consumes the storage-agnostic PersonEnrichmentsService from @vox-pop/hosted. See specs/people-enrichment-split.md + specs/data-separation.md § 5.",
   "type": "module",
   "main": "dist/index.js",
   "scripts": {

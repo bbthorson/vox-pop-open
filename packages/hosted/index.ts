@@ -26,8 +26,8 @@
 //
 // --- People enrichment (first real hosted-tier code) ---
 // CRM notes/tags + identity-merge over canonical people. Consumed by the
-// `apps/identity` deployable. Storage-agnostic service + port; the Firebase
-// binding lives in apps/identity. See specs/people-enrichment-split.md.
+// `apps/relationships` deployable. Storage-agnostic service + port; the Firebase
+// binding lives in apps/relationships. See specs/people-enrichment-split.md.
 export {
     PersonEnrichmentsService,
     personEnrichmentId,

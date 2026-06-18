@@ -105,7 +105,7 @@ Code that deviates from the documented hexagonal architecture.
 
 **Spec:** `specs/people-enrichment-split.md`
 
-Design is complete. Implementation deliberately deferred until `apps/identity/` is on the near-term roadmap.
+Design is complete. Implementation deliberately deferred until `apps/relationships/` is on the near-term roadmap.
 
 **Trigger:** First request for cross-device person-identity merging or "mark @bob and +1234 as the same person."
 
@@ -115,7 +115,7 @@ Design is complete. Implementation deliberately deferred until `apps/identity/` 
 
 **File:** `apps/mobile/src/services/people.ts`
 
-All four methods (`getPeopleList`, `getPersonReplies`, `getPersonNotes`, `updatePersonNotes`) return empty or no-op. **The architecture decision this was waiting on is now made** ([`specs/mobile-app.md`](../specs/mobile-app.md) § 3, § 5, § 7): the greenfield rewrite owns contacts/CRM via an op-sqlite local mirror synced against the `apps/identity/` service (`PersonEnrichmentRecord`), so this stub is superseded by the rewrite rather than patched in place.
+All four methods (`getPeopleList`, `getPersonReplies`, `getPersonNotes`, `updatePersonNotes`) return empty or no-op. **The architecture decision this was waiting on is now made** ([`specs/mobile-app.md`](../specs/mobile-app.md) § 3, § 5, § 7): the greenfield rewrite owns contacts/CRM via an op-sqlite local mirror synced against the `apps/relationships/` service (`PersonEnrichmentRecord`), so this stub is superseded by the rewrite rather than patched in place.
 
 ---
 
@@ -246,7 +246,7 @@ Decisions needed before implementation can start. All entries below are
 | # | Question | Where it lives |
 |---|----------|---------------|
 | 1 | **Read-path latency** — Two Firestore reads per record (canonical + enrichment). Worth measuring before optimizing. | `specs/data-separation.md` § 13 |
-| 2 | **Identity-merge deployable threshold** — When does `apps/identity/` earn its own service vs. staying in apps/web? | `specs/data-separation.md` § 13 |
+| 2 | **Identity-merge deployable threshold** — When does `apps/relationships/` earn its own service vs. staying in apps/web? | `specs/data-separation.md` § 13 |
 | 3 | **Embed widget Phase 2–4** — Snippet generator, OAuth popup, AT Proto sign-in. When do these get prioritized? | `specs/drafts/embed-widget-carve-out.md` |
 | 4 | **API gateway** — Programmatic POST access: direct on `apps/core-api` or build `apps/api-gateway/`? | `specs/data-separation.md` § 13 |
 | 5 | **Partial enrichment failure** — Serve `partial-with-null` or `500` when a tier-2 enrichment read fails? | `specs/data-separation.md` § 13 |

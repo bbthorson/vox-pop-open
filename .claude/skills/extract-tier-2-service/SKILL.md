@@ -1,6 +1,6 @@
 ---
 name: extract-tier-2-service
-description: Spin up a new tier-2 backend service as its own `apps/<service>/` Hono deployable. Use when extracting a real-time backend concern (door / channel adapter / commercial enrichment / identity merging) out of apps/web (or functions/) into its own deployable per `specs/data-separation.md` § 5. Examples — extracting IVR/telephony to `apps/telephony/`, peeling CRM into `apps/identity/`, creating `apps/billing/` for Stripe integration. Does NOT apply to async event-driven work — that stays in `functions/`.
+description: Spin up a new tier-2 backend service as its own `apps/<service>/` Hono deployable. Use when extracting a real-time backend concern (door / channel adapter / commercial enrichment / identity merging) out of apps/web (or functions/) into its own deployable per `specs/data-separation.md` § 5. Examples — extracting IVR/telephony to `apps/telephony/`, peeling CRM into `apps/relationships/`, creating `apps/billing/` for Stripe integration. Does NOT apply to async event-driven work — that stays in `functions/`.
 ---
 
 # Extract a tier-2 service

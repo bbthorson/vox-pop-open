@@ -177,7 +177,7 @@ export function createAuthenticatedApi(tokenProvider: TokenProvider) {
 
         /**
          * Authenticated wrapper for the relationships service (today's
-         * `apps/identity`). Same token provider + 401-retry plumbing as the
+         * `apps/relationships`). Same token provider + 401-retry plumbing as the
          * core-api and telephony methods; the underlying `relationshipsApi`
          * client targets the relationships host and does NOT auto-prepend
          * `/api/v1` (routes are root-mounted: `/people/:targetUid/notes`).

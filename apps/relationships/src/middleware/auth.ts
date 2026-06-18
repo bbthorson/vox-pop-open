@@ -4,9 +4,9 @@ import { logger } from '../lib/logger.js';
 import { errorEnvelope } from '../lib/error-envelope.js';
 
 /**
- * Auth bridge for the identity service. Mirrors core-api's `requireAuth` —
+ * Auth bridge for the relationships service. Mirrors core-api's `requireAuth` —
  * every people-enrichment route is per-viewer and requires an authenticated
- * uid, so identity only needs the required variant (no optional/public path).
+ * uid, so relationships only needs the required variant (no optional/public path).
  *
  * The token may be a Firebase ID token (browser `authenticatedApi`, mobile)
  * or a Firebase session cookie (apps/web RSC); `sessionVerifier` tries both.

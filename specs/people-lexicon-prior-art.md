@@ -1,19 +1,19 @@
 # People Lexicon — AT Protocol Prior Art
 
 > **Status:** Research notes — no code. Captured 2026-05-25 as context-
-> gathering for the eventual `apps/identity/` lexicon work. Companion
+> gathering for the eventual `apps/relationships/` lexicon work. Companion
 > to [`specs/people-enrichment-split.md`](./people-enrichment-split.md),
 > which covers the Firestore-side storage model; this doc covers the
 > *lexicon* side — what AT Protocol primitives exist, what they cover,
 > and what we'd need to define ourselves.
 >
 > **Not a green-light to implement.** People-enrichment is deferred
-> until `apps/identity/` is on the near-term roadmap; this is just the
+> until `apps/relationships/` is on the near-term roadmap; this is just the
 > prior-art survey so we don't re-research from scratch when it is.
 
 ## 1. Why look at AT Protocol primitives first
 
-Vox Pop's `apps/identity/` will eventually need to model two things:
+Vox Pop's `apps/relationships/` will eventually need to model two things:
 
 1. **A contact directory** — every person who has left the creator a
    voice reply, with the creator's notes / tags / status on each.
@@ -59,7 +59,7 @@ So the mental model gap is:
 
 - **bsky's `app.bsky.contact`**: "intersect my phone contacts with the
   bsky user base → suggest follows."
-- **vox-pop's `apps/identity`**: "list everyone who's left me a voice
+- **vox-pop's `apps/relationships`**: "list everyone who's left me a voice
   reply, plus my private notes / tags / status on each."
 
 Different problem. But some sub-shapes are directly applicable — see § 5.
@@ -133,12 +133,12 @@ This is useful input to the eventual settings-page design — see § 7.
 ## 5. Pieces of `app.bsky.contact.*` we *can* reuse
 
 Even though the namespace doesn't model what we need overall, three
-sub-shapes are directly applicable to `apps/identity/`:
+sub-shapes are directly applicable to `apps/relationships/`:
 
 ### 5a. Phone-verification gate
 
 `startPhoneVerification` → SMS code → `verifyPhone`. Same shape as
-what Vox Pop already does for reply phone-gating. When `apps/identity/`
+what Vox Pop already does for reply phone-gating. When `apps/relationships/`
 exposes any "look up a contact by phone" surface, naming-align its
 verification endpoints to this pattern so atproto-aware clients can
 reuse their existing flow.
@@ -149,7 +149,7 @@ reuse their existing flow.
 contact-book entry (positional index in the upload payload) to a
 resolved bsky profile. The semantic — *"this external identifier and
 this atproto identity are the same person"* — is exactly the shape
-`apps/identity/`'s identity-merge feature needs (see
+`apps/relationships/`'s identity-merge feature needs (see
 `people-enrichment-split.md` § 5). The bsky version is single-direction
 (uploaded phone → bsky DID); ours would be bidirectional (any of
 phone, email, or atproto DID can be the "alias" or the "primary"), but
@@ -158,15 +158,15 @@ the object shape is a good starting template.
 ### 5c. `removeData` as a first-class hygiene primitive
 
 bsky models contact-purge as its own endpoint, not as a flag in a
-settings page. **Copy this.** When `apps/identity/` stores any PII
+settings page. **Copy this.** When `apps/relationships/` stores any PII
 that doesn't sit on a normal repo record (phone-to-uid mappings, merge
 graph, etc.), give it a dedicated `removeData` endpoint and surface it
 in the privacy UI. Easier to audit, easier to test, easier to wire to
 deletion-of-account flows.
 
-## 6. The two-lexicon model for `apps/identity/`
+## 6. The two-lexicon model for `apps/relationships/`
 
-Synthesizing § 3 and § 5: `apps/identity/` would expose **two
+Synthesizing § 3 and § 5: `apps/relationships/` would expose **two
 lexicons**, not one. (And per § 11, the record lexicon should round-trip
 **vCard 4.0** — the sketch's `externalIds` + `mergedAliases` have since
 been unified into a single vCard/URI-aligned `aliases` set in the live
@@ -303,7 +303,7 @@ forgotten:
 
 ## 9. Concrete deliverables when this gets picked up
 
-When `apps/identity/` is greenlit, the lexicon-side work is:
+When `apps/relationships/` is greenlit, the lexicon-side work is:
 
 1. Author `lexicons/com/voxpop/people/contact.json` per § 6.
 2. Author `lexicons/com/voxpop/people/{importContacts, getMatches,
@@ -314,14 +314,14 @@ When `apps/identity/` is greenlit, the lexicon-side work is:
 5. Decide whether `com.voxpop.people.contact` records actually publish
    to a PDS, or stay private to Vox Pop's Firestore. Companion question
    to Phase 4c's "should we actually publish to a PDS" gate — most of
-   `apps/identity/`'s data is PII and almost certainly *should not*
+   `apps/relationships/`'s data is PII and almost certainly *should not*
    publish.
 
 ## 10. Decision
 
 **Do not author the lexicon JSONs yet.** This doc captures the prior-
 art findings and the two-lexicon model so they're not re-derived from
-scratch when `apps/identity/` is on the near-term roadmap.
+scratch when `apps/relationships/` is on the near-term roadmap.
 
 Concrete trigger to revisit: same as
 `specs/people-enrichment-split.md` § 7 — when there's a first ask for

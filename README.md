@@ -26,7 +26,7 @@ Orthogonal to the open/closed split is a **platform vs. connector** layering
   app. (Enforced by the dependency-direction lint — Plan A, A6.)
 - **Connectors / consumers** — every `apps/*`. Directional bridges to a surface
   or modality: `apps/web` (dashboard/BFF), `apps/mobile`, `apps/embed` (egress
-  widget), `apps/telephony` (Twilio/SIP ingress), `apps/identity`. Connectors own
+  widget), `apps/telephony` (Twilio/SIP ingress), `apps/relationships`. Connectors own
   their modality and persist canonical state by calling the platform's HTTP API.
 
 A connector's per-owner settings live in the platform behind the uniform

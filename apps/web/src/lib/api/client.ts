@@ -66,7 +66,7 @@ const TELEPHONY_BASE = resolveTelephonyBase();
  * Resolve the relationships service's base URL for browser-side fetches.
  *
  * The dashboard's People tab hits the relationships service (today's
- * `apps/identity`) directly for per-viewer CRM state — notes/tags about a
+ * `apps/relationships`) directly for per-viewer CRM state — notes/tags about a
  * person. Like telephony, its routes are root-mounted, NOT under `/api/v1`
  * (e.g. `/people/:targetUid/notes` resolves to
  * `https://relationships.example/people/:targetUid/notes`).
@@ -312,7 +312,7 @@ export const telephonyApi = {
 
 /**
  * Relationships-service browser client. Used by the dashboard's People tab
- * to hit the relationships service (today's `apps/identity`) directly for
+ * to hit the relationships service (today's `apps/relationships`) directly for
  * per-viewer CRM state — notes/tags about a person. Paths are root-mounted
  * on the service, NOT under `/api/v1` — e.g. `/people/:targetUid/notes`
  * resolves to `https://relationships.example/people/:targetUid/notes`.

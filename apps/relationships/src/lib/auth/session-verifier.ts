@@ -4,7 +4,7 @@ import { logger } from '../logger.js';
 /**
  * Authenticated session. Shape-compatible with Firebase's `DecodedIdToken`:
  * `uid` always present, custom claims as extra properties. Verbatim mirror of
- * `apps/core-api/src/lib/auth/session-verifier.ts` — identity accepts the same
+ * `apps/core-api/src/lib/auth/session-verifier.ts` — relationships accepts the same
  * two token flavors (ID token OR session cookie) and tries both in sequence.
  */
 export interface VerifiedSession {

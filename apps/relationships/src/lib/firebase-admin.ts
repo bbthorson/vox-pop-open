@@ -7,16 +7,16 @@ import { getAuth } from 'firebase-admin/auth';
 const { credential } = admin;
 
 /**
- * Firebase Admin SDK bootstrap for the identity service. Mirrors
+ * Firebase Admin SDK bootstrap for the relationships service. Mirrors
  * `apps/core-api/src/lib/firebase-admin.ts` (same emulator detection via
  * `VOXPOP_USE_EMULATOR`, same `ADMIN_SERVICE_ACCOUNT_JSON` → ADC credential
  * fallback, same lazy-init pattern). Differs only in the app name.
  *
- * identity needs Firestore (enrichment docs) + Auth (bearer verification);
+ * relationships needs Firestore (enrichment docs) + Auth (bearer verification);
  * it does not touch Storage.
  */
 
-const appName = process.env.FIREBASE_PROJECT_ID || process.env.GCLOUD_PROJECT || 'vox-pop-identity';
+const appName = process.env.FIREBASE_PROJECT_ID || process.env.GCLOUD_PROJECT || 'vox-pop-relationships';
 
 let adminApp: admin.app.App | undefined;
 

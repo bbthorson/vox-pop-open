@@ -209,7 +209,7 @@ control-plane CRUD and are not part of this primitive.
 > - **organizations** → **promoted to the documented contract** (`Organizations`
 >   tag; all 12 endpoints instrumented). *Done — PR #611.*
 > - **people** → **move to the web BFF** (the composite) + CRM notes toward
->   `apps/identity`. *Pending — the remaining B4 work.*
+>   `apps/relationships`. *Pending — the remaining B4 work.*
 > - **screening** → **keep in core, undocumented.** Not a connector-config fit
 >   (it's a *list* of rules, not a single config doc), and committing a
 >   pre-beta/paid-gated feature to the public contract is premature.

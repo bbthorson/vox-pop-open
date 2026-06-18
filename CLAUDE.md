@@ -174,8 +174,8 @@ Read these specific architectural documents when working in their domains:
 *   **Architecture & REST APIs (two-backend topology):** Read `specs/architecture.md`
 *   **Data Separation (three-tier doors/enrichments/clients model — what goes in core-api vs tier 2 vs apps/web):** Read `specs/data-separation.md`
 *   **AI Enrichment Split (staged migration plan for moving AI fields off ReplyRecord):** Read `specs/archive/ai-enrichment-split.md`
-*   **People Enrichment Split (the design behind `apps/identity`):** Read `specs/people-enrichment-split.md`. Companion: `specs/people-lexicon-prior-art.md` (AT Proto + vCard/jCard alignment).
-*   **Identity Service (`apps/identity/` — tier-2, closed):** per-viewer CRM notes/tags + identity-merge at `enrichments/people/items/{viewerUid}_{targetUid}`. Hono; verifies bearers locally; domain logic in `packages/hosted`. The dashboard composes the People view from core-api's canonical reads + this service's notes/merge-map (core-api stays ignorant of identity). See `apps/identity/README.md`.
+*   **People Enrichment Split (the design behind `apps/relationships`):** Read `specs/people-enrichment-split.md`. Companion: `specs/people-lexicon-prior-art.md` (AT Proto + vCard/jCard alignment).
+*   **Relationships Service (`apps/relationships/` — tier-2, closed):** per-viewer CRM notes/tags + identity-merge at `enrichments/people/items/{viewerUid}_{targetUid}`. Hono; verifies bearers locally; domain logic in `packages/hosted`. The dashboard composes the People view from core-api's canonical reads + this service's notes/merge-map (core-api stays ignorant of it). See `apps/relationships/README.md`.
 *   **Decoupling Migration (apps/web ↔ apps/core-api split — Phase 4a complete):** Read `specs/decoupling-migration.md`
 *   **Database & Firestore Model:** Read `specs/data-model.md`
 *   **Background Jobs & Triggers:** Read `specs/cloud-functions.md`

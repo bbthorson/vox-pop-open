@@ -1,7 +1,7 @@
-# Firebase App Hosting config for the identity backend (tier-2).
+# Firebase App Hosting config for the relationships backend (tier-2).
 #
-# identity owns per-viewer people enrichment (CRM notes/tags + identity-merge)
-# at enrichments/people/items/{viewerUid}_{targetUid}. Closed source. Browser-
+# relationships owns per-viewer people enrichment (CRM notes/tags +
+# identity-merge) at enrichments/people/items/{viewerUid}_{targetUid}. Closed source. Browser-
 # direct callable by the dashboard, so it needs CORS (unlike telephony's
 # Twilio-only webhooks). See specs/people-enrichment-split.md.
 
@@ -17,7 +17,7 @@ runConfig:
 
 # Environment + secrets. Shares the Firebase Admin credential with the other
 # backends for now (per specs/decoupling-migration.md § Post-4a Follow-ups —
-# split service accounts later). No SYSTEM_AUTH_TOKEN: identity has no
+# split service accounts later). No SYSTEM_AUTH_TOKEN: relationships has no
 # system-to-system endpoints (it verifies user bearers directly).
 env:
     - variable: FIREBASE_PROJECT_ID

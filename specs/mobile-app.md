@@ -4,7 +4,7 @@
 > product strategy, capture phases, architecture, data model, screening, contact sync, and the
 > callback escape hatch. It supersedes and absorbs the former `specs/consumer-call-app.md` (now a
 > redirect stub). The scheduled-callback subsystem keeps its deep design in
-> [`callback-scheduling.md`](./callback-scheduling.md) (summarized in § 8). The identity-service
+> [`callback-scheduling.md`](./callback-scheduling.md) (summarized in § 8). The relationships-service
 > CRM/discovery work is detailed in [`people-enrichment-split.md`](./people-enrichment-split.md).
 >
 > **This round produced docs + plan only — no code.** The build is phased in § 10.
@@ -101,17 +101,17 @@ So canonical ownership is decided **per data category**:
 | Data | Canonical home | On device | Rationale |
 |---|---|---|---|
 | **Raw contacts** (name, number, avatar) | **Device / local SQLite** | source of truth | Privacy posture (§ 7): on-device normalize+hash; raw PII is **never canonical** server-side. Only hashed numbers leave the device. |
-| **CRM enrichment** (notes, tags, `lifecycleStatus`, `relationshipScore`, `cadenceDays`, `lastInteractionTs`) | **identity service** (`enrichments/people/items/{viewerUid}_{targetUid}`) | mirror + offline edits | Needs cross-device + web-dashboard visibility. Already per-viewer-keyed; we extend the schema (§ 5, § 7). |
+| **CRM enrichment** (notes, tags, `lifecycleStatus`, `relationshipScore`, `cadenceDays`, `lastInteractionTs`) | **relationships service** (`enrichments/people/items/{viewerUid}_{targetUid}`) | mirror + offline edits | Needs cross-device + web-dashboard visibility. Already per-viewer-keyed; we extend the schema (§ 5, § 7). |
 | **Screening rules / allowlist** | **core-api** (`ScreeningRuleRecord`) | cache | Telephony evaluates it server-side at call time. |
 | **Inbox / voicemails** (replies + AI) | **core-api** + `functions` | cache | Already canonical, enriched async. |
-| **Discovery directory** (`HMAC(e164)` → uid) | **identity service** | n/a (opt-in upload) | Opt-in shared index for contact resolution. Hashed at rest; no plaintext (§ 7). |
+| **Discovery directory** (`HMAC(e164)` → uid) | **relationships service** | n/a (opt-in upload) | Opt-in shared index for contact resolution. Hashed at rest; no plaintext (§ 7). |
 
 ### Sync engine
 
 The device holds raw contacts + **mirrors** of CRM/screening/inbox rows, plus an **outbox** for
 offline writes. On connectivity it **flushes the outbox** (push) and **pulls deltas** (reconcile).
 Conflict resolution = **per-field last-write-wins** via `updatedAt` — single-user/multi-device is
-low-contention, so LWW is enough for MVP. The identity-service **bulk list/delta endpoint** (§ 7,
+low-contention, so LWW is enough for MVP. The relationships-service **bulk list/delta endpoint** (§ 7,
 new) makes the pull efficient; today only per-target GET/POST exist.
 
 ### Two reconciliations baked in
@@ -120,7 +120,7 @@ new) makes the pull efficient; today only per-target GET/POST exist.
   `archived` (the "Attic": hidden from the main list, still FTS-searchable). Blocking is expressed
   as a `ScreeningRule { action: 'screen' }` — the behavioral truth telephony reads. This avoids two
   competing block flags.
-- **Relationship score is backend-computed.** Identity service stores `relationshipScore`; inputs
+- **Relationship score is backend-computed.** Relationships service stores `relationshipScore`; inputs
   (`cadenceDays`, `lastInteractionTs`) sync up; a decay computation (compute-on-read, or a daily
   `functions` sweep) keeps web + mobile showing the same number.
 
@@ -134,7 +134,7 @@ The on-device schema (illustrative — finalized in the Phase-0 build):
   `lifecycle_status` (`active`/`dormant`/`archived`), `last_interaction_ts`, `cadence_days`,
   `relationship_score` (cached from backend), `target_uid` (resolved VoxPop uid, nullable),
   `updated_at`. **Source of truth for raw contact fields.**
-- **`crm_enrichment_mirror`** — local mirror of the identity-service record keyed by `target_uid`:
+- **`crm_enrichment_mirror`** — local mirror of the relationships-service record keyed by `target_uid`:
   `notes`, `tags`, plus the server-owned `lifecycle_status` / `relationship_score` / `cadence_days`
   / `last_interaction_ts`, `updated_at`. Reconciled via delta pull.
 - **`screening_cache`** — local cache of `ScreeningRuleRecord` rows for display/edit (canonical in
@@ -159,7 +159,7 @@ from the Kinship notes (and explicitly *not* the rest — see § 10 deferred lis
   contact) and a **decay-based `relationshipScore`** computed server-side from `lastInteractionTs`
   vs. cadence. This drives "who to reconnect with" surfacing and, later, any grooming UX.
 - **Where it lives.** These four fields (`lifecycleStatus`, `relationshipScore`, `cadenceDays`,
-  `lastInteractionTs`) are **added to the identity-service `PersonEnrichmentRecord`** (§ 7) so they
+  `lastInteractionTs`) are **added to the relationships-service `PersonEnrichmentRecord`** (§ 7) so they
   sync across mobile ↔ web, mirrored locally for offline edits.
 
 ---
@@ -212,7 +212,7 @@ of "people I trust to ring through") and to put names on inbound voicemails.
 - **On-device normalization + hashing** first; upload only what's needed to match. Raw contact PII
   is **never canonical** server-side — mirrors the existing decision to keep replier phone numbers in
   Firebase Auth, not Firestore records.
-- **Home for the durable data:** the **`apps/identity/`** tier-2 service (built since the original
+- **Home for the durable data:** the **`apps/relationships/`** tier-2 service (built since the original
   design draft). The CRM fields (§ 5) live on its `PersonEnrichmentRecord`.
 
 ### The discovery directory (opt-in, hashed)
@@ -222,7 +222,7 @@ to resolve a host's address book against known accounts. Separating the two laye
 privacy worry:
 
 - **The directory** is the shared, sensitive set — store `HMAC-SHA256(e164, server-side pepper)`,
-  **never plaintext at rest**. Owned by `apps/identity`.
+  **never plaintext at rest**. Owned by `apps/relationships`.
 - **The host's own resolved contacts** don't need hashing *from the host's view* — they already own
   their address-book plaintext. Hashing protects everyone *else's* verified numbers, not the host's
   own data. So "first-party data for the host" and "privacy for the verified population" aren't in
@@ -235,20 +235,20 @@ privacy worry:
   enrol you in the directory (the exact move that burned Bluesky/Facebook). A distinct "let people
   who have your number find you on VoxPop" toggle.
 - **MVP hashing = transient server-side HMAC**: the device sends normalized E.164 over TLS; the
-  identity service hashes, matches against the index, discards plaintext, and persists only the HMAC
+  relationships service hashes, matches against the index, discards plaintext, and persists only the HMAC
   + uid. Keeps the pepper server-side.
 - **Hardening follow-up = blind pairwise hashing** (Argon2id) so the server never sees plaintext at
   all. Known upgrade path, **not** MVP (§ 10 deferred).
 - On a match, write a `tel:`→`uid:` link into the person's `aliases` (the `aliases` field already
   exists and supports `tel:` / `uid:` / `did:` / `handle:` / `mailto:` scheme prefixes).
 
-### Identity-service changes this implies
+### Relationships-service changes this implies
 
 Detailed in [`people-enrichment-split.md`](./people-enrichment-split.md):
 
 1. **Extend `PersonEnrichmentRecordSchema`** (`packages/shared/types/records.ts`) with
    `lifecycleStatus`, `relationshipScore`, `cadenceDays`, `lastInteractionTs`.
-2. **Add a bulk list/delta endpoint** to `apps/identity` (today only per-target GET/POST) for
+2. **Add a bulk list/delta endpoint** to `apps/relationships` (today only per-target GET/POST) for
    efficient device pull/reconcile; domain logic in
    `packages/hosted/services/person-enrichments.ts`.
 3. **Discovery directory + `importContacts` RPC** (align with the people-lexicon naming:
@@ -295,7 +295,7 @@ The "separate brand" framing tempts a premature repo split. It shouldn't happen 
 - **Brand ≠ directory.** The new brand is a **client-config/presentation layer**: app name,
   `scheme`, deep-link domain in `app.json`; new Android package (+ iOS bundle ID later); store
   listings; possibly a distinct EAS project. It runs against the **same Firebase project, same
-  core-api, same identity service, same inbox data**. Do **not** rename `apps/mobile/` or the
+  core-api, same relationships service, same inbox data**. Do **not** rename `apps/mobile/` or the
   `@vox-pop/mobile` workspace for branding.
 
 ### Schema-placement rule (important)
@@ -321,7 +321,7 @@ instead of a workspace link.
   functions (Cloud Functions).
 - **New services this strategy implies:** callback scheduling lives in `apps/telephony/` + Cloud
   Tasks (§ 8); contact-sync resolution + discovery directory + identity-merge live in
-  `apps/identity/` (§ 7). A spam directory (§ 11) would be external/AT-Proto-hosted, not a core
+  `apps/relationships/` (§ 7). A spam directory (§ 11) would be external/AT-Proto-hosted, not a core
   service.
 
 ---
@@ -345,7 +345,7 @@ Design captured here; code is a later round.
 - Screening allowlist UI against `ScreeningRuleRecord` + time-boxed exceptions (§ 6).
 - Inbox reframed as voicemail; relationship-score + cadence display.
 
-**Phase 2 — Identity-service work + contact sync** (the "maybe parts of identity" piece)
+**Phase 2 — Relationships-service work + contact sync** (the "maybe parts of identity" piece)
 - Extend `PersonEnrichmentRecordSchema`; add the bulk list/delta endpoint; backend score
   computation (§ 7).
 - Discovery directory: opt-in enrolment at phone verification, `importContacts` RPC, transient

@@ -289,7 +289,7 @@ app origin; CSP doesn't contain it (`script-src` includes `'unsafe-inline'`).
 - **Secrets hygiene:** zero hardcoded keys repo-wide; all `apphosting.yaml`
   use Secret Manager references; committed `.env` files are examples or
   emulator fakes.
-- **Identity service isolation is sound:** `viewerUid` always from the
+- **Relationships service isolation is sound:** `viewerUid` always from the
   verified token, doc IDs prefix-bounded — forged `targetUid` only scopes to
   the attacker's own namespace.
 - **Write-path authorization is consistent** (replies/prompts/screening/

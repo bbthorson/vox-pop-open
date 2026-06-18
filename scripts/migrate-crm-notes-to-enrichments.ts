@@ -8,7 +8,7 @@
  * Why: see specs/people-enrichment-split.md. The legacy store keyed CRM data
  * by the target's *handle* (mutable — orphans on rename). The enrichment
  * namespace keys by the immutable target uid, and is served by the closed
- * apps/identity tier-2 service rather than core-api.
+ * apps/relationships tier-2 service rather than core-api.
  *
  * Re-keying requires a handle → uid lookup (the `handles/{handle}.uid` doc,
  * the same resolution core-api's `resolveHandle` uses). Rows whose handle no
