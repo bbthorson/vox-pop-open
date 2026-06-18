@@ -408,9 +408,12 @@ export const httpImpl = {
             _userId: string,
             orgId?: string | null,
         ): Promise<PeopleListResult> => {
-            // Endpoint requires auth; truthy orgId scopes to org context,
-            // null / undefined / empty string = personal context.
-            const path = withQuery('/api/v1/people/list', {
+            // The viewer's audience (enriched repliers). Rehomed off the retired
+            // `/api/v1/people/*` surface to `/api/v1/users/me/audience` — the
+            // person derives from auth, so it's a "me" read. Endpoint requires
+            // auth; truthy orgId scopes to org context, null / undefined /
+            // empty string = personal context.
+            const path = withQuery('/api/v1/users/me/audience', {
                 orgId: orgId || undefined,
             });
             return getJson(path, z.array(EnrichedReplierSchema));

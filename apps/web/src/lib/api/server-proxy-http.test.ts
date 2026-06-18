@@ -1153,7 +1153,7 @@ describe('httpImpl.feeds.getPeopleList', () => {
         global.fetch = originalFetch;
     });
 
-    it('GETs /api/v1/people/list with no orgId for personal context', async () => {
+    it('GETs /api/v1/users/me/audience with no orgId for personal context', async () => {
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true,
             json: async () => ({ success: true, data: [aValidEnrichedReplier('r-1')] }),
@@ -1163,7 +1163,7 @@ describe('httpImpl.feeds.getPeopleList', () => {
         await httpImpl.feeds!.getPeopleList!('u-self');
 
         const [url] = fetchMock.mock.calls[0];
-        expect(url).toBe('https://app.example.com/api/v1/people/list');
+        expect(url).toBe('https://app.example.com/api/v1/users/me/audience');
     });
 
     it('includes orgId in the query when set', async () => {
@@ -1176,7 +1176,7 @@ describe('httpImpl.feeds.getPeopleList', () => {
         await httpImpl.feeds!.getPeopleList!('u-self', 'org-1');
 
         const [url] = fetchMock.mock.calls[0];
-        expect(url).toBe('https://app.example.com/api/v1/people/list?orgId=org-1');
+        expect(url).toBe('https://app.example.com/api/v1/users/me/audience?orgId=org-1');
     });
 
     it('treats empty-string orgId as personal context (omit param)', async () => {
@@ -1189,7 +1189,7 @@ describe('httpImpl.feeds.getPeopleList', () => {
         await httpImpl.feeds!.getPeopleList!('u-self', '');
 
         const [url] = fetchMock.mock.calls[0];
-        expect(url).toBe('https://app.example.com/api/v1/people/list');
+        expect(url).toBe('https://app.example.com/api/v1/users/me/audience');
     });
 
     it('treats null orgId as personal context — no `orgId=null` literal leaks into the URL', async () => {
@@ -1207,7 +1207,7 @@ describe('httpImpl.feeds.getPeopleList', () => {
         await httpImpl.feeds!.getPeopleList!('u-self', null);
 
         const [url] = fetchMock.mock.calls[0];
-        expect(url).toBe('https://app.example.com/api/v1/people/list');
+        expect(url).toBe('https://app.example.com/api/v1/users/me/audience');
         expect(url).not.toContain('orgId');
     });
 });
