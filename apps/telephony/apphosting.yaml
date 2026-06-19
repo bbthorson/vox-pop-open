@@ -51,7 +51,7 @@ env:
     # added in PR-E4 (`/call-forwarding/by-phone`, `by-dedicated`), a
     # separate service-auth credential will be added.
     - variable: CORE_API_BASE_URL
-      value: "https://api.phonicfactory.com"
+      value: "https://api.voxpop.phonicfactory.com"
       availability:
           - RUNTIME
     # apps/web's base URL — telephony uses it to build the verify-callback
@@ -60,7 +60,7 @@ env:
     # the verify-callback URL switches to telephony's own base — but the
     # /invite link still points at apps/web.
     - variable: WEB_BASE_URL
-      value: "https://voxpop.phonicfactory.com"
+      value: "https://app.voxpop.phonicfactory.com"
       availability:
           - RUNTIME
 
@@ -92,6 +92,6 @@ env:
     # Production includes the dashboard origin + the Expo published web
     # host once published.
     - variable: ALLOWED_ORIGINS
-      value: "https://voxpop.phonicfactory.com"
+      value: "https://voxpop.phonicfactory.com,https://app.voxpop.phonicfactory.com"
       availability:
           - RUNTIME

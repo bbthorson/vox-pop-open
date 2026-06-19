@@ -105,7 +105,7 @@ env:
   - variable: NEXT_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN
     secret: NEXT_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN
   - variable: NEXT_PUBLIC_BASE_URL
-    value: "https://voxpop.phonicfactory.com"
+    value: "https://app.voxpop.phonicfactory.com"
     availability:
       - BUILD
       - RUNTIME
@@ -128,7 +128,7 @@ env:
   # (apps/web's service layer); see apps/web/src/lib/api/server-proxy.ts.
   # See specs/data-separation.md for the routing rule.
   - variable: CORE_API_BASE_URL
-    value: "https://api.phonicfactory.com"
+    value: "https://api.voxpop.phonicfactory.com"
     availability:
       - RUNTIME
   # Client-side BASE — apps/web's BROWSER bundle (apps/web/src/lib/api/
@@ -141,10 +141,12 @@ env:
   # specs/auth-architecture.md § Cross-Origin Topology.
   #
   # Phase 2.5 (2026-04-26): retargeted from the App Hosting default URL
-  # to api.phonicfactory.com — same backend, custom domain. Rollback:
-  # comment this block + redeploy.
+  # to api.phonicfactory.com — same backend, custom domain.
+  # 2026-06-19: retargeted to the nested api.voxpop.phonicfactory.com (see
+  # docs/url-migration.md); api.phonicfactory.com stays live in parallel.
+  # Rollback: comment this block + redeploy.
   - variable: NEXT_PUBLIC_CORE_API_BASE_URL
-    value: "https://api.phonicfactory.com"
+    value: "https://api.voxpop.phonicfactory.com"
     availability:
       - BUILD
       - RUNTIME
