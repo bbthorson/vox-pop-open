@@ -76,20 +76,40 @@ no repo changes, and are safe pre-launch. They do **not** trip the gate.
   in its statically-deployable nature. No cross-group imports existed at the time;
   the rule is a forward guard. Proven to fire (cross-group + auth import both
   error) then revert clean.
-- **P2 — marketing isolation (next). Target decided 2026-06-18: a standalone
-  Next.js static-export app (`apps/marketing`, `output: 'export'`), NOT a
-  separate framework.** Rationale: zero rewrite, keeps design-system parity with
-  the app, and a static export deploys to plain Firebase Hosting — fully
-  decoupled from `apps/web`'s App Hosting deploy. Deploy model **mirrors the
-  `embed` hosting target** (static `out/` dir + predeploy build + cache headers);
-  it takes over the currently-stale `vox-pop-simple.web.app` (the `web` hosting
-  target — the live app runs on App Hosting, so that site is free). `(marketing)`
-  is already nearly self-contained (only shared UI primitives + its own
-  `content/*` + `features/landing/*`). Open sub-decision at execution time: the
-  handful of shared primitives (`Section`, `Container`, `ui/button`,
-  `@/config/app`) — **copy into `apps/marketing`** (cheapest; minor divergence is
-  fine for a static site) vs. extract a shared UI package (only worth it if other
-  products will consume it). `content/*` + `features/landing/*` move wholesale.
+- **P2 — marketing isolation. DONE 2026-06-18 (additive — does NOT remove
+  `(marketing)` from `apps/web`).** Built `apps/marketing` as a standalone
+  Next.js static-export app (`output: 'export'`), NOT a separate framework.
+  Rationale: zero rewrite, design-system parity, deploys to plain Firebase
+  Hosting decoupled from `apps/web`'s App Hosting. **What was built:** copied
+  the `(marketing)` pages wholesale (page + growth/help/open/pricing/privacy/
+  terms; the no-op group `layout.tsx` was dropped) keeping identical `src/`
+  layout so all `@/…` aliases resolve unchanged; **copied** the small shared set
+  (`Section`, `Container`, `ui/button`, `ui/card`, `config/app`, `content/*`,
+  `features/landing/{PricingPreview,BetaBadge}`) per the copy-not-package
+  decision; a **trimmed `lib/utils.ts`** (just `cn` — dropped the date-fns
+  helpers); design parity via the **shared `@vox-pop/design-tokens` preset**
+  (consumed, not copied — same `tailwind-preset` + `tokens.css` as apps/web).
+  **New auth-free chrome** (`SiteHeader`/`SiteFooter`) replaces apps/web's
+  auth-aware `AppLayout`/`AppHeader`: the header CTA links straight into the app
+  (`Get started` → `/dashboard`, `Sign in` → `/login`), and the app's edge
+  `middleware.ts` fires auth from there (307 to `/login?redirect=` for signed-out
+  visitors) — so marketing ships zero firebase/auth deps. A marketing-purity
+  ESLint guard (bans `firebase`/`firebase-admin`) is baked into
+  `apps/marketing/eslint.config.mjs` too. **Deploy wiring:** `firebase.json`
+  `marketing` hosting target (static `apps/marketing/out`, `cleanUrls`, predeploy
+  builds design-tokens + marketing, cache headers; no SPA rewrite — it's
+  multi-page) + `.firebaserc` maps it to the **existing `vox-pop-simple` site
+  (`vox-pop-simple.web.app`)** — marketing takes over that currently-stale site
+  (the live app runs on App Hosting, so the default Hosting site is free). The
+  vestigial `web` frameworks hosting target in `firebase.json` (an unmapped,
+  inert target for that same site) was **removed** so a stray
+  `firebase deploy --only hosting` can't rebuild the whole app onto it. Verified: `tsc` clean, lint clean, `next build` exports all 17
+  pages (incl. the `help/[slug]` SSG routes) to `out/`. **Gated deploy
+  remainder:** a deploy workflow + the `FIREBASE_SERVICE_ACCOUNT_VOX_POP_SIMPLE`
+  secret (same posture as deploy-docs); no new site to create since it reuses
+  `vox-pop-simple`. **The actual cutover** (remove `(marketing)` from `apps/web`
+  + repoint in-app links cross-origin) stays for the gated lift-out — kept
+  additive so the live app is untouched and the change is reversible.
 - **P3 — auth ⟂ viewer seam. Step 1 DONE 2026-06-18.** `(public)` fused two
   products: the public viewer (`[handle]/page.tsx` + `opengraph-image.tsx` +
   `not-found.tsx` + `feeds/*/rss` — pure read-only SSR via `server-proxy`, no

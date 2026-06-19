@@ -7,6 +7,9 @@
       "hosting": {
         "embed": [
           "vox-pop-embed"
+        ],
+        "marketing": [
+          "vox-pop-simple"
         ]
       }
     }

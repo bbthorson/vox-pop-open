@@ -54,16 +54,47 @@
   },
   "hosting": [
     {
-      "target": "web",
-      "source": ".",
+      "target": "marketing",
+      "public": "apps/marketing/out",
+      "cleanUrls": true,
+      "predeploy": [
+        "npm run build -w @vox-pop/design-tokens",
+        "npm run build -w @vox-pop/marketing"
+      ],
       "ignore": [
         "firebase.json",
         "**/.*",
         "**/node_modules/**"
       ],
-      "frameworksBackend": {
-        "region": "us-central1"
-      }
+      "headers": [
+        {
+          "source": "/_next/static/**",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "public, max-age=31536000, immutable"
+            }
+          ]
+        },
+        {
+          "source": "**/*.@(js|css|woff|woff2|ttf|eot|svg|png|ico)",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "public, max-age=31536000, immutable"
+            }
+          ]
+        },
+        {
+          "source": "**/*.html",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "public, max-age=0, must-revalidate"
+            }
+          ]
+        }
+      ]
     },
     {
       "target": "embed",
