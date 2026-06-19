@@ -37,6 +37,9 @@ pglite-debug.log*
 !.env.example
 # Committed emulator-only dev defaults (no real secrets — see the file header).
 !apps/web/.env.development
+# Committed build-time public config for the marketing static export (all
+# NEXT_PUBLIC_*, no secrets — baked into the bundle at build time).
+!apps/marketing/.env.production
 .env.local
 .env.development.local
 .env.test.local
