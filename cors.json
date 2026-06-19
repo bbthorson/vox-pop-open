@@ -6,7 +6,8 @@
       "https://vox-pop-simple--vox-pop-simple.us-central1.hosted.app",
       "https://vox-pop--vox-pop-simple.us-east4.hosted.app",
       "https://voxpop.phonicfactory.com",
-      "https://www.voxpop.phonicfactory.com"
+      "https://www.voxpop.phonicfactory.com",
+      "https://app.voxpop.phonicfactory.com"
     ],
     "method": [
       "GET",
