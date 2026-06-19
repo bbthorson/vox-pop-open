@@ -11,6 +11,11 @@
         "marketing": [
           "vox-pop-simple"
         ]
+      },
+      "storage": {
+        "default-bucket": [
+          "vox-pop-simple.firebasestorage.app"
+        ]
       }
     }
   },

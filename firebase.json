@@ -48,10 +48,12 @@
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
   },
-  "storage": {
-    "rules": "storage.rules",
-    "cors": "cors.json"
-  },
+  "storage": [
+    {
+      "target": "default-bucket",
+      "rules": "storage.rules"
+    }
+  ],
   "hosting": [
     {
       "target": "marketing",
