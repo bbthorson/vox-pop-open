@@ -20,6 +20,15 @@ export const APP_CONFIG = {
      * fallback override via NEXT_PUBLIC_DOCS_URL.
      */
     DOCS_URL: process.env.NEXT_PUBLIC_DOCS_URL || 'https://docs.voxpop.phonicfactory.com',
+    /**
+     * Canonical marketing site (apps/marketing static export, served at the
+     * apex voxpop.phonicfactory.com). apps/web no longer hosts marketing pages
+     * — the (marketing) route group was removed in the apex→marketing cutover
+     * (docs/url-migration.md). Cross-links from the app shell (footer/header
+     * For Creators/Networks/Pricing/Help/Open + legal Privacy/Terms) point
+     * here. The `*.web.app` default stays valid as a fallback override.
+     */
+    MARKETING_URL: (process.env.NEXT_PUBLIC_MARKETING_URL || 'https://voxpop.phonicfactory.com').replace(/\/$/, ''),
     /** Contact email for sales inquiries */
     SALES_EMAIL: process.env.NEXT_PUBLIC_SALES_EMAIL || `sales@${domain}`,
     /** Contact email for support and privacy inquiries */

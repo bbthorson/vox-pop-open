@@ -1,18 +1,15 @@
 import { test, expect } from '@playwright/test';
 
-test('has title', async ({ page }) => {
+// apps/web is the app (app.voxpop), not the marketing front door — the
+// (marketing) route group was removed in the apex→marketing cutover. The
+// root now redirects to /dashboard, which the middleware gates to /login for
+// signed-out visitors. The marketing homepage lives on the apex (apps/marketing).
+test('root redirects signed-out visitors to login', async ({ page }) => {
   await page.goto('/');
-
-  // Expect a title "to contain" a substring.
-  await expect(page).toHaveTitle(/Vox Pop/);
+  await expect(page).toHaveURL(/\/login/);
 });
 
-test('get started link', async ({ page }) => {
-  await page.goto('/');
-
-  // Click the get started link.
-  // Note: This assumes you have a link or button with text 'Get Started' or similar.
-  // Adjust selector based on your actual landing page.
-  // For now, let's just check for a heading.
-  await expect(page.locator('h1')).toBeVisible();
+test('login page renders', async ({ page }) => {
+  await page.goto('/login');
+  await expect(page).toHaveTitle(/Vox Pop/);
 });

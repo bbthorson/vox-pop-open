@@ -86,7 +86,7 @@ const config = [
     },
     // Plan D pre-staging — route-group boundary isolation.
     // The web products live as Next route groups today:
-    // (marketing) / (public) / (auth) / (dashboard) / (focus). To keep them
+    // (public) / (auth) / (dashboard) / (focus). To keep them
     // lift-out-able (decompose-in-monorepo-first; see specs/plan-d-repo-split.md
     // and specs/architecture.md § "Client Surfaces & AT Protocol Posture"),
     // no group may reach into another group's internals. Shared code lives in
@@ -95,36 +95,20 @@ const config = [
     // (P3, 2026-06-18) (auth) — login / dev-login / complete-atproto-login —
     // was split out of (public) so the public viewer stays a pure, auth-free,
     // open-sourceable SSR unit; a viewer-purity ban is on the (public) block.
-    // Route-group dir names contain literal parens, e.g. `(marketing)`. A bare
+    // (2026-06-19) Marketing was fully extracted to its own static app
+    // (apps/marketing, served at the apex); apps/web no longer has a
+    // (marketing) group — see docs/url-migration.md.
+    // Route-group dir names contain literal parens, e.g. `(public)`. A bare
     // `(` is only an extglob in minimatch when preceded by `?*+@!`, so these
     // already match literally — but we escape them (`\\(`/`\\)`) to make the
     // literal-paren intent explicit and spec-correct.
-    {
-        files: ["src/app/\\(marketing\\)/**/*.{ts,tsx}"],
-        rules: {
-            "no-restricted-imports": ["error", {
-                patterns: [
-                    {
-                        group: ["**/\\(public\\)/**", "**/\\(auth\\)/**", "**/\\(dashboard\\)/**", "**/\\(focus\\)/**"],
-                        message: "(marketing) must not import another route group's internals. Shared code belongs in @/components, @/lib, @/content. See specs/plan-d-repo-split.md."
-                    },
-                    {
-                        // Marketing is the cheapest, statically-deployable lift-out
-                        // (coopt the existing static site). Keep it auth/API-free.
-                        group: ["@/lib/api/*", "@/lib/auth/*", "@/contexts/*", "@/contexts", "firebase", "firebase/*", "firebase-admin", "firebase-admin/*"],
-                        message: "(marketing) is statically deployable and must stay auth/API-free (no firebase, no @/lib/api, no @/lib/auth, no @/contexts). See specs/architecture.md § Four web products."
-                    }
-                ]
-            }]
-        }
-    },
     {
         files: ["src/app/\\(public\\)/**/*.{ts,tsx}"],
         rules: {
             "no-restricted-imports": ["error", {
                 patterns: [
                     {
-                        group: ["**/\\(marketing\\)/**", "**/\\(auth\\)/**", "**/\\(dashboard\\)/**", "**/\\(focus\\)/**"],
+                        group: ["**/\\(auth\\)/**", "**/\\(dashboard\\)/**", "**/\\(focus\\)/**"],
                         message: "(public) must not import another route group's internals. Shared code belongs in @/components, @/lib, @/contexts. See specs/plan-d-repo-split.md."
                     },
                     {
@@ -145,7 +129,7 @@ const config = [
             "no-restricted-imports": ["error", {
                 patterns: [
                     {
-                        group: ["**/\\(marketing\\)/**", "**/\\(public\\)/**", "**/\\(dashboard\\)/**", "**/\\(focus\\)/**"],
+                        group: ["**/\\(public\\)/**", "**/\\(dashboard\\)/**", "**/\\(focus\\)/**"],
                         message: "(auth) must not import another route group's internals. Shared code belongs in @/components, @/lib, @/contexts. See specs/plan-d-repo-split.md."
                     }
                 ]
@@ -158,7 +142,7 @@ const config = [
             "no-restricted-imports": ["error", {
                 patterns: [
                     {
-                        group: ["**/\\(marketing\\)/**", "**/\\(public\\)/**", "**/\\(auth\\)/**", "**/\\(focus\\)/**"],
+                        group: ["**/\\(public\\)/**", "**/\\(auth\\)/**", "**/\\(focus\\)/**"],
                         message: "(dashboard) must not import another route group's internals. Shared code belongs in @/components, @/lib, @/contexts. See specs/plan-d-repo-split.md."
                     }
                 ]
@@ -171,7 +155,7 @@ const config = [
             "no-restricted-imports": ["error", {
                 patterns: [
                     {
-                        group: ["**/\\(marketing\\)/**", "**/\\(public\\)/**", "**/\\(auth\\)/**", "**/\\(dashboard\\)/**"],
+                        group: ["**/\\(public\\)/**", "**/\\(auth\\)/**", "**/\\(dashboard\\)/**"],
                         message: "(focus) must not import another route group's internals. Shared code belongs in @/components, @/lib, @/contexts. See specs/plan-d-repo-split.md."
                     }
                 ]

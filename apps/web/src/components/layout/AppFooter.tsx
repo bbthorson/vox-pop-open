@@ -7,29 +7,32 @@ import { APP_CONFIG } from '@/config/app';
 
 type FooterLink = { label: string; href: string; external?: boolean };
 
+// Marketing + legal pages live on the canonical marketing site (apps/marketing,
+// at the apex), not in apps/web — so these cross-link out as external links.
+// Developer docs likewise live on the Starlight site.
+const M = APP_CONFIG.MARKETING_URL;
 const footerColumns: { title: string; links: FooterLink[] }[] = [
   {
     title: 'Product',
     links: [
-      { label: 'For Creators', href: '/' },
-      { label: 'For Networks', href: '/growth' },
-      { label: 'Pricing', href: '/pricing' },
-      { label: 'Help', href: '/help' },
+      { label: 'For Creators', href: M, external: true },
+      { label: 'For Networks', href: `${M}/growth`, external: true },
+      { label: 'Pricing', href: `${M}/pricing`, external: true },
+      { label: 'Help', href: `${M}/help`, external: true },
     ],
   },
   {
     title: 'Developers',
     links: [
-      { label: 'Open Standards', href: '/open' },
-      // Canonical developer docs live on the Starlight site, not in-app.
+      { label: 'Open Standards', href: `${M}/open`, external: true },
       { label: 'Developer Docs', href: APP_CONFIG.DOCS_URL, external: true },
     ],
   },
   {
     title: 'Legal',
     links: [
-      { label: 'Privacy', href: '/privacy' },
-      { label: 'Terms', href: '/terms' },
+      { label: 'Privacy', href: `${M}/privacy`, external: true },
+      { label: 'Terms', href: `${M}/terms`, external: true },
     ],
   },
 ];

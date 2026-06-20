@@ -5,17 +5,21 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useAuthState } from '@/components/auth/auth-adapter-scope';
+import { APP_CONFIG } from '@/config/app';
 
 /**
  * Public marketing nav links. Shared by the desktop header nav and the
- * mobile menu so they never drift.
+ * mobile menu so they never drift. These point at the canonical marketing
+ * site (the apex) — apps/web no longer serves marketing pages, so they're
+ * absolute external URLs.
  */
+const M = APP_CONFIG.MARKETING_URL;
 export const PUBLIC_NAV_LINKS = [
-    { label: 'For Creators', href: '/' },
-    { label: 'For Networks', href: '/growth' },
-    { label: 'Open', href: '/open' },
-    { label: 'Pricing', href: '/pricing' },
-    { label: 'Help', href: '/help' },
+    { label: 'For Creators', href: M },
+    { label: 'For Networks', href: `${M}/growth` },
+    { label: 'Open', href: `${M}/open` },
+    { label: 'Pricing', href: `${M}/pricing` },
+    { label: 'Help', href: `${M}/help` },
 ] as const;
 
 /**

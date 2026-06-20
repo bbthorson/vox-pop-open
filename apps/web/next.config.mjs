@@ -64,6 +64,11 @@ const nextConfig = {
     return [
       { source: '/docs', destination: docsUrl, permanent: false },
       { source: '/docs/:path*', destination: docsUrl, permanent: false },
+      // apps/web is the app (app.voxpop), not the marketing front door — the
+      // (marketing) route group was removed in the apex→marketing cutover.
+      // Root goes to the dashboard, which the middleware gates to /login for
+      // signed-out visitors. The marketing home lives on the apex.
+      { source: '/', destination: '/dashboard', permanent: false },
     ];
   },
 

@@ -16,7 +16,6 @@ const GROUP = {
     dashboard: '(dashboard)',
     focus: '(focus)',
     public: '(public)',
-    marketing: '(marketing)',
 } as const;
 
 /**

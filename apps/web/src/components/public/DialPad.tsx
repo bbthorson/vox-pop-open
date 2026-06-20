@@ -3,8 +3,8 @@
 import React, { useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Delete } from 'lucide-react';
-import Link from 'next/link';
 import CountryCodeSelect, { type CountryCode, getMaxDigits } from '@/components/ui/CountryCodeSelect';
+import { APP_CONFIG } from '@/config/app';
 
 interface DialPadProps {
     /** Error message to display */
@@ -173,7 +173,7 @@ export function DialPad({
             {/* Consent disclosure */}
             <p className="text-[10px] text-muted-foreground/50 text-center max-w-[240px] leading-tight">
                 By verifying, you agree the creator may contact you about their content per our{' '}
-                <Link href="/privacy" className="underline hover:text-muted-foreground">Privacy Policy</Link>.
+                <a href={`${APP_CONFIG.MARKETING_URL}/privacy`} target="_blank" rel="noopener noreferrer" className="underline hover:text-muted-foreground">Privacy Policy</a>.
             </p>
         </div>
     );

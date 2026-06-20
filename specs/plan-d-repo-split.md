@@ -107,9 +107,18 @@ no repo changes, and are safe pre-launch. They do **not** trip the gate.
   pages (incl. the `help/[slug]` SSG routes) to `out/`. **Gated deploy
   remainder:** a deploy workflow + the `FIREBASE_SERVICE_ACCOUNT_VOX_POP_SIMPLE`
   secret (same posture as deploy-docs); no new site to create since it reuses
-  `vox-pop-simple`. **The actual cutover** (remove `(marketing)` from `apps/web`
-  + repoint in-app links cross-origin) stays for the gated lift-out — kept
-  additive so the live app is untouched and the change is reversible.
+  `vox-pop-simple`. **The actual cutover — DONE 2026-06-19.** Triggered by the
+  apex→marketing DNS move (Option A in `docs/url-migration.md`): apps/web moved
+  to `app.voxpop.phonicfactory.com`, the apex serves `apps/marketing`. Removed
+  the `(marketing)` route group wholesale (page + growth/help/open/pricing/
+  privacy/terms) plus the now-orphaned marketing-only modules (`content/*`,
+  `features/landing/{PricingPreview,BetaBadge}`); root `/` → `/dashboard`
+  redirect (`next.config.mjs`), so signed-out visitors land on `/login` via
+  middleware. In-app shell cross-links (`AppFooter`, `PublicHeaderActions`
+  nav, `DialPad` privacy) repoint to the apex via new `APP_CONFIG.MARKETING_URL`;
+  `sitemap.ts` drops the marketing surface (apps/marketing owns it). ESLint
+  route-group config + `use-layout-variant` drop the `(marketing)` entries.
+  Verified `tsc`/lint/tests clean.
 - **P3 — auth ⟂ viewer seam. Step 1 DONE 2026-06-18.** `(public)` fused two
   products: the public viewer (`[handle]/page.tsx` + `opengraph-image.tsx` +
   `not-found.tsx` + `feeds/*/rss` — pure read-only SSR via `server-proxy`, no

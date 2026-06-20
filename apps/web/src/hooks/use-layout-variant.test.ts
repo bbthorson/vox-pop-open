@@ -82,12 +82,11 @@ describe('useLayoutVariant', () => {
         expect(result.current.publicHandle).toBe('brad');
     });
 
-    it('does NOT treat static public/marketing routes as creator handles', () => {
+    it('does NOT treat static public routes as creator handles', () => {
         const cases: string[][] = [
             ['(public)', 'login'],
             ['(public)', 'dev-login'],
             ['(public)', 'complete-atproto-login'],
-            ['(marketing)', 'pricing'],
             ['docs'],
         ];
         for (const segments of cases) {
