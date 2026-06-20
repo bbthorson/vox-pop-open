@@ -1,7 +1,7 @@
 'use client';
 
 import { motion, useReducedMotion } from 'framer-motion';
-import { cn } from '@/lib/utils';
+import { cn } from '@vox-pop/ui/lib/utils';
 import { NAV_ITEMS } from '@/config/navigation';
 import { useDashboardTab } from '@/contexts/DashboardTabContext';
 

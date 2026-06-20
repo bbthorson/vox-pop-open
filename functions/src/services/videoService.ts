@@ -44,7 +44,7 @@ const DIMENSIONS: Record<AspectRatio, { width: number; height: number }> = {
 };
 
 // Brand colors — hex conversions from globals.css HSL values.
-// Keep in sync with apps/web/src/config/brand.ts (canonical reference).
+// Keep in sync with packages/ui/src/config/brand.ts (canonical reference).
 // FFmpeg uses 0x prefix format instead of # prefix.
 const BRAND = {
     /** Primary coral — hsl(12 92% 58%) = #F65831 */

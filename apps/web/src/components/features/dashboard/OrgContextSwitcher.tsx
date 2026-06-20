@@ -3,15 +3,15 @@
 import React, { useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { Building2, ChevronDown, User } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@vox-pop/ui/components/ui/button';
 import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+} from '@vox-pop/ui/components/ui/dropdown-menu';
 import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
-import { cn } from '@/lib/utils';
+import { cn } from '@vox-pop/ui/lib/utils';
 
 interface OrgOption {
     id: string;

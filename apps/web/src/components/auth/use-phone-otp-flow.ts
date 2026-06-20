@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { AuthError } from '@vox-pop/core/ports/auth-port';
 import { useAuthAdapter } from '@/components/auth/auth-adapter-scope';
-import { type CountryCode, getMaxDigits } from '@/components/ui/CountryCodeSelect';
+import { type CountryCode, getMaxDigits } from '@vox-pop/ui/components/ui/CountryCodeSelect';
 
 /**
  * `usePhoneOtpFlow` — the phone-OTP state machine shared by `LoginWidget` and

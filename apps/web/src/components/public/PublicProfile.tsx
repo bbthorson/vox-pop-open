@@ -3,14 +3,14 @@
 import React from 'react';
 import { motion, MotionConfig } from 'framer-motion';
 import { ProfileViewBasic, PromptViewPublic } from 'shared/types/views';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { getInitials } from '@/lib/utils/get-initials';
-import { jsonLd } from '@/lib/utils/json-ld';
+import { Avatar, AvatarFallback, AvatarImage } from '@vox-pop/ui/components/ui/avatar';
+import { getInitials } from '@vox-pop/ui/lib/utils/get-initials';
+import { jsonLd } from '@vox-pop/ui/lib/utils/json-ld';
 import { APP_CONFIG } from '@/config/app';
 
 import { EditorialPromptCard } from '@/components/public/EditorialPromptCard';
 import { EditorialDivider } from '@/components/public/EditorialDivider';
-import { safeHref } from '@/lib/utils/safe-href';
+import { safeHref } from '@vox-pop/ui/lib/utils/safe-href';
 import {
     DotMark,
     EditorialDisplay,

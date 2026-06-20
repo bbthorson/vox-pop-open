@@ -8,10 +8,10 @@ import { describeAuthError } from '@/lib/auth/auth-error-messages';
 import type { ProfileView } from 'shared/types/views';
 import { storage } from '@/lib/firebase/client';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
-import { Separator } from '@/components/ui/separator';
+import { Button } from '@vox-pop/ui/components/ui/button';
+import { Input } from '@vox-pop/ui/components/ui/input';
+import { Textarea } from '@vox-pop/ui/components/ui/textarea';
+import { Separator } from '@vox-pop/ui/components/ui/separator';
 import { LogOut, User, Camera, Loader2, AlertCircle, Phone, CheckCircle, ChevronDown, ChevronUp, Globe, Trash2, AlertTriangle, Building2, Link as LinkIcon, X } from 'lucide-react';
 import {
   Dialog,
@@ -21,7 +21,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from '@/components/ui/dialog';
+} from '@vox-pop/ui/components/ui/dialog';
 import { EnableNotificationsButton } from '@/components/notifications/NotificationManager';
 import { toast } from 'sonner';
 import Image from 'next/image';

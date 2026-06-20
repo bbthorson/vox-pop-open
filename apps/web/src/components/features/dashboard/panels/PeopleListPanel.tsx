@@ -2,7 +2,7 @@
 
 import React, { memo, useState, useMemo } from 'react';
 import { UserCircle, ChevronRight, Phone, Search } from 'lucide-react';
-import { EmptyState } from '@/components/ui/EmptyState';
+import { EmptyState } from '@vox-pop/ui/components/ui/EmptyState';
 import { PanelHeader } from '@/components/layout/PanelHeader';
 import { PanelSearchFilter } from '@/components/layout/PanelSearchFilter';
 import { DashboardListRow } from '@/components/layout/DashboardListRow';

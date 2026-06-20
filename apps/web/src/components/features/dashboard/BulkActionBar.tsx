@@ -2,7 +2,7 @@
 
 import { memo } from 'react';
 import { Archive, Trash2, Eye, X } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@vox-pop/ui/components/ui/button';
 
 interface BulkActionBarProps {
     selectedCount: number;

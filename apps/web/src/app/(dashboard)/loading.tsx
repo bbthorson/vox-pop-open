@@ -1,4 +1,4 @@
-import { Skeleton } from "@/components/ui/skeleton";
+import { Skeleton } from "@vox-pop/ui/components/ui/skeleton";
 import { WorkspaceLayout } from "@/components/layout/WorkspaceLayout";
 
 /**

@@ -100,6 +100,7 @@ packages/shared/dist/
 packages/core/dist/
 packages/design-tokens/dist/
 packages/embed-ui/dist/
+packages/ui/dist/
 functions/scripts/test-output*
 
 # Claude Code agent worktrees — transient scratch directories the

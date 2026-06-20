@@ -5,8 +5,8 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import { Settings, X } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
+import { Button } from '@vox-pop/ui/components/ui/button';
+import { cn } from '@vox-pop/ui/lib/utils';
 import { APP_CONFIG } from '@/config/app';
 
 interface AppHeaderProps {

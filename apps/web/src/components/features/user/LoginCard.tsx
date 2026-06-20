@@ -2,7 +2,7 @@
 
 import { useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader } from '@vox-pop/ui/components/ui/card';
 import LoginWidget from '@/components/features/user/LoginWidget';
 
 export default function LoginCard() {

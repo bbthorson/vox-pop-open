@@ -1,8 +1,8 @@
 import React, { memo } from 'react';
 import type { PromptView } from 'shared/types/views';
-import { StatusBadge } from '@/components/ui/StatusBadge';
+import { StatusBadge } from '@vox-pop/ui/components/ui/StatusBadge';
 import { DashboardListRow } from '@/components/layout/DashboardListRow';
-import { formatRelative } from '@/lib/utils/format-relative';
+import { formatRelative } from '@vox-pop/ui/lib/utils/format-relative';
 
 interface PromptListItemProps {
     prompt: PromptView;

@@ -1,6 +1,6 @@
 import * as React from "react"
 
-import { cn } from '@/lib/utils';
+import { cn } from '@vox-pop/ui/lib/utils';
 
 const sizeMap = {
   sm: "max-w-2xl",

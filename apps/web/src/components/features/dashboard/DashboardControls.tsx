@@ -2,9 +2,9 @@
 
 import React from 'react';
 import { Search, X } from 'lucide-react';
-import { Input } from '@/components/ui/input';
+import { Input } from '@vox-pop/ui/components/ui/input';
 
-import { cn } from '@/lib/utils';
+import { cn } from '@vox-pop/ui/lib/utils';
 import { DASHBOARD_CONFIG, FilterType } from '@/config/dashboard';
 
 interface DashboardControlsProps {

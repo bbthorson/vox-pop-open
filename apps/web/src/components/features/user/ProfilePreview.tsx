@@ -1,8 +1,8 @@
 'use client';
 
 import React from 'react';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { getInitials } from '@/lib/utils/get-initials';
+import { Avatar, AvatarFallback, AvatarImage } from '@vox-pop/ui/components/ui/avatar';
+import { getInitials } from '@vox-pop/ui/lib/utils/get-initials';
 import { APP_CONFIG } from '@/config/app';
 
 /**

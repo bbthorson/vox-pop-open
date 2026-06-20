@@ -1,5 +1,5 @@
 import React from 'react';
-import { cn } from '@/lib/utils';
+import { cn } from '@vox-pop/ui/lib/utils';
 
 interface EditorialDividerProps {
     /** Optional ornament rendered at the center of the rule — e.g. a small DotPair. */

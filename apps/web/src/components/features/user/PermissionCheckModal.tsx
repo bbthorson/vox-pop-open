@@ -9,8 +9,8 @@ import {
     DialogTitle,
     DialogDescription,
     DialogFooter,
-} from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
+} from '@vox-pop/ui/components/ui/dialog';
+import { Button } from '@vox-pop/ui/components/ui/button';
 import { Bell } from 'lucide-react';
 import { TIMING } from '@/config/timing';
 

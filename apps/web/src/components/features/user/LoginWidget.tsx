@@ -13,9 +13,9 @@ import {
   setDoc,
 } from '@/lib/firebase/client';
 
-import { Button } from '../../ui/button';
-import { Input } from "../../ui/input";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "../../ui/form";
+import { Button } from '@vox-pop/ui/components/ui/button';
+import { Input } from "@vox-pop/ui/components/ui/input";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@vox-pop/ui/components/ui/form";
 import { Loader2, ArrowLeft, AtSign } from 'lucide-react';
 import { OtpInput } from '@/components/public/OtpInput';
 import { toast } from 'sonner';
@@ -28,7 +28,7 @@ import { formatPhone } from '@/lib/phone-format';
 import type { ProfileView } from 'shared/types/views';
 import { getRedirectPath } from '@/lib/navigation';
 import { APP_CONFIG } from '@/config/app';
-import { getMaxDigits } from '../../ui/CountryCodeSelect';
+import { getMaxDigits } from '@vox-pop/ui/components/ui/CountryCodeSelect';
 import { api, ApiError } from '@/lib/api/client';
 
 // Shared phase-transition props — slide-up feel between steps, matching the

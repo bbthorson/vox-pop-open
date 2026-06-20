@@ -1,8 +1,8 @@
 import { ImageResponse } from 'next/og';
 import { serverProxy } from '@/lib/api/server-proxy';
 import { APP_CONFIG } from '@/config/app';
-import { BRAND_COLORS, BRAND_FONTS } from '@/config/brand';
-import { getInitials } from '@/lib/utils/get-initials';
+import { BRAND_COLORS, BRAND_FONTS } from '@vox-pop/ui/config/brand';
+import { getInitials } from '@vox-pop/ui/lib/utils/get-initials';
 
 export const runtime = 'nodejs';
 export const alt = `${APP_CONFIG.NAME} prompt`;

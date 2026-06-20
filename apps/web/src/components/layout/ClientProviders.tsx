@@ -1,8 +1,8 @@
-import { Toaster } from '../ui/toaster';
-import { TooltipProvider } from '../ui/tooltip';
+import { Toaster } from '@vox-pop/ui/components/ui/toaster';
+import { TooltipProvider } from '@vox-pop/ui/components/ui/tooltip';
 import { MobileMenuProvider } from './MobileMenuContext';
 import ServiceWorkerRegister from '../ServiceWorkerRegister';
-import ErrorBoundary from '../ui/error-boundary';
+import ErrorBoundary from '@vox-pop/ui/components/ui/error-boundary';
 import QueryProvider from '../providers/QueryProvider';
 
 /**

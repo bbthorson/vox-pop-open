@@ -3,7 +3,7 @@
 import React, { useEffect } from 'react';
 import { useAuthState } from '../auth/auth-adapter-scope';
 import { registerForegroundMessageListener } from '@/lib/firebase/foreground-messages';
-import { Button } from '../ui/button';
+import { Button } from '@vox-pop/ui/components/ui/button';
 import { Bell, BellOff } from 'lucide-react';
 import { useBadgeCounts } from '@/hooks/use-badge-counts';
 import { useNotifications } from '@/hooks/use-notifications';

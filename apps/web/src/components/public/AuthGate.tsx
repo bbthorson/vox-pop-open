@@ -11,7 +11,7 @@ import { PhoneInput } from '@/components/auth/PhoneInput';
 import { formatPhone } from '@/lib/phone-format';
 import { useTwoDotsAuth } from './TwoDotsAuthContext';
 import { OtpInput } from './OtpInput';
-import { Button } from '@/components/ui/button';
+import { Button } from '@vox-pop/ui/components/ui/button';
 
 type AuthGatePhase =
     | 'confirm'     // Returning user — confirm identity

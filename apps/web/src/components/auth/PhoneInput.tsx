@@ -1,8 +1,8 @@
 'use client';
 
 import React from 'react';
-import { Input } from '@/components/ui/input';
-import CountryCodeSelect, { type CountryCode, getMaxDigits } from '@/components/ui/CountryCodeSelect';
+import { Input } from '@vox-pop/ui/components/ui/input';
+import CountryCodeSelect, { type CountryCode, getMaxDigits } from '@vox-pop/ui/components/ui/CountryCodeSelect';
 import { formatPhoneDisplay } from '@/lib/phone-format';
 
 interface PhoneInputProps {

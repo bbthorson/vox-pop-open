@@ -3,14 +3,14 @@
 
 import React from 'react';
 import { useOnboarding } from '@/hooks/use-onboarding';
-import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
+import { Card, CardContent } from "@vox-pop/ui/components/ui/card";
+import { Input } from "@vox-pop/ui/components/ui/input";
+import { Button } from "@vox-pop/ui/components/ui/button";
+import { Label } from "@vox-pop/ui/components/ui/label";
 import { Loader2, ArrowRight } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import FocusCard from '@/components/layout/FocusCard';
-import { StepProgressBar } from '@/components/ui/step-progress-bar';
+import { StepProgressBar } from '@vox-pop/ui/components/ui/step-progress-bar';
 import { APP_CONFIG } from '@/config/app';
 
 export default function OnboardingFlow() {

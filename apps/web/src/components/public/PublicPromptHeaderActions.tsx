@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { User, LogIn } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@vox-pop/ui/components/ui/button';
 import { useAuthState } from '@/components/auth/auth-adapter-scope';
 
 /**

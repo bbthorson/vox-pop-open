@@ -2,7 +2,7 @@ import './globals.css';
 import { Rubik, Arvo } from 'next/font/google';
 import { ThemeProvider } from 'next-themes';
 
-import { cn } from '@/lib/utils';
+import { cn } from '@vox-pop/ui/lib/utils';
 import ClientProviders from '@/components/layout/ClientProviders';
 import { AuthAdapterScope } from '@/components/auth/auth-adapter-scope';
 import AppLayout from '@/components/layout/AppLayout';

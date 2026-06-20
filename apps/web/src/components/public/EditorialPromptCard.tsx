@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { Play } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { cn } from '@vox-pop/ui/lib/utils';
 import { type PromptViewPublic } from 'shared/types/views';
 import { DotMark, EditorialMeta } from '@vox-pop/embed-ui';
 

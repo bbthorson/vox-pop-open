@@ -7,7 +7,7 @@ import {
     SheetHeader,
     SheetTitle,
     SheetDescription,
-} from '@/components/ui/sheet';
+} from '@vox-pop/ui/components/ui/sheet';
 import { Loader2 } from 'lucide-react';
 import { AuthGate } from './AuthGate';
 import { useTwoDotsAuth } from './TwoDotsAuthContext';

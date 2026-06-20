@@ -1,10 +1,10 @@
 'use client';
 
 import React, { useRef, useEffect, useState, useMemo, memo } from 'react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@vox-pop/ui/components/ui/button';
 import { Play, Pause, Loader2, AlertCircle, VolumeX } from 'lucide-react';
 import type WaveSurfer from 'wavesurfer.js';
-import { cn, formatDuration } from '@/lib/utils';
+import { cn, formatDuration } from '@vox-pop/ui/lib/utils';
 import { toast } from 'sonner';
 
 export type AudioPlayerVariant = 'default' | 'bubble' | 'minimal';

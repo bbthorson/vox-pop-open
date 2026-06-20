@@ -2,14 +2,14 @@
 
 import React from 'react';
 import { Search } from 'lucide-react';
-import { Input } from '@/components/ui/input';
+import { Input } from '@vox-pop/ui/components/ui/input';
 import {
     Select,
     SelectContent,
     SelectItem,
     SelectTrigger,
     SelectValue,
-} from '@/components/ui/select';
+} from '@vox-pop/ui/components/ui/select';
 import { PanelControls } from './PanelControls';
 
 export interface FilterOption {

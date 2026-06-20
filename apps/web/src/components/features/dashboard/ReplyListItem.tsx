@@ -4,7 +4,7 @@ import type { ReplyView } from 'shared/types/views';
 import { MessageSquare, Play, Pause, CheckSquare } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { HairlineRipple } from '@vox-pop/embed-ui';
-import { cn, formatDuration } from '@/lib/utils';
+import { cn, formatDuration } from '@vox-pop/ui/lib/utils';
 import { DashboardListRow } from '@/components/layout/DashboardListRow';
 import { ReplyListItemMenu } from './ReplyListItemMenu';
 import { TIMING } from '@/config/timing';

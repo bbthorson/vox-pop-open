@@ -17,7 +17,7 @@ import { useReplyStatusMutation } from '@/hooks/use-reply-status';
 import { useUrlSyncedSelection } from '@/hooks/use-url-synced-selection';
 import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
 import { ApiError } from '@/lib/api/client';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Skeleton } from '@vox-pop/ui/components/ui/skeleton';
 import type { PromptView, ReplyView } from 'shared/types/views';
 
 const ReplyDetailPanel = dynamic(

@@ -2,8 +2,8 @@
 
 import * as React from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import { cn } from '@/lib/utils';
-import { useMediaQuery } from '@/hooks/use-media-query';
+import { cn } from '@vox-pop/ui/lib/utils';
+import { useMediaQuery } from '@vox-pop/ui/hooks/use-media-query';
 import { TIMING } from '@/config/timing';
 
 interface WorkspaceLayoutProps {

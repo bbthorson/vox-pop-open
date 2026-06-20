@@ -1,7 +1,7 @@
 'use client';
 
 import { PeopleClient } from '@/components/features/dashboard/PeopleClient';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Skeleton } from '@vox-pop/ui/components/ui/skeleton';
 import { TIMING } from '@/config/timing';
 import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
 import { useAuthedQuery } from '@/hooks/use-authed-query';

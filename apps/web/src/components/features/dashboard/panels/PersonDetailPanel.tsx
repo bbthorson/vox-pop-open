@@ -8,11 +8,11 @@ import {
     Phone, X, Plus,
 } from 'lucide-react';
 import { formatDistanceToNow, format } from 'date-fns';
-import { EmptyState } from '@/components/ui/EmptyState';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { EmptyState } from '@vox-pop/ui/components/ui/EmptyState';
+import { Avatar, AvatarFallback } from '@vox-pop/ui/components/ui/avatar';
 import { PanelHeader } from '@/components/layout/PanelHeader';
-import { Skeleton } from '@/components/ui/skeleton';
-import { getInitials } from '@/lib/utils/get-initials';
+import { Skeleton } from '@vox-pop/ui/components/ui/skeleton';
+import { getInitials } from '@vox-pop/ui/lib/utils/get-initials';
 import { TIMING } from '@/config/timing';
 import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
 import { NotesField } from '../NotesField';

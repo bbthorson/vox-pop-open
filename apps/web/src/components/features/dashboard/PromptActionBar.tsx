@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import type { PromptView } from 'shared/types/views';
 import { Archive, Eye } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@vox-pop/ui/components/ui/button';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';

@@ -7,7 +7,7 @@ import { useUrlSyncedSelection } from '@/hooks/use-url-synced-selection';
 import { useDashboardTab } from '@/contexts/DashboardTabContext';
 import { PeopleListPanel } from './panels/PeopleListPanel';
 import type { EnrichedReplier } from 'shared/types/views';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Skeleton } from '@vox-pop/ui/components/ui/skeleton';
 
 const PersonDetailPanel = dynamic(
     () => import('./panels/PersonDetailPanel').then(m => m.PersonDetailPanel),

@@ -31,6 +31,10 @@ export default {
         // ListenDot, DotMark, DotPair, HairlineRipple, MergedDotSuccess,
         // PromptCard, and typography into this package.
         '../../packages/embed-ui/src/**/*.{ts,tsx}',
+        // `@vox-pop/ui` source — the shadcn/Radix primitives + brand helpers
+        // extracted out of apps/web (Phase 1 of the apps/public split). JIT
+        // regex-greps source, so point at src, not the built dist.
+        '../../packages/ui/src/**/*.{ts,tsx}',
     ],
     theme: {
         extend: {

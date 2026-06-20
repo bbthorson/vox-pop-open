@@ -11,6 +11,9 @@ export default defineConfig({
         exclude: ['**/node_modules/**', '**/scripts/**', '**/dist/**', 'e2e/**', 'functions/**'],
         alias: {
             '@': path.resolve(__dirname, './src'),
+            // Resolve @vox-pop/ui to its TS source so tests don't depend on a
+            // freshly built dist. Mirrors how @vox-pop/shared is aliased.
+            '@vox-pop/ui': path.resolve(__dirname, '../../packages/ui/src'),
             '@vox-pop/shared': path.resolve(__dirname, '../../packages/shared'),
             'shared': path.resolve(__dirname, '../../packages/shared'),
         },

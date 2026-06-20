@@ -3,21 +3,21 @@
 import React, { useState } from 'react';
 import type { PromptView } from 'shared/types/views';
 import { Link as LinkIcon, Code as CodeIcon, Copy, Check, Share2, Video } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@vox-pop/ui/components/ui/button';
 import {
     Dialog,
     DialogContent,
     DialogDescription,
     DialogHeader,
     DialogTitle,
-} from '@/components/ui/dialog';
+} from '@vox-pop/ui/components/ui/dialog';
 import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+} from '@vox-pop/ui/components/ui/dropdown-menu';
 import { toast } from 'sonner';
 import { ShareVideoDialog } from './ShareVideoDialog';
 import { APP_CONFIG } from '@/config/app';

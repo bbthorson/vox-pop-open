@@ -1,8 +1,8 @@
 import React from 'react';
 import Link from 'next/link';
 import { X } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
+import { Button } from '@vox-pop/ui/components/ui/button';
+import { cn } from '@vox-pop/ui/lib/utils';
 
 const sizeStyles = {
   compact: "max-w-lg md:max-w-xl",

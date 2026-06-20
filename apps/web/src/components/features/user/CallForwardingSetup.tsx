@@ -1,12 +1,12 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Button } from '@vox-pop/ui/components/ui/button';
+import { Input } from '@vox-pop/ui/components/ui/input';
 import { Phone, CheckCircle, AlertCircle, Loader2, Copy, PhoneForwarded, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
-import { StepProgressBar } from '@/components/ui/step-progress-bar';
+import { StepProgressBar } from '@vox-pop/ui/components/ui/step-progress-bar';
 
 type WizardStep = 'idle' | 'phone-input' | 'tier-select' | 'instructions' | 'verifying' | 'verified' | 'failed';
 

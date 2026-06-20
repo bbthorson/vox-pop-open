@@ -3,14 +3,14 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import type { ReplyView, PromptView } from 'shared/types/views';
 import { MessageSquare, ArrowLeft, Link as LinkIcon } from 'lucide-react';
-import { EmptyState } from '@/components/ui/EmptyState';
+import { EmptyState } from '@vox-pop/ui/components/ui/EmptyState';
 import AudioPlayer from '@/components/audio/DynamicAudioPlayer';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { Button } from '@/components/ui/button';
+import { Button } from '@vox-pop/ui/components/ui/button';
 import { toast } from 'sonner';
 import { ReplyList } from './ReplyList';
-import { Badge } from '@/components/ui/badge';
+import { Badge } from '@vox-pop/ui/components/ui/badge';
 import { PromptActionBar } from './PromptActionBar';
 import { getAudioProxyUrl } from '@/config/dashboard';
 

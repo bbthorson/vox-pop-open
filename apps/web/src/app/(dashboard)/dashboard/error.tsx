@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { Button } from '@/components/ui/button';
+import { Button } from '@vox-pop/ui/components/ui/button';
 import { AlertCircle, RefreshCw } from 'lucide-react';
 import { describeAuthError } from '@/lib/auth/auth-error-messages';
 

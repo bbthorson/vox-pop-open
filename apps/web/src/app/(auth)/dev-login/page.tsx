@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@vox-pop/ui/components/ui/card";
+import { Button } from "@vox-pop/ui/components/ui/button";
+import { Alert, AlertDescription, AlertTitle } from "@vox-pop/ui/components/ui/alert";
 import { Loader2, AlertCircle, CheckCircle2 } from "lucide-react";
 import AuthPageLayout from "@/components/layout/AuthPageLayout";
 import { auth } from "@/lib/firebase/client";

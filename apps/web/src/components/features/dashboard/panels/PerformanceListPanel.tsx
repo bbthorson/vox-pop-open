@@ -2,13 +2,13 @@
 
 import React, { useMemo, useState } from 'react';
 import type { PromptView } from 'shared/types/views';
-import { StatusBadge } from '@/components/ui/StatusBadge';
-import { EmptyState } from '@/components/ui/EmptyState';
+import { StatusBadge } from '@vox-pop/ui/components/ui/StatusBadge';
+import { EmptyState } from '@vox-pop/ui/components/ui/EmptyState';
 import { BarChart3 } from 'lucide-react';
 import { PanelHeader } from '@/components/layout/PanelHeader';
 import { PanelSearchFilter } from '@/components/layout/PanelSearchFilter';
 import { DashboardListRow } from '@/components/layout/DashboardListRow';
-import { tsMs, formatRelative } from '@/lib/utils/format-relative';
+import { tsMs, formatRelative } from '@vox-pop/ui/lib/utils/format-relative';
 import { PromptActionMenu } from '../PromptActionMenu';
 
 type SortKey = 'lastReply' | 'created' | 'replies' | 'engagement';

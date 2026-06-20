@@ -1,7 +1,7 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import { AppSidebar } from './AppSidebar';
-import { TooltipProvider } from '../ui/tooltip';
+import { TooltipProvider } from '@vox-pop/ui/components/ui/tooltip';
 import { DashboardTabProvider } from '@/contexts/DashboardTabContext';
 
 const switchTab = vi.fn();

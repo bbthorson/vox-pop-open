@@ -10,8 +10,8 @@ import { getAudioProxyUrl } from '@/config/dashboard';
 import { Share2 } from 'lucide-react';
 import { useAuthAdapter, useAuthState } from '@/components/auth/auth-adapter-scope';
 import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
-import { jsonLd } from '@/lib/utils/json-ld';
-import { cn } from '@/lib/utils';
+import { jsonLd } from '@vox-pop/ui/lib/utils/json-ld';
+import { cn } from '@vox-pop/ui/lib/utils';
 import { uploadAudioViaCore } from '@/lib/api/upload-audio';
 
 import { TwoDotsAuthProvider, useTwoDotsAuth } from './TwoDotsAuthContext';

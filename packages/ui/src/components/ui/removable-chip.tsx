@@ -2,8 +2,8 @@
 
 import React from 'react';
 import { X } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
-import { cn } from '@/lib/utils';
+import { Badge } from './badge';
+import { cn } from '../../lib/utils';
 
 interface RemovableChipProps {
     label: string;

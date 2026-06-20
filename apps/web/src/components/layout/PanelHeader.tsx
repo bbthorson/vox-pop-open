@@ -1,5 +1,5 @@
 import React from 'react';
-import { cn } from '@/lib/utils';
+import { cn } from '@vox-pop/ui/lib/utils';
 
 interface PanelHeaderProps {
     /** Panel title label. Rendered in Arvo small-caps tracked for workspace density. */

@@ -4,8 +4,8 @@ import React, { useMemo } from 'react';
 import { motion, MotionConfig } from 'framer-motion';
 import { type OrganizationView, type PromptView } from 'shared/types/views';
 import type { RssSummary } from '@vox-pop/core/services/rss';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Avatar, AvatarFallback, AvatarImage } from '@vox-pop/ui/components/ui/avatar';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@vox-pop/ui/components/ui/tabs';
 import { EpisodeRow } from '@/components/public/EpisodeRow';
 import { EditorialDivider } from '@/components/public/EditorialDivider';
 import { EditorialPromptCard } from '@/components/public/EditorialPromptCard';
@@ -17,9 +17,9 @@ import {
     EditorialTitle,
 } from '@vox-pop/embed-ui';
 import { Globe, Headphones, Mic } from 'lucide-react';
-import { getInitials } from '@/lib/utils/get-initials';
-import { jsonLd } from '@/lib/utils/json-ld';
-import { safeHref } from '@/lib/utils/safe-href';
+import { getInitials } from '@vox-pop/ui/lib/utils/get-initials';
+import { jsonLd } from '@vox-pop/ui/lib/utils/json-ld';
+import { safeHref } from '@vox-pop/ui/lib/utils/safe-href';
 import { APP_CONFIG } from '@/config/app';
 
 interface OrgPublicProfileProps {

@@ -15,7 +15,7 @@ import { test, expect } from '@playwright/test';
  *   - ListenDot is present when the prompt has audio; the text-only
  *     fallback renders when it doesn't.
  *   - Structured-data JSON-LD is present and escapes `<` so the XSS
- *     defense added in apps/web/src/lib/utils/json-ld.ts stays wired.
+ *     defense added in packages/ui/src/lib/utils/json-ld.ts stays wired.
  *
  * Does not exercise the full record → auth → submit flow — that's a bigger
  * test with mic stubbing + phone OTP that belongs in its own spec.

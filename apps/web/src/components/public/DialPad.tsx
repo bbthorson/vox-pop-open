@@ -3,7 +3,7 @@
 import React, { useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Delete } from 'lucide-react';
-import CountryCodeSelect, { type CountryCode, getMaxDigits } from '@/components/ui/CountryCodeSelect';
+import CountryCodeSelect, { type CountryCode, getMaxDigits } from '@vox-pop/ui/components/ui/CountryCodeSelect';
 import { APP_CONFIG } from '@/config/app';
 
 interface DialPadProps {

@@ -7,12 +7,12 @@ import Shell from '@/components/layout/Shell';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { AppSidebar } from '@/components/layout/AppSidebar';
 import { MobileBottomNav } from '@/components/layout/MobileBottomNav';
-import { Button } from '@/components/ui/button';
+import { Button } from '@vox-pop/ui/components/ui/button';
 import { Plus } from 'lucide-react';
 import { PublicPromptHeaderHandle, PublicPageHeaderAction } from '@/components/public/PublicPromptHeaderActions';
 import { DashboardTabProvider } from '@/contexts/DashboardTabContext';
 import { useLayoutVariant } from '@/hooks/use-layout-variant';
-import { cn } from '@/lib/utils';
+import { cn } from '@vox-pop/ui/lib/utils';
 import { APP_CONFIG } from '@/config/app';
 import type { DashboardTab } from '@/components/features/dashboard/UnifiedDashboardClient';
 

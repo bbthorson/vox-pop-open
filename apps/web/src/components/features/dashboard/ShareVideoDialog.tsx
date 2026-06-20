@@ -3,14 +3,14 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Loader2, Download, RotateCcw } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@vox-pop/ui/components/ui/button';
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@vox-pop/ui/components/ui/dialog';
 import { useVideoGeneration } from '@/hooks/use-video-generation';
 import type { AspectRatio } from '@/lib/video/generate-video';
 

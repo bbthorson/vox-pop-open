@@ -2,8 +2,8 @@
 
 import React, { useState } from 'react';
 import type { PromptView } from 'shared/types/views';
-import { Badge } from '@/components/ui/badge';
-import { EmptyState } from '@/components/ui/EmptyState';
+import { Badge } from '@vox-pop/ui/components/ui/badge';
+import { EmptyState } from '@vox-pop/ui/components/ui/EmptyState';
 import { Archive, ArrowLeft, BarChart3, Eye } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
