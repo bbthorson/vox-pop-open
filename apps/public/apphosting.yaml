@@ -1,0 +1,113 @@
+# Firebase App Hosting config for the public capture surface (apps/public).
+#
+# Create the backend with backendId `vox-pop-public` and ROOT DIRECTORY
+# `apps/public` (this file is read from there — same pattern as
+# apps/core-api / apps/relationships / apps/telephony; do NOT add a
+# `rootDirectory:` line here, that's only for the repo-root apphosting.yaml
+# which belongs to apps/web). Live branch: master. Custom domain:
+# prompts.voxpop.phonicfactory.com.
+#
+# Least-privilege (specs/apps-public-split.md § Gotcha 9): apps/public is a
+# pure HTTP client of core-api + a browser-side responder-OTP surface. It does
+# NOT mount the privileged `ADMIN_SERVICE_ACCOUNT_JSON` secret — that stays in
+# apps/web. The only secret it needs beyond the public Firebase web config is
+# the shared `SYSTEM_AUTH_TOKEN` (rate-limit shim → core-api); even that fails
+# OPEN if absent, so the blast radius here is minimal.
+
+runConfig:
+  # min=0 is fine for a solo-user deployment; revisit if we get real traffic.
+  minInstances: 0
+  # Cloud Run requires startupProbe.timeoutSeconds <= periodSeconds. Total
+  # startup window = failureThreshold × periodSeconds = 300s (5 min) — plenty
+  # for a Next.js cold start.
+  startupProbe:
+    timeoutSeconds: 10
+    periodSeconds: 30
+    failureThreshold: 10
+  livenessProbe:
+    failureThreshold: 10
+
+env:
+  # ── Firebase web config (browser — responder phone-OTP) ──────────────────
+  # Shared Secret Manager entries (same ones apps/web reads). Needed at BUILD
+  # because NEXT_PUBLIC_* are inlined into the client bundle, and at RUNTIME.
+  - variable: NEXT_PUBLIC_FIREBASE_API_KEY
+    secret: NEXT_PUBLIC_FIREBASE_API_KEY
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
+    secret: NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_FIREBASE_PROJECT_ID
+    secret: NEXT_PUBLIC_FIREBASE_PROJECT_ID
+    availability:
+      - BUILD
+      - RUNTIME
+  # Also consumed at BUILD by next.config.mjs (CSP media-src scoping).
+  - variable: NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET
+    secret: NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID
+    secret: NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_FIREBASE_APP_ID
+    secret: NEXT_PUBLIC_FIREBASE_APP_ID
+    availability:
+      - BUILD
+      - RUNTIME
+
+  # ── App identity / origins ───────────────────────────────────────────────
+  # This app's own public origin. Drives metadataBase, RSS/oEmbed absolute
+  # URLs, OG-image font fetches, and canonical links.
+  - variable: NEXT_PUBLIC_BASE_URL
+    value: "https://prompts.voxpop.phonicfactory.com"
+    availability:
+      - BUILD
+      - RUNTIME
+  # Embed widget origin — the only origin allowed to frame ?mode=embed prompt
+  # pages (src/middleware.ts frame-ancestors) and the canonical hint on the
+  # prompt page. Read at the edge (RUNTIME) and at build.
+  - variable: NEXT_PUBLIC_EMBED_BASE_URL
+    value: "https://embed.voxpop.phonicfactory.com"
+    availability:
+      - BUILD
+      - RUNTIME
+
+  # ── core-api wiring ──────────────────────────────────────────────────────
+  # Browser bundle fetches /api/v1/* cross-origin to this URL; next.config.mjs
+  # also reads it at BUILD for the CSP connect-src/media-src allowlist.
+  - variable: NEXT_PUBLIC_CORE_API_BASE_URL
+    value: "https://api.voxpop.phonicfactory.com"
+    availability:
+      - BUILD
+      - RUNTIME
+  # Server-side (RSC serverProxy) transport to core-api. RUNTIME only.
+  - variable: CORE_API_BASE_URL
+    value: "https://api.voxpop.phonicfactory.com"
+    availability:
+      - RUNTIME
+
+  # ── Runtime ──────────────────────────────────────────────────────────────
+  - variable: GCLOUD_PROJECT
+    value: "vox-pop-simple"
+    availability:
+      - RUNTIME
+  - variable: NODE_ENV
+    value: "production"
+    availability:
+      - RUNTIME
+  # Shared secret for the rate-limit shim (web-api) → core-api's
+  # POST /api/v1/system/rate-limit/check, used by the oembed + csp-report
+  # routes. Same value core-api / apps/web / apps/telephony read. Fails OPEN
+  # if unset, so rate limiting just no-ops rather than 500ing.
+  - variable: SYSTEM_AUTH_TOKEN
+    secret: SYSTEM_AUTH_TOKEN
+    availability:
+      - RUNTIME
