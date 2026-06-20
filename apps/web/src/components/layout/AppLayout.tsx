@@ -7,7 +7,6 @@ import Shell from '@/components/layout/Shell';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { AppSidebar } from '@/components/layout/AppSidebar';
 import { MobileBottomNav } from '@/components/layout/MobileBottomNav';
-import AppFooter from '@/components/layout/AppFooter';
 import { Button } from '@/components/ui/button';
 import { Plus } from 'lucide-react';
 import { PublicPromptHeaderHandle, PublicPageHeaderAction } from '@/components/public/PublicPromptHeaderActions';
@@ -208,10 +207,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 </main>
 
                 {/* Footer — sibling of AppHeader and <main>, pins to bottom via parent flex-col.
-                   - Generic pages: full AppFooter with nav links
-                   - Public prompt pages: minimal privacy + copyright footer
-                   - Dashboard/focus: no footer */}
-                {variant === 'public' && !publicHandle && <AppFooter />}
+                   - Public prompt / profile pages: minimal privacy + copyright footer
+                   - Dashboard / focus / 404: no footer
+                   The old marketing AppFooter (nav columns + legal links) was removed
+                   in the apex→marketing cutover — those links live on apps/marketing. */}
                 {variant === 'public' && publicHandle && (
                     <footer className="shrink-0 w-full max-w-md mx-auto px-4 flex flex-col gap-4">
                         {isPublicPromptPage && (

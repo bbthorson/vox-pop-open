@@ -38,9 +38,6 @@ vi.mock('@/components/layout/AppHeader', () => ({
 vi.mock('@/components/layout/MobileBottomNav', () => ({
     MobileBottomNav: () => <div data-testid="mock-mobile-nav" />
 }));
-vi.mock('@/components/layout/AppFooter', () => ({
-    default: () => <div data-testid="mock-footer" />
-}));
 vi.mock('@/components/features/user/PermissionCheckModal', () => ({
     PermissionCheckModal: () => <div data-testid="mock-permission-modal" />
 }));
