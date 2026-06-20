@@ -185,6 +185,66 @@ Firebase phone-OTP is browser↔Firebase (Google), unrelated to this.
 - Move the `?mode=embed` prompt rendering out of `apps/web` into `apps/public` so
   the embed widget's iframe has a `prompts.`-hosted target.
 
+## Gotchas & Implementation details
+
+### 1. Breaking the Circular Dependency (Package Boundaries)
+- **Problem**: `@vox-pop/web-api`'s server-side helpers (`auth-helper.ts`, `session-management.ts`) depend on `sessionVerifier` (slated for `@vox-pop/web-auth`). Conversely, `@vox-pop/web-auth`'s client hook `useAuthenticatedApi` depends on `createAuthenticatedApi` (from `@vox-pop/web-api`).
+- **Resolution**: Place `session-verifier.ts` inside `@vox-pop/web-api` (under server-only code). Because it is `jose`-based and has zero dependencies on Firebase SDKs, this keeps `@vox-pop/web-api` completely free of `@vox-pop/web-auth`. `@vox-pop/web-auth` will then safely depend on `@vox-pop/web-api`.
+
+### 2. Firebase Admin SDK Isolation
+- **Gotcha**: `lib/firebase/admin.ts` imports the heavy `firebase-admin` SDK. Moving it to `@vox-pop/web-auth` risks transitive client-side imports dragging it into browser bundles, triggering build failures.
+- **Resolution**: **Keep `firebase/admin.ts` inside `apps/web`**. The admin SDK is only imported dynamically in developer/test/seeding routes within `apps/web`. The new `apps/public` app does not need admin access. Keeping it in `apps/web` keeps `@vox-pop/web-auth` 100% browser-safe and client-only.
+
+### 3. Subpath Exports for Server vs. Client Code
+- **Gotcha**: `@vox-pop/web-api` contains both browser-safe code (`client.ts`, `envelope.ts`) and server-only code (`server-proxy.ts`, `auth-helper.ts`, `protectedRoute.ts`, `logger.ts`).
+- **Resolution**: Use subpath exports in `@vox-pop/web-api/package.json` to prevent Next.js from bundling server-only libraries (e.g. `pino`, `jose`, `node:crypto`) into client-side components:
+  ```json
+  "exports": {
+    "./client": {
+      "import": "./dist/client.js",
+      "types": "./dist/client.d.ts"
+    },
+    "./server/*": {
+      "import": "./dist/*.js",
+      "types": "./dist/*.d.ts"
+    }
+  }
+  ```
+
+### 4. Dynamic CSP & `frame-ancestors` in Middleware
+- **Gotcha**: Next.js static headers in `next.config.mjs` cannot handle route-specific framing rules dynamically. `apps/public` must block clickjacking on profile pages but allow embedding on prompt pages with `?mode=embed`.
+- **Resolution**: Implement this dynamically in `apps/public/src/middleware.ts` by checking the pathname and query parameters, setting the `Content-Security-Policy` header dynamically:
+  ```typescript
+  const EMBEDDABLE_PATTERN = /^\/[^/]+\/[^/]+$/;
+  const isEmbedMode = searchParams.get('mode') === 'embed';
+  if (EMBEDDABLE_PATTERN.test(pathname) && isEmbedMode) {
+    response.headers.set('Content-Security-Policy', "frame-ancestors 'self' https://embed.voxpop.phonicfactory.com");
+  } else {
+    response.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+    response.headers.set('X-Frame-Options', 'DENY');
+  }
+  ```
+
+### 5. Local Dev Ports and CORS
+- **Gotcha**: `apps/public` runs on port `3002` locally. Browser-direct audio uploads will fail local CORS unless both core-api and the storage emulator allow `http://localhost:3002`.
+- **Resolution**:
+  1. Add `http://localhost:3002` to `cors.json` in the root workspace.
+  2. Update the default fallback array in `apps/core-api/src/app.ts:parseAllowedOrigins()` to include `'http://localhost:3002'`.
+
+### 6. ClientProviders and Layout
+- **Gotcha**: Trying to share `ClientProviders` from `apps/web` is a trap due to local dependencies like `MobileMenuProvider` and `ServiceWorkerRegister`.
+- **Resolution**: Create a lightweight, dedicated `ClientProviders` inside `apps/public/src/components/layout/ClientProviders.tsx` that only mounts necessary components (e.g., `QueryProvider`, `Toaster`, `TooltipProvider`).
+
+### 7. Utility Relocations
+- Move `getAudioProxyUrl` (currently in `apps/web/src/config/dashboard.ts`) into `@vox-pop/web-api` (e.g., `@vox-pop/web-api/client` or `@vox-pop/web-api/audio`) so both apps can share it without importing creator-dashboard configs.
+
+### 8. PWA, Sitemap & Robots.txt Adjustment
+- Delete `sitemap.ts` in `apps/web` (inbox) and configure its `robots.ts` to `disallow: /` to block crawlers from the private dashboard.
+- Move the handle-based `sitemap.ts` dynamic generator to `apps/public` and allow indexation in its `robots.ts`.
+
+### 9. IAM / Secrets Isolation
+- Because `apps/public` runs purely as a client-side user of core-api, it does **not** need the highly privileged `ADMIN_SERVICE_ACCOUNT_JSON` secret, reducing its runtime blast radius.
+
 ## Resolved decisions
 - `@vox-pop/ui` stays a separate package (profile pages Firebase-free).
 - No separate auth app / popup — responder OTP inline via `@vox-pop/web-auth`.

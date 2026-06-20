@@ -34,11 +34,9 @@ telephony door, reply pipeline, inbox, and account model. The mobile product is 
 under its **own brand name** (TBD — § 9); the brand is a presentation/config layer, not a code
 reorganization.
 
-**Android-first.** We target Android first because it is the more permissive platform for call
+**Android-first.** We target Android because it provides the necessary APIs for call
 handling — `CallScreeningService` / `RoleManager` (default-dialer/contacts role) make a genuine
-phone-replacement possible. iOS can only *label/block* via CallKit Call Directory, never silently
-intercept or reroute arbitrary inbound calls. That asymmetry shapes what "capture-all" can mean per
-platform (§ 2) and is why iOS is a fast-follow, not the launch target.
+phone-replacement and native call interception possible.
 
 ---
 
@@ -63,12 +61,9 @@ To actually *stop the interruption before it rings*, the options are:
 - **Give out a Vox Pop number** — the user hands out a Vox Pop-owned number; their real number stays
   private. Clean model, but requires a number-adoption story.
 - **Native OS screening** — Android `CallScreeningService` + `RoleManager` (and the default-dialer /
-  default-contacts roles, which a greenfield CNG build makes possible). **iOS constraint to document
-  loudly:** Call Directory only *labels/blocks*; it cannot intercept/reroute. This asymmetry is why
-  capture-all is Android-led.
+  default-contacts roles, which a greenfield CNG build makes possible) to intercept and screen calls natively.
 
-Capture-all is where the **allowlist becomes behavioral** (decides ring-through vs. async). We
-document the trade-offs so we don't over-promise a uniform experience across platforms.
+Capture-all is where the **allowlist becomes behavioral** (decides ring-through vs. async).
 
 ---
 
@@ -293,7 +288,7 @@ The "separate brand" framing tempts a premature repo split. It shouldn't happen 
   preserves **atomic type changes** across mobile ↔ core-api ↔ telephony ↔ identity. (The greenfield
   rewrite happens **in place** at `apps/mobile/` — new app, same workspace.)
 - **Brand ≠ directory.** The new brand is a **client-config/presentation layer**: app name,
-  `scheme`, deep-link domain in `app.json`; new Android package (+ iOS bundle ID later); store
+  `scheme`, deep-link domain in `app.json`; new Android package; store
   listings; possibly a distinct EAS project. It runs against the **same Firebase project, same
   core-api, same relationships service, same inbox data**. Do **not** rename `apps/mobile/` or the
   `@vox-pop/mobile` workspace for branding.
@@ -354,7 +349,7 @@ Design captured here; code is a later round.
 **Deferred / design-only (documented, not built):** Pruning Mode (swipe grooming), paste-to-contact,
 calendar & call-history context-mining (wanted, but too much for MVP), capture-all (§ 2), scheduled
 callbacks (§ 8), client-side-encrypted sync, blind-pairwise (Argon2id) discovery hardening, spam
-directory (§ 11), iOS parity.
+directory (§ 11).
 
 ### Feature gates (see [`docs/feature-gates.md`](../docs/feature-gates.md))
 
@@ -408,8 +403,7 @@ near-term design doesn't foreclose it.
 ## 13. Open questions
 
 - Brand name for the consumer app (intentionally not chosen here).
-- Per-platform capture-all ceiling (iOS labeling-only vs. Android screening) — how uniform can the
-  promise be?
+- Native call screening capabilities and permissions model on Android.
 - Sync conflict policy beyond LWW if multi-device contention ever shows up.
 - Discovery-directory governance: how aggressively to surface "found on VoxPop," and the
   blind-pairwise migration timing.

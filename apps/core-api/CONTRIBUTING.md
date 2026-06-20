@@ -12,20 +12,26 @@ Thanks for your interest in contributing! Vox Pop follows an open-core model —
 
 ### Setup
 
+Before starting, ensure you have Node 22 (or use the pinned Volta/NVM settings) and Java on your PATH.
+
 ```bash
 git clone https://github.com/bbthorson/vox-pop.git
 cd vox-pop
 npm install
 
-# Copy environment config
-cp apps/web/.env.example apps/web/.env.local
+# Check prerequisites (Node, Java, Firebase CLI, free ports)
+npm run doctor
 
-# Run with Firebase emulators (no Firebase project needed)
-npx firebase emulators:start --only auth,firestore,functions,storage --project demo-vox-pop
-
-# In another terminal
-npm run dev
+# Boot the full development stack (emulators + core-api + Next.js web + seed data)
+npm run dev:stack
 ```
+
+Then open `http://localhost:3000` and sign in locally using the dev tester credentials:
+
+```bash
+curl -X POST http://localhost:3000/api/auth/dev-login
+```
+
 
 ### Project Structure
 

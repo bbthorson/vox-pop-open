@@ -167,31 +167,48 @@ Presets: `write` (10/15min), `read` (60/min), `auth` (5/min), `hourly` (20/hr), 
 
 ---
 
-## Agent Navigation Guide (Specs Reference)
+## Agent Navigation Guide (Documentation & Specs Index)
 
-Read these specific architectural documents when working in their domains:
+Read these architectural and setup documents to understand different parts of the system.
 
-*   **Architecture & REST APIs (two-backend topology):** Read `specs/architecture.md`
-*   **Data Separation (three-tier doors/enrichments/clients model — what goes in core-api vs tier 2 vs apps/web):** Read `specs/data-separation.md`
-*   **AI Enrichment Split (staged migration plan for moving AI fields off ReplyRecord):** Read `specs/archive/ai-enrichment-split.md`
-*   **People Enrichment Split (the design behind `apps/relationships`):** Read `specs/people-enrichment-split.md`. Companion: `specs/people-lexicon-prior-art.md` (AT Proto + vCard/jCard alignment).
-*   **Relationships Service (`apps/relationships/` — tier-2, closed):** per-viewer CRM notes/tags + identity-merge at `enrichments/people/items/{viewerUid}_{targetUid}`. Hono; verifies bearers locally; domain logic in `packages/hosted`. The dashboard composes the People view from core-api's canonical reads + this service's notes/merge-map (core-api stays ignorant of it). See `apps/relationships/README.md`.
-*   **Decoupling Migration (apps/web ↔ apps/core-api split — Phase 4a complete):** Read `specs/decoupling-migration.md`
+### 1. Active Codebase Architecture (What is true today)
+*   **System Boundaries & Topology:** Read `specs/architecture.md`
+*   **Three-Tier Data Separation:** Read `specs/data-separation.md`
 *   **Database & Firestore Model:** Read `specs/data-model.md`
-*   **Background Jobs & Triggers:** Read `specs/cloud-functions.md`
-*   **Authentication & Identity (bearer = ID token OR session cookie):** Read `specs/auth-architecture.md`
+*   **Authentication & Identity**: Read `specs/auth-architecture.md`
+*   **Audio Pipeline (record -> upload -> AI)**: Read `specs/audio-pipeline.md`
 *   **React & Next.js Patterns:** Read `specs/frontend-patterns.md`
-*   **Design System & UI Theme (Workspace):** Read `specs/design-system.md`
-*   **Editorial Register (Public Pages):** Read `specs/design-system-public.md`
-*   **Audio Pipeline (record → upload → AI):** Read `specs/audio-pipeline.md`
-*   **Mobile App (NOTE: the prior `apps/mobile` Expo app was removed 2026-06 and is being rebuilt around a new set of workflows — this spec predates the rebuild and is being reworked; treat as historical/aspirational until updated):** Read `specs/mobile-app.md` — the unified mobile spec ("phone + contacts replacement", Android-first; product strategy, capture phases, hybrid local-first/backend-canonical data model, op-sqlite, contacts/CRM lifecycle + Attic, screening allowlist, contact sync + opt-in discovery directory, callback escape-hatch summary, codebase/hosting, phased build plan). `specs/consumer-call-app.md` is a redirect stub merged into it.
-*   **Scheduled Callbacks (A↔B↔VoxPop bridge escape hatch — design only, Cloud Tasks + telephony; the deep design behind `mobile-app.md` § 8):** Read `specs/callback-scheduling.md`
-*   **AT Protocol Lexicon Alignment:** Read `lexicons/README.md`
-*   **AT Protocol Prompt Publishing (Phase 4c plan, in open-core):** Read `specs/4c-atproto-prompts.md`
-*   **Local Dev Stack (one-command `npm run dev:stack` — emulators + core-api + web + seed; ports, env, dev-login, troubleshooting Node 22 / Java / port collisions):** Read `docs/local-dev.md`
+*   **Design System & Tailwind tokens:** Read `specs/design-system.md`
+*   **Public Page Styling (Editorial):** Read `specs/design-system-public.md`
+*   **Background Jobs & Triggers:** Read `specs/cloud-functions.md`
 *   **Testing Strategy (Emulators):** Read `specs/testing-strategy.md`
-*   **Signed URL Migration:** Read `specs/archive/signed-url-migration.md`
-*   **Upload Scanning Plan:** Read `specs/upload-scanning.md`
-*   **Open-Source Carve-Out Runbook (Phase 4b):** Read `docs/4b-carveout-runbook.md`
-*   **Feature Gates (pre-beta paid-feature registry):** Read `docs/feature-gates.md` whenever building a feature that should be paid-gated — add an entry, ship ungated, gates go in via one consolidated pass before beta.
-*   **Tech Debt, Architecture Drift, and remaining work (the single "what's left" registry — AT Protocol polish, loading-paradigm candidates, deferred migrations):** Read `docs/tech-debt.md`.
+*   **Monorepo Applications Catalog:** Read `apps/README.md`
+*   **AT Protocol Lexicons:** Read `lexicons/README.md`
+
+### 2. Active Work in Progress (WIP)
+*   **Apps Public Capture Split**: Read `specs/apps-public-split.md` (planned extraction of capturing pages to `apps/public`)
+*   **Workspace Repository Split Plan**: Read `specs/plan-d-repo-split.md` (decoupling platform vs. connectors)
+
+### 3. Future & Deferred Designs (Not yet fully implemented)
+*   **Android Call-Killer & Contacts CRM App**: Read `specs/future/mobile-app.md`
+*   **Scheduled Callback Escape Hatch**: Read `specs/future/callback-scheduling.md`
+*   **Upload Anti-Virus Scanning (ClamAV)**: Read `specs/future/upload-scanning.md`
+
+### 4. Setup, Operations & Health
+*   **Local Dev Stack Configuration**: Read `docs/local-dev.md`
+*   **Open-Source Sync Runbook (Phase 4b)**: Read `docs/4b-carveout-runbook.md`
+*   **Feature Gates (Paid features registry)**: Read `docs/feature-gates.md`
+*   **Tech Debt & Drift Registry**: Read `docs/tech-debt.md`
+
+### 5. Historical Archives (Completed Migrations & Snapshot Audits)
+*   *Hono API Extraction Plan*: `specs/archive/decoupling-migration.md`
+*   *Hono API Extraction Execution Log*: `docs/archive/phase-4a-execution.md`
+*   *Plan A API Contract Lock*: `specs/archive/plan-a-core-api-contract.md`
+*   *Plan B Connector Primitives*: `specs/archive/plan-b-connector-boundaries.md`
+*   *Plan C Astro Docs Layout*: `specs/archive/plan-c-docs-diataxis.md`
+*   *People CRM Enrichment Split*: `specs/archive/people-enrichment-split.md`
+*   *People Lexicon Research Prior-Art*: `specs/archive/people-lexicon-prior-art.md`
+*   *June 2026 Security Audit*: `docs/archive/security-audit-2026-06.md`
+*   *June 2026 UX Audit*: `docs/archive/ux-audit-2026-06.md`
+*   *Signed URL Migration*: `specs/archive/signed-url-migration.md`
+*   *AI Enrichment Split (original)*: `specs/archive/ai-enrichment-split.md`

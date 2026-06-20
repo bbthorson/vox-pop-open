@@ -14,8 +14,8 @@ const API_DIR = path.resolve(__dirname, '../app/api');
 // The canonical OpenAPI spec is now generated into `apps/core-api/openapi.json`
 // (single source of truth, rendered on the Starlight docs site). apps/web no
 // longer hosts a spec, so this coverage check validates apps/web's residual
-// `/api/*` routes against the human-readable reference, `docs/API.md`.
-const INTERNAL_DOCS_FILE = path.resolve(__dirname, '../../../../docs/API.md');
+// `/api/*` routes against the local web application README, `apps/web/README.md`.
+const INTERNAL_DOCS_FILE = path.resolve(__dirname, '../../README.md');
 
 // Normalize Next.js [param] brackets to OpenAPI {param} braces
 function normalizePath(p: string): string {
