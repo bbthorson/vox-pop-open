@@ -7,7 +7,7 @@ import { EmptyState } from '@vox-pop/ui/components/ui/EmptyState';
 import { Archive, ArrowLeft, BarChart3, Eye } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
-import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
+import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { PanelHeader } from '@/components/layout/PanelHeader';
 import { PromptActionMenu } from '../PromptActionMenu';
 

@@ -2,8 +2,8 @@ import 'server-only';
 import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { verifySessionCookie, type VerifiedSession } from '@/lib/auth/session-verifier';
-import { SESSION_COOKIE_NAME } from '@/lib/constants';
+import { verifySessionCookie, type VerifiedSession } from '@vox-pop/web-api/session-verifier';
+import { SESSION_COOKIE_NAME } from '@vox-pop/web-api/constants';
 import { getRedirectPath } from '@/lib/navigation';
 
 /**

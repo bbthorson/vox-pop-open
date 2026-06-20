@@ -1,11 +1,11 @@
 'use server';
 
 import { NextRequest, NextResponse } from 'next/server';
-import { withErrorHandler } from '@/lib/api/withErrorHandler';
-import { verifyOrigin } from '@/lib/api/security';
-import { ensureSessionCookie } from '@/lib/api/session-management';
-import { SESSION_COOKIE_NAME } from '@/lib/constants';
-import { rateLimit, RATE_LIMITS } from '@/lib/api/rate-limit';
+import { withErrorHandler } from '@vox-pop/web-api/withErrorHandler';
+import { verifyOrigin } from '@vox-pop/web-api/security';
+import { ensureSessionCookie } from '@vox-pop/web-api/session-management';
+import { SESSION_COOKIE_NAME } from '@vox-pop/web-api/constants';
+import { rateLimit, RATE_LIMITS } from '@vox-pop/web-api/rate-limit';
 
 /**
  * Creates or refreshes a session cookie.

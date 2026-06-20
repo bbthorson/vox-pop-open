@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
+import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import type { ReplyView } from 'shared/types/views';
 import { toast } from 'sonner';
 

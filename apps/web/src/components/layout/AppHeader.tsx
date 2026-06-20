@@ -7,7 +7,7 @@ import { usePathname } from 'next/navigation';
 import { Settings, X } from 'lucide-react';
 import { Button } from '@vox-pop/ui/components/ui/button';
 import { cn } from '@vox-pop/ui/lib/utils';
-import { APP_CONFIG } from '@/config/app';
+import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 
 interface AppHeaderProps {
     /** Header variant determines which features are shown */

@@ -3,7 +3,7 @@
 import { PeopleClient } from '@/components/features/dashboard/PeopleClient';
 import { Skeleton } from '@vox-pop/ui/components/ui/skeleton';
 import { TIMING } from '@/config/timing';
-import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
+import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { useAuthedQuery } from '@/hooks/use-authed-query';
 import type { EnrichedReplier } from 'shared/types/views';
 

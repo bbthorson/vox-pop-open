@@ -16,7 +16,7 @@ vi.mock('next/navigation', () => ({
 // (useAuthState/useAuthAdapter) + useAuthenticatedApi instead of useAuth.
 // Mock the port hooks directly — the test only asserts the component
 // renders, so a signed-in state + a stubbed adapter/api suffice.
-vi.mock('@/components/auth/auth-adapter-scope', () => ({
+vi.mock('@vox-pop/web-auth/components/auth/auth-adapter-scope', () => ({
   useAuthState: () => ({
     status: 'signed-in',
     user: { uid: 'user-1', phoneNumber: '+1234567890' },
@@ -29,7 +29,7 @@ vi.mock('@/components/auth/auth-adapter-scope', () => ({
   }),
 }));
 
-vi.mock('@/components/auth/use-authenticated-api', () => ({
+vi.mock('@vox-pop/web-auth/components/auth/use-authenticated-api', () => ({
   // CallForwardingSetup (rendered inside SettingsForm) reads
   // `authenticatedApi.telephony.{get,post,delete}` to hit
   // apps/telephony directly post-PR-E4. Stub all three so the
@@ -48,7 +48,7 @@ vi.mock('@/components/notifications/NotificationManager', () => ({
   EnableNotificationsButton: () => <div data-testid="mock-notifications-button" />
 }));
 
-vi.mock('@/lib/firebase/client', () => ({
+vi.mock('@vox-pop/web-auth/lib/firebase/client', () => ({
   storage: {},
 }));
 

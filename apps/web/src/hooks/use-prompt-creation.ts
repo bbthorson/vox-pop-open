@@ -1,7 +1,7 @@
 import { useReducer, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
+import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 
 // 1. State Interface and Action Types
 
@@ -244,7 +244,7 @@ export function usePromptCreation({
       // The returned URL is path-based (no download token), so the eventual
       // storage.rules lockdown can take effect. `contentType` rides on the
       // blob; core-api derives the extension from the blob's MIME type.
-      const { uploadAudioViaCore } = await import('@/lib/api/upload-audio');
+      const { uploadAudioViaCore } = await import('@vox-pop/web-api/upload-audio');
       const ext = contentType.includes('mp4') || contentType.includes('m4a') ? 'm4a' : 'webm';
       const audioUrl = await uploadAudioViaCore(audioBlob, authenticatedApi.raw, `prompt.${ext}`);
 

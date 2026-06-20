@@ -4,7 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { User, LogIn } from 'lucide-react';
 import { Button } from '@vox-pop/ui/components/ui/button';
-import { useAuthState } from '@/components/auth/auth-adapter-scope';
+import { useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 
 /**
  * Centered @handle link for the header on public prompt pages.

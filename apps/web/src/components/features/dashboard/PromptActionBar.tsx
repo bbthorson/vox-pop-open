@@ -6,7 +6,7 @@ import { Archive, Eye } from 'lucide-react';
 import { Button } from '@vox-pop/ui/components/ui/button';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
-import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
+import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { PromptActionMenu } from './PromptActionMenu';
 
 interface PromptActionBarProps {

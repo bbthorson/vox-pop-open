@@ -43,6 +43,8 @@
     "@vox-pop/embed-ui": "*",
     "@vox-pop/shared": "*",
     "@vox-pop/ui": "*",
+    "@vox-pop/web-api": "*",
+    "@vox-pop/web-auth": "*",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",

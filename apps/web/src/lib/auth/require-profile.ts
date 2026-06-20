@@ -3,9 +3,9 @@ import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { requireSession } from '@/lib/auth/require-session';
-import { serverProxy } from '@/lib/api/server-proxy';
+import { serverProxy } from '@vox-pop/web-api/server-proxy';
 import { getRedirectPath } from '@/lib/navigation';
-import { SESSION_COOKIE_NAME } from '@/lib/constants';
+import { SESSION_COOKIE_NAME } from '@vox-pop/web-api/constants';
 
 type UserProfile = NonNullable<
     Awaited<ReturnType<typeof serverProxy.users.getCachedUserByUid>>

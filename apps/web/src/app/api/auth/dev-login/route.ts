@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { SESSION_COOKIE_NAME, SESSION_DURATION_SECONDS } from '@/lib/constants';
+import { SESSION_COOKIE_NAME, SESSION_DURATION_SECONDS } from '@vox-pop/web-api/constants';
 
 // Test user configuration
 const TEST_USER = {

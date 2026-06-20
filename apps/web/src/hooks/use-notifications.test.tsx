@@ -3,7 +3,7 @@ import { renderHook, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { AuthPort, AuthState } from '@vox-pop/core/ports/auth-port';
 import { ok, err } from '@vox-pop/core/ports/auth-port';
-import { AuthAdapterScope } from '@/components/auth/auth-adapter-scope';
+import { AuthAdapterScope } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { useNotifications } from './use-notifications';
 
 /**
@@ -24,7 +24,7 @@ vi.mock('sonner', () => ({
 
 // FCM client surface: report supported so the signed-out gate (not the
 // unsupported gate) is the one under test.
-vi.mock('@/lib/firebase/client', () => ({
+vi.mock('@vox-pop/web-auth/lib/firebase/client', () => ({
     db: { __db: true },
     app: { __app: true },
     getMessaging: vi.fn(() => ({})),
@@ -86,7 +86,7 @@ describe('useNotifications', () => {
         });
 
         // No token lookup or HTTP — the guard returns before touching FCM.
-        const { getToken } = await import('@/lib/firebase/client');
+        const { getToken } = await import('@vox-pop/web-auth/lib/firebase/client');
         expect(getToken).not.toHaveBeenCalled();
     });
 });

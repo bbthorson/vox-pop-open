@@ -6,7 +6,7 @@ import {
     type UseQueryResult,
     type UseInfiniteQueryResult,
 } from '@tanstack/react-query';
-import { useAuthState } from '@/components/auth/auth-adapter-scope';
+import { useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { useAuthedQuery, useAuthedInfiniteQuery } from './use-authed-query';
 
 // Fully mock React Query so we can assert on the `enabled` flag the wrappers
@@ -17,7 +17,7 @@ vi.mock('@tanstack/react-query', () => ({
 }));
 
 // Controllable auth state — set per test via `setAuth(...)`.
-vi.mock('@/components/auth/auth-adapter-scope', () => ({
+vi.mock('@vox-pop/web-auth/components/auth/auth-adapter-scope', () => ({
     useAuthState: vi.fn(),
 }));
 

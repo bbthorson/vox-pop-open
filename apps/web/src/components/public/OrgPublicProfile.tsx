@@ -20,7 +20,7 @@ import { Globe, Headphones, Mic } from 'lucide-react';
 import { getInitials } from '@vox-pop/ui/lib/utils/get-initials';
 import { jsonLd } from '@vox-pop/ui/lib/utils/json-ld';
 import { safeHref } from '@vox-pop/ui/lib/utils/safe-href';
-import { APP_CONFIG } from '@/config/app';
+import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 
 interface OrgPublicProfileProps {
     org: OrganizationView;

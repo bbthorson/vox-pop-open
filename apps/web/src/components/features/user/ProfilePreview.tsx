@@ -3,7 +3,7 @@
 import React from 'react';
 import { Avatar, AvatarFallback, AvatarImage } from '@vox-pop/ui/components/ui/avatar';
 import { getInitials } from '@vox-pop/ui/lib/utils/get-initials';
-import { APP_CONFIG } from '@/config/app';
+import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 
 /**
  * Live preview of the public `/@handle` page, driven by SettingsForm state.

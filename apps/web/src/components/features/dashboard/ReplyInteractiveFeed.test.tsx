@@ -8,7 +8,7 @@ import { PromptRecord, ReplyRecord } from 'shared/types/records';
 import { PromptView, ReplyView, ProfileView } from 'shared/types/views';
 
 // Mock Firebase client to prevent module-level initialization errors
-vi.mock('@/lib/firebase/client', () => ({
+vi.mock('@vox-pop/web-auth/lib/firebase/client', () => ({
     app: undefined,
     auth: { onAuthStateChanged: vi.fn(), currentUser: null },
     db: {},
@@ -72,7 +72,7 @@ vi.mock('sonner', () => ({
 }));
 
 // Mock api client (kept for any residual same-origin callsites)
-vi.mock('@/lib/api/client', () => ({
+vi.mock('@vox-pop/web-api/client', () => ({
     api: {
         patch: vi.fn().mockResolvedValue({}),
     },

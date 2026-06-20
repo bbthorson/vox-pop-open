@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAtprotoOAuthClient } from '@/lib/atproto/client';
-import { rateLimit, RATE_LIMITS } from '@/lib/api/rate-limit';
+import { rateLimit, RATE_LIMITS } from '@vox-pop/web-api/rate-limit';
 import { z } from 'zod';
 
 export const dynamic = 'force-dynamic';

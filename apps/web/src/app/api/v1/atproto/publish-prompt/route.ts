@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { protectedRoute } from '@/lib/api/protectedRoute';
-import { RATE_LIMITS } from '@/lib/api/rate-limit';
+import { protectedRoute } from '@vox-pop/web-api/protectedRoute';
+import { RATE_LIMITS } from '@vox-pop/web-api/rate-limit';
 import { publishPromptToAtproto, AtprotoNoSessionError } from '@/lib/atproto/publisher';
-import logger from '@/lib/logger';
+import logger from '@vox-pop/web-api/logger';
 
 export const dynamic = 'force-dynamic';
 

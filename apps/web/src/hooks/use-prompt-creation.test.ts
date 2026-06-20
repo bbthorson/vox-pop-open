@@ -24,7 +24,7 @@ vi.mock('next/navigation', () => ({
 const mockUploadAudioViaCore = vi.fn().mockResolvedValue(
   'https://storage.googleapis.com/bucket/audio/user123/123.webm',
 );
-vi.mock('@/lib/api/upload-audio', () => ({
+vi.mock('@vox-pop/web-api/upload-audio', () => ({
   uploadAudioViaCore: mockUploadAudioViaCore,
 }));
 
@@ -36,7 +36,7 @@ const mockApiPostData = vi.fn().mockResolvedValue({ promptId: 'prompt789' });
 const mockApiRaw = vi.fn();
 // The hook now gets its client from `useAuthenticatedApi()` (Phase C),
 // not `useAuth().authenticatedApi` — mock the new hook.
-vi.mock('@/components/auth/use-authenticated-api', () => ({
+vi.mock('@vox-pop/web-auth/components/auth/use-authenticated-api', () => ({
   useAuthenticatedApi: () => ({ postData: mockApiPostData, raw: mockApiRaw }),
 }));
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
-import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
+import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { useAuthedQuery } from '@/hooks/use-authed-query';
 import type { ReplyView } from 'shared/types/views';
 import { TIMING } from '@/config/timing';

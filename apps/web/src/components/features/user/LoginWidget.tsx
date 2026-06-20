@@ -11,7 +11,7 @@ import {
   doc,
   getDoc,
   setDoc,
-} from '@/lib/firebase/client';
+} from '@vox-pop/web-auth/lib/firebase/client';
 
 import { Button } from '@vox-pop/ui/components/ui/button';
 import { Input } from "@vox-pop/ui/components/ui/input";
@@ -19,17 +19,17 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Loader2, ArrowLeft, AtSign } from 'lucide-react';
 import { OtpInput } from '@/components/public/OtpInput';
 import { toast } from 'sonner';
-import { useAuthAdapter, useAuthState } from '../../auth/auth-adapter-scope';
-import { useAuthenticatedApi } from '../../auth/use-authenticated-api';
-import { describeAuthError } from '@/lib/auth/auth-error-messages';
-import { usePhoneOtpFlow } from '@/components/auth/use-phone-otp-flow';
-import { PhoneInput } from '@/components/auth/PhoneInput';
-import { formatPhone } from '@/lib/phone-format';
+import { useAuthAdapter, useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
+import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
+import { describeAuthError } from '@vox-pop/web-auth/lib/auth/auth-error-messages';
+import { usePhoneOtpFlow } from '@vox-pop/web-auth/components/auth/use-phone-otp-flow';
+import { PhoneInput } from '@vox-pop/web-auth/components/auth/PhoneInput';
+import { formatPhone } from '@vox-pop/web-auth/lib/phone-format';
 import type { ProfileView } from 'shared/types/views';
 import { getRedirectPath } from '@/lib/navigation';
-import { APP_CONFIG } from '@/config/app';
+import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 import { getMaxDigits } from '@vox-pop/ui/components/ui/CountryCodeSelect';
-import { api, ApiError } from '@/lib/api/client';
+import { api, ApiError } from '@vox-pop/web-api/client';
 
 // Shared phase-transition props — slide-up feel between steps, matching the
 // AuthGate/AuthGateSheet flow on the prompt page.

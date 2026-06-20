@@ -7,9 +7,9 @@ import { Button } from "@vox-pop/ui/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@vox-pop/ui/components/ui/alert";
 import { Loader2, AlertCircle, CheckCircle2 } from "lucide-react";
 import AuthPageLayout from "@/components/layout/AuthPageLayout";
-import { auth } from "@/lib/firebase/client";
+import { auth } from "@vox-pop/web-auth/lib/firebase/client";
 import { signInWithCustomToken } from "firebase/auth";
-import { api, ApiError } from '@/lib/api/client';
+import { api, ApiError } from '@vox-pop/web-api/client';
 
 export default function DevLoginPage() {
     const [isLoading, setIsLoading] = useState(false);

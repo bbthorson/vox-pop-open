@@ -3,12 +3,12 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Check, Loader2, Phone } from 'lucide-react';
-import { useAuthState } from '@/components/auth/auth-adapter-scope';
-import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
-import { describeAuthError } from '@/lib/auth/auth-error-messages';
-import { usePhoneOtpFlow } from '@/components/auth/use-phone-otp-flow';
-import { PhoneInput } from '@/components/auth/PhoneInput';
-import { formatPhone } from '@/lib/phone-format';
+import { useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
+import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
+import { describeAuthError } from '@vox-pop/web-auth/lib/auth/auth-error-messages';
+import { usePhoneOtpFlow } from '@vox-pop/web-auth/components/auth/use-phone-otp-flow';
+import { PhoneInput } from '@vox-pop/web-auth/components/auth/PhoneInput';
+import { formatPhone } from '@vox-pop/web-auth/lib/phone-format';
 import { useTwoDotsAuth } from './TwoDotsAuthContext';
 import { OtpInput } from './OtpInput';
 import { Button } from '@vox-pop/ui/components/ui/button';

@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { EnrichedReplier, ProfileView, ReplyView } from 'shared/types/views';
 import { PersonDetailPanel } from './PersonDetailPanel';
 
-vi.mock('@/lib/firebase/client', () => ({
+vi.mock('@vox-pop/web-auth/lib/firebase/client', () => ({
     app: undefined,
     auth: { onAuthStateChanged: vi.fn(), currentUser: null },
     db: {},
@@ -36,7 +36,7 @@ const mockAuthenticatedApi = {
         deleteData: vi.fn(),
     },
 };
-vi.mock('@/components/auth/use-authenticated-api', () => ({
+vi.mock('@vox-pop/web-auth/components/auth/use-authenticated-api', () => ({
     useAuthenticatedApi: () => mockAuthenticatedApi,
 }));
 

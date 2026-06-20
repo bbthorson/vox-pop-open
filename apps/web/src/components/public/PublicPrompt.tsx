@@ -5,14 +5,14 @@ import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { ProfileViewBasic, PromptView } from 'shared/types/views';
-import { APP_CONFIG } from '@/config/app';
+import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 import { getAudioProxyUrl } from '@/config/dashboard';
 import { Share2 } from 'lucide-react';
-import { useAuthAdapter, useAuthState } from '@/components/auth/auth-adapter-scope';
-import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
+import { useAuthAdapter, useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
+import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { jsonLd } from '@vox-pop/ui/lib/utils/json-ld';
 import { cn } from '@vox-pop/ui/lib/utils';
-import { uploadAudioViaCore } from '@/lib/api/upload-audio';
+import { uploadAudioViaCore } from '@vox-pop/web-api/upload-audio';
 
 import { TwoDotsAuthProvider, useTwoDotsAuth } from './TwoDotsAuthContext';
 import { AuthGateSheet } from './AuthGateSheet';

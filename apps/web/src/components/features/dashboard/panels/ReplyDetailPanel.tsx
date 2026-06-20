@@ -11,7 +11,7 @@ import { getInitials } from '@vox-pop/ui/lib/utils/get-initials';
 import { formatDuration } from '@vox-pop/ui/lib/utils';
 import { DotMark, ListenDot } from '@vox-pop/embed-ui';
 import { NotesField } from '../NotesField';
-import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
+import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { getAudioProxyUrl } from '@/config/dashboard';
 
 interface ReplyDetailPanelProps {

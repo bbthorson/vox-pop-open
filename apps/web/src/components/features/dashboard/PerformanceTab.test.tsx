@@ -6,7 +6,7 @@ import type { PromptView, ProfileView } from 'shared/types/views';
 import { PerformanceTab } from './PerformanceTab';
 
 // Firebase client init runs at module load on some imports below; stub it.
-vi.mock('@/lib/firebase/client', () => ({
+vi.mock('@vox-pop/web-auth/lib/firebase/client', () => ({
     app: undefined,
     auth: { onAuthStateChanged: vi.fn(), currentUser: null },
     db: {},

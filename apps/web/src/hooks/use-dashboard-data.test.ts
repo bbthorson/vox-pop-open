@@ -13,7 +13,7 @@ vi.mock('@tanstack/react-query', () => ({
 // The hook gets its client from `useAuthenticatedApi()` (Phase C). React
 // Query is fully mocked below, so the client is never actually invoked —
 // this just satisfies the hook's render-time call.
-vi.mock('@/components/auth/use-authenticated-api', () => ({
+vi.mock('@vox-pop/web-auth/components/auth/use-authenticated-api', () => ({
   useAuthenticatedApi: () => ({
     get: vi.fn(),
     getData: vi.fn(),
@@ -26,7 +26,7 @@ vi.mock('@/components/auth/use-authenticated-api', () => ({
 // The hooks now run through `useAuthedQuery`/`useAuthedInfiniteQuery`, which
 // gate `enabled` on auth-readiness. Sign the viewer in so the gate is open and
 // the `enabled` assertions below reflect the caller's own condition.
-vi.mock('@/components/auth/auth-adapter-scope', () => ({
+vi.mock('@vox-pop/web-auth/components/auth/auth-adapter-scope', () => ({
   useAuthState: () => ({ status: 'signed-in' }),
 }));
 

@@ -1,6 +1,6 @@
 import type { PromptView, ReplyView } from 'shared/types/views';
 import { useMemo } from 'react';
-import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
+import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { useAuthedInfiniteQuery, useAuthedQuery } from '@/hooks/use-authed-query';
 
 // Paginated standard shape post envelope-Phase-3: `data.items` holds

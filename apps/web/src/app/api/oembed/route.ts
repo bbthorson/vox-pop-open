@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { APP_CONFIG } from '@/config/app';
-import { serverProxy } from '@/lib/api/server-proxy';
-import { rateLimit, RATE_LIMITS } from '@/lib/api/rate-limit';
+import { APP_CONFIG } from '@vox-pop/web-api/config/app';
+import { serverProxy } from '@vox-pop/web-api/server-proxy';
+import { rateLimit, RATE_LIMITS } from '@vox-pop/web-api/rate-limit';
 
 export const revalidate = 300;
 

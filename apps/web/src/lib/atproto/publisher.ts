@@ -4,7 +4,7 @@ import type { BlobRef } from 'shared/types/blob';
 import { NSID } from 'shared/nsid';
 import { promptRecordToLexicon } from '@vox-pop/core/services/atproto-lexicon';
 import { getAtprotoOAuthClient } from './client';
-import logger from '@/lib/logger';
+import logger from '@vox-pop/web-api/logger';
 
 /**
  * Publishes a prompt to the user's AT Protocol PDS at the

@@ -17,7 +17,7 @@ vi.mock('next/navigation', () => ({
 // Mock Firebase client — PublicPrompt imports RecaptchaVerifier directly;
 // without this mock the firebase SDK tries to initialize and throws
 // "Missing App configuration value: projectId".
-vi.mock('@/lib/firebase/client', () => ({
+vi.mock('@vox-pop/web-auth/lib/firebase/client', () => ({
   RecaptchaVerifier: vi.fn(),
 }));
 

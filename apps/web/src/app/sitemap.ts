@@ -1,6 +1,6 @@
 import { MetadataRoute } from 'next';
-import { serverProxy } from '@/lib/api/server-proxy';
-import { APP_CONFIG } from '@/config/app';
+import { serverProxy } from '@vox-pop/web-api/server-proxy';
+import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 
 /**
  * Sitemap generator for SEO.

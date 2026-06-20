@@ -3,23 +3,23 @@ import { NextRequest } from 'next/server';
 import { MOCK_RATE_LIMITS } from '@/test/api-helpers';
 
 vi.mock('server-only', () => ({}));
-vi.mock('@/lib/api/rate-limit', () => ({
+vi.mock('@vox-pop/web-api/rate-limit', () => ({
   rateLimit: vi.fn().mockResolvedValue(null),
   RATE_LIMITS: MOCK_RATE_LIMITS,
 }));
-vi.mock('@/lib/api/security', () => ({
+vi.mock('@vox-pop/web-api/security', () => ({
   verifyOrigin: vi.fn(() => null),
 }));
-vi.mock('@/lib/api/session-management', () => ({
+vi.mock('@vox-pop/web-api/session-management', () => ({
   ensureSessionCookie: vi.fn(),
 }));
-vi.mock('@/lib/constants', () => ({
+vi.mock('@vox-pop/web-api/constants', () => ({
   SESSION_COOKIE_NAME: '__session',
 }));
-vi.mock('@/lib/logger', () => ({ default: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() }, correlationId: () => 'test-req-id' }));
+vi.mock('@vox-pop/web-api/logger', () => ({ default: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() }, correlationId: () => 'test-req-id' }));
 
-import { verifyOrigin } from '@/lib/api/security';
-import { ensureSessionCookie } from '@/lib/api/session-management';
+import { verifyOrigin } from '@vox-pop/web-api/security';
+import { ensureSessionCookie } from '@vox-pop/web-api/session-management';
 import { NextResponse } from 'next/server';
 import { POST, DELETE } from './route';
 

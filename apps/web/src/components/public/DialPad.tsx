@@ -4,7 +4,7 @@ import React, { useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Delete } from 'lucide-react';
 import CountryCodeSelect, { type CountryCode, getMaxDigits } from '@vox-pop/ui/components/ui/CountryCodeSelect';
-import { APP_CONFIG } from '@/config/app';
+import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 
 interface DialPadProps {
     /** Error message to display */

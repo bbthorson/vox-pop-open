@@ -1,4 +1,4 @@
-import { functions, httpsCallable } from '@/lib/firebase/client';
+import { functions, httpsCallable } from '@vox-pop/web-auth/lib/firebase/client';
 
 // =============================================================================
 // Types

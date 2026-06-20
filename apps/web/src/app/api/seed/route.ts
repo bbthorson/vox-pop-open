@@ -1,5 +1,5 @@
 import { NextResponse, NextRequest } from 'next/server';
-import { rateLimit, RATE_LIMITS } from '@/lib/api/rate-limit';
+import { rateLimit, RATE_LIMITS } from '@vox-pop/web-api/rate-limit';
 
 export const dynamic = 'force-dynamic';
 

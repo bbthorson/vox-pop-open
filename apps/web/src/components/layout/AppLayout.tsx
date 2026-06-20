@@ -13,7 +13,7 @@ import { PublicPromptHeaderHandle, PublicPageHeaderAction } from '@/components/p
 import { DashboardTabProvider } from '@/contexts/DashboardTabContext';
 import { useLayoutVariant } from '@/hooks/use-layout-variant';
 import { cn } from '@vox-pop/ui/lib/utils';
-import { APP_CONFIG } from '@/config/app';
+import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 import type { DashboardTab } from '@/components/features/dashboard/UnifiedDashboardClient';
 
 /**

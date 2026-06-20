@@ -4,7 +4,7 @@ import LoginWidget from './LoginWidget';
 import { useSearchParams, useRouter } from 'next/navigation';
 import type { AuthPort, AuthState } from '@vox-pop/core/ports/auth-port';
 import { ok, err } from '@vox-pop/core/ports/auth-port';
-import { AuthAdapterScope } from '@/components/auth/auth-adapter-scope';
+import { AuthAdapterScope } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import React from 'react';
 
 // Phase C: LoginWidget reads the AuthPort (useAuthState / useAuthAdapter /
@@ -17,7 +17,7 @@ vi.mock('next/navigation', () => ({
     useRouter: vi.fn(),
 }));
 
-vi.mock('@/lib/firebase/client', () => ({
+vi.mock('@vox-pop/web-auth/lib/firebase/client', () => ({
     db: {},
     doc: vi.fn(),
     getDoc: vi.fn(),

@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { APP_CONFIG } from '@/config/app';
+import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 import { getAudioProxyUrl } from '@/config/dashboard';
 import type { PromptView, ProfileView, OrganizationView } from 'shared/types/views';
 

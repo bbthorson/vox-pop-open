@@ -1,5 +1,5 @@
 import { MetadataRoute } from 'next';
-import { APP_CONFIG } from '@/config/app';
+import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 
 export default function robots(): MetadataRoute.Robots {
     return {

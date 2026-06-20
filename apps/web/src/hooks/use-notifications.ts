@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useAuthState } from '@/components/auth/auth-adapter-scope';
-import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
+import { useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
+import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import {
     db,
     app,
@@ -10,7 +10,7 @@ import {
     doc,
     getDoc,
     firebaseConfig,
-} from '@/lib/firebase/client';
+} from '@vox-pop/web-auth/lib/firebase/client';
 import { toast } from 'sonner';
 
 // VAPID key from Firebase Project Settings > Cloud Messaging > Web configuration

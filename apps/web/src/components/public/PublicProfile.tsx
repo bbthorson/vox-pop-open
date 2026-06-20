@@ -6,7 +6,7 @@ import { ProfileViewBasic, PromptViewPublic } from 'shared/types/views';
 import { Avatar, AvatarFallback, AvatarImage } from '@vox-pop/ui/components/ui/avatar';
 import { getInitials } from '@vox-pop/ui/lib/utils/get-initials';
 import { jsonLd } from '@vox-pop/ui/lib/utils/json-ld';
-import { APP_CONFIG } from '@/config/app';
+import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 
 import { EditorialPromptCard } from '@/components/public/EditorialPromptCard';
 import { EditorialDivider } from '@/components/public/EditorialDivider';

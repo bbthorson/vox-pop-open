@@ -2,17 +2,17 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createTestRequest, createParams, parseResponse, MOCK_RATE_LIMITS } from '@/test/api-helpers';
 
 vi.mock('server-only', () => ({}));
-vi.mock('@/lib/api/rate-limit', () => ({
+vi.mock('@vox-pop/web-api/rate-limit', () => ({
   rateLimit: vi.fn(),
   RATE_LIMITS: MOCK_RATE_LIMITS,
 }));
-vi.mock('@/lib/api/auth-helper', () => ({
+vi.mock('@vox-pop/web-api/auth-helper', () => ({
   getAuthenticatedUid: vi.fn(),
 }));
-vi.mock('@/lib/api/security', () => ({
+vi.mock('@vox-pop/web-api/security', () => ({
   verifyOrigin: vi.fn(() => null),
 }));
-vi.mock('@/lib/logger', () => ({ default: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() }, correlationId: () => 'test-req-id' }));
+vi.mock('@vox-pop/web-api/logger', () => ({ default: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() }, correlationId: () => 'test-req-id' }));
 
 const mockAuthorize = vi.fn();
 vi.mock('@/lib/atproto/client', () => ({
@@ -21,7 +21,7 @@ vi.mock('@/lib/atproto/client', () => ({
   }),
 }));
 
-import { getAuthenticatedUid } from '@/lib/api/auth-helper';
+import { getAuthenticatedUid } from '@vox-pop/web-api/auth-helper';
 import { POST } from './route';
 
 describe('POST /api/v1/atproto/authorize', () => {

@@ -8,7 +8,7 @@ import { PromptActionMenu } from './PromptActionMenu';
 // PromptActionMenu doesn't call useAuth itself, but the imported
 // ShareVideoDialog graph reaches authenticatedApi at module load on some
 // branches. Mock defensively so tests don't try to hit Firebase.
-vi.mock('@/lib/firebase/client', () => ({
+vi.mock('@vox-pop/web-auth/lib/firebase/client', () => ({
     app: undefined,
     auth: { onAuthStateChanged: vi.fn(), currentUser: null },
     db: {},

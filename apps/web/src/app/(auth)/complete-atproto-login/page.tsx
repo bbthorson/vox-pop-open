@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { auth } from '@/lib/firebase/client';
+import { auth } from '@vox-pop/web-auth/lib/firebase/client';
 import { signInWithCustomToken, signOut } from 'firebase/auth';
 import { Loader2, AlertCircle } from 'lucide-react';
 import AuthPageLayout from '@/components/layout/AuthPageLayout';

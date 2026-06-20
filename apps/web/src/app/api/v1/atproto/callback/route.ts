@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAtprotoOAuthClient } from '@/lib/atproto/client';
-import { APP_CONFIG } from '@/config/app';
-import logger from '@/lib/logger';
+import { APP_CONFIG } from '@vox-pop/web-api/config/app';
+import logger from '@vox-pop/web-api/logger';
 
 export const dynamic = 'force-dynamic';
 

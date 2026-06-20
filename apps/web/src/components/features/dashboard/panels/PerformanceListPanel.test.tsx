@@ -4,7 +4,7 @@ import { describe, it, expect, vi } from 'vitest';
 import type { PromptView, ProfileView } from 'shared/types/views';
 import { PerformanceListPanel } from './PerformanceListPanel';
 
-vi.mock('@/lib/firebase/client', () => ({
+vi.mock('@vox-pop/web-auth/lib/firebase/client', () => ({
     app: undefined,
     auth: { onAuthStateChanged: vi.fn(), currentUser: null },
     db: {},

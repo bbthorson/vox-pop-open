@@ -1,8 +1,8 @@
 import { notFound, redirect } from 'next/navigation';
 import { Metadata } from 'next';
-import { serverProxy } from '@/lib/api/server-proxy';
+import { serverProxy } from '@vox-pop/web-api/server-proxy';
 import { PublicPrompt } from '@/components/public/PublicPrompt';
-import { APP_CONFIG } from '@/config/app';
+import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 
 interface PublicPromptPageProps {
   params: Promise<{

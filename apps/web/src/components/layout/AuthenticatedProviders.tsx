@@ -1,7 +1,7 @@
 'use client';
 
-import { AuthAdapterScope } from '../auth/auth-adapter-scope';
-import { getFirebaseAuthAdapter } from '@/lib/auth/firebase-adapter-instance';
+import { AuthAdapterScope } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
+import { getFirebaseAuthAdapter } from '@vox-pop/web-auth/lib/auth/firebase-adapter-instance';
 import NotificationManager from '../notifications/NotificationManager';
 
 /**

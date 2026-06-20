@@ -12,21 +12,7 @@ export const DASHBOARD_CONFIG = {
 
 export type FilterType = typeof DASHBOARD_CONFIG.FILTERS[number]['value'];
 
-/**
- * Build a URL to the audio proxy endpoint for a given audio URL.
- *
- * Idempotent — passing an already-proxied URL returns it unchanged.
- * Defends against future call-site bugs where a proxy URL gets passed
- * back through (a manually-built proxy URL was double-wrapped until the
- * Phase 2 cleanup centralized the logic here). Mirrors apps/embed.
- *
- * The audio proxy lives on core-api (apps/web parity removed in the
- * dead-code sweep). NEXT_PUBLIC_CORE_API_BASE_URL is inlined at build
- * time by Next.js; in dev without that var set, devs must run core-api
- * locally at the same origin pattern (see apps/web/.env.example).
- */
-export function getAudioProxyUrl(audioUrl: string): string {
-    if (audioUrl.includes('/api/v1/audio?url=')) return audioUrl;
-    const base = process.env.NEXT_PUBLIC_CORE_API_BASE_URL?.replace(/\/$/, '') || '';
-    return `${base}/api/v1/audio?url=${encodeURIComponent(audioUrl)}`;
-}
+// `getAudioProxyUrl` moved to @vox-pop/web-api/audio (shared by inbox + the
+// future apps/public capture surface — see specs/apps-public-split.md § Gotcha
+// 7). Re-exported here so existing dashboard call sites stay unchanged.
+export { getAudioProxyUrl } from '@vox-pop/web-api/audio';

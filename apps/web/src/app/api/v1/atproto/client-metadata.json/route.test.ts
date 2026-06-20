@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
 vi.mock('server-only', () => ({}));
-vi.mock('@/config/app', () => ({
+vi.mock('@vox-pop/web-api/config/app', () => ({
   APP_CONFIG: { BASE_URL: 'https://voxpop.app', NAME: 'VoxPop' },
 }));
 

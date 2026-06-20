@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@vox-pop/ui/components/ui/button';
 import { AlertCircle, RefreshCw } from 'lucide-react';
-import { describeAuthError } from '@/lib/auth/auth-error-messages';
+import { describeAuthError } from '@vox-pop/web-auth/lib/auth/auth-error-messages';
 
 export default function DashboardError({
     error,

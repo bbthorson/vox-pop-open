@@ -10,7 +10,7 @@ import {
     type InfiniteData,
     type QueryKey,
 } from '@tanstack/react-query';
-import { useAuthState } from '@/components/auth/auth-adapter-scope';
+import { useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 
 /**
  * Shared auth-gated React Query wrappers for the dashboard's data hooks.

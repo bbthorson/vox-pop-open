@@ -14,7 +14,7 @@ import { PanelHeader } from '@/components/layout/PanelHeader';
 import { Skeleton } from '@vox-pop/ui/components/ui/skeleton';
 import { getInitials } from '@vox-pop/ui/lib/utils/get-initials';
 import { TIMING } from '@/config/timing';
-import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
+import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { NotesField } from '../NotesField';
 import type { EnrichedReplier, PromptView, ReplyView } from 'shared/types/views';
 

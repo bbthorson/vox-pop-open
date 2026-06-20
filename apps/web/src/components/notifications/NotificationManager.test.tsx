@@ -3,7 +3,7 @@ import { render } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { AuthPort, AuthState } from '@vox-pop/core/ports/auth-port';
 import { ok, err } from '@vox-pop/core/ports/auth-port';
-import { AuthAdapterScope } from '@/components/auth/auth-adapter-scope';
+import { AuthAdapterScope } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import NotificationManager from './NotificationManager';
 import { __resetForegroundMessageListenerForTests } from '@/lib/firebase/foreground-messages';
 
@@ -27,7 +27,7 @@ const { isFcmSupported, onMessage, getMessaging } = vi.hoisted(() => ({
     getMessaging: vi.fn(() => ({})),
 }));
 
-vi.mock('@/lib/firebase/client', () => ({
+vi.mock('@vox-pop/web-auth/lib/firebase/client', () => ({
     isFcmSupported,
     onMessage,
     getMessaging,

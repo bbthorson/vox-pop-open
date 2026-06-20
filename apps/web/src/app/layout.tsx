@@ -4,7 +4,7 @@ import { ThemeProvider } from 'next-themes';
 
 import { cn } from '@vox-pop/ui/lib/utils';
 import ClientProviders from '@/components/layout/ClientProviders';
-import { AuthAdapterScope } from '@/components/auth/auth-adapter-scope';
+import { AuthAdapterScope } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import AppLayout from '@/components/layout/AppLayout';
 import type { Metadata, Viewport } from 'next';
 

@@ -1,0 +1,40 @@
+{
+  "name": "@vox-pop/web-auth",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Vox Pop browser-side auth seam shared by apps/web (inbox) and apps/public (capture): Firebase client SDK wiring, the AuthPort adapter scope (firebase/stub adapters), responder phone-OTP flow + PhoneInput, and phone formatting. Client-only / browser-safe — NO firebase-admin (admin stays in apps/web, see spec § Gotcha 2). Depends on @vox-pop/web-api + @vox-pop/ui + @vox-pop/core.",
+  "main": "index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@vox-pop/core": "*",
+    "@vox-pop/ui": "*",
+    "@vox-pop/web-api": "*",
+    "firebase": "^12.0.0"
+  },
+  "peerDependencies": {
+    "react": "^18 || ^19",
+    "react-dom": "^18 || ^19"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.2",
+    "@testing-library/dom": "^10.4.1",
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.1.0",
+    "@testing-library/user-event": "^14.5.2",
+    "@types/react": "^19.0.7",
+    "@types/react-dom": "^19.0.3",
+    "@vitejs/plugin-react": "^4.3.4",
+    "eslint": "^9.16.0",
+    "fake-indexeddb": "^6.0.0",
+    "jsdom": "^25.0.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "typescript": "^5.7.2",
+    "typescript-eslint": "^8.18.0",
+    "vitest": "^4.1.9"
+  }
+}

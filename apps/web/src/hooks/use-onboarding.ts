@@ -1,13 +1,13 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useAuthState } from '@/components/auth/auth-adapter-scope';
-import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
-import { db, doc, getDoc } from '@/lib/firebase/client';
+import { useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
+import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
+import { db, doc, getDoc } from '@vox-pop/web-auth/lib/firebase/client';
 import { toast } from 'sonner';
 import { getRedirectPath } from '@/lib/navigation';
 import type { ProfileView } from 'shared/types/views';
-import { ApiError } from '@/lib/api/client';
+import { ApiError } from '@vox-pop/web-api/client';
 
 export type WizardStep = 'identity' | 'profile';
 

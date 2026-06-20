@@ -20,7 +20,7 @@ import {
 } from '@vox-pop/ui/components/ui/dropdown-menu';
 import { toast } from 'sonner';
 import { ShareVideoDialog } from './ShareVideoDialog';
-import { APP_CONFIG } from '@/config/app';
+import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 import { TIMING } from '@/config/timing';
 
 interface PromptActionMenuProps {

@@ -2,11 +2,11 @@
 
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useAuthAdapter, useAuthState } from '@/components/auth/auth-adapter-scope';
-import { useAuthenticatedApi } from '@/components/auth/use-authenticated-api';
-import { describeAuthError } from '@/lib/auth/auth-error-messages';
+import { useAuthAdapter, useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
+import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
+import { describeAuthError } from '@vox-pop/web-auth/lib/auth/auth-error-messages';
 import type { ProfileView } from 'shared/types/views';
-import { storage } from '@/lib/firebase/client';
+import { storage } from '@vox-pop/web-auth/lib/firebase/client';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { Button } from '@vox-pop/ui/components/ui/button';
 import { Input } from '@vox-pop/ui/components/ui/input';
@@ -28,8 +28,8 @@ import Image from 'next/image';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { api } from '@/lib/api/client';
-import { APP_CONFIG } from '@/config/app';
+import { api } from '@vox-pop/web-api/client';
+import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 import CallForwardingSetup from './CallForwardingSetup';
 import { ProfilePreview } from './ProfilePreview';
 

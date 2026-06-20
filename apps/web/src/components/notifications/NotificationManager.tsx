@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect } from 'react';
-import { useAuthState } from '../auth/auth-adapter-scope';
+import { useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { registerForegroundMessageListener } from '@/lib/firebase/foreground-messages';
 import { Button } from '@vox-pop/ui/components/ui/button';
 import { Bell, BellOff } from 'lucide-react';

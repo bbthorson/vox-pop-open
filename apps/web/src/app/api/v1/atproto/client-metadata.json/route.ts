@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { APP_CONFIG } from '@/config/app';
+import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 
 export const dynamic = 'force-dynamic';
 

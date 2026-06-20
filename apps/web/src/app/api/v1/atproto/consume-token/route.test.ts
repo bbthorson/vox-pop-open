@@ -5,7 +5,7 @@ import { createTestRequest } from '@/test/api-helpers';
 vi.mock('server-only', () => ({}));
 
 // vi.mock is hoisted — reference the imported module, not outer variables.
-vi.mock('@/lib/api/rate-limit', () => ({
+vi.mock('@vox-pop/web-api/rate-limit', () => ({
     rateLimit: vi.fn(),
     RATE_LIMITS: {
         write: { limit: 10, windowMs: 15 * 60 * 1000 },
@@ -18,7 +18,7 @@ vi.mock('@/lib/api/rate-limit', () => ({
     },
 }));
 
-import { rateLimit, RATE_LIMITS } from '@/lib/api/rate-limit';
+import { rateLimit, RATE_LIMITS } from '@vox-pop/web-api/rate-limit';
 import { GET } from './route';
 
 describe('GET /api/v1/atproto/consume-token', () => {
