@@ -15,6 +15,9 @@
  * dashboard-only configs. See specs/apps-public-split.md § Gotcha 7.
  */
 export function getAudioProxyUrl(audioUrl: string | null | undefined): string {
+    // Shared across packages now (inbox + future apps/public): a nullable/optional
+    // audioUrl (e.g. an unset ReplyView field) yields an empty src rather than a
+    // runtime TypeError on `.includes()`.
     if (!audioUrl) return '';
     if (audioUrl.includes('/api/v1/audio?url=')) return audioUrl;
     const base = process.env.NEXT_PUBLIC_CORE_API_BASE_URL?.replace(/\/$/, '') || '';
