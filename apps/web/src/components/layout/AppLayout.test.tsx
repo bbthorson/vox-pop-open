@@ -41,10 +41,6 @@ vi.mock('@/components/layout/MobileBottomNav', () => ({
 vi.mock('@/components/features/user/PermissionCheckModal', () => ({
     PermissionCheckModal: () => <div data-testid="mock-permission-modal" />
 }));
-vi.mock('@/components/public/PublicPromptHeaderActions', () => ({
-    PublicPromptHeaderHandle: ({ handle }: { handle: string }) => <div data-testid="mock-handle">{handle}</div>,
-    PublicPageHeaderAction: () => <div data-testid="mock-header-action" />,
-}));
 
 // Probe component to exercise the dashboard tab context from inside AppLayout.
 function TabProbe() {

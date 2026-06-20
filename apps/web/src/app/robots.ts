@@ -1,13 +1,17 @@
 import { MetadataRoute } from 'next';
-import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 
+/**
+ * Robots policy for the inbox (apps/web). Post apps/public split, this app is
+ * the private creator dashboard — there is no public, indexable surface here
+ * (creator profiles + prompt pages moved to apps/public, which carries the
+ * indexable robots/sitemap). Disallow all crawling. See
+ * specs/apps-public-split.md § Gotcha 8.
+ */
 export default function robots(): MetadataRoute.Robots {
     return {
         rules: {
             userAgent: '*',
-            allow: '/',
-            disallow: ['/dashboard/', '/api/', '/settings/'],
+            disallow: '/',
         },
-        sitemap: `${APP_CONFIG.BASE_URL}/sitemap.xml`,
     };
 }

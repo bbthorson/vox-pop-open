@@ -17,7 +17,7 @@ import { Button } from '@vox-pop/ui/components/ui/button';
 import { Input } from "@vox-pop/ui/components/ui/input";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@vox-pop/ui/components/ui/form";
 import { Loader2, ArrowLeft, AtSign } from 'lucide-react';
-import { OtpInput } from '@/components/public/OtpInput';
+import { OtpInput } from '@/components/features/user/OtpInput';
 import { toast } from 'sonner';
 import { useAuthAdapter, useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';

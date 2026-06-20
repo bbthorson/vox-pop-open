@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { APP_CONFIG } from '@vox-pop/web-api/config/app';
-import { getAudioProxyUrl } from '@/config/dashboard';
+import { getAudioProxyUrl } from '@vox-pop/web-api/audio';
 import type { PromptView, ProfileView, OrganizationView } from 'shared/types/views';
 
 export const revalidate = 60;

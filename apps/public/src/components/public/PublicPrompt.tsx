@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { ProfileViewBasic, PromptView } from 'shared/types/views';
 import { APP_CONFIG } from '@vox-pop/web-api/config/app';
-import { getAudioProxyUrl } from '@/config/dashboard';
+import { getAudioProxyUrl } from '@vox-pop/web-api/audio';
 import { Share2 } from 'lucide-react';
 import { useAuthAdapter, useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';

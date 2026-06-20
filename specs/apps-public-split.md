@@ -102,7 +102,7 @@ come from `@vox-pop/web-auth` + route-splitting, not a separate origin. (ATProto
 - `robots.ts`, `sitemap.ts` scoped to public pages (move the public bits out of
   `apps/web/src/app/sitemap.ts`).
 
-## `apps/web` slim-down (after `apps/public` is live)
+## `apps/web` slim-down ✅ (done — Phase 5)
 - Delete `app/(public)/*`, `components/public/*`, `api/oembed`.
 - Simplify `components/layout/AppLayout.tsx`: drop `publicHandle`,
   `isPublicPromptPage`, `isEditorialPublic`, the `variant==='public'` footer, and
@@ -164,12 +164,25 @@ Firebase phone-OTP is browser↔Firebase (Google), unrelated to this.
    PublicHeaderActions deleted).
 1. Extract `@vox-pop/ui` (pure, lowest risk, high reuse) — rewrite `apps/web`
    imports, confirm typecheck + tests green.
-2. Extract `@vox-pop/web-api` and `@vox-pop/web-auth`; rewrite `apps/web` imports.
-3. Scaffold `apps/public`; move routes + `components/public/*`; wire packages;
-   minimal shell + middleware; get it running locally (`-p 3002`).
+2. ✅ Extract `@vox-pop/web-api` and `@vox-pop/web-auth`; rewrite `apps/web` imports.
+3. ✅ Scaffold `apps/public`; **copy** routes + `components/public/*`; wire packages;
+   minimal shell (`PublicShell`) + lightweight providers + dynamic-`frame-ancestors`
+   middleware; runs/builds locally (`-p 3002`). Routes are COPIED, not moved —
+   `apps/web` stays the live public surface until Phase 4 deploys `apps/public`;
+   the `apps/web` teardown is Phase 5. Local-dev CORS for browser audio upload
+   (`localhost:3002` in `cors.json` + core-api `parseAllowedOrigins` fallback)
+   landed here too (§ Gotcha 5).
 4. New App Hosting backend `vox-pop-public` → `prompts.` domain → DNS; deploy.
-5. Slim `apps/web` to inbox-only (delete public routes/components, simplify
-   layout). Inbox stays on `vox-pop-simple` (now `inbox.`).
+5. ✅ Slim `apps/web` to inbox-only: deleted `app/(public)/*`, `components/public/*`,
+   `api/oembed`, `sitemap.ts`, and the public-flow e2e specs; relocated the
+   shared `OtpInput` (still used by the creator `LoginWidget`) to
+   `components/features/user/`; simplified `AppLayout` + `useLayoutVariant`
+   (dropped the embed branch, public header/footer, `publicHandle`/
+   `isPublicPromptPage`/`isEditorialPublic`, and corrected `isLogin` to key off
+   the `(auth)` group); `robots.ts` now `disallow: /`; middleware always denies
+   framing. Done BEFORE Phase 4 deploy (safe while single-user) — once
+   `apps/public` is live the public surface is fully owned there. Inbox stays on
+   `vox-pop-simple` (now `inbox.`).
 6. core-api SMS audit + any ALLOWED_ORIGINS/auth-domain updates.
 7. At `voxpop.com` cutover: lock final URLs (apex `/@handle`, `inbox.` final).
 

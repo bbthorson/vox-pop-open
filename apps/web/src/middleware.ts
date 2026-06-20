@@ -5,8 +5,7 @@ const SESSION_COOKIE_NAME = '__session';
 // Routes that require authentication (cookie must exist). Edge-level
 // cookie-presence bounce — a cheap 307 before any RSC renders. Must stay in
 // sync with the route groups whose layouts call `requireSession()`:
-// (dashboard) and (focus). `/prompts` covers /prompts/new; public prompt
-// pages live at /@handle/id, never under /prompts.
+// (dashboard) and (focus). `/prompts` covers /prompts/new.
 const PROTECTED_PREFIXES = ['/dashboard', '/onboard', '/settings', '/prompts'];
 
 // Routes that should never be processed by middleware
@@ -22,10 +21,6 @@ const PUBLIC_PREFIXES = [
   '/icons/',
 ];
 
-// Public prompt pages follow the /:handle/:promptId pattern and must be embeddable
-// via the <vox-pop-prompt> widget. All other routes deny framing.
-const EMBEDDABLE_PATTERN = /^\/[^/]+\/[^/]+$/;
-
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -39,23 +34,22 @@ export function middleware(request: NextRequest) {
   requestHeaders.set('x-pathname', pathname);
   const forwardRequest = { request: { headers: requestHeaders } };
 
-  // Public/static routes still need X-Frame-Options
+  // The inbox is never embeddable — every route denies framing. (The
+  // embeddable /:handle/:promptId prompt pages moved to apps/public, which
+  // owns the dynamic frame-ancestors policy. See specs/apps-public-split.md.)
+
+  // Public/static routes: no auth gate, but still deny framing.
   if (PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
     const response = NextResponse.next(forwardRequest);
     response.headers.set('X-Frame-Options', 'DENY');
     return response;
   }
 
-  // Set X-Frame-Options on all non-embeddable routes
-  const isEmbeddable = EMBEDDABLE_PATTERN.test(pathname);
-
   // Check if the route is protected
   const isProtected = PROTECTED_PREFIXES.some((prefix) => pathname.startsWith(prefix));
   if (!isProtected) {
     const response = NextResponse.next(forwardRequest);
-    if (!isEmbeddable) {
-      response.headers.set('X-Frame-Options', 'DENY');
-    }
+    response.headers.set('X-Frame-Options', 'DENY');
     return response;
   }
 

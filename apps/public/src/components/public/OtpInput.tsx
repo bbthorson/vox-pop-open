@@ -48,8 +48,11 @@ export function OtpInput({
             const next = [...prev];
             next[index] = digit;
 
-            // Auto-submit when complete
-            if (digit && index === CODE_LENGTH - 1 && next.every(d => d !== '')) {
+            // Auto-submit once every box is filled — regardless of which box
+            // the final digit landed in. Keying only off the last index trapped
+            // users who corrected an earlier digit last: the code was complete
+            // but never submitted, and there's no manual submit button.
+            if (digit && next.every(d => d !== '')) {
                 // Defer to avoid state update during render
                 setTimeout(() => onComplete(next.join('')), 0);
             }

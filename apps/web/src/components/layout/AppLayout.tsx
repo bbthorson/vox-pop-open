@@ -9,11 +9,9 @@ import { AppSidebar } from '@/components/layout/AppSidebar';
 import { MobileBottomNav } from '@/components/layout/MobileBottomNav';
 import { Button } from '@vox-pop/ui/components/ui/button';
 import { Plus } from 'lucide-react';
-import { PublicPromptHeaderHandle, PublicPageHeaderAction } from '@/components/public/PublicPromptHeaderActions';
 import { DashboardTabProvider } from '@/contexts/DashboardTabContext';
 import { useLayoutVariant } from '@/hooks/use-layout-variant';
 import { cn } from '@vox-pop/ui/lib/utils';
-import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 import type { DashboardTab } from '@/components/features/dashboard/UnifiedDashboardClient';
 
 /**
@@ -46,17 +44,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     const pathname = usePathname();
     const router = useRouter();
 
-    // Variant detection, embed mode, public-handle extraction, and editorial
-    // theming all live in `useLayoutVariant` — see the hook for the two-phase
-    // SSR-safe detection rationale.
+    // Variant detection lives in `useLayoutVariant` — keyed off the active
+    // route group. Post apps/public split, the inbox only has dashboard, focus,
+    // and the (auth) login pages.
     const {
         variant,
         isDashboard,
-        isEmbed,
         isLogin,
-        publicHandle,
-        isPublicPromptPage,
-        isEditorialPublic,
     } = useLayoutVariant();
 
     // Dashboard tab state — lives here so sidebar + mobile nav can access it.
@@ -147,100 +141,56 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             variant={variant}
             className={cn(
                 isDashboard ? 'flex-row' : '',
-                isEditorialPublic && 'theme-editorial',
-                // Pin login + public prompt pages to exactly one viewport (no scroll).
-                (isPublicPromptPage || isLogin) && 'h-dvh overflow-hidden'
+                // Pin login pages to exactly one viewport (no scroll).
+                isLogin && 'h-dvh overflow-hidden'
             )}
         >
             {/* Sidebar - Only for dashboard */}
             {isDashboard && <AppSidebar />}
 
             {/* Main Content Area
-               On prompt pages, add `min-h-0` so this flex child can shrink
+               On login pages, add `min-h-0` so this flex child can shrink
                below its intrinsic content height — the classic flexbox
-               min-height:auto gotcha. Without it, the inner column grows to
-               header + main + footer natural size (ignoring the parent's
-               strict `h-dvh` cap), pushing the footer below the fold even
-               with `overflow-hidden` on Shell. */}
+               min-height:auto gotcha — and honor the parent's strict `h-dvh`
+               cap. */}
             <div
                 className={cn(
                     isDashboard ? "flex-1 flex flex-col min-w-0" : "flex-1 flex flex-col",
-                    (isPublicPromptPage || isLogin) && "min-h-0"
+                    isLogin && "min-h-0"
                 )}
             >
                 <AppHeader
                     variant={variant}
                     showSettings={isDashboard}
-                    center={publicHandle ? <PublicPromptHeaderHandle handle={publicHandle} /> : undefined}
-                    actions={
-                        isDashboard ? dashboardActions :
-                        publicHandle ? <PublicPageHeaderAction /> :
-                        undefined
-                    }
+                    actions={isDashboard ? dashboardActions : undefined}
                     onSettingsClick={isDashboard ? goToSettings : undefined}
                 />
 
                 {/* Workspace / Main
                    Dashboard: fixed-height, overflow hidden for the three-pane scroll areas.
-                   Public prompt: flex-1 + min-h-0 so children can honor the parent's
-                     strict h-dvh constraint (flex-grow alone lets content push past dvh).
-                     overflow-hidden keeps the footer pinned even when the hero is
-                     taller than the available main space at extreme short viewports
-                     (<640px) — content clips symmetrically via justify-center rather
-                     than pushing the footer below the fold.
-                   Public profile / other: flex-grow, content can scroll. */}
+                   Login: flex-1 + min-h-0 so FocusCard honors the parent's strict h-dvh
+                     constraint; overflow clipped.
+                   Other focus pages: flex-grow, content can scroll. */}
                 <main
                     data-testid="layout-main"
                     className={
                         isDashboard
                             ? "flex-1 overflow-hidden relative pb-16 md:pb-0"
-                            : isPublicPromptPage
-                                ? "flex-1 min-h-0 overflow-hidden flex flex-col items-center justify-center"
-                                : isLogin
-                                    // Fill the dvh-capped column and clip overflow; FocusCard
-                                    // (flex-grow) handles vertical centering of the form itself.
-                                    ? "flex-1 min-h-0 overflow-hidden flex flex-col"
-                                    : "flex-grow"
+                            : isLogin
+                                // Fill the dvh-capped column and clip overflow; FocusCard
+                                // (flex-grow) handles vertical centering of the form itself.
+                                ? "flex-1 min-h-0 overflow-hidden flex flex-col"
+                                : "flex-grow"
                     }
                 >
                     {children}
                 </main>
-
-                {/* Footer — sibling of AppHeader and <main>, pins to bottom via parent flex-col.
-                   - Public prompt / profile pages: minimal privacy + copyright footer
-                   - Dashboard / focus / 404: no footer
-                   The old marketing AppFooter (nav columns + legal links) was removed
-                   in the apex→marketing cutover — those links live on apps/marketing. */}
-                {variant === 'public' && publicHandle && (
-                    <footer className="shrink-0 w-full max-w-md mx-auto px-4 flex flex-col gap-4">
-                        {isPublicPromptPage && (
-                            <p className="text-xs text-muted-foreground text-center">
-                                Your response is private.
-                            </p>
-                        )}
-                        <div className="pt-4 pb-6 border-t border-border/50 flex flex-col items-center">
-                            <p className="text-xs text-muted-foreground/50 text-center">
-                                &copy; {new Date().getFullYear()} {APP_CONFIG.NAME}
-                            </p>
-                        </div>
-                    </footer>
-                )}
 
                 {/* Mobile Navigation - Only for dashboard */}
                 {isDashboard && <MobileBottomNav />}
             </div>
         </Shell>
     );
-
-    // Embed mode — no header, footer, sidebar. Just the content.
-    // overflow-hidden prevents scrollbars inside the iframe.
-    if (isEmbed) {
-        return (
-            <Shell variant="public" className="h-dvh overflow-hidden">
-                <main className="flex-grow flex items-center justify-center overflow-hidden">{children}</main>
-            </Shell>
-        );
-    }
 
     // Wrap dashboard in tab context provider
     if (isDashboard) {

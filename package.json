@@ -14,7 +14,7 @@
     "build": "npm run build -w @vox-pop/web",
     "test": "npm run test -w @vox-pop/web",
     "test:rules": "firebase emulators:exec --only firestore --project demo-rules-test 'node firestore.rules.test.mjs'",
-    "lint": "npm run lint -w @vox-pop/web && npm run lint -w @vox-pop/core && npm run lint -w @vox-pop/shared && npm run lint -w @vox-pop/hosted && npm run lint -w @vox-pop/core-api && npm run lint -w @vox-pop/web-api && npm run lint -w @vox-pop/web-auth",
+    "lint": "npm run lint -w @vox-pop/web && npm run lint -w @vox-pop/public && npm run lint -w @vox-pop/core && npm run lint -w @vox-pop/shared && npm run lint -w @vox-pop/hosted && npm run lint -w @vox-pop/core-api && npm run lint -w @vox-pop/web-api && npm run lint -w @vox-pop/web-auth",
     "typecheck": "npm run typecheck --workspaces"
   },
   "devDependencies": {
