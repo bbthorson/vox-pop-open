@@ -8,7 +8,6 @@ import { Input } from "@vox-pop/ui/components/ui/input";
 import { Label } from "@vox-pop/ui/components/ui/label";
 import { Textarea } from "@vox-pop/ui/components/ui/textarea";
 import { Alert, AlertDescription, AlertTitle } from "@vox-pop/ui/components/ui/alert";
-import { DotMark } from "@vox-pop/embed-ui";
 import { RecordingContent, type RecordPhase } from "@/components/audio/RecordingContent";
 import { AlertCircle, Loader2 } from "lucide-react";
 import { cn } from "@vox-pop/ui/lib/utils";
@@ -193,22 +192,33 @@ export default function CreatePromptForm({
             showDetails ? "w-40 h-40" : "w-[min(78vw,22rem)] h-[min(78vw,22rem)]"
           )}
         >
-          <DotMark variant="filled" tone="primary" className="w-full h-full">
-            <RecordingContent
-              onRecordingComplete={(blob) => setAudioBlob(blob)}
-              onAccept={() => setFormVisible(true)}
-              acceptLabel="Continue to publishing"
-              onDiscard={() => { setAudioBlob(null); setFormVisible(false); }}
-              hasRecording={!!audioBlob}
-              audioBlob={audioBlob}
-              onRecordingStatusChange={(recording) => {
-                setIsRecording(recording);
-                onRecordingStatusChange?.(recording);
-              }}
-              onPermissionError={(err) => setPermissionError(err)}
-              onPhaseChange={setRecordPhase}
-            />
-          </DotMark>
+          {/* RecordingContent owns its own DotMark (ring→filled) so the review
+              discard/accept controls render OUTSIDE the circle — consistent with
+              ReplyDot. Don't wrap it in another DotMark. */}
+          <RecordingContent
+            dotClassName="w-full h-full"
+            dotTone="primary"
+            onRecordingComplete={(blob) => setAudioBlob(blob)}
+            onAccept={() => setFormVisible(true)}
+            acceptLabel="Continue to publishing"
+            onDiscard={() => {
+              setAudioBlob(null);
+              setFormVisible(false);
+              // Clear the persisted audio draft so a discarded recording doesn't
+              // resurrect on refresh. Done here (explicit user discard) rather
+              // than in the audioBlob effect, which would also fire on mount —
+              // before the restore effect reads the saved draft.
+              import("idb-keyval").then(({ del }) => del("createPromptAudioDraft")).catch(() => {});
+            }}
+            hasRecording={!!audioBlob}
+            audioBlob={audioBlob}
+            onRecordingStatusChange={(recording) => {
+              setIsRecording(recording);
+              onRecordingStatusChange?.(recording);
+            }}
+            onPermissionError={(err) => setPermissionError(err)}
+            onPhaseChange={setRecordPhase}
+          />
         </div>
         <div className="text-center">
           <p className="text-sm text-muted-foreground" aria-live="polite">

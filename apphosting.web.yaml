@@ -29,6 +29,12 @@ env:
     value: "https://inbox.voxpop.phonicfactory.com"
     availability:
       - BUILD
+  # Public capture host (apps/public). Share links for prompts point here, not
+  # at the inbox origin. Flips to the apex at the phase-7 voxpop.com cutover.
+  - variable: NEXT_PUBLIC_PUBLIC_BASE_URL
+    value: "https://prompts.voxpop.phonicfactory.com"
+    availability:
+      - BUILD
       - RUNTIME
   - variable: NEXT_PUBLIC_RECAPTCHA_SITE_KEY
     secret: NEXT_PUBLIC_RECAPTCHA_SITE_KEY

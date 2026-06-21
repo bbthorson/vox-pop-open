@@ -182,10 +182,9 @@ export const ReplyListItem = memo(function ReplyListItem({
         <span className="italic text-muted-foreground">{transcriptionPlaceholder}</span>
     );
 
-    // No title-row badges in the steady state — the unread signal lives in
-    // the row-level `emphasis="unread"` background tint, and the Archived
-    // signal lives in `emphasis="subtle"`. Keeping the title row pure makes
-    // the transcript scan cleanly.
+    // No title-row badges in the steady state — unread is signalled by the bold
+    // title (below), and the Archived signal lives in `emphasis="subtle"`.
+    // Keeping the title row pure makes the transcript scan cleanly.
     const titleBadges = undefined;
 
     // metaLine = pure metadata about this row (matches People + Performance).
@@ -332,9 +331,11 @@ export const ReplyListItem = memo(function ReplyListItem({
             <DashboardListRow
                 isSelected={isSelected}
                 onSelect={handleRowSelect}
-                // archived rows dim; unread rows get a soft muted background.
-                // selection wins over both — handled inside the primitive.
-                emphasis={isArchived ? 'subtle' : !reply.isRead ? 'unread' : 'default'}
+                // archived rows dim; selection wins, handled inside the primitive.
+                // Unread is signalled by the bold title (above), not a row-level
+                // background tint — that tint made the reply rows read as a
+                // different surface from every other tab's list.
+                emphasis={isArchived ? 'subtle' : 'default'}
                 leftSlot={leftSlot}
                 title={title}
                 titleBadges={titleBadges}

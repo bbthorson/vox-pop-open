@@ -10,6 +10,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { PanelHeader } from '@/components/layout/PanelHeader';
 import { PromptActionMenu } from '../PromptActionMenu';
+import { DotMark, ListenDot } from '@vox-pop/embed-ui';
+import { getAudioProxyUrl } from '@/config/dashboard';
 
 interface PerformanceDetailPanelProps {
     prompt: PromptView | null;
@@ -106,6 +108,24 @@ export function PerformanceDetailPanel({ prompt, onBack }: PerformanceDetailPane
                         <p className="text-sm text-muted-foreground whitespace-pre-line">{prompt.record.description}</p>
                     )}
                 </div>
+
+                {/* Prompt audio — same DotMark + ListenDot play affordance the
+                    reply detail panel uses, so the prompt's own question is
+                    playable here too. */}
+                {prompt.record.audioUrl && (
+                    <div className="flex flex-col items-center py-2">
+                        <DotMark variant="filled" tone="primary" className="w-40 h-40">
+                            <ListenDot
+                                audioUrl={getAudioProxyUrl(prompt.record.audioUrl)}
+                                peaks={prompt.record.waveformPeaks}
+                                mediaSession={{
+                                    title: prompt.record.title || 'Prompt',
+                                    artist: 'Vox Pop prompt',
+                                }}
+                            />
+                        </DotMark>
+                    </div>
+                )}
 
                 <section aria-labelledby="performance-summary-heading" className="grid grid-cols-2 gap-4">
                     <h3 id="performance-summary-heading" className="sr-only">Summary metrics</h3>

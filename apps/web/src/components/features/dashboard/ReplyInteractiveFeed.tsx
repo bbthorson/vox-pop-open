@@ -13,6 +13,7 @@ import { ReplyList } from './ReplyList';
 import { Badge } from '@vox-pop/ui/components/ui/badge';
 import { PromptActionBar } from './PromptActionBar';
 import { getAudioProxyUrl } from '@/config/dashboard';
+import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 
 const ReplyDetailPanel = dynamic(
     () => import('./panels/ReplyDetailPanel').then(m => m.ReplyDetailPanel),
@@ -180,7 +181,9 @@ export function ReplyInteractiveFeed({ prompt, replies }: ReplyInteractiveFeedPr
                                 onClick={async () => {
                                     const handle = prompt.author?.handle || prompt.author?.id;
                                     const cleanHandle = handle.replace(/^@/, '');
-                                    const url = `${window.location.origin}/${cleanHandle}/${prompt.record.id}`;
+                                    // Public capture page lives on apps/public (prompts. host),
+                                    // not the inbox origin — use the configured public base.
+                                    const url = `${APP_CONFIG.PUBLIC_BASE_URL}/@${cleanHandle}/${prompt.record.id}`;
                                     await navigator.clipboard.writeText(url);
                                     toast.success("Link copied to clipboard");
                                 }}

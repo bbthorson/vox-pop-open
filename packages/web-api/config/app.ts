@@ -2,6 +2,16 @@ const domain = process.env.NEXT_PUBLIC_APP_DOMAIN || 'voxpop.com';
 
 export const APP_CONFIG = {
     BASE_URL: process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000',
+    /**
+     * Public capture surface (apps/public — the `prompts.` host). Distinct from
+     * BASE_URL (the inbox/dashboard origin this app runs on): the public prompt
+     * page `/@handle/promptId` is served by apps/public, so share links must
+     * point here, not at the dashboard origin. Override per-env via
+     * NEXT_PUBLIC_PUBLIC_BASE_URL; the apex (`voxpop.com`) takes over at the
+     * phase-7 cutover. (A per-user custom domain from settings would layer on
+     * top of this.)
+     */
+    PUBLIC_BASE_URL: (process.env.NEXT_PUBLIC_PUBLIC_BASE_URL || 'https://prompts.voxpop.phonicfactory.com').replace(/\/$/, ''),
     /** Primary domain for user handles (e.g. user.voxpop.com) */
     DOMAIN: domain,
     /** App display name */

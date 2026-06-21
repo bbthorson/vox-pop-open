@@ -376,9 +376,10 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
         </div>
       )}
 
-      {/* Live public profile preview — sticky on lg+ inside the main column.
-          On mobile it just sits inline above the first section. */}
-      <div className="lg:sticky lg:top-4 lg:z-10">
+      {/* Live public profile preview — scrolls inline with the form. (Was
+          lg:sticky, but pinning it to the top covered too much of the scrolled
+          view to be worth the always-visible preview.) */}
+      <div>
         <ProfilePreview
           handle={watched.handle}
           displayName={watched.displayName}

@@ -48,8 +48,11 @@ export function PromptActionMenu({ prompt, size = 'compact' }: PromptActionMenuP
     const getPublicUrl = () => {
         const handle = prompt.author?.handle || prompt.author?.id;
         const cleanHandle = handle.replace(/^@/, '');
-        const origin = typeof window !== 'undefined' ? window.location.origin : '';
-        return `${origin}/${cleanHandle}/${prompt.record.id}`;
+        // Public capture pages live on apps/public (the prompts. host), not the
+        // inbox origin this dashboard runs on — so use the configured public base
+        // rather than window.location.origin. `/@handle` matches the canonical
+        // public URL format shown elsewhere (apps/public strips the @).
+        return `${APP_CONFIG.PUBLIC_BASE_URL}/@${cleanHandle}/${prompt.record.id}`;
     };
 
     const getEmbedCode = () => {
