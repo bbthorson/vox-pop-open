@@ -14,6 +14,24 @@
 # the shared `SYSTEM_AUTH_TOKEN` (rate-limit shim → core-api); even that fails
 # OPEN if absent, so the blast radius here is minimal.
 
+# Build/run overrides — REQUIRED for this npm-workspaces monorepo. The backend
+# root directory is `apps/public`, but the single `package-lock.json` lives at
+# the repo root. App Hosting's default buildpack runs `npm ci` inside
+# apps/public and fails with "Missing dependency lock file". buildCommand and
+# runCommand BOTH execute from `/workspace` (the repo root) regardless of the
+# root directory, so install + build happen where the lockfile and the sibling
+# workspace packages (@vox-pop/*) actually are.
+#
+# Trade-off: a build override opts this app out of App Hosting's Next.js
+# framework adapter, so we assemble the `output: 'standalone'` bundle by hand
+# (the `build:standalone` npm script copies .next/static + public/ into the
+# standalone tree) and start its server directly. The standalone server path
+# mirrors the monorepo layout because next.config.mjs sets
+# outputFileTracingRoot to the repo root.
+scripts:
+  buildCommand: npm ci && npm run build:standalone -w @vox-pop/public
+  runCommand: node apps/public/.next/standalone/apps/public/server.js
+
 runConfig:
   # min=0 is fine for a solo-user deployment; revisit if we get real traffic.
   minInstances: 0

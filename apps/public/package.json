@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "next dev -p 3002",
     "build": "next build",
+    "build:standalone": "next build && cp -r .next/static .next/standalone/apps/public/.next/ && cp -r public .next/standalone/apps/public/",
     "start": "next start -p 3002",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
