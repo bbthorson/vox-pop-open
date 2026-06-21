@@ -1,0 +1,37 @@
+# Firebase App Hosting — environment override for the PUBLIC CAPTURE backend
+# (apps/public). Serves prompts.voxpop.phonicfactory.com.
+#
+# Assign this file to the public backend by setting its App Hosting
+# "Environment name" to `prompts`. The backend's root directory must be the
+# REPO ROOT (`/`) — same as the inbox — because npm workspaces keep the single
+# package-lock.json there; a subdirectory root fails with "Missing dependency
+# lock file". rootDirectory below targets apps/public for the framework build.
+#
+# At rollout, App Hosting merges apphosting.yaml (shared base) with this file.
+# Least-privilege (specs/apps-public-split.md § Gotcha 9): this app inherits
+# only the shared base (Firebase web config, core-api URLs, SYSTEM_AUTH_TOKEN)
+# and adds its own public origin + embed origin. It deliberately does NOT
+# inherit the inbox's ADMIN_SERVICE_ACCOUNT_JSON — that lives in
+# apphosting.web.yaml, never the base.
+#
+# Secret grants required on the public backend's service account: the shared
+# NEXT_PUBLIC_FIREBASE_* entries + SYSTEM_AUTH_TOKEN (from the base).
+
+rootDirectory: apps/public
+
+env:
+  # This app's own public origin (metadataBase, RSS/oEmbed absolute URLs,
+  # OG-image font fetches, canonical links).
+  - variable: NEXT_PUBLIC_BASE_URL
+    value: "https://prompts.voxpop.phonicfactory.com"
+    availability:
+      - BUILD
+      - RUNTIME
+  # Embed widget origin — the only origin allowed to frame ?mode=embed prompt
+  # pages (src/middleware.ts frame-ancestors) + the prompt page's canonical
+  # hint. Read at the edge (RUNTIME) and at build.
+  - variable: NEXT_PUBLIC_EMBED_BASE_URL
+    value: "https://embed.voxpop.phonicfactory.com"
+    availability:
+      - BUILD
+      - RUNTIME

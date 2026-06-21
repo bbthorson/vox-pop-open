@@ -1,0 +1,70 @@
+# Firebase App Hosting — environment override for the INBOX backend (apps/web).
+#
+# Assign this file to your web backend by setting its App Hosting "Environment
+# name" to `web`. At rollout, App Hosting merges apphosting.yaml (base) with
+# this file, this file winning. base + this == apps/web's previous single-file
+# config, so the inbox deploy is unchanged.
+#
+# Holds only what's web-specific: the app's root directory, its public base
+# URL, and the secrets/values the inbox needs that the public capture app must
+# NOT have — notably the privileged ADMIN_SERVICE_ACCOUNT_JSON (kept out of the
+# shared base so apps/public never inherits it; specs/apps-public-split.md
+# § Gotcha 9).
+
+rootDirectory: apps/web
+
+env:
+  - variable: NEXT_PUBLIC_BASE_URL
+    value: "https://app.voxpop.phonicfactory.com"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_RECAPTCHA_SITE_KEY
+    secret: NEXT_PUBLIC_RECAPTCHA_SITE_KEY
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_FCM_VAPID_KEY
+    secret: NEXT_PUBLIC_FCM_VAPID_KEY
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: ADMIN_SERVICE_ACCOUNT_JSON
+    secret: ADMIN_SERVICE_ACCOUNT_JSON
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID
+    secret: NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_MASTER_PROMPT_ID
+    value: "master-prompt-id"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_MASTER_USER_ID
+    value: "master-user-id"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN
+    secret: NEXT_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN
+  - variable: NEXT_PUBLIC_DEMO_HANDLE
+    value: "voxpop"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_DEMO_PROMPT_ID
+    value: "UL1c2yElXikexuDRLxmp"
+    availability:
+      - BUILD
+      - RUNTIME
+  # AES-256-GCM key for AT Protocol DPoP session encryption (apps/web only).
+  # RUNTIME-only — the build doesn't decrypt. Rotation invalidates existing
+  # AT Proto sessions (users re-link from Settings; acceptable pre-beta).
+  - variable: SESSION_ENCRYPTION_KEY
+    secret: SESSION_ENCRYPTION_KEY
+    availability:
+      - RUNTIME

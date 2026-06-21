@@ -1,49 +1,38 @@
+# Firebase App Hosting — BASE config (shared defaults for all backends).
+#
+# This monorepo runs MULTIPLE App Hosting backends, each rooted at the repo
+# root (`/`) because npm workspaces keep a single package-lock.json there.
+# A backend rooted at `/` reads this base file, MERGED with its
+# environment-specific override (apphosting.ENVIRONMENT_NAME.yaml), where the
+# environment file wins. See https://firebase.google.com/docs/app-hosting/multiple-environments
+#
+# Per-backend environment names + their override files:
+#   - apps/web    (inbox)   → env name "web"     → apphosting.web.yaml
+#   - apps/public (capture)  → env name "prompts" → apphosting.prompts.yaml
+#
+# This base holds ONLY what's genuinely shared by both apps (same Firebase
+# project, same core-api, shared system secret). App-specific values —
+# rootDirectory, NEXT_PUBLIC_BASE_URL, and each app's own secrets (the
+# privileged ADMIN_SERVICE_ACCOUNT_JSON stays web-only) — live in the env
+# files. There is intentionally NO rootDirectory here: every backend must
+# select its app via its env file.
 
-# Point to the web app in the monorepo
-rootDirectory: apps/web
-
-# Settings for Backend (on Cloud Run).
-# See https://firebase.google.com/docs/app-hosting/configure#cloud-run
 runConfig:
   minInstances: 0
   # Cloud Run requires startupProbe.timeoutSeconds <= periodSeconds. Total
-  # startup window stays at failureThreshold × periodSeconds = 300s (5 min),
-  # which is plenty for Next.js + Firebase Admin cold starts. The previous
-  # 240s timeout exceeded the 30s period and was a latent misconfig (from the
-  # App Hosting default template) — see PR #336 discussion.
+  # startup window = failureThreshold × periodSeconds = 300s (5 min), plenty
+  # for a Next.js + Firebase cold start.
   startupProbe:
     timeoutSeconds: 10
     periodSeconds: 30
     failureThreshold: 10
   livenessProbe:
     failureThreshold: 10
-  # maxInstances: 100
-  # concurrency: 80
-  # memoryMiB: 512
-
-  # Environment variables and secrets.
-  # env:
-  # Configure environment variables.
-  # See https://firebase.google.com/docs/app-hosting/configure#user-defined-environment
-  # - variable: MESSAGE
-  #   value: Hello world!
-  #   availability:
-  #     - BUILD
-  #     - RUNTIME
-  
-  # Grant access to secrets in Cloud Secret Manager.
-  # See https://firebase.google.com/docs/app-hosting/configure#secret-parameters
-  # - variable: MY_SECRET
-  #   secret: mySecretRef
 
 env:
+  # ── Firebase web config (browser SDK) — shared Secret Manager entries ──────
   - variable: NEXT_PUBLIC_FIREBASE_API_KEY
     secret: NEXT_PUBLIC_FIREBASE_API_KEY
-    availability:
-      - BUILD
-      - RUNTIME
-  - variable: APP_HOSTING_OPTIONS
-    value: '{"env": "production"}'
     availability:
       - BUILD
       - RUNTIME
@@ -72,104 +61,34 @@ env:
     availability:
       - BUILD
       - RUNTIME
-  - variable: NEXT_PUBLIC_RECAPTCHA_SITE_KEY
-    secret: NEXT_PUBLIC_RECAPTCHA_SITE_KEY
+
+  # ── App Hosting build flag ────────────────────────────────────────────────
+  - variable: APP_HOSTING_OPTIONS
+    value: '{"env": "production"}'
     availability:
       - BUILD
       - RUNTIME
-  - variable: NEXT_PUBLIC_FCM_VAPID_KEY
-    secret: NEXT_PUBLIC_FCM_VAPID_KEY
-    availability:
-      - BUILD
-      - RUNTIME
-  - variable: ADMIN_SERVICE_ACCOUNT_JSON
-    secret: ADMIN_SERVICE_ACCOUNT_JSON
-    availability:
-      - BUILD
-      - RUNTIME
-  - variable: NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID
-    secret: NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID
-    availability:
-      - BUILD
-      - RUNTIME
-  - variable: NEXT_PUBLIC_MASTER_PROMPT_ID
-    value: "master-prompt-id"
-    availability:
-      - BUILD
-      - RUNTIME
-  - variable: NEXT_PUBLIC_MASTER_USER_ID
-    value: "master-user-id"
-    availability:
-      - BUILD
-      - RUNTIME
-  - variable: NEXT_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN
-    secret: NEXT_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN
-  - variable: NEXT_PUBLIC_BASE_URL
-    value: "https://app.voxpop.phonicfactory.com"
-    availability:
-      - BUILD
-      - RUNTIME
-  - variable: NEXT_PUBLIC_DEMO_HANDLE
-    value: "voxpop"
-    availability:
-      - BUILD
-      - RUNTIME
-  - variable: NEXT_PUBLIC_DEMO_PROMPT_ID
-    value: "UL1c2yElXikexuDRLxmp"
-    availability:
-      - BUILD
-      - RUNTIME
-  - variable: GCLOUD_PROJECT
-    value: "vox-pop-simple"
-    availability:
-      - RUNTIME
-  # Server-side serverProxy → core-api transport. Each serverProxy method is
-  # explicitly bound to either HTTP (calls this base URL) or in-process
-  # (apps/web's service layer); see apps/web/src/lib/api/server-proxy.ts.
-  # See specs/data-separation.md for the routing rule.
-  - variable: CORE_API_BASE_URL
-    value: "https://api.voxpop.phonicfactory.com"
-    availability:
-      - RUNTIME
-  # Client-side BASE — apps/web's BROWSER bundle (apps/web/src/lib/api/
-  # client.ts:resolveBase) fetches /api/v1/* cross-origin to this URL.
-  # CSP `connect-src` in apps/web/next.config.mjs reads the same env var
-  # so the policy stays in sync with BASE — phase 2.1 (PR #374) closed
-  # the CSP-and-BASE-can-drift gap that broke the original phase 2 attempt.
-  # /auth/session stays same-origin via the carve-out in
-  # client.ts:isSameOriginPath; the cross-origin topology is documented in
-  # specs/auth-architecture.md § Cross-Origin Topology.
-  #
-  # Phase 2.5 (2026-04-26): retargeted from the App Hosting default URL
-  # to api.phonicfactory.com — same backend, custom domain.
-  # 2026-06-19: retargeted to the nested api.voxpop.phonicfactory.com (see
-  # docs/url-migration.md); api.phonicfactory.com stays live in parallel.
-  # Rollback: comment this block + redeploy.
+
+  # ── core-api wiring (same backend for both apps) ──────────────────────────
   - variable: NEXT_PUBLIC_CORE_API_BASE_URL
     value: "https://api.voxpop.phonicfactory.com"
     availability:
       - BUILD
       - RUNTIME
-  # Shared secret for sibling-service auth to apps/core-api. Used by the
-  # rate-limit shim in apps/web/src/lib/api/rate-limit.ts to call
-  # `POST /api/v1/system/rate-limit/check` (PR-F3b stage 1 — so apps/web
-  # no longer needs firebase-admin to do rate-limiting). Same value
-  # core-api + apps/telephony already read.
-  - variable: SYSTEM_AUTH_TOKEN
-    secret: SYSTEM_AUTH_TOKEN
+  - variable: CORE_API_BASE_URL
+    value: "https://api.voxpop.phonicfactory.com"
     availability:
       - RUNTIME
-  # AES-256-GCM key for AT Protocol DPoP session encryption. Used by
-  # apps/web/src/lib/atproto/session-crypto.ts to encrypt
-  # NodeSavedSession blobs before storing them via core-api's
-  # /system/atproto-session endpoint — core-api holds only opaque
-  # ciphertext and never sees this key. RUNTIME-only (the build doesn't
-  # decrypt; only the running server does).
-  #
-  # Rotation: setting a new value invalidates all existing AT Proto
-  # sessions. Users see a "session expired" error on next publish and
-  # re-link from Settings. Pre-beta, that's acceptable.
-  - variable: SESSION_ENCRYPTION_KEY
-    secret: SESSION_ENCRYPTION_KEY
+
+  # ── Runtime ───────────────────────────────────────────────────────────────
+  - variable: GCLOUD_PROJECT
+    value: "vox-pop-simple"
+    availability:
+      - RUNTIME
+  # Shared secret for the rate-limit shim (web-api) → core-api
+  # POST /api/v1/system/rate-limit/check. Same value core-api / apps/telephony
+  # already read.
+  - variable: SYSTEM_AUTH_TOKEN
+    secret: SYSTEM_AUTH_TOKEN
     availability:
       - RUNTIME

@@ -5,8 +5,7 @@
   "description": "Vox Pop public capture surface — standalone Next.js app serving anonymous-to-read creator profiles, prompt reply-capture pages, RSS, and oEmbed. Pure HTTP client of core-api via @vox-pop/web-api; responder OTP auth via @vox-pop/web-auth. Deploys to its own App Hosting backend (vox-pop-public → prompts.voxpop…), isolated from the inbox dashboard (apps/web). See specs/apps-public-split.md.",
   "scripts": {
     "dev": "next dev -p 3002",
-    "build": "next build",
-    "build:standalone": "next build && cp -r .next/static .next/standalone/apps/public/.next/ && cp -r public .next/standalone/apps/public/",
+    "build": "next build && cp -r .next/standalone/apps/public/. .next/standalone/ && rm -rf .next/standalone/apps && mkdir -p ../../.next && rm -rf ../../.next/standalone ../../.next/static ../../public && cp -r .next/standalone ../../.next/ && cp -r .next/static ../../.next/ && cp -r public ../../",
     "start": "next start -p 3002",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
