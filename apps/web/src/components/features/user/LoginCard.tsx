@@ -3,7 +3,7 @@
 import { useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Card, CardContent, CardDescription, CardHeader } from '@vox-pop/ui/components/ui/card';
-import LoginWidget from '@/components/features/user/LoginWidget';
+import BlueskyLoginWidget from '@/components/features/user/BlueskyLoginWidget';
 
 export default function LoginCard() {
     const headingRef = useRef<HTMLHeadingElement>(null);
@@ -17,11 +17,11 @@ export default function LoginCard() {
                     {isReturning ? 'Welcome back' : 'Sign in'}
                 </h1>
                 <CardDescription className="text-muted-foreground text-base sm:text-lg">
-                    {isReturning ? 'Continue where you left off.' : 'Use your phone number or Bluesky to sign in.'}
+                    {isReturning ? 'Continue where you left off.' : 'Sign in with your Bluesky account.'}
                 </CardDescription>
             </CardHeader>
             <CardContent>
-                <LoginWidget headingRef={headingRef as React.RefObject<HTMLHeadingElement>} />
+                <BlueskyLoginWidget headingRef={headingRef as React.RefObject<HTMLHeadingElement>} />
             </CardContent>
         </Card>
     );

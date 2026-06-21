@@ -109,7 +109,9 @@ no repo changes, and are safe pre-launch. They do **not** trip the gate.
   secret (same posture as deploy-docs); no new site to create since it reuses
   `vox-pop-simple`. **The actual cutover — DONE 2026-06-19.** Triggered by the
   apex→marketing DNS move (Option A in `docs/url-migration.md`): apps/web moved
-  to `app.voxpop.phonicfactory.com`, the apex serves `apps/marketing`. Removed
+  to `app.voxpop.phonicfactory.com` (later re-pointed `app.`→`inbox.` by the
+  apps/public split — see `specs/apps-public-split.md`), the apex serves
+  `apps/marketing`. Removed
   the `(marketing)` route group wholesale (page + growth/help/open/pricing/
   privacy/terms) plus the now-orphaned marketing-only modules (`content/*`,
   `features/landing/{PricingPreview,BetaBadge}`); root `/` → `/dashboard`
