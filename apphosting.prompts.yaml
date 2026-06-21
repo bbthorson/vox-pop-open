@@ -5,7 +5,19 @@
 # "Environment name" to `prompts`. The backend's root directory must be the
 # REPO ROOT (`/`) — same as the inbox — because npm workspaces keep the single
 # package-lock.json there; a subdirectory root fails with "Missing dependency
-# lock file". rootDirectory below targets apps/public for the framework build.
+# lock file".
+#
+# Selecting WHICH app this backend builds:
+# `rootDirectory` is NOT a valid apphosting.yaml field — App Hosting's preparer
+# silently drops it (the merged "Final app hosting schema" contains only
+# runConfig + env), so it can never pick the app. It's a backend-level setting
+# only. Without a selector, a backend rooted at `/` runs the root `npm run
+# build`, which defaulted to the inbox — so this backend was building+serving
+# apps/web. Fix: the root build reads VOXPOP_BUILD_WORKSPACE (defaulting to
+# `web`) and builds `@vox-pop/<that workspace>` — see package.json.
+# Setting VOXPOP_BUILD_WORKSPACE=public (BUILD) below makes this backend build
+# apps/public, which copies its standalone output to the repo root where the
+# Next.js framework adapter serves it (identical mechanism to the inbox).
 #
 # At rollout, App Hosting merges apphosting.yaml (shared base) with this file.
 # Least-privilege (specs/apps-public-split.md § Gotcha 9): this app inherits
@@ -17,9 +29,14 @@
 # Secret grants required on the public backend's service account: the shared
 # NEXT_PUBLIC_FIREBASE_* entries + SYSTEM_AUTH_TOKEN (from the base).
 
-rootDirectory: apps/public
-
 env:
+  # Build-time selector for the parameterized root build script — this backend
+  # builds the apps/public workspace (see package.json `build`). BUILD-only:
+  # the running container doesn't rebuild.
+  - variable: VOXPOP_BUILD_WORKSPACE
+    value: "public"
+    availability:
+      - BUILD
   # This app's own public origin (metadataBase, RSS/oEmbed absolute URLs,
   # OG-image font fetches, canonical links).
   - variable: NEXT_PUBLIC_BASE_URL

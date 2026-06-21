@@ -5,15 +5,26 @@
 # this file, this file winning. base + this == apps/web's previous single-file
 # config, so the inbox deploy is unchanged.
 #
-# Holds only what's web-specific: the app's root directory, its public base
+# Holds only what's web-specific: the build-target selector, its public base
 # URL, and the secrets/values the inbox needs that the public capture app must
 # NOT have — notably the privileged ADMIN_SERVICE_ACCOUNT_JSON (kept out of the
 # shared base so apps/public never inherits it; specs/apps-public-split.md
 # § Gotcha 9).
-
-rootDirectory: apps/web
+#
+# NOTE: `rootDirectory` is intentionally NOT set here — it is not a valid
+# apphosting.yaml field (App Hosting drops it; it's a backend-level setting).
+# This backend roots at `/` and selects its app via VOXPOP_BUILD_WORKSPACE
+# below, consumed by the parameterized root `npm run build`. See package.json
+# and apphosting.prompts.yaml.
 
 env:
+  # Build-time selector for the parameterized root build script — this backend
+  # builds the apps/web (inbox) workspace. Matches the script's `web` default,
+  # but set explicitly so the inbox's target is self-documenting.
+  - variable: VOXPOP_BUILD_WORKSPACE
+    value: "web"
+    availability:
+      - BUILD
   - variable: NEXT_PUBLIC_BASE_URL
     value: "https://app.voxpop.phonicfactory.com"
     availability:

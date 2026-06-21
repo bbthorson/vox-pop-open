@@ -11,7 +11,7 @@
     "dev": "npm run dev -w @vox-pop/web",
     "doctor": "node scripts/preflight.mjs",
     "dev:stack": "npm run doctor && firebase emulators:exec --only auth,firestore,storage --project vox-pop-simple 'node apps/web/src/scripts/seed-dev-data.mjs && concurrently -k -n core,web \"PORT=8090 VOXPOP_USE_EMULATOR=true GCLOUD_PROJECT=vox-pop-simple SYSTEM_AUTH_TOKEN=local-dev-system-secret-12345678 npm run dev -w @vox-pop/core-api\" \"npm run dev -w @vox-pop/web\"'",
-    "build": "npm run build -w @vox-pop/web",
+    "build": "node -e \"const ws = process.env.VOXPOP_BUILD_WORKSPACE || 'web'; require('child_process').execSync('npm run build -w @vox-pop/' + ws, {stdio: 'inherit'})\"",
     "test": "npm run test -w @vox-pop/web",
     "test:rules": "firebase emulators:exec --only firestore --project demo-rules-test 'node firestore.rules.test.mjs'",
     "lint": "npm run lint -w @vox-pop/web && npm run lint -w @vox-pop/public && npm run lint -w @vox-pop/core && npm run lint -w @vox-pop/shared && npm run lint -w @vox-pop/hosted && npm run lint -w @vox-pop/core-api && npm run lint -w @vox-pop/web-api && npm run lint -w @vox-pop/web-auth",
