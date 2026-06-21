@@ -8,7 +8,7 @@ Vox Pop is organized into three architectural tiers — see [`data-separation.md
 | :--- | :--- | :--- | :--- |
 | **Tier 1 — core-api** | Canonical records (prompts, replies, public profiles), identity primitives, visibility rules | ✅ Open | `apps/core-api/` (Hono on Firebase App Hosting) |
 | **Tier 2 — hosted services** | Doors (channel adapters) AND enrichments (derived data over canonical records) | ❌ Commercial | `functions/` (Cloud Functions, async/event-driven); `apps/telephony/` (Twilio phone door, PR-E3/E4); `apps/relationships/` (people-enrichment: CRM notes/tags + identity-merge); future `apps/billing/` for real-time HTTP work |
-| **Tier 3 — clients** | UI surfaces that read tier 1 + tier 2 and render views | Mixed | `apps/web/` (dashboard + public pages + the web-recording door), `apps/mobile/`, `apps/embed/` (shipped PR #450) |
+| **Tier 3 — clients** | UI surfaces that read tier 1 + tier 2 and render views | Mixed | `apps/web/` (dashboard + the web-recording door), `apps/public/` (anonymous public profiles, prompt views, RSS, oEmbed — independent `vox-pop-prompts` backend), `apps/mobile/`, `apps/embed/` (shipped PR #450) |
 
 Phase 4a (apps/web → apps/core-api migration) completed 2026-04-21; see [`decoupling-migration.md`](decoupling-migration.md) for the migration history. apps/web no longer hosts canonical `/api/v1/*` routes that mirror core-api — the surviving routes there are apps/web-only (auth, atproto OAuth, CSP, notifications, webhooks, IVR config, plus a few hybrid orchestration endpoints).
 
@@ -25,15 +25,16 @@ Phase 4a (apps/web → apps/core-api migration) completed 2026-04-21; see [`deco
 
 ### Four web products
 
-Today `apps/web` bundles marketing, dashboard, public pages, and the
-web-recording door into one Next.js app. The target is **four separate web
-products**, split in the order below (cheapest/cleanest first). This is the
-concrete client decomposition behind Plan D's split sequencing.
+`apps/web` no longer bundles the public pages — they were extracted into the
+standalone `apps/public` app (the apps/public split, `apps-public-split.md`).
+The target is **four separate web products**, split in the order below
+(cheapest/cleanest first). This is the concrete client decomposition behind
+Plan D's split sequencing.
 
 | Product | Rendering | Audience | Open-source posture | Notes |
 | :--- | :--- | :--- | :--- | :--- |
 | **Marketing site** | Static | Visitors | n/a | Coopt the existing unused static site + DNS. Keep dead-simple. |
-| **Public prompt viewer** | SSR/SSG | Anyone | Most open-sourceable (reference client) | Feed + single-entity views. SEO + social unfurls matter — **not** a pure SPA. Projection client now; AppView-capable later. |
+| **Public prompt viewer** | Next.js SSR/SSG (independent `vox-pop-prompts` backend) | Anyone | Most open-sourceable (reference client) | **Split complete** — extracted to `apps/public` (served at `prompts.voxpop…`). Feed + single-entity views. SEO + social unfurls matter — **not** a pure SPA. Projection client now; AppView-capable later. |
 | **Dashboard** | CSR SPA | Creators | Closed | Pure bearer-token client of core-api; no SEO. More aligned with "clients are pure HTTP consumers" than today's RSC `serverProxy`. |
 | **Embed** | Interactive widget | Third-party sites | Open (mirrored) | Inline prompt + reply capture. Stays interactive — do **not** collapse to a static oEmbed card. |
 
@@ -82,8 +83,9 @@ aggregate **`replyCount`** (and optionally `lastReplyAt`). See
 [`data-separation.md`](data-separation.md) § "Replies are NOT published".
 
 ## Routing Strategy (Web)
-*   `(public)`: Public pages (e.g., `/[handle]` for replying).
 *   `(dashboard)`: Authenticated pages (`/dashboard`, `/settings`, `/new-prompt`).
+*   `(auth)`: Unauthenticated auth entry pages (`/login`, `/dev-login`, `/complete-atproto-login`).
+*   The `(public)` route group has been **deleted** from `apps/web` — public profile/prompt pages relocated to the standalone `apps/public` app (see `apps-public-split.md`).
 
 ## Data Model (AT Protocol Style)
 *   **Records (`...Record`):** Raw data in Firestore (source of truth). Contains *only* user input, timestamps, and owner IDs.

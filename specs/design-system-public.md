@@ -1,11 +1,11 @@
 # Spec: Editorial Register (Public Pages)
 
 <!-- Canonical editorial tokens. Values are HSL triplets consumed via hsl(var(--X))
-     in Tailwind. Dark "newsprint on espresso" variants live in apps/web/src/app/globals.css. -->
+     in Tailwind. Dark "newsprint on espresso" variants live in apps/public/src/app/globals.css. -->
 ```yaml
 register: editorial
-scope: .theme-editorial            # Applied by AppLayout when publicHandle is truthy
-foundation: apps/web/src/app/globals.css
+scope: .theme-editorial            # Applied at apps/public root layout via PublicShell
+foundation: apps/public/src/app/globals.css
 colors:
   primary: "12 86% 55%"            # Editorial coral (register expression of brand #F65831)
   accentWarm: "20 75% 55%"         # Terracotta — reply dot
@@ -26,20 +26,20 @@ maxWidth:
   editorial: 72rem
 ```
 
-The editorial register is the warm-paper visual system scoped to creator public pages — `/@handle` and `/@handle/promptId`. It shares the workspace token foundation defined in `globals.css` but overrides a narrow slice via a `.theme-editorial` class. Dashboard pages never use this register.
+The editorial register is the warm-paper visual system that styles the whole `apps/public` app — public creator pages `/@handle` and `/@handle/promptId`. It shares the workspace token foundation defined in `apps/public/src/app/globals.css` but overrides a narrow slice via a `.theme-editorial` class. The dashboard (`apps/web`) never uses this register.
 
 Pair with `specs/design-system.md` — that doc governs the workspace register.
 
 ## 1. Register scope
 
-- Applied by `AppLayout` as a class on `Shell` whenever `publicHandle` is truthy (creator profile + creator prompt pages).
-- Never applied to `/dashboard`, `/login`, `/onboard`, `/settings`, or any authenticated surface.
+- Applied at the `apps/public` root layout via its dedicated `PublicShell` wrapper (`apps/public/src/components/layout/PublicShell.tsx`) — the whole public app is editorial.
+- Never present in `apps/web` (dashboard, `/login`, `/onboard`, `/settings`, or any authenticated surface).
 - Light mode: warm paper (`--background: 34 36% 97%`) + warm ink (`20 20% 14%`).
 - Dark mode: "newsprint on espresso" (`--background: 24 14% 9%`) + warm off-white ink.
 
 ## 2. Tokens
 
-Defined in `apps/web/src/app/globals.css` under `.theme-editorial` and `.dark .theme-editorial`. Tailwind utilities map them:
+Defined in `apps/public/src/app/globals.css` under `.theme-editorial` and `.dark .theme-editorial`. Tailwind utilities map them:
 
 | Concept           | CSS var               | Tailwind class                               |
 | ----------------- | --------------------- | -------------------------------------------- |
@@ -100,7 +100,7 @@ An `orbit` variant (asymmetric diagonal arrangement with a curved arc) shipped a
 
 ## 5. Component inventory
 
-Editorial-only components in `apps/web/src/components/public/`:
+Editorial-only components in `apps/public/src/components/public/`:
 
 - `PublicPrompt.tsx` — editorial prompt page: hero + DotPair + inline share + AuthGateSheet. Embed and card modes render optimized responsive layouts built on these same modular primitives.
 - `PublicProfile.tsx` — editorial creator storefront: two-column on md+, identity rail + prompt stream.
@@ -130,6 +130,6 @@ None, intentionally. Dots and type carry the editorial mood. No stock photos, no
 - **Do** reach for the typography primitives before freestyling an h1.
 - **Do** compose `DotMark` + `DotPair` rather than nested `rounded-full` divs.
 - **Do** use `border-rule` for editorial dividers (heavier than `border-border`).
-- **Don't** hardcode hex colors. Editorial coral (`hsl 12 86% 55%`) is not a second brand — it's the register's expression of the canonical `#F65831`, annotated in `apps/web/src/config/brand.ts`.
+- **Don't** hardcode hex colors. Editorial coral (`hsl 12 86% 55%`) is not a second brand — it's the register's expression of the canonical `#F65831`, annotated in `@vox-pop/ui`'s `config/brand.ts` (`packages/ui/src/config/brand.ts`).
 - **Don't** mix editorial and workspace in a single page. If a surface is ambiguous (onboarding, growth marketing), decide the register first and commit.
 - **Don't** delete legacy `ListenDot` / `ReplyDot` / `PromptCard` yet — embed and card modes still depend on them.

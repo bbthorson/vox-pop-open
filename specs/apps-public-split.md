@@ -1,6 +1,6 @@
 # Split: extract the public capture surface into `apps/public`
 
-Status: planned (2026-06-20). Follows on from `specs/plan-d-repo-split.md`.
+Status: in-progress (2026-06-21). Phases 0–6 complete and live; Phase 7 (`voxpop.com` cutover) is gated on the apex domain. Follows on from `specs/plan-d-repo-split.md`.
 
 ## Goal & end state
 
@@ -14,7 +14,7 @@ by core — see "core-api SMS audit").
 |---|---|---|---|
 | Marketing | `apps/marketing` | static | apex `voxpop.phonicfactory.com` |
 | Inbox (dashboard) | `apps/web` | `vox-pop-simple` (existing) | `inbox.voxpop…` |
-| Public capture | `apps/public` (new) | `vox-pop-public` (new) | `prompts.voxpop…` |
+| Public capture | `apps/public` | `vox-pop-prompts` | `prompts.voxpop…` |
 | API | `apps/core-api` | core-api backend | `api.voxpop…` |
 | Docs | `docs/` (mirror) | `vox-pop-docs` | `docs.voxpop…` |
 | Embed widget | `apps/embed` | embed hosting | `embed.voxpop…` |
@@ -156,13 +156,14 @@ Firebase phone-OTP is browser↔Firebase (Google), unrelated to this.
 
 ### Hosting / DNS
 - Inbox: re-point existing `vox-pop-simple` backend domain (no new backend).
-- Public: **new** App Hosting backend (`backendId: vox-pop-public`,
-  `rootDirectory: apps/public`) → custom domain `prompts.voxpop…` → DNS.
+- Public: App Hosting backend `backendId: vox-pop-prompts`, roots at `/` and
+  selects `apps/public` via `VOXPOP_BUILD_WORKSPACE=public` (NOT `rootDirectory`,
+  which apphosting.yaml ignores) → custom domain `prompts.voxpop…` → DNS.
 
 ## Phasing
 0. ✅ Removed leftover marketing chrome from `apps/web` (AppFooter +
    PublicHeaderActions deleted).
-1. Extract `@vox-pop/ui` (pure, lowest risk, high reuse) — rewrite `apps/web`
+1. ✅ Extract `@vox-pop/ui` (pure, lowest risk, high reuse) — rewrite `apps/web`
    imports, confirm typecheck + tests green.
 2. ✅ Extract `@vox-pop/web-api` and `@vox-pop/web-auth`; rewrite `apps/web` imports.
 3. ✅ Scaffold `apps/public`; **copy** routes + `components/public/*`; wire packages;
@@ -172,7 +173,10 @@ Firebase phone-OTP is browser↔Firebase (Google), unrelated to this.
    the `apps/web` teardown is Phase 5. Local-dev CORS for browser audio upload
    (`localhost:3002` in `cors.json` + core-api `parseAllowedOrigins` fallback)
    landed here too (§ Gotcha 5).
-4. New App Hosting backend `vox-pop-public` → `prompts.` domain → DNS; deploy.
+4. ✅ New App Hosting backend `vox-pop-prompts` → `prompts.` domain → DNS; deploy.
+   (All backends root at `/` and pick their app via the `VOXPOP_BUILD_WORKSPACE`
+   BUILD env var — `rootDirectory` is a no-op in apphosting.yaml. See the
+   `apphosting.{web,prompts}.yaml` comments.)
 5. ✅ Slim `apps/web` to inbox-only: deleted `app/(public)/*`, `components/public/*`,
    `api/oembed`, `sitemap.ts`, and the public-flow e2e specs; relocated the
    shared `OtpInput` (still used by the creator `LoginWidget`) to
@@ -183,7 +187,11 @@ Firebase phone-OTP is browser↔Firebase (Google), unrelated to this.
    framing. Done BEFORE Phase 4 deploy (safe while single-user) — once
    `apps/public` is live the public surface is fully owned there. Inbox stays on
    `vox-pop-simple` (now `inbox.`).
-6. core-api SMS audit + any ALLOWED_ORIGINS/auth-domain updates.
+6. ✅ core-api SMS audit (PASS — reply path is method-agnostic, no OTP coupling)
+   + ALLOWED_ORIGINS/auth-domain updates. NOTE: core-api deploys from the public
+   mirror's **root** `apphosting.yaml`, which shadows the private
+   `apps/core-api/apphosting.yaml` (doc-only) — CORS/env changes must be applied
+   to the mirror-root file directly. See `docs/4b-carveout-runbook.md`.
 7. At `voxpop.com` cutover: lock final URLs (apex `/@handle`, `inbox.` final).
 
 ## Embed widget vs oEmbed — they split differently

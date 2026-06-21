@@ -8,7 +8,7 @@ Our testing strategy focuses on ensuring critical user flows work reliably while
 ### 1. Manual Verification (Emulator)
 This is our primary method for testing complex flows like Authentication and Onboarding.
 -   **Tools**: Firebase Emulators (Auth, Firestore, Storage, Functions).
--   **Command**: `npm run dev:emulators`
+-   **Command**: `npm run dev:stack` (unified: emulators + core-api + apps/web + seed). It does **not** start `apps/public` — run that separately with `npm run dev -w @vox-pop/public` (port 3002) when testing the public capture surface. See `docs/local-dev.md`.
 -   **Key Flows**:
     -   **Phone Auth**: Verified using the `/test-login` page.
     -   **Onboarding**: Verified by creating a new user and completing the profile setup.
@@ -19,7 +19,7 @@ Used for testing utility functions, hooks, and isolated logic.
 -   **Command**: `npm run test`
 -   **Scope**:
     -   `src/lib/utils.ts`
-    -   Zod schemas in `shared/types.ts`
+    -   Zod schemas in the `@vox-pop/shared` workspace (records/views/api-codecs), plus the data/auth seams in `@vox-pop/web-api` and `@vox-pop/web-auth`
     -   Custom hooks (e.g., `use-badge-counts.ts`)
 
 ### 3. Integration Tests
@@ -77,10 +77,12 @@ npx vitest run apps/web/src/components/audio/AudioPlayer.test.tsx
 The `EmbedWidget` reply flow involves anonymous Firebase Auth → audio upload → phone-number verification for identity linking. Two notes that don't apply to the on-site flow above:
 
 -   **Firebase Auth test numbers** (for real Firebase Auth, not the emulator): phone `+1 555-555-5555`, code `123456`. Use these to verify the link step without sending real SMS. In dev mode (`NODE_ENV=development`), the widget UI surfaces a tip with these credentials.
--   **CORS prerequisite**: anonymous Storage uploads fail unless the bucket has CORS configured for your local origin. Run `node apps/web/src/scripts/apply-cors.js` to apply `cors.json`, and confirm `cors.json` lists `http://localhost:3000` (or your dev port).
+-   **CORS prerequisite**: anonymous Storage uploads fail unless the bucket has CORS configured for your local origin. Run `node apps/web/src/scripts/apply-cors.js` to apply `cors.json`, and confirm `cors.json` lists `http://localhost:3000` (apps/web) and `http://localhost:3002` (apps/public), or your dev port.
 -   **Troubleshooting "Credential already in use"**: repeated tests with the same test number can trip this when the anonymous user tries to link to an existing phone account. Clear local storage/cookies to start with a fresh anonymous user.
 
 ## Emulator Testing (Dashboard UI)
+
+**Local dev ports:** the inbox/dashboard (`apps/web`) runs on `http://localhost:3000`; the public capture surface (`apps/public`) runs on `http://localhost:3002` (`next dev -p 3002`); core-api runs on `:8090` (the Firestore emulator owns `:8080`). `npm run dev:stack` starts emulators + core-api + apps/web together; `apps/public` is **not** part of `dev:stack` — start it separately with `npm run dev -w @vox-pop/public` (port 3002).
 
 To test the dashboard with real data against Firebase emulators:
 

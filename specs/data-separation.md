@@ -30,7 +30,7 @@ Today and near-term:
 
 | Door | Channel | Identity proof | Physical location |
 |---|---|---|---|
-| **Web** | Browser, authenticated user records audio in the dashboard | Session cookie / AT Proto OAuth | apps/web (recording UI + audio upload endpoint) |
+| **Web** | Browser records audio | Session cookie / AT Proto OAuth (dashboard); responder SMS/OTP (public) | Split: creator dashboard recording UI in apps/web; public audience recording UI in apps/public. Both POST to core-api's audio upload endpoint. |
 | **Embed** | Browser on a third-party website embeds a recorder | Anonymous / guest / per-prompt token | apps/embed (Vite SPA at `embed.voxpop.phonicfactory.com`); apps/web `?mode=embed` retained for backcompat |
 | **Phone (IVR)** | Caller dials a Twilio number, leaves a voicemail | Phone number + optional CNAM | apps/telephony (Hono service; PR-E3 + PR-E4 shipped) |
 | **Mobile** | Mobile app user records audio | Session cookie / AT Proto OAuth | apps/mobile |
@@ -103,14 +103,14 @@ Clients are read-side surfaces that render views. Each client may also embed a *
 | Client | Role: client | Role: door |
 |---|---|---|
 | apps/web dashboard | Renders creator's data (prompts, replies, people) | Web door: creator's audio-recording UI |
-| apps/web `/(public)/*` | Renders public profile pages, public prompt pages (audience-facing) | Embed door (test integration on homepage today) |
+| apps/public | Renders public profile pages, public prompt pages (audience-facing) | Web door: public audience recording UI |
 | apps/mobile | Renders feed, prompt detail, people list | Mobile door: mobile audio recorder |
 | apps/embed/ (shipped PR #450) | n/a (it's a door, not a viewer) | Embed door: iframe loaded by third-party sites |
 | Future third-party AT Proto clients | Read core-api directly | (depends on the client) |
 
 **Clients only read from tier 1 + tier 2.** They never write directly to Firestore. Writes go through core-api's REST API (for canonical) or hosted service REST APIs (for tier-2-owned state like CRM notes).
 
-**Public pages and the dashboard stay in apps/web** — same Next.js process, different routing groups (`(public)` vs `(dashboard)`). They share too much UI to be worth splitting.
+**Public pages and the dashboard are now separate Next.js apps** — the public capture surface was extracted into `apps/public` (the apps/public split, `apps-public-split.md`), leaving `apps/web` as the inbox/dashboard only. Splitting isolates their runtime dependencies and keeps the public app Firebase-admin-free (shared UI/data/auth seams live in `@vox-pop/ui`, `@vox-pop/web-api`, `@vox-pop/web-auth`).
 
 **Embed widget stays in apps/web for now**, graduates to `apps/embed/` when it goes to production (different production characteristics: aggressive CDN caching, versioned URLs, tiny bundle, no React).
 
@@ -134,7 +134,12 @@ apps/
 ├── embed/              tier 3 — Vite SPA, the chrome-less iframe. Carved out
 │                              of apps/web `?mode=embed` in PR #450; deploys to
 │                              Firebase Hosting at `embed.voxpop.phonicfactory.com`.
-├── web/                tier 3 — Next.js. Dashboard + public pages + web-door (recording UI).
+├── web/                tier 3 — Next.js. Inbox/dashboard only + creator web-door
+│                              (recording UI). Public pages extracted to apps/public.
+├── public/             tier 3 — Next.js (standalone, backend `vox-pop-prompts` @
+│                              prompts.voxpop…). Anonymous capture surface: public
+│                              profiles, prompt views, RSS, oEmbed + responder
+│                              SMS/OTP web-door. See specs/apps-public-split.md.
 └── mobile/             tier 3 — Expo. Mobile views + mobile-door.
 
 (future apps/ entries, as they emerge)
@@ -197,7 +202,7 @@ When deciding where a new endpoint or service belongs, ask in order:
 | Push token registration | 2 | apps/web today (small surface) |
 | Billing / subscription state | 2 | apps/billing/ (future) |
 | Dashboard (creator) UI | 3 | apps/web `/(dashboard)/*` |
-| Public profile / prompt pages (audience) | 3 | apps/web `/(public)/*` |
+| Public profile / prompt pages (audience) | 3 | apps/public |
 | Mobile UI + mobile door | 3 | apps/mobile |
 | Web recording UI (web door) | 3 (physical) / 2 (logical) | apps/web |
 
