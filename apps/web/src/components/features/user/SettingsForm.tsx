@@ -31,6 +31,7 @@ import { z } from 'zod';
 import { api } from '@vox-pop/web-api/client';
 import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 import CallForwardingSetup from './CallForwardingSetup';
+import ChannelsOverview from './ChannelsOverview';
 import { ProfilePreview } from './ProfilePreview';
 
 // Only fields that appear on the public profile live in this schema — the
@@ -591,6 +592,13 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
       </form>
 
       {/* =========================================================
+          Channels — inbound & outbound overview (Phase 1, read-model).
+          "Configure" rows anchor to the detailed controls in the groups
+          below (#channel-phone / #channel-sip / #channel-bluesky).
+          ========================================================= */}
+      <ChannelsOverview />
+
+      {/* =========================================================
           Group 2 — How you reach Vox Pop
           (Operational — not shown publicly. Phone, notifications,
           call forwarding, email.)
@@ -738,7 +746,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
         <Separator />
 
         {/* Call Forwarding — nested operational wizard */}
-        <div>
+        <div id="channel-phone" className="scroll-mt-4">
           <p className="text-sm font-medium text-foreground mb-1">Call forwarding</p>
           <HelpText>Forward missed personal calls to your Vox Pop inbox. Private routing only — your phone number is not exposed publicly.</HelpText>
           <div className="mt-3">
@@ -748,7 +756,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
 
         {/* Advanced — SIP */}
         <Separator />
-        <div>
+        <div id="channel-sip" className="scroll-mt-4">
           <button
             onClick={() => setShowAdvanced(!showAdvanced)}
             className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors w-full"
@@ -779,7 +787,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
         title="Connections"
         description="Identities and teams you're linked to. Bluesky surfaces publicly only when you opt in above."
       >
-        <div className="space-y-3">
+        <div id="channel-bluesky" className="space-y-3 scroll-mt-4">
           <div className="flex items-center gap-3">
             <Globe className="h-5 w-5 text-muted-foreground flex-shrink-0" />
             <div>

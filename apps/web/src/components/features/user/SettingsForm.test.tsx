@@ -40,6 +40,9 @@ vi.mock('@vox-pop/web-auth/components/auth/use-authenticated-api', () => ({
       post: vi.fn().mockResolvedValue({ data: null }),
       delete: vi.fn().mockResolvedValue(undefined),
     },
+    // ChannelsOverview (rendered inside SettingsForm) fetches the channels
+    // read-model via `authenticatedApi.getData('/users/me/channels')`.
+    getData: vi.fn().mockResolvedValue({ inbound: [], outbound: [] }),
   }),
 }));
 

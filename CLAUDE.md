@@ -188,6 +188,7 @@ Read these architectural and setup documents to understand different parts of th
 ### 2. Active Work in Progress (WIP)
 *   **Apps Public Capture Split**: Read `specs/apps-public-split.md` (planned extraction of capturing pages to `apps/public`)
 *   **Workspace Repository Split Plan**: Read `specs/plan-d-repo-split.md` (decoupling platform vs. connectors)
+*   **Inbound/Outbound Channels (settings IA)**: Read `specs/channels.md` (design proposal — channels UI over the connector control-plane)
 
 ### 3. Future & Deferred Designs (Not yet fully implemented)
 *   **Android Call-Killer & Contacts CRM App**: Read `specs/future/mobile-app.md`
