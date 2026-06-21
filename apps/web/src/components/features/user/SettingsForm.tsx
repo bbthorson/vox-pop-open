@@ -476,7 +476,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
               )}
             </div>
             <HelpText>
-              Your public URL is <span className="font-mono text-foreground">{APP_CONFIG.DOMAIN}/@{handle || 'yourhandle'}</span>. Lowercase letters, numbers, underscores.
+              Your public URL is <span className="font-mono text-foreground">{APP_CONFIG.PUBLIC_HOST}/@{handle || 'yourhandle'}</span>. Lowercase letters, numbers, underscores.
             </HelpText>
             {errors.handle && (
               <p className="text-xs text-destructive mt-1">{errors.handle.message}</p>

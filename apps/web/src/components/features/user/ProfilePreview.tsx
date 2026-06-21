@@ -56,8 +56,8 @@ export function ProfilePreview({
     const effectiveDisplayName = displayName || (handle ? `@${handle}` : 'Your name');
     const initialsSeed = displayName || handle || '';
     const previewUrl = handle
-        ? `${APP_CONFIG.DOMAIN}/@${handle}`
-        : `${APP_CONFIG.DOMAIN}/@yourhandle`;
+        ? `${APP_CONFIG.PUBLIC_HOST}/@${handle}`
+        : `${APP_CONFIG.PUBLIC_HOST}/@yourhandle`;
 
     const showBluesky = !!(showBlueskyPublicly && bluesky?.handle);
     const hasLinks =

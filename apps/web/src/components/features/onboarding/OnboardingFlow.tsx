@@ -84,7 +84,7 @@ export default function OnboardingFlow() {
                                         />
                                     </div>
                                     <p className="text-sm text-muted-foreground text-center">
-                                        {APP_CONFIG.DOMAIN}/<strong>{handle || 'username'}</strong>
+                                        {APP_CONFIG.PUBLIC_HOST}/@<strong>{handle || 'username'}</strong>
                                     </p>
                                 </div>
                                 <Button type="submit" className="w-full" size="xl" disabled={!handle || isSubmitting}>

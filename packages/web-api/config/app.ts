@@ -1,4 +1,5 @@
 const domain = process.env.NEXT_PUBLIC_APP_DOMAIN || 'voxpop.com';
+const publicBaseUrl = (process.env.NEXT_PUBLIC_PUBLIC_BASE_URL || 'https://prompts.voxpop.phonicfactory.com').replace(/\/$/, '');
 
 export const APP_CONFIG = {
     BASE_URL: process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000',
@@ -11,7 +12,15 @@ export const APP_CONFIG = {
      * phase-7 cutover. (A per-user custom domain from settings would layer on
      * top of this.)
      */
-    PUBLIC_BASE_URL: (process.env.NEXT_PUBLIC_PUBLIC_BASE_URL || 'https://prompts.voxpop.phonicfactory.com').replace(/\/$/, ''),
+    PUBLIC_BASE_URL: publicBaseUrl,
+    /**
+     * Public host without scheme, for *displaying* a user's public URL
+     * (`PUBLIC_HOST/@handle`). Kept in lockstep with PUBLIC_BASE_URL so the URL
+     * shown in settings/onboarding matches the one the Share button produces —
+     * and points at a host that's actually live (unlike the apex `DOMAIN`, which
+     * isn't until the phase-7 cutover).
+     */
+    PUBLIC_HOST: publicBaseUrl.replace(/^https?:\/\//i, ''),
     /** Primary domain for user handles (e.g. user.voxpop.com) */
     DOMAIN: domain,
     /** App display name */
