@@ -180,6 +180,30 @@ jobs:
           done
           echo "had_changes=$had_changes" >> "$GITHUB_OUTPUT"
 
+      # core-api's DEPLOYED config is the mirror's ROOT apphosting.yaml: the
+      # vox-pop-core-api backend is rooted at `/` and reads that file (whose
+      # own `rootDirectory: apps/core-api` then points the framework adapter at
+      # the app). The root file is NOT in any synced subtree, so historically it
+      # was hand-maintained and drifted from apps/core-api/apphosting.yaml — the
+      # file CLAUDE.md tells contributors to edit (tech-debt Architecture Drift
+      # #5, issue #654). Regenerate it from the just-synced
+      # apps/core-api/apphosting.yaml so there is ONE source of truth: editing
+      # apps/core-api/apphosting.yaml on private master now propagates to what
+      # production runs. That source file carries `rootDirectory: apps/core-api`,
+      # so a verbatim copy is a complete, deployable root config. Idempotent —
+      # no diff, no commit when already in sync.
+      - name: Regenerate mirror root apphosting.yaml from apps/core-api
+        working-directory: public
+        run: |
+          cp apps/core-api/apphosting.yaml apphosting.yaml
+          if git diff --quiet -- apphosting.yaml; then
+            echo "Root apphosting.yaml already in sync — no commit needed."
+          else
+            git add apphosting.yaml
+            git commit -m "sync: regenerate root apphosting.yaml from apps/core-api (${GITHUB_SHA:0:7})"
+            echo "Root apphosting.yaml regenerated from apps/core-api/apphosting.yaml."
+          fi
+
       # The public mirror has its own root `package.json` + `package-lock.json`
       # (it's a standalone npm-workspaces deployable). The subtree pushes
       # above carry workspace package.json updates (e.g. `apps/core-api/package.json`

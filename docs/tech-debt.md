@@ -27,9 +27,10 @@ Each entry below is tagged so this registry doubles as the minimal GitHub-issue
 list — only `[issue]` items are worth tracking outside this doc:
 
 - **`[issue]`** — actionable backlog; a candidate for a tracked issue / the
-  `Road to Beta` milestone. There are **8**: Architecture Drift #1–#5, the
-  AT Protocol follow-ups (3c–3e), CSP hardening on `apps/core-api`, and the
-  `/api/internal/*` contract.
+  `Road to Beta` milestone. There are **6**: Architecture Drift #1–#4, the
+  AT Protocol follow-ups (3c–3e), and the `/api/internal/*` contract.
+  (Drift #5 — core-api deploy-root — and CSP hardening on `apps/core-api` were
+  resolved 2026-06-22, #654 / #656.)
 - **`[doc-only]`** — a recorded decision, an open design question, or a
   deferral gated on a product trigger ("when billing lands", "first request
   for cross-device merge", "only if latency becomes a measured pain"). Stays
@@ -85,15 +86,13 @@ Code that deviates from the documented hexagonal architecture.
 
 ---
 
-### 5. core-api deploys the MIRROR's *root* `apphosting.yaml`, not `apps/core-api/apphosting.yaml` — `[issue]`
+### 5. core-api deploys the MIRROR's *root* `apphosting.yaml` — ✅ resolved (2026-06-22, #654)
 
-**Standard (per CLAUDE.md):** edit `apps/core-api/apphosting.yaml` to change core-api's deployed config; it auto-syncs (private → public mirror) and deploys.
+**Was:** the `vox-pop-core-api` App Hosting backend is rooted at `/` and deploys the **mirror's root `apphosting.yaml`**. The sync workflow only copied the `apps/core-api/` *subtree*, not the mirror root, which was hand-maintained and silently diverged — so `apps/core-api/apphosting.yaml` (the file CLAUDE.md says to edit) was effectively dead config.
 
-**Drift:** the `vox-pop-core-api` App Hosting backend has `rootDirectory: /` and deploys the **mirror's root `apphosting.yaml`**. The sync workflow only copies the `apps/core-api/` *subtree* into the mirror's `apps/core-api/`; it does **not** sync/generate the mirror's root `apphosting.yaml`, which is hand-maintained and has diverged. So `apps/core-api/apphosting.yaml` is effectively dead config — editing it changes nothing in production.
+**How it bit us (2026-06-12):** the A6 `ALLOWED_ORIGINS` change (PR #585) went to `apps/core-api/apphosting.yaml` and never took effect; the deployed (mirror-root) allowlist was missing the embed origins, CORS-blocking the embed. Fixed then by hand-editing the mirror root.
 
-**How it bit us (2026-06-12):** the A6 `ALLOWED_ORIGINS` change (PR #585, dropping localhost / keeping embed origins) went to `apps/core-api/apphosting.yaml` and never took effect. The deployed (mirror-root) allowlist was missing `embed.phonicfactory.com`, `vox-pop-embed.web.app`, `vox-pop-embed.firebaseapp.com`, so the embed at `vox-pop-embed.web.app` was CORS-blocked. Fixed by editing the mirror root directly (`bbthorson/vox-pop-core` PR). NB the private repo's *own* root `apphosting.yaml` configures the separate `vox-pop` **web** backend — three apphosting.yaml files, easy to confuse.
-
-**Fix (needs a plan):** reconcile so there is one authoritative source for core-api's deploy env — e.g. have the sync generate the mirror root from `apps/core-api/apphosting.yaml` (or delete the dead file and point CLAUDE.md + the 4b runbook at the real one). Until then, **core-api env/secret/origin changes must be made on the mirror's root `apphosting.yaml`.** See `project_core_api_deploys_mirror_root_apphosting` memory + `docs/4b-carveout-runbook.md`.
+**Fix shipped:** `apps/core-api/apphosting.yaml` is now the **single source of truth**. It carries a top-level `rootDirectory: apps/core-api`, making it a complete deployable root config, and the sync workflow regenerates the mirror's root `apphosting.yaml` from it on every sync (`cp` + commit-if-drifted in `.github/workflows/sync-public-core.yml`). Editing `apps/core-api/apphosting.yaml` on private master now propagates to what production runs — no more hand-maintained mirror root. (Verified at cutover: the regenerated root is byte-identical in deployable content to the prior hand-maintained one, so the change was a no-op deploy.) NB the private repo's *own* root `apphosting.yaml` still configures the separate `vox-pop` **web** backend — distinct file, don't confuse them.
 
 ---
 
