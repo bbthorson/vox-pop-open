@@ -46,7 +46,7 @@ export function PromptActionMenu({ prompt, size = 'compact' }: PromptActionMenuP
     const btnSize = size === 'compact' ? 'h-8 w-8' : '';
 
     const getPublicUrl = () => {
-        const handle = prompt.author?.handle || prompt.author?.id;
+        const handle = prompt.author?.handle || prompt.author?.id || '';
         const cleanHandle = handle.replace(/^@/, '');
         // Public capture pages live on apps/public (the prompts. host), not the
         // inbox origin this dashboard runs on — so use the configured public base
@@ -56,13 +56,16 @@ export function PromptActionMenu({ prompt, size = 'compact' }: PromptActionMenuP
     };
 
     const getEmbedCode = () => {
-        const handle = prompt.author?.handle || prompt.author?.id;
+        const handle = prompt.author?.handle || prompt.author?.id || '';
         const cleanHandle = handle.replace(/^@/, '');
-        const origin = typeof window !== 'undefined' ? window.location.origin : '';
+        // widget.js AND the embedded prompt page are served by apps/public (the
+        // prompts. host), not the inbox origin this dashboard runs on — widget.js
+        // derives its iframe target from its own <script src> origin, so pointing
+        // the script at PUBLIC_BASE_URL makes the iframe load from there too.
         // Defense-in-depth: handles and IDs are validated upstream to safe
         // character sets, but the embed snippet is copy-pasted into arbitrary
         // third-party HTML, so escape the attribute values regardless.
-        return `<script src="${origin}/${APP_CONFIG.WIDGET_SCRIPT}" defer></script>\n<${APP_CONFIG.WIDGET_TAG} handle="${escapeAttr(cleanHandle)}" prompt-id="${escapeAttr(prompt.record.id)}"></${APP_CONFIG.WIDGET_TAG}>`;
+        return `<script src="${APP_CONFIG.PUBLIC_BASE_URL}/${APP_CONFIG.WIDGET_SCRIPT}" defer></script>\n<${APP_CONFIG.WIDGET_TAG} handle="${escapeAttr(cleanHandle)}" prompt-id="${escapeAttr(prompt.record.id)}"></${APP_CONFIG.WIDGET_TAG}>`;
     };
 
     const copyToClipboard = async (text: string, setCopied: (val: boolean) => void) => {

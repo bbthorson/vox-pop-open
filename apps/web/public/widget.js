@@ -2,6 +2,18 @@
     // Prevent double registration
     if (customElements.get('vox-pop-prompt')) return;
 
+    // Capture the loading script's origin synchronously. `document.currentScript`
+    // is only valid during this initial execution, not inside the later element
+    // callbacks — so resolve it once here and reuse it in getDomain().
+    const SCRIPT_ORIGIN = (() => {
+        try {
+            if (document.currentScript && document.currentScript.src) {
+                return new URL(document.currentScript.src).origin;
+            }
+        } catch { }
+        return null;
+    })();
+
     const TEMPLATE = document.createElement('template');
     TEMPLATE.innerHTML = `
     <style>
@@ -46,8 +58,10 @@
         }
 
         getDomain() {
-            // Try to determine domain from the script tag that loaded this.
-            // This allows it to work on localhost and production automatically.
+            // Prefer the origin captured at load time (above).
+            if (SCRIPT_ORIGIN) return SCRIPT_ORIGIN;
+            // Fallback (e.g. ES-module load where currentScript was null): find
+            // the widget.js script tag. Works on localhost + production.
             try {
                 const scripts = document.querySelectorAll('script');
                 for (let script of scripts) {
@@ -56,7 +70,7 @@
                     }
                 }
             } catch { }
-            return window.location.origin; // Fallback
+            return window.location.origin; // Last-resort fallback
         }
 
         render() {
@@ -75,7 +89,13 @@
 
             if (handle && promptId) {
                 const domain = this.getDomain();
-                this._iframe.src = `${domain}/${handle}/${promptId}?mode=${mode}`;
+                const newSrc = `${domain}/${handle}/${promptId}?mode=${mode}`;
+                // Both connectedCallback and attributeChangedCallback call
+                // render() during init; only touch src when it actually changes
+                // so we don't trigger a redundant iframe reload.
+                if (this._iframe.getAttribute('src') !== newSrc) {
+                    this._iframe.src = newSrc;
+                }
             }
         }
     }
