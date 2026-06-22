@@ -1,4 +1,5 @@
 import type { ListControlOption } from '@/components/layout/ListControls';
+import type { ReplyFeedOrder } from '@/hooks/reply-feed-key';
 
 /**
  * Per-tab descriptors for the shared `ListControls` bar — the sort options
@@ -34,4 +35,13 @@ export const REPLY_VIEW_OPTIONS: readonly (ListControlOption & { value: ReplyFee
     { value: 'live', label: 'Live' },
     { value: 'archived', label: 'Archived' },
     { value: 'all', label: 'All' },
+];
+
+// ── Replies (sort) ───────────────────────────────────────────────────────────
+// The Replies feed is server-sorted + cursor-paginated, so unlike People /
+// Performance (client-side sort) this drives the `order` query param on
+// `/api/v1/replies/feed`. `value` is `ReplyFeedOrder` from `reply-feed-key`.
+export const REPLY_SORT_OPTIONS: readonly (ListControlOption & { value: ReplyFeedOrder })[] = [
+    { value: 'newest', label: 'Newest' },
+    { value: 'oldest', label: 'Oldest' },
 ];

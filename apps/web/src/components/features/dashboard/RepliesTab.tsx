@@ -50,6 +50,7 @@ const DEFAULT_FILTERS: Filters = {
     promptId: null,
     status: 'live',
     readStatus: 'all',
+    order: 'newest',
 };
 
 export function RepliesTab({
@@ -75,6 +76,10 @@ export function RepliesTab({
         promptId: initialPromptId ?? null,
         status: initialStatus ?? DEFAULT_FILTERS.status,
         readStatus: initialReadStatus ?? DEFAULT_FILTERS.readStatus,
+        // Sort is a session-only client toggle (not URL-synced), so it always
+        // starts at the default — which keeps the SSR feed seed (newest) valid
+        // on first paint. The popstate handler preserves it via `...prev`.
+        order: DEFAULT_FILTERS.order,
     }));
     // Selection uses the shared URL-sync hook (push-based, popstate-listening,
     // other params preserved). `resetReplySelection` nulls the selection without

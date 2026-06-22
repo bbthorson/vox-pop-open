@@ -15,11 +15,19 @@
 
 export type FeedStatusFilter = 'live' | 'archived' | 'all';
 export type FeedReadFilter = 'all' | 'read' | 'unread';
+/** createdAt sort direction for the feed. `newest` is the default everywhere. */
+export type ReplyFeedOrder = 'newest' | 'oldest';
 
 export interface ReplyFeedFilters {
     promptId?: string | null;
     status: FeedStatusFilter;
     readStatus: FeedReadFilter;
+    /**
+     * Sort direction. Optional so server-side callers (`dashboard/page.tsx`)
+     * that don't pass it still produce the same cache key as the client's
+     * default — `replyFeedFilterKey` normalizes `undefined` → `'newest'`.
+     */
+    order?: ReplyFeedOrder;
     dateFrom?: Date | null;
     dateTo?: Date | null;
 }
@@ -35,6 +43,7 @@ export function replyFeedFilterKey(f: ReplyFeedFilters) {
         promptId: f.promptId ?? null,
         status: f.status,
         readStatus: f.readStatus,
+        order: f.order ?? 'newest',
         dateFrom: f.dateFrom?.toISOString() ?? null,
         dateTo: f.dateTo?.toISOString() ?? null,
     };

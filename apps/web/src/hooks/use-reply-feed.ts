@@ -9,13 +9,14 @@ import {
     type FeedReadFilter,
     type FeedStatusFilter,
     type ReplyFeedFilters,
+    type ReplyFeedOrder,
 } from '@/hooks/reply-feed-key';
 
 // Re-export the shared types so existing `@/hooks/use-reply-feed` importers
 // keep working without churn. The cache-key helper itself lives in the
 // server-safe module so dashboard/page.tsx (RSC) can call it without
 // tripping Next.js's client-boundary enforcement.
-export type { FeedReadFilter, FeedStatusFilter, ReplyFeedFilters };
+export type { FeedReadFilter, FeedStatusFilter, ReplyFeedFilters, ReplyFeedOrder };
 export { replyFeedFilterKey };
 
 /**
@@ -49,6 +50,9 @@ function buildPath(filters: ReplyFeedFilters, cursor: string | undefined): strin
     if (filters.promptId) usp.set('promptId', filters.promptId);
     if (filters.status) usp.set('status', filters.status);
     if (filters.readStatus) usp.set('readStatus', filters.readStatus);
+    // Omit the default `newest` so the first page is byte-identical to the
+    // SSR-seeded request (which never sends `order`) and hits its cache entry.
+    if (filters.order && filters.order !== 'newest') usp.set('order', filters.order);
     // Same `Invalid Date` defense the server-side orchestrator has — silently
     // omit malformed dates instead of letting toISOString throw.
     if (filters.dateFrom && !Number.isNaN(filters.dateFrom.getTime())) {

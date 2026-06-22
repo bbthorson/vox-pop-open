@@ -1,6 +1,6 @@
 # Dashboard list controls (shared sort/filter)
 
-Status: **phase 1 shipped** (2026-06-22). Phase 2 (Replies server-sort) pending.
+Status: **phases 1 + 2 shipped** (2026-06-22).
 
 ## Problem
 
@@ -42,20 +42,36 @@ ListControls
 No behaviour change — pure consolidation. The win is structural: one control,
 consistent slots, and Replies now has a place to grow a `sort` slot.
 
-## Phase 2 — Replies sort (pending)
+## Phase 2 — Replies sort (shipped)
 
-Replies has **no sort** today, unlike the other two tabs. Adding an honest one is
-not client-side: the replies feed is **cursor-paginated server-side**
-(`GET /api/v1/replies/feed`, `.orderBy('createdAt', 'desc')` in
-`replies-dependencies.ts`, no `order` param). A client-only toggle would only
-reorder the loaded pages.
+Replies now has an honest server-backed sort, unlike People/Performance (whose
+sort is purely client-side over a bounded, already-loaded set).
 
-The fix:
-1. Add an `order=newest|oldest` (asc/desc) query param to `/replies/feed`; thread
-   it into the Firestore `orderBy` and make the **cursor direction** respect it.
-2. Wire the `RepliesTab` `useInfiniteQuery` to pass `order`.
-3. Add a `sort` slot to the Replies `ListControls` (`REPLY_SORT_OPTIONS`).
-4. Tests across both layers. Ships through the public mirror (core-api is synced).
+**Where the sort actually happens.** The feed endpoint *reads* as cursor-paginated,
+but `ReplyService.listReplyFeed` (`packages/core/services/replies.ts`) loads the
+viewer's whole reply set into memory (`loadAndFilterReplies`) and does the sort +
+cursor slice **in memory**. The `.orderBy('createdAt','desc')` in
+`replies-dependencies.ts` therefore does **not** determine final order — so Phase 2
+did *not* touch the Firestore query. The change is entirely in the in-memory
+comparator + cursor-direction logic. (A client-only toggle was still wrong: it
+would only reorder the pages already fetched, not page 2+.)
+
+What shipped:
+1. `order=newest|oldest` query param on `GET /api/v1/replies/feed` (default
+   `newest`), threaded into `listReplyFeed`'s pagination arg.
+2. `listReplyFeed` flips the createdAt comparator by `order` and flips the cursor
+   "past the cursor" test (`ts < cursor.ts` for newest, `ts > cursor.ts` for
+   oldest). The secondary **id-ascending** tiebreak stays the same in both
+   directions so `id > cursorId` advances consistently.
+3. `RepliesTab` seeds `order: 'newest'` (session-only, **not** URL-synced, so the
+   SSR feed seed stays valid on first paint; preserved across popstate via
+   `...prev`). `use-reply-feed` omits the default `newest` from the query string so
+   the first page is byte-identical to the SSR-seeded request and hits its cache.
+4. `REPLY_SORT_OPTIONS` in `config/dashboard-controls.ts` + a `sort` slot on the
+   Replies `ListControls`.
+5. Tests: core service (oldest ordering + oldest-first cursor pagination), route
+   (forwards `order`, defaults to `newest`, 400s on unknown value). Ships through
+   the public mirror (core-api + packages/core are synced subtrees).
 
 ## Related
 - `docs/feature-gates.md` — if any sort/filter dimension becomes paid.

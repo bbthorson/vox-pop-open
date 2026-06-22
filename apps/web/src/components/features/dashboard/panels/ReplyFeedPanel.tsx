@@ -4,7 +4,8 @@ import React, { useRef, useState, useCallback, useEffect } from 'react';
 import { Inbox, Search } from 'lucide-react';
 import { PanelHeader } from '@/components/layout/PanelHeader';
 import { ListControls } from '@/components/layout/ListControls';
-import { REPLY_VIEW_OPTIONS, type ReplyFeedView } from '@/config/dashboard-controls';
+import { REPLY_VIEW_OPTIONS, REPLY_SORT_OPTIONS, type ReplyFeedView } from '@/config/dashboard-controls';
+import type { ReplyFeedOrder } from '@/hooks/use-reply-feed';
 import { EmptyState } from '@vox-pop/ui/components/ui/EmptyState';
 import { Skeleton } from '@vox-pop/ui/components/ui/skeleton';
 import { ReplyListItem } from '../ReplyListItem';
@@ -178,6 +179,13 @@ export function ReplyFeedPanel({
                     value: currentView,
                     onChange: (v) => onChangeFilters({ ...filters, ...viewToFilterPatch(v as ReplyFeedView) }),
                     options: REPLY_VIEW_OPTIONS,
+                }}
+                sort={{
+                    id: 'reply-sort-select',
+                    label: 'Sort',
+                    value: filters.order ?? 'newest',
+                    onChange: (v) => onChangeFilters({ ...filters, order: v as ReplyFeedOrder }),
+                    options: REPLY_SORT_OPTIONS,
                 }}
             />
 
