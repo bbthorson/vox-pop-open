@@ -205,9 +205,16 @@ New orgs are created with `tier: 'business'` hardcoded (`packages/core/services/
 
 ---
 
-### CSP hardening on `apps/core-api` — `[issue]`
+### CSP hardening on `apps/core-api` — ✅ resolved (2026-06-22, #656)
 
-A narrower CSP for the API tier is noted as a post-4a follow-up in `specs/architecture.md` line 68.
+A strict API-tier security-headers middleware now runs globally on core-api
+(`apps/core-api/src/middleware/security-headers.ts`, wired in `app.ts`): CSP
+`default-src 'none'` + `frame-ancestors/base-uri/form-action 'none'`,
+`X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a locked-down
+`Permissions-Policy`, and `Cross-Origin-Resource-Policy: cross-origin` (kept
+permissive on purpose — core-api is a cross-origin API; CORS still gates
+credentialed reads). core-api serves only JSON, so this is far stricter than
+apps/web's HTML CSP and was safe to apply without an allowlist.
 
 ---
 

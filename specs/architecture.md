@@ -134,7 +134,7 @@ The shared types follow a **Record/View** pattern:
 | Referrer-Policy | strict-origin-when-cross-origin | |
 | Permissions-Policy | camera=(), microphone=(self), geolocation=() | |
 
-**apps/core-api** and future tier-2 services (`apps/telephony/` etc.) — no HTML rendering, so the CSP / X-Frame-Options / Permissions-Policy needs are different. A narrower CSP (API-tier: no inline scripts, no third-party embeds) is a Post-4a Follow-up per [`decoupling-migration.md`](decoupling-migration.md) — apps/web's policy is too permissive to clone verbatim to the API origin.
+**apps/core-api** renders no HTML, so it runs its own much stricter API-tier policy (shipped #656) rather than cloning apps/web's: a global `secureHeaders` middleware (`apps/core-api/src/middleware/security-headers.ts`) sets CSP `default-src 'none'` + `frame-ancestors/base-uri/form-action 'none'`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a locked-down `Permissions-Policy`, and `Cross-Origin-Resource-Policy: cross-origin` (deliberately permissive — core-api is a cross-origin API; CORS gates credentialed reads). Future tier-2 services (`apps/telephony/` etc.) should follow the same API-tier pattern.
 
 ## Response Shapes
 
