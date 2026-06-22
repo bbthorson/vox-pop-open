@@ -4,7 +4,7 @@ Living registry of code-theory drift, deferred migrations, and open design
 questions. **This is the single source of truth for "what's left."** Update
 it when items are resolved or newly discovered.
 
-_Last updated: 2026-06-15 (pass 5 — triage tags)_
+_Last updated: 2026-06-22 (drift-status sweep — closed #2 telephony extraction, #5 deploy-root, CSP; narrowed #1/#4 to their remaining edges)_
 
 > **2026-06-02 finalization pass.** The auth/identity migration is **complete
 > end-to-end** (typed `AuthPort` + adapters; all consumers on
@@ -27,10 +27,10 @@ Each entry below is tagged so this registry doubles as the minimal GitHub-issue
 list — only `[issue]` items are worth tracking outside this doc:
 
 - **`[issue]`** — actionable backlog; a candidate for a tracked issue / the
-  `Road to Beta` milestone. There are **6**: Architecture Drift #1–#4, the
+  `Road to Beta` milestone. There are **5**: Architecture Drift #1, #3, #4, the
   AT Protocol follow-ups (3c–3e), and the `/api/internal/*` contract.
-  (Drift #5 — core-api deploy-root — and CSP hardening on `apps/core-api` were
-  resolved 2026-06-22, #654 / #656.)
+  (Resolved 2026-06-22: Drift #2 — telephony extraction; Drift #5 — core-api
+  deploy-root (#654); CSP hardening on `apps/core-api` (#656).)
 - **`[doc-only]`** — a recorded decision, an open design question, or a
   deferral gated on a product trigger ("when billing lands", "first request
   for cross-device merge", "only if latency becomes a measured pain"). Stays
@@ -44,19 +44,23 @@ Code that deviates from the documented hexagonal architecture.
 
 ### 1. Direct Firebase imports in `functions/` outside the adapter layer (blocked) — `[issue]`
 
-**Files:** `functions/src/utils/storage.ts`, `functions/src/triggers/*` (e.g. `organizations.ts`, `replies.ts`), `functions/src/services/*` (`waveformService.ts`, `aiService.ts`, `voiceIsolationService.ts`, `replyEnrichmentDualWrite.ts`, `videoService.ts`), and the IVR/Twilio adapters under `functions/src/ivr/*`.
+**Scope (narrowed 2026-06-22):** this is now **`functions/`-only**. The architecturally load-bearing layers are clean and stay clean: `packages/core` is Firebase-free (ESLint-banned; the only `firebase` mentions there are comments explaining *why*), and core-api keeps all Firebase wiring in `adapters/outbound/firebase/`. The IVR/Twilio path that used to be in this list is gone — it moved to `apps/telephony/` (see Drift #2 below).
 
-**Drift:** These hold direct Firebase imports or external-API coupling that should sit behind outbound adapter interfaces. Blocked on Task D (service-to-service DI) or considered out of scope for core-api.
+**Files (still drifted, verified 2026-06-22):** `functions/src/utils/storage.ts`, `functions/src/triggers/*` (`organizations.ts`, `prompts.ts`, `replies.ts`), `functions/src/services/*` (`waveformService.ts`, `aiService.ts`, `voiceIsolationService.ts`, `replyEnrichmentDualWrite.ts`, `videoService.ts`), `functions/src/callable/generateVideo.ts`. (`functions/src/admin.ts` is the legitimate Admin SDK init — expected, not drift.)
+
+**Drift:** these hold direct Firebase imports / external-API coupling that should sit behind outbound adapter interfaces. **Blocked** on Task D (service-to-service DI); `functions/` was never adapter-ized. Lowest priority of the open drift items — it's a closed-source tier-2 surface, not on the open-core boundary.
 
 **Tracked in:** `specs/decoupling-migration.md` "Not yet ported" section.
 
 ---
 
-### 2. IVR / telephony not yet extracted to `apps/telephony/` — `[issue]`
+### 2. IVR / telephony extracted to `apps/telephony/` — ✅ resolved (2026-06-22)
 
-**Drift:** IVR code still lives in `functions/src/ivr/*`. The tier-2 data-separation model calls for it to become its own deployable.
+**Was:** IVR code lived in `functions/src/ivr/*`; the tier-2 data-separation model called for it to become its own deployable.
 
-**Tracked in:** `specs/data-separation.md` § 5.
+**Done:** `functions/src/ivr/` is gone (zero `ivr`/`Twilio` references remain in `functions/`). `apps/telephony/` is now a full hexagonal Hono deployable carrying the telephony surface — `adapters/inbound/rest/` (`webhooks-sip`, `call-forwarding`, `phone-lookup`), `lib/` (`ivr-service`, `twilio` adapter, `sms`, `lookup`, `forwarding`, `core-api-client`, `carrier-codes`), and its own `middleware/`, `app.ts`, `apphosting.yaml`, tests. It's in the npm workspaces (`apps/*`).
+
+**Remaining (ops, not drift):** `apps/telephony` exists in code but does **not** yet have its own deployed App Hosting backend — `apphosting:list` shows only `vox-pop`, `vox-pop-prompts`, `vox-pop-core-api`. Provisioning the live backend is a deferred operational step, tracked here so it isn't lost; it's not architecture drift.
 
 ---
 
@@ -74,9 +78,9 @@ Code that deviates from the documented hexagonal architecture.
 
 **Standard:** every JSON API returns `{ success: true, data: T }` (paginated: `data = { items, nextCursor }`) or the error envelope `{ success: false, error, requestId }`. Clients unwrap via `unwrapEnvelope()` / `authenticatedApi.getData()`.
 
-**Drift:** the standard is **enforced on core-api** (and `apps/telephony`) by the `vox-pop/no-success-envelope-extras` ESLint rule, and core-api is fully compliant. It is **not** enforced on `apps/web`'s remaining same-origin routes, which return ad-hoc shapes:
-- `api/auth/session` → `{ status: 'success' }`; `api/auth/dev-login` → `{ status, customToken, user }`; `api/auth/e2e-login` → `{ token }`
-- `api/v1/atproto/*` → a `{ status: 'error', message }` / `{ url }` / `{ customToken }` convention
+**Drift (scope narrowed; verified 2026-06-22):** the standard is **fully done on every API tier the rule covers** — `vox-pop/no-success-envelope-extras` is wired into `apps/core-api`, `apps/telephony`, and `apps/relationships`, and all are compliant. What remains is **only** `apps/web`'s handful of same-origin auth/atproto handlers, which still return ad-hoc shapes and whose eslint config does **not** yet include the rule:
+- `api/v1/auth/session` → `{ status: 'success' }` / `{ status: 'error', message }`; `api/auth/dev-login` → `{ status, customToken, user }`; `api/auth/e2e-login` → `{ token }`
+- `api/v1/atproto/*` → a `{ status: 'error', message }` / `{ url }` / `{ customToken }` / `{ status: 'success', atUri }` convention
 
 **Why it matters:** non-standard shapes force bespoke client unwrap code, which is fragile — e.g. `use-dashboard-data` read `res.replies` against an endpoint that actually returns `{ data }`, silently yielding `undefined` (fixed in #569). Each ad-hoc shape is one more place a client can read the wrong field.
 
