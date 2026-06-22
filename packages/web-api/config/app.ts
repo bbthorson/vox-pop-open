@@ -1,5 +1,5 @@
 const domain = process.env.NEXT_PUBLIC_APP_DOMAIN || 'voxpop.com';
-const publicBaseUrl = (process.env.NEXT_PUBLIC_PUBLIC_BASE_URL || 'https://prompts.voxpop.phonicfactory.com').replace(/\/$/, '');
+const publicBaseUrl = (process.env.NEXT_PUBLIC_PUBLIC_BASE_URL || 'https://prompts.voxpop.phonicfactory.com').replace(/\/+$/, '');
 
 export const APP_CONFIG = {
     BASE_URL: process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000',
