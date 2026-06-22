@@ -3,7 +3,8 @@
 import React, { useRef, useState, useCallback, useEffect } from 'react';
 import { Inbox, Search } from 'lucide-react';
 import { PanelHeader } from '@/components/layout/PanelHeader';
-import { PanelSearchFilter } from '@/components/layout/PanelSearchFilter';
+import { ListControls } from '@/components/layout/ListControls';
+import { REPLY_VIEW_OPTIONS, type ReplyFeedView } from '@/config/dashboard-controls';
 import { EmptyState } from '@vox-pop/ui/components/ui/EmptyState';
 import { Skeleton } from '@vox-pop/ui/components/ui/skeleton';
 import { ReplyListItem } from '../ReplyListItem';
@@ -59,23 +60,14 @@ interface ReplyFeedPanelProps {
  * combos that cover the high-value cases (what's new, the default inbox,
  * the archive, everything).
  */
-type FeedView = 'unread' | 'live' | 'archived' | 'all';
-
-const VIEW_OPTIONS: { value: FeedView; label: string }[] = [
-    { value: 'unread', label: 'Unread' },
-    { value: 'live', label: 'Live' },
-    { value: 'archived', label: 'Archived' },
-    { value: 'all', label: 'All' },
-];
-
-function filtersToView(filters: ReplyFeedFilters): FeedView {
+function filtersToView(filters: ReplyFeedFilters): ReplyFeedView {
     if (filters.status === 'live' && filters.readStatus === 'unread') return 'unread';
     if (filters.status === 'archived') return 'archived';
     if (filters.status === 'all') return 'all';
     return 'live';
 }
 
-function viewToFilterPatch(view: FeedView): {
+function viewToFilterPatch(view: ReplyFeedView): {
     status: FeedStatusFilter;
     readStatus: FeedReadFilter;
 } {
@@ -175,16 +167,18 @@ export function ReplyFeedPanel({
         <div className="flex flex-col h-full">
             <PanelHeader title="Inbox" />
 
-            <PanelSearchFilter
+            <ListControls
                 searchValue={searchQuery}
                 onSearchChange={onSearchQueryChange}
                 searchPlaceholder="Search replies…"
                 searchAriaLabel="Search replies"
-                filterId="reply-view-select"
-                filterLabel="View"
-                filterValue={currentView}
-                onFilterChange={(v) => onChangeFilters({ ...filters, ...viewToFilterPatch(v as FeedView) })}
-                filterOptions={VIEW_OPTIONS}
+                filter={{
+                    id: 'reply-view-select',
+                    label: 'View',
+                    value: currentView,
+                    onChange: (v) => onChangeFilters({ ...filters, ...viewToFilterPatch(v as ReplyFeedView) }),
+                    options: REPLY_VIEW_OPTIONS,
+                }}
             />
 
             <div ref={scrollRef} className="flex-1 overflow-y-auto">

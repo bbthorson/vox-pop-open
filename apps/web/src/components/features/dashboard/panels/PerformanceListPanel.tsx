@@ -6,25 +6,17 @@ import { StatusBadge } from '@vox-pop/ui/components/ui/StatusBadge';
 import { EmptyState } from '@vox-pop/ui/components/ui/EmptyState';
 import { BarChart3 } from 'lucide-react';
 import { PanelHeader } from '@/components/layout/PanelHeader';
-import { PanelSearchFilter } from '@/components/layout/PanelSearchFilter';
+import { ListControls } from '@/components/layout/ListControls';
+import { PERFORMANCE_SORT_OPTIONS, type PerformanceSortKey } from '@/config/dashboard-controls';
 import { DashboardListRow } from '@/components/layout/DashboardListRow';
 import { tsMs, formatRelative } from '@vox-pop/ui/lib/utils/format-relative';
 import { PromptActionMenu } from '../PromptActionMenu';
-
-type SortKey = 'lastReply' | 'created' | 'replies' | 'engagement';
 
 interface PerformanceListPanelProps {
     prompts: PromptView[];
     selectedPromptId: string | null;
     onSelectPrompt: (promptId: string) => void;
 }
-
-const SORT_OPTIONS: { value: SortKey; label: string }[] = [
-    { value: 'lastReply', label: 'Recent activity' },
-    { value: 'created', label: 'Newest' },
-    { value: 'replies', label: 'Most replies' },
-    { value: 'engagement', label: 'Highest engagement' },
-];
 
 /**
  * Compact prompt rows for the Performance tab list pane. All data comes
@@ -33,7 +25,7 @@ const SORT_OPTIONS: { value: SortKey; label: string }[] = [
  */
 export function PerformanceListPanel({ prompts, selectedPromptId, onSelectPrompt }: PerformanceListPanelProps) {
     const [query, setQuery] = useState('');
-    const [sortKey, setSortKey] = useState<SortKey>('lastReply');
+    const [sortKey, setSortKey] = useState<PerformanceSortKey>('lastReply');
 
     const sortedFiltered = useMemo(() => {
         const q = query.trim().toLowerCase();
@@ -59,16 +51,18 @@ export function PerformanceListPanel({ prompts, selectedPromptId, onSelectPrompt
     return (
         <div className="flex flex-col h-full">
             <PanelHeader title="Performance" />
-            <PanelSearchFilter
+            <ListControls
                 searchValue={query}
                 onSearchChange={setQuery}
                 searchPlaceholder="Search prompts…"
                 searchAriaLabel="Search prompts"
-                filterId="performance-sort-select"
-                filterLabel="Sort"
-                filterValue={sortKey}
-                onFilterChange={(v) => setSortKey(v as SortKey)}
-                filterOptions={SORT_OPTIONS}
+                sort={{
+                    id: 'performance-sort-select',
+                    label: 'Sort',
+                    value: sortKey,
+                    onChange: (v) => setSortKey(v as PerformanceSortKey),
+                    options: PERFORMANCE_SORT_OPTIONS,
+                }}
             />
 
             <div className="flex-1 overflow-y-auto">

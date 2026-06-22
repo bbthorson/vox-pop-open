@@ -4,7 +4,8 @@ import React, { memo, useState, useMemo } from 'react';
 import { UserCircle, ChevronRight, Phone, Search } from 'lucide-react';
 import { EmptyState } from '@vox-pop/ui/components/ui/EmptyState';
 import { PanelHeader } from '@/components/layout/PanelHeader';
-import { PanelSearchFilter } from '@/components/layout/PanelSearchFilter';
+import { ListControls } from '@/components/layout/ListControls';
+import { PEOPLE_SORT_OPTIONS, type PeopleSortKey } from '@/config/dashboard-controls';
 import { DashboardListRow } from '@/components/layout/DashboardListRow';
 import type { EnrichedReplier } from 'shared/types/views';
 
@@ -16,16 +17,8 @@ interface PeopleListPanelProps {
     onSelectPerson: (replier: EnrichedReplier) => void;
 }
 
-type SortKey = 'recent' | 'replies' | 'name';
-
-const SORT_OPTIONS: { value: SortKey; label: string }[] = [
-    { value: 'recent', label: 'Recent' },
-    { value: 'replies', label: 'Most Active' },
-    { value: 'name', label: 'Name' },
-];
-
 export function PeopleListPanel({ scrollRef, enrichedRepliers, selectedPersonId, onSelectPerson }: PeopleListPanelProps) {
-    const [sortBy, setSortBy] = useState<SortKey>('recent');
+    const [sortBy, setSortBy] = useState<PeopleSortKey>('recent');
     const [query, setQuery] = useState('');
 
     const sorted = useMemo(() => {
@@ -76,16 +69,18 @@ export function PeopleListPanel({ scrollRef, enrichedRepliers, selectedPersonId,
         <div className="flex flex-col h-full">
             <PanelHeader title="People" />
 
-            <PanelSearchFilter
+            <ListControls
                 searchValue={query}
                 onSearchChange={setQuery}
                 searchPlaceholder="Search people…"
                 searchAriaLabel="Search people"
-                filterId="people-sort-select"
-                filterLabel="Sort"
-                filterValue={sortBy}
-                onFilterChange={(v) => setSortBy(v as SortKey)}
-                filterOptions={SORT_OPTIONS}
+                sort={{
+                    id: 'people-sort-select',
+                    label: 'Sort',
+                    value: sortBy,
+                    onChange: (v) => setSortBy(v as PeopleSortKey),
+                    options: PEOPLE_SORT_OPTIONS,
+                }}
             />
 
             <div ref={scrollRef} className="flex-1 overflow-y-auto">
