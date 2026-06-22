@@ -4,7 +4,7 @@ Living registry of code-theory drift, deferred migrations, and open design
 questions. **This is the single source of truth for "what's left."** Update
 it when items are resolved or newly discovered.
 
-_Last updated: 2026-06-22 (drift-status sweep — closed #2 telephony extraction, #5 deploy-root, CSP; narrowed #1/#4 to their remaining edges)_
+_Last updated: 2026-06-22 (drift-status sweep — closed #2 telephony, #4 apps/web envelope, #5 deploy-root, CSP; narrowed #1 to its remaining `functions/` edge)_
 
 > **2026-06-02 finalization pass.** The auth/identity migration is **complete
 > end-to-end** (typed `AuthPort` + adapters; all consumers on
@@ -27,10 +27,11 @@ Each entry below is tagged so this registry doubles as the minimal GitHub-issue
 list — only `[issue]` items are worth tracking outside this doc:
 
 - **`[issue]`** — actionable backlog; a candidate for a tracked issue / the
-  `Road to Beta` milestone. There are **5**: Architecture Drift #1, #3, #4, the
+  `Road to Beta` milestone. There are **4**: Architecture Drift #1, #3, the
   AT Protocol follow-ups (3c–3e), and the `/api/internal/*` contract.
-  (Resolved 2026-06-22: Drift #2 — telephony extraction; Drift #5 — core-api
-  deploy-root (#654); CSP hardening on `apps/core-api` (#656).)
+  (Resolved 2026-06-22: Drift #2 — telephony extraction (#662); Drift #4 —
+  apps/web response envelope (#663); Drift #5 — core-api deploy-root (#654);
+  CSP hardening on `apps/core-api` (#656).)
 - **`[doc-only]`** — a recorded decision, an open design question, or a
   deferral gated on a product trigger ("when billing lands", "first request
   for cross-device merge", "only if latency becomes a measured pain"). Stays
@@ -74,19 +75,16 @@ Code that deviates from the documented hexagonal architecture.
 
 ---
 
-### 4. Response-envelope standardization not enforced on `apps/web` routes — `[issue]`
+### 4. Response-envelope standardization on `apps/web` routes — ✅ resolved (2026-06-22)
 
-**Standard:** every JSON API returns `{ success: true, data: T }` (paginated: `data = { items, nextCursor }`) or the error envelope `{ success: false, error, requestId }`. Clients unwrap via `unwrapEnvelope()` / `authenticatedApi.getData()`.
+**Was:** the `{ success, data }` / `{ success: false, error }` envelope was enforced on core-api / telephony / relationships (via `vox-pop/no-success-envelope-extras`) but **not** on `apps/web`'s surviving same-origin auth + AT Protocol routes, which returned ad-hoc shapes (`{ status: 'success' }`, `{ url }`, `{ customToken }`, `{ token }`, `{ status: 'error', message }`). Each ad-hoc shape forces bespoke client unwrap and risks silent field-mismatch bugs (cf. #569).
 
-**Drift (scope narrowed; verified 2026-06-22):** the standard is **fully done on every API tier the rule covers** — `vox-pop/no-success-envelope-extras` is wired into `apps/core-api`, `apps/telephony`, and `apps/relationships`, and all are compliant. What remains is **only** `apps/web`'s handful of same-origin auth/atproto handlers, which still return ad-hoc shapes and whose eslint config does **not** yet include the rule:
-- `api/v1/auth/session` → `{ status: 'success' }` / `{ status: 'error', message }`; `api/auth/dev-login` → `{ status, customToken, user }`; `api/auth/e2e-login` → `{ token }`
-- `api/v1/atproto/*` → a `{ status: 'error', message }` / `{ url }` / `{ customToken }` / `{ status: 'success', atUri }` convention
+**Done:**
+- The product auth/atproto routes (`authorize`, `authorize-login`, `consume-token`, `publish-prompt`, `auth/session` + `ensureSessionCookie`) now build responses via `jsonData` / `jsonError` (`@vox-pop/web-api/route-envelope`), and their callers unwrap the envelope (`api.postData`, `body.data.*`, `body.error.message`).
+- A new **`vox-pop/require-success-envelope`** ESLint rule (complement to `no-success-envelope-extras`) flags any inline non-envelope `.json({ … })` in an `apps/web` route handler; both rules are wired into `apps/web/eslint.config.mjs` for `src/app/api/**/route.{ts,tsx}`. So new routes can't regress.
+- **Allowlisted (not the product API):** the dev/test-only routes `auth/dev-login`, `auth/e2e-login`, `seed` (hard-gated to 404 in prod). **No allowlist needed** for external-spec routes like `atproto/client-metadata.json` — the rule only inspects inline object literals, so passing a pre-built variable is the escape hatch.
 
-**Why it matters:** non-standard shapes force bespoke client unwrap code, which is fragile — e.g. `use-dashboard-data` read `res.replies` against an endpoint that actually returns `{ data }`, silently yielding `undefined` (fixed in #569). Each ad-hoc shape is one more place a client can read the wrong field.
-
-**Legitimate exceptions (do NOT wrap):** `api/oembed` (must follow the oEmbed 1.0 spec), `api/v1/atproto/client-metadata.json` and `api/docs/spec` (serve external-spec documents verbatim).
-
-**Mandate / fix:** (1) extend the `no-success-envelope-extras` rule to `apps/web/src/app/api/v1/*` (excepting the spec routes above) and migrate the ad-hoc auth/atproto routes; (2) move every client caller off raw `.get<{ success, … }>()` + manual field access onto `.getData()`. Several `apps/web` routes are on the Phase-4a retirement path — confirm a route isn't being deleted before migrating it.
+**Also fixed in the same change:** `atproto/publish-prompt` was found **404ing in production** — it's called via the cross-origin-capable `authenticatedApi` but was absent from the `SAME_ORIGIN_PATHS` carve-out, so it resolved to core-api (which has no such route). Added the apps/web-only atproto cluster to the carve-out.
 
 ---
 

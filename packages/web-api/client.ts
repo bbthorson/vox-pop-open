@@ -99,12 +99,22 @@ const RELATIONSHIPS_BASE = resolveRelationshipsBase();
  *     where apps/web's RSC could never read it. Until/unless core-api
  *     and apps/web share a cookie domain (see specs/auth-architecture.md
  *     § Cross-Origin Topology), `/auth/session` stays same-origin.
- *   - `/atproto/authorize`, `/atproto/callback`, `/atproto/client-metadata.json`:
- *     OAuth-flow endpoints. The OAuth callback URL is registered with
- *     each PDS; moving these endpoints to core-api would require
- *     re-registering with every PDS Vox Pop has ever connected to.
- *     `/atproto/disconnect` was the one pure backend op in this cluster
- *     and moved to core-api in PR-F3b stage 2.
+ *   - `/atproto/authorize`, `/atproto/authorize-login`, `/atproto/callback`,
+ *     `/atproto/client-metadata.json`, `/atproto/consume-token`,
+ *     `/atproto/publish-prompt`: the AT Protocol OAuth + publish cluster. These
+ *     live ONLY on apps/web — they need the DPoP-bound OAuth session held by
+ *     the `@atproto/oauth-client-node` agent on this origin, and the callback
+ *     URL is registered per-PDS. core-api has no equivalent routes, so a call
+ *     that leaks to the cross-origin base 404s. `/atproto/disconnect` was the
+ *     one pure backend op in this cluster and moved to core-api in PR-F3b
+ *     stage 2.
+ *
+ *     (`authorize-login`, `consume-token`, `publish-prompt` were ADDED to this
+ *     list when `publish-prompt` was found 404ing in production: it's called via
+ *     the cross-origin-capable `authenticatedApi`, and being absent here it
+ *     resolved to `api.voxpop…/api/v1/atproto/publish-prompt` → core-api → 404.
+ *     The other two are reached via raw same-origin `fetch` today, but are
+ *     listed for correctness so a future client-routed call can't regress.)
  *
  * Match is exact-or-subpath on the path-only portion: `/auth/session`,
  * `/auth/session/foo`, and `/auth/session?refresh=true` all qualify;
@@ -117,8 +127,11 @@ const RELATIONSHIPS_BASE = resolveRelationshipsBase();
 const SAME_ORIGIN_PATHS = [
     '/auth/session',
     '/atproto/authorize',
+    '/atproto/authorize-login',
     '/atproto/callback',
     '/atproto/client-metadata.json',
+    '/atproto/consume-token',
+    '/atproto/publish-prompt',
 ] as const;
 
 /**

@@ -1,6 +1,7 @@
 
 import { cookies } from 'next/headers';
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
+import { jsonData, jsonError } from './route-envelope';
 import { SESSION_COOKIE_NAME, SESSION_DURATION_SECONDS } from './constants';
 import { sessionVerifier } from './session-verifier';
 import logger from './logger';
@@ -103,7 +104,7 @@ export async function ensureSessionCookie(request: NextRequest) {
     // Get the ID token from the Authorization header.
     const idToken = request.headers.get('Authorization')?.split('Bearer ')[1];
     if (!idToken) {
-        const response = NextResponse.json({ status: 'error', message: 'Unauthorized' }, { status: 401 });
+        const response = jsonError('Unauthorized', 401);
         if (shouldClearCookie) {
             response.cookies.delete(SESSION_COOKIE_NAME);
         }
@@ -117,23 +118,17 @@ export async function ensureSessionCookie(request: NextRequest) {
         if (err instanceof MintInvalidTokenError) {
             // Firebase rejected the ID token — surface as 401 same as
             // the pre-Stage-4 path did when adminAuth threw.
-            const response = NextResponse.json(
-                { status: 'error', message: 'Unauthorized' },
-                { status: 401 },
-            );
+            const response = jsonError('Unauthorized', 401);
             if (shouldClearCookie) {
                 response.cookies.delete(SESSION_COOKIE_NAME);
             }
             return response;
         }
         logger.error({ err }, '[SessionManagement] mint-session-cookie failed');
-        return NextResponse.json(
-            { status: 'error', message: 'Session creation failed' },
-            { status: 500 },
-        );
+        return jsonError('Session creation failed', 500);
     }
 
-    const response = NextResponse.json({ status: 'success' }, { status: 200 });
+    const response = jsonData(null);
 
     // Determine if we should set the 'Secure' flag.
     // We set 'Secure' if the request is served over HTTPS.

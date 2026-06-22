@@ -1,6 +1,7 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { getAtprotoOAuthClient } from '@/lib/atproto/client';
 import { rateLimit, RATE_LIMITS } from '@vox-pop/web-api/rate-limit';
+import { jsonData, jsonError } from '@vox-pop/web-api/route-envelope';
 import { z } from 'zod';
 
 export const dynamic = 'force-dynamic';
@@ -27,15 +28,12 @@ export async function POST(req: NextRequest) {
     try {
         body = await req.json();
     } catch {
-        return NextResponse.json({ status: 'error', message: 'Invalid JSON body' }, { status: 400 });
+        return jsonError('Invalid JSON body', 400);
     }
 
     const validation = BodySchema.safeParse(body);
     if (!validation.success) {
-        return NextResponse.json(
-            { status: 'error', message: 'Invalid handle', issues: validation.error.issues },
-            { status: 400 },
-        );
+        return jsonError('Invalid handle', 400);
     }
 
     const { handle } = validation.data;
@@ -45,9 +43,9 @@ export async function POST(req: NextRequest) {
         const statePayload = JSON.stringify({ mode: 'login', handle });
         const state = Buffer.from(statePayload).toString('base64url');
         const url = await client.authorize(handle, { scope: 'atproto', state });
-        return NextResponse.json({ url: url.toString() });
+        return jsonData({ url: url.toString() });
     } catch (error) {
         const message = error instanceof Error ? error.message : 'Failed to initiate Bluesky login';
-        return NextResponse.json({ status: 'error', message }, { status: 502 });
+        return jsonError(message, 502);
     }
 }

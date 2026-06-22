@@ -347,11 +347,18 @@ export class FirebaseAuthAdapter implements AuthPort {
                     body: JSON.stringify({ handle: opts.handle }),
                 });
                 if (!res.ok) {
-                    const body = await res.json().catch(() => ({})) as { message?: string };
-                    return err({ code: 'internal-error', cause: body.message ?? `authorize-login ${res.status}` });
+                    // Standard error envelope: `{ success: false, error: { message } }`.
+                    const body = await res.json().catch(() => ({})) as { error?: { message?: string } };
+                    return err({ code: 'internal-error', cause: body.error?.message ?? `authorize-login ${res.status}` });
                 }
-                const { url } = await res.json() as { url: string };
-                return ok({ method: 'did-oauth', redirectUrl: url });
+                // Standard success envelope: `{ success: true, data: { url } }`.
+                // Guard defensively — a malformed 200 returns a clean error
+                // rather than throwing a TypeError on `body.data.url`.
+                const body = await res.json().catch(() => ({})) as { data?: { url?: string } };
+                if (!body?.data?.url) {
+                    return err({ code: 'internal-error', cause: 'Authorization URL missing from authorize-login response' });
+                }
+                return ok({ method: 'did-oauth', redirectUrl: body.data.url });
             } catch (error) {
                 return err({ code: 'internal-error', cause: messageOf(error) });
             }

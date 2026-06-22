@@ -82,6 +82,23 @@ describe('isSameOriginPath', () => {
         expect(isSameOriginPath('/auth/login')).toBe(false);
     });
 
+    it('keeps the apps/web-only AT Protocol cluster same-origin', () => {
+        // These routes exist ONLY on apps/web (DPoP OAuth session lives here);
+        // core-api has no equivalent. publish-prompt 404'd in prod before it
+        // was added here (it's called via the cross-origin-capable
+        // authenticatedApi). Regression guard for that whole cluster.
+        expect(isSameOriginPath('/atproto/authorize')).toBe(true);
+        expect(isSameOriginPath('/atproto/authorize-login')).toBe(true);
+        expect(isSameOriginPath('/atproto/callback')).toBe(true);
+        expect(isSameOriginPath('/atproto/client-metadata.json')).toBe(true);
+        expect(isSameOriginPath('/atproto/consume-token')).toBe(true);
+        expect(isSameOriginPath('/atproto/publish-prompt')).toBe(true);
+    });
+
+    it('still sends /atproto/disconnect cross-origin (moved to core-api)', () => {
+        expect(isSameOriginPath('/atproto/disconnect')).toBe(false);
+    });
+
     it('returns false for non-auth paths that get cross-origin treatment', () => {
         expect(isSameOriginPath('/users/me')).toBe(false);
         expect(isSameOriginPath('/users/switch-org')).toBe(false);

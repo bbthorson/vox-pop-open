@@ -1,9 +1,10 @@
 'use server';
 
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { withErrorHandler } from '@vox-pop/web-api/withErrorHandler';
 import { verifyOrigin } from '@vox-pop/web-api/security';
 import { ensureSessionCookie } from '@vox-pop/web-api/session-management';
+import { jsonData } from '@vox-pop/web-api/route-envelope';
 import { SESSION_COOKIE_NAME } from '@vox-pop/web-api/constants';
 import { rateLimit, RATE_LIMITS } from '@vox-pop/web-api/rate-limit';
 
@@ -36,7 +37,7 @@ async function deleteHandler(request: NextRequest) {
     const csrfResult = verifyOrigin(request);
     if (csrfResult) return csrfResult;
 
-    const response = NextResponse.json({ status: 'success' });
+    const response = jsonData(null);
     response.cookies.delete(SESSION_COOKIE_NAME);
     return response;
 }

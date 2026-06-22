@@ -48,7 +48,8 @@ describe('GET /api/v1/atproto/consume-token', () => {
         const req = createTestRequest('/api/v1/atproto/consume-token');
         const res = await GET(req);
         expect(res.status).toBe(400);
+        // Standard error envelope: `{ success: false, error: { message } }`.
         const body = await res.json();
-        expect(body.message).toMatch(/No pending token/);
+        expect(body.error.message).toMatch(/No pending token/);
     });
 });

@@ -48,7 +48,8 @@ describe('POST /api/v1/atproto/authorize', () => {
     const res = await POST(req, createParams({}));
     const { status, data } = await parseResponse(res);
     expect(status).toBe(200);
-    expect(data).toHaveProperty('url');
-    expect((data as { url: string }).url).toContain('bsky.social');
+    // Standard envelope: `{ success: true, data: { url } }`.
+    expect(data).toHaveProperty('success', true);
+    expect((data as { data: { url: string } }).data.url).toContain('bsky.social');
   });
 });

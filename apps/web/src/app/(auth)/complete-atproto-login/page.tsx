@@ -32,7 +32,14 @@ export default function CompleteAtprotoLoginPage() {
                     window.location.href = '/login?error=atproto_token_missing';
                     return;
                 }
-                const { customToken } = await res.json();
+                // Standard success envelope: `{ success: true, data: { customToken } }`.
+                // Guard the shape defensively — a malformed 200 shouldn't crash
+                // the flow with a cryptic TypeError; the catch below signs out.
+                const body = await res.json().catch(() => ({})) as { data?: { customToken?: string } };
+                const customToken = body?.data?.customToken;
+                if (!customToken) {
+                    throw new Error('Custom token missing from consume-token response');
+                }
 
                 if (!auth) {
                     throw new Error('Firebase auth not initialised');

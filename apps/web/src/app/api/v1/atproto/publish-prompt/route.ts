@@ -1,7 +1,8 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { protectedRoute } from '@vox-pop/web-api/protectedRoute';
 import { RATE_LIMITS } from '@vox-pop/web-api/rate-limit';
+import { jsonData, jsonError } from '@vox-pop/web-api/route-envelope';
 import { publishPromptToAtproto, AtprotoNoSessionError } from '@/lib/atproto/publisher';
 import logger from '@vox-pop/web-api/logger';
 
@@ -48,10 +49,7 @@ export const POST = protectedRoute(async (req: NextRequest, { uid }) => {
     const body = await req.json().catch(() => null);
     const validation = BodySchema.safeParse(body);
     if (!validation.success) {
-        return NextResponse.json(
-            { status: 'error', message: 'Invalid request body', issues: validation.error.issues },
-            { status: 400 },
-        );
+        return jsonError('Invalid request body', 400);
     }
     const { promptId } = validation.data;
 
@@ -59,13 +57,13 @@ export const POST = protectedRoute(async (req: NextRequest, { uid }) => {
     if (!bearer) {
         // protectedRoute already verified the viewer; this is belt-and-
         // suspenders so the typed `bearer` below is non-null.
-        return NextResponse.json({ status: 'error', message: 'Missing bearer' }, { status: 401 });
+        return jsonError('Missing bearer', 401);
     }
 
     const coreBase = process.env.CORE_API_BASE_URL;
     if (!coreBase) {
         logger.error({ uid }, '[atproto-publish] CORE_API_BASE_URL missing');
-        return NextResponse.json({ status: 'error', message: 'Server misconfigured' }, { status: 500 });
+        return jsonError('Server misconfigured', 500);
     }
     const coreApi = coreBase.replace(/\/$/, '');
 
@@ -99,21 +97,18 @@ export const POST = protectedRoute(async (req: NextRequest, { uid }) => {
             { err: err instanceof Error ? err.message : String(err), uid, promptId },
             '[atproto-publish] core-api fetch failed (network/timeout)',
         );
-        return NextResponse.json(
-            { status: 'error', message: 'Failed to reach prompt service' },
-            { status: 502 },
-        );
+        return jsonError('Failed to reach prompt service', 502);
     }
 
     if (promptRes.status === 404) {
-        return NextResponse.json({ status: 'error', message: 'Prompt not found' }, { status: 404 });
+        return jsonError('Prompt not found', 404);
     }
     if (!meRes.ok || !promptRes.ok) {
         logger.error(
             { meStatus: meRes.status, promptStatus: promptRes.status, uid, promptId },
             '[atproto-publish] core-api load failed',
         );
-        return NextResponse.json({ status: 'error', message: 'Failed to load prompt context' }, { status: 502 });
+        return jsonError('Failed to load prompt context', 502);
     }
 
     let meEnvelope: { success?: boolean; data?: { bluesky?: { did?: string } } };
@@ -128,18 +123,12 @@ export const POST = protectedRoute(async (req: NextRequest, { uid }) => {
             { err: err instanceof Error ? err.message : String(err), uid, promptId },
             '[atproto-publish] core-api response JSON parse failed',
         );
-        return NextResponse.json(
-            { status: 'error', message: 'Malformed response from prompt service' },
-            { status: 502 },
-        );
+        return jsonError('Malformed response from prompt service', 502);
     }
 
     const did = meEnvelope?.data?.bluesky?.did;
     if (!did) {
-        return NextResponse.json(
-            { status: 'error', message: 'No AT Protocol identity linked' },
-            { status: 409 },
-        );
+        return jsonError('No AT Protocol identity linked', 409);
     }
 
     const promptView = promptEnvelope?.data;
@@ -150,12 +139,12 @@ export const POST = protectedRoute(async (req: NextRequest, { uid }) => {
     // when the publisher tries to read `prompt.audioUrl`.
     if (!promptView || typeof promptView !== 'object' || !('record' in promptView)) {
         logger.error({ uid, promptId }, '[atproto-publish] malformed prompt envelope');
-        return NextResponse.json({ status: 'error', message: 'Failed to load prompt' }, { status: 502 });
+        return jsonError('Failed to load prompt', 502);
     }
     const promptRecord = (promptView as { record: unknown }).record;
     if (!promptRecord || typeof promptRecord !== 'object') {
         logger.error({ uid, promptId }, '[atproto-publish] missing or invalid prompt record');
-        return NextResponse.json({ status: 'error', message: 'Failed to load prompt record' }, { status: 502 });
+        return jsonError('Failed to load prompt record', 502);
     }
 
     // 2. Publish. Most errors collapse to 502 (PDS-side problem the
@@ -205,21 +194,15 @@ export const POST = protectedRoute(async (req: NextRequest, { uid }) => {
             );
         }
 
-        return NextResponse.json({ status: 'success', atUri });
+        return jsonData({ atUri });
     } catch (err) {
         if (err instanceof AtprotoNoSessionError) {
-            return NextResponse.json(
-                { status: 'error', message: 'AT Protocol session expired — please reconnect from Settings' },
-                { status: 409 },
-            );
+            return jsonError('AT Protocol session expired — please reconnect from Settings', 409);
         }
         logger.error(
             { err: err instanceof Error ? err.message : String(err), uid, promptId, did },
             '[atproto-publish] publisher failed',
         );
-        return NextResponse.json(
-            { status: 'error', message: 'Failed to publish to AT Protocol' },
-            { status: 502 },
-        );
+        return jsonError('Failed to publish to AT Protocol', 502);
     }
 }, { rateLimit: RATE_LIMITS.write });

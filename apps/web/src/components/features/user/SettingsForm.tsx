@@ -194,7 +194,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
     }
     setAtprotoLoading(true);
     try {
-      const data = await api.post<{ url: string }>('/atproto/authorize', { handle: atprotoHandle.trim() });
+      const data = await api.postData<{ url: string }>('/atproto/authorize', { handle: atprotoHandle.trim() });
       window.location.href = data.url;
     } catch (err) {
       console.error('AT Proto authorize error:', err);

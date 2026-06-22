@@ -38,7 +38,7 @@ describe('POST /api/v1/auth/session', () => {
   it('creates session cookie on success', async () => {
     vi.mocked(verifyOrigin).mockReturnValue(null);
     vi.mocked(ensureSessionCookie).mockResolvedValue(
-      NextResponse.json({ status: 'success' }),
+      NextResponse.json({ success: true, data: null }),
     );
     const req = new NextRequest('http://localhost/api/v1/auth/session', {
       method: 'POST',
@@ -62,6 +62,6 @@ describe('DELETE /api/v1/auth/session', () => {
     const res = await DELETE(req, {} as never);
     expect(res.status).toBe(200);
     const data = await res.json();
-    expect(data).toMatchObject({ status: 'success' });
+    expect(data).toMatchObject({ success: true, data: null });
   });
 });

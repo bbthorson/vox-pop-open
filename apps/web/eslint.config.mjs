@@ -1,6 +1,7 @@
 import { FlatCompat } from "@eslint/eslintrc";
 import js from "@eslint/js";
 import tseslint from "typescript-eslint";
+import voxPop from "../../eslint-rules/index.mjs";
 
 const compat = new FlatCompat({
     baseDirectory: import.meta.dirname,
@@ -25,6 +26,37 @@ const config = [
             "@typescript-eslint/no-unsafe-function-type": "warn",
             "@typescript-eslint/no-empty-object-type": "warn"
         }
+    },
+    // Response-envelope contract on apps/web's surviving same-origin routes
+    // (auth + AT Protocol OAuth). Both rules together enforce the same
+    // `{ success, data }` / `{ success: false, error }` shape core-api uses, so
+    // `api.postData()` / `unwrapEnvelope()` work uniformly across origins.
+    // Routes build responses via `jsonData` / `jsonError`
+    // (`@vox-pop/web-api/route-envelope`); a deliberately raw body assigns to a
+    // variable first (the rule only inspects inline literals). See
+    // docs/tech-debt.md Architecture Drift #4.
+    {
+        files: ["src/app/api/**/route.{ts,tsx}"],
+        plugins: { "vox-pop": voxPop },
+        rules: {
+            "vox-pop/require-success-envelope": "error",
+            "vox-pop/no-success-envelope-extras": "error",
+        },
+    },
+    // Allowlist: dev/test-only routes are hard-gated to 404 in production
+    // (NODE_ENV check before any work) and are NOT part of the product API
+    // contract, so they keep their ad-hoc shapes. Their callers are dev/e2e
+    // harness code, not product clients.
+    {
+        files: [
+            "src/app/api/auth/dev-login/route.ts",
+            "src/app/api/auth/e2e-login/route.ts",
+            "src/app/api/seed/route.ts",
+        ],
+        rules: {
+            "vox-pop/require-success-envelope": "off",
+            "vox-pop/no-success-envelope-extras": "off",
+        },
     },
     // Decoupling boundary: Server Components must not import from `services/*` directly.
     // All data access goes through `serverProxy`. See specs/decoupling-migration.md.

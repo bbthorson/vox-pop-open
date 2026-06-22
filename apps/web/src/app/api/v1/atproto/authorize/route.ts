@@ -1,6 +1,7 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { protectedRoute } from '@vox-pop/web-api/protectedRoute';
 import { RATE_LIMITS } from '@vox-pop/web-api/rate-limit';
+import { jsonData, jsonError } from '@vox-pop/web-api/route-envelope';
 import { getAtprotoOAuthClient } from '@/lib/atproto/client';
 import { z } from 'zod';
 
@@ -19,7 +20,7 @@ export const POST = protectedRoute(async (req: NextRequest, { uid }) => {
     const body = await req.json();
     const validation = AuthorizeSchema.safeParse(body);
     if (!validation.success) {
-        return NextResponse.json({ status: 'error', message: 'Invalid handle', issues: validation.error.issues }, { status: 400 });
+        return jsonError('Invalid handle', 400);
     }
 
     const { handle } = validation.data;
@@ -36,5 +37,5 @@ export const POST = protectedRoute(async (req: NextRequest, { uid }) => {
         state,
     });
 
-    return NextResponse.json({ url: url.toString() });
+    return jsonData({ url: url.toString() });
 }, { rateLimit: RATE_LIMITS.write });

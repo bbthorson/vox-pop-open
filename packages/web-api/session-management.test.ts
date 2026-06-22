@@ -116,8 +116,10 @@ describe('ensureSessionCookie', () => {
         const res = await ensureSessionCookie(reqWith('expired-token'));
 
         expect(res.status).toBe(401);
+        // Standard error envelope: `{ success: false, error: { message } }`.
         const body = await res.json();
-        expect(body.status).toBe('error');
+        expect(body.success).toBe(false);
+        expect(body.error.message).toBeTruthy();
     });
 
     it('returns 500 when core-api is unreachable', async () => {

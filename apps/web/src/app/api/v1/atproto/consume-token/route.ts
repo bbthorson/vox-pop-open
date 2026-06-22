@@ -1,5 +1,6 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { rateLimit, RATE_LIMITS } from '@vox-pop/web-api/rate-limit';
+import { jsonData, jsonError } from '@vox-pop/web-api/route-envelope';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,13 +23,10 @@ export async function GET(req: NextRequest) {
     const token = req.cookies.get('__atproto_pending_token')?.value;
 
     if (!token) {
-        return NextResponse.json(
-            { status: 'error', message: 'No pending token' },
-            { status: 400 },
-        );
+        return jsonError('No pending token', 400);
     }
 
-    const response = NextResponse.json({ customToken: token });
+    const response = jsonData({ customToken: token });
     // Clear the cookie immediately — single-use
     response.cookies.set('__atproto_pending_token', '', {
         httpOnly: true,
