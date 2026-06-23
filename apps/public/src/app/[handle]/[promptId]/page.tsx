@@ -12,17 +12,6 @@ interface PublicPromptPageProps {
   searchParams: Promise<{ mode?: string }>;
 }
 
-/**
- * Origin of the standalone embed SPA (`apps/embed`). When the `?mode=embed`
- * variant of this page renders, we emit a `<link rel="canonical">` pointing
- * at the apps/embed URL — a backcompat hint for existing iframes that
- * doesn't break the in-place renderer, but signals the modern URL to
- * crawlers and embed-fetching tools.
- */
-const EMBED_BASE_URL =
-  (process.env.NEXT_PUBLIC_EMBED_BASE_URL || 'https://embed.voxpop.phonicfactory.com')
-    .replace(/\/$/, '');
-
 export async function generateMetadata({
   params,
   searchParams,
@@ -56,11 +45,11 @@ export async function generateMetadata({
     const oembedUrl = `${APP_CONFIG.BASE_URL}/api/oembed?url=${encodeURIComponent(promptUrl)}&format=json`;
 
     // When rendered in embed mode, point crawlers + embed-fetchers at the
-    // standalone apps/embed URL. Non-embed renders keep the on-domain
-    // canonical (i.e. no override — Next.js default canonical handling).
+    // standalone apps/embed URL (APP_CONFIG.EMBED_BASE_URL). Non-embed renders
+    // keep the on-domain canonical (i.e. no override — Next.js default handling).
     const canonical =
       mode === 'embed'
-        ? `${EMBED_BASE_URL}/@${handle}/${promptId}`
+        ? `${APP_CONFIG.EMBED_BASE_URL}/@${encodeURIComponent(handle)}/${encodeURIComponent(promptId)}`
         : undefined;
 
     return {

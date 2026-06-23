@@ -75,7 +75,13 @@ export async function GET(req: NextRequest) {
 
     const width = Math.min(maxwidth, 480);
     const height = Math.min(maxheight, 600);
-    const embedUrl = `${APP_CONFIG.BASE_URL}/@${handle}/${promptId}?mode=embed`;
+    // The unfurl iframe is rendered by the consumer (Slack/Discord/Notion/…) in
+    // THEIR origin, so it must point at the embed app — the cookie-less,
+    // frame-anywhere recorder. Pointing at `prompts.?mode=embed` (this host)
+    // would be refused: prompts. locks `frame-ancestors` to the embed origin
+    // only (clickjacking control, see apps/public/src/middleware.ts). This also
+    // matches the `<link rel="canonical">` the prompt page emits in embed mode.
+    const embedUrl = `${APP_CONFIG.EMBED_BASE_URL}/@${encodeURIComponent(handle)}/${encodeURIComponent(promptId)}`;
 
     const response = {
         version: '1.0',

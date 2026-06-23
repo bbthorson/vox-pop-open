@@ -1,5 +1,6 @@
 const domain = process.env.NEXT_PUBLIC_APP_DOMAIN || 'voxpop.com';
 const publicBaseUrl = (process.env.NEXT_PUBLIC_PUBLIC_BASE_URL || 'https://prompts.voxpop.phonicfactory.com').replace(/\/+$/, '');
+const embedBaseUrl = (process.env.NEXT_PUBLIC_EMBED_BASE_URL || 'https://embed.voxpop.phonicfactory.com').replace(/\/+$/, '');
 
 export const APP_CONFIG = {
     BASE_URL: process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000',
@@ -21,6 +22,16 @@ export const APP_CONFIG = {
      * isn't until the phase-7 cutover).
      */
     PUBLIC_HOST: publicBaseUrl.replace(/^https?:\/\//i, ''),
+    /**
+     * Embed widget host (apps/embed — the `embed.voxpop` host): the chrome-less,
+     * cookie-less recorder app that is safe to frame from ANY origin. This is the
+     * canonical embeddable URL (`EMBED_BASE_URL/@handle/promptId`) — what oEmbed
+     * unfurls and third-party `<iframe>`s must point at. `prompts.` carries the
+     * responder session cookie, so its `?mode=embed` pages are frame-locked to
+     * this origin (clickjacking control in apps/public/src/middleware.ts) and
+     * are NOT framable cross-origin. Override per-env via NEXT_PUBLIC_EMBED_BASE_URL.
+     */
+    EMBED_BASE_URL: embedBaseUrl,
     /** Primary domain for user handles (e.g. user.voxpop.com) */
     DOMAIN: domain,
     /** App display name */
