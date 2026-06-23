@@ -95,6 +95,16 @@
               "value": "public, max-age=0, must-revalidate"
             }
           ]
+        },
+        {
+          "//": "Kill-switch SW (apps/marketing/public/sw.js) must never be cached, so browsers holding the stale inbox worker re-fetch and replace it. Listed AFTER the broad **/*.js immutable rule so this wins for /sw.js.",
+          "source": "/sw.js",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache, no-store, must-revalidate"
+            }
+          ]
         }
       ]
     },

@@ -3,17 +3,30 @@ const domain = process.env.NEXT_PUBLIC_APP_DOMAIN || 'voxpop.com';
 export const APP_CONFIG = {
     BASE_URL: process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000',
     /**
-     * Public capture host (apps/public — the `prompts.` host) that serves
-     * `widget.js` AND the embedded prompt page. The landing-page demo embed must
-     * load the widget from here, not from BASE_URL (the inbox), since widget.js
-     * derives its iframe target from its own script origin and the inbox no
-     * longer serves the prompt page. Flips to the apex at the phase-7 cutover.
+     * Public capture host (apps/public — the `prompts.` host) that serves the
+     * prompt pages (`/@handle/promptId`) and oEmbed unfurls.
+     *
+     * NOTE: this is NOT where the landing-page demo widget loads from. `prompts.`
+     * carries the responder session cookie, so its `?mode=embed` pages are
+     * `frame-ancestors`-locked to the embed origin only (clickjacking control in
+     * apps/public/src/middleware.ts) — a third-party page (including this
+     * marketing apex) framing them is refused. The demo loads the widget from
+     * EMBED_BASE_URL instead; see below.
      *
      * Defaults to the local apps/public dev port (:3002), consistent with
      * BASE_URL's localhost default; the production value comes from
      * `.env.production` (NEXT_PUBLIC_PUBLIC_BASE_URL), same as BASE_URL.
      */
     PUBLIC_BASE_URL: (process.env.NEXT_PUBLIC_PUBLIC_BASE_URL || 'http://localhost:3002').replace(/\/+$/, ''),
+    /**
+     * Embed widget host (apps/embed — the `embed.voxpop` host). This is the
+     * chrome-less, cookie-less recorder app that is safe to frame from any
+     * origin, and the only origin `prompts.` allows to frame its `?mode=embed`
+     * pages. The landing-page demo widget (`widget.js` + `<vox-pop-prompt>`)
+     * loads from here so it behaves exactly like the snippet a creator pastes on
+     * their own site. Defaults to the local apps/embed Vite dev port (:5173).
+     */
+    EMBED_BASE_URL: (process.env.NEXT_PUBLIC_EMBED_BASE_URL || 'http://localhost:5173').replace(/\/+$/, ''),
     /** Primary domain for user handles (e.g. user.voxpop.com) */
     DOMAIN: domain,
     /** App display name */

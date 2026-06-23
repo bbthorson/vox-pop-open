@@ -44,7 +44,11 @@ export default function HomePage() {
                     {hasDemo && (
                         <div className="w-full max-w-sm lg:max-w-md flex-shrink-0">
                             <div className="rounded-2xl overflow-hidden shadow-sm border border-border">
-                                <Script src={`${APP_CONFIG.PUBLIC_BASE_URL}/${APP_CONFIG.WIDGET_SCRIPT}`} strategy="lazyOnload" />
+                                {/* Load the widget from the embed origin — its iframe target
+                                    derives from this script's origin, so it frames the cookie-less,
+                                    frame-anywhere embed app (not prompts., which refuses third-party
+                                    frames). See APP_CONFIG.EMBED_BASE_URL. */}
+                                <Script src={`${APP_CONFIG.EMBED_BASE_URL}/${APP_CONFIG.WIDGET_SCRIPT}`} strategy="lazyOnload" />
                                 {/* @ts-expect-error -- React doesn't have types for custom elements */}
                                 <vox-pop-prompt handle={DEMO_HANDLE} prompt-id={DEMO_PROMPT_ID} height="500px" />
                             </div>
