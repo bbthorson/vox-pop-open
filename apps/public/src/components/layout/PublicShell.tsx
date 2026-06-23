@@ -76,7 +76,7 @@ export default function PublicShell({ children }: { children: React.ReactNode })
             )}
         >
             <header className="shrink-0 w-full border-b border-border/50">
-                <div className="mx-auto w-full max-w-md px-4 h-14 flex items-center justify-between gap-2">
+                <div className="relative mx-auto w-full max-w-editorial px-6 h-14 flex items-center justify-between gap-2">
                     {/* Wordmark → marketing home (the apex front door). */}
                     <a
                         href={APP_CONFIG.MARKETING_URL}
@@ -85,9 +85,17 @@ export default function PublicShell({ children }: { children: React.ReactNode })
                         {APP_CONFIG.NAME}
                     </a>
 
-                    {/* Centered @handle on prompt pages (links to the profile). */}
+                    {/* Centered @handle on prompt pages (links to the profile).
+                        On sm+ it's absolutely centered so it stays at the true
+                        middle of the wide editorial header regardless of the side
+                        items' widths; on mobile it stays in the flex flow, where
+                        gap-2 + justify-between prevent collisions. The transform is
+                        sm-prefixed too, else it would shift the in-flow element on
+                        mobile. */}
                     {isPromptPage && handle ? (
-                        <PublicPromptHeaderHandle handle={handle} />
+                        <div className="sm:absolute sm:left-1/2 sm:-translate-x-1/2">
+                            <PublicPromptHeaderHandle handle={handle} />
+                        </div>
                     ) : null}
 
                     <PublicPageHeaderAction />
@@ -107,7 +115,7 @@ export default function PublicShell({ children }: { children: React.ReactNode })
             {/* Minimal footer on creator pages: privacy note (prompt only) +
                 copyright. */}
             {handle && (
-                <footer className="shrink-0 w-full max-w-md mx-auto px-4 flex flex-col gap-4">
+                <footer className="shrink-0 w-full max-w-editorial mx-auto px-6 flex flex-col gap-4">
                     {isPromptPage && (
                         <p className="text-xs text-muted-foreground text-center">
                             Your response is private.
