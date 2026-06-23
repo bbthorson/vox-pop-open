@@ -1,8 +1,6 @@
 'use client';
 
 import React from 'react';
-import { Search } from 'lucide-react';
-import { Input } from '@vox-pop/ui/components/ui/input';
 import {
     Select,
     SelectContent,
@@ -29,10 +27,6 @@ export interface ListSelectControl {
 }
 
 interface ListControlsProps {
-    searchValue: string;
-    onSearchChange: (value: string) => void;
-    searchPlaceholder?: string;
-    searchAriaLabel?: string;
     /** Optional filter slot ("what's shown" — e.g. the replies view). */
     filter?: ListSelectControl;
     /** Optional sort slot ("how it's ordered"). */
@@ -40,37 +34,22 @@ interface ListControlsProps {
 }
 
 /**
- * Shared list-controls bar for every dashboard tab: a search input plus an
- * optional **filter** select and an optional **sort** select. Each tab supplies
- * whichever slots apply via the per-tab descriptors in
- * `config/dashboard-controls.ts`, so the controls look and behave the same
- * everywhere — the inconsistency where one tab's single dropdown meant "sort"
- * and another's meant "filter" is gone.
+ * Shared filter/sort row for every dashboard tab: an optional **filter** select
+ * and an optional **sort** select, right-aligned in the row directly under the
+ * {@link PanelHeader}. Search is NOT here — it lives in the header (see
+ * {@link PanelSearchInput}) so the affordance is identical across tabs; this
+ * row carries only the per-tab selects. Each tab supplies whichever slots apply
+ * via the per-tab descriptors in `config/dashboard-controls.ts`, so the same
+ * dropdown never means "sort" on one tab and "filter" on another.
  *
  * All sort/filter *logic* stays in the parent panel — this component only fires
- * callbacks and renders the provided options. Replaces the older
- * `PanelSearchFilter` (single generic select).
+ * callbacks and renders the provided options. Renders nothing when a tab has
+ * neither slot.
  */
-export function ListControls({
-    searchValue,
-    onSearchChange,
-    searchPlaceholder = 'Search…',
-    searchAriaLabel,
-    filter,
-    sort,
-}: ListControlsProps) {
+export function ListControls({ filter, sort }: ListControlsProps) {
+    if (!filter && !sort) return null;
     return (
-        <PanelControls>
-            <div className="relative flex-1">
-                <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
-                <Input
-                    placeholder={searchPlaceholder}
-                    value={searchValue}
-                    onChange={(e) => onSearchChange(e.target.value)}
-                    className="pl-7 h-8"
-                    aria-label={searchAriaLabel ?? searchPlaceholder}
-                />
-            </div>
+        <PanelControls className="justify-end">
             {/* Filter ("what") before Sort ("how"), both right-aligned. */}
             {filter && <LabeledSelect control={filter} />}
             {sort && <LabeledSelect control={sort} />}

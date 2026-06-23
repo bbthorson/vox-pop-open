@@ -67,13 +67,17 @@ export function PeopleListPanel({ scrollRef, enrichedRepliers, selectedPersonId,
 
     return (
         <div className="flex flex-col h-full">
-            <PanelHeader title="Relationships" />
+            <PanelHeader
+                title="Relationships"
+                search={{
+                    value: query,
+                    onChange: setQuery,
+                    placeholder: 'Search people…',
+                    ariaLabel: 'Search people',
+                }}
+            />
 
             <ListControls
-                searchValue={query}
-                onSearchChange={setQuery}
-                searchPlaceholder="Search people…"
-                searchAriaLabel="Search people"
                 sort={{
                     id: 'people-sort-select',
                     label: 'Sort',

@@ -166,13 +166,17 @@ export function ReplyFeedPanel({
 
     return (
         <div className="flex flex-col h-full">
-            <PanelHeader title="Inbox" />
+            <PanelHeader
+                title="Inbox"
+                search={{
+                    value: searchQuery,
+                    onChange: onSearchQueryChange,
+                    placeholder: 'Search replies…',
+                    ariaLabel: 'Search replies',
+                }}
+            />
 
             <ListControls
-                searchValue={searchQuery}
-                onSearchChange={onSearchQueryChange}
-                searchPlaceholder="Search replies…"
-                searchAriaLabel="Search replies"
                 filter={{
                     id: 'reply-view-select',
                     label: 'View',

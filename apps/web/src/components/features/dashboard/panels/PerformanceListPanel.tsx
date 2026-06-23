@@ -48,14 +48,37 @@ export function PerformanceListPanel({ prompts, selectedPromptId, onSelectPrompt
         return sorted;
     }, [prompts, query, sortKey]);
 
+    // No prompts at all → a clean empty state with no search/sort affordances
+    // (nothing to search or order). Mirrors PeopleListPanel's no-data branch.
+    // The filtered-to-empty case below keeps the controls so the user can clear
+    // their query.
+    if (prompts.length === 0) {
+        return (
+            <div className="flex flex-col h-full">
+                <PanelHeader title="Prompts" />
+                <div className="flex-1 flex items-center justify-center p-6">
+                    <EmptyState
+                        icon={BarChart3}
+                        title="No prompts yet"
+                        description="Create your first prompt to see performance data."
+                    />
+                </div>
+            </div>
+        );
+    }
+
     return (
         <div className="flex flex-col h-full">
-            <PanelHeader title="Prompts" />
+            <PanelHeader
+                title="Prompts"
+                search={{
+                    value: query,
+                    onChange: setQuery,
+                    placeholder: 'Search prompts…',
+                    ariaLabel: 'Search prompts',
+                }}
+            />
             <ListControls
-                searchValue={query}
-                onSearchChange={setQuery}
-                searchPlaceholder="Search prompts…"
-                searchAriaLabel="Search prompts"
                 sort={{
                     id: 'performance-sort-select',
                     label: 'Sort',
