@@ -1,8 +1,14 @@
 # Channels — inbound & outbound
 
-Status: **design / proposal** (2026-06-21). Not started. Supersedes the ad-hoc
-"How you reach Vox Pop" + "Connections" grouping in the settings page once
-accepted. Builds directly on the existing connector control-plane
+Status: **Phase 1 shipped (#643)** — the read-model (`GET /api/v1/users/me/channels`),
+the `packages/shared/types/channels.ts` descriptor registry, and a **read-only**
+`ChannelsOverview` embedded in `SettingsForm` are live. **Phase 2+ not started**
+(IA reorganization, control-plane writes, storage consolidation, Bluesky-publishing
+connector). Design dated 2026-06-21; updated 2026-06-22 to absorb the surviving AT
+Protocol publishing follow-up (see phasing step 3) and to reflect the Phase 1 ship.
+Supersedes the ad-hoc "How you reach Vox Pop" + "Connections" grouping in the
+settings page. Builds directly on the existing connector
+control-plane
 (`specs/archive/plan-b-connector-boundaries.md`,
 `specs/connector-ingestion-contract.md`).
 
@@ -37,17 +43,58 @@ Two facts make this a refactor, not a greenfield build:
 | Channel | Direction | Current home / storage | Current API | Connector? |
 | :--- | :--- | :--- | :--- | :--- |
 | Web capture (public page + embed) | inbound | always-on; `apps/public` prompt page + `apps/embed` widget | n/a (no per-user config) | no |
-| Phone (call forwarding → voicemail) | inbound | `users/{uid}/private_data/call_forwarding` (`CallForwardingConfig`) | `/users/me/call-forwarding` (dedicated, **not** the connector route) | partial — `telephony` connector exists but the forwarding config predates it |
-| SIP address | inbound | `users/{uid}/enrichment/sip` (`SipEnrichment`, derived) | none (derived; UI shows `sip:handle@domain`) | no (telephony-adjacent) |
+| Phone — responses (call forwarding + SIP) | inbound | `users/{uid}/private_data/call_forwarding` (`CallForwardingConfig`) **+** `users/{uid}/enrichment/sip` (`SipEnrichment`, derived) | `/users/me/call-forwarding`; SIP derived (`sip:handle@domain`) | one `telephony` connector. **SIP is an ingress *address* of this channel, not its own channel** (decided 2026-06-22) |
+| Phone voicemail (greeting → callers) | outbound | the IVR plays the user's inbox prompt + offers live prompts (`apps/telephony` `IvrService`) | telephony webhooks (`webhooks-sip`) | same `telephony` connector — **outbound face**; telephony is **bidirectional** (decided 2026-06-22) |
 | Bluesky publishing | outbound | depends on linked identity (`profile.bluesky.{handle,did}`) | `/atproto/publish-prompt` (gated on `bluesky.did`, 409 if unlinked) | no |
-| RSS feed | outbound | always-on | `apps/public/feeds/[handle]/rss` | no |
+| Podcast feed (ingest) | inbound | `rssFeedUrl` on creator/org; parse primitive only | `POST /api/v1/rss/parse` (one-shot preview) | no — parse + URL storage exist; **continuous enrichment ingest not built** |
+| Prompts-as-feed (RSS) | outbound | always-on per handle | `apps/public/feeds/[handle]/rss` (built, **unsurfaced**) | no |
 | Embed widget (as distribution) | outbound | always-on artifact | n/a | no |
 | SMS invites | outbound | telephony egress | telephony (`WEB_BASE_URL` /invite link) | rides telephony |
+| (future) Inject prompts into creator's *own* podcast feed | outbound | — | — | **not built** — feed-proxy/merge; see RSS note |
 | (future) Bluesky replies/mentions | inbound | — | — | no |
 
 Observation: per-user channel state already lives in **three** different places
 (`private_data/call_forwarding`, `enrichment/sip`, `profile.bluesky`) plus the
 connector envelope. The channels work is as much *consolidation* as it is UI.
+
+> **Status: parked (2026-06-22)** — no RSS work planned for a while. The
+> breakdown below is captured for when it's revisited; nothing here is active
+> scope. The channels IA ships without depending on any RSS change.
+>
+> **RSS is three distinct capabilities, not one (clarified 2026-06-22).** "RSS"
+> bundles two product visions plus one already-built primitive; that's why it
+> reads as "not on" despite live code. RSS is purely a **channel** (inbound
+> enrichment / outbound distribution) — **never the canonical record**; the
+> canonical-record direction is AT Protocol/PDS. Both outbound RSS and AT Proto
+> posts are the same kind of thing: non-canonical distribution artifacts pointing
+> back to the canonical record.
+>
+> 1. **Inbound — podcast-feed ingest (enrichment).** *Vision; partially built.*
+>    `POST /api/v1/rss/parse` previews any feed URL (consolidated the old
+>    `/onboarding/import-rss` + `/utils/parse-rss`), and `rssFeedUrl` is stored on
+>    the creator/org. The **parse primitive + URL storage exist**; the missing
+>    piece is *continuous* ingest of episodes/metadata into a creator enrichment
+>    record. Inbound channel.
+> 2. **Outbound — prompts-as-a-standalone-feed.** *Built, unsurfaced.*
+>    `apps/public/src/app/feeds/[handle]/rss/route.ts` emits a valid RSS 2.0 feed
+>    of a creator's live prompts with audio enclosures (`revalidate = 60`), for
+>    external ingestion (the code names Surf.Social). Works in prod; just no
+>    settings affordance points users at their feed URL. This is the item-
+>    generation building block for #3, but is **not** itself either product vision.
+> 3. **Outbound — inject prompts into the creator's *own* podcast feed.** *Vision;
+>    not built.* You can't push into a feed you don't host, so the only clean
+>    mechanism is a **feed-proxy/merge**: Vox Pop hosts `creator's original items
+>    + Vox Pop prompt items` (#2 already generates the latter) and the creator
+>    re-points/301s their published feed URL at the proxy. Technically straight-
+>    forward; the *ask* is heavy (re-pointing your canonical podcast URL risks the
+>    subscriber base + triggers Apple/Spotify re-verification), so it's a later
+>    play gated on Vox Pop acting as a feed host/proxy. Per-host APIs and
+>    Podcasting-2.0 tags offer no universal third-party injection path.
+>
+> **UX catch shaping #3:** podcasts are one-way — a listener hears the prompt but
+> can't respond in-app, so the injected item is awareness/CTA (prompt audio + a
+> spoken/linked pointer back to Vox Pop), exactly the non-canonical-artifact
+> pattern the AT Proto post follows.
 
 ## Three layers — keep them distinct
 
@@ -86,25 +133,129 @@ interface ChannelDescriptor {
 
 The envelope stays lean (state); the registry carries presentation + taxonomy.
 
+#### Registry placement — `packages/shared` (decided 2026-06-22)
+
+The descriptor table lives in **`packages/shared`**, co-located with
+`ConnectorTypeSchema`, as a map keyed by `ConnectorType`:
+
+```ts
+// packages/shared — paired with ConnectorTypeSchema so the two can't drift
+export const CHANNEL_REGISTRY = {
+  telephony: { type: 'telephony', direction: 'inbound', label: 'Phone', /* … */ },
+  // …one row per ConnectorType
+} satisfies Record<ConnectorType, ChannelDescriptor>;
+```
+
+Why shared, not core-only:
+
+- **It pairs with its key.** `ConnectorType` already lives in
+  `packages/shared/types/records.ts`; the `satisfies Record<ConnectorType, …>`
+  makes "every connector type has a descriptor" a **compile-time** guarantee.
+  A core-only table would let the enum and its metadata drift apart.
+- **apps/web can't import `packages/core`.** The hexagonal boundary routes RSC
+  through `serverProxy` → HTTP; apps/web (and apps/public) import only
+  `packages/shared` (records, views, codecs). A core-only registry would force
+  the clients to duplicate the table or receive every label/icon over the wire
+  on each render.
+- **It's pure static data, not a service.** No Firebase, no I/O, no ports —
+  exactly `packages/shared`'s remit. `packages/core` is for domain *services*.
+
+The **Bluesky descriptor is the proof case.** `dependsOn: 'bluesky-identity'`
+and `gate` are needed on *both* sides: the server enforces them (the existing
+409-if-unlinked on `/atproto/publish-prompt`; feature-gate checks) and the
+client renders them (the "needs a linked Bluesky identity" prereq line; the
+🔒/Upgrade row). A field consumed by both core-api and apps/web has exactly one
+non-duplicating home — `packages/shared`. `icon` is the only client-leaning
+field, and it's cheap enough to keep co-located.
+
+The `GET /users/me/channels` read-model then composes `ChannelDescriptorSchema`
+(static taxonomy) with per-user `ConnectorStatus` (dynamic state) in
+`api-codecs.ts`, so the response is codec-validated like every other endpoint.
+
+### Telephony modeling — addresses vs. channels, and direction (decided 2026-06-22)
+
+Two refinements to how the single `telephony` connector surfaces as channels.
+Both shipped into the registry + read-model.
+
+- **SIP is an *address*, not a channel.** Call forwarding and the SIP URI are two
+  ingress addresses of one inbound **Phone** channel — same connector, same
+  destination (the inbox), same health. SIP needs no per-user envelope (the URI
+  is derived from the handle), so making it a peer channel would mean a channel
+  with no connector behind it. It folds into the Phone row as an address; its
+  config stays in the phone "Channel setup" disclosure. (Was a separate `sip`
+  `ChannelType`; removed.)
+- **Telephony is *bidirectional*** — surfaced as **two rows sharing the connector**,
+  the same "appears twice" pattern as Bluesky (identity vs. publishing):
+  - **Inbound — "Phone":** voice responses reaching the inbox (forwarding + SIP).
+  - **Outbound — "Phone voicemail":** the IVR plays the user's **inbox prompt** as
+    the greeting and offers their live prompts as keypad options (`apps/telephony`
+    `IvrService`). That is the creator's prompt distributed by phone — a genuine
+    outbound surface, **not** `comingSoon`. Its state mirrors phone reachability;
+    a precise "is the inbox prompt set?" check is a Phase-2 refinement. Config (the
+    greeting *is* the inbox prompt) is managed via prompts, so there's no inline
+    Configure screen yet (`configurable: false`).
+
+  Represented as two descriptors (one per direction) rather than one
+  `direction: 'bidirectional'` entry, because the read-model buckets by direction
+  and the two faces carry different labels, descriptions, and status. **Don't
+  reflexively mark channels bidirectional:** web capture also presents-then-captures,
+  but its outbound side is just the always-on public page with nothing extra to
+  configure, so it stays inbound-only. Phone earns the second row because the
+  greeting is *configurable content*.
+
 ### Expand the connector allowlist (phased)
 
 `ConnectorTypeSchema` grows from `['telephony']` to cover the real channels. Some
-channels are **always-on, zero-config** (web capture, RSS) — they appear in the
-UI as **status-only rows** (no stored `ConnectorConfigRecord`; the registry marks
-them `alwaysOn`). Others get real envelopes. Suggested phasing:
+channels are **always-on, zero-config** (web capture) — they appear in the UI as
+**status-only rows** (no stored `ConnectorConfigRecord`; the registry marks them
+`alwaysOn`). Others get real envelopes. Phasing:
 
-1. **Read-model first (no migration):** a `GET /users/me/channels` aggregate that
-   projects the scattered sources (`call_forwarding`, `enrichment/sip`,
-   `profile.bluesky`, always-on web/RSS) into one uniform list shaped like the
-   channel registry + connector status. The UI consumes only this. Zero data
-   migration; unblocks the IA immediately.
-2. **Consolidate telephony:** fold `private_data/call_forwarding` onto the
-   `telephony` connector envelope (it's the duplication debt called out above),
-   migrating the call-forwarding UI from `/users/me/call-forwarding` to the
-   generic connector routes.
+0. **Read-model + read-only overview — ✅ shipped (#643).** `GET /api/v1/users/me/channels`
+   projects the scattered sources (`private_data/call_forwarding`,
+   `enrichment/sip`, `profile.bluesky`, always-on web/RSS/embed) into one uniform
+   inbound/outbound list *without moving any storage*, and a read-only
+   `ChannelsOverview` renders it inside `SettingsForm`. This is the projection
+   layer; it intentionally does **not** consolidate storage or wire writes.
+1. **IA reorganization — ✅ done (this branch).** Restructured `SettingsForm` into
+   Profile → Channels overview → **Channel setup** (the Configure-anchor targets:
+   call forwarding + SIP) → **Account & identities** (email, push, phone-as-sign-in,
+   Bluesky identity link, orgs, account actions), on the *existing* read-model —
+   still read-only, no storage migration. The telephony-modeling refinement above
+   (SIP folded into Phone; **Phone voicemail** added as the outbound face) landed
+   alongside in the registry + read-model.
+2. **Eager migration + control-plane writes (decided 2026-06-22).** *Then* move
+   the scattered per-user state onto `ConnectorConfigRecord` envelopes under the
+   expanded allowlist as a one-time backfill, and point the read-model + the
+   enable/disable/Configure writes at the unified store. We chose eager migration
+   over keeping the read-model's projection-glue *as the permanent design*: the
+   projection is the right Phase-0 shim, but leaving writes pointed at the legacy
+   homes indefinitely (and keeping glue that knows every legacy shape) is the debt
+   eager migration retires. The telephony consolidation below folds into this pass.
+   - **Consolidate telephony (part of this backfill):** fold
+     `private_data/call_forwarding` onto the `telephony` connector envelope (the
+     duplication debt called out above), migrating the call-forwarding UI from
+     `/users/me/call-forwarding` to the generic connector routes.
 3. **Promote Bluesky publishing** to an `atproto`/`bluesky` connector type whose
    `enabled` flag governs the publish affordance (today implicit in "is a DID
    linked"). Keeps identity-link and publish-enablement as separate switches.
+   This is also where the surviving **AT Protocol follow-up** lands (the 3c–3e
+   block in `docs/tech-debt.md`, narrowed 2026-06-22) — it should ship *as* this
+   channel, not as standalone settings widgets:
+   - **Prompt publishing** (shipped, PR #509/#513) becomes this channel's core
+     behavior — the `enabled` flag replaces the implicit "DID linked" gate.
+   - **Profile publishing** (3c) is the channel's **Configure** action: publish
+     `com.voxpop.actor.profile` via a new `/api/v1/atproto/publish-profile`
+     route, or auto-publish on profile save while the channel is enabled. (The
+     `rssFeedUrl`-from-primary-org merge is the open `TODO(profile-rssfeed)`.)
+   - **Publish status** (replaces the dropped 3d retry queue) is the channel's
+     **row status pill**: persist a per-prompt `not-published` / `published`
+     (reuse the stored `at://` URI) / `failed` state, surface a failed count on
+     the row, and offer click-to-retry that re-calls the inline
+     `/api/v1/atproto/publish-prompt`. No background queue — the PDS record is a
+     **non-canonical share artifact** (the canonical prompt lives in core-api;
+     responses happen on Vox Pop via the URL in the post), so durable retry is
+     overkill and manual retry suffices. See `specs/4c-atproto-prompts.md` and
+     `docs/tech-debt.md` § AT Protocol follow-up (3c).
 
 ### Settings IA — proposed reorganization
 
@@ -122,13 +273,15 @@ uniform `{ label · status pill · enable toggle · Configure }`. Account plumbi
 │  ── INBOUND CHANNELS ──  how responses reach your inbox   │
 │   ◐ Web capture        Active        (always on)   ›      │
 │   ● Phone              Verified      [ on  ]  Configure ›  │
-│   ○ SIP address        Off           [ off ]  Configure ›  │
+│        └ call forwarding + SIP address (sip:you@…)        │
 │   ○ Bluesky replies    Coming soon                        │
 │                                                           │
 │  ── OUTBOUND CHANNELS ──  how you distribute prompts      │
 │   ● Bluesky publishing Active        [ on  ]  Configure ›  │
 │        └ needs a linked Bluesky identity (see Account)    │
-│   ◐ RSS feed           Active        (always on)   ›      │
+│        └ ▲ 2 prompts failed to publish   Retry            │
+│   ● Phone voicemail    Active        (plays inbox prompt) │
+│   ◐ Prompts feed (RSS) Always on     Get feed URL ›       │
 │   ◐ Embed widget       Active        Get embed code ›     │
 │   ○ SMS invites 🔒      Creator Pro   Upgrade ›            │
 │                                                           │
@@ -143,10 +296,17 @@ status pill ↔ ConnectorStatus.state:
   ● active   ◐ active/always-on   ○ unconfigured/disabled   ▲ error   🔒 gated
 ```
 
-Bluesky deliberately appears **twice** by design: the *identity link* lives in
-Account (it's who you are); the *publishing behavior* is the outbound channel row
-(it's a thing you do). This resolves the "one chip doing two jobs" problem the
-current "Connections" group has.
+Two channels deliberately appear **twice** by design — same backing connector,
+split by direction/role:
+- **Bluesky:** the *identity link* lives in Account (who you are); the *publishing
+  behavior* is the outbound channel row (a thing you do).
+- **Phone/telephony:** the inbound **Phone** row (responses reaching your inbox)
+  and the outbound **Phone voicemail** row (your prompt played to callers) are two
+  faces of the one `telephony` connector.
+
+This resolves the "one chip doing two jobs" problem the current "Connections" /
+"How you reach Vox Pop" grouping has. (SIP, by contrast, is *not* a second row —
+it's an ingress address folded into the Phone channel; see "Telephony modeling".)
 
 ## Gating tie-in
 
@@ -159,17 +319,34 @@ ungated, per the standing policy.
 
 ## Open questions
 
-- **Read-model vs. eager migration.** Phase 1 read-model is lowest-risk and
-  unblocks the IA; do we ship the IA on the projection and migrate storage lazily,
-  or migrate first? (Recommendation: read-model first.)
-- **Always-on channels** — do web/RSS get a real disable, or are they presence-only
-  status rows? (Disabling web capture = disabling the core product; probably
-  status-only, no toggle.)
-- **Org scoping.** `ConnectorConfigRecord.ownerId` already anticipates org-owned
-  connectors. Are channels per-user, per-org, or both? (Envelope supports both;
-  UI/IA needs a decision.)
-- **Where does the registry live** — `packages/shared` (so apps/web + apps/public
-  + connectors agree) or core-only?
+- ~~**Read-model vs. eager migration.**~~ **Resolved: both, sequenced.** The
+  read-model shipped as Phase 0 (#643) — a no-migration projection that unblocked
+  the IA. Eager migration is **Phase 2**: backfill the scattered state onto
+  `ConnectorConfigRecord` and repoint reads + writes at the unified store, retiring
+  the projection glue. So eager migration is the *destination*, not a rejection of
+  the read-model — see phasing steps 0 and 2.
+- ~~**Always-on channels** — do web/RSS get a real disable?~~ **Resolved
+  2026-06-22: web capture is presence-only (no channel toggle)** — disabling it
+  = disabling the core product. Per-*prompt* control still exists: a prompt can
+  be **hidden from the web** (on by default), but that's prompt visibility, not
+  a channel switch. (RSS is no longer one "channel": it splits into inbound
+  podcast ingest, the built-but-unsurfaced prompts feed, and the unbuilt
+  feed-injection vision — see the RSS note under the channel inventory.)
+- ~~**Org scoping.**~~ **Resolved 2026-06-22: per-user only for day 1; org-owned
+  channels deferred.** The envelope already supports it (`ConnectorConfigRecord.
+  ownerId` can be an orgId) and the membership layer exists
+  (`organizations/{orgId}/members/{userId}` + the `{ orgId: role }` claim), so
+  this is a deliberate scope cut, not a missing primitive. The blocker is
+  *publishing as the org*: AT Protocol has no delegated auth, so someone would
+  have to log into the org's AT Proto identity and publish from it (or we'd
+  operate an org app-password service account — extra surface we don't want day
+  1). Revisit when AT Protocol adds delegation. Tracked alongside the org-identity
+  question in [`specs/drafts/identity-roadmap.md`](drafts/identity-roadmap.md).
+- ~~**Where does the registry live** — `packages/shared` or core-only?~~
+  **Resolved 2026-06-22: `packages/shared`** — see "Registry placement" under
+  Proposed model. (apps/web can't import `packages/core`; the descriptor pairs
+  with `ConnectorTypeSchema`; the Bluesky `dependsOn`/`gate` fields are needed
+  server- *and* client-side.)
 
 ## Non-goals
 
@@ -187,3 +364,7 @@ ungated, per the standing policy.
   state lives in.
 - `docs/feature-gates.md` — the gating registry channel rows feed into.
 - `specs/plan-d-repo-split.md` — platform-vs-connectors decoupling this rides on.
+- `specs/4c-atproto-prompts.md` — the AT Protocol publishing posture the Bluesky
+  outbound channel surfaces (prompt + profile publishing; non-canonical posture).
+- `docs/tech-debt.md` § AT Protocol follow-up (3c) — the narrowed publishing
+  backlog this channel is the home for.

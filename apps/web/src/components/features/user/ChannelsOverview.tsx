@@ -19,7 +19,6 @@ import { Loader2, ArrowRight, Lock } from 'lucide-react';
 // Configure scrolls to that anchor until Phase 2 inlines the config here.
 const CONFIGURE_ANCHORS: Partial<Record<ChannelView['type'], string>> = {
     phone: 'channel-phone',
-    sip: 'channel-sip',
     'bluesky-publishing': 'channel-bluesky',
 };
 

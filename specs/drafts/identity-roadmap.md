@@ -51,3 +51,14 @@ identity, the options are:
 
 Deferred pending a product call on whether an org authenticates *as itself*,
 and why. No code until then.
+
+**Channels-layer corollary (decided 2026-06-22).** The settings/channels work
+([`specs/channels.md`](../channels.md)) made the matching call for its own scope:
+**channels are per-user for day 1; org-owned channels are deferred.** The
+membership layer and the `ConnectorConfigRecord.ownerId`-as-orgId hook already
+exist, so the cut is deliberate, not blocked on a primitive. The real blocker is
+*publishing as the org*: AT Protocol has no delegated auth, so org-as-publisher
+would require either someone logging into the org's AT Proto identity directly or
+operating an org app-password service account — revisit when AT Protocol adds
+delegation. This is the concrete first instance of the "Org as an AT-Proto
+entity" option above.

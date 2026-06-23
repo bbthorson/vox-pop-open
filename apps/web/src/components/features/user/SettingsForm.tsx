@@ -579,7 +579,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
                 <HelpText>
                   {initialData.bluesky?.handle
                     ? <>When enabled, <span className="font-mono">@{initialData.bluesky.handle}</span> appears under your bio with a link to your Bluesky page.</>
-                    : <>Link a Bluesky identity in <em>Connections</em> below, then come back here to toggle this on.</>}
+                    : <>Link a Bluesky identity in <em>Account &amp; identities</em> below, then come back here to toggle this on.</>}
                 </HelpText>
               </div>
             </label>
@@ -593,20 +593,69 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
       </form>
 
       {/* =========================================================
-          Channels — inbound & outbound overview (Phase 1, read-model).
-          "Configure" rows anchor to the detailed controls in the groups
-          below (#channel-phone / #channel-sip / #channel-bluesky).
+          Channels — inbound & outbound spine (Phase 1, read-model).
+          The "Configure ›" rows anchor to the per-channel setup
+          controls below (#channel-phone / #channel-sip), and the
+          Bluesky row points at the identity link in Account & identities
+          (#channel-bluesky).
           ========================================================= */}
       <ChannelsOverview />
 
       {/* =========================================================
-          Group 2 — How you reach Vox Pop
-          (Operational — not shown publicly. Phone, notifications,
-          call forwarding, email.)
+          Channel setup — the per-channel configuration the
+          "Configure ›" rows above anchor to. Inbound call routing
+          only; none of this appears on your public profile.
           ========================================================= */}
       <SettingsGroup
-        title="How you reach Vox Pop"
-        description="Sign-in, notifications, and call routing. None of this appears on your public profile."
+        title="Channel setup"
+        description="Configure how calls route into your inbox. None of this appears on your public profile."
+      >
+        {/* Call Forwarding — nested operational wizard */}
+        <div id="channel-phone" className="scroll-mt-4">
+          <p className="text-sm font-medium text-foreground mb-1">Call forwarding</p>
+          <HelpText>Forward missed personal calls to your Vox Pop inbox. Private routing only — your phone number is not exposed publicly.</HelpText>
+          <div className="mt-3">
+            <CallForwardingSetup />
+          </div>
+        </div>
+
+        {/* Advanced — SIP */}
+        <Separator />
+        <div id="channel-sip" className="scroll-mt-4">
+          <button
+            onClick={() => setShowAdvanced(!showAdvanced)}
+            className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors w-full"
+          >
+            {showAdvanced ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+            Advanced — SIP address
+          </button>
+
+          {showAdvanced && (
+            <div className="mt-4 space-y-4 animate-in fade-in slide-in-from-top-2 duration-200">
+              <div className="p-4 rounded-lg border border-border bg-muted/30 space-y-2">
+                <p className="text-sm font-medium text-foreground">SIP Address</p>
+                <HelpText>Use this in a VoIP softphone to receive calls to your Vox Pop inbox.</HelpText>
+                <code className="block w-full p-2 bg-background rounded text-xs font-mono select-all border">
+                  sip:{handle || 'username'}@{APP_CONFIG.DOMAIN}
+                </code>
+              </div>
+            </div>
+          )}
+        </div>
+      </SettingsGroup>
+
+      {/* =========================================================
+          Account & identities — sign-in credentials, linked
+          identities, org memberships, and account actions. None of
+          this appears on your public profile. (Note: "phone" lives
+          here as a *sign-in* credential; phone-as-a-channel — call
+          forwarding — is under Channel setup above, mirroring the way
+          Bluesky's identity link is separate from its publishing
+          channel.)
+          ========================================================= */}
+      <SettingsGroup
+        title="Account & identities"
+        description="Sign-in, notifications, linked identities, and your teams. None of this appears on your public profile."
       >
         {/* Email — private */}
         <div>
@@ -642,7 +691,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
           <EnableNotificationsButton />
         </div>
 
-        {/* Phone Linking */}
+        {/* Phone — sign-in credential (distinct from call forwarding above) */}
         {!hasPhone && linkStep !== 'linked' && (
           <>
             <Separator />
@@ -746,48 +795,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
 
         <Separator />
 
-        {/* Call Forwarding — nested operational wizard */}
-        <div id="channel-phone" className="scroll-mt-4">
-          <p className="text-sm font-medium text-foreground mb-1">Call forwarding</p>
-          <HelpText>Forward missed personal calls to your Vox Pop inbox. Private routing only — your phone number is not exposed publicly.</HelpText>
-          <div className="mt-3">
-            <CallForwardingSetup />
-          </div>
-        </div>
-
-        {/* Advanced — SIP */}
-        <Separator />
-        <div id="channel-sip" className="scroll-mt-4">
-          <button
-            onClick={() => setShowAdvanced(!showAdvanced)}
-            className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors w-full"
-          >
-            {showAdvanced ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-            Advanced — SIP address
-          </button>
-
-          {showAdvanced && (
-            <div className="mt-4 space-y-4 animate-in fade-in slide-in-from-top-2 duration-200">
-              <div className="p-4 rounded-lg border border-border bg-muted/30 space-y-2">
-                <p className="text-sm font-medium text-foreground">SIP Address</p>
-                <HelpText>Use this in a VoIP softphone to receive calls to your Vox Pop inbox.</HelpText>
-                <code className="block w-full p-2 bg-background rounded text-xs font-mono select-all border">
-                  sip:{handle || 'username'}@{APP_CONFIG.DOMAIN}
-                </code>
-              </div>
-            </div>
-          )}
-        </div>
-      </SettingsGroup>
-
-      {/* =========================================================
-          Group 3 — Connections
-          (Linked identities + org memberships.)
-          ========================================================= */}
-      <SettingsGroup
-        title="Connections"
-        description="Identities and teams you're linked to. Bluesky surfaces publicly only when you opt in above."
-      >
+        {/* Bluesky — identity link (the publishing channel is the outbound row above) */}
         <div id="channel-bluesky" className="space-y-3 scroll-mt-4">
           <div className="flex items-center gap-3">
             <Globe className="h-5 w-5 text-muted-foreground flex-shrink-0" />
@@ -867,12 +875,10 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
             </div>
           </>
         )}
-      </SettingsGroup>
 
-      {/* =========================================================
-          Group 4 — Account
-          ========================================================= */}
-      <SettingsGroup title="Account" description="Sign out or close your Vox Pop account.">
+        <Separator />
+
+        {/* Account actions */}
         <Button
           onClick={handleLogout}
           variant="ghost"

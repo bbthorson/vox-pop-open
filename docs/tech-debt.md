@@ -28,7 +28,8 @@ list — only `[issue]` items are worth tracking outside this doc:
 
 - **`[issue]`** — actionable backlog; a candidate for a tracked issue / the
   `Road to Beta` milestone. There are **4**: Architecture Drift #1, #3, the
-  AT Protocol follow-ups (3c–3e), and the `/api/internal/*` contract.
+  AT Protocol follow-up (3c profile publishing + publish-status UI), and the
+  `/api/internal/*` contract.
   (Resolved 2026-06-22: Drift #2 — telephony extraction (#662); Drift #4 —
   apps/web response envelope (#663); Drift #5 — core-api deploy-root (#654);
   CSP hardening on `apps/core-api` (#656).)
@@ -148,35 +149,59 @@ The web phone-OTP duplication between `LoginWidget` and `AuthGate` was resolved 
 
 ## Deferred Features
 
-### AT Protocol follow-ups (3c–3e) — `[issue]`
+### AT Protocol follow-up (3c) — `[issue]`
 
 Optional polish on the AT Protocol prompt-publishing MVP (PR #509). Reply
-publishing is **blocked separately** — deferred until a public-projection
-lexicon exists, else it would leak premium AI output fields. Reference:
+publishing is **blocked separately** — deferred until AT Protocol supports
+private posts (replies carry private + premium AI output fields, so a public
+PDS record would leak them; decided 2026-06-22). Reference:
 `specs/4c-atproto-prompts.md`, `docs/roadmap.md` § Phase 4c.
+
+**Scope narrowed 2026-06-22.** Under today's posture the PDS record is a
+**non-canonical share artifact** (canonical prompt lives in core-api; responses
+happen on Vox Pop via the URL in the post). That makes durable retry overkill,
+so **3d and 3e are dropped** (see below). The surviving work is 3c, and it
+should land **inside the Channels settings redesign** (`specs/channels.md`),
+not as a standalone settings widget — Bluesky publishing is already modeled
+there as a first-class **outbound channel** (status pill + enable toggle +
+Configure; phasing step 3 promotes it to an `atproto`/`bluesky` connector type).
 
 - **3c — Profile publishing (~3h).** The transformer `profileRecordToLexicon`
   already exists in `packages/core/services/atproto-lexicon.ts`; mechanics
   mirror prompt publishing (restore session → `putRecord` with
   `collection: NSID.Profile, rkey: 'self'`). Add an apps/web orchestrator
   route `/api/v1/atproto/publish-profile` + a `publishProfileToAtproto`
-  function in `apps/web/src/lib/atproto/publisher.ts`. Trigger UX: a "Publish
-  profile" toggle in Settings → Connections, or auto-publish on profile save
-  when an AT Proto identity is linked. (The `rssFeedUrl`-from-primary-org
-  piece is the separate `TODO(profile-rssfeed)` above.)
-- **3d — Background retry queue (~4h).** Inline publishing succeeds locally
-  on PDS failure but doesn't retry. Write failed publishes to a Firestore
-  collection `pending_atproto_publishes/{id}` →
-  `{ promptId, uid, did, attemptCount, lastError, nextAttemptAt }`. Add a
-  Cloud Functions trigger in `functions/src/triggers/` that watches it and
-  retries with exponential backoff, capped at 5 attempts over ~24h. In
-  `apps/web/src/lib/atproto/publisher.ts`, write to the queue on PDS failure
-  instead of throwing.
-- **3e — "Publish all my prompts" backfill UX (~2h).** A Settings button that
-  lists the user's live prompts and calls `/api/v1/atproto/publish-prompt`
-  for each, rate-limited client-side (~one every 3s to avoid hammering the
-  PDS). Progress counter + cancel button. On retry, uses the 3d queue if it
-  exists; otherwise inline.
+  function in `apps/web/src/lib/atproto/publisher.ts`. Trigger UX: the
+  Configure action / toggle under the **Bluesky outbound channel** (Channels
+  IA), or auto-publish on profile save when an AT Proto identity is linked.
+  (The `rssFeedUrl`-from-primary-org piece is the separate
+  `TODO(profile-rssfeed)` above.)
+- **Publish-status UI (replaces 3d, ~1–2h).** The real risk from a failed
+  publish is a *silent* one — the user believing a prompt reached Bluesky when
+  it didn't. Cover it without a queue: persist a small publish state on the
+  prompt (`not-published` / `published` (reuse the stored `at://` URI) /
+  `failed`), surface it on the prompt and as the Bluesky channel's row status,
+  and offer click-to-retry that just re-calls the existing inline
+  `/api/v1/atproto/publish-prompt`. Manual retry suffices because the publish
+  is user-initiated and failures are either transient (retry later) or terminal
+  (token revoked → must reconnect, which a background queue can't fix anyway).
+
+**Dropped 2026-06-22:**
+
+- ~~**3d — Background retry queue.**~~ Disproportionate for a non-canonical
+  share artifact, and the Cloud Functions trigger would duplicate the OAuth /
+  DPoP session machinery into the closed tier (DPoP-bound tokens can't cross
+  the network — the reason publishing lives in apps/web in the first place;
+  `specs/4c-atproto-prompts.md` § "Crucial split"). If the posture ever flips
+  to **PDS-canonical**, durability returns as something *stronger* than 3d —
+  synchronous write-or-fail-the-create semantics — not this bolt-on queue, so
+  dropping it now costs nothing toward that future. (PDS-canonical is Phase 5
+  AppView + Phase II identity hosting bundled — see `docs/roadmap.md` § Phase 5
+  and `specs/drafts/identity-roadmap.md`; not near-term, but the current pieces
+  are forward-compatible.)
+- ~~**3e — "Publish all my prompts" backfill UX.**~~ Only loss is deliberate
+  resharing; the per-prompt manual-retry affordance above already gives a
+  lighter version. Revisit only if resharing becomes a product ask.
 
 ---
 
