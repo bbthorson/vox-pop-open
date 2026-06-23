@@ -72,7 +72,7 @@ Code that deviates from the documented hexagonal architecture.
 
 **Symptoms seen:** a phantom local typecheck error (`onError` missing on `ReplyDotProps`) from a stale `embed-ui/dist` after `onError` was added to source; the Node-25 `tsx` `shared/errors` runtime failure has the same root (resolution landing on a stale/CJS `dist`). CI is unaffected (it builds packages fresh), so these only bite local dev.
 
-**Fix options:** a root `predev`/`pretypecheck` that builds the packages, TS project references / path-mapping to source, or `tsc -b --watch` on the packages during dev. Low urgency; cheap once chosen.
+**Fix options:** a root `predev`/`pretypecheck` that builds the packages, TS project references / path-mapping to source, or `tsc -b --watch` on the packages during dev. Low urgency; cheap once chosen. A worked-out path-mapping proposal lives at [`specs/drafts/dx-tsconfig-path-mapping.md`](../specs/drafts/dx-tsconfig-path-mapping.md).
 
 ---
 
