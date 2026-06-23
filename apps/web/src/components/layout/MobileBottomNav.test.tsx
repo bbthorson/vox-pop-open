@@ -18,15 +18,15 @@ describe('MobileBottomNav', () => {
     render(<MobileBottomNav />, { wrapper: Wrapper });
     expect(screen.getByTestId('mobile-nav-container')).toBeDefined();
     expect(screen.getByTestId('mobile-nav-link-replies')).toBeDefined();
-    expect(screen.getByTestId('mobile-nav-link-people')).toBeDefined();
+    expect(screen.getByTestId('mobile-nav-link-relationships')).toBeDefined();
   });
 
   it('calls switchTab when a nav button is clicked', () => {
     render(<MobileBottomNav />, { wrapper: Wrapper });
-    const peopleButton = screen.getByTestId('mobile-nav-link-people');
+    const relationshipsButton = screen.getByTestId('mobile-nav-link-relationships');
 
-    fireEvent.click(peopleButton);
+    fireEvent.click(relationshipsButton);
 
-    expect(switchTab).toHaveBeenCalledWith('people');
+    expect(switchTab).toHaveBeenCalledWith('relationships');
   });
 });

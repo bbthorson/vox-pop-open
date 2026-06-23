@@ -189,10 +189,10 @@ export const ReplyListItem = memo(function ReplyListItem({
 
     // metaLine = pure metadata about this row (matches People + Performance).
     // Replaces the old "title row of badges". Speaker is a Link into the
-    // People tab so identity is still navigable.
+    // Relationships tab so identity is still navigable.
     const speakerNode = reply.author.handle ? (
         <Link
-            href={`/dashboard?tab=people&person=${encodeURIComponent(reply.author.handle)}`}
+            href={`/dashboard?tab=relationships&person=${encodeURIComponent(reply.author.handle)}`}
             className="hover:underline text-foreground/90"
             onClick={(e) => e.stopPropagation()}
         >

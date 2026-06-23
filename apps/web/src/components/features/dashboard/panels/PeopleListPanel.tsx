@@ -50,7 +50,7 @@ export function PeopleListPanel({ scrollRef, enrichedRepliers, selectedPersonId,
     if (enrichedRepliers.length === 0) {
         return (
             <div className="flex flex-col h-full">
-                <PanelHeader title="People" />
+                <PanelHeader title="Relationships" />
                 <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
                     <EmptyState
                         icon={UserCircle}
@@ -67,7 +67,7 @@ export function PeopleListPanel({ scrollRef, enrichedRepliers, selectedPersonId,
 
     return (
         <div className="flex flex-col h-full">
-            <PanelHeader title="People" />
+            <PanelHeader title="Relationships" />
 
             <ListControls
                 searchValue={query}

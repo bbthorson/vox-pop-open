@@ -56,13 +56,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     // Dashboard tab state — lives here so sidebar + mobile nav can access it.
     // Same two-phase pattern as `mode` above: SSR always sees 'replies' (no
     // window), so we default to 'replies' and let a mount effect mirror the
-    // URL's `?tab=` param. Without this, loading `/dashboard?tab=people`
+    // URL's `?tab=` param. Without this, loading `/dashboard?tab=relationships`
     // directly would hit the same React #418 hydration mismatch that `mode`
     // did. `pathname` in deps keeps the tab in sync on client navigations.
     //
-    // `?tab=prompts` is a permanent legacy alias for `?tab=replies` (the
-    // Prompts tab retired in phase 6); we rewrite the URL in place so the
-    // alias doesn't keep round-tripping on every navigation.
+    // The mount effect also canonicalizes the URL (always writes the active
+    // `?tab=`) and resolves legacy aliases (`performance`→`prompts`,
+    // `people`→`relationships`) in place, so old links self-heal and don't
+    // keep round-tripping on every navigation.
     const [activeTab, setActiveTab] = useState<DashboardTab>('replies');
     // Bumped on every `switchTab` call so tabs reset their open detail + scroll
     // to top when their bottom-nav tab is tapped (including a re-tap of the
@@ -70,18 +71,25 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     const [resetNonce, setResetNonce] = useState(0);
     useEffect(() => {
         const t = getSearchParam('tab');
-        if (t === 'prompts') {
+        // Resolve the URL param to a canonical tab, honoring legacy aliases:
+        //   `performance` → `prompts`      (the tab was renamed; it lists prompts)
+        //   `people`      → `relationships`(renamed)
+        // so old bookmarks/links still land on the right tab (and self-heal via
+        // the canonicalization rewrite below). Anything unknown falls to replies.
+        const resolved: DashboardTab =
+            (t === 'relationships' || t === 'people') ? 'relationships'
+                : (t === 'prompts' || t === 'performance') ? 'prompts'
+                    : 'replies'; // covers undefined, 'replies', and any invalid value
+        setActiveTab(resolved);
+        // Always reflect the active tab in the URL — including the default
+        // (replies) and the bare `/dashboard` landing — so every tab is a
+        // consistent, shareable, back-button-able URL (#4). Only rewrite when
+        // the param isn't already canonical, to avoid a redundant history entry.
+        if (t !== resolved) {
             const params = new URLSearchParams(window.location.search);
-            params.set('tab', 'replies');
+            params.set('tab', resolved);
             window.history.replaceState(null, '', `/dashboard?${params.toString()}`);
-            setActiveTab('replies');
-            return;
         }
-        setActiveTab(
-            t === 'people' ? 'people'
-                : t === 'performance' ? 'performance'
-                    : 'replies',
-        );
     }, [pathname]);
 
     const switchTab = useCallback((tab: DashboardTab) => {
@@ -96,15 +104,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         const params = new URLSearchParams(window.location.search);
         params.delete('replyId');
         params.delete('person');
-        // Replies is the default tab — strip `?tab=replies` from the URL so
-        // the landing URL stays clean.
-        if (tab !== 'replies') params.set('tab', tab);
-        else params.delete('tab');
+        // Always carry the active tab in the URL, including the default
+        // (replies), so the param is present consistently across every tab (#4).
+        params.set('tab', tab);
         const qs = params.toString();
         // Use native history API to update URL without triggering Next.js
         // server-side re-render (router.replace would re-execute the page
         // server component and refetch all data).
-        window.history.replaceState(null, '', `/dashboard${qs ? `?${qs}` : ''}`);
+        window.history.replaceState(null, '', `/dashboard?${qs}`);
     }, []);
 
     const tabContextValue = useMemo(

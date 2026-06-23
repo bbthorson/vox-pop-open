@@ -1,4 +1,4 @@
-import { Users, Inbox, BarChart3 } from 'lucide-react';
+import { Users, Inbox, Mic } from 'lucide-react';
 import type { DashboardTab } from '@/components/features/dashboard/UnifiedDashboardClient';
 
 export interface NavItem {
@@ -9,23 +9,28 @@ export interface NavItem {
     href: string;
 }
 
+// Order is the lifecycle: Prompts (what you ask) → Replies (what comes back) →
+// Relationships (who's behind them). Replies is the default landing (see
+// AppLayout). The Mic icon for Prompts is a placeholder — adjust to taste.
 export const NAV_ITEMS: NavItem[] = [
+    {
+        label: 'Prompts',
+        icon: Mic,
+        tab: 'prompts',
+        href: '/dashboard?tab=prompts',
+    },
     {
         label: 'Replies',
         icon: Inbox,
         tab: 'replies',
-        href: '/dashboard',
+        // Replies is the default tab, but we still carry `?tab=replies` so every
+        // tab is consistently param-addressable (see AppLayout canonicalization).
+        href: '/dashboard?tab=replies',
     },
     {
-        label: 'Performance',
-        icon: BarChart3,
-        tab: 'performance',
-        href: '/dashboard?tab=performance',
-    },
-    {
-        label: 'People',
+        label: 'Relationships',
         icon: Users,
-        tab: 'people',
-        href: '/dashboard?tab=people',
+        tab: 'relationships',
+        href: '/dashboard?tab=relationships',
     },
 ];

@@ -22,15 +22,15 @@ describe('AppSidebar', () => {
     expect(screen.getByTestId('sidebar-container')).toBeDefined();
     expect(screen.getByTestId('sidebar-logo')).toBeDefined();
     expect(screen.getByTestId('sidebar-nav-link-replies')).toBeDefined();
-    expect(screen.getByTestId('sidebar-nav-link-people')).toBeDefined();
+    expect(screen.getByTestId('sidebar-nav-link-relationships')).toBeDefined();
   });
 
   it('calls switchTab when a nav button is clicked', () => {
     render(<AppSidebar />, { wrapper: Wrapper });
-    const peopleButton = screen.getByTestId('sidebar-nav-link-people');
+    const relationshipsButton = screen.getByTestId('sidebar-nav-link-relationships');
 
-    fireEvent.click(peopleButton);
+    fireEvent.click(relationshipsButton);
 
-    expect(switchTab).toHaveBeenCalledWith('people');
+    expect(switchTab).toHaveBeenCalledWith('relationships');
   });
 });

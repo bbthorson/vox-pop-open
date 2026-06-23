@@ -30,7 +30,7 @@ test.describe('Dashboard Smoke Test (via data-testid)', () => {
     
     // Check Navigation Links
     await expect(page.getByTestId('sidebar-nav-link-prompts')).toBeVisible();
-    await expect(page.getByTestId('sidebar-nav-link-people')).toBeVisible();
+    await expect(page.getByTestId('sidebar-nav-link-relationships')).toBeVisible();
     
     // Check Header
     await expect(page.getByTestId('header-container')).toBeVisible();

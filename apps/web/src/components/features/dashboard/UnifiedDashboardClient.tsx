@@ -10,7 +10,10 @@ import { useDashboardTab } from '@/contexts/DashboardTabContext';
 
 import { OrgContextSwitcher } from './OrgContextSwitcher';
 
-export type DashboardTab = 'people' | 'replies' | 'performance';
+// Tab order in the UI is Prompts · Replies · Relationships (see navigation.ts);
+// Replies is the default landing. `prompts` was formerly `performance` (it's a
+// list of the user's prompts) and `relationships` was formerly `people`.
+export type DashboardTab = 'prompts' | 'replies' | 'relationships';
 
 interface OrgOption {
     id: string;
@@ -72,13 +75,15 @@ export function UnifiedDashboardClient({
                     initialPrompts={initialPrompts}
                 />
             </div>
-            <div className={activeTab === 'performance' ? 'h-full' : 'hidden'}>
+            <div className={activeTab === 'prompts' ? 'h-full' : 'hidden'}>
+                {/* Prompts tab — the user's prompts list (component still named
+                    PerformanceTab; internal rename is a follow-up). */}
                 <PerformanceTab
                     initialPrompts={initialPrompts}
                     activePromptId={activePromptId ?? null}
                 />
             </div>
-            <div className={activeTab === 'people' ? 'h-full' : 'hidden'}>
+            <div className={activeTab === 'relationships' ? 'h-full' : 'hidden'}>
                 <PeoplePageClient
                     initialPersonId={initialPersonId}
                     currentOrgId={currentOrgId}

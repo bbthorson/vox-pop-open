@@ -140,7 +140,7 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                     </div>
                     {reply.author.handle && (
                         <Link
-                            href={`/dashboard?tab=people&person=${encodeURIComponent(reply.author.handle)}`}
+                            href={`/dashboard?tab=relationships&person=${encodeURIComponent(reply.author.handle)}`}
                             className="inline-flex items-center gap-1 mt-2 text-xs text-primary hover:underline"
                         >
                             View in People

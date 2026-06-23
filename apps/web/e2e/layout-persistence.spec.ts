@@ -22,7 +22,7 @@ test.describe('Dashboard Layout Persistence', () => {
     });
 
     // 5. Navigate to People
-    const peopleLink = page.locator('[data-testid="sidebar-nav-link-people"]');
+    const peopleLink = page.locator('[data-testid="sidebar-nav-link-relationships"]');
     await expect(peopleLink).toBeVisible();
     await peopleLink.click({ force: true });
     

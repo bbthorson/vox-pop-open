@@ -18,7 +18,7 @@ test.describe('Dashboard Performance', () => {
         });
 
         // 3. Navigate to 'People' tab (assuming it exists in nav)
-        const peopleLink = page.getByTestId('sidebar-nav-link-people');
+        const peopleLink = page.getByTestId('sidebar-nav-link-relationships');
         await peopleLink.click();
 
         await expect(page).toHaveURL(/\/dashboard\/people/);
@@ -36,7 +36,7 @@ test.describe('Dashboard Performance', () => {
         await expect(sidebar).toBeVisible();
 
         // Navigate to People
-        await page.getByTestId('sidebar-nav-link-people').click();
+        await page.getByTestId('sidebar-nav-link-relationships').click();
         
         // Should still be visible
         await expect(sidebar).toBeVisible();

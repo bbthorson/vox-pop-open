@@ -49,7 +49,7 @@ function TabProbe() {
     <div>
       <span data-testid="reset-nonce">{resetNonce}</span>
       <button data-testid="go-replies" onClick={() => switchTab('replies')}>replies</button>
-      <button data-testid="go-people" onClick={() => switchTab('people')}>people</button>
+      <button data-testid="go-relationships" onClick={() => switchTab('relationships')}>relationships</button>
     </div>
   );
 }
@@ -86,7 +86,7 @@ describe('AppLayout', () => {
   it('switchTab clears selection params and bumps resetNonce (reset to list)', () => {
     vi.mocked(usePathname).mockReturnValue('/dashboard');
     vi.mocked(useSelectedLayoutSegments).mockReturnValue(['(dashboard)', 'dashboard']);
-    window.history.replaceState(null, '', '/dashboard?tab=people&replyId=r1&person=p1');
+    window.history.replaceState(null, '', '/dashboard?tab=relationships&replyId=r1&person=p1');
 
     render(<AppLayout><TabProbe /></AppLayout>);
     expect(screen.getByTestId('reset-nonce').textContent).toBe('0');
@@ -95,10 +95,12 @@ describe('AppLayout', () => {
 
     // Nonce bumped so the target tab resets its detail + scroll.
     expect(screen.getByTestId('reset-nonce').textContent).toBe('1');
-    // Selection params dropped; replies is the default tab so `tab` is stripped.
+    // Selection params dropped; the active tab is always reflected in the URL
+    // (#4), so switching to Replies writes `tab=replies` (no longer stripped).
     expect(window.location.search).not.toContain('replyId');
     expect(window.location.search).not.toContain('person');
-    expect(window.location.search).not.toContain('tab=people');
+    expect(window.location.search).not.toContain('tab=relationships');
+    expect(window.location.search).toContain('tab=replies');
   });
 
   it('re-tapping the active tab still bumps resetNonce', () => {

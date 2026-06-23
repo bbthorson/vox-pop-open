@@ -50,7 +50,7 @@ export function PerformanceListPanel({ prompts, selectedPromptId, onSelectPrompt
 
     return (
         <div className="flex flex-col h-full">
-            <PanelHeader title="Performance" />
+            <PanelHeader title="Prompts" />
             <ListControls
                 searchValue={query}
                 onSearchChange={setQuery}

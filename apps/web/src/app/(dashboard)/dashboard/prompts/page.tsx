@@ -4,10 +4,14 @@ interface PageProps {
   searchParams?: Promise<{ [key: string]: string | string[] | undefined }>;
 }
 
-/** Redirect legacy /dashboard/prompts URLs to unified /dashboard page */
+/**
+ * Path-form alias for the Prompts tab → canonical `/dashboard?tab=prompts`
+ * (the always-present-tab-param convention, #4). Passes through deep-link
+ * selection params (`promptId` / `replyId`).
+ */
 export default async function PromptsRedirect(props: PageProps) {
   const searchParams = await props.searchParams;
-  const params = new URLSearchParams();
+  const params = new URLSearchParams({ tab: 'prompts' });
 
   if (typeof searchParams?.promptId === 'string') {
     params.set('promptId', searchParams.promptId);
@@ -16,6 +20,5 @@ export default async function PromptsRedirect(props: PageProps) {
     params.set('replyId', searchParams.replyId);
   }
 
-  const qs = params.toString();
-  redirect(`/dashboard${qs ? `?${qs}` : ''}`);
+  redirect(`/dashboard?${params.toString()}`);
 }
