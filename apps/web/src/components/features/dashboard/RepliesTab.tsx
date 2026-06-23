@@ -112,6 +112,8 @@ export function RepliesTab({
     const {
         replies: feedReplies,
         isLoading: isFeedLoading,
+        isError: isFeedError,
+        refetch: refetchFeed,
         isFetchingNextPage,
         hasNextPage,
         fetchNextPage,
@@ -271,6 +273,8 @@ export function RepliesTab({
                     promptsById={promptsById}
                     allPrompts={initialPrompts}
                     isLoading={isLoading}
+                    isError={!isSearchMode && isFeedError}
+                    onRetry={() => refetchFeed()}
                     isFetchingNextPage={isFetchingNextPage}
                     hasNextPage={hasNextPage}
                     onLoadMore={() => fetchNextPage()}

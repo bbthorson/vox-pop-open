@@ -99,6 +99,18 @@ Code that deviates from the documented hexagonal architecture.
 
 ---
 
+### 6. `packages/shared` was CJS while core-api is ESM → zod dual-package crash under `tsx` — ✅ resolved (2026-06-23)
+
+**Was:** `apps/core-api` is `"type": "module"` (ESM) but `packages/shared` had no `type` field (→ CJS). Under the `tsx` dev runtime this split the single hoisted `zod` install into **two module instances**: core-api's ESM code (and `@hono/zod-openapi`, which calls `extendZodWithOpenApi`) loaded `zod/index.js` (ESM) and patched `.openapi()` onto that `ZodType` prototype, while `packages/shared`'s CJS source `require`d `zod/index.cjs` (CJS) — a different prototype with no `.openapi()`. So any core-api route calling `.openapi()` on a shared-defined schema (first hit: `ConnectorTypeSchema` in `connectors.ts`) crashed at module load with `TypeError: ConnectorTypeSchema.openapi is not a function`, taking down `npm run dev:stack`'s core-api.
+
+**Why it was latent:** zod shipped CJS-only until **3.25**, which added dual ESM/CJS exports; the lockfile bump to `zod@3.25.76` is what surfaced the pre-existing type mismatch. Vitest was unaffected (Vite dedupes zod to one instance), so the full test suite passed while only `tsx` dev crashed — same class of ESM/CJS-interop issue noted in Drift #3.
+
+**Fix shipped:** `packages/shared` is now `"type": "module"` so tsx/bundlers load its **source** as ESM, unifying the zod instance with core-api. To keep the **built** `dist/` CommonJS for the one runtime consumer that `require()`s it (`functions/`, via `@vox-pop/shared`), the `build` script stamps a `dist/package.json` `{"type":"commonjs"}` marker (`packages/shared/scripts/write-cjs-marker.mjs`); `shared/tsconfig.build.json` already emits CJS, so dist content is unchanged. Verified: full `dev:stack` boots (core-api listening, zero crashes), `functions` `require('@vox-pop/shared')` resolves, and typecheck/lint/tests stay green.
+
+**Watch for:** `packages/core` is still CJS (no `type`). It doesn't currently trip this (core-api boots clean), but if a core-defined zod schema ever gets a `.openapi()` call in a core-api route, apply the same `type: module` + CJS-dist-marker treatment.
+
+---
+
 ---
 
 ## Deferred Migrations

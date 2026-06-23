@@ -71,6 +71,8 @@ These endpoints are internal helper APIs for the Creator Dashboard BFF:
     *   `POST /api/v1/atproto/publish-prompt`: Publishes prompt updates/actions to the user's AT Protocol feed.
 *   **oEmbed**:
     *   `GET /api/oembed`: Implements the oEmbed provider specification to return iframe embed codes for voice prompts.
+*   **Observability**:
+    *   `POST /api/client-error`: Sink for browser-side errors caught by the React error boundaries (`error.tsx` / `global-error.tsx`); forwards them to GCP Error Reporting server-side (rate-limited, returns 204).
 *   **Development & Testing Bypasses**:
     *   `POST /api/auth/dev-login`: Bypasses SMS/OTP verification in local development.
     *   `POST /api/auth/e2e-login`: Bypasses authentication during E2E test runs.

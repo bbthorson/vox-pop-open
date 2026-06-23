@@ -4,7 +4,7 @@ import React, { useMemo, useState } from 'react';
 import type { PromptView } from 'shared/types/views';
 import { StatusBadge } from '@vox-pop/ui/components/ui/StatusBadge';
 import { EmptyState } from '@vox-pop/ui/components/ui/EmptyState';
-import { BarChart3 } from 'lucide-react';
+import { BarChart3, AlertCircle } from 'lucide-react';
 import { PanelHeader } from '@/components/layout/PanelHeader';
 import { ListControls } from '@/components/layout/ListControls';
 import { PERFORMANCE_SORT_OPTIONS, type PerformanceSortKey } from '@/config/dashboard-controls';
@@ -16,6 +16,10 @@ interface PerformanceListPanelProps {
     prompts: PromptView[];
     selectedPromptId: string | null;
     onSelectPrompt: (promptId: string) => void;
+    /** True when the prompts query failed — rendered distinctly from empty. */
+    isError?: boolean;
+    /** Retry handler for the error state. */
+    onRetry?: () => void;
 }
 
 /**
@@ -23,7 +27,7 @@ interface PerformanceListPanelProps {
  * from already-fetched `PromptView`s — sorting + searching is client-side
  * against `prompts`.
  */
-export function PerformanceListPanel({ prompts, selectedPromptId, onSelectPrompt }: PerformanceListPanelProps) {
+export function PerformanceListPanel({ prompts, selectedPromptId, onSelectPrompt, isError, onRetry }: PerformanceListPanelProps) {
     const [query, setQuery] = useState('');
     const [sortKey, setSortKey] = useState<PerformanceSortKey>('lastReply');
 
@@ -57,11 +61,20 @@ export function PerformanceListPanel({ prompts, selectedPromptId, onSelectPrompt
             <div className="flex flex-col h-full">
                 <PanelHeader title="Prompts" />
                 <div className="flex-1 flex items-center justify-center p-6">
-                    <EmptyState
-                        icon={BarChart3}
-                        title="No prompts yet"
-                        description="Create your first prompt to see performance data."
-                    />
+                    {isError ? (
+                        <EmptyState
+                            icon={AlertCircle}
+                            title="Couldn't load prompts"
+                            description="Something went wrong loading your prompts."
+                            {...(onRetry ? { action: { label: 'Try again', onClick: onRetry } } : {})}
+                        />
+                    ) : (
+                        <EmptyState
+                            icon={BarChart3}
+                            title="No prompts yet"
+                            description="Create your first prompt to see performance data."
+                        />
+                    )}
                 </div>
             </div>
         );

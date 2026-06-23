@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 
 /**
  * Global error boundary — replaces the entire <html> when an unhandled error
@@ -17,6 +17,28 @@ export default function GlobalError({
     error: Error & { digest?: string };
     reset: () => void;
 }) {
+    // Guard against double-reporting the same error instance (React StrictMode
+    // dev double-invoke, or a re-render before the dep identity changes).
+    const reportedRef = useRef<Error | null>(null);
+
+    useEffect(() => {
+        if (reportedRef.current === error) return;
+        reportedRef.current = error;
+
+        // Report to GCP Error Reporting via the server-side sink. Fire-and-forget.
+        void fetch('/api/client-error', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                message: error.message || 'Unknown client error',
+                stack: error.stack,
+                digest: error.digest,
+                url: typeof window !== 'undefined' ? window.location.href : undefined,
+            }),
+            keepalive: true,
+        }).catch(() => {});
+    }, [error]);
+
     const isChunkError =
         error.message.toLowerCase().includes('loading chunk') ||
         error.message.toLowerCase().includes('undefined is not a function');

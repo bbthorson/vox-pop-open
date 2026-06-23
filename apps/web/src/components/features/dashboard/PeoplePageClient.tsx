@@ -2,6 +2,8 @@
 
 import { PeopleClient } from '@/components/features/dashboard/PeopleClient';
 import { Skeleton } from '@vox-pop/ui/components/ui/skeleton';
+import { EmptyState } from '@vox-pop/ui/components/ui/EmptyState';
+import { AlertCircle } from 'lucide-react';
 import { TIMING } from '@/config/timing';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { useAuthedQuery } from '@/hooks/use-authed-query';
@@ -48,7 +50,7 @@ export function PeoplePageClient({
   // populated. Without it, the refetch would default to personal
   // context and the user could see the wrong people list after
   // staleTime if they're in an org context.
-  const { data, isLoading, isAuthHydrating } = useAuthedQuery({
+  const { data, isLoading, isAuthHydrating, isError, refetch } = useAuthedQuery({
     queryKey: ['people-list', currentOrgId ?? null],
     queryFn: async (): Promise<PeopleListData> => {
       const path = currentOrgId
@@ -65,6 +67,22 @@ export function PeoplePageClient({
     },
     staleTime: TIMING.STALE_TIME.PEOPLE_LIST,
   });
+
+  // A failed load (after React Query exhausts retries) must show a real error
+  // with retry — not the skeleton forever, which is what the old `!data`
+  // fall-through did.
+  if (isError && !data) {
+    return (
+      <div className="flex h-full items-center justify-center p-6">
+        <EmptyState
+          icon={AlertCircle}
+          title="Couldn't load people"
+          description="Something went wrong loading your relationships."
+          action={{ label: 'Try again', onClick: () => refetch() }}
+        />
+      </div>
+    );
+  }
 
   if (isLoading || isAuthHydrating || !data) {
     return <PeoplePageSkeleton />;

@@ -28,7 +28,7 @@ interface PerformanceTabProps {
  * where the hook reports empty.
  */
 export function PerformanceTab({ initialPrompts, activePromptId: initialPromptId }: PerformanceTabProps) {
-    const { allPrompts } = useDashboardData({});
+    const { allPrompts, isErrorPrompts, refetchPrompts } = useDashboardData({});
     const prompts = allPrompts.length > 0 ? allPrompts : initialPrompts;
 
     const [selectedPromptId, setSelectedPromptId] = useUrlSyncedSelection('promptId', initialPromptId ?? null);
@@ -50,6 +50,8 @@ export function PerformanceTab({ initialPrompts, activePromptId: initialPromptId
                     prompts={prompts}
                     selectedPromptId={selectedPromptId}
                     onSelectPrompt={handleSelectPrompt}
+                    isError={isErrorPrompts}
+                    onRetry={() => refetchPrompts()}
                 />
             }
             detailPane={

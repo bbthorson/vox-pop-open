@@ -123,5 +123,7 @@ export function useReplyFeed(filters: ReplyFeedFilters) {
         hasNextPage: query.hasNextPage,
         fetchNextPage: query.fetchNextPage,
         error: query.error,
+        isError: query.isError,
+        refetch: query.refetch,
     };
 }

@@ -30,6 +30,8 @@ export function useDashboardData({ searchQuery = '', activePromptId, showArchive
         hasNextPage,
         isFetchingNextPage,
         isLoading: isLoadingPrompts,
+        isError: isErrorPrompts,
+        refetch: refetchPrompts,
         isAuthHydrating,
     } = useAuthedInfiniteQuery({
         queryKey: ['prompts', searchQuery],
@@ -94,6 +96,8 @@ export function useDashboardData({ searchQuery = '', activePromptId, showArchive
         // Treat the auth-hydration window as loading so the list shows skeletons
         // rather than an empty flash before the gated query fires.
         isLoadingPrompts: isLoadingPrompts || isAuthHydrating,
+        isErrorPrompts,
+        refetchPrompts,
         // Same guard for the replies query, but only when a prompt is actually
         // selected — otherwise replies are legitimately empty, not loading.
         isLoadingReplies: isLoadingReplies || (isAuthHydrating && !!activePromptId),

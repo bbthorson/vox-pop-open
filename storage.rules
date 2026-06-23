@@ -17,13 +17,13 @@ service firebase.storage {
       // #500) + uniform bucket-level access + private bucket IAM, this
       // fully locks down prompt audio.
       allow read: if false;
-      // Only the authenticated owner can write/update their prompt audio.
-      // (Largely vestigial post-Step-A — new uploads go through core-api's
-      // Admin SDK to `audio/`, not the client SDK to `prompts/` — but kept
-      // for any remaining legacy client write path.)
-      allow write: if request.auth != null && request.auth.uid == userId
-                      && request.resource.size < 50 * 1024 * 1024 // Max 50MB
-                      && request.resource.contentType.matches('audio/.*');
+      // Client writes DENIED. All audio uploads go through core-api's Admin SDK
+      // to the `audio/` path (which enforces a 25MB cap + MIME allowlist + rate
+      // limits + prompt-live checks); the Admin SDK bypasses these rules. The
+      // only client-SDK storage write left in the codebase is avatars. Leaving
+      // this open let any authed client dump 50MB blobs straight to storage,
+      // bypassing every core-api guard — closed as dead surface.
+      allow write: if false;
     }
 
     // Replies Audio
@@ -32,11 +32,11 @@ service firebase.storage {
       // Direct reads DENIED — playback is signed-URL-only via the proxy.
       // See the prompts/ block above for the full rationale.
       allow read: if false;
-      allow write: if request.auth != null
-                      // Ensure the filename starts with the user's UID to prevent overwriting others' files
-                      && replyId.matches(request.auth.uid + '_[a-zA-Z0-9_-]+')
-                      && request.resource.size < 50 * 1024 * 1024 // Max 50MB
-                      && request.resource.contentType.matches('audio/.*');
+      // Client writes DENIED — reply audio is uploaded via core-api's Admin SDK
+      // to the `audio/` path (25MB cap + MIME allowlist + rate limits +
+      // prompt-live checks), which bypasses these rules. This legacy client
+      // write path is dead; leaving it open bypassed every core-api guard.
+      allow write: if false;
     }
 
     // User Avatars

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Button } from '@vox-pop/ui/components/ui/button';
 
 export default function Error({
@@ -10,9 +10,29 @@ export default function Error({
     error: Error & { digest?: string };
     reset: () => void;
 }) {
+    // Guard against double-reporting the same error instance (React StrictMode
+    // dev double-invoke, or a re-render before the dep identity changes).
+    const reportedRef = useRef<Error | null>(null);
+
     useEffect(() => {
-        // Log the error to an error reporting service
-        console.error(error);
+        if (reportedRef.current === error) return;
+        reportedRef.current = error;
+
+        if (process.env.NODE_ENV !== 'production') console.error(error);
+        // Report to GCP Error Reporting via the server-side sink — browsers
+        // can't write to Cloud Logging directly. Fire-and-forget; reporting
+        // must never block or break the error UI.
+        void fetch('/api/client-error', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                message: error.message || 'Unknown client error',
+                stack: error.stack,
+                digest: error.digest,
+                url: typeof window !== 'undefined' ? window.location.href : undefined,
+            }),
+            keepalive: true,
+        }).catch(() => {});
     }, [error]);
 
     const isChunkError =

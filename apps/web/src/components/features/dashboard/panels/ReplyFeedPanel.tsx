@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useRef, useState, useCallback, useEffect } from 'react';
-import { Inbox, Search } from 'lucide-react';
+import { Inbox, Search, AlertCircle } from 'lucide-react';
 import { PanelHeader } from '@/components/layout/PanelHeader';
 import { ListControls } from '@/components/layout/ListControls';
 import { REPLY_VIEW_OPTIONS, REPLY_SORT_OPTIONS, type ReplyFeedView } from '@/config/dashboard-controls';
@@ -32,6 +32,10 @@ interface ReplyFeedPanelProps {
      */
     allPrompts: PromptView[];
     isLoading: boolean;
+    /** True when the feed query failed — rendered distinctly from an empty result. */
+    isError?: boolean;
+    /** Retry handler for the error state. */
+    onRetry?: () => void;
     isFetchingNextPage?: boolean;
     hasNextPage?: boolean;
     onLoadMore?: () => void;
@@ -91,6 +95,8 @@ export function ReplyFeedPanel({
     promptsById,
     allPrompts,
     isLoading,
+    isError,
+    onRetry,
     isFetchingNextPage,
     hasNextPage,
     onLoadMore,
@@ -199,6 +205,15 @@ export function ReplyFeedPanel({
                         {[1, 2, 3, 4].map((i) => (
                             <Skeleton key={i} className="h-16 w-full rounded-lg" />
                         ))}
+                    </div>
+                ) : isError && replies.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center p-8 min-h-[50dvh]">
+                        <EmptyState
+                            icon={AlertCircle}
+                            title="Couldn't load replies"
+                            description="Something went wrong loading your inbox."
+                            {...(onRetry ? { action: { label: 'Try again', onClick: onRetry } } : {})}
+                        />
                     </div>
                 ) : replies.length === 0 ? (
                     <div className="flex flex-col items-center justify-center p-8 min-h-[50dvh]">
