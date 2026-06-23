@@ -27,12 +27,12 @@ Each entry below is tagged so this registry doubles as the minimal GitHub-issue
 list — only `[issue]` items are worth tracking outside this doc:
 
 - **`[issue]`** — actionable backlog; a candidate for a tracked issue / the
-  `Road to Beta` milestone. There are **4**: Architecture Drift #1, #3, the
-  AT Protocol follow-up (3c profile publishing + publish-status UI), and the
-  `/api/internal/*` contract.
+  `Road to Beta` milestone. There are **3**: Architecture Drift #1, #3, and the
+  AT Protocol follow-up (3c profile publishing + publish-status UI).
   (Resolved 2026-06-22: Drift #2 — telephony extraction (#662); Drift #4 —
   apps/web response envelope (#663); Drift #5 — core-api deploy-root (#654);
-  CSP hardening on `apps/core-api` (#656).)
+  CSP hardening on `apps/core-api` (#656). Resolved 2026-06-23: `/api/v1/system/*`
+  documented in `docs/system-api.md` (#657).)
 - **`[doc-only]`** — a recorded decision, an open design question, or a
   deferral gated on a product trigger ("when billing lands", "first request
   for cross-device merge", "only if latency becomes a measured pain"). Stays
@@ -265,9 +265,19 @@ Only worth doing if cold-load latency becomes a measured pain.
 
 ---
 
-### `/api/internal/*` surface undocumented — `[issue]`
+### `/api/v1/system/*` surface — ✅ documented (2026-06-23, #657)
 
-The internal REST surface used by hosted-tier services (e.g., `POST /api/internal/enrichments/:replyId`) is defined as a concept in `specs/decoupling-migration.md` lines 92–100 but has no spec, no contract, and no OpenAPI coverage.
+**Was:** the internal/system REST surface used by hosted-tier callers had no
+spec, no contract, and no OpenAPI coverage — only per-file header comments. The
+originally-planned `/api/internal/*` path (concept in the archived
+`specs/archive/decoupling-migration.md`) was never built; the surface landed as
+`/api/v1/system/*` (system-auth callbacks) instead, and its planned
+`POST /api/internal/enrichments/:replyId` enrichment write-back never shipped —
+that path still writes direct-to-Firestore (Architecture Drift #1, above).
+
+**Done:** the 9-route surface (system-auth, off the public OpenAPI contract) is
+catalogued in **`docs/system-api.md`** — auth mechanism, per-endpoint
+request/response shapes, rate limits, and callers.
 
 ---
 

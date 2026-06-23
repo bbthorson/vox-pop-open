@@ -176,6 +176,7 @@ Read these architectural and setup documents to understand different parts of th
 *   **Three-Tier Data Separation:** Read `specs/data-separation.md`
 *   **Database & Firestore Model:** Read `specs/data-model.md`
 *   **Authentication & Identity**: Read `specs/auth-architecture.md`
+*   **System API (internal `/api/v1/system/*` callbacks):** Read `docs/system-api.md`
 *   **Audio Pipeline (record -> upload -> AI)**: Read `specs/audio-pipeline.md`
 *   **React & Next.js Patterns:** Read `specs/frontend-patterns.md`
 *   **Design System & Tailwind tokens:** Read `specs/design-system.md`
