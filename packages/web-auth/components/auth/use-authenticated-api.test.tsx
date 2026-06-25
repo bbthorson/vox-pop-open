@@ -1,8 +1,8 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook } from '@testing-library/react';
-import type { AuthPort } from '@vox-pop/core/ports/auth-port';
-import { ok, err } from '@vox-pop/core/ports/auth-port';
+import type { AuthPort } from '@antiphony/core/ports/auth-port';
+import { ok, err } from '@antiphony/core/ports/auth-port';
 import type { TokenProvider } from '@vox-pop/web-api/authenticated-client';
 
 /**

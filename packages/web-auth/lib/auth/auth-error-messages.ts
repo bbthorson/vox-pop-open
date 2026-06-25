@@ -21,13 +21,13 @@
  *
  * This catalog lives in apps/web and serves apps/web consumers. The
  * portable `ReplyDot` in `packages/embed-ui` deliberately keeps its own
- * inline strings — embed-ui takes no `@vox-pop/core` / apps/web dependency
+ * inline strings — embed-ui takes no `@antiphony/core` / apps/web dependency
  * (see `packages/embed-ui/src/ports.ts`), and coupling it to this catalog
  * would break that carve-out. "Failed to send reply." is likewise NOT here
  * — it's a generic submit/network failure, not an `AuthError`.
  */
 
-import type { AuthError } from '@vox-pop/core/ports/auth-port';
+import type { AuthError } from '@antiphony/core/ports/auth-port';
 
 /**
  * Coarse recovery action a surface can key off to pick the right

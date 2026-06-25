@@ -50,7 +50,7 @@ import {
     type LinkPhoneOptions,
     type ConfirmLinkPhoneOptions,
     type Result,
-} from '@vox-pop/core/ports/auth-port';
+} from '@antiphony/core/ports/auth-port';
 
 /**
  * Server-session-cookie sync. The Firebase ID token is the client

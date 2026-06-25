@@ -112,7 +112,7 @@
       "target": "embed",
       "public": "apps/embed/dist",
       "predeploy": [
-        "npm run build -w @vox-pop/shared",
+        "npm run build -w @antiphony/shared",
         "npm run build -w @vox-pop/design-tokens",
         "npm run build -w @vox-pop/embed-ui",
         "npm run build -w @vox-pop/embed"

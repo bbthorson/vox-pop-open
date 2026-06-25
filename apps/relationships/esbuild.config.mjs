@@ -15,7 +15,7 @@ import { build } from 'esbuild';
  *     `require()` that don't bundle cleanly.
  *
  * Everything else (Hono, @hono/node-server, zod, @vox-pop/hosted,
- * @vox-pop/shared) bundles.
+ * @antiphony/shared) bundles.
  */
 
 await build({

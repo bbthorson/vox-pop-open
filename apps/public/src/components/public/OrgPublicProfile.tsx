@@ -3,7 +3,7 @@
 import React, { useMemo } from 'react';
 import { motion, MotionConfig } from 'framer-motion';
 import { type OrganizationView, type PromptView } from 'shared/types/views';
-import type { RssSummary } from '@vox-pop/core/services/rss';
+import type { RssSummary } from '@antiphony/core/services/rss';
 import { Avatar, AvatarFallback, AvatarImage } from '@vox-pop/ui/components/ui/avatar';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@vox-pop/ui/components/ui/tabs';
 import { EpisodeRow } from '@/components/public/EpisodeRow';

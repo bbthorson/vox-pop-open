@@ -3,7 +3,7 @@ import type {
     AuthState,
     SignInOptions,
     ConfirmSignInOptions,
-} from '@vox-pop/core/ports/auth-port';
+} from '@antiphony/core/ports/auth-port';
 import { StubAuthAdapter, stubAuthAdapter } from './stub-adapter';
 
 // Properly-typed sample arguments — the stub ignores them, but passing

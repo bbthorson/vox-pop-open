@@ -29,7 +29,7 @@
       "shared/*": [
         "../../packages/shared/*"
       ],
-      "@vox-pop/core/*": [
+      "@antiphony/core/*": [
         "../../packages/core/*"
       ],
       "@vox-pop/web-api/*": [

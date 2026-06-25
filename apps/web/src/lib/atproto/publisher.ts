@@ -2,7 +2,7 @@ import { Agent } from '@atproto/api';
 import type { PromptRecord } from 'shared/types/records';
 import type { BlobRef } from 'shared/types/blob';
 import { NSID } from 'shared/nsid';
-import { promptRecordToLexicon } from '@vox-pop/core/services/atproto-lexicon';
+import { promptRecordToLexicon } from '@antiphony/core/services/atproto-lexicon';
 import { getAtprotoOAuthClient } from './client';
 import logger from '@vox-pop/web-api/logger';
 

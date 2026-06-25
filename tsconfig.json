@@ -18,7 +18,7 @@
         "jsx": "preserve",
         "incremental": true,
         "paths": {
-            "@vox-pop/shared/*": [
+            "@antiphony/shared/*": [
                 "./packages/shared/*"
             ]
         }

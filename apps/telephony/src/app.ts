@@ -15,7 +15,7 @@ import { webhooksSipRoute } from './adapters/inbound/rest/webhooks-sip.js';
  * verification call). Persists all canonical state via core-api's
  * HTTP surface — does NOT touch Firestore directly. The ESLint config
  * (eslint.config.mjs) enforces this with import bans on firebase-admin
- * and @vox-pop/core.
+ * and @antiphony/core.
  *
  * Middleware order:
  *   1. request-id — first, so downstream middleware and the error

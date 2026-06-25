@@ -10,8 +10,8 @@ import voxPop from "../../eslint-rules/index.mjs";
  * `firebase-admin` (it's a Firebase-wired deployment). The dependency-arrow
  * invariant still holds: relationships must not import from `apps/web/` or
  * `apps/mobile/`. It consumes the storage-agnostic domain logic from
- * `@vox-pop/hosted` and types from `@vox-pop/shared`; it should NOT import
- * `@vox-pop/core` (that's the open tier-1 surface).
+ * `@vox-pop/hosted` and types from `@antiphony/shared`; it should NOT import
+ * `@antiphony/core` (that's the open tier-1 surface).
  *
  * `vox-pop/no-success-envelope-extras` enforces the response-envelope
  * contract — only `data` alongside `success: true` in `c.json` literals.

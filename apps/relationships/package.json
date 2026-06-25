@@ -16,7 +16,7 @@
   "dependencies": {
     "@hono/node-server": "^1.14.0",
     "@vox-pop/hosted": "*",
-    "@vox-pop/shared": "*",
+    "@antiphony/shared": "*",
     "firebase-admin": "^13.6.0",
     "hono": "^4.12.22",
     "pino": "^9.5.0",

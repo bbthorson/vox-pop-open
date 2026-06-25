@@ -17,7 +17,7 @@
     "paths": {
       "@/*": ["./src/*"],
       "shared/*": ["../../packages/shared/*"],
-      "@vox-pop/core/*": ["../../packages/core/*"],
+      "@antiphony/core/*": ["../../packages/core/*"],
       "@vox-pop/web-api/*": ["../../packages/web-api/*"],
       "@vox-pop/web-auth/*": ["../../packages/web-auth/*"]
     },

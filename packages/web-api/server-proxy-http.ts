@@ -15,7 +15,7 @@ import {
 import { APP_CONFIG } from './config/app';
 import { SESSION_COOKIE_NAME } from './constants';
 import { coreApiFetch, withQuery as withQueryCoreApi } from './core-api-fetch';
-import type { ReplyFeedFilters } from '@vox-pop/core/services/replies';
+import type { ReplyFeedFilters } from '@antiphony/core/services/replies';
 import type { InprocessImpl } from './server-proxy-types';
 
 /**

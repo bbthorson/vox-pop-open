@@ -10,8 +10,8 @@
     "lint": "eslint ."
   },
   "dependencies": {
-    "@vox-pop/core": "*",
-    "@vox-pop/shared": "*"
+    "@antiphony/core": "*",
+    "@antiphony/shared": "*"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.2",

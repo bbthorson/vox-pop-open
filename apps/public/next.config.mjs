@@ -9,7 +9,7 @@ const nextConfig = {
 
   // Monorepo: trace files from the workspace root so the standalone output
   // includes the source-consumed shared packages (@vox-pop/web-api,
-  // @vox-pop/web-auth, @vox-pop/shared, @vox-pop/core).
+  // @vox-pop/web-auth, @antiphony/shared, @antiphony/core).
   outputFileTracingRoot: path.join(__dirname, '../../'),
 
   typescript: {

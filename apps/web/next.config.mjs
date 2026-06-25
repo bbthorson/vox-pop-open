@@ -8,7 +8,7 @@ const nextConfig = {
   output: 'standalone',
 
   // Required for monorepos: tells Next.js to trace files from the monorepo root
-  // so the standalone output includes shared packages (e.g., @vox-pop/shared).
+  // so the standalone output includes shared packages (e.g., @antiphony/shared).
   outputFileTracingRoot: path.join(__dirname, '../../'),
 
   typescript: {

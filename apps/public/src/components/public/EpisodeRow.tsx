@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { Headphones, ExternalLink } from 'lucide-react';
-import type { RssItem } from '@vox-pop/core/services/rss';
+import type { RssItem } from '@antiphony/core/services/rss';
 
 interface EpisodeRowProps {
     item: RssItem;

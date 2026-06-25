@@ -5,7 +5,7 @@
 import { onDocumentCreated, onDocumentUpdated } from "firebase-functions/v2/firestore";
 import * as logger from "firebase-functions/logger";
 import * as admin from "firebase-admin";
-import { ReplyRecordSchema } from "@vox-pop/shared";
+import { ReplyRecordSchema } from "@antiphony/shared";
 import { db } from "../admin";
 import { aiService } from "../services/aiService";
 import { voiceIsolationService } from "../services/voiceIsolationService";

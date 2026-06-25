@@ -1,8 +1,8 @@
 import React from 'react';
 import { renderHook, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { AuthPort, AuthState } from '@vox-pop/core/ports/auth-port';
-import { ok, err } from '@vox-pop/core/ports/auth-port';
+import type { AuthPort, AuthState } from '@antiphony/core/ports/auth-port';
+import { ok, err } from '@antiphony/core/ports/auth-port';
 import { AuthAdapterScope } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { useBadgeCounts } from './use-badge-counts';
 

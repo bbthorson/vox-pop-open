@@ -13,10 +13,10 @@
   },
   "dependencies": {
     "@tanstack/react-query": "^5.90.12",
-    "@vox-pop/core": "*",
+    "@antiphony/core": "*",
     "@vox-pop/design-tokens": "*",
     "@vox-pop/embed-ui": "*",
-    "@vox-pop/shared": "*",
+    "@antiphony/shared": "*",
     "@vox-pop/ui": "*",
     "@vox-pop/web-api": "*",
     "@vox-pop/web-auth": "*",

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { AuthErrorSchema, type AuthError } from '@vox-pop/core/ports/auth-port';
+import { AuthErrorSchema, type AuthError } from '@antiphony/core/ports/auth-port';
 import { describeAuthError, type AuthErrorRecovery } from './auth-error-messages';
 
 /**

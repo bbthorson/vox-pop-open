@@ -40,7 +40,7 @@ import { stubAuthAdapter } from '@vox-pop/web-auth/lib/auth/stub-adapter';
 import { createAuthenticatedApi } from '@vox-pop/web-api/authenticated-client';
 import { api } from '@vox-pop/web-api/client';
 import type { Auth } from '@vox-pop/web-auth/lib/firebase/client';
-import type { AuthPort } from '@vox-pop/core/ports/auth-port';
+import type { AuthPort } from '@antiphony/core/ports/auth-port';
 
 let instance: AuthPort | null = null;
 

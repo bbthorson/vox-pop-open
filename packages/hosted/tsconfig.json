@@ -10,7 +10,7 @@
         "outDir": "./dist",
         "paths": {
             "shared/*": ["../shared/*"],
-            "@vox-pop/core/*": ["../core/*"]
+            "@antiphony/core/*": ["../core/*"]
         }
     },
     "include": [

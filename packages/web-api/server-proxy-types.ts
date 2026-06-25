@@ -1,8 +1,8 @@
-import type { PromptService } from '@vox-pop/core/services/prompts';
-import type { FeedService } from '@vox-pop/core/services/feeds';
-import type { UserService } from '@vox-pop/core/services/users';
-import type { OrganizationService } from '@vox-pop/core/services/organizations';
-import type { ReplyFeedFilters } from '@vox-pop/core/services/replies';
+import type { PromptService } from '@antiphony/core/services/prompts';
+import type { FeedService } from '@antiphony/core/services/feeds';
+import type { UserService } from '@antiphony/core/services/users';
+import type { OrganizationService } from '@antiphony/core/services/organizations';
+import type { ReplyFeedFilters } from '@antiphony/core/services/replies';
 import type { ReplyView } from 'shared/types/views';
 
 /**

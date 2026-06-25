@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import type { AuthError } from '@vox-pop/core/ports/auth-port';
+import type { AuthError } from '@antiphony/core/ports/auth-port';
 import { useAuthAdapter } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { type CountryCode, getMaxDigits } from '@vox-pop/ui/components/ui/CountryCodeSelect';
 
