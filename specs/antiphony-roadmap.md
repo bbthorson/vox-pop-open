@@ -48,20 +48,27 @@ made path-based so the rename couldn't break prod — already pushed).
    embed) + the audio lexicon + an opinionated call-and-response AppView + managed hosting.** The
    data disappearing into atproto = maximal interop; the moat is the services + the standard + ops.
 
-## ⚠️ Strategic fork — resolve FIRST (it shapes Stream 1)
+## ✅ Strategic fork — RESOLVED 2026-06-26: centralized now, federation-ready
 
-**Centralized multi-tenant AppView** (enforced app isolation + directional sharing; data is
-atproto-*shaped* but stored centrally; ship-now value) **vs. federated-native** (records open/
-global; tenancy dissolves; value = services + capture + lexicon). The data model keeps both doors
-open, but it changes whether origin-attribution/sharing-ACL are real (centralized) or moot
-(federated). **You said you have ideas here — decide this before reshaping schemas.** Recommended
-near-term: centralized AppView with atproto-shaped records (ship), federation as the eventual
-option the lexicon shape preserves.
+**Decision: centralized multi-tenant AppView with atproto-shaped records (ship now), federation as
+the eventual option the lexicon shape preserves.** (Chose this over federated-native.) Consequences
+for Stream 1:
+- **origin-attribution is REAL** → storage-layer indexed field, NOT in the lexicon (it's
+  centralized-tenancy metadata, meaningless once federated).
+- **directional sharing-ACL is REAL** → one-way grants enforced at the AppView boundary; app-scoped
+  isolation by default.
+- **records stay atproto-*shaped* but stored centrally** (one shared instance: Vox Pop + Bardcast);
+  the lexicon shape keeps the PDS/federation door open for later.
 
 ## Open decisions that gate Stream 1 (from `antiphony-data-model.md` §12)
 
-- [ ] **Strategic fork** (above) — gates origin-attribution + sharing model.
-- [ ] **Antiphony domain** → gates the NSID namespace (reverse-DNS), DNS, docs domain.
+- [x] **Strategic fork** (above) — RESOLVED: centralized now, federation-ready. → origin-attribution
+      is a real indexed storage field; directional sharing-ACL is real.
+- [x] **Antiphony domain** → RESOLVED 2026-06-26: **`antiphony.dev`** → NSID authority
+      **`dev.antiphony`** (mirrors `app.bsky.*`; keeps the `audio.`/`embed.`/`actor.` grouping).
+      Grab `antiphony.audio` as a brand/marketing redirect. Lexicon types:
+      `dev.antiphony.audio.post`, `dev.antiphony.audio.transcript`, `dev.antiphony.embed.audio`,
+      `dev.antiphony.embed.recordWithAudio`, `dev.antiphony.actor.profile`.
 - [ ] **One `.post` collection vs two** — leaning `.post` (reply-presence discriminator + indexed
       `kind`); basically decided, just ratify.
 - [ ] **Transcript**: storage (on embed vs enrichment-record + read-time lift) + generation
@@ -78,11 +85,12 @@ Turn `antiphony-data-model.md` into code. **DB will be nuked for beta → no mig
 clean.** This is the biggest stream.
 
 - [ ] Resolve the gating decisions above (or proceed with the recommended defaults).
-- [ ] **Lexicons** (`lexicons/`): rename `com.voxpop.*` → `<antiphony-ns>.*`; define
-      `<ns>.audio.post` (single collection, `reply`-discriminated), `<ns>.embed.audio` (blob,
-      `durationMs`, `alt`, timed `transcript` `{startMs,endMs,text}[]`, `waveform`),
-      `<ns>.embed.recordWithAudio`, `<ns>.actor.profile`, and the platform-enrichment record
-      lexicons (e.g. `<ns>.audio.transcript`) referencing the post by StrongRef.
+- [ ] **Lexicons** (`lexicons/`): rename `com.voxpop.*` → `dev.antiphony.*`; define
+      `dev.antiphony.audio.post` (single collection, `reply`-discriminated), `dev.antiphony.embed.audio`
+      (blob, `durationMs`, `alt`, timed `transcript` `{ segments: {startMs,endMs,text}[], text? }`, `waveform`),
+      `dev.antiphony.embed.recordWithAudio`, `dev.antiphony.actor.profile`, and the
+      platform-enrichment record lexicons (e.g. `dev.antiphony.audio.transcript`) referencing the
+      post by StrongRef.
 - [ ] **`@antiphony/shared` records** (`packages/shared/types/records.ts`): canonical post =
       lean/public — `text` (user-authored), `title?`, `embed`, `reply?` (StrongRef root/parent),
       `selfLabels?`, `createdAt`. **Strip**: `aiSummary`, `aiLabels`, `socialVideo*`, `moderation`,
@@ -117,7 +125,8 @@ Complete the carve-out (`antiphony.md` Phases 2.5–4).
       UI, not infra) — remove from `SUBTREES`, re-home (keep embed's Firebase Hosting deploy working).
 - [ ] **Phase 4 — reference deploy** on `antiphony-core`: App Hosting backend wired to the renamed
       repo, its own Secret Manager entries, Storage bucket, Auth providers, custom domain + cert.
-- [ ] **Pick the Antiphony domain** (also unblocks the NSID + docs domain).
+- [x] **Pick the Antiphony domain** — DONE: `antiphony.dev` (NSID `dev.antiphony`). Still TODO:
+      register it (+ `antiphony.audio` redirect), wire DNS, point the docs domain.
 
 ## Stream 3 — Relocate + regenerate the docs site
 
