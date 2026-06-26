@@ -261,6 +261,10 @@ docs site (`docs.phonicfactory.com`), and the API reference to describe Antiphon
 
 ## See also
 
+- [`antiphony-data-model.md`](./antiphony-data-model.md) — the canonical data model: audio-embed
+  lexicon, bsky-mirrored posts + StrongRef threading, platform-vs-app enrichment, label-based
+  moderation, multi-tenant directional sharing. The "what the schemas should be" companion to this
+  "how we extract it" doc.
 - [`data-separation.md`](./data-separation.md) — the three-tier topology Antiphony is Tier 1 of.
 - [`docs/4b-carveout-runbook.md`](../docs/4b-carveout-runbook.md) — the existing private→public
   sync mechanism the rename must keep working.
