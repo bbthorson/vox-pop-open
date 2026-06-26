@@ -183,6 +183,52 @@ deploy; (2) one **atomic** PR on private master for A–E (master is never half-
 deliverable that actually makes the infra consumable by Bardcast.
 
 This phase is independent of the domain and the repo rename (Phase 3), so it can go first.
+**Status: DONE** — landed as PR #674 (rename) on master.
+
+### Phase 2.5 — Publish-readiness (subpath `exports`)
+
+Make the infra packages installable from npm. Split into two steps by risk, because they are not
+equal:
+
+- **`@antiphony/shared` — low-risk, DONE first.** Its `dist/` already flattens cleanly
+  (`dist/index.js`, `dist/types/*.js`, `dist/errors/index.js`, …), so it just needed: drop
+  `private`, add `publishConfig.access: public`, `files: ["dist"]`, and a subpath **`exports`**
+  map (`.`, `./types/*`, `./errors`, `./nsid`, `./api-codecs`, `./observability[/report-error]`,
+  `./utils`). The map is backward-compatible — `.` mirrors the old `main`, so the only
+  node_modules consumer (`functions`, via the `bundled-shared` `require()`) is unaffected, and
+  internal source imports go through the **bare `shared/*` tsconfig alias** (not node `exports`),
+  so the load-bearing ESM-source / CJS-dist / single-zod-instance setup (see
+  `packages/shared/scripts/write-cjs-marker.mjs`) is untouched. Verified: `npm pack` ships
+  dist-only (no source), all 13 export subpaths resolve via Node, and the **zod-instance canary**
+  (`@antiphony/core-api`'s `gen:openapi` + 430 tests) stays green.
+
+- **`@antiphony/core` — deferred (higher-risk, low payoff today).** core is *nearly empty* (its
+  barrel only re-exports `atproto-lexicon` + `auth-port`), and its `tsc` build emits **nested**
+  `dist/core/index.js` because it pulls shared *source* in via **70 bare `shared/*` imports**.
+  Publishing it cleanly requires converting those 70 imports to `@antiphony/shared[/*]` *package*
+  imports (so the build resolves shared as an external dep and flattens to `dist/index.js`), plus
+  a `tsconfig.build.json` and likely the same `type:module` + CJS-marker treatment shared uses —
+  all of which brush against the zod-instance arrangement. Do this as its own careful PR when core
+  has enough substance to be worth consuming, or when Bardcast actually needs it.
+
+- **🚧 PUBLISH GATE — dual ESM/CJS build required first (Gemini #675 HIGH).** PR #675 ships a
+  **CJS-only** `dist`. That's fine internally (source-alias resolution), but an external **ESM**
+  consumer like Bardcast (`"type": "module"`) importing the published package would load CJS-zod
+  while loading ESM-zod itself → **two zod instances** → broken `instanceof` and `@hono/zod-openapi`
+  `.openapi()` across the boundary (the same dual-package hazard `write-cjs-marker.mjs` solves
+  *internally*). **`@antiphony/shared` must NOT be `npm publish`ed until it emits a true dual
+  package:** ESM (`dist/esm`) + CJS (`dist/cjs`) outputs with conditional `exports`
+  (`import`/`require`, types per condition) + `typesVersions` for `node10` consumers. Because the
+  source uses extensionless relative imports, this needs `tsup`/esbuild (or adding `.js`
+  specifiers), so it's a dedicated build PR, not a tweak. Tracked as the next step before publish.
+
+**Internal import unification** (`shared/*` → `@antiphony/shared/*` across the ~130 non-core
+consumers) remains optional cosmetic consistency — the `exports` map now makes it *possible*, but
+it is not required for publishing and is not blocking anything.
+
+The remaining step is the dual-build PR above, then the actual `npm publish` of `@antiphony/shared`
+(needs a CI/automation token) — that is the deliverable that makes the contract package consumable
+by **Bardcast**.
 
 ### Phase 3 — Repo rename + deploy-chain references
 
