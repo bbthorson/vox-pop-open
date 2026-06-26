@@ -197,8 +197,8 @@ equal:
   `./utils`). The map is backward-compatible — `.` mirrors the old `main`, so the only
   node_modules consumer (`functions`, via the `bundled-shared` `require()`) is unaffected, and
   internal source imports go through the **bare `shared/*` tsconfig alias** (not node `exports`),
-  so the load-bearing ESM-source / CJS-dist / single-zod-instance setup (see
-  `packages/shared/scripts/write-cjs-marker.mjs`) is untouched. Verified: `npm pack` ships
+  so the load-bearing ESM-source / dist / single-zod-instance setup (now the dual-build in
+  `packages/shared/tsup.config.ts`; originally a CJS-dist marker) is untouched. Verified: `npm pack` ships
   dist-only (no source), all 13 export subpaths resolve via Node, and the **zod-instance canary**
   (`@antiphony/core-api`'s `gen:openapi` + 430 tests) stays green.
 
@@ -211,16 +211,17 @@ equal:
   all of which brush against the zod-instance arrangement. Do this as its own careful PR when core
   has enough substance to be worth consuming, or when Bardcast actually needs it.
 
-- **🚧 PUBLISH GATE — dual ESM/CJS build required first (Gemini #675 HIGH).** PR #675 ships a
-  **CJS-only** `dist`. That's fine internally (source-alias resolution), but an external **ESM**
-  consumer like Bardcast (`"type": "module"`) importing the published package would load CJS-zod
-  while loading ESM-zod itself → **two zod instances** → broken `instanceof` and `@hono/zod-openapi`
-  `.openapi()` across the boundary (the same dual-package hazard `write-cjs-marker.mjs` solves
-  *internally*). **`@antiphony/shared` must NOT be `npm publish`ed until it emits a true dual
-  package:** ESM (`dist/esm`) + CJS (`dist/cjs`) outputs with conditional `exports`
-  (`import`/`require`, types per condition) + `typesVersions` for `node10` consumers. Because the
-  source uses extensionless relative imports, this needs `tsup`/esbuild (or adding `.js`
-  specifiers), so it's a dedicated build PR, not a tweak. Tracked as the next step before publish.
+- **✅ PUBLISH GATE CLEARED — dual ESM/CJS build shipped (resolves Gemini #675 HIGH).**
+  `@antiphony/shared` now emits a true dual package via **`tsup`** (`packages/shared/tsup.config.ts`):
+  ESM (`dist/esm/*.js` + `.d.ts`) + CJS (`dist/cjs/*.cjs` + `.d.cts`), conditional `exports`
+  (`import`/`require`, types per condition), top-level `main`/`types` (→ CJS) for classic resolvers,
+  and `typesVersions` for `node10`. `zod` stays `external` so a single zod instance crosses the
+  boundary. The old `dist/package.json {"type":"commonjs"}` marker is **retired** — the explicit
+  `.cjs` extension disambiguates CJS now. Verified end-to-end: `functions` (the CJS `require`
+  consumer) typechecks + builds, core-api builds + `gen:openapi`, shared's 40 tests pass, and
+  **`@arethetypeswrong/cli` reports "No problems found"** across node10 / node16-CJS / node16-ESM /
+  bundler for every entry point. `@antiphony/shared` is now safe to `npm publish` (needs an npm
+  automation token — the only remaining step).
 
 **Internal import unification** (`shared/*` → `@antiphony/shared/*` across the ~130 non-core
 consumers) remains optional cosmetic consistency — the `exports` map now makes it *possible*, but
