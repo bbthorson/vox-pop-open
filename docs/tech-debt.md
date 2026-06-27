@@ -89,7 +89,9 @@ Code that deviates from the documented hexagonal architecture.
 
 ---
 
-### 5. core-api deploys the MIRROR's *root* `apphosting.yaml` — ✅ resolved (2026-06-22, #654)
+### 5. core-api deploys the MIRROR's *root* `apphosting.yaml` — ✅ resolved (2026-06-22, #654); ⚠️ MOOT since 2026-06-27 (mirror sync retired)
+
+> **Update 2026-06-27:** the `bbthorson/vox-pop-core` mirror + `sync-public-core.yml` are **retired** — the Antiphony open core now lives in the standalone `bbthorson/antiphony` repo. `vox-pop-core-api` is frozen legacy (no longer auto-redeploys) until the Stream 4 migration. The mechanism below no longer runs; kept for history. (The note about this repo's *own* root `apphosting.yaml` configuring the separate `vox-pop` **web** backend still holds.)
 
 **Was:** the `vox-pop-core-api` App Hosting backend is rooted at `/` and deploys the **mirror's root `apphosting.yaml`**. The sync workflow only copied the `apps/core-api/` *subtree*, not the mirror root, which was hand-maintained and silently diverged — so `apps/core-api/apphosting.yaml` (the file CLAUDE.md says to edit) was effectively dead config.
 

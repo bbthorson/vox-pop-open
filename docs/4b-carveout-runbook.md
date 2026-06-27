@@ -1,5 +1,16 @@
 # Phase 4b — Open-Source Carve-Out Runbook
 
+> **⚠️ RETIRED 2026-06-27 — historical only.** The `bbthorson/vox-pop-core`
+> public mirror and its auto-sync (`sync-public-core.yml` + `post-deploy-smoke.yml`
+> + `notify-sync-failures.yml` + `scripts/sync-public-core.sh`) have been removed.
+> The Antiphony open core now lives in its own standalone repo,
+> [github.com/bbthorson/antiphony](https://github.com/bbthorson/antiphony)
+> (deployed at `api.antiphony.dev` / `docs.antiphony.dev`; `@antiphony/shared`
+> on npm). The subtree copies that remain in this repo are frozen legacy that
+> the existing `vox-pop-core-api` still runs until the Stream 4 migration. This
+> document is kept for the post-mortems and mechanics it records, not as a
+> live procedure.
+
 > One-shot operational runbook for cutting `apps/core-api/`, `packages/core/`, and `packages/shared/` into the public repo at [github.com/bbthorson/vox-pop-core](https://github.com/bbthorson/vox-pop-core).
 >
 > Read [`specs/decoupling-migration.md`](../specs/decoupling-migration.md) § Phase 4b for the strategic context. This file is purely the commands.

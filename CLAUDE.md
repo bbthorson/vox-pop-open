@@ -7,8 +7,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Vox Pop is an engagement and productivity tool for content creators and podcasters. It enables creators to capture high-quality audio responses from their audience.
 
 **Tech Stack:**
-*   **Open-core API:** Hono (`apps/core-api`) + firebase-admin. Standalone deployment on Firebase App Hosting; serves `/api/v1/*` for apps/web RSC and direct embed clients (and future mobile clients). **Deploys from the public mirror** (`bbthorson/vox-pop-core`), not this repo — auto-synced via `.github/workflows/sync-public-core.yml` when commits to master touch any synced subtree: `apps/core-api/`, `apps/embed/`, `packages/core/`, `packages/shared/`, `packages/design-tokens/`, `packages/embed-ui/`, or `lexicons/`. See `docs/4b-carveout-runbook.md` § "keeping the public repo in sync".
-    *   **Editing discipline:** ALWAYS commit changes to any synced subtree (`apps/core-api/`, `apps/embed/`, `packages/core/`, `packages/shared/`, `packages/design-tokens/`, `packages/embed-ui/`, `lexicons/`) on **this private repo's master**. The auto-sync mirror is one-way (private → public). Editing on the public repo creates a divergence that needs manual reconciliation. (The authoritative list is `SUBTREES` in `.github/workflows/sync-public-core.yml`.)
+*   **Open-core API:** Hono (`apps/core-api`) + firebase-admin; serves `/api/v1/*` for apps/web RSC and direct embed clients (and future mobile clients).
+    *   **⚠️ The open core has graduated to its own repo (2026-06-27):** the protocol/core (`apps/core-api`, `packages/core`, `packages/shared`, `lexicons/`, …) now lives in the **standalone [`bbthorson/antiphony`](https://github.com/bbthorson/antiphony)** repo (deployed at `api.antiphony.dev` / `docs.antiphony.dev`; `@antiphony/shared` published on npm). **That repo is authoritative** for all Antiphony open-core work.
+    *   **Editing discipline:** Antiphony open-core changes (protocol, lexicons, core-api, shared schemas) go in **`bbthorson/antiphony`**, NOT here. The copies of those subtrees in *this* repo are **frozen legacy** that the existing Vox Pop `vox-pop-core-api` still runs; they'll be removed once apps/web migrates onto the Antiphony API (Stream 4). The old public mirror (`bbthorson/vox-pop-core`) and its auto-sync (`sync-public-core.yml`) are **retired** — see `docs/4b-carveout-runbook.md` (historical).
 *   **Frontend (Web):** Next.js (App Router), React, Tailwind CSS, Shadcn/UI (`apps/web`). Pure HTTP client of `apps/core-api` via `serverProxy` + `CORE_API_BASE_URL`.
 *   **Frontend (Mobile):** *None currently.* The prior Expo app (`apps/mobile`) was removed 2026-06; a rebuild around a new set of workflows is planned. See `specs/mobile-app.md` (being reworked).
 *   **Backend services:** Firebase (Auth, Firestore, Storage, Cloud Functions).
@@ -198,7 +199,7 @@ Read these architectural and setup documents to understand different parts of th
 
 ### 4. Setup, Operations & Health
 *   **Local Dev Stack Configuration**: Read `docs/local-dev.md`
-*   **Open-Source Sync Runbook (Phase 4b)**: Read `docs/4b-carveout-runbook.md`
+*   **Open-Source Sync Runbook (Phase 4b — RETIRED 2026-06-27)**: Read `docs/4b-carveout-runbook.md` (historical; the mirror sync is gone, open core now lives in `bbthorson/antiphony`)
 *   **Feature Gates (Paid features registry)**: Read `docs/feature-gates.md`
 *   **Tech Debt & Drift Registry**: Read `docs/tech-debt.md`
 
