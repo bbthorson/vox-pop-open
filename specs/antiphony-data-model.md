@@ -172,6 +172,55 @@ Replies carry **StrongRef** `reply.{root, parent}` (uri + cid) instead of today'
 content-addressed — required for federation, and it gives real reply-to-reply threading for free
 (`root` = the prompt, `parent` = the prompt or the reply being answered).
 
+### Reply gating — who can reply (interaction control, *not* moderation)
+
+Replies-as-posts add a **third axis** that's easy to conflate with the other two — keep them
+separate:
+
+| Axis | Question | Mechanism |
+|---|---|---|
+| **Visibility** | who can *read* it | tenancy (`originAppId`) + viewer-state (§2) |
+| **Reply gating** | who can *write a reply* | **this subsection** — atproto's `threadgate` / `postgate` territory |
+| **Moderation** | content *classification* | atproto **labels** (§8) — a different concern |
+
+The call-and-response shape is **intentionally shallow**: a prompt (root) draws replies from an
+audience, but a reply is **not** an open thread anyone can pile onto. Threading still works
+(StrongRef `root`/`parent` above) — gating just restricts *who* may use it.
+
+**Default rule — enforced structurally by the AppView (no separate gate record required):**
+
+> A post may reply to a `parent` **iff**:
+> - the `parent` is the **prompt** (thread-root) → the author is permitted by the prompt's
+>   **audience policy** (the app's "who may respond to the call"); **or**
+> - the `parent` is a **reply** → the author is one of that branch's **two participants** — the
+>   **creator** (thread-root author) and the **responder** who authored the *top-level* reply that
+>   opened the branch. No third party.
+
+So the audience can answer the prompt, and each top-level reply becomes a **participant-only
+sub-thread**: a bounded creator ↔ responder back-and-forth no one else can join. That's what makes
+a Vox Pop reply a private 1:1 with the creator rather than a public comment.
+
+The branch participants are `{ creator, branch responder }` — **not** `{ root author, parent
+author }`. Past the second turn the immediate `parent` author is usually the creator again, so
+keying off it would lock the responder out of their *own* thread (creator replies, responder can't
+answer back). The AppView keeps the check O(1) by **denormalizing the participant pair onto each
+post** at write time — inherited from the parent down the branch, the same way it denormalizes the
+indexed `kind` — so enforcement is a field comparison, never a thread walk.
+
+**Core vs app** (per [`docs-content-scope.md`](https://github.com/bbthorson/antiphony/blob/main/specs/docs-content-scope.md)):
+- **Core/protocol** owns the *mechanism*: the AppView enforces the participant rule at **write
+  time** (`POST /api/v1/posts` rejects a reply whose author isn't permitted) and exposes
+  **`viewer.canReply: boolean`** (+ optional `replyDisabledReason`) on `AudioPostView`, so
+  clients render the reply affordance correctly. This rides the existing viewer-state pattern.
+- **App-layer** owns the *policy*: "replies are participant-only private threads" is **Vox
+  Pop's** default; another app (Bardcast) could opt into open public threads.
+
+**Escape hatch (deferred — not built now):** when an app needs explicit, non-default control,
+reuse `app.bsky.feed.threadgate` on the *prompt* for the audience policy, plus a small Antiphony
+rule (e.g. `#participants` = `{ root author, parent author }`) for the reply depth. The structural
+AppView default covers Vox Pop today; the gate record is the override path once a second app needs
+it.
+
 ### Embed usage rules (avoids circular rendering)
 
 - **`<ns>.embed.audio`** → the audio attachment.
@@ -277,3 +326,13 @@ This NSID migration is heavy (every record `$type` + stored data) — but the **
 - **Moderation via atproto labels**, not a record field; baseline + per-app labelers; self-labels stay.
 - NSID moves `com.voxpop.*` → Antiphony namespace (reverse-DNS of the Antiphony domain).
 - **DB nuke for beta** removes migration cost — redesign clean.
+
+### Addendum (2026-06-27)
+
+- **Reply gating = a third axis**, distinct from visibility and from labels (§6 "Reply gating").
+  Replying to the **prompt** = the app's audience policy; replying to a **reply** = the branch's
+  two participants `{ creator, branch responder }` (NOT `{root, parent}` author — that breaks past
+  turn 2), denormalized per-post. Enforced **structurally by the AppView** at write time and
+  surfaced as **`viewer.canReply`** on the view.
+  The *mechanism* is core; the *policy* is app-layer (Vox Pop default = a private creator ↔
+  responder 1:1). `app.bsky.feed.threadgate` reuse is the deferred override path, not built now.
