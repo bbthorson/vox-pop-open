@@ -13,11 +13,6 @@ import type {
     OrgInviteRecord,
 } from 'shared/types/records';
 import type { PromptDocument } from 'shared/types/storage';
-import type { RssSummary } from '../services/rss';
-
-// Re-export so other core files (and apps/web) can reach RssSummary via
-// the contract module without also importing ./rss directly.
-export type { RssSummary };
 
 /**
  * CoreServices is the Phase 2.5 solution for service-to-service dependency
@@ -116,10 +111,6 @@ export interface ReplyServiceContract {
     ): Promise<Map<string, ReplyView[]>>;
 }
 
-export interface RssServiceContract {
-    parseFeed(url: string, limit?: number): Promise<RssSummary | null>;
-}
-
 /**
  * Narrow contract for HydrationService — the view-building layer that the
  * prompts/replies/organizations services all call to assemble records +
@@ -171,5 +162,4 @@ export interface CoreServices {
     users: UserServiceContract;
     organizations: OrganizationServiceContract;
     replies: ReplyServiceContract;
-    rss: RssServiceContract;
 }

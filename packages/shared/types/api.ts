@@ -14,7 +14,6 @@ export const PublicProfileDtoSchema = ProfileViewBasicSchema.extend({
         handle: z.string(),
         did: z.string(),
     }).optional(),
-    rssFeedUrl: z.string().nullable().optional(),
 });
 export type PublicProfileDto = z.infer<typeof PublicProfileDtoSchema>;
 

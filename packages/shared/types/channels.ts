@@ -31,7 +31,6 @@ export const ChannelTypeSchema = z.enum([
     // outbound
     'bluesky-publishing',
     'phone-voicemail',
-    'rss',
     'embed',
     'sms-invites',
 ]);
@@ -182,17 +181,6 @@ export const CHANNEL_DESCRIPTORS: readonly ChannelDescriptor[] = [
         label: 'Phone voicemail',
         description: 'Callers hear your prompt as the voicemail greeting, then leave a reply.',
         alwaysOn: false,
-        configurable: false,
-        gated: false,
-        dependsOn: null,
-        comingSoon: false,
-    },
-    {
-        type: 'rss',
-        direction: 'outbound',
-        label: 'RSS feed',
-        description: 'A podcast-ready feed of your prompts and replies.',
-        alwaysOn: true,
         configurable: false,
         gated: false,
         dependsOn: null,

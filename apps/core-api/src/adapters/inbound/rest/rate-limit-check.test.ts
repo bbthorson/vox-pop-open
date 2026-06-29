@@ -41,7 +41,6 @@ vi.mock('../../outbound/firebase/core-services-firebase.js', () => ({
     promptService: {},
     feedService: {},
     hydrationService: {},
-    rssService: {},
     firebaseCoreServices: {},
     StorageService: {},
 }));

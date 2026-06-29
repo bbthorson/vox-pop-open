@@ -230,10 +230,6 @@
                                       "type": "string",
                                       "format": "uri"
                                     },
-                                    "rssFeedUrl": {
-                                      "type": "string",
-                                      "format": "uri"
-                                    },
                                     "websiteUrl": {
                                       "type": "string",
                                       "format": "uri"
@@ -655,51 +651,6 @@
                                   "usageIntent": {
                                     "type": "string",
                                     "nullable": true
-                                  },
-                                  "rssSummary": {
-                                    "type": "object",
-                                    "properties": {
-                                      "title": {
-                                        "type": "string"
-                                      },
-                                      "description": {
-                                        "type": "string"
-                                      },
-                                      "items": {
-                                        "type": "array",
-                                        "items": {
-                                          "type": "object",
-                                          "properties": {
-                                            "title": {
-                                              "type": "string"
-                                            },
-                                            "link": {
-                                              "type": "string"
-                                            },
-                                            "content": {
-                                              "type": "string"
-                                            },
-                                            "pubDate": {
-                                              "type": "string"
-                                            }
-                                          }
-                                        }
-                                      },
-                                      "lastFetchedAt": {
-                                        "anyOf": [
-                                          {},
-                                          {
-                                            "type": "string"
-                                          },
-                                          {
-                                            "type": "number"
-                                          },
-                                          {
-                                            "type": "string"
-                                          }
-                                        ]
-                                      }
-                                    }
                                   },
                                   "promptAudioUrl": {
                                     "type": "string"
@@ -1634,51 +1585,6 @@
                                 "usageIntent": {
                                   "type": "string",
                                   "nullable": true
-                                },
-                                "rssSummary": {
-                                  "type": "object",
-                                  "properties": {
-                                    "title": {
-                                      "type": "string"
-                                    },
-                                    "description": {
-                                      "type": "string"
-                                    },
-                                    "items": {
-                                      "type": "array",
-                                      "items": {
-                                        "type": "object",
-                                        "properties": {
-                                          "title": {
-                                            "type": "string"
-                                          },
-                                          "link": {
-                                            "type": "string"
-                                          },
-                                          "content": {
-                                            "type": "string"
-                                          },
-                                          "pubDate": {
-                                            "type": "string"
-                                          }
-                                        }
-                                      }
-                                    },
-                                    "lastFetchedAt": {
-                                      "anyOf": [
-                                        {},
-                                        {
-                                          "type": "string"
-                                        },
-                                        {
-                                          "type": "number"
-                                        },
-                                        {
-                                          "type": "string"
-                                        }
-                                      ]
-                                    }
-                                  }
                                 },
                                 "promptAudioUrl": {
                                   "type": "string"
@@ -3310,51 +3216,6 @@
                                     "type": "string",
                                     "nullable": true
                                   },
-                                  "rssSummary": {
-                                    "type": "object",
-                                    "properties": {
-                                      "title": {
-                                        "type": "string"
-                                      },
-                                      "description": {
-                                        "type": "string"
-                                      },
-                                      "items": {
-                                        "type": "array",
-                                        "items": {
-                                          "type": "object",
-                                          "properties": {
-                                            "title": {
-                                              "type": "string"
-                                            },
-                                            "link": {
-                                              "type": "string"
-                                            },
-                                            "content": {
-                                              "type": "string"
-                                            },
-                                            "pubDate": {
-                                              "type": "string"
-                                            }
-                                          }
-                                        }
-                                      },
-                                      "lastFetchedAt": {
-                                        "anyOf": [
-                                          {},
-                                          {
-                                            "type": "string"
-                                          },
-                                          {
-                                            "type": "number"
-                                          },
-                                          {
-                                            "type": "string"
-                                          }
-                                        ]
-                                      }
-                                    }
-                                  },
                                   "promptAudioUrl": {
                                     "type": "string"
                                   },
@@ -3562,51 +3423,6 @@
                                   "usageIntent": {
                                     "type": "string",
                                     "nullable": true
-                                  },
-                                  "rssSummary": {
-                                    "type": "object",
-                                    "properties": {
-                                      "title": {
-                                        "type": "string"
-                                      },
-                                      "description": {
-                                        "type": "string"
-                                      },
-                                      "items": {
-                                        "type": "array",
-                                        "items": {
-                                          "type": "object",
-                                          "properties": {
-                                            "title": {
-                                              "type": "string"
-                                            },
-                                            "link": {
-                                              "type": "string"
-                                            },
-                                            "content": {
-                                              "type": "string"
-                                            },
-                                            "pubDate": {
-                                              "type": "string"
-                                            }
-                                          }
-                                        }
-                                      },
-                                      "lastFetchedAt": {
-                                        "anyOf": [
-                                          {},
-                                          {
-                                            "type": "string"
-                                          },
-                                          {
-                                            "type": "number"
-                                          },
-                                          {
-                                            "type": "string"
-                                          }
-                                        ]
-                                      }
-                                    }
                                   },
                                   "promptAudioUrl": {
                                     "type": "string"
@@ -4045,51 +3861,6 @@
                                     "type": "string",
                                     "nullable": true
                                   },
-                                  "rssSummary": {
-                                    "type": "object",
-                                    "properties": {
-                                      "title": {
-                                        "type": "string"
-                                      },
-                                      "description": {
-                                        "type": "string"
-                                      },
-                                      "items": {
-                                        "type": "array",
-                                        "items": {
-                                          "type": "object",
-                                          "properties": {
-                                            "title": {
-                                              "type": "string"
-                                            },
-                                            "link": {
-                                              "type": "string"
-                                            },
-                                            "content": {
-                                              "type": "string"
-                                            },
-                                            "pubDate": {
-                                              "type": "string"
-                                            }
-                                          }
-                                        }
-                                      },
-                                      "lastFetchedAt": {
-                                        "anyOf": [
-                                          {},
-                                          {
-                                            "type": "string"
-                                          },
-                                          {
-                                            "type": "number"
-                                          },
-                                          {
-                                            "type": "string"
-                                          }
-                                        ]
-                                      }
-                                    }
-                                  },
                                   "promptAudioUrl": {
                                     "type": "string"
                                   },
@@ -4297,51 +4068,6 @@
                                   "usageIntent": {
                                     "type": "string",
                                     "nullable": true
-                                  },
-                                  "rssSummary": {
-                                    "type": "object",
-                                    "properties": {
-                                      "title": {
-                                        "type": "string"
-                                      },
-                                      "description": {
-                                        "type": "string"
-                                      },
-                                      "items": {
-                                        "type": "array",
-                                        "items": {
-                                          "type": "object",
-                                          "properties": {
-                                            "title": {
-                                              "type": "string"
-                                            },
-                                            "link": {
-                                              "type": "string"
-                                            },
-                                            "content": {
-                                              "type": "string"
-                                            },
-                                            "pubDate": {
-                                              "type": "string"
-                                            }
-                                          }
-                                        }
-                                      },
-                                      "lastFetchedAt": {
-                                        "anyOf": [
-                                          {},
-                                          {
-                                            "type": "string"
-                                          },
-                                          {
-                                            "type": "number"
-                                          },
-                                          {
-                                            "type": "string"
-                                          }
-                                        ]
-                                      }
-                                    }
                                   },
                                   "promptAudioUrl": {
                                     "type": "string"
@@ -6248,7 +5974,6 @@
                                   "bluesky-replies",
                                   "bluesky-publishing",
                                   "phone-voicemail",
-                                  "rss",
                                   "embed",
                                   "sms-invites"
                                 ]
@@ -6325,7 +6050,6 @@
                                   "bluesky-replies",
                                   "bluesky-publishing",
                                   "phone-voicemail",
-                                  "rss",
                                   "embed",
                                   "sms-invites"
                                 ]
@@ -6623,51 +6347,6 @@
                           "type": "string",
                           "nullable": true
                         },
-                        "rssSummary": {
-                          "type": "object",
-                          "properties": {
-                            "title": {
-                              "type": "string"
-                            },
-                            "description": {
-                              "type": "string"
-                            },
-                            "items": {
-                              "type": "array",
-                              "items": {
-                                "type": "object",
-                                "properties": {
-                                  "title": {
-                                    "type": "string"
-                                  },
-                                  "link": {
-                                    "type": "string"
-                                  },
-                                  "content": {
-                                    "type": "string"
-                                  },
-                                  "pubDate": {
-                                    "type": "string"
-                                  }
-                                }
-                              }
-                            },
-                            "lastFetchedAt": {
-                              "anyOf": [
-                                {},
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "number"
-                                },
-                                {
-                                  "type": "string"
-                                }
-                              ]
-                            }
-                          }
-                        },
                         "promptAudioUrl": {
                           "type": "string"
                         },
@@ -6857,7 +6536,7 @@
           "Users"
         ],
         "summary": "Update the authenticated viewer's profile",
-        "description": "Partial-update profile fields (display name, bio, handle, email, rssFeedUrl, etc.). Handle-swap is transactional. Returns `data: null` on success.",
+        "description": "Partial-update profile fields (display name, bio, handle, email, etc.). Handle-swap is transactional. Returns `data: null` on success.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -6936,10 +6615,6 @@
                   "email": {
                     "type": "string",
                     "format": "email"
-                  },
-                  "rssFeedUrl": {
-                    "type": "string",
-                    "format": "uri"
                   }
                 }
               }
@@ -8212,10 +7887,6 @@
                                     "type": "string"
                                   }
                                 ]
-                              },
-                              "rssFeedUrl": {
-                                "type": "string",
-                                "nullable": true
                               }
                             },
                             "required": [
@@ -8466,51 +8137,6 @@
                             "usageIntent": {
                               "type": "string",
                               "nullable": true
-                            },
-                            "rssSummary": {
-                              "type": "object",
-                              "properties": {
-                                "title": {
-                                  "type": "string"
-                                },
-                                "description": {
-                                  "type": "string"
-                                },
-                                "items": {
-                                  "type": "array",
-                                  "items": {
-                                    "type": "object",
-                                    "properties": {
-                                      "title": {
-                                        "type": "string"
-                                      },
-                                      "link": {
-                                        "type": "string"
-                                      },
-                                      "content": {
-                                        "type": "string"
-                                      },
-                                      "pubDate": {
-                                        "type": "string"
-                                      }
-                                    }
-                                  }
-                                },
-                                "lastFetchedAt": {
-                                  "anyOf": [
-                                    {},
-                                    {
-                                      "type": "string"
-                                    },
-                                    {
-                                      "type": "number"
-                                    },
-                                    {
-                                      "type": "string"
-                                    }
-                                  ]
-                                }
-                              }
                             },
                             "promptAudioUrl": {
                               "type": "string"
@@ -9099,51 +8725,6 @@
                                   "usageIntent": {
                                     "type": "string",
                                     "nullable": true
-                                  },
-                                  "rssSummary": {
-                                    "type": "object",
-                                    "properties": {
-                                      "title": {
-                                        "type": "string"
-                                      },
-                                      "description": {
-                                        "type": "string"
-                                      },
-                                      "items": {
-                                        "type": "array",
-                                        "items": {
-                                          "type": "object",
-                                          "properties": {
-                                            "title": {
-                                              "type": "string"
-                                            },
-                                            "link": {
-                                              "type": "string"
-                                            },
-                                            "content": {
-                                              "type": "string"
-                                            },
-                                            "pubDate": {
-                                              "type": "string"
-                                            }
-                                          }
-                                        }
-                                      },
-                                      "lastFetchedAt": {
-                                        "anyOf": [
-                                          {},
-                                          {
-                                            "type": "string"
-                                          },
-                                          {
-                                            "type": "number"
-                                          },
-                                          {
-                                            "type": "string"
-                                          }
-                                        ]
-                                      }
-                                    }
                                   },
                                   "promptAudioUrl": {
                                     "type": "string"
@@ -9923,51 +9504,6 @@
                                     "type": "string",
                                     "nullable": true
                                   },
-                                  "rssSummary": {
-                                    "type": "object",
-                                    "properties": {
-                                      "title": {
-                                        "type": "string"
-                                      },
-                                      "description": {
-                                        "type": "string"
-                                      },
-                                      "items": {
-                                        "type": "array",
-                                        "items": {
-                                          "type": "object",
-                                          "properties": {
-                                            "title": {
-                                              "type": "string"
-                                            },
-                                            "link": {
-                                              "type": "string"
-                                            },
-                                            "content": {
-                                              "type": "string"
-                                            },
-                                            "pubDate": {
-                                              "type": "string"
-                                            }
-                                          }
-                                        }
-                                      },
-                                      "lastFetchedAt": {
-                                        "anyOf": [
-                                          {},
-                                          {
-                                            "type": "string"
-                                          },
-                                          {
-                                            "type": "number"
-                                          },
-                                          {
-                                            "type": "string"
-                                          }
-                                        ]
-                                      }
-                                    }
-                                  },
                                   "promptAudioUrl": {
                                     "type": "string"
                                   },
@@ -10175,51 +9711,6 @@
                                   "usageIntent": {
                                     "type": "string",
                                     "nullable": true
-                                  },
-                                  "rssSummary": {
-                                    "type": "object",
-                                    "properties": {
-                                      "title": {
-                                        "type": "string"
-                                      },
-                                      "description": {
-                                        "type": "string"
-                                      },
-                                      "items": {
-                                        "type": "array",
-                                        "items": {
-                                          "type": "object",
-                                          "properties": {
-                                            "title": {
-                                              "type": "string"
-                                            },
-                                            "link": {
-                                              "type": "string"
-                                            },
-                                            "content": {
-                                              "type": "string"
-                                            },
-                                            "pubDate": {
-                                              "type": "string"
-                                            }
-                                          }
-                                        }
-                                      },
-                                      "lastFetchedAt": {
-                                        "anyOf": [
-                                          {},
-                                          {
-                                            "type": "string"
-                                          },
-                                          {
-                                            "type": "number"
-                                          },
-                                          {
-                                            "type": "string"
-                                          }
-                                        ]
-                                      }
-                                    }
                                   },
                                   "promptAudioUrl": {
                                     "type": "string"
@@ -10792,51 +10283,6 @@
                                     "type": "string",
                                     "nullable": true
                                   },
-                                  "rssSummary": {
-                                    "type": "object",
-                                    "properties": {
-                                      "title": {
-                                        "type": "string"
-                                      },
-                                      "description": {
-                                        "type": "string"
-                                      },
-                                      "items": {
-                                        "type": "array",
-                                        "items": {
-                                          "type": "object",
-                                          "properties": {
-                                            "title": {
-                                              "type": "string"
-                                            },
-                                            "link": {
-                                              "type": "string"
-                                            },
-                                            "content": {
-                                              "type": "string"
-                                            },
-                                            "pubDate": {
-                                              "type": "string"
-                                            }
-                                          }
-                                        }
-                                      },
-                                      "lastFetchedAt": {
-                                        "anyOf": [
-                                          {},
-                                          {
-                                            "type": "string"
-                                          },
-                                          {
-                                            "type": "number"
-                                          },
-                                          {
-                                            "type": "string"
-                                          }
-                                        ]
-                                      }
-                                    }
-                                  },
                                   "promptAudioUrl": {
                                     "type": "string"
                                   },
@@ -11044,51 +10490,6 @@
                                   "usageIntent": {
                                     "type": "string",
                                     "nullable": true
-                                  },
-                                  "rssSummary": {
-                                    "type": "object",
-                                    "properties": {
-                                      "title": {
-                                        "type": "string"
-                                      },
-                                      "description": {
-                                        "type": "string"
-                                      },
-                                      "items": {
-                                        "type": "array",
-                                        "items": {
-                                          "type": "object",
-                                          "properties": {
-                                            "title": {
-                                              "type": "string"
-                                            },
-                                            "link": {
-                                              "type": "string"
-                                            },
-                                            "content": {
-                                              "type": "string"
-                                            },
-                                            "pubDate": {
-                                              "type": "string"
-                                            }
-                                          }
-                                        }
-                                      },
-                                      "lastFetchedAt": {
-                                        "anyOf": [
-                                          {},
-                                          {
-                                            "type": "string"
-                                          },
-                                          {
-                                            "type": "number"
-                                          },
-                                          {
-                                            "type": "string"
-                                          }
-                                        ]
-                                      }
-                                    }
                                   },
                                   "promptAudioUrl": {
                                     "type": "string"
@@ -11609,51 +11010,6 @@
                                 "type": "string",
                                 "nullable": true
                               },
-                              "rssSummary": {
-                                "type": "object",
-                                "properties": {
-                                  "title": {
-                                    "type": "string"
-                                  },
-                                  "description": {
-                                    "type": "string"
-                                  },
-                                  "items": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "object",
-                                      "properties": {
-                                        "title": {
-                                          "type": "string"
-                                        },
-                                        "link": {
-                                          "type": "string"
-                                        },
-                                        "content": {
-                                          "type": "string"
-                                        },
-                                        "pubDate": {
-                                          "type": "string"
-                                        }
-                                      }
-                                    }
-                                  },
-                                  "lastFetchedAt": {
-                                    "anyOf": [
-                                      {},
-                                      {
-                                        "type": "string"
-                                      },
-                                      {
-                                        "type": "number"
-                                      },
-                                      {
-                                        "type": "string"
-                                      }
-                                    ]
-                                  }
-                                }
-                              },
                               "promptAudioUrl": {
                                 "type": "string"
                               },
@@ -11861,51 +11217,6 @@
                               "usageIntent": {
                                 "type": "string",
                                 "nullable": true
-                              },
-                              "rssSummary": {
-                                "type": "object",
-                                "properties": {
-                                  "title": {
-                                    "type": "string"
-                                  },
-                                  "description": {
-                                    "type": "string"
-                                  },
-                                  "items": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "object",
-                                      "properties": {
-                                        "title": {
-                                          "type": "string"
-                                        },
-                                        "link": {
-                                          "type": "string"
-                                        },
-                                        "content": {
-                                          "type": "string"
-                                        },
-                                        "pubDate": {
-                                          "type": "string"
-                                        }
-                                      }
-                                    }
-                                  },
-                                  "lastFetchedAt": {
-                                    "anyOf": [
-                                      {},
-                                      {
-                                        "type": "string"
-                                      },
-                                      {
-                                        "type": "number"
-                                      },
-                                      {
-                                        "type": "string"
-                                      }
-                                    ]
-                                  }
-                                }
                               },
                               "promptAudioUrl": {
                                 "type": "string"
@@ -12420,51 +11731,6 @@
                               "type": "string",
                               "nullable": true
                             },
-                            "rssSummary": {
-                              "type": "object",
-                              "properties": {
-                                "title": {
-                                  "type": "string"
-                                },
-                                "description": {
-                                  "type": "string"
-                                },
-                                "items": {
-                                  "type": "array",
-                                  "items": {
-                                    "type": "object",
-                                    "properties": {
-                                      "title": {
-                                        "type": "string"
-                                      },
-                                      "link": {
-                                        "type": "string"
-                                      },
-                                      "content": {
-                                        "type": "string"
-                                      },
-                                      "pubDate": {
-                                        "type": "string"
-                                      }
-                                    }
-                                  }
-                                },
-                                "lastFetchedAt": {
-                                  "anyOf": [
-                                    {},
-                                    {
-                                      "type": "string"
-                                    },
-                                    {
-                                      "type": "number"
-                                    },
-                                    {
-                                      "type": "string"
-                                    }
-                                  ]
-                                }
-                              }
-                            },
                             "promptAudioUrl": {
                               "type": "string"
                             },
@@ -12672,51 +11938,6 @@
                             "usageIntent": {
                               "type": "string",
                               "nullable": true
-                            },
-                            "rssSummary": {
-                              "type": "object",
-                              "properties": {
-                                "title": {
-                                  "type": "string"
-                                },
-                                "description": {
-                                  "type": "string"
-                                },
-                                "items": {
-                                  "type": "array",
-                                  "items": {
-                                    "type": "object",
-                                    "properties": {
-                                      "title": {
-                                        "type": "string"
-                                      },
-                                      "link": {
-                                        "type": "string"
-                                      },
-                                      "content": {
-                                        "type": "string"
-                                      },
-                                      "pubDate": {
-                                        "type": "string"
-                                      }
-                                    }
-                                  }
-                                },
-                                "lastFetchedAt": {
-                                  "anyOf": [
-                                    {},
-                                    {
-                                      "type": "string"
-                                    },
-                                    {
-                                      "type": "number"
-                                    },
-                                    {
-                                      "type": "string"
-                                    }
-                                  ]
-                                }
-                              }
                             },
                             "promptAudioUrl": {
                               "type": "string"
@@ -13261,51 +12482,6 @@
                               "type": "string",
                               "nullable": true
                             },
-                            "rssSummary": {
-                              "type": "object",
-                              "properties": {
-                                "title": {
-                                  "type": "string"
-                                },
-                                "description": {
-                                  "type": "string"
-                                },
-                                "items": {
-                                  "type": "array",
-                                  "items": {
-                                    "type": "object",
-                                    "properties": {
-                                      "title": {
-                                        "type": "string"
-                                      },
-                                      "link": {
-                                        "type": "string"
-                                      },
-                                      "content": {
-                                        "type": "string"
-                                      },
-                                      "pubDate": {
-                                        "type": "string"
-                                      }
-                                    }
-                                  }
-                                },
-                                "lastFetchedAt": {
-                                  "anyOf": [
-                                    {},
-                                    {
-                                      "type": "string"
-                                    },
-                                    {
-                                      "type": "number"
-                                    },
-                                    {
-                                      "type": "string"
-                                    }
-                                  ]
-                                }
-                              }
-                            },
                             "promptAudioUrl": {
                               "type": "string"
                             },
@@ -13513,51 +12689,6 @@
                             "usageIntent": {
                               "type": "string",
                               "nullable": true
-                            },
-                            "rssSummary": {
-                              "type": "object",
-                              "properties": {
-                                "title": {
-                                  "type": "string"
-                                },
-                                "description": {
-                                  "type": "string"
-                                },
-                                "items": {
-                                  "type": "array",
-                                  "items": {
-                                    "type": "object",
-                                    "properties": {
-                                      "title": {
-                                        "type": "string"
-                                      },
-                                      "link": {
-                                        "type": "string"
-                                      },
-                                      "content": {
-                                        "type": "string"
-                                      },
-                                      "pubDate": {
-                                        "type": "string"
-                                      }
-                                    }
-                                  }
-                                },
-                                "lastFetchedAt": {
-                                  "anyOf": [
-                                    {},
-                                    {
-                                      "type": "string"
-                                    },
-                                    {
-                                      "type": "number"
-                                    },
-                                    {
-                                      "type": "string"
-                                    }
-                                  ]
-                                }
-                              }
                             },
                             "promptAudioUrl": {
                               "type": "string"
@@ -17411,10 +16542,6 @@
                                   "type": "string",
                                   "format": "uri"
                                 },
-                                "rssFeedUrl": {
-                                  "type": "string",
-                                  "format": "uri"
-                                },
                                 "websiteUrl": {
                                   "type": "string",
                                   "format": "uri"
@@ -17768,51 +16895,6 @@
                                     "type": "string",
                                     "nullable": true
                                   },
-                                  "rssSummary": {
-                                    "type": "object",
-                                    "properties": {
-                                      "title": {
-                                        "type": "string"
-                                      },
-                                      "description": {
-                                        "type": "string"
-                                      },
-                                      "items": {
-                                        "type": "array",
-                                        "items": {
-                                          "type": "object",
-                                          "properties": {
-                                            "title": {
-                                              "type": "string"
-                                            },
-                                            "link": {
-                                              "type": "string"
-                                            },
-                                            "content": {
-                                              "type": "string"
-                                            },
-                                            "pubDate": {
-                                              "type": "string"
-                                            }
-                                          }
-                                        }
-                                      },
-                                      "lastFetchedAt": {
-                                        "anyOf": [
-                                          {},
-                                          {
-                                            "type": "string"
-                                          },
-                                          {
-                                            "type": "number"
-                                          },
-                                          {
-                                            "type": "string"
-                                          }
-                                        ]
-                                      }
-                                    }
-                                  },
                                   "promptAudioUrl": {
                                     "type": "string"
                                   },
@@ -18047,64 +17129,11 @@
                               "author"
                             ]
                           }
-                        },
-                        "rssSummary": {
-                          "type": "object",
-                          "nullable": true,
-                          "properties": {
-                            "title": {
-                              "type": "string"
-                            },
-                            "description": {
-                              "type": "string"
-                            },
-                            "image": {
-                              "type": "string"
-                            },
-                            "link": {
-                              "type": "string"
-                            },
-                            "items": {
-                              "type": "array",
-                              "items": {
-                                "type": "object",
-                                "properties": {
-                                  "title": {
-                                    "type": "string"
-                                  },
-                                  "link": {
-                                    "type": "string"
-                                  },
-                                  "content": {
-                                    "type": "string"
-                                  },
-                                  "pubDate": {
-                                    "type": "string"
-                                  }
-                                }
-                              }
-                            },
-                            "lastFetchedAt": {
-                              "anyOf": [
-                                {},
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "number"
-                                },
-                                {
-                                  "type": "string"
-                                }
-                              ]
-                            }
-                          }
                         }
                       },
                       "required": [
                         "org",
-                        "prompts",
-                        "rssSummary"
+                        "prompts"
                       ]
                     }
                   },
@@ -18217,10 +17246,6 @@
                               "pattern": "^[a-z0-9-]+$"
                             },
                             "avatarUrl": {
-                              "type": "string",
-                              "format": "uri"
-                            },
-                            "rssFeedUrl": {
                               "type": "string",
                               "format": "uri"
                             },
@@ -19203,51 +18228,6 @@
                                     "type": "string",
                                     "nullable": true
                                   },
-                                  "rssSummary": {
-                                    "type": "object",
-                                    "properties": {
-                                      "title": {
-                                        "type": "string"
-                                      },
-                                      "description": {
-                                        "type": "string"
-                                      },
-                                      "items": {
-                                        "type": "array",
-                                        "items": {
-                                          "type": "object",
-                                          "properties": {
-                                            "title": {
-                                              "type": "string"
-                                            },
-                                            "link": {
-                                              "type": "string"
-                                            },
-                                            "content": {
-                                              "type": "string"
-                                            },
-                                            "pubDate": {
-                                              "type": "string"
-                                            }
-                                          }
-                                        }
-                                      },
-                                      "lastFetchedAt": {
-                                        "anyOf": [
-                                          {},
-                                          {
-                                            "type": "string"
-                                          },
-                                          {
-                                            "type": "number"
-                                          },
-                                          {
-                                            "type": "string"
-                                          }
-                                        ]
-                                      }
-                                    }
-                                  },
                                   "promptAudioUrl": {
                                     "type": "string"
                                   },
@@ -19698,10 +18678,6 @@
                               "type": "string",
                               "format": "uri"
                             },
-                            "rssFeedUrl": {
-                              "type": "string",
-                              "format": "uri"
-                            },
                             "websiteUrl": {
                               "type": "string",
                               "format": "uri"
@@ -19982,11 +18958,6 @@
                     "nullable": true,
                     "format": "uri"
                   },
-                  "rssFeedUrl": {
-                    "type": "string",
-                    "nullable": true,
-                    "format": "uri"
-                  },
                   "websiteUrl": {
                     "type": "string",
                     "nullable": true,
@@ -20042,10 +19013,6 @@
                               "pattern": "^[a-z0-9-]+$"
                             },
                             "avatarUrl": {
-                              "type": "string",
-                              "format": "uri"
-                            },
-                            "rssFeedUrl": {
                               "type": "string",
                               "format": "uri"
                             },
@@ -20362,10 +19329,6 @@
                     "type": "string",
                     "format": "uri"
                   },
-                  "rssFeedUrl": {
-                    "type": "string",
-                    "format": "uri"
-                  },
                   "websiteUrl": {
                     "type": "string",
                     "format": "uri"
@@ -20418,10 +19381,6 @@
                               "pattern": "^[a-z0-9-]+$"
                             },
                             "avatarUrl": {
-                              "type": "string",
-                              "format": "uri"
-                            },
-                            "rssFeedUrl": {
                               "type": "string",
                               "format": "uri"
                             },

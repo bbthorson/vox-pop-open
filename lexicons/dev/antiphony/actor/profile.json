@@ -19,11 +19,6 @@
                         "type": "string",
                         "maxLength": 100,
                         "description": "Stated intent of the actor (e.g. `Podcaster`, `Listener`)."
-                    },
-                    "rssFeed": {
-                        "type": "string",
-                        "format": "uri",
-                        "description": "External podcast feed URL associated with this actor."
                     }
                 }
             }

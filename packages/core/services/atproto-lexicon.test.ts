@@ -121,11 +121,6 @@ describe('profileRecordToLexicon', () => {
         expect(result).not.toHaveProperty('usageIntent');
     });
 
-    it('does not surface rssFeed today (deferred — see TODO)', () => {
-        const result = profileRecordToLexicon(makeUser({ handle: 'brad' }));
-        expect(result).not.toHaveProperty('rssFeed');
-    });
-
     it('uses the canonical NSID for $type', () => {
         const result = profileRecordToLexicon(makeUser());
         expect(result.$type).toBe('com.voxpop.actor.profile');

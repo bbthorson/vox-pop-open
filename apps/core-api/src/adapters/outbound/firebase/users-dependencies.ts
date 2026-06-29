@@ -84,7 +84,7 @@ function fallbackProfile(
 
 async function parseProfileFromDoc(
     doc: FirebaseFirestore.DocumentSnapshot,
-    extras?: { rssSummary?: unknown; inputHandle?: string },
+    extras?: { inputHandle?: string },
 ): Promise<ProfileView | null> {
     if (!doc.exists) return null;
     const userData = doc.data();
@@ -94,7 +94,6 @@ async function parseProfileFromDoc(
     const combined = {
         ...userData,
         id: doc.id,
-        ...(extras?.rssSummary !== undefined ? { rssSummary: extras.rssSummary } : {}),
     };
 
     const result = ProfileViewSchema.safeParse(combined);
@@ -106,9 +105,6 @@ async function parseProfileFromDoc(
     );
 
     const fallbackExtras: Partial<ProfileView> = {};
-    if (extras?.rssSummary !== undefined) {
-        (fallbackExtras as { rssSummary?: unknown }).rssSummary = extras.rssSummary;
-    }
     if (extras?.inputHandle) {
         (fallbackExtras as { handle?: string }).handle =
             (userData.handle as string | undefined) || extras.inputHandle;
@@ -141,11 +137,8 @@ export const firebaseUserDependencies: UserDependencies = {
     },
 
     async getProfileByUid(uid: string) {
-        const userRef = usersCollection().doc(uid);
-        const rssRef = userRef.collection('enrichment').doc('rss');
-        const [docSnap, rssSnap] = await Promise.all([userRef.get(), rssRef.get()]);
-        const rssSummary = rssSnap.exists ? rssSnap.data() : undefined;
-        return parseProfileFromDoc(docSnap, { rssSummary });
+        const docSnap = await usersCollection().doc(uid).get();
+        return parseProfileFromDoc(docSnap);
     },
 
     async listAllHandles() {

@@ -27,7 +27,7 @@ import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../li
  *   - phone-voicemail     → outbound face of the same telephony substrate (the
  *                           IVR greeting); reachable when a phone ingress exists
  *   - bluesky-publishing  → linked Bluesky DID on the profile
- *   - web-capture/rss/embed → always-on (static)
+ *   - web-capture/embed   → always-on (static)
  *   - *-coming-soon       → registered-but-unbuilt (static)
  *
  * Read-only. The control-plane writes (enable/disable/configure) stay on their

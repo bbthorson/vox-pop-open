@@ -1229,7 +1229,7 @@ describe('httpImpl.feeds.getCachedOrgProfileData', () => {
             ok: true,
             json: async () => ({
                 success: true,
-                data: { org: aValidOrgView({ record: { id: 'org-1' } }), prompts: [], rssSummary: null },
+                data: { org: aValidOrgView({ record: { id: 'org-1' } }), prompts: [] },
             }),
         });
         global.fetch = fetchMock as unknown as typeof fetch;

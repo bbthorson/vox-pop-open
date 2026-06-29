@@ -40,7 +40,7 @@ export class OrganizationService {
      */
     async createOrganization(
         ownerId: string,
-        data: { name: string; slug: string; avatarUrl?: string; rssFeedUrl?: string; websiteUrl?: string; description?: string },
+        data: { name: string; slug: string; avatarUrl?: string; websiteUrl?: string; description?: string },
     ): Promise<OrganizationRecord> {
         const id = this.deps.newOrganizationId();
         const now = this.deps.now();

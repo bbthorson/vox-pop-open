@@ -11,7 +11,7 @@ import {
     type OrganizationView,
     type HandleResolution,
 } from 'shared/types/views';
-import type { CoreServices, RssSummary } from '../ports/core-services';
+import type { CoreServices } from '../ports/core-services';
 import { type Logger, defaultLogger } from '../ports/logger';
 
 /** Re-exported from shared/types so external callers can keep the existing import path. */
@@ -204,23 +204,22 @@ export class FeedService {
 
     /**
      * Fetches public data for an organization profile page.
-     * Includes org details, prompts in the org context, and RSS summary if available.
+     * Includes org details and prompts in the org context.
      */
     async getOrgProfileData(slug: string): Promise<{
         org: OrganizationView;
         prompts: PromptView[];
-        rssSummary: RssSummary | null;
     } | null> {
         const org = await this.services.organizations.getOrganizationBySlug(slug);
         if (!org) return null;
 
-        const [prompts, rssSummary] = await Promise.all([
-            this.services.prompts.getPromptsForOrgContext(org.record.id, 100, undefined, true),
-            org.record.rssFeedUrl
-                ? this.services.rss.parseFeed(org.record.rssFeedUrl, 20)
-                : Promise.resolve(null),
-        ]);
+        const prompts = await this.services.prompts.getPromptsForOrgContext(
+            org.record.id,
+            100,
+            undefined,
+            true,
+        );
 
-        return { org, prompts, rssSummary };
+        return { org, prompts };
     }
 }

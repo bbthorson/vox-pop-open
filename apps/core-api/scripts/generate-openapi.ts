@@ -56,7 +56,7 @@ try {
         target: 'node22',
         format: 'esm',
         outfile: runnerOut,
-        external: ['firebase-admin', 'pino', 'pino-pretty', 'rss-parser'],
+        external: ['firebase-admin', 'pino', 'pino-pretty'],
         tsconfig: resolve(projectRoot, 'tsconfig.json'),
         absWorkingDir: projectRoot,
         logLevel: 'silent',

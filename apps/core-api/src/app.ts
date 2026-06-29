@@ -20,7 +20,6 @@ import { usersActionsRoute } from './adapters/inbound/rest/users-actions.js';
 import { usersProfileRoute } from './adapters/inbound/rest/users-profile.js';
 import { audioRoute } from './adapters/inbound/rest/audio.js';
 import { promptsPublicRoute } from './adapters/inbound/rest/prompts-public.js';
-import { rssParseRoute } from './adapters/inbound/rest/rss-parse.js';
 import { audioUploadRoute } from './adapters/inbound/rest/audio-upload.js';
 import { audioUploadPendingRoute } from './adapters/inbound/rest/audio-upload-pending.js';
 import { organizationsRoute } from './adapters/inbound/rest/organizations.js';
@@ -171,7 +170,6 @@ export function app(): OpenAPIHono {
     // Connector control plane (Plan B) — uniform per-connector config.
     a.route('/api/v1/connectors', connectorsRoute);
     a.route('/api/v1/prompts/public', promptsPublicRoute);
-    a.route('/api/v1/rss', rssParseRoute);
     a.route('/api/v1/organizations', organizationsRoute);
     a.route('/api/v1/notifications', notificationsRoute);
     a.route('/api/v1/call-forwarding', callForwardingLookupRoute);

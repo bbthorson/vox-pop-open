@@ -89,7 +89,6 @@ export const CreateOrgRequestSchema = z.object({
   name: z.string().min(3).max(50),
   slug: z.string().min(3).max(30).regex(/^[a-z0-9-]+$/),
   avatarUrl: z.string().url().optional(),
-  rssFeedUrl: z.string().url().optional(),
   websiteUrl: z.string().url().optional(),
   // 500 chars — enough for a multi-sentence blurb, prevents multi-MB writes.
   description: z.string().max(500).optional(),
@@ -101,7 +100,6 @@ export const UpdateOrgRequestSchema = z.object({
   // 500 chars — matches CreateOrgRequestSchema.description.
   description: z.string().max(500).optional(),
   avatarUrl: z.string().url().nullable().optional(),
-  rssFeedUrl: z.string().url().nullable().optional(),
   websiteUrl: z.string().url().nullable().optional(),
   billingEmail: z.string().email().nullable().optional(),
   // 253 chars — the DNS spec maximum for a fully-qualified domain name.

@@ -200,23 +200,17 @@ export const helpArticles: HelpArticle[] = [
         ],
     },
     {
-        slug: 'share-and-rss',
-        title: 'Share & RSS',
-        summary: 'Promote prompts with links, social videos, and a standard feed.',
+        slug: 'share',
+        title: 'Share',
+        summary: 'Promote prompts with links and social videos.',
         icon: 'Share2',
         intro:
-            'Once a prompt is live, get it in front of people. Vox Pop gives you a shareable link, branded social videos, and an open RSS feed.',
+            'Once a prompt is live, get it in front of people. Vox Pop gives you a shareable link and branded social videos.',
         sections: [
             {
                 heading: 'Share links & social videos',
                 body: [
                     'Every prompt and reply has its own URL you can drop in show notes, a newsletter, or a post. You can also generate branded waveform videos from any prompt or reply and share them to Instagram, TikTok, or X in one click.',
-                ],
-            },
-            {
-                heading: 'Your RSS feed',
-                body: [
-                    'Every creator gets a standards-compliant RSS feed, so your content shows up in podcast apps and feed readers instead of being trapped behind a proprietary API. It is on by default — no setup needed.',
                 ],
             },
         ],

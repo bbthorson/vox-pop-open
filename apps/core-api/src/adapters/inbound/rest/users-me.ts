@@ -31,12 +31,11 @@ import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../li
  */
 
 // Use the canonical shared schema — enforces `handle` min(3) + regex that the
-// apps/web legacy local schema missed. Extends with fields the handler accepts
-// beyond the shared set (email + rssFeedUrl) — these aren't in the shared
-// schema today; lifting them there is a separate cleanup.
+// apps/web legacy local schema missed. Extends with `email`, which the handler
+// accepts but isn't in the shared schema today; lifting it there is a separate
+// cleanup.
 const UpdateUserSchema = UpdateProfileRequestSchema.extend({
     email: z.string().email().optional(),
-    rssFeedUrl: z.string().url().optional(),
 }).partial();
 
 const DeleteSchema = z.object({
@@ -110,7 +109,7 @@ const patchMeRoute = createRoute({
     path: '/',
     tags: ['Users'],
     summary: 'Update the authenticated viewer\'s profile',
-    description: 'Partial-update profile fields (display name, bio, handle, email, rssFeedUrl, etc.). Handle-swap is transactional. Returns `data: null` on success.',
+    description: 'Partial-update profile fields (display name, bio, handle, email, etc.). Handle-swap is transactional. Returns `data: null` on success.',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
     request: {
         body: {

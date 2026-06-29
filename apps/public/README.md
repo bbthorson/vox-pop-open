@@ -21,7 +21,6 @@ src/app/
   [handle]/[promptId]/page.tsx         reply-capture (responder OTP)
   [handle]/[promptId]/layout.tsx       → AuthenticatedProviders (Firebase)
   [handle]/[promptId]/opengraph-image.tsx
-  feeds/[handle]/rss/route.ts          RSS 2.0
   api/oembed/route.ts                  oEmbed discovery
   api/csp-report/route.ts              CSP violation sink
   not-found.tsx

@@ -42,8 +42,6 @@ export interface ProfileLexiconRecord {
     $type: typeof NSID.Profile;
     handle?: string;
     usageIntent?: string;
-    // rssFeed is declared in the lexicon JSON but intentionally absent from
-    // the transformation today — see TODO in `profileRecordToLexicon`.
 }
 
 /**
@@ -105,11 +103,6 @@ export function promptRecordToLexicon(record: PromptRecord): PromptLexiconRecord
 /**
  * Convert a stored `UserRecord` into the AT Protocol lexicon shape ready
  * for `repo.putRecord` against the user's PDS at the `self` rkey.
- *
- * TODO(profile-rssfeed): The lexicon declares `rssFeed`, but the value lives
- * on `OrganizationRecord.rssFeedUrl`, not `UserRecord`. Apps/web's publisher
- * needs to load the user's primary org and merge the feed URL in before
- * publishing if it should appear on the profile record.
  */
 export function profileRecordToLexicon(record: UserRecord): ProfileLexiconRecord {
     const out: ProfileLexiconRecord = {

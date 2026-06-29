@@ -1,12 +1,9 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React from 'react';
 import { motion, MotionConfig } from 'framer-motion';
 import { type OrganizationView, type PromptView } from 'shared/types/views';
-import type { RssSummary } from '@antiphony/core/services/rss';
 import { Avatar, AvatarFallback, AvatarImage } from '@vox-pop/ui/components/ui/avatar';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@vox-pop/ui/components/ui/tabs';
-import { EpisodeRow } from '@/components/public/EpisodeRow';
 import { EditorialDivider } from '@/components/public/EditorialDivider';
 import { EditorialPromptCard } from '@/components/public/EditorialPromptCard';
 import {
@@ -16,7 +13,7 @@ import {
     EditorialMeta,
     EditorialTitle,
 } from '@vox-pop/embed-ui';
-import { Globe, Headphones, Mic } from 'lucide-react';
+import { Globe } from 'lucide-react';
 import { getInitials } from '@vox-pop/ui/lib/utils/get-initials';
 import { jsonLd } from '@vox-pop/ui/lib/utils/json-ld';
 import { safeHref } from '@vox-pop/ui/lib/utils/safe-href';
@@ -25,61 +22,21 @@ import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 interface OrgPublicProfileProps {
     org: OrganizationView;
     prompts: PromptView[];
-    rssSummary: RssSummary | null;
 }
 
 /**
  * OrgPublicProfile — editorial storefront for an organization.
  *
  * Two-column layout on ≥md (identity rail + content stream), collapses to
- * single column below. The content stream has three shapes depending on
- * what's published:
- *
- * - Both RSS episodes + VoxPop prompts → tabs (All / Listen / Respond)
- *   with an interleaved chronological "All" feed.
- * - Only episodes → single-column episode list.
- * - Only prompts → single-column `EditorialPromptCard` list (first card
- *   rendered as `featured` variant to match user-profile hierarchy).
- * - Neither → editorial empty state with DotPair ornament.
- *
- * Episode rows (RSS items) intentionally keep their own visual register —
- * they're external podcast content, not VoxPop-native, so it reads as
- * a distinct content type.
+ * single column below. The content stream is the org's published VoxPop
+ * prompts (first card rendered as `featured` to match the user-profile
+ * hierarchy), or an editorial empty state when nothing's published.
  */
-export function OrgPublicProfile({ org, prompts, rssSummary }: OrgPublicProfileProps) {
+export function OrgPublicProfile({ org, prompts }: OrgPublicProfileProps) {
     const { record } = org;
-    const episodes = useMemo(() => rssSummary?.items || [], [rssSummary]);
-    const hasEpisodes = episodes.length > 0;
     const hasPrompts = prompts.length > 0;
-    const showTabs = hasEpisodes && hasPrompts;
 
     const [featuredPrompt, ...restPrompts] = prompts;
-
-    // Interleaved feed: merge episodes and prompts by date
-    const interleavedItems = useMemo(() => {
-        const items: Array<
-            | { type: 'episode'; date: Date; data: typeof episodes[0] }
-            | { type: 'prompt'; date: Date; data: PromptView }
-        > = [];
-
-        for (const ep of episodes) {
-            items.push({
-                type: 'episode',
-                date: ep.pubDate ? new Date(ep.pubDate) : new Date(0),
-                data: ep,
-            });
-        }
-
-        for (const p of prompts) {
-            items.push({
-                type: 'prompt',
-                date: new Date(p.record.createdAt),
-                data: p,
-            });
-        }
-
-        return items.sort((a, b) => b.date.getTime() - a.date.getTime());
-    }, [episodes, prompts]);
 
     return (
         <MotionConfig reducedMotion="user">
@@ -174,14 +131,10 @@ export function OrgPublicProfile({ org, prompts, rssSummary }: OrgPublicProfileP
                     transition={{ delay: 0.15, duration: 0.3 }}
                 >
                     <div className="flex items-baseline justify-between gap-4">
-                        <EditorialTitle as="h2">
-                            {showTabs ? 'Latest' : hasEpisodes ? 'Episodes' : 'Open lines'}
-                        </EditorialTitle>
-                        {(hasEpisodes || hasPrompts) && (
+                        <EditorialTitle as="h2">Open lines</EditorialTitle>
+                        {hasPrompts && (
                             <EditorialMeta>
-                                {hasEpisodes && `${episodes.length} ${episodes.length === 1 ? 'episode' : 'episodes'}`}
-                                {hasEpisodes && hasPrompts && ' · '}
-                                {hasPrompts && `${prompts.length} ${prompts.length === 1 ? 'prompt' : 'prompts'}`}
+                                {`${prompts.length} ${prompts.length === 1 ? 'prompt' : 'prompts'}`}
                             </EditorialMeta>
                         )}
                     </div>
@@ -195,63 +148,7 @@ export function OrgPublicProfile({ org, prompts, rssSummary }: OrgPublicProfileP
                         }
                     />
 
-                    {showTabs ? (
-                        <Tabs defaultValue="all" className="w-full">
-                            <TabsList className="w-full grid grid-cols-3 mb-6 bg-surface-sunken">
-                                <TabsTrigger value="all" className="text-xs data-[state=active]:bg-surface-raised">
-                                    All
-                                </TabsTrigger>
-                                <TabsTrigger value="listen" className="text-xs data-[state=active]:bg-surface-raised">
-                                    <Headphones className="w-3 h-3 mr-1" />
-                                    Listen
-                                </TabsTrigger>
-                                <TabsTrigger value="respond" className="text-xs data-[state=active]:bg-surface-raised">
-                                    <Mic className="w-3 h-3 mr-1" />
-                                    Respond
-                                </TabsTrigger>
-                            </TabsList>
-
-                            <TabsContent value="all" className="flex flex-col gap-6">
-                                {interleavedItems.map((item, index) =>
-                                    item.type === 'prompt' ? (
-                                        <EditorialPromptCard
-                                            key={item.data.record.id}
-                                            prompt={item.data}
-                                            handle={record.slug}
-                                            variant="compact"
-                                            showAuthor
-                                        />
-                                    ) : (
-                                        <EpisodeRow key={item.data.link || `ep-${index}`} item={item.data} />
-                                    )
-                                )}
-                            </TabsContent>
-
-                            <TabsContent value="listen" className="flex flex-col gap-6">
-                                {episodes.map((ep, index) => (
-                                    <EpisodeRow key={ep.link || `ep-${index}`} item={ep} />
-                                ))}
-                            </TabsContent>
-
-                            <TabsContent value="respond" className="flex flex-col gap-6">
-                                {prompts.map((prompt) => (
-                                    <EditorialPromptCard
-                                        key={prompt.record.id}
-                                        prompt={prompt}
-                                        handle={record.slug}
-                                        variant="compact"
-                                        showAuthor
-                                    />
-                                ))}
-                            </TabsContent>
-                        </Tabs>
-                    ) : hasEpisodes ? (
-                        <div className="flex flex-col gap-6">
-                            {episodes.map((ep, index) => (
-                                <EpisodeRow key={ep.link || `ep-${index}`} item={ep} />
-                            ))}
-                        </div>
-                    ) : hasPrompts ? (
+                    {hasPrompts ? (
                         // Content renders eagerly — see PublicProfile for the
                         // rationale (the stream is SSR-visible, not held behind
                         // a staggered post-hydration reveal).

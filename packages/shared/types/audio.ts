@@ -188,7 +188,6 @@ export type TranscriptEnrichmentRecord = z.infer<typeof TranscriptEnrichmentReco
 export const ActorProfileRecordSchema = z.object({
     handle: z.string().min(3).max(20).optional(),
     usageIntent: z.string().max(100).optional(),
-    rssFeed: z.string().url().optional(),
 });
 export type ActorProfileRecord = z.infer<typeof ActorProfileRecordSchema>;
 

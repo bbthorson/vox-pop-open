@@ -1,6 +1,6 @@
 # @vox-pop/core
 
-> Open-core service layer for Vox Pop. Portable business-logic classes (`UserService`, `PromptService`, `ReplyService`, `OrganizationService`, `HydrationService`, `FeedService`, `RssService`, `StorageService`) plus their dependency contracts.
+> Open-core service layer for Vox Pop. Portable business-logic classes (`UserService`, `PromptService`, `ReplyService`, `OrganizationService`, `HydrationService`, `FeedService`, `StorageService`) plus their dependency contracts.
 >
 > **License:** MIT. **Status:** Phase 4a complete; consumed by `apps/core-api` (and by `apps/web` during the rollout window).
 
@@ -33,7 +33,6 @@ packages/core/services/  ← THIS PACKAGE
 ├── organizations.ts     — class OrganizationService
 ├── hydration.ts         — class HydrationService (view-builder)
 ├── feeds.ts             — class FeedService (read-side aggregations)
-├── rss.ts               — class RssService (URL-fetch RSS parser)
 ├── storage.ts           — makeStorageService factory (BlobStore-backed)
 ├── prompts-dependencies.ts    — interface PromptDependencies
 ├── ...                        — narrow contracts, one per service

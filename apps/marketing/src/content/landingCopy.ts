@@ -129,13 +129,6 @@ export const marketingCopy = {
         },
         pillars: [
             {
-                icon: 'Rss' as const,
-                iconBg: 'bg-warning/10 text-warning',
-                title: 'RSS Feeds',
-                description:
-                    'Every creator gets a standards-compliant RSS feed. Your content shows up in every podcast app and feed reader — not trapped behind a proprietary API.',
-            },
-            {
                 icon: 'Code' as const,
                 iconBg: 'bg-info/10 text-info',
                 title: 'Public API',

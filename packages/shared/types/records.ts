@@ -491,8 +491,6 @@ export const OrganizationRecordSchema = z.object({
     slug: z.string().min(3).max(30).regex(/^[a-z0-9-]+$/),
     /** URL to avatar/logo */
     avatarUrl: z.string().url().optional(),
-    /** URL to the podcast RSS feed */
-    rssFeedUrl: z.string().url().optional(),
     /** External website URL */
     websiteUrl: httpsUrl().optional(),
     /** Description or tagline */

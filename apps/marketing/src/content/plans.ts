@@ -63,7 +63,6 @@ const FEATURES = {
     socialVideoShare: f('Share video clips to social'),
 
     // Creator Pro
-    rssImport: f('RSS/podcast feed import', 'Import your podcast feed to auto-create your profile'),
     aiSummaries: f('AI response summaries', 'Automatic transcription and summarization of voice replies'),
     audioDenoising: f('Studio-quality audio denoising', 'Clean up background noise from listener recordings'),
     advancedAnalytics: f('Advanced analytics', 'Detailed engagement metrics and listener insights'),
@@ -144,7 +143,6 @@ export const PLANS: Plan[] = [
             included(FEATURES.socialVideoShare),
             comingSoon(FEATURES.atprotoIdentity),
             comingSoon(FEATURES.advancedCrm),
-            comingSoon(FEATURES.rssImport),
             comingSoon(FEATURES.aiSummaries),
             comingSoon(FEATURES.audioDenoising),
             comingSoon(FEATURES.advancedAnalytics),
@@ -171,7 +169,6 @@ export const PLANS: Plan[] = [
             included(FEATURES.socialVideoShare),
             comingSoon(FEATURES.atprotoIdentity),
             comingSoon(FEATURES.advancedCrm),
-            comingSoon(FEATURES.rssImport),
             comingSoon(FEATURES.aiSummaries),
             comingSoon(FEATURES.audioDenoising),
             comingSoon(FEATURES.advancedAnalytics),
@@ -203,7 +200,6 @@ export const PLANS: Plan[] = [
             included(FEATURES.socialVideoShare),
             comingSoon(FEATURES.atprotoIdentity),
             comingSoon(FEATURES.advancedCrm),
-            comingSoon(FEATURES.rssImport),
             comingSoon(FEATURES.aiSummaries),
             comingSoon(FEATURES.audioDenoising),
             comingSoon(FEATURES.advancedAnalytics),

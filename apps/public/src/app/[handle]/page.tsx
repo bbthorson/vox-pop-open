@@ -3,7 +3,6 @@ import { Metadata } from 'next';
 import { serverProxy } from '@vox-pop/web-api/server-proxy';
 import { PublicProfile } from '@/components/public/PublicProfile';
 import { OrgPublicProfile } from '@/components/public/OrgPublicProfile';
-import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 
 interface UserProfilePageProps {
   params: Promise<{
@@ -33,9 +32,6 @@ export async function generateMetadata({ params }: UserProfilePageProps): Promis
       return {
         title,
         description,
-        alternates: {
-          types: { 'application/rss+xml': `${APP_CONFIG.BASE_URL}/feeds/@${handle}/rss` },
-        },
         openGraph: { title, description, type: 'profile' },
         twitter: { card: 'summary_large_image', title, description },
       };
@@ -49,9 +45,6 @@ export async function generateMetadata({ params }: UserProfilePageProps): Promis
     return {
       title,
       description,
-      alternates: {
-        types: { 'application/rss+xml': `${APP_CONFIG.BASE_URL}/feeds/@${handle}/rss` },
-      },
       openGraph: { title, description, type: 'website' },
       twitter: { card: 'summary_large_image', title, description },
     };
@@ -101,7 +94,6 @@ export default async function UserProfilePage({ params }: UserProfilePageProps) 
       <OrgPublicProfile
         org={orgData.org}
         prompts={orgData.prompts}
-        rssSummary={orgData.rssSummary}
       />
     );
   } catch (error) {

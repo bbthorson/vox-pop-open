@@ -9,7 +9,7 @@
 **Phase 4a complete (2026-04-24).** Every non-hosted-tier endpoint in `/api/v1/*` is live:
 
 - 22 JSON endpoints across prompts, replies, users, organizations, handles, onboarding, uploads, inbox, and notifications.
-- Firebase-wired service bindings (`UserService`, `PromptService`, `ReplyService`, `OrganizationService`, `HydrationService`, `FeedService`, `StorageService`, `RssService`).
+- Firebase-wired service bindings (`UserService`, `PromptService`, `ReplyService`, `OrganizationService`, `HydrationService`, `FeedService`, `StorageService`).
 - Bearer-token auth bridge — accepts either Firebase ID tokens or session cookie values.
 - Idempotency-key support on write endpoints.
 - pino structured logging + X-Request-ID correlation.

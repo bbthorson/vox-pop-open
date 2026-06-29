@@ -107,11 +107,11 @@ describe('GET /api/v1/users/me/channels', () => {
         // Grouping by direction. SIP is folded into `phone` (an ingress
         // address, not its own channel); `phone-voicemail` is the outbound face.
         expect(Object.keys(inbound).sort()).toEqual(['bluesky-replies', 'phone', 'web-capture']);
-        expect(Object.keys(outbound).sort()).toEqual(['bluesky-publishing', 'embed', 'phone-voicemail', 'rss', 'sms-invites']);
+        expect(Object.keys(outbound).sort()).toEqual(['bluesky-publishing', 'embed', 'phone-voicemail', 'sms-invites']);
 
         // Always-on
         expect(inbound['web-capture']).toMatchObject({ state: 'active', enabled: true, alwaysOn: true });
-        expect(outbound['rss']).toMatchObject({ state: 'active', enabled: true, alwaysOn: true });
+        expect(outbound['embed']).toMatchObject({ state: 'active', enabled: true, alwaysOn: true });
 
         // Unconfigured — no telephony, no SIP → both phone faces unconfigured
         expect(inbound['phone']).toMatchObject({ state: 'unconfigured', enabled: false });
