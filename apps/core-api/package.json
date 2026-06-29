@@ -19,6 +19,7 @@
     "@hono/zod-openapi": "^0.19.10",
     "@antiphony/core": "*",
     "@antiphony/shared": "*",
+    "@vox-pop/hosted": "*",
     "firebase-admin": "^13.6.0",
     "hono": "^4.12.22",
     "pino": "^9.5.0",

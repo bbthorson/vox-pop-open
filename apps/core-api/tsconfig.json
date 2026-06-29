@@ -19,6 +19,9 @@
             ],
             "@antiphony/core/*": [
                 "../../packages/core/*"
+            ],
+            "@vox-pop/hosted/*": [
+                "../../packages/hosted/*"
             ]
         },
         "types": [

@@ -40,3 +40,24 @@ export type {
     PersonEnrichmentsDependencies,
     PersonEnrichmentUpdate,
 } from './ports/person-enrichments-dependencies';
+
+// --- App-layer control-plane services (relocated from @antiphony/core in
+// Stream 4 Phase A2). These are Vox Pop app concerns, not Antiphony platform
+// services — they were misfiled in the open tier-1 package. Storage-agnostic
+// services + ports; the Firebase bindings live in apps/core-api (and move to
+// apps/vox-pop-api in A3). See specs/vox-pop-bff.md.
+export {
+    ScreeningService,
+    type ScreeningRuleInput,
+    type ScreeningRuleUpdateInput,
+} from './services/screening';
+export type { ScreeningRuleDependencies } from './ports/screening-dependencies';
+
+export {
+    ConnectorConfigService,
+    type ConnectorConfigInput,
+} from './services/connector-config';
+export type { ConnectorConfigDependencies } from './ports/connector-config-dependencies';
+
+export { CallForwardingService } from './services/call-forwarding';
+export type { CallForwardingDependencies } from './ports/call-forwarding-dependencies';
