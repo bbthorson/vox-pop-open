@@ -1,0 +1,55 @@
+# Firebase App Hosting config for the Vox Pop BFF (`@vox-pop/api`).
+#
+# App-layer composition service: owns Vox Pop app data (connectors, orgs,
+# screening, notifications, channels, app-enrichment) AND calls
+# api.antiphony.dev over HTTP for canonical posts/audio. Single origin for
+# apps/web → needs CORS. Closed source. See specs/vox-pop-bff.md.
+
+runConfig:
+    # min=0 is fine for a solo-user deployment; revisit if we get real traffic.
+    minInstances: 0
+    startupProbe:
+        timeoutSeconds: 10
+        periodSeconds: 30
+        failureThreshold: 10
+    livenessProbe:
+        failureThreshold: 10
+
+# Environment + secrets. Shares the Firebase Admin credential with the other
+# backends for now (split service accounts later). `ANTIPHONY_API_BASE_URL`
+# points the Antiphony HTTP client at the platform service (wired in A4).
+env:
+    - variable: FIREBASE_PROJECT_ID
+      secret: NEXT_PUBLIC_FIREBASE_PROJECT_ID
+      availability:
+          - BUILD
+          - RUNTIME
+    - variable: ADMIN_SERVICE_ACCOUNT_JSON
+      secret: ADMIN_SERVICE_ACCOUNT_JSON
+      availability:
+          - BUILD
+          - RUNTIME
+    - variable: GCLOUD_PROJECT
+      value: "vox-pop-simple"
+      availability:
+          - RUNTIME
+    - variable: NODE_ENV
+      value: "production"
+      availability:
+          - RUNTIME
+    - variable: LOG_LEVEL
+      value: "info"
+      availability:
+          - RUNTIME
+    # Antiphony platform base URL — the BFF calls this over HTTP for canonical
+    # posts/audio (wired in A4). The live platform deploy.
+    - variable: ANTIPHONY_API_BASE_URL
+      value: "https://api.antiphony.dev"
+      availability:
+          - RUNTIME
+    # CORS allowlist for browser-direct calls from the dashboard. Comma-
+    # separated full origins (with scheme). See app.ts:parseAllowedOrigins.
+    - variable: ALLOWED_ORIGINS
+      value: "https://voxpop.phonicfactory.com,https://vox-pop--vox-pop-simple.us-east4.hosted.app,http://localhost:9002,http://localhost:5173"
+      availability:
+          - RUNTIME
