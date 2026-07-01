@@ -9,7 +9,8 @@ import {
 import { SipEnrichmentSchema, type ConnectorConfigRecord } from 'shared/types/records';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
-import { userService, connectorConfigService } from '../../outbound/firebase/core-services-firebase.js';
+import { connectorConfigService } from '../../outbound/firebase/connector-config-service.js';
+import { loadUserProfile } from '../../outbound/firebase/user-profile-read.js';
 import { getAdminDb } from '../../../lib/firebase-admin.js';
 import { logger } from '../../../lib/logger.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
@@ -177,7 +178,11 @@ app.openapi(getChannelsRoute, async (c) => {
     const uid = c.get('viewerUid')!;
 
     const [profile, telephony, hasSip] = await Promise.all([
-        userService.getUserDataByUid(uid),
+        // Owner viewing their own channels; `loadUserProfile` reads users/{uid}
+        // → ProfileView (the exact projection core-api's userService.getUserDataByUid
+        // returned — both are `getProfileByUid`). Only `bluesky?.did` + existence
+        // are used here. The full /users surface lands on the BFF later (Stance A).
+        loadUserProfile(uid),
         readTelephony(uid),
         readHasSip(uid),
     ]);

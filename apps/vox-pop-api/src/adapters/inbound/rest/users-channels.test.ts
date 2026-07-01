@@ -11,17 +11,12 @@ import type { ChannelView } from 'shared/types/channels';
 // SIP enrichment snapshot the getAdminDb mock returns — mutated per test.
 let sipSnap: { exists: boolean; data: () => unknown } = { exists: false, data: () => undefined };
 
-vi.mock('../../outbound/firebase/core-services-firebase.js', () => ({
-    userService: { getUserDataByUid: vi.fn() },
+vi.mock('../../outbound/firebase/connector-config-service.js', () => ({
     connectorConfigService: { getConfig: vi.fn() },
-    callForwardingService: {},
-    screeningService: {},
-    organizationService: {},
-    promptService: {},
-    feedService: {},
-    hydrationService: {},
-    replyService: {},
-    firebaseCoreServices: {},
+}));
+
+vi.mock('../../outbound/firebase/user-profile-read.js', () => ({
+    loadUserProfile: vi.fn(),
 }));
 
 vi.mock('../../../lib/auth/session-verifier.js', () => ({
@@ -38,14 +33,14 @@ vi.mock('../../../lib/firebase-admin.js', () => ({
     }),
     getAdmin: () => ({}),
     getAdminAuth: () => ({}),
-    getAdminStorage: () => ({}),
     isUsingEmulator: () => false,
 }));
 
 process.env.LOG_LEVEL = 'silent';
 
 const { app } = await import('../../../app.js');
-const { userService, connectorConfigService } = await import('../../outbound/firebase/core-services-firebase.js');
+const { connectorConfigService } = await import('../../outbound/firebase/connector-config-service.js');
+const { loadUserProfile } = await import('../../outbound/firebase/user-profile-read.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 
 const VALID_SIP = { sipUri: 'sip:u1@vox-pop', sipUsername: 'u1', sipSecret: 's', provider: 'twilio' };
@@ -81,7 +76,7 @@ describe('GET /api/v1/users/me/channels', () => {
 
     it('404s when the profile is missing', async () => {
         vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1' });
-        vi.mocked(userService.getUserDataByUid).mockResolvedValue(null);
+        vi.mocked(loadUserProfile).mockResolvedValue(null);
         vi.mocked(connectorConfigService.getConfig).mockResolvedValue(null);
 
         const res = await app().request('/api/v1/users/me/channels', {
@@ -92,7 +87,7 @@ describe('GET /api/v1/users/me/channels', () => {
 
     it('projects a bare user: always-on active, others unconfigured/coming-soon', async () => {
         vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1' });
-        vi.mocked(userService.getUserDataByUid).mockResolvedValue({ id: 'u-1' } as never);
+        vi.mocked(loadUserProfile).mockResolvedValue({ id: 'u-1' } as never);
         vi.mocked(connectorConfigService.getConfig).mockResolvedValue(null);
 
         const res = await app().request('/api/v1/users/me/channels', {
@@ -129,7 +124,7 @@ describe('GET /api/v1/users/me/channels', () => {
 
     it('reflects a configured user: telephony active, SIP present, Bluesky linked', async () => {
         vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1' });
-        vi.mocked(userService.getUserDataByUid).mockResolvedValue({
+        vi.mocked(loadUserProfile).mockResolvedValue({
             id: 'u-1',
             bluesky: { handle: 'me.bsky.social', did: 'did:plc:abc' },
         } as never);
@@ -160,7 +155,7 @@ describe('GET /api/v1/users/me/channels', () => {
         // but toggled OFF (enabled false), while a SIP address is provisioned.
         // SIP makes the channel reachable on its own, so it stays active+enabled.
         vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1' });
-        vi.mocked(userService.getUserDataByUid).mockResolvedValue({ id: 'u-1' } as never);
+        vi.mocked(loadUserProfile).mockResolvedValue({ id: 'u-1' } as never);
         vi.mocked(connectorConfigService.getConfig).mockResolvedValue(
             mkTelephony({ enabled: false, status: { state: 'active', detail: 'Verified' } }),
         );

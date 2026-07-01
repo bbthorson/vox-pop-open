@@ -7,23 +7,13 @@ import { NotFoundError } from 'shared/errors';
  * (a Bearer header resolves to a fixed uid). Mirrors the people.test harness.
  */
 
-vi.mock('../../outbound/firebase/core-services-firebase.js', () => ({
+vi.mock('../../outbound/firebase/screening-service.js', () => ({
     screeningService: {
         listRules: vi.fn(),
         createRule: vi.fn(),
         updateRule: vi.fn(),
         deleteRule: vi.fn(),
     },
-    // Other services referenced by sibling route modules at import time.
-    feedService: {},
-    userService: {},
-    organizationService: {},
-    promptService: {},
-    hydrationService: {},
-    replyService: {},
-    callForwardingService: {},
-    rssService: {},
-    firebaseCoreServices: {},
 }));
 
 vi.mock('../../../lib/auth/session-verifier.js', () => ({
@@ -34,14 +24,13 @@ vi.mock('../../../lib/firebase-admin.js', () => ({
     getAdminDb: () => ({ collection: () => ({ doc: () => ({}) }) }),
     getAdmin: () => ({}),
     getAdminAuth: () => ({}),
-    getAdminStorage: () => ({}),
     isUsingEmulator: () => false,
 }));
 
 process.env.LOG_LEVEL = 'silent';
 
 const { app } = await import('../../../app.js');
-const { screeningService } = await import('../../outbound/firebase/core-services-firebase.js');
+const { screeningService } = await import('../../outbound/firebase/screening-service.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 
 const BASE = '/api/v1/users/me/screening';

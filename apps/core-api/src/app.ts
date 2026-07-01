@@ -15,7 +15,6 @@ import { repliesRoute } from './adapters/inbound/rest/replies.js';
 import { systemRepliesRoute } from './adapters/inbound/rest/system-replies.js';
 import { usersRoute } from './adapters/inbound/rest/users.js';
 import { usersMeRoute } from './adapters/inbound/rest/users-me.js';
-import { usersChannelsRoute } from './adapters/inbound/rest/users-channels.js';
 import { usersActionsRoute } from './adapters/inbound/rest/users-actions.js';
 import { usersProfileRoute } from './adapters/inbound/rest/users-profile.js';
 import { audioRoute } from './adapters/inbound/rest/audio.js';
@@ -24,7 +23,6 @@ import { audioUploadRoute } from './adapters/inbound/rest/audio-upload.js';
 import { audioUploadPendingRoute } from './adapters/inbound/rest/audio-upload-pending.js';
 import { organizationsRoute } from './adapters/inbound/rest/organizations.js';
 import { callForwardingLookupRoute } from './adapters/inbound/rest/call-forwarding-lookup.js';
-import { screeningRoute } from './adapters/inbound/rest/screening.js';
 import { rateLimitCheckRoute } from './adapters/inbound/rest/rate-limit-check.js';
 import { atprotoRoute } from './adapters/inbound/rest/atproto.js';
 import { systemAtprotoStateRoute } from './adapters/inbound/rest/system-atproto-state.js';
@@ -146,10 +144,10 @@ export function app(): OpenAPIHono {
     // Register the more specific `/me` mount FIRST so Hono prefers it over the
     // `/:handle` parameter match (handle="me" would otherwise hit usersRoute
     // and 404 on user lookup).
-    // Register the more-specific `/me/screening` mount before `/me` so it isn't
-    // shadowed by usersMeRoute.
-    a.route('/api/v1/users/me/screening', screeningRoute);
-    a.route('/api/v1/users/me/channels', usersChannelsRoute);
+    // `users/me/screening` (screening allowlist) and `users/me/channels`
+    // (channels read-model) relocated to the Vox Pop BFF (`@vox-pop/api`) in
+    // Stream 4 Phase A3 — both are app concerns (ScreeningService is in
+    // @vox-pop/hosted; channels composes the connector envelope + SIP + identity).
     a.route('/api/v1/users/me', usersMeRoute);
     a.route('/api/v1/users', usersActionsRoute);
     a.route('/api/v1/users', usersRoute);

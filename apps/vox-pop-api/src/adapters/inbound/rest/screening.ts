@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { ScreeningRuleInputSchema, ScreeningRuleUpdateSchema } from 'shared/api-codecs';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
-import { screeningService } from '../../outbound/firebase/core-services-firebase.js';
+import { screeningService } from '../../outbound/firebase/screening-service.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 
 /**
