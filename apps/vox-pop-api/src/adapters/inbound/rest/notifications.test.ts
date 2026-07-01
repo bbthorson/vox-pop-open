@@ -12,16 +12,6 @@ vi.mock('../../outbound/firebase/fcm-token-store.js', () => ({
     disableFcmToken: vi.fn(),
 }));
 
-vi.mock('../../outbound/firebase/core-services-firebase.js', () => ({
-    feedService: {},
-    userService: {},
-    organizationService: {},
-    promptService: {},
-    hydrationService: {},
-    replyService: {},
-    firebaseCoreServices: {},
-}));
-
 vi.mock('../../../lib/auth/session-verifier.js', () => ({
     sessionVerifier: { verifyToken: vi.fn() },
 }));
@@ -30,7 +20,6 @@ vi.mock('../../../lib/firebase-admin.js', () => ({
     getAdminDb: () => ({ collection: () => ({ doc: () => ({}) }) }),
     getAdmin: () => ({}),
     getAdminAuth: () => ({}),
-    getAdminStorage: () => ({}),
     isUsingEmulator: () => false,
 }));
 

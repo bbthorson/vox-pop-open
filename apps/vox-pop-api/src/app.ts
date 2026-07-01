@@ -5,6 +5,7 @@ import { errorHandler } from './middleware/error-handler.js';
 import { connectorsRoute } from './adapters/inbound/rest/connectors.js';
 import { connectorsSystemRoute } from './adapters/inbound/rest/connectors-system.js';
 import { organizationsRoute } from './adapters/inbound/rest/organizations.js';
+import { notificationsRoute } from './adapters/inbound/rest/notifications.js';
 
 /**
  * Hono app factory for the Vox Pop BFF (`@vox-pop/api`) — the app-layer
@@ -18,10 +19,10 @@ import { organizationsRoute } from './adapters/inbound/rest/organizations.js';
  * core-api, so the Phase-B repoint is a base-URL swap, not a path rewrite).
  *
  * **A3 (in progress):** app-layer route families are lifted out of core-api one
- * PR at a time. **connectors** + **organizations** have landed; notifications →
- * screening/channels → users-actions → call-forwarding/rate-limit follow. The
- * Antiphony HTTP client (A4) was pulled forward for the two legacy-coupled org
- * reads that proxy to core-api. See specs/vox-pop-bff.md.
+ * PR at a time. **connectors** + **organizations** + **notifications** have
+ * landed; screening/channels → users-actions → call-forwarding/rate-limit
+ * follow. The Antiphony HTTP client (A4) was pulled forward for the two
+ * legacy-coupled org reads that proxy to core-api. See specs/vox-pop-bff.md.
  *
  * Exported as a factory so tests build a fresh app per test.
  */
@@ -90,6 +91,10 @@ export function app(): Hono {
     // the two legacy prompt/feed-coupled reads (/{orgId}/prompts,
     // /slug/{slug}/profile) proxy to core-api via the Antiphony HTTP client.
     a.route('/api/v1/organizations', organizationsRoute);
+
+    // Notifications (Vox Pop app) — FCM device-token register/disable, per-viewer.
+    // Self-contained: a two-method Firestore token store, no shared service.
+    a.route('/api/v1/notifications', notificationsRoute);
 
     // 5. Error handler — last, via onError so it catches throws from any
     //    middleware or handler above.

@@ -23,7 +23,6 @@ import { promptsPublicRoute } from './adapters/inbound/rest/prompts-public.js';
 import { audioUploadRoute } from './adapters/inbound/rest/audio-upload.js';
 import { audioUploadPendingRoute } from './adapters/inbound/rest/audio-upload-pending.js';
 import { organizationsRoute } from './adapters/inbound/rest/organizations.js';
-import { notificationsRoute } from './adapters/inbound/rest/notifications.js';
 import { callForwardingLookupRoute } from './adapters/inbound/rest/call-forwarding-lookup.js';
 import { screeningRoute } from './adapters/inbound/rest/screening.js';
 import { rateLimitCheckRoute } from './adapters/inbound/rest/rate-limit-check.js';
@@ -174,7 +173,9 @@ export function app(): OpenAPIHono {
     // coupled reads (`/slug/{slug}/profile`, `/{orgId}/prompts`) stay here as the
     // legacy backend the BFF proxies to; Phase 5 retires them with legacy prompts.
     a.route('/api/v1/organizations', organizationsRoute);
-    a.route('/api/v1/notifications', notificationsRoute);
+    // Notifications (FCM device-token register/disable) relocated to the Vox Pop
+    // BFF (`@vox-pop/api`) in Stream 4 Phase A3 — a self-contained per-user token
+    // store, no Antiphony platform dependency.
     a.route('/api/v1/call-forwarding', callForwardingLookupRoute);
     a.route('/api/v1/system/replies', systemRepliesRoute);
     // PR-F3b stage 1: apps/web's rate-limit shim calls this endpoint
