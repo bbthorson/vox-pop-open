@@ -42,8 +42,11 @@ out to Antiphony + connectors + (later) third-party enrichment.
   Firestore collections directly (connectors/orgs/screening/…) **and** calls
   `api.antiphony.dev` over HTTP for posts/audio. It is *not* a thin stateless
   gateway — it keeps `firebase-admin` for the data it owns.
-- **`apps/web`** is a pure HTTP client of the BFF (single origin). The BFF
-  proxies Antiphony so the client never holds two base URLs.
+- **`apps/web`** is a pure HTTP client of the BFF for app traffic. The BFF
+  **composes** (not bare-proxies) Antiphony posts + app-enrichment + prompt/reply
+  rules server-side. Two carve-outs go direct: audio **bytes** (FE → CDN via
+  signed URLs) and **public embeds** (may read Antiphony directly). See
+  [`stream4-forward-plan.md`](./stream4-forward-plan.md) § Target architecture.
 
 ## The dependency boundary (the load-bearing rule)
 
@@ -67,6 +70,15 @@ platform services (audio-posts, hydration, atproto-lexicon, storage, actor
 identity) — a wanted side effect.
 
 ## Route-ownership split
+
+> **⚠️ Partly superseded** by [`stream4-forward-plan.md`](./stream4-forward-plan.md)
+> § F7. The "Stays in `apps/core-api` (Antiphony platform)" list below assumed
+> `apps/core-api` *was* Antiphony's in-repo source of truth. Antiphony has since
+> graduated to its own repo + project (`antiphony-core` / api.antiphony.dev), so
+> **nothing platform stays in this repo** — the entire `apps/core-api` surface
+> (incl. `audio`/`resolve`/`atproto`) is legacy and retired at F7. The lists
+> below are still accurate as the record of what the *app* owns (the "Moves"
+> list), which is what actually shipped in A3.
 
 Each **moving** route is a three-layer lift, mirroring `apps/relationships`:
 1. handler `apps/core-api/.../inbound/rest/X.ts` → `apps/vox-pop-api/.../rest/X.ts`
@@ -162,33 +174,34 @@ attribution detail.
 
 ## Phasing
 
-**Phase A — stand up the BFF (this spec).** Independently green at each step.
+**Phase A — stand up the BFF (this spec). ✅ complete** except backend
+provisioning (see forward-plan F0). Independently green at each step.
 
-- **A1.** Scaffold `apps/vox-pop-api` from the `apps/relationships` template
+- **A1. ✅** Scaffold `apps/vox-pop-api` from the `apps/relationships` template
   (package.json, esbuild, tsconfig, eslint with the `@antiphony/core` ban, app
-  factory, middleware, `apphosting.yaml`). Empty route surface; `/health`.
-  *Verify:* `npm run typecheck -w @vox-pop/api && npm run lint -w @vox-pop/api`.
-- **A2.** Relocate app-layer domain services `@antiphony/core` → `@vox-pop/hosted`
-  (organizations, screening, connector-config, call-forwarding, rss). Re-point
-  core-api's existing imports. *Verify:* `npm run typecheck && npm run test -w @antiphony/core -w @vox-pop/hosted`.
-- **A3.** Move routes + bindings into the BFF, one family per PR (connectors →
+  factory, middleware, `apphosting.yaml`). Empty route surface; `/health`. (#684)
+- **A2. ✅** Relocate app-layer domain services `@antiphony/core` → `@vox-pop/hosted`
+  (organizations, screening, connector-config, call-forwarding; rss retired). (#685, #686)
+- **A3. ✅** Move routes + bindings into the BFF, one family per PR (connectors →
   organizations → notifications → screening/channels → users-actions →
-  call-forwarding/rate-limit). Delete each from core-api as it lands. *Verify
-  per family:* the family's tests under the BFF + core-api still green.
-- **A4.** Add the Antiphony HTTP client; wire any moved route that needed
-  canonical posts/audio to it. *Verify:* BFF tests, no `@antiphony/core` import
-  in the BFF (lint).
-- **A5.** Deploy wiring: `apphosting.yaml` + Secret Manager + `ALLOWED_ORIGINS`;
-  add `NEXT_PUBLIC_VOXPOP_API_BASE_URL`. **Do NOT** add the BFF to the public
-  mirror `SUBTREES` (it's closed app-layer).
+  call-forwarding/rate-limit). Deleted each from core-api as it landed. (#687–#692)
+- **A4. ✅** Antiphony HTTP client (`antiphony-client.ts`), bootstrapped with the
+  organizations family for the 2 legacy-coupled org reads. (#688)
+- **A5 part 1. ✅** Repointed `apps/telephony` at the BFF (`service: 'voxpop'`
+  selector: forwarding.ts → BFF, ivr-service.ts → platform) + added the BFF's
+  missing `SYSTEM_AUTH_TOKEN`. (#693)
+- **A5 part 2 → F0 in the forward plan:** provision the `vox-pop-api` App Hosting
+  backend. **Do NOT** add the BFF to any public mirror `SUBTREES` (closed
+  app-layer).
 
-**Phase B — repoint `apps/web`** at the BFF as its single origin (the BFF
-proxies Antiphony for posts/audio). Folds into Stream 4 read/write repoint.
-
-**Phases 1–5 (original Stream 4)** fold in unchanged in intent, now anchored on
-the BFF: producers write `audio.post` to Antiphony **through the BFF's Antiphony
-client**; app-enrichment lands in `@vox-pop/hosted` (never `@antiphony/shared`);
-legacy deletion last.
+**Phase B and original Stream 4 phases 1–5 are SUPERSEDED** by
+[`stream4-forward-plan.md`](./stream4-forward-plan.md). Product is single-user +
+nuke-able and the front-ends are being reworked, so we drop the careful data
+migration and legacy-view preservation: the BFF **composes** greenfield
+prompt/reply views over Antiphony `/posts` + app-enrichment, the write surface is
+just **create-prompt + create-reply**, data is **one-time-seeded** (not
+migrated), and `apps/core-api` is **retired**, not kept as apps/web's origin. See
+that doc for the F0–F7 forward phases.
 
 ## Open decisions
 
@@ -198,10 +211,15 @@ legacy deletion last.
 - [x] **Identity seam** → Antiphony = PII-free actor (no DID required); Vox Pop
       owns full identity + PII + contact resolution; PII never crosses to
       Antiphony. Interim: hydrator read-projection ok. See "Identity ownership".
-- [ ] Ratify remaining judgment calls: `rss` (→ BFF) and `resolve` (→ BFF owns,
-      calls Antiphony for the actor half).
-- [ ] Does the BFF proxy Antiphony per-request (pass-through) or compose
-      (merge Antiphony view + app-enrichment server-side)? Lean **compose** —
-      it's the BFF's whole reason to exist (the read-repoint needs the merge).
+- [x] **`rss`** → retired entirely (#686), not moved.
+- [x] **FE topology** → app traffic goes **through the BFF** (not FE-talks-to-both);
+      audio bytes go **FE → CDN** via signed URLs; **public embeds may read
+      Antiphony directly**. See `stream4-forward-plan.md` § Target architecture.
+- [x] **Proxy vs compose** → **compose** (merge Antiphony post + app-enrichment +
+      prompt/reply rules server-side). The prompt-vs-reply rules are app policy and
+      belong in the BFF, which settles this.
+- [ ] `resolve` ownership (→ BFF owns, calls Antiphony for the actor half) — still
+      to ratify when the read layer (forward-plan F2) is built.
 - [ ] Antiphony auth: how the BFF authenticates to `api.antiphony.dev`
       (service token vs forwarded user bearer) — affects multi-tenant `originAppId`.
+      Tracked as forward-plan **F1**.
