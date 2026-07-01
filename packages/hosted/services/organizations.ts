@@ -7,29 +7,29 @@ import {
     OrgInviteRecordSchema,
 } from 'shared/types/records';
 import type { OrganizationView, OrganizationMemberView, OrgInviteView } from 'shared/types/views';
-import type { CoreServices } from '../ports/core-services';
+import { NotFoundError } from 'shared/errors';
 import type { OrganizationDependencies } from '../ports/organizations-dependencies';
 
 /**
  * OrganizationService is the business-logic layer for organizations, members,
  * and invites: validation, hydration, role enforcement. Data access is
- * delegated to an injected `OrganizationDependencies` binding; peer-service
- * access (specifically, HydrationService for view building) flows through
- * the injected `CoreServices` (Phase 2.5 DI container).
+ * delegated to an injected `OrganizationDependencies` binding.
  *
- * Lives in `packages/core/` as of Task E.4. The Firebase-backed binding and
- * singleton construction live in `apps/web/src/services/organizations.ts`
- * as the composition layer.
+ * Relocated from `@antiphony/core` to `@vox-pop/hosted` in Stream 4 Phase A3.
+ * Organizations are a Vox Pop **app** concern (not an Antiphony platform
+ * service), so the service moves to the closed app-layer package alongside
+ * connector-config / screening / call-forwarding. See specs/vox-pop-bff.md.
+ *
+ * As part of the move it absorbed the org/member/invite **view hydration**
+ * that previously lived on the core `HydrationService` — orgs were its only
+ * consumer, so folding it in here removes the last `CoreServices` coupling
+ * and makes the service self-contained (just its own `deps` binding). The
+ * former `services.hydration.hydrate*` calls are now the public
+ * `hydrateOrganization` / `hydrateOrganizations` / `hydrateMembers` /
+ * `hydrateInvite` methods below.
  */
 export class OrganizationService {
-    /**
-     * Both params required — core cannot import the Firebase-backed default
-     * bindings. Composition lives in `apps/web/`.
-     */
-    constructor(
-        private readonly deps: OrganizationDependencies,
-        private readonly services: CoreServices,
-    ) {}
+    constructor(private readonly deps: OrganizationDependencies) {}
 
     // =========================================================================
     // Organization CRUD
@@ -108,7 +108,7 @@ export class OrganizationService {
         if (currentUserId) {
             role = (await this.deps.getMemberRole(orgId, currentUserId)) || undefined;
         }
-        return this.services.hydration.hydrateOrganization(record, role);
+        return this.hydrateOrganization(record, role);
     }
 
     /**
@@ -122,7 +122,7 @@ export class OrganizationService {
         if (currentUserId) {
             role = (await this.deps.getMemberRole(record.id, currentUserId)) || undefined;
         }
-        return this.services.hydration.hydrateOrganization(record, role);
+        return this.hydrateOrganization(record, role);
     }
 
     /**
@@ -131,7 +131,7 @@ export class OrganizationService {
     async getUserOrganizations(userId: string): Promise<OrganizationView[]> {
         const records = await this.deps.getOrganizationsForMember(userId);
         if (records.length === 0) return [];
-        return this.services.hydration.hydrateOrganizations(records, userId);
+        return this.hydrateOrganizations(records, userId);
     }
 
     // =========================================================================
@@ -158,7 +158,7 @@ export class OrganizationService {
      */
     async getMembers(orgId: string): Promise<OrganizationMemberView[]> {
         const records = await this.deps.listMembers(orgId);
-        return this.services.hydration.hydrateMembers(records);
+        return this.hydrateMembers(records);
     }
 
     /**
@@ -247,7 +247,7 @@ export class OrganizationService {
     async getInvite(orgId: string, inviteId: string): Promise<OrgInviteView | null> {
         const record = await this.deps.getInviteById(orgId, inviteId);
         if (!record) return null;
-        return this.services.hydration.hydrateInvite(record);
+        return this.hydrateInvite(record);
     }
 
     /**
@@ -284,4 +284,73 @@ export class OrganizationService {
         return validated;
     }
 
+    // =========================================================================
+    // View Hydration (folded from the core HydrationService in Phase A3 — orgs
+    // were its only consumer). Pure record → View shaping over `deps` reads.
+    // =========================================================================
+
+    /** Hydrate an organization record into its client-facing View. */
+    async hydrateOrganization(
+        record: OrganizationRecord,
+        currentUserRole?: 'owner' | 'admin' | 'member',
+    ): Promise<OrganizationView> {
+        const memberCount = await this.deps.countOrgMembers(record.id);
+        return {
+            record,
+            memberCount,
+            currentUserRole,
+        };
+    }
+
+    /**
+     * Hydrate many organization records. When `currentUserId` is supplied, each
+     * View's `currentUserRole` reflects that viewer's membership.
+     */
+    async hydrateOrganizations(
+        records: OrganizationRecord[],
+        currentUserId?: string,
+    ): Promise<OrganizationView[]> {
+        if (!records.length) return [];
+        return Promise.all(
+            records.map(async (r) => {
+                let role: 'owner' | 'admin' | 'member' | undefined = undefined;
+                if (currentUserId) {
+                    role = (await this.deps.getMemberRole(r.id, currentUserId)) ?? undefined;
+                }
+                return this.hydrateOrganization(r, role);
+            }),
+        );
+    }
+
+    /** Hydrate a single member record into its View (record + profile). */
+    async hydrateMember(record: OrganizationMemberRecord): Promise<OrganizationMemberView> {
+        const loaded = await this.deps.loadUser(record.userId);
+        if (!loaded) throw new NotFoundError(`User profile not found for member ${record.userId}`);
+        return {
+            record,
+            profile: loaded,
+        };
+    }
+
+    /** Hydrate many member records into Views. */
+    async hydrateMembers(records: OrganizationMemberRecord[]): Promise<OrganizationMemberView[]> {
+        return Promise.all(records.map((r) => this.hydrateMember(r)));
+    }
+
+    /** Hydrate an invite record into its View (inviter name + org name). */
+    async hydrateInvite(record: OrgInviteRecord, prefetchedOrgName?: string): Promise<OrgInviteView> {
+        const inviterProfile = await this.deps.loadUser(record.invitedBy);
+
+        let orgName: string = prefetchedOrgName || '';
+        if (!orgName) {
+            const loaded = await this.deps.getOrgName(record.orgId);
+            orgName = loaded || 'Unknown Organization';
+        }
+
+        return {
+            record,
+            inviterName: inviterProfile?.displayName || inviterProfile?.handle || 'Unknown User',
+            orgName,
+        };
+    }
 }

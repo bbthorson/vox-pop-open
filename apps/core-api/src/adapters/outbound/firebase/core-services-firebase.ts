@@ -1,5 +1,5 @@
 import { UserService } from '@antiphony/core/services/users';
-import { OrganizationService } from '@antiphony/core/services/organizations';
+import { OrganizationService } from '@vox-pop/hosted';
 import { HydrationService } from '@antiphony/core/services/hydration';
 import { FeedService } from '@antiphony/core/services/feeds';
 import { PromptService } from '@antiphony/core/services/prompts';
@@ -115,10 +115,11 @@ export const firebaseCoreServices: CoreServices = {
  */
 export const hydrationService = new HydrationService(firebaseHydrationDependencies);
 export const userService = new UserService(firebaseUserDependencies, firebaseCoreServices, logger);
-export const organizationService = new OrganizationService(
-    firebaseOrganizationDependencies,
-    firebaseCoreServices,
-);
+// OrganizationService relocated to @vox-pop/hosted (Stream 4 Phase A3) and made
+// self-contained: it absorbed the org/member/invite view hydration that used to
+// flow through firebaseCoreServices.hydration, so it now takes only its own
+// Firebase binding (which gained countOrgMembers/loadUser/getOrgName).
+export const organizationService = new OrganizationService(firebaseOrganizationDependencies);
 export const promptService = new PromptService(firebasePromptDependencies, firebaseCoreServices, logger);
 export const replyService = new ReplyService(firebaseReplyDependencies, firebaseCoreServices, logger);
 export const feedService = new FeedService(firebaseCoreServices, logger);

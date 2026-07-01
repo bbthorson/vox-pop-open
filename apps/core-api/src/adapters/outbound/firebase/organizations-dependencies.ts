@@ -9,7 +9,8 @@ import type {
     OrganizationMemberRecord,
     OrgInviteRecord,
 } from 'shared/types/records';
-import type { OrganizationDependencies } from '@antiphony/core/ports/organizations-dependencies';
+import type { OrganizationDependencies } from '@vox-pop/hosted';
+import { firebaseUserDependencies } from './users-dependencies.js';
 
 export type { OrganizationDependencies };
 
@@ -198,6 +199,31 @@ export const firebaseOrganizationDependencies: OrganizationDependencies = {
 
     async updateInviteStatus(orgId: string, inviteId: string, status: OrgInviteRecord['status']) {
         await invitesCollection(orgId).doc(inviteId).update({ status });
+    },
+
+    // --- View hydration reads (folded from the core HydrationService into
+    //     OrganizationService in Stream 4 Phase A3; parity with the former
+    //     firebaseHydrationDependencies org impls) ---
+
+    async countOrgMembers(orgId: string) {
+        const snapshot = await membersCollection(orgId).count().get();
+        return snapshot.data().count;
+    },
+
+    async loadUser(id: string) {
+        // Naive single-read: delegate to the users binding. Core-api is
+        // per-request atomic (no RSC render-lifecycle to batch across), so a
+        // single read is correct — see hydration-dependencies.ts for the
+        // DataLoader rationale that does NOT apply here.
+        if (!id || !id.trim()) return null;
+        return firebaseUserDependencies.getProfileByUid(id);
+    },
+
+    async getOrgName(orgId: string) {
+        if (!orgId || !orgId.trim()) return null;
+        const doc = await orgsCollection().doc(orgId).get();
+        if (!doc.exists) return null;
+        return (doc.data()?.name as string) || null;
     },
 
     now(): Date {

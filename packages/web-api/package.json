@@ -12,6 +12,7 @@
   "dependencies": {
     "@antiphony/core": "*",
     "@antiphony/shared": "*",
+    "@vox-pop/hosted": "*",
     "jose": "^4.15.9",
     "pino": "^9.5.0",
     "server-only": "^0.0.1",

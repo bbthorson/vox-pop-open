@@ -4,6 +4,7 @@ import { requestId } from './middleware/request-id.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { connectorsRoute } from './adapters/inbound/rest/connectors.js';
 import { connectorsSystemRoute } from './adapters/inbound/rest/connectors-system.js';
+import { organizationsRoute } from './adapters/inbound/rest/organizations.js';
 
 /**
  * Hono app factory for the Vox Pop BFF (`@vox-pop/api`) — the app-layer
@@ -17,10 +18,10 @@ import { connectorsSystemRoute } from './adapters/inbound/rest/connectors-system
  * core-api, so the Phase-B repoint is a base-URL swap, not a path rewrite).
  *
  * **A3 (in progress):** app-layer route families are lifted out of core-api one
- * PR at a time. **connectors** (control plane + system ingestion) has landed;
- * organizations → notifications → screening/channels → users-actions →
- * call-forwarding/rate-limit follow. The Antiphony HTTP client lands in A4.
- * See specs/vox-pop-bff.md.
+ * PR at a time. **connectors** + **organizations** have landed; notifications →
+ * screening/channels → users-actions → call-forwarding/rate-limit follow. The
+ * Antiphony HTTP client (A4) was pulled forward for the two legacy-coupled org
+ * reads that proxy to core-api. See specs/vox-pop-bff.md.
  *
  * Exported as a factory so tests build a fresh app per test.
  */
@@ -84,6 +85,11 @@ export function app(): Hono {
     // Connector status-report (ingestion plane, system-auth) — connectors
     // report their own status here; deliberately off the user config surface.
     a.route('/api/v1/system/connectors', connectorsSystemRoute);
+
+    // Organizations (Vox Pop app) — CRUD/membership/invites served natively;
+    // the two legacy prompt/feed-coupled reads (/{orgId}/prompts,
+    // /slug/{slug}/profile) proxy to core-api via the Antiphony HTTP client.
+    a.route('/api/v1/organizations', organizationsRoute);
 
     // 5. Error handler — last, via onError so it catches throws from any
     //    middleware or handler above.

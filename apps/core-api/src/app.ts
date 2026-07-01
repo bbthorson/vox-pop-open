@@ -169,6 +169,10 @@ export function app(): OpenAPIHono {
     // BFF (`@vox-pop/api`) in Stream 4 Phase A3 — both `/api/v1/connectors/*`
     // (user config) and `/api/v1/system/connectors/*` (ingestion) now live there.
     a.route('/api/v1/prompts/public', promptsPublicRoute);
+    // Organizations: the CRUD/membership/invite surface moved to the Vox Pop BFF
+    // (`@vox-pop/api`) in Stream 4 Phase A3. Only the two legacy prompt/feed-
+    // coupled reads (`/slug/{slug}/profile`, `/{orgId}/prompts`) stay here as the
+    // legacy backend the BFF proxies to; Phase 5 retires them with legacy prompts.
     a.route('/api/v1/organizations', organizationsRoute);
     a.route('/api/v1/notifications', notificationsRoute);
     a.route('/api/v1/call-forwarding', callForwardingLookupRoute);

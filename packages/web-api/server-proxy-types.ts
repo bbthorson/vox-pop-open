@@ -1,7 +1,10 @@
 import type { PromptService } from '@antiphony/core/services/prompts';
 import type { FeedService } from '@antiphony/core/services/feeds';
 import type { UserService } from '@antiphony/core/services/users';
-import type { OrganizationService } from '@antiphony/core/services/organizations';
+// OrganizationService relocated to @vox-pop/hosted in Stream 4 Phase A3
+// (organizations are an app concern). Type-only import for the serverProxy
+// contract; resolves via the `@vox-pop/hosted/*` tsconfig path.
+import type { OrganizationService } from '@vox-pop/hosted/services/organizations';
 import type { ReplyFeedFilters } from '@antiphony/core/services/replies';
 import type { ReplyView } from 'shared/types/views';
 

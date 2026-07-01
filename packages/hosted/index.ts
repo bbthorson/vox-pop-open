@@ -61,3 +61,11 @@ export type { ConnectorConfigDependencies } from './ports/connector-config-depen
 
 export { CallForwardingService } from './services/call-forwarding';
 export type { CallForwardingDependencies } from './ports/call-forwarding-dependencies';
+
+// OrganizationService relocated from @antiphony/core in Stream 4 Phase A3
+// (organizations are an app concern). It absorbed the org/member/invite view
+// hydration that used to live on the core HydrationService — so it's now
+// self-contained on its own deps binding (no CoreServices). The Firebase
+// binding lives in apps/core-api (and apps/vox-pop-api once the routes move).
+export { OrganizationService } from './services/organizations';
+export type { OrganizationDependencies } from './ports/organizations-dependencies';

@@ -3,15 +3,24 @@ import type {
     OrganizationMemberRecord,
     OrgInviteRecord,
 } from 'shared/types/records';
+import type { ProfileView } from 'shared/types/views';
 
 /**
  * OrganizationDependencies is the portable interface that OrganizationService
- * uses to access the underlying data store. Lives in `packages/core/`
- * alongside the class; the Firestore-backed default implementation lives
- * in `apps/web/src/services/organizations-dependencies.ts` as the binding.
+ * uses to access the underlying data store. Storage-agnostic; the Firebase
+ * binding lives in the deployable (`apps/core-api`, and `apps/vox-pop-api`
+ * once the org routes move there in Stream 4 Phase A3).
+ *
+ * Relocated from `@antiphony/core` to `@vox-pop/hosted` in Stream 4 Phase A3:
+ * organizations are a Vox Pop **app** concern, not an Antiphony platform
+ * service. See specs/vox-pop-bff.md § "The dependency boundary".
  *
  * Member docs are keyed on `userId` (the caller supplies the ID), so there is
  * no `newMemberId()` — only `newOrganizationId()` and `newInviteId()`.
+ *
+ * The `countOrgMembers` / `loadUser` / `getOrgName` reads back the view
+ * hydration folded into `OrganizationService` (previously reached through the
+ * core `HydrationService`; orgs were its only consumer).
  */
 export interface OrganizationDependencies {
     // --- Organizations ---
@@ -83,6 +92,20 @@ export interface OrganizationDependencies {
         inviteId: string,
         status: OrgInviteRecord['status'],
     ): Promise<void>;
+
+    // --- View hydration reads (folded from HydrationService in Phase A3) ---
+
+    /** Total member count for an organization. Backs `hydrateOrganization`. */
+    countOrgMembers(orgId: string): Promise<number>;
+
+    /**
+     * Load a single user profile by UID, or null if missing. Backs member +
+     * invite hydration (member profile, inviter name).
+     */
+    loadUser(id: string): Promise<ProfileView | null>;
+
+    /** Human-readable org name by ID, or null if missing. Backs invite hydration. */
+    getOrgName(orgId: string): Promise<string | null>;
 
     /**
      * Current server time as a `Date`. Service code uses `Date` uniformly; the
