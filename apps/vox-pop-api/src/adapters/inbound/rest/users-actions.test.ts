@@ -12,16 +12,11 @@ const setCustomUserClaims = vi.fn();
 const getUserAuth = vi.fn();
 const userDocUpdate = vi.fn();
 
-vi.mock('../../outbound/firebase/core-services-firebase.js', () => ({
+vi.mock('../../outbound/firebase/organization-service.js', () => ({
     organizationService: {
         getMemberRole: vi.fn(),
         getUserOrganizations: vi.fn(),
     },
-    userService: {},
-    promptService: {},
-    replyService: {},
-    feedService: {},
-    firebaseCoreServices: {},
 }));
 
 vi.mock('../../../lib/auth/session-verifier.js', () => ({
@@ -49,14 +44,13 @@ vi.mock('../../../lib/firebase-admin.js', () => ({
         getUser: (uid: string) => getUserAuth(uid),
         setCustomUserClaims: (uid: string, claims: unknown) => setCustomUserClaims(uid, claims),
     }),
-    getAdminStorage: () => ({}),
     isUsingEmulator: () => false,
 }));
 
 process.env.LOG_LEVEL = 'silent';
 
 const { app } = await import('../../../app.js');
-const { organizationService } = await import('../../outbound/firebase/core-services-firebase.js');
+const { organizationService } = await import('../../outbound/firebase/organization-service.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 
 const bearerPost = (path: string, body: unknown) =>

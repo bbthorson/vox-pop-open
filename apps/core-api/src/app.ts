@@ -15,7 +15,6 @@ import { repliesRoute } from './adapters/inbound/rest/replies.js';
 import { systemRepliesRoute } from './adapters/inbound/rest/system-replies.js';
 import { usersRoute } from './adapters/inbound/rest/users.js';
 import { usersMeRoute } from './adapters/inbound/rest/users-me.js';
-import { usersActionsRoute } from './adapters/inbound/rest/users-actions.js';
 import { usersProfileRoute } from './adapters/inbound/rest/users-profile.js';
 import { audioRoute } from './adapters/inbound/rest/audio.js';
 import { promptsPublicRoute } from './adapters/inbound/rest/prompts-public.js';
@@ -149,7 +148,9 @@ export function app(): OpenAPIHono {
     // Stream 4 Phase A3 — both are app concerns (ScreeningService is in
     // @vox-pop/hosted; channels composes the connector envelope + SIP + identity).
     a.route('/api/v1/users/me', usersMeRoute);
-    a.route('/api/v1/users', usersActionsRoute);
+    // `users/switch-org` + `users/badges/read` (viewer actions) relocated to the
+    // Vox Pop BFF (`@vox-pop/api`) in Stream 4 Phase A3 — app-layer viewer state
+    // (active-org custom claim, badge resets) over the hosted OrganizationService.
     a.route('/api/v1/users', usersRoute);
     a.route('/api/v1/users', usersPromptsRoute);
     a.route('/api/v1/users', usersProfileRoute);

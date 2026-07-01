@@ -3,7 +3,7 @@ import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
 import { SwitchOrgRequestSchema, BadgeResetRequestSchema } from 'shared/api-codecs';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
-import { organizationService } from '../../outbound/firebase/core-services-firebase.js';
+import { organizationService } from '../../outbound/firebase/organization-service.js';
 import { getAdminDb, getAdminAuth } from '../../../lib/firebase-admin.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';

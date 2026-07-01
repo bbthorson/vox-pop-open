@@ -8,6 +8,7 @@ import { organizationsRoute } from './adapters/inbound/rest/organizations.js';
 import { notificationsRoute } from './adapters/inbound/rest/notifications.js';
 import { screeningRoute } from './adapters/inbound/rest/screening.js';
 import { usersChannelsRoute } from './adapters/inbound/rest/users-channels.js';
+import { usersActionsRoute } from './adapters/inbound/rest/users-actions.js';
 
 /**
  * Hono app factory for the Vox Pop BFF (`@vox-pop/api`) — the app-layer
@@ -22,9 +23,9 @@ import { usersChannelsRoute } from './adapters/inbound/rest/users-channels.js';
  *
  * **A3 (in progress):** app-layer route families are lifted out of core-api one
  * PR at a time. **connectors** + **organizations** + **notifications** +
- * **screening/channels** have landed; users-actions → call-forwarding/rate-limit
- * follow. The Antiphony HTTP client (A4) was pulled forward for the two
- * legacy-coupled org reads that proxy to core-api. See specs/vox-pop-bff.md.
+ * **screening/channels** + **users-actions** have landed; call-forwarding/
+ * rate-limit follow. The Antiphony HTTP client (A4) was pulled forward for the
+ * two legacy-coupled org reads that proxy to core-api. See specs/vox-pop-bff.md.
  *
  * Exported as a factory so tests build a fresh app per test.
  */
@@ -104,6 +105,11 @@ export function app(): Hono {
     // envelope + SIP enrichment + linked Bluesky identity into one inbound/outbound
     // list. Reuses the connector-config service + the BFF user-profile read.
     a.route('/api/v1/users/me/channels', usersChannelsRoute);
+    // Viewer actions (`users/switch-org`, `users/badges/read`) — active-org custom
+    // claim + notification badge resets. Uses the (hosted) OrganizationService for
+    // the membership check + org-claim denormalization. Mounted after the `/me/*`
+    // routes; its literal paths don't collide with them.
+    a.route('/api/v1/users', usersActionsRoute);
 
     // 5. Error handler — last, via onError so it catches throws from any
     //    middleware or handler above.

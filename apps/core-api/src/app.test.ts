@@ -65,7 +65,8 @@ describe('OpenAPI document', () => {
         expect(paths).toContain('/api/v1/users/me');
         expect(paths).toContain('/api/v1/users/{handle}');
         expect(paths).toContain('/api/v1/users/{handle}/prompts');
-        expect(paths).toContain('/api/v1/users/switch-org');
+        // `/api/v1/users/switch-org` relocated to the Vox Pop BFF in Stream 4
+        // Phase A3 (users-actions family) — no longer on core-api's surface.
         expect(paths).toContain('/api/v1/prompts');
         expect(paths).toContain('/api/v1/prompts/{promptId}');
         expect(paths).toContain('/api/v1/prompts/{promptId}/replies');
