@@ -2,6 +2,8 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { requestId } from './middleware/request-id.js';
 import { errorHandler } from './middleware/error-handler.js';
+import { connectorsRoute } from './adapters/inbound/rest/connectors.js';
+import { connectorsSystemRoute } from './adapters/inbound/rest/connectors-system.js';
 
 /**
  * Hono app factory for the Vox Pop BFF (`@vox-pop/api`) — the app-layer
@@ -14,10 +16,11 @@ import { errorHandler } from './middleware/error-handler.js';
  * Routes mount under `/api/v1/*` (same prefix apps/web already targets on
  * core-api, so the Phase-B repoint is a base-URL swap, not a path rewrite).
  *
- * **A1 scaffold:** the route surface is intentionally EMPTY — only health
- * endpoints. App-layer route families (connectors → organizations → …) are
- * lifted out of core-api one PR at a time in A3; the Antiphony HTTP client
- * lands in A4. See specs/vox-pop-bff.md.
+ * **A3 (in progress):** app-layer route families are lifted out of core-api one
+ * PR at a time. **connectors** (control plane + system ingestion) has landed;
+ * organizations → notifications → screening/channels → users-actions →
+ * call-forwarding/rate-limit follow. The Antiphony HTTP client lands in A4.
+ * See specs/vox-pop-bff.md.
  *
  * Exported as a factory so tests build a fresh app per test.
  */
@@ -73,7 +76,14 @@ export function app(): Hono {
         }),
     );
 
-    // 4. Routes — mounted under /api/v1/* in A3. (Intentionally empty in A1.)
+    // 4. Routes — mounted under /api/v1/* (A3, one family per PR).
+
+    // Connector control plane (Plan B) — uniform per-connector config, the
+    // documented user-facing /api/v1/connectors/* surface (user-auth).
+    a.route('/api/v1/connectors', connectorsRoute);
+    // Connector status-report (ingestion plane, system-auth) — connectors
+    // report their own status here; deliberately off the user config surface.
+    a.route('/api/v1/system/connectors', connectorsSystemRoute);
 
     // 5. Error handler — last, via onError so it catches throws from any
     //    middleware or handler above.

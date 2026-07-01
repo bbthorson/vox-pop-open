@@ -7,7 +7,7 @@ import {
 import { ConnectorConfigInputSchema, ConnectorConfigUpdateSchema } from 'shared/api-codecs';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
-import { connectorConfigService } from '../../outbound/firebase/core-services-firebase.js';
+import { connectorConfigService } from '../../outbound/firebase/connector-config-service.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 
@@ -23,7 +23,7 @@ import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../li
  *
  * The uniform control plane: one contract for every connector's per-owner
  * settings, keyed by `connectorType` (an allowlist — an unknown type fails the
- * param validation with 400). Core owns the envelope (ownership, enabled,
+ * param validation with 400). The BFF owns the envelope (ownership, enabled,
  * status, timestamps) and treats `settings` as an opaque, connector-validated
  * blob. Secrets are never stored — `secretRef` points into a secret store.
  *

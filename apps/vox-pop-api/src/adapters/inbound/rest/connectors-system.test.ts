@@ -8,20 +8,11 @@ import { NotFoundError } from 'shared/errors';
  * owners, without a user bearer.
  */
 
-vi.mock('../../outbound/firebase/core-services-firebase.js', () => ({
+vi.mock('../../outbound/firebase/connector-config-service.js', () => ({
     connectorConfigService: {
         getConfig: vi.fn(),
         reportStatus: vi.fn(),
     },
-    callForwardingService: {},
-    screeningService: {},
-    userService: {},
-    organizationService: {},
-    promptService: {},
-    feedService: {},
-    hydrationService: {},
-    replyService: {},
-    firebaseCoreServices: {},
 }));
 
 vi.mock('../../../lib/auth/session-verifier.js', () => ({
@@ -32,14 +23,13 @@ vi.mock('../../../lib/firebase-admin.js', () => ({
     getAdminDb: () => ({ collection: () => ({ doc: () => ({}) }) }),
     getAdmin: () => ({}),
     getAdminAuth: () => ({}),
-    getAdminStorage: () => ({}),
     isUsingEmulator: () => false,
 }));
 
 process.env.LOG_LEVEL = 'silent';
 
 const { app } = await import('../../../app.js');
-const { connectorConfigService } = await import('../../outbound/firebase/core-services-firebase.js');
+const { connectorConfigService } = await import('../../outbound/firebase/connector-config-service.js');
 
 const SYSTEM_TOKEN = 'test-system-token-1234567890abcd'; // 32 chars
 const sysAuth = { authorization: `Bearer ${SYSTEM_TOKEN}` };

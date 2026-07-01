@@ -25,8 +25,6 @@ import { audioUploadPendingRoute } from './adapters/inbound/rest/audio-upload-pe
 import { organizationsRoute } from './adapters/inbound/rest/organizations.js';
 import { notificationsRoute } from './adapters/inbound/rest/notifications.js';
 import { callForwardingLookupRoute } from './adapters/inbound/rest/call-forwarding-lookup.js';
-import { connectorsRoute } from './adapters/inbound/rest/connectors.js';
-import { connectorsSystemRoute } from './adapters/inbound/rest/connectors-system.js';
 import { screeningRoute } from './adapters/inbound/rest/screening.js';
 import { rateLimitCheckRoute } from './adapters/inbound/rest/rate-limit-check.js';
 import { atprotoRoute } from './adapters/inbound/rest/atproto.js';
@@ -167,17 +165,14 @@ export function app(): OpenAPIHono {
     a.route('/api/v1/audio/upload-pending', audioUploadPendingRoute);
     a.route('/api/v1/audio/upload', audioUploadRoute);
     a.route('/api/v1/audio', audioRoute);
-    // Connector control plane (Plan B) — uniform per-connector config.
-    a.route('/api/v1/connectors', connectorsRoute);
+    // Connector control plane + status-report (Plan B) relocated to the Vox Pop
+    // BFF (`@vox-pop/api`) in Stream 4 Phase A3 — both `/api/v1/connectors/*`
+    // (user config) and `/api/v1/system/connectors/*` (ingestion) now live there.
     a.route('/api/v1/prompts/public', promptsPublicRoute);
     a.route('/api/v1/organizations', organizationsRoute);
     a.route('/api/v1/notifications', notificationsRoute);
     a.route('/api/v1/call-forwarding', callForwardingLookupRoute);
     a.route('/api/v1/system/replies', systemRepliesRoute);
-    // Connector status-report (ingestion plane, system-auth) — connectors
-    // report their owner-scoped status here; the user-facing config control
-    // plane is the documented /api/v1/connectors/* surface.
-    a.route('/api/v1/system/connectors', connectorsSystemRoute);
     // PR-F3b stage 1: apps/web's rate-limit shim calls this endpoint
     // (system-auth) instead of touching Firestore directly, so apps/web
     // doesn't need firebase-admin for rate-limiting.

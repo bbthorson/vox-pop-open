@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { ConnectorStatusSchema, ConnectorTypeSchema } from 'shared/types/records';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
-import { connectorConfigService } from '../../outbound/firebase/core-services-firebase.js';
+import { connectorConfigService } from '../../outbound/firebase/connector-config-service.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { NotFoundError } from 'shared/errors';
 

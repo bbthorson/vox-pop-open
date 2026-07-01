@@ -1,4 +1,5 @@
 import type { MiddlewareHandler } from 'hono';
+import { timingSafeEqual } from 'node:crypto';
 import { logger } from '../lib/logger.js';
 import { errorEnvelope } from '../lib/error-envelope.js';
 
@@ -43,33 +44,23 @@ import { errorEnvelope } from '../lib/error-envelope.js';
  * never silently downgrade to "all requests allowed".
  *
  * Constant-time comparison defends against timing side-channels on the
- * secret. Hand-rolled (no `crypto.timingSafeEqual` to avoid Buffer
- * allocation hot in the path) — the typical token length is short so
- * the bounded-loop comparison is fast.
+ * secret. Uses Node's C++-backed `crypto.timingSafeEqual` — a hand-rolled
+ * JS loop is unreliable here because V8's JIT can eliminate the length-flat
+ * pass (dead-code elimination) and the two branches don't run identical
+ * per-iteration ops, both of which reintroduce timing/length leaks.
  */
 
 /**
- * Constant-time string comparison. Always iterates the longer string's
- * length so the time taken doesn't leak which prefix matched. Returns
- * true iff the strings are byte-identical.
+ * Constant-time string comparison. Compares the UTF-8 byte buffers via
+ * `timingSafeEqual`; a length mismatch short-circuits to `false` (the
+ * secret's length is a fixed deployment property, not attacker-varying
+ * per-request data, so the early return leaks nothing useful).
  */
 function constantTimeEqual(a: string, b: string): boolean {
-    if (a.length !== b.length) {
-        // Length mismatch is an immediate reject — but we still walk
-        // through one full pass to keep the timing flat (defends
-        // against length-leak via response latency).
-        let diff = 1;
-        const len = Math.max(a.length, b.length);
-        for (let i = 0; i < len; i++) {
-            diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
-        }
-        return diff === 0 && false;
-    }
-    let diff = 0;
-    for (let i = 0; i < a.length; i++) {
-        diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-    }
-    return diff === 0;
+    const bufA = Buffer.from(a, 'utf8');
+    const bufB = Buffer.from(b, 'utf8');
+    if (bufA.length !== bufB.length) return false;
+    return timingSafeEqual(bufA, bufB);
 }
 
 function extractBearer(authHeader: string | undefined): string | null {

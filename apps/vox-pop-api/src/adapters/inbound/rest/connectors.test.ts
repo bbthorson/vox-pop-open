@@ -6,7 +6,7 @@ import { NotFoundError } from 'shared/errors';
  * (Plan B). Uniform per-connector config CRUD + status + enable/disable.
  */
 
-vi.mock('../../outbound/firebase/core-services-firebase.js', () => ({
+vi.mock('../../outbound/firebase/connector-config-service.js', () => ({
     connectorConfigService: {
         getConfig: vi.fn(),
         saveConfig: vi.fn(),
@@ -15,15 +15,6 @@ vi.mock('../../outbound/firebase/core-services-firebase.js', () => ({
         getStatus: vi.fn(),
         deleteConfig: vi.fn(),
     },
-    callForwardingService: {},
-    screeningService: {},
-    userService: {},
-    organizationService: {},
-    promptService: {},
-    feedService: {},
-    hydrationService: {},
-    replyService: {},
-    firebaseCoreServices: {},
 }));
 
 vi.mock('../../../lib/auth/session-verifier.js', () => ({
@@ -34,14 +25,13 @@ vi.mock('../../../lib/firebase-admin.js', () => ({
     getAdminDb: () => ({ collection: () => ({ doc: () => ({}) }) }),
     getAdmin: () => ({}),
     getAdminAuth: () => ({}),
-    getAdminStorage: () => ({}),
     isUsingEmulator: () => false,
 }));
 
 process.env.LOG_LEVEL = 'silent';
 
 const { app } = await import('../../../app.js');
-const { connectorConfigService } = await import('../../outbound/firebase/core-services-firebase.js');
+const { connectorConfigService } = await import('../../outbound/firebase/connector-config-service.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 
 // A full ConnectorConfigRecord for the telephony connector.
