@@ -32,19 +32,9 @@ vi.mock('../../../middleware/rate-limit.js', async () => {
     };
 });
 
-// Other firebase-admin-touching mocks — same pattern as system-replies.test.ts.
-vi.mock('../../outbound/firebase/core-services-firebase.js', () => ({
-    replyService: {},
-    callForwardingService: {},
-    userService: {},
-    organizationService: {},
-    promptService: {},
-    feedService: {},
-    hydrationService: {},
-    firebaseCoreServices: {},
-    StorageService: {},
-}));
-
+// firebase-admin is mocked so the BFF's other route/service modules construct
+// safely at app-load without booting Firestore. The rate-limit-check route
+// itself uses no domain service — only the mocked rate-limit middleware above.
 vi.mock('../../../lib/auth/session-verifier.js', () => ({
     sessionVerifier: { verifyToken: vi.fn() },
 }));
@@ -53,7 +43,6 @@ vi.mock('../../../lib/firebase-admin.js', () => ({
     getAdminDb: () => ({ collection: () => ({ doc: () => ({}) }) }),
     getAdmin: () => ({}),
     getAdminAuth: () => ({}),
-    getAdminStorage: () => ({}),
     isUsingEmulator: () => false,
 }));
 

@@ -9,6 +9,8 @@ import { notificationsRoute } from './adapters/inbound/rest/notifications.js';
 import { screeningRoute } from './adapters/inbound/rest/screening.js';
 import { usersChannelsRoute } from './adapters/inbound/rest/users-channels.js';
 import { usersActionsRoute } from './adapters/inbound/rest/users-actions.js';
+import { callForwardingLookupRoute } from './adapters/inbound/rest/call-forwarding-lookup.js';
+import { rateLimitCheckRoute } from './adapters/inbound/rest/rate-limit-check.js';
 
 /**
  * Hono app factory for the Vox Pop BFF (`@vox-pop/api`) — the app-layer
@@ -21,11 +23,12 @@ import { usersActionsRoute } from './adapters/inbound/rest/users-actions.js';
  * Routes mount under `/api/v1/*` (same prefix apps/web already targets on
  * core-api, so the Phase-B repoint is a base-URL swap, not a path rewrite).
  *
- * **A3 (in progress):** app-layer route families are lifted out of core-api one
- * PR at a time. **connectors** + **organizations** + **notifications** +
- * **screening/channels** + **users-actions** have landed; call-forwarding/
- * rate-limit follow. The Antiphony HTTP client (A4) was pulled forward for the
- * two legacy-coupled org reads that proxy to core-api. See specs/vox-pop-bff.md.
+ * **A3 (complete):** all app-layer route families have been lifted out of
+ * core-api one PR at a time — **connectors** + **organizations** +
+ * **notifications** + **screening/channels** + **users-actions** +
+ * **call-forwarding/rate-limit**. The Antiphony HTTP client (A4) was pulled
+ * forward for the two legacy-coupled org reads that proxy to core-api. Next:
+ * A5 deploy wiring, then Phase B repoints apps/web here. See specs/vox-pop-bff.md.
  *
  * Exported as a factory so tests build a fresh app per test.
  */
@@ -110,6 +113,15 @@ export function app(): Hono {
     // the membership check + org-claim denormalization. Mounted after the `/me/*`
     // routes; its literal paths don't collide with them.
     a.route('/api/v1/users', usersActionsRoute);
+
+    // Call-forwarding reverse-index (`/api/v1/call-forwarding`, system-auth) —
+    // apps/telephony's SIP webhook resolves an inbound number → uid here. Uses the
+    // (hosted) CallForwardingService over the connector-config collection-group.
+    a.route('/api/v1/call-forwarding', callForwardingLookupRoute);
+    // Sibling-service rate-limit check (`/api/v1/system/rate-limit`, system-auth) —
+    // apps/web's rate-limit shim calls this instead of touching Firestore directly,
+    // so it needs no firebase-admin. Wraps the shared checkRateLimit primitive.
+    a.route('/api/v1/system/rate-limit', rateLimitCheckRoute);
 
     // 5. Error handler — last, via onError so it catches throws from any
     //    middleware or handler above.

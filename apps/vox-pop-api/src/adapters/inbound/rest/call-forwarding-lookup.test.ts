@@ -6,18 +6,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
  * PR-E3 of the Post-4a roadmap.
  */
 
-vi.mock('../../outbound/firebase/core-services-firebase.js', () => ({
+vi.mock('../../outbound/firebase/call-forwarding-service.js', () => ({
     callForwardingService: {
         findUidByPhoneNumber: vi.fn(),
         findUidByDedicatedNumber: vi.fn(),
     },
-    userService: {},
-    organizationService: {},
-    promptService: {},
-    feedService: {},
-    hydrationService: {},
-    replyService: {},
-    firebaseCoreServices: {},
 }));
 
 vi.mock('../../../lib/auth/session-verifier.js', () => ({
@@ -28,14 +21,13 @@ vi.mock('../../../lib/firebase-admin.js', () => ({
     getAdminDb: () => ({ collection: () => ({ doc: () => ({}) }) }),
     getAdmin: () => ({}),
     getAdminAuth: () => ({}),
-    getAdminStorage: () => ({}),
     isUsingEmulator: () => false,
 }));
 
 process.env.LOG_LEVEL = 'silent';
 
 const { app } = await import('../../../app.js');
-const { callForwardingService } = await import('../../outbound/firebase/core-services-firebase.js');
+const { callForwardingService } = await import('../../outbound/firebase/call-forwarding-service.js');
 
 const SYSTEM_TOKEN = 'test-system-token-1234567890abcd'; // 32 chars
 const authHeader = { authorization: `Bearer ${SYSTEM_TOKEN}` };

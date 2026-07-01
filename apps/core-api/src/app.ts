@@ -21,8 +21,6 @@ import { promptsPublicRoute } from './adapters/inbound/rest/prompts-public.js';
 import { audioUploadRoute } from './adapters/inbound/rest/audio-upload.js';
 import { audioUploadPendingRoute } from './adapters/inbound/rest/audio-upload-pending.js';
 import { organizationsRoute } from './adapters/inbound/rest/organizations.js';
-import { callForwardingLookupRoute } from './adapters/inbound/rest/call-forwarding-lookup.js';
-import { rateLimitCheckRoute } from './adapters/inbound/rest/rate-limit-check.js';
 import { atprotoRoute } from './adapters/inbound/rest/atproto.js';
 import { systemAtprotoStateRoute } from './adapters/inbound/rest/system-atproto-state.js';
 import { systemAtprotoSessionRoute } from './adapters/inbound/rest/system-atproto-session.js';
@@ -172,15 +170,13 @@ export function app(): OpenAPIHono {
     // coupled reads (`/slug/{slug}/profile`, `/{orgId}/prompts`) stay here as the
     // legacy backend the BFF proxies to; Phase 5 retires them with legacy prompts.
     a.route('/api/v1/organizations', organizationsRoute);
-    // Notifications (FCM device-token register/disable) relocated to the Vox Pop
-    // BFF (`@vox-pop/api`) in Stream 4 Phase A3 — a self-contained per-user token
-    // store, no Antiphony platform dependency.
-    a.route('/api/v1/call-forwarding', callForwardingLookupRoute);
+    // Notifications (FCM device-token register/disable), call-forwarding SIP
+    // reverse-index (`/api/v1/call-forwarding`), and the sibling-service
+    // rate-limit check (`/api/v1/system/rate-limit`) all relocated to the Vox Pop
+    // BFF (`@vox-pop/api`) in Stream 4 Phase A3 — the last app-layer families off
+    // core-api. Call-forwarding uses the (hosted) CallForwardingService;
+    // rate-limit-check wraps the shared rate-limit primitive (no service).
     a.route('/api/v1/system/replies', systemRepliesRoute);
-    // PR-F3b stage 1: apps/web's rate-limit shim calls this endpoint
-    // (system-auth) instead of touching Firestore directly, so apps/web
-    // doesn't need firebase-admin for rate-limiting.
-    a.route('/api/v1/system/rate-limit', rateLimitCheckRoute);
     a.route('/api/v1/atproto', atprotoRoute);
     a.route('/api/v1/system/atproto-state', systemAtprotoStateRoute);
     a.route('/api/v1/system/atproto-session', systemAtprotoSessionRoute);

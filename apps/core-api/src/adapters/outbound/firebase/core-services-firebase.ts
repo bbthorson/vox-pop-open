@@ -4,7 +4,6 @@ import { HydrationService } from '@antiphony/core/services/hydration';
 import { FeedService } from '@antiphony/core/services/feeds';
 import { PromptService } from '@antiphony/core/services/prompts';
 import { ReplyService } from '@antiphony/core/services/replies';
-import { CallForwardingService } from '@vox-pop/hosted/services/call-forwarding';
 import { AudioPostService } from '@antiphony/core/services/audio-posts';
 import { makeStorageService } from '@antiphony/core/services/storage';
 import type { CoreServices } from '@antiphony/core/ports/core-services';
@@ -13,7 +12,6 @@ import { firebaseOrganizationDependencies } from './organizations-dependencies.j
 import { firebaseHydrationDependencies } from './hydration-dependencies.js';
 import { firebasePromptDependencies } from './prompts-dependencies.js';
 import { firebaseReplyDependencies } from './replies-dependencies.js';
-import { firebaseCallForwardingDependencies } from './call-forwarding-dependencies.js';
 import { firebaseAudioPostDependencies } from './audio-posts-dependencies.js';
 import { firebaseBlobStore } from './storage-dependencies.js';
 import { logger } from '../../../lib/logger.js';
@@ -119,10 +117,9 @@ export const organizationService = new OrganizationService(firebaseOrganizationD
 export const promptService = new PromptService(firebasePromptDependencies, firebaseCoreServices, logger);
 export const replyService = new ReplyService(firebaseReplyDependencies, firebaseCoreServices, logger);
 export const feedService = new FeedService(firebaseCoreServices, logger);
-// CallForwardingService — pure data CRUD on users/{uid}/private_data/call_forwarding.
-// Not part of `CoreServices` because no other core service calls into it
-// today (apps/telephony/ will use it via the HTTP surface, not in-process).
-export const callForwardingService = new CallForwardingService(firebaseCallForwardingDependencies);
+// CallForwardingService (SIP reverse-index) relocated to the Vox Pop BFF
+// (`@vox-pop/api`) in Stream 4 Phase A3 — its only consumer, the
+// `/api/v1/call-forwarding` lookups (hit by apps/telephony), moved there.
 // ConnectorConfigService + ScreeningService relocated to the Vox Pop BFF
 // (`@vox-pop/api`) in Stream 4 Phase A3 — their only core-api consumers
 // (`users/me/channels` and `users/me/screening`) moved there. connectors #687
