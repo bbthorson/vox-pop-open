@@ -64,6 +64,7 @@ describe('getForwardingConfig', () => {
 
         expect(coreApiRequest).toHaveBeenCalledWith('/api/v1/connectors/telephony/config', {
             auth: { mode: 'user', bearer: 'tok' },
+            service: 'voxpop',
         });
         expect(config).toMatchObject({
             phoneNumber: '+15551234567',
@@ -82,7 +83,7 @@ describe('getForwardingConfig', () => {
 
         expect(coreApiRequest).toHaveBeenCalledWith(
             '/api/v1/system/connectors/telephony/config?ownerId=u-1',
-            { auth: { mode: 'system' } },
+            { auth: { mode: 'system' }, service: 'voxpop' },
         );
     });
 
@@ -156,6 +157,7 @@ describe('removeForwarding', () => {
         expect(coreApiRequest).toHaveBeenLastCalledWith('/api/v1/connectors/telephony/config', {
             method: 'DELETE',
             auth: { mode: 'user', bearer: 'tok' },
+            service: 'voxpop',
         });
     });
 });

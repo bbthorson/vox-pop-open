@@ -53,3 +53,15 @@ env:
       value: "https://voxpop.phonicfactory.com,https://vox-pop--vox-pop-simple.us-east4.hosted.app,http://localhost:9002,http://localhost:5173"
       availability:
           - RUNTIME
+    # Shared secret gating the BFF's system-auth routes: the connector
+    # ingestion plane (`/api/v1/system/connectors/*`, PR #687), the
+    # call-forwarding reverse-index (`/api/v1/call-forwarding/by-*`, PR #692),
+    # and the sibling-service rate-limit check (`/api/v1/system/rate-limit`).
+    # SAME value as apps/core-api + apps/telephony's SYSTEM_AUTH_TOKEN — the
+    # callers (apps/telephony's SIP webhook, apps/web's rate-limit shim) present
+    # this exact token. Ops must add it to this backend's Secret Manager before
+    # first deploy. See src/middleware/system-auth.ts.
+    - variable: SYSTEM_AUTH_TOKEN
+      secret: SYSTEM_AUTH_TOKEN
+      availability:
+          - RUNTIME

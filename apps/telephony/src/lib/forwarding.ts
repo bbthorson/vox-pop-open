@@ -1,7 +1,12 @@
 import { lookupLineType } from './lookup.js';
 import { getForwardingInstructions, type ForwardingInstructions } from './carrier-codes.js';
 import { provisionDedicatedNumber, releaseDedicatedNumber } from './twilio-numbers.js';
-import { coreApiRequest, CoreApiClientError, withQuery } from './core-api-client.js';
+import {
+    coreApiRequest,
+    CoreApiClientError,
+    withQuery,
+    type CoreApiRequestOptions,
+} from './core-api-client.js';
 import type { CallForwardingConfig, ConnectorConfigRecord } from 'shared/types/records';
 
 /**
@@ -58,6 +63,22 @@ interface UidEnvelope {
 }
 
 /**
+ * Every request in this module targets the Vox Pop BFF (`@vox-pop/api`): both
+ * the connector-config control plane (`/api/v1/connectors/*`,
+ * `/api/v1/system/connectors/*`) and the call-forwarding reverse-index
+ * (`/api/v1/call-forwarding/by-*`) migrated off core-api into the BFF in Stream
+ * 4 Phase A3 (PRs #687/#692). `ivr-service.ts` still hits the Antiphony platform
+ * (`CORE_API_BASE_URL`) for canonical users/prompts/replies, so the split is
+ * per-module: this wrapper pins forwarding's calls to `service: 'voxpop'`.
+ */
+function bffRequest<T = unknown>(
+    path: string,
+    options: Omit<CoreApiRequestOptions, 'service'>,
+): Promise<T> {
+    return coreApiRequest<T>(path, { ...options, service: 'voxpop' });
+}
+
+/**
  * Map a connector-config record onto the `CallForwardingConfig` shape the
  * telephony routes consume. Verification detail lives in `status.data`; the
  * defaults mirror a freshly-created config (no verification run yet).
@@ -97,7 +118,7 @@ function readConfigRequest(auth: ForwardingAuth) {
 export async function getForwardingConfig(auth: ForwardingAuth): Promise<CallForwardingConfig | null> {
     const { path, auth: reqAuth } = readConfigRequest(auth);
     try {
-        const res = await coreApiRequest<ConfigEnvelope>(path, { auth: reqAuth });
+        const res = await bffRequest<ConfigEnvelope>(path, { auth: reqAuth });
         return toCallForwardingConfig(res.data);
     } catch (err) {
         if (err instanceof CoreApiClientError && err.status === 404) {
@@ -135,7 +156,7 @@ export async function setupForwarding(
         }
     }
 
-    const res = await coreApiRequest<ConfigEnvelope>(USER_CONFIG_PATH, {
+    const res = await bffRequest<ConfigEnvelope>(USER_CONFIG_PATH, {
         method: 'PUT',
         auth: { mode: 'user', bearer },
         body: {
@@ -168,7 +189,7 @@ export async function removeForwarding(bearer: string): Promise<void> {
         await releaseDedicatedNumber(config.twilioNumberSid);
     }
 
-    await coreApiRequest(USER_CONFIG_PATH, {
+    await bffRequest(USER_CONFIG_PATH, {
         method: 'DELETE',
         auth: { mode: 'user', bearer },
     });
@@ -215,7 +236,7 @@ export async function updateVerificationStatus(
         body.enabled = true;
     }
 
-    await coreApiRequest(SYSTEM_STATUS_PATH, {
+    await bffRequest(SYSTEM_STATUS_PATH, {
         method: 'POST',
         auth: { mode: 'system' },
         body,
@@ -228,7 +249,7 @@ export async function updateVerificationStatus(
  */
 export async function findUserByForwardedPhone(phoneNumber: string): Promise<string | null> {
     try {
-        const res = await coreApiRequest<UidEnvelope>(
+        const res = await bffRequest<UidEnvelope>(
             withQuery('/api/v1/call-forwarding/by-phone', { phoneNumber }),
             { auth: { mode: 'system' } },
         );
@@ -247,7 +268,7 @@ export async function findUserByForwardedPhone(phoneNumber: string): Promise<str
  */
 export async function findUserByDedicatedNumber(voxpopNumber: string): Promise<string | null> {
     try {
-        const res = await coreApiRequest<UidEnvelope>(
+        const res = await bffRequest<UidEnvelope>(
             withQuery('/api/v1/call-forwarding/by-dedicated', { voxpopNumber }),
             { auth: { mode: 'system' } },
         );

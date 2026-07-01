@@ -11,13 +11,16 @@ import { coreApiRequest, CoreApiClientError, withQuery } from './core-api-client
 
 const originalFetch = globalThis.fetch;
 const originalBase = process.env.CORE_API_BASE_URL;
+const originalVoxpop = process.env.VOXPOP_API_BASE_URL;
 const originalToken = process.env.SYSTEM_AUTH_TOKEN;
 
 const BASE = 'https://core-api.test.example';
+const VOXPOP_BASE = 'https://vox-pop-api.test.example';
 const SYSTEM_TOKEN = 'test-system-token-xyz-abcdef-1234'; // 32 chars
 
 beforeEach(() => {
     process.env.CORE_API_BASE_URL = BASE;
+    process.env.VOXPOP_API_BASE_URL = VOXPOP_BASE;
     process.env.SYSTEM_AUTH_TOKEN = SYSTEM_TOKEN;
     process.env.LOG_LEVEL = 'silent';
 });
@@ -28,6 +31,11 @@ afterEach(() => {
         delete process.env.CORE_API_BASE_URL;
     } else {
         process.env.CORE_API_BASE_URL = originalBase;
+    }
+    if (originalVoxpop === undefined) {
+        delete process.env.VOXPOP_API_BASE_URL;
+    } else {
+        process.env.VOXPOP_API_BASE_URL = originalVoxpop;
     }
     if (originalToken === undefined) {
         delete process.env.SYSTEM_AUTH_TOKEN;
@@ -162,6 +170,44 @@ describe('coreApiRequest', () => {
 
         const [url] = fn.mock.calls[0];
         expect(url).toBe(`${BASE}/api/v1/health`);
+    });
+
+    it("targets VOXPOP_API_BASE_URL when service is 'voxpop'", async () => {
+        const fn = mockFetch({ body: { success: true, data: { uid: 'u1' } } });
+
+        await coreApiRequest('/api/v1/call-forwarding/by-phone?phoneNumber=x', {
+            auth: { mode: 'system' },
+            service: 'voxpop',
+        });
+
+        const [url] = fn.mock.calls[0];
+        expect(url).toBe(`${VOXPOP_BASE}/api/v1/call-forwarding/by-phone?phoneNumber=x`);
+    });
+
+    it("defaults to CORE_API_BASE_URL when service is omitted or 'core'", async () => {
+        const fn = mockFetch({ body: { success: true } });
+
+        await coreApiRequest('/api/v1/system/replies', {
+            method: 'POST',
+            auth: { mode: 'system' },
+            body: {},
+        });
+
+        const [url] = fn.mock.calls[0];
+        expect(url).toBe(`${BASE}/api/v1/system/replies`);
+    });
+
+    it("falls back to CORE_API_BASE_URL for a 'voxpop' request when VOXPOP_API_BASE_URL is unset", async () => {
+        delete process.env.VOXPOP_API_BASE_URL;
+        const fn = mockFetch({ body: { success: true } });
+
+        await coreApiRequest('/api/v1/connectors/telephony/config', {
+            auth: { mode: 'system' },
+            service: 'voxpop',
+        });
+
+        const [url] = fn.mock.calls[0];
+        expect(url).toBe(`${BASE}/api/v1/connectors/telephony/config`);
     });
 
     it('CoreApiClientError carries status, path, and message', () => {

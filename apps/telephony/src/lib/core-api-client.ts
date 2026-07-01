@@ -40,6 +40,13 @@ import { logger } from './logger.js';
 
 const FETCH_TIMEOUT_MS = 15_000;
 
+// Warn-once guard for the VOXPOP_API_BASE_URL fallback. That fallback is the
+// expected steady state until ops provisions the BFF backend, and the SIP
+// ingress path resolves a reverse-index lookup on every inbound call — so an
+// unguarded per-request warn would flood the logs. One line at startup is enough
+// to flag the misconfiguration.
+let warnedVoxpopUnset = false;
+
 export class CoreApiClientError extends Error {
     constructor(
         public readonly status: number,
@@ -58,14 +65,44 @@ export type AuthMode =
     | { mode: 'system' }
     | { mode: 'none' };
 
+/**
+ * Which backend a request targets:
+ *   - `core`   — the Antiphony platform (`CORE_API_BASE_URL`): canonical
+ *     users/prompts/replies reads + `POST /api/v1/system/replies`. Used by
+ *     `ivr-service.ts`.
+ *   - `voxpop` — the Vox Pop BFF (`VOXPOP_API_BASE_URL`): the app-layer
+ *     connector-config control plane + the call-forwarding reverse-index, which
+ *     migrated off core-api in Stream 4 Phase A3. Used by `forwarding.ts`.
+ * Defaults to `core` so existing call sites are unchanged.
+ */
+export type ServiceTarget = 'core' | 'voxpop';
+
 export interface CoreApiRequestOptions {
     method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
     auth: AuthMode;
     body?: unknown;
     requestId?: string;
+    service?: ServiceTarget;
 }
 
-function resolveBaseUrl(): string {
+function resolveBaseUrl(service: ServiceTarget = 'core'): string {
+    if (service === 'voxpop') {
+        // The BFF base. During the A5 rollout this may be unset before the BFF
+        // backend is provisioned; fall back to CORE_API_BASE_URL so telephony
+        // still boots (the connector/call-forwarding routes it needs are gone
+        // from core-api, so those calls 404 either way until the env is wired —
+        // this fallback just avoids a hard config-throw at startup).
+        const voxpop = process.env.VOXPOP_API_BASE_URL;
+        if (voxpop && voxpop.trim().length > 0) {
+            return voxpop.replace(/\/$/, '');
+        }
+        if (!warnedVoxpopUnset) {
+            warnedVoxpopUnset = true;
+            logger.warn(
+                'VOXPOP_API_BASE_URL is not set — falling back to CORE_API_BASE_URL for BFF-targeted requests; connector/call-forwarding calls will fail until the BFF base URL is configured',
+            );
+        }
+    }
     const base = process.env.CORE_API_BASE_URL;
     if (!base || base.trim().length === 0) {
         throw new Error(
@@ -105,7 +142,7 @@ export async function coreApiRequest<T = unknown>(
     path: string,
     options: CoreApiRequestOptions,
 ): Promise<T> {
-    const base = resolveBaseUrl();
+    const base = resolveBaseUrl(options.service);
     const url = `${base}/${path.replace(/^\//, '')}`;
 
     const headers: Record<string, string> = {

@@ -43,15 +43,30 @@ env:
       value: "info"
       availability:
           - RUNTIME
-    # core-api endpoint — telephony calls core-api over HTTP for all
-    # canonical data (call-forwarding config CRUD, PATCHing verification
-    # status, etc.). Telephony forwards the inbound session cookie /
-    # bearer token via `Authorization: Bearer` so core-api can identify
-    # the user (`requireAuth()`); for system-to-system lookup endpoints
-    # added in PR-E4 (`/call-forwarding/by-phone`, `by-dedicated`), a
-    # separate service-auth credential will be added.
+    # Antiphony platform endpoint — telephony calls it over HTTP for the
+    # canonical reads its IVR needs: `GET /api/v1/users/*`, `/api/v1/prompts/*`,
+    # and `POST /api/v1/system/replies` (all in ivr-service.ts). Telephony
+    # forwards the inbound bearer via `Authorization: Bearer` for user-auth reads;
+    # system-auth calls use SYSTEM_AUTH_TOKEN below.
+    #
+    # NOTE (Stream 4 Phase A3): the connector-config control plane and the
+    # call-forwarding reverse-index MOVED off this backend to the Vox Pop BFF —
+    # forwarding.ts now targets VOXPOP_API_BASE_URL for those. This var no longer
+    # serves those paths. (Value still points at the current core-api deploy;
+    # repoint to api.antiphony.dev when that becomes the canonical platform host.)
     - variable: CORE_API_BASE_URL
       value: "https://api.voxpop.phonicfactory.com"
+      availability:
+          - RUNTIME
+    # Vox Pop BFF (`@vox-pop/api`) endpoint — forwarding.ts targets this for the
+    # connector-config control plane (`/api/v1/connectors/*`,
+    # `/api/v1/system/connectors/*`) and the call-forwarding reverse-index
+    # (`/api/v1/call-forwarding/by-*`), which migrated here in Phase A3
+    # (PRs #687/#692). If unset, the client falls back to CORE_API_BASE_URL with a
+    # warn (those routes are gone from core-api, so they 404 until this is set).
+    # Ops: set to the BFF's deployed host once its App Hosting backend exists.
+    - variable: VOXPOP_API_BASE_URL
+      value: "https://vox-pop-api--vox-pop-simple.us-east4.hosted.app"
       availability:
           - RUNTIME
     # apps/web's base URL — telephony uses it to build the verify-callback
