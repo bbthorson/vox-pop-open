@@ -1,0 +1,77 @@
+# Firebase App Hosting — environment override for the VOX POP BFF backend
+# (apps/vox-pop-api, `@vox-pop/api`). The app-layer composition service that
+# fronts Vox Pop app data + calls api.antiphony.dev for canonical posts/audio.
+#
+# Assign this file to the BFF backend by setting its App Hosting
+# "Environment name" to `api` (App Hosting environment names can't contain
+# dashes, so `api`, not `voxpop-api`). The backend's root directory MUST be the
+# REPO ROOT (`/`) — same as inbox/prompts — because npm workspaces keep the
+# single package-lock.json there; a subdirectory root fails with
+# "No buildable app found" (see apphosting.prompts.yaml for the same gotcha).
+#
+# ── How a NON-Next app builds+serves here ────────────────────────────────────
+# inbox/prompts are Next.js: their build copies standalone output to the repo
+# root and App Hosting's Next.js adapter serves it (no `start` needed). The BFF
+# is a Hono/Node service, so it uses the generic Node path instead:
+#   - build: root `npm run build` reads VOXPOP_BUILD_WORKSPACE=api below and runs
+#     `npm run build -w @vox-pop/api` (esbuild → apps/vox-pop-api/dist/index.js).
+#   - serve: root `npm run start` (added to package.json alongside build) reads
+#     the same var and runs `npm run start -w @vox-pop/api` (node dist/index.js),
+#     which binds to the App Hosting-injected PORT.
+# Both root scripts default to `web`, so inbox/prompts are unaffected.
+#
+# At rollout, App Hosting merges apphosting.yaml (shared base) with this file.
+# The base already provides the NEXT_PUBLIC_FIREBASE_* secrets, GCLOUD_PROJECT,
+# and SYSTEM_AUTH_TOKEN — inherited here (the NEXT_PUBLIC_* ones are unused by a
+# Hono app but harmless). This file adds only what's BFF-specific.
+#
+# Secret grants required on this backend's service account: the shared
+# NEXT_PUBLIC_FIREBASE_* + SYSTEM_AUTH_TOKEN (from the base) + this file's
+# ADMIN_SERVICE_ACCOUNT_JSON.
+
+env:
+  # Build/serve selector — this backend builds+runs the apps/vox-pop-api
+  # workspace via the parameterized root build/start scripts (see package.json).
+  - variable: VOXPOP_BUILD_WORKSPACE
+    value: "api"
+    availability:
+      - BUILD
+      - RUNTIME
+
+  - variable: NODE_ENV
+    value: "production"
+    availability:
+      - RUNTIME
+  - variable: LOG_LEVEL
+    value: "info"
+    availability:
+      - RUNTIME
+
+  # Firebase Admin credential (privileged) — NOT in the shared base (which keeps
+  # it inbox-only); the BFF owns Vox Pop app data directly so it needs admin.
+  - variable: ADMIN_SERVICE_ACCOUNT_JSON
+    secret: ADMIN_SERVICE_ACCOUNT_JSON
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: FIREBASE_PROJECT_ID
+    secret: NEXT_PUBLIC_FIREBASE_PROJECT_ID
+    availability:
+      - BUILD
+      - RUNTIME
+
+  # Antiphony platform base URL — the BFF calls this over HTTP for canonical
+  # posts/audio (antiphony-client.ts). The live platform deploy.
+  - variable: ANTIPHONY_API_BASE_URL
+    value: "https://api.antiphony.dev"
+    availability:
+      - RUNTIME
+
+  # CORS allowlist for browser-direct calls. Includes the inbox custom domain +
+  # apex + the default hosted.app + local dev. (System-to-system callers —
+  # telephony, apps/web serverProxy — are same-process/server-side and unaffected
+  # by CORS.) See apps/vox-pop-api/src/app.ts:parseAllowedOrigins.
+  - variable: ALLOWED_ORIGINS
+    value: "https://inbox.voxpop.phonicfactory.com,https://voxpop.phonicfactory.com,http://localhost:9002,http://localhost:5173"
+    availability:
+      - RUNTIME
