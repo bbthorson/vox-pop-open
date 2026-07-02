@@ -1,0 +1,10 @@
+# Keep the Cloud Run build context small + force a clean `npm ci` in-image
+# (never copy a host node_modules or stale build output into the build).
+.git
+node_modules
+**/node_modules
+**/dist
+**/.next
+**/.turbo
+**/coverage
+*.log
