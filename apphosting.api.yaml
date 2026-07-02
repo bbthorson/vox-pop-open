@@ -30,9 +30,14 @@
 # ADMIN_SERVICE_ACCOUNT_JSON.
 
 scripts:
-  # Bypasses the Next adapter. Runs at the repo root after `npm ci` (which
-  # installs the whole workspace, so `-w @vox-pop/api` resolves).
-  buildCommand: npm run build -w @vox-pop/api
+  # Bypasses the Next adapter. `cd` into the app rather than `npm run build -w
+  # @vox-pop/api`: App Hosting's monorepo build container doesn't register the
+  # workspace by name (`npm error No workspaces found: --workspace=@vox-pop/api`),
+  # but the app's own `build` runs fine in-place — esbuild bundles @vox-pop/hosted
+  # + @antiphony/shared from SOURCE via tsconfig path aliases (no workspace
+  # symlinks needed) and resolves the esbuild binary from the hoisted root
+  # node_modules. Output → apps/vox-pop-api/dist/index.js.
+  buildCommand: cd apps/vox-pop-api && npm run build
   # ESM bundle (apps/vox-pop-api is "type":"module"); binds the injected PORT.
   runCommand: node apps/vox-pop-api/dist/index.js
 
