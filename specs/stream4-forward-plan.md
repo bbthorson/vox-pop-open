@@ -123,14 +123,22 @@ repoint + BFF `SYSTEM_AUTH_TOKEN`).
 
 Forward phases (each independently shippable):
 
-- **F0 — Provision the BFF backend (A5 part 2).** Create the `vox-pop-api`
-  App Hosting backend (this repo, `apps/vox-pop-api`, branch `master`). Default
-  `vox-pop-api--vox-pop-simple.us-east4.hosted.app` domain auto-provisions (no
-  DNS/cert). Secret Manager entries are **project-level** — grant the new backend
-  access to the existing `SYSTEM_AUTH_TOKEN` / `ADMIN_SERVICE_ACCOUNT_JSON` /
-  `NEXT_PUBLIC_FIREBASE_PROJECT_ID`; no new secret **values**. Then set
-  `VOXPOP_API_BASE_URL` on telephony to the real host (A5 part 1 shipped a
-  placeholder). *No-regret; needed in every scenario.*
+- **F0 — Deploy the BFF. ✅ DONE (Cloud Run, not App Hosting).** The BFF is a
+  **Hono** service; Firebase App Hosting's build repeatedly misdetected it as
+  Next.js (this monorepo hoists `next`) and, once bypassed, built with
+  `NODE_ENV=production` and skipped devDependencies (esbuild). We moved it to
+  **Cloud Run** via a root `Dockerfile` (`gcloud run deploy vox-pop-api --source .`,
+  region `us-east4`, SA `firebase-app-hosting-compute@…` for Firestore + Secret
+  access, `--allow-unauthenticated` since the BFF does its own auth). Live at
+  **`https://vox-pop-api-606365996287.us-east4.run.app`** — verified `/health`, `/`,
+  401 envelopes on authed routes, and the Antiphony client reaching
+  api.antiphony.dev (502 "malformed response" because Antiphony is empty = F6).
+  Env/secrets set on the service (`ANTIPHONY_API_BASE_URL`, `ALLOWED_ORIGINS`,
+  `SYSTEM_AUTH_TOKEN`, `ADMIN_SERVICE_ACCOUNT_JSON`, `FIREBASE_PROJECT_ID`).
+  telephony `VOXPOP_API_BASE_URL` repointed at the run.app URL. The abandoned
+  App Hosting `vox-pop-api` backend + its config (`apphosting.api.yaml`, root
+  `start` script) were removed. **Lesson: deploy non-Next Node services from this
+  monorepo to Cloud Run, not App Hosting.**
 - **F1 — BFF ↔ Antiphony auth.** Decide + wire how the BFF authenticates to
   `api.antiphony.dev` (service token vs forwarded bearer; carries `originAppId`
   for multi-tenant). Harden the existing `antiphony-client.ts`.
@@ -165,21 +173,24 @@ Forward phases (each independently shippable):
   by the Antiphony platform going forward, with the BFF brokering signed URLs for
   direct-to-CDN byte fetches (see open decisions for where storage/signing lives).
 
-## Deploy topology (as of 2026-07-01)
+## Deploy topology (as of 2026-07-02)
 
-App Hosting backends in project `vox-pop-simple` (all region `us-east4`):
+Project `vox-pop-simple`, region `us-east4`:
 
-| Backend | Source repo / branch | Serves | Custom domain |
-|---|---|---|---|
-| `vox-pop` | `bbthorson-vox-pop` / master (env `web`) | apps/web (inbox) | `inbox.voxpop.phonicfactory.com` |
-| `vox-pop-prompts` | `bbthorson-vox-pop` / master (env `prompts`) | apps/public | `prompts.voxpop.phonicfactory.com` |
-| `vox-pop-core-api` | **`bbthorson-vox-pop-core`** / **`main`** | core-api (legacy) | `api.voxpop.phonicfactory.com`, `api.phonicfactory.com` |
-| **`vox-pop-api`** (F0) | `bbthorson-vox-pop` / master | **the BFF** | none needed (default `*.hosted.app`) |
+| Service | Platform | Source | Serves | URL |
+|---|---|---|---|---|
+| `vox-pop` | App Hosting | `bbthorson-vox-pop` / master (env `web`) | apps/web (inbox) | `inbox.voxpop.phonicfactory.com` |
+| `vox-pop-prompts` | App Hosting | `bbthorson-vox-pop` / master (env `prompts`) | apps/public | `prompts.voxpop.phonicfactory.com` |
+| `vox-pop-core-api` | App Hosting | **`bbthorson-vox-pop-core`** / **`main`** | core-api (legacy) | `api.voxpop.phonicfactory.com`, `api.phonicfactory.com` |
+| **`vox-pop-api`** | **Cloud Run** | `bbthorson-vox-pop` / master, root `Dockerfile` | **the BFF** | `vox-pop-api-606365996287.us-east4.run.app` |
 
-- **One backend = one app** — `vox-pop-core-api` can't also serve the BFF.
-- It's wired to the **retired mirror repo** on `main`; the BFF is in *this* repo
-  on `master`. Repurposing it is not viable while core-api must still run (the BFF
-  calls it for the legacy surface until F7).
+- **The BFF is on Cloud Run, not App Hosting** — App Hosting's Next-oriented
+  monorepo build can't cleanly build a Hono service (Next misdetection +
+  devDependency pruning). Cloud Run + a root Dockerfile mirrors the local build.
+  Any future non-Next Node service from this repo should follow the same path.
+- **App Hosting = one backend per app**; and `vox-pop-core-api` is wired to the
+  **retired mirror repo** on `main`, so it can't be repurposed for the BFF while
+  core-api must still run (until F7).
 - **Antiphony** (`api.antiphony.dev`) lives in a **separate Firebase project**
   (`antiphony-core`, `antiphony--antiphony-core.us-east4.hosted.app`) — deployed,
   but **empty** today (F6 seeds it).

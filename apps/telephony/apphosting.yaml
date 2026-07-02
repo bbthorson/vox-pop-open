@@ -66,7 +66,7 @@ env:
     # warn (those routes are gone from core-api, so they 404 until this is set).
     # Ops: set to the BFF's deployed host once its App Hosting backend exists.
     - variable: VOXPOP_API_BASE_URL
-      value: "https://vox-pop-api--vox-pop-simple.us-east4.hosted.app"
+      value: "https://vox-pop-api-606365996287.us-east4.run.app"
       availability:
           - RUNTIME
     # apps/web's base URL — telephony uses it to build the verify-callback
