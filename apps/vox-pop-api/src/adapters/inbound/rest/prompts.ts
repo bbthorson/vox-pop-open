@@ -1,8 +1,11 @@
 import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
-import { CreateAudioPostRequestSchema } from 'shared/api-codecs';
+import { CreateAudioPostRequestSchema, PromptSummaryViewSchema } from 'shared/api-codecs';
+import { AudioPostViewSchema } from 'shared/types/audio';
+import type { AudioPostView } from 'shared/types/audio';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
 import { callAntiphonyJson } from '../../../lib/antiphony-client.js';
+import { getPromptAppState, getPromptAppStates } from '../../outbound/firebase/prompt-app-state.js';
 import {
     checkIdempotency,
     saveIdempotencyResult,
@@ -13,9 +16,10 @@ import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 
 /**
- * `POST /api/v1/prompts` — create-prompt (Stream 4 F3, "write ops").
+ * `/api/v1/prompts` — create-prompt (Stream 4 F3, "write ops") + composed
+ * reads (Stream 4 F2, "read composition").
  *
- * Writes the root `dev.antiphony.audio.post` to Antiphony via the
+ * **POST /** writes the root `dev.antiphony.audio.post` to Antiphony via the
  * service-token client (F1); no reply reference, since a prompt is a
  * thread-root by definition. Reuses `CreateAudioPostRequestSchema` as-is —
  * Antiphony's own wire contract doesn't distinguish prompts from replies at
@@ -24,17 +28,26 @@ import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../li
  * carries one.
  *
  * **v1 scope: Antiphony write only, no Vox Pop Firestore write.** No
- * per-prompt app-state hook exists anywhere in the codebase today —
+ * per-prompt app-state hook existed at the time this route was written —
  * screening rules are user-keyed not prompt-keyed, no connector has a
  * "publish this prompt" field, and FCM registration + atproto publish are
  * already separate, client-triggered, non-blocking calls
- * (`apps/web/src/hooks/use-prompt-creation.ts`). A `prompt_app_state/{postId}`
- * doc (org attribution, visibility, a greeting-candidate flag) is the natural
- * landing spot once one of those is actually needed — not built speculatively.
+ * (`apps/web/src/hooks/use-prompt-creation.ts`). The `prompt_app_state/
+ * {postId}` doc flagged here as the natural landing spot now exists (F2 —
+ * see `prompt-app-state.ts`), but only carries `replyCount`/`lastReplyAt` so
+ * far; org attribution / visibility / a greeting-candidate flag remain
+ * unbuilt until actually needed.
  *
  * Org-owned prompts (`orgId`) are out of scope: `CreateAudioPostRequestSchema`
  * has no field for it, and even the frozen reference `apps/core-api` handler
  * never wired org attribution through to `audioPostService.createPost` either.
+ *
+ * **GET / and GET /:postId** compose Antiphony's `AudioPostView` with that
+ * same `prompt_app_state` counter into `PromptSummaryView`. **GET
+ * /:postId/replies** (thread reads) is a straight relay of Antiphony's own
+ * `AudioPostView` — no per-reply app-enrichment merge yet, see that route's
+ * comment for why. See the route declarations below for what's deliberately
+ * NOT merged yet (the F4-scoped CRM/AI enrichment cluster).
  */
 
 const CreateResponseSchema = z.object({ postId: z.string() });
@@ -131,6 +144,208 @@ app.openapi(createRouteDef, async (c) => {
     await saveIdempotencyResult(c, uid, responseBody);
 
     return c.json(responseBody, 200);
+});
+
+// ---------------------------------------------------------------------------
+// GET / and GET /:postId — read composition (Stream 4 F2, "read composition")
+// ---------------------------------------------------------------------------
+//
+// Both compose Antiphony's `AudioPostView` with the BFF's own `replyCount`/
+// `lastReplyAt` counter (`prompt-app-state.ts`) into `PromptSummaryView`.
+// Deliberately requireAuth() on both — no public/unauth path through the BFF
+// today; that's the public-embed-reads-Antiphony-direct carve-out, which
+// bypasses this service entirely (specs/stream4-forward-plan.md § Target
+// architecture).
+
+/** Recover a post id from its `at://` uri — matches Antiphony's own `postIdFromUri`. */
+function postIdFromUri(uri: string): string {
+    return uri.slice(uri.lastIndexOf('/') + 1);
+}
+
+const ListResponseSchema = z.object({
+    items: z.array(PromptSummaryViewSchema),
+    nextCursor: z.string().nullable(),
+});
+
+const listRoute = createRoute({
+    method: 'get',
+    path: '/',
+    tags: ['Prompts'],
+    summary: "List the viewer's own prompts",
+    description:
+        "Paginated list of the viewer's own root posts (kind=prompt), composed with the BFF's own " +
+        '`replyCount`/`lastReplyAt` app-enrichment. Cursor-paginated by post id.',
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
+    request: {
+        query: z.object({
+            limit: z.coerce.number().int().min(1).max(100).optional().openapi({ description: '1–100 (default 20)' }),
+            cursor: z.string().optional().openapi({ description: 'Pagination cursor — the last post id from the prior page' }),
+        }),
+    },
+    responses: {
+        200: jsonResponse(ListResponseSchema, "Paginated, composed list of the viewer's prompts"),
+        400: errorResponse('Invalid query parameters'),
+        401: errorResponse('Not authenticated'),
+        502: errorResponse('Antiphony upstream error'),
+        503: errorResponse('Antiphony client not configured'),
+    },
+});
+
+app.openapi(listRoute, async (c) => {
+    const uid = c.get('viewerUid')!;
+    const { limit, cursor } = c.req.valid('query');
+    const effectiveLimit = limit ?? 20;
+
+    const qs = new URLSearchParams({ kind: 'prompt', limit: String(effectiveLimit) });
+    if (cursor) qs.set('cursor', cursor);
+
+    const result = await callAntiphonyJson<{ items: AudioPostView[]; nextCursor: string | null }>(
+        c,
+        'GET',
+        `/api/v1/posts?${qs.toString()}`,
+        { actingActor: uid },
+    );
+    if (!result.ok || !result.data) {
+        return c.json(
+            result.errorBody ?? errorEnvelope(c, 'Antiphony upstream error'),
+            (result.status || 502) as 400 | 401 | 502 | 503,
+        );
+    }
+
+    const { items, nextCursor } = result.data;
+    const appStates = await getPromptAppStates(items.map((item) => postIdFromUri(item.uri)));
+    const composed = items.map((item) => {
+        const state = appStates.get(postIdFromUri(item.uri));
+        return { ...item, replyCount: state?.replyCount ?? 0, lastReplyAt: state?.lastReplyAt };
+    });
+
+    return c.json({ success: true as const, data: { items: composed, nextCursor } }, 200);
+});
+
+const getByIdRoute = createRoute({
+    method: 'get',
+    path: '/{postId}',
+    tags: ['Prompts'],
+    summary: 'Get a prompt by id',
+    description:
+        "Returns the composed `PromptSummaryView` (Antiphony's hydrated post + the BFF's own reply-count " +
+        'app-enrichment). 404s if the post exists but is a reply, not a prompt — fetch replies via ' +
+        '`GET /api/v1/prompts/:postId/replies` instead.',
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
+    request: {
+        params: z.object({
+            postId: z.string().openapi({ description: 'The post id' }),
+        }),
+    },
+    responses: {
+        200: jsonResponse(PromptSummaryViewSchema, 'Composed prompt view'),
+        401: errorResponse('Not authenticated'),
+        404: errorResponse('Prompt not found'),
+        502: errorResponse('Antiphony upstream error'),
+        503: errorResponse('Antiphony client not configured'),
+    },
+});
+
+app.openapi(getByIdRoute, async (c) => {
+    const uid = c.get('viewerUid')!;
+    const { postId } = c.req.valid('param');
+
+    const result = await callAntiphonyJson<AudioPostView>(
+        c,
+        'GET',
+        `/api/v1/posts/${encodeURIComponent(postId)}`,
+        { actingActor: uid },
+    );
+    if (!result.ok || !result.data) {
+        return c.json(
+            result.errorBody ?? errorEnvelope(c, 'Antiphony upstream error'),
+            (result.status || 502) as 401 | 404 | 502 | 503,
+        );
+    }
+
+    if (result.data.kind !== 'prompt') {
+        return c.json(errorEnvelope(c, 'Prompt not found'), 404);
+    }
+
+    const state = await getPromptAppState(postId);
+    return c.json(
+        { success: true as const, data: { ...result.data, replyCount: state.replyCount, lastReplyAt: state.lastReplyAt } },
+        200,
+    );
+});
+
+// ---------------------------------------------------------------------------
+// GET /:postId/replies — thread reads (Stream 4 F2, "read composition")
+// ---------------------------------------------------------------------------
+
+const ThreadRepliesResponseSchema = z.object({
+    items: z.array(AudioPostViewSchema),
+    nextCursor: z.string().nullable(),
+});
+
+const repliesRoute = createRoute({
+    method: 'get',
+    path: '/{postId}/replies',
+    tags: ['Prompts'],
+    summary: 'List replies to a prompt (or another reply) — thread order',
+    description:
+        "Returns the post's direct replies (posts whose `reply.parent` is this post), oldest first, " +
+        'cursor-paginated. Works for any post id, not only prompts — a reply can itself have replies, ' +
+        "same as Antiphony's own thread endpoint.",
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
+    request: {
+        params: z.object({
+            postId: z.string().openapi({ description: 'The parent post id' }),
+        }),
+        query: z.object({
+            limit: z.coerce.number().int().min(1).max(100).optional().openapi({ description: '1–100 (default 50)' }),
+            cursor: z.string().optional().openapi({ description: 'Pagination cursor — the last reply id from the prior page' }),
+        }),
+    },
+    responses: {
+        200: jsonResponse(ThreadRepliesResponseSchema, 'Paginated replies in thread order'),
+        400: errorResponse('Invalid query parameters'),
+        401: errorResponse('Not authenticated'),
+        404: errorResponse('Parent post not found'),
+        502: errorResponse('Antiphony upstream error'),
+        503: errorResponse('Antiphony client not configured'),
+    },
+});
+
+app.openapi(repliesRoute, async (c) => {
+    const uid = c.get('viewerUid')!;
+    const { postId } = c.req.valid('param');
+    const { limit, cursor } = c.req.valid('query');
+    const effectiveLimit = limit ?? 50;
+
+    const qs = new URLSearchParams({ limit: String(effectiveLimit) });
+    if (cursor) qs.set('cursor', cursor);
+
+    const result = await callAntiphonyJson<{ items: AudioPostView[]; nextCursor: string | null }>(
+        c,
+        'GET',
+        `/api/v1/posts/${encodeURIComponent(postId)}/replies?${qs.toString()}`,
+        { actingActor: uid },
+    );
+    if (!result.ok || !result.data) {
+        return c.json(
+            result.errorBody ?? errorEnvelope(c, 'Antiphony upstream error'),
+            (result.status || 502) as 401 | 404 | 502 | 503,
+        );
+    }
+
+    // No per-reply app-enrichment merge yet — deliberately. That cluster (CRM
+    // notes, AI transcript/sentiment/social-video) is F4-scoped: it needs
+    // `ReplyEnrichmentRecord` re-keyed by post uri (still an open decision —
+    // specs/stream4-forward-plan.md § Open decisions) AND the AI pipeline's
+    // producer side rewired to write there. Building a merge point against an
+    // undecided shape now would just bake in a guess. Antiphony's own
+    // `AudioPostView` already carries everything this endpoint can honestly
+    // return today (author, embed with signed URL + transcript, viewer
+    // state). When F4 lands, this is the one place a
+    // `getReplyAppStates(postIds)`-shaped call slots in, mirroring
+    // `getPromptAppStates` above.
+    return c.json({ success: true as const, data: result.data }, 200);
 });
 
 export { app as promptsRoute };

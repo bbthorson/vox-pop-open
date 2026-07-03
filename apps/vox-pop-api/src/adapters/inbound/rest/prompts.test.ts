@@ -31,12 +31,18 @@ vi.mock('../../../lib/firebase-admin.js', () => ({
     isUsingEmulator: () => false,
 }));
 
+vi.mock('../../outbound/firebase/prompt-app-state.js', () => ({
+    getPromptAppState: vi.fn(),
+    getPromptAppStates: vi.fn(),
+}));
+
 process.env.LOG_LEVEL = 'silent';
 
 const { app } = await import('../../../app.js');
 const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
 const { checkIdempotency, failIdempotency, IdempotencyInProgressError } = await import('../../../lib/idempotency.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
+const { getPromptAppState, getPromptAppStates } = await import('../../outbound/firebase/prompt-app-state.js');
 
 const jsonInit = (body: unknown, extra: Record<string, string> = {}) => ({
     method: 'POST' as const,
@@ -48,12 +54,19 @@ const jsonInit = (body: unknown, extra: Record<string, string> = {}) => ({
     body: JSON.stringify(body),
 });
 
+const getInit = (extra: Record<string, string> = {}) => ({
+    method: 'GET' as const,
+    headers: { authorization: 'Bearer t', ...extra },
+});
+
 beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(checkIdempotency).mockResolvedValue(null);
     vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1' } as Awaited<
         ReturnType<typeof sessionVerifier.verifyToken>
     >);
+    vi.mocked(getPromptAppState).mockResolvedValue({ replyCount: 0 });
+    vi.mocked(getPromptAppStates).mockResolvedValue(new Map());
 });
 
 describe('POST /api/v1/prompts', () => {
@@ -151,5 +164,212 @@ describe('POST /api/v1/prompts', () => {
         const body = await res.json();
         expect(body.data.postId).toBe('p-cached');
         expect(callAntiphonyJson).not.toHaveBeenCalled();
+    });
+});
+
+/**
+ * Tests for the composed reads (F2 "read composition"): `GET /api/v1/prompts`
+ * and `GET /api/v1/prompts/:postId`. The Antiphony fetch is mocked via
+ * `callAntiphonyJson` (as above); the app-enrichment merge is mocked via
+ * `prompt-app-state.js` so these tests focus on the route's own composition
+ * logic, not either dependency's internals.
+ */
+
+function fakePost(overrides: Record<string, unknown> = {}) {
+    return {
+        uri: 'at://author-1/dev.antiphony.audio.post/p1',
+        cid: 'cid-p1',
+        kind: 'prompt',
+        author: { id: 'author-1', handle: 'author1' },
+        record: { text: 'What should we build next?', createdAt: '2026-06-26T00:00:00.000Z' },
+        viewer: { isAuthor: true, canReply: true },
+        ...overrides,
+    };
+}
+
+describe('GET /api/v1/prompts', () => {
+    it('401s without auth', async () => {
+        const res = await app().request('/api/v1/prompts', { method: 'GET' });
+        expect(res.status).toBe(401);
+        expect(callAntiphonyJson).not.toHaveBeenCalled();
+    });
+
+    it('lists prompts, forcing kind=prompt and defaulting limit to 20, composing replyCount by post id', async () => {
+        const post = fakePost();
+        vi.mocked(callAntiphonyJson).mockResolvedValue({
+            ok: true,
+            status: 200,
+            data: { items: [post], nextCursor: null },
+        });
+        vi.mocked(getPromptAppStates).mockResolvedValue(new Map([['p1', { replyCount: 4, lastReplyAt: undefined }]]));
+
+        const res = await app().request('/api/v1/prompts', getInit());
+
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.data.items).toEqual([{ ...post, replyCount: 4, lastReplyAt: undefined }]);
+        expect(body.data.nextCursor).toBeNull();
+
+        expect(callAntiphonyJson).toHaveBeenCalledWith(
+            expect.anything(),
+            'GET',
+            '/api/v1/posts?kind=prompt&limit=20',
+            expect.objectContaining({ actingActor: 'u-1' }),
+        );
+        expect(getPromptAppStates).toHaveBeenCalledWith(['p1']);
+    });
+
+    it('forwards a caller-supplied limit and cursor', async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: { items: [], nextCursor: null } });
+
+        await app().request('/api/v1/prompts?limit=5&cursor=abc', getInit());
+
+        expect(callAntiphonyJson).toHaveBeenCalledWith(
+            expect.anything(),
+            'GET',
+            '/api/v1/posts?kind=prompt&limit=5&cursor=abc',
+            expect.anything(),
+        );
+    });
+
+    it('relays an Antiphony error envelope + status verbatim', async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue({
+            ok: false,
+            status: 502,
+            errorBody: { success: false, error: { message: 'Upstream service unavailable' }, requestId: 'req-1' },
+        });
+
+        const res = await app().request('/api/v1/prompts', getInit());
+
+        expect(res.status).toBe(502);
+        const body = await res.json();
+        expect(body.error.message).toBe('Upstream service unavailable');
+        expect(getPromptAppStates).not.toHaveBeenCalled();
+    });
+});
+
+describe('GET /api/v1/prompts/:postId', () => {
+    it('401s without auth', async () => {
+        const res = await app().request('/api/v1/prompts/p1', { method: 'GET' });
+        expect(res.status).toBe(401);
+        expect(callAntiphonyJson).not.toHaveBeenCalled();
+    });
+
+    it('composes the post with its app-state reply count', async () => {
+        const post = fakePost();
+        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: post });
+        const lastReplyAt = new Date('2026-07-01T00:00:00.000Z');
+        vi.mocked(getPromptAppState).mockResolvedValue({ replyCount: 7, lastReplyAt });
+
+        const res = await app().request('/api/v1/prompts/p1', getInit());
+
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.data).toEqual({ ...post, replyCount: 7, lastReplyAt: lastReplyAt.toISOString() });
+
+        expect(callAntiphonyJson).toHaveBeenCalledWith(
+            expect.anything(),
+            'GET',
+            '/api/v1/posts/p1',
+            expect.objectContaining({ actingActor: 'u-1' }),
+        );
+        expect(getPromptAppState).toHaveBeenCalledWith('p1');
+    });
+
+    it('404s when the fetched post is a reply, not a prompt', async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: fakePost({ kind: 'reply' }) });
+
+        const res = await app().request('/api/v1/prompts/r1', getInit());
+
+        expect(res.status).toBe(404);
+        const body = await res.json();
+        expect(body.error.message).toMatch(/not found/i);
+        expect(getPromptAppState).not.toHaveBeenCalled();
+    });
+
+    it('relays an Antiphony 404 verbatim', async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue({
+            ok: false,
+            status: 404,
+            errorBody: { success: false, error: { message: 'Post not found' }, requestId: 'req-1' },
+        });
+
+        const res = await app().request('/api/v1/prompts/missing', getInit());
+
+        expect(res.status).toBe(404);
+        const body = await res.json();
+        expect(body.error.message).toBe('Post not found');
+    });
+});
+
+describe('GET /api/v1/prompts/:postId/replies', () => {
+    it('401s without auth', async () => {
+        const res = await app().request('/api/v1/prompts/p1/replies', { method: 'GET' });
+        expect(res.status).toBe(401);
+        expect(callAntiphonyJson).not.toHaveBeenCalled();
+    });
+
+    it('relays the thread as-is (no app-enrichment merge), defaulting limit to 50', async () => {
+        const reply = fakePost({
+            uri: 'at://responder/dev.antiphony.audio.post/r1',
+            cid: 'cid-r1',
+            kind: 'reply',
+            record: {
+                text: 'my answer',
+                createdAt: '2026-06-26T01:00:00.000Z',
+                reply: {
+                    root: { uri: 'at://author-1/dev.antiphony.audio.post/p1', cid: 'cid-p1' },
+                    parent: { uri: 'at://author-1/dev.antiphony.audio.post/p1', cid: 'cid-p1' },
+                },
+            },
+        });
+        vi.mocked(callAntiphonyJson).mockResolvedValue({
+            ok: true,
+            status: 200,
+            data: { items: [reply], nextCursor: null },
+        });
+
+        const res = await app().request('/api/v1/prompts/p1/replies', getInit());
+
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.data).toEqual({ items: [reply], nextCursor: null });
+
+        expect(callAntiphonyJson).toHaveBeenCalledWith(
+            expect.anything(),
+            'GET',
+            '/api/v1/posts/p1/replies?limit=50',
+            expect.objectContaining({ actingActor: 'u-1' }),
+        );
+        // No app-enrichment lookup for the thread yet (F4-scoped, not built).
+        expect(getPromptAppStates).not.toHaveBeenCalled();
+        expect(getPromptAppState).not.toHaveBeenCalled();
+    });
+
+    it('forwards a caller-supplied limit and cursor', async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: { items: [], nextCursor: null } });
+
+        await app().request('/api/v1/prompts/p1/replies?limit=10&cursor=r5', getInit());
+
+        expect(callAntiphonyJson).toHaveBeenCalledWith(
+            expect.anything(),
+            'GET',
+            '/api/v1/posts/p1/replies?limit=10&cursor=r5',
+            expect.anything(),
+        );
+    });
+
+    it('relays a 404 when the parent post is missing', async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue({
+            ok: false,
+            status: 404,
+            errorBody: { success: false, error: { message: 'Post not found' }, requestId: 'req-1' },
+        });
+
+        const res = await app().request('/api/v1/prompts/missing/replies', getInit());
+
+        expect(res.status).toBe(404);
+        const body = await res.json();
+        expect(body.error.message).toBe('Post not found');
     });
 });

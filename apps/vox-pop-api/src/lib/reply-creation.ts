@@ -3,6 +3,7 @@ import type { AudioPostView, AudioEmbed, ReplyRef, StrongRef } from 'shared/type
 import { callAntiphonyJson, type AntiphonyResult } from './antiphony-client.js';
 import { loadUserProfile } from '../adapters/outbound/firebase/user-profile-read.js';
 import { notifyNewReply } from '../adapters/outbound/firebase/reply-notifications.js';
+import { incrementPromptReplyCount } from '../adapters/outbound/firebase/prompt-app-state.js';
 import { enqueueReplyEnrichment } from './enrichment-queue.js';
 import { logger } from './logger.js';
 
@@ -41,6 +42,15 @@ export function resolveReplyRefs(parentView: AudioPostView): ReplyRef {
     const root: StrongRef =
         parentView.kind === 'reply' && parentView.record.reply ? parentView.record.reply.root : parent;
     return { root, parent };
+}
+
+/**
+ * Recover a post id from its `at://` uri (the id is the last path segment) —
+ * matches Antiphony's own `postIdFromUri` in `posts.ts`. Used to key the
+ * BFF's `prompt_app_state` counter, which is stored by post id, not full uri.
+ */
+function postIdFromUri(uri: string): string {
+    return uri.slice(uri.lastIndexOf('/') + 1);
 }
 
 function replyDisabledMessage(reason: AudioPostView['viewer']['replyDisabledReason']): string {
@@ -118,6 +128,14 @@ export async function createReplyOrchestrated(
 
     enqueueReplyEnrichment({ postId, parentUri: parentView.uri, authorId: authorUid }).catch((err) => {
         logger.error({ err, requestId, postId }, '[reply-creation] enrichment enqueue failed');
+    });
+
+    // Bump the THREAD ROOT's reply count (F2, "read composition") — a
+    // reply-to-a-reply still counts toward the original prompt's engagement.
+    // `reply.root` is already resolved above; no extra Antiphony call needed.
+    const rootPostId = postIdFromUri(reply.root.uri);
+    incrementPromptReplyCount(rootPostId).catch((err) => {
+        logger.error({ err, requestId, postId, rootPostId }, '[reply-creation] prompt-app-state increment failed');
     });
 
     return createResult;

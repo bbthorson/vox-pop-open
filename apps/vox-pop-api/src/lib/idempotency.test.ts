@@ -22,8 +22,9 @@ function expectedDocId(uid: string, key: string): string {
 // can assert on them.
 // ---------------------------------------------------------------------------
 
+type DocData = { status?: string; response?: unknown; createdAt?: { toMillis?: () => number } } | undefined;
 type DocStub = {
-    get: () => Promise<{ exists: boolean; data: () => undefined }>;
+    get: () => Promise<{ exists: boolean; data: () => DocData }>;
     set: (data: unknown, opts?: unknown) => void;
     delete: () => Promise<void>;
 };
@@ -34,12 +35,14 @@ vi.mock('./firebase-admin.js', () => ({
         collection: (_name: string) => ({
             doc: (id: string) => docSpy(id),
         }),
+        // Delegates straight to whatever DocStub `docSpy` returned for the ref
+        // in question, so a test's `get`/`set`/`delete` mocks reflect real
+        // doc state across a checkIdempotency call — not a hardcoded stub
+        // disconnected from it (needed to exercise the existing-doc branches:
+        // TTL expiry, `processing`, `completed`, and the stale-processing reset).
         runTransaction: async (fn: (t: unknown) => Promise<unknown>) => {
-            // During the transaction, delegate to the doc spy so we can
-            // inspect which document ID was used.
-            const txGet = async () => ({ exists: false, data: () => undefined });
-            const txSet = vi.fn();
-            // Call fn with a fake transaction object that resolves with "new key"
+            const txGet = async (ref: DocStub) => ref.get();
+            const txSet = (ref: DocStub, data: unknown, opts?: unknown) => ref.set(data, opts);
             return fn({ get: txGet, set: txSet });
         },
     }),
@@ -166,6 +169,73 @@ describe('checkIdempotency / saveIdempotencyResult — per-user namespacing (M5)
             expect(id).not.toContain('/');
             expect(id).toBe(expectedDocId('user-slash', 'some/evil/../key'));
         }
+    });
+
+    it('returns the cached response when status is completed', async () => {
+        docSpy.mockReturnValue({
+            get: async () => ({
+                exists: true,
+                data: () => ({ status: 'completed', response: { success: true, data: { postId: 'p-1' } } }),
+            }),
+            set: vi.fn(),
+            delete: vi.fn(),
+        });
+
+        const ctx = makeCtx('uid-a', 'k1');
+        const result = await checkIdempotency(ctx, 'uid-a');
+
+        expect(result).toEqual({ cached: { success: true, data: { postId: 'p-1' } } });
+    });
+
+    it('throws IdempotencyInProgressError for a processing record within the timeout window', async () => {
+        docSpy.mockReturnValue({
+            get: async () => ({
+                exists: true,
+                data: () => ({ status: 'processing', createdAt: { toMillis: () => Date.now() - 60_000 } }), // 1 min old
+            }),
+            set: vi.fn(),
+            delete: vi.fn(),
+        });
+
+        const ctx = makeCtx('uid-a', 'k1');
+        await expect(checkIdempotency(ctx, 'uid-a')).rejects.toThrow('Request already in progress');
+    });
+
+    it('treats a processing record older than the processing-timeout as stale and lets the retry proceed', async () => {
+        const setSpy = vi.fn();
+        docSpy.mockReturnValue({
+            get: async () => ({
+                exists: true,
+                // 20 minutes old — past the 15-minute processing-timeout, well
+                // under the 24h TTL. Simulates a crash between marking
+                // `processing` and either completing or calling `failIdempotency`.
+                data: () => ({ status: 'processing', createdAt: { toMillis: () => Date.now() - 20 * 60 * 1000 } }),
+            }),
+            set: setSpy,
+            delete: vi.fn(),
+        });
+
+        const ctx = makeCtx('uid-a', 'k1');
+        const result = await checkIdempotency(ctx, 'uid-a');
+
+        expect(result).toBeNull();
+        expect(setSpy).toHaveBeenCalledWith(expect.objectContaining({ status: 'processing' }), undefined);
+    });
+
+    it('resets an entirely TTL-expired record (24h+) and lets the request proceed as fresh', async () => {
+        docSpy.mockReturnValue({
+            get: async () => ({
+                exists: true,
+                data: () => ({ status: 'completed', createdAt: { toMillis: () => Date.now() - 25 * 60 * 60 * 1000 } }),
+            }),
+            set: vi.fn(),
+            delete: vi.fn(),
+        });
+
+        const ctx = makeCtx('uid-a', 'k1');
+        const result = await checkIdempotency(ctx, 'uid-a');
+
+        expect(result).toBeNull();
     });
 
     it('saveIdempotencyResult also uses the uid-prefixed doc ID', async () => {

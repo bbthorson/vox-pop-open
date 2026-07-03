@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { ConnectorConfigRecordSchema } from './types/records';
-import { AudioEmbedSchema, ReplyRefSchema } from './types/audio';
+import { ConnectorConfigRecordSchema, FirestoreTimestampSchema } from './types/records';
+import { AudioEmbedSchema, ReplyRefSchema, AudioPostViewSchema } from './types/audio';
 
 /**
  * Create-request codec for the new Antiphony `dev.antiphony.audio.post` model
@@ -58,6 +58,27 @@ export const CreateReplyRequestSchema = z
     path: ['text'],
   });
 export type CreateReplyRequest = z.infer<typeof CreateReplyRequestSchema>;
+
+/**
+ * Composed response view for `GET /api/v1/prompts` and
+ * `GET /api/v1/prompts/:postId` on the Vox Pop BFF (Stream 4 F2, "read
+ * composition"). Extends Antiphony's own `AudioPostView` with the one piece
+ * of Vox Pop app-enrichment that's actually load-bearing for an inbox list —
+ * `replyCount`/`lastReplyAt` — merged in by post id from the BFF's own
+ * `prompt_app_state/{postId}` doc (see
+ * `apps/vox-pop-api/src/adapters/outbound/firebase/prompt-app-state.ts`).
+ *
+ * Deliberately does NOT carry the legacy `PromptView`'s CRM/AI fields
+ * (transcript summary, sentiment, social video, notes) — that merge is
+ * F4-scoped (app-enrichment re-keyed by post URI, not yet built) and
+ * prejudging its shape here would bake in a guess. `replyCount` is a plain
+ * BFF-owned counter, not part of that cluster, so it's safe to ship now.
+ */
+export const PromptSummaryViewSchema = AudioPostViewSchema.extend({
+  replyCount: z.number().int().min(0).default(0),
+  lastReplyAt: FirestoreTimestampSchema.optional(),
+});
+export type PromptSummaryView = z.infer<typeof PromptSummaryViewSchema>;
 
 export const CreatePromptRequestSchema = z.object({
   // Bounds chosen so the public prompt hero never needs to clip: title +

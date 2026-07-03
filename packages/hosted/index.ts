@@ -69,3 +69,15 @@ export type { CallForwardingDependencies } from './ports/call-forwarding-depende
 // binding lives in apps/core-api (and apps/vox-pop-api once the routes move).
 export { OrganizationService } from './services/organizations';
 export type { OrganizationDependencies } from './ports/organizations-dependencies';
+
+// ReplyAppEnrichmentService (Stream 4 F4, "app-enrichment home") — the
+// re-keyed-by-post-id successor to the legacy `ReplyEnrichmentRecord`
+// cluster. Schema/port/service only at this point — no Firebase binding or
+// route wiring yet. See `packages/shared/types/records.ts`'s
+// `ReplyAppEnrichmentRecordSchema` doc comment for what's deliberately
+// narrower than the legacy record, and why.
+export { ReplyAppEnrichmentService } from './services/reply-app-enrichment';
+export type {
+    ReplyAppEnrichmentDependencies,
+    ReplyAppEnrichmentUpdate,
+} from './ports/reply-app-enrichment-dependencies';

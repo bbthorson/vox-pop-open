@@ -303,6 +303,58 @@ export const ReplyEnrichmentRecordSchema = z.object({
 export type ReplyEnrichmentRecord = z.infer<typeof ReplyEnrichmentRecordSchema>;
 
 /**
+ * Stream 4 F4 ("app-enrichment home") — the successor to
+ * `ReplyEnrichmentRecordSchema` above for Antiphony-backed replies. Same
+ * tier-2 namespace (`enrichments/replies/items/{id}`), but `id` is now an
+ * Antiphony **post id** (the `at://` uri's last path segment — see
+ * `postIdFromUri` in `apps/vox-pop-api/src/lib/reply-creation.ts`), not the
+ * legacy Firestore `replyId`. The two schemas coexist deliberately: the
+ * legacy one keeps serving the still-live `apps/core-api` pipeline
+ * (`functions/src/triggers/replies.ts::transcribeAndScore`) against the old
+ * `replies/{id}` collection until F7 retires it; this one is where a rebuilt
+ * producer writes once F4's consumer-location/infra decisions are made
+ * (see `specs/stream4-forward-plan.md` § Open decisions).
+ *
+ * **Deliberately narrower than the legacy record — reshaped, not folded
+ * verbatim.** Carries only the core AI cluster (the actual Gemini output)
+ * plus `notes`. Two legacy clusters are dropped, not deferred-as-optional:
+ * - **Voice isolation** (`enhancedAudioUrl`/`enhancedStoragePath`) and
+ *   **social-share video** (`socialVideoUrl` + siblings) both depend on
+ *   writing derived audio artifacts to GCS — which bucket, and who signs the
+ *   URL, is the still-open "audio storage + signing ownership" decision in
+ *   the forward plan. Including these fields now would bake in a guess
+ *   about where that storage lives before that decision is made.
+ * - **Waveform peaks / audio duration** were never on the legacy enrichment
+ *   record to begin with (they stayed on canonical `ReplyRecord` — ffmpeg
+ *   output, not AI-derived). Under Antiphony they're already carried by
+ *   `AudioEmbedView.waveform`/`durationMs` (`types/audio.ts`), so there's
+ *   nothing to replicate here.
+ *
+ * No Firebase binding exists yet for this schema — F4 landed only the
+ * schema/port/service seam (`packages/hosted/services/reply-app-enrichment.ts`).
+ * Route wiring (merging this into `GET /api/v1/prompts/:postId/replies`) and
+ * the actual producer are separate, later work.
+ */
+export const ReplyAppEnrichmentRecordSchema = z.object({
+    /** The reply's Antiphony post id (not the legacy `replyId`). */
+    id: z.string(),
+    /** Private notes by the prompt author about this reply. Same semantics
+     *  as the legacy record's `notes` — single-value, author-only (a reply
+     *  has exactly one recipient, unlike the per-viewer `PersonEnrichmentRecord`). */
+    notes: z.string().optional(),
+    aiStatus: z.enum(['pending', 'complete', 'error', 'skipped_too_short']).optional(),
+    aiError: z.string().optional(),
+    aiSummary: z.string().optional(),
+    aiLabels: z.array(z.string()).optional(),
+    transcription: z.string().optional(),
+    sentiment: z.enum(['Positive', 'Negative', 'Neutral']).optional(),
+    /** Must match the widened enum in `ReplyRecordSchema.energyLevel`. */
+    energyLevel: z.enum(['High', 'Low', 'Neutral']).optional(),
+    engagementScore: z.number().min(1).max(10).optional(),
+});
+export type ReplyAppEnrichmentRecord = z.infer<typeof ReplyAppEnrichmentRecordSchema>;
+
+/**
  * Per-viewer CRM enrichment about a target person, owned by the viewing
  * creator. Stored at `enrichments/people/items/{viewerUid}_{targetUid}` —
  * the tier-2 enrichment namespace, served by the closed `apps/relationships`

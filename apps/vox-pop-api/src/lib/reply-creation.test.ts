@@ -14,6 +14,10 @@ vi.mock('../adapters/outbound/firebase/reply-notifications.js', () => ({
     notifyNewReply: vi.fn(),
 }));
 
+vi.mock('../adapters/outbound/firebase/prompt-app-state.js', () => ({
+    incrementPromptReplyCount: vi.fn(),
+}));
+
 vi.mock('./enrichment-queue.js', () => ({
     enqueueReplyEnrichment: vi.fn(),
 }));
@@ -23,6 +27,7 @@ process.env.LOG_LEVEL = 'silent';
 const { callAntiphonyJson } = await import('./antiphony-client.js');
 const { loadUserProfile } = await import('../adapters/outbound/firebase/user-profile-read.js');
 const { notifyNewReply } = await import('../adapters/outbound/firebase/reply-notifications.js');
+const { incrementPromptReplyCount } = await import('../adapters/outbound/firebase/prompt-app-state.js');
 const { enqueueReplyEnrichment } = await import('./enrichment-queue.js');
 const { resolveReplyRefs, createReplyOrchestrated } = await import('./reply-creation.js');
 
@@ -93,6 +98,7 @@ describe('createReplyOrchestrated', () => {
         vi.resetAllMocks();
         vi.mocked(loadUserProfile).mockResolvedValue(null);
         vi.mocked(notifyNewReply).mockResolvedValue(undefined);
+        vi.mocked(incrementPromptReplyCount).mockResolvedValue(undefined);
         vi.mocked(enqueueReplyEnrichment).mockResolvedValue(undefined);
     });
 
@@ -139,6 +145,42 @@ describe('createReplyOrchestrated', () => {
             parentUri: parent.uri,
             authorId: 'responder-uid',
         }));
+        // Root == parent here (replying directly to a prompt) — the app-state
+        // counter is keyed by post id, recovered from the root's uri.
+        await vi.waitFor(() => expect(incrementPromptReplyCount).toHaveBeenCalledWith('p1'));
+    });
+
+    it('increments the THREAD ROOT app-state, not the immediate parent, for a reply-to-a-reply', async () => {
+        const parent = replyView(); // parent is itself a reply; root points at the original prompt "p1"
+        vi.mocked(callAntiphonyJson)
+            .mockResolvedValueOnce({ ok: true, status: 200, data: parent })
+            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-nested' } });
+
+        await createReplyOrchestrated(fakeContext(), {
+            authorUid: 'u-2',
+            parentPostId: 'r1',
+            text: 'jumping in on the reply, not the prompt',
+        });
+
+        // parent.uri's last segment is "r1" — must NOT be what's incremented.
+        await vi.waitFor(() => expect(incrementPromptReplyCount).toHaveBeenCalledWith('p1'));
+        expect(incrementPromptReplyCount).not.toHaveBeenCalledWith('r1');
+    });
+
+    it('an app-state increment failure does not surface as an orchestration failure', async () => {
+        const parent = promptView();
+        vi.mocked(callAntiphonyJson)
+            .mockResolvedValueOnce({ ok: true, status: 200, data: parent })
+            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-new' } });
+        vi.mocked(incrementPromptReplyCount).mockRejectedValue(new Error('Firestore is down'));
+
+        const result = await createReplyOrchestrated(fakeContext(), {
+            authorUid: 'responder-uid',
+            parentPostId: 'p1',
+            text: 'hi',
+        });
+
+        expect(result).toEqual({ ok: true, status: 200, data: { postId: 'r-new' } });
     });
 
     it('does not notify when the recipient is the author themself (replying to your own prompt)', async () => {

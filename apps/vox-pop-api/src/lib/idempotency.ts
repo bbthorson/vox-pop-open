@@ -19,6 +19,10 @@ import { getAdminDb } from './firebase-admin.js';
  *   3b. On failure: handler calls `failIdempotency(c, uid)` so a legitimate
  *       retry isn't stuck 409-ing against a `processing` record for the rest
  *       of the TTL window.
+ *   3c. On a crash `failIdempotency` never gets to run for: a `processing`
+ *       record older than `PROCESSING_TIMEOUT_MS` (15 min) is treated as
+ *       stale and the retry proceeds instead of 409ing for the rest of the
+ *       24h TTL.
  *
  * Storage: Firestore `idempotency_keys/{uid}_{sha256(key)}` with `{status,
  * response, createdAt, completedAt, expiresAt}`. 24h TTL.
@@ -35,6 +39,15 @@ import { getAdminDb } from './firebase-admin.js';
 
 const COLLECTION = 'idempotency_keys';
 const TTL_MS = 24 * 60 * 60 * 1000;
+/**
+ * A `processing` record older than this is treated as stale and the retry is
+ * allowed to proceed, rather than 409ing for the rest of the 24h TTL. Covers
+ * the case `failIdempotency` can't: a hard crash or unhandled exception
+ * between `checkIdempotency` marking `processing` and the handler reaching
+ * either `saveIdempotencyResult` or a caught-error `failIdempotency` call —
+ * `failIdempotency` only runs on handled failure paths, not a dead process.
+ */
+const PROCESSING_TIMEOUT_MS = 15 * 60 * 1000;
 
 export class IdempotencyInProgressError extends Error {
     constructor() {
@@ -90,6 +103,17 @@ export async function checkIdempotency(
                 return null;
             }
             if (data?.status === 'processing') {
+                // Stale processing record (crashed/orphaned) — reset it and
+                // let this request proceed as a fresh attempt instead of
+                // 409ing against a record no live handler will ever clear.
+                if (createdMs && Date.now() - createdMs > PROCESSING_TIMEOUT_MS) {
+                    t.set(docRef, {
+                        status: 'processing',
+                        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+                        expiresAt: admin.firestore.Timestamp.fromMillis(Date.now() + TTL_MS),
+                    });
+                    return null;
+                }
                 throw new IdempotencyInProgressError();
             }
             if (data?.status === 'completed') {
