@@ -4,10 +4,23 @@ import { logger } from './logger.js';
 import { errorEnvelope } from './error-envelope.js';
 
 /**
- * Thin HTTP client for the Antiphony platform service (`apps/core-api`,
- * deployed at `api.antiphony.dev`). The BFF calls Antiphony over HTTP rather
- * than importing `@antiphony/core` — the load-bearing dependency boundary
- * (specs/vox-pop-bff.md § "The dependency boundary").
+ * Thin HTTP client for the Antiphony platform service (standalone
+ * `bbthorson/antiphony` repo, deployed at `api.antiphony.dev`). The BFF calls
+ * Antiphony over HTTP rather than importing `@antiphony/core` — the
+ * load-bearing dependency boundary (specs/vox-pop-bff.md § "The dependency
+ * boundary").
+ *
+ * **Auth (F1):** the BFF authenticates to Antiphony as an *application*, per
+ * the service-to-service contract in `bbthorson/antiphony`'s
+ * `specs/service-auth.md` (PR #12) — a static per-app service token
+ * (`ANTIPHONY_SERVICE_TOKEN`, matching this app's entry in Antiphony's
+ * `ANTIPHONY_APP_TOKENS`), with the acting end user asserted via
+ * `X-Antiphony-Acting-Actor` rather than forwarding the caller's own Firebase
+ * bearer. Antiphony derives `originAppId` (tenancy) from the matched token,
+ * never from the request. `X-Antiphony-Acting-Actor-Did` (stamped as
+ * `authorDid` on created posts) is not sent yet — the BFF doesn't have a
+ * linked-atproto-identity read path itself yet (Part A2 / identity linking,
+ * unbuilt); wire it through here once that lands.
  *
  * Introduced early (A4 pulled forward) for the two organization endpoints that
  * are coupled to the **legacy** prompt/feed model still owned by core-api —
@@ -19,6 +32,9 @@ import { errorEnvelope } from './error-envelope.js';
  * endpoints as the legacy backend.
  */
 
+/** Upstream call timeout — matches the convention in apps/web's atproto HTTP clients. */
+const ANTIPHONY_TIMEOUT_MS = 5_000;
+
 /** Base URL for the Antiphony platform. Falls back to the local core-api port. */
 export function antiphonyBaseUrl(): string {
     // core-api runs on :8090 locally (the firestore emulator owns :8080). In
@@ -26,11 +42,124 @@ export function antiphonyBaseUrl(): string {
     return process.env.ANTIPHONY_API_BASE_URL?.replace(/\/+$/, '') || 'http://localhost:8090';
 }
 
+/**
+ * This app's service token for Antiphony's `ANTIPHONY_APP_TOKENS` registry
+ * (`specs/service-auth.md` in `bbthorson/antiphony`). Sourced from Secret
+ * Manager in production (apphosting.yaml / Cloud Run env), `.env` locally.
+ * Must match the `vox-pop` entry Antiphony is configured with — rotation is
+ * add-new-alongside-old on both sides, then drop the old entry.
+ */
+function antiphonyServiceToken(): string | undefined {
+    return process.env.ANTIPHONY_SERVICE_TOKEN;
+}
+
 export interface ProxyOptions {
-    /** Forward the caller's `Authorization` header (user-auth pass-through). */
-    forwardAuth?: boolean;
+    /**
+     * The BFF's own end-user uid to assert as the acting actor, sent as
+     * `X-Antiphony-Acting-Actor`. Omit for anonymous/public reads — Antiphony
+     * treats a service token with no acting-actor header as a tenancy-scoped,
+     * viewer-less request (`canReply: false`).
+     */
+    actingActor?: string;
     /** Append the caller's query string to the upstream URL. */
     forwardQuery?: boolean;
+}
+
+/** `ProxyOptions` plus what a JSON-bodied write needs. */
+export interface CallOptions extends ProxyOptions {
+    /** JSON request body — serialized and sent with `Content-Type: application/json`. */
+    body?: unknown;
+    /**
+     * Forwarded to Antiphony as `Idempotency-Key`. Independent of the BFF's
+     * own idempotency store (`lib/idempotency.ts`) — belt-and-suspenders so
+     * even a lost/expired BFF-side record can't produce a duplicate post if
+     * Antiphony also dedupes on this key.
+     */
+    idempotencyKey?: string;
+}
+
+export interface AntiphonyResult<T> {
+    ok: boolean;
+    status: number;
+    /** Parsed `data` on a `{success:true}` upstream envelope. */
+    data?: T;
+    /** The upstream error envelope (relayed verbatim), or a synthesized one on a transport/parse failure. */
+    errorBody?: { success: false; error: { message: string; code?: string }; requestId: string };
+}
+
+type UpstreamOutcome =
+    | { ok: true; status: number; bodyText: string }
+    | { ok: false; status: number; message: string };
+
+/**
+ * Shared fetch + auth + transport-error handling for both
+ * `proxyGetToAntiphony` (relays the raw body) and `callAntiphonyJson`
+ * (parses it). Fail-closed on a missing service token (503), a network
+ * failure (502), or a non-JSON upstream body (502, e.g. a gateway's HTML
+ * error page) — identical posture regardless of which caller is asking.
+ */
+async function fetchUpstream(
+    c: Context,
+    method: 'GET' | 'POST',
+    path: string,
+    opts: CallOptions,
+): Promise<UpstreamOutcome> {
+    const requestId = c.get('requestId');
+
+    const serviceToken = antiphonyServiceToken();
+    if (!serviceToken || serviceToken.trim().length === 0) {
+        // Fail-closed — same posture as SYSTEM_AUTH_TOKEN (system-auth.ts):
+        // a misconfigured deployment should refuse the call, not silently
+        // drop the auth the upstream expects.
+        logger.error(
+            { requestId },
+            '[antiphony-client] ANTIPHONY_SERVICE_TOKEN is unset; refusing upstream call',
+        );
+        return { ok: false, status: 503, message: 'Antiphony client not configured' };
+    }
+
+    // Provide a base so a relative `c.req.url` (possible in some test / serverless
+    // runtimes) can't throw `TypeError: Invalid URL`. Only `.search` is read, so
+    // the base is otherwise irrelevant.
+    const qs = opts.forwardQuery ? new URL(c.req.url, 'http://localhost').search : '';
+    const url = `${antiphonyBaseUrl()}${path}${qs}`;
+
+    const headers: Record<string, string> = {
+        Accept: 'application/json',
+        Authorization: `Bearer ${serviceToken}`,
+    };
+    if (requestId) headers['X-Request-ID'] = requestId;
+    if (opts.actingActor) headers['X-Antiphony-Acting-Actor'] = opts.actingActor;
+    if (opts.idempotencyKey) headers['Idempotency-Key'] = opts.idempotencyKey;
+    if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+
+    let upstream: Response;
+    try {
+        upstream = await fetch(url, {
+            method,
+            headers,
+            body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+            signal: AbortSignal.timeout(ANTIPHONY_TIMEOUT_MS),
+        });
+    } catch (err) {
+        logger.error({ err, url, requestId }, '[antiphony-client] upstream fetch failed');
+        return { ok: false, status: 502, message: 'Upstream service unavailable' };
+    }
+
+    const contentType = upstream.headers.get('content-type') ?? '';
+    const bodyText = await upstream.text();
+
+    // Guard against a proxy/gateway returning HTML (e.g. a 502 error page) —
+    // relaying/parsing that as-is would break the envelope contract callers rely on.
+    if (bodyText && !contentType.includes('application/json')) {
+        logger.error(
+            { url, status: upstream.status, contentType, requestId },
+            '[antiphony-client] non-JSON upstream response',
+        );
+        return { ok: false, status: 502, message: 'Upstream returned a malformed response' };
+    }
+
+    return { ok: true, status: upstream.status, bodyText };
 }
 
 /**
@@ -39,50 +168,76 @@ export interface ProxyOptions {
  * Transparent pass-through: core-api already returns the canonical
  * `{ success, data|error }` envelope with its own status codes (including
  * 403/404), so the BFF relays the upstream body + status rather than
- * re-deriving the contract. Auth is handled by forwarding the caller's bearer;
- * core-api re-runs its own membership/auth checks.
+ * re-deriving the contract. Auth is app-to-app (service token), not a forward
+ * of the caller's bearer — see the module doc for the F1 contract.
  */
 export async function proxyGetToAntiphony(
     c: Context,
     path: string,
     opts: ProxyOptions = {},
 ): Promise<Response> {
-    // Provide a base so a relative `c.req.url` (possible in some test / serverless
-    // runtimes) can't throw `TypeError: Invalid URL`. Only `.search` is read, so
-    // the base is otherwise irrelevant.
-    const qs = opts.forwardQuery ? new URL(c.req.url, 'http://localhost').search : '';
-    const url = `${antiphonyBaseUrl()}${path}${qs}`;
-    const requestId = c.get('requestId');
-
-    const headers: Record<string, string> = { Accept: 'application/json' };
-    if (requestId) headers['X-Request-ID'] = requestId;
-    if (opts.forwardAuth) {
-        const auth = c.req.header('authorization');
-        if (auth) headers['Authorization'] = auth;
+    const result = await fetchUpstream(c, 'GET', path, opts);
+    if (!result.ok) {
+        return c.json(errorEnvelope(c, result.message), result.status as ContentfulStatusCode);
     }
-
-    let upstream: Response;
-    try {
-        upstream = await fetch(url, { method: 'GET', headers });
-    } catch (err) {
-        logger.error({ err, url, requestId }, '[antiphony-client] upstream fetch failed');
-        return c.json(errorEnvelope(c, 'Upstream service unavailable'), 502);
-    }
-
-    const contentType = upstream.headers.get('content-type') ?? '';
-    const bodyText = await upstream.text();
-
-    // Guard against a proxy/gateway returning HTML (e.g. a 502 error page) —
-    // relaying that as-is would break the envelope contract clients rely on.
-    if (bodyText && !contentType.includes('application/json')) {
-        logger.error(
-            { url, status: upstream.status, contentType, requestId },
-            '[antiphony-client] non-JSON upstream response',
-        );
-        return c.json(errorEnvelope(c, 'Upstream returned a malformed response'), 502);
-    }
-
-    return c.body(bodyText, upstream.status as ContentfulStatusCode, {
+    return c.body(result.bodyText, result.status as ContentfulStatusCode, {
         'Content-Type': 'application/json; charset=utf-8',
     });
+}
+
+/**
+ * Call the Antiphony platform (GET or POST) and return a parsed, inspectable
+ * result instead of relaying straight to the client — for handlers that need
+ * to branch on the response (e.g. a create-reply orchestration that resolves
+ * a parent post before deciding whether to write).
+ *
+ * A non-2xx or `{success:false}` upstream response is NOT thrown — it comes
+ * back as `{ok:false, status, errorBody}` so the caller can relay Antiphony's
+ * own error message/code verbatim (the envelope contract's error shape is
+ * authoritative there, not something the BFF should paraphrase).
+ */
+export async function callAntiphonyJson<T>(
+    c: Context,
+    method: 'GET' | 'POST',
+    path: string,
+    opts: CallOptions = {},
+): Promise<AntiphonyResult<T>> {
+    const requestId = c.get('requestId');
+    const result = await fetchUpstream(c, method, path, opts);
+    if (!result.ok) {
+        return {
+            ok: false,
+            status: result.status,
+            errorBody: { success: false, error: { message: result.message }, requestId },
+        };
+    }
+
+    let parsed: unknown;
+    try {
+        parsed = result.bodyText ? JSON.parse(result.bodyText) : undefined;
+    } catch (err) {
+        logger.error({ err, path, requestId }, '[antiphony-client] failed to parse upstream JSON');
+        return {
+            ok: false,
+            status: 502,
+            errorBody: { success: false, error: { message: 'Upstream returned a malformed response' }, requestId },
+        };
+    }
+
+    if (
+        result.status >= 200 &&
+        result.status < 300 &&
+        parsed !== null &&
+        typeof parsed === 'object' &&
+        (parsed as { success?: unknown }).success === true
+    ) {
+        return { ok: true, status: result.status, data: (parsed as { data: T }).data };
+    }
+
+    const errorBody =
+        parsed !== null && typeof parsed === 'object' && 'error' in (parsed as Record<string, unknown>)
+            ? (parsed as AntiphonyResult<T>['errorBody'])
+            : { success: false as const, error: { message: 'Upstream request failed' }, requestId };
+
+    return { ok: false, status: result.status, errorBody };
 }

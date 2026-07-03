@@ -1,0 +1,144 @@
+import type { Context } from 'hono';
+import type { AudioPostView, AudioEmbed, ReplyRef, StrongRef } from 'shared/types/audio';
+import { callAntiphonyJson, type AntiphonyResult } from './antiphony-client.js';
+import { loadUserProfile } from '../adapters/outbound/firebase/user-profile-read.js';
+import { notifyNewReply } from '../adapters/outbound/firebase/reply-notifications.js';
+import { enqueueReplyEnrichment } from './enrichment-queue.js';
+import { logger } from './logger.js';
+
+/**
+ * Shared create-reply orchestration (F3 "write ops"), used by both the
+ * user-auth (`replies.ts`) and system-auth (`replies-system.ts`) routes so
+ * apps/telephony and apps/web go through identical logic.
+ */
+
+export interface CreateReplyInput {
+    /** The resolved author uid — the BFF's own end-user for `/replies`, or the
+     *  caller-supplied resolved uid for `/system/replies` (telephony resolves
+     *  phone → uid via `call-forwarding-lookup.ts` before calling in). */
+    authorUid: string;
+    /** The post id being replied to — a prompt OR another reply. */
+    parentPostId: string;
+    text: string;
+    embed?: AudioEmbed;
+    langs?: string[];
+    selfLabels?: string[];
+    idempotencyKey?: string;
+}
+
+/**
+ * Derive the `reply` StrongRefs Antiphony's `POST /api/v1/posts` requires
+ * from the resolved parent view. `parent` = the post being directly
+ * answered; `root` = the thread-top prompt (itself if the parent already IS
+ * the prompt, else the parent's own `root` — this is what lets a reply-to-a-
+ * reply keep pointing at the original prompt without the caller walking the
+ * thread itself).
+ *
+ * Pure function — exported for standalone unit coverage independent of HTTP.
+ */
+export function resolveReplyRefs(parentView: AudioPostView): ReplyRef {
+    const parent: StrongRef = { uri: parentView.uri, cid: parentView.cid };
+    const root: StrongRef =
+        parentView.kind === 'reply' && parentView.record.reply ? parentView.record.reply.root : parent;
+    return { root, parent };
+}
+
+function replyDisabledMessage(reason: AudioPostView['viewer']['replyDisabledReason']): string {
+    if (reason === 'not_a_participant') return 'Only the thread participants can reply here';
+    if (reason === 'unauthenticated') return 'You must be signed in to reply';
+    return 'You cannot reply to this post';
+}
+
+export async function createReplyOrchestrated(
+    c: Context,
+    input: CreateReplyInput,
+): Promise<AntiphonyResult<{ postId: string }>> {
+    const { authorUid, parentPostId, text, embed, langs, selfLabels, idempotencyKey } = input;
+    const requestId = c.get('requestId');
+
+    const parentResult = await callAntiphonyJson<AudioPostView>(
+        c,
+        'GET',
+        `/api/v1/posts/${encodeURIComponent(parentPostId)}`,
+        { actingActor: authorUid },
+    );
+    if (!parentResult.ok) {
+        // Re-shape rather than return `parentResult` verbatim — its generic
+        // `data` type is `AudioPostView`, not this function's `{postId}`.
+        return { ok: false, status: parentResult.status, errorBody: parentResult.errorBody };
+    }
+    const parentView = parentResult.data;
+    if (!parentView) {
+        return {
+            ok: false,
+            status: 404,
+            errorBody: { success: false, error: { message: 'Post not found' }, requestId },
+        };
+    }
+
+    // Best-effort early rejection using the read-side viewer state Antiphony
+    // already computes (`computeViewerState`) — faster feedback than waiting
+    // on the write-time 403 below, which remains authoritative regardless.
+    if (parentView.viewer.canReply === false) {
+        return {
+            ok: false,
+            status: 403,
+            errorBody: {
+                success: false,
+                error: { message: replyDisabledMessage(parentView.viewer.replyDisabledReason) },
+                requestId,
+            },
+        };
+    }
+
+    const reply = resolveReplyRefs(parentView);
+
+    const createResult = await callAntiphonyJson<{ postId: string }>(c, 'POST', '/api/v1/posts', {
+        body: { text, embed, reply, langs, selfLabels },
+        actingActor: authorUid,
+        idempotencyKey,
+    });
+
+    if (!createResult.ok || !createResult.data) {
+        return createResult;
+    }
+
+    const postId = createResult.data.postId;
+
+    // Best-effort follow-ups from here on — never block or fail the response.
+    // The immediate parent's author is always the correct recipient: in a
+    // 2-participant thread you're always answering whoever sent the message
+    // you're replying to, regardless of thread depth.
+    const recipientUid = parentView.author.id;
+    if (recipientUid && recipientUid !== authorUid) {
+        notifyRecipientBestEffort(recipientUid, authorUid, postId).catch((err) => {
+            logger.error({ err, requestId, recipientUid, postId }, '[reply-creation] notification failed');
+        });
+    }
+
+    enqueueReplyEnrichment({ postId, parentUri: parentView.uri, authorId: authorUid }).catch((err) => {
+        logger.error({ err, requestId, postId }, '[reply-creation] enrichment enqueue failed');
+    });
+
+    return createResult;
+}
+
+/**
+ * Resolve a sender label and build the notification, isolated in its own
+ * function so `createReplyOrchestrated` only has one try/catch boundary to
+ * reason about for "best-effort, never blocking".
+ */
+async function notifyRecipientBestEffort(recipientUid: string, authorUid: string, postId: string): Promise<void> {
+    const authorProfile = await loadUserProfile(authorUid);
+    const authorLabel = authorProfile?.handle || authorProfile?.displayName || 'Someone';
+
+    // Deep-linking to the specific reply awaits the inbox FE rework (F5) —
+    // the dashboard root is the one stable, real route today.
+    const baseUrl = (process.env.APP_BASE_URL || 'https://inbox.voxpop.phonicfactory.com').replace(/\/+$/, '');
+
+    await notifyNewReply(recipientUid, {
+        authorLabel,
+        clickUrl: `${baseUrl}/dashboard`,
+        postId,
+    });
+}

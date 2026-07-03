@@ -35,6 +35,30 @@ export const CreateAudioPostRequestSchema = z.object({
   });
 export type CreateAudioPostRequest = z.infer<typeof CreateAudioPostRequestSchema>;
 
+/**
+ * Create-request codec for `POST /api/v1/replies` on the Vox Pop BFF (Stream
+ * 4 F3, "write ops"). Simpler than `CreateAudioPostRequestSchema`: callers
+ * (apps/web, apps/telephony) know "the id of the thing I'm answering," not a
+ * StrongRef pair — the BFF resolves `parentPostId` to `reply: {root, parent}`
+ * server-side (`resolveReplyRefs` in `apps/vox-pop-api/src/lib/reply-creation.ts`)
+ * before calling Antiphony's `POST /api/v1/posts`. No `title` — a reply is a
+ * caption on someone else's prompt, and the record invariant forbids one.
+ */
+export const CreateReplyRequestSchema = z
+  .object({
+    /** The post id being replied to — a prompt OR another reply. */
+    parentPostId: z.string().min(1),
+    text: z.string().max(3000).default(''),
+    embed: AudioEmbedSchema.optional(),
+    langs: z.array(z.string()).max(3).optional(),
+    selfLabels: z.array(z.string()).optional(),
+  })
+  .refine((d) => d.text.trim().length > 0 || !!d.embed, {
+    message: 'Reply must have text or an audio embed',
+    path: ['text'],
+  });
+export type CreateReplyRequest = z.infer<typeof CreateReplyRequestSchema>;
+
 export const CreatePromptRequestSchema = z.object({
   // Bounds chosen so the public prompt hero never needs to clip: title +
   // description sit between the two dots inside an h-dvh, overflow-hidden

@@ -137,15 +137,16 @@ app.openapi(listMembersRoute, async (c) => {
 // GET /{orgId}/prompts — list prompts in org context (PROXIED to core-api)
 // ---------------------------------------------------------------------------
 // Legacy prompt read (`PromptService.getPromptsForOrgContext`). core-api runs
-// its own membership gate + pagination; the BFF forwards the caller's bearer +
-// query string and relays the envelope. Registered before `/{orgId}` so the
-// literal `/prompts` tail wins. `requireAuth` fails fast at the edge for parity
-// with the native routes; core-api re-verifies.
+// its own membership gate + pagination; the BFF asserts the viewer as the
+// acting actor (service-token auth, not a forwarded bearer — see
+// antiphony-client.ts) and relays the envelope. Registered before `/{orgId}`
+// so the literal `/prompts` tail wins. `requireAuth` fails fast at the edge
+// for parity with the native routes; core-api re-verifies.
 app.get('/:orgId/prompts', requireAuth(), rateLimit(RATE_LIMITS.read), (c) =>
     proxyGetToAntiphony(
         c,
         `/api/v1/organizations/${encodeURIComponent(c.req.param('orgId'))}/prompts`,
-        { forwardAuth: true, forwardQuery: true },
+        { actingActor: c.get('viewerUid') ?? undefined, forwardQuery: true },
     ),
 );
 

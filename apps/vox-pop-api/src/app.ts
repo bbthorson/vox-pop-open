@@ -11,6 +11,9 @@ import { usersChannelsRoute } from './adapters/inbound/rest/users-channels.js';
 import { usersActionsRoute } from './adapters/inbound/rest/users-actions.js';
 import { callForwardingLookupRoute } from './adapters/inbound/rest/call-forwarding-lookup.js';
 import { rateLimitCheckRoute } from './adapters/inbound/rest/rate-limit-check.js';
+import { promptsRoute } from './adapters/inbound/rest/prompts.js';
+import { repliesRoute } from './adapters/inbound/rest/replies.js';
+import { repliesSystemRoute } from './adapters/inbound/rest/replies-system.js';
 
 /**
  * Hono app factory for the Vox Pop BFF (`@vox-pop/api`) — the app-layer
@@ -122,6 +125,19 @@ export function app(): Hono {
     // apps/web's rate-limit shim calls this instead of touching Firestore directly,
     // so it needs no firebase-admin. Wraps the shared checkRateLimit primitive.
     a.route('/api/v1/system/rate-limit', rateLimitCheckRoute);
+
+    // Create-prompt (F3, "write ops") — writes the root audio post to Antiphony
+    // via the service-token client (F1). No Vox Pop Firestore write in v1; see
+    // prompts.ts's doc comment for the scope rationale.
+    a.route('/api/v1/prompts', promptsRoute);
+
+    // Create-reply (F3, "write ops", user-auth) — resolves parentPostId to a
+    // StrongRef reply reference and writes to Antiphony. Shares
+    // `createReplyOrchestrated` with the system-auth variant below.
+    a.route('/api/v1/replies', repliesRoute);
+    // Create-reply on behalf of a caller with no Firebase bearer (apps/telephony's
+    // IVR flow, system-auth) — unblocks telephony's repoint at this BFF (A5 part 1).
+    a.route('/api/v1/system/replies', repliesSystemRoute);
 
     // 5. Error handler — last, via onError so it catches throws from any
     //    middleware or handler above.

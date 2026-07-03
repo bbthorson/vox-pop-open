@@ -139,9 +139,18 @@ Forward phases (each independently shippable):
   App Hosting `vox-pop-api` backend + its config (`apphosting.api.yaml`, root
   `start` script) were removed. **Lesson: deploy non-Next Node services from this
   monorepo to Cloud Run, not App Hosting.**
-- **F1 — BFF ↔ Antiphony auth.** Decide + wire how the BFF authenticates to
-  `api.antiphony.dev` (service token vs forwarded bearer; carries `originAppId`
-  for multi-tenant). Harden the existing `antiphony-client.ts`.
+- **F1 — BFF ↔ Antiphony auth. ✅ DONE.** Wired against the contract in
+  `bbthorson/antiphony`'s `specs/service-auth.md` (PR #12): `antiphony-client.ts`
+  now sends `Authorization: Bearer <ANTIPHONY_SERVICE_TOKEN>` (a static per-app
+  service token, not the caller's forwarded Firebase bearer) plus
+  `X-Antiphony-Acting-Actor: <uid>` on viewer-scoped calls; `originAppId` is
+  derived by Antiphony from the matched token, never sent by the BFF. Fails
+  closed (503) if `ANTIPHONY_SERVICE_TOKEN` is unset, mirroring
+  `SYSTEM_AUTH_TOKEN`'s posture. **Not yet wired:** `X-Antiphony-Acting-Actor-Did`
+  — needs A2 (identity linking) built in the BFF first. **Not yet done:**
+  actually minting the `vox-pop` token pair in both deployments' secrets/env
+  (Antiphony's `ANTIPHONY_APP_TOKENS`, this service's `ANTIPHONY_SERVICE_TOKEN`)
+  — code is ready, deploy wiring is a separate step.
 - **F2 — Read composition layer.** BFF endpoints that fetch Antiphony posts,
   merge app-enrichment by URI, apply prompt/reply rules + viewer state. Greenfield
   shapes for the reworked FE.

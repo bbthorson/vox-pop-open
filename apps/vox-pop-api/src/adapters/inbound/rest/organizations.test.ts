@@ -262,7 +262,7 @@ describe('GET /api/v1/organizations/:orgId/prompts (proxied)', () => {
         expect(proxyGetToAntiphony).toHaveBeenCalledWith(
             expect.anything(),
             '/api/v1/organizations/org-1/prompts',
-            { forwardAuth: true, forwardQuery: true },
+            { actingActor: 'u-member', forwardQuery: true },
         );
     });
 

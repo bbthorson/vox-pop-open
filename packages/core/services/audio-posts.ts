@@ -212,6 +212,10 @@ export class AudioPostService {
             embed,
             viewer: {
                 isAuthor: viewerUid !== null && viewerUid === record.authorId,
+                // This legacy hydrator has no reply-gating logic (participant-only
+                // sub-threads were never implemented here) — `true` reflects what
+                // this service actually does, not a stand-in for gating.
+                canReply: true,
             },
         };
     }

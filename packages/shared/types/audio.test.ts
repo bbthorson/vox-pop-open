@@ -136,6 +136,7 @@ describe('AudioPostView (record + viewer state)', () => {
     it('round-trips a hydrated view with embed view + viewer', () => {
         const view = {
             uri: 'at://did:plc:abc/dev.antiphony.audio.post/3kj',
+            cid: 'bafyabc',
             kind: 'prompt' as const,
             author: { id: 'user1', handle: 'brad' },
             record: { text: 'Q?', title: 'A question', createdAt: new Date('2026-06-26T00:00:00Z') },

@@ -1,0 +1,230 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { Context } from 'hono';
+import type { AudioPostView } from 'shared/types/audio';
+
+vi.mock('./antiphony-client.js', () => ({
+    callAntiphonyJson: vi.fn(),
+}));
+
+vi.mock('../adapters/outbound/firebase/user-profile-read.js', () => ({
+    loadUserProfile: vi.fn(),
+}));
+
+vi.mock('../adapters/outbound/firebase/reply-notifications.js', () => ({
+    notifyNewReply: vi.fn(),
+}));
+
+vi.mock('./enrichment-queue.js', () => ({
+    enqueueReplyEnrichment: vi.fn(),
+}));
+
+process.env.LOG_LEVEL = 'silent';
+
+const { callAntiphonyJson } = await import('./antiphony-client.js');
+const { loadUserProfile } = await import('../adapters/outbound/firebase/user-profile-read.js');
+const { notifyNewReply } = await import('../adapters/outbound/firebase/reply-notifications.js');
+const { enqueueReplyEnrichment } = await import('./enrichment-queue.js');
+const { resolveReplyRefs, createReplyOrchestrated } = await import('./reply-creation.js');
+
+function fakeContext(requestId = 'req-1'): Context {
+    return { get: (key: string) => (key === 'requestId' ? requestId : undefined) } as unknown as Context;
+}
+
+function promptView(overrides: Partial<AudioPostView> = {}): AudioPostView {
+    return {
+        uri: 'at://prompt-author/dev.antiphony.audio.post/p1',
+        cid: 'cid-p1',
+        kind: 'prompt',
+        author: { id: 'prompt-author', handle: 'promptauthor' },
+        record: { text: 'A prompt', createdAt: new Date('2026-06-26T00:00:00Z') },
+        viewer: { isAuthor: false, canReply: true },
+        ...overrides,
+    };
+}
+
+function replyView(overrides: Partial<AudioPostView> = {}): AudioPostView {
+    return {
+        uri: 'at://responder/dev.antiphony.audio.post/r1',
+        cid: 'cid-r1',
+        kind: 'reply',
+        author: { id: 'responder', handle: 'responder' },
+        record: {
+            text: 'A reply',
+            createdAt: new Date('2026-06-26T01:00:00Z'),
+            reply: {
+                root: { uri: 'at://prompt-author/dev.antiphony.audio.post/p1', cid: 'cid-p1' },
+                parent: { uri: 'at://prompt-author/dev.antiphony.audio.post/p1', cid: 'cid-p1' },
+            },
+        },
+        viewer: { isAuthor: false, canReply: true },
+        ...overrides,
+    };
+}
+
+// ---------------------------------------------------------------------------
+// resolveReplyRefs — pure function
+// ---------------------------------------------------------------------------
+
+describe('resolveReplyRefs', () => {
+    it('when the parent is a prompt: root === parent (both point at the prompt)', () => {
+        const parent = promptView();
+        const refs = resolveReplyRefs(parent);
+
+        expect(refs.parent).toEqual({ uri: parent.uri, cid: parent.cid });
+        expect(refs.root).toEqual({ uri: parent.uri, cid: parent.cid });
+    });
+
+    it('when the parent is itself a reply: root is inherited from the parent, parent points at the reply', () => {
+        const parent = replyView();
+        const refs = resolveReplyRefs(parent);
+
+        expect(refs.parent).toEqual({ uri: parent.uri, cid: parent.cid });
+        expect(refs.root).toEqual(parent.record.reply!.root);
+        expect(refs.root).not.toEqual(refs.parent);
+    });
+});
+
+// ---------------------------------------------------------------------------
+// createReplyOrchestrated
+// ---------------------------------------------------------------------------
+
+describe('createReplyOrchestrated', () => {
+    beforeEach(() => {
+        vi.resetAllMocks();
+        vi.mocked(loadUserProfile).mockResolvedValue(null);
+        vi.mocked(notifyNewReply).mockResolvedValue(undefined);
+        vi.mocked(enqueueReplyEnrichment).mockResolvedValue(undefined);
+    });
+
+    it('happy path: resolves the parent, writes the reply, notifies the recipient, enqueues enrichment', async () => {
+        const parent = promptView();
+        vi.mocked(callAntiphonyJson)
+            .mockResolvedValueOnce({ ok: true, status: 200, data: parent }) // GET parent
+            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-new' } }); // POST create
+
+        const result = await createReplyOrchestrated(fakeContext(), {
+            authorUid: 'responder-uid',
+            parentPostId: 'p1',
+            text: 'here is my answer',
+        });
+
+        expect(result).toEqual({ ok: true, status: 200, data: { postId: 'r-new' } });
+
+        // GET call resolved the parent with the acting actor asserted.
+        expect(callAntiphonyJson).toHaveBeenNthCalledWith(
+            1,
+            expect.anything(),
+            'GET',
+            '/api/v1/posts/p1',
+            expect.objectContaining({ actingActor: 'responder-uid' }),
+        );
+        // POST call carries the derived StrongRefs + acting actor.
+        expect(callAntiphonyJson).toHaveBeenNthCalledWith(
+            2,
+            expect.anything(),
+            'POST',
+            '/api/v1/posts',
+            expect.objectContaining({
+                actingActor: 'responder-uid',
+                body: expect.objectContaining({
+                    reply: { root: { uri: parent.uri, cid: parent.cid }, parent: { uri: parent.uri, cid: parent.cid } },
+                }),
+            }),
+        );
+
+        // Best-effort follow-ups fired for a distinct recipient.
+        await vi.waitFor(() => expect(notifyNewReply).toHaveBeenCalledWith('prompt-author', expect.any(Object)));
+        await vi.waitFor(() => expect(enqueueReplyEnrichment).toHaveBeenCalledWith({
+            postId: 'r-new',
+            parentUri: parent.uri,
+            authorId: 'responder-uid',
+        }));
+    });
+
+    it('does not notify when the recipient is the author themself (replying to your own prompt)', async () => {
+        const parent = promptView({ author: { id: 'same-uid', handle: 'me' } });
+        vi.mocked(callAntiphonyJson)
+            .mockResolvedValueOnce({ ok: true, status: 200, data: parent })
+            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-new' } });
+
+        await createReplyOrchestrated(fakeContext(), {
+            authorUid: 'same-uid',
+            parentPostId: 'p1',
+            text: 'replying to myself',
+        });
+
+        expect(notifyNewReply).not.toHaveBeenCalled();
+    });
+
+    it('404s when the parent GET fails (e.g. Antiphony 404s a missing post)', async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({
+            ok: false,
+            status: 404,
+            errorBody: { success: false, error: { message: 'Post not found' }, requestId: 'req-1' },
+        });
+
+        const result = await createReplyOrchestrated(fakeContext(), {
+            authorUid: 'u-1',
+            parentPostId: 'missing',
+            text: 'hi',
+        });
+
+        expect(result.ok).toBe(false);
+        expect(result.status).toBe(404);
+        // Only the GET happened — no write attempted.
+        expect(callAntiphonyJson).toHaveBeenCalledTimes(1);
+    });
+
+    it('403s early using viewer.canReply without attempting the write', async () => {
+        const parent = replyView({ viewer: { isAuthor: false, canReply: false, replyDisabledReason: 'not_a_participant' } });
+        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: true, status: 200, data: parent });
+
+        const result = await createReplyOrchestrated(fakeContext(), {
+            authorUid: 'outsider',
+            parentPostId: 'r1',
+            text: 'can I jump in?',
+        });
+
+        expect(result.ok).toBe(false);
+        expect(result.status).toBe(403);
+        expect(result.errorBody?.error.message).toMatch(/thread participants/);
+        expect(callAntiphonyJson).toHaveBeenCalledTimes(1);
+    });
+
+    it('relays a write-time gating rejection (403) from the POST call verbatim', async () => {
+        const parent = promptView();
+        vi.mocked(callAntiphonyJson)
+            .mockResolvedValueOnce({ ok: true, status: 200, data: parent })
+            .mockResolvedValueOnce({
+                ok: false,
+                status: 403,
+                errorBody: { success: false, error: { message: 'Only the thread participants can reply here' }, requestId: 'req-1' },
+            });
+
+        const result = await createReplyOrchestrated(fakeContext(), {
+            authorUid: 'u-1',
+            parentPostId: 'p1',
+            text: 'hi',
+        });
+
+        expect(result.ok).toBe(false);
+        expect(result.status).toBe(403);
+        expect(notifyNewReply).not.toHaveBeenCalled();
+    });
+
+    it('a notification failure does not surface as an orchestration failure', async () => {
+        const parent = promptView();
+        vi.mocked(callAntiphonyJson)
+            .mockResolvedValueOnce({ ok: true, status: 200, data: parent })
+            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-new' } });
+        vi.mocked(notifyNewReply).mockRejectedValue(new Error('FCM is down'));
+
+        const result = await createReplyOrchestrated(fakeContext(), {
+            authorUid: 'responder-uid',
+            parentPostId: 'p1',
+            text: 'hi',
+        });
+
+        expect(result).toEqual({ ok: true, status: 200, data: { postId: 'r-new' } });
+    });
+});

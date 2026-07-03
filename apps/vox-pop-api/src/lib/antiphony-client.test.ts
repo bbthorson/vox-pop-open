@@ -1,7 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Hono } from 'hono';
 import { requestId } from '../middleware/request-id.js';
-import { proxyGetToAntiphony, antiphonyBaseUrl, type ProxyOptions } from './antiphony-client.js';
+import {
+    proxyGetToAntiphony,
+    callAntiphonyJson,
+    antiphonyBaseUrl,
+    type ProxyOptions,
+    type CallOptions,
+} from './antiphony-client.js';
 
 /**
  * Unit tests for the Antiphony HTTP client / proxy helper. Drives the helper
@@ -45,9 +51,11 @@ describe('antiphonyBaseUrl', () => {
 describe('proxyGetToAntiphony', () => {
     beforeEach(() => {
         process.env.ANTIPHONY_API_BASE_URL = 'https://api.test';
+        process.env.ANTIPHONY_SERVICE_TOKEN = 'a'.repeat(32);
     });
     afterEach(() => {
         vi.unstubAllGlobals();
+        delete process.env.ANTIPHONY_SERVICE_TOKEN;
     });
 
     it('relays the upstream envelope + status verbatim', async () => {
@@ -73,22 +81,24 @@ describe('proxyGetToAntiphony', () => {
         expect((await res.json()).error.message).toBe('nope');
     });
 
-    it('forwards Authorization + query string when requested', async () => {
+    it('sends the service token + acting-actor header + query string when requested', async () => {
         const fetchMock = vi.fn().mockResolvedValue(jsonUpstream({ success: true, data: [] }));
         vi.stubGlobal('fetch', fetchMock);
 
-        await mkApp('/api/v1/organizations/org-1/prompts', { forwardAuth: true, forwardQuery: true }).request(
-            '/t/org-1?limit=3&publicOnly=true',
-            { headers: { authorization: 'Bearer tok' } },
-        );
+        await mkApp('/api/v1/organizations/org-1/prompts', {
+            actingActor: 'u-viewer',
+            forwardQuery: true,
+        }).request('/t/org-1?limit=3&publicOnly=true', { headers: { authorization: 'Bearer tok' } });
 
         const [url, init] = fetchMock.mock.calls[0];
         expect(url).toBe('https://api.test/api/v1/organizations/org-1/prompts?limit=3&publicOnly=true');
-        expect((init.headers as Record<string, string>).Authorization).toBe('Bearer tok');
-        expect((init.headers as Record<string, string>)['X-Request-ID']).toBeTruthy();
+        const headers = init.headers as Record<string, string>;
+        expect(headers.Authorization).toBe(`Bearer ${'a'.repeat(32)}`);
+        expect(headers['X-Antiphony-Acting-Actor']).toBe('u-viewer');
+        expect(headers['X-Request-ID']).toBeTruthy();
     });
 
-    it('does NOT forward Authorization or query by default', async () => {
+    it('never forwards the caller\'s own Authorization header, and omits the acting-actor header by default', async () => {
         const fetchMock = vi.fn().mockResolvedValue(jsonUpstream({ success: true, data: null }));
         vi.stubGlobal('fetch', fetchMock);
 
@@ -98,7 +108,21 @@ describe('proxyGetToAntiphony', () => {
 
         const [url, init] = fetchMock.mock.calls[0];
         expect(url).toBe('https://api.test/api/v1/organizations/slug/acme/profile');
-        expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
+        const headers = init.headers as Record<string, string>;
+        expect(headers.Authorization).toBe(`Bearer ${'a'.repeat(32)}`);
+        expect(headers['X-Antiphony-Acting-Actor']).toBeUndefined();
+    });
+
+    it('returns 503 without calling fetch when ANTIPHONY_SERVICE_TOKEN is unset', async () => {
+        delete process.env.ANTIPHONY_SERVICE_TOKEN;
+        const fetchMock = vi.fn();
+        vi.stubGlobal('fetch', fetchMock);
+
+        const res = await mkApp('/api/v1/organizations/slug/acme/profile').request('/t/acme');
+
+        expect(res.status).toBe(503);
+        expect((await res.json()).success).toBe(false);
+        expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it('returns 502 when the upstream fetch throws', async () => {
@@ -115,5 +139,112 @@ describe('proxyGetToAntiphony', () => {
         const res = await mkApp('/api/v1/organizations/slug/acme/profile').request('/t/acme');
         expect(res.status).toBe(502);
         expect((await res.json()).success).toBe(false);
+    });
+});
+
+function mkJsonApp<T>(method: 'GET' | 'POST', upstreamPath: string, opts?: CallOptions) {
+    const a = new Hono();
+    a.use('*', requestId());
+    a.get('/t', async (c) => c.json(await callAntiphonyJson<T>(c, method, upstreamPath, opts)));
+    return a;
+}
+
+describe('callAntiphonyJson', () => {
+    beforeEach(() => {
+        process.env.ANTIPHONY_API_BASE_URL = 'https://api.test';
+        process.env.ANTIPHONY_SERVICE_TOKEN = 'a'.repeat(32);
+    });
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        delete process.env.ANTIPHONY_SERVICE_TOKEN;
+    });
+
+    it('unwraps a success envelope into { ok: true, data }', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonUpstream({ success: true, data: { postId: 'p1' } })));
+
+        const res = await mkJsonApp('POST', '/api/v1/posts', { body: { text: 'hi' } }).request('/t');
+        const result = await res.json();
+
+        expect(result).toEqual({ ok: true, status: 200, data: { postId: 'p1' } });
+    });
+
+    it('sends the body as JSON with Content-Type, plus Idempotency-Key when set', async () => {
+        const fetchMock = vi.fn().mockResolvedValue(jsonUpstream({ success: true, data: { postId: 'p1' } }));
+        vi.stubGlobal('fetch', fetchMock);
+
+        await mkJsonApp('POST', '/api/v1/posts', {
+            body: { text: 'hi' },
+            actingActor: 'u-1',
+            idempotencyKey: 'key-1',
+        }).request('/t');
+
+        const [url, init] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://api.test/api/v1/posts');
+        expect(init.method).toBe('POST');
+        expect(init.body).toBe(JSON.stringify({ text: 'hi' }));
+        const headers = init.headers as Record<string, string>;
+        expect(headers['Content-Type']).toBe('application/json');
+        expect(headers['Idempotency-Key']).toBe('key-1');
+        expect(headers['X-Antiphony-Acting-Actor']).toBe('u-1');
+    });
+
+    it('relays a non-2xx upstream envelope as { ok: false, errorBody }', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+            jsonUpstream({ success: false, error: { message: 'Only the thread participants can reply here' } }, 403),
+        ));
+
+        const res = await mkJsonApp('POST', '/api/v1/posts', { body: {} }).request('/t');
+        const result = await res.json();
+
+        expect(result.ok).toBe(false);
+        expect(result.status).toBe(403);
+        expect(result.errorBody.error.message).toBe('Only the thread participants can reply here');
+    });
+
+    it('returns { ok: false, status: 503 } without calling fetch when ANTIPHONY_SERVICE_TOKEN is unset', async () => {
+        delete process.env.ANTIPHONY_SERVICE_TOKEN;
+        const fetchMock = vi.fn();
+        vi.stubGlobal('fetch', fetchMock);
+
+        const res = await mkJsonApp('POST', '/api/v1/posts', { body: {} }).request('/t');
+        const result = await res.json();
+
+        expect(result.ok).toBe(false);
+        expect(result.status).toBe(503);
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('returns { ok: false, status: 502 } when the upstream fetch throws', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('ECONNREFUSED')));
+
+        const res = await mkJsonApp('POST', '/api/v1/posts', { body: {} }).request('/t');
+        const result = await res.json();
+
+        expect(result.ok).toBe(false);
+        expect(result.status).toBe(502);
+    });
+
+    it('returns { ok: false, status: 502 } when the upstream returns non-JSON', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+            new Response('<html>bad gateway</html>', { status: 502, headers: { 'content-type': 'text/html' } }),
+        ));
+
+        const res = await mkJsonApp('POST', '/api/v1/posts', { body: {} }).request('/t');
+        const result = await res.json();
+
+        expect(result.ok).toBe(false);
+        expect(result.status).toBe(502);
+    });
+
+    it('returns { ok: false, status: 502 } when the upstream body is not valid JSON despite a JSON content-type', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+            new Response('not actually json', { status: 200, headers: { 'content-type': 'application/json' } }),
+        ));
+
+        const res = await mkJsonApp('GET', '/api/v1/posts/p1').request('/t');
+        const result = await res.json();
+
+        expect(result.ok).toBe(false);
+        expect(result.status).toBe(502);
     });
 });

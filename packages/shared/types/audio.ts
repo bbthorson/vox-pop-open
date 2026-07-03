@@ -197,12 +197,22 @@ export type ActorProfileRecord = z.infer<typeof ActorProfileRecordSchema>;
 
 /**
  * Per-viewer relationship to a post, computed from the caller's auth (the
- * bsky `#viewerState` pattern). Lives on the VIEW, never the record. Starts
- * minimal; like/seen are added when those features exist.
+ * bsky `#viewerState` pattern). Lives on the VIEW, never the record.
+ *
+ * `canReply`/`replyDisabledReason` mirror Antiphony's `computeViewerState`
+ * (reply-gating / participant-only sub-threads — see
+ * `specs/antiphony-data-model.md` § "Reply gating"): a prompt is repliable by
+ * any authenticated viewer; a reply only by its branch participants; an
+ * anonymous viewer can't reply to anything. Verified directly against the
+ * live `bbthorson/antiphony` repo's `AudioPostService.computeViewerState`.
  */
 export const ViewerStateSchema = z.object({
     /** True when the authenticated caller authored this post. */
     isAuthor: z.boolean().default(false),
+    /** Whether the caller may reply to this post. Defaults closed, matching Antiphony's `computeViewerState`. */
+    canReply: z.boolean().default(false),
+    /** Present iff `canReply` is false. */
+    replyDisabledReason: z.enum(['unauthenticated', 'not_a_participant']).optional(),
 });
 export type ViewerState = z.infer<typeof ViewerStateSchema>;
 
@@ -230,7 +240,8 @@ export type PostRecordPublic = z.infer<typeof PostRecordPublicSchema>;
 export const AudioPostViewSchema = z.object({
     /** at:// URI (or internal ref) identifying the post. */
     uri: z.string(),
-    cid: z.string().optional(),
+    /** Content CID of the canonical record (see `AudioPostRecordSchema.cid`). */
+    cid: z.string(),
     kind: z.enum(['prompt', 'reply']),
     author: ProfileViewBasicSchema,
     record: PostRecordPublicSchema,
