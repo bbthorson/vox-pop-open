@@ -1,0 +1,15 @@
+# Cloudflare Pages headers (https://developers.cloudflare.com/pages/configuration/headers/)
+# Copied verbatim from apps/marketing/public/ into the static-export out/ dir.
+
+# did:web:voxpop.audio document — served at the apex /.well-known/did.json.
+# Explicit JSON content-type + open CORS so atproto resolvers (some fetch from
+# a browser context) can read it.
+/.well-known/did.json
+  Content-Type: application/json; charset=utf-8
+  Access-Control-Allow-Origin: *
+
+# atproto handle resolution — the reciprocal half of the did.json alsoKnownAs
+# claim: handle voxpop.audio -> did:web:voxpop.audio (plaintext DID body).
+/.well-known/atproto-did
+  Content-Type: text/plain; charset=utf-8
+  Access-Control-Allow-Origin: *

@@ -1,0 +1,60 @@
+name: Deploy Marketing (Cloudflare Pages)
+
+# Publishes apps/marketing (Next.js static export) to the Cloudflare Pages
+# project `vox-pop-marketing` via DIRECT UPLOAD — serving voxpop.audio and the
+# did:web:voxpop.audio document at /.well-known/did.json.
+#
+# Why direct upload instead of Cloudflare's Git integration: this is an npm
+# monorepo whose workspace root contains a `functions/` dir (Firebase Cloud
+# Functions — a real workspace member, see root package.json `workspaces`).
+# Cloudflare Pages' Git build treats a top-level `functions/` as *Pages
+# Functions* and tries to bundle it (fails on es2017 / top-level await).
+# Pointing Pages' root dir at apps/marketing would dodge that, but then the
+# workspace install breaks (deps like @vox-pop/design-tokens resolve only from
+# the repo root). So: install + build at the repo root here, then upload just
+# apps/marketing/out with wrangler invoked from INSIDE apps/marketing, where no
+# functions/ dir is in scope to misdetect.
+#
+# Secrets required (repo Settings -> Secrets -> Actions):
+#   CLOUDFLARE_API_TOKEN  — token with the "Cloudflare Pages: Edit" permission
+#   CLOUDFLARE_ACCOUNT_ID — the account that owns the voxpop-marketing project
+#
+# Runs in parallel with the Firebase deploy-marketing.yml during the
+# voxpop.audio cutover; retire that one once the Cloudflare domain is verified.
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - 'apps/marketing/**'
+      - 'packages/design-tokens/**'
+      - '.github/workflows/deploy-marketing-cloudflare.yml'
+  workflow_dispatch:
+
+jobs:
+  deploy_marketing_cloudflare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build design-tokens + marketing
+        run: npm run build -w @vox-pop/design-tokens && npm run build -w @vox-pop/marketing
+
+      - name: Deploy to Cloudflare Pages (direct upload)
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # CWD = apps/marketing so wrangler sees no top-level functions/ dir.
+          workingDirectory: apps/marketing
+          command: pages deploy out --project-name=vox-pop-marketing --branch=master
