@@ -37,14 +37,14 @@ export const APP_CONFIG = {
     WIDGET_TAG: 'vox-pop-prompt',
     /**
      * Canonical developer / open-core docs site (Astro Starlight, deployed
-     * from the public mirror `vox-pop-core/docs/`). apps/web is an example
-     * app built on the open core, so all developer-facing doc links point
-     * here rather than hosting a duplicate API reference in-app. Custom
-     * domain is the nested `https://docs.voxpop.phonicfactory.com` (see
-     * docs/url-migration.md); the `*.web.app` default stays valid as a
-     * fallback override via NEXT_PUBLIC_DOCS_URL.
+     * from the standalone Antiphony repo). apps/web is an example app built on
+     * the open core, so all developer-facing doc links point here rather than
+     * hosting a duplicate API reference in-app. The open core owns its own docs
+     * (docs.antiphony.dev); Vox Pop's `docs.voxpop.*` surface was dropped in the
+     * voxpop.audio cutover (see docs/url-migration.md). Override via
+     * NEXT_PUBLIC_DOCS_URL.
      */
-    DOCS_URL: process.env.NEXT_PUBLIC_DOCS_URL || 'https://docs.voxpop.phonicfactory.com',
+    DOCS_URL: process.env.NEXT_PUBLIC_DOCS_URL || 'https://docs.antiphony.dev',
     /** Contact email for sales inquiries */
     SALES_EMAIL: process.env.NEXT_PUBLIC_SALES_EMAIL || `sales@${domain}`,
     /** Contact email for support and privacy inquiries */

@@ -16,7 +16,7 @@ I'll acknowledge receipt within 48 hours and aim to provide a fix or mitigation 
 
 ## Scope
 
-This policy covers the open-source Vox Pop codebase. For issues specific to the hosted platform at voxpop.phonicfactory.com, please use the same email address.
+This policy covers the open-source Vox Pop codebase. For issues specific to the hosted platform at voxpop.audio, please use the same email address.
 
 ## Known Design Decisions
 

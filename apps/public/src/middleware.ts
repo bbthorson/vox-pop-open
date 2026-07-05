@@ -21,7 +21,7 @@ const EMBEDDABLE_PATTERN = /^\/[^/]+\/[^/]+$/;
 // Origin allowed to frame the `?mode=embed` render target — the standalone
 // embed widget app (apps/embed). Overridable per environment.
 const EMBED_ORIGIN = (
-    process.env.NEXT_PUBLIC_EMBED_BASE_URL || 'https://embed.voxpop.phonicfactory.com'
+    process.env.NEXT_PUBLIC_EMBED_BASE_URL || 'https://embed.voxpop.audio'
 ).replace(/\/$/, '');
 
 export function middleware(request: NextRequest) {

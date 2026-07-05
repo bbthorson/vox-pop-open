@@ -98,7 +98,12 @@ export const onReplyCreated = onDocumentCreated(
             const senderName = senderDoc?.handle || senderDoc?.displayName || "Someone";
             const notificationTitle = `New reply from ${senderName}`;
             const notificationBody = "Reply to your prompt";
-            const baseUrl = process.env.APP_BASE_URL || process.env.NEXT_PUBLIC_BASE_URL || "https://voxpop.phonicfactory.com";
+            // Deep-links to the PUBLIC prompt page `/@handle/promptId`, which is
+            // served by apps/public on `prompts.` — NOT the inbox dashboard on
+            // `inbox.`. Defaulting to inbox. would 404 (that route only exists in
+            // apps/public). Strip trailing slashes so a slash-suffixed
+            // APP_BASE_URL doesn't produce `//@handle`.
+            const baseUrl = (process.env.APP_BASE_URL || process.env.NEXT_PUBLIC_BASE_URL || "https://prompts.voxpop.audio").replace(/\/+$/, "");
             const handle = encodeURIComponent(recipientUserData?.handle || "");
             const clickUrl =
                 `${baseUrl}/@${handle}` +

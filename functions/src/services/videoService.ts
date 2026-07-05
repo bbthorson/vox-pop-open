@@ -58,7 +58,7 @@ const BRAND = {
     /** CTA text — primary color */
     textCta: "0xF65831",
     /** Domain for video CTA overlay */
-    domain: process.env.APP_DOMAIN || "voxpop.phonicfactory.com",
+    domain: process.env.APP_DOMAIN || "voxpop.audio",
 };
 
 // Bundled font paths (deployed with the Cloud Function)

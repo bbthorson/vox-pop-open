@@ -152,7 +152,7 @@ async function notifyRecipientBestEffort(recipientUid: string, authorUid: string
 
     // Deep-linking to the specific reply awaits the inbox FE rework (F5) —
     // the dashboard root is the one stable, real route today.
-    const baseUrl = (process.env.APP_BASE_URL || 'https://inbox.voxpop.phonicfactory.com').replace(/\/+$/, '');
+    const baseUrl = (process.env.APP_BASE_URL || 'https://inbox.voxpop.audio').replace(/\/+$/, '');
 
     await notifyNewReply(recipientUid, {
         authorLabel,

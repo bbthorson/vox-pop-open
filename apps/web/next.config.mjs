@@ -55,12 +55,13 @@ const nextConfig = {
   },
 
   // The in-app Scalar API viewer was retired in favor of the canonical
-  // Starlight docs site (apps/web is an example app on the open core, not
-  // the docs home). Redirect the legacy `/docs` path — and any internal
-  // links still pointing at it — out to that site. Mirrors the
-  // `APP_CONFIG.DOCS_URL` default; keep the two in sync.
+  // open-core docs site (apps/web is an example app on the open core, not
+  // the docs home). The open core graduated to the standalone Antiphony repo,
+  // which owns its docs at docs.antiphony.dev. Redirect the legacy `/docs`
+  // path — and any internal links still pointing at it — out to that site.
+  // Mirrors the `APP_CONFIG.DOCS_URL` default; keep the two in sync.
   async redirects() {
-    const docsUrl = process.env.NEXT_PUBLIC_DOCS_URL || 'https://docs.voxpop.phonicfactory.com';
+    const docsUrl = process.env.NEXT_PUBLIC_DOCS_URL || 'https://docs.antiphony.dev';
     return [
       { source: '/docs', destination: docsUrl, permanent: false },
       { source: '/docs/:path*', destination: docsUrl, permanent: false },

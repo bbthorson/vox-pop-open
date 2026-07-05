@@ -10,22 +10,25 @@ test stays green.
 Target: ~10 minutes. You need a second device (or an incognito window + phone)
 to exercise the responder side.
 
-## Domains (current, pre-`voxpop.com` cutover)
+## Domains (voxpop.audio; mid-cutover — see docs/url-migration.md)
+
+Old `*.voxpop.phonicfactory.com` origins stay live in parallel until logs show
+no traffic; test the `voxpop.audio` origins that have finished DNS/SSL cutover.
 
 | Surface | Host |
 | :--- | :--- |
-| Inbox / dashboard (`apps/web`) | `inbox.voxpop.phonicfactory.com` |
-| Public capture (`apps/public`) | `prompts.voxpop.phonicfactory.com` |
-| core-api | `api.voxpop.phonicfactory.com` |
-| Embed widget (`apps/embed`) | `embed.voxpop.phonicfactory.com` |
-| Marketing | apex `voxpop.phonicfactory.com` |
+| Inbox / dashboard (`apps/web`) | `inbox.voxpop.audio` |
+| Public capture (`apps/public`) | `prompts.voxpop.audio` |
+| API (BFF) | `api.voxpop.audio` |
+| Embed widget (`apps/embed`) | `embed.voxpop.audio` |
+| Marketing | apex `voxpop.audio` |
 
 ## A. Config / domain drift (the silent killers) — check first
 
 These have each broken production at least once. With dashboard devtools open,
 there should be **no 403s** from `*.googleapis.com` on the login page.
 
-- [ ] `https://inbox.voxpop.phonicfactory.com/api/v1/atproto/client-metadata.json`
+- [ ] `https://inbox.voxpop.audio/api/v1/atproto/client-metadata.json`
       → `client_id`, `client_uri`, `redirect_uris` all on **`inbox.`** (not `app.`).
 - [ ] Login page console: **no** `firebaseinstallations` / `identitytoolkit` /
       `analytics` **403 "Requests from referer … are blocked"** (→ API-key HTTP
@@ -37,7 +40,7 @@ there should be **no 403s** from `*.googleapis.com` on the login page.
 
 ## B. Auth (Bluesky)
 
-- [ ] On `inbox.voxpop.phonicfactory.com/login`, "Sign in with Bluesky" → enter
+- [ ] On `inbox.voxpop.audio/login`, "Sign in with Bluesky" → enter
       handle → redirects to the PDS → authorize → lands on `/dashboard` (no
       `?error=atproto_…` bounce).
 - [ ] Reload `/dashboard` — session sticks (no redirect back to `/login`).

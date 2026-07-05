@@ -1,6 +1,6 @@
 const domain = process.env.NEXT_PUBLIC_APP_DOMAIN || 'voxpop.com';
-const publicBaseUrl = (process.env.NEXT_PUBLIC_PUBLIC_BASE_URL || 'https://prompts.voxpop.phonicfactory.com').replace(/\/+$/, '');
-const embedBaseUrl = (process.env.NEXT_PUBLIC_EMBED_BASE_URL || 'https://embed.voxpop.phonicfactory.com').replace(/\/+$/, '');
+const publicBaseUrl = (process.env.NEXT_PUBLIC_PUBLIC_BASE_URL || 'https://prompts.voxpop.audio').replace(/\/+$/, '');
+const embedBaseUrl = (process.env.NEXT_PUBLIC_EMBED_BASE_URL || 'https://embed.voxpop.audio').replace(/\/+$/, '');
 
 export const APP_CONFIG = {
     BASE_URL: process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000',
@@ -41,24 +41,23 @@ export const APP_CONFIG = {
     /** Custom element tag name for the embed widget */
     WIDGET_TAG: 'vox-pop-prompt',
     /**
-     * Canonical developer / open-core docs site (Astro Starlight, deployed
-     * from the public mirror `vox-pop-core/docs/`). apps/web is an example
-     * app built on the open core, so all developer-facing doc links point
-     * here rather than hosting a duplicate API reference in-app. Custom
-     * domain is the nested `https://docs.voxpop.phonicfactory.com` (see
-     * docs/url-migration.md); the `*.web.app` default stays valid as a
-     * fallback override via NEXT_PUBLIC_DOCS_URL.
+     * Canonical developer / open-core docs site. The open core graduated to the
+     * standalone Antiphony repo, which owns its own docs (docs.antiphony.dev) —
+     * Vox Pop no longer hosts a docs surface (`docs.voxpop.*` was dropped in the
+     * voxpop.audio cutover, see docs/url-migration.md). apps/web is an example
+     * app on that core, so developer-facing doc links point at Antiphony's docs.
+     * Override via NEXT_PUBLIC_DOCS_URL.
      */
-    DOCS_URL: process.env.NEXT_PUBLIC_DOCS_URL || 'https://docs.voxpop.phonicfactory.com',
+    DOCS_URL: process.env.NEXT_PUBLIC_DOCS_URL || 'https://docs.antiphony.dev',
     /**
      * Canonical marketing site (apps/marketing static export, served at the
-     * apex voxpop.phonicfactory.com). apps/web no longer hosts marketing pages
+     * apex voxpop.audio on Cloudflare Pages). apps/web no longer hosts marketing pages
      * — the (marketing) route group was removed in the apex→marketing cutover
      * (docs/url-migration.md). Cross-links from the app shell (footer/header
      * For Creators/Networks/Pricing/Help/Open + legal Privacy/Terms) point
      * here. The `*.web.app` default stays valid as a fallback override.
      */
-    MARKETING_URL: (process.env.NEXT_PUBLIC_MARKETING_URL || 'https://voxpop.phonicfactory.com').replace(/\/$/, ''),
+    MARKETING_URL: (process.env.NEXT_PUBLIC_MARKETING_URL || 'https://voxpop.audio').replace(/\/$/, ''),
     /** Contact email for sales inquiries */
     SALES_EMAIL: process.env.NEXT_PUBLIC_SALES_EMAIL || `sales@${domain}`,
     /** Contact email for support and privacy inquiries */

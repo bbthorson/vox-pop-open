@@ -75,7 +75,7 @@ env:
     # the verify-callback URL switches to telephony's own base — but the
     # /invite link still points at apps/web.
     - variable: WEB_BASE_URL
-      value: "https://inbox.voxpop.phonicfactory.com"
+      value: "https://inbox.voxpop.audio"
       availability:
           - RUNTIME
 
@@ -107,6 +107,6 @@ env:
     # Production includes the dashboard origin + the Expo published web
     # host once published.
     - variable: ALLOWED_ORIGINS
-      value: "https://voxpop.phonicfactory.com,https://inbox.voxpop.phonicfactory.com"
+      value: "https://voxpop.audio,https://inbox.voxpop.audio,https://voxpop.phonicfactory.com,https://inbox.voxpop.phonicfactory.com"
       availability:
           - RUNTIME

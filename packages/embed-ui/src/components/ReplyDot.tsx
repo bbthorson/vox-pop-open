@@ -97,7 +97,7 @@ interface ReplyDotProps {
      * and `window.top.location.href` is set to it.
      *
      * Required for the embed path. The standalone apps/embed app
-     * passes the apps/web origin (e.g., `https://voxpop.phonicfactory.com`);
+     * passes the apps/web origin (e.g., `https://inbox.voxpop.audio`);
      * apps/web embedding its own page passes its own origin.
      */
     hostAppBaseUrl?: string;

@@ -1,155 +1,179 @@
 # Production URL migration registry
 
-A registry of every place a production hostname is hardcoded, so an
-eventual brand-domain migration (today: `phonicfactory.com`; planned:
-`voxpop.audio` if/when acquired) has a checklist instead of a grep
-party.
+A registry of every place a production hostname is hardcoded, so the
+brand-domain migration onto **`voxpop.audio`** has a checklist instead of a
+grep party.
 
 Pattern modelled on [`docs/feature-gates.md`](./feature-gates.md): an
 append-only list, edited as new touch-points land. Update this file
 whenever a PR adds a new hardcoded production URL.
 
-**Naming convention (decided 2026-06-16): nest every VoxPop surface under
-`voxpop.phonicfactory.com`** — i.e. `embed.voxpop.…`, `docs.voxpop.…`,
-`api.voxpop.…` — rather than the old flat `embed.phonicfactory.com` /
-`api.phonicfactory.com`. Rationale: namespaces the product inside the company
-domain, enables a shared `.voxpop.phonicfactory.com` cookie parent, and maps
-1:1 onto a future `*.voxpop.audio` cutover (swap the parent). Migration is
-lazy — live flat domains stay valid in parallel until each surface is moved.
-The authoritative target scheme is the **Active subdomains** table below.
+## Current state (2026-07-04): mid-cutover onto `voxpop.audio`
 
-## Active subdomains
+Brad acquired **`voxpop.audio`** (Cloudflare, 2026-07-04). We are migrating
+off the old nested `*.voxpop.phonicfactory.com` scheme onto a **flatten-per-
+surface** scheme on the new apex. The old flat mapping is 1:1 — swap the
+parent domain, drop the `voxpop.` infix:
 
-| Surface | Live origin today | Target (nested scheme) | Status |
+| Old (phonicfactory) | New (voxpop.audio) |
+|---|---|
+| `voxpop.phonicfactory.com` (apex / marketing) | `voxpop.audio` |
+| `inbox.voxpop.phonicfactory.com` (apps/web) | `inbox.voxpop.audio` |
+| `prompts.voxpop.phonicfactory.com` (apps/public) | `prompts.voxpop.audio` |
+| `embed.voxpop.phonicfactory.com` (apps/embed) | `embed.voxpop.audio` |
+| `api.voxpop.phonicfactory.com` (core-api) | `api.voxpop.audio` (**the BFF** — see below) |
+| `docs.voxpop.phonicfactory.com` | **DROPPED** → `docs.antiphony.dev` |
+
+**Migration is lazy / parallel:** old `phonicfactory` domains stay live until
+access logs show no traffic. New origins are *added* to allowlists alongside
+the old ones; only self-referential base URLs get flipped outright.
+
+### What's different from the phonicfactory-era plan
+
+Two architectural shifts happened between the original nesting decision
+(2026-06-16) and this cutover — both change what a hostname *points at*:
+
+1. **`api.voxpop.audio` fronts the BFF, not core-api.** The Vox Pop API is now
+   the **BFF** (`apps/vox-pop-api`, Hono on **Cloud Run**:
+   `vox-pop-api-606365996287.us-east4.run.app`), which composes app data and
+   calls `api.antiphony.dev` (the separate shared Antiphony platform PDS) over
+   HTTP. `apps/core-api` is **being retired** (Stream 4 / F7 — see
+   `specs/stream4-forward-plan.md`); its in-repo `apphosting.yaml` is **dead
+   config** deployed from the retired `bbthorson-vox-pop-core` mirror, so it is
+   intentionally **left untouched** by this sweep.
+2. **Docs graduated to Antiphony.** The open core lives in the standalone
+   `bbthorson/antiphony` repo with its own docs at `docs.antiphony.dev`. Vox
+   Pop no longer hosts a docs surface — `docs.voxpop.*` was dropped and all
+   `DOCS_URL` defaults now point at `docs.antiphony.dev`.
+
+### Hosting topology
+
+| Surface | App | Host | Deploy |
 |---|---|---|---|
-| apps/web | `voxpop.phonicfactory.com` (+ `www.`) | apex role **TBD** (marketing / dashboard / public split — see Q2) | **live**; `cors.json` carries apex + `www.` |
-| apps/core-api | `api.phonicfactory.com` | `api.voxpop.phonicfactory.com` | **live**; nested cutover **deferred** — parallel-domain migration, bundle with the web/public origin changes so client base-URLs + CORS get touched once |
-| apps/embed (`vox-pop-embed` Hosting site) | `vox-pop-embed.web.app` | `embed.voxpop.phonicfactory.com` | **cert minting (2026-06-16)**; not functional until added to core-api `ALLOWED_ORIGINS` (see follow-up below) |
-| vox-pop-core/docs (Starlight) | `*.web.app` default | `docs.voxpop.phonicfactory.com` | **cert minting (2026-06-16)** |
-| apps/telephony | — | `tel.voxpop.phonicfactory.com` (planned) | not provisioned — `apphosting.yaml` drafted |
+| Marketing (apex) | `apps/marketing` | `voxpop.audio` | **Cloudflare Pages** (`vox-pop-marketing`, direct upload — see `deploy-marketing-cloudflare.yml`) |
+| Inbox / dashboard | `apps/web` | `inbox.voxpop.audio` | Firebase App Hosting |
+| Public capture | `apps/public` | `prompts.voxpop.audio` | Firebase App Hosting |
+| Embed widget | `apps/embed` | `embed.voxpop.audio` | Firebase Hosting / Cloudflare (TBD) |
+| API / BFF | `apps/vox-pop-api` | `api.voxpop.audio` | Cloud Run (Dockerfile) |
+| Telephony | `apps/telephony` | `tel.voxpop.audio` (planned) | Firebase App Hosting |
+| App DID | `apps/marketing/public/.well-known/did.json` | `voxpop.audio/.well-known/did.json` | Cloudflare Pages (rides the marketing export) |
 
-> **Correction (2026-06-16):** an earlier version of this table listed
-> `embed.phonicfactory.com` as live and pinned. It was **never provisioned** —
-> embed has only ever served from `vox-pop-embed.web.app`. The first custom
-> domain for embed is the nested `embed.voxpop.phonicfactory.com` above.
+The marketing site moved off Firebase Hosting (`voxpop.phonicfactory.com` +
+`*.web.app`) onto Cloudflare Pages so the apex can also serve the
+`did:web:voxpop.audio` document as a static file. See the
+[`voxpop-audio-migration`](../../.claude/…) memory / PR #703 for the DID
+stand-up detail. The Firebase `deploy-marketing.yml` still runs in parallel —
+retire it once the Cloudflare domain is fully verified.
 
-**Follow-up to make `embed.voxpop.phonicfactory.com` functional** (docs-only
-until done): add `https://embed.voxpop.phonicfactory.com` to core-api
-`ALLOWED_ORIGINS` — on the **mirror's root `apphosting.yaml`**, NOT
-`apps/core-api/apphosting.yaml` (the dead file; see `docs/tech-debt.md` #5 —
-this is the exact spot the A6 CORS incident bit). The embed bundle's
-`VITE_*` base URLs point at what embed *calls* (the API + host app), not its
-own domain, so no rebuild is needed just to serve at the new domain.
-
-The default Firebase Hosting `*.web.app` and App Hosting
-`*.hosted.app` URLs stay valid even after custom-domain cutover —
-keep them in CORS allowlists alongside the custom domains so direct-
-URL access doesn't break.
+The default Firebase Hosting `*.web.app` and App Hosting `*.hosted.app` URLs
+stay valid even after custom-domain cutover — keep them in CORS allowlists
+alongside the custom domains so direct-URL access doesn't break.
 
 ## Touch-points
 
-Files that hardcode a `phonicfactory.com` (or default `*.web.app` /
-`*.hosted.app`) URL, in alphabetical-ish order. For each, the
-canonical migration step is "replace the hostname literal" — comments
-in the file describe the role each origin plays.
+Files that hardcode a production URL. **Bold** = flipped in the voxpop.audio
+sweep (this PR); the rest are already env-driven or out of scope.
 
 ### Runtime config (deploy-affecting)
 
-- `cors.json` — Cloud Storage CORS allowlist for the audio bucket.
-- `apphosting.yaml` (root) — the apps/web (`vox-pop-simple`) App
-  Hosting backend's env + `runConfig.publicDomain`.
-- **mirror root `apphosting.yaml`** (in `bbthorson/vox-pop-core`) —
-  `ALLOWED_ORIGINS` (the big one; every browser-direct subdomain lives
-  here). NOTE: `apps/core-api/apphosting.yaml` in THIS repo is **dead
-  config** — core-api deploys the mirror's *root* yaml. Edit the mirror.
-  See `docs/tech-debt.md` #5.
-- `apps/telephony/apphosting.yaml` — `CORE_API_BASE_URL`,
-  `WEB_BASE_URL`, `ALLOWED_ORIGINS`.
-- `apps/embed/.env.production` — Vite build-time
-  `VITE_CORE_API_BASE_URL` + `VITE_HOST_APP_BASE_URL`. **Baked into
-  the bundle at build time** — rebuild + redeploy apps/embed after
-  changing.
-- `apps/web/src/app/(public)/[handle]/[promptId]/page.tsx` —
-  hardcoded `EMBED_BASE_URL` fallback for the canonical link.
-- `apps/web/src/config/app.ts` — `DOCS_URL` fallback
-  (`NEXT_PUBLIC_DOCS_URL`); the canonical developer-docs site that the
-  footer "Developer Docs" link and the `/docs` redirect point at.
-- `apps/web/next.config.mjs` — the `/docs` → docs-site redirect
-  destination (mirrors the `DOCS_URL` fallback; keep the two in sync).
-- `functions/.env.example` — `APP_BASE_URL`, `APP_DOMAIN` defaults.
-- `functions/src/services/videoService.ts` — fallback when
-  `APP_DOMAIN` env is unset.
-- `functions/src/triggers/replies.ts` — fallback when `APP_BASE_URL`
-  / `NEXT_PUBLIC_BASE_URL` env is unset.
+- **`cors.json`** — Cloud Storage CORS allowlist for the audio bucket. Added
+  the `voxpop.audio` origins (apex, `www.`, `inbox.`, `prompts.`, `embed.`)
+  alongside the phonicfactory ones. **Requires `gsutil cors set cors.json
+  gs://<bucket>` to take effect** — editing the file alone does nothing.
+- **BFF `ALLOWED_ORIGINS`** — the BFF (`apps/vox-pop-api`) reads
+  `ALLOWED_ORIGINS` as a **Cloud Run service env var**, NOT from a committed
+  yaml (it deploys via `gcloud run deploy vox-pop-api --source .`). Add the new
+  origins with `gcloud run services update vox-pop-api --region=us-east4
+  --update-env-vars ALLOWED_ORIGINS=<comma-list>`. There is nothing to edit in
+  the repo for this.
+- **`apps/telephony/apphosting.yaml`** — `WEB_BASE_URL` flipped to
+  `inbox.voxpop.audio`; `ALLOWED_ORIGINS` gained the `voxpop.audio` +
+  `inbox.voxpop.audio` origins (parallel). `CORE_API_BASE_URL` left on
+  phonicfactory (core-api is retiring; the connector paths moved to
+  `VOXPOP_API_BASE_URL` already).
+- **`apps/relationships/apphosting.yaml`** — `ALLOWED_ORIGINS` gained the
+  `voxpop.audio` + `inbox.voxpop.audio` origins (parallel).
+- **`apps/marketing/.env.production`** — `NEXT_PUBLIC_BASE_URL` →
+  `inbox.voxpop.audio`, `PUBLIC_BASE_URL` → `prompts.`, `EMBED_BASE_URL` →
+  `embed.`, `DOCS_URL` → `docs.antiphony.dev`. **Baked at build time** —
+  rebuild + redeploy marketing.
+- **`apps/embed/.env.production`** — `VITE_CORE_API_BASE_URL` →
+  `https://api.voxpop.audio` (the BFF), `VITE_HOST_APP_BASE_URL` →
+  `prompts.voxpop.audio`. **Baked into the Vite bundle at build time** —
+  rebuild + redeploy apps/embed.
+- **`packages/web-api/config/app.ts`** — `PUBLIC_BASE_URL`, `EMBED_BASE_URL`,
+  `MARKETING_URL`, `DOCS_URL` fallback defaults flipped. (Consumed by apps/web;
+  prod overrides via `NEXT_PUBLIC_*` env, these are the unset-fallback baseline.)
+- **`apps/marketing/src/config/app.ts`** — `DOCS_URL` fallback →
+  `docs.antiphony.dev`.
+- **`apps/public/src/middleware.ts`** — `NEXT_PUBLIC_EMBED_BASE_URL` fallback
+  (frame-ancestors allow-origin) → `embed.voxpop.audio`.
+- **`apps/vox-pop-api/src/lib/reply-creation.ts`** — `APP_BASE_URL` fallback
+  (reply notification deep-link) → `inbox.voxpop.audio`.
+- **`functions/.env.example`** + **`functions/src/triggers/replies.ts`** +
+  **`functions/src/services/videoService.ts`** — `APP_BASE_URL` /
+  `APP_DOMAIN` defaults → `prompts.voxpop.audio` / `voxpop.audio`.
+  `APP_BASE_URL` deep-links reply notifications to the PUBLIC prompt page
+  (`/@handle/promptId`), which apps/public serves on `prompts.` — NOT the inbox
+  dashboard. The prod Firebase Functions env still needs the real values set if
+  they were pinned.
+- **`apps/web/next.config.mjs`** — the `/docs` → docs-site redirect
+  destination → `docs.antiphony.dev` (mirrors the `DOCS_URL` fallback; keep
+  the two in sync).
+- **`apps/core-api/apphosting.yaml`** — **intentionally NOT changed.** Dead
+  config for the retiring core-api (deploys from the retired mirror repo). Will
+  be removed with the rest of `apps/core-api` at F7.
 
 ### Documentation (search-friendly mentions; not load-bearing)
 
-- `apps/embed/README.md` — operator instructions reference
-  `embed.phonicfactory.com`.
-- `apps/embed/package.json` `description`.
-- `apps/embed/src/lib/config.ts` doc comment (example URL).
-- `apps/telephony/.env.example` comment.
-- `docs/SECURITY.md` — security contact reference.
-- `packages/embed-ui/src/components/ReplyDot.tsx` doc comment
-  (example URL).
-- `specs/auth-architecture.md` — cross-origin topology table.
-- `docs/decisions/client-caller-split.md` — historical decision record.
-- `specs/decoupling-migration.md` — Phase-4 narrative.
-- `specs/drafts/embed-widget-carve-out.md` — draft proposal.
+Updated for consistency in the sweep: `apps/embed/README.md`,
+`apps/embed/package.json`, `apps/embed/src/lib/config.ts`,
+`apps/public/.env.example`, `apps/telephony/.env.example`,
+`packages/embed-ui/src/components/ReplyDot.tsx`,
+`apps/web/src/hooks/use-prompt-creation.ts` (comment).
 
 ### Not in scope for a hostname migration
 
-These reference `voxpop.audio` as an **AT Protocol NSID** (a
-permanent identifier in atproto's reverse-DNS namespace), not as a
-DNS hostname. They do NOT change if the brand domain changes —
-NSIDs are stable identifiers per spec.
+These reference `voxpop.audio`/`com.voxpop.*` as an **AT Protocol NSID** (a
+permanent identifier in atproto's reverse-DNS namespace), not as a DNS
+hostname. They do NOT change with the brand domain — NSIDs are stable
+identifiers per spec.
 
 - `lexicons/com/voxpop/audio/prompt.json`
 - `lexicons/README.md`
 - `packages/shared/nsid.ts`
 - `packages/shared/types/records.ts` (AT URI examples)
 - `packages/core/services/atproto-lexicon.ts` + test
-- `specs/4c-atproto-prompts.md` (lexicon spec lives at `lexicons/README.md` post-4c)
+- `apps/web/src/lib/atproto/publisher.ts` + `publish-prompt/route.ts`
 
-(If the brand migrates AND we want NSIDs to track it, that's a
-breaking lexicon change requiring publish-side migration of every
-prompt record — much heavier than a DNS cutover. Keep NSIDs as
-`com.voxpop.*` for now even if the brand moves.)
+(Separately, the **app identity** `did:web:voxpop.audio` and its handle
+`at://voxpop.audio` ARE tied to the DNS domain — that's the DID document at
+`voxpop.audio/.well-known/did.json`, not an NSID. See PR #703.)
 
-## Migration playbook (rough sketch)
+## Migration playbook (remaining steps)
 
-When the new apex (`voxpop.audio` or similar) is acquired and DNS
-is ready:
+DNS is being provisioned surface-by-surface (`inbox.` live; `prompts.` in
+progress as of 2026-07-04). To finish a surface's cutover:
 
-1. **Allowlists first** — add the new origins to core-api
-   `ALLOWED_ORIGINS` (the **mirror root `apphosting.yaml`** — NOT
-   `apps/core-api/apphosting.yaml`, which is dead config; see #5 in
-   `docs/tech-debt.md`), `cors.json`, and (if extracted) other tier-2
-   apphosting allowlists. Redeploys core-api.
-2. **DNS cutover** — add custom domains to each Firebase
-   site/backend (App Hosting for web/core-api/telephony, Hosting
-   for embed/docs). Wait for SSL provisioning.
-3. **Config flip** — flip the runtime URLs:
-   - apphosting.yaml env values (web, core-api, telephony)
-   - `apps/embed/.env.production` (rebuild + redeploy)
-   - `functions/.env.example` + the prod Firebase Functions env
-   - `apps/web/src/app/(public)/[handle]/[promptId]/page.tsx`
-     `EMBED_BASE_URL` fallback
-4. **Auth-cookie scope** — the `__session` cookie is set by
-   `apps/web/src/lib/api/session-management.ts` without an explicit
-   `Domain` attribute, so it scopes to the setting host
-   automatically (today: `voxpop.phonicfactory.com`). After the
-   apps/web custom-domain cutover the cookie will re-scope to the
-   new host on the next session creation; no code change required.
-   Cross-origin reads by core-api happen via bearer-forwarding in
-   `coreApiFetch`, not via cookie travel — see
-   `specs/auth-architecture.md` § Cross-Origin Topology. Old
-   sessions on the previous host expire naturally; re-authentication
-   happens transparently via the bearer token.
-5. **Drop the old allowlist entries** — only after enough time
-   has passed that no active client is still hitting
-   `phonicfactory.com` URLs. Watch core-api access logs for
-   `Origin: https://*.phonicfactory.com` before pruning.
+1. **Allowlists first** — the new origins are already in `cors.json` +
+   the tier-2 `apphosting.yaml` files (this PR). Apply the two out-of-repo
+   ones: `gsutil cors set cors.json gs://<audio-bucket>` and the
+   `gcloud run services update vox-pop-api … ALLOWED_ORIGINS=…` for the BFF.
+2. **DNS cutover** — add the custom domain to each backend (Cloudflare Pages
+   for marketing, App Hosting for inbox/prompts/telephony, Cloud Run domain
+   mapping for `api.`). Wait for SSL. Firebase surfaces use grey-cloud
+   (DNS-only) records from each backend's "Add custom domain" flow (proxying
+   fights cert issuance); Cloudflare Pages/Workers surfaces are orange-cloud.
+3. **Rebuild the build-time-baked bundles** — `apps/marketing` and
+   `apps/embed` inline their `.env.production` values at build, so redeploy
+   both after this PR merges so they emit `voxpop.audio` URLs.
+4. **Auth-cookie scope** — the `__session` cookie is set without an explicit
+   `Domain`, so it re-scopes to `inbox.voxpop.audio` on the next session
+   creation after the apps/web cutover; no code change. Cross-origin reads use
+   bearer-forwarding, not cookie travel (see `specs/auth-architecture.md`).
+5. **Drop the old allowlist entries** — only after access logs show no
+   `Origin: https://*.phonicfactory.com` traffic. Prune from `cors.json` +
+   the `apphosting.yaml` files + the BFF Cloud Run env.
 
-Update this file as the migration progresses — note completed steps
-inline so the next operator can pick up where the last left off.
+Update this file as the migration progresses — note completed steps inline so
+the next operator can pick up where the last left off.

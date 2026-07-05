@@ -9,7 +9,12 @@
       "https://voxpop.phonicfactory.com",
       "https://www.voxpop.phonicfactory.com",
       "https://inbox.voxpop.phonicfactory.com",
-      "https://prompts.voxpop.phonicfactory.com"
+      "https://prompts.voxpop.phonicfactory.com",
+      "https://voxpop.audio",
+      "https://www.voxpop.audio",
+      "https://inbox.voxpop.audio",
+      "https://prompts.voxpop.audio",
+      "https://embed.voxpop.audio"
     ],
     "method": [
       "GET",

@@ -19,7 +19,7 @@ function stripTrailingSlash(url: string): string {
 }
 
 /**
- * Origin of the core API (e.g. `https://api.phonicfactory.com`).
+ * Origin of the core API (e.g. `https://api.voxpop.audio`).
  * Anonymous calls — public prompt fetch + pending audio upload.
  */
 export const CORE_API_BASE_URL: string = stripTrailingSlash(

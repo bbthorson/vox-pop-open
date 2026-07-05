@@ -133,8 +133,8 @@ export function usePromptCreation({
   // core-api). Pre-cross-origin-flip, the bare `api` client happened to
   // work because same-origin fetches sent the `__session` cookie, and
   // apps/web routed `/prompts` to a same-origin handler that read it.
-  // Post-flip (NEXT_PUBLIC_CORE_API_BASE_URL set, `api.phonicfactory.com`
-  // as a separate origin from `voxpop.phonicfactory.com`), cookies aren't
+  // Post-flip (NEXT_PUBLIC_CORE_API_BASE_URL set, `api.voxpop.audio`
+  // as a separate origin from `inbox.voxpop.audio`), cookies aren't
   // sent cross-origin and the bare client attaches no Authorization
   // header → 401 → "Failed to create prompt" for every user. Uses
   // `authenticatedApi.raw`, which attaches a fresh token via the
