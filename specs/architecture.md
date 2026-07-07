@@ -6,11 +6,11 @@ Vox Pop is organized into three architectural tiers — see [`data-separation.md
 
 | Tier | Owns | Open source | Today's deployables |
 | :--- | :--- | :--- | :--- |
-| **Tier 1 — core-api** | Canonical records (prompts, replies, public profiles), identity primitives, visibility rules | ✅ Open | `apps/core-api/` (Hono on Firebase App Hosting) |
-| **Tier 2 — hosted services** | Doors (channel adapters) AND enrichments (derived data over canonical records) | ❌ Commercial | `functions/` (Cloud Functions, async/event-driven); `apps/telephony/` (Twilio phone door, PR-E3/E4); `apps/relationships/` (people-enrichment: CRM notes/tags + identity-merge); future `apps/billing/` for real-time HTTP work |
-| **Tier 3 — clients** | UI surfaces that read tier 1 + tier 2 and render views | Mixed | `apps/web/` (dashboard + the web-recording door), `apps/public/` (anonymous public profiles, prompt views, RSS, oEmbed — independent `vox-pop-prompts` backend), `apps/mobile/`, `apps/embed/` (shipped PR #450) |
+| **Tier 1 — Antiphony** | Canonical records (posts, profiles), identity primitives, visibility rules, timed transcripts | ✅ Open | External standalone `Antiphony` service (`api.antiphony.dev`) hosted in the independent `bbthorson/antiphony` repo (in-repo `apps/core-api/` is legacy scaffolding slated for Phase F7 retirement) |
+| **Tier 2 — hosted services & BFF** | (a) **BFF Gateway** — composite read/write gateway. (b) **Doors** — channel adapters. (c) **Enrichments** — derived app-layer data. | ❌ Commercial | `apps/vox-pop-api/` (BFF Hono service on Cloud Run at `api.voxpop.audio`); `functions/` (Cloud Functions, async/event-driven); `apps/telephony/` (Twilio phone door); `apps/relationships/` (CRM notes/tags + identity-merge) |
+| **Tier 3 — clients** | UI surfaces that read composed views from the BFF | Mixed | `apps/web/` (dashboard), `apps/public/` (capture surface served at `prompts.voxpop.audio`), `apps/mobile/`, `apps/embed/` (widget capture) |
 
-Phase 4a (apps/web → apps/core-api migration) completed 2026-04-21; see [`decoupling-migration.md`](decoupling-migration.md) for the migration history. apps/web no longer hosts canonical `/api/v1/*` routes that mirror core-api — the surviving routes there are apps/web-only (auth, atproto OAuth, CSP, notifications, webhooks, IVR config, plus a few hybrid orchestration endpoints).
+The open-core graduated to its own repository `bbthorson/antiphony` (2026-06-27). As part of the Stream 4 migration, the legacy in-repo `apps/core-api` backend is retired, and all clients instead route their traffic through the Hono BFF (`apps/vox-pop-api`) which handles auth, composition, and calls `api.antiphony.dev` over HTTP.
 
 **Implication for writing handlers in any tier:** the API conventions below (error shapes, versioned routes, Zod validation, rate limiting, request-id propagation) apply identically across all HTTP-serving deployables. Patterns established in core-api are the canonical reference; tier-2 services and apps/web mirror them.
 
@@ -33,20 +33,20 @@ Plan D's split sequencing.
 
 | Product | Rendering | Audience | Open-source posture | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| **Marketing site** | Static | Visitors | n/a | Coopt the existing unused static site + DNS. Keep dead-simple. |
-| **Public prompt viewer** | Next.js SSR/SSG (independent `vox-pop-prompts` backend) | Anyone | Most open-sourceable (reference client) | **Split complete** — extracted to `apps/public` (served at `prompts.voxpop…`). Feed + single-entity views. SEO + social unfurls matter — **not** a pure SPA. Projection client now; AppView-capable later. |
-| **Dashboard** | CSR SPA | Creators | Closed | Pure bearer-token client of core-api; no SEO. More aligned with "clients are pure HTTP consumers" than today's RSC `serverProxy`. |
-| **Embed** | Interactive widget | Third-party sites | Open (mirrored) | Inline prompt + reply capture. Stays interactive — do **not** collapse to a static oEmbed card. |
+| **Marketing site** | Static | Visitors | n/a | Deployed on Cloudflare Pages at `voxpop.audio` |
+| **Public prompt viewer** | Next.js SSR/SSG (independent `vox-pop-prompts` backend) | Anyone | Most open-sourceable (reference client) | **Split complete** — extracted to `apps/public` (served at `prompts.voxpop.audio`). Feed + single-entity views. SEO + social unfurls matter. |
+| **Dashboard** | CSR SPA | Creators | Closed | Pure bearer-token client of the BFF (`api.voxpop.audio`); no SEO. Served at `inbox.voxpop.audio`. |
+| **Embed** | Interactive widget | Third-party sites | Open (mirrored) | Inline prompt + reply capture. Served at `embed.voxpop.audio`. |
 
 **Auth is a cross-cutting *surface*, not a fifth product (yet):** a
-popup-capable auth origin (`auth.voxpop.…`) starts as a route/subdomain folded
+popup-capable auth origin (`auth.voxpop.audio`) starts as a route/subdomain folded
 into one of the above and only graduates to its own deployable later (same
 trigger logic as Plan D).
 
 ### AT Protocol posture — projection + opt-in publish
 
 - **Stance: projection, not a true AppView.** The public viewer reads
-  core-api's projection (Firestore canonical), while prompts are *additionally*
+  the BFF's composition of the Antiphony projection (`api.antiphony.dev`), while posts are *additionally*
   published to the author's PDS opt-in (the Phase 4c path). You get real,
   portable lexicon records and published profiles **without running an AppView**.
 - **True AppView is deferred**, gated on hosting/renting a PDS. Standing up
@@ -88,27 +88,25 @@ aggregate **`replyCount`** (and optionally `lastReplyAt`). See
 *   The `(public)` route group has been **deleted** from `apps/web` — public profile/prompt pages relocated to the standalone `apps/public` app (see `apps-public-split.md`).
 
 ## Data Model (AT Protocol Style)
-*   **Records (`...Record`):** Raw data in Firestore (source of truth). Contains *only* user input, timestamps, and owner IDs.
-*   **Views (`...View`):** Hydrated data for UI. Contains the Record, plus Author profile, counts, and viewer states.
-*   **Enrichment Records (`...EnrichmentRecord`):** Tier-2-owned derived state, stored in a sibling Firestore namespace at `enrichments/<resource>/items/{id}`. Lifted into the matching View at hydration time when the viewer has authoring privileges. See [`data-separation.md`](data-separation.md) § 3 for the storage strategy.
-*   **Hydration:** MUST use `HydrationService` (`packages/core/services/hydration.ts`) to convert Records to Views. Never hydrate in loops — batch-fetch authors/counts/enrichments once, then zip, to avoid N+1 Firestore reads. The hydrator's `includePrivateData` flag controls whether enrichments are fetched (only true for author-tier viewers).
+*   **Records (`...Record`):** Canonical data in Antiphony (e.g., `AudioPostRecord`). Contains *only* user input (text, title, embed, reply pointers, self-labels, createdAt) and PII-free metadata (opaque user IDs, tenancy).
+*   **Views (`...View`):** Hydrated, client-facing shapes (e.g., `AudioPostView`). Contains the record content, hydrated author profile, hydrated embed (signed URLs + lifted transcripts), and per-viewer relationship/reply-gating state (`viewer: ViewerState`).
+*   **Enrichment Records:** 
+    *   *Platform Enrichment* (e.g., timed transcripts) is generated and stored under the Antiphony namespace (`dev.antiphony.audio.transcript` enrichment records) and lifted into the post's `embed.transcript` at read time.
+    *   *App Enrichment* (sentiment, summaries, CRM notes) is owned by the Vox Pop app, stored in the local Firestore sibling namespace (e.g., `enrichments/replies/items/{id}` keyed/re-keyed by post URI), and merged by the BFF at read time.
+*   **Hydration:** Handled by the BFF (`apps/vox-pop-api`) server-side. The BFF fetches canonical posts from `api.antiphony.dev` over HTTP, fetches local app-enrichment records, and constructs the unified client views. Hydration must run in batch operations to avoid N+1 HTTP/Firestore calls.
 
     ```typescript
-    // ❌ Wrong — N+1 reads, one per record
-    const views = await Promise.all(
-      records.map(r => hydrationService.hydratePrompt(r))
-    );
-
-    // ✅ Right — single batched call
-    const views = await hydrationService.hydratePrompts(records);
+    // BFF coordinates parallel batch requests:
+    const posts = await antiphonyClient.listPosts(query);
+    const enrichmentMap = await enrichmentService.batchGetForUris(posts.map(p => p.uri));
+    const views = mergePostsAndEnrichment(posts, enrichmentMap);
     ```
-*   **Canonical URIs:** All social objects (Prompts, Messages) are addressable via a canonical URI (e.g., `at://<user-did>/<collection>/<record-id>`).
+*   **Canonical URIs:** All social objects (Posts, Profiles) are addressable via portable, content-addressed `at://` URIs (e.g., `at://<user-did>/dev.antiphony.audio.post/<record-id>`).
 
 ## API Data Flow
-*   **REST Only:** No Next.js Server Actions (`use server`). All request handlers live in either `apps/web/src/app/api/*` (Next.js Route Handlers) or `apps/core-api/src/adapters/inbound/rest/*` (Hono routes) — never in RSC components.
-    *   *Why:* We want a standard REST API that can be documented (Swagger) and used by other clients (mobile, embed, third-party).
+*   **REST Only:** No Next.js Server Actions (`use server`). All request handlers live in `apps/vox-pop-api/src/adapters/inbound/rest/*` (Hono routes) and are served from `api.voxpop.audio/api/v1/*` — never in Next.js/RSC components.
+    *   *Why:* We want a single, clean REST API that can be documented (OpenAPI/Swagger) and used by all clients (web dashboard, mobile app, embed widget, telephony).
 *   **Versioned Routes:** All product API routes live under `/api/v1/`. Dev/admin tooling stays at `/api/`.
-*   **Cross-tier parity:** a route ported from apps/web to core-api keeps the same path, method, request shape, and response shape. Only the URL origin changes. Behavior-preserving refactors (e.g., moving orchestration from handler into service) happen once, in the core-api port — they don't bifurcate the wire contract.
 
 ## Strict Type Safety
 *   **Zod is Mandatory:** Every database read and API input/output MUST be validated with Zod schemas from `packages/shared/api-codecs.ts`.
@@ -116,25 +114,25 @@ aggregate **`replyCount`** (and optionally `lastReplyAt`). See
 
 ## Schema Conventions
 The shared types follow a **Record/View** pattern:
-- **Records** (`packages/shared/types/records.ts`): Raw Firestore document shapes for canonical (tier-1) data. Field names match exactly.
-- **Enrichment Records** (`packages/shared/types/records.ts`, `*EnrichmentRecord` suffix): Tier-2 derived-data document shapes. Stored at `enrichments/<resource>/items/{id}`. Separate from canonical records to keep the open-core schema clean.
-- **Views** (`packages/shared/types/views.ts`): Hydrated, client-facing shapes that embed canonical records, add computed fields, and lift author-only enrichment fields to the top level (only populated when the viewer has authoring privileges).
-- **API Codecs** (`packages/shared/api-codecs.ts`): Request/response validation schemas for API routes.
+- **Records** (`packages/shared/types/records.ts` for users/profiles, `packages/shared/types/audio.ts` for Antiphony posts): Canonical data shapes. Field names match exactly.
+- **Enrichment Records** (e.g. `TranscriptEnrichmentRecord` in `audio.ts` or legacy `*EnrichmentRecord` in `records.ts`): Derived-data document shapes. Stored in specific namespaces to keep the canonical schemas clean.
+- **Views** (`packages/shared/types/views.ts` for general profiles, `packages/shared/types/audio.ts` for `AudioPostView`): Hydrated, client-facing shapes that embed canonical records, add computed fields, and lift enrichment fields.
+- **API Codecs** (`packages/shared/api-codecs.ts` for general endpoints, `packages/shared/types/audio.ts` / `api-codecs` for posts): Request/response validation schemas for API routes.
 
 ## Security Headers
 
-**apps/web** — configured in `apps/web/next.config.mjs` (headers) and `apps/web/src/middleware.ts` (X-Frame-Options). Applies to the UI surface and the apps/web-only `/api/v1/*` routes (auth, atproto OAuth, notifications, webhooks, etc.) that didn't migrate to core-api.
+**apps/web** — configured in `apps/web/next.config.mjs` (headers) and `apps/web/src/middleware.ts` (X-Frame-Options). Applies to the UI dashboard pages.
 
 | Header | Value | Notes |
 | :--- | :--- | :--- |
 | Content-Security-Policy | Allowlists Firebase, Google, reCAPTCHA domains | Reports violations to `POST /api/v1/csp-report` |
 | Strict-Transport-Security | 2 years, includeSubDomains, preload | |
-| X-Frame-Options | DENY (most routes) | Omitted on `/:handle/:promptId` for embed widget |
+| X-Frame-Options | DENY (most routes) | |
 | X-Content-Type-Options | nosniff | |
 | Referrer-Policy | strict-origin-when-cross-origin | |
 | Permissions-Policy | camera=(), microphone=(self), geolocation=() | |
 
-**apps/core-api** renders no HTML, so it runs its own much stricter API-tier policy (shipped #656) rather than cloning apps/web's: a global `secureHeaders` middleware (`apps/core-api/src/middleware/security-headers.ts`) sets CSP `default-src 'none'` + `frame-ancestors/base-uri/form-action 'none'`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a locked-down `Permissions-Policy`, and `Cross-Origin-Resource-Policy: cross-origin` (deliberately permissive — core-api is a cross-origin API; CORS gates credentialed reads). Future tier-2 services (`apps/telephony/` etc.) should follow the same API-tier pattern.
+**apps/vox-pop-api** (the BFF) and **Antiphony** render no HTML, so they run a much stricter API-tier policy rather than cloning apps/web's: a global `secureHeaders` middleware (like the one in `apps/vox-pop-api/src/middleware/security-headers.ts`) sets CSP `default-src 'none'` + `frame-ancestors/base-uri/form-action 'none'`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a locked-down `Permissions-Policy`, and `Cross-Origin-Resource-Policy: cross-origin` (to allow credentialed reads).
 
 ## Response Shapes
 
@@ -187,36 +185,25 @@ A handful of endpoints intentionally don't conform to the envelope:
 
 ### Correlation ID
 
-Every response from apps/core-api includes an `X-Request-ID` header. Inbound `X-Request-ID` headers are honored (for cross-origin propagation from apps/web's RSC fetches); otherwise a UUID is minted. Apps/web's `withErrorHandler` surfaces the same id in error response bodies. Once the flip lands, this header carries RSC-side correlation across the origin boundary.
+Every response from the BFF and Antiphony includes an `X-Request-ID` header. Inbound `X-Request-ID` headers are honored for cross-origin propagation; otherwise a UUID is minted. The BFF's error handler surfaces the same id in error response bodies.
 
-Structured logging: Winston in apps/web, pino in apps/core-api. Both emit JSON that Cloud Logging parses natively; `requestId` is a first-class field in both.
+Structured logging: Pino in the Hono BFF and Antiphony. Both emit JSON that Cloud Logging parses natively; `requestId` is a first-class field.
 
 ## Rate Limiting
 
-Shared Firestore-backed rate limiter, ported to both tiers with the same preset configs:
-
-- **apps/web**: `rateLimit(req, RATE_LIMITS.<preset>)` — wraps the Next.js handler, returns a 429 NextResponse on limit. Since PR-F3b stage 1 this is a thin **shim** that calls core-api's `POST /api/v1/system/rate-limit/check` (system-auth) over HTTP rather than touching Firestore via `firebase-admin` directly; it fails open via a circuit breaker on transport errors. The call signature is unchanged.
-- **apps/core-api**: `rateLimit(RATE_LIMITS.<preset>)` as Hono middleware — installed per-route (no global rate limit).
+Shared Firestore-backed rate limiter, installed as Hono middleware on the BFF and Antiphony service per-route:
 
 ```typescript
-// apps/web
-import { rateLimit, RATE_LIMITS } from '@/lib/api/rate-limit';
-const rateLimitResult = await rateLimit(req, RATE_LIMITS.write); // 10 req/15min
-if (rateLimitResult) return rateLimitResult;
-
-// apps/core-api
 import { rateLimit, RATE_LIMITS } from '../middleware/rate-limit.js';
 app.get('/some/path', rateLimit(RATE_LIMITS.read), async (c) => { ... });
 ```
 
-**Presets** (identical in both tiers): `write` (10/15min), `read` (60/min), `auth` (5/min), `hourly` (20/hr), `sensitive` (5/hr), `burst` (20/min), `standard` (10/min).
+**Presets**: `write` (10/15min), `read` (60/min), `auth` (5/min), `hourly` (20/hr), `sensitive` (5/hr), `burst` (20/min), `standard` (10/min).
 
 **IP extraction:** Uses the rightmost `X-Forwarded-For` IP (set by the trusted reverse proxy). Rejects private/loopback IPs.
 
-**Circuit breaker:** After 5 consecutive **systemic** Firestore failures (UNAVAILABLE, INTERNAL, etc.), rate limiting is skipped for 30 seconds (fail-open). Per-request contention errors (`ABORTED`, `FAILED_PRECONDITION`) from transaction conflicts do NOT count toward the circuit threshold — otherwise a single hot IP could trip the global circuit by hammering their own bucket.
+**Circuit breaker:** After 5 consecutive systemic Firestore failures (UNAVAILABLE, INTERNAL, etc.), rate limiting is skipped for 30 seconds (fail-open).
 
-**Shared Firestore collection** — all rate-limit state lives in core-api's `rate_limits/{ratelimit_<ip>}` (apps/web reaches it via the HTTP shim above; only core-api touches Firestore). Because both tiers' traffic funnels into the same buckets, a burst from one origin temporarily affects the other. The HTTP-call migration is **done** (PR-F3b stage 1); the genuinely-open follow-up is the **per-tier collection split** (separate bucket namespaces so cross-tier traffic doesn't bleed). Tracked in `docs/tech-debt.md`.
+## Audio Retrieval & Upload (Signed URLs)
 
-## Audio Proxy (Signed URLs)
-
-`GET /api/v1/audio?url={encodedAudioUrl}` generates time-limited signed URLs for stored audio files. Validates the storage path prefix (`audio/`, `prompts/`, `replies/`) and checks prompt existence for reply audio. Returns a 302 redirect to the signed URL (1-hour expiry). Lives in apps/core-api. See [`signed-url-migration.md`](archive/signed-url-migration.md) for the migration history.
+Audio files (blobs) are fetched and uploaded directly between the client and Google Cloud Storage (CDN) using time-limited signed URLs (usually 1-hour expiry). The BFF retrieves these signed URLs from the Antiphony service (which interfaces with the audio storage bucket) and returns them in the view metadata, avoiding proxying heavy audio bytes through the node process.

@@ -24,17 +24,16 @@
 >
 > - [`specs/data-separation.md`](data-separation.md) § relationships service —
 >   tier classification: identity *primitives* (canonical user record,
->   AT-Proto OAuth writes) are tier-1 (`apps/core-api`); identity
->   *service* (people / phone-merge / CRM) is the future tier-2
+>   AT-Proto OAuth writes) are Tier-1 (Antiphony); identity
+>   *service* (people / phone-merge / CRM) is the Tier-2
 >   `apps/relationships/`.
 > - [`specs/people-enrichment-split.md`](people-enrichment-split.md) —
->   data design for the eventual `apps/relationships/` extraction (CRM
+>   data design for the `apps/relationships/` extraction (CRM
 >   notes, identity-merge state, `personId = "${viewerUid}_${targetUid}"`
->   shape). Deferred until `apps/relationships/` is on the near-term
->   roadmap.
+>   shape).
 > - [`specs/people-lexicon-prior-art.md`](people-lexicon-prior-art.md) —
 >   AT-Protocol lexicon design (`com.voxpop.people.contact` record
->   type + `com.voxpop.people.*` RPC namespace) for the eventual
+>   type + `com.voxpop.people.*` RPC namespace) for the
 >   `apps/relationships/` surface.
 > - [`specs/drafts/auth-passkeys.md`](drafts/auth-passkeys.md) —
 >   passkey implementation plan. Re-derived against the port (B.6): the
@@ -42,7 +41,7 @@
 >   variant on `AuthPort`; the backend (simplewebauthn endpoints) is
 >   port-independent. Still no code lands.
 > - [`specs/4c-atproto-prompts.md`](4c-atproto-prompts.md) — AT-Proto
->   OAuth flow that today writes identity into core-api system
+>   OAuth flow that writes identity into Antiphony system
 >   endpoints; will swap to a `DidAuthAdapter` against `AuthPort` in
 >   Step 8 of the migration.
 
@@ -66,31 +65,22 @@ All client-side authentication flows are centralized through a single `AuthServi
 | **Replier** (returning, has phone) | Skip OTP | Already collected | Automatic |
 | **Replier** (authenticated via email, no phone) | Already auth'd | Prompted to add phone | Before reply |
 
-## Forward decision (2026-06-18): DID-native creators, phone repliers
+## Creator Identity (DID-native) and Phone Repliers
 
-> **This is a forward-looking pivot, not the current implementation.** Everything
-> below this section in this doc describes the *shipped* state (phone-OTP creators,
-> AT-Proto login as an adapter swap). That stays accurate until the identity reset
-> lands. Anchor: [`architecture.md`](architecture.md) § "Identity — DID-native creators".
+This is the active target architecture for the Stream 4 integration:
 
-- **Creator accounts become DID-rooted.** A creator account is always created
+- **Creator accounts are DID-rooted.** A creator account is always created
   **DID-first** (AT Protocol OAuth; bring-your-own account while there is no
   hosted PDS). A phone number becomes an **optional linked secondary** attribute
-  on a creator account — never the entry point. This *inverts* today's
-  "Phone OTP for creators" model in the Auth Strategy Matrix above.
+  on a creator account — never the entry point. This *inverts* the legacy
+  "Phone OTP for creators" model.
 - **Repliers are unchanged** — phone/SMS OTP, lightweight, private; never
   required to hold an AT Protocol account (preserves broad reply reach).
-- **No UID→DID migration.** Today's Firestore is treated as **staging** and will
-  be reset pre-launch (sole tester — safe), so creators are DID-keyed from day
-  one rather than migrated. This obviates the "DID-as-identity migration" future
-  work tracked in [`4c-atproto-prompts.md`](4c-atproto-prompts.md).
-- **No self-hosted PDS for now.** A managed/rented PDS is the future
-  friction-reliever (it would let signup mint a creator DID transparently);
-  until then, DID-first means bring-your-own AT Protocol account at signup.
-- **Auth origin.** The popup-capable auth surface (`auth.voxpop.…`) starts as a
-  route/subdomain folded into an existing web product and graduates to its own
-  deployable later (same trigger logic as Plan D). The `DidAuthAdapter` (already
-  shipped, see Future Work) is the mechanism the creator DID-first flow builds on.
+- **No UID→DID migration.** Staging databases are reset pre-launch, so creators are DID-keyed from day
+  one rather than migrated.
+- **No self-hosted PDS for now.** Creators bring their own AT Protocol account at signup.
+- **Auth origin.** The popup-capable auth surface (`auth.voxpop.audio`) starts as a
+  route/subdomain folded into an existing web product. The `DidAuthAdapter` is the mechanism the creator DID-first flow builds on.
 
 ## Core Components
 
@@ -170,8 +160,8 @@ The on-site flow uses `confirmationResult.confirm(code)` as a single atomic oper
 
 ## Session Management
 
-### Server-side (`lib/api/session-management.ts`)
-- `ensureSessionCookie()` creates an `httpOnly` session cookie from a Firebase ID token. As of PR-F3b stage 4, the actual `adminAuth.createSessionCookie(...)` work runs on core-api at `POST /api/v1/system/auth/mint-session-cookie` (system-auth); apps/web's shim is an HTTP client. The route stays on apps/web because the cookie has to be Set-Cookie'd on apps/web's origin — that part is permanent by design.
+### Server-side session management
+- `ensureSessionCookie()` creates an `httpOnly` session cookie from a Firebase ID token. The actual `adminAuth.createSessionCookie(...)` work runs in-process in the BFF (`apps/vox-pop-api`), which owns the `firebase-admin` credentials. The cookie is Set-Cookie'd on the web domain.
 - Cookie name: `__session` (required by Firebase Hosting)
 - Duration: 5 days (`SESSION_DURATION_SECONDS` in `lib/constants.ts`)
 - `Secure` flag set only for HTTPS (allows HTTP on localhost/local network)
@@ -194,53 +184,50 @@ The on-site flow uses `confirmationResult.confirm(code)` as a single atomic oper
 
 ## Cross-Origin Topology
 
-apps/web (`voxpop.phonicfactory.com`) and apps/core-api (`api.phonicfactory.com`) live on sibling subdomains. The shape we landed on:
+The frontend surfaces (`inbox.voxpop.audio`, `prompts.voxpop.audio`) route their calls to the Hono BFF (`api.voxpop.audio`). The BFF acts as the single gateway that maps auth sessions and forwards PII-free requests to the externalized Antiphony service (`api.antiphony.dev`).
 
-### Tokens in flight
+### Tokens & Identity in Flight
 
 | Mechanism | Issued by | Used by | Lifetime |
 | :-- | :-- | :-- | :-- |
-| Firebase ID token (bearer) | Firebase Auth client SDK | `authenticatedApi` for all `/api/v1/*` calls | 1h, auto-refreshed by Firebase |
-| `__session` cookie | `POST /api/v1/auth/session` (host-only on `voxpop.phonicfactory.com`, `SameSite=lax`) | apps/web RSC `verifySessionCookie()` gate; also accepted as a bearer-credential value by both backends when forwarded via `Authorization: Bearer` | 5d (Firebase session-cookie default) |
+| Firebase ID token (bearer) | Firebase Auth client SDK | Client calls to BFF (`api.voxpop.audio/api/v1/*`) | 1h, auto-refreshed by Firebase |
+| `__session` cookie | `POST /api/v1/auth/session` (host-only on `inbox.voxpop.audio`, `SameSite=lax`) | Dashboard RSC session checks; accepted by BFF as a bearer-credential | 5d (Firebase session-cookie default) |
+| `ANTIPHONY_SERVICE_TOKEN` | Stored in Secret Manager (shared secret) | BFF-to-Antiphony HTTP request auth (`Authorization: Bearer <token>`) | Permanent (static credential pair) |
 
-Both [apps/web/src/lib/api/auth-helper.ts](../apps/web/src/lib/api/auth-helper.ts) and [apps/core-api/src/lib/auth/session-verifier.ts](../apps/core-api/src/lib/auth/session-verifier.ts) accept either an ID token or a session cookie value under `Authorization: Bearer <value>`. The cookie sync runs every time Firebase Auth state changes ([apps/web/src/components/auth/FirebaseAuthProvider.tsx](../apps/web/src/components/auth/FirebaseAuthProvider.tsx)).
+### The BFF ↔ Antiphony Bridge
 
-**Why two mechanisms?** RSC server-side cannot read `Authorization` headers from a `next/navigation` page load — only cookies. So apps/web syncs the bearer-token state into a host-only cookie, which RSC then reads on incoming requests.
+The BFF acts as an identity seam that prevents user PII from crossing over to the Antiphony core platform:
 
-**How the cookie travels to core-api.** The `__session` cookie is set without a `Domain` attribute, so it stays scoped to `voxpop.phonicfactory.com` and is never sent to `api.phonicfactory.com` by the browser directly. The cross-origin bridge is **server-side bearer forwarding**: [apps/web/src/lib/api/core-api-fetch.ts](../apps/web/src/lib/api/core-api-fetch.ts) reads the cookie value out of the incoming RSC request and re-wraps it as `Authorization: Bearer <cookie-value>` on the outgoing fetch to core-api. core-api's session-verifier accepts either an ID token or a session-cookie value, so the same code path serves browser-direct bearer (ID token) and RSC-forwarded bearer (cookie value). This keeps the cookie first-party to apps/web and avoids the `SameSite=None` / cross-site cookie complications that came up in earlier embed iterations.
+1. **Client to BFF**: The client hits `api.voxpop.audio` with either the Firebase ID token or the `__session` cookie. The BFF verifies the token and resolves the caller's Firebase User ID (`uid`).
+2. **BFF to Antiphony**: The BFF calls `api.antiphony.dev` over HTTP. It authorizes the request using a static service token:
+   - `Authorization: Bearer <ANTIPHONY_SERVICE_TOKEN>`
+   It passes the user's PII-free identity via custom headers:
+   - `X-Antiphony-Acting-Actor: <uid>` (the Firebase User ID)
+   - `X-Antiphony-Acting-Actor-Did: <did>` (optional, if the user has completed AT-Protocol OAuth handle linking)
+3. **Antiphony Verification**: Antiphony maps the service token to the `originAppId` (`vox-pop`) and verifies that the acting user is permitted to perform the action. The canonical post record is written with the anonymous actor ID and `originAppId` tenancy attribution.
 
 ### Surface map
 
 | Surface | Auth | Notes |
 | :-- | :-- | :-- |
-| **apps/web RSC** (server-side) | `__session` cookie via `verifySessionCookie()` for first-party reads; bearer-forwarding to core-api | Cookie is host-only on `voxpop.phonicfactory.com`. RSC reads it directly; cross-origin fetches to `api.phonicfactory.com` forward the cookie value as `Authorization: Bearer` via `coreApiFetch`. |
-| **apps/web client** (browser) | `Authorization: Bearer <firebase-id-token>` to `api.phonicfactory.com` | Standard Firebase Auth flow; bearer is the durable interface. |
-| **apps/mobile** (Expo native) | `Authorization: Bearer <firebase-id-token>` to `api.phonicfactory.com` | Bearer-only; no cookies. CORS does not apply to native fetches. |
-| **apps/embed** (third-party iframe) | Anonymous via `/uploads/pending`, OR bearer for authenticated replies | Same `api.phonicfactory.com`. |
-| **Self-hosters** | Pluggable `TokenVerifier` interface in core-api | Wire Firebase / Auth0 / DID / their own. apps/web is the closed half — they bring their own auth-issuance frontend. |
-
-### Why the design holds
-
-1. **Cookie stays first-party; bearer-forwarding bridges origins.** The `__session` cookie is set with no `Domain` attribute, `Path=/`, `HttpOnly`, `Secure` (when HTTPS), and `SameSite=lax` — so it's host-only on `voxpop.phonicfactory.com` and never leaks to `api.phonicfactory.com` via cookie travel. The cross-origin bridge is `coreApiFetch` in apps/web's RSC layer reading the cookie value and forwarding it as `Authorization: Bearer <cookie>`. This is intentional: a `SameSite=None` + `Domain=.phonicfactory.com` cookie would survive cross-origin XHRs but creates the same ITP / cookie-partitioning headaches that retired the embed popup flow. Forwarding via the Authorization header keeps everything explicit and doesn't depend on browser cookie-policy behavior.
-2. **Bearer is the durable contract.** Web (browser), web (RSC, via cookie value forwarded as Bearer for backend-to-backend calls), mobile, and embed all hit core-api with `Authorization: Bearer <something>`. Today it's a Firebase ID token; long term it could be a DID-based JWT (see `specs/4c-atproto-prompts.md`'s "Strategic Alignment Notes"). Swapping the issuer is a `TokenProvider` swap on the client and a `TokenVerifier` swap on the server — the wire contract is unchanged.
-3. **One source of truth for the API.** Every `/api/v1/*` route handler lives in core-api except two clusters that **stay on apps/web by design**:
-   - **`/api/v1/auth/session`** — per-origin `Set-Cookie` semantics require the cookie to be issued on apps/web's host. PR-F3b stage 4 moved the underlying `adminAuth.createSessionCookie(...)` work to a system-auth endpoint on core-api (`POST /api/v1/system/auth/mint-session-cookie`); apps/web's route is now a thin HTTP client around it.
-   - **`/api/v1/atproto/{authorize,callback,client-metadata.json}`** — the OAuth callback URL is PDS-registered to apps/web's origin; moving it would require re-registering with every PDS Vox Pop has connected to. The actual identity writes (disconnect + post-callback bluesky-identity update) ported to core-api system endpoints in PR-F3b stages 2 + 5; the OAuth-flow routes themselves orchestrate via HTTP.
-
-   The public mirror represents the full public API surface; self-hosters wire their own apps/web equivalent and bring their own auth-issuance frontend.
+| **Dashboard RSC** (server-side) | `__session` cookie via `verifySessionCookie()` | Cookie is host-only on `inbox.voxpop.audio`. RSC reads it directly; cross-origin fetches to `api.voxpop.audio` forward it as Bearer. |
+| **Web client** (browser) | `Authorization: Bearer <firebase-id-token>` to BFF | Standard Firebase Auth flow; bearer is the client interface. |
+| **Mobile** (Expo native) | `Authorization: Bearer <firebase-id-token>` to BFF | Bearer-only; no cookies. CORS does not apply to native fetches. |
+| **Embed** (third-party iframe) | Anonymous upload, then redirect to public capture | Capture runs on `prompts.voxpop.audio` where the user authenticates top-frame. |
+| **Self-hosters** | Pluggable auth in Hono BFF | Self-hosters deploy their own BFF and configure their own `ANTIPHONY_SERVICE_TOKEN` mapped on their Antiphony core instance. |
 
 ## Embedded Widget Auth — pending-upload + top-frame redirect
 
-The embeddable widget **never authenticates inside the iframe**. Recording happens in the iframe; everything after handoff runs on `voxpop.com` as the top-level page.
+The embeddable widget **never authenticates inside the iframe**. Recording happens in the iframe; everything after handoff runs on the public capture surface (`prompts.voxpop.audio`) as the top-level page.
 
-1. Widget renders in an iframe on an external site (voxpop.com origin, cross-origin sandbox).
+1. Widget renders in an iframe on a third-party site (served from `embed.voxpop.audio`).
 2. User records audio — no auth required.
-3. On "Accept", iframe POSTs the blob + `promptId` to `POST /api/v1/uploads/pending`. This endpoint is **unauthenticated** but hardened: rate-limited by IP, MIME allowlist, 25 MB cap, 512 B floor, and the `promptId` must resolve to a live prompt.
-4. Server stores the object at `pending/{pendingId}.{ext}` and writes `pending_uploads/{pendingId}` with a 10-minute TTL.
-5. Iframe navigates the top frame to `voxpop.com/@handle/promptId?pending={pendingId}` via `window.top.location.href` (user-gesture-backed navigation survives the cross-origin sandbox; `window.open(url, '_top')` is the fallback).
-6. Top-frame prompt page reads `?pending=...`, auto-opens the auth sheet.
-7. User completes phone OTP on our domain (no popup, no postMessage, no cross-origin reCAPTCHA concerns).
-8. Post-auth, the page calls `POST /api/v1/replies` with `{promptId, pendingUploadId}`. Server resolves the pending record (prompt-scope + expiry enforced), creates the reply, and consumes the pending doc.
+3. On "Accept", iframe POSTs the blob to the BFF's pending upload endpoint. This endpoint is unauthenticated but rate-limited and capped.
+4. Server stores the audio in the storage bucket and registers a pending upload ID.
+5. Iframe navigates the top frame to `prompts.voxpop.audio/@handle/promptId?pending={pendingId}`.
+6. Top-frame prompt page reads `?pending=...` and prompts the user to verify their phone number or DID.
+7. User completes auth directly on `prompts.voxpop.audio` (no popup, no postMessage).
+8. Post-auth, the page calls `POST /api/v1/posts` with `{pendingUploadId}` to create the reply post.
 
 ### Why not popup/postMessage?
 

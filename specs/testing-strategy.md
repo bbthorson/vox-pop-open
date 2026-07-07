@@ -8,9 +8,9 @@ Our testing strategy focuses on ensuring critical user flows work reliably while
 ### 1. Manual Verification (Emulator)
 This is our primary method for testing complex flows like Authentication and Onboarding.
 -   **Tools**: Firebase Emulators (Auth, Firestore, Storage, Functions).
--   **Command**: `npm run dev:stack` (unified: emulators + core-api + apps/web + seed). It does **not** start `apps/public` — run that separately with `npm run dev -w @vox-pop/public` (port 3002) when testing the public capture surface. See `docs/local-dev.md`.
+-   **Command**: Dev stack is run by launching the Firebase Emulators (`npx firebase emulators:start`), the Hono BFF (`npm run dev -w @vox-pop/api` on port 8080), the Web Dashboard (`npm run dev -w @vox-pop/web` on port 3000), and the public capture surface (`npm run dev -w @vox-pop/public` on port 3002).
 -   **Key Flows**:
-    -   **Phone Auth**: Verified using the `/test-login` page.
+    -   **Phone Auth**: Verified using the login flow.
     -   **Onboarding**: Verified by creating a new user and completing the profile setup.
 
 ### 2. Unit Tests
@@ -18,15 +18,15 @@ Used for testing utility functions, hooks, and isolated logic.
 -   **Tools**: Vitest.
 -   **Command**: `npm run test`
 -   **Scope**:
-    -   `src/lib/utils.ts`
-    -   Zod schemas in the `@vox-pop/shared` workspace (records/views/api-codecs), plus the data/auth seams in `@vox-pop/web-api` and `@vox-pop/web-auth`
+    -   Utility functions.
+    -   Zod schemas in the `@antiphony/shared` workspace (records/views/audio), plus the data/auth seams in `@vox-pop/hosted` and `@vox-pop/web-auth`.
     -   Custom hooks (e.g., `use-badge-counts.ts`)
 
 ### 3. Integration Tests
-Used for testing API routes and backend logic.
+Used for testing BFF API routes, outbound adapters, and backend logic.
 -   **Tools**: Vitest + Firebase Emulator.
 -   **Scope**:
-    -   API Routes (`src/app/api/...`)
+    -   BFF API Routes (`apps/vox-pop-api/src/adapters/inbound/rest/**/*.test.ts`).
     -   Cloud Functions (tested via emulator triggers).
 
 ## Authentication Testing
@@ -60,12 +60,11 @@ npx vitest run apps/web/src/components/audio/AudioPlayer.test.tsx
 
 | Area | Location | Coverage |
 |------|----------|----------|
-| API Routes | `src/app/api/**/*.test.ts` | All v1 endpoints (auth, prompts, replies, people, audio, etc.) |
-| Services | `src/services/*.test.ts` | Prompts, replies, RSS, users |
-| Components | `src/components/**/*.test.tsx` | AudioPlayer, UI primitives, login widgets, dashboard |
-| Config/Utils | `src/config/*.test.ts`, `src/lib/*.test.ts` | Dashboard config, storage client, master account |
-| Hooks | `src/hooks/*.test.ts` | Dashboard data, prompt creation |
-| E2E | `e2e/*.spec.ts` | Auth, dashboard protection, layout, performance |
+| API Routes (BFF) | `apps/vox-pop-api/src/adapters/inbound/rest/**/*.test.ts` | All BFF v1 endpoints (auth, posts, people, orgs, etc.) |
+| Services / Adapters | `apps/vox-pop-api/src/adapters/outbound/**/*.test.ts` | Firebase and outbound adapter layers |
+| Components | `src/components/**/*.test.tsx` | UI primitives, player widgets, login widgets, dashboard components |
+| Hooks | `src/hooks/*.test.ts` | Frontend custom hook logic |
+| E2E | `e2e/*.spec.ts` | End-to-end auth, dashboard protection, layout, and performance |
 
 ## CI/CD
 -   **Linting**: `npm run lint` runs on every commit.
@@ -77,12 +76,12 @@ npx vitest run apps/web/src/components/audio/AudioPlayer.test.tsx
 The `EmbedWidget` reply flow involves anonymous Firebase Auth → audio upload → phone-number verification for identity linking. Two notes that don't apply to the on-site flow above:
 
 -   **Firebase Auth test numbers** (for real Firebase Auth, not the emulator): phone `+1 555-555-5555`, code `123456`. Use these to verify the link step without sending real SMS. In dev mode (`NODE_ENV=development`), the widget UI surfaces a tip with these credentials.
--   **CORS prerequisite**: anonymous Storage uploads fail unless the bucket has CORS configured for your local origin. Run `node apps/web/src/scripts/apply-cors.js` to apply `cors.json`, and confirm `cors.json` lists `http://localhost:3000` (apps/web) and `http://localhost:3002` (apps/public), or your dev port.
+-   **CORS prerequisite**: anonymous Storage uploads fail unless the bucket has CORS configured for your local origin. Run `gsutil cors set cors.json gs://<bucket>` to apply `cors.json`, and confirm `cors.json` lists `http://localhost:3000` (apps/web), `http://localhost:3002` (apps/public), and `http://localhost:8080` (BFF), or your dev ports, plus the production domains.
 -   **Troubleshooting "Credential already in use"**: repeated tests with the same test number can trip this when the anonymous user tries to link to an existing phone account. Clear local storage/cookies to start with a fresh anonymous user.
 
 ## Emulator Testing (Dashboard UI)
 
-**Local dev ports:** the inbox/dashboard (`apps/web`) runs on `http://localhost:3000`; the public capture surface (`apps/public`) runs on `http://localhost:3002` (`next dev -p 3002`); core-api runs on `:8090` (the Firestore emulator owns `:8080`). `npm run dev:stack` starts emulators + core-api + apps/web together; `apps/public` is **not** part of `dev:stack` — start it separately with `npm run dev -w @vox-pop/public` (port 3002).
+**Local dev ports:** the inbox/dashboard (`apps/web`) runs on `http://localhost:3000`; the public capture surface (`apps/public`) runs on `http://localhost:3002`; the Hono BFF (`apps/vox-pop-api`) runs on `http://localhost:8080`. Start each workspace service as needed during emulator runs.
 
 To test the dashboard with real data against Firebase emulators:
 
@@ -91,22 +90,23 @@ To test the dashboard with real data against Firebase emulators:
    npx firebase emulators:start --only auth,firestore,storage
    ```
 
-2. **Start the dev server**:
+2. **Start the BFF and Web servers**:
    ```bash
+   npm run dev -w @vox-pop/api
    npm run dev -w @vox-pop/web
    ```
-   Ensure `NEXT_PUBLIC_USE_FIREBASE_EMULATOR=true` is set in `apps/web/.env.local`.
+   Ensure emulator variables are set in the respective `.env.local` files.
 
 3. **Log in as the test user**:
    ```bash
-   curl -X POST http://localhost:3000/api/auth/dev-login
+   curl -X POST http://localhost:8080/api/auth/dev-login
    ```
-   This creates a session cookie for `devtester` (uid: `dev-test-user-001`).
+   This creates a session cookie for `devtester` (uid: `dev-test-user-001`) via the BFF.
    The cookie is `httpOnly` — it won't appear in `document.cookie` but is sent with requests.
 
 4. **Seed test data**:
    ```bash
-   curl http://localhost:3000/api/seed
+   curl http://localhost:8080/api/seed
    ```
    Seeds 3 prompts, 6 replies, and 3 CRM records for the test user.
 
@@ -118,5 +118,5 @@ To test the dashboard with real data against Firebase emulators:
 - `/dashboard` redirects to `/dashboard/prompts`
 
 **Notes:**
-- Dev login and seed routes are NOT versioned (they live at `/api/auth/dev-login` and `/api/seed`, not under `/api/v1/`).
+- Dev login and seed routes are NOT versioned (they live at `/api/auth/dev-login` and `/api/seed` on the BFF, not under `/api/v1/`).
 - The emulator banner ("Running in emulator mode") appears at the bottom of the page when connected.

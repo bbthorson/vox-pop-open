@@ -40,7 +40,7 @@ env:
   # This app's own public origin (metadataBase, RSS/oEmbed absolute URLs,
   # OG-image font fetches, canonical links).
   - variable: NEXT_PUBLIC_BASE_URL
-    value: "https://prompts.voxpop.phonicfactory.com"
+    value: "https://prompts.voxpop.audio"
     availability:
       - BUILD
       - RUNTIME
@@ -48,7 +48,8 @@ env:
   # pages (src/middleware.ts frame-ancestors) + the prompt page's canonical
   # hint. Read at the edge (RUNTIME) and at build.
   - variable: NEXT_PUBLIC_EMBED_BASE_URL
-    value: "https://embed.voxpop.phonicfactory.com"
+    value: "https://embed.voxpop.audio"
     availability:
       - BUILD
       - RUNTIME
+
