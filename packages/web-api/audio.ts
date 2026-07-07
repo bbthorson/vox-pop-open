@@ -20,6 +20,7 @@ export function getAudioProxyUrl(audioUrl: string | null | undefined): string {
     // runtime TypeError on `.includes()`.
     if (!audioUrl) return '';
     if (audioUrl.includes('/api/v1/audio?url=')) return audioUrl;
+    if (audioUrl.includes('GoogleAccessId=') || audioUrl.includes('Signature=')) return audioUrl;
     const base = process.env.NEXT_PUBLIC_CORE_API_BASE_URL?.replace(/\/$/, '') || '';
     return `${base}/api/v1/audio?url=${encodeURIComponent(audioUrl)}`;
 }

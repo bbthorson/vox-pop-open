@@ -55,5 +55,6 @@ export const HOST_APP_BASE_URL: string = stripTrailingSlash(
  */
 export function getAudioProxyUrl(audioUrl: string): string {
     if (audioUrl.includes('/api/v1/audio?url=')) return audioUrl;
+    if (audioUrl.includes('GoogleAccessId=') || audioUrl.includes('Signature=')) return audioUrl;
     return `${CORE_API_BASE_URL}/api/v1/audio?url=${encodeURIComponent(audioUrl)}`;
 }
