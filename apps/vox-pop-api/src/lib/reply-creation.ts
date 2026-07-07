@@ -1,5 +1,6 @@
 import type { Context } from 'hono';
-import type { AudioPostView, AudioEmbed, ReplyRef, StrongRef } from 'shared/types/audio';
+import type { AudioEmbed, ReplyRef, StrongRef } from 'shared/types/audio';
+import type { AntiphonyPostView } from './antiphony-post-view.js';
 import { callAntiphonyJson, type AntiphonyResult } from './antiphony-client.js';
 import { loadUserProfile } from '../adapters/outbound/firebase/user-profile-read.js';
 import { notifyNewReply } from '../adapters/outbound/firebase/reply-notifications.js';
@@ -37,7 +38,7 @@ export interface CreateReplyInput {
  *
  * Pure function — exported for standalone unit coverage independent of HTTP.
  */
-export function resolveReplyRefs(parentView: AudioPostView): ReplyRef {
+export function resolveReplyRefs(parentView: AntiphonyPostView): ReplyRef {
     const parent: StrongRef = { uri: parentView.uri, cid: parentView.cid };
     const root: StrongRef =
         parentView.kind === 'reply' && parentView.record.reply ? parentView.record.reply.root : parent;
@@ -53,7 +54,7 @@ function postIdFromUri(uri: string): string {
     return uri.slice(uri.lastIndexOf('/') + 1);
 }
 
-function replyDisabledMessage(reason: AudioPostView['viewer']['replyDisabledReason']): string {
+function replyDisabledMessage(reason: AntiphonyPostView['viewer']['replyDisabledReason']): string {
     if (reason === 'not_a_participant') return 'Only the thread participants can reply here';
     if (reason === 'unauthenticated') return 'You must be signed in to reply';
     return 'You cannot reply to this post';
@@ -66,7 +67,7 @@ export async function createReplyOrchestrated(
     const { authorUid, parentPostId, text, embed, langs, selfLabels, idempotencyKey } = input;
     const requestId = c.get('requestId');
 
-    const parentResult = await callAntiphonyJson<AudioPostView>(
+    const parentResult = await callAntiphonyJson<AntiphonyPostView>(
         c,
         'GET',
         `/api/v1/posts/${encodeURIComponent(parentPostId)}`,
@@ -119,7 +120,7 @@ export async function createReplyOrchestrated(
     // The immediate parent's author is always the correct recipient: in a
     // 2-participant thread you're always answering whoever sent the message
     // you're replying to, regardless of thread depth.
-    const recipientUid = parentView.author.id;
+    const recipientUid = parentView.authorId;
     if (recipientUid && recipientUid !== authorUid) {
         notifyRecipientBestEffort(recipientUid, authorUid, postId).catch((err) => {
             logger.error({ err, requestId, recipientUid, postId }, '[reply-creation] notification failed');

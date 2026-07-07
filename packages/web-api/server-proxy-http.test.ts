@@ -1625,3 +1625,179 @@ describe('httpImpl.replies.getById', () => {
         expect(init.headers).toEqual({});
     });
 });
+
+describe('VOXPOP_API_BASE_URL — F5 Antiphony-backed dashboard reads', () => {
+    const originalFetch = global.fetch;
+    const originalVoxpop = process.env.VOXPOP_API_BASE_URL;
+    const originalCoreApi = process.env.CORE_API_BASE_URL;
+
+    beforeEach(() => {
+        mockHeaders.mockReset();
+        mockCookies.mockReset();
+    });
+
+    afterEach(() => {
+        global.fetch = originalFetch;
+        if (originalVoxpop === undefined) delete process.env.VOXPOP_API_BASE_URL;
+        else process.env.VOXPOP_API_BASE_URL = originalVoxpop;
+        if (originalCoreApi === undefined) delete process.env.CORE_API_BASE_URL;
+        else process.env.CORE_API_BASE_URL = originalCoreApi;
+    });
+
+    // Flat authorId/authorDid — the real deployed Antiphony shape (headless; no
+    // nested author). Mirrors what api.antiphony.dev returns.
+    const promptSummaryWire = (id: string) => ({
+        uri: `at://did:web:voxpop.audio/dev.antiphony.audio.post/${id}`,
+        cid: 'bafyprompt',
+        kind: 'prompt',
+        authorId: 'author-uid',
+        authorDid: 'did:plc:author',
+        record: { text: 'Body of the prompt', title: 'Headline', createdAt: '2026-07-05T00:00:00.000Z' },
+        embed: {
+            $type: 'dev.antiphony.embed.audio#view',
+            url: 'https://cdn.example.com/p.webm',
+            transcript: { segments: [], text: 'prompt transcript' },
+        },
+        viewer: { isAuthor: true, canReply: true },
+        replyCount: 2,
+        lastReplyAt: '2026-07-05T01:00:00.000Z',
+    });
+
+    const replyPostWire = (id: string, rootId: string) => ({
+        uri: `at://did:web:voxpop.audio/dev.antiphony.audio.post/${id}`,
+        cid: 'bafyreply',
+        kind: 'reply',
+        authorId: 'responder-uid',
+        record: {
+            text: '',
+            createdAt: '2026-07-05T00:30:00.000Z',
+            reply: {
+                root: { uri: `at://did:web:voxpop.audio/dev.antiphony.audio.post/${rootId}`, cid: 'bafyprompt' },
+                parent: { uri: `at://did:web:voxpop.audio/dev.antiphony.audio.post/${rootId}`, cid: 'bafyprompt' },
+            },
+        },
+        embed: {
+            $type: 'dev.antiphony.embed.audio#view',
+            url: 'https://cdn.example.com/r.webm',
+            waveform: [0, 50, 100],
+        },
+        viewer: { isAuthor: false, canReply: true },
+    });
+
+    it('routes getPromptsForUser to the BFF list endpoint and maps to PromptView[]', async () => {
+        process.env.VOXPOP_API_BASE_URL = 'https://bff.example.com';
+        sessionPresent('bff-session');
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            status: 200,
+            json: async () => ({ success: true, data: { items: [promptSummaryWire('prompt1')], nextCursor: null } }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        const result = await httpImpl.prompts!.getPromptsForUser!('ignored-uid', 20);
+
+        const [url] = fetchMock.mock.calls[0];
+        // Hits the BFF's own list route (viewer derived from auth), NOT the
+        // legacy core-api `/users/{id}/prompts`.
+        expect(url).toBe('https://bff.example.com/api/v1/prompts?limit=20');
+        expect(result).toHaveLength(1);
+        expect(result[0].record.id).toBe('prompt1');
+        expect(result[0].record.title).toBe('Headline');
+        expect(result[0].transcription).toBe('prompt transcript');
+        expect(result[0].replyCount).toBe(2);
+    });
+
+    it('routes getRepliesForPrompt to the BFF thread endpoint and maps to ReplyView[]', async () => {
+        process.env.VOXPOP_API_BASE_URL = 'https://bff.example.com';
+        sessionPresent('bff-session');
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            status: 200,
+            json: async () => ({ success: true, data: { items: [replyPostWire('reply1', 'prompt1')], nextCursor: null } }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        const result = await httpImpl.replies!.getRepliesForPrompt!('prompt1', 'viewer-uid');
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://bff.example.com/api/v1/prompts/prompt1/replies?limit=100');
+        expect(result).toHaveLength(1);
+        expect(result[0].record.id).toBe('reply1');
+        expect(result[0].record.promptId).toBe('prompt1');
+        expect(result[0].record.authorId).toBe('responder-uid');
+        expect(result[0].author.id).toBe('responder-uid');
+        expect(result[0].recipient.id).toBe('viewer-uid');
+    });
+
+    it('pages through the whole thread — follows nextCursor until null', async () => {
+        process.env.VOXPOP_API_BASE_URL = 'https://bff.example.com';
+        sessionPresent('bff-session');
+        const fetchMock = vi
+            .fn()
+            .mockResolvedValueOnce({
+                ok: true,
+                status: 200,
+                json: async () => ({ success: true, data: { items: [replyPostWire('reply1', 'prompt1')], nextCursor: 'reply1' } }),
+            })
+            .mockResolvedValueOnce({
+                ok: true,
+                status: 200,
+                json: async () => ({ success: true, data: { items: [replyPostWire('reply2', 'prompt1')], nextCursor: null } }),
+            });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        const result = await httpImpl.replies!.getRepliesForPrompt!('prompt1', 'viewer-uid');
+
+        // Two upstream pages fetched; the second carries the prior page's cursor.
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(fetchMock.mock.calls[0][0]).toBe('https://bff.example.com/api/v1/prompts/prompt1/replies?limit=100');
+        expect(fetchMock.mock.calls[1][0]).toBe('https://bff.example.com/api/v1/prompts/prompt1/replies?limit=100&cursor=reply1');
+        expect(result.map((r) => r.record.id)).toEqual(['reply1', 'reply2']);
+    });
+
+    it('routes getFeed to the BFF inbox feed and maps to ReplyView[]', async () => {
+        process.env.VOXPOP_API_BASE_URL = 'https://bff.example.com';
+        sessionPresent('bff-session');
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            status: 200,
+            json: async () => ({
+                success: true,
+                data: { items: [replyPostWire('reply1', 'prompt1'), replyPostWire('reply2', 'prompt7')], nextCursor: 'reply2' },
+            }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        const result = await httpImpl.replies!.getFeed!(
+            { status: 'live', readStatus: 'all' },
+            { limit: 20 },
+        );
+
+        const [url] = fetchMock.mock.calls[0];
+        // Cross-prompt inbox route; app-layer filters are NOT forwarded (no
+        // Antiphony analogue yet), so the URL carries only limit/cursor.
+        expect(url).toBe('https://bff.example.com/api/v1/replies/feed?limit=20');
+        expect(result.items).toHaveLength(2);
+        expect(result.items[0].record.id).toBe('reply1');
+        expect(result.items[0].record.promptId).toBe('prompt1');
+        expect(result.items[1].record.promptId).toBe('prompt7');
+        expect(result.nextCursor).toBe('reply2');
+    });
+
+    it('falls back to the legacy core-api path when VOXPOP_API_BASE_URL is unset', async () => {
+        delete process.env.VOXPOP_API_BASE_URL;
+        process.env.CORE_API_BASE_URL = 'https://core-api.example.com';
+        sessionPresent('legacy-session');
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            status: 200,
+            json: async () => ({ success: true, data: { items: [], nextCursor: null } }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.prompts!.getPromptsForUser!('user-uid', 20);
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://core-api.example.com/api/v1/users/user-uid/prompts?limit=20');
+    });
+});

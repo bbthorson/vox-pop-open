@@ -11,6 +11,10 @@ vi.mock('../../../lib/reply-creation.js', () => ({
     createReplyOrchestrated: vi.fn(),
 }));
 
+vi.mock('../../../lib/antiphony-client.js', () => ({
+    callAntiphonyJson: vi.fn(),
+}));
+
 vi.mock('../../../lib/idempotency.js', () => ({
     checkIdempotency: vi.fn(async () => null),
     saveIdempotencyResult: vi.fn(async () => undefined),
@@ -33,6 +37,7 @@ process.env.LOG_LEVEL = 'silent';
 
 const { app } = await import('../../../app.js');
 const { createReplyOrchestrated } = await import('../../../lib/reply-creation.js');
+const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
 const { checkIdempotency, failIdempotency } = await import('../../../lib/idempotency.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 
@@ -116,5 +121,68 @@ describe('POST /api/v1/replies', () => {
 
         const res = await app().request('/api/v1/replies', jsonInit({ parentPostId: 'missing', text: 'hi' }));
         expect(res.status).toBe(404);
+    });
+});
+
+describe('GET /api/v1/replies/feed', () => {
+    const inboxReply = {
+        uri: 'at://did:web:voxpop.audio/dev.antiphony.audio.post/r1',
+        cid: 'cid-r1',
+        kind: 'reply' as const,
+        authorId: 'responder',
+        record: {
+            text: '',
+            createdAt: '2026-07-05T00:00:00.000Z',
+            reply: {
+                root: { uri: 'at://did:web:voxpop.audio/dev.antiphony.audio.post/p1', cid: 'cid-p1' },
+                parent: { uri: 'at://did:web:voxpop.audio/dev.antiphony.audio.post/p1', cid: 'cid-p1' },
+            },
+        },
+        viewer: { isAuthor: false, canReply: true },
+    };
+
+    it('401s without auth', async () => {
+        const res = await app().request('/api/v1/replies/feed');
+        expect(res.status).toBe(401);
+        expect(callAntiphonyJson).not.toHaveBeenCalled();
+    });
+
+    it("queries Antiphony /posts?rootAuthor=<viewer> and relays the viewer's inbox", async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue({
+            ok: true,
+            status: 200,
+            data: { items: [inboxReply], nextCursor: null },
+        });
+
+        const res = await app().request('/api/v1/replies/feed?limit=25', {
+            headers: { authorization: 'Bearer t' },
+        });
+
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.data.items).toHaveLength(1);
+        expect(body.data.items[0].uri).toContain('/r1');
+
+        // rootAuthor is the authenticated viewer (u-1); app-layer filters are
+        // NOT forwarded to Antiphony.
+        expect(callAntiphonyJson).toHaveBeenCalledWith(
+            expect.anything(),
+            'GET',
+            '/api/v1/posts?rootAuthor=u-1&limit=25',
+            expect.objectContaining({ actingActor: 'u-1' }),
+        );
+    });
+
+    it('relays an Antiphony upstream error', async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue({
+            ok: false,
+            status: 502,
+            errorBody: { success: false, error: { message: 'Upstream service unavailable' }, requestId: 'r' },
+        });
+
+        const res = await app().request('/api/v1/replies/feed', {
+            headers: { authorization: 'Bearer t' },
+        });
+        expect(res.status).toBe(502);
     });
 });

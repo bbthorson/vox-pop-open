@@ -44,3 +44,17 @@ export function errorEnvelope(
         requestId: c.get('requestId') ?? 'unknown',
     };
 }
+
+/**
+ * Collapse an upstream (Antiphony) status to a route's DOCUMENTED error set:
+ * pass through any status in `allowed`, map everything else to 502 — the honest
+ * "our upstream failed" code. Keeps a relay handler's response within its
+ * declared OpenAPI response codes instead of leaking undocumented upstream
+ * statuses (403/404/500/…) through a lying `as` cast.
+ */
+export function narrowUpstreamStatus<T extends number>(
+    status: number,
+    allowed: readonly T[],
+): T | 502 {
+    return (allowed as readonly number[]).includes(status) ? (status as T) : 502;
+}

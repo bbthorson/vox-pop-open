@@ -1,0 +1,163 @@
+import { z } from 'zod';
+import { PostRecordPublicSchema, AudioEmbedViewSchema, ViewerStateSchema } from 'shared/types/audio';
+import { FirestoreTimestampSchema } from 'shared/types/records';
+import type { PromptView, ReplyView, ProfileView } from 'shared/types/views';
+
+/**
+ * Stream 4 F5 (dashboard read-repoint) adapter: maps the BFF's Antiphony-backed
+ * read shapes onto the legacy fat `PromptView`/`ReplyView` the dashboard
+ * components still consume.
+ *
+ * This is a translation SHIM, not a redesign — the vertical-slice plan (see
+ * `specs/stream4-forward-plan.md` / `specs/replies-feed-inbox.md`) rewires the
+ * dashboard's core read path onto Antiphony *without* touching the ~25
+ * components that read `PromptView`/`ReplyView`.
+ *
+ * **Wire shape.** Deployed Antiphony (`api.antiphony.dev`) is HEADLESS — it
+ * returns posts with a flat `authorId`/`authorDid`, NOT a hydrated `author`
+ * object (profiles live in the app/BFF, not the protocol). The
+ * `AudioPostView`/`PromptSummaryView` schemas in `@antiphony/shared` still model
+ * the old nested-`author` shape (stale since #681; the frozen core-api mirror
+ * is the only thing that still produces it, and it's on the cutover chopping
+ * block). So this module owns the REAL wire contract the BFF relays —
+ * `AntiphonyPostViewSchema` below — decoupled from the stale shared view.
+ *
+ * **Identity is app-layer.** With only `authorId`/`authorDid` on the wire, the
+ * synthesized `author` carries just the id; handle/displayName/avatar hydration
+ * is a separate app-layer concern (not yet wired), so responders render by id
+ * for now. The one enrichment Antiphony DOES lift is the transcript
+ * (`embed.transcript`), which is carried through.
+ *
+ * **F4 cluster** (analytics/sentiment/AI-summary/moderation/CRM notes) is not on
+ * these reads yet — left `undefined` rather than faked, so those surfaces render
+ * their empty state until F4 merges the enrichment layer.
+ */
+
+// ---------------------------------------------------------------------------
+// Wire schemas — what the BFF actually returns (relayed Antiphony shape).
+// Reuses the shared record/embed/viewer sub-schemas (those DO match the live
+// contract); only the top-level author shape differs from `@antiphony/shared`.
+// ---------------------------------------------------------------------------
+
+export const AntiphonyPostViewSchema = z.object({
+    uri: z.string(),
+    cid: z.string(),
+    kind: z.enum(['prompt', 'reply']),
+    authorId: z.string(),
+    authorDid: z.string().optional(),
+    record: PostRecordPublicSchema,
+    embed: AudioEmbedViewSchema.optional(),
+    viewer: ViewerStateSchema,
+});
+export type AntiphonyPostView = z.infer<typeof AntiphonyPostViewSchema>;
+
+/** The BFF composes prompts with its own `replyCount`/`lastReplyAt` app-state. */
+export const PromptSummaryWireSchema = AntiphonyPostViewSchema.extend({
+    replyCount: z.number().int().min(0).default(0),
+    lastReplyAt: FirestoreTimestampSchema.optional(),
+});
+export type PromptSummaryWire = z.infer<typeof PromptSummaryWireSchema>;
+
+// ---------------------------------------------------------------------------
+// Mappers
+// ---------------------------------------------------------------------------
+
+/**
+ * Recover a post id from its `at://` uri (the id is the last path segment) —
+ * matches the BFF's own `postIdFromUri` and Antiphony's `posts.ts`.
+ */
+export function postIdFromUri(uri: string): string {
+    return uri.slice(uri.lastIndexOf('/') + 1);
+}
+
+/**
+ * Antiphony waveform peaks are normalized 0–100; the legacy audio player
+ * expects 0–1. Returns undefined (not an empty array) when absent so the
+ * player falls back to its no-waveform rendering.
+ */
+function normalizeWaveform(peaks: number[] | undefined): number[] | undefined {
+    return peaks?.map((n) => n / 100);
+}
+
+/**
+ * Synthesize a legacy `ProfileView` from the flat wire identity. Only `id` is
+ * populated — handle/displayName/avatar hydration is app-layer and not wired
+ * yet. Every other `ProfileView` field is optional, so `{ id }` is a valid
+ * (if minimal) profile.
+ */
+function authorFromId(authorId: string): ProfileView {
+    return { id: authorId } as ProfileView;
+}
+
+/**
+ * `PromptSummaryWire` → `PromptView`. Antiphony's `record.title` is the headline
+ * and `record.text` is the body, matching the legacy `PromptRecord`
+ * `title`/`description` split.
+ */
+export function promptSummaryToPromptView(v: PromptSummaryWire): PromptView {
+    const postId = postIdFromUri(v.uri);
+    return {
+        uri: v.uri,
+        cid: v.cid,
+        author: authorFromId(v.authorId),
+        replyCount: v.replyCount,
+        likeCount: 0,
+        lastReplyAt: v.lastReplyAt,
+        visibility: 'public',
+        // Transcript is the one enrichment Antiphony lifts into the embed view.
+        transcription: v.embed?.transcript?.text,
+        record: {
+            id: postId,
+            authorId: v.authorId,
+            orgId: null,
+            title: v.record.title ?? v.record.text,
+            description: v.record.text,
+            createdBy: v.authorId,
+            audioUrl: v.embed?.url ?? '',
+            // Antiphony post uri doubles as the atproto uri (it IS an at:// ref).
+            atprotoUri: v.uri.startsWith('at://') ? v.uri : undefined,
+            createdAt: v.record.createdAt,
+            status: 'live',
+            waveformPeaks: normalizeWaveform(v.embed?.waveform),
+        },
+        // analytics / moderation / aiSummary / aiLabels / tags left undefined —
+        // F4 enrichment cluster, not merged into the composed reads yet.
+    };
+}
+
+/**
+ * `AntiphonyPostView` (kind=reply) → `ReplyView`. `viewerUid` fills the
+ * `recipient` slot: in the dashboard the viewer IS the prompt owner (the reply
+ * recipient), and Antiphony's reply view carries no recipient of its own.
+ */
+export function antiphonyReplyToReplyView(v: AntiphonyPostView, viewerUid: string): ReplyView {
+    const postId = postIdFromUri(v.uri);
+    // A reply always carries `reply.root` (the prompt at the top of the thread)
+    // and `reply.parent` (the post directly answered). The legacy flat
+    // `promptId` is the thread root.
+    const promptId = v.record.reply?.root?.uri ? postIdFromUri(v.record.reply.root.uri) : '';
+    const durationMs = v.embed?.durationMs;
+    return {
+        author: authorFromId(v.authorId),
+        recipient: authorFromId(viewerUid),
+        duration: durationMs !== undefined ? durationMs / 1000 : undefined,
+        // No app-layer read-state on Antiphony reads yet (F4). Default to unread
+        // rather than fake a read — honest until the enrichment layer lands.
+        isRead: false,
+        readBy: [],
+        isDeleted: false,
+        transcription: v.embed?.transcript?.text,
+        record: {
+            id: postId,
+            promptId,
+            authorId: v.authorId,
+            audioUrl: v.embed?.url ?? '',
+            createdAt: v.record.createdAt,
+            status: 'live',
+            waveformPeaks: normalizeWaveform(v.embed?.waveform),
+            audioDurationSec: durationMs !== undefined ? Math.round(durationMs / 1000) : undefined,
+        },
+        // sentiment / energyLevel / engagementScore / aiSummary / notes /
+        // socialVideo* left undefined — F4 enrichment cluster.
+    };
+}

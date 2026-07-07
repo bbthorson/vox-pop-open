@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Context } from 'hono';
-import type { AudioPostView } from 'shared/types/audio';
+import type { AntiphonyPostView } from './antiphony-post-view.js';
 
 vi.mock('./antiphony-client.js', () => ({
     callAntiphonyJson: vi.fn(),
@@ -35,24 +35,24 @@ function fakeContext(requestId = 'req-1'): Context {
     return { get: (key: string) => (key === 'requestId' ? requestId : undefined) } as unknown as Context;
 }
 
-function promptView(overrides: Partial<AudioPostView> = {}): AudioPostView {
+function promptView(overrides: Partial<AntiphonyPostView> = {}): AntiphonyPostView {
     return {
         uri: 'at://prompt-author/dev.antiphony.audio.post/p1',
         cid: 'cid-p1',
         kind: 'prompt',
-        author: { id: 'prompt-author', handle: 'promptauthor' },
+        authorId: 'prompt-author',
         record: { text: 'A prompt', createdAt: new Date('2026-06-26T00:00:00Z') },
         viewer: { isAuthor: false, canReply: true },
         ...overrides,
     };
 }
 
-function replyView(overrides: Partial<AudioPostView> = {}): AudioPostView {
+function replyView(overrides: Partial<AntiphonyPostView> = {}): AntiphonyPostView {
     return {
         uri: 'at://responder/dev.antiphony.audio.post/r1',
         cid: 'cid-r1',
         kind: 'reply',
-        author: { id: 'responder', handle: 'responder' },
+        authorId: 'responder',
         record: {
             text: 'A reply',
             createdAt: new Date('2026-06-26T01:00:00Z'),
@@ -184,7 +184,7 @@ describe('createReplyOrchestrated', () => {
     });
 
     it('does not notify when the recipient is the author themself (replying to your own prompt)', async () => {
-        const parent = promptView({ author: { id: 'same-uid', handle: 'me' } });
+        const parent = promptView({ authorId: 'same-uid' });
         vi.mocked(callAntiphonyJson)
             .mockResolvedValueOnce({ ok: true, status: 200, data: parent })
             .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-new' } });

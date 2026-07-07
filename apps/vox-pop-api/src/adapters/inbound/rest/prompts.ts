@@ -1,7 +1,10 @@
 import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
-import { CreateAudioPostRequestSchema, PromptSummaryViewSchema } from 'shared/api-codecs';
-import { AudioPostViewSchema } from 'shared/types/audio';
-import type { AudioPostView } from 'shared/types/audio';
+import { CreateAudioPostRequestSchema } from 'shared/api-codecs';
+import {
+    AntiphonyPostViewSchema,
+    AntiphonyPromptSummarySchema,
+} from '../../../lib/antiphony-post-view.js';
+import type { AntiphonyPostView } from '../../../lib/antiphony-post-view.js';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
 import { callAntiphonyJson } from '../../../lib/antiphony-client.js';
@@ -12,7 +15,7 @@ import {
     failIdempotency,
     IdempotencyInProgressError,
 } from '../../../lib/idempotency.js';
-import { errorEnvelope } from '../../../lib/error-envelope.js';
+import { errorEnvelope, narrowUpstreamStatus } from '../../../lib/error-envelope.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 
 /**
@@ -163,7 +166,7 @@ function postIdFromUri(uri: string): string {
 }
 
 const ListResponseSchema = z.object({
-    items: z.array(PromptSummaryViewSchema),
+    items: z.array(AntiphonyPromptSummarySchema),
     nextCursor: z.string().nullable(),
 });
 
@@ -199,7 +202,7 @@ app.openapi(listRoute, async (c) => {
     const qs = new URLSearchParams({ kind: 'prompt', limit: String(effectiveLimit) });
     if (cursor) qs.set('cursor', cursor);
 
-    const result = await callAntiphonyJson<{ items: AudioPostView[]; nextCursor: string | null }>(
+    const result = await callAntiphonyJson<{ items: AntiphonyPostView[]; nextCursor: string | null }>(
         c,
         'GET',
         `/api/v1/posts?${qs.toString()}`,
@@ -208,7 +211,7 @@ app.openapi(listRoute, async (c) => {
     if (!result.ok || !result.data) {
         return c.json(
             result.errorBody ?? errorEnvelope(c, 'Antiphony upstream error'),
-            (result.status || 502) as 400 | 401 | 502 | 503,
+            narrowUpstreamStatus(result.status, [400, 401, 503] as const),
         );
     }
 
@@ -238,7 +241,7 @@ const getByIdRoute = createRoute({
         }),
     },
     responses: {
-        200: jsonResponse(PromptSummaryViewSchema, 'Composed prompt view'),
+        200: jsonResponse(AntiphonyPromptSummarySchema, 'Composed prompt view'),
         401: errorResponse('Not authenticated'),
         404: errorResponse('Prompt not found'),
         502: errorResponse('Antiphony upstream error'),
@@ -250,7 +253,7 @@ app.openapi(getByIdRoute, async (c) => {
     const uid = c.get('viewerUid')!;
     const { postId } = c.req.valid('param');
 
-    const result = await callAntiphonyJson<AudioPostView>(
+    const result = await callAntiphonyJson<AntiphonyPostView>(
         c,
         'GET',
         `/api/v1/posts/${encodeURIComponent(postId)}`,
@@ -259,7 +262,7 @@ app.openapi(getByIdRoute, async (c) => {
     if (!result.ok || !result.data) {
         return c.json(
             result.errorBody ?? errorEnvelope(c, 'Antiphony upstream error'),
-            (result.status || 502) as 401 | 404 | 502 | 503,
+            narrowUpstreamStatus(result.status, [401, 404, 503] as const),
         );
     }
 
@@ -279,7 +282,7 @@ app.openapi(getByIdRoute, async (c) => {
 // ---------------------------------------------------------------------------
 
 const ThreadRepliesResponseSchema = z.object({
-    items: z.array(AudioPostViewSchema),
+    items: z.array(AntiphonyPostViewSchema),
     nextCursor: z.string().nullable(),
 });
 
@@ -321,7 +324,7 @@ app.openapi(repliesRoute, async (c) => {
     const qs = new URLSearchParams({ limit: String(effectiveLimit) });
     if (cursor) qs.set('cursor', cursor);
 
-    const result = await callAntiphonyJson<{ items: AudioPostView[]; nextCursor: string | null }>(
+    const result = await callAntiphonyJson<{ items: AntiphonyPostView[]; nextCursor: string | null }>(
         c,
         'GET',
         `/api/v1/posts/${encodeURIComponent(postId)}/replies?${qs.toString()}`,
@@ -330,7 +333,7 @@ app.openapi(repliesRoute, async (c) => {
     if (!result.ok || !result.data) {
         return c.json(
             result.errorBody ?? errorEnvelope(c, 'Antiphony upstream error'),
-            (result.status || 502) as 401 | 404 | 502 | 503,
+            narrowUpstreamStatus(result.status, [401, 404, 503] as const),
         );
     }
 

@@ -12,11 +12,49 @@ import {
     ReplyViewSchema,
     UserProfileDataSchema,
 } from 'shared/types/views';
+import type { PromptView } from 'shared/types/views';
 import { APP_CONFIG } from './config/app';
 import { SESSION_COOKIE_NAME } from './constants';
 import { coreApiFetch, withQuery as withQueryCoreApi } from './core-api-fetch';
+import {
+    PromptSummaryWireSchema,
+    AntiphonyPostViewSchema,
+    promptSummaryToPromptView,
+    antiphonyReplyToReplyView,
+} from './antiphony-view-adapter';
 import type { ReplyFeedFilters } from '@antiphony/core/services/replies';
 import type { InprocessImpl } from './server-proxy-types';
+
+/**
+ * Stream 4 F5: when `VOXPOP_API_BASE_URL` is set, the dashboard's core read
+ * path (prompt list, single prompt, reply thread) is served by the Vox Pop BFF
+ * — which composes Antiphony `audio.post` reads — instead of core-api's legacy
+ * prompt/reply endpoints. Returns the BFF base or `undefined` (⇒ keep the
+ * legacy core-api path). Opt-in + reversible: unset the env to fall back.
+ *
+ * These BFF reads carry the "thin" Antiphony shapes; `antiphony-view-adapter`
+ * maps them onto the `PromptView`/`ReplyView` the components still expect. The
+ * F4 enrichment cluster (analytics/sentiment/AI/CRM) is not on these reads yet,
+ * so those fields arrive empty until F4 lands.
+ */
+function bffBase(): string | undefined {
+    return process.env.VOXPOP_API_BASE_URL || undefined;
+}
+
+/**
+ * F5: fetch a single prompt from the BFF (`GET /api/v1/prompts/{id}` →
+ * `PromptSummaryView`; 404 ⇒ null) and map it onto `PromptView`. Shared by the
+ * cached + uncached `getPromptData` twins. Declared here (not inline) so both
+ * twins stay one line.
+ */
+async function fetchPromptViaBff(promptId: string, bff: string): Promise<PromptView | null> {
+    const v = await getJson(
+        `/api/v1/prompts/${encodeURIComponent(promptId)}`,
+        PromptSummaryWireSchema.nullable(),
+        { allowNull: true, base: bff },
+    );
+    return v ? promptSummaryToPromptView(v) : null;
+}
 
 /**
  * Convert a Date to ISO string, returning undefined for missing or Invalid
@@ -69,6 +107,13 @@ interface GetJsonOptions {
      * in-process counterpart returns `null` — e.g. `/users/[handle]/profile`.
      */
     allowNull?: boolean;
+    /**
+     * Override the base URL. Defaults to `CORE_API_BASE_URL` (core-api). Set to
+     * the Vox Pop BFF base (`VOXPOP_API_BASE_URL`) for the Stream 4 F5
+     * Antiphony-backed reads. Same `{ success, data }` envelope + Bearer-auth
+     * transport on both, so only the host differs.
+     */
+    base?: string;
 }
 
 /**
@@ -99,7 +144,7 @@ async function getJson<S extends z.ZodTypeAny>(
     //
     // NEVER read the host from incoming request headers — that's an SSRF /
     // Host Header Injection vector. Both env vars are controlled config.
-    const base = process.env.CORE_API_BASE_URL || APP_CONFIG.BASE_URL;
+    const base = options.base || process.env.CORE_API_BASE_URL || APP_CONFIG.BASE_URL;
 
     // Auth: forward the session cookie value in an `Authorization: Bearer`
     // header. core-api's SessionVerifier accepts either an ID token or a
@@ -225,6 +270,47 @@ export const httpImpl = {
             filters?: ReplyFeedFilters,
             pagination?: { limit?: number; cursor?: string | null },
         ): Promise<ReplyFeedResult> => {
+            const bff = bffBase();
+            if (bff) {
+                // F5: the viewer's cross-prompt inbox — the BFF's `/replies/feed`
+                // fronts Antiphony `GET /posts?rootAuthor=<viewer>` ("replies to
+                // my prompts"), returning the same `{ items: AntiphonyPostView[],
+                // nextCursor }` shape as the other reads. The app-layer filters
+                // (status/readStatus/promptId/date) have no Antiphony analogue —
+                // they're F4 enrichment concerns (per-reply app-state) — so they
+                // are NOT applied here; the feed returns all replies to the
+                // viewer's prompts, reverse-chronological. `recipient` maps to ''
+                // (the viewer uid isn't threaded into this method; the feed UI
+                // renders the responder, not the recipient).
+                const path = withQuery('/api/v1/replies/feed', {
+                    limit: pagination?.limit,
+                    cursor: pagination?.cursor ?? undefined,
+                });
+                // Per-item parse (mirrors the legacy feed): one malformed reply
+                // shouldn't crash the whole inbox — skip + log it and render the rest.
+                const page = await getJson(
+                    path,
+                    z.object({
+                        items: z.array(z.unknown()),
+                        nextCursor: z.string().nullable(),
+                    }),
+                    { base: bff },
+                );
+                const feedItems: ReplyFeedResult['items'] = [];
+                for (const raw of page.items) {
+                    const parsed = AntiphonyPostViewSchema.safeParse(raw);
+                    if (parsed.success) {
+                        feedItems.push(antiphonyReplyToReplyView(parsed.data, ''));
+                    } else {
+                        const recordId = (raw as { record?: { id?: unknown } })?.record?.id;
+                        console.warn(
+                            `[server-proxy] BFF inbox reply parse failed (recordId=${typeof recordId === 'string' ? recordId : 'unknown'}):`,
+                            parsed.error.flatten(),
+                        );
+                    }
+                }
+                return { items: feedItems, nextCursor: page.nextCursor };
+            }
             const path = withQueryCoreApi('/api/v1/replies/feed', {
                 limit: pagination?.limit,
                 cursor: pagination?.cursor ?? undefined,
@@ -289,6 +375,49 @@ export const httpImpl = {
             _viewerUid: string | null,
             options?: { includeArchived?: boolean },
         ): Promise<RepliesForPromptResult> => {
+            const bff = bffBase();
+            if (bff) {
+                // F5: read the thread from the BFF's Antiphony-backed relay
+                // (`{ items: AudioPostView[], nextCursor }`) and map each reply
+                // post onto `ReplyView`. `_viewerUid` fills the recipient slot;
+                // it's the prompt owner in the dashboard. `includeArchived` has
+                // no Antiphony analogue (no per-post status yet) — ignored.
+                //
+                // The BFF thread endpoint is cursor-paginated (max 100/page);
+                // the dashboard's thread view expects the WHOLE thread, so page
+                // through to the end rather than truncating at the first page.
+                // Per-item parse: one malformed reply shouldn't crash the thread.
+                const replies: RepliesForPromptResult = [];
+                let cursor: string | undefined;
+                do {
+                    const path = withQuery(`/api/v1/prompts/${encodeURIComponent(promptId)}/replies`, {
+                        limit: 100,
+                        cursor,
+                    });
+                    const page = await getJson(
+                        path,
+                        z.object({
+                            items: z.array(z.unknown()),
+                            nextCursor: z.string().nullable(),
+                        }),
+                        { base: bff },
+                    );
+                    for (const raw of page.items) {
+                        const parsed = AntiphonyPostViewSchema.safeParse(raw);
+                        if (parsed.success) {
+                            replies.push(antiphonyReplyToReplyView(parsed.data, _viewerUid ?? ''));
+                        } else {
+                            const recordId = (raw as { record?: { id?: unknown } })?.record?.id;
+                            console.warn(
+                                `[server-proxy] BFF thread reply parse failed (recordId=${typeof recordId === 'string' ? recordId : 'unknown'}):`,
+                                parsed.error.flatten(),
+                            );
+                        }
+                    }
+                    cursor = page.nextCursor ?? undefined;
+                } while (cursor);
+                return replies;
+            }
             // Endpoint derives the viewer from the session cookie, does the
             // prompt + author orchestration server-side, and returns the
             // owner-aware projection (full `ReplyView[]` for author,
@@ -317,6 +446,41 @@ export const httpImpl = {
             // the transport into requesting another user's private prompts.
             _publicOnly: boolean = false,
         ): Promise<PromptsForUserResult> => {
+            const bff = bffBase();
+            if (bff) {
+                // F5: the BFF list endpoint (`GET /api/v1/prompts`) derives the
+                // viewer from auth and returns the viewer's OWN prompts, so the
+                // `userId`/`_publicOnly` params are authoritative server-side and
+                // ignored here (matches the single-user slice). Composed shape:
+                // `{ items: PromptSummaryView[], nextCursor }`.
+                const path = withQuery('/api/v1/prompts', {
+                    limit,
+                    cursor: lastPromptId,
+                });
+                // Per-item parse: one malformed prompt shouldn't crash the list.
+                const page = await getJson(
+                    path,
+                    z.object({
+                        items: z.array(z.unknown()),
+                        nextCursor: z.string().nullable(),
+                    }),
+                    { base: bff },
+                );
+                const prompts: PromptsForUserResult = [];
+                for (const raw of page.items) {
+                    const parsed = PromptSummaryWireSchema.safeParse(raw);
+                    if (parsed.success) {
+                        prompts.push(promptSummaryToPromptView(parsed.data));
+                    } else {
+                        const recordId = (raw as { record?: { id?: unknown } })?.record?.id;
+                        console.warn(
+                            `[server-proxy] BFF prompt parse failed (recordId=${typeof recordId === 'string' ? recordId : 'unknown'}):`,
+                            parsed.error.flatten(),
+                        );
+                    }
+                }
+                return prompts;
+            }
             // Endpoint path param is `handle`, but `userService.getUserData`
             // has a UID fallback so passing a uid in that slot works.
             //
@@ -339,6 +503,8 @@ export const httpImpl = {
             return page.items;
         },
         getPromptData: async (promptId: string): Promise<PromptDataResult> => {
+            const bff = bffBase();
+            if (bff) return fetchPromptViaBff(promptId, bff);
             // Shares `/api/v1/prompts/{id}` with the cached twin. No React
             // cache() wrap here — the twin wraps; this variant exists for
             // callers that explicitly want to skip per-render dedup.
@@ -349,6 +515,8 @@ export const httpImpl = {
             );
         },
         getCachedPromptData: cache(async (promptId: string): Promise<PromptDataResult> => {
+            const bff = bffBase();
+            if (bff) return fetchPromptViaBff(promptId, bff);
             // Endpoint returns 404 on not-found AND on non-live prompts for
             // non-owners; in-process counterpart returns null for not-found.
             // Using the widest PromptViewSchema because it accepts both the

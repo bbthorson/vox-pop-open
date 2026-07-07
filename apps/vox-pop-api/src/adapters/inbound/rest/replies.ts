@@ -1,7 +1,10 @@
 import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
 import { CreateReplyRequestSchema } from 'shared/api-codecs';
+import { AntiphonyPostViewSchema } from '../../../lib/antiphony-post-view.js';
+import type { AntiphonyPostView } from '../../../lib/antiphony-post-view.js';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
+import { callAntiphonyJson } from '../../../lib/antiphony-client.js';
 import { createReplyOrchestrated } from '../../../lib/reply-creation.js';
 import {
     checkIdempotency,
@@ -9,7 +12,7 @@ import {
     failIdempotency,
     IdempotencyInProgressError,
 } from '../../../lib/idempotency.js';
-import { errorEnvelope } from '../../../lib/error-envelope.js';
+import { errorEnvelope, narrowUpstreamStatus } from '../../../lib/error-envelope.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 
 /**
@@ -112,6 +115,66 @@ app.openapi(createRouteDef, async (c) => {
     await saveIdempotencyResult(c, uid, responseBody);
 
     return c.json(responseBody, 200);
+});
+
+// ---------------------------------------------------------------------------
+// GET /feed — the viewer's cross-prompt inbox (Stream 4 F5)
+// ---------------------------------------------------------------------------
+
+const FeedResponseSchema = z.object({
+    items: z.array(AntiphonyPostViewSchema),
+    nextCursor: z.string().nullable(),
+});
+
+const feedRoute = createRoute({
+    method: 'get',
+    path: '/feed',
+    tags: ['Replies'],
+    summary: "List all replies to the viewer's prompts (inbox), newest first",
+    description:
+        "The dashboard's cross-prompt Replies feed. Fronts Antiphony `GET /api/v1/posts?rootAuthor=<viewer>` " +
+        '("replies whose thread-root was authored by the viewer"), cursor-paginated, reverse-chronological. ' +
+        'A pure relay of Antiphony\'s hydrated `AudioPostView` — NO per-reply app-enrichment merge (read-state, ' +
+        'status, sentiment/AI) yet: that cluster is F4-scoped, so the app-layer filters the legacy feed took ' +
+        '(status/readStatus/promptId/date) are deliberately NOT accepted here.',
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
+    request: {
+        query: z.object({
+            limit: z.coerce.number().int().min(1).max(100).optional().openapi({ description: '1–100 (default 50)' }),
+            cursor: z.string().optional().openapi({ description: 'Pagination cursor — the last reply id from the prior page' }),
+        }),
+    },
+    responses: {
+        200: jsonResponse(FeedResponseSchema, "The viewer's inbox replies, newest first"),
+        400: errorResponse('Invalid query parameters'),
+        401: errorResponse('Not authenticated'),
+        502: errorResponse('Antiphony upstream error'),
+        503: errorResponse('Antiphony client not configured'),
+    },
+});
+
+app.openapi(feedRoute, async (c) => {
+    const uid = c.get('viewerUid')!;
+    const { limit, cursor } = c.req.valid('query');
+    const effectiveLimit = limit ?? 50;
+
+    const qs = new URLSearchParams({ rootAuthor: uid, limit: String(effectiveLimit) });
+    if (cursor) qs.set('cursor', cursor);
+
+    const result = await callAntiphonyJson<{ items: AntiphonyPostView[]; nextCursor: string | null }>(
+        c,
+        'GET',
+        `/api/v1/posts?${qs.toString()}`,
+        { actingActor: uid },
+    );
+    if (!result.ok || !result.data) {
+        return c.json(
+            result.errorBody ?? errorEnvelope(c, 'Antiphony upstream error'),
+            narrowUpstreamStatus(result.status, [400, 401, 503] as const),
+        );
+    }
+
+    return c.json({ success: true as const, data: result.data }, 200);
 });
 
 export { app as repliesRoute };
