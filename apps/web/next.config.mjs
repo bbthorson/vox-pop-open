@@ -65,11 +65,9 @@ const nextConfig = {
     return [
       { source: '/docs', destination: docsUrl, permanent: false },
       { source: '/docs/:path*', destination: docsUrl, permanent: false },
-      // apps/web is the app (app.voxpop), not the marketing front door — the
-      // (marketing) route group was removed in the apex→marketing cutover.
-      // Root goes to the dashboard, which the middleware gates to /login for
-      // signed-out visitors. The marketing home lives on the apex.
-      { source: '/', destination: '/dashboard', permanent: false },
+      // Backward compatibility: redirect legacy /dashboard paths to the root /
+      { source: '/dashboard', destination: '/', permanent: false },
+      { source: '/dashboard/:path*', destination: '/:path*', permanent: false },
     ];
   },
 
@@ -169,7 +167,7 @@ const nextConfig = {
           // tokenized URLs still in flight. Phase 1 of the signed-URL migration
           // deployed the proxy; Phase 2 routed every playback caller through it.
           // See `specs/signed-url-migration.md`.
-          `media-src 'self' blob: ${mediaStorageSrc} https://firebasestorage.googleapis.com ${coreApiBaseUrl ?? ''}`.trim(),
+          `media-src 'self' blob: ${mediaStorageSrc} https://firebasestorage.googleapis.com ${coreApiBaseUrl ?? ''} https://storage.googleapis.com/antiphony-core.firebasestorage.app/ https://storage.googleapis.com/antiphony-dev.firebasestorage.app/ https://storage.googleapis.com/antiphony-dev.appspot.com/`.trim(),
           "worker-src 'self' blob:",
           "object-src 'none'",
           "base-uri 'self'",

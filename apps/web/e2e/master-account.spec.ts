@@ -42,7 +42,7 @@ test('Master Account Programmatic Login', async ({ page }) => {
     expect(sessionRes.ok()).toBeTruthy();
 
     // 4. Verify Login by visiting a protected page
-    await page.goto('/dashboard');
+    await page.goto('/');
     // Should NOT be redirected to /login
-    await expect(page).toHaveURL(/.*dashboard/);
+    await expect(page).not.toHaveURL(/.*login/);
 });

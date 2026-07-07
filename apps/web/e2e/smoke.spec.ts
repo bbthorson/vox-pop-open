@@ -19,7 +19,7 @@ test.describe('Dashboard Smoke Test (via data-testid)', () => {
     }
     
     // Wait for redirect to dashboard
-    await expect(page).toHaveURL(/\/dashboard/);
+    await expect(page).toHaveURL(/\/(?:\?.*)?$/);
   });
 
   test('should navigate global layout components', async ({ page }) => {

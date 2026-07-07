@@ -5,11 +5,10 @@ interface PageProps {
 }
 
 /**
- * Path-form alias for the Relationships tab → canonical
- * `/dashboard?tab=relationships` (the always-present-tab-param convention, #4).
- * Passes through the `person` deep-link selection param.
+ * Legacy alias: `/dashboard/people` → the renamed Relationships tab
+ * (`?tab=relationships`). Kept so old links/bookmarks still resolve.
  */
-export default async function RelationshipsRedirect(props: PageProps) {
+export default async function PeopleRedirect(props: PageProps) {
   const searchParams = await props.searchParams;
   const params = new URLSearchParams({ tab: 'relationships' });
 
@@ -17,5 +16,5 @@ export default async function RelationshipsRedirect(props: PageProps) {
     params.set('person', searchParams.person);
   }
 
-  redirect(`/dashboard?${params.toString()}`);
+  redirect(`/?${params.toString()}`);
 }

@@ -371,7 +371,7 @@ function ActivityTimelineItem({ reply, promptTitle }: { reply: ReplyView; prompt
     const hasValidCreatedAt = !!reply.record.createdAt && !Number.isNaN(createdAt.getTime());
     return (
         <Link
-            href={`/dashboard?tab=replies&promptId=${reply.record.promptId}&replyId=${reply.record.id}`}
+            href={`/?tab=replies&promptId=${reply.record.promptId}&replyId=${reply.record.id}`}
             className="block px-5 py-3 border-b border-border/50 hover:bg-accent/50 transition-colors group"
         >
             <div className="flex items-start justify-between gap-2 mb-1">

@@ -51,7 +51,7 @@ export function AppHeader({
     const showCloseButton = isFocus && pathname !== '/onboard';
 
     // Determine the logo link destination
-    const logoHref = isDashboard || isFocus ? '/dashboard' : '/';
+    const logoHref = '/';
 
     return (
         <header
@@ -130,7 +130,7 @@ export function AppHeader({
                     {/* Close Button (Focus Mode) */}
                     {showCloseButton && (
                         <Button variant="ghost" size="icon" className="text-muted-foreground" asChild>
-                            <Link href="/dashboard" title="Close" aria-label="Close">
+                            <Link href="/" title="Close" aria-label="Close">
                                 <X className="h-6 w-6" />
                             </Link>
                         </Button>

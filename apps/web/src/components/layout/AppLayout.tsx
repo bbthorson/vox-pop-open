@@ -88,7 +88,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         if (t !== resolved) {
             const params = new URLSearchParams(window.location.search);
             params.set('tab', resolved);
-            window.history.replaceState(null, '', `/dashboard?${params.toString()}`);
+            window.history.replaceState(null, '', `/?${params.toString()}`);
         }
     }, [pathname]);
 
@@ -111,7 +111,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         // Use native history API to update URL without triggering Next.js
         // server-side re-render (router.replace would re-execute the page
         // server component and refetch all data).
-        window.history.replaceState(null, '', `/dashboard?${qs}`);
+        window.history.replaceState(null, '', `/?${qs}`);
     }, []);
 
     const tabContextValue = useMemo(

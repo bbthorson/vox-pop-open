@@ -61,7 +61,7 @@ export default function CompleteAtprotoLoginPage() {
                 if (!cancelled) {
                     // 4. Hard redirect — guarantees the __session cookie is
                     //    picked up by the server, same as LoginWidget.
-                    window.location.href = '/dashboard';
+                    window.location.href = '/';
                 }
             } catch (err) {
                 // Sign out client-side so a partial Firebase sign-in doesn't

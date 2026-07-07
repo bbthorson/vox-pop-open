@@ -83,7 +83,7 @@ const nextConfig = {
           "font-src 'self'",
           `connect-src ${connectSrc}`,
           "frame-src 'self' https://*.firebaseapp.com https://www.google.com https://www.gstatic.com",
-          `media-src 'self' blob: ${mediaStorageSrc} https://firebasestorage.googleapis.com ${coreApiBaseUrl ?? ''}`.trim(),
+          `media-src 'self' blob: ${mediaStorageSrc} https://firebasestorage.googleapis.com ${coreApiBaseUrl ?? ''} https://storage.googleapis.com/antiphony-core.firebasestorage.app/ https://storage.googleapis.com/antiphony-dev.firebasestorage.app/ https://storage.googleapis.com/antiphony-dev.appspot.com/`.trim(),
           "worker-src 'self' blob:",
           "object-src 'none'",
           "base-uri 'self'",

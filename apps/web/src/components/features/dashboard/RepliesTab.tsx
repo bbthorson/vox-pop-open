@@ -152,7 +152,7 @@ export function RepliesTab({
             if (v === null || v === '') sp.delete(k);
             else sp.set(k, v);
         }
-        return `/dashboard?${sp.toString()}`;
+        return `/?${sp.toString()}`;
     }, []);
 
     const handleChangeFilters = useCallback(

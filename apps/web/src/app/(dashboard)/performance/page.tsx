@@ -6,5 +6,5 @@ import { redirect } from 'next/navigation';
  * user's prompts); kept so old links/bookmarks still resolve.
  */
 export default function PerformanceRedirect() {
-  redirect('/dashboard?tab=prompts');
+  redirect('/?tab=prompts');
 }

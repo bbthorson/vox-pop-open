@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { AppHeader } from './AppHeader';
 
 vi.mock('next/navigation', () => ({
-  usePathname: () => '/dashboard',
+  usePathname: () => '/',
 }));
 
 describe('AppHeader', () => {

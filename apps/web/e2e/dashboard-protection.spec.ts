@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 test.describe('Dashboard Route Protection & Redirection', () => {
-  test('should redirect to /onboard from /dashboard/people if profile is missing', async ({ page }) => {
+  test('should redirect to /onboard from /people if profile is missing', async ({ page }) => {
     // 1. Login with a NEW user who doesn't have a profile yet
     // dev-login creates a user 'devtester' with handle 'devtester'.
     // I'll use a different UID that I know doesn't have a profile.
@@ -56,8 +56,8 @@ test.describe('Dashboard Route Protection & Redirection', () => {
 
     
 
-        // 2. Attempt to go directly to /dashboard/people
-    await page.goto('/dashboard/people');
+        // 2. Attempt to go directly to /people
+    await page.goto('/people');
     
     // 3. Should be redirected to /onboard
     await expect(page).toHaveURL(/\/onboard/);

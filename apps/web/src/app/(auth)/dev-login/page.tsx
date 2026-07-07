@@ -28,7 +28,7 @@ export default function DevLoginPage() {
                 await signInWithCustomToken(auth, data.customToken);
             }
 
-            router.push("/dashboard");
+            router.push("/");
         } catch (err) {
             if (err instanceof ApiError && err.status === 404) {
                 setError("Dev login endpoint not found. Are you running with emulators? (NEXT_PUBLIC_USE_FIREBASE_EMULATOR=true)");

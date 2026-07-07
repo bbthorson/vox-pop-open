@@ -29,7 +29,7 @@ export default function FocusCard({
   title,
   description,
   showCloseButton = false,
-  closeHref = '/dashboard',
+  closeHref = '/',
   size = 'default',
   className,
   ...props

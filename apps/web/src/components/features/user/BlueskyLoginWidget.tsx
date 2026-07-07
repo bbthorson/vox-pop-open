@@ -142,7 +142,7 @@ const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, cla
     try {
       await api.internal.post('/auth/dev-login');
       toast.success('Dev login successful!');
-      router.push('/dashboard');
+      router.push('/');
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) {
         setGlobalError('Dev login requires Firebase emulators. Run: npm run dev:emulators');

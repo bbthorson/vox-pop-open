@@ -58,20 +58,20 @@ describe('AppLayout', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     sidebarMountCount = 0;
-    window.history.replaceState(null, '', '/dashboard');
+    window.history.replaceState(null, '', '/');
   });
 
   it('renders with standardized data-testids', () => {
-    vi.mocked(usePathname).mockReturnValue('/dashboard');
-    vi.mocked(useSelectedLayoutSegments).mockReturnValue(['(dashboard)', 'dashboard']);
+    vi.mocked(usePathname).mockReturnValue('/');
+    vi.mocked(useSelectedLayoutSegments).mockReturnValue(['(dashboard)']);
     render(<AppLayout>Content</AppLayout>);
     expect(screen.getByTestId('layout-main')).toBeDefined();
     expect(screen.getByTestId('mock-sidebar')).toBeDefined();
   });
 
   it('preserves Sidebar instance when navigating within dashboard', () => {
-    vi.mocked(usePathname).mockReturnValue('/dashboard');
-    vi.mocked(useSelectedLayoutSegments).mockReturnValue(['(dashboard)', 'dashboard']);
+    vi.mocked(usePathname).mockReturnValue('/');
+    vi.mocked(useSelectedLayoutSegments).mockReturnValue(['(dashboard)']);
     const { rerender } = render(<AppLayout>Content</AppLayout>);
 
     expect(sidebarMountCount).toBe(1);
@@ -84,9 +84,9 @@ describe('AppLayout', () => {
   });
 
   it('switchTab clears selection params and bumps resetNonce (reset to list)', () => {
-    vi.mocked(usePathname).mockReturnValue('/dashboard');
-    vi.mocked(useSelectedLayoutSegments).mockReturnValue(['(dashboard)', 'dashboard']);
-    window.history.replaceState(null, '', '/dashboard?tab=relationships&replyId=r1&person=p1');
+    vi.mocked(usePathname).mockReturnValue('/');
+    vi.mocked(useSelectedLayoutSegments).mockReturnValue(['(dashboard)']);
+    window.history.replaceState(null, '', '/?tab=relationships&replyId=r1&person=p1');
 
     render(<AppLayout><TabProbe /></AppLayout>);
     expect(screen.getByTestId('reset-nonce').textContent).toBe('0');
@@ -104,9 +104,9 @@ describe('AppLayout', () => {
   });
 
   it('re-tapping the active tab still bumps resetNonce', () => {
-    vi.mocked(usePathname).mockReturnValue('/dashboard');
-    vi.mocked(useSelectedLayoutSegments).mockReturnValue(['(dashboard)', 'dashboard']);
-    window.history.replaceState(null, '', '/dashboard');
+    vi.mocked(usePathname).mockReturnValue('/');
+    vi.mocked(useSelectedLayoutSegments).mockReturnValue(['(dashboard)']);
+    window.history.replaceState(null, '', '/');
 
     render(<AppLayout><TabProbe /></AppLayout>);
     expect(screen.getByTestId('reset-nonce').textContent).toBe('0');
@@ -120,8 +120,8 @@ describe('AppLayout', () => {
 
   it('unmounts Sidebar when navigating from dashboard to focus route', () => {
     // 1. Initial render at /dashboard
-    vi.mocked(usePathname).mockReturnValue('/dashboard');
-    vi.mocked(useSelectedLayoutSegments).mockReturnValue(['(dashboard)', 'dashboard']);
+    vi.mocked(usePathname).mockReturnValue('/');
+    vi.mocked(useSelectedLayoutSegments).mockReturnValue(['(dashboard)']);
     const { rerender } = render(<AppLayout>Content</AppLayout>);
 
     expect(screen.queryByTestId('mock-sidebar')).not.toBeNull();

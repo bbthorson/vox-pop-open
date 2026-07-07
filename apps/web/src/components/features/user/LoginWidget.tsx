@@ -370,7 +370,7 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
       if (returnUrl && isValidRedirect(returnUrl)) {
         setRedirectPath(returnUrl);
       } else {
-        setRedirectPath('/dashboard');
+        setRedirectPath('/');
       }
     } catch (error) {
       console.error('[ReplierInfo] Error saving info:', error);
@@ -381,7 +381,7 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
       if (returnUrl && isValidRedirect(returnUrl)) {
         setRedirectPath(returnUrl);
       } else {
-        setRedirectPath('/dashboard');
+        setRedirectPath('/');
       }
     } finally {
       setIsLoading(false);
@@ -465,7 +465,7 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
       console.log('[LoginWidget] Dev login success:', data);
 
       // Redirect to dashboard
-      router.push('/dashboard');
+      router.push('/');
     } catch (error) {
       console.error('[LoginWidget] Dev login error:', error);
       if (error instanceof ApiError && error.status === 404) {

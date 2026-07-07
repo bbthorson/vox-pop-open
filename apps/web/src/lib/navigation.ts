@@ -27,7 +27,7 @@ export function getRedirectPath(
 
   // Case 3: User is authenticated and has a handle (is fully onboarded).
   if (user.handle) {
-    return '/dashboard';
+    return '/';
   }
 
   // Case 4: User is authenticated but has no handle (needs to onboard).

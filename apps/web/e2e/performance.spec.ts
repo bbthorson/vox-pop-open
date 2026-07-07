@@ -9,8 +9,8 @@ test.describe('Dashboard Performance', () => {
         // Setup: Login as dev user
         await page.request.post('/api/auth/dev-login');
 
-        await page.goto('/dashboard');
-        await expect(page).toHaveURL(/\/dashboard/);
+        await page.goto('/');
+        await expect(page).toHaveURL(/\/(?:\?.*)?$/);
 
         // 2. Set a window property to track persistence
         await page.evaluate(() => {
@@ -21,7 +21,7 @@ test.describe('Dashboard Performance', () => {
         const peopleLink = page.getByTestId('sidebar-nav-link-relationships');
         await peopleLink.click();
 
-        await expect(page).toHaveURL(/\/dashboard\/people/);
+        await expect(page).toHaveURL(/\/\?tab=relationships/);
 
         // 4. Verify window property still exists
         const state = await page.evaluate(() => (window as any).__persisted_state);
@@ -30,7 +30,7 @@ test.describe('Dashboard Performance', () => {
 
     test('sidebar should remain visible during navigation', async ({ page }) => {
         await page.request.post('/api/auth/dev-login');
-        await page.goto('/dashboard');
+        await page.goto('/');
 
         const sidebar = page.getByTestId('sidebar-container');
         await expect(sidebar).toBeVisible();

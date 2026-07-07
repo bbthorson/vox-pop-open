@@ -109,7 +109,7 @@ export function ReplyInteractiveFeed({ prompt, replies }: ReplyInteractiveFeedPr
                 <div className="border-b border-border bg-card/50 backdrop-blur-sm sticky top-0 z-10 flex flex-col">
                     <div className="px-4 py-3 flex items-center justify-between gap-3">
                         <div className="flex items-center gap-3 overflow-hidden">
-                            <Link href="/dashboard" className="md:hidden p-2 -ml-2 rounded-full hover:bg-accent flex-shrink-0" aria-label="Go back to dashboard">
+                            <Link href="/" className="md:hidden p-2 -ml-2 rounded-full hover:bg-accent flex-shrink-0" aria-label="Go back to dashboard">
                                 <ArrowLeft className="h-5 w-5" />
                             </Link>
                             <div className="min-w-0">

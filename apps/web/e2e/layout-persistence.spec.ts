@@ -7,7 +7,7 @@ test.describe('Dashboard Layout Persistence', () => {
     expect(loginRes.ok(), 'Dev login failed').toBeTruthy();
 
     // 2. Go to Dashboard
-    await page.goto('/dashboard');
+    await page.goto('/');
     
     // 3. Mark the window object to detect full page reloads
     await page.evaluate(() => {
@@ -27,7 +27,7 @@ test.describe('Dashboard Layout Persistence', () => {
     await peopleLink.click({ force: true });
     
     // Wait for URL
-    await expect(page).toHaveURL(/\/dashboard\/people/, { timeout: 10000 });
+    await expect(page).toHaveURL(/\/\?tab=relationships/, { timeout: 10000 });
 
     // 6. Verify Checks
     // Check 1: Full Page Reload (Window property persistence)

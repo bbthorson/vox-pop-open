@@ -6,7 +6,7 @@ const SESSION_COOKIE_NAME = '__session';
 // cookie-presence bounce — a cheap 307 before any RSC renders. Must stay in
 // sync with the route groups whose layouts call `requireSession()`:
 // (dashboard) and (focus). `/prompts` covers /prompts/new.
-const PROTECTED_PREFIXES = ['/dashboard', '/onboard', '/settings', '/prompts'];
+const PROTECTED_PREFIXES = ['/onboard', '/settings', '/prompts', '/replies', '/relationships', '/people', '/performance'];
 
 // Routes that should never be processed by middleware
 const PUBLIC_PREFIXES = [
@@ -45,8 +45,10 @@ export function middleware(request: NextRequest) {
     return response;
   }
 
-  // Check if the route is protected
-  const isProtected = PROTECTED_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+  // Check if the route is protected (includes root dashboard '/' and focus/alias sub-routes)
+  const isProtected =
+    pathname === '/' ||
+    PROTECTED_PREFIXES.some((prefix) => pathname.startsWith(prefix));
   if (!isProtected) {
     const response = NextResponse.next(forwardRequest);
     response.headers.set('X-Frame-Options', 'DENY');
