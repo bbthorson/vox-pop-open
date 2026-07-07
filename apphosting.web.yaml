@@ -85,3 +85,11 @@ env:
     secret: SESSION_ENCRYPTION_KEY
     availability:
       - RUNTIME
+  # Vox Pop BFF (`@vox-pop/api`) endpoint — serverProxy targets this for the
+  # dashboard's core read path (prompts list, single prompt, reply thread,
+  # replies feed) instead of core-api's legacy endpoints.
+  - variable: VOXPOP_API_BASE_URL
+    value: "https://vox-pop-api-606365996287.us-east4.run.app"
+    availability:
+      - RUNTIME
+
