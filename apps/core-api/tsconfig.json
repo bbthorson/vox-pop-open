@@ -22,6 +22,9 @@
             ],
             "@vox-pop/hosted/*": [
                 "../../packages/hosted/*"
+            ],
+            "@vox-pop/hosted": [
+                "../../packages/hosted/index.ts"
             ]
         },
         "types": [
