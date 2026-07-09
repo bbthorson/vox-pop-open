@@ -330,10 +330,14 @@ export type ReplyEnrichmentRecord = z.infer<typeof ReplyEnrichmentRecordSchema>;
  *   `AudioEmbedView.waveform`/`durationMs` (`types/audio.ts`), so there's
  *   nothing to replicate here.
  *
- * No Firebase binding exists yet for this schema — F4 landed only the
- * schema/port/service seam (`packages/hosted/services/reply-app-enrichment.ts`).
- * Route wiring (merging this into `GET /api/v1/prompts/:postId/replies`) and
- * the actual producer are separate, later work.
+ * The Firebase binding lives at
+ * `apps/vox-pop-api/src/adapters/outbound/firebase/reply-app-enrichment-firebase.ts`
+ * (batched read/merge against `enrichments/replies/items/{postId}`), wired to
+ * `ReplyAppEnrichmentService`; the composed reads merge it via
+ * `composeReplyViews`, and the app-action writers (notes/status/read) populate
+ * it. The AI **producer** (sentiment/engagement + transcription fallback) is
+ * still deferred — its long-term shape is a Cloud Tasks → BFF handler; until it
+ * lands `aiStatus` is simply absent (FE shows its "processing" placeholder).
  */
 export const ReplyAppEnrichmentRecordSchema = z.object({
     /** The reply's Antiphony post id (not the legacy `replyId`). */
@@ -346,11 +350,26 @@ export const ReplyAppEnrichmentRecordSchema = z.object({
     aiError: z.string().optional(),
     aiSummary: z.string().optional(),
     aiLabels: z.array(z.string()).optional(),
+    /** Fallback transcript, written by the (deferred) Vox Pop producer only
+     *  when Antiphony's optional transcription service is off. The composed
+     *  read prefers `AudioEmbedView.transcript` (Antiphony-first) and falls
+     *  back to this — see `composeReplyViews`. */
     transcription: z.string().optional(),
     sentiment: z.enum(['Positive', 'Negative', 'Neutral']).optional(),
     /** Must match the widened enum in `ReplyRecordSchema.energyLevel`. */
     energyLevel: z.enum(['High', 'Low', 'Neutral']).optional(),
     engagementScore: z.number().min(1).max(10).optional(),
+    /** Inbox triage state, owned by the prompt author. `'archived'` hides the
+     *  reply from the default inbox but does NOT delete the Antiphony post —
+     *  archiving is app-layer policy, not protocol moderation. Absent ⇒ live. */
+    status: z.enum(['live', 'archived']).nullable().optional(),
+    /** When the prompt author marked this reply read. Absent ⇒ unread; the
+     *  composed view exposes `isRead = !!readAt`. Read-state is per-recipient,
+     *  and a reply has exactly one recipient (the thread-root author), so a
+     *  single timestamp on the reply's own doc suffices — no per-viewer keying.
+     *  Nullable+optional (like `displayName`): un-archiving / marking unread may
+     *  merge-write `null` rather than omit, and Zod `.optional()` rejects null. */
+    readAt: FirestoreTimestampSchema.nullable().optional(),
 });
 export type ReplyAppEnrichmentRecord = z.infer<typeof ReplyAppEnrichmentRecordSchema>;
 

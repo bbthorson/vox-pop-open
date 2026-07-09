@@ -18,7 +18,7 @@ import { SESSION_COOKIE_NAME } from './constants';
 import { coreApiFetch, withQuery as withQueryCoreApi } from './core-api-fetch';
 import {
     PromptSummaryWireSchema,
-    AntiphonyPostViewSchema,
+    ComposedReplyViewWireSchema,
     promptSummaryToPromptView,
     antiphonyReplyToReplyView,
 } from './antiphony-view-adapter';
@@ -298,7 +298,7 @@ export const httpImpl = {
                 );
                 const feedItems: ReplyFeedResult['items'] = [];
                 for (const raw of page.items) {
-                    const parsed = AntiphonyPostViewSchema.safeParse(raw);
+                    const parsed = ComposedReplyViewWireSchema.safeParse(raw);
                     if (parsed.success) {
                         feedItems.push(antiphonyReplyToReplyView(parsed.data, ''));
                     } else {
@@ -403,7 +403,7 @@ export const httpImpl = {
                         { base: bff },
                     );
                     for (const raw of page.items) {
-                        const parsed = AntiphonyPostViewSchema.safeParse(raw);
+                        const parsed = ComposedReplyViewWireSchema.safeParse(raw);
                         if (parsed.success) {
                             replies.push(antiphonyReplyToReplyView(parsed.data, _viewerUid ?? ''));
                         } else {

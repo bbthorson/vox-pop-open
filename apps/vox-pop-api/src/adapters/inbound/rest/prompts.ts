@@ -1,10 +1,8 @@
 import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
 import { CreateAudioPostRequestSchema } from 'shared/api-codecs';
-import {
-    AntiphonyPostViewSchema,
-    AntiphonyPromptSummarySchema,
-} from '../../../lib/antiphony-post-view.js';
+import { AntiphonyPromptSummarySchema } from '../../../lib/antiphony-post-view.js';
 import type { AntiphonyPostView } from '../../../lib/antiphony-post-view.js';
+import { ComposedReplyViewSchema, composeRepliesForView } from '../../../lib/composed-reply-view.js';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
 import { callAntiphonyJson } from '../../../lib/antiphony-client.js';
@@ -282,7 +280,7 @@ app.openapi(getByIdRoute, async (c) => {
 // ---------------------------------------------------------------------------
 
 const ThreadRepliesResponseSchema = z.object({
-    items: z.array(AntiphonyPostViewSchema),
+    items: z.array(ComposedReplyViewSchema),
     nextCursor: z.string().nullable(),
 });
 
@@ -294,7 +292,9 @@ const repliesRoute = createRoute({
     description:
         "Returns the post's direct replies (posts whose `reply.parent` is this post), oldest first, " +
         'cursor-paginated. Works for any post id, not only prompts — a reply can itself have replies, ' +
-        "same as Antiphony's own thread endpoint.",
+        "same as Antiphony's own thread endpoint. Each item is a `ComposedReplyView` (Antiphony post + " +
+        'hydrated replier identity + app-enrichment + read-state); the owner-tier private cluster (notes, ' +
+        'sentiment/AI, PII, read-state, inbox status) is populated only when the viewer owns the thread root.',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
     request: {
         params: z.object({
@@ -337,18 +337,28 @@ app.openapi(repliesRoute, async (c) => {
         );
     }
 
-    // No per-reply app-enrichment merge yet — deliberately. That cluster (CRM
-    // notes, AI transcript/sentiment/social-video) is F4-scoped: it needs
-    // `ReplyEnrichmentRecord` re-keyed by post uri (still an open decision —
-    // specs/stream4-forward-plan.md § Open decisions) AND the AI pipeline's
-    // producer side rewired to write there. Building a merge point against an
-    // undecided shape now would just bake in a guess. Antiphony's own
-    // `AudioPostView` already carries everything this endpoint can honestly
-    // return today (author, embed with signed URL + transcript, viewer
-    // state). When F4 lands, this is the one place a
-    // `getReplyAppStates(postIds)`-shaped call slots in, mirroring
-    // `getPromptAppStates` above.
-    return c.json({ success: true as const, data: result.data }, 200);
+    // Owner-tier gating (see `ComposedReplyView`): resolve once per page whether
+    // the viewer owns the THREAD ROOT — that's what unlocks the private
+    // enrichment cluster + author PII. Every reply carries its thread root in
+    // `record.reply.root`, so we read Antiphony's own `viewer.isAuthor` on that
+    // root post (not a uid compare — actor↔author mapping stays Antiphony's
+    // concern). Any failure ⇒ treated as non-owner: withhold the private
+    // cluster, never over-share.
+    let isRootAuthor = false;
+    const rootUri = result.data.items[0]?.record.reply?.root?.uri;
+    if (rootUri) {
+        const rootPostId = postIdFromUri(rootUri);
+        const rootResult = await callAntiphonyJson<AntiphonyPostView>(
+            c,
+            'GET',
+            `/api/v1/posts/${encodeURIComponent(rootPostId)}`,
+            { actingActor: uid },
+        );
+        isRootAuthor = rootResult.ok && rootResult.data?.viewer?.isAuthor === true;
+    }
+
+    const items = await composeRepliesForView(result.data.items, { isRootAuthor });
+    return c.json({ success: true as const, data: { items, nextCursor: result.data.nextCursor } }, 200);
 });
 
 export { app as promptsRoute };

@@ -36,6 +36,14 @@ vi.mock('../../outbound/firebase/prompt-app-state.js', () => ({
     getPromptAppStates: vi.fn(),
 }));
 
+// The reply composition (identity + enrichment merge) has its own unit test
+// (`composed-reply-view.test.ts`); stub it to a passthrough here so the thread
+// route's own relay/paging/owner-resolution concerns stay isolated from Firestore.
+vi.mock('../../../lib/composed-reply-view.js', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../../lib/composed-reply-view.js')>();
+    return { ...actual, composeRepliesForView: vi.fn() };
+});
+
 process.env.LOG_LEVEL = 'silent';
 
 const { app } = await import('../../../app.js');
@@ -43,6 +51,7 @@ const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
 const { checkIdempotency, failIdempotency, IdempotencyInProgressError } = await import('../../../lib/idempotency.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 const { getPromptAppState, getPromptAppStates } = await import('../../outbound/firebase/prompt-app-state.js');
+const { composeRepliesForView } = await import('../../../lib/composed-reply-view.js');
 
 const jsonInit = (body: unknown, extra: Record<string, string> = {}) => ({
     method: 'POST' as const,
@@ -67,6 +76,9 @@ beforeEach(() => {
     >);
     vi.mocked(getPromptAppState).mockResolvedValue({ replyCount: 0 });
     vi.mocked(getPromptAppStates).mockResolvedValue(new Map());
+    // Passthrough: return the relayed posts as-is so the thread tests can assert
+    // relay/paging without exercising the (separately-tested) merge.
+    vi.mocked(composeRepliesForView).mockImplementation(async (posts) => posts as never);
 });
 
 describe('POST /api/v1/prompts', () => {
@@ -309,7 +321,7 @@ describe('GET /api/v1/prompts/:postId/replies', () => {
         expect(callAntiphonyJson).not.toHaveBeenCalled();
     });
 
-    it('relays the thread as-is (no app-enrichment merge), defaulting limit to 50', async () => {
+    it('fetches the thread, resolves owner-tier via the root, then composes; defaults limit to 50', async () => {
         const reply = fakePost({
             uri: 'at://responder/dev.antiphony.audio.post/r1',
             cid: 'cid-r1',
@@ -323,11 +335,10 @@ describe('GET /api/v1/prompts/:postId/replies', () => {
                 },
             },
         });
-        vi.mocked(callAntiphonyJson).mockResolvedValue({
-            ok: true,
-            status: 200,
-            data: { items: [reply], nextCursor: null },
-        });
+        // First call = the replies page; second = the root-post owner probe.
+        vi.mocked(callAntiphonyJson)
+            .mockResolvedValueOnce({ ok: true, status: 200, data: { items: [reply], nextCursor: null } })
+            .mockResolvedValueOnce({ ok: true, status: 200, data: { ...reply, viewer: { isAuthor: true, canReply: true } } });
 
         const res = await app().request('/api/v1/prompts/p1/replies', getInit());
 
@@ -341,7 +352,16 @@ describe('GET /api/v1/prompts/:postId/replies', () => {
             '/api/v1/posts/p1/replies?limit=50',
             expect.objectContaining({ actingActor: 'u-1' }),
         );
-        // No app-enrichment lookup for the thread yet (F4-scoped, not built).
+        // Owner-tier resolved from the thread root (its uri's last segment = p1).
+        expect(callAntiphonyJson).toHaveBeenCalledWith(
+            expect.anything(),
+            'GET',
+            '/api/v1/posts/p1',
+            expect.objectContaining({ actingActor: 'u-1' }),
+        );
+        // Root `viewer.isAuthor: true` ⇒ owner-tier composition.
+        expect(composeRepliesForView).toHaveBeenCalledWith([reply], { isRootAuthor: true });
+        // Thread reads don't touch prompt-app-state (that's the prompt list/get).
         expect(getPromptAppStates).not.toHaveBeenCalled();
         expect(getPromptAppState).not.toHaveBeenCalled();
     });

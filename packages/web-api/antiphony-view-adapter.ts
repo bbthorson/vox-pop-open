@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { PostRecordPublicSchema, AudioEmbedViewSchema, ViewerStateSchema } from 'shared/types/audio';
 import { FirestoreTimestampSchema } from 'shared/types/records';
+import { ProfileViewSchema } from 'shared/types/views';
 import type { PromptView, ReplyView, ProfileView } from 'shared/types/views';
 
 /**
@@ -57,6 +58,29 @@ export const PromptSummaryWireSchema = AntiphonyPostViewSchema.extend({
     lastReplyAt: FirestoreTimestampSchema.optional(),
 });
 export type PromptSummaryWire = z.infer<typeof PromptSummaryWireSchema>;
+
+/**
+ * The BFF's composed reply view (Stream 4 F4) — Antiphony post + hydrated
+ * replier `author` + app-enrichment + read-state. Mirrors
+ * `apps/vox-pop-api/src/lib/composed-reply-view.ts::ComposedReplyViewSchema`.
+ * The owner-tier private cluster (notes/sentiment/AI + author PII) is only
+ * populated by the BFF when the viewer owns the thread root, so every field
+ * past the base post is optional here.
+ */
+export const ComposedReplyViewWireSchema = AntiphonyPostViewSchema.extend({
+    author: ProfileViewSchema,
+    transcription: z.string().optional(),
+    isRead: z.boolean().optional().default(false),
+    status: z.enum(['live', 'archived']).optional().default('live'),
+    notes: z.string().optional(),
+    sentiment: z.enum(['Positive', 'Negative', 'Neutral']).optional(),
+    energyLevel: z.enum(['High', 'Low', 'Neutral']).optional(),
+    engagementScore: z.number().optional(),
+    aiSummary: z.string().optional(),
+    aiLabels: z.array(z.string()).optional(),
+    aiStatus: z.enum(['pending', 'complete', 'error', 'skipped_too_short']).optional(),
+});
+export type ComposedReplyViewWire = z.infer<typeof ComposedReplyViewWireSchema>;
 
 // ---------------------------------------------------------------------------
 // Mappers
@@ -126,11 +150,17 @@ export function promptSummaryToPromptView(v: PromptSummaryWire): PromptView {
 }
 
 /**
- * `AntiphonyPostView` (kind=reply) → `ReplyView`. `viewerUid` fills the
+ * `ComposedReplyViewWire` (BFF, kind=reply) → `ReplyView`. `viewerUid` fills the
  * `recipient` slot: in the dashboard the viewer IS the prompt owner (the reply
- * recipient), and Antiphony's reply view carries no recipient of its own.
+ * recipient), and the composed view carries no recipient of its own.
+ *
+ * Stream 4 F4 lit up the previously-stubbed slots: `author` is the BFF's
+ * hydrated replier profile (was id-only), and the enrichment cluster
+ * (read-state, sentiment/AI, notes, inbox status) is folded off the wire. These
+ * are only populated by the BFF for the thread-root owner; a non-owner read
+ * leaves them at their empty defaults (unread, no sentiment/notes).
  */
-export function antiphonyReplyToReplyView(v: AntiphonyPostView, viewerUid: string): ReplyView {
+export function antiphonyReplyToReplyView(v: ComposedReplyViewWire, viewerUid: string): ReplyView {
     const postId = postIdFromUri(v.uri);
     // A reply always carries `reply.root` (the prompt at the top of the thread)
     // and `reply.parent` (the post directly answered). The legacy flat
@@ -138,26 +168,34 @@ export function antiphonyReplyToReplyView(v: AntiphonyPostView, viewerUid: strin
     const promptId = v.record.reply?.root?.uri ? postIdFromUri(v.record.reply.root.uri) : '';
     const durationMs = v.embed?.durationMs;
     return {
-        author: authorFromId(v.authorId),
+        author: v.author,
         recipient: authorFromId(viewerUid),
         duration: durationMs !== undefined ? durationMs / 1000 : undefined,
-        // No app-layer read-state on Antiphony reads yet (F4). Default to unread
-        // rather than fake a read — honest until the enrichment layer lands.
-        isRead: false,
+        isRead: v.isRead,
         readBy: [],
         isDeleted: false,
-        transcription: v.embed?.transcript?.text,
+        // BFF already resolved Antiphony-first transcript into `v.transcription`;
+        // fall back to the embed's for older/relay shapes.
+        transcription: v.transcription ?? v.embed?.transcript?.text,
+        sentiment: v.sentiment,
+        energyLevel: v.energyLevel,
+        engagementScore: v.engagementScore,
+        aiSummary: v.aiSummary,
+        aiLabels: v.aiLabels,
+        aiStatus: v.aiStatus,
+        notes: v.notes,
         record: {
             id: postId,
             promptId,
             authorId: v.authorId,
             audioUrl: v.embed?.url ?? '',
             createdAt: v.record.createdAt,
-            status: 'live',
+            status: v.status,
             waveformPeaks: normalizeWaveform(v.embed?.waveform),
             audioDurationSec: durationMs !== undefined ? Math.round(durationMs / 1000) : undefined,
         },
-        // sentiment / energyLevel / engagementScore / aiSummary / notes /
-        // socialVideo* left undefined — F4 enrichment cluster.
+        // socialVideo* / enhancedAudio* left undefined — those clusters were
+        // deliberately dropped from the F4 record (audio-artifact storage is a
+        // still-open decision; see ReplyAppEnrichmentRecord doc).
     };
 }

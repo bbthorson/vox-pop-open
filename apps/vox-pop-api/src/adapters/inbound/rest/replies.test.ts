@@ -15,6 +15,14 @@ vi.mock('../../../lib/antiphony-client.js', () => ({
     callAntiphonyJson: vi.fn(),
 }));
 
+// The composition (identity + enrichment merge) has its own unit test
+// (`composed-reply-view.test.ts`); here we stub it to a passthrough so the feed
+// route's own relay/paging concerns are isolated from Firestore.
+vi.mock('../../../lib/composed-reply-view.js', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../../lib/composed-reply-view.js')>();
+    return { ...actual, composeRepliesForView: vi.fn() };
+});
+
 vi.mock('../../../lib/idempotency.js', () => ({
     checkIdempotency: vi.fn(async () => null),
     saveIdempotencyResult: vi.fn(async () => undefined),
@@ -38,6 +46,7 @@ process.env.LOG_LEVEL = 'silent';
 const { app } = await import('../../../app.js');
 const { createReplyOrchestrated } = await import('../../../lib/reply-creation.js');
 const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
+const { composeRepliesForView } = await import('../../../lib/composed-reply-view.js');
 const { checkIdempotency, failIdempotency } = await import('../../../lib/idempotency.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 
@@ -147,12 +156,14 @@ describe('GET /api/v1/replies/feed', () => {
         expect(callAntiphonyJson).not.toHaveBeenCalled();
     });
 
-    it("queries Antiphony /posts?rootAuthor=<viewer> and relays the viewer's inbox", async () => {
+    it("queries Antiphony /posts?rootAuthor=<viewer> and composes the viewer's inbox", async () => {
         vi.mocked(callAntiphonyJson).mockResolvedValue({
             ok: true,
             status: 200,
             data: { items: [inboxReply], nextCursor: null },
         });
+        // Passthrough: return the posts as-is so we can assert relay + paging.
+        vi.mocked(composeRepliesForView).mockImplementation(async (posts) => posts as never);
 
         const res = await app().request('/api/v1/replies/feed?limit=25', {
             headers: { authorization: 'Bearer t' },
@@ -171,6 +182,8 @@ describe('GET /api/v1/replies/feed', () => {
             '/api/v1/posts?rootAuthor=u-1&limit=25',
             expect.objectContaining({ actingActor: 'u-1' }),
         );
+        // Every reply in the feed is the viewer's own thread root ⇒ owner-tier.
+        expect(composeRepliesForView).toHaveBeenCalledWith([inboxReply], { isRootAuthor: true });
     });
 
     it('relays an Antiphony upstream error', async () => {

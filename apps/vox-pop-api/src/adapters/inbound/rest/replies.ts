@@ -1,7 +1,7 @@
 import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
 import { CreateReplyRequestSchema } from 'shared/api-codecs';
-import { AntiphonyPostViewSchema } from '../../../lib/antiphony-post-view.js';
 import type { AntiphonyPostView } from '../../../lib/antiphony-post-view.js';
+import { ComposedReplyViewSchema, composeRepliesForView } from '../../../lib/composed-reply-view.js';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
 import { callAntiphonyJson } from '../../../lib/antiphony-client.js';
@@ -122,7 +122,7 @@ app.openapi(createRouteDef, async (c) => {
 // ---------------------------------------------------------------------------
 
 const FeedResponseSchema = z.object({
-    items: z.array(AntiphonyPostViewSchema),
+    items: z.array(ComposedReplyViewSchema),
     nextCursor: z.string().nullable(),
 });
 
@@ -134,9 +134,10 @@ const feedRoute = createRoute({
     description:
         "The dashboard's cross-prompt Replies feed. Fronts Antiphony `GET /api/v1/posts?rootAuthor=<viewer>` " +
         '("replies whose thread-root was authored by the viewer"), cursor-paginated, reverse-chronological. ' +
-        'A pure relay of Antiphony\'s hydrated `AudioPostView` — NO per-reply app-enrichment merge (read-state, ' +
-        'status, sentiment/AI) yet: that cluster is F4-scoped, so the app-layer filters the legacy feed took ' +
-        '(status/readStatus/promptId/date) are deliberately NOT accepted here.',
+        "Each item is a `ComposedReplyView`: Antiphony's post + hydrated replier identity + the viewer's " +
+        'app-enrichment (read-state, sentiment/AI, notes, inbox status). The viewer owns every thread root here ' +
+        '(that IS the query), so the owner-tier private cluster is always populated. App-layer filters ' +
+        '(status/readStatus/promptId/date) are still not accepted — client-side for now.',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
     request: {
         query: z.object({
@@ -174,7 +175,10 @@ app.openapi(feedRoute, async (c) => {
         );
     }
 
-    return c.json({ success: true as const, data: result.data }, 200);
+    // The feed query is `rootAuthor=<viewer>`, so every reply's thread root is
+    // the viewer's own prompt — owner-tier by construction.
+    const items = await composeRepliesForView(result.data.items, { isRootAuthor: true });
+    return c.json({ success: true as const, data: { items, nextCursor: result.data.nextCursor } }, 200);
 });
 
 export { app as repliesRoute };

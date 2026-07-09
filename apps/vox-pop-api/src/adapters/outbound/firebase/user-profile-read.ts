@@ -35,17 +35,18 @@ function fallbackProfile(userData: FirebaseFirestore.DocumentData, id: string): 
     } as unknown as ProfileView;
 }
 
-/** Load a single user profile by UID, or null if missing / deactivated. */
-export async function loadUserProfile(uid: string): Promise<ProfileView | null> {
-    if (!uid || !uid.trim()) return null;
-    const doc = await usersCollection().doc(uid).get();
+/**
+ * Parse one `users/{uid}` snapshot into a `ProfileView`, or null when the doc
+ * is missing / empty / deactivated. Shared by the single and batched loaders so
+ * both apply identical missing/deactivated/schema-fallback rules.
+ */
+function parseProfileDoc(doc: FirebaseFirestore.DocumentSnapshot): ProfileView | null {
     if (!doc.exists) return null;
     const userData = doc.data();
     if (!userData) return null;
     if (userData.status === 'deactivated') return null;
 
-    const combined = { ...userData, id: doc.id };
-    const result = ProfileViewSchema.safeParse(combined);
+    const result = ProfileViewSchema.safeParse({ ...userData, id: doc.id });
     if (result.success) return result.data;
 
     logger.error(
@@ -53,4 +54,33 @@ export async function loadUserProfile(uid: string): Promise<ProfileView | null> 
         '[bff/user-profile-read] schema validation failed; falling back to loose shape',
     );
     return fallbackProfile(userData, doc.id);
+}
+
+/** Load a single user profile by UID, or null if missing / deactivated. */
+export async function loadUserProfile(uid: string): Promise<ProfileView | null> {
+    if (!uid || !uid.trim()) return null;
+    return parseProfileDoc(await usersCollection().doc(uid).get());
+}
+
+/**
+ * Batched profile load for the composed reply reads (Stream 4 F4 identity
+ * hydration) — one `getAll` round trip regardless of page size (never hydrate
+ * in a loop), same posture as `getPromptAppStates`. Missing / deactivated uids
+ * are simply absent from the returned map; blank ids and duplicates are dropped
+ * before the fetch.
+ */
+export async function loadUserProfiles(uids: string[]): Promise<Map<string, ProfileView>> {
+    const result = new Map<string, ProfileView>();
+    if (uids.length === 0) return result;
+
+    const uniqueIds = Array.from(new Set(uids.filter((id) => id && id.trim())));
+    if (uniqueIds.length === 0) return result;
+
+    const col = usersCollection();
+    const docs = await getAdminDb().getAll(...uniqueIds.map((id) => col.doc(id)));
+    for (const doc of docs) {
+        const profile = parseProfileDoc(doc);
+        if (profile) result.set(doc.id, profile);
+    }
+    return result;
 }

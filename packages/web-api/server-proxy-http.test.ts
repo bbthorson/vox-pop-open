@@ -1668,6 +1668,9 @@ describe('VOXPOP_API_BASE_URL — F5 Antiphony-backed dashboard reads', () => {
         cid: 'bafyreply',
         kind: 'reply',
         authorId: 'responder-uid',
+        // Composed reply view (F4): the BFF hydrates the replier `author`.
+        author: { id: 'responder-uid', handle: 'responder.bsky.social', displayName: 'Responder' },
+        isRead: false,
         record: {
             text: '',
             createdAt: '2026-07-05T00:30:00.000Z',

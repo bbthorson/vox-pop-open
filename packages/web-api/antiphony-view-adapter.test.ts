@@ -5,7 +5,7 @@ import {
     promptSummaryToPromptView,
     antiphonyReplyToReplyView,
     PromptSummaryWireSchema,
-    AntiphonyPostViewSchema,
+    ComposedReplyViewWireSchema,
 } from './antiphony-view-adapter';
 
 const CREATED = new Date('2026-07-05T00:00:00Z');
@@ -31,14 +31,16 @@ function promptWireFixture() {
     });
 }
 
-function replyWireFixture() {
-    // Mirrors a real anon reply captured from api.antiphony.dev: flat authorId,
-    // NO authorDid, minimal embed (url + waveform, no durationMs/transcript).
-    return AntiphonyPostViewSchema.parse({
+function replyWireFixture(overrides: Record<string, unknown> = {}) {
+    // A composed reply from the BFF: flat authorId + hydrated `author`, minimal
+    // embed (url + waveform, no durationMs/transcript). The owner-tier private
+    // cluster is absent by default; `overrides` populates it for the merge test.
+    return ComposedReplyViewWireSchema.parse({
         uri: 'at://did:web:voxpop.audio/dev.antiphony.audio.post/reply9',
         cid: 'bafyreply',
         kind: 'reply',
         authorId: 'responder-uid',
+        author: { id: 'responder-uid', handle: 'responder.bsky.social', displayName: 'Responder', phoneNumber: '+15550001111' },
         record: {
             text: '',
             createdAt: CREATED,
@@ -53,6 +55,7 @@ function replyWireFixture() {
             waveform: [0, 15, 100, 40],
         },
         viewer: { isAuthor: false, canReply: true },
+        ...overrides,
     });
 }
 
@@ -113,21 +116,49 @@ describe('antiphonyReplyToReplyView', () => {
         // promptId is the thread ROOT, not the parent segment.
         expect(view.record.promptId).toBe('prompt123');
         expect(view.record.authorId).toBe('responder-uid');
+        // Author is now the BFF-hydrated profile, not an id-only stub.
         expect(view.author.id).toBe('responder-uid');
+        expect(view.author.handle).toBe('responder.bsky.social');
         expect(view.record.audioUrl).toBe('https://signed.example.com/reply.webm?sig=y');
         // recipient is the dashboard viewer (the prompt owner).
         expect(view.recipient.id).toBe('viewer-uid');
-        // No app-layer read-state on Antiphony reads yet — defaults to unread.
+        // Read-state comes off the composed view; unread by default.
         expect(view.isRead).toBe(false);
         // Minimal embed (no durationMs) → no derived duration.
         expect(view.duration).toBeUndefined();
         expect(view.record.audioDurationSec).toBeUndefined();
     });
 
-    it('leaves the F4 reply enrichment cluster empty', () => {
+    it('folds the F4 enrichment cluster off the composed wire when present', () => {
+        const view = antiphonyReplyToReplyView(
+            replyWireFixture({
+                isRead: true,
+                status: 'archived',
+                sentiment: 'Positive',
+                energyLevel: 'High',
+                engagementScore: 8,
+                aiSummary: 'A warm thank-you',
+                notes: 'Regular caller',
+                transcription: 'thanks so much for the show',
+            }),
+            'viewer-uid',
+        );
+        expect(() => ReplyViewSchema.parse(view)).not.toThrow();
+        expect(view.isRead).toBe(true);
+        expect(view.record.status).toBe('archived');
+        expect(view.sentiment).toBe('Positive');
+        expect(view.energyLevel).toBe('High');
+        expect(view.engagementScore).toBe(8);
+        expect(view.aiSummary).toBe('A warm thank-you');
+        expect(view.notes).toBe('Regular caller');
+        expect(view.transcription).toBe('thanks so much for the show');
+    });
+
+    it('leaves the enrichment cluster empty for a non-owner (bare) composed reply', () => {
         const view = antiphonyReplyToReplyView(replyWireFixture(), 'viewer-uid');
         expect(view.sentiment).toBeUndefined();
         expect(view.engagementScore).toBeUndefined();
         expect(view.notes).toBeUndefined();
+        expect(view.record.status).toBe('live');
     });
 });
