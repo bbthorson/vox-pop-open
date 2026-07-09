@@ -89,6 +89,43 @@ export function resolveRelationshipsBase(
 const RELATIONSHIPS_BASE = resolveRelationshipsBase();
 
 /**
+ * Resolve the Vox Pop BFF's base URL for browser-side fetches.
+ *
+ * The BFF (`apps/vox-pop-api`) is the app-layer composition service in front
+ * of Antiphony (Stream 4). Unlike telephony/relationships, its routes DO live
+ * under `/api/v1` (it deliberately mirrors core-api's prefix so a caller flip
+ * is a base-URL swap) — so this appends `BASE_PATH`, matching `resolveBase`
+ * rather than the root-mounted `resolveTelephonyBase`.
+ *
+ * When `NEXT_PUBLIC_VOXPOP_API_BASE_URL` is unset, callers fall back to the
+ * legacy core-api path (create-prompt is gated on this var — see
+ * `apps/web/src/hooks/use-prompt-creation.ts`). The empty-string → same-origin
+ * fallback is only reached under misconfiguration; `isVoxPopBffConfigured()`
+ * lets callers detect the unset case explicitly.
+ *
+ * Exported for unit tests.
+ */
+export function resolveVoxPopBase(
+    voxPopApiBaseUrl: string | undefined = process.env.NEXT_PUBLIC_VOXPOP_API_BASE_URL,
+): string {
+    return voxPopApiBaseUrl ? `${voxPopApiBaseUrl}${BASE_PATH}` : BASE_PATH;
+}
+
+const VOXPOP_BASE = resolveVoxPopBase();
+
+/**
+ * True when the browser bundle is configured to reach the Vox Pop BFF. Callers
+ * (e.g. create-prompt) branch on this to decide between the BFF write path and
+ * the legacy core-api one — the reversible, ship-dark gate mirroring the
+ * server-side `VOXPOP_API_BASE_URL` read gate (Stream 4 F5).
+ */
+export function isVoxPopBffConfigured(
+    voxPopApiBaseUrl: string | undefined = process.env.NEXT_PUBLIC_VOXPOP_API_BASE_URL,
+): boolean {
+    return !!voxPopApiBaseUrl;
+}
+
+/**
  * Paths that must always resolve to the apps/web origin even when
  * NEXT_PUBLIC_CORE_API_BASE_URL is set (i.e. the rest of the client is
  * fetching cross-origin to core-api).
@@ -369,6 +406,72 @@ export const relationshipsApi = {
 
     deleteData: async <T>(path: string, init?: RequestInit): Promise<T> => {
         const body = await request<unknown>(path, { ...init, method: 'DELETE' }, RELATIONSHIPS_BASE);
+        return unwrapEnvelope<T>(body);
+    },
+};
+
+/**
+ * Vox Pop BFF browser client (Stream 4). Used for browser-direct writes/reads
+ * to `apps/vox-pop-api` — starting with create-prompt (`POST /api/v1/prompts`).
+ * Unlike `telephonyApi`/`relationshipsApi`, its base already carries `/api/v1`
+ * (`resolveVoxPopBase`), so paths are given prefix-relative (`/prompts`), same
+ * as the core-api `api` client — a caller can move from `api` to `voxPopApi`
+ * by swapping the client, not the path.
+ *
+ * Auth: browser sends the Firebase ID token via `useAuthenticatedApi()`'s
+ * `voxPop` wrapper; the BFF verifies it (requireAuth) against real Firebase.
+ *
+ * If `NEXT_PUBLIC_VOXPOP_API_BASE_URL` is unset, requests resolve same-origin
+ * (misconfiguration) — callers should gate on `isVoxPopBffConfigured()`.
+ */
+export const voxPopApi = {
+    get: <T = unknown>(path: string, init?: RequestInit) =>
+        request<T>(path, { ...init, method: 'GET' }, VOXPOP_BASE),
+
+    post: <T = unknown>(path: string, body?: unknown, init?: RequestInit) =>
+        request<T>(
+            path,
+            { ...init, method: 'POST', body: body != null ? JSON.stringify(body) : undefined },
+            VOXPOP_BASE,
+        ),
+
+    patch: <T = unknown>(path: string, body?: unknown, init?: RequestInit) =>
+        request<T>(
+            path,
+            { ...init, method: 'PATCH', body: body != null ? JSON.stringify(body) : undefined },
+            VOXPOP_BASE,
+        ),
+
+    delete: <T = unknown>(path: string, init?: RequestInit) =>
+        request<T>(path, { ...init, method: 'DELETE' }, VOXPOP_BASE),
+
+    // ---- Envelope-aware variants ---- (see `api.getData` etc. above)
+
+    getData: async <T>(path: string, init?: RequestInit): Promise<T> => {
+        const body = await request<unknown>(path, { ...init, method: 'GET' }, VOXPOP_BASE);
+        return unwrapEnvelope<T>(body);
+    },
+
+    postData: async <T>(path: string, body?: unknown, init?: RequestInit): Promise<T> => {
+        const raw = await request<unknown>(
+            path,
+            { ...init, method: 'POST', body: body != null ? JSON.stringify(body) : undefined },
+            VOXPOP_BASE,
+        );
+        return unwrapEnvelope<T>(raw);
+    },
+
+    patchData: async <T>(path: string, body?: unknown, init?: RequestInit): Promise<T> => {
+        const raw = await request<unknown>(
+            path,
+            { ...init, method: 'PATCH', body: body != null ? JSON.stringify(body) : undefined },
+            VOXPOP_BASE,
+        );
+        return unwrapEnvelope<T>(raw);
+    },
+
+    deleteData: async <T>(path: string, init?: RequestInit): Promise<T> => {
+        const body = await request<unknown>(path, { ...init, method: 'DELETE' }, VOXPOP_BASE);
         return unwrapEnvelope<T>(body);
     },
 };

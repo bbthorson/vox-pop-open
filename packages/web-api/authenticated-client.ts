@@ -15,7 +15,7 @@
  * @see specs/auth-architecture.md "Client-Side Token Handling"
  */
 
-import { api, telephonyApi, relationshipsApi, ApiError } from './client';
+import { api, telephonyApi, relationshipsApi, voxPopApi, ApiError } from './client';
 
 /**
  * Pluggable token source — decoupled from Firebase.
@@ -218,6 +218,62 @@ export function createAuthenticatedApi(tokenProvider: TokenProvider) {
             deleteData: <T = unknown>(path: string, init?: RequestInit) =>
                 withAuth<T>((headers) =>
                     relationshipsApi.deleteData<T>(path, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
+                ),
+        },
+
+        /**
+         * Authenticated wrapper for the Vox Pop BFF (`apps/vox-pop-api`). Same
+         * token provider + 401-retry plumbing as the other service wrappers;
+         * the underlying `voxPopApi` client targets the BFF host and, unlike
+         * telephony/relationships, DOES carry the `/api/v1` prefix — so paths
+         * are prefix-relative (`/prompts`), matching the core-api `api` client.
+         *
+         * Use this for browser-direct writes/reads to the BFF from the
+         * dashboard — starting with create-prompt (Stream 4 F3). Gated behind
+         * `NEXT_PUBLIC_VOXPOP_API_BASE_URL` at call sites via
+         * `isVoxPopBffConfigured()`.
+         */
+        voxPop: {
+            get: <T = unknown>(path: string, init?: RequestInit) =>
+                withAuth<T>((headers) =>
+                    voxPopApi.get<T>(path, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
+                ),
+
+            post: <T = unknown>(path: string, body?: unknown, init?: RequestInit) =>
+                withAuth<T>((headers) =>
+                    voxPopApi.post<T>(path, body, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
+                ),
+
+            patch: <T = unknown>(path: string, body?: unknown, init?: RequestInit) =>
+                withAuth<T>((headers) =>
+                    voxPopApi.patch<T>(path, body, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
+                ),
+
+            delete: <T = unknown>(path: string, init?: RequestInit) =>
+                withAuth<T>((headers) =>
+                    voxPopApi.delete<T>(path, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
+                ),
+
+            // ---- Envelope-aware variants for the BFF ----
+
+            getData: <T = unknown>(path: string, init?: RequestInit) =>
+                withAuth<T>((headers) =>
+                    voxPopApi.getData<T>(path, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
+                ),
+
+            postData: <T = unknown>(path: string, body?: unknown, init?: RequestInit) =>
+                withAuth<T>((headers) =>
+                    voxPopApi.postData<T>(path, body, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
+                ),
+
+            patchData: <T = unknown>(path: string, body?: unknown, init?: RequestInit) =>
+                withAuth<T>((headers) =>
+                    voxPopApi.patchData<T>(path, body, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
+                ),
+
+            deleteData: <T = unknown>(path: string, init?: RequestInit) =>
+                withAuth<T>((headers) =>
+                    voxPopApi.deleteData<T>(path, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
                 ),
         },
     };

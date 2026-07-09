@@ -23,27 +23,35 @@
  * the *metadata* POST to JSON; the binary upload genuinely needs
  * multipart).
  */
+/**
+ * Normalize a MediaRecorder blob MIME type to a bare, allowed audio type
+ * (codec parameters stripped). Two MediaRecorder realities would 400 against
+ * core-api `/audio/upload`'s exact-match ALLOWED_TYPES set if passed through
+ * raw:
+ *   1. A generic/empty type (`application/octet-stream`, '') on some browsers.
+ *   2. A codec-suffixed type (`audio/webm;codecs=opus`) — exact-match rejects
+ *      it even though the base type is allowed.
+ *
+ * `uploadAudioViaCore` stores the blob under THIS normalized type, so anything
+ * describing the stored bytes (e.g. an Antiphony `BlobRef.mimeType`) must use
+ * the same value, not the raw `blob.type` — hence this is exported and shared
+ * by the create-prompt/create-reply embed builders (Stream 4 F3).
+ */
+export function normalizeAudioMimeType(blobType: string | undefined, filename: string): string {
+    const baseType = (blobType || '').split(';')[0].trim();
+    if (baseType.startsWith('audio/')) return baseType;
+    return filename.endsWith('.m4a') ? 'audio/m4a' : 'audio/webm';
+}
+
 export async function uploadAudioViaCore(
     blob: Blob,
     raw: (path: string, init?: RequestInit) => Promise<Response>,
     filename = 'audio.webm',
 ): Promise<string> {
-    // The server's `/audio/upload` validates `file.type` against an exact
-    // ALLOWED_TYPES set (`audio/webm`, `audio/m4a`, ...). Two MediaRecorder
-    // realities would 400 against that set if passed through raw:
-    //   1. A generic/empty type (`application/octet-stream`, '') on some
-    //      browsers.
-    //   2. A codec-suffixed type (`audio/webm;codecs=opus`) — exact-match
-    //      rejects it even though the base type is allowed.
     // The old Firebase-direct path didn't validate MIME, so routing through
-    // core-api introduces this check; normalize to a bare, allowed audio
-    // type derived from the blob (codecs stripped) or the filename.
-    const baseType = (blob.type || '').split(';')[0].trim();
-    const mimeType = baseType.startsWith('audio/')
-        ? baseType
-        : filename.endsWith('.m4a')
-            ? 'audio/m4a'
-            : 'audio/webm';
+    // core-api introduces the ALLOWED_TYPES check; normalize to a bare,
+    // allowed audio type derived from the blob (codecs stripped) or filename.
+    const mimeType = normalizeAudioMimeType(blob.type, filename);
     const uploadBlob = blob.type === mimeType ? blob : new Blob([blob], { type: mimeType });
 
     const formData = new FormData();

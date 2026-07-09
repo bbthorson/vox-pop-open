@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { resolveBase, resolveRelationshipsBase, isSameOriginPath, api, telephonyApi, relationshipsApi, ApiError } from './client';
+import { resolveBase, resolveRelationshipsBase, resolveVoxPopBase, isVoxPopBffConfigured, isSameOriginPath, api, telephonyApi, relationshipsApi, ApiError } from './client';
 
 describe('resolveBase', () => {
     it('returns the relative /api/v1 path when NEXT_PUBLIC_CORE_API_BASE_URL is undefined', () => {
@@ -46,6 +46,38 @@ describe('resolveRelationshipsBase', () => {
         expect(resolveRelationshipsBase('https://relationships.example.com/')).toBe(
             'https://relationships.example.com',
         );
+    });
+});
+
+describe('resolveVoxPopBase', () => {
+    it('returns the relative /api/v1 path when NEXT_PUBLIC_VOXPOP_API_BASE_URL is undefined', () => {
+        // Same-origin fallback; callers gate on isVoxPopBffConfigured() so this
+        // is only reached under misconfiguration.
+        expect(resolveVoxPopBase(undefined)).toBe('/api/v1');
+    });
+
+    it('treats an empty-string env var as unset (relative path)', () => {
+        expect(resolveVoxPopBase('')).toBe('/api/v1');
+    });
+
+    it('prepends a configured BFF origin to /api/v1 (mirrors core-api, not root-mounted)', () => {
+        expect(resolveVoxPopBase('https://vox-pop-api.example.com')).toBe(
+            'https://vox-pop-api.example.com/api/v1',
+        );
+    });
+});
+
+describe('isVoxPopBffConfigured', () => {
+    it('is false when the env var is undefined', () => {
+        expect(isVoxPopBffConfigured(undefined)).toBe(false);
+    });
+
+    it('is false for an empty-string env var', () => {
+        expect(isVoxPopBffConfigured('')).toBe(false);
+    });
+
+    it('is true when a BFF base URL is set', () => {
+        expect(isVoxPopBffConfigured('https://vox-pop-api.example.com')).toBe(true);
     });
 });
 

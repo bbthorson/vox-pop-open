@@ -2,6 +2,8 @@ import { useReducer, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
+import { isVoxPopBffConfigured } from '@vox-pop/web-api/client';
+import type { AudioEmbed } from 'shared/types/audio';
 
 // 1. State Interface and Action Types
 
@@ -244,30 +246,76 @@ export function usePromptCreation({
       // The returned URL is path-based (no download token), so the eventual
       // storage.rules lockdown can take effect. `contentType` rides on the
       // blob; core-api derives the extension from the blob's MIME type.
-      const { uploadAudioViaCore } = await import('@vox-pop/web-api/upload-audio');
+      // Audio upload stays on core-api's `/audio/upload` regardless of which
+      // create backend runs below — it returns a stored, path-based URL. On
+      // the BFF path that URL becomes the Antiphony embed's `BlobRef.ref`
+      // (Stream 4's "audio bytes → CDN via signed URL" is a later refinement;
+      // the path URL is a valid ref today). `contentType` rides on the blob;
+      // core-api derives the extension from its MIME type.
+      const { uploadAudioViaCore, normalizeAudioMimeType } = await import('@vox-pop/web-api/upload-audio');
       const ext = contentType.includes('mp4') || contentType.includes('m4a') ? 'm4a' : 'webm';
-      const audioUrl = await uploadAudioViaCore(audioBlob, authenticatedApi.raw, `prompt.${ext}`);
+      const filename = `prompt.${ext}`;
+      const audioUrl = await uploadAudioViaCore(audioBlob, authenticatedApi.raw, filename);
 
-      // POST /api/v1/prompts is JSON-only — core-api dropped multipart
-      // body parsing in PR #413 (hexagonal refactor). The audio has
-      // already been uploaded above, so the request body is just metadata.
-      //
-      // Typed as `promptId?: string` so a misbehaving response (envelope
-      // present but data malformed) surfaces as an explicit error toast
-      // rather than dispatching `PROMPT_SUBMITTED` with `payload: undefined`
-      // and stranding the user.
-      const { promptId: newPromptId } = await authenticatedApi.postData<{ promptId?: string }>(
-        '/prompts',
-        {
-          title,
-          description,
-          audioUrl,
-          setAsGreeting,
-        },
-      );
+      // Stream 4 F3: create-prompt writes to the Vox Pop BFF (→ Antiphony
+      // `dev.antiphony.audio.post` root post) when the BFF is configured;
+      // otherwise it stays on legacy core-api `/prompts`. Reversible,
+      // ship-dark gate — mirrors the server-side `VOXPOP_API_BASE_URL`
+      // read gate (F5). `newPromptId` is the id the rest of the flow keys
+      // off (navigation, atproto publish); on the BFF path it's the
+      // Antiphony post id, on the legacy path the legacy prompt id.
+      const useBff = isVoxPopBffConfigured();
 
-      if (!newPromptId) {
-        throw new Error('Server response missing promptId.');
+      let newPromptId: string;
+      if (useBff) {
+        // The BFF speaks Antiphony's `CreateAudioPostRequest`: `description`
+        // is the post `text`, the uploaded audio is referenced as an
+        // `AudioEmbed` (BlobRef). `setAsGreeting` is deliberately dropped —
+        // the BFF has no per-prompt app-state field for it yet (see the
+        // route's own doc comment); it's a follow-up, not a regression on
+        // the load-bearing create loop.
+        const embed: AudioEmbed = {
+          $type: 'dev.antiphony.embed.audio',
+          audio: {
+            $type: 'blob',
+            ref: audioUrl,
+            // The upload stored the blob under the NORMALIZED type (codecs
+            // stripped), so the ref must describe that, not the raw
+            // `contentType` (`audio/webm;codecs=opus`) which would also fail
+            // the BFF/Antiphony schema's exact MIME match.
+            mimeType: normalizeAudioMimeType(contentType, filename),
+            size: audioBlob.size,
+          },
+        };
+        const { postId } = await authenticatedApi.voxPop.postData<{ postId?: string }>(
+          '/prompts',
+          { title, text: description, embed },
+        );
+        if (!postId) {
+          throw new Error('Server response missing postId.');
+        }
+        newPromptId = postId;
+      } else {
+        // Legacy core-api path. POST /api/v1/prompts is JSON-only — core-api
+        // dropped multipart body parsing in PR #413 (hexagonal refactor).
+        // The audio has already been uploaded above, so the body is just
+        // metadata. Typed as `promptId?: string` so a misbehaving response
+        // (envelope present but data malformed) surfaces as an explicit
+        // error toast rather than dispatching `PROMPT_SUBMITTED` with
+        // `payload: undefined` and stranding the user.
+        const { promptId } = await authenticatedApi.postData<{ promptId?: string }>(
+          '/prompts',
+          {
+            title,
+            description,
+            audioUrl,
+            setAsGreeting,
+          },
+        );
+        if (!promptId) {
+          throw new Error('Server response missing promptId.');
+        }
+        newPromptId = promptId;
       }
 
       toast.success('Prompt created!', { id: toastId });
@@ -300,7 +348,14 @@ export function usePromptCreation({
       // route handler owns the DPoP session restore + putRecord.
       // The toast surfaces from /dashboard since navigation has
       // already happened — `toast` is a global singleton.
-      if (publishToAtproto) {
+      //
+      // Legacy path only: `/atproto/publish-prompt` reads the prompt from
+      // core-api by id to build the PDS record, so it can't publish a
+      // BFF/Antiphony post (no legacy record exists for `newPromptId`).
+      // Reworking publish-prompt to source the post from Antiphony is a
+      // separate F3 follow-up; until then the opt-in is acknowledged with a
+      // non-blocking notice rather than a failing call.
+      if (publishToAtproto && !useBff) {
         const publishToastId = toast.loading('Publishing to AT Protocol…');
         authenticatedApi.postData<{ atUri?: string }>('/atproto/publish-prompt', { promptId: newPromptId })
           .then((res) => {
@@ -314,6 +369,8 @@ export function usePromptCreation({
             const message = err instanceof Error ? err.message : 'Failed to publish to AT Protocol';
             toast.warning(message, { id: publishToastId });
           });
+      } else if (publishToAtproto && useBff) {
+        toast.info('Publishing to Bluesky for prompts created here is coming soon.');
       }
 
       // Request notification permission after prompt creation.
