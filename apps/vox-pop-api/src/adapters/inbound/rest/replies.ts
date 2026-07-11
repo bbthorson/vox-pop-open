@@ -6,6 +6,10 @@ import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
 import { callAntiphonyJson } from '../../../lib/antiphony-client.js';
 import { createReplyOrchestrated } from '../../../lib/reply-creation.js';
+import { assertViewerOwnsThreadRoot, type OwnershipResult } from '../../../lib/reply-ownership.js';
+import { replyAppEnrichmentService } from '../../outbound/firebase/reply-app-enrichment-service.js';
+import type { ReplyAppEnrichmentUpdate } from '@vox-pop/hosted/ports/reply-app-enrichment-dependencies';
+import type { Context } from 'hono';
 import {
     checkIdempotency,
     saveIdempotencyResult,
@@ -179,6 +183,132 @@ app.openapi(feedRoute, async (c) => {
     // the viewer's own prompt — owner-tier by construction.
     const items = await composeRepliesForView(result.data.items, { isRootAuthor: true });
     return c.json({ success: true as const, data: { items, nextCursor: result.data.nextCursor } }, 200);
+});
+
+// ---------------------------------------------------------------------------
+// App-action writers (Stream 4 F4) — notes / status / read.
+//
+// These populate the reply's app-enrichment doc (`enrichments/replies/items/
+// {postId}`) that the composed reads surface. All three are author-tier: only
+// the PROMPT owner (thread-root author) may write, enforced by
+// `assertViewerOwnsThreadRoot` (the replier authored the reply, but the
+// recipient owns the annotations). They give the enrichment record real data
+// today, ahead of the still-deferred AI producer.
+// ---------------------------------------------------------------------------
+
+const PostIdParamSchema = z.object({ postId: z.string().openapi({ description: 'The reply post id' }) });
+const WriteOkSchema = z.object({ postId: z.string() });
+
+/**
+ * Author-tier guard + merge-write, shared by the three writers. Returns a
+ * discriminated result so each handler emits the response through its own
+ * OpenAPI-typed `c.json`. `c` is the base Hono context (structurally the
+ * OpenAPI one) — enough for `assertViewerOwnsThreadRoot`'s Antiphony reads.
+ */
+async function applyReplyAction(
+    c: Context,
+    postId: string,
+    viewerUid: string,
+    patch: ReplyAppEnrichmentUpdate,
+): Promise<OwnershipResult> {
+    const ownership = await assertViewerOwnsThreadRoot(c, postId, viewerUid);
+    if (!ownership.ok) return ownership;
+    await replyAppEnrichmentService.update(postId, patch);
+    return { ok: true };
+}
+
+const notesRoute = createRoute({
+    method: 'patch',
+    path: '/{postId}/notes',
+    tags: ['Replies'],
+    summary: "Save the prompt owner's private notes on a reply",
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
+    request: {
+        params: PostIdParamSchema,
+        body: { content: { 'application/json': { schema: z.object({ notes: z.string().max(5000) }) } } },
+    },
+    responses: {
+        200: jsonResponse(WriteOkSchema, 'Notes saved'),
+        400: errorResponse('Validation failed'),
+        401: errorResponse('Not authenticated'),
+        403: errorResponse('Not the prompt owner'),
+        404: errorResponse('Reply not found'),
+        502: errorResponse('Antiphony upstream error'),
+        503: errorResponse('Antiphony client not configured'),
+    },
+});
+app.openapi(notesRoute, async (c) => {
+    const uid = c.get('viewerUid')!;
+    const { postId } = c.req.valid('param');
+    const { notes } = c.req.valid('json');
+    const result = await applyReplyAction(c, postId, uid, { notes });
+    if (!result.ok) {
+        return c.json(result.errorBody, narrowUpstreamStatus(result.status, [400, 401, 403, 404, 503] as const));
+    }
+    return c.json({ success: true as const, data: { postId } }, 200);
+});
+
+const statusRoute = createRoute({
+    method: 'patch',
+    path: '/{postId}/status',
+    tags: ['Replies'],
+    summary: "Set a reply's inbox triage status (live/archived)",
+    description:
+        'App-layer triage only — archiving hides the reply from the default inbox; it does NOT delete the Antiphony post.',
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
+    request: {
+        params: PostIdParamSchema,
+        body: { content: { 'application/json': { schema: z.object({ status: z.enum(['live', 'archived']) }) } } },
+    },
+    responses: {
+        200: jsonResponse(WriteOkSchema, 'Status updated'),
+        400: errorResponse('Validation failed'),
+        401: errorResponse('Not authenticated'),
+        403: errorResponse('Not the prompt owner'),
+        404: errorResponse('Reply not found'),
+        502: errorResponse('Antiphony upstream error'),
+        503: errorResponse('Antiphony client not configured'),
+    },
+});
+app.openapi(statusRoute, async (c) => {
+    const uid = c.get('viewerUid')!;
+    const { postId } = c.req.valid('param');
+    const { status } = c.req.valid('json');
+    const result = await applyReplyAction(c, postId, uid, { status });
+    if (!result.ok) {
+        return c.json(result.errorBody, narrowUpstreamStatus(result.status, [400, 401, 403, 404, 503] as const));
+    }
+    return c.json({ success: true as const, data: { postId } }, 200);
+});
+
+const readRoute = createRoute({
+    method: 'post',
+    path: '/{postId}/read',
+    tags: ['Replies'],
+    summary: 'Mark a reply read by the prompt owner',
+    description:
+        'Sets `readAt` so the composed view reports `isRead: true`. Idempotent. (Marking unread again is a ' +
+        'later follow-up — it needs field-delete support in the enrichment port.)',
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
+    request: { params: PostIdParamSchema },
+    responses: {
+        200: jsonResponse(WriteOkSchema, 'Marked read'),
+        400: errorResponse('Validation failed'),
+        401: errorResponse('Not authenticated'),
+        403: errorResponse('Not the prompt owner'),
+        404: errorResponse('Reply not found'),
+        502: errorResponse('Antiphony upstream error'),
+        503: errorResponse('Antiphony client not configured'),
+    },
+});
+app.openapi(readRoute, async (c) => {
+    const uid = c.get('viewerUid')!;
+    const { postId } = c.req.valid('param');
+    const result = await applyReplyAction(c, postId, uid, { readAt: new Date() });
+    if (!result.ok) {
+        return c.json(result.errorBody, narrowUpstreamStatus(result.status, [400, 401, 403, 404, 503] as const));
+    }
+    return c.json({ success: true as const, data: { postId } }, 200);
 });
 
 export { app as repliesRoute };

@@ -23,6 +23,15 @@ vi.mock('../../../lib/composed-reply-view.js', async (importOriginal) => {
     return { ...actual, composeRepliesForView: vi.fn() };
 });
 
+// App-action writers: the author-tier guard has its own unit test
+// (`reply-ownership.test.ts`) and the enrichment binding its own
+// (`reply-app-enrichment-firebase.test.ts`); here we stub both to isolate the
+// route wiring (auth → guard → merge-write).
+vi.mock('../../../lib/reply-ownership.js', () => ({ assertViewerOwnsThreadRoot: vi.fn() }));
+vi.mock('../../outbound/firebase/reply-app-enrichment-service.js', () => ({
+    replyAppEnrichmentService: { update: vi.fn(async () => undefined), getForThread: vi.fn(async () => new Map()) },
+}));
+
 vi.mock('../../../lib/idempotency.js', () => ({
     checkIdempotency: vi.fn(async () => null),
     saveIdempotencyResult: vi.fn(async () => undefined),
@@ -47,6 +56,8 @@ const { app } = await import('../../../app.js');
 const { createReplyOrchestrated } = await import('../../../lib/reply-creation.js');
 const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
 const { composeRepliesForView } = await import('../../../lib/composed-reply-view.js');
+const { assertViewerOwnsThreadRoot } = await import('../../../lib/reply-ownership.js');
+const { replyAppEnrichmentService } = await import('../../outbound/firebase/reply-app-enrichment-service.js');
 const { checkIdempotency, failIdempotency } = await import('../../../lib/idempotency.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 
@@ -197,5 +208,80 @@ describe('GET /api/v1/replies/feed', () => {
             headers: { authorization: 'Bearer t' },
         });
         expect(res.status).toBe(502);
+    });
+});
+
+describe('reply app-action writers (notes / status / read)', () => {
+    const owns = () => vi.mocked(assertViewerOwnsThreadRoot).mockResolvedValue({ ok: true });
+
+    it('401s the writers without auth (no ownership check, no write)', async () => {
+        const res = await app().request('/api/v1/replies/r1/notes', {
+            method: 'PATCH',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ notes: 'x' }),
+        });
+        expect(res.status).toBe(401);
+        expect(assertViewerOwnsThreadRoot).not.toHaveBeenCalled();
+        expect(replyAppEnrichmentService.update).not.toHaveBeenCalled();
+    });
+
+    it('PATCH /:postId/notes → guards then merge-writes notes', async () => {
+        owns();
+        const res = await app().request('/api/v1/replies/r1/notes', {
+            method: 'PATCH',
+            headers: { 'content-type': 'application/json', authorization: 'Bearer t' },
+            body: JSON.stringify({ notes: 'regular caller' }),
+        });
+        expect(res.status).toBe(200);
+        expect(assertViewerOwnsThreadRoot).toHaveBeenCalledWith(expect.anything(), 'r1', 'u-1');
+        expect(replyAppEnrichmentService.update).toHaveBeenCalledWith('r1', { notes: 'regular caller' });
+    });
+
+    it('PATCH /:postId/status → merge-writes the inbox triage status', async () => {
+        owns();
+        const res = await app().request('/api/v1/replies/r1/status', {
+            method: 'PATCH',
+            headers: { 'content-type': 'application/json', authorization: 'Bearer t' },
+            body: JSON.stringify({ status: 'archived' }),
+        });
+        expect(res.status).toBe(200);
+        expect(replyAppEnrichmentService.update).toHaveBeenCalledWith('r1', { status: 'archived' });
+    });
+
+    it('POST /:postId/read → sets readAt', async () => {
+        owns();
+        const res = await app().request('/api/v1/replies/r1/read', {
+            method: 'POST',
+            headers: { authorization: 'Bearer t' },
+        });
+        expect(res.status).toBe(200);
+        expect(replyAppEnrichmentService.update).toHaveBeenCalledWith('r1', { readAt: expect.any(Date) });
+    });
+
+    it('403s a non-owner and does NOT write', async () => {
+        vi.mocked(assertViewerOwnsThreadRoot).mockResolvedValue({
+            ok: false,
+            status: 403,
+            errorBody: { success: false, error: { message: 'Only the prompt owner can modify this reply' }, requestId: 'r' },
+        });
+        const res = await app().request('/api/v1/replies/r1/status', {
+            method: 'PATCH',
+            headers: { 'content-type': 'application/json', authorization: 'Bearer t' },
+            body: JSON.stringify({ status: 'archived' }),
+        });
+        expect(res.status).toBe(403);
+        expect(replyAppEnrichmentService.update).not.toHaveBeenCalled();
+    });
+
+    it('400s an invalid status without checking ownership', async () => {
+        owns();
+        const res = await app().request('/api/v1/replies/r1/status', {
+            method: 'PATCH',
+            headers: { 'content-type': 'application/json', authorization: 'Bearer t' },
+            body: JSON.stringify({ status: 'deleted' }),
+        });
+        expect(res.status).toBe(400);
+        expect(assertViewerOwnsThreadRoot).not.toHaveBeenCalled();
+        expect(replyAppEnrichmentService.update).not.toHaveBeenCalled();
     });
 });
