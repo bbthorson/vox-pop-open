@@ -90,13 +90,14 @@ env:
   # state. Reversible: delete these two and every gated call falls back to
   # core-api, which stays configured in the base file.
   #
-  # ⚠️ INBOX-ONLY, and it must stay that way. These belong here rather than in
-  # the shared base because apps/public calls the SAME gated serverProxy method
-  # (`prompts.getCachedPromptData`) to render its anonymous prompt pages — and
-  # the BFF's `GET /prompts/{postId}` is `requireAuth()`. Putting these in
-  # apphosting.yaml would route every unauthenticated visitor on
-  # prompts.voxpop.audio into a 401 and take the public capture surface down.
-  # The public read stays on core-api until the BFF grows a public prompt read.
+  # ⚠️ Keep these PER-BACKEND — do not promote them to the shared base. Each
+  # surface opts into the BFF deliberately, and the base stays the core-api
+  # fallback that an un-flipped backend (e.g. the emulator env) still needs.
+  # apps/public is now flipped too, but via its OWN file
+  # (apphosting.prompts.yaml) — it became safe to flip only once the BFF's
+  # `GET /prompts/{postId}` went `optionalAuth()` in F5.5; while that route was
+  # `requireAuth()`, setting these on the public backend 401'd every anonymous
+  # visitor on prompts.voxpop.audio.
   #
   # BOTH vars must stay set together. `VOXPOP_API_BASE_URL` gates the
   # server-side reads (prompts list, single prompt, reply thread, replies feed,

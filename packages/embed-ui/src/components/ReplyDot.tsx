@@ -438,11 +438,18 @@ export function ReplyDot({
             const storagePath = uploader.getReplyStoragePath(promptId, currentUser.uid);
             const result = await uploader.uploadAudio(audioBlob, storagePath);
 
-            await auth.authenticatedApi.postData('/replies', {
-                promptId,
-                audioUrl: result.url,
-                isNew: true,
-            });
+            if (auth.submitReply) {
+                // Stream 4: the app routes this to the Vox Pop BFF (→ Antiphony
+                // reply-post). embed-ui stays protocol-agnostic — the app owns
+                // the parentPostId + audio-embed shaping.
+                await auth.submitReply({ promptId, audioUrl: result.url, audioBlob });
+            } else {
+                await auth.authenticatedApi.postData('/replies', {
+                    promptId,
+                    audioUrl: result.url,
+                    isNew: true,
+                });
+            }
 
             setPhase('success');
             authGate.setMergeState({ phase: 'merging', isNewUser: didAuthThisSession.current });

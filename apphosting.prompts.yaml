@@ -52,4 +52,42 @@ env:
     availability:
       - BUILD
       - RUNTIME
+  # ── Vox Pop BFF (`@vox-pop/api`) — the Antiphony-backed read + write path ──
+  # Stream 4 F5.5. Reversible: delete these two and every gated call falls back
+  # to core-api, which stays configured in the shared base.
+  #
+  # BOTH must be set together, and this is the whole point of F5.5. They gate
+  # opposite halves of ONE cutover:
+  #   - VOXPOP_API_BASE_URL (server) flips `prompts.getCachedPromptData` — the
+  #     only gated serverProxy method this app calls — onto the BFF, so a
+  #     rendered prompt's `record.id` is an ANTIPHONY POST ID. (Handle
+  #     resolution, profiles and the sitemap are ungated and stay on core-api.)
+  #   - NEXT_PUBLIC_VOXPOP_API_BASE_URL (browser) flips the reply submit onto
+  #     the BFF, which posts `parentPostId: <that same record.id>`.
+  # Set only the write var and the reply carries a legacy Firestore prompt id to
+  # Antiphony, which 404s. Set only the read var and replies keep landing in
+  # core-api's Firestore, invisible to the Antiphony-backed inbox — the bug this
+  # phase exists to close.
+  #
+  # The BFF's `GET /prompts/{postId}` is `optionalAuth()`, so an anonymous
+  # visitor can read a prompt here without a session. (It was `requireAuth()`
+  # until F5.5 — which is exactly why these vars were inbox-only before now.)
+  #
+  # KNOWN GAP — org-handle prompt pages: the Antiphony post carries no org
+  # attribution, so the view adapter sets `record.orgId = null` and
+  # `[handle]/[promptId]/page.tsx`'s org branch 404s. User-handle pages (the
+  # live surface) are unaffected. Orgs are deferred app-layer work, and an
+  # "org prompt" cannot exist in Antiphony today.
+  #
+  # Cloud Run, not App Hosting: App Hosting's buildpack can't build a non-Next
+  # Hono service from this monorepo (specs/stream4-forward-plan.md § F0).
+  - variable: VOXPOP_API_BASE_URL
+    value: "https://vox-pop-api-606365996287.us-east4.run.app"
+    availability:
+      - RUNTIME
+  - variable: NEXT_PUBLIC_VOXPOP_API_BASE_URL
+    value: "https://vox-pop-api-606365996287.us-east4.run.app"
+    availability:
+      - BUILD
+      - RUNTIME
 

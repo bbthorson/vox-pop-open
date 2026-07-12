@@ -4,7 +4,7 @@ import { AntiphonyPromptSummarySchema } from '../../../lib/antiphony-post-view.j
 import type { AntiphonyPostView } from '../../../lib/antiphony-post-view.js';
 import { ComposedReplyViewSchema, composeRepliesForView } from '../../../lib/composed-reply-view.js';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
-import { requireAuth } from '../../../middleware/auth.js';
+import { optionalAuth, requireAuth } from '../../../middleware/auth.js';
 import { callAntiphonyJson } from '../../../lib/antiphony-client.js';
 import { getPromptAppState, getPromptAppStates } from '../../outbound/firebase/prompt-app-state.js';
 import {
@@ -153,10 +153,21 @@ app.openapi(createRouteDef, async (c) => {
 //
 // Both compose Antiphony's `AudioPostView` with the BFF's own `replyCount`/
 // `lastReplyAt` counter (`prompt-app-state.ts`) into `PromptSummaryView`.
-// Deliberately requireAuth() on both — no public/unauth path through the BFF
-// today; that's the public-embed-reads-Antiphony-direct carve-out, which
-// bypasses this service entirely (specs/stream4-forward-plan.md § Target
-// architecture).
+//
+// Auth differs between them, and the split is the point:
+//
+//   - `GET /` is requireAuth() — it's "list MY prompts", meaningless without a
+//     viewer, and Antiphony requires an acting-actor on its list-mine query.
+//   - `GET /{postId}` is optionalAuth() (F5.5) — a prompt is a PUBLIC artifact.
+//     It's the thing `prompts.voxpop.audio` renders to an anonymous visitor so
+//     they can record a reply, so the capture surface must be able to read one
+//     with no session. This is parity with the endpoint it replaces (core-api's
+//     `GET /prompts/{promptId}` is likewise optionalAuth), not a widening.
+//
+// An anonymous read carries no acting-actor upstream, so Antiphony computes a
+// signed-out viewer state (`canReply: false`, `replyDisabledReason:
+// 'unauthenticated'`) — correct: the reply itself is written only after the
+// responder passes the OTP gate, and that write carries a real actor.
 
 /** Recover a post id from its `at://` uri — matches Antiphony's own `postIdFromUri`. */
 function postIdFromUri(uri: string): string {
@@ -227,12 +238,14 @@ const getByIdRoute = createRoute({
     method: 'get',
     path: '/{postId}',
     tags: ['Prompts'],
-    summary: 'Get a prompt by id',
+    summary: 'Get a prompt by id (public)',
     description:
         "Returns the composed `PromptSummaryView` (Antiphony's hydrated post + the BFF's own reply-count " +
         'app-enrichment). 404s if the post exists but is a reply, not a prompt — fetch replies via ' +
-        '`GET /api/v1/prompts/:postId/replies` instead.',
-    middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
+        '`GET /api/v1/prompts/:postId/replies` instead. Public: a prompt is readable without a session ' +
+        '(this is what the capture surface renders to an anonymous visitor). A signed-in caller ' +
+        'additionally gets a populated `viewer` state.',
+    middleware: [optionalAuth(), rateLimit(RATE_LIMITS.read)] as const,
     request: {
         params: z.object({
             postId: z.string().openapi({ description: 'The post id' }),
@@ -240,7 +253,7 @@ const getByIdRoute = createRoute({
     },
     responses: {
         200: jsonResponse(AntiphonyPromptSummarySchema, 'Composed prompt view'),
-        401: errorResponse('Not authenticated'),
+        401: errorResponse('Antiphony rejected the read'),
         404: errorResponse('Prompt not found'),
         502: errorResponse('Antiphony upstream error'),
         503: errorResponse('Antiphony client not configured'),
@@ -248,14 +261,16 @@ const getByIdRoute = createRoute({
 });
 
 app.openapi(getByIdRoute, async (c) => {
-    const uid = c.get('viewerUid')!;
+    // Anonymous is a supported caller here (optionalAuth) — no acting-actor is
+    // forwarded, and Antiphony returns the signed-out viewer state.
+    const uid = c.get('viewerUid');
     const { postId } = c.req.valid('param');
 
     const result = await callAntiphonyJson<AntiphonyPostView>(
         c,
         'GET',
         `/api/v1/posts/${encodeURIComponent(postId)}`,
-        { actingActor: uid },
+        { actingActor: uid ?? undefined },
     );
     if (!result.ok || !result.data) {
         return c.json(

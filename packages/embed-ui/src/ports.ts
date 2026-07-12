@@ -43,6 +43,19 @@ export interface AuthProvider {
         getToken(forceRefresh?: boolean): Promise<string | null>;
         postData<T>(path: string, body: unknown): Promise<T>;
     };
+    /**
+     * Optional Stream 4 reply-submit hook. When provided, ReplyDot's
+     * on-domain reply routes through this (→ Vox Pop BFF → Antiphony
+     * reply-post) instead of the legacy `authenticatedApi.postData('/replies',
+     * …)`. The APP owns the Antiphony payload shaping (parentPostId + audio
+     * embed) so embed-ui stays protocol-agnostic and dependency-free.
+     *
+     * Receives the just-uploaded audio URL plus the blob (for the embed's
+     * BlobRef size/MIME). Absent ⇒ legacy core-api submit. Only the on-domain
+     * path uses it; the standalone embed's `submitPendingEmbed` handoff is
+     * unaffected.
+     */
+    submitReply?(input: { promptId: string; audioUrl: string; audioBlob: Blob }): Promise<void>;
 }
 
 /**

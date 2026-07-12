@@ -1,7 +1,15 @@
 import { render, screen } from '@testing-library/react';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { PublicPrompt } from './PublicPrompt';
 import { ProfileView, PromptView } from 'shared/types/views';
+
+// Minimal shape of the app-built ReplyDot auth adapter the Stream 4 tests
+// exercise (the app's `submitReply` hook + the wrapped BFF client).
+type ReplyAuth = {
+  submitReply?: (input: { promptId: string; audioUrl: string; audioBlob: Blob }) => Promise<void>;
+};
+// Hoisted holder so the (hoisted) embed-ui mock factory can capture into it.
+const capture = vi.hoisted(() => ({ replyAuth: undefined as ReplyAuth | undefined }));
 
 // Mock Next.js navigation
 vi.mock('next/navigation', () => ({
@@ -19,6 +27,19 @@ vi.mock('next/navigation', () => ({
 // "Missing App configuration value: projectId".
 vi.mock('@vox-pop/web-auth/lib/firebase/client', () => ({
   RecaptchaVerifier: vi.fn(),
+}));
+
+// Auth client — spy on the BFF wrapper so the Stream 4 reply-submit tests can
+// assert the payload shape. `getToken`/`postData` are benign stubs; the
+// composition tests don't touch them.
+const mockVoxPopPostData = vi.fn().mockResolvedValue({ postId: 'antiphony-reply-1' });
+vi.mock('@vox-pop/web-auth/components/auth/use-authenticated-api', () => ({
+  useAuthenticatedApi: () => ({
+    getToken: vi.fn().mockResolvedValue('tok'),
+    postData: vi.fn(),
+    raw: vi.fn(),
+    voxPop: { postData: mockVoxPopPostData },
+  }),
 }));
 
 // Mock the two-dots auth context. Shape covers the fields the editorial
@@ -114,7 +135,11 @@ vi.mock('@vox-pop/embed-ui', () => ({
     uploader?: unknown;
     authGate?: unknown;
     isEmbed?: boolean;
-  }) => (
+  }) => {
+    // Capture the app-built auth adapter so the Stream 4 tests can drive its
+    // `submitReply` hook directly (ReplyDot itself is mocked out here).
+    capture.replyAuth = auth as ReplyAuth | undefined;
+    return (
     <div
       data-testid="reply-dot"
       data-prompt-id={promptId}
@@ -124,7 +149,8 @@ vi.mock('@vox-pop/embed-ui', () => ({
       data-has-auth-gate={authGate ? 'yes' : 'no'}
       data-is-embed={isEmbed ? 'yes' : 'no'}
     />
-  ),
+    );
+  },
   // Typography components — wrap in a span so `screen.getByText` can match.
   // (Fragments are transparent; a bare text node has no parent element
   // for the text-matcher to bind to.)
@@ -265,5 +291,72 @@ describe('PublicPrompt', () => {
     // ReplyDot should receive handle as hostName fallback
     const replyDot = screen.getByTestId('reply-dot');
     expect(replyDot.getAttribute('data-host-name')).toBe('testuser');
+  });
+
+  // Stream 4 F3 — on-domain reply routing onto the BFF, gated by
+  // NEXT_PUBLIC_VOXPOP_API_BASE_URL. The app owns the Antiphony payload
+  // shaping (embed-ui stays protocol-agnostic), so it's asserted here.
+  describe('BFF reply submit (on-domain)', () => {
+    let originalVoxPopApiBaseUrl: string | undefined;
+
+    beforeEach(() => {
+      originalVoxPopApiBaseUrl = process.env.NEXT_PUBLIC_VOXPOP_API_BASE_URL;
+      capture.replyAuth = undefined;
+      mockVoxPopPostData.mockClear();
+    });
+    afterEach(() => {
+      // Restore the original value rather than unconditionally deleting, so
+      // this block can't leak env state onto other tests in the suite.
+      if (originalVoxPopApiBaseUrl === undefined) {
+        delete process.env.NEXT_PUBLIC_VOXPOP_API_BASE_URL;
+      } else {
+        process.env.NEXT_PUBLIC_VOXPOP_API_BASE_URL = originalVoxPopApiBaseUrl;
+      }
+    });
+
+    it('does NOT wire submitReply when the BFF is unconfigured (legacy path)', () => {
+      delete process.env.NEXT_PUBLIC_VOXPOP_API_BASE_URL;
+      render(<PublicPrompt user={mockUser} prompt={mockPrompt} />);
+      expect(capture.replyAuth?.submitReply).toBeUndefined();
+    });
+
+    it('wires submitReply → BFF POST /replies with the Antiphony reply shape when configured', async () => {
+      process.env.NEXT_PUBLIC_VOXPOP_API_BASE_URL = 'https://vox-pop-api.example.com';
+      render(<PublicPrompt user={mockUser} prompt={mockPrompt} />);
+
+      const submitReply = capture.replyAuth?.submitReply;
+      expect(submitReply).toBeDefined();
+
+      const audioBlob = new Blob(['x'], { type: 'audio/webm;codecs=opus' });
+      await submitReply!({
+        // `promptId` ReplyDot passes IS the parent post id (Antiphony post id
+        // under the BFF read path).
+        promptId: 'prompt-1',
+        audioUrl: 'https://storage.googleapis.com/bucket/reply.webm',
+        audioBlob,
+      });
+
+      expect(mockVoxPopPostData).toHaveBeenCalledOnce();
+      const [path, body] = mockVoxPopPostData.mock.calls[0];
+      expect(path).toBe('/replies');
+      expect(body).toMatchObject({
+        parentPostId: 'prompt-1',
+        text: '',
+        embed: {
+          $type: 'dev.antiphony.embed.audio',
+          audio: {
+            $type: 'blob',
+            ref: 'https://storage.googleapis.com/bucket/reply.webm',
+            // Codec suffix stripped — the ref describes the stored bytes.
+            mimeType: 'audio/webm',
+            size: audioBlob.size,
+          },
+        },
+      });
+      // A reply carries no title (record invariant) and no legacy fields.
+      expect(body).not.toHaveProperty('title');
+      expect(body).not.toHaveProperty('audioUrl');
+      expect(body).not.toHaveProperty('promptId');
+    });
   });
 });

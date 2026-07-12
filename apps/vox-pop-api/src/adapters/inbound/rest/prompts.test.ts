@@ -261,10 +261,26 @@ describe('GET /api/v1/prompts', () => {
 });
 
 describe('GET /api/v1/prompts/:postId', () => {
-    it('401s without auth', async () => {
+    // F5.5: this read is PUBLIC (optionalAuth) — it's what the capture surface
+    // (prompts.voxpop.audio) renders to a visitor who has no session yet. An
+    // anonymous caller must get the prompt, and must NOT assert an acting actor
+    // upstream (Antiphony then computes the signed-out viewer state itself).
+    it('serves an anonymous reader, forwarding no acting actor', async () => {
+        const post = fakePost();
+        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: post });
+        vi.mocked(getPromptAppState).mockResolvedValue({ replyCount: 0, lastReplyAt: undefined });
+
         const res = await app().request('/api/v1/prompts/p1', { method: 'GET' });
-        expect(res.status).toBe(401);
-        expect(callAntiphonyJson).not.toHaveBeenCalled();
+
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.data).toEqual({ ...post, replyCount: 0 });
+        expect(callAntiphonyJson).toHaveBeenCalledWith(
+            expect.anything(),
+            'GET',
+            '/api/v1/posts/p1',
+            expect.objectContaining({ actingActor: undefined }),
+        );
     });
 
     it('composes the post with its app-state reply count', async () => {

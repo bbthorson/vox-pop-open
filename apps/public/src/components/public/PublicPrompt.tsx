@@ -12,7 +12,9 @@ import { useAuthAdapter, useAuthState } from '@vox-pop/web-auth/components/auth/
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { jsonLd } from '@vox-pop/ui/lib/utils/json-ld';
 import { cn } from '@vox-pop/ui/lib/utils';
-import { uploadAudioViaCore } from '@vox-pop/web-api/upload-audio';
+import { uploadAudioViaCore, normalizeAudioMimeType } from '@vox-pop/web-api/upload-audio';
+import { isVoxPopBffConfigured } from '@vox-pop/web-api/client';
+import type { AudioEmbed } from 'shared/types/audio';
 
 import { TwoDotsAuthProvider, useTwoDotsAuth } from './TwoDotsAuthContext';
 import { AuthGateSheet } from './AuthGateSheet';
@@ -203,6 +205,39 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
                 getToken: (forceRefresh) => authenticatedApi.getToken(forceRefresh),
                 postData: (path, body) => authenticatedApi.postData(path, body),
             },
+            // Stream 4 F3: when the BFF is configured, route the on-domain reply
+            // to it (→ Antiphony reply-post) instead of legacy core-api. The
+            // `promptId` ReplyDot passes IS the parent post id — under the BFF
+            // read path (`VOXPOP_API_BASE_URL`) `prompt.record.id` is already the
+            // Antiphony post id (see `antiphony-view-adapter`), so it references a
+            // real Antiphony post. Empty `text` = pure-audio reply; the BFF
+            // resolves `parentPostId` → the reply StrongRefs. Absent ⇒ legacy.
+            submitReply: isVoxPopBffConfigured()
+                ? async ({
+                      promptId,
+                      audioUrl,
+                      audioBlob,
+                  }: {
+                      promptId: string;
+                      audioUrl: string;
+                      audioBlob: Blob;
+                  }) => {
+                      const embed: AudioEmbed = {
+                          $type: 'dev.antiphony.embed.audio',
+                          audio: {
+                              $type: 'blob',
+                              ref: audioUrl,
+                              mimeType: normalizeAudioMimeType(audioBlob.type, 'reply.webm'),
+                              size: audioBlob.size,
+                          },
+                      };
+                      await authenticatedApi.voxPop.postData('/replies', {
+                          parentPostId: promptId,
+                          text: '',
+                          embed,
+                      });
+                  }
+                : undefined,
         }),
         [authedUser, authPort, authenticatedApi],
     );
