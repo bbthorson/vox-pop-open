@@ -2,7 +2,9 @@ name: Deploy Marketing (Cloudflare Pages)
 
 # Publishes apps/marketing (Next.js static export) to the Cloudflare Pages
 # project `vox-pop-marketing` via DIRECT UPLOAD — serving voxpop.audio and the
-# did:web:voxpop.audio document at /.well-known/did.json.
+# atproto handle assertion at /.well-known/atproto-did (the apex is the handle
+# of the Vox Pop account). The APP DID moved off this apex to
+# did:web:did.voxpop.audio — see infra/did-web/ and its own deploy workflow.
 #
 # Why direct upload instead of Cloudflare's Git integration: this is an npm
 # monorepo whose workspace root contains a `functions/` dir (Firebase Cloud
