@@ -1,0 +1,72 @@
+name: Deploy BFF (Cloud Run)
+
+# Deploys apps/vox-pop-api (@vox-pop/api, Hono) to the Cloud Run service
+# `vox-pop-api` in us-east4, from the root Dockerfile.
+#
+# Why Cloud Run and not App Hosting: App Hosting's buildpack misdetects this
+# monorepo as Next.js (the root hoists `next`) and, once bypassed, builds with
+# NODE_ENV=production and prunes devDependencies (esbuild). The Dockerfile
+# mirrors the local build exactly. See specs/stream4-forward-plan.md § F0.
+#
+# This workflow exists because the BFF previously had NO deploy automation — it
+# was deployed once by hand in July and then silently drifted four merged PRs
+# behind master. `merged` must mean `shipped`.
+#
+# Env vars and secrets (ANTIPHONY_SERVICE_TOKEN, SYSTEM_AUTH_TOKEN,
+# ADMIN_SERVICE_ACCOUNT_JSON, ANTIPHONY_API_BASE_URL, ALLOWED_ORIGINS,
+# FIREBASE_PROJECT_ID) are configured ON THE SERVICE and are deliberately NOT
+# re-specified here: `gcloud run deploy` preserves existing config for any flag
+# it isn't given, so this deploy cannot clobber them. Only COMMIT_SHA/BUILD_TIME
+# are stamped, so /health tells you exactly what is live.
+
+on:
+    push:
+        branches:
+            - master
+        paths:
+            - 'apps/vox-pop-api/**'
+            - 'packages/**'
+            - 'Dockerfile'
+            - '.github/workflows/deploy-bff.yml'
+    workflow_dispatch:
+
+concurrency:
+    # Never let two deploys race to swap traffic on the same service.
+    group: deploy-bff
+    cancel-in-progress: false
+
+jobs:
+    deploy_bff:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+
+            - id: auth
+              uses: google-github-actions/auth@v2
+              with:
+                  credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_VOX_POP_SIMPLE }}
+
+            - uses: google-github-actions/setup-gcloud@v2
+
+            - name: Deploy to Cloud Run
+              run: |
+                  gcloud run deploy vox-pop-api \
+                    --source . \
+                    --project vox-pop-simple \
+                    --region us-east4 \
+                    --service-account firebase-app-hosting-compute@vox-pop-simple.iam.gserviceaccount.com \
+                    --allow-unauthenticated \
+                    --update-env-vars "COMMIT_SHA=${GITHUB_SHA},BUILD_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+                    --quiet
+
+            - name: Verify the deployed revision is the commit we just built
+              run: |
+                  # A green deploy that shipped the wrong code is the failure mode
+                  # this whole workflow exists to prevent — so assert it, loudly.
+                  sleep 10
+                  URL=$(gcloud run services describe vox-pop-api \
+                    --project vox-pop-simple --region us-east4 --format='value(status.url)')
+                  BODY=$(curl -fsS "$URL/health")
+                  echo "$BODY"
+                  echo "$BODY" | grep -q "$GITHUB_SHA" \
+                    || { echo "::error::/health does not report ${GITHUB_SHA}"; exit 1; }
