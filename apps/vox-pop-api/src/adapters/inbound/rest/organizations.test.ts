@@ -13,6 +13,7 @@ vi.mock('../../outbound/firebase/organization-service.js', () => ({
     organizationService: {
         getOrganization: vi.fn(),
         getOrganizationBySlug: vi.fn(),
+        getUserOrganizations: vi.fn(),
         getMemberRole: vi.fn(),
         isMember: vi.fn(),
         getMembers: vi.fn(),
@@ -92,6 +93,64 @@ function proxyResponse(body: unknown, status = 200) {
         headers: { 'content-type': 'application/json' },
     });
 }
+
+describe('GET /api/v1/organizations (F5 — the viewer\'s own orgs)', () => {
+    beforeEach(() => {
+        vi.resetAllMocks();
+    });
+
+    // `getUserOrganizations` resolves a differently-sourced `OrganizationView`
+    // than `getOrganization` (same name, unrelated declarations), so it needs
+    // its own fixture rather than reusing `mkOrgView`.
+    const mkOrgListItem = (id: string) =>
+        ({
+            record: {
+                id,
+                slug: 'acme',
+                ownerId: 'u-owner',
+                name: 'Acme',
+                createdAt: new Date().toISOString(),
+            },
+        }) as unknown as Awaited<
+            ReturnType<typeof organizationService.getUserOrganizations>
+        >[number];
+
+    it("lists the viewer's organizations, scoped to the verified uid", async () => {
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-member' });
+        vi.mocked(organizationService.getUserOrganizations).mockResolvedValue([
+            mkOrgListItem('org-1'),
+        ]);
+
+        const res = await app().request('/api/v1/organizations', {
+            headers: { authorization: 'Bearer t' },
+        });
+
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.data).toHaveLength(1);
+        expect(body.data[0].record.id).toBe('org-1');
+        // The uid comes from the token, never the request — this is what makes
+        // the endpoint non-enumerable.
+        expect(organizationService.getUserOrganizations).toHaveBeenCalledWith('u-member');
+    });
+
+    it('returns an empty array for a viewer in no orgs', async () => {
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-loner' });
+        vi.mocked(organizationService.getUserOrganizations).mockResolvedValue([]);
+
+        const res = await app().request('/api/v1/organizations', {
+            headers: { authorization: 'Bearer t' },
+        });
+
+        expect(res.status).toBe(200);
+        expect((await res.json()).data).toEqual([]);
+    });
+
+    it('401s when no auth is provided', async () => {
+        const res = await app().request('/api/v1/organizations');
+        expect(res.status).toBe(401);
+    });
+});
 
 describe('GET /api/v1/organizations/:orgId', () => {
     beforeEach(() => {

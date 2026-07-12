@@ -9,6 +9,7 @@ import { notificationsRoute } from './adapters/inbound/rest/notifications.js';
 import { screeningRoute } from './adapters/inbound/rest/screening.js';
 import { usersChannelsRoute } from './adapters/inbound/rest/users-channels.js';
 import { usersActionsRoute } from './adapters/inbound/rest/users-actions.js';
+import { usersMeRoute } from './adapters/inbound/rest/users-me.js';
 import { callForwardingLookupRoute } from './adapters/inbound/rest/call-forwarding-lookup.js';
 import { rateLimitCheckRoute } from './adapters/inbound/rest/rate-limit-check.js';
 import { promptsRoute } from './adapters/inbound/rest/prompts.js';
@@ -115,6 +116,10 @@ export function app(): Hono {
     // claim + notification badge resets. Uses the (hosted) OrganizationService for
     // the membership check + org-claim denormalization. Mounted after the `/me/*`
     // routes; its literal paths don't collide with them.
+    // Viewer profile read (`users/me`) — F5. The last core-api read on the
+    // authenticated critical path: requireProfile() hits it on every dashboard
+    // render. Mounted alongside the other literal `/users/*` paths.
+    a.route('/api/v1/users', usersMeRoute);
     a.route('/api/v1/users', usersActionsRoute);
 
     // Call-forwarding reverse-index (`/api/v1/call-forwarding`, system-auth) —

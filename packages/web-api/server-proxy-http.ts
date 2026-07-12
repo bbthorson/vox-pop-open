@@ -57,6 +57,101 @@ async function fetchPromptViaBff(promptId: string, bff: string): Promise<PromptV
 }
 
 /**
+ * Resolve the bearer token this request should carry upstream: the incoming
+ * `Authorization` header when middleware set one (the SSR pipeline does), else
+ * the session cookie. Returns the RAW token — no `Bearer ` prefix — so callers
+ * can both forward it and inspect it.
+ *
+ * Extracted so `getJson` and `fetchViewerProfile` cannot drift apart about
+ * *which* token is in play. That drift is not hypothetical: reading only the
+ * cookie here would make the viewer check below silently fail in the SSR
+ * pipeline (where the header, not the cookie, is the source), which would
+ * quietly disable the BFF route for every profile read.
+ */
+async function resolveBearerToken(): Promise<string | null> {
+    try {
+        const h = await headers();
+        const fromHeader = h.get('authorization');
+        if (fromHeader) return fromHeader.replace(/^Bearer\s+/i, '');
+    } catch {
+        // headers() can throw outside a request scope — fall through to cookie.
+    }
+
+    try {
+        const cookieStore = await cookies();
+        return cookieStore.get(SESSION_COOKIE_NAME)?.value ?? null;
+    } catch {
+        // cookies() can throw in some edge contexts — treat as unauthenticated.
+        return null;
+    }
+}
+
+/**
+ * Read the `sub` (uid) claim out of a Firebase ID token / session cookie
+ * WITHOUT verifying it.
+ *
+ * ⚠️ The result is untrusted, and is used for exactly one thing: deciding which
+ * *endpoint* to call. It never grants access. Both candidate endpoints verify
+ * the token server-side, so a forged cookie claiming someone else's `sub` buys
+ * nothing — it routes to the BFF's `/users/me`, which rejects the bad token with
+ * a 401. Never promote this to an authorization decision.
+ */
+function decodeUidClaim(token: string): string | null {
+    try {
+        const payload = token.split('.')[1];
+        if (!payload) return null;
+        const json = Buffer.from(payload.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString(
+            'utf8',
+        );
+        const sub = (JSON.parse(json) as { sub?: unknown }).sub;
+        return typeof sub === 'string' && sub.length > 0 ? sub : null;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * F5: load a user profile, from the BFF when the gate is on AND the requested
+ * uid is the viewer's own.
+ *
+ * The two sides are shaped differently on purpose. core-api exposes
+ * `/api/v1/users/{uid}` — an *addressable* read taking the uid as a path param.
+ * The BFF deliberately exposes only `/api/v1/users/me`, scoped to the verified
+ * token: a viewer can read their own profile and nobody else's, which removes
+ * profile enumeration as a capability instead of merely guarding it.
+ *
+ * That asymmetry means a naive swap would make the `uid` argument a lie — a
+ * caller asking for *someone else's* profile would silently receive their own.
+ * Silent wrong data is the worst failure mode available here, and it would be
+ * invisible in review, so we don't rely on "no caller does that today". Instead
+ * we compare the requested uid against the token's own `sub` claim and only take
+ * the `/me` route when they agree; anything else keeps the addressable core-api
+ * path, where the uid still means what it says.
+ *
+ * When core-api retires (F7) that fallback disappears, and this must become an
+ * explicit failure rather than a silent `/me` — either a BFF `/users/{uid}` that
+ * 403s on a non-viewer uid, or a throw here.
+ */
+async function fetchViewerProfile(uid: string): Promise<UserByUidResult> {
+    const bff = bffBase();
+
+    if (bff) {
+        const token = await resolveBearerToken();
+        const viewerUid = token ? decodeUidClaim(token) : null;
+        if (viewerUid && viewerUid === uid) {
+            return getJson(`/api/v1/users/me`, ProfileViewSchema.nullable(), {
+                allowNull: true,
+                base: bff,
+            });
+        }
+    }
+
+    return getJson(`/api/v1/users/${encodeURIComponent(uid)}`, ProfileViewSchema.nullable(), {
+        allowNull: true,
+    });
+}
+
+/**
  * Convert a Date to ISO string, returning undefined for missing or Invalid
  * Date inputs. Defends the orchestrator URL-builders against malformed Date
  * filters — `Invalid Date.toISOString()` throws RangeError, which would
@@ -155,23 +250,8 @@ async function getJson<S extends z.ZodTypeAny>(
     // calling core-api cross-origin, browsers wouldn't attach the
     // apps/web session cookie anyway, and Authorization: Bearer is the
     // portable transport.
-    const h = await headers();
-    const authFromHeader = h.get('authorization');
-    let authHeader: string | null = authFromHeader;
-    if (!authHeader) {
-        // No upstream Authorization — pull the session cookie value and
-        // re-wrap it as a Bearer token. In the RSC context, `cookies()`
-        // returns the incoming cookie store.
-        try {
-            const cookieStore = await cookies();
-            const sessionCookie = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-            if (sessionCookie) {
-                authHeader = `Bearer ${sessionCookie}`;
-            }
-        } catch {
-            // cookies() can throw in some edge contexts — silent fallthrough.
-        }
-    }
+    const token = await resolveBearerToken();
+    const authHeader = token ? `Bearer ${token}` : null;
 
     const res = await fetch(`${base}${path}`, {
         headers: authHeader ? { authorization: authHeader } : {},
@@ -612,11 +692,7 @@ export const httpImpl = {
         // ProfileViewBasic shape. Both parse through `ProfileViewSchema`
         // (admin-tier) because all extensions above Basic are optional.
         getCachedUserByUid: cache(async (uid: string): Promise<UserByUidResult> => {
-            return getJson(
-                `/api/v1/users/${encodeURIComponent(uid)}`,
-                ProfileViewSchema.nullable(),
-                { allowNull: true },
-            );
+            return fetchViewerProfile(uid);
         }),
         getCachedUserData: cache(async (handle: string): Promise<UserDataResult> => {
             return getJson(
@@ -628,11 +704,7 @@ export const httpImpl = {
         getUserDataByUid: async (uid: string): Promise<UserDataByUidResult> => {
             // Non-cached variant — twins above wrap; this one exists for
             // callers that want to skip per-render dedup.
-            return getJson(
-                `/api/v1/users/${encodeURIComponent(uid)}`,
-                ProfileViewSchema.nullable(),
-                { allowNull: true },
-            );
+            return fetchViewerProfile(uid);
         },
     },
     organizations: {
@@ -642,9 +714,16 @@ export const httpImpl = {
             // the canonical behavior: you can only list the orgs for
             // yourself. First authenticated port: requires a valid session
             // cookie to forward, or the endpoint 401s.
+            //
+            // F5: the BFF's equivalent (`GET /api/v1/organizations`) is
+            // viewer-scoped the same way — uid comes from the verified token,
+            // never the path — so the ignored arg means the same thing on both
+            // sides and the swap is behaviour-preserving.
+            const bff = bffBase();
             return getJson(
-                `/api/v1/users/me/organizations`,
+                bff ? `/api/v1/organizations` : `/api/v1/users/me/organizations`,
                 z.array(OrganizationViewSchema),
+                bff ? { base: bff } : undefined,
             );
         },
     },

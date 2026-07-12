@@ -188,6 +188,35 @@ app.openapi(getOrgRoute, async (c) => {
 // POST / — create an organization
 // ---------------------------------------------------------------------------
 
+/**
+ * Stream 4 F5. The viewer's own org memberships — the list the dashboard and
+ * settings pages use to render the org switcher. Distinct from `GET /{orgId}`,
+ * which resolves ONE org the viewer already knows the id of; there was no way
+ * to ask "which orgs am I in?", so apps/web still had to reach core-api for it.
+ *
+ * Scoped to the caller by construction: the uid comes from the verified token,
+ * never a parameter, so this cannot be used to enumerate someone else's orgs.
+ */
+const listMyOrgsRoute = createRoute({
+    method: 'get',
+    path: '/',
+    tags: ['Organizations'],
+    summary: "List the authenticated viewer's organizations",
+    description:
+        "Returns every organization the viewer is a member of (owner, admin, or member). Scoped to the caller's own uid; empty array when they belong to none.",
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
+    responses: {
+        200: jsonResponse(z.array(OrganizationViewSchema), "The viewer's organizations"),
+        401: errorResponse('Not authenticated'),
+    },
+});
+
+app.openapi(listMyOrgsRoute, async (c) => {
+    const uid = c.get('viewerUid')!;
+    const orgs = await organizationService.getUserOrganizations(uid);
+    return c.json({ success: true as const, data: orgs }, 200);
+});
+
 const createOrgRoute = createRoute({
     method: 'post',
     path: '/',

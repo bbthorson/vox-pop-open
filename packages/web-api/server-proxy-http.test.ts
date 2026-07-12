@@ -1803,4 +1803,168 @@ describe('VOXPOP_API_BASE_URL — F5 Antiphony-backed dashboard reads', () => {
         const [url] = fetchMock.mock.calls[0];
         expect(url).toBe('https://core-api.example.com/api/v1/users/user-uid/prompts?limit=20');
     });
+
+    // ---- F5: user profile + org list (the last two core-api reads on the
+    // authenticated critical path). Each is pinned on BOTH sides of the gate —
+    // the fallback matters as much as the new path, since unsetting the env is
+    // the rollback plan.
+
+    const profileWire = {
+        id: 'user-uid',
+        handle: 'brad',
+        bio: null,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        stats: { followers: 0, following: 0, prompts: 0 },
+    };
+
+    /**
+     * A token shaped like a Firebase session cookie / ID token: three dot-
+     * separated segments with a base64url JSON payload carrying `sub`. Only the
+     * payload is ever read (unverified, and only to pick a route), so the header
+     * and signature can be anything.
+     */
+    const jwtWithSub = (sub: string) => {
+        const payload = Buffer.from(JSON.stringify({ sub }))
+            .toString('base64')
+            .replace(/\+/g, '-')
+            .replace(/\//g, '_')
+            .replace(/=+$/, '');
+        return `h.${payload}.sig`;
+    };
+
+    it('routes getCachedUserByUid to the BFF /users/me when the uid IS the viewer', async () => {
+        process.env.VOXPOP_API_BASE_URL = 'https://bff.example.com';
+        process.env.CORE_API_BASE_URL = 'https://core-api.example.com';
+        sessionPresent(jwtWithSub('user-uid'));
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            status: 200,
+            json: async () => ({ success: true, data: profileWire }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        const result = await httpImpl.users!.getCachedUserByUid!('user-uid');
+
+        const [url] = fetchMock.mock.calls[0];
+        // `/me`, NOT `/users/user-uid` — the BFF derives the viewer from the
+        // token, so the uid argument is deliberately not in the path.
+        expect(url).toBe('https://bff.example.com/api/v1/users/me');
+        expect(result?.handle).toBe('brad');
+    });
+
+    it('reads the viewer uid from the Authorization HEADER, not just the cookie', async () => {
+        process.env.VOXPOP_API_BASE_URL = 'https://bff.example.com';
+        process.env.CORE_API_BASE_URL = 'https://core-api.example.com';
+        // The SSR pipeline sets an upstream Authorization header and there is no
+        // cookie. A viewer check that only consulted `cookies()` would find no
+        // uid here, decide "not the viewer", and silently route every profile
+        // read back to core-api — disabling the F5 gate without failing.
+        mockHeaders.mockResolvedValue(fakeHeaders(`Bearer ${jwtWithSub('header-uid')}`));
+        mockCookies.mockResolvedValue(fakeCookies(null));
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            status: 200,
+            json: async () => ({ success: true, data: profileWire }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.users!.getUserDataByUid!('header-uid');
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://bff.example.com/api/v1/users/me');
+    });
+
+    it('does NOT serve the viewer their own profile when a DIFFERENT uid is requested', async () => {
+        process.env.VOXPOP_API_BASE_URL = 'https://bff.example.com';
+        process.env.CORE_API_BASE_URL = 'https://core-api.example.com';
+        // Viewer is `user-uid`, but the caller asks for someone else.
+        sessionPresent(jwtWithSub('user-uid'));
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            status: 200,
+            json: async () => ({ success: true, data: profileWire }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.users!.getUserDataByUid!('someone-else');
+
+        // Must NOT hit `/users/me` — that would silently return the VIEWER'S
+        // profile in response to a request for a different user. Wrong data is
+        // worse than a stale path, so it stays on the addressable core-api read.
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://core-api.example.com/api/v1/users/someone-else');
+    });
+
+    it('falls back to core-api when the token carries no readable uid claim', async () => {
+        process.env.VOXPOP_API_BASE_URL = 'https://bff.example.com';
+        process.env.CORE_API_BASE_URL = 'https://core-api.example.com';
+        // An opaque, non-JWT cookie — we cannot prove the uid is the viewer's,
+        // so we must not assume it is.
+        sessionPresent('opaque-not-a-jwt');
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            status: 200,
+            json: async () => ({ success: true, data: profileWire }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        // The non-cached twin: `getCachedUserByUid` is React `cache()`-wrapped,
+        // so calling it again with a uid an earlier test already fetched would
+        // be served from the memo and never hit the transport at all.
+        await httpImpl.users!.getUserDataByUid!('user-uid');
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://core-api.example.com/api/v1/users/user-uid');
+    });
+
+    it('falls back to the addressable core-api /users/{uid} when the gate is off', async () => {
+        delete process.env.VOXPOP_API_BASE_URL;
+        process.env.CORE_API_BASE_URL = 'https://core-api.example.com';
+        sessionPresent('core-session');
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            status: 200,
+            json: async () => ({ success: true, data: profileWire }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.users!.getUserDataByUid!('user-uid');
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://core-api.example.com/api/v1/users/user-uid');
+    });
+
+    it('routes getUserOrganizations to the BFF /organizations when the gate is on', async () => {
+        process.env.VOXPOP_API_BASE_URL = 'https://bff.example.com';
+        process.env.CORE_API_BASE_URL = 'https://core-api.example.com';
+        sessionPresent('bff-session');
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            status: 200,
+            json: async () => ({ success: true, data: [] }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.organizations!.getUserOrganizations!('ignored-uid');
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://bff.example.com/api/v1/organizations');
+    });
+
+    it('falls back to core-api /users/me/organizations when the gate is off', async () => {
+        delete process.env.VOXPOP_API_BASE_URL;
+        process.env.CORE_API_BASE_URL = 'https://core-api.example.com';
+        sessionPresent('core-session');
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            status: 200,
+            json: async () => ({ success: true, data: [] }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.organizations!.getUserOrganizations!('ignored-uid');
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://core-api.example.com/api/v1/users/me/organizations');
+    });
 });
