@@ -30,10 +30,16 @@ await build({
     sourcemap: true,
     minify: false,
     logLevel: 'info',
-    define: {
-        'process.env.COMMIT_SHA': JSON.stringify(process.env.COMMIT_SHA ?? 'dev'),
-        'process.env.BUILD_TIME': JSON.stringify(new Date().toISOString()),
-    },
+    // NO `define` for COMMIT_SHA / BUILD_TIME. esbuild's `define` is a TEXTUAL
+    // substitution performed at build time, so defining them here compiled
+    // `process.env.COMMIT_SHA` in app.ts down to the literal "dev" — the bundle
+    // is built inside Cloud Build, which knows nothing about the git sha. That
+    // left no `process.env` lookup at runtime for Cloud Run's env vars to
+    // override, so /health reported `"sha":"dev"` no matter what was deployed,
+    // and the BFF silently drifted four merged PRs behind master with nothing
+    // to reveal it. Both values are deploy-time metadata, not build constants:
+    // they now come from the real environment (set by .github/workflows/
+    // deploy-bff.yml), and app.ts's `?? 'dev'` fallback still covers local dev.
     banner: {
         js: "import { createRequire as __createRequire } from 'module'; const require = __createRequire(import.meta.url);",
     },
