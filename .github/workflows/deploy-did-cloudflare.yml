@@ -1,0 +1,49 @@
+name: Deploy app-DID document (Cloudflare Pages)
+
+# Publishes infra/did-web/public to the Cloudflare Pages project `voxpop-did`,
+# which serves did.voxpop.audio/.well-known/did.json — the did:web document for
+# Antiphony's `voxpop` app DID. See infra/did-web/README.md.
+#
+# There is nothing to build: it's a static directory. wrangler is invoked from
+# INSIDE infra/did-web for the same reason as the marketing workflow — from the
+# repo root, Cloudflare Pages misdetects the top-level `functions/` dir (Firebase
+# Cloud Functions) as Pages Functions and tries to bundle it.
+#
+# Secrets required (repo Settings -> Secrets -> Actions) — same ones the
+# marketing workflow already uses:
+#   CLOUDFLARE_API_TOKEN  — token with the "Cloudflare Pages: Edit" permission
+#   CLOUDFLARE_ACCOUNT_ID — the account that owns the voxpop-did project
+
+on:
+    push:
+        branches:
+            - master
+        paths:
+            - 'infra/did-web/**'
+            - '.github/workflows/deploy-did-cloudflare.yml'
+    workflow_dispatch:
+
+jobs:
+    deploy_did_cloudflare:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+
+            - name: Deploy to Cloudflare Pages (direct upload)
+              uses: cloudflare/wrangler-action@v3
+              with:
+                  apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+                  accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+                  workingDirectory: infra/did-web
+                  command: pages deploy public --project-name=voxpop-did --branch=master
+
+            - name: Verify the document resolves
+              run: |
+                  # The app DID is load-bearing (it's the authority in every post
+                  # URI), so fail the deploy loudly if the document 404s or its
+                  # `id` drifts from the domain it's served at.
+                  sleep 10
+                  BODY=$(curl -fsS https://did.voxpop.audio/.well-known/did.json)
+                  echo "$BODY"
+                  echo "$BODY" | grep -q '"id": *"did:web:did.voxpop.audio"' \
+                    || { echo "::error::did.json id does not match did:web:did.voxpop.audio"; exit 1; }

@@ -80,6 +80,8 @@ apps/web/public/sw.js
 !/scripts/migrate-reply-notes-to-enrichments.ts
 !/scripts/migrate-reply-ai-fields-to-enrichments.ts
 !/scripts/migrate-crm-notes-to-enrichments.ts
+!/scripts/migrate-app-did-and-author.ts
+!/scripts/nuke-legacy-content.ts
 !/scripts/revoke-audio-download-tokens.ts
 !/scripts/preflight.mjs
 
