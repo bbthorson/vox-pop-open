@@ -15,6 +15,7 @@ import { rateLimitCheckRoute } from './adapters/inbound/rest/rate-limit-check.js
 import { promptsRoute } from './adapters/inbound/rest/prompts.js';
 import { repliesRoute } from './adapters/inbound/rest/replies.js';
 import { repliesSystemRoute } from './adapters/inbound/rest/replies-system.js';
+import { peopleRoute } from './adapters/inbound/rest/people.js';
 
 /**
  * Hono app factory for the Vox Pop BFF (`@vox-pop/api`) — the app-layer
@@ -143,6 +144,11 @@ export function app(): Hono {
     // Create-reply on behalf of a caller with no Firebase bearer (apps/telephony's
     // IVR flow, system-auth) — unblocks telephony's repoint at this BFF (A5 part 1).
     a.route('/api/v1/system/replies', repliesSystemRoute);
+
+    // People (F5) — the viewer's audience, read from the write-time rollup that
+    // `createReplyOrchestrated` maintains. Replaces core-api's
+    // `/users/me/audience`, which recomputed it from every prompt and reply.
+    a.route('/api/v1/people', peopleRoute);
 
     // 5. Error handler — last, via onError so it catches throws from any
     //    middleware or handler above.

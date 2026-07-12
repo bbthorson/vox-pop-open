@@ -661,6 +661,19 @@ export const httpImpl = {
             // person derives from auth, so it's a "me" read. Endpoint requires
             // auth; truthy orgId scopes to org context, null / undefined /
             // empty string = personal context.
+            //
+            // F5: the BFF serves the same `EnrichedReplier[]` contract from a
+            // write-time rollup instead of recomputing it from every prompt and
+            // reply. It takes NO orgId — org scoping existed only to point the
+            // recompute at an org's prompts, and orgs are deferred; when they
+            // land, the projection gains an owner dimension rather than the read
+            // gaining a filter. A caller in org context therefore falls back to
+            // core-api, so the org path keeps working until core-api retires.
+            const bff = bffBase();
+            if (bff && !orgId) {
+                return getJson('/api/v1/people', z.array(EnrichedReplierSchema), { base: bff });
+            }
+
             const path = withQuery('/api/v1/users/me/audience', {
                 orgId: orgId || undefined,
             });

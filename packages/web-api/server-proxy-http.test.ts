@@ -1967,4 +1967,46 @@ describe('VOXPOP_API_BASE_URL — F5 Antiphony-backed dashboard reads', () => {
         const [url] = fetchMock.mock.calls[0];
         expect(url).toBe('https://core-api.example.com/api/v1/users/me/organizations');
     });
+
+    // ---- F5 pt.2: People. The BFF serves the same `EnrichedReplier[]` contract
+    // from a write-time rollup instead of recomputing it from every prompt and
+    // every reply. Both sides of the gate are pinned, as above.
+
+    it('routes getPeopleList to the BFF projection-backed /people when the gate is on', async () => {
+        process.env.VOXPOP_API_BASE_URL = 'https://bff.example.com';
+        process.env.CORE_API_BASE_URL = 'https://core-api.example.com';
+        sessionPresent('bff-session');
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            status: 200,
+            json: async () => ({ success: true, data: [] }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.feeds!.getPeopleList!('ignored-uid', null);
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://bff.example.com/api/v1/people');
+    });
+
+    it('keeps an ORG-context people list on core-api (the BFF projection has no org dimension)', async () => {
+        process.env.VOXPOP_API_BASE_URL = 'https://bff.example.com';
+        process.env.CORE_API_BASE_URL = 'https://core-api.example.com';
+        sessionPresent('bff-session');
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            status: 200,
+            json: async () => ({ success: true, data: [] }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.feeds!.getPeopleList!('ignored-uid', 'org-7');
+
+        // Orgs are deferred and the projection is keyed by owner uid only. An
+        // org-context caller must keep working until core-api retires — and,
+        // more importantly, must NOT silently receive the viewer's PERSONAL
+        // audience in place of the org's. So it falls back rather than degrades.
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://core-api.example.com/api/v1/users/me/audience?orgId=org-7');
+    });
 });

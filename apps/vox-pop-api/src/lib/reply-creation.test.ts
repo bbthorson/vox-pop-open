@@ -22,6 +22,10 @@ vi.mock('./enrichment-queue.js', () => ({
     enqueueReplyEnrichment: vi.fn(),
 }));
 
+vi.mock('../adapters/outbound/firebase/people-projection.js', () => ({
+    recordPersonReply: vi.fn(),
+}));
+
 process.env.LOG_LEVEL = 'silent';
 
 const { callAntiphonyJson } = await import('./antiphony-client.js');
@@ -29,6 +33,7 @@ const { loadUserProfile } = await import('../adapters/outbound/firebase/user-pro
 const { notifyNewReply } = await import('../adapters/outbound/firebase/reply-notifications.js');
 const { incrementPromptReplyCount } = await import('../adapters/outbound/firebase/prompt-app-state.js');
 const { enqueueReplyEnrichment } = await import('./enrichment-queue.js');
+const { recordPersonReply } = await import('../adapters/outbound/firebase/people-projection.js');
 const { resolveReplyRefs, createReplyOrchestrated } = await import('./reply-creation.js');
 
 function fakeContext(requestId = 'req-1'): Context {
@@ -165,6 +170,93 @@ describe('createReplyOrchestrated', () => {
         // parent.uri's last segment is "r1" — must NOT be what's incremented.
         await vi.waitFor(() => expect(incrementPromptReplyCount).toHaveBeenCalledWith('p1'));
         expect(incrementPromptReplyCount).not.toHaveBeenCalledWith('r1');
+    });
+
+    // ---- People projection (F5). Maintained here because this orchestrator is
+    // the one place every reply — user-auth and telephony system-auth alike —
+    // passes through exactly once. Replaces the `trackNewReplier` Cloud Function,
+    // which fired on `replies/{replyId}` writes that no longer happen.
+
+    it('records the replier against the PROMPT AUTHOR audience on a direct reply', async () => {
+        const parent = promptView(); // authored by "prompt-author"
+        vi.mocked(callAntiphonyJson)
+            .mockResolvedValueOnce({ ok: true, status: 200, data: parent })
+            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-new' } });
+
+        await createReplyOrchestrated(fakeContext(), {
+            authorUid: 'responder-uid',
+            parentPostId: 'p1',
+            text: 'here is my answer',
+        });
+
+        await vi.waitFor(() =>
+            expect(recordPersonReply).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    ownerUid: parent.authorId,
+                    personUid: 'responder-uid',
+                }),
+            ),
+        );
+    });
+
+    it('attributes a reply-to-a-reply to the THREAD ROOT author, not the parent author', async () => {
+        // parent is itself a reply (authored by someone else); the audience this
+        // belongs to is the ROOT prompt author's, so the root must be resolved.
+        const parent = replyView();
+        const root = promptView();
+        vi.mocked(callAntiphonyJson)
+            .mockResolvedValueOnce({ ok: true, status: 200, data: parent })
+            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-nested' } })
+            .mockResolvedValueOnce({ ok: true, status: 200, data: root }); // root fetch
+
+        await createReplyOrchestrated(fakeContext(), {
+            authorUid: 'u-2',
+            parentPostId: 'r1',
+            text: 'jumping in',
+        });
+
+        await vi.waitFor(() =>
+            expect(recordPersonReply).toHaveBeenCalledWith(
+                expect.objectContaining({ ownerUid: root.authorId, personUid: 'u-2' }),
+            ),
+        );
+        expect(recordPersonReply).not.toHaveBeenCalledWith(
+            expect.objectContaining({ ownerUid: parent.authorId }),
+        );
+    });
+
+    it('does NOT add a self-reply to your own audience', async () => {
+        const parent = promptView();
+        vi.mocked(callAntiphonyJson)
+            .mockResolvedValueOnce({ ok: true, status: 200, data: parent })
+            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-self' } });
+
+        await createReplyOrchestrated(fakeContext(), {
+            // The prompt's own author replying to their own prompt.
+            authorUid: parent.authorId,
+            parentPostId: 'p1',
+            text: 'following up on my own prompt',
+        });
+
+        // Give the best-effort follow-ups a tick to run before asserting absence.
+        await vi.waitFor(() => expect(incrementPromptReplyCount).toHaveBeenCalled());
+        expect(recordPersonReply).not.toHaveBeenCalled();
+    });
+
+    it('a people-projection failure does not surface as an orchestration failure', async () => {
+        const parent = promptView();
+        vi.mocked(callAntiphonyJson)
+            .mockResolvedValueOnce({ ok: true, status: 200, data: parent })
+            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-new' } });
+        vi.mocked(recordPersonReply).mockRejectedValue(new Error('Firestore is down'));
+
+        const result = await createReplyOrchestrated(fakeContext(), {
+            authorUid: 'responder-uid',
+            parentPostId: 'p1',
+            text: 'the reply must still succeed',
+        });
+
+        expect(result.ok).toBe(true);
     });
 
     it('an app-state increment failure does not surface as an orchestration failure', async () => {

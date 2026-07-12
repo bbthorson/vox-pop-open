@@ -5,6 +5,7 @@ import { callAntiphonyJson, type AntiphonyResult } from './antiphony-client.js';
 import { loadUserProfile } from '../adapters/outbound/firebase/user-profile-read.js';
 import { notifyNewReply } from '../adapters/outbound/firebase/reply-notifications.js';
 import { incrementPromptReplyCount } from '../adapters/outbound/firebase/prompt-app-state.js';
+import { recordPersonReply } from '../adapters/outbound/firebase/people-projection.js';
 import { enqueueReplyEnrichment } from './enrichment-queue.js';
 import { logger } from './logger.js';
 
@@ -139,7 +140,54 @@ export async function createReplyOrchestrated(
         logger.error({ err, requestId, postId, rootPostId }, '[reply-creation] prompt-app-state increment failed');
     });
 
+    // People projection (F5) — maintain the audience rollup here, at the one
+    // place every reply passes through exactly once. Replaces the `trackNewReplier`
+    // Cloud Function, which fired on `replies/{replyId}` writes that no longer
+    // happen now that replies are Antiphony posts.
+    recordAudienceReplyBestEffort(c, { parentView, reply, authorUid }).catch((err) => {
+        logger.error({ err, requestId, postId }, '[reply-creation] people projection failed');
+    });
+
     return createResult;
+}
+
+/**
+ * Attribute a reply to the audience of the thread's ROOT author — the person
+ * whose prompt started it, and whose People list this is.
+ *
+ * The root author is not the same as `parentView.authorId` in general: replying
+ * to a *reply* makes the parent's author the other participant, not the prompt
+ * owner. For the overwhelmingly common case (a direct reply to a prompt) the
+ * parent IS the root, so we read the owner straight off `parentView` and spend
+ * no extra call. Only the deeper case pays for a root fetch, and it does so off
+ * the response path.
+ *
+ * Self-replies are skipped: answering your own prompt does not make you a member
+ * of your own audience.
+ */
+async function recordAudienceReplyBestEffort(
+    c: Context,
+    input: { parentView: AntiphonyPostView; reply: ReplyRef; authorUid: string },
+): Promise<void> {
+    const { parentView, reply, authorUid } = input;
+
+    let ownerUid: string | undefined;
+    if (parentView.kind === 'prompt') {
+        ownerUid = parentView.authorId;
+    } else {
+        const rootPostId = postIdFromUri(reply.root.uri);
+        const rootResult = await callAntiphonyJson<AntiphonyPostView>(
+            c,
+            'GET',
+            `/api/v1/posts/${encodeURIComponent(rootPostId)}`,
+            { actingActor: authorUid },
+        );
+        ownerUid = rootResult.ok ? rootResult.data?.authorId : undefined;
+    }
+
+    if (!ownerUid || ownerUid === authorUid) return;
+
+    await recordPersonReply({ ownerUid, personUid: authorUid, at: new Date() });
 }
 
 /**
