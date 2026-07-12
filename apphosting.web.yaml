@@ -85,11 +85,36 @@ env:
     secret: SESSION_ENCRYPTION_KEY
     availability:
       - RUNTIME
-  # Vox Pop BFF (`@vox-pop/api`) endpoint — serverProxy targets this for the
-  # dashboard's core read path (prompts list, single prompt, reply thread,
-  # replies feed) instead of core-api's legacy endpoints.
+  # ── Vox Pop BFF (`@vox-pop/api`) — the Antiphony-backed read + write path ──
+  # The BFF composes Antiphony `audio.post` records with Vox Pop app-layer
+  # state. Reversible: delete these two and every gated call falls back to
+  # core-api, which stays configured in the base file.
+  #
+  # ⚠️ INBOX-ONLY, and it must stay that way. These belong here rather than in
+  # the shared base because apps/public calls the SAME gated serverProxy method
+  # (`prompts.getCachedPromptData`) to render its anonymous prompt pages — and
+  # the BFF's `GET /prompts/{postId}` is `requireAuth()`. Putting these in
+  # apphosting.yaml would route every unauthenticated visitor on
+  # prompts.voxpop.audio into a 401 and take the public capture surface down.
+  # The public read stays on core-api until the BFF grows a public prompt read.
+  #
+  # BOTH vars must stay set together. `VOXPOP_API_BASE_URL` gates the
+  # server-side reads (prompts list, single prompt, reply thread, replies feed,
+  # profile, orgs, People); `NEXT_PUBLIC_VOXPOP_API_BASE_URL` gates the
+  # browser-side writes (create-prompt, create-reply). With only the reads
+  # flipped, writes land in core-api's legacy Firestore while reads come from
+  # Antiphony — a newly created prompt is saved where nothing reads it, and
+  # appears to vanish.
+  #
+  # Cloud Run, not App Hosting: App Hosting's buildpack can't build a non-Next
+  # Hono service from this monorepo (specs/stream4-forward-plan.md § F0).
   - variable: VOXPOP_API_BASE_URL
     value: "https://vox-pop-api-606365996287.us-east4.run.app"
     availability:
+      - RUNTIME
+  - variable: NEXT_PUBLIC_VOXPOP_API_BASE_URL
+    value: "https://vox-pop-api-606365996287.us-east4.run.app"
+    availability:
+      - BUILD
       - RUNTIME
 
