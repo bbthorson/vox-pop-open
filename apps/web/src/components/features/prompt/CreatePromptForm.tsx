@@ -294,9 +294,10 @@ export default function CreatePromptForm({
             {/*
               AT Protocol publish opt-in. Always visible — the form doesn't
               block on knowing whether the viewer has a linked identity (no
-              need to round-trip /users/me at mount). If unconnected, the
-              /atproto/publish-prompt route returns 409 and a warning toast
-              surfaces; the prompt itself still saves successfully.
+              need to round-trip /users/me at mount). The legacy publish route
+              was removed in F7 A2 pt.2; opting in currently surfaces a
+              non-blocking "coming soon" notice on submit (an Antiphony-native
+              republish is a future feature). The prompt itself always saves.
             */}
             <div className="pt-2">
               <label className="flex items-start gap-3 cursor-pointer">

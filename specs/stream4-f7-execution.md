@@ -68,16 +68,37 @@ each independently deployable in BFF-then-web order.
     reads. Telephony (Stream C, still on core-api) keeps its inbox until
     migrated; `inbox_<uid>` is created lazily on first voicemail. The signin
     cleanup batch therefore no longer touches `prompts/`.
-  - **Deferred to A2 pt.2:** repointing `atproto/publish-prompt` (profile+prompt
-    reads) + `publisher.ts` audio-URL resolution. Blocked on BFF prompt-serving
-    parity — the BFF does not yet serve `GET /prompts/:id` (publish read) or
-    `PATCH /prompts/:id/atproto-uri`. Lower-risk read repoint; split out to keep
-    the identity-critical write path independently reviewable/deployable.
-  - **⚠️ Ops precondition (still open):** `createCustomToken` requires
+  - **A2 pt.2 (done — deleted, not repointed):** `atproto/publish-prompt` +
+    `publisher.ts` turned out to be un-repointable — they read a legacy
+    core-api `PromptRecord` (`audioUrl`) and transform it via
+    `@antiphony/core`'s `promptRecordToLexicon` (deleted in Stream E), and the
+    BFF serves prompts as Antiphony posts, not legacy records. The frontend
+    already gated the call to `!useBff` (BFF path showed "coming soon"), so
+    there was nothing to repoint. **Decision (Brad, 2026-07-13): delete now.**
+    Removed both files + the `use-prompt-creation.ts` legacy call branch (the
+    opt-in now always shows the "coming soon" notice). This also drops apps/web's
+    only consumer of `@antiphony/core/services/atproto-lexicon`, easing Stream E.
+    An Antiphony-native republish is a future feature if wanted.
+  - **✅ Ops precondition (done, 2026-07-13):** `createCustomToken` requires
     `iam.serviceAccounts.signBlob`. The BFF runs on Cloud Run under
-    `firebase-app-hosting-compute@…`. Verify that SA has **Service Account
-    Token Creator** (core-api on App Hosting had this working; Cloud Run may
-    not) before flipping signin in prod.
+    `firebase-app-hosting-compute@vox-pop-simple.iam.gserviceaccount.com`
+    with **ADC (no private key)**, so it must self-sign via the IAM
+    `signBlob` API — which needs that SA to hold **Service Account Token
+    Creator on itself**. It didn't (only `github-deployer` had
+    `serviceAccountUser`); granted with:
+
+    ```
+    gcloud iam service-accounts add-iam-policy-binding \
+      firebase-app-hosting-compute@vox-pop-simple.iam.gserviceaccount.com \
+      --member="serviceAccount:firebase-app-hosting-compute@vox-pop-simple.iam.gserviceaccount.com" \
+      --role="roles/iam.serviceAccountTokenCreator" \
+      --project vox-pop-simple
+    ```
+
+    **This is live-environment IAM state, NOT captured in the repo.** If
+    `vox-pop-simple` is rebuilt or the runtime SA is re-provisioned, re-run
+    the grant or signin will 500 (`Permission 'iam.serviceAccounts.signBlob'
+    is required`) at login time even though deploy + CI are green.
 
 ### Stream B — audio-proxy + embed reads off core-api
 
@@ -163,7 +184,7 @@ prompt-create with a real Antiphony blob ref.
 
 - [x] A1 — OAuth state/session stores (BFF routes + apps/web repoint; merged #722)
 - [x] A2 — identity write path (bluesky-identity + signin routes + callback repoint; inbox seeding deferred)
-- [ ] A2 pt.2 — publish-prompt + publisher read repoint (blocked on BFF prompt-serving parity)
+- [x] A2 pt.2 — publish-prompt + publisher deleted (legacy-only, un-repointable; opt-in now "coming soon")
 - [ ] G1 — session-cookie mint on the BFF + repoint (login-critical; unblocked now)
 - [ ] G2 — rate-limit repoint (unblocked now; BFF route already exists)
 - [ ] G3 — residual serverProxy reads flipped or deleted

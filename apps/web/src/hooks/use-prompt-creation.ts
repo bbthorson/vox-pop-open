@@ -342,34 +342,14 @@ export function usePromptCreation({
         router.push('/dashboard');
       }
 
-      // Fire-and-forget AT Protocol publish if the user opted in.
-      // Non-blocking: the local prompt is already saved; PDS failure
-      // surfaces as a warning toast and doesn't roll back. apps/web's
-      // route handler owns the DPoP session restore + putRecord.
-      // The toast surfaces from /dashboard since navigation has
-      // already happened — `toast` is a global singleton.
-      //
-      // Legacy path only: `/atproto/publish-prompt` reads the prompt from
-      // core-api by id to build the PDS record, so it can't publish a
-      // BFF/Antiphony post (no legacy record exists for `newPromptId`).
-      // Reworking publish-prompt to source the post from Antiphony is a
-      // separate F3 follow-up; until then the opt-in is acknowledged with a
-      // non-blocking notice rather than a failing call.
-      if (publishToAtproto && !useBff) {
-        const publishToastId = toast.loading('Publishing to AT Protocol…');
-        authenticatedApi.postData<{ atUri?: string }>('/atproto/publish-prompt', { promptId: newPromptId })
-          .then((res) => {
-            if (res?.atUri) {
-              toast.success('Published to AT Protocol', { id: publishToastId });
-            } else {
-              toast.dismiss(publishToastId);
-            }
-          })
-          .catch((err) => {
-            const message = err instanceof Error ? err.message : 'Failed to publish to AT Protocol';
-            toast.warning(message, { id: publishToastId });
-          });
-      } else if (publishToAtproto && useBff) {
+      // AT Protocol publish opt-in. The legacy `/atproto/publish-prompt`
+      // path — which read a core-api `PromptRecord` (with `audioUrl`) by id
+      // to build the PDS record via `@antiphony/core` — was removed in F7 A2
+      // pt.2: core-api is being retired and the BFF serves prompts as
+      // Antiphony posts, not legacy records, so there was nothing left to
+      // read. An Antiphony-native republish is a future feature; until then
+      // the opt-in is acknowledged with a non-blocking notice.
+      if (publishToAtproto) {
         toast.info('Publishing to Bluesky for prompts created here is coming soon.');
       }
 

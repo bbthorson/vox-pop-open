@@ -121,10 +121,10 @@ function createHttpStateStore(): NodeSavedStateStore {
 // holds the encryption key and never sees plaintext.
 //
 // Without this persistent store, `getAtprotoOAuthClient().restore(did)`
-// would return `undefined` after every process restart — the publisher
-// would then have no way to call the user's PDS without forcing them
-// to re-authorize. With it, the OAuth client transparently refreshes
-// stale tokens via the saved refresh token.
+// would return `undefined` after every process restart — the OAuth
+// callback/login flow would then have no way to act on the user's PDS
+// without forcing them to re-authorize. With it, the OAuth client
+// transparently refreshes stale tokens via the saved refresh token.
 
 const SESSION_ENDPOINT_PATH = '/api/v1/system/atproto-session';
 
