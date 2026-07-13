@@ -20,7 +20,11 @@ vi.mock('@/lib/atproto/client', () => ({
 const originalFetch = global.fetch;
 let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
-    process.env.CORE_API_BASE_URL = 'http://core-api.test';
+    // Stream 4 F7 A2: the identity system endpoints prefer the BFF base.
+    // Set VOXPOP as primary and clear CORE so assertions are unambiguous;
+    // the transitional CORE fallback is exercised by its own test below.
+    process.env.VOXPOP_API_BASE_URL = 'http://bff.test';
+    delete process.env.CORE_API_BASE_URL;
     process.env.SYSTEM_AUTH_TOKEN = 'test-system-token';
     vi.clearAllMocks();
     fetchMock = vi.fn();
@@ -28,6 +32,7 @@ beforeEach(() => {
 });
 afterEach(() => {
     global.fetch = originalFetch;
+    delete process.env.VOXPOP_API_BASE_URL;
 });
 
 import { GET } from './route';
@@ -45,7 +50,7 @@ describe('GET /api/v1/atproto/callback', () => {
         expect(res.headers.get('location')).toContain('atproto=error');
     });
 
-    it('writes bluesky identity via the core-api system endpoint and redirects on success', async () => {
+    it('writes bluesky identity via the BFF system endpoint and redirects on success', async () => {
         const state = makeState({ uid: 'user-1', handle: 'brad.bsky.social' });
         mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
         fetchMock.mockResolvedValueOnce(
@@ -61,11 +66,11 @@ describe('GET /api/v1/atproto/callback', () => {
         expect(res.status).toBe(307);
         expect(res.headers.get('location')).toContain('atproto=connected');
 
-        // PR-F3b stage 5: the write goes via HTTP to core-api, not
-        // firebase-admin. Verify the request shape.
+        // The write goes via HTTP to the BFF, not firebase-admin.
+        // Verify the request shape.
         expect(fetchMock).toHaveBeenCalledTimes(1);
         const [url, init] = fetchMock.mock.calls[0];
-        expect(url).toBe('http://core-api.test/api/v1/system/users/user-1/bluesky-identity');
+        expect(url).toBe('http://bff.test/api/v1/system/users/user-1/bluesky-identity');
         expect((init as RequestInit).method).toBe('PUT');
         const headers = new Headers((init as RequestInit).headers);
         expect(headers.get('Authorization')).toBe('Bearer test-system-token');
@@ -73,7 +78,28 @@ describe('GET /api/v1/atproto/callback', () => {
         expect(body).toEqual({ handle: 'brad.bsky.social', did: 'did:plc:abc' });
     });
 
-    it('redirects to error?reason=account_missing when core-api returns 404', async () => {
+    it('falls back to CORE_API_BASE_URL when VOXPOP_API_BASE_URL is unset', async () => {
+        delete process.env.VOXPOP_API_BASE_URL;
+        process.env.CORE_API_BASE_URL = 'http://core-api.test';
+
+        const state = makeState({ uid: 'user-1', handle: 'brad.bsky.social' });
+        mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
+        fetchMock.mockResolvedValueOnce(
+            new Response(JSON.stringify({ success: true, data: null }), {
+                status: 200,
+                headers: { 'Content-Type': 'application/json' },
+            }),
+        );
+
+        const req = new NextRequest(`http://localhost/api/v1/atproto/callback?code=abc&state=${state}`);
+        await GET(req);
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('http://core-api.test/api/v1/system/users/user-1/bluesky-identity');
+        delete process.env.CORE_API_BASE_URL;
+    });
+
+    it('redirects to error?reason=account_missing when the BFF returns 404', async () => {
         const state = makeState({ uid: 'missing-uid', handle: 'brad.bsky.social' });
         mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
         fetchMock.mockResolvedValueOnce(
@@ -104,6 +130,7 @@ describe('GET /api/v1/atproto/callback', () => {
     });
 
     it('redirects to error?reason=misconfig when env is missing', async () => {
+        delete process.env.VOXPOP_API_BASE_URL;
         delete process.env.CORE_API_BASE_URL;
 
         const state = makeState({ uid: 'user-1', handle: 'brad.bsky.social' });

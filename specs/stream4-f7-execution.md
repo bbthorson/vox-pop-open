@@ -47,30 +47,37 @@ each independently deployable in BFF-then-web order.
 
 ### Stream A — atproto fully off core-api  *(in progress)*
 
-- **A1 (done, typecheck-green):** port `/api/v1/system/atproto-state/:key` +
+- **A1 (done — merged #722):** port `/api/v1/system/atproto-state/:key` +
   `/api/v1/system/atproto-session/:key` to the BFF (verbatim; same Firestore
   collections `atproto_oauth_states` / `atproto_oauth_sessions` → no data
   migration). Repoint apps/web `src/lib/atproto/client.ts` to
-  `VOXPOP_API_BASE_URL` (with `CORE_API_BASE_URL` fallback). **TODO:** port the
-  two route tests.
-- **A2 (folded in):** relocate the identity/provisioning core from
-  `packages/core/services/users.ts` into the BFF —
-  `findUidByDid`, `ensureUserExists` (seeds the General Inbox prompt),
-  **transactional handle-claiming** (`handles` collection), `setBlueskyIdentity`,
-  custom-token minting. Add BFF routes `/api/v1/system/users/:uid/bluesky-identity`
-  and `/api/v1/system/atproto/signin`. Repoint apps/web `atproto/callback` and
-  `atproto/publish-prompt` (profile+prompt reads) + `publisher.ts` audio-URL
-  resolution to the BFF. Identity-critical — careful review + tests.
-  - **⚠️ Design decision, not a verbatim port:** `ensureUserExists` seeds the
-    General Inbox as a doc in the legacy Firestore `prompts` collection. Post-F6
-    the BFF reads prompts from **Antiphony posts**, so a verbatim port creates
-    an inbox no read path can see (and telephony's `inbox_<uid>` voicemail flow
-    depends on it resolving). Decide: seed it as an Antiphony post via the BFF's
-    create-prompt path, or defer inbox seeding to first telephony use.
-  - **Ops precondition:** `createCustomToken` requires `iam.serviceAccounts.signBlob`.
-    The BFF runs on Cloud Run under `firebase-app-hosting-compute@…` — verify that
-    SA has **Service Account Token Creator** (core-api on App Hosting had this
-    working; Cloud Run may not) before flipping signin.
+  `VOXPOP_API_BASE_URL` (with `CORE_API_BASE_URL` fallback). Both route tests
+  ported (30 cases; +reserved-`__.*__`-key + corrupt-session cleanup from
+  Gemini review).
+- **A2 (identity write path — done, PR pending):** relocated the identity
+  write surface into the BFF `user-identity-write.ts` — `findUserByDid`,
+  `ensureUserStub`, **transactional handle-claiming** (`handles` collection),
+  `setBlueskyIdentity`, `updateUserProfile`, plus Firebase-Auth
+  `createUser`/`createCustomToken`/`deleteUser`. Added BFF routes
+  `/api/v1/system/users/:uid/bluesky-identity` and
+  `/api/v1/system/atproto/signin` (+ tests). Repointed apps/web
+  `atproto/callback` (both flows) to `VOXPOP_API_BASE_URL` (CORE fallback).
+  - **Inbox-seeding decision (Brad, 2026-07-13): defer to first telephony
+    use.** The BFF signin route does NOT seed a General Inbox — a verbatim
+    legacy `prompts/inbox_<uid>` seed is invisible to BFF (Antiphony-post)
+    reads. Telephony (Stream C, still on core-api) keeps its inbox until
+    migrated; `inbox_<uid>` is created lazily on first voicemail. The signin
+    cleanup batch therefore no longer touches `prompts/`.
+  - **Deferred to A2 pt.2:** repointing `atproto/publish-prompt` (profile+prompt
+    reads) + `publisher.ts` audio-URL resolution. Blocked on BFF prompt-serving
+    parity — the BFF does not yet serve `GET /prompts/:id` (publish read) or
+    `PATCH /prompts/:id/atproto-uri`. Lower-risk read repoint; split out to keep
+    the identity-critical write path independently reviewable/deployable.
+  - **⚠️ Ops precondition (still open):** `createCustomToken` requires
+    `iam.serviceAccounts.signBlob`. The BFF runs on Cloud Run under
+    `firebase-app-hosting-compute@…`. Verify that SA has **Service Account
+    Token Creator** (core-api on App Hosting had this working; Cloud Run may
+    not) before flipping signin in prod.
 
 ### Stream B — audio-proxy + embed reads off core-api
 
@@ -154,8 +161,9 @@ prompt-create with a real Antiphony blob ref.
 
 ## Status
 
-- [x] A1 — OAuth state/session stores (BFF routes + apps/web repoint; typecheck green)
-- [ ] A2 — identity/provisioning port (folded into the Stream A PR)
+- [x] A1 — OAuth state/session stores (BFF routes + apps/web repoint; merged #722)
+- [x] A2 — identity write path (bluesky-identity + signin routes + callback repoint; inbox seeding deferred)
+- [ ] A2 pt.2 — publish-prompt + publisher read repoint (blocked on BFF prompt-serving parity)
 - [ ] G1 — session-cookie mint on the BFF + repoint (login-critical; unblocked now)
 - [ ] G2 — rate-limit repoint (unblocked now; BFF route already exists)
 - [ ] G3 — residual serverProxy reads flipped or deleted

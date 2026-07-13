@@ -1,0 +1,189 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { ConflictError } from 'shared/errors';
+
+/**
+ * Tests for `POST /api/v1/system/atproto/signin` (Stream 4 F7 A2).
+ *
+ * System-auth-gated. Two flows:
+ *   - Existing user (findUserByDid hits) → mint a custom token, isNewUser
+ *     false. No writes.
+ *   - New user → createUser → ensureUserStub → claim a handle (with
+ *     collision fallback) → link identity → mint token, isNewUser true.
+ *
+ * On failure after the Auth user is created, the route best-effort cleans
+ * up the orphan (Auth user + Firestore docs) so the DID can be retried. It
+ * does NOT seed an inbox prompt (deferred to telephony — A2 decision), so
+ * the cleanup batch does not touch `prompts/`.
+ */
+
+const findUserByDid = vi.fn();
+const ensureUserStub = vi.fn();
+const updateUserProfile = vi.fn();
+vi.mock('../../outbound/firebase/user-identity-write.js', () => ({
+    findUserByDid,
+    ensureUserStub,
+    updateUserProfile,
+}));
+
+const createUser = vi.fn();
+const createCustomToken = vi.fn();
+const deleteUser = vi.fn();
+
+// Firestore mock — only exercised by the cleanup path. `batchDelete` /
+// `batchCommit` are asserted in the cleanup test.
+const batchDelete = vi.fn();
+const batchCommit = vi.fn();
+const cleanupUserData = vi.fn(() => ({ handle: 'brad' }));
+vi.mock('../../../lib/firebase-admin.js', () => ({
+    getAdminDb: () => ({
+        collection: () => ({ doc: () => ({ get: async () => ({ data: cleanupUserData }) }) }),
+        batch: () => ({ delete: batchDelete, commit: batchCommit }),
+    }),
+    getAdmin: () => ({}),
+    getAdminAuth: () => ({ createUser, createCustomToken, deleteUser }),
+    isUsingEmulator: () => false,
+}));
+
+vi.mock('../../../lib/auth/session-verifier.js', () => ({
+    sessionVerifier: { verifyToken: vi.fn() },
+}));
+
+process.env.LOG_LEVEL = 'silent';
+process.env.SYSTEM_AUTH_TOKEN = 'test-system-token-abcdef-1234567'; // 32 chars
+
+const { app } = await import('../../../app.js');
+
+const withSystemAuth = (extra: Record<string, string> = {}) => ({
+    authorization: 'Bearer test-system-token-abcdef-1234567',
+    'content-type': 'application/json',
+    ...extra,
+});
+
+const validBody = JSON.stringify({ did: 'did:plc:abc', handle: 'brad.bsky.social' });
+
+function post(body: string, headers = withSystemAuth()) {
+    return app().request('/api/v1/system/atproto/signin', { method: 'POST', headers, body });
+}
+
+describe('POST /api/v1/system/atproto/signin', () => {
+    beforeEach(() => {
+        vi.resetAllMocks();
+        cleanupUserData.mockReturnValue({ handle: 'brad' });
+    });
+
+    it('401s without system-auth', async () => {
+        const res = await app().request('/api/v1/system/atproto/signin', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: validBody,
+        });
+        expect(res.status).toBe(401);
+        expect(findUserByDid).not.toHaveBeenCalled();
+    });
+
+    it('400s on invalid JSON body', async () => {
+        const res = await post('not json');
+        expect(res.status).toBe(400);
+    });
+
+    it('400s on malformed did', async () => {
+        const res = await post(JSON.stringify({ did: 'plc:abc', handle: 'brad.bsky.social' }));
+        expect(res.status).toBe(400);
+    });
+
+    it('existing user: mints a token, isNewUser false, no writes', async () => {
+        findUserByDid.mockResolvedValueOnce('existing-uid');
+        createCustomToken.mockResolvedValueOnce('custom-token-existing');
+
+        const res = await post(validBody);
+
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body).toEqual({
+            success: true,
+            data: { customToken: 'custom-token-existing', uid: 'existing-uid', isNewUser: false },
+        });
+        expect(createCustomToken).toHaveBeenCalledWith('existing-uid');
+        expect(createUser).not.toHaveBeenCalled();
+        expect(ensureUserStub).not.toHaveBeenCalled();
+    });
+
+    it('new user: creates auth user, claims handle, links identity, mints token', async () => {
+        findUserByDid.mockResolvedValueOnce(null);
+        createUser.mockResolvedValueOnce({ uid: 'new-uid' });
+        ensureUserStub.mockResolvedValueOnce(true);
+        updateUserProfile.mockResolvedValueOnce(undefined);
+        createCustomToken.mockResolvedValueOnce('custom-token-new');
+
+        const res = await post(validBody);
+
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body).toEqual({
+            success: true,
+            data: { customToken: 'custom-token-new', uid: 'new-uid', isNewUser: true },
+        });
+        // Derived from 'brad.bsky.social' → base handle 'brad'. The handle
+        // claim and identity link are written in the same transaction.
+        expect(updateUserProfile).toHaveBeenCalledWith('new-uid', {
+            handle: 'brad',
+            displayName: 'brad',
+            bluesky: { handle: 'brad.bsky.social', did: 'did:plc:abc' },
+        });
+        expect(createCustomToken).toHaveBeenCalledWith('new-uid');
+    });
+
+    it('new user: falls through to the next candidate on a handle collision', async () => {
+        findUserByDid.mockResolvedValueOnce(null);
+        createUser.mockResolvedValueOnce({ uid: 'new-uid' });
+        ensureUserStub.mockResolvedValueOnce(true);
+        // First candidate ('brad') is taken; second ('brad_2') succeeds.
+        updateUserProfile
+            .mockRejectedValueOnce(new ConflictError('Handle is already taken'))
+            .mockResolvedValueOnce(undefined);
+        createCustomToken.mockResolvedValueOnce('custom-token-new');
+
+        const res = await post(validBody);
+
+        expect(res.status).toBe(200);
+        const bluesky = { handle: 'brad.bsky.social', did: 'did:plc:abc' };
+        expect(updateUserProfile).toHaveBeenNthCalledWith(1, 'new-uid', {
+            handle: 'brad',
+            displayName: 'brad',
+            bluesky,
+        });
+        expect(updateUserProfile).toHaveBeenNthCalledWith(2, 'new-uid', {
+            handle: 'brad_2',
+            displayName: 'brad',
+            bluesky,
+        });
+    });
+
+    it('500s and cleans up the orphan when provisioning fails after auth-user create', async () => {
+        findUserByDid.mockResolvedValueOnce(null);
+        createUser.mockResolvedValueOnce({ uid: 'orphan-uid' });
+        ensureUserStub.mockRejectedValueOnce(new Error('firestore offline'));
+        deleteUser.mockResolvedValueOnce(undefined);
+        batchCommit.mockResolvedValueOnce(undefined);
+
+        const res = await post(validBody);
+
+        expect(res.status).toBe(500);
+        // Auth user is deleted, and the Firestore cleanup batch commits.
+        expect(deleteUser).toHaveBeenCalledWith('orphan-uid');
+        expect(batchCommit).toHaveBeenCalledTimes(1);
+        // No token minted on the failure path.
+        expect(createCustomToken).not.toHaveBeenCalled();
+    });
+
+    it('500s when the auth-user create itself fails (no cleanup needed)', async () => {
+        findUserByDid.mockResolvedValueOnce(null);
+        createUser.mockRejectedValueOnce(new Error('auth unavailable'));
+
+        const res = await post(validBody);
+
+        expect(res.status).toBe(500);
+        expect(deleteUser).not.toHaveBeenCalled();
+        expect(ensureUserStub).not.toHaveBeenCalled();
+    });
+});

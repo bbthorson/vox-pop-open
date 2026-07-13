@@ -18,6 +18,8 @@ import { repliesSystemRoute } from './adapters/inbound/rest/replies-system.js';
 import { peopleRoute } from './adapters/inbound/rest/people.js';
 import { systemAtprotoStateRoute } from './adapters/inbound/rest/system-atproto-state.js';
 import { systemAtprotoSessionRoute } from './adapters/inbound/rest/system-atproto-session.js';
+import { systemBlueskyIdentityRoute } from './adapters/inbound/rest/system-bluesky-identity.js';
+import { systemAtprotoSigninRoute } from './adapters/inbound/rest/system-atproto-signin.js';
 
 /**
  * Hono app factory for the Vox Pop BFF (`@vox-pop/api`) — the app-layer
@@ -158,6 +160,14 @@ export function app(): Hono {
     // Firestore collections + contract, so apps/web only swaps its base URL.
     a.route('/api/v1/system/atproto-state', systemAtprotoStateRoute);
     a.route('/api/v1/system/atproto-session', systemAtprotoSessionRoute);
+
+    // AT Proto identity write path (Stream 4 F7 A2) — the connect + login
+    // flows behind apps/web's `/api/v1/atproto/callback`. System-auth; same
+    // `users`/`handles` collections as core-api, so no data migration.
+    // `atproto/signin` mints a Firebase custom token — needs the Cloud Run
+    // SA to have Service Account Token Creator (see the route's ops note).
+    a.route('/api/v1/system/users', systemBlueskyIdentityRoute);
+    a.route('/api/v1/system/atproto', systemAtprotoSigninRoute);
 
     // 5. Error handler — last, via onError so it catches throws from any
     //    middleware or handler above.

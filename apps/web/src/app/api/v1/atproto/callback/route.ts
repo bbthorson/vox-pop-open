@@ -13,30 +13,40 @@ export const dynamic = 'force-dynamic';
  *
  *   - **`'connect'` (or absent):** existing behaviour — the user was already
  *     signed in and connected their Bluesky identity. Writes `{handle, did}`
- *     to their profile via core-api's system endpoint and redirects to
+ *     to their profile via the BFF's system endpoint and redirects to
  *     `/settings?atproto=connected`.
  *
  *   - **`'login'`:** new AT Proto login flow — the user authenticated via
  *     Bluesky as their primary sign-in. Calls
- *     `POST /api/v1/system/atproto/signin` on core-api to find or create the
+ *     `POST /api/v1/system/atproto/signin` on the BFF to find or create the
  *     Firebase user for this DID, then sets a short-lived HttpOnly
  *     `__atproto_pending_token` cookie and redirects to
  *     `/complete-atproto-login`, where the client exchanges it for a full
  *     Firebase session.
  *
  * Stays on apps/web because the OAuth callback URL is PDS-registered to this
- * origin. Both write operations are delegated to core-api system endpoints —
+ * origin. Both write operations are delegated to the BFF's system endpoints —
  * apps/web has no direct Firestore access here.
  */
 
 const SYSTEM_CALL_TIMEOUT_MS = 5_000;
 
-/** Call core-api to store {handle, did} on an existing user (connect flow). */
+/**
+ * Base URL for the AT Proto identity system endpoints. These moved off the
+ * retiring core-api onto the Vox Pop BFF (Stream 4 F7 A2), so prefer
+ * `VOXPOP_API_BASE_URL` and fall back to `CORE_API_BASE_URL` only for a
+ * transitional deploy where the BFF var isn't set yet.
+ */
+function atprotoSystemBase(): string | undefined {
+    return process.env.VOXPOP_API_BASE_URL ?? process.env.CORE_API_BASE_URL;
+}
+
+/** Call the BFF to store {handle, did} on an existing user (connect flow). */
 async function writeBlueskyIdentity(
     uid: string,
     identity: { handle: string; did: string },
 ): Promise<{ ok: boolean; reason?: string }> {
-    const base = process.env.CORE_API_BASE_URL;
+    const base = atprotoSystemBase();
     const systemToken = process.env.SYSTEM_AUTH_TOKEN;
     if (!base || !systemToken) return { ok: false, reason: 'misconfig' };
 
@@ -63,12 +73,12 @@ async function writeBlueskyIdentity(
     return { ok: true };
 }
 
-/** Call core-api to find/create a Firebase user for this DID (login flow). */
+/** Call the BFF to find/create a Firebase user for this DID (login flow). */
 async function signInWithAtprotoDid(
     did: string,
     handle: string,
 ): Promise<{ ok: boolean; customToken?: string; reason?: string }> {
-    const base = process.env.CORE_API_BASE_URL;
+    const base = atprotoSystemBase();
     const systemToken = process.env.SYSTEM_AUTH_TOKEN;
     if (!base || !systemToken) return { ok: false, reason: 'misconfig' };
 
