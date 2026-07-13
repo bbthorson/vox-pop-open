@@ -330,6 +330,66 @@ describe('GET /api/v1/prompts/:postId', () => {
     });
 });
 
+describe('GET /api/v1/prompts/by-author/:authorId', () => {
+    // F5.5: PUBLIC list powering the creator's public profile. It must scope to
+    // the PATH author (not the viewer) via the acting-actor header — that's
+    // Antiphony's list-by-author mechanism — and must work with no session.
+    it('lists a specific author\'s prompts anonymously, asserting acting-actor = the path author', async () => {
+        const post = fakePost();
+        vi.mocked(callAntiphonyJson).mockResolvedValue({
+            ok: true,
+            status: 200,
+            data: { items: [post], nextCursor: null },
+        });
+        vi.mocked(getPromptAppStates).mockResolvedValue(new Map([['p1', { replyCount: 4, lastReplyAt: undefined }]]));
+
+        // No Authorization header — anonymous visitor.
+        const res = await app().request('/api/v1/prompts/by-author/author-1', { method: 'GET' });
+
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.data.items).toEqual([{ ...post, replyCount: 4, lastReplyAt: undefined }]);
+        expect(body.data.nextCursor).toBeNull();
+
+        expect(callAntiphonyJson).toHaveBeenCalledWith(
+            expect.anything(),
+            'GET',
+            '/api/v1/posts?kind=prompt&limit=100',
+            // The requested author, NOT the viewer — this is the whole point.
+            expect.objectContaining({ actingActor: 'author-1' }),
+        );
+        expect(getPromptAppStates).toHaveBeenCalledWith(['p1']);
+    });
+
+    it('forwards a caller-supplied limit and cursor', async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: { items: [], nextCursor: null } });
+
+        await app().request('/api/v1/prompts/by-author/author-1?limit=5&cursor=abc', { method: 'GET' });
+
+        expect(callAntiphonyJson).toHaveBeenCalledWith(
+            expect.anything(),
+            'GET',
+            '/api/v1/posts?kind=prompt&limit=5&cursor=abc',
+            expect.objectContaining({ actingActor: 'author-1' }),
+        );
+    });
+
+    it('relays an Antiphony error envelope + status verbatim, without composing', async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue({
+            ok: false,
+            status: 502,
+            errorBody: { success: false, error: { message: 'Upstream service unavailable' }, requestId: 'req-1' },
+        });
+
+        const res = await app().request('/api/v1/prompts/by-author/author-1', { method: 'GET' });
+
+        expect(res.status).toBe(502);
+        const body = await res.json();
+        expect(body.error.message).toBe('Upstream service unavailable');
+        expect(getPromptAppStates).not.toHaveBeenCalled();
+    });
+});
+
 describe('GET /api/v1/prompts/:postId/replies', () => {
     it('401s without auth', async () => {
         const res = await app().request('/api/v1/prompts/p1/replies', { method: 'GET' });

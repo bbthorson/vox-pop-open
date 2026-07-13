@@ -291,6 +291,87 @@ app.openapi(getByIdRoute, async (c) => {
 });
 
 // ---------------------------------------------------------------------------
+// GET /by-author/:authorId — a user's public prompt list (Stream 4 F5.5)
+// ---------------------------------------------------------------------------
+//
+// Powers the public creator profile (`prompts.voxpop.audio/<handle>`): "list
+// the live prompts authored by <user>", rendered to anonymous visitors so they
+// can pick one to reply to. Same composition as `GET /` (Antiphony post +
+// `prompt_app_state` reply counter), but scoped to an ARBITRARY author instead
+// of the viewer's own posts.
+//
+// How the scoping works — and why it's safe: Antiphony's `GET /posts` has no
+// author filter; it lists "the acting-actor's own posts" (see the live
+// OpenAPI: params are `limit,cursor,kind,rootAuthor` only). Asserting
+// `X-Antiphony-Acting-Actor: <authorId>` on a service-token read is therefore
+// Antiphony's *documented* mechanism for "list author X's posts". This is not
+// over-exposure: every post is already public-by-id (the `GET /:postId` read
+// above is `optionalAuth`), so enumerating a user's public prompts grants no
+// capability their profile page doesn't already imply. The per-item `viewer`
+// state comes back computed as if <authorId> were the viewer (isAuthor=true);
+// the profile list ignores it. Public route — no viewer session required.
+
+const byAuthorRoute = createRoute({
+    method: 'get',
+    path: '/by-author/{authorId}',
+    tags: ['Prompts'],
+    summary: "List a user's prompts (public)",
+    description:
+        "Paginated list of the live root posts (kind=prompt) authored by `authorId`, composed with the " +
+        "BFF's own `replyCount`/`lastReplyAt` app-enrichment. Public — this is what the creator's public " +
+        'profile renders to anonymous visitors. Cursor-paginated by post id.',
+    middleware: [optionalAuth(), rateLimit(RATE_LIMITS.read)] as const,
+    request: {
+        params: z.object({
+            authorId: z.string().openapi({ description: 'The author uid whose prompts to list' }),
+        }),
+        query: z.object({
+            limit: z.coerce.number().int().min(1).max(100).optional().openapi({ description: '1–100 (default 100)' }),
+            cursor: z.string().optional().openapi({ description: 'Pagination cursor — the last post id from the prior page' }),
+        }),
+    },
+    responses: {
+        200: jsonResponse(ListResponseSchema, "Paginated, composed list of the author's prompts"),
+        400: errorResponse('Invalid query parameters'),
+        502: errorResponse('Antiphony upstream error'),
+        503: errorResponse('Antiphony client not configured'),
+    },
+});
+
+app.openapi(byAuthorRoute, async (c) => {
+    const { authorId } = c.req.valid('param');
+    const { limit, cursor } = c.req.valid('query');
+    const effectiveLimit = limit ?? 100;
+
+    const qs = new URLSearchParams({ kind: 'prompt', limit: String(effectiveLimit) });
+    if (cursor) qs.set('cursor', cursor);
+
+    // actingActor = the requested author — Antiphony's list-by-author mechanism
+    // (see the block comment above). NOT the viewer: this is a public read.
+    const result = await callAntiphonyJson<{ items: AntiphonyPostView[]; nextCursor: string | null }>(
+        c,
+        'GET',
+        `/api/v1/posts?${qs.toString()}`,
+        { actingActor: authorId },
+    );
+    if (!result.ok || !result.data) {
+        return c.json(
+            result.errorBody ?? errorEnvelope(c, 'Antiphony upstream error'),
+            narrowUpstreamStatus(result.status, [400, 503] as const),
+        );
+    }
+
+    const { items, nextCursor } = result.data;
+    const appStates = await getPromptAppStates(items.map((item) => postIdFromUri(item.uri)));
+    const composed = items.map((item) => {
+        const state = appStates.get(postIdFromUri(item.uri));
+        return { ...item, replyCount: state?.replyCount ?? 0, lastReplyAt: state?.lastReplyAt };
+    });
+
+    return c.json({ success: true as const, data: { items: composed, nextCursor } }, 200);
+});
+
+// ---------------------------------------------------------------------------
 // GET /:postId/replies — thread reads (Stream 4 F2, "read composition")
 // ---------------------------------------------------------------------------
 

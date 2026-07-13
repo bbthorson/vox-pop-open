@@ -9,10 +9,12 @@ import {
     OrgProfileDataSchema,
     ProfileViewSchema,
     PromptViewSchema,
+    PromptViewPublicSchema,
     ReplyViewSchema,
+    ReplyViewPublicSchema,
     UserProfileDataSchema,
 } from 'shared/types/views';
-import type { PromptView } from 'shared/types/views';
+import type { PromptView, UserProfileData } from 'shared/types/views';
 import { APP_CONFIG } from './config/app';
 import { SESSION_COOKIE_NAME } from './constants';
 import { coreApiFetch, withQuery as withQueryCoreApi } from './core-api-fetch';
@@ -644,6 +646,79 @@ export const httpImpl = {
             );
         }),
         getCachedUserProfileData: cache(async (handle: string): Promise<UserProfileDataResult> => {
+            const bff = bffBase();
+            if (bff) {
+                // F5.5: serve the public profile's prompt LIST from the BFF so
+                // its links carry Antiphony post ids — which the single-prompt
+                // read (already on the BFF) can resolve. Before this, the list
+                // came from legacy core-api (Firestore ids) while the prompt
+                // page read Antiphony, so every profile link 404'd.
+                //
+                // Identity (handle→uid + basic profile) deliberately STAYS on
+                // legacy core-api's `/resolve` — the same boundary
+                // getCachedHandleResolution uses. Profile identity isn't an
+                // Antiphony concern; only the prompt list moves.
+                const resolution = await getJson(
+                    `/api/v1/resolve/${encodeURIComponent(handle)}`,
+                    HandleResolutionSchema.nullable(),
+                    { allowNull: true },
+                );
+                // Org handles keep their own getCachedOrgProfileData path; the
+                // profile page only calls THIS in its user branch, so a non-user
+                // (or unresolved) handle is a null.
+                if (!resolution || resolution.type !== 'user') return null;
+                const profileUser = resolution.profile;
+
+                // Per-item parse (matches getPromptsForUser/getFeed): one
+                // malformed prompt must not crash the whole public profile —
+                // skip + log it and render the rest. This applies at BOTH layers:
+                // the wire parse below, and the public-shape validation after
+                // mapping (a valid-wire prompt can still fail the narrower public
+                // schema, e.g. a title under its min length), so neither is
+                // all-or-nothing.
+                const page = await getJson(
+                    `/api/v1/prompts/by-author/${encodeURIComponent(profileUser.id)}`,
+                    z.object({
+                        items: z.array(z.unknown()),
+                        nextCursor: z.string().nullable(),
+                    }),
+                    { base: bff },
+                );
+
+                // Each prompt's author IS the profile owner (matches legacy
+                // hydration + gives the card a real handle); the empty `replies`
+                // slot isn't read by the public profile. `profileUser` is already
+                // validated by the resolve getJson, so the assembled result needs
+                // no further whole-object parse.
+                const publicPromptSchema = PromptViewPublicSchema.extend({
+                    replies: z.array(ReplyViewPublicSchema),
+                });
+                const allPromptsWithReplies: UserProfileData['allPromptsWithReplies'] = [];
+                for (const raw of page.items) {
+                    const wire = PromptSummaryWireSchema.safeParse(raw);
+                    if (!wire.success) {
+                        const recordId = (raw as { record?: { id?: unknown } })?.record?.id;
+                        console.warn(
+                            `[server-proxy] BFF profile prompt parse failed (recordId=${typeof recordId === 'string' ? recordId : 'unknown'}):`,
+                            wire.error.flatten(),
+                        );
+                        continue;
+                    }
+                    const view = promptSummaryToPromptView(wire.data);
+                    const item = publicPromptSchema.safeParse({ ...view, author: profileUser, replies: [] });
+                    if (item.success) {
+                        allPromptsWithReplies.push(item.data);
+                    } else {
+                        console.warn(
+                            `[server-proxy] BFF profile prompt failed public-shape validation (recordId=${view.record.id}):`,
+                            item.error.flatten(),
+                        );
+                    }
+                }
+
+                return { profileUser, allPromptsWithReplies, repliers: [] };
+            }
+
             // Endpoint returns 404 on not-found; in-process counterpart returns null.
             return getJson(
                 `/api/v1/users/${encodeURIComponent(handle)}/profile`,

@@ -2009,4 +2009,94 @@ describe('VOXPOP_API_BASE_URL — F5 Antiphony-backed dashboard reads', () => {
         const [url] = fetchMock.mock.calls[0];
         expect(url).toBe('https://core-api.example.com/api/v1/users/me/audience?orgId=org-7');
     });
+
+    // ---- F5.5: the PUBLIC profile's prompt list. The single-prompt read is
+    // already on the BFF (Antiphony post ids); this moves the LIST there too so
+    // the profile's links resolve. Identity (handle→uid) deliberately stays on
+    // legacy core-api's /resolve — only the prompt list flips.
+
+    it('routes getCachedUserProfileData: resolves the handle on core-api, lists prompts on the BFF', async () => {
+        process.env.VOXPOP_API_BASE_URL = 'https://bff.example.com';
+        process.env.CORE_API_BASE_URL = 'https://core-api.example.com';
+        // Anonymous visitor — the public directory has no session.
+        sessionAbsent();
+        const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+            if (url.includes('/api/v1/resolve/')) {
+                return {
+                    ok: true,
+                    status: 200,
+                    json: async () => ({
+                        success: true,
+                        data: { type: 'user', profile: { id: 'user-uid', handle: 'brad', displayName: 'Brad' } },
+                    }),
+                };
+            }
+            // The BFF by-author prompt list.
+            return {
+                ok: true,
+                status: 200,
+                json: async () => ({ success: true, data: { items: [promptSummaryWire('prompt1')], nextCursor: null } }),
+            };
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        const result = await httpImpl.feeds!.getCachedUserProfileData!('brad');
+
+        const urls = fetchMock.mock.calls.map((c) => c[0]);
+        // Identity resolution stays on legacy core-api...
+        expect(urls).toContain('https://core-api.example.com/api/v1/resolve/brad');
+        // ...but the prompt list comes from the BFF, keyed by the resolved uid.
+        expect(urls).toContain('https://bff.example.com/api/v1/prompts/by-author/user-uid');
+
+        expect(result).not.toBeNull();
+        expect(result!.profileUser.id).toBe('user-uid');
+        expect(result!.allPromptsWithReplies).toHaveLength(1);
+        // Antiphony post id — the whole point (was a legacy Firestore id before).
+        expect(result!.allPromptsWithReplies[0].record.id).toBe('prompt1');
+        // The prompt's author is stamped as the profile owner (not the raw wire
+        // authorId), matching legacy hydration + giving the card a real handle.
+        expect(result!.allPromptsWithReplies[0].author.id).toBe('user-uid');
+        expect(result!.allPromptsWithReplies[0].author.handle).toBe('brad');
+        expect(result!.allPromptsWithReplies[0].replies).toEqual([]);
+        expect(result!.repliers).toEqual([]);
+    });
+
+    it('getCachedUserProfileData returns null for an unresolved handle, never hitting the BFF list', async () => {
+        process.env.VOXPOP_API_BASE_URL = 'https://bff.example.com';
+        process.env.CORE_API_BASE_URL = 'https://core-api.example.com';
+        sessionAbsent();
+        // Resolution 404s ⇒ getJson(allowNull) yields null ⇒ early return.
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: false,
+            status: 404,
+            json: async () => ({ success: false, error: { message: 'not found' }, requestId: 'r' }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        const result = await httpImpl.feeds!.getCachedUserProfileData!('ghostprof');
+
+        expect(result).toBeNull();
+        // Only the resolve call happened — no by-author list for a non-user.
+        expect(fetchMock.mock.calls.every((c) => !String(c[0]).includes('by-author'))).toBe(true);
+    });
+
+    it('getCachedUserProfileData falls back to core-api /users/{handle}/profile when the gate is off', async () => {
+        delete process.env.VOXPOP_API_BASE_URL;
+        process.env.CORE_API_BASE_URL = 'https://core-api.example.com';
+        sessionAbsent();
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            status: 200,
+            json: async () => ({
+                success: true,
+                data: { profileUser: { id: 'legacy-uid' }, allPromptsWithReplies: [], repliers: [] },
+            }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.feeds!.getCachedUserProfileData!('legacyhandle');
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://core-api.example.com/api/v1/users/legacyhandle/profile');
+    });
 });
