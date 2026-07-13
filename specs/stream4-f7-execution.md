@@ -1,0 +1,162 @@
+# Stream 4 F7 execution plan — retire core-api
+
+Concrete, file-level execution plan for **fully retiring `apps/core-api`** (the
+`vox-pop-core-api` App Hosting backend). This supersedes the F7 sketch in
+`stream4-forward-plan.md:171` with the real dependency surface discovered
+2026-07-13.
+
+## Why this is bigger than "delete apps/core-api"
+
+core-api is **not** audio-only. It still backs live, non-audio dependencies with
+no BFF replacement, so it can't be deleted until each is migrated:
+
+| Consumer | What it still uses core-api for |
+|---|---|
+| apps/web atproto | OAuth **state/session KV store**, `bluesky-identity`, `atproto/signin`, `publish-prompt` profile+prompt reads, audio-URL resolution |
+| apps/web **login** | `ensureSessionCookie` (`packages/web-api/session-management.ts`) → `/api/v1/system/auth/mint-session-cookie` on `CORE_API_BASE_URL`. **Every login**; hard failure if core-api dies. No BFF route exists. |
+| apps/web + apps/public **rate limiting** | `packages/web-api/rate-limit.ts` → `/api/v1/system/rate-limit-check` on `CORE_API_BASE_URL`. **Fails open** — deleting core-api silently disables rate limiting on `auth/session`, atproto, csp-report, oembed, seed. (BFF already has the route; this is a repoint.) |
+| apps/web + apps/public **audio playback** | `getAudioProxyUrl` (`packages/web-api/audio.ts`) → `NEXT_PUBLIC_CORE_API_BASE_URL` `/audio?url=` from the browser (dashboard config + `PublicPrompt.tsx`) — same proxy embed uses, but web/public are separate consumers |
+| apps/web **residual serverProxy reads** | Methods in `server-proxy-http.ts` with **no BFF branch** still hit `CORE_API_BASE_URL` even with `VOXPOP_API_BASE_URL` set: `getById` (reply), `getCachedHandleResolution`, `getCachedUserData`/`getCachedUserProfileData` (handle→profile), `getCachedOrgProfileData` (slug), `getPromptsForOrgContext`, `getAllPublicHandles` |
+| apps/embed | public prompt reads (`/prompts/public/:id`), audio proxy (`/audio?url=`) |
+| apps/telephony | canonical users/prompts/replies **fallback** (`CORE_API_BASE_URL`), **and reply creation**: `POST /api/v1/system/replies` with a string `audioUrl` — the BFF's `replies-system.ts` wants a BlobRef embed instead (see Stream C) |
+| audio write paths | authenticated `/audio/upload`, anonymous `/audio/upload-pending` |
+
+### The schema collision (why audio can't just be patched)
+
+The reply write fails in prod: Antiphony rejects `POST /api/v1/posts` with
+`Expected object, received string` at `embed.audio.ref`, because Vox Pop sends a
+string URL while Antiphony (real atproto PDS) wants a blob ref object
+(`{ $type:"blob", ref:{ $link:cid }, mimeType, size }`).
+
+`packages/shared`'s `BlobRefSchema.ref` is `z.string()` and is shared by **both**
+the BFF and the frozen-legacy `packages/core` that the still-running core-api
+uses (`atproto-lexicon.ts`, `audio-posts.ts` sign it as a URL). So the schema
+can't flip to atproto-native until core-api's legacy readers are gone. Decision
+(Brad, 2026-07-13): **Antiphony owns the blob** (upload bytes → real CID ref),
+and we retire core-api rather than fork/union the schema.
+
+## Deploy-ordering constraint (safety-critical)
+
+apps/web (Firebase App Hosting) and the BFF (Cloud Run) are **separate deploys**.
+`VOXPOP_API_BASE_URL` is always set in prod, so apps/web hits the BFF
+immediately. Therefore, **per stream: deploy the BFF (new routes) and verify
+BEFORE the apps/web flip.** This is why the work is sequenced as per-stream PRs,
+each independently deployable in BFF-then-web order.
+
+## Streams
+
+### Stream A — atproto fully off core-api  *(in progress)*
+
+- **A1 (done, typecheck-green):** port `/api/v1/system/atproto-state/:key` +
+  `/api/v1/system/atproto-session/:key` to the BFF (verbatim; same Firestore
+  collections `atproto_oauth_states` / `atproto_oauth_sessions` → no data
+  migration). Repoint apps/web `src/lib/atproto/client.ts` to
+  `VOXPOP_API_BASE_URL` (with `CORE_API_BASE_URL` fallback). **TODO:** port the
+  two route tests.
+- **A2 (folded in):** relocate the identity/provisioning core from
+  `packages/core/services/users.ts` into the BFF —
+  `findUidByDid`, `ensureUserExists` (seeds the General Inbox prompt),
+  **transactional handle-claiming** (`handles` collection), `setBlueskyIdentity`,
+  custom-token minting. Add BFF routes `/api/v1/system/users/:uid/bluesky-identity`
+  and `/api/v1/system/atproto/signin`. Repoint apps/web `atproto/callback` and
+  `atproto/publish-prompt` (profile+prompt reads) + `publisher.ts` audio-URL
+  resolution to the BFF. Identity-critical — careful review + tests.
+  - **⚠️ Design decision, not a verbatim port:** `ensureUserExists` seeds the
+    General Inbox as a doc in the legacy Firestore `prompts` collection. Post-F6
+    the BFF reads prompts from **Antiphony posts**, so a verbatim port creates
+    an inbox no read path can see (and telephony's `inbox_<uid>` voicemail flow
+    depends on it resolving). Decide: seed it as an Antiphony post via the BFF's
+    create-prompt path, or defer inbox seeding to first telephony use.
+  - **Ops precondition:** `createCustomToken` requires `iam.serviceAccounts.signBlob`.
+    The BFF runs on Cloud Run under `firebase-app-hosting-compute@…` — verify that
+    SA has **Service Account Token Creator** (core-api on App Hosting had this
+    working; Cloud Run may not) before flipping signin.
+
+### Stream B — audio-proxy + embed reads off core-api
+
+1. **BFF has no `/api/v1/audio` proxy route today** — add it (broker Antiphony's
+   `GET /api/v1/audio`, mirroring core-api `audio.ts`'s URL-allowlist behavior).
+2. Point `apps/embed` + `packages/embed-ui` at the BFF for public prompt read
+   (BFF already composes this per F5.5) and audio resolve. Update embed
+   config/`.env.production` (`VITE_CORE_API_BASE_URL`) to the BFF origin.
+3. Repoint the **other two** audio-proxy consumers: `packages/web-api/audio.ts`
+   (`getAudioProxyUrl`, browser-side via `NEXT_PUBLIC_CORE_API_BASE_URL`) used
+   by the apps/web dashboard config and apps/public `PublicPrompt.tsx`.
+(upload-pending handled in Stream D.)
+
+### Stream C — telephony fully off core-api
+
+Two distinct jobs, not just a fallback removal:
+
+1. **Reads:** verify every telephony call targets `VOXPOP_API_BASE_URL` and the
+   BFF has all needed routes (connectors, users, prompts, replies,
+   call-forwarding, system/*). Remove the `CORE_API_BASE_URL` fallback in
+   `core-api-client.ts` + `apphosting.yaml`.
+2. **Reply write (depends on Stream D1):** `ivr-service.ts
+   handleRecordingComplete` POSTs `{authorUid, promptId, audioUrl}` to core-api's
+   `/api/v1/system/replies`; the BFF's `replies-system.ts` expects a **BlobRef
+   embed**. Someone has to fetch the provider recording bytes and upload them to
+   Antiphony. Decision needed: (a) BFF `replies-system` accepts `audioUrl` and
+   does the fetch→blob-upload server-side (keeps telephony thin, keeps the
+   provider-URL allowlist in one place — recommended), or (b) telephony downloads
+   and uploads via the BFF's new upload route.
+
+### Stream G — web/public platform plumbing off core-api
+
+Small, mechanical, but **login-critical** — can ship first, independent of A–D:
+
+1. Port `/api/v1/system/auth/mint-session-cookie` to the BFF (verbatim from
+   core-api `system-auth-mint.ts`; same system-auth posture) and repoint
+   `packages/web-api/session-management.ts` to `VOXPOP_API_BASE_URL`.
+2. Repoint `packages/web-api/rate-limit.ts` to the BFF's existing
+   `/api/v1/system/rate-limit-check`. Until this lands, deleting core-api
+   **silently disables** rate limiting on every remaining apps/web + apps/public
+   route (fail-open by design).
+3. Residual serverProxy reads (table above): for each, either flip to a BFF
+   route (some don't exist yet on the BFF — resolve/handle→profile, org-by-slug,
+   reply-by-id, org-context prompts, public handles) or confirm the F5 FE rework
+   deletes the call site. Then retire the `CORE_API_BASE_URL` default in
+   `server-proxy-http.ts` (`getJson` base fallback + `withQueryCoreApi`) and
+   `core-api-fetch.ts`.
+
+### Stream D — audio write paths onto Antiphony blobs
+
+1. BFF `antiphony-client.ts`: add a multipart `uploadBlobToAntiphony(c, {file,
+   mimeType, actingActor})` (current `fetchUpstream` is JSON-only) → returns the
+   `data.blob` ref from Antiphony `POST /api/v1/audio/upload`.
+2. BFF authenticated `POST /api/v1/audio/upload` (single `file`, 25MB, mime
+   allowlist; acting-actor = uid) → `{ data: { blob } }`.
+3. BFF anonymous `POST /api/v1/audio/upload-pending` (holding area, mirror
+   core-api `pending-uploads.ts`) + extend `CreateReplyRequestSchema` with
+   optional `pendingUploadId`; reply route does deferred Antiphony upload at
+   reply time (acting-actor now known).
+4. Clients: `packages/web-api/upload-audio.ts` returns the blob ref (not a URL),
+   targets the BFF; `apps/web use-prompt-creation.ts`, `apps/public
+   PublicPrompt.tsx`, and embed `ReplyDot.tsx` embed the blob verbatim.
+
+### Stream E — atproto-native schema + delete core-api
+
+- E1: `packages/shared` `BlobRefSchema.ref` → `z.object({ $link: z.string().min(1) })`
+  (no union needed once legacy readers are gone). Fix shared records/audio
+  fallout.
+- E2: delete `apps/core-api` + `packages/core`, prune `@vox-pop/core`, fix
+  fallout. Decommission the `vox-pop-core-api` App Hosting backend (ops — Brad).
+  Env cleanup across deploys: `CORE_API_BASE_URL`,
+  `NEXT_PUBLIC_CORE_API_BASE_URL`, `VITE_CORE_API_BASE_URL`, and core-api's
+  `SYSTEM_AUTH_TOKEN` audience. Update `url-migration.md` +
+  `stream4-forward-plan.md` (F7 done).
+
+### Stream F — verify
+
+Per stream: `npm run typecheck`, affected workspace tests, and end-to-end on the
+migrated surface. Final: full atproto login/publish, embed capture, reply +
+prompt-create with a real Antiphony blob ref.
+
+## Status
+
+- [x] A1 — OAuth state/session stores (BFF routes + apps/web repoint; typecheck green)
+- [ ] A2 — identity/provisioning port (folded into the Stream A PR)
+- [ ] G1 — session-cookie mint on the BFF + repoint (login-critical; unblocked now)
+- [ ] G2 — rate-limit repoint (unblocked now; BFF route already exists)
+- [ ] G3 — residual serverProxy reads flipped or deleted
+- [ ] B, C, D, E, F

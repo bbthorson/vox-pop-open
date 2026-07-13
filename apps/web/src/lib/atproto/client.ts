@@ -34,12 +34,24 @@ const STATE_ENDPOINT_PATH = '/api/v1/system/atproto-state';
  */
 const STATE_FETCH_TIMEOUT_MS = 5_000;
 
-function stateUrl(key: string): string {
-    const base = process.env.CORE_API_BASE_URL;
+/**
+ * Base URL for the AT Proto OAuth state/session stores. These endpoints
+ * moved off the retiring core-api onto the Vox Pop BFF (Stream 4 F7), so
+ * we prefer `VOXPOP_API_BASE_URL` and fall back to `CORE_API_BASE_URL`
+ * only for a transitional deploy where the BFF var isn't set yet.
+ */
+function atprotoStoreBase(): string {
+    const base = process.env.VOXPOP_API_BASE_URL ?? process.env.CORE_API_BASE_URL;
     if (!base) {
-        throw new Error('CORE_API_BASE_URL must be set for AT Proto OAuth state storage');
+        throw new Error(
+            'VOXPOP_API_BASE_URL (or CORE_API_BASE_URL) must be set for AT Proto OAuth storage',
+        );
     }
-    return `${base.replace(/\/$/, '')}${STATE_ENDPOINT_PATH}/${encodeURIComponent(key)}`;
+    return base.replace(/\/$/, '');
+}
+
+function stateUrl(key: string): string {
+    return `${atprotoStoreBase()}${STATE_ENDPOINT_PATH}/${encodeURIComponent(key)}`;
 }
 
 function systemAuthHeader(): { Authorization: string } {
@@ -117,11 +129,7 @@ function createHttpStateStore(): NodeSavedStateStore {
 const SESSION_ENDPOINT_PATH = '/api/v1/system/atproto-session';
 
 function sessionUrl(key: string): string {
-    const base = process.env.CORE_API_BASE_URL;
-    if (!base) {
-        throw new Error('CORE_API_BASE_URL must be set for AT Proto OAuth session storage');
-    }
-    return `${base.replace(/\/$/, '')}${SESSION_ENDPOINT_PATH}/${encodeURIComponent(key)}`;
+    return `${atprotoStoreBase()}${SESSION_ENDPOINT_PATH}/${encodeURIComponent(key)}`;
 }
 
 function createHttpSessionStore(): NodeSavedSessionStore {

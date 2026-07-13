@@ -16,6 +16,8 @@ import { promptsRoute } from './adapters/inbound/rest/prompts.js';
 import { repliesRoute } from './adapters/inbound/rest/replies.js';
 import { repliesSystemRoute } from './adapters/inbound/rest/replies-system.js';
 import { peopleRoute } from './adapters/inbound/rest/people.js';
+import { systemAtprotoStateRoute } from './adapters/inbound/rest/system-atproto-state.js';
+import { systemAtprotoSessionRoute } from './adapters/inbound/rest/system-atproto-session.js';
 
 /**
  * Hono app factory for the Vox Pop BFF (`@vox-pop/api`) — the app-layer
@@ -149,6 +151,13 @@ export function app(): Hono {
     // `createReplyOrchestrated` maintains. Replaces core-api's
     // `/users/me/audience`, which recomputed it from every prompt and reply.
     a.route('/api/v1/people', peopleRoute);
+
+    // AT Proto OAuth stores (Stream 4 F7) — system-auth KV for the
+    // `@atproto/oauth-client-node` state/session adapters in apps/web.
+    // Ported off the retiring core-api so it can be decommissioned; same
+    // Firestore collections + contract, so apps/web only swaps its base URL.
+    a.route('/api/v1/system/atproto-state', systemAtprotoStateRoute);
+    a.route('/api/v1/system/atproto-session', systemAtprotoSessionRoute);
 
     // 5. Error handler — last, via onError so it catches throws from any
     //    middleware or handler above.
