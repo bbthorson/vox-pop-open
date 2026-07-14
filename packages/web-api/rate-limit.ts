@@ -2,9 +2,17 @@ import { NextRequest, NextResponse } from 'next/server';
 import logger from './logger';
 
 /**
- * Rate-limit shim. Calls core-api's `POST /api/v1/system/rate-limit/check`
- * (system-auth, shared-secret bearer) instead of touching Firestore
- * directly via `firebase-admin`. PR-F3b stage 1.
+ * Rate-limit shim. Calls the sibling service's `POST
+ * /api/v1/system/rate-limit/check` (system-auth, shared-secret bearer)
+ * instead of touching Firestore directly via `firebase-admin`. PR-F3b
+ * stage 1.
+ *
+ * Stream 4 F7 G2: the check endpoint moved off the retiring core-api onto
+ * the Vox Pop BFF (which already serves this route). We prefer
+ * `VOXPOP_API_BASE_URL` and fall back to `CORE_API_BASE_URL` so the flip
+ * is deploy-ordering, not a hard cutover. Until this landed, retiring
+ * core-api would have silently disabled rate limiting (fail-open) on
+ * every remaining apps/web + apps/public route.
  *
  * Public API is unchanged: callers still do
  *
@@ -23,12 +31,13 @@ import logger from './logger';
  *     OPEN — apps/web stays available even if core-api is down. A local
  *     circuit breaker trips after 5 consecutive HTTP failures and skips
  *     the check for 30s, mirroring the previous Firestore-error path.
- *   - Missing `CORE_API_BASE_URL` or `SYSTEM_AUTH_TOKEN` env var fails
- *     OPEN with a one-time error log — misconfig shouldn't 500 the app.
+ *   - Missing base URL or `SYSTEM_AUTH_TOKEN` env var fails OPEN with a
+ *     one-time error log — misconfig shouldn't 500 the app.
  *
  * Config required:
- *   - `CORE_API_BASE_URL` — already used by the server-proxy HTTP client.
- *   - `SYSTEM_AUTH_TOKEN` — shared secret with core-api. Same value the
+ *   - `VOXPOP_API_BASE_URL` (or `CORE_API_BASE_URL` fallback) — already
+ *     used by the server-proxy HTTP client.
+ *   - `SYSTEM_AUTH_TOKEN` — shared secret with the BFF. Same value the
  *     telephony service uses for its sibling-service calls. Set in
  *     apphosting.yaml and `.env.local` for dev.
  */
@@ -150,13 +159,15 @@ export async function rateLimit(
     const ip = extractClientIp(req);
     const key = `ratelimit_${customKey || ip}`;
 
-    const base = process.env.CORE_API_BASE_URL;
+    // Strip a trailing slash so `${base}/api/v1/...` can't produce a
+    // double slash (some proxies 404 on it). Matches session-management.ts.
+    const base = (process.env.VOXPOP_API_BASE_URL ?? process.env.CORE_API_BASE_URL)?.replace(/\/$/, '');
     const systemToken = process.env.SYSTEM_AUTH_TOKEN;
     if (!base || !systemToken) {
         // Misconfig — fail OPEN so missing config doesn't 500 every request.
         // The repeated log is the alarm; the request still goes through.
         logger.error(
-            '[RateLimit] CORE_API_BASE_URL or SYSTEM_AUTH_TOKEN not configured — failing open',
+            '[RateLimit] VOXPOP_API_BASE_URL (or CORE_API_BASE_URL) or SYSTEM_AUTH_TOKEN not configured — failing open',
         );
         return null;
     }

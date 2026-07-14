@@ -20,6 +20,7 @@ import { systemAtprotoStateRoute } from './adapters/inbound/rest/system-atproto-
 import { systemAtprotoSessionRoute } from './adapters/inbound/rest/system-atproto-session.js';
 import { systemBlueskyIdentityRoute } from './adapters/inbound/rest/system-bluesky-identity.js';
 import { systemAtprotoSigninRoute } from './adapters/inbound/rest/system-atproto-signin.js';
+import { systemAuthMintRoute } from './adapters/inbound/rest/system-auth-mint.js';
 
 /**
  * Hono app factory for the Vox Pop BFF (`@vox-pop/api`) — the app-layer
@@ -168,6 +169,12 @@ export function app(): Hono {
     // SA to have Service Account Token Creator (see the route's ops note).
     a.route('/api/v1/system/users', systemBlueskyIdentityRoute);
     a.route('/api/v1/system/atproto', systemAtprotoSigninRoute);
+
+    // Session-cookie mint (Stream 4 F7 G1, system-auth) — apps/web's
+    // `ensureSessionCookie` shim exchanges a Firebase ID token for a session
+    // cookie value here on every login. Ported off the retiring core-api
+    // verbatim; apps/web flips its base URL to VOXPOP_API_BASE_URL.
+    a.route('/api/v1/system/auth', systemAuthMintRoute);
 
     // 5. Error handler — last, via onError so it catches throws from any
     //    middleware or handler above.

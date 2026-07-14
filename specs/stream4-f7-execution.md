@@ -185,7 +185,7 @@ prompt-create with a real Antiphony blob ref.
 - [x] A1 — OAuth state/session stores (BFF routes + apps/web repoint; merged #722)
 - [x] A2 — identity write path (bluesky-identity + signin routes + callback repoint; inbox seeding deferred)
 - [x] A2 pt.2 — publish-prompt + publisher deleted (legacy-only, un-repointable; opt-in now "coming soon")
-- [ ] G1 — session-cookie mint on the BFF + repoint (login-critical; unblocked now)
-- [ ] G2 — rate-limit repoint (unblocked now; BFF route already exists)
+- [x] G1 — session-cookie mint on the BFF (`system-auth-mint.ts` ported verbatim, mounted at `/api/v1/system/auth`) + `session-management.ts` repoint to `VOXPOP_API_BASE_URL` (CORE fallback)
+- [x] G2 — rate-limit repoint (`rate-limit.ts` → `VOXPOP_API_BASE_URL` with CORE fallback; BFF route already existed)
 - [ ] G3 — residual serverProxy reads flipped or deleted
 - [ ] B, C, D, E, F

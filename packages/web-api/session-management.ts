@@ -9,14 +9,20 @@ import logger from './logger';
 /**
  * PR-F3b stage 4: session-cookie minting moved off `firebase-admin`.
  * apps/web continues to OWN the cookie (per-origin Set-Cookie semantics),
- * but the actual `createSessionCookie` call now lives on core-api at
+ * but the actual `createSessionCookie` call lives on a sibling service at
  * `POST /api/v1/system/auth/mint-session-cookie` (system-auth). This
  * file's old `adminAuth.createSessionCookie(...)` + the cookie-validity
  * check via `adminAuth.verifySessionCookie(...)` are replaced with an
  * HTTP fetch + the Stage 3 `sessionVerifier` respectively.
  *
- * Config required (already set for Stages 1 + 2 + 3):
- *   - `CORE_API_BASE_URL` — apps/web → core-api transport.
+ * Stream 4 F7 G1: the mint endpoint moved off the retiring core-api onto
+ * the Vox Pop BFF. We now prefer `VOXPOP_API_BASE_URL` and fall back to
+ * `CORE_API_BASE_URL` so the flip is a deploy-ordering concern, not a
+ * hard cutover — same as the atproto client repoint.
+ *
+ * Config required:
+ *   - `VOXPOP_API_BASE_URL` (or `CORE_API_BASE_URL` fallback) — apps/web
+ *     → BFF transport.
  *   - `SYSTEM_AUTH_TOKEN` — shared secret for system-auth.
  */
 
@@ -36,11 +42,11 @@ class MintInvalidTokenError extends Error {
 }
 
 async function mintSessionCookie(idToken: string, expiresInMs: number): Promise<string> {
-    const base = process.env.CORE_API_BASE_URL;
+    const base = process.env.VOXPOP_API_BASE_URL ?? process.env.CORE_API_BASE_URL;
     const systemToken = process.env.SYSTEM_AUTH_TOKEN;
     if (!base || !systemToken) {
         throw new Error(
-            'CORE_API_BASE_URL or SYSTEM_AUTH_TOKEN not configured — session cookie mint impossible',
+            'VOXPOP_API_BASE_URL (or CORE_API_BASE_URL) or SYSTEM_AUTH_TOKEN not configured — session cookie mint impossible',
         );
     }
 
