@@ -186,6 +186,101 @@ app.openapi(feedRoute, async (c) => {
 });
 
 // ---------------------------------------------------------------------------
+// GET /{replyId} — single-reply lookup for deep-link recovery (Stream 4 F7 G3)
+// ---------------------------------------------------------------------------
+
+const ReplyByIdParamSchema = z.object({
+    replyId: z.string().openapi({ description: 'The reply post id' }),
+});
+
+const getByIdRoute = createRoute({
+    method: 'get',
+    path: '/{replyId}',
+    tags: ['Replies'],
+    summary: 'Fetch a single reply by id (deep-link recovery)',
+    description:
+        "Powers the dashboard's deep-link recovery when a `?replyId=` lives past the loaded feed pages. " +
+        'Fronts Antiphony `GET /api/v1/posts/{id}` (visibility enforced by Antiphony via the acting actor — ' +
+        'a reply the viewer may not see comes back 404) and returns a `ComposedReplyView`: the post + hydrated ' +
+        'replier identity + the viewer\'s app-enrichment. The owner-tier private cluster (notes/sentiment/AI, ' +
+        'author PII) is populated ONLY when the viewer owns the thread root (the prompt); a non-owner gets the ' +
+        'PII-stripped basic shape with no private cluster — same tiering as the thread + inbox reads.',
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
+    request: { params: ReplyByIdParamSchema },
+    responses: {
+        200: jsonResponse(ComposedReplyViewSchema, 'The composed reply'),
+        401: errorResponse('Not authenticated'),
+        404: errorResponse('Reply not found'),
+        502: errorResponse('Antiphony upstream error'),
+        503: errorResponse('Antiphony client not configured'),
+    },
+});
+
+app.openapi(getByIdRoute, async (c) => {
+    const uid = c.get('viewerUid')!;
+    const { replyId } = c.req.valid('param');
+
+    // The target post. Antiphony gates visibility by the acting actor, so a
+    // reply this viewer can't see (foreign private thread) returns 404 here,
+    // which the web `getById` maps back to `null` (its "gone" deep-link state).
+    const target = await callAntiphonyJson<AntiphonyPostView>(
+        c,
+        'GET',
+        `/api/v1/posts/${encodeURIComponent(replyId)}`,
+        { actingActor: uid },
+    );
+    if (!target.ok || !target.data) {
+        return c.json(
+            target.errorBody ?? errorEnvelope(c, 'Reply not found'),
+            narrowUpstreamStatus(target.status, [401, 404, 503] as const),
+        );
+    }
+
+    // Owner-tier gate: does the viewer own the thread root (the prompt)? We check
+    // `viewer.isAuthor` on the ROOT, NEVER on the target — on a reply, Antiphony's
+    // `isAuthor` means "viewer is the replier", the wrong actor for the owner-only
+    // cluster. So for a reply, owner-tier is granted ONLY from a separately
+    // fetched root; a prompt is its own root. Mirrors `assertViewerOwnsThreadRoot`
+    // but returns a boolean (a non-owner reads the stripped view) not a 403.
+    let isRootAuthor: boolean;
+    if (target.data.kind === 'reply') {
+        const rootUri = target.data.record.reply?.root?.uri;
+        if (!rootUri) {
+            return c.json(
+                errorEnvelope(c, 'Malformed reply post: missing thread root reference'),
+                502,
+            );
+        }
+        const rootId = rootUri.slice(rootUri.lastIndexOf('/') + 1);
+        if (rootId === replyId) {
+            // A reply whose root resolves to itself is malformed — never let the
+            // replier's own `isAuthor` grant owner-tier. Fall back to non-owner.
+            isRootAuthor = false;
+        } else {
+            const root = await callAntiphonyJson<AntiphonyPostView>(
+                c,
+                'GET',
+                `/api/v1/posts/${encodeURIComponent(rootId)}`,
+                { actingActor: uid },
+            );
+            if (!root.ok || !root.data) {
+                return c.json(
+                    root.errorBody ?? errorEnvelope(c, 'Antiphony upstream error'),
+                    narrowUpstreamStatus(root.status, [401, 404, 503] as const),
+                );
+            }
+            isRootAuthor = root.data.viewer?.isAuthor === true;
+        }
+    } else {
+        // A prompt IS its own root — its own `viewer.isAuthor` is authoritative.
+        isRootAuthor = target.data.viewer?.isAuthor === true;
+    }
+
+    const [composed] = await composeRepliesForView([target.data], { isRootAuthor });
+    return c.json({ success: true as const, data: composed }, 200);
+});
+
+// ---------------------------------------------------------------------------
 // App-action writers (Stream 4 F4) — notes / status / read.
 //
 // These populate the reply's app-enrichment doc (`enrichments/replies/items/

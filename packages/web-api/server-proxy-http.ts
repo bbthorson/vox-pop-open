@@ -446,6 +446,21 @@ export const httpImpl = {
         // optional on the wider schema so parsing succeeds (same trick
         // `getRepliesForPrompt` below uses).
         getById: async (replyId: string): Promise<ReplyByIdResult> => {
+            const bff = bffBase();
+            if (bff) {
+                // F7 G3: the BFF's `GET /api/v1/replies/{id}` fronts a single
+                // Antiphony post and composes it (identity + app-enrichment,
+                // owner-tier gated server-side). 404 ⇒ null (deep-link "gone"
+                // state); map the composed wire shape onto `ReplyView`. The
+                // recipient slot is '' (as in `getFeed`) — the composed view
+                // carries no recipient and the deep-link pane doesn't read it.
+                const v = await getJson(
+                    `/api/v1/replies/${encodeURIComponent(replyId)}`,
+                    ComposedReplyViewWireSchema.nullable(),
+                    { allowNull: true, base: bff },
+                );
+                return v ? antiphonyReplyToReplyView(v, '') : null;
+            }
             return getJson(
                 `/api/v1/replies/${encodeURIComponent(replyId)}`,
                 ReplyViewSchema.nullable(),
@@ -628,21 +643,31 @@ export const httpImpl = {
                 cursor: lastPromptId,
                 publicOnly: publicOnly ? 'true' : undefined,
             });
+            // F7 G3: point at the BFF's org-prompts route (which relays the
+            // legacy envelope onward) so apps/web is off core-api. Same shape.
+            const bff = bffBase();
             const page = await getJson(
                 path,
                 z.object({
                     items: z.array(PromptViewSchema),
                     nextCursor: z.string().nullable(),
                 }),
+                bff ? { base: bff } : undefined,
             );
             return page.items;
         },
     },
     feeds: {
         getCachedHandleResolution: cache(async (handle: string): Promise<ResolveHandleResult> => {
+            // F7 G3: the BFF owns handle resolution natively (Stance A) —
+            // `/resolve/:handle` composes its Firestore identity + org half.
+            // Same `{ success, data: <resolution|null> }` contract as core-api
+            // (200 with data:null on miss), so only the base URL swaps.
+            const bff = bffBase();
             return getJson(
                 `/api/v1/resolve/${encodeURIComponent(handle)}`,
                 HandleResolutionSchema.nullable(),
+                bff ? { base: bff } : undefined,
             );
         }),
         getCachedUserProfileData: cache(async (handle: string): Promise<UserProfileDataResult> => {
@@ -661,7 +686,10 @@ export const httpImpl = {
                 const resolution = await getJson(
                     `/api/v1/resolve/${encodeURIComponent(handle)}`,
                     HandleResolutionSchema.nullable(),
-                    { allowNull: true },
+                    // F7 G3: resolve now lives on the BFF too (Stance A) — keep
+                    // the identity read on the same origin as the prompt list
+                    // below, rather than reaching back to the retiring core-api.
+                    { allowNull: true, base: bff },
                 );
                 // Org handles keep their own getCachedOrgProfileData path; the
                 // profile page only calls THIS in its user branch, so a non-user
@@ -758,19 +786,29 @@ export const httpImpl = {
             // Aggregated org-profile-page payload (org details + public prompts
             // + RSS summary). Endpoint returns 404 on not-found; in-process
             // counterpart returns null.
+            //
+            // F7 G3: point at the BFF's org route (which relays the same
+            // envelope) so apps/web no longer talks to core-api directly. The
+            // BFF still fronts the legacy org aggregation onward — org-context
+            // prompts aren't modeled as Antiphony posts yet — but that onward
+            // hop is the BFF's concern; apps/web's origin is now the BFF.
+            const bff = bffBase();
             return getJson(
                 `/api/v1/organizations/slug/${encodeURIComponent(slug)}/profile`,
                 OrgProfileDataSchema.nullable(),
-                { allowNull: true },
+                bff ? { allowNull: true, base: bff } : { allowNull: true },
             );
         }),
     },
     users: {
         getAllPublicHandles: async (): Promise<AllPublicHandlesResult> => {
             // No params, no cache wrap. Sitemap-style enumeration.
+            // F7 G3: served natively by the BFF (`/users/handles`, Stance A).
+            const bff = bffBase();
             return getJson(
                 `/api/v1/users/handles`,
                 z.array(z.string()),
+                bff ? { base: bff } : undefined,
             );
         },
         // Three methods below all hit the same `/api/v1/users/{handle}`
@@ -783,10 +821,14 @@ export const httpImpl = {
             return fetchViewerProfile(uid);
         }),
         getCachedUserData: cache(async (handle: string): Promise<UserDataResult> => {
+            // F7 G3: the BFF serves the public actor profile natively
+            // (`/users/:handle`, Stance A) — the PII-stripped basic projection,
+            // which is all the public callers (OG image, etc.) need. 404 ⇒ null.
+            const bff = bffBase();
             return getJson(
                 `/api/v1/users/${encodeURIComponent(handle)}`,
                 ProfileViewSchema.nullable(),
-                { allowNull: true },
+                bff ? { allowNull: true, base: bff } : { allowNull: true },
             );
         }),
         getUserDataByUid: async (uid: string): Promise<UserDataByUidResult> => {

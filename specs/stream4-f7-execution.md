@@ -187,5 +187,13 @@ prompt-create with a real Antiphony blob ref.
 - [x] A2 pt.2 — publish-prompt + publisher deleted (legacy-only, un-repointable; opt-in now "coming soon")
 - [x] G1 — session-cookie mint on the BFF (`system-auth-mint.ts` ported verbatim, mounted at `/api/v1/system/auth`) + `session-management.ts` repoint to `VOXPOP_API_BASE_URL` (CORE fallback)
 - [x] G2 — rate-limit repoint (`rate-limit.ts` → `VOXPOP_API_BASE_URL` with CORE fallback; BFF route already existed)
-- [ ] G3 — residual serverProxy reads flipped or deleted
+- [x] G3 — residual serverProxy reads flipped onto the BFF: **reply-by-id**
+  (native `GET /replies/:id`), **identity** (native `GET /resolve/:handle`,
+  `GET /users/:handle`, `GET /users/handles` per Stance A + the
+  `getCachedUserProfileData` resolve half), **org** (`getCachedOrgProfileData`
+  + `getPromptsForOrgContext` repointed at the BFF's existing relay routes).
+  Retiring the `CORE_API_BASE_URL` *default* in `server-proxy-http.ts` /
+  `core-api-fetch.ts` is deferred to **Stream E** — `getPeopleList`'s org-context
+  path + every unset-`VOXPOP` fallback still lean on it by design until core-api
+  is deleted.
 - [ ] B, C, D, E, F

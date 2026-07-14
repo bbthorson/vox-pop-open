@@ -1787,6 +1787,43 @@ describe('VOXPOP_API_BASE_URL — F5 Antiphony-backed dashboard reads', () => {
         expect(result.nextCursor).toBe('reply2');
     });
 
+    it('routes getById to the BFF single-reply endpoint and maps to ReplyView (F7 G3)', async () => {
+        process.env.VOXPOP_API_BASE_URL = 'https://bff.example.com';
+        sessionPresent('bff-session');
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            status: 200,
+            // The BFF returns a SINGLE composed reply as `data` (not `{ items }`).
+            json: async () => ({ success: true, data: replyPostWire('reply1', 'prompt1') }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        const result = await httpImpl.replies!.getById!('reply1');
+
+        const [url] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://bff.example.com/api/v1/replies/reply1');
+        expect(result).not.toBeNull();
+        expect(result!.record.id).toBe('reply1');
+        expect(result!.record.promptId).toBe('prompt1');
+        expect(result!.author.id).toBe('responder-uid');
+    });
+
+    it('getById returns null when the BFF 404s the reply (deep-link gone state)', async () => {
+        process.env.VOXPOP_API_BASE_URL = 'https://bff.example.com';
+        sessionPresent('bff-session');
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: false,
+            status: 404,
+            json: async () => ({ success: false, error: { message: 'Reply not found' } }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        const result = await httpImpl.replies!.getById!('gone');
+
+        expect(fetchMock.mock.calls[0][0]).toBe('https://bff.example.com/api/v1/replies/gone');
+        expect(result).toBeNull();
+    });
+
     it('falls back to the legacy core-api path when VOXPOP_API_BASE_URL is unset', async () => {
         delete process.env.VOXPOP_API_BASE_URL;
         process.env.CORE_API_BASE_URL = 'https://core-api.example.com';
@@ -1802,6 +1839,98 @@ describe('VOXPOP_API_BASE_URL — F5 Antiphony-backed dashboard reads', () => {
 
         const [url] = fetchMock.mock.calls[0];
         expect(url).toBe('https://core-api.example.com/api/v1/users/user-uid/prompts?limit=20');
+    });
+
+    // ---- F7 G3: the identity + org residual reads flipped onto the BFF. Each
+    // is pinned on the BFF side; the core-api fallback is covered by the
+    // dedicated core-api describe blocks above (which run with VOXPOP unset).
+
+    it('routes getCachedHandleResolution to the BFF /resolve endpoint (F7 G3)', async () => {
+        process.env.VOXPOP_API_BASE_URL = 'https://bff.example.com';
+        sessionAbsent();
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            status: 200,
+            json: async () => ({ success: true, data: { type: 'user', profile: { id: 'u1', handle: 'brad' } } }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        const result = await httpImpl.feeds!.getCachedHandleResolution!('brad');
+
+        expect(fetchMock.mock.calls[0][0]).toBe('https://bff.example.com/api/v1/resolve/brad');
+        expect(result).toEqual({ type: 'user', profile: { id: 'u1', handle: 'brad' } });
+    });
+
+    it('routes getCachedUserData to the BFF /users/:handle endpoint; 404 ⇒ null (F7 G3)', async () => {
+        process.env.VOXPOP_API_BASE_URL = 'https://bff.example.com';
+        sessionAbsent();
+        const okMock = vi.fn().mockResolvedValue({
+            ok: true,
+            status: 200,
+            json: async () => ({ success: true, data: { id: 'u1', handle: 'brad', displayName: 'Brad' } }),
+        });
+        global.fetch = okMock as unknown as typeof fetch;
+        const found = await httpImpl.users!.getCachedUserData!('brad');
+        expect(okMock.mock.calls[0][0]).toBe('https://bff.example.com/api/v1/users/brad');
+        expect(found!.id).toBe('u1');
+
+        const missMock = vi.fn().mockResolvedValue({
+            ok: false,
+            status: 404,
+            json: async () => ({ success: false, error: { message: 'User not found' } }),
+        });
+        global.fetch = missMock as unknown as typeof fetch;
+        const gone = await httpImpl.users!.getCachedUserData!('nobody');
+        expect(gone).toBeNull();
+    });
+
+    it('routes getAllPublicHandles to the BFF /users/handles endpoint (F7 G3)', async () => {
+        process.env.VOXPOP_API_BASE_URL = 'https://bff.example.com';
+        sessionAbsent();
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            status: 200,
+            json: async () => ({ success: true, data: ['brad', 'alice'] }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        const result = await httpImpl.users!.getAllPublicHandles!();
+
+        expect(fetchMock.mock.calls[0][0]).toBe('https://bff.example.com/api/v1/users/handles');
+        expect(result).toEqual(['brad', 'alice']);
+    });
+
+    it('routes getCachedOrgProfileData to the BFF org route; 404 ⇒ null (F7 G3)', async () => {
+        process.env.VOXPOP_API_BASE_URL = 'https://bff.example.com';
+        sessionAbsent();
+        const missMock = vi.fn().mockResolvedValue({
+            ok: false,
+            status: 404,
+            json: async () => ({ success: false, error: { message: 'Org not found' } }),
+        });
+        global.fetch = missMock as unknown as typeof fetch;
+
+        // Unique slug: getCachedOrgProfileData is `cache()`-wrapped and the
+        // core-api describe block above already memoized the common slugs.
+        const result = await httpImpl.feeds!.getCachedOrgProfileData!('acme-g3-bff');
+
+        expect(missMock.mock.calls[0][0]).toBe('https://bff.example.com/api/v1/organizations/slug/acme-g3-bff/profile');
+        expect(result).toBeNull();
+    });
+
+    it('routes getPromptsForOrgContext to the BFF org-prompts route (F7 G3)', async () => {
+        process.env.VOXPOP_API_BASE_URL = 'https://bff.example.com';
+        sessionPresent('member-session');
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            status: 200,
+            json: async () => ({ success: true, data: { items: [], nextCursor: null } }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        await httpImpl.prompts!.getPromptsForOrgContext!('org-1', 20);
+
+        expect(fetchMock.mock.calls[0][0]).toBe('https://bff.example.com/api/v1/organizations/org-1/prompts?limit=20');
     });
 
     // ---- F5: user profile + org list (the last two core-api reads on the
@@ -2010,12 +2139,11 @@ describe('VOXPOP_API_BASE_URL — F5 Antiphony-backed dashboard reads', () => {
         expect(url).toBe('https://core-api.example.com/api/v1/users/me/audience?orgId=org-7');
     });
 
-    // ---- F5.5: the PUBLIC profile's prompt list. The single-prompt read is
-    // already on the BFF (Antiphony post ids); this moves the LIST there too so
-    // the profile's links resolve. Identity (handle→uid) deliberately stays on
-    // legacy core-api's /resolve — only the prompt list flips.
+    // ---- F5.5: the PUBLIC profile's prompt list moved to the BFF (Antiphony
+    // post ids). F7 G3 then moved identity (handle→uid via /resolve) onto the
+    // BFF too (Stance A), so the whole read is now single-origin on the BFF.
 
-    it('routes getCachedUserProfileData: resolves the handle on core-api, lists prompts on the BFF', async () => {
+    it('routes getCachedUserProfileData: resolves the handle AND lists prompts on the BFF (F7 G3)', async () => {
         process.env.VOXPOP_API_BASE_URL = 'https://bff.example.com';
         process.env.CORE_API_BASE_URL = 'https://core-api.example.com';
         // Anonymous visitor — the public directory has no session.
@@ -2043,10 +2171,12 @@ describe('VOXPOP_API_BASE_URL — F5 Antiphony-backed dashboard reads', () => {
         const result = await httpImpl.feeds!.getCachedUserProfileData!('brad');
 
         const urls = fetchMock.mock.calls.map((c) => c[0]);
-        // Identity resolution stays on legacy core-api...
-        expect(urls).toContain('https://core-api.example.com/api/v1/resolve/brad');
-        // ...but the prompt list comes from the BFF, keyed by the resolved uid.
+        // Both halves are now on the BFF: identity resolution (Stance A)...
+        expect(urls).toContain('https://bff.example.com/api/v1/resolve/brad');
+        // ...and the prompt list, keyed by the resolved uid.
         expect(urls).toContain('https://bff.example.com/api/v1/prompts/by-author/user-uid');
+        // Nothing hits legacy core-api on this read anymore.
+        expect(urls.every((u: string) => !u.includes('core-api.example.com'))).toBe(true);
 
         expect(result).not.toBeNull();
         expect(result!.profileUser.id).toBe('user-uid');

@@ -211,6 +211,115 @@ describe('GET /api/v1/replies/feed', () => {
     });
 });
 
+describe('GET /api/v1/replies/:replyId', () => {
+    const rootPrompt = {
+        uri: 'at://did:web:voxpop.audio/dev.antiphony.audio.post/p1',
+        cid: 'cid-p1',
+        kind: 'prompt' as const,
+        authorId: 'owner',
+        record: { text: '', createdAt: '2026-07-05T00:00:00.000Z' },
+        viewer: { isAuthor: true, canReply: true },
+    };
+    const reply = {
+        uri: 'at://did:web:voxpop.audio/dev.antiphony.audio.post/r1',
+        cid: 'cid-r1',
+        kind: 'reply' as const,
+        authorId: 'responder',
+        record: {
+            text: '',
+            createdAt: '2026-07-05T00:00:00.000Z',
+            reply: {
+                root: { uri: 'at://did:web:voxpop.audio/dev.antiphony.audio.post/p1', cid: 'cid-p1' },
+                parent: { uri: 'at://did:web:voxpop.audio/dev.antiphony.audio.post/p1', cid: 'cid-p1' },
+            },
+        },
+        viewer: { isAuthor: false, canReply: true },
+    };
+
+    it('401s without auth', async () => {
+        const res = await app().request('/api/v1/replies/r1');
+        expect(res.status).toBe(401);
+        expect(callAntiphonyJson).not.toHaveBeenCalled();
+    });
+
+    it('resolves the thread root and composes owner-tier when the viewer owns the prompt', async () => {
+        // Two reads: the target reply (r1), then its thread root (p1).
+        vi.mocked(callAntiphonyJson).mockImplementation(async (_c, _m, path) => {
+            if (path.includes('/r1')) return { ok: true, status: 200, data: reply } as never;
+            if (path.includes('/p1')) return { ok: true, status: 200, data: rootPrompt } as never;
+            return { ok: false, status: 404 } as never;
+        });
+        vi.mocked(composeRepliesForView).mockImplementation(async (posts) => posts as never);
+
+        const res = await app().request('/api/v1/replies/r1', { headers: { authorization: 'Bearer t' } });
+
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.data.uri).toContain('/r1');
+        expect(callAntiphonyJson).toHaveBeenCalledWith(
+            expect.anything(), 'GET', '/api/v1/posts/r1', expect.objectContaining({ actingActor: 'u-1' }),
+        );
+        expect(callAntiphonyJson).toHaveBeenCalledWith(
+            expect.anything(), 'GET', '/api/v1/posts/p1', expect.objectContaining({ actingActor: 'u-1' }),
+        );
+        // Root's viewer.isAuthor === true ⇒ owner-tier composition.
+        expect(composeRepliesForView).toHaveBeenCalledWith([reply], { isRootAuthor: true });
+    });
+
+    it('composes the stripped (non-owner) view when the viewer does not own the thread root', async () => {
+        const foreignRoot = { ...rootPrompt, viewer: { isAuthor: false, canReply: true } };
+        vi.mocked(callAntiphonyJson).mockImplementation(async (_c, _m, path) => {
+            if (path.includes('/r1')) return { ok: true, status: 200, data: reply } as never;
+            return { ok: true, status: 200, data: foreignRoot } as never;
+        });
+        vi.mocked(composeRepliesForView).mockImplementation(async (posts) => posts as never);
+
+        const res = await app().request('/api/v1/replies/r1', { headers: { authorization: 'Bearer t' } });
+
+        expect(res.status).toBe(200);
+        expect(composeRepliesForView).toHaveBeenCalledWith([reply], { isRootAuthor: false });
+    });
+
+    it('does NOT grant owner-tier from a reply whose root resolves to itself (malformed self-root)', async () => {
+        // A reply that (malformed) points at itself as the thread root, where
+        // the viewer IS the replier. `viewer.isAuthor: true` here means "viewer
+        // is the replier" — it must NOT be read as thread-root ownership.
+        const selfRootReply = {
+            ...reply,
+            viewer: { isAuthor: true, canReply: true },
+            record: {
+                ...reply.record,
+                reply: {
+                    root: { uri: reply.uri, cid: 'cid-r1' },
+                    parent: { uri: reply.uri, cid: 'cid-r1' },
+                },
+            },
+        };
+        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: selfRootReply } as never);
+        vi.mocked(composeRepliesForView).mockImplementation(async (posts) => posts as never);
+
+        const res = await app().request('/api/v1/replies/r1', { headers: { authorization: 'Bearer t' } });
+
+        expect(res.status).toBe(200);
+        // Only the target is fetched (rootId === replyId → no second read), and
+        // the composed view is NON-owner despite the replier's isAuthor.
+        expect(callAntiphonyJson).toHaveBeenCalledTimes(1);
+        expect(composeRepliesForView).toHaveBeenCalledWith([selfRootReply], { isRootAuthor: false });
+    });
+
+    it('404s when Antiphony cannot see the reply (client maps to null)', async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue({
+            ok: false,
+            status: 404,
+            errorBody: { success: false, error: { message: 'Post not found' }, requestId: 'r' },
+        });
+
+        const res = await app().request('/api/v1/replies/gone', { headers: { authorization: 'Bearer t' } });
+        expect(res.status).toBe(404);
+        expect(composeRepliesForView).not.toHaveBeenCalled();
+    });
+});
+
 describe('reply app-action writers (notes / status / read)', () => {
     const owns = () => vi.mocked(assertViewerOwnsThreadRoot).mockResolvedValue({ ok: true });
 

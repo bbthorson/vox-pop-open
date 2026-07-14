@@ -22,6 +22,10 @@ function usersCollection() {
     return getAdminDb().collection('users');
 }
 
+function handlesCollection() {
+    return getAdminDb().collection('handles');
+}
+
 /**
  * Best-effort profile construction when `ProfileViewSchema.safeParse` fails on
  * stored data — legacy docs predate the schema, so build a minimal ProfileView
@@ -83,4 +87,76 @@ export async function loadUserProfiles(uids: string[]): Promise<Map<string, Prof
         if (profile) result.set(doc.id, profile);
     }
     return result;
+}
+
+// ---------------------------------------------------------------------------
+// Handle-addressed reads (Stream 4 F7 G3 — Stance A: the BFF owns the
+// client-facing `/users` + `/resolve` identity surface natively over the
+// `handles`/`users` collections it already writes). Ported from core-api's
+// `users-dependencies` (resolveHandle / findProfileBy*Field / listAllHandles)
+// + `UserService.getUserData`.
+// ---------------------------------------------------------------------------
+
+/** `handles/{handle}` → uid, or null. The `handles` collection is the handle
+ *  source of truth (doc id = handle, body `{ uid }`); see `updateUserProfile`. */
+async function resolveHandleToUid(handle: string): Promise<string | null> {
+    const snap = await handlesCollection().doc(handle).get();
+    if (!snap.exists) return null;
+    return (snap.data()?.uid as string | undefined) ?? null;
+}
+
+/** First `users` doc whose `handle` field matches (legacy pre-`handles` docs). */
+async function findProfileByHandleField(handle: string): Promise<ProfileView | null> {
+    const snap = await usersCollection().where('handle', '==', handle).limit(1).get();
+    if (snap.empty) return null;
+    return parseProfileDoc(snap.docs[0]);
+}
+
+/** First `users` doc whose legacy `username` field matches. */
+async function findProfileByUsernameField(username: string): Promise<ProfileView | null> {
+    const snap = await usersCollection().where('username', '==', username).limit(1).get();
+    if (snap.empty) return null;
+    return parseProfileDoc(snap.docs[0]);
+}
+
+/**
+ * Resolve a handle string to a full `ProfileView`, or null. Mirrors core-api's
+ * `UserService.getUserData` fallback chain exactly:
+ *   1. `handles/{handle}` (lowercased) → uid → profile (source of truth).
+ *   2. legacy `users.handle` field query.
+ *   3. legacy `users.username` field query.
+ *   4. final fallback: treat the input as a raw uid (case-preserved — Firebase
+ *      Auth uids are case-sensitive, so this uses the trimmed, NOT lowercased,
+ *      input).
+ */
+export async function getUserProfileByHandle(handle: string): Promise<ProfileView | null> {
+    const trimmedInput = handle ? handle.trim() : '';
+    if (!trimmedInput) return null;
+    // Reject path separators before they reach Firestore `.doc(...)` — a handle
+    // containing `/` would be read as a nested doc/subcollection path (and the
+    // uid fallback below feeds `trimmedInput` straight into `.doc()`). This is a
+    // public, unauthenticated param, so treat a slash-bearing handle as simply
+    // unresolvable rather than letting it form a document reference.
+    if (trimmedInput.includes('/')) return null;
+    const sanitized = trimmedInput.toLowerCase();
+
+    const uid = await resolveHandleToUid(sanitized);
+    if (uid) return loadUserProfile(uid);
+
+    const byHandle = await findProfileByHandleField(sanitized);
+    if (byHandle) return byHandle;
+
+    const byUsername = await findProfileByUsernameField(sanitized);
+    if (byUsername) return byUsername;
+
+    return loadUserProfile(trimmedInput);
+}
+
+/**
+ * Every public handle — sitemap enumeration. `.listDocuments()` fetches doc
+ * references only (no body reads), matching core-api's cost-conscious impl.
+ */
+export async function listAllHandles(): Promise<string[]> {
+    const refs = await handlesCollection().listDocuments();
+    return refs.map((ref) => ref.id);
 }

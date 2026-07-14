@@ -10,6 +10,8 @@ import { screeningRoute } from './adapters/inbound/rest/screening.js';
 import { usersChannelsRoute } from './adapters/inbound/rest/users-channels.js';
 import { usersActionsRoute } from './adapters/inbound/rest/users-actions.js';
 import { usersMeRoute } from './adapters/inbound/rest/users-me.js';
+import { usersPublicRoute } from './adapters/inbound/rest/users-public.js';
+import { resolveRoute } from './adapters/inbound/rest/resolve.js';
 import { callForwardingLookupRoute } from './adapters/inbound/rest/call-forwarding-lookup.js';
 import { rateLimitCheckRoute } from './adapters/inbound/rest/rate-limit-check.js';
 import { promptsRoute } from './adapters/inbound/rest/prompts.js';
@@ -127,6 +129,16 @@ export function app(): Hono {
     // render. Mounted alongside the other literal `/users/*` paths.
     a.route('/api/v1/users', usersMeRoute);
     a.route('/api/v1/users', usersActionsRoute);
+    // Public actor-identity reads (`/users/handles`, `/users/:handle`) — F7 G3,
+    // Stance A. MOUNTED LAST of the `/users/*` routers: it carries the
+    // `/:handle` param, so the literal routers above (`/me`, `/switch-org`,
+    // `/badges/read`) must be matched first. Read natively over the BFF's
+    // `handles`/`users` collections — no core-api hop.
+    a.route('/api/v1/users', usersPublicRoute);
+
+    // Public handle resolution (`/resolve/:handle`) — F7 G3, Stance A. Resolves
+    // the user half natively + composes the org half on the OrganizationService.
+    a.route('/api/v1/resolve', resolveRoute);
 
     // Call-forwarding reverse-index (`/api/v1/call-forwarding`, system-auth) —
     // apps/telephony's SIP webhook resolves an inbound number → uid here. Uses the
