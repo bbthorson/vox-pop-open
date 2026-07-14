@@ -192,14 +192,39 @@ and create-reply, which were failing in prod against Antiphony.
 6. `voxPopApi.raw` + `authenticatedApi.voxPop.raw` added — the JSON verbs can't
    carry multipart.
 
-**D pt.2 — anonymous (embed-redirect) upload. TODO.** BFF anonymous
-`POST /api/v1/audio/upload-pending` (holding area, mirror core-api
-`pending-uploads.ts` — this gives the BFF its first storage binding) + extend
-`CreateReplyRequestSchema` with optional `pendingUploadId`; the reply route does
-the deferred Antiphony upload at reply time, when the acting actor is finally
-known (`createReplyOrchestrated` always resolves an `authorUid`, so even an
-"anonymous" capture has one by then). Then embed `ReplyDot.tsx`. The
-embed-redirect handoff stays on legacy core-api until this lands.
+**D pt.2 — anonymous (embed-redirect) upload. ✅ DONE (2026-07-14).**
+
+The embed-redirect flow was **already broken** against the BFF read path, which
+is what forced this: the `promptId` the embed carries is then an **Antiphony post
+id**, and core-api's `upload-pending` validates it as a legacy `prompts/` doc —
+a lookup that can never resolve. So the whole flow moves, not just the upload.
+
+1. BFF `lib/pending-uploads.ts` — the staging area, and the BFF's **only** use of
+   Firebase Storage. Bytes can't go straight to Antiphony (its upload is behind
+   `requireAuth`, and the embed has no actor yet), so they're parked for 10min,
+   scoped to the parent post. Unlike core-api's version the row stores **no
+   `audioUrl`**: the staged object is never served, and is **deleted** once the
+   reply binds — there, the staged file *was* the canonical audio; here it's a
+   duplicate of what Antiphony now holds.
+2. BFF anonymous `POST /api/v1/audio/upload-pending` — validates the parent
+   against **Antiphony** (`GET /posts/:id`), not Firestore. Same IP rate-limit +
+   size/MIME gates as before.
+3. `CreateReplyRequestSchema` gains optional `pendingUploadId` — an *alternative*
+   audio source to `embed`, never a companion (supplying both is a 400). The
+   reply route resolves it, uploads the staged bytes to Antiphony **as the
+   now-authenticated user** (the first moment an acting actor exists), and builds
+   the embed itself. Consumed **only after** the reply write lands, so a failed
+   write leaves the recording recoverable inside the TTL.
+4. Clients: `ReplyDot`/`EmbedPrompt` gain `voxPopApiBaseUrl` (destination switch
+   only — same request shape; kept separate from `coreApiBaseUrl` because the
+   embed's *other* core-api calls move in Stream B), wired from apps/embed's
+   `VITE_VOXPOP_API_BASE_URL`. apps/public's `submitPendingReply` follows the
+   same BFF gate as its in-page reply.
+
+**Note (pre-existing, for Stream B):** apps/embed's `VITE_CORE_API_BASE_URL` is
+`https://api.voxpop.audio`, which **does not resolve** today — so the embed's
+prompt-read + audio-proxy calls are already dead in prod. Stream B moves them to
+the BFF and that hostname retires with them.
 
 ### Stream E — atproto-native schema + delete core-api
 
@@ -242,10 +267,17 @@ prompt-create with a real Antiphony blob ref.
   - **Deploy order (safety-critical): BFF first, then apps/web + apps/public.**
     The web flip sends multipart to a BFF route that doesn't exist until the
     Cloud Run deploy lands.
-- [ ] D pt.2 (anonymous `upload-pending` + `pendingUploadId` + embed), B, C, E, F
+- [x] **D pt.2 — anonymous `upload-pending` + `pendingUploadId` bind + embed.**
+  The embed-redirect flow moves wholesale onto the BFF (it was already broken
+  against the BFF read path — the id it carries is an Antiphony post id).
+  Gives the BFF its first (and only) storage binding: a TTL'd staging buffer,
+  deleted once the bytes reach Antiphony.
+  - **Deploy order: BFF first, then apps/embed + apps/public.**
+- [ ] B, C, E, F
 
 ### Suggested order from here
 
-`D pt.2` → `B` (audio reads/embed) → `C` (telephony; its reply-write needs the
-blob upload from D) → `E2` (delete `apps/core-api` + `packages/core`, prune env,
-decommission the backend) → `F` (verify). E1 is already done.
+`B` (audio reads/embed — also fixes the dead `api.voxpop.audio` in apps/embed) →
+`C` (telephony; its reply-write needs D's blob upload) → `E2` (delete
+`apps/core-api` + `packages/core`, prune env, decommission the backend) →
+`F` (verify). D and E1 are done.

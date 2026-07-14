@@ -28,6 +28,13 @@ vi.mock('../../../lib/composed-reply-view.js', async (importOriginal) => {
 // (`reply-app-enrichment-firebase.test.ts`); here we stub both to isolate the
 // route wiring (auth → guard → merge-write).
 vi.mock('../../../lib/reply-ownership.js', () => ({ assertViewerOwnsThreadRoot: vi.fn() }));
+// Pending-upload binding (F7 D pt.2). The staging/storage internals have their
+// own coverage; here we isolate the route's wiring: resolve → orchestrate →
+// consume, and consume ONLY after the write lands.
+vi.mock('../../../lib/pending-uploads.js', () => ({
+    resolvePendingEmbed: vi.fn(),
+    consumePendingUpload: vi.fn(async () => undefined),
+}));
 vi.mock('../../outbound/firebase/reply-app-enrichment-service.js', () => ({
     replyAppEnrichmentService: { update: vi.fn(async () => undefined), getForThread: vi.fn(async () => new Map()) },
 }));
@@ -54,6 +61,7 @@ process.env.LOG_LEVEL = 'silent';
 
 const { app } = await import('../../../app.js');
 const { createReplyOrchestrated } = await import('../../../lib/reply-creation.js');
+const { resolvePendingEmbed, consumePendingUpload } = await import('../../../lib/pending-uploads.js');
 const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
 const { composeRepliesForView } = await import('../../../lib/composed-reply-view.js');
 const { assertViewerOwnsThreadRoot } = await import('../../../lib/reply-ownership.js');
@@ -77,6 +85,104 @@ beforeEach(() => {
     vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1' } as Awaited<
         ReturnType<typeof sessionVerifier.verifyToken>
     >);
+});
+
+describe('POST /api/v1/replies — pendingUploadId (embed-redirect bind)', () => {
+    const EMBED = {
+        $type: 'dev.antiphony.embed.audio' as const,
+        audio: {
+            $type: 'blob' as const,
+            ref: { $link: 'bafyreistaged' },
+            mimeType: 'audio/webm',
+            size: 4096,
+        },
+    };
+
+    beforeEach(() => {
+        vi.mocked(createReplyOrchestrated).mockResolvedValue({
+            ok: true,
+            status: 200,
+            data: { postId: 'r1' },
+        });
+        vi.mocked(resolvePendingEmbed).mockResolvedValue({
+            ok: true,
+            embed: EMBED,
+            storagePath: 'pending/pend_abc.webm',
+        });
+    });
+
+    it('binds the staged audio as the viewer and embeds what Antiphony returned', async () => {
+        const res = await app().request(
+            '/api/v1/replies',
+            jsonInit({ parentPostId: 'p1', pendingUploadId: 'pend_abc' }),
+        );
+
+        expect(res.status).toBe(200);
+
+        // The staged bytes are uploaded AS THE NOW-AUTHENTICATED USER — that's
+        // the whole point of deferring: the embed had no actor to upload under.
+        expect(resolvePendingEmbed).toHaveBeenCalledWith(
+            expect.anything(),
+            { pendingUploadId: 'pend_abc', parentPostId: 'p1', actingActor: 'u-1' },
+        );
+        expect(createReplyOrchestrated).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.objectContaining({ authorUid: 'u-1', parentPostId: 'p1', embed: EMBED }),
+        );
+    });
+
+    it('consumes the staged upload only AFTER the reply write lands', async () => {
+        await app().request(
+            '/api/v1/replies',
+            jsonInit({ parentPostId: 'p1', pendingUploadId: 'pend_abc' }),
+        );
+
+        expect(consumePendingUpload).toHaveBeenCalledWith('pend_abc', 'pending/pend_abc.webm');
+    });
+
+    it('does NOT consume the staged upload when the reply write fails (recording stays recoverable)', async () => {
+        vi.mocked(createReplyOrchestrated).mockResolvedValue({
+            ok: false,
+            status: 403,
+            errorBody: { success: false, error: { message: 'nope' }, requestId: 'r' },
+        });
+
+        const res = await app().request(
+            '/api/v1/replies',
+            jsonInit({ parentPostId: 'p1', pendingUploadId: 'pend_abc' }),
+        );
+
+        expect(res.status).toBe(403);
+        // The user can retry within the TTL rather than losing what they said.
+        expect(consumePendingUpload).not.toHaveBeenCalled();
+    });
+
+    it('relays a missing/expired/mismatched pending as a 404, without writing a reply', async () => {
+        vi.mocked(resolvePendingEmbed).mockResolvedValue({
+            ok: false,
+            status: 404,
+            message: 'Pending upload not found, expired, or does not match this prompt',
+        });
+
+        const res = await app().request(
+            '/api/v1/replies',
+            jsonInit({ parentPostId: 'p1', pendingUploadId: 'stale' }),
+        );
+
+        expect(res.status).toBe(404);
+        expect(createReplyOrchestrated).not.toHaveBeenCalled();
+    });
+
+    it('400s when both audio sources are supplied (ambiguous)', async () => {
+        const res = await app().request(
+            '/api/v1/replies',
+            jsonInit({ parentPostId: 'p1', embed: EMBED, pendingUploadId: 'pend_abc' }),
+        );
+
+        expect(res.status).toBe(400);
+        expect(resolvePendingEmbed).not.toHaveBeenCalled();
+        expect(createReplyOrchestrated).not.toHaveBeenCalled();
+    });
 });
 
 describe('POST /api/v1/replies', () => {

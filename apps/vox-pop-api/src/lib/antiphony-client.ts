@@ -169,7 +169,20 @@ async function fetchUpstream(
     }
 
     const contentType = upstream.headers.get('content-type') ?? '';
-    const bodyText = await upstream.text();
+
+    // Reading the body is a SECOND network operation and can fail on its own:
+    // `fetch` resolves once the headers land, so a connection dropped mid-body
+    // (or the AbortSignal firing during the read) rejects here, not above.
+    // Guarded in the client rather than at each call site so every caller —
+    // including the ones that never think about it — degrades to a 502 instead
+    // of an unhandled throw surfacing as an opaque 500.
+    let bodyText: string;
+    try {
+        bodyText = await upstream.text();
+    } catch (err) {
+        logger.error({ err, url, requestId }, '[antiphony-client] failed to read upstream body');
+        return { ok: false, status: 502, message: 'Upstream service unavailable' };
+    }
 
     // Guard against a proxy/gateway returning HTML (e.g. a 502 error page) —
     // relaying/parsing that as-is would break the envelope contract callers rely on.

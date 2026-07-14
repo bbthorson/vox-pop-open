@@ -38,6 +38,12 @@ export interface EmbedPromptProps {
      */
     coreApiBaseUrl: string;
     /**
+     * Origin of the Vox Pop BFF. When set, the anonymous pending upload targets
+     * it instead of `coreApiBaseUrl` — required once `promptId` is an Antiphony
+     * post id. See ReplyDot's `voxPopApiBaseUrl`.
+     */
+    voxPopApiBaseUrl?: string;
+    /**
      * Origin of the apps/web host that completes the embed handoff (the
      * top-frame redirect target). See ReplyDot's `hostAppBaseUrl`.
      */
@@ -71,6 +77,7 @@ export function EmbedPrompt({
     handle,
     displayName,
     coreApiBaseUrl,
+    voxPopApiBaseUrl,
     hostAppBaseUrl,
 }: EmbedPromptProps) {
     // Recording / upload errors surface here, below the dots — the ReplyDot
@@ -105,6 +112,7 @@ export function EmbedPrompt({
                             creatorHandle={handle || undefined}
                             isEmbed
                             coreApiBaseUrl={coreApiBaseUrl}
+                            voxPopApiBaseUrl={voxPopApiBaseUrl}
                             hostAppBaseUrl={hostAppBaseUrl}
                             onError={setReplyError}
                             dotClassName={EMBED_DOT_SIZE}

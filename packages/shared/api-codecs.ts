@@ -50,10 +50,22 @@ export const CreateReplyRequestSchema = z
     parentPostId: z.string().min(1),
     text: z.string().max(3000).default(''),
     embed: AudioEmbedSchema.optional(),
+    /**
+     * Embed-redirect flow: audio staged anonymously via
+     * `POST /audio/upload-pending` before anyone had authenticated. The BFF
+     * resolves it, uploads the bytes to Antiphony as the now-known actor, and
+     * builds the `embed` itself — so this is an ALTERNATIVE audio source to
+     * `embed`, never a companion to it.
+     */
+    pendingUploadId: z.string().min(1).optional(),
     langs: z.array(z.string()).max(3).optional(),
     selfLabels: z.array(z.string()).optional(),
   })
-  .refine((d) => d.text.trim().length > 0 || !!d.embed, {
+  .refine((d) => !(d.embed && d.pendingUploadId), {
+    message: 'Provide at most one audio source: embed or pendingUploadId',
+    path: ['pendingUploadId'],
+  })
+  .refine((d) => d.text.trim().length > 0 || !!d.embed || !!d.pendingUploadId, {
     message: 'Reply must have text or an audio embed',
     path: ['text'],
   });

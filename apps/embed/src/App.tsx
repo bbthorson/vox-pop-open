@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { EmbedPrompt } from '@vox-pop/embed-ui';
 import type { ProfileView, PromptView } from 'shared/types/views';
 
-import { CORE_API_BASE_URL, HOST_APP_BASE_URL, getAudioProxyUrl } from './lib/config';
+import { CORE_API_BASE_URL, VOXPOP_API_BASE_URL, HOST_APP_BASE_URL, getAudioProxyUrl } from './lib/config';
 
 /**
  * Parse `{handle, promptId}` from the URL.
@@ -146,6 +146,7 @@ function EmbedView({ user, prompt }: { user: ProfileView; prompt: PromptView }) 
             handle={user.handle || undefined}
             displayName={user.displayName || undefined}
             coreApiBaseUrl={CORE_API_BASE_URL}
+            voxPopApiBaseUrl={VOXPOP_API_BASE_URL || undefined}
             hostAppBaseUrl={HOST_APP_BASE_URL}
         />
     );

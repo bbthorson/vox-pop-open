@@ -6,6 +6,7 @@ import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
 import { callAntiphonyJson } from '../../../lib/antiphony-client.js';
 import { createReplyOrchestrated } from '../../../lib/reply-creation.js';
+import { resolvePendingEmbed, consumePendingUpload } from '../../../lib/pending-uploads.js';
 import { assertViewerOwnsThreadRoot, type OwnershipResult } from '../../../lib/reply-ownership.js';
 import { replyAppEnrichmentService } from '../../outbound/firebase/reply-app-enrichment-service.js';
 import type { ReplyAppEnrichmentUpdate } from '@vox-pop/hosted/ports/reply-app-enrichment-dependencies';
@@ -97,13 +98,35 @@ app.openapi(createRouteDef, async (c) => {
         return c.json(errorEnvelope(c, 'Validation failed', { issues: validation.error.issues }), 400);
     }
 
+    const { parentPostId, embed, pendingUploadId, text, langs, selfLabels } = validation.data;
+
+    // Embed-redirect flow: the audio was staged anonymously before this user
+    // authenticated. Bind it now — the upload to Antiphony needs an acting
+    // actor, and this is the first moment we have one. Consumed only after the
+    // reply write lands, so a failure leaves the recording recoverable.
+    let audioEmbed = embed;
+    let pendingStoragePath: string | undefined;
+    if (pendingUploadId) {
+        const bound = await resolvePendingEmbed(c, {
+            pendingUploadId,
+            parentPostId,
+            actingActor: uid,
+        });
+        if (!bound.ok) {
+            await failIdempotency(c, uid);
+            return c.json(errorEnvelope(c, bound.message), bound.status);
+        }
+        audioEmbed = bound.embed;
+        pendingStoragePath = bound.storagePath;
+    }
+
     const result = await createReplyOrchestrated(c, {
         authorUid: uid,
-        parentPostId: validation.data.parentPostId,
-        text: validation.data.text,
-        embed: validation.data.embed,
-        langs: validation.data.langs,
-        selfLabels: validation.data.selfLabels,
+        parentPostId,
+        text,
+        embed: audioEmbed,
+        langs,
+        selfLabels,
         idempotencyKey: c.req.header('idempotency-key'),
     });
 
@@ -113,6 +136,10 @@ app.openapi(createRouteDef, async (c) => {
             result.errorBody ?? errorEnvelope(c, 'Antiphony upstream error'),
             (result.status || 502) as 400 | 401 | 403 | 404 | 409 | 429 | 500 | 502 | 503,
         );
+    }
+
+    if (pendingUploadId && pendingStoragePath) {
+        await consumePendingUpload(pendingUploadId, pendingStoragePath);
     }
 
     const responseBody = { success: true as const, data: result.data! };

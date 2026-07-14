@@ -27,6 +27,21 @@ export const CORE_API_BASE_URL: string = stripTrailingSlash(
 );
 
 /**
+ * Origin of the Vox Pop BFF (e.g. `https://api.voxpop.audio`). When set, the
+ * anonymous pending upload goes here instead of core-api (F7 D pt.2).
+ *
+ * It has to, once the prompt id the embed carries comes from the BFF read path:
+ * that id is an Antiphony post id, and core-api's pending route validates it as
+ * a legacy `prompts/` doc, which can never resolve.
+ *
+ * Empty ⇒ the legacy core-api upload. The embed's OTHER core-api calls (public
+ * prompt read, audio proxy) move in Stream B.
+ */
+export const VOXPOP_API_BASE_URL: string = stripTrailingSlash(
+    env.VITE_VOXPOP_API_BASE_URL ?? '',
+);
+
+/**
  * Origin of apps/public (the public capture app) — where the embed
  * redirects the top frame after an anonymous upload, so OTP + reply
  * submission complete on the prompt page (`/@handle/promptId`). See

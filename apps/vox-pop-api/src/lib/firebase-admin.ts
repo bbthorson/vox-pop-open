@@ -1,6 +1,7 @@
 import admin from 'firebase-admin';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
+import { getStorage } from 'firebase-admin/storage';
 
 // firebase-admin is CommonJS. Node's ESM loader only exposes the default
 // export; named imports fail at runtime. Destructure from the default.
@@ -37,7 +38,10 @@ function getAdminApp(): admin.app.App {
         process.env.FIREBASE_AUTH_EMULATOR_HOST = process.env.FIREBASE_AUTH_EMULATOR_HOST || '127.0.0.1:9099';
 
         const emulatorProjectId = process.env.GCLOUD_PROJECT || process.env.FIREBASE_PROJECT_ID || 'vox-pop-simple';
-        adminApp = admin.initializeApp({ projectId: emulatorProjectId }, appName);
+        adminApp = admin.initializeApp(
+            { projectId: emulatorProjectId, storageBucket: storageBucketFor(emulatorProjectId) },
+            appName,
+        );
         console.log('[firebase-admin] connected to emulators');
         return adminApp;
     }
@@ -60,11 +64,28 @@ function getAdminApp(): admin.app.App {
         {
             credential: cred,
             databaseURL: projectId ? `https://${projectId}.firebaseio.com` : undefined,
+            storageBucket: storageBucketFor(projectId),
         },
         appName,
     );
     console.log(`[firebase-admin] initialized production app: ${appName}`);
     return adminApp;
+}
+
+/**
+ * The bucket `getAdminStorage().bucket()` (no argument) resolves to. Without it
+ * on the app options, that call throws `Bucket name not specified` — the SDK has
+ * no default.
+ *
+ * The default is `<project>.firebasestorage.app`, NOT the `<project>.appspot.com`
+ * that older Firebase projects (and core-api's copy of this bootstrap) assume:
+ * vox-pop-simple has no `.appspot.com` bucket at all, so that spelling resolves
+ * to a bucket that does not exist and fails at first use. Overridable via
+ * `FIREBASE_STORAGE_BUCKET` if the project is ever re-provisioned.
+ */
+function storageBucketFor(projectId: string | undefined): string | undefined {
+    if (process.env.FIREBASE_STORAGE_BUCKET) return process.env.FIREBASE_STORAGE_BUCKET;
+    return projectId ? `${projectId}.firebasestorage.app` : undefined;
 }
 
 let adminDb: FirebaseFirestore.Firestore | undefined;
@@ -86,6 +107,21 @@ export function getAdminDb(): FirebaseFirestore.Firestore {
 
 export function getAdminAuth() {
     return getAuth(getAdminApp());
+}
+
+/**
+ * Firebase Storage, for the ONE thing the BFF stores bytes for: the anonymous
+ * pending-upload holding area (`lib/pending-uploads.ts`).
+ *
+ * The BFF does not own audio. Canonical audio bytes live in **Antiphony's**
+ * bucket, content-addressed (F7 D) — the BFF only brokers the upload. The
+ * pending area is a TTL-swept staging buffer for the embed-redirect flow, where
+ * the recording exists before we know who's replying, and Antiphony's upload
+ * requires an acting actor. Bytes are moved to Antiphony (and deleted here) the
+ * moment the reply binds.
+ */
+export function getAdminStorage() {
+    return getStorage(getAdminApp());
 }
 
 export function isUsingEmulator(): boolean {

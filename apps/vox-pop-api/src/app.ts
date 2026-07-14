@@ -15,6 +15,7 @@ import { resolveRoute } from './adapters/inbound/rest/resolve.js';
 import { callForwardingLookupRoute } from './adapters/inbound/rest/call-forwarding-lookup.js';
 import { rateLimitCheckRoute } from './adapters/inbound/rest/rate-limit-check.js';
 import { audioUploadRoute } from './adapters/inbound/rest/audio-upload.js';
+import { audioUploadPendingRoute } from './adapters/inbound/rest/audio-upload-pending.js';
 import { promptsRoute } from './adapters/inbound/rest/prompts.js';
 import { repliesRoute } from './adapters/inbound/rest/replies.js';
 import { repliesSystemRoute } from './adapters/inbound/rest/replies-system.js';
@@ -155,6 +156,10 @@ export function app(): Hono {
     // Must be mounted for create-prompt/create-reply to work at all: core-api's
     // equivalent returned a URL string, which Antiphony rejects.
     a.route('/api/v1/audio/upload', audioUploadRoute);
+    // Anonymous staging for the embed-redirect flow (F7 D pt.2) — the off-site
+    // iframe has no actor yet, so the bytes wait here until `POST /replies`
+    // binds them. Mounted AFTER `/audio/upload` (more specific path first).
+    a.route('/api/v1/audio/upload-pending', audioUploadPendingRoute);
 
     // Create-prompt (F3, "write ops") — writes the root audio post to Antiphony
     // via the service-token client (F1). No Vox Pop Firestore write in v1; see

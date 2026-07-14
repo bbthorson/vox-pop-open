@@ -133,6 +133,25 @@ describe('proxyGetToAntiphony', () => {
         expect((await res.json()).success).toBe(false);
     });
 
+    it('returns 502 when reading the upstream BODY fails (connection dropped mid-response)', async () => {
+        // `fetch` resolves on headers, so a mid-body failure rejects at
+        // `.text()` — a second, separately-failing network op. Unguarded this
+        // throws and surfaces as an opaque 500 instead of a 502.
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockResolvedValue({
+                status: 200,
+                headers: { get: () => 'application/json' },
+                text: () => Promise.reject(new Error('ECONNRESET')),
+            }),
+        );
+
+        const res = await mkApp('/api/v1/organizations/slug/acme/profile').request('/t/acme');
+
+        expect(res.status).toBe(502);
+        expect((await res.json()).success).toBe(false);
+    });
+
     it('returns 502 when the upstream returns non-JSON', async () => {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
             new Response('<html>bad gateway</html>', { status: 502, headers: { 'content-type': 'text/html' } }),

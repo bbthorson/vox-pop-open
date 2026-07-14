@@ -79,6 +79,18 @@ interface ReplyDotProps {
      */
     coreApiBaseUrl?: string;
     /**
+     * Origin of the Vox Pop BFF. When set, the anonymous pending upload goes
+     * HERE instead of `coreApiBaseUrl` (F7 D pt.2) — and it must, once the app
+     * reads prompts from the BFF: the `promptId` this component carries is then
+     * an **Antiphony post id**, which core-api's pending route (a legacy
+     * `prompts/` lookup) cannot resolve. Same request shape either way, so this
+     * is purely a destination switch.
+     *
+     * Separate from `coreApiBaseUrl` rather than replacing it because the
+     * embed's other core-api calls (prompt read, audio proxy) move in Stream B.
+     */
+    voxPopApiBaseUrl?: string;
+    /**
      * Optional sink for recording / upload status errors. When provided, the
      * consumer owns the error display (rendered OUTSIDE the circular `DotMark`,
      * which is `overflow-hidden` and clips wide text) and the in-circle caption
@@ -160,6 +172,7 @@ export function ReplyDot({
     authGate = null,
     mergeStateSignal = null,
     coreApiBaseUrl,
+    voxPopApiBaseUrl,
     hostAppBaseUrl,
     onError,
     dotClassName,
@@ -299,11 +312,14 @@ export function ReplyDot({
             setPhase('review');
             return;
         }
-        if (!coreApiBaseUrl || !hostAppBaseUrl) {
+        // The BFF wins when configured (F7 D pt.2); core-api is the legacy
+        // fallback. One of the two must be present.
+        const uploadBase = voxPopApiBaseUrl || coreApiBaseUrl;
+        if (!uploadBase || !hostAppBaseUrl) {
             // Programming error — embed mode was triggered but the caller
             // forgot to pass the URLs. Surface explicitly rather than
             // letting `fetch(undefined)` crash with a confusing TypeError.
-            setError('Embed flow requires coreApiBaseUrl + hostAppBaseUrl props.');
+            setError('Embed flow requires voxPopApiBaseUrl (or coreApiBaseUrl) + hostAppBaseUrl props.');
             setPhase('review');
             return;
         }
@@ -316,7 +332,7 @@ export function ReplyDot({
             formData.append('file', audioBlob, 'reply.webm');
             formData.append('promptId', promptId);
 
-            const res = await fetch(`${coreApiBaseUrl}/api/v1/audio/upload-pending`, {
+            const res = await fetch(`${uploadBase}/api/v1/audio/upload-pending`, {
                 method: 'POST',
                 body: formData,
             });
@@ -362,7 +378,7 @@ export function ReplyDot({
             setError((err as Error).message || 'Failed to send reply.');
             setPhase('review');
         }
-    }, [audioBlob, creatorHandle, promptId, coreApiBaseUrl, hostAppBaseUrl]);
+    }, [audioBlob, creatorHandle, promptId, coreApiBaseUrl, voxPopApiBaseUrl, hostAppBaseUrl]);
 
     // ─── On-site path: existing direct-upload + authenticated reply ─────────
     //

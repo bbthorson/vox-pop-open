@@ -292,10 +292,24 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
     const submitPendingReply = useCallback(
         async (id: string) => {
             try {
-                await authenticatedApi.postData('/replies', {
-                    promptId: prompt.record.id,
-                    pendingUploadId: id,
-                });
+                // Follows the same BFF gate as the in-page reply (F7 D pt.2).
+                // It must: under the BFF read path `prompt.record.id` is an
+                // Antiphony post id, and the pending row was staged against it
+                // by the BFF's own upload-pending route — core-api can resolve
+                // neither. The BFF resolves the staged audio, uploads it to
+                // Antiphony as the now-authenticated user, and builds the embed.
+                if (isVoxPopBffConfigured()) {
+                    await authenticatedApi.voxPop.postData('/replies', {
+                        parentPostId: prompt.record.id,
+                        text: '',
+                        pendingUploadId: id,
+                    });
+                } else {
+                    await authenticatedApi.postData('/replies', {
+                        promptId: prompt.record.id,
+                        pendingUploadId: id,
+                    });
+                }
                 clearPendingParam();
                 // Treat as a new-user session only if there was no prior
                 // authed user on the page — they likely just OTP'd in from
