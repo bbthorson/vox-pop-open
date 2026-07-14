@@ -2,15 +2,15 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 /**
  * Tests for the connector-config migration of forwarding.ts (Plan B B3').
- * Mocks the core-api HTTP client and asserts forwarding talks the new
+ * Mocks the BFF HTTP client and asserts forwarding talks the new
  * connector-config control plane (user config CRUD) + ingestion plane
  * (system config read, system status report), and maps the connector-config
  * record back to the CallForwardingConfig shape its callers expect.
  */
 
-vi.mock('./core-api-client.js', async (orig) => ({
-    ...(await orig<typeof import('./core-api-client.js')>()),
-    coreApiRequest: vi.fn(),
+vi.mock('./api-client.js', async (orig) => ({
+    ...(await orig<typeof import('./api-client.js')>()),
+    apiRequest: vi.fn(),
 }));
 vi.mock('./lookup.js', () => ({
     lookupLineType: vi.fn(async () => ({ lineType: 'mobile', carrier: 'verizon' })),
@@ -23,7 +23,7 @@ vi.mock('./twilio-numbers.js', () => ({
     releaseDedicatedNumber: vi.fn(async () => undefined),
 }));
 
-const { coreApiRequest } = await import('./core-api-client.js');
+const { apiRequest } = await import('./api-client.js');
 const {
     getForwardingConfig,
     setupForwarding,
@@ -58,13 +58,12 @@ beforeEach(() => vi.clearAllMocks());
 
 describe('getForwardingConfig', () => {
     it('user mode reads the control-plane config and maps it', async () => {
-        vi.mocked(coreApiRequest).mockResolvedValue({ success: true, data: mkRecord() });
+        vi.mocked(apiRequest).mockResolvedValue({ success: true, data: mkRecord() });
 
         const config = await getForwardingConfig({ mode: 'user', bearer: 'tok' });
 
-        expect(coreApiRequest).toHaveBeenCalledWith('/api/v1/connectors/telephony/config', {
+        expect(apiRequest).toHaveBeenCalledWith('/api/v1/connectors/telephony/config', {
             auth: { mode: 'user', bearer: 'tok' },
-            service: 'voxpop',
         });
         expect(config).toMatchObject({
             phoneNumber: '+15551234567',
@@ -77,31 +76,31 @@ describe('getForwardingConfig', () => {
     });
 
     it('system mode reads via the system ingestion endpoint with ownerId', async () => {
-        vi.mocked(coreApiRequest).mockResolvedValue({ success: true, data: mkRecord() });
+        vi.mocked(apiRequest).mockResolvedValue({ success: true, data: mkRecord() });
 
         await getForwardingConfig({ mode: 'system', uid: 'u-1' });
 
-        expect(coreApiRequest).toHaveBeenCalledWith(
+        expect(apiRequest).toHaveBeenCalledWith(
             '/api/v1/system/connectors/telephony/config?ownerId=u-1',
-            { auth: { mode: 'system' }, service: 'voxpop' },
+            { auth: { mode: 'system' } },
         );
     });
 
     it('returns null on 404', async () => {
-        const { CoreApiClientError } = await import('./core-api-client.js');
-        vi.mocked(coreApiRequest).mockRejectedValue(new CoreApiClientError(404, '/x', ''));
+        const { ApiClientError } = await import('./api-client.js');
+        vi.mocked(apiRequest).mockRejectedValue(new ApiClientError(404, '/x', ''));
         expect(await getForwardingConfig({ mode: 'user', bearer: 'tok' })).toBeNull();
     });
 });
 
 describe('setupForwarding (free tier)', () => {
     it('PUTs the config envelope with settings + enabled:false', async () => {
-        vi.mocked(coreApiRequest).mockResolvedValue({ success: true, data: mkRecord() });
+        vi.mocked(apiRequest).mockResolvedValue({ success: true, data: mkRecord() });
         process.env.TWILIO_PHONE_NUMBER = '+15558881234';
 
         const { config, instructions } = await setupForwarding('tok', 'u-1', '+15551234567', 'free');
 
-        expect(coreApiRequest).toHaveBeenCalledWith(
+        expect(apiRequest).toHaveBeenCalledWith(
             '/api/v1/connectors/telephony/config',
             expect.objectContaining({
                 method: 'PUT',
@@ -119,11 +118,11 @@ describe('setupForwarding (free tier)', () => {
 
 describe('updateVerificationStatus', () => {
     it('verified → system status report with state active, verified data, and enabled:true', async () => {
-        vi.mocked(coreApiRequest).mockResolvedValue({ success: true, data: mkRecord() });
+        vi.mocked(apiRequest).mockResolvedValue({ success: true, data: mkRecord() });
 
         await updateVerificationStatus('u-1', 'verified');
 
-        const [path, opts] = vi.mocked(coreApiRequest).mock.calls[0];
+        const [path, opts] = vi.mocked(apiRequest).mock.calls[0];
         expect(path).toBe('/api/v1/system/connectors/telephony/status');
         expect(opts).toMatchObject({ method: 'POST', auth: { mode: 'system' } });
         const body = (opts as { body: Record<string, unknown> }).body;
@@ -133,11 +132,11 @@ describe('updateVerificationStatus', () => {
     });
 
     it('verifying with attempts → state pending, data carries the attempt count, no enable', async () => {
-        vi.mocked(coreApiRequest).mockResolvedValue({ success: true, data: mkRecord() });
+        vi.mocked(apiRequest).mockResolvedValue({ success: true, data: mkRecord() });
 
         await updateVerificationStatus('u-1', 'verifying', undefined, 2);
 
-        const body = (vi.mocked(coreApiRequest).mock.calls[0][1] as { body: Record<string, unknown> }).body;
+        const body = (vi.mocked(apiRequest).mock.calls[0][1] as { body: Record<string, unknown> }).body;
         expect(body.enabled).toBeUndefined();
         expect(body.status).toMatchObject({
             state: 'pending',
@@ -148,16 +147,15 @@ describe('updateVerificationStatus', () => {
 
 describe('removeForwarding', () => {
     it('DELETEs the config (free tier — no Twilio release)', async () => {
-        vi.mocked(coreApiRequest)
+        vi.mocked(apiRequest)
             .mockResolvedValueOnce({ success: true, data: mkRecord() }) // getForwardingConfig
             .mockResolvedValueOnce(null); // DELETE
 
         await removeForwarding('tok');
 
-        expect(coreApiRequest).toHaveBeenLastCalledWith('/api/v1/connectors/telephony/config', {
+        expect(apiRequest).toHaveBeenLastCalledWith('/api/v1/connectors/telephony/config', {
             method: 'DELETE',
             auth: { mode: 'user', bearer: 'tok' },
-            service: 'voxpop',
         });
     });
 });

@@ -21,10 +21,15 @@ function applyAction(target: TwimlTarget, action: IvrAction): void {
             });
             break;
         case 'gather': {
+            // Only pass what the action actually specifies: TwiML treats
+            // `numDigits` and `finishOnKey` as alternative terminators, and
+            // sending an undefined `numDigits` would serialize as an attribute
+            // Twilio then complains about.
             const gather = (target as twiml.VoiceResponse).gather({
-                numDigits: action.numDigits,
                 action: action.actionUrl,
                 method: 'POST',
+                ...(action.numDigits !== undefined ? { numDigits: action.numDigits } : {}),
+                ...(action.finishOnKey !== undefined ? { finishOnKey: action.finishOnKey } : {}),
             });
             for (const child of action.actions) {
                 applyAction(gather, child);

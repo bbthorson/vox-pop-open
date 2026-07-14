@@ -25,6 +25,10 @@ import { systemAtprotoSessionRoute } from './adapters/inbound/rest/system-atprot
 import { systemBlueskyIdentityRoute } from './adapters/inbound/rest/system-bluesky-identity.js';
 import { systemAtprotoSigninRoute } from './adapters/inbound/rest/system-atproto-signin.js';
 import { systemAuthMintRoute } from './adapters/inbound/rest/system-auth-mint.js';
+import { systemUsersRoute } from './adapters/inbound/rest/system-users.js';
+import { systemVoicemailRoute } from './adapters/inbound/rest/system-voicemail.js';
+import { systemAudioUploadRoute } from './adapters/inbound/rest/system-audio-upload.js';
+import { voicemailConfigRoute } from './adapters/inbound/rest/voicemail-config.js';
 
 /**
  * Hono app factory for the Vox Pop BFF (`@vox-pop/api`) — the app-layer
@@ -122,6 +126,11 @@ export function app(): Hono {
     // envelope + SIP enrichment + linked Bluesky identity into one inbound/outbound
     // list. Reuses the connector-config service + the BFF user-profile read.
     a.route('/api/v1/users/me/channels', usersChannelsRoute);
+    // Voicemail routing config (`users/me/voicemail`, F7 C) — the owner picks
+    // which prompt an un-targeted voicemail lands on, and hands prompts keypad
+    // extensions. The owner-facing half of what `system-voicemail.ts` serves to
+    // an inbound channel. No settings UI yet; the API is the contract.
+    a.route('/api/v1/users/me/voicemail', voicemailConfigRoute);
     // Viewer actions (`users/switch-org`, `users/badges/read`) — active-org custom
     // claim + notification badge resets. Uses the (hosted) OrganizationService for
     // the membership check + org-claim denormalization. Mounted after the `/me/*`
@@ -160,6 +169,11 @@ export function app(): Hono {
     // iframe has no actor yet, so the bytes wait here until `POST /replies`
     // binds them. Mounted AFTER `/audio/upload` (more specific path first).
     a.route('/api/v1/audio/upload-pending', audioUploadPendingRoute);
+    // System-auth audio upload (F7 C) — the same broker hop for a channel whose
+    // caller can hold no bearer (telephony voicemail; the Android app next). The
+    // channel fetches the provider bytes itself and posts them here, so provider
+    // credentials — and any fetch-a-URL capability — stay out of the BFF.
+    a.route('/api/v1/system/audio/upload', systemAudioUploadRoute);
 
     // Create-prompt (F3, "write ops") — writes the root audio post to Antiphony
     // via the service-token client (F1). No Vox Pop Firestore write in v1; see
@@ -193,6 +207,20 @@ export function app(): Hono {
     // SA to have Service Account Token Creator (see the route's ops note).
     a.route('/api/v1/system/users', systemBlueskyIdentityRoute);
     a.route('/api/v1/system/atproto', systemAtprotoSigninRoute);
+
+    // System-auth user reads/mints (F7 C) — `GET /:uid` closes telephony's
+    // uid-lookup gap (the public route resolves handles only), and
+    // `POST /by-phone` mints the identity behind a voicemail so a caller shares
+    // the uid space of the OTP repliers. Mounted after the bluesky-identity
+    // router (same prefix; its literal `/:uid/bluesky-identity` path is more
+    // specific and would not be shadowed either way).
+    a.route('/api/v1/system/users', systemUsersRoute);
+
+    // Voicemail routing for inbound channels (F7 C, system-auth) — "which of
+    // this user's prompts can a caller reach, and which is the default?", in one
+    // call. Channel-agnostic on purpose: telephony is the first caller, the
+    // Android voicemail app is the second.
+    a.route('/api/v1/system/voicemail', systemVoicemailRoute);
 
     // Session-cookie mint (Stream 4 F7 G1, system-auth) — apps/web's
     // `ensureSessionCookie` shim exchanges a Firebase ID token for a session

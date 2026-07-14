@@ -1,7 +1,8 @@
 import { sendCallerInviteSms } from './sms.js';
 import { findUserByForwardedPhone, findUserByDedicatedNumber } from './forwarding.js';
 import { logger } from './logger.js';
-import { coreApiRequest, CoreApiClientError, withQuery } from './core-api-client.js';
+import { apiRequest, ApiClientError, withQuery } from './api-client.js';
+import { fetchTwilioRecording, RECORDING_MIME_TYPE } from './twilio-recording.js';
 import type {
     IvrResponse,
     IncomingCallContext,
@@ -12,22 +13,43 @@ import type {
 /**
  * IVR business logic for the telephony service.
  *
- * Resolves the inbound caller to a user (via SIP URI, dedicated number,
- * or ForwardedFrom header), reads the user's prompts via core-api, and
- * drives the conversational flow (greeting → menu → record → save reply).
+ * Resolves the inbound caller to a user, asks the Vox Pop BFF which of that
+ * user's prompts a caller can reach, drives the conversation, and then —  the
+ * point of the whole thing — **turns the voicemail into a reply post on the
+ * prompt it was left against.**
  *
- * All cross-service reads use the apps/core-api HTTP surface:
+ * ## The write path (Stream 4 F7 C)
  *
- *   - Public reads (user profile, prompt data) hit the unauthenticated
- *     `GET /api/v1/users/*` and `GET /api/v1/prompts/*` endpoints.
- *   - Reply creation uses the system-auth `POST /api/v1/system/replies`
- *     endpoint, which lets telephony attribute the reply to a uid it
- *     resolved out-of-band without needing a user bearer.
+ * A voicemail becomes an Antiphony reply in four hops, all against the BFF:
+ *
+ *   1. `POST /system/users/by-phone` — the caller's number becomes a Vox Pop
+ *      uid. Not a synthetic id: it's the *same* uid Firebase phone-auth mints
+ *      for that number on the web, so a voicemail and a later on-domain reply
+ *      from the same person are one identity, in one People row.
+ *   2. `fetchTwilioRecording` — we pull the bytes ourselves, because we're the
+ *      service that holds Twilio's credentials (see that module).
+ *   3. `POST /system/audio/upload` — the bytes go to Antiphony, which content-
+ *      addresses them and hands back an atproto blob ref.
+ *   4. `POST /system/replies` — the reply post, carrying that blob as its audio
+ *      embed, hung off the prompt's post id.
+ *
+ * Keyed by Twilio's `RecordingSid` as an idempotency key throughout, so a
+ * webhook Twilio retries can't produce a second copy of someone's message.
+ *
+ * Everything the IVR reads now comes from the BFF too — `core-api` is gone.
+ * Prompts are Antiphony posts, so a prompt is addressed by **post id**, and the
+ * old `inbox_<uid>` convention is dead: which prompt an un-targeted voicemail
+ * lands on is now the owner's *configured* choice, served by
+ * `GET /system/voicemail/routing`.
  */
 
-const VOXPOP_GREETING = "This voicemail is managed by Vox Pop. " +
+const VOXPOP_GREETING =
+    'This voicemail is managed by Vox Pop. ' +
     "If you know the extension of the prompt you'd like to respond to, enter it now followed by pound. " +
-    "Otherwise, please stay on the line.";
+    'Otherwise, please stay on the line.';
+
+/** Fallback author for a caller who withholds their number — see `resolveCallerUid`. */
+const ANONYMOUS_CALLER_UID = 'guest_sip';
 
 /** Extract handle from a SIP URI like "sip:handle@domain" */
 export function extractHandleFromSipUri(address: string): string {
@@ -40,103 +62,138 @@ export function extractHandleFromSipUri(address: string): string {
 
 interface UserProfileLite {
     id: string;
-    handle: string;
+    handle?: string;
     displayName?: string;
 }
 
-interface PromptLite {
-    record: {
-        id: string;
-        title: string;
-        audioUrl?: string;
-    };
+/** One prompt a caller can reach, as `GET /system/voicemail/routing` returns it. */
+interface VoicemailTarget {
+    postId: string;
+    title: string;
+    audioUrl?: string;
 }
 
-interface UserEnvelope {
+interface VoicemailRouting {
+    default: VoicemailTarget | null;
+    options: (VoicemailTarget & { extension: string })[];
+}
+
+interface Envelope<T> {
     success: boolean;
-    data: UserProfileLite;
+    data: T;
 }
 
-interface PromptEnvelope {
-    success: boolean;
-    data: PromptLite;
-}
-
-interface PromptListEnvelope {
-    success: boolean;
-    data: PromptLite[];
-}
-
-async function fetchUser(handleOrUid: string): Promise<UserProfileLite | null> {
+/** Public handle lookup — SIP ingress addresses users by handle. */
+async function fetchUserByHandle(handle: string): Promise<UserProfileLite | null> {
     try {
-        const res = await coreApiRequest<UserEnvelope>(
-            `/api/v1/users/${encodeURIComponent(handleOrUid)}`,
+        const res = await apiRequest<Envelope<UserProfileLite>>(
+            `/api/v1/users/${encodeURIComponent(handle)}`,
             { auth: { mode: 'none' } },
         );
         return res.data;
     } catch (err) {
-        if (err instanceof CoreApiClientError && err.status === 404) return null;
+        if (err instanceof ApiClientError && err.status === 404) return null;
         throw err;
     }
 }
 
-async function fetchPrompt(promptId: string): Promise<PromptLite | null> {
+/**
+ * Profile-by-uid. System-auth: the public `/users/:handle` route resolves
+ * handles only, and deliberately so — an anonymous uid→profile lookup would be
+ * a profile-enumeration primitive.
+ */
+async function fetchUserByUid(uid: string): Promise<UserProfileLite | null> {
     try {
-        const res = await coreApiRequest<PromptEnvelope>(
-            `/api/v1/prompts/${encodeURIComponent(promptId)}`,
-            { auth: { mode: 'none' } },
+        const res = await apiRequest<Envelope<UserProfileLite>>(
+            `/api/v1/system/users/${encodeURIComponent(uid)}`,
+            { auth: { mode: 'system' } },
         );
         return res.data;
     } catch (err) {
-        if (err instanceof CoreApiClientError && err.status === 404) return null;
+        if (err instanceof ApiClientError && err.status === 404) return null;
         throw err;
     }
 }
 
-async function fetchPromptsForUser(uid: string, limit: number): Promise<PromptLite[]> {
+/** The recipient's whole voicemail menu — default target + extensions — in one call. */
+async function fetchVoicemailRouting(uid: string): Promise<VoicemailRouting> {
     try {
-        const res = await coreApiRequest<PromptListEnvelope>(
-            withQuery(`/api/v1/users/${encodeURIComponent(uid)}/prompts`, { limit }),
-            { auth: { mode: 'none' } },
+        const res = await apiRequest<Envelope<VoicemailRouting>>(
+            withQuery('/api/v1/system/voicemail/routing', { uid }),
+            { auth: { mode: 'system' } },
         );
         return res.data;
     } catch (err) {
-        if (err instanceof CoreApiClientError && err.status === 404) return [];
+        if (err instanceof ApiClientError && err.status === 404) {
+            return { default: null, options: [] };
+        }
         throw err;
+    }
+}
+
+/**
+ * The caller's Vox Pop identity.
+ *
+ * A caller with a number gets the uid behind that number — the same one the web
+ * OTP gate would mint, which is what makes the voicemail a reply from a *person*
+ * rather than from nobody.
+ *
+ * A caller who withholds caller ID has no identity to resolve, and we fall back
+ * to the shared `guest_sip` author. That's a genuinely lossy bucket (every
+ * withheld-ID caller collapses into one "person"), but it is strictly better
+ * than dropping the message: the owner still gets the audio, still hears it, and
+ * the reply still hangs off the right prompt.
+ */
+async function resolveCallerUid(callerPhoneNumber: string | undefined): Promise<string> {
+    if (!callerPhoneNumber) return ANONYMOUS_CALLER_UID;
+
+    try {
+        const res = await apiRequest<Envelope<{ uid: string }>>('/api/v1/system/users/by-phone', {
+            method: 'POST',
+            auth: { mode: 'system' },
+            body: { phoneNumber: callerPhoneNumber },
+        });
+        return res.data.uid;
+    } catch (err) {
+        // Never fail the call over identity. An un-attributed voicemail the owner
+        // can still listen to beats a dropped one.
+        logger.error({ err }, '[IVR] caller identity resolution failed; falling back to anonymous');
+        return ANONYMOUS_CALLER_UID;
     }
 }
 
 export class IvrService {
     /**
-     * Resolve user from incoming call context.
+     * Resolve the RECIPIENT from an incoming call.
      * Priority: SIP URI → dedicated number (paid) → ForwardedFrom (free) → null.
      */
     async resolveUserFromCall(ctx: IncomingCallContext): Promise<{ id: string } | null> {
         // 1. SIP URI routing
         if (ctx.toAddress.startsWith('sip:')) {
             const handle = extractHandleFromSipUri(ctx.toAddress);
-            return fetchUser(handle);
+            return fetchUserByHandle(handle);
         }
 
         // 2. Dedicated number routing (paid tier)
         if (ctx.calledNumber) {
             const uid = await findUserByDedicatedNumber(ctx.calledNumber);
-            if (uid) return fetchUser(uid);
+            if (uid) return fetchUserByUid(uid);
         }
 
         // 3. ForwardedFrom routing (free tier)
         if (ctx.forwardedFrom) {
             const uid = await findUserByForwardedPhone(ctx.forwardedFrom);
-            if (uid) return fetchUser(uid);
+            if (uid) return fetchUserByUid(uid);
         }
 
         // 4. Fallback: try the toAddress as a handle (backward compat)
-        return fetchUser(ctx.toAddress);
+        return fetchUserByHandle(ctx.toAddress);
     }
 
     /**
-     * Step 1: Incoming call — VoxPop greeting, resolve user, play their prompt, present menu.
-     * If no gather input received, falls through to record against inbox.
+     * Step 1: Incoming call — greeting, the owner's default prompt, and the
+     * extension menu. Falls through to recording against the default prompt if
+     * the caller dials nothing.
      */
     async handleIncomingCall(ctx: IncomingCallContext): Promise<IvrResponse> {
         const profile = await this.resolveUserFromCall(ctx);
@@ -147,59 +204,55 @@ export class IvrService {
             ];
         }
 
-        const inboxId = `inbox_${profile.id}`;
-        const [inboxPrompt, livePrompts] = await Promise.all([
-            fetchPrompt(inboxId),
-            fetchPromptsForUser(profile.id, 3),
-        ]);
+        const routing = await fetchVoicemailRouting(profile.id);
 
-        if (!inboxPrompt) {
+        // No default target = the user has no prompts at all, so there is nothing
+        // for a voicemail to be a reply TO. (Pre-F7 this was the "has not set up
+        // a voicemail" case — the missing `inbox_<uid>` prompt.)
+        if (!routing.default) {
             return [
                 { type: 'say', text: 'The user has not set up a voicemail.' },
                 { type: 'hangup' },
             ];
         }
 
-        const gatherActions: IvrResponse = [];
+        const gatherActions: IvrResponse = [{ type: 'say', text: VOXPOP_GREETING }];
 
-        gatherActions.push({ type: 'say', text: VOXPOP_GREETING });
-
-        if (inboxPrompt.record.audioUrl) {
-            gatherActions.push({ type: 'play', url: inboxPrompt.record.audioUrl });
+        // The default prompt's own audio IS the greeting the caller answers. Off
+        // the BFF this is an Antiphony signed URL; Twilio fetches it anonymously
+        // and its TTL comfortably outlives a call.
+        if (routing.default.audioUrl) {
+            gatherActions.push({ type: 'play', url: routing.default.audioUrl });
         } else {
             gatherActions.push({ type: 'say', text: 'Please leave a message.' });
         }
 
-        if (livePrompts.length > 0) {
+        if (routing.options.length > 0) {
             gatherActions.push({
                 type: 'say',
-                text: 'Or, use your keypad to answer one of my active questions.',
+                text: 'Or, use your keypad to answer one of my other questions.',
             });
-            livePrompts.forEach((p, index) => {
+            for (const option of routing.options) {
                 gatherActions.push({
                     type: 'say',
-                    text: `Press ${index + 1} to answer: ${p.record.title}`,
+                    text: `For ${option.title}, dial extension ${spellDigits(option.extension)}.`,
                 });
-            });
+            }
         }
 
         return [
             {
                 type: 'gather',
-                numDigits: 1,
-                actionUrl: `/api/v1/webhooks/sip/handle-input?userId=${profile.id}`,
+                finishOnKey: '#',
+                actionUrl: `/api/v1/webhooks/sip/handle-input?userId=${encodeURIComponent(profile.id)}`,
                 actions: gatherActions,
             },
-            {
-                type: 'record',
-                actionUrl: `/api/v1/webhooks/sip/record?promptId=${inboxPrompt.record.id}&authorId=${profile.id}`,
-                transcribe: true,
-            },
+            recordAction(routing.default.postId, profile.id),
         ];
     }
 
     /**
-     * Step 2: Caller pressed a digit — select a prompt and start recording.
+     * Step 2: Caller entered an extension — record against that prompt.
      */
     async handleDigitInput(ctx: DigitInputContext): Promise<IvrResponse> {
         if (!ctx.userId || !ctx.digits) {
@@ -209,93 +262,154 @@ export class IvrService {
             ];
         }
 
-        const index = parseInt(ctx.digits) - 1;
-        const livePrompts = await fetchPromptsForUser(ctx.userId, 3);
+        const routing = await fetchVoicemailRouting(ctx.userId);
+        const selected = routing.options.find((o) => o.extension === ctx.digits);
 
-        if (index >= 0 && index < livePrompts.length) {
-            const selectedPrompt = livePrompts[index];
+        if (selected) {
             return [
-                { type: 'say', text: `Recording answer for: ${selectedPrompt.record.title}. Beep.` },
-                {
-                    type: 'record',
-                    actionUrl: `/api/v1/webhooks/sip/record?promptId=${selectedPrompt.record.id}&authorId=${ctx.userId}`,
-                    transcribe: true,
-                },
+                { type: 'say', text: `Recording your answer for: ${selected.title}. Beep.` },
+                recordAction(selected.postId, ctx.userId),
             ];
         }
 
-        const inboxId = `inbox_${ctx.userId}`;
+        // Unknown extension — don't punish the caller, just fall back to the
+        // default prompt, which is where they'd have landed by staying silent.
+        if (!routing.default) {
+            return [
+                { type: 'say', text: 'The user has not set up a voicemail.' },
+                { type: 'hangup' },
+            ];
+        }
+
         return [
-            { type: 'say', text: 'Invalid selection. Please leave a message.' },
-            {
-                type: 'record',
-                actionUrl: `/api/v1/webhooks/sip/record?promptId=${inboxId}&authorId=${ctx.userId}`,
-                transcribe: true,
-            },
+            { type: 'say', text: 'That extension was not recognized. Please leave a message.' },
+            recordAction(routing.default.postId, ctx.userId),
         ];
     }
 
     /**
-     * Step 3: Recording complete — save the reply, send SMS invite, branded goodbye.
+     * Step 3: Recording complete — write the voicemail as a reply post on the
+     * prompt, SMS-invite a first-time caller, say goodbye.
      */
     async handleRecordingComplete(ctx: RecordingCompleteContext): Promise<IvrResponse> {
-        if (!ctx.promptId || !ctx.recordingUrl) {
+        if (!ctx.promptPostId || !ctx.recordingUrl) {
             return [
                 { type: 'say', text: 'Error saving recording.' },
                 { type: 'hangup' },
             ];
         }
 
-        // Resolve caller identity
-        let callerUid = 'guest_sip';
-        let isExistingUser = false;
-        const handle = extractHandleFromSipUri(ctx.callerAddress);
-        if (handle && handle !== ctx.callerAddress) {
-            const callerProfile = await fetchUser(handle);
-            if (callerProfile) {
-                callerUid = callerProfile.id;
-                isExistingUser = true;
-            }
-        }
-
-        // Resolve recipient name for the SMS
-        let recipientName: string | undefined;
-        const promptAuthorId = ctx.promptId.startsWith('inbox_')
-            ? ctx.promptId.replace('inbox_', '')
-            : undefined;
-        if (promptAuthorId) {
-            const recipientProfile = await fetchUser(promptAuthorId);
-            recipientName = recipientProfile?.displayName || recipientProfile?.handle || undefined;
-        }
+        const callerUid = await resolveCallerUid(ctx.callerPhoneNumber);
+        const isExistingUser = await this.callerIsRegistered(ctx.callerAddress);
 
         try {
-            await coreApiRequest('/api/v1/system/replies', {
-                method: 'POST',
-                auth: { mode: 'system' },
-                body: {
-                    authorUid: callerUid,
-                    promptId: ctx.promptId,
-                    audioUrl: ctx.recordingUrl,
-                },
-            });
-        } catch (error) {
-            logger.error({ err: error }, '[IVR] Failed to save reply');
+            await this.writeVoicemailReply(ctx, callerUid);
+        } catch (err) {
+            logger.error({ err, promptPostId: ctx.promptPostId }, '[IVR] Failed to save voicemail reply');
             return [
                 { type: 'say', text: 'An error occurred while saving your message.' },
                 { type: 'hangup' },
             ];
         }
 
-        // Send SMS invite to non-VoxPop callers (fire-and-forget)
+        // SMS invite to non-VoxPop callers (fire-and-forget).
         if (!isExistingUser && ctx.callerPhoneNumber) {
+            const recipientName = await this.resolveRecipientName(ctx.promptOwnerUid);
             sendCallerInviteSms(ctx.callerPhoneNumber, recipientName).catch(() => {});
         }
 
         return [
-            { type: 'say', text: 'Thank you. Your message has been delivered. This voicemail is powered by Vox Pop.' },
+            {
+                type: 'say',
+                text: 'Thank you. Your message has been delivered. This voicemail is powered by Vox Pop.',
+            },
             { type: 'hangup' },
         ];
     }
+
+    /**
+     * Bytes → Antiphony blob → reply post. Split out of the handler so the
+     * TwiML branch above reads as the call flow it is, not as plumbing.
+     *
+     * `RecordingSid` is the idempotency key on BOTH hops: Twilio retries webhooks
+     * it believes failed, and the same recording must converge on the same reply
+     * rather than duplicating it. (It also dedupes the blob for free — Antiphony
+     * content-addresses, so identical bytes are the same object regardless.)
+     */
+    private async writeVoicemailReply(ctx: RecordingCompleteContext, callerUid: string): Promise<void> {
+        const audio = await fetchTwilioRecording(ctx.recordingUrl);
+
+        const formData = new FormData();
+        formData.append('file', audio, `voicemail.mp3`);
+        formData.append('authorUid', callerUid);
+
+        const upload = await apiRequest<Envelope<{ blob: unknown }>>('/api/v1/system/audio/upload', {
+            method: 'POST',
+            auth: { mode: 'system' },
+            formData,
+            idempotencyKey: ctx.recordingSid,
+        });
+
+        await apiRequest('/api/v1/system/replies', {
+            method: 'POST',
+            auth: { mode: 'system' },
+            idempotencyKey: ctx.recordingSid,
+            body: {
+                authorUid: callerUid,
+                parentPostId: ctx.promptPostId,
+                embed: {
+                    $type: 'dev.antiphony.embed.audio',
+                    audio: upload.data.blob,
+                },
+            },
+        });
+
+        logger.info(
+            { promptPostId: ctx.promptPostId, callerUid, mimeType: RECORDING_MIME_TYPE },
+            '[IVR] voicemail written as a reply post',
+        );
+    }
+
+    /** Is the caller already a Vox Pop user (reached us over SIP with a handle)? */
+    private async callerIsRegistered(callerAddress: string): Promise<boolean> {
+        const handle = extractHandleFromSipUri(callerAddress);
+        if (!handle || handle === callerAddress) return false;
+        return (await fetchUserByHandle(handle)) !== null;
+    }
+
+    /** The recipient's name, for the SMS invite. Best-effort — never blocks the call. */
+    private async resolveRecipientName(promptOwnerUid: string | undefined): Promise<string | undefined> {
+        if (!promptOwnerUid) return undefined;
+        try {
+            const profile = await fetchUserByUid(promptOwnerUid);
+            return profile?.displayName || profile?.handle || undefined;
+        } catch (err) {
+            logger.warn({ err, promptOwnerUid }, '[IVR] recipient name lookup failed');
+            return undefined;
+        }
+    }
+}
+
+/**
+ * The record step, pointed at one prompt. `promptPostId` is an **Antiphony post
+ * id** — it rides the callback URL and comes back to us on the recording webhook
+ * as the parent the reply hangs off.
+ */
+function recordAction(promptPostId: string, ownerUid: string): IvrResponse[number] {
+    const qs = new URLSearchParams({ promptPostId, ownerUid });
+    return {
+        type: 'record',
+        actionUrl: `/api/v1/webhooks/sip/record?${qs.toString()}`,
+        transcribe: true,
+    };
+}
+
+/**
+ * "101" → "1 0 1". Twilio's TTS reads a bare number as a quantity ("one hundred
+ * and one"), which is not what the caller has to type.
+ */
+function spellDigits(extension: string): string {
+    return extension.split('').join(' ');
 }
 
 export const ivrService = new IvrService();

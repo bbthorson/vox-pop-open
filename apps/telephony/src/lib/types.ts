@@ -8,7 +8,19 @@
 export type IvrAction =
     | { type: 'say'; text: string }
     | { type: 'play'; url: string }
-    | { type: 'gather'; numDigits: number; actionUrl: string; actions: IvrAction[] }
+    /**
+     * Collect keypad input. Either bound the input by length (`numDigits`) or
+     * let the caller terminate it themselves (`finishOnKey`, conventionally
+     * `#`). Extensions are variable-length, so the voicemail menu uses the
+     * latter — a fixed `numDigits` could not accept both "1" and "101".
+     */
+    | {
+          type: 'gather';
+          actionUrl: string;
+          actions: IvrAction[];
+          numDigits?: number;
+          finishOnKey?: string;
+      }
     | { type: 'record'; actionUrl: string; transcribe: boolean }
     | { type: 'hangup' };
 
@@ -23,13 +35,28 @@ export interface IncomingCallContext {
 }
 
 export interface DigitInputContext {
+    /** The RECIPIENT's uid — resolved on the incoming call and carried on the callback URL. */
     userId: string;
+    /** The extension the caller keyed in (variable length, `#`-terminated). */
     digits: string;
 }
 
 export interface RecordingCompleteContext {
-    promptId: string;
+    /**
+     * The **Antiphony post id** of the prompt this voicemail answers — the
+     * parent the reply post hangs off. (Pre-F7 this was a legacy `prompts/` doc
+     * id, often the `inbox_<uid>` convention; both are gone.)
+     */
+    promptPostId: string;
+    /** The prompt's author — the person receiving the voicemail. For the SMS invite. */
+    promptOwnerUid?: string;
+    /** Twilio's extension-less RecordingUrl. */
     recordingUrl: string;
+    /**
+     * Twilio's RecordingSid. Used as the idempotency key on the upload + reply
+     * write, so a webhook Twilio retries can't duplicate the voicemail.
+     */
+    recordingSid?: string;
     callerAddress: string;  // raw SIP URI or phone number
     callerPhoneNumber?: string; // E.164 phone number if available (for SMS invite)
 }

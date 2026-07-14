@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { coreApiRequest, CoreApiClientError, withQuery } from './core-api-client.js';
+import { apiRequest, ApiClientError, withQuery } from './api-client.js';
 
 /**
- * Tests for the telephony → core-api HTTP client.
+ * Tests for the telephony → Vox Pop BFF HTTP client.
  *
  * Mocks global `fetch` to assert request shape (URL, method, headers,
  * body) and verifies response handling for happy path, non-2xx, 204,
@@ -10,17 +10,14 @@ import { coreApiRequest, CoreApiClientError, withQuery } from './core-api-client
  */
 
 const originalFetch = globalThis.fetch;
-const originalBase = process.env.CORE_API_BASE_URL;
-const originalVoxpop = process.env.VOXPOP_API_BASE_URL;
+const originalBase = process.env.VOXPOP_API_BASE_URL;
 const originalToken = process.env.SYSTEM_AUTH_TOKEN;
 
-const BASE = 'https://core-api.test.example';
-const VOXPOP_BASE = 'https://vox-pop-api.test.example';
+const BASE = 'https://vox-pop-api.test.example';
 const SYSTEM_TOKEN = 'test-system-token-xyz-abcdef-1234'; // 32 chars
 
 beforeEach(() => {
-    process.env.CORE_API_BASE_URL = BASE;
-    process.env.VOXPOP_API_BASE_URL = VOXPOP_BASE;
+    process.env.VOXPOP_API_BASE_URL = BASE;
     process.env.SYSTEM_AUTH_TOKEN = SYSTEM_TOKEN;
     process.env.LOG_LEVEL = 'silent';
 });
@@ -28,14 +25,9 @@ beforeEach(() => {
 afterEach(() => {
     globalThis.fetch = originalFetch;
     if (originalBase === undefined) {
-        delete process.env.CORE_API_BASE_URL;
-    } else {
-        process.env.CORE_API_BASE_URL = originalBase;
-    }
-    if (originalVoxpop === undefined) {
         delete process.env.VOXPOP_API_BASE_URL;
     } else {
-        process.env.VOXPOP_API_BASE_URL = originalVoxpop;
+        process.env.VOXPOP_API_BASE_URL = originalBase;
     }
     if (originalToken === undefined) {
         delete process.env.SYSTEM_AUTH_TOKEN;
@@ -56,11 +48,11 @@ function mockFetch(response: { status?: number; body?: unknown }): ReturnType<ty
     return fn;
 }
 
-describe('coreApiRequest', () => {
+describe('apiRequest', () => {
     it('attaches system bearer for system-auth requests', async () => {
         const fn = mockFetch({ body: { success: true, data: { uid: 'u1' } } });
 
-        const result = await coreApiRequest<{ data: { uid: string } }>(
+        const result = await apiRequest<{ data: { uid: string } }>(
             '/api/v1/call-forwarding/by-phone?phoneNumber=%2B15551234567',
             { auth: { mode: 'system' } },
         );
@@ -77,7 +69,7 @@ describe('coreApiRequest', () => {
     it('forwards the user bearer for user-auth requests', async () => {
         const fn = mockFetch({ body: { success: true } });
 
-        await coreApiRequest('/api/v1/users/me/call-forwarding', {
+        await apiRequest('/api/v1/users/me/call-forwarding', {
             auth: { mode: 'user', bearer: 'user-firebase-id-token' },
         });
 
@@ -90,7 +82,7 @@ describe('coreApiRequest', () => {
     it('does not double-wrap a Bearer-prefixed user token', async () => {
         const fn = mockFetch({ body: { success: true } });
 
-        await coreApiRequest('/api/v1/users/me/call-forwarding', {
+        await apiRequest('/api/v1/users/me/call-forwarding', {
             auth: { mode: 'user', bearer: 'Bearer already-prefixed-token' },
         });
 
@@ -103,7 +95,7 @@ describe('coreApiRequest', () => {
     it('serializes a JSON body and sets content-type', async () => {
         const fn = mockFetch({ body: { success: true } });
 
-        await coreApiRequest('/api/v1/system/replies', {
+        await apiRequest('/api/v1/system/replies', {
             method: 'POST',
             auth: { mode: 'system' },
             body: { authorUid: 'u1', promptId: 'p1', audioUrl: 'https://example.com/a.webm' },
@@ -119,18 +111,18 @@ describe('coreApiRequest', () => {
         });
     });
 
-    it('throws CoreApiClientError with status + body preview on non-2xx', async () => {
+    it('throws ApiClientError with status + body preview on non-2xx', async () => {
         mockFetch({
             status: 404,
             body: { success: false, error: { message: 'not found' }, requestId: 'r' },
         });
 
         await expect(
-            coreApiRequest('/api/v1/call-forwarding/by-phone?phoneNumber=x', {
+            apiRequest('/api/v1/call-forwarding/by-phone?phoneNumber=x', {
                 auth: { mode: 'system' },
             }),
         ).rejects.toMatchObject({
-            name: 'CoreApiClientError',
+            name: 'ApiClientError',
             status: 404,
         });
     });
@@ -138,7 +130,7 @@ describe('coreApiRequest', () => {
     it('returns null on 204 No Content', async () => {
         mockFetch({ status: 204 });
 
-        const result = await coreApiRequest('/api/v1/users/me/call-forwarding', {
+        const result = await apiRequest('/api/v1/users/me/call-forwarding', {
             method: 'DELETE',
             auth: { mode: 'user', bearer: 't' },
         });
@@ -146,48 +138,36 @@ describe('coreApiRequest', () => {
         expect(result).toBeNull();
     });
 
-    it('throws when CORE_API_BASE_URL is unset', async () => {
-        delete process.env.CORE_API_BASE_URL;
+    it('throws when VOXPOP_API_BASE_URL is unset', async () => {
+        delete process.env.VOXPOP_API_BASE_URL;
 
         await expect(
-            coreApiRequest('/api/v1/anything', { auth: { mode: 'system' } }),
-        ).rejects.toThrow(/CORE_API_BASE_URL is not set/);
+            apiRequest('/api/v1/anything', { auth: { mode: 'system' } }),
+        ).rejects.toThrow(/VOXPOP_API_BASE_URL is not set/);
     });
 
     it('throws when SYSTEM_AUTH_TOKEN is unset for system-auth', async () => {
         delete process.env.SYSTEM_AUTH_TOKEN;
 
         await expect(
-            coreApiRequest('/api/v1/anything', { auth: { mode: 'system' } }),
+            apiRequest('/api/v1/anything', { auth: { mode: 'system' } }),
         ).rejects.toThrow(/SYSTEM_AUTH_TOKEN is not set/);
     });
 
     it('normalizes trailing slash on base + leading slash on path', async () => {
-        process.env.CORE_API_BASE_URL = `${BASE}/`;
+        process.env.VOXPOP_API_BASE_URL = `${BASE}/`;
         const fn = mockFetch({ body: { ok: true } });
 
-        await coreApiRequest('/api/v1/health', { auth: { mode: 'none' } });
+        await apiRequest('/api/v1/health', { auth: { mode: 'none' } });
 
         const [url] = fn.mock.calls[0];
         expect(url).toBe(`${BASE}/api/v1/health`);
     });
 
-    it("targets VOXPOP_API_BASE_URL when service is 'voxpop'", async () => {
-        const fn = mockFetch({ body: { success: true, data: { uid: 'u1' } } });
-
-        await coreApiRequest('/api/v1/call-forwarding/by-phone?phoneNumber=x', {
-            auth: { mode: 'system' },
-            service: 'voxpop',
-        });
-
-        const [url] = fn.mock.calls[0];
-        expect(url).toBe(`${VOXPOP_BASE}/api/v1/call-forwarding/by-phone?phoneNumber=x`);
-    });
-
-    it("defaults to CORE_API_BASE_URL when service is omitted or 'core'", async () => {
+    it('routes every request at the BFF — there is no second upstream to select', async () => {
         const fn = mockFetch({ body: { success: true } });
 
-        await coreApiRequest('/api/v1/system/replies', {
+        await apiRequest('/api/v1/system/replies', {
             method: 'POST',
             auth: { mode: 'system' },
             body: {},
@@ -197,21 +177,54 @@ describe('coreApiRequest', () => {
         expect(url).toBe(`${BASE}/api/v1/system/replies`);
     });
 
-    it("falls back to CORE_API_BASE_URL for a 'voxpop' request when VOXPOP_API_BASE_URL is unset", async () => {
+    // F7 C removed the `CORE_API_BASE_URL` fallback along with the `core`
+    // ServiceTarget. With one upstream left there is nothing to degrade TO, so an
+    // unset base must fail loudly at request time rather than silently addressing
+    // a decommissioned backend.
+    it('throws when VOXPOP_API_BASE_URL is unset', async () => {
         delete process.env.VOXPOP_API_BASE_URL;
         const fn = mockFetch({ body: { success: true } });
 
-        await coreApiRequest('/api/v1/connectors/telephony/config', {
-            auth: { mode: 'system' },
-            service: 'voxpop',
-        });
+        await expect(
+            apiRequest('/api/v1/connectors/telephony/config', { auth: { mode: 'system' } }),
+        ).rejects.toThrow(/VOXPOP_API_BASE_URL is not set/);
 
-        const [url] = fn.mock.calls[0];
-        expect(url).toBe(`${BASE}/api/v1/connectors/telephony/config`);
+        expect(fn).not.toHaveBeenCalled();
     });
 
-    it('CoreApiClientError carries status, path, and message', () => {
-        const err = new CoreApiClientError(503, '/x', 'down');
+    it('sends Idempotency-Key when supplied — a retried Twilio webhook must not duplicate a voicemail', async () => {
+        const fn = mockFetch({ body: { success: true } });
+
+        await apiRequest('/api/v1/system/replies', {
+            method: 'POST',
+            auth: { mode: 'system' },
+            body: {},
+            idempotencyKey: 'RE123',
+        });
+
+        const [, init] = fn.mock.calls[0] as [string, RequestInit];
+        expect((init.headers as Record<string, string>)['idempotency-key']).toBe('RE123');
+    });
+
+    it('lets fetch set Content-Type for a multipart body, so the boundary survives', async () => {
+        const fn = mockFetch({ body: { success: true } });
+
+        const formData = new FormData();
+        formData.append('file', new Blob([new Uint8Array([1, 2, 3])], { type: 'audio/mpeg' }), 'v.mp3');
+
+        await apiRequest('/api/v1/system/audio/upload', {
+            method: 'POST',
+            auth: { mode: 'system' },
+            formData,
+        });
+
+        const [, init] = fn.mock.calls[0] as [string, RequestInit];
+        expect((init.headers as Record<string, string>)['content-type']).toBeUndefined();
+        expect(init.body).toBeInstanceOf(FormData);
+    });
+
+    it('ApiClientError carries status, path, and message', () => {
+        const err = new ApiClientError(503, '/x', 'down');
         expect(err.status).toBe(503);
         expect(err.path).toBe('/x');
         expect(err.message).toContain('503');

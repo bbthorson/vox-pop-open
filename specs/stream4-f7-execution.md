@@ -172,56 +172,75 @@ gcloud run services describe vox-pop --region us-east4 --project vox-pop-simple 
 
 | Blocker | What breaks if the backend dies today |
 |---|---|
-| **Stream C** — telephony | Inbound calls + voicemail replies |
+| ~~**Stream C** — telephony~~ | ✅ **CLEARED 2026-07-14.** Telephony no longer references core-api at all. |
 | **Stream H** — the browser client | Archive/activate a prompt, mark a reply read, save notes, edit settings, delete account, switch org, register push tokens, disconnect Bluesky, call-forwarding setup |
 
-Order: **C → H → decommission the backend (ops) → E2 (delete the code) →
+**Stream H is now the only thing standing between here and turning the backend
+off.** Order: **H → decommission the backend (ops) → E2 (delete the code) →
 I (embed consolidation) → embed lint config.**
 
-### Stream C — telephony fully off core-api
+### Stream C — telephony fully off core-api  *(✅ DONE 2026-07-14)*
 
-Telephony resolves its base per call via `core-api-client.ts`'s `ServiceTarget`:
-`'voxpop'` → the BFF (connector control-plane + call-forwarding reverse-index,
-already migrated in A3), `'core'` → `CORE_API_BASE_URL`, which is **still the
-live core-api**. Everything below is a `'core'` call.
+**Voicemails are now reply posts.** The whole point of C: a caller leaves a
+message, and it lands as a `dev.antiphony.audio.post` reply hanging off the
+prompt they answered — visible in the inbox, attributed to a real person.
 
-**1. Reads** (`ivr-service.ts`) — three, and one has no BFF equivalent:
+Three decisions (Brad, 2026-07-14) reshaped the plan as written above.
 
-| Telephony call | BFF status |
+**1. Bytes, not URLs — the recommendation flipped to (b).** The open question
+("who fetches the Twilio recording?") resolved *against* the BFF doing it. The
+channel fetches its own provider bytes and POSTs them to a new system-auth
+**`POST /api/v1/system/audio/upload`** (multipart `file` + `authorUid`), which
+brokers the same hop to Antiphony as the authenticated route and returns a blob
+ref. Three reasons the allowlist idea lost:
+
+  - it would have put an authenticated **fetch-any-URL primitive** in the BFF,
+    guarded only by an allowlist we'd have to keep correct forever;
+  - it would have moved **Twilio's credentials** out of the only service with
+    any business holding them; and, decisively,
+  - **it doesn't generalize.** The planned Android voicemail app *has bytes*,
+    not a URL anyone else can fetch. A bytes-in contract serves both callers.
+
+`replies-system.ts` needed **no change at all** — it already took an `embed`.
+
+**2. Caller identity: `guest_sip` is dead.** Pre-C every anonymous caller was
+written as the literal string `guest_sip`. Against Antiphony that "works"
+(`X-Antiphony-Acting-Actor` is trusted verbatim), which is exactly the trap: it
+has no `users/` doc, so it hydrates to nothing in the inbox and collapses every
+stranger who ever called into one meaningless "person". Now
+**`POST /api/v1/system/users/by-phone`** find-or-creates the Firebase phone-auth
+user behind the caller's number — **the same uid the web OTP gate mints for that
+number**. Leave a voicemail today and reply through the embed tomorrow: one
+identity, one People row. (A withheld caller ID still falls back to `guest_sip`;
+an unattributed message beats a dropped one.)
+
+**3. The inbox prompt is gone; routing is configured.** `inbox_<uid>` is not
+coming back (A2 stopped seeding it, and BFF prompts are Antiphony posts). The
+owner instead configures **a default prompt** plus **keypad extensions**, stored
+in `user_app_state/{uid}.voicemail` — one user-keyed doc, so the IVR fetches the
+entire menu in one point read, per-owner extension uniqueness falls out of the
+map key, and no reverse index or composite index is needed. Unset default falls
+back to the newest live prompt, so voicemail works for users who have never
+opened a settings screen (i.e. everyone, today).
+
+**What shipped**
+
+| Surface | Route |
 |---|---|
-| `GET /api/v1/users/:handleOrUid` | ⚠️ **Gap.** The BFF's public `/users/:handle` resolves by **handle only**. Telephony passes handle-**or-uid** (SIP ingress resolves a uid). Needs a uid-capable system read (`GET /api/v1/system/users/:uid`, `requireSystemAuth`) — or make the existing route fall back to a uid lookup. |
-| `GET /api/v1/prompts/:promptId` | ✅ exists (public). |
-| `GET /api/v1/users/:uid/prompts` | ✅ `GET /api/v1/prompts/by-author/:authorId` is the same query. |
+| BFF | `GET /api/v1/system/voicemail/routing?uid=` — default + extensions, hydrated, **one call** (channel-agnostic; the Android app is its second caller) |
+| BFF | `GET /api/v1/system/users/:uid` — uid-keyed profile (the public route is handle-only *by design*; a uid lookup would be a profile-enumeration primitive) |
+| BFF | `POST /api/v1/system/users/by-phone` — the identity mint |
+| BFF | `POST /api/v1/system/audio/upload` — system-auth bytes → blob ref |
+| BFF | `GET/PUT /api/v1/users/me/voicemail{,/default,/extension}` — owner config. **Every write verifies `viewer.isAuthor` on the target**, or an owner could point an extension at a stranger's prompt and funnel their callers into someone else's inbox. No settings UI yet — the API *is* the contract, and without it the routing has exactly one reachable state. |
+| telephony | IVR reads onto those routes; extensions replace the positional 1-2-3 menu (`gather` gained `finishOnKey: '#'` — a fixed `numDigits` can't accept both `1` and `101`) |
+| telephony | `twilio-recording.ts` — basic-auth fetch, `.mp3`, **retries the 404 race** (Twilio fires the webhook before its own media store settles) and rejects a zero-byte 200, which would otherwise sail through as a silent "voicemail" |
+| telephony | `core-api-client.ts` → **`api-client.ts`**; the `'core'` `ServiceTarget` and `CORE_API_BASE_URL` are deleted from the client, `apphosting.yaml`, and `.env.example` |
 
-Note `handleGather` plays `inboxPrompt.record.audioUrl` down the phone. Off the
-BFF that's an Antiphony **signed URL** — Twilio fetches it fine (anonymous GET,
-no proxy), and the ~1h TTL comfortably outlives a call. No work, but don't be
-surprised by the URL shape in logs.
+`RecordingSid` is the idempotency key on both writes — Twilio retries webhooks,
+and a retried recording must not become a second copy of someone's message.
 
-**2. Reply write** (depends on D pt.1, now done): `ivr-service.ts`
-`handleRecordingComplete` POSTs `{authorUid, promptId, audioUrl}` (a provider
-recording URL) to core-api's `/api/v1/system/replies`. The BFF's
-`replies-system.ts` takes `{authorUid, parentPostId, text?, embed?}` where
-`embed` is a **BlobRef** — someone must fetch the provider bytes and upload them
-to Antiphony.
-
-**Recommended: (a) the BFF does the fetch.** Teach `replies-system.ts` to accept
-`audioUrl` as an *alternative* to `embed` (never both — same either/or shape
-`pendingUploadId` already uses, see D pt.2), fetch the bytes behind a
-**provider-URL allowlist**, and call `uploadBlobToAntiphony` with the prompt
-owner as `actingActor`. Keeps telephony thin, keeps the allowlist in one place,
-and reuses the D pt.1 upload path wholesale. The alternative (telephony
-downloads and uploads via `POST /audio/upload`) spreads the allowlist into a
-tier-2 service and makes the reply write a two-hop client transaction.
-
-**Note the auth shape:** Twilio recording URLs need the account's basic-auth
-creds to fetch. Those live in telephony's env, not the BFF's — so option (a)
-means either passing a short-lived fetch credential with the request, or giving
-the BFF the Twilio creds. **Resolve this before starting C**; it's the one thing
-that could flip the recommendation to (b).
-
-**3. Cleanup:** delete the `'core'` `ServiceTarget` + `CORE_API_BASE_URL` from
-`core-api-client.ts` and `apps/telephony/apphosting.yaml`.
+**Deploy order (safety-critical): BFF first, then telephony.** Telephony's new
+routes 404 until the Cloud Run deploy lands.
 
 ### Stream H — the browser client off core-api  *(NOT in the original plan)*
 
@@ -440,7 +459,18 @@ prompt-create with a real Antiphony blob ref.
   repointed. apps/embed now reads the BFF (two public GETs, joined client-side)
   and `VITE_CORE_API_BASE_URL` is gone. **No deploy-order constraint** — the BFF
   routes the embed needs have been live since F5.5/G3; only the clients change.
-- [ ] **C** — telephony off core-api (reads + the reply-write blob upload)
+- [x] **C — telephony off core-api: voicemails are reply posts.** The channel
+  fetches its own provider bytes → BFF `POST /system/audio/upload` → Antiphony
+  blob → `POST /system/replies`. Caller identity is the **phone-derived Firebase
+  uid** (the same one the web OTP gate mints), so a voicemail is a reply from a
+  real, hydratable person — `guest_sip` survives only as the withheld-caller-ID
+  fallback. `inbox_<uid>` is replaced by owner-configured routing (default prompt
+  + keypad extensions) in `user_app_state/{uid}.voicemail`. The `'core'`
+  ServiceTarget and `CORE_API_BASE_URL` are gone from telephony entirely.
+  - **Deploy order: BFF first, then telephony.**
+  - **Known gap (deliberate):** no settings UI for the routing config — the API
+    ships, the screen doesn't. Until one exists (or the owner calls the API), every
+    user is on the newest-prompt fallback with no extensions.
 - [ ] **H** — the browser client off core-api (**new**; the un-planned
   decommission blocker — `authenticatedApi` still resolves to
   `NEXT_PUBLIC_CORE_API_BASE_URL` in prod)
@@ -456,8 +486,10 @@ prompt-create with a real Antiphony blob ref.
 
 ### Suggested order from here
 
-`C` → `H` → **decommission (ops)** → `E2` → `I` → `F`. B, D and E1 are done.
+`H` → **decommission (ops)** → `E2` → `I` → `F`. B, C, D and E1 are done.
 
-C and H are the two things standing between here and turning the backend off;
-see **Decommission preconditions** above for what breaks if you don't. E2 is
-pure code deletion and can land after the backend is already dark.
+**H is the last decommission blocker** — `authenticatedApi` still resolves to
+`NEXT_PUBLIC_CORE_API_BASE_URL`, so the browser is calling core-api directly, in
+prod, today. See **Decommission preconditions** above for exactly what breaks if
+you turn the backend off without it. E2 is pure code deletion and can land after
+the backend is already dark.

@@ -76,8 +76,13 @@ app.post('/handle-input', requireSystemAuth(), async (c) => {
 app.post('/record', requireSystemAuth(), async (c) => {
     const params = await parseTwilioForm(c.req.raw);
     const ctx: RecordingCompleteContext = {
-        promptId: c.req.query('promptId') ?? '',
+        // Set by `recordAction` on the TwiML we returned earlier in the call —
+        // the Antiphony post id of the prompt this voicemail answers, plus its
+        // owner (for the SMS invite).
+        promptPostId: c.req.query('promptPostId') ?? '',
+        promptOwnerUid: c.req.query('ownerUid') ?? undefined,
         recordingUrl: params.get('RecordingUrl') ?? '',
+        recordingSid: params.get('RecordingSid') ?? undefined,
         callerAddress: params.get('From') ?? '',
         callerPhoneNumber: params.get('From') ?? undefined,
     };

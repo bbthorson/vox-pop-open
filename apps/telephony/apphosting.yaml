@@ -43,28 +43,20 @@ env:
       value: "info"
       availability:
           - RUNTIME
-    # Antiphony platform endpoint — telephony calls it over HTTP for the
-    # canonical reads its IVR needs: `GET /api/v1/users/*`, `/api/v1/prompts/*`,
-    # and `POST /api/v1/system/replies` (all in ivr-service.ts). Telephony
-    # forwards the inbound bearer via `Authorization: Bearer` for user-auth reads;
-    # system-auth calls use SYSTEM_AUTH_TOKEN below.
+    # Vox Pop BFF (`@vox-pop/api`) — telephony's ONLY upstream as of Stream 4
+    # F7 C. It serves the connector-config control plane
+    # (`/api/v1/connectors/*`, `/api/v1/system/connectors/*`), the
+    # call-forwarding reverse-index (`/api/v1/call-forwarding/by-*`), and now
+    # everything the IVR needs: `/api/v1/system/voicemail/routing`,
+    # `/api/v1/system/users/*`, `/api/v1/system/audio/upload`, and
+    # `/api/v1/system/replies`.
     #
-    # NOTE (Stream 4 Phase A3): the connector-config control plane and the
-    # call-forwarding reverse-index MOVED off this backend to the Vox Pop BFF —
-    # forwarding.ts now targets VOXPOP_API_BASE_URL for those. This var no longer
-    # serves those paths. (Value still points at the current core-api deploy;
-    # repoint to api.antiphony.dev when that becomes the canonical platform host.)
-    - variable: CORE_API_BASE_URL
-      value: "https://api.voxpop.phonicfactory.com"
-      availability:
-          - RUNTIME
-    # Vox Pop BFF (`@vox-pop/api`) endpoint — forwarding.ts targets this for the
-    # connector-config control plane (`/api/v1/connectors/*`,
-    # `/api/v1/system/connectors/*`) and the call-forwarding reverse-index
-    # (`/api/v1/call-forwarding/by-*`), which migrated here in Phase A3
-    # (PRs #687/#692). If unset, the client falls back to CORE_API_BASE_URL with a
-    # warn (those routes are gone from core-api, so they 404 until this is set).
-    # Ops: set to the BFF's deployed host once its App Hosting backend exists.
+    # `CORE_API_BASE_URL` is GONE. Telephony was the last live consumer of the
+    # retiring `vox-pop-core-api` backend besides the browser client (Stream H);
+    # nothing here reads it anymore. Do not reintroduce it.
+    #
+    # Required — the client throws at request time if unset (there is no
+    # fallback left to degrade to).
     - variable: VOXPOP_API_BASE_URL
       value: "https://vox-pop-api-606365996287.us-east4.run.app"
       availability:
@@ -92,9 +84,9 @@ env:
       availability: [BUILD, RUNTIME]
 
     # Shared secret for receiving system-auth from apps/web (SIP webhook
-    # proxy) AND for sending system-auth to core-api (call-forwarding
-    # by-uid lookups, /api/v1/system/replies). Same value as
-    # apps/core-api's SYSTEM_AUTH_TOKEN — see that file's comment.
+    # proxy) AND for sending system-auth to the BFF (call-forwarding lookups,
+    # voicemail routing, caller-identity mint, audio upload,
+    # /api/v1/system/replies). Same value as the BFF's SYSTEM_AUTH_TOKEN.
     - variable: SYSTEM_AUTH_TOKEN
       secret: SYSTEM_AUTH_TOKEN
       availability:

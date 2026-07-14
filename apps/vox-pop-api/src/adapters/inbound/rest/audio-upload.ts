@@ -3,6 +3,7 @@ import { BlobRefSchema } from 'shared/types/blob';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
 import { uploadBlobToAntiphony } from '../../../lib/antiphony-client.js';
+import { validateAudioFile } from '../../../lib/audio-validation.js';
 import { errorEnvelope, narrowUpstreamStatus } from '../../../lib/error-envelope.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 
@@ -25,20 +26,10 @@ import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../li
  *
  * Validation is duplicated from Antiphony rather than delegated: rejecting an
  * oversized/wrong-typed file here means we don't stream 25MB upstream just to
- * have it bounced, and the client gets the same message it always did.
+ * have it bounced, and the client gets the same message it always did. The gate
+ * itself lives in `lib/audio-validation.ts`, shared with the anonymous and
+ * system-auth upload routes.
  */
-
-const ALLOWED_TYPES = new Set([
-    'audio/m4a',
-    'audio/x-m4a',
-    'audio/mp4',
-    'audio/mpeg',
-    'audio/webm',
-    'audio/ogg',
-    'audio/wav',
-]);
-
-const MAX_SIZE = 25 * 1024 * 1024; // 25 MB
 
 const app = new OpenAPIHono({ defaultHook: envelopeValidationHook });
 
@@ -87,13 +78,9 @@ app.openapi(uploadRoute, async (c) => {
         return c.json(errorEnvelope(c, 'Missing "file" field'), 400);
     }
 
-    if (file.size > MAX_SIZE) {
-        return c.json(errorEnvelope(c, 'File too large (max 25MB)'), 400);
-    }
-
-    const mimeType = file.type || 'audio/mp4';
-    if (!ALLOWED_TYPES.has(mimeType)) {
-        return c.json(errorEnvelope(c, `Unsupported audio type: ${mimeType}`), 400);
+    const valid = validateAudioFile(file);
+    if (!valid.ok) {
+        return c.json(errorEnvelope(c, valid.message), 400);
     }
 
     // The `File` is forwarded as-is rather than buffered: `arrayBuffer()` would
