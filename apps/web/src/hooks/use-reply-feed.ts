@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import type { ReplyView } from 'shared/types/views';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
+import { adaptReplyPage } from '@vox-pop/web-api/bff-reads';
 import { useAuthedInfiniteQuery } from '@/hooks/use-authed-query';
 import {
     replyFeedFilterKey,
@@ -22,15 +23,16 @@ export { replyFeedFilterKey };
 /**
  * Client-side hook for the cross-prompt reply feed (the Replies tab inbox).
  *
- * Calls `GET /api/v1/replies/feed` through React Query's `useInfiniteQuery`.
- * In production (NEXT_PUBLIC_CORE_API_BASE_URL flipped on), the browser hits
- * core-api directly. In same-origin dev fallback, the path resolves to the
- * apps/web origin — but there's no apps/web /api/v1/replies/feed handler,
- * so dev needs the env var set to localhost:8080 against a running
- * core-api. SSR hydration (in page.tsx) prefetches the first page via
- * `serverProxy.replies.getFeed` and writes it to the same cache key, so the
- * initial render is instant and the network call only fires when the user
- * scrolls past the seeded page.
+ * Calls `GET /api/v1/replies/feed` on the **Vox Pop BFF** through React Query's
+ * `useInfiniteQuery` (F7 H — it used to hit core-api). Responses are Antiphony
+ * composed shapes, so they go through `adaptReplyPage` to land in the cache as
+ * `ReplyView` — the SAME shape `serverProxy.replies.getFeed` writes when
+ * page.tsx seeds this key via SSR. If the two disagreed, the first
+ * staleTime-driven refetch would silently stomp a good seed with an unrenderable
+ * one.
+ *
+ * Dev needs `NEXT_PUBLIC_VOXPOP_API_BASE_URL` pointed at a running BFF; the
+ * same-origin fallback has no such handler and will 404.
  */
 
 export interface ReplyFeedPage {
@@ -71,8 +73,12 @@ export function useReplyFeed(filters: ReplyFeedFilters) {
     // Prevents the cold-load 401 race when a filter changes mid auth-hydration.
     const query = useAuthedInfiniteQuery({
         queryKey: ['replies-feed', replyFeedFilterKey(filters)],
-        queryFn: ({ pageParam }) =>
-            authenticatedApi.getData<ReplyFeedPage>(buildPath(filters, pageParam)),
+        queryFn: async ({ pageParam }) =>
+            adaptReplyPage(
+                await authenticatedApi.getData<{ items: unknown[]; nextCursor: string | null }>(
+                    buildPath(filters, pageParam),
+                ),
+            ),
         getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
         initialPageParam: undefined as string | undefined,
         // The server may have hydrated the first page via HydrationBoundary;

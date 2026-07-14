@@ -2,14 +2,17 @@
 
 import { useMemo } from 'react';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
+import { adaptReply } from '@vox-pop/web-api/bff-reads';
 import { useAuthedQuery } from '@/hooks/use-authed-query';
 import type { ReplyView } from 'shared/types/views';
 import { TIMING } from '@/config/timing';
 import { useDebounce } from './use-debounce';
 
 /**
- * Cross-prompt reply search. Hits `GET /api/v1/replies/search` on core-api
- * — all matching / scoring / projection lives server-side. Pure HTTP client.
+ * Cross-prompt reply search. Hits `GET /api/v1/replies/search` on the Vox Pop
+ * BFF — all matching lives server-side (a bounded scan over the viewer's inbox;
+ * see the route). Pure HTTP client, plus the wire→`ReplyView` adaptation every
+ * BFF read needs.
  *
  * Stateless: caller owns the query string + filter object. The hook
  * debounces the query (300ms via `TIMING.SEARCH_DEBOUNCE`) and only fires
@@ -29,7 +32,7 @@ export interface ReplySearchFilters {
 }
 
 interface SearchResponse {
-    items: ReplyView[];
+    items: unknown[];
     query: string;
 }
 
@@ -72,13 +75,18 @@ export function useReplySearch(query: string, filters: ReplySearchFilters = {}) 
     // and re-runs automatically when auth resolves. See use-authed-query.
     const { data, isLoading, isFetching, isAuthHydrating } = useAuthedQuery({
         queryKey: ['reply-search', debouncedQuery, filterKey],
-        queryFn: () => authenticatedApi.getData<SearchResponse>(`/replies/search?${queryString}`),
+        queryFn: async (): Promise<ReplyView[]> => {
+            const res = await authenticatedApi.getData<SearchResponse>(
+                `/replies/search?${queryString}`,
+            );
+            return res.items.map(adaptReply).filter((r): r is ReplyView => r !== null);
+        },
         enabled: hasQuery,
         staleTime: TIMING.STALE_TIME.SEARCH,
     });
 
     return {
-        searchResults: data?.items ?? [],
+        searchResults: data ?? [],
         // Loading while there's a query and either auth is still hydrating or a
         // request is in flight. A signed-out viewer resolves to "No matches"
         // (the disabled query reports neither loading nor fetching), not an

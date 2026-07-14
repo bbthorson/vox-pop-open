@@ -1,8 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { resolveBase, resolveRelationshipsBase, resolveVoxPopBase, isVoxPopBffConfigured, isSameOriginPath, api, telephonyApi, relationshipsApi, ApiError } from './client';
+import { resolveBase, resolveRelationshipsBase, isSameOriginPath, api, telephonyApi, relationshipsApi, ApiError } from './client';
 
+// Since F7 H the ONE browser base is the Vox Pop BFF
+// (NEXT_PUBLIC_VOXPOP_API_BASE_URL). It used to be core-api, which is exactly
+// what kept that backend alive after every server-side read had moved off it.
 describe('resolveBase', () => {
-    it('returns the relative /api/v1 path when NEXT_PUBLIC_CORE_API_BASE_URL is undefined', () => {
+    it('returns the relative /api/v1 path when NEXT_PUBLIC_VOXPOP_API_BASE_URL is undefined', () => {
         expect(resolveBase(undefined)).toBe('/api/v1');
     });
 
@@ -10,9 +13,9 @@ describe('resolveBase', () => {
         expect(resolveBase('')).toBe('/api/v1');
     });
 
-    it('prepends a configured core-api origin to /api/v1', () => {
-        expect(resolveBase('https://core.example.com')).toBe(
-            'https://core.example.com/api/v1',
+    it('prepends the configured BFF origin to /api/v1', () => {
+        expect(resolveBase('https://vox-pop-api.example.com')).toBe(
+            'https://vox-pop-api.example.com/api/v1',
         );
     });
 
@@ -21,8 +24,8 @@ describe('resolveBase', () => {
         // not include /api/v1 themselves. If this assertion ever fails, it
         // means resolveBase grew normalization logic — update the apphosting
         // comment block in lockstep.
-        expect(resolveBase('https://core.example.com/api/v1')).toBe(
-            'https://core.example.com/api/v1/api/v1',
+        expect(resolveBase('https://vox-pop-api.example.com/api/v1')).toBe(
+            'https://vox-pop-api.example.com/api/v1/api/v1',
         );
     });
 });
@@ -46,38 +49,6 @@ describe('resolveRelationshipsBase', () => {
         expect(resolveRelationshipsBase('https://relationships.example.com/')).toBe(
             'https://relationships.example.com',
         );
-    });
-});
-
-describe('resolveVoxPopBase', () => {
-    it('returns the relative /api/v1 path when NEXT_PUBLIC_VOXPOP_API_BASE_URL is undefined', () => {
-        // Same-origin fallback; callers gate on isVoxPopBffConfigured() so this
-        // is only reached under misconfiguration.
-        expect(resolveVoxPopBase(undefined)).toBe('/api/v1');
-    });
-
-    it('treats an empty-string env var as unset (relative path)', () => {
-        expect(resolveVoxPopBase('')).toBe('/api/v1');
-    });
-
-    it('prepends a configured BFF origin to /api/v1 (mirrors core-api, not root-mounted)', () => {
-        expect(resolveVoxPopBase('https://vox-pop-api.example.com')).toBe(
-            'https://vox-pop-api.example.com/api/v1',
-        );
-    });
-});
-
-describe('isVoxPopBffConfigured', () => {
-    it('is false when the env var is undefined', () => {
-        expect(isVoxPopBffConfigured(undefined)).toBe(false);
-    });
-
-    it('is false for an empty-string env var', () => {
-        expect(isVoxPopBffConfigured('')).toBe(false);
-    });
-
-    it('is true when a BFF base URL is set', () => {
-        expect(isVoxPopBffConfigured('https://vox-pop-api.example.com')).toBe(true);
     });
 });
 
@@ -114,20 +85,19 @@ describe('isSameOriginPath', () => {
         expect(isSameOriginPath('/auth/login')).toBe(false);
     });
 
-    it('keeps the apps/web-only AT Protocol cluster same-origin', () => {
-        // These routes exist ONLY on apps/web (DPoP OAuth session lives here);
-        // core-api has no equivalent. publish-prompt 404'd in prod before it
-        // was added here (it's called via the cross-origin-capable
-        // authenticatedApi). Regression guard for that whole cluster.
+    it('keeps the apps/web-only AT Protocol OAuth cluster same-origin', () => {
+        // These exist ONLY on apps/web: the DPoP-bound OAuth session lives on
+        // this origin and the callback URL is registered per-PDS. A call that
+        // leaked to the cross-origin base would 404. Regression guard for the
+        // whole cluster.
         expect(isSameOriginPath('/atproto/authorize')).toBe(true);
         expect(isSameOriginPath('/atproto/authorize-login')).toBe(true);
         expect(isSameOriginPath('/atproto/callback')).toBe(true);
         expect(isSameOriginPath('/atproto/client-metadata.json')).toBe(true);
         expect(isSameOriginPath('/atproto/consume-token')).toBe(true);
-        expect(isSameOriginPath('/atproto/publish-prompt')).toBe(true);
     });
 
-    it('still sends /atproto/disconnect cross-origin (moved to core-api)', () => {
+    it('still sends /atproto/disconnect cross-origin — it is the one route in the cluster with no handshake', () => {
         expect(isSameOriginPath('/atproto/disconnect')).toBe(false);
     });
 

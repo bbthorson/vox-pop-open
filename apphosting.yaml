@@ -69,12 +69,16 @@ env:
       - BUILD
       - RUNTIME
 
-  # ── core-api wiring (same backend for both apps) ──────────────────────────
-  - variable: NEXT_PUBLIC_CORE_API_BASE_URL
-    value: "https://api.voxpop.phonicfactory.com"
-    availability:
-      - BUILD
-      - RUNTIME
+  # ── core-api wiring (server-side only) ────────────────────────────────────
+  # NEXT_PUBLIC_CORE_API_BASE_URL is GONE (Stream 4 F7 H): the browser client no
+  # longer resolves to core-api — it targets the BFF
+  # (NEXT_PUBLIC_VOXPOP_API_BASE_URL, set per-backend in apphosting.web.yaml /
+  # apphosting.prompts.yaml). Leaving it here would have kept the browser calling
+  # a backend we are about to switch off.
+  #
+  # CORE_API_BASE_URL (server-side) survives only as the unset-VOXPOP fallback in
+  # `server-proxy-http.ts` / `core-api-fetch.ts`. Those paths are unreachable in
+  # prod (VOXPOP is always set) and are deleted in Stream E2, along with this var.
   - variable: CORE_API_BASE_URL
     value: "https://api.voxpop.phonicfactory.com"
     availability:

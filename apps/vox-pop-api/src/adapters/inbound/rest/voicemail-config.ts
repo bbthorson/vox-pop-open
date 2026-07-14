@@ -2,8 +2,7 @@ import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
-import { callAntiphonyJson } from '../../../lib/antiphony-client.js';
-import type { AntiphonyPostView } from '../../../lib/antiphony-post-view.js';
+import { checkPromptOwnership } from '../../../lib/prompt-ownership.js';
 import {
     getVoicemailRouting,
     setDefaultPrompt,
@@ -42,33 +41,23 @@ import { errorEnvelope } from '../../../lib/error-envelope.js';
 const app = new Hono();
 
 /**
- * Confirm the viewer owns `promptId` AND that it's a prompt (a thread root),
- * not a reply. Both halves matter: an extension addressing a *reply* would
- * produce a reply-to-a-reply from a stranger, which Antiphony's participant
- * gating would then reject at record time — a failure the caller would only
- * discover after speaking their whole message.
+ * The shared ownership guard (`checkPromptOwnership`), phrased for this route:
+ * routing is what the caller was trying to do, so that's what the message says.
  */
 async function assertOwnedPrompt(
     c: Context,
     promptId: string,
     uid: string,
 ): Promise<{ ok: true } | { ok: false; status: 400 | 403 | 404; message: string }> {
-    const res = await callAntiphonyJson<AntiphonyPostView>(
-        c,
-        'GET',
-        `/api/v1/posts/${encodeURIComponent(promptId)}`,
-        { actingActor: uid },
-    );
-    if (!res.ok || !res.data) {
-        return { ok: false, status: 404, message: 'Prompt not found' };
-    }
-    if (res.data.viewer?.isAuthor !== true) {
-        return { ok: false, status: 403, message: 'You can only route voicemail to your own prompts' };
-    }
-    if (res.data.kind !== 'prompt') {
-        return { ok: false, status: 400, message: 'Voicemail can only be routed to a prompt, not a reply' };
-    }
-    return { ok: true };
+    const owned = await checkPromptOwnership(c, promptId, uid);
+    if (owned.ok) return { ok: true };
+
+    const message = {
+        not_found: 'Prompt not found',
+        not_author: 'You can only route voicemail to your own prompts',
+        not_a_prompt: 'Voicemail can only be routed to a prompt, not a reply',
+    }[owned.reason];
+    return { ok: false, status: owned.status, message };
 }
 
 app.get('/', requireAuth(), rateLimit(RATE_LIMITS.read), async (c) => {

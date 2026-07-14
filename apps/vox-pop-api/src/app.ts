@@ -29,6 +29,7 @@ import { systemUsersRoute } from './adapters/inbound/rest/system-users.js';
 import { systemVoicemailRoute } from './adapters/inbound/rest/system-voicemail.js';
 import { systemAudioUploadRoute } from './adapters/inbound/rest/system-audio-upload.js';
 import { voicemailConfigRoute } from './adapters/inbound/rest/voicemail-config.js';
+import { atprotoRoute } from './adapters/inbound/rest/atproto.js';
 
 /**
  * Hono app factory for the Vox Pop BFF (`@vox-pop/api`) — the app-layer
@@ -146,6 +147,11 @@ export function app(): Hono {
     // `/badges/read`) must be matched first. Read natively over the BFF's
     // `handles`/`users` collections — no core-api hop.
     a.route('/api/v1/users', usersPublicRoute);
+
+    // AT Proto disconnect (`/atproto/disconnect`, F7 H) — the only AT Proto route
+    // that isn't part of the OAuth handshake, so the only one that can live off
+    // apps/web's origin. Everything else in the cluster stays same-origin there.
+    a.route('/api/v1/atproto', atprotoRoute);
 
     // Public handle resolution (`/resolve/:handle`) — F7 G3, Stance A. Resolves
     // the user half natively + composes the org half on the OrganizationService.

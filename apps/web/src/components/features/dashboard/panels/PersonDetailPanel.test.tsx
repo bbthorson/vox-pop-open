@@ -110,24 +110,45 @@ describe('PersonDetailPanel', () => {
         expect(screen.getByTestId('notes-field')).toHaveTextContent('first impression: great voice');
     });
 
+    // The panel reads the BFF, so these fixtures are Antiphony WIRE shapes
+    // (uri/cid/record.text), not legacy views — `bff-reads.ts` adapts them on the
+    // way into React Query. A fixture in the legacy shape would fail the adapter's
+    // zod parse and be silently dropped, which is exactly the failure mode the
+    // adaptation exists to prevent.
     it('renders the activity timeline pointing at the Replies tab (not the retired Prompts tab)', async () => {
-        const reply: ReplyView = {
+        const replyWire = {
+            uri: 'at://did:web:voxpop.audio/dev.antiphony.audio.post/r-1',
+            cid: 'cid-r1',
+            kind: 'reply',
+            authorId: 'p-1',
+            author: { id: 'p-1', handle: 'alice' },
             record: {
-                id: 'r-1',
-                promptId: 'p-42',
-                authorId: 'p-1',
-                createdAt: new Date('2026-05-10'),
-                audioUrl: '',
-                status: 'live',
+                text: '',
+                createdAt: '2026-05-10T00:00:00.000Z',
+                reply: {
+                    root: { uri: 'at://did:web:voxpop.audio/dev.antiphony.audio.post/p-42', cid: 'cid-p42' },
+                    parent: { uri: 'at://did:web:voxpop.audio/dev.antiphony.audio.post/p-42', cid: 'cid-p42' },
+                },
             },
-            isRead: true,
-            isDeleted: false,
+            viewer: { isAuthor: false, canReply: true },
             transcription: 'A short transcript',
-        } as unknown as ReplyView;
+            isRead: true,
+            status: 'live',
+        };
+        const promptWire = {
+            uri: 'at://did:web:voxpop.audio/dev.antiphony.audio.post/p-42',
+            cid: 'cid-p42',
+            kind: 'prompt',
+            authorId: 'owner',
+            record: { text: 'My great prompt', title: 'My great prompt', createdAt: '2026-05-01T00:00:00.000Z' },
+            viewer: { isAuthor: true, canReply: true },
+            replyCount: 1,
+            status: 'live',
+        };
 
         mockGet.mockImplementation(async (path: string) => {
-            if (path.includes('/feed')) return { items: [reply], nextCursor: null };
-            if (path.includes('/prompts')) return { items: [{ record: { id: 'p-42', title: 'My great prompt' } }], nextCursor: null };
+            if (path.includes('/feed')) return { items: [replyWire], nextCursor: null };
+            if (path.includes('/prompts')) return { items: [promptWire], nextCursor: null };
             if (path.includes('/notes')) return { notes: '', tags: [] };
             return {};
         });

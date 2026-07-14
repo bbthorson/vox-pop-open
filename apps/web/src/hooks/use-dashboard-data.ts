@@ -1,13 +1,17 @@
-import type { PromptView, ReplyView } from 'shared/types/views';
 import { useMemo } from 'react';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
+import { adaptPrompt, adaptPromptPage, adaptReplyPage } from '@vox-pop/web-api/bff-reads';
 import { useAuthedInfiniteQuery, useAuthedQuery } from '@/hooks/use-authed-query';
 
-// Paginated standard shape post envelope-Phase-3: `data.items` holds
-// the array, `data.nextCursor` the cursor. `apiData<PromptPage>` unwraps
-// the outer `{success, data}`.
-interface PromptPage {
-    items: PromptView[];
+/**
+ * The Performance tab's reads, all against the Vox Pop BFF (Stream 4 F7 H).
+ * Every response is an Antiphony composed shape and is adapted to the legacy
+ * `PromptView`/`ReplyView` the components render — see `bff-reads.ts`.
+ */
+
+/** A page of the BFF's list responses, before adaptation. */
+interface WirePage {
+    items: unknown[];
     nextCursor: string | null;
 }
 
@@ -35,11 +39,16 @@ export function useDashboardData({ searchQuery = '', activePromptId, showArchive
         isAuthHydrating,
     } = useAuthedInfiniteQuery({
         queryKey: ['prompts', searchQuery],
-        queryFn: ({ pageParam }) => {
+        queryFn: async ({ pageParam }) => {
             const params = new URLSearchParams({ limit: '20' });
             if (pageParam) params.set('cursor', pageParam);
+            // NOTE: `q` is accepted by the client but IGNORED by the BFF — its
+            // prompt list has no text filter (Antiphony has no text query). The
+            // prompt search box filters the loaded list client-side.
             if (searchQuery) params.set('q', searchQuery);
-            return authenticatedApi.getData<PromptPage>(`/prompts?${params.toString()}`);
+            return adaptPromptPage(
+                await authenticatedApi.getData<WirePage>(`/prompts?${params.toString()}`),
+            );
         },
         getNextPageParam: (lastPage) => lastPage.nextCursor,
         initialPageParam: undefined as string | undefined,
@@ -57,7 +66,7 @@ export function useDashboardData({ searchQuery = '', activePromptId, showArchive
             if (!activePromptId) return null;
             try {
                 // `getData` unwraps the standard `{ success, data }` envelope.
-                return await authenticatedApi.getData<PromptView>(`/prompts/${activePromptId}`);
+                return adaptPrompt(await authenticatedApi.getData<unknown>(`/prompts/${activePromptId}`));
             } catch {
                 return null;
             }
@@ -79,12 +88,21 @@ export function useDashboardData({ searchQuery = '', activePromptId, showArchive
         queryKey: ['replies', activePromptId, showArchived],
         queryFn: async () => {
             if (!activePromptId) return [];
-            const params = new URLSearchParams({ promptId: activePromptId });
-            if (showArchived) params.set('includeArchived', 'true');
-            // `/api/v1/replies` returns the standard `{ success, data: ReplyView[] }`
-            // envelope; `getData` unwraps it to the array. (The previous `.get`
-            // read a non-existent `res.replies`, silently yielding `undefined`.)
-            return await authenticatedApi.getData<ReplyView[]>(`/replies?${params.toString()}`);
+            // The BFF has no `GET /replies?promptId=` — a prompt's replies are a
+            // THREAD read (`GET /prompts/:id/replies`), which is the same
+            // question asked the way the protocol models it. The old flat form
+            // 404s there, so this is a repoint, not a preference.
+            const page = adaptReplyPage(
+                await authenticatedApi.getData<WirePage>(
+                    `/prompts/${encodeURIComponent(activePromptId)}/replies?limit=100`,
+                ),
+            );
+            // Archived is app-layer state the BFF composes onto each reply but
+            // does not filter on (its thread read has no status param), so the
+            // "show archived" toggle is applied here.
+            return showArchived
+                ? page.items
+                : page.items.filter((r) => r.record.status !== 'archived');
         },
         enabled: !!activePromptId,
     });

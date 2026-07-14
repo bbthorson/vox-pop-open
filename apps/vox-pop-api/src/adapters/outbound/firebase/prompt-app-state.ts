@@ -11,8 +11,22 @@ import { getAdminDb, getAdmin } from '../../../lib/firebase-admin.js';
  * Deliberately NOT the `ReplyEnrichmentRecord` cluster (CRM notes, AI
  * transcript/sentiment, social video) — that's F4-scoped (re-keying by post
  * URI, still open) and keyed per-reply, not per-prompt. This module only
- * owns the summary counter a prompt list/detail view needs.
+ * owns the per-prompt state a list/detail view needs.
+ *
+ * ## Why `status` lives here and not in Antiphony (Stream 4 F7 H)
+ *
+ * Archiving a prompt is **Vox Pop lifecycle policy, not a protocol fact**. In
+ * atproto terms an archived post is still a perfectly valid, published record —
+ * "archived" means *this app* stops surfacing it and stops taking new replies.
+ * Pushing it upstream would mean either mutating the record (rewriting history
+ * for a state that is none of the protocol's business) or inventing a
+ * Vox-Pop-specific field in a lexicon other clients share. So it sits beside
+ * `replyCount`, which is app policy for exactly the same reason.
  */
+
+/** App-layer lifecycle. `archived` = hidden from the owner's default list and
+ *  closed to new replies; the Antiphony post itself is untouched. */
+export type PromptStatus = 'live' | 'archived';
 
 export interface PromptAppState {
     replyCount: number;
@@ -21,6 +35,9 @@ export interface PromptAppState {
      *  straight to a Zod-validated response without a raw Firestore
      *  `Timestamp` leaking into the API contract. */
     lastReplyAt?: Date;
+    /** Absent doc / absent field both mean `live` — the doc is created lazily
+     *  (on first reply, or on first archive), so "no state" is the norm. */
+    status: PromptStatus;
 }
 
 function promptAppStateCollection() {
@@ -47,10 +64,16 @@ export async function getPromptAppStates(postIds: string[]): Promise<Map<string,
 
     for (const doc of docs) {
         if (!doc.exists) continue;
-        const data = doc.data() as { replyCount?: number; lastReplyAt?: FirebaseFirestore.Timestamp } | undefined;
+        const data = doc.data() as
+            | { replyCount?: number; lastReplyAt?: FirebaseFirestore.Timestamp; status?: string }
+            | undefined;
         result.set(doc.id, {
             replyCount: data?.replyCount ?? 0,
             lastReplyAt: data?.lastReplyAt?.toDate(),
+            // Anything other than the one non-default value reads as `live`. A
+            // doc written by a future version with a status we don't know must
+            // not make a prompt vanish from its owner's list.
+            status: data?.status === 'archived' ? 'archived' : 'live',
         });
     }
     return result;
@@ -58,7 +81,19 @@ export async function getPromptAppStates(postIds: string[]): Promise<Map<string,
 
 export async function getPromptAppState(postId: string): Promise<PromptAppState> {
     const states = await getPromptAppStates([postId]);
-    return states.get(postId) ?? { replyCount: 0 };
+    return states.get(postId) ?? { replyCount: 0, status: 'live' };
+}
+
+/**
+ * Archive or re-activate a prompt. `merge: true` because the doc may not exist
+ * yet (a prompt with no replies has no app-state doc) and, when it does, it
+ * carries the reply counter this write must not clobber.
+ *
+ * Ownership is the CALLER's job — see `checkPromptOwnership`. This layer takes
+ * a post id and does what it's told.
+ */
+export async function setPromptStatus(postId: string, status: PromptStatus): Promise<void> {
+    await promptAppStateCollection().doc(postId).set({ status }, { merge: true });
 }
 
 /**

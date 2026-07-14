@@ -16,15 +16,11 @@ import { getInitials } from '@vox-pop/ui/lib/utils/get-initials';
 import { TIMING } from '@/config/timing';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { NotesField } from '../NotesField';
-import type { EnrichedReplier, PromptView, ReplyView } from 'shared/types/views';
+import { adaptPromptPage, adaptReplyPage } from '@vox-pop/web-api/bff-reads';
+import type { EnrichedReplier, ReplyView } from 'shared/types/views';
 
 interface ReplyFeedPage {
     items: ReplyView[];
-    nextCursor: string | null;
-}
-
-interface PromptPage {
-    items: PromptView[];
     nextCursor: string | null;
 }
 
@@ -62,13 +58,31 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
     // scoped to this author.
     const targetUid = person?.profile.id ?? null;
 
-    // Activity = the viewer's reply feed filtered to this author. One page of
-    // the most recent replies (see ACTIVITY_PAGE_SIZE).
+    // Activity = the viewer's reply feed, narrowed to this author.
+    //
+    // The BFF's feed takes no `authorUid` filter — it answers exactly one
+    // question ("replies to MY prompts", the inbox), and Antiphony has no
+    // by-replier query behind it. So the narrowing happens here, over a page of
+    // the inbox. The page is over-fetched (a person's replies are a subset of
+    // the inbox) and then sliced back to ACTIVITY_PAGE_SIZE, which is honest for
+    // a "recent activity" panel and costs one request either way. A per-person
+    // feed query is a BFF feature to add when someone's inbox is deep enough for
+    // this to miss.
     const { data: feedData, isLoading: isLoadingReplies } = useQuery({
         queryKey: ['person-activity', targetUid],
-        queryFn: () => authenticatedApi.getData<ReplyFeedPage>(
-            `/replies/feed?authorUid=${encodeURIComponent(targetUid!)}&limit=${ACTIVITY_PAGE_SIZE}`,
-        ),
+        queryFn: async (): Promise<ReplyFeedPage> => {
+            const page = adaptReplyPage(
+                await authenticatedApi.getData<{ items: unknown[]; nextCursor: string | null }>(
+                    '/replies/feed?limit=100',
+                ),
+            );
+            return {
+                items: page.items
+                    .filter((r) => r.record.authorId === targetUid)
+                    .slice(0, ACTIVITY_PAGE_SIZE),
+                nextCursor: null,
+            };
+        },
         enabled: !!targetUid,
         staleTime: TIMING.STALE_TIME.PERSON_REPLIES,
     });
@@ -79,12 +93,16 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
     const { data: promptTitles = EMPTY_PROMPT_TITLES } = useQuery({
         queryKey: ['person-prompt-titles'],
         queryFn: async () => {
-            const page = await authenticatedApi.getData<PromptPage>('/prompts?limit=100');
+            const page = adaptPromptPage(
+                await authenticatedApi.getData<{ items: unknown[]; nextCursor: string | null }>(
+                    '/prompts?limit=100',
+                ),
+            );
             const map: Record<string, string> = {};
             // Defensive: a malformed envelope (success:true with a null/empty
             // payload) shouldn't crash the panel — fall through to the
             // 'Unknown prompt' label instead.
-            for (const p of page?.items ?? []) map[p.record.id] = p.record.title;
+            for (const p of page.items) map[p.record.id] = p.record.title;
             return map;
         },
         enabled: !!targetUid,

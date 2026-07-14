@@ -16,6 +16,7 @@ import { useReplySearch } from '@/hooks/use-reply-search';
 import { useReplyStatusMutation } from '@/hooks/use-reply-status';
 import { useUrlSyncedSelection } from '@/hooks/use-url-synced-selection';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
+import { adaptReply } from '@vox-pop/web-api/bff-reads';
 import { ApiError } from '@vox-pop/web-api/client';
 import { Skeleton } from '@vox-pop/ui/components/ui/skeleton';
 import type { PromptView, ReplyView } from 'shared/types/views';
@@ -242,8 +243,10 @@ export function RepliesTab({
         enabled: Boolean(selectedReplyId) && !inFeedReply,
         queryFn: async (): Promise<ReplyView | null> => {
             try {
-                return await authenticatedApi.getData<ReplyView>(
-                    `/replies/${encodeURIComponent(selectedReplyId!)}`,
+                return adaptReply(
+                    await authenticatedApi.getData<unknown>(
+                        `/replies/${encodeURIComponent(selectedReplyId!)}`,
+                    ),
                 );
             } catch (err) {
                 // 404 (gone) and 403 (forbidden private prompt) both render

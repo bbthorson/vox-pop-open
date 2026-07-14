@@ -173,11 +173,11 @@ gcloud run services describe vox-pop --region us-east4 --project vox-pop-simple 
 | Blocker | What breaks if the backend dies today |
 |---|---|
 | ~~**Stream C** — telephony~~ | ✅ **CLEARED 2026-07-14.** Telephony no longer references core-api at all. |
-| **Stream H** — the browser client | Archive/activate a prompt, mark a reply read, save notes, edit settings, delete account, switch org, register push tokens, disconnect Bluesky, call-forwarding setup |
+| ~~**Stream H** — the browser client~~ | ✅ **CLEARED 2026-07-14.** `NEXT_PUBLIC_CORE_API_BASE_URL` is gone; the browser client resolves to the BFF. |
 
-**Stream H is now the only thing standing between here and turning the backend
-off.** Order: **H → decommission the backend (ops) → E2 (delete the code) →
-I (embed consolidation) → embed lint config.**
+**Both blockers are cleared — the backend can be turned off** (once H pt.2 is
+deployed; see its deploy order). Remaining: **decommission the backend (ops) →
+E2 (delete the code) → I (embed consolidation) → embed lint config.**
 
 ### Stream C — telephony fully off core-api  *(✅ DONE 2026-07-14)*
 
@@ -242,7 +242,7 @@ and a retried recording must not become a second copy of someone's message.
 **Deploy order (safety-critical): BFF first, then telephony.** Telephony's new
 routes 404 until the Cloud Run deploy lands.
 
-### Stream H — the browser client off core-api  *(NOT in the original plan)*
+### Stream H — the browser client off core-api  *(✅ DONE 2026-07-14)*
 
 **The gap this closes.** Earlier streams flipped the *server-side* reads
 (serverProxy → BFF) and the two create paths (`voxPopApi`). Nobody flipped the
@@ -267,22 +267,70 @@ Live core-api call sites (excluding the `SAME_ORIGIN_PATHS` carve-out —
 | `POST /notifications/register-token`, `/disable-token` | `use-notifications.ts` | ✅ |
 | `POST /replies` | `PublicPrompt.tsx` (legacy branch; the BFF branch already goes through `voxPop`) | ✅ — delete the legacy branch |
 
-**Shape of the work:**
+**What shipped** (two PRs, in the mandated order — BFF first, then the web flip).
 
-1. Port the five gap routes onto the BFF (`PATCH /users/me`, `POST /users/me/delete`,
-   `POST /atproto/disconnect`, `PATCH /prompts/:postId/status`, user-facing
-   call-forwarding). Prompt *status* is the interesting one — "archived" is an
-   app-layer lifecycle concept, so it likely belongs in `prompt_app_state`
-   alongside `replyCount`, NOT as an Antiphony post mutation. Decide that first.
-2. **Flip the default base:** point `api` / `authenticatedApi` at the BFF and
-   collapse the `.voxPop` namespace into it (it becomes the only base). Keep
-   `SAME_ORIGIN_PATHS` exactly as-is.
-3. Delete `NEXT_PUBLIC_CORE_API_BASE_URL` + `CORE_API_BASE_URL` from the root
-   `apphosting.yaml`, and drop the core-api origin from the CSP `connect-src`
-   in both `next.config.mjs` files.
+**pt.1 — the gap routes on the BFF.**
 
-**Deploy order is safety-critical here** (unlike Stream B): the BFF routes must
-be live *before* the web flip, per the constraint at the top of this doc.
+| Route | Note |
+|---|---|
+| `PATCH /users/me` | Reuses the transactional handle-swap already in `user-identity-write.ts`. |
+| `POST /users/me/handle` + `GET /users/me/handle/available` | Onboarding. **Not in the gap table above** — the table missed them, and without them a new user cannot get a handle at all. One schema validates both, so a candidate that reads as available can never fail at the claim. Dropped from the core-api version: the **default-org auto-join** (nothing reads that membership; orgs are deferred) and the `domain` echo (its one caller ignores it). Kept the **org-slug cross-check** — `/resolve/:handle` composes a user half and an org half, so a handle equal to an org slug makes that lookup ambiguous. |
+| `POST /users/me/delete` | Deactivate + release handle (transactional) + revoke refresh tokens. |
+| `POST /atproto/disconnect` | The one member of the AT Proto cluster with no OAuth handshake in it, hence the only one that can live off apps/web's origin. |
+| `PATCH /prompts/:postId/status` | Archive / re-activate. |
+| `GET /replies/search` | **Also not in the gap table.** The dashboard's search box called core-api's `/replies/search`, which has no BFF equivalent. |
+
+**The prompt-status decision the plan said to "decide first": status is app-layer
+state (`prompt_app_state`), NOT an Antiphony mutation.** An archived post is
+still a perfectly valid published record; "archived" means *this app* stops
+surfacing it. Pushing it upstream would mean rewriting protocol history for a
+state that is none of the protocol's business — same reasoning as `replyCount`,
+which sits in the same doc. For archive to *mean* anything, the reads moved with
+it: `GET /prompts/:id` now 404s an archived prompt for everyone but its author
+(this is what closes it to new replies — the public capture page renders off that
+read), and the public by-author list filters them out. The owner's own list keeps
+them, because the show-archived toggle needs something to toggle.
+
+**Reply search is a bounded SCAN, not an index.** Antiphony has no text query, so
+the route pulls one page of the viewer's inbox (`rootAuthor=<viewer>`, limit 100)
+and filters on the transcript in-process. The alternatives were mirroring every
+transcript into a Vox Pop search index (a real feature with real sync failure
+modes, that nobody asked for) or deleting the search box. When someone has more
+replies than the scan window AND misses a hit, that is the moment to build the
+index.
+
+**pt.2 — the browser flip.**
+
+1. `packages/web-api/client.ts`: `resolveBase` reads `NEXT_PUBLIC_VOXPOP_API_BASE_URL`.
+   The separate `voxPopApi` client and the `authenticatedApi.voxPop` namespace are
+   **deleted** — with `api` now targeting the BFF, they were a second name for one
+   base, and `isVoxPopBffConfigured()` had nothing left to gate. `SAME_ORIGIN_PATHS`
+   keeps `/auth/session` + the OAuth cluster and drops the retired `publish-prompt`.
+2. **The thing the plan missed, and the real substance of pt.2: the client read
+   hooks had no wire→view adapter.** The BFF returns Antiphony *composed* shapes;
+   `serverProxy` has always mapped those to `PromptView`/`ReplyView` on the RSC
+   path, but the browser's React Query hooks never did — they were talking to
+   core-api, which spoke the legacy shapes natively. Flipping the base without
+   adapting would have left every dashboard read returning objects with no
+   `record.id` and no `record.audioUrl`: players silent, rows blank, **nothing
+   thrown**. Worse, the staleTime refetch would have *stomped* the correct SSR seed
+   with the unrenderable shape seconds after the page settled. New
+   `packages/web-api/bff-reads.ts` is the browser's half of that mapping; the five
+   read hooks (`use-reply-feed`, `use-reply-search`, `use-dashboard-data`,
+   `RepliesTab` deep-link, `PersonDetailPanel`) go through it.
+3. Path repoints the flip forced: `/people/list` → **`/people`** (the old path
+   existed on *no* service — that refetch was already 404ing); `/replies?promptId=`
+   → **`/prompts/:id/replies`** (a prompt's replies are a thread read); the
+   `?orgId=` and `?authorUid=` filters are gone (the BFF's feed answers one
+   question — "replies to MY prompts" — so PersonDetailPanel narrows client-side).
+4. Legacy branches deleted: create-prompt's and create-reply's core-api arms, and
+   `uploadAudioViaCore` with its last caller.
+5. `NEXT_PUBLIC_CORE_API_BASE_URL` deleted from the root `apphosting.yaml` and both
+   `next.config.mjs` CSPs (`connect-src` now carries the BFF origin). Call-forwarding
+   needed nothing — the gap table was wrong; it was already on `authenticatedApi.telephony`.
+
+**Deploy order is safety-critical** (unlike Stream B): pt.1's routes must be live
+*before* pt.2 reaches a browser, per the constraint at the top of this doc.
 
 ### Stream I — embed consolidation (one embed, not two)
 
@@ -471,9 +519,14 @@ prompt-create with a real Antiphony blob ref.
   - **Known gap (deliberate):** no settings UI for the routing config — the API
     ships, the screen doesn't. Until one exists (or the owner calls the API), every
     user is on the newest-prompt fallback with no extensions.
-- [ ] **H** — the browser client off core-api (**new**; the un-planned
-  decommission blocker — `authenticatedApi` still resolves to
-  `NEXT_PUBLIC_CORE_API_BASE_URL` in prod)
+- [x] **H — the browser client off core-api** (the un-planned decommission
+  blocker). pt.1: the gap routes on the BFF (profile update, handle claim +
+  availability, account delete, atproto disconnect, prompt archive, reply search).
+  pt.2: `resolveBase` → the BFF, the `.voxPop` namespace collapsed away, and the
+  client read hooks taught the wire→view adaptation that `serverProxy` already did
+  server-side — without which every dashboard read comes back blank and *silent*.
+  Prompt `status` lives in `prompt_app_state`, not in the Antiphony record.
+  - **Deploy order (safety-critical): BFF (pt.1) first, then apps/web + apps/public.**
 - [ ] **ops** — decommission the `vox-pop-core-api` App Hosting backend (Brad).
   Gated on C + H, not on E2: the backend builds from the retired
   `bbthorson-vox-pop-core` mirror, so it can die before the code does.
@@ -486,10 +539,15 @@ prompt-create with a real Antiphony blob ref.
 
 ### Suggested order from here
 
-`H` → **decommission (ops)** → `E2` → `I` → `F`. B, C, D and E1 are done.
+**decommission (ops)** → `E2` → `I` → `F`. B, C, D, E1 and H are done.
 
-**H is the last decommission blocker** — `authenticatedApi` still resolves to
-`NEXT_PUBLIC_CORE_API_BASE_URL`, so the browser is calling core-api directly, in
-prod, today. See **Decommission preconditions** above for exactly what breaks if
-you turn the backend off without it. E2 is pure code deletion and can land after
-the backend is already dark.
+**Nothing in prod calls core-api from a client any more** — both blockers (C, H)
+are cleared, so the `vox-pop-core-api` App Hosting backend can be turned off as
+soon as H pt.2 is deployed. E2 is pure code deletion and can land after the
+backend is already dark.
+
+**Known gaps carried forward** (deliberate, neither a regression):
+- No settings UI for voicemail routing (F7 C) — the API ships, the screen doesn't.
+- Prompt search (`?q=`) is accepted by the client and ignored by the BFF's prompt
+  list; reply search is a bounded scan (see H). `setAsGreeting` still has no BFF
+  field.

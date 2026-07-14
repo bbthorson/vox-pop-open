@@ -34,6 +34,7 @@ vi.mock('../../../lib/firebase-admin.js', () => ({
 vi.mock('../../outbound/firebase/prompt-app-state.js', () => ({
     getPromptAppState: vi.fn(),
     getPromptAppStates: vi.fn(),
+    setPromptStatus: vi.fn(),
 }));
 
 // The reply composition (identity + enrichment merge) has its own unit test
@@ -50,7 +51,7 @@ const { app } = await import('../../../app.js');
 const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
 const { checkIdempotency, failIdempotency, IdempotencyInProgressError } = await import('../../../lib/idempotency.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
-const { getPromptAppState, getPromptAppStates } = await import('../../outbound/firebase/prompt-app-state.js');
+const { getPromptAppState, getPromptAppStates, setPromptStatus } = await import('../../outbound/firebase/prompt-app-state.js');
 const { composeRepliesForView } = await import('../../../lib/composed-reply-view.js');
 
 const jsonInit = (body: unknown, extra: Record<string, string> = {}) => ({
@@ -74,7 +75,7 @@ beforeEach(() => {
     vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1' } as Awaited<
         ReturnType<typeof sessionVerifier.verifyToken>
     >);
-    vi.mocked(getPromptAppState).mockResolvedValue({ replyCount: 0 });
+    vi.mocked(getPromptAppState).mockResolvedValue({ replyCount: 0, status: 'live' });
     vi.mocked(getPromptAppStates).mockResolvedValue(new Map());
     // Passthrough: return the relayed posts as-is so the thread tests can assert
     // relay/paging without exercising the (separately-tested) merge.
@@ -213,13 +214,13 @@ describe('GET /api/v1/prompts', () => {
             status: 200,
             data: { items: [post], nextCursor: null },
         });
-        vi.mocked(getPromptAppStates).mockResolvedValue(new Map([['p1', { replyCount: 4, lastReplyAt: undefined }]]));
+        vi.mocked(getPromptAppStates).mockResolvedValue(new Map([['p1', { replyCount: 4, lastReplyAt: undefined, status: 'live' }]]));
 
         const res = await app().request('/api/v1/prompts', getInit());
 
         expect(res.status).toBe(200);
         const body = await res.json();
-        expect(body.data.items).toEqual([{ ...post, replyCount: 4, lastReplyAt: undefined }]);
+        expect(body.data.items).toEqual([{ ...post, replyCount: 4, lastReplyAt: undefined, status: 'live' }]);
         expect(body.data.nextCursor).toBeNull();
 
         expect(callAntiphonyJson).toHaveBeenCalledWith(
@@ -268,13 +269,13 @@ describe('GET /api/v1/prompts/:postId', () => {
     it('serves an anonymous reader, forwarding no acting actor', async () => {
         const post = fakePost();
         vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: post });
-        vi.mocked(getPromptAppState).mockResolvedValue({ replyCount: 0, lastReplyAt: undefined });
+        vi.mocked(getPromptAppState).mockResolvedValue({ replyCount: 0, lastReplyAt: undefined, status: 'live' });
 
         const res = await app().request('/api/v1/prompts/p1', { method: 'GET' });
 
         expect(res.status).toBe(200);
         const body = await res.json();
-        expect(body.data).toEqual({ ...post, replyCount: 0 });
+        expect(body.data).toEqual({ ...post, replyCount: 0, status: 'live' });
         expect(callAntiphonyJson).toHaveBeenCalledWith(
             expect.anything(),
             'GET',
@@ -287,13 +288,18 @@ describe('GET /api/v1/prompts/:postId', () => {
         const post = fakePost();
         vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: post });
         const lastReplyAt = new Date('2026-07-01T00:00:00.000Z');
-        vi.mocked(getPromptAppState).mockResolvedValue({ replyCount: 7, lastReplyAt });
+        vi.mocked(getPromptAppState).mockResolvedValue({ replyCount: 7, lastReplyAt, status: 'live' });
 
         const res = await app().request('/api/v1/prompts/p1', getInit());
 
         expect(res.status).toBe(200);
         const body = await res.json();
-        expect(body.data).toEqual({ ...post, replyCount: 7, lastReplyAt: lastReplyAt.toISOString() });
+        expect(body.data).toEqual({
+            ...post,
+            replyCount: 7,
+            lastReplyAt: lastReplyAt.toISOString(),
+            status: 'live',
+        });
 
         expect(callAntiphonyJson).toHaveBeenCalledWith(
             expect.anything(),
@@ -341,14 +347,14 @@ describe('GET /api/v1/prompts/by-author/:authorId', () => {
             status: 200,
             data: { items: [post], nextCursor: null },
         });
-        vi.mocked(getPromptAppStates).mockResolvedValue(new Map([['p1', { replyCount: 4, lastReplyAt: undefined }]]));
+        vi.mocked(getPromptAppStates).mockResolvedValue(new Map([['p1', { replyCount: 4, lastReplyAt: undefined, status: 'live' }]]));
 
         // No Authorization header — anonymous visitor.
         const res = await app().request('/api/v1/prompts/by-author/author-1', { method: 'GET' });
 
         expect(res.status).toBe(200);
         const body = await res.json();
-        expect(body.data.items).toEqual([{ ...post, replyCount: 4, lastReplyAt: undefined }]);
+        expect(body.data.items).toEqual([{ ...post, replyCount: 4, lastReplyAt: undefined, status: 'live' }]);
         expect(body.data.nextCursor).toBeNull();
 
         expect(callAntiphonyJson).toHaveBeenCalledWith(
@@ -467,5 +473,177 @@ describe('GET /api/v1/prompts/:postId/replies', () => {
         expect(res.status).toBe(404);
         const body = await res.json();
         expect(body.error.message).toBe('Post not found');
+    });
+});
+
+/**
+ * PATCH /api/v1/prompts/:postId/status — archive / re-activate (F7 H).
+ *
+ * Status is app-layer state (`prompt_app_state`), so the write never reaches
+ * Antiphony; the only thing Antiphony is asked is "does this viewer own this
+ * post, and is it a prompt?" — which is why every test below asserts on what we
+ * did NOT write as much as on what we did.
+ */
+describe('PATCH /api/v1/prompts/:postId/status', () => {
+    const patchInit = (body: unknown) => ({
+        method: 'PATCH' as const,
+        headers: { 'content-type': 'application/json', authorization: 'Bearer t' },
+        body: JSON.stringify(body),
+    });
+
+    it('401s without auth', async () => {
+        const res = await app().request('/api/v1/prompts/p1/status', {
+            method: 'PATCH',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ status: 'archived' }),
+        });
+        expect(res.status).toBe(401);
+        expect(setPromptStatus).not.toHaveBeenCalled();
+    });
+
+    it('archives the viewer\'s own prompt in app-state, never mutating the Antiphony post', async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: fakePost() });
+
+        const res = await app().request('/api/v1/prompts/p1/status', patchInit({ status: 'archived' }));
+
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ success: true, data: { status: 'archived' } });
+        expect(setPromptStatus).toHaveBeenCalledWith('p1', 'archived');
+
+        // The ONLY upstream call is the ownership read. Archiving is Vox Pop
+        // policy — a write to Antiphony here would be rewriting protocol history.
+        expect(callAntiphonyJson).toHaveBeenCalledTimes(1);
+        expect(callAntiphonyJson).toHaveBeenCalledWith(
+            expect.anything(),
+            'GET',
+            '/api/v1/posts/p1',
+            expect.objectContaining({ actingActor: 'u-1' }),
+        );
+    });
+
+    it('re-activates an archived prompt', async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: fakePost() });
+
+        const res = await app().request('/api/v1/prompts/p1/status', patchInit({ status: 'live' }));
+
+        expect(res.status).toBe(200);
+        expect(setPromptStatus).toHaveBeenCalledWith('p1', 'live');
+    });
+
+    it('403s on a prompt the viewer does not own — otherwise anyone could archive anyone\'s prompt', async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue({
+            ok: true,
+            status: 200,
+            data: fakePost({ viewer: { isAuthor: false, canReply: true } }),
+        });
+
+        const res = await app().request('/api/v1/prompts/p1/status', patchInit({ status: 'archived' }));
+
+        expect(res.status).toBe(403);
+        expect(setPromptStatus).not.toHaveBeenCalled();
+    });
+
+    it('400s when the id names a reply, not a prompt', async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue({
+            ok: true,
+            status: 200,
+            data: fakePost({ kind: 'reply' }),
+        });
+
+        const res = await app().request('/api/v1/prompts/r1/status', patchInit({ status: 'archived' }));
+
+        expect(res.status).toBe(400);
+        expect(setPromptStatus).not.toHaveBeenCalled();
+    });
+
+    it('404s when the post does not exist (or the viewer may not see it)', async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: false, status: 404 });
+
+        const res = await app().request('/api/v1/prompts/nope/status', patchInit({ status: 'archived' }));
+
+        expect(res.status).toBe(404);
+        expect(setPromptStatus).not.toHaveBeenCalled();
+    });
+
+    it('400s on a status outside the enum', async () => {
+        const res = await app().request('/api/v1/prompts/p1/status', patchInit({ status: 'deleted' }));
+
+        expect(res.status).toBe(400);
+        expect(callAntiphonyJson).not.toHaveBeenCalled();
+        expect(setPromptStatus).not.toHaveBeenCalled();
+    });
+});
+
+/**
+ * Archiving has to actually CLOSE the prompt, not just hide it from the owner's
+ * dashboard — otherwise every link already shared keeps taking replies. These
+ * cover the read side of that: the public reads drop archived prompts, the
+ * owner's own list keeps them.
+ */
+describe('archived prompts are gone from the public reads', () => {
+    it('404s the public single-prompt read for a non-author when archived', async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue({
+            ok: true,
+            status: 200,
+            data: fakePost({ viewer: { isAuthor: false, canReply: true } }),
+        });
+        vi.mocked(getPromptAppState).mockResolvedValue({ replyCount: 3, status: 'archived' });
+
+        const res = await app().request('/api/v1/prompts/p1', { method: 'GET' });
+
+        expect(res.status).toBe(404);
+    });
+
+    it('still serves the archived prompt to its author (it lives on in their dashboard)', async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: fakePost() });
+        vi.mocked(getPromptAppState).mockResolvedValue({ replyCount: 3, status: 'archived' });
+
+        const res = await app().request('/api/v1/prompts/p1', getInit());
+
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.data.status).toBe('archived');
+    });
+
+    it('filters archived prompts out of the public by-author list', async () => {
+        const live = fakePost();
+        const archived = fakePost({ uri: 'at://author-1/dev.antiphony.audio.post/p2', cid: 'cid-p2' });
+        vi.mocked(callAntiphonyJson).mockResolvedValue({
+            ok: true,
+            status: 200,
+            data: { items: [live, archived], nextCursor: null },
+        });
+        vi.mocked(getPromptAppStates).mockResolvedValue(
+            new Map([
+                ['p1', { replyCount: 0, status: 'live' as const }],
+                ['p2', { replyCount: 0, status: 'archived' as const }],
+            ]),
+        );
+
+        const res = await app().request('/api/v1/prompts/by-author/author-1', { method: 'GET' });
+
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.data.items).toHaveLength(1);
+        expect(body.data.items[0].uri).toBe(live.uri);
+    });
+
+    it('KEEPS archived prompts in the owner\'s own list — the dashboard toggle needs them', async () => {
+        const archived = fakePost();
+        vi.mocked(callAntiphonyJson).mockResolvedValue({
+            ok: true,
+            status: 200,
+            data: { items: [archived], nextCursor: null },
+        });
+        vi.mocked(getPromptAppStates).mockResolvedValue(
+            new Map([['p1', { replyCount: 0, status: 'archived' as const }]]),
+        );
+
+        const res = await app().request('/api/v1/prompts', getInit());
+
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.data.items).toHaveLength(1);
+        expect(body.data.items[0].status).toBe('archived');
     });
 });

@@ -11,8 +11,7 @@ import { useAuthAdapter, useAuthState } from '@vox-pop/web-auth/components/auth/
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { jsonLd } from '@vox-pop/ui/lib/utils/json-ld';
 import { cn } from '@vox-pop/ui/lib/utils';
-import { uploadAudioViaBff, uploadAudioViaCore } from '@vox-pop/web-api/upload-audio';
-import { isVoxPopBffConfigured } from '@vox-pop/web-api/client';
+import { uploadAudioViaBff } from '@vox-pop/web-api/upload-audio';
 import type { AudioEmbed } from 'shared/types/audio';
 import { BlobRefSchema } from 'shared/types/blob';
 
@@ -210,59 +209,43 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
                 getToken: (forceRefresh) => authenticatedApi.getToken(forceRefresh),
                 postData: (path, body) => authenticatedApi.postData(path, body),
             },
-            // Stream 4 F3: when the BFF is configured, route the on-domain reply
-            // to it (→ Antiphony reply-post) instead of legacy core-api. The
-            // `promptId` ReplyDot passes IS the parent post id — under the BFF
-            // read path (`VOXPOP_API_BASE_URL`) `prompt.record.id` is already the
-            // Antiphony post id (see `antiphony-view-adapter`), so it references a
-            // real Antiphony post. Empty `text` = pure-audio reply; the BFF
-            // resolves `parentPostId` → the reply StrongRefs. Absent ⇒ legacy.
-            submitReply: isVoxPopBffConfigured()
-                ? async ({
-                      promptId,
-                      audioRef,
-                  }: {
-                      promptId: string;
-                      audioRef?: unknown;
-                  }) => {
-                      // `audioRef` is the BlobRef the BFF upload returned (see
-                      // the uploader adapter below), embedded verbatim. Parsed,
-                      // not cast — it arrives through embed-ui's `unknown` port.
-                      const embed: AudioEmbed = {
-                          $type: 'dev.antiphony.embed.audio',
-                          audio: BlobRefSchema.parse(audioRef),
-                      };
-                      await authenticatedApi.voxPop.postData('/replies', {
-                          parentPostId: promptId,
-                          text: '',
-                          embed,
-                      });
-                  }
-                : undefined,
+            // The on-domain reply → an Antiphony reply-post via the BFF. The
+            // `promptId` ReplyDot passes IS the parent post id: `prompt.record.id`
+            // is an Antiphony post id under the BFF read path (see
+            // `antiphony-view-adapter`). Empty `text` = a pure-audio reply; the
+            // BFF resolves `parentPostId` into the reply StrongRefs.
+            //
+            // No longer gated on `isVoxPopBffConfigured()` (F7 H): the BFF is the
+            // only backend the client can reach, so the "legacy core-api" arm of
+            // that gate was unreachable code.
+            submitReply: async ({ promptId, audioRef }: { promptId: string; audioRef?: unknown }) => {
+                // `audioRef` is the BlobRef the BFF upload returned (see the
+                // uploader adapter below), embedded verbatim. PARSED, not cast —
+                // it arrives through embed-ui's protocol-agnostic `unknown` port.
+                const embed: AudioEmbed = {
+                    $type: 'dev.antiphony.embed.audio',
+                    audio: BlobRefSchema.parse(audioRef),
+                };
+                await authenticatedApi.postData('/replies', {
+                    parentPostId: promptId,
+                    text: '',
+                    embed,
+                });
+            },
         }),
         [authedUser, authPort, authenticatedApi],
     );
-    // On-domain reply upload. Follows the same BFF gate as `submitReply` above —
-    // the two must agree, because each backend's audio reference only means
-    // something to that backend: the BFF returns an Antiphony BlobRef (CID), and
-    // core-api a storage URL. `path` is unused downstream either way, so
-    // `getReplyStoragePath` returns ''.
+    // On-domain reply upload. Antiphony content-addresses the bytes and returns
+    // the `BlobRef` that `submitReply` embeds — `url`/`path` are vestigial (the
+    // legacy uploader's storage-URL contract), unused downstream, hence ''.
     //
     // By the time ReplyDot calls this, the OTP auth gate has completed, so
     // `authenticatedApi` carries a token.
     const uploaderAdapter = useMemo<AudioUploader>(
         () => ({
             async uploadAudio(blob: Blob) {
-                if (isVoxPopBffConfigured()) {
-                    const audioRef = await uploadAudioViaBff(
-                        blob,
-                        authenticatedApi.voxPop.raw,
-                        'reply.webm',
-                    );
-                    return { url: '', path: '', audioRef };
-                }
-                const url = await uploadAudioViaCore(blob, authenticatedApi.raw, 'reply.webm');
-                return { url, path: '' };
+                const audioRef = await uploadAudioViaBff(blob, authenticatedApi.raw, 'reply.webm');
+                return { url: '', path: '', audioRef };
             },
             getReplyStoragePath: () => '',
         }),
@@ -296,24 +279,17 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
     const submitPendingReply = useCallback(
         async (id: string) => {
             try {
-                // Follows the same BFF gate as the in-page reply (F7 D pt.2).
-                // It must: under the BFF read path `prompt.record.id` is an
-                // Antiphony post id, and the pending row was staged against it
-                // by the BFF's own upload-pending route — core-api can resolve
-                // neither. The BFF resolves the staged audio, uploads it to
-                // Antiphony as the now-authenticated user, and builds the embed.
-                if (isVoxPopBffConfigured()) {
-                    await authenticatedApi.voxPop.postData('/replies', {
-                        parentPostId: prompt.record.id,
-                        text: '',
-                        pendingUploadId: id,
-                    });
-                } else {
-                    await authenticatedApi.postData('/replies', {
-                        promptId: prompt.record.id,
-                        pendingUploadId: id,
-                    });
-                }
+                // The embed-redirect handoff (F7 D pt.2). `prompt.record.id` is an
+                // Antiphony post id and the pending row was staged against it by
+                // the BFF's own upload-pending route — so the BFF is the only
+                // service that can resolve either. It uploads the staged audio to
+                // Antiphony AS the now-authenticated user (the first moment an
+                // acting actor exists) and builds the embed itself.
+                await authenticatedApi.postData('/replies', {
+                    parentPostId: prompt.record.id,
+                    text: '',
+                    pendingUploadId: id,
+                });
                 clearPendingParam();
                 // Treat as a new-user session only if there was no prior
                 // authed user on the page — they likely just OTP'd in from

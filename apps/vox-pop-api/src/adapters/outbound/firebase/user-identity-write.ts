@@ -156,6 +156,139 @@ export async function ensureUserForPhone(phoneNumber: string): Promise<string> {
 }
 
 /**
+ * Who owns `handle` right now, or null if nobody does. Reads the `handles/`
+ * index (a doc per claimed handle), which is the same doc `claimHandle` writes
+ * — so availability and the claim can never disagree about what "taken" means.
+ */
+export async function resolveHandleOwner(handle: string): Promise<string | null> {
+    const doc = await handlesCollection().doc(handle).get();
+    if (!doc.exists) return null;
+    return (doc.data()?.uid as string | undefined) ?? null;
+}
+
+/**
+ * Claim `handle` for `uid` (Stream 4 F7 H) — the write behind onboarding.
+ * Idempotent: re-claiming a handle the viewer already holds is a no-op success,
+ * which matters because a UI that re-POSTs on focus must not 409 the user out
+ * of their own name.
+ *
+ * Throws `ConflictError` when someone else holds it.
+ *
+ * Two things the port off core-api deliberately dropped:
+ *
+ *   - **the default-org auto-join.** core-api quietly enrolled every new user
+ *     into a `DEFAULT_ORG_ID` org (creating it on first sight). Nothing in the
+ *     BFF or apps/web reads that membership, orgs are deferred, and a write
+ *     nobody reads is just a doc to migrate later.
+ *   - **the `domain` echo.** The one caller (`use-onboarding.ts`) types the
+ *     response as `{handle, domain}` and uses neither field.
+ *
+ * The org-slug cross-check is KEPT: `GET /resolve/:handle` composes a user half
+ * and an org half, so a handle equal to an existing org slug makes that lookup
+ * ambiguous. It runs outside the transaction because Firestore's Admin SDK
+ * can't run a `where` query inside one — the race (an org claiming this slug in
+ * the microseconds between check and commit) is real but negligible, and was
+ * the same in core-api.
+ */
+export async function claimHandle(uid: string, handle: string): Promise<void> {
+    const db = getAdminDb();
+
+    const orgQuery = await db.collection('organizations').where('slug', '==', handle).limit(1).get();
+    if (!orgQuery.empty) {
+        throw new ConflictError('Handle is already taken');
+    }
+
+    await db.runTransaction(async (t) => {
+        const handleRef = handlesCollection().doc(handle);
+        const userRef = usersCollection().doc(uid);
+
+        // Every read before every write — a Firestore transaction requirement.
+        const [handleDoc, userDoc] = await Promise.all([t.get(handleRef), t.get(userRef)]);
+        const oldHandle = userDoc.data()?.handle as string | undefined;
+
+        if (handleDoc.exists) {
+            if (handleDoc.data()?.uid !== uid) {
+                throw new ConflictError('Handle is already taken');
+            }
+            // Already ours — leave the handle doc alone so `createdAt` survives.
+        } else {
+            t.set(handleRef, { uid, createdAt: admin.firestore.Timestamp.now() });
+        }
+
+        // Rename: release the old handle so it can be reclaimed. Skipped on a
+        // first claim (no prior handle) and on a no-op re-affirm (same handle).
+        if (oldHandle && oldHandle !== handle) {
+            t.delete(handlesCollection().doc(oldHandle));
+        }
+
+        t.set(userRef, { handle, updatedAt: admin.firestore.Timestamp.now() }, { merge: true });
+    });
+}
+
+/**
+ * Soft-delete: deactivate the account, release the handle, and invalidate every
+ * session. Content (posts, replies, People rows) is deliberately left intact —
+ * this is "deactivate", not "erase", and a hard delete of an author would leave
+ * dangling references in Antiphony, which has no idea Vox Pop users exist.
+ *
+ * The Firestore half is transactional so we can't land in the state where the
+ * user is deactivated but still holds their handle (or vice versa). Token
+ * revocation runs after: it's not a Firestore op, it's idempotent, and a
+ * failure there leaves a deactivated user with a live session that expires on
+ * its own — strictly better than rolling back the deactivation.
+ *
+ * `set(…, {merge:true})` rather than `update()`: a user who signed in but never
+ * finished onboarding has an auth record and **no `users/` doc**, and `update()`
+ * throws NOT_FOUND on a missing doc. That would 500 the one request whose whole
+ * point is to let someone leave — and leave their refresh tokens live, since the
+ * revoke never runs. Deactivating a profile that was never written is a
+ * perfectly coherent thing to ask for.
+ */
+export async function deactivateUser(uid: string): Promise<void> {
+    const db = getAdminDb();
+
+    await db.runTransaction(async (t) => {
+        const userRef = usersCollection().doc(uid);
+        const userDoc = await t.get(userRef);
+        const handle = userDoc.data()?.handle as string | undefined;
+
+        t.set(
+            userRef,
+            {
+                status: 'deactivated',
+                deactivatedAt: admin.firestore.FieldValue.serverTimestamp(),
+                // Only when we're the ones creating the doc — never restamp an
+                // existing account's identity fields on the way out.
+                ...(userDoc.exists ? {} : { id: uid, createdAt: admin.firestore.Timestamp.now() }),
+            },
+            { merge: true },
+        );
+
+        if (handle) {
+            t.delete(handlesCollection().doc(handle));
+        }
+    });
+
+    await getAdminAuth().revokeRefreshTokens(uid);
+}
+
+/**
+ * Unlink the AT Proto identity from a profile (the Settings "disconnect"
+ * button). `FieldValue.delete()` REMOVES the key rather than nulling it —
+ * `findUserByDid` queries `where('bluesky.did', '==', did)`, and a lingering
+ * `bluesky: { did: null }` would leave a shape that read paths must then
+ * defend against. A disconnected account should look like one that never
+ * connected.
+ *
+ * Does not touch the PDS-side OAuth session; that's the PDS's to revoke.
+ */
+export async function removeBlueskyIdentity(uid: string): Promise<void> {
+    await usersCollection()
+        .doc(uid)
+        .update({ bluesky: admin.firestore.FieldValue.delete() });
+}
+
+/**
  * Write the AT Protocol identity onto a user's profile.
  *
  * `update` requires the user doc to exist (Firestore throws NOT_FOUND /

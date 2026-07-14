@@ -1,12 +1,20 @@
 import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
 import { CreateAudioPostRequestSchema } from 'shared/api-codecs';
-import { AntiphonyPromptSummarySchema } from '../../../lib/antiphony-post-view.js';
-import type { AntiphonyPostView } from '../../../lib/antiphony-post-view.js';
+import {
+    AntiphonyPromptSummarySchema,
+    postIdFromUri,
+    type AntiphonyPostView,
+} from '../../../lib/antiphony-post-view.js';
 import { ComposedReplyViewSchema, composeRepliesForView } from '../../../lib/composed-reply-view.js';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { optionalAuth, requireAuth } from '../../../middleware/auth.js';
 import { callAntiphonyJson } from '../../../lib/antiphony-client.js';
-import { getPromptAppState, getPromptAppStates } from '../../outbound/firebase/prompt-app-state.js';
+import { checkPromptOwnership } from '../../../lib/prompt-ownership.js';
+import {
+    getPromptAppState,
+    getPromptAppStates,
+    setPromptStatus,
+} from '../../outbound/firebase/prompt-app-state.js';
 import {
     checkIdempotency,
     saveIdempotencyResult,
@@ -169,11 +177,6 @@ app.openapi(createRouteDef, async (c) => {
 // 'unauthenticated'`) — correct: the reply itself is written only after the
 // responder passes the OTP gate, and that write carries a real actor.
 
-/** Recover a post id from its `at://` uri — matches Antiphony's own `postIdFromUri`. */
-function postIdFromUri(uri: string): string {
-    return uri.slice(uri.lastIndexOf('/') + 1);
-}
-
 const ListResponseSchema = z.object({
     items: z.array(AntiphonyPromptSummarySchema),
     nextCursor: z.string().nullable(),
@@ -228,9 +231,18 @@ app.openapi(listRoute, async (c) => {
     const appStates = await getPromptAppStates(items.map((item) => postIdFromUri(item.uri)));
     const composed = items.map((item) => {
         const state = appStates.get(postIdFromUri(item.uri));
-        return { ...item, replyCount: state?.replyCount ?? 0, lastReplyAt: state?.lastReplyAt };
+        return {
+            ...item,
+            replyCount: state?.replyCount ?? 0,
+            lastReplyAt: state?.lastReplyAt,
+            status: state?.status ?? 'live',
+        };
     });
 
+    // Archived prompts stay IN this list — it's the owner's own inventory, and
+    // the dashboard's "show archived" toggle needs something to toggle. The
+    // filtering is the client's call. (The public reads below are the opposite:
+    // there, archived means gone.)
     return c.json({ success: true as const, data: { items: composed, nextCursor } }, 200);
 });
 
@@ -284,10 +296,75 @@ app.openapi(getByIdRoute, async (c) => {
     }
 
     const state = await getPromptAppState(postId);
+
+    // An archived prompt is gone for everyone but its author. This read is what
+    // the public capture page renders, so this 404 IS the "stop accepting
+    // replies" half of archiving — without it, archive would only hide the
+    // prompt from its owner's dashboard while every shared link kept working.
+    if (state.status === 'archived' && result.data.viewer?.isAuthor !== true) {
+        return c.json(errorEnvelope(c, 'Prompt not found'), 404);
+    }
+
     return c.json(
-        { success: true as const, data: { ...result.data, replyCount: state.replyCount, lastReplyAt: state.lastReplyAt } },
+        {
+            success: true as const,
+            data: {
+                ...result.data,
+                replyCount: state.replyCount,
+                lastReplyAt: state.lastReplyAt,
+                status: state.status,
+            },
+        },
         200,
     );
+});
+
+// ---------------------------------------------------------------------------
+// PATCH /{postId}/status — archive / re-activate (Stream 4 F7 H)
+// ---------------------------------------------------------------------------
+
+const StatusUpdateSchema = z.object({ status: z.enum(['live', 'archived']) });
+
+const patchStatusRoute = createRoute({
+    method: 'patch',
+    path: '/{postId}/status',
+    tags: ['Prompts'],
+    summary: "Archive or re-activate the viewer's own prompt",
+    description:
+        'Sets the app-layer lifecycle status. `archived` hides the prompt from the public read (`GET /prompts/:id` ' +
+        "404s for everyone but the author, which is what closes it to new replies) while leaving it in the owner's " +
+        'own list. The Antiphony post is NOT mutated — archiving is Vox Pop policy, not a protocol fact.',
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
+    request: {
+        params: z.object({ postId: z.string().openapi({ description: 'The prompt post id' }) }),
+        body: { content: { 'application/json': { schema: StatusUpdateSchema } } },
+    },
+    responses: {
+        200: jsonResponse(z.object({ status: z.enum(['live', 'archived']) }), 'Status updated'),
+        400: errorResponse('Invalid status, or the id names a reply rather than a prompt'),
+        401: errorResponse('Not authenticated'),
+        403: errorResponse('Not your prompt'),
+        404: errorResponse('Prompt not found'),
+    },
+});
+
+app.openapi(patchStatusRoute, async (c) => {
+    const uid = c.get('viewerUid')!;
+    const { postId } = c.req.valid('param');
+    const { status } = c.req.valid('json');
+
+    const owned = await checkPromptOwnership(c, postId, uid);
+    if (!owned.ok) {
+        const message = {
+            not_found: 'Prompt not found',
+            not_author: 'You can only change the status of your own prompts',
+            not_a_prompt: 'Only a prompt can be archived, not a reply',
+        }[owned.reason];
+        return c.json(errorEnvelope(c, message), owned.status);
+    }
+
+    await setPromptStatus(postId, status);
+    return c.json({ success: true as const, data: { status } }, 200);
 });
 
 // ---------------------------------------------------------------------------
@@ -363,10 +440,23 @@ app.openapi(byAuthorRoute, async (c) => {
 
     const { items, nextCursor } = result.data;
     const appStates = await getPromptAppStates(items.map((item) => postIdFromUri(item.uri)));
-    const composed = items.map((item) => {
-        const state = appStates.get(postIdFromUri(item.uri));
-        return { ...item, replyCount: state?.replyCount ?? 0, lastReplyAt: state?.lastReplyAt };
-    });
+    const composed = items
+        .map((item) => {
+            const state = appStates.get(postIdFromUri(item.uri));
+            return {
+                ...item,
+                replyCount: state?.replyCount ?? 0,
+                lastReplyAt: state?.lastReplyAt,
+                status: state?.status ?? 'live',
+            };
+        })
+        // This is the PUBLIC profile list, so archived prompts are dropped —
+        // consistent with `GET /:postId` 404ing them for non-authors. Filtering
+        // after composition (not before) means `nextCursor` still refers to the
+        // upstream page we actually fetched; a page can therefore come back
+        // short, which is normal for a cursor-paginated feed and is what the
+        // caller's `nextCursor` loop already handles.
+        .filter((item) => item.status === 'live');
 
     return c.json({ success: true as const, data: { items: composed, nextCursor } }, 200);
 });

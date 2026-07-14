@@ -72,14 +72,12 @@ const nextConfig = {
   },
 
   async headers() {
-    // CSP `connect-src` allowlist. The core-api origin (when set via
-    // NEXT_PUBLIC_CORE_API_BASE_URL) is appended dynamically so the policy
-    // stays aligned with apps/web/src/lib/api/client.ts:resolveBase. If the
-    // env var is unset (today's default), connect-src omits core-api and the
-    // client also resolves BASE to a relative path — both halves of the
-    // client-caller-split flip stay in lockstep. See specs/client-caller-split.md
-    // and specs/auth-architecture.md § Cross-Origin Topology.
-    const coreApiBaseUrl = process.env.NEXT_PUBLIC_CORE_API_BASE_URL;
+    // CSP `connect-src` allowlist. The BFF origin (NEXT_PUBLIC_VOXPOP_API_BASE_URL)
+    // is appended dynamically so the policy stays aligned with the browser client's
+    // `resolveBase` — the two must move together, or every API call in the app is
+    // CSP-blocked. Stream 4 F7 H repointed BOTH from core-api to the BFF; core-api
+    // is no longer reachable from the browser at all.
+    const voxPopApiBaseUrl = process.env.NEXT_PUBLIC_VOXPOP_API_BASE_URL;
 
     // Scope the GCS `media-src` allowance to OUR bucket (least privilege)
     // rather than all of `storage.googleapis.com`. Signed-URL paths are
@@ -124,7 +122,7 @@ const nextConfig = {
       'https://www.gstatic.com',
       'https://www.googletagmanager.com',
       'https://www.google-analytics.com',
-      coreApiBaseUrl,
+      voxPopApiBaseUrl,
       ...emulatorConnectSrc,
     ].filter(Boolean).join(' ');
 
@@ -154,20 +152,14 @@ const nextConfig = {
           // with the server render → React #418.
           `connect-src ${connectSrc}`,
           "frame-src 'self' https://*.firebaseapp.com https://www.google.com https://www.gstatic.com",
-          // Audio playback hits two origins via redirect chain:
-          //   1. `<audio src="${coreApiBaseUrl}/api/v1/audio?url=...">` — initial fetch.
-          //   2. `https://storage.googleapis.com/<bucket>/...?GoogleAccessId=...&Signature=...`
-          //      — the 302 target. The proxy mints an Admin SDK *signed URL*
-          //      (`StorageService.getSignedUrl`), and those are served from
-          //      `storage.googleapis.com` — NOT `firebasestorage.googleapis.com`
-          //      (the legacy download-token host, now 403'd by `storage.rules`).
-          // CSP applies to the final redirected URL, so `media-src` must allow
-          // it — scoped to our bucket via `mediaStorageSrc` (see above).
-          // `firebasestorage.googleapis.com` is kept only for any legacy
-          // tokenized URLs still in flight. Phase 1 of the signed-URL migration
-          // deployed the proxy; Phase 2 routed every playback caller through it.
-          // See `specs/signed-url-migration.md`.
-          `media-src 'self' blob: ${mediaStorageSrc} https://firebasestorage.googleapis.com ${coreApiBaseUrl ?? ''} https://storage.googleapis.com/antiphony-core.firebasestorage.app/ https://storage.googleapis.com/antiphony-dev.firebasestorage.app/ https://storage.googleapis.com/antiphony-dev.appspot.com/`.trim(),
+          // Audio is served straight from a SIGNED Storage URL: Antiphony's
+          // hydrator resolves the blob CID and returns `embed.url`, pointing at
+          // `storage.googleapis.com/<antiphony-bucket>/...?GoogleAccessId=...`.
+          // (The old core-api `/audio?url=` proxy that used to sit in front of
+          // this was deleted in Stream 4 F7 B — it had nothing left to do.)
+          // `firebasestorage.googleapis.com` is kept only for legacy tokenized
+          // URLs still in flight. See `specs/signed-url-migration.md`.
+          `media-src 'self' blob: ${mediaStorageSrc} https://firebasestorage.googleapis.com https://storage.googleapis.com/antiphony-core.firebasestorage.app/ https://storage.googleapis.com/antiphony-dev.firebasestorage.app/ https://storage.googleapis.com/antiphony-dev.appspot.com/`.trim(),
           "worker-src 'self' blob:",
           "object-src 'none'",
           "base-uri 'self'",

@@ -2,7 +2,6 @@ import { useReducer, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
-import { isVoxPopBffConfigured } from '@vox-pop/web-api/client';
 import type { AudioEmbed } from 'shared/types/audio';
 
 // 1. State Interface and Action Types
@@ -131,18 +130,12 @@ export function usePromptCreation({
 } = {}) {
   const [state, dispatch] = useReducer(promptCreationReducer, initialState);
   const router = useRouter();
-  // `POST /api/v1/prompts` requires Firebase auth (user-auth middleware on
-  // core-api). Pre-cross-origin-flip, the bare `api` client happened to
-  // work because same-origin fetches sent the `__session` cookie, and
-  // apps/web routed `/prompts` to a same-origin handler that read it.
-  // Post-flip (NEXT_PUBLIC_CORE_API_BASE_URL set, `api.voxpop.audio`
-  // as a separate origin from `inbox.voxpop.audio`), cookies aren't
-  // sent cross-origin and the bare client attaches no Authorization
-  // header → 401 → "Failed to create prompt" for every user. Uses
-  // `authenticatedApi.raw`, which attaches a fresh token via the
-  // AuthPort adapter's `getToken` (Phase C: was the FirebaseAuthProvider
-  // callback). Matches the auth-hygiene rule in CLAUDE.md ("protected
-  // `/api/v1/*` callers must use `authenticatedApi`").
+  // `POST /api/v1/prompts` requires Firebase auth. The API is a separate origin
+  // from the dashboard, so cookies are not sent with the request and the bare
+  // `api` client would attach no Authorization header at all → 401 → "Failed to
+  // create prompt" for every user. `authenticatedApi` attaches a fresh token via
+  // the AuthPort adapter's `getToken`, per the auth-hygiene rule in CLAUDE.md
+  // ("protected `/api/v1/*` callers must use `authenticatedApi`").
   const authenticatedApi = useAuthenticatedApi();
 
   // Action: Start the audio recording.
@@ -233,81 +226,50 @@ export function usePromptCreation({
     const audioBlob = state.audioBlob;
     const title = state.title;
     const description = state.description;
-    const setAsGreeting = state.setAsGreeting;
+    // NOTE: `state.setAsGreeting` is captured by the form but not sent — the BFF
+    // has no per-prompt greeting flag yet. The checkbox still drives the
+    // telephony greeting via voicemail routing, which is configured separately.
     const publishToAtproto = state.publishToAtproto;
     const contentType = audioBlob.type || 'audio/webm';
 
     const toastId = toast.loading('Saving your prompt...');
 
     try {
-      // Stream 4 F3: create-prompt writes to the Vox Pop BFF (→ Antiphony
-      // `dev.antiphony.audio.post` root post) when the BFF is configured;
-      // otherwise it stays on legacy core-api `/prompts`. Reversible,
-      // ship-dark gate — mirrors the server-side `VOXPOP_API_BASE_URL`
-      // read gate (F5). `newPromptId` is the id the rest of the flow keys
-      // off (navigation, atproto publish); on the BFF path it's the
-      // Antiphony post id, on the legacy path the legacy prompt id.
+      // Stream 4 F7 H: there is no longer a legacy branch here. Create-prompt
+      // writes to the BFF (→ an Antiphony `dev.antiphony.audio.post` root post)
+      // because `authenticatedApi` now targets the BFF, full stop — the
+      // `isVoxPopBffConfigured()` gate that used to pick between the two
+      // backends had nothing left to pick from once core-api came out from under
+      // the browser client.
       //
-      // The AUDIO UPLOAD follows the same gate (F7 D): each backend hands back
-      // its own audio reference and they are not interchangeable — the BFF
-      // returns an Antiphony `BlobRef` (content-addressed CID), core-api a
-      // storage URL string. Uploading to the wrong one is exactly the bug that
-      // broke every BFF write before F7 D.
-      const { uploadAudioViaBff, uploadAudioViaCore } = await import('@vox-pop/web-api/upload-audio');
+      // Antiphony owns the bytes: it hashes them to a CID and hands back the
+      // blob ref we embed verbatim. Nothing here hand-builds a `BlobRef`, and
+      // nothing does MIME/size bookkeeping — the ref describes what Antiphony
+      // actually stored.
+      const { uploadAudioViaBff } = await import('@vox-pop/web-api/upload-audio');
       const ext = contentType.includes('mp4') || contentType.includes('m4a') ? 'm4a' : 'webm';
-      const filename = `prompt.${ext}`;
-      const useBff = isVoxPopBffConfigured();
+      const blob = await uploadAudioViaBff(audioBlob, authenticatedApi.raw, `prompt.${ext}`);
 
-      let newPromptId: string;
-      if (useBff) {
-        // Antiphony owns the bytes: it hashes them to a CID and returns the
-        // blob ref we embed verbatim. No hand-built BlobRef, and no MIME/size
-        // bookkeeping here — the ref describes what Antiphony actually stored.
-        const blob = await uploadAudioViaBff(audioBlob, authenticatedApi.voxPop.raw, filename);
-
-        // The BFF speaks Antiphony's `CreateAudioPostRequest`: `description`
-        // is the post `text`, the uploaded audio is referenced as an
-        // `AudioEmbed`. `setAsGreeting` is deliberately dropped — the BFF has
-        // no per-prompt app-state field for it yet (see the route's own doc
-        // comment); it's a follow-up, not a regression on the load-bearing
-        // create loop.
-        const embed: AudioEmbed = {
-          $type: 'dev.antiphony.embed.audio',
-          audio: blob,
-        };
-        const { postId } = await authenticatedApi.voxPop.postData<{ postId?: string }>(
-          '/prompts',
-          { title, text: description, embed },
-        );
-        if (!postId) {
-          throw new Error('Server response missing postId.');
-        }
-        newPromptId = postId;
-      } else {
-        // Legacy: core-api's /audio/upload returns a path-based storage URL
-        // (no download token) — Step A of specs/signed-url-migration.md.
-        const audioUrl = await uploadAudioViaCore(audioBlob, authenticatedApi.raw, filename);
-        // Legacy core-api path. POST /api/v1/prompts is JSON-only — core-api
-        // dropped multipart body parsing in PR #413 (hexagonal refactor).
-        // The audio has already been uploaded above, so the body is just
-        // metadata. Typed as `promptId?: string` so a misbehaving response
-        // (envelope present but data malformed) surfaces as an explicit
-        // error toast rather than dispatching `PROMPT_SUBMITTED` with
-        // `payload: undefined` and stranding the user.
-        const { promptId } = await authenticatedApi.postData<{ promptId?: string }>(
-          '/prompts',
-          {
-            title,
-            description,
-            audioUrl,
-            setAsGreeting,
-          },
-        );
-        if (!promptId) {
-          throw new Error('Server response missing promptId.');
-        }
-        newPromptId = promptId;
+      // The BFF speaks Antiphony's `CreateAudioPostRequest`: `description` is
+      // the post `text`, the audio rides as an `AudioEmbed`. `setAsGreeting` is
+      // still dropped — the BFF has no per-prompt app-state field for it (see
+      // the route's doc comment); a follow-up, not a regression on the
+      // load-bearing create loop.
+      const embed: AudioEmbed = {
+        $type: 'dev.antiphony.embed.audio',
+        audio: blob,
+      };
+      // Typed as optional so a misbehaving response (envelope present, payload
+      // malformed) surfaces as an error toast rather than dispatching
+      // PROMPT_SUBMITTED with `payload: undefined` and stranding the user.
+      const { postId } = await authenticatedApi.postData<{ postId?: string }>(
+        '/prompts',
+        { title, text: description, embed },
+      );
+      if (!postId) {
+        throw new Error('Server response missing postId.');
       }
+      const newPromptId = postId;
 
       toast.success('Prompt created!', { id: toastId });
 

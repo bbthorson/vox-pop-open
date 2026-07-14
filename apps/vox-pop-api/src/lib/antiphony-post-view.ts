@@ -18,6 +18,16 @@ import { FirestoreTimestampSchema } from 'shared/types/records';
  * Reuses the shared record/embed/viewer sub-schemas (those DO match the live
  * contract); only the top-level author shape differs.
  */
+/**
+ * Recover a post id from its `at://` uri — the id is the last path segment.
+ * Matches Antiphony's own `postIdFromUri` and web-api's copy in the view
+ * adapter. Lives here because both `prompts.ts` and `replies.ts` need it and a
+ * third private copy is how the three quietly drift apart.
+ */
+export function postIdFromUri(uri: string): string {
+    return uri.slice(uri.lastIndexOf('/') + 1);
+}
+
 export const AntiphonyPostViewSchema = z.object({
     uri: z.string(),
     cid: z.string(),
@@ -32,12 +42,16 @@ export type AntiphonyPostView = z.infer<typeof AntiphonyPostViewSchema>;
 
 /**
  * The composed prompt view the BFF returns for list/single-get: an Antiphony
- * post plus the BFF's own `replyCount`/`lastReplyAt` app-state. The honest
- * replacement for `@antiphony/shared`'s stale `PromptSummaryViewSchema` (which
- * carries the nested `author`); mirrors web-api's `PromptSummaryWireSchema`.
+ * post plus the BFF's own `replyCount`/`lastReplyAt`/`status` app-state. The
+ * honest replacement for `@antiphony/shared`'s stale `PromptSummaryViewSchema`
+ * (which carries the nested `author`); mirrors web-api's `PromptSummaryWireSchema`.
+ *
+ * `status` is app-layer lifecycle, NOT a protocol field — see
+ * `prompt-app-state.ts` for why archiving never touches the Antiphony record.
  */
 export const AntiphonyPromptSummarySchema = AntiphonyPostViewSchema.extend({
     replyCount: z.number().int().min(0).default(0),
     lastReplyAt: FirestoreTimestampSchema.optional(),
+    status: z.enum(['live', 'archived']).default('live'),
 });
 export type AntiphonyPromptSummary = z.infer<typeof AntiphonyPromptSummarySchema>;

@@ -33,7 +33,9 @@ const nextConfig = {
   // src/middleware.ts; static headers here can't branch on query params.
   // See specs/apps-public-split.md § Gotcha 4.
   async headers() {
-    const coreApiBaseUrl = process.env.NEXT_PUBLIC_CORE_API_BASE_URL;
+    // The BFF is the single API origin the browser talks to (Stream 4 F7 H) —
+    // must match the browser client's `resolveBase` or every call is CSP-blocked.
+    const voxPopApiBaseUrl = process.env.NEXT_PUBLIC_VOXPOP_API_BASE_URL;
 
     const storageBucket = process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET;
     const mediaStorageSrc = storageBucket
@@ -61,7 +63,7 @@ const nextConfig = {
       'https://firebasestorage.googleapis.com',
       'https://www.google.com',
       'https://www.gstatic.com',
-      coreApiBaseUrl,
+      voxPopApiBaseUrl,
       ...emulatorConnectSrc,
     ].filter(Boolean).join(' ');
 
@@ -83,7 +85,9 @@ const nextConfig = {
           "font-src 'self'",
           `connect-src ${connectSrc}`,
           "frame-src 'self' https://*.firebaseapp.com https://www.google.com https://www.gstatic.com",
-          `media-src 'self' blob: ${mediaStorageSrc} https://firebasestorage.googleapis.com ${coreApiBaseUrl ?? ''} https://storage.googleapis.com/antiphony-core.firebasestorage.app/ https://storage.googleapis.com/antiphony-dev.firebasestorage.app/ https://storage.googleapis.com/antiphony-dev.appspot.com/`.trim(),
+          // Audio comes back as a signed Storage URL on Antiphony's `embed.url`
+          // (the core-api audio proxy was deleted in F7 B).
+          `media-src 'self' blob: ${mediaStorageSrc} https://firebasestorage.googleapis.com https://storage.googleapis.com/antiphony-core.firebasestorage.app/ https://storage.googleapis.com/antiphony-dev.firebasestorage.app/ https://storage.googleapis.com/antiphony-dev.appspot.com/`.trim(),
           "worker-src 'self' blob:",
           "object-src 'none'",
           "base-uri 'self'",

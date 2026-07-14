@@ -1,14 +1,21 @@
 /**
- * Centralized API client for all /api/v1/ endpoints.
- * Handles JSON serialization, error parsing, and base path.
+ * Centralized browser API client for all `/api/v1/*` endpoints. Handles JSON
+ * serialization, error parsing, and the base path.
  *
  * Usage:
  *   import { api, ApiError } from './client';
- *   const data = await api.get<UserProfile>('/users/me');
- *   const result = await api.post('/replies', { promptId, audioUrl });
+ *   const data = await api.getData<ProfileView>('/users/me');
+ *   const result = await api.postData('/replies', { parentPostId, embed });
  *
- * @see specs/client-caller-split.md (Option B phase 1) for the env-var-
- *      gated cross-origin transport.
+ * **As of Stream 4 F7 H there is ONE base: the Vox Pop BFF** (`resolveBase`).
+ * The `voxPopApi` client that used to sit beside this one is gone — it existed
+ * only because `api` still pointed at core-api, so a caller that wanted the BFF
+ * had to ask for it by name. Now that `api` IS the BFF, a second client with the
+ * same base is just two names for one thing, and the `isVoxPopBffConfigured()`
+ * gate that used to branch between them has nothing left to branch on.
+ *
+ * The two sibling services (`telephonyApi`, `relationshipsApi`) remain, because
+ * they are genuinely different origins with root-mounted paths.
  */
 
 import { unwrapEnvelope } from './envelope';
@@ -16,23 +23,29 @@ import { unwrapEnvelope } from './envelope';
 const BASE_PATH = '/api/v1';
 
 /**
- * Resolve the API base URL for browser-side fetches.
+ * Resolve the API base URL for browser-side fetches — **the Vox Pop BFF**
+ * (`apps/vox-pop-api`), as of Stream 4 F7 H.
  *
- * Phase 1 of the client-caller-split: when NEXT_PUBLIC_CORE_API_BASE_URL is
- * set (build-time inlined by Next.js), the browser bundle fetches
- * `/api/v1/*` cross-origin to the standalone core-api backend. When unset
- * (default), fetches use a relative path that resolves to the apps/web
- * origin — today's behavior, kept as a safe fallback.
+ * This used to resolve `NEXT_PUBLIC_CORE_API_BASE_URL`, which meant the browser
+ * was calling core-api directly, in production, long after every server-side
+ * read had moved. That was the last thing keeping the core-api backend alive —
+ * the whole of Stream H is this one line and its consequences.
  *
- * Server-side RSC traffic uses CORE_API_BASE_URL via serverProxy and is
- * unaffected by this resolution.
+ * The BFF deliberately mirrors core-api's `/api/v1` prefix, so the flip is a
+ * base-URL swap and not a path rewrite: every existing `api.getData('/prompts')`
+ * call site keeps its path.
+ *
+ * When the env var is unset, fetches fall back to a relative path (the app's own
+ * origin). In prod it is always set; the fallback exists so a local dev server
+ * with no BFF configured fails as an obvious 404 rather than pointing at some
+ * other environment's API.
  *
  * Exported for unit tests; production code reads BASE below.
  */
 export function resolveBase(
-    coreApiBaseUrl: string | undefined = process.env.NEXT_PUBLIC_CORE_API_BASE_URL,
+    voxPopApiBaseUrl: string | undefined = process.env.NEXT_PUBLIC_VOXPOP_API_BASE_URL,
 ): string {
-    return coreApiBaseUrl ? `${coreApiBaseUrl}${BASE_PATH}` : BASE_PATH;
+    return voxPopApiBaseUrl ? `${voxPopApiBaseUrl}${BASE_PATH}` : BASE_PATH;
 }
 
 const BASE = resolveBase();
@@ -89,69 +102,22 @@ export function resolveRelationshipsBase(
 const RELATIONSHIPS_BASE = resolveRelationshipsBase();
 
 /**
- * Resolve the Vox Pop BFF's base URL for browser-side fetches.
+ * Paths that must always resolve to the app's OWN origin even though the rest of
+ * the client fetches cross-origin to the BFF.
  *
- * The BFF (`apps/vox-pop-api`) is the app-layer composition service in front
- * of Antiphony (Stream 4). Unlike telephony/relationships, its routes DO live
- * under `/api/v1` (it deliberately mirrors core-api's prefix so a caller flip
- * is a base-URL swap) — so this appends `BASE_PATH`, matching `resolveBase`
- * rather than the root-mounted `resolveTelephonyBase`.
+ *   - `/auth/session`: the `__session` cookie that RSC's `verifySessionCookie()`
+ *     reads is per-origin by browser design. Set from a cross-origin response it
+ *     would be scoped to the BFF's origin, where this app's RSC could never read
+ *     it. So the cookie mint stays same-origin, and the Next.js route behind it
+ *     calls the BFF server-to-server (`ensureSessionCookie`, F7 G1).
+ *   - the `/atproto/*` OAuth cluster (`authorize`, `authorize-login`, `callback`,
+ *     `client-metadata.json`, `consume-token`): a DPoP-bound handshake held by
+ *     the `@atproto/oauth-client-node` agent on THIS origin, with a callback URL
+ *     registered per-PDS. There is no version of these that can live elsewhere.
  *
- * When `NEXT_PUBLIC_VOXPOP_API_BASE_URL` is unset, callers fall back to the
- * legacy core-api path (create-prompt is gated on this var — see
- * `apps/web/src/hooks/use-prompt-creation.ts`). The empty-string → same-origin
- * fallback is only reached under misconfiguration; `isVoxPopBffConfigured()`
- * lets callers detect the unset case explicitly.
- *
- * Exported for unit tests.
- */
-export function resolveVoxPopBase(
-    voxPopApiBaseUrl: string | undefined = process.env.NEXT_PUBLIC_VOXPOP_API_BASE_URL,
-): string {
-    return voxPopApiBaseUrl ? `${voxPopApiBaseUrl}${BASE_PATH}` : BASE_PATH;
-}
-
-const VOXPOP_BASE = resolveVoxPopBase();
-
-/**
- * True when the browser bundle is configured to reach the Vox Pop BFF. Callers
- * (e.g. create-prompt) branch on this to decide between the BFF write path and
- * the legacy core-api one — the reversible, ship-dark gate mirroring the
- * server-side `VOXPOP_API_BASE_URL` read gate (Stream 4 F5).
- */
-export function isVoxPopBffConfigured(
-    voxPopApiBaseUrl: string | undefined = process.env.NEXT_PUBLIC_VOXPOP_API_BASE_URL,
-): boolean {
-    return !!voxPopApiBaseUrl;
-}
-
-/**
- * Paths that must always resolve to the apps/web origin even when
- * NEXT_PUBLIC_CORE_API_BASE_URL is set (i.e. the rest of the client is
- * fetching cross-origin to core-api).
- *
- *   - `/auth/session`: the `__session` cookie used by RSC's
- *     `verifySessionCookie()` is per-origin by browser design. Setting it
- *     from a cross-origin response would scope it to core-api's origin,
- *     where apps/web's RSC could never read it. Until/unless core-api
- *     and apps/web share a cookie domain (see specs/auth-architecture.md
- *     § Cross-Origin Topology), `/auth/session` stays same-origin.
- *   - `/atproto/authorize`, `/atproto/authorize-login`, `/atproto/callback`,
- *     `/atproto/client-metadata.json`, `/atproto/consume-token`,
- *     `/atproto/publish-prompt`: the AT Protocol OAuth + publish cluster. These
- *     live ONLY on apps/web — they need the DPoP-bound OAuth session held by
- *     the `@atproto/oauth-client-node` agent on this origin, and the callback
- *     URL is registered per-PDS. core-api has no equivalent routes, so a call
- *     that leaks to the cross-origin base 404s. `/atproto/disconnect` was the
- *     one pure backend op in this cluster and moved to core-api in PR-F3b
- *     stage 2.
- *
- *     (`authorize-login`, `consume-token`, `publish-prompt` were ADDED to this
- *     list when `publish-prompt` was found 404ing in production: it's called via
- *     the cross-origin-capable `authenticatedApi`, and being absent here it
- *     resolved to `api.voxpop…/api/v1/atproto/publish-prompt` → core-api → 404.
- *     The other two are reached via raw same-origin `fetch` today, but are
- *     listed for correctness so a future client-routed call can't regress.)
+ *     `/atproto/disconnect` is deliberately NOT here: it's the one member of the
+ *     cluster with no handshake in it — a plain write against the viewer's own
+ *     profile — so it goes cross-origin to the BFF like everything else (F7 H).
  *
  * Match is exact-or-subpath on the path-only portion: `/auth/session`,
  * `/auth/session/foo`, and `/auth/session?refresh=true` all qualify;
@@ -168,7 +134,6 @@ const SAME_ORIGIN_PATHS = [
     '/atproto/callback',
     '/atproto/client-metadata.json',
     '/atproto/consume-token',
-    '/atproto/publish-prompt',
 ] as const;
 
 /**
@@ -408,76 +373,4 @@ export const relationshipsApi = {
         const body = await request<unknown>(path, { ...init, method: 'DELETE' }, RELATIONSHIPS_BASE);
         return unwrapEnvelope<T>(body);
     },
-};
-
-/**
- * Vox Pop BFF browser client (Stream 4). Used for browser-direct writes/reads
- * to `apps/vox-pop-api` — starting with create-prompt (`POST /api/v1/prompts`).
- * Unlike `telephonyApi`/`relationshipsApi`, its base already carries `/api/v1`
- * (`resolveVoxPopBase`), so paths are given prefix-relative (`/prompts`), same
- * as the core-api `api` client — a caller can move from `api` to `voxPopApi`
- * by swapping the client, not the path.
- *
- * Auth: browser sends the Firebase ID token via `useAuthenticatedApi()`'s
- * `voxPop` wrapper; the BFF verifies it (requireAuth) against real Firebase.
- *
- * If `NEXT_PUBLIC_VOXPOP_API_BASE_URL` is unset, requests resolve same-origin
- * (misconfiguration) — callers should gate on `isVoxPopBffConfigured()`.
- */
-export const voxPopApi = {
-    get: <T = unknown>(path: string, init?: RequestInit) =>
-        request<T>(path, { ...init, method: 'GET' }, VOXPOP_BASE),
-
-    post: <T = unknown>(path: string, body?: unknown, init?: RequestInit) =>
-        request<T>(
-            path,
-            { ...init, method: 'POST', body: body != null ? JSON.stringify(body) : undefined },
-            VOXPOP_BASE,
-        ),
-
-    patch: <T = unknown>(path: string, body?: unknown, init?: RequestInit) =>
-        request<T>(
-            path,
-            { ...init, method: 'PATCH', body: body != null ? JSON.stringify(body) : undefined },
-            VOXPOP_BASE,
-        ),
-
-    delete: <T = unknown>(path: string, init?: RequestInit) =>
-        request<T>(path, { ...init, method: 'DELETE' }, VOXPOP_BASE),
-
-    // ---- Envelope-aware variants ---- (see `api.getData` etc. above)
-
-    getData: async <T>(path: string, init?: RequestInit): Promise<T> => {
-        const body = await request<unknown>(path, { ...init, method: 'GET' }, VOXPOP_BASE);
-        return unwrapEnvelope<T>(body);
-    },
-
-    postData: async <T>(path: string, body?: unknown, init?: RequestInit): Promise<T> => {
-        const raw = await request<unknown>(
-            path,
-            { ...init, method: 'POST', body: body != null ? JSON.stringify(body) : undefined },
-            VOXPOP_BASE,
-        );
-        return unwrapEnvelope<T>(raw);
-    },
-
-    patchData: async <T>(path: string, body?: unknown, init?: RequestInit): Promise<T> => {
-        const raw = await request<unknown>(
-            path,
-            { ...init, method: 'PATCH', body: body != null ? JSON.stringify(body) : undefined },
-            VOXPOP_BASE,
-        );
-        return unwrapEnvelope<T>(raw);
-    },
-
-    deleteData: async <T>(path: string, init?: RequestInit): Promise<T> => {
-        const body = await request<unknown>(path, { ...init, method: 'DELETE' }, VOXPOP_BASE);
-        return unwrapEnvelope<T>(body);
-    },
-
-    /**
-     * Raw fetch against the BFF, for the one thing the JSON verbs can't carry:
-     * a multipart `FormData` upload (`POST /audio/upload`). Mirrors `api.raw`.
-     */
-    raw: (path: string, init?: RequestInit) => fetch(`${VOXPOP_BASE}${path}`, init),
 };

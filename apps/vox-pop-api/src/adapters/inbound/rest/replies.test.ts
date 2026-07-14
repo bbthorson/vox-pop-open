@@ -500,3 +500,193 @@ describe('reply app-action writers (notes / status / read)', () => {
         expect(replyAppEnrichmentService.update).not.toHaveBeenCalled();
     });
 });
+
+/**
+ * GET /api/v1/replies/search (F7 H) — a bounded SCAN over the viewer's inbox,
+ * not an index. `composeRepliesForView` is stubbed to a passthrough everywhere
+ * else in this file; search actually depends on what composition produces
+ * (`transcription`, `isRead`, `status`), so these tests drive it explicitly.
+ */
+describe('GET /api/v1/replies/search', () => {
+    const mkReply = (
+        id: string,
+        over: { transcription?: string; isRead?: boolean; status?: string; createdAt?: string; rootId?: string } = {},
+    ) => ({
+        uri: `at://did:web:voxpop.audio/dev.antiphony.audio.post/${id}`,
+        cid: `cid-${id}`,
+        kind: 'reply' as const,
+        authorId: 'responder',
+        record: {
+            text: '',
+            createdAt: new Date(over.createdAt ?? '2026-07-05T00:00:00.000Z'),
+            reply: {
+                root: {
+                    uri: `at://did:web:voxpop.audio/dev.antiphony.audio.post/${over.rootId ?? 'p1'}`,
+                    cid: 'cid-p1',
+                },
+                parent: { uri: 'at://did:web:voxpop.audio/dev.antiphony.audio.post/p1', cid: 'cid-p1' },
+            },
+        },
+        viewer: { isAuthor: false, canReply: true },
+        transcription: over.transcription,
+        isRead: over.isRead ?? false,
+        status: over.status ?? 'live',
+    });
+
+    /** Feed the composer's output straight through as the search corpus. */
+    const corpus = (...replies: ReturnType<typeof mkReply>[]) => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue({
+            ok: true,
+            status: 200,
+            data: { items: replies as never, nextCursor: null },
+        });
+        vi.mocked(composeRepliesForView).mockResolvedValue(replies as never);
+    };
+
+    const search = (qs: string) =>
+        app().request(`/api/v1/replies/search?${qs}`, { headers: { authorization: 'Bearer t' } });
+
+    beforeEach(() => {
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'owner' } as Awaited<
+            ReturnType<typeof sessionVerifier.verifyToken>
+        >);
+    });
+
+    it('401s without auth', async () => {
+        const res = await app().request('/api/v1/replies/search?q=hello');
+        expect(res.status).toBe(401);
+        expect(callAntiphonyJson).not.toHaveBeenCalled();
+    });
+
+    it('400s on a one-character query — below the useful-match threshold', async () => {
+        const res = await search('q=a');
+        expect(res.status).toBe(400);
+        expect(callAntiphonyJson).not.toHaveBeenCalled();
+    });
+
+    it('matches the transcript case-insensitively, scoped to the viewer as thread-root author', async () => {
+        corpus(mkReply('r1', { transcription: 'I LOVE the new mic' }), mkReply('r2', { transcription: 'nope' }));
+
+        const res = await search('q=love');
+
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.data.query).toBe('love');
+        expect(body.data.items).toHaveLength(1);
+        expect(body.data.items[0].cid).toBe('cid-r1');
+
+        // rootAuthor = the viewer is what makes the transcript visible at all —
+        // it's owner-tier enrichment, withheld from anyone but the prompt's author.
+        expect(callAntiphonyJson).toHaveBeenCalledWith(
+            expect.anything(),
+            'GET',
+            '/api/v1/posts?rootAuthor=owner&limit=100',
+            expect.objectContaining({ actingActor: 'owner' }),
+        );
+    });
+
+    it('drops replies with no transcript at all (nothing to match against)', async () => {
+        corpus(mkReply('r1'), mkReply('r2', { transcription: 'hello there' }));
+
+        const body = await (await search('q=hello')).json();
+
+        expect(body.data.items).toHaveLength(1);
+        expect(body.data.items[0].cid).toBe('cid-r2');
+    });
+
+    it("defaults to live replies only — an archived reply is not in the viewer's inbox", async () => {
+        corpus(
+            mkReply('r1', { transcription: 'hello', status: 'archived' }),
+            mkReply('r2', { transcription: 'hello' }),
+        );
+
+        const body = await (await search('q=hello')).json();
+
+        expect(body.data.items).toHaveLength(1);
+        expect(body.data.items[0].cid).toBe('cid-r2');
+    });
+
+    it('status=all returns archived and live together', async () => {
+        corpus(
+            mkReply('r1', { transcription: 'hello', status: 'archived' }),
+            mkReply('r2', { transcription: 'hello' }),
+        );
+
+        const body = await (await search('q=hello&status=all')).json();
+
+        expect(body.data.items).toHaveLength(2);
+    });
+
+    it('filters by read-state', async () => {
+        corpus(
+            mkReply('r1', { transcription: 'hello', isRead: true }),
+            mkReply('r2', { transcription: 'hello', isRead: false }),
+        );
+
+        const body = await (await search('q=hello&readStatus=unread')).json();
+
+        expect(body.data.items).toHaveLength(1);
+        expect(body.data.items[0].cid).toBe('cid-r2');
+    });
+
+    // A reply's prompt is its THREAD ROOT, not its direct parent — a
+    // reply-to-a-reply still belongs to the prompt that started the thread.
+    it('scopes to a prompt by thread root, not by direct parent', async () => {
+        corpus(
+            mkReply('r1', { transcription: 'hello', rootId: 'p1' }),
+            mkReply('r2', { transcription: 'hello', rootId: 'p2' }),
+        );
+
+        const body = await (await search('q=hello&promptId=p2')).json();
+
+        expect(body.data.items).toHaveLength(1);
+        expect(body.data.items[0].cid).toBe('cid-r2');
+    });
+
+    it('filters by an inclusive date range', async () => {
+        corpus(
+            mkReply('r1', { transcription: 'hello', createdAt: '2026-07-01T00:00:00.000Z' }),
+            mkReply('r2', { transcription: 'hello', createdAt: '2026-07-10T00:00:00.000Z' }),
+        );
+
+        const body = await (
+            await search('q=hello&dateFrom=2026-07-05T00:00:00.000Z')
+        ).json();
+
+        expect(body.data.items).toHaveLength(1);
+        expect(body.data.items[0].cid).toBe('cid-r2');
+    });
+
+    // An empty bound is an ABSENT bound. A UI that clears its date picker sends
+    // `dateFrom=`, and a strict `Date.parse('')` check would turn "I removed my
+    // filter" into a 400. (Gemini review, #732.)
+    it('treats an empty date bound as no bound, not as a malformed one', async () => {
+        corpus(mkReply('r1', { transcription: 'hello' }));
+
+        const res = await search('q=hello&dateFrom=&dateTo=');
+
+        expect(res.status).toBe(200);
+        expect((await res.json()).data.items).toHaveLength(1);
+    });
+
+    it('still 400s a genuinely malformed date', async () => {
+        const res = await search('q=hello&dateFrom=not-a-date');
+
+        expect(res.status).toBe(400);
+        expect(callAntiphonyJson).not.toHaveBeenCalled();
+    });
+
+    it('relays an Antiphony failure rather than reporting an empty result set', async () => {
+        // "No matches" and "the search never ran" must not look the same — an
+        // empty 200 here would read as "you have nothing like that".
+        vi.mocked(callAntiphonyJson).mockResolvedValue({
+            ok: false,
+            status: 503,
+            errorBody: { success: false, error: { message: 'Antiphony client not configured' }, requestId: 'r' },
+        });
+
+        const res = await search('q=hello');
+
+        expect(res.status).toBe(503);
+    });
+});

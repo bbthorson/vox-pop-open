@@ -9,13 +9,18 @@
  *
  * Usage:
  *   const { authenticatedApi } = useAuth();
- *   const data = await authenticatedApi.get<UserProfile>('/users/me');
- *   await authenticatedApi.post('/replies', { promptId, audioUrl });
+ *   const data = await authenticatedApi.getData<ProfileView>('/users/me');
+ *   await authenticatedApi.postData('/replies', { parentPostId, embed });
+ *
+ * The default methods target the **Vox Pop BFF** (Stream 4 F7 H — before that
+ * they went to core-api, and a caller who wanted the BFF had to reach for a
+ * separate `.voxPop` namespace, now removed as one name too many for one base).
+ * `.telephony` and `.relationships` remain: those are genuinely other origins.
  *
  * @see specs/auth-architecture.md "Client-Side Token Handling"
  */
 
-import { api, telephonyApi, relationshipsApi, voxPopApi, ApiError } from './client';
+import { api, telephonyApi, relationshipsApi, ApiError } from './client';
 
 /**
  * Pluggable token source — decoupled from Firebase.
@@ -131,7 +136,7 @@ export function createAuthenticatedApi(tokenProvider: TokenProvider) {
 
         /**
          * Authenticated wrapper for the telephony service. Uses the same
-         * token provider + 401-retry plumbing as the core-api methods
+         * token provider + 401-retry plumbing as the default methods
          * above; the only difference is the underlying `telephonyApi`
          * client targets telephony's host (and doesn't auto-prepend
          * `/api/v1`).
@@ -178,7 +183,7 @@ export function createAuthenticatedApi(tokenProvider: TokenProvider) {
         /**
          * Authenticated wrapper for the relationships service (today's
          * `apps/relationships`). Same token provider + 401-retry plumbing as the
-         * core-api and telephony methods; the underlying `relationshipsApi`
+         * default and telephony methods; the underlying `relationshipsApi`
          * client targets the relationships host and does NOT auto-prepend
          * `/api/v1` (routes are root-mounted: `/people/:targetUid/notes`).
          *
@@ -221,70 +226,6 @@ export function createAuthenticatedApi(tokenProvider: TokenProvider) {
                 ),
         },
 
-        /**
-         * Authenticated wrapper for the Vox Pop BFF (`apps/vox-pop-api`). Same
-         * token provider + 401-retry plumbing as the other service wrappers;
-         * the underlying `voxPopApi` client targets the BFF host and, unlike
-         * telephony/relationships, DOES carry the `/api/v1` prefix — so paths
-         * are prefix-relative (`/prompts`), matching the core-api `api` client.
-         *
-         * Use this for browser-direct writes/reads to the BFF from the
-         * dashboard — starting with create-prompt (Stream 4 F3). Gated behind
-         * `NEXT_PUBLIC_VOXPOP_API_BASE_URL` at call sites via
-         * `isVoxPopBffConfigured()`.
-         */
-        voxPop: {
-            get: <T = unknown>(path: string, init?: RequestInit) =>
-                withAuth<T>((headers) =>
-                    voxPopApi.get<T>(path, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
-                ),
-
-            post: <T = unknown>(path: string, body?: unknown, init?: RequestInit) =>
-                withAuth<T>((headers) =>
-                    voxPopApi.post<T>(path, body, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
-                ),
-
-            patch: <T = unknown>(path: string, body?: unknown, init?: RequestInit) =>
-                withAuth<T>((headers) =>
-                    voxPopApi.patch<T>(path, body, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
-                ),
-
-            delete: <T = unknown>(path: string, init?: RequestInit) =>
-                withAuth<T>((headers) =>
-                    voxPopApi.delete<T>(path, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
-                ),
-
-            // ---- Envelope-aware variants for the BFF ----
-
-            getData: <T = unknown>(path: string, init?: RequestInit) =>
-                withAuth<T>((headers) =>
-                    voxPopApi.getData<T>(path, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
-                ),
-
-            postData: <T = unknown>(path: string, body?: unknown, init?: RequestInit) =>
-                withAuth<T>((headers) =>
-                    voxPopApi.postData<T>(path, body, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
-                ),
-
-            patchData: <T = unknown>(path: string, body?: unknown, init?: RequestInit) =>
-                withAuth<T>((headers) =>
-                    voxPopApi.patchData<T>(path, body, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
-                ),
-
-            deleteData: <T = unknown>(path: string, init?: RequestInit) =>
-                withAuth<T>((headers) =>
-                    voxPopApi.deleteData<T>(path, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
-                ),
-
-            /**
-             * Raw authenticated fetch — the multipart `POST /audio/upload` path
-             * (`uploadAudioViaBff`). Returns the `Response`; the caller parses.
-             */
-            raw: (path: string, init?: RequestInit) =>
-                withAuth<Response>((headers) =>
-                    voxPopApi.raw(path, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
-                ),
-        },
     };
 }
 

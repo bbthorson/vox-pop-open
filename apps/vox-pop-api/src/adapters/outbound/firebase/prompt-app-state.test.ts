@@ -9,7 +9,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  * firebase-admin mocking style.
  */
 
-const docs: Record<string, { replyCount?: number; lastReplyAt?: { toDate: () => Date } } | undefined> = {};
+const docs: Record<
+    string,
+    { replyCount?: number; lastReplyAt?: { toDate: () => Date }; status?: string } | undefined
+> = {};
 const setSpy = vi.fn();
 const getAllSpy = vi.fn(async (...refs: { id: string }[]) =>
     refs.map((ref) => ({
@@ -41,7 +44,9 @@ vi.mock('../../../lib/firebase-admin.js', () => ({
 
 process.env.LOG_LEVEL = 'silent';
 
-const { getPromptAppState, getPromptAppStates, incrementPromptReplyCount } = await import('./prompt-app-state.js');
+const { getPromptAppState, getPromptAppStates, incrementPromptReplyCount, setPromptStatus } = await import(
+    './prompt-app-state.js'
+);
 
 beforeEach(() => {
     vi.resetAllMocks();
@@ -75,8 +80,8 @@ describe('getPromptAppStates', () => {
 
         const result = await getPromptAppStates(['p1', 'p2', 'p3-missing']);
 
-        expect(result.get('p1')).toEqual({ replyCount: 3, lastReplyAt: toDate() });
-        expect(result.get('p2')).toEqual({ replyCount: 0, lastReplyAt: undefined });
+        expect(result.get('p1')).toEqual({ replyCount: 3, lastReplyAt: toDate(), status: 'live' });
+        expect(result.get('p2')).toEqual({ replyCount: 0, lastReplyAt: undefined, status: 'live' });
         expect(result.has('p3-missing')).toBe(false);
     });
 
@@ -92,15 +97,40 @@ describe('getPromptAppStates', () => {
 });
 
 describe('getPromptAppState', () => {
-    it('defaults to {replyCount: 0} when no doc exists', async () => {
+    it('defaults to a live prompt with no replies when no doc exists', async () => {
+        // The doc is created lazily (first reply, or first archive), so "no
+        // state" is the NORM for a fresh prompt — not a missing-data error.
         const result = await getPromptAppState('missing');
-        expect(result).toEqual({ replyCount: 0 });
+        expect(result).toEqual({ replyCount: 0, status: 'live' });
     });
 
     it('returns the stored state for an existing doc', async () => {
         docs['p1'] = { replyCount: 5 };
         const result = await getPromptAppState('p1');
-        expect(result).toEqual({ replyCount: 5, lastReplyAt: undefined });
+        expect(result).toEqual({ replyCount: 5, lastReplyAt: undefined, status: 'live' });
+    });
+
+    it('reads back an archived prompt', async () => {
+        docs['p1'] = { replyCount: 5, status: 'archived' };
+        const result = await getPromptAppState('p1');
+        expect(result.status).toBe('archived');
+    });
+
+    // Forward-compatibility: a doc written by a future version with a status
+    // this build has never heard of must not make the prompt VANISH from its
+    // owner's list. Anything that isn't the one known non-default reads as live.
+    it('treats an unrecognized status as live', async () => {
+        docs['p1'] = { replyCount: 0, status: 'quarantined' };
+        const result = await getPromptAppState('p1');
+        expect(result.status).toBe('live');
+    });
+});
+
+describe('setPromptStatus', () => {
+    it('merges the status in, so it cannot clobber the reply counter beside it', async () => {
+        await setPromptStatus('p1', 'archived');
+
+        expect(setSpy).toHaveBeenCalledWith({ status: 'archived' }, { merge: true });
     });
 });
 

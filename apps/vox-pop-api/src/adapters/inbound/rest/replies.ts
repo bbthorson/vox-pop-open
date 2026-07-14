@@ -1,6 +1,6 @@
 import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
 import { CreateReplyRequestSchema } from 'shared/api-codecs';
-import type { AntiphonyPostView } from '../../../lib/antiphony-post-view.js';
+import { postIdFromUri, type AntiphonyPostView } from '../../../lib/antiphony-post-view.js';
 import { ComposedReplyViewSchema, composeRepliesForView } from '../../../lib/composed-reply-view.js';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
@@ -210,6 +210,123 @@ app.openapi(feedRoute, async (c) => {
     // the viewer's own prompt — owner-tier by construction.
     const items = await composeRepliesForView(result.data.items, { isRootAuthor: true });
     return c.json({ success: true as const, data: { items, nextCursor: result.data.nextCursor } }, 200);
+});
+
+// ---------------------------------------------------------------------------
+// GET /search — cross-prompt transcript search (Stream 4 F7 H)
+// ---------------------------------------------------------------------------
+//
+// A SCAN, not an index — and deliberately so. It fetches one bounded page of the
+// viewer's inbox from Antiphony (the same `rootAuthor=<viewer>` query the feed
+// uses), composes it, and filters in-process on the transcript.
+//
+// core-api's version was a Firestore scan over the viewer's replies, so this is
+// the same shape of operation, but the data now lives in Antiphony, which has no
+// text query at all. The honest options were: (a) scan a bounded window here,
+// (b) mirror every transcript into a Vox Pop search index, or (c) delete the
+// search box. (b) is a real feature with real sync failure modes and no user
+// asking for it; (c) throws away a working UI. So: (a), bounded, with the limit
+// stated plainly — search covers the most recent `SEARCH_SCAN_LIMIT` replies,
+// which for every account that exists today is *all of them*. When someone has
+// more replies than that AND misses a hit, THAT is the moment to build the index.
+//
+// Response shape (`{items, query}`) is unchanged from core-api's, so
+// `use-reply-search.ts` flips base URL and nothing else.
+
+/** How deep a search reaches. One Antiphony page; see the note above. */
+const SEARCH_SCAN_LIMIT = 100;
+
+const SearchQuerySchema = z.object({
+    q: z.string().min(2, 'Search query must be at least 2 characters'),
+    promptId: z.string().optional(),
+    status: z.enum(['live', 'archived', 'all']).default('live'),
+    readStatus: z.enum(['all', 'read', 'unread']).default('all'),
+    // `!v` — not `v === undefined`. A UI clearing a date picker sends the param
+    // as an EMPTY STRING, and `Date.parse('')` is NaN, so a strict check turns
+    // "I removed my date filter" into a 400. An empty bound is an absent bound;
+    // the handler already treats it as one.
+    dateFrom: z
+        .string()
+        .optional()
+        .refine((v) => !v || !Number.isNaN(Date.parse(v)), { message: 'Invalid dateFrom' }),
+    dateTo: z
+        .string()
+        .optional()
+        .refine((v) => !v || !Number.isNaN(Date.parse(v)), { message: 'Invalid dateTo' }),
+});
+
+const SearchResponseSchema = z.object({
+    items: z.array(ComposedReplyViewSchema),
+    query: z.string(),
+});
+
+const searchRoute = createRoute({
+    method: 'get',
+    path: '/search',
+    tags: ['Replies'],
+    summary: "Search the transcripts of replies to the viewer's prompts",
+    description:
+        'Case-insensitive substring match on the transcript, with the same app-layer filters as the feed ' +
+        `(prompt, status, read-state, date range). Scans the most recent ${SEARCH_SCAN_LIMIT} replies — it is a ` +
+        'bounded scan, not a search index.',
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
+    request: { query: SearchQuerySchema },
+    responses: {
+        200: jsonResponse(SearchResponseSchema, 'Matching replies, newest first'),
+        400: errorResponse('Invalid query parameters'),
+        401: errorResponse('Not authenticated'),
+        502: errorResponse('Antiphony upstream error'),
+        503: errorResponse('Antiphony client not configured'),
+    },
+});
+
+app.openapi(searchRoute, async (c) => {
+    const uid = c.get('viewerUid')!;
+    const { q, promptId, status, readStatus, dateFrom, dateTo } = c.req.valid('query');
+
+    const qs = new URLSearchParams({ rootAuthor: uid, limit: String(SEARCH_SCAN_LIMIT) });
+    const result = await callAntiphonyJson<{ items: AntiphonyPostView[]; nextCursor: string | null }>(
+        c,
+        'GET',
+        `/api/v1/posts?${qs.toString()}`,
+        { actingActor: uid },
+    );
+    if (!result.ok || !result.data) {
+        return c.json(
+            result.errorBody ?? errorEnvelope(c, 'Antiphony upstream error'),
+            narrowUpstreamStatus(result.status, [400, 401, 503] as const),
+        );
+    }
+
+    // Owner-tier by construction (rootAuthor = the viewer), which is what makes
+    // `transcription` / `isRead` / `status` present at all — they're the private
+    // enrichment cluster, withheld from anyone but the thread-root author.
+    const composed = await composeRepliesForView(result.data.items, { isRootAuthor: true });
+
+    const needle = q.toLowerCase();
+    const from = dateFrom ? Date.parse(dateFrom) : null;
+    const to = dateTo ? Date.parse(dateTo) : null;
+
+    const items = composed.filter((r) => {
+        if (!r.transcription?.toLowerCase().includes(needle)) return false;
+        if (status !== 'all' && r.status !== status) return false;
+        if (readStatus === 'read' && !r.isRead) return false;
+        if (readStatus === 'unread' && r.isRead) return false;
+        // A reply's prompt is its THREAD ROOT, not its direct parent — a
+        // reply-to-a-reply still belongs to the prompt that started the thread.
+        if (promptId) {
+            const rootUri = r.record.reply?.root?.uri;
+            if (!rootUri || postIdFromUri(rootUri) !== promptId) return false;
+        }
+        if (from !== null || to !== null) {
+            const at = r.record.createdAt.getTime();
+            if (from !== null && at < from) return false;
+            if (to !== null && at > to) return false;
+        }
+        return true;
+    });
+
+    return c.json({ success: true as const, data: { items, query: q } }, 200);
 });
 
 // ---------------------------------------------------------------------------

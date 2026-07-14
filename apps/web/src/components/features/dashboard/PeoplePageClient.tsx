@@ -37,32 +37,30 @@ export function PeoplePageClient({
   // Data is pre-populated via server-side HydrationBoundary in
   // dashboard/page.tsx, which sets the cache to `{ enrichedRepliers }`
   // (unwrapped — `serverProxy.feeds.getPeopleList` strips the envelope).
-  // The `/people/list` endpoint returns the standard core-api envelope
-  // `{ success, data: EnrichedReplier[] }`. Without mapping here, the
-  // staleTime-driven refetch would stomp the cache with the wrapped
-  // shape, and the `data.enrichedRepliers` access below would silently
-  // fall back to `[]` — the People tab going empty after sitting idle.
-  // Mapping in queryFn keeps the cache shape stable across hydration
-  // and refetch.
+  // The endpoint returns the standard envelope `{ success, data:
+  // EnrichedReplier[] }`. Without mapping here, the staleTime-driven refetch
+  // would stomp the cache with the wrapped shape, and the
+  // `data.enrichedRepliers` access below would silently fall back to `[]` — the
+  // People tab going empty after sitting idle. Mapping in queryFn keeps the
+  // cache shape stable across hydration and refetch.
   //
-  // Org-awareness: include `currentOrgId` in BOTH the queryKey and the
-  // URL query so the refetch hits the same context the SSR hydration
-  // populated. Without it, the refetch would default to personal
-  // context and the user could see the wrong people list after
-  // staleTime if they're in an org context.
+  // **The path is `/people`, not `/people/list` (Stream 4 F7 H).** The old path
+  // existed on no service at all — not core-api, not the BFF — so the refetch
+  // 404'd and the tab silently kept showing the SSR seed until it errored out.
+  // The BFF's `GET /people` is viewer-scoped from the token and drops the
+  // `?orgId=` filter entirely: orgs are deferred, and that param existed only to
+  // scope core-api's per-request recompute across an org's prompts. `currentOrgId`
+  // stays in the queryKey so an org switch still busts the cache.
   const { data, isLoading, isAuthHydrating, isError, refetch } = useAuthedQuery({
     queryKey: ['people-list', currentOrgId ?? null],
     queryFn: async (): Promise<PeopleListData> => {
-      const path = currentOrgId
-        ? `/people/list?orgId=${encodeURIComponent(currentOrgId)}`
-        : '/people/list';
       // `getData` unwraps the standard `{ success, data }` envelope and THROWS
       // an ApiError on a non-success body — React Query surfaces that as an
       // error state (with retries) rather than a silently-empty list. Re-wrap
       // into `{ enrichedRepliers }` so the cache shape matches the SSR seed in
       // dashboard/page.tsx (`{ enrichedRepliers }`), keeping hydration + refetch
       // consistent.
-      const enrichedRepliers = await authenticatedApi.getData<EnrichedReplier[]>(path);
+      const enrichedRepliers = await authenticatedApi.getData<EnrichedReplier[]>('/people');
       return { enrichedRepliers: enrichedRepliers ?? [] };
     },
     staleTime: TIMING.STALE_TIME.PEOPLE_LIST,

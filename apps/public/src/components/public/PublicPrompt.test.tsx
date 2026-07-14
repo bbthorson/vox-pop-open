@@ -40,25 +40,21 @@ vi.mock('@vox-pop/web-auth/lib/firebase/client', () => ({
   RecaptchaVerifier: vi.fn(),
 }));
 
-// Auth client — spy on the BFF wrapper so the Stream 4 reply-submit tests can
-// assert the payload shape. `getToken`/`postData` are benign stubs; the
-// composition tests don't touch them.
-const mockVoxPopPostData = vi.fn().mockResolvedValue({ postId: 'antiphony-reply-1' });
-const mockVoxPopRaw = vi.fn();
-const mockCoreRaw = vi.fn();
+// Auth client. Since F7 H `authenticatedApi` IS the BFF client — there is no
+// `.voxPop` namespace and no second backend to pick between.
+const mockPostData = vi.fn().mockResolvedValue({ postId: 'antiphony-reply-1' });
+const mockRaw = vi.fn();
 vi.mock('@vox-pop/web-auth/components/auth/use-authenticated-api', () => ({
   useAuthenticatedApi: () => ({
     getToken: vi.fn().mockResolvedValue('tok'),
-    postData: vi.fn(),
-    raw: mockCoreRaw,
-    voxPop: { postData: mockVoxPopPostData, raw: mockVoxPopRaw },
+    postData: mockPostData,
+    raw: mockRaw,
   }),
 }));
 
-// The upload helpers. Which one the uploader adapter calls is the load-bearing
-// assertion: each backend's audio reference only means something to that
-// backend (BFF → Antiphony BlobRef; core-api → storage URL), so the upload and
-// the submit must agree, or the post write fails upstream.
+// The upload helper hands back the ref Antiphony minted for the stored bytes;
+// ReplyDot shuttles it into `submitReply` untouched, and it rides into the embed
+// verbatim. A URL string in that slot is what Antiphony rejects.
 const mockBlobRef = {
   $type: 'blob' as const,
   ref: { $link: 'bafyreireply123' },
@@ -67,15 +63,10 @@ const mockBlobRef = {
 };
 // Hoisted: `vi.mock`'s factory is lifted above these declarations, so it can
 // only close over `vi.hoisted` values.
-const uploadMocks = vi.hoisted(() => ({
-  viaBff: vi.fn(),
-  viaCore: vi.fn(),
-}));
+const uploadMocks = vi.hoisted(() => ({ viaBff: vi.fn() }));
 const mockUploadAudioViaBff = uploadMocks.viaBff;
-const mockUploadAudioViaCore = uploadMocks.viaCore;
 vi.mock('@vox-pop/web-api/upload-audio', () => ({
   uploadAudioViaBff: uploadMocks.viaBff,
-  uploadAudioViaCore: uploadMocks.viaCore,
 }));
 
 // Mock the two-dots auth context. Shape covers the fields the editorial
@@ -229,10 +220,7 @@ const mockPrompt: PromptView = {
 describe('PublicPrompt', () => {
   beforeEach(() => {
     mockUploadAudioViaBff.mockReset().mockResolvedValue(mockBlobRef);
-    mockUploadAudioViaCore
-      .mockReset()
-      .mockResolvedValue('https://storage.googleapis.com/bucket/reply.webm');
-    mockVoxPopPostData.mockClear();
+    mockPostData.mockClear();
   });
 
   it('renders JSON-LD structured data with correct prompt and user info', () => {
@@ -339,59 +327,25 @@ describe('PublicPrompt', () => {
   // Stream 4 F3 — on-domain reply routing onto the BFF, gated by
   // NEXT_PUBLIC_VOXPOP_API_BASE_URL. The app owns the Antiphony payload
   // shaping (embed-ui stays protocol-agnostic), so it's asserted here.
-  describe('BFF reply submit (on-domain)', () => {
-    let originalVoxPopApiBaseUrl: string | undefined;
-
+  describe('reply submit (on-domain)', () => {
     beforeEach(() => {
-      originalVoxPopApiBaseUrl = process.env.NEXT_PUBLIC_VOXPOP_API_BASE_URL;
       capture.replyAuth = undefined;
-      mockVoxPopPostData.mockClear();
-    });
-    afterEach(() => {
-      // Restore the original value rather than unconditionally deleting, so
-      // this block can't leak env state onto other tests in the suite.
-      if (originalVoxPopApiBaseUrl === undefined) {
-        delete process.env.NEXT_PUBLIC_VOXPOP_API_BASE_URL;
-      } else {
-        process.env.NEXT_PUBLIC_VOXPOP_API_BASE_URL = originalVoxPopApiBaseUrl;
-      }
     });
 
-    it('does NOT wire submitReply when the BFF is unconfigured (legacy path)', () => {
-      delete process.env.NEXT_PUBLIC_VOXPOP_API_BASE_URL;
-      render(<PublicPrompt user={mockUser} prompt={mockPrompt} />);
-      expect(capture.replyAuth?.submitReply).toBeUndefined();
-    });
-
-    it('uploads via the BFF (returning a blob ref) when configured', async () => {
-      process.env.NEXT_PUBLIC_VOXPOP_API_BASE_URL = 'https://vox-pop-api.example.com';
+    it('uploads through the BFF, handing ReplyDot the blob ref Antiphony minted', async () => {
       render(<PublicPrompt user={mockUser} prompt={mockPrompt} />);
 
       const blob = new Blob(['x'], { type: 'audio/webm' });
       const result = await capture.uploader!.uploadAudio(blob, '');
 
-      // The uploader must agree with submitReply's backend: it hands back the
-      // Antiphony blob ref, which ReplyDot shuttles into the embed.
-      expect(mockUploadAudioViaBff).toHaveBeenCalledWith(blob, mockVoxPopRaw, 'reply.webm');
-      expect(mockUploadAudioViaCore).not.toHaveBeenCalled();
+      expect(mockUploadAudioViaBff).toHaveBeenCalledWith(blob, mockRaw, 'reply.webm');
       expect(result.audioRef).toEqual(mockBlobRef);
+      // `url`/`path` are vestigial (the legacy uploader's storage-URL contract)
+      // and unused downstream.
+      expect(result.url).toBe('');
     });
 
-    it('falls back to the core-api upload (a url, no ref) when the BFF is unconfigured', async () => {
-      delete process.env.NEXT_PUBLIC_VOXPOP_API_BASE_URL;
-      render(<PublicPrompt user={mockUser} prompt={mockPrompt} />);
-
-      const blob = new Blob(['x'], { type: 'audio/webm' });
-      const result = await capture.uploader!.uploadAudio(blob, '');
-
-      expect(mockUploadAudioViaCore).toHaveBeenCalledWith(blob, mockCoreRaw, 'reply.webm');
-      expect(mockUploadAudioViaBff).not.toHaveBeenCalled();
-      expect(result.audioRef).toBeUndefined();
-      expect(result.url).toBe('https://storage.googleapis.com/bucket/reply.webm');
-    });
-
-    it('wires submitReply → BFF POST /replies with the Antiphony reply shape when configured', async () => {
-      process.env.NEXT_PUBLIC_VOXPOP_API_BASE_URL = 'https://vox-pop-api.example.com';
+    it('wires submitReply → POST /replies with the Antiphony reply shape', async () => {
       render(<PublicPrompt user={mockUser} prompt={mockPrompt} />);
 
       const submitReply = capture.replyAuth?.submitReply;
@@ -415,8 +369,8 @@ describe('PublicPrompt', () => {
         audioBlob,
       });
 
-      expect(mockVoxPopPostData).toHaveBeenCalledOnce();
-      const [path, body] = mockVoxPopPostData.mock.calls[0];
+      expect(mockPostData).toHaveBeenCalledOnce();
+      const [path, body] = mockPostData.mock.calls[0];
       expect(path).toBe('/replies');
       // The blob ref rides through verbatim — a URL string here is what
       // Antiphony rejected (`Expected object, received string`).
