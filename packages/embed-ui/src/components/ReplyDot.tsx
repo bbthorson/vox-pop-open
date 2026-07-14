@@ -441,8 +441,14 @@ export function ReplyDot({
             if (auth.submitReply) {
                 // Stream 4: the app routes this to the Vox Pop BFF (→ Antiphony
                 // reply-post). embed-ui stays protocol-agnostic — the app owns
-                // the parentPostId + audio-embed shaping.
-                await auth.submitReply({ promptId, audioUrl: result.url, audioBlob });
+                // the parentPostId + audio-embed shaping, and `audioRef` rides
+                // through untouched (we don't know or care that it's a BlobRef).
+                await auth.submitReply({
+                    promptId,
+                    audioUrl: result.url,
+                    audioRef: result.audioRef,
+                    audioBlob,
+                });
             } else {
                 await auth.authenticatedApi.postData('/replies', {
                     promptId,

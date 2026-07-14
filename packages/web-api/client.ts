@@ -474,4 +474,10 @@ export const voxPopApi = {
         const body = await request<unknown>(path, { ...init, method: 'DELETE' }, VOXPOP_BASE);
         return unwrapEnvelope<T>(body);
     },
+
+    /**
+     * Raw fetch against the BFF, for the one thing the JSON verbs can't carry:
+     * a multipart `FormData` upload (`POST /audio/upload`). Mirrors `api.raw`.
+     */
+    raw: (path: string, init?: RequestInit) => fetch(`${VOXPOP_BASE}${path}`, init),
 };

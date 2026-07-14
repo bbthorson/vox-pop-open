@@ -14,6 +14,7 @@ import { usersPublicRoute } from './adapters/inbound/rest/users-public.js';
 import { resolveRoute } from './adapters/inbound/rest/resolve.js';
 import { callForwardingLookupRoute } from './adapters/inbound/rest/call-forwarding-lookup.js';
 import { rateLimitCheckRoute } from './adapters/inbound/rest/rate-limit-check.js';
+import { audioUploadRoute } from './adapters/inbound/rest/audio-upload.js';
 import { promptsRoute } from './adapters/inbound/rest/prompts.js';
 import { repliesRoute } from './adapters/inbound/rest/replies.js';
 import { repliesSystemRoute } from './adapters/inbound/rest/replies-system.js';
@@ -148,6 +149,12 @@ export function app(): Hono {
     // apps/web's rate-limit shim calls this instead of touching Firestore directly,
     // so it needs no firebase-admin. Wraps the shared checkRateLimit primitive.
     a.route('/api/v1/system/rate-limit', rateLimitCheckRoute);
+
+    // Audio upload (F7 D) — brokers the bytes to Antiphony, which content-
+    // addresses them and returns the atproto blob ref the post embed carries.
+    // Must be mounted for create-prompt/create-reply to work at all: core-api's
+    // equivalent returned a URL string, which Antiphony rejects.
+    a.route('/api/v1/audio/upload', audioUploadRoute);
 
     // Create-prompt (F3, "write ops") — writes the root audio post to Antiphony
     // via the service-token client (F1). No Vox Pop Firestore write in v1; see

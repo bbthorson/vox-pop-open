@@ -1,3 +1,5 @@
+import { BlobRefSchema, type BlobRef } from 'shared/types/blob';
+
 /**
  * Uploads an audio blob through core-api's authenticated
  * `POST /api/v1/audio/upload` endpoint and returns the stored, path-based
@@ -41,6 +43,49 @@ export function normalizeAudioMimeType(blobType: string | undefined, filename: s
     const baseType = (blobType || '').split(';')[0].trim();
     if (baseType.startsWith('audio/')) return baseType;
     return filename.endsWith('.m4a') ? 'audio/m4a' : 'audio/webm';
+}
+
+/**
+ * Upload audio through the **Vox Pop BFF**'s `POST /audio/upload` and return the
+ * AT Protocol **blob ref** to embed on the post — the Stream 4 F7 D replacement
+ * for `uploadAudioViaCore`.
+ *
+ * The difference that matters: core-api returned a storage *URL string*, which
+ * callers stuffed into the embed's `audio.ref`. Antiphony (a real atproto PDS)
+ * rejects that — `ref` is the `{ $link: <cid> }` envelope — so every
+ * create-prompt/create-reply failed. The BFF brokers the bytes to Antiphony,
+ * which content-addresses them and hands back the ref verbatim. Callers embed
+ * what they're given and never construct a `BlobRef` themselves.
+ *
+ * `mimeType`/`size` come from Antiphony (it describes the bytes it actually
+ * stored), so unlike the core path there's no normalized-MIME bookkeeping for
+ * the caller to keep in sync.
+ */
+export async function uploadAudioViaBff(
+    blob: Blob,
+    raw: (path: string, init?: RequestInit) => Promise<Response>,
+    filename = 'audio.webm',
+): Promise<BlobRef> {
+    const mimeType = normalizeAudioMimeType(blob.type, filename);
+    const uploadBlob = blob.type === mimeType ? blob : new Blob([blob], { type: mimeType });
+
+    const formData = new FormData();
+    formData.append('file', uploadBlob, filename);
+
+    const res = await raw('/audio/upload', { method: 'POST', body: formData });
+
+    const body = (await res.json().catch(() => null)) as
+        | { success?: boolean; data?: { blob?: unknown }; error?: { message?: string } }
+        | null;
+
+    if (!res.ok || !body?.data?.blob) {
+        throw new Error(body?.error?.message || `Audio upload failed (${res.status})`);
+    }
+
+    // Parse rather than cast: this crosses a service boundary, and a malformed
+    // ref would otherwise surface as an opaque Antiphony 400 on the *next* call
+    // (the post write) instead of here, where the upload actually went wrong.
+    return BlobRefSchema.parse(body.data.blob);
 }
 
 export async function uploadAudioViaCore(

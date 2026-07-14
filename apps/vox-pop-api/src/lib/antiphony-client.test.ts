@@ -4,6 +4,7 @@ import { requestId } from '../middleware/request-id.js';
 import {
     proxyGetToAntiphony,
     callAntiphonyJson,
+    uploadBlobToAntiphony,
     antiphonyBaseUrl,
     type ProxyOptions,
     type CallOptions,
@@ -246,5 +247,82 @@ describe('callAntiphonyJson', () => {
 
         expect(result.ok).toBe(false);
         expect(result.status).toBe(502);
+    });
+});
+
+describe('uploadBlobToAntiphony', () => {
+    beforeEach(() => {
+        vi.unstubAllGlobals();
+        process.env.ANTIPHONY_SERVICE_TOKEN = 'a'.repeat(32);
+    });
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        delete process.env.ANTIPHONY_SERVICE_TOKEN;
+    });
+
+    const BLOB = { $type: 'blob', ref: { $link: 'bafyaudio' }, mimeType: 'audio/webm', size: 3 };
+
+    it('POSTs multipart to /audio/upload with the service token + acting actor, and returns the blob', async () => {
+        const fetchMock = vi.fn().mockResolvedValue(jsonUpstream({ success: true, data: { blob: BLOB } }));
+        vi.stubGlobal('fetch', fetchMock);
+
+        const a = new Hono();
+        a.use('*', requestId());
+        a.post('/u', async (c) => {
+            const r = await uploadBlobToAntiphony(c, {
+                file: new File([new Uint8Array([1, 2, 3])], 'reply.webm', { type: 'audio/webm' }),
+                filename: 'reply.webm',
+                actingActor: 'u-1',
+            });
+            return c.json(r);
+        });
+
+        const res = await a.request('/u', { method: 'POST' });
+        await expect(res.json()).resolves.toMatchObject({ ok: true, data: { blob: BLOB } });
+
+        const [url, init] = fetchMock.mock.calls[0];
+        expect(url).toContain('/api/v1/audio/upload');
+        expect(init.method).toBe('POST');
+        expect(init.headers.Authorization).toBe(`Bearer ${'a'.repeat(32)}`);
+        expect(init.headers['X-Antiphony-Acting-Actor']).toBe('u-1');
+
+        // Load-bearing: the body must be FormData and we must NOT set
+        // Content-Type ourselves — fetch has to generate it so it carries the
+        // multipart boundary. A hand-set header produces a boundary-less type
+        // and the upstream parse fails.
+        expect(init.body).toBeInstanceOf(FormData);
+        expect(init.headers['Content-Type']).toBeUndefined();
+
+        const file = (init.body as FormData).get('file');
+        expect(file).toBeInstanceOf(File);
+        expect((file as File).name).toBe('reply.webm');
+        expect((file as File).type).toBe('audio/webm');
+    });
+
+    it('relays an upstream failure instead of throwing', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockResolvedValue(
+                jsonUpstream({ success: false, error: { message: 'too big' }, requestId: 'r' }, 400),
+            ),
+        );
+
+        const a = new Hono();
+        a.use('*', requestId());
+        a.post('/u', async (c) => {
+            const r = await uploadBlobToAntiphony(c, {
+                file: new File([new Uint8Array([1])], 'a.webm', { type: 'audio/webm' }),
+                filename: 'a.webm',
+                actingActor: 'u-1',
+            });
+            return c.json(r);
+        });
+
+        const res = await a.request('/u', { method: 'POST' });
+        await expect(res.json()).resolves.toMatchObject({
+            ok: false,
+            status: 400,
+            errorBody: { error: { message: 'too big' } },
+        });
     });
 });

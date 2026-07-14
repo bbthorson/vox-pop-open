@@ -35,6 +35,16 @@ can't flip to atproto-native until core-api's legacy readers are gone. Decision
 (Brad, 2026-07-13): **Antiphony owns the blob** (upload bytes → real CID ref),
 and we retire core-api rather than fork/union the schema.
 
+**RESOLVED in D pt.1 (2026-07-14) — the flip was free, and E1 landed early.**
+The constraint above assumed a schema change here could break the running
+core-api. It can't: the `vox-pop-core-api` App Hosting backend builds from the
+**retired mirror repo** (`bbthorson-vox-pop-core`, last built 2026-06-26,
+auto-rollout *Disabled*) — no commit in *this* repo ever redeploys it. So
+`packages/core` only has to keep **compiling** here, not keep working in prod.
+We therefore flipped `ref` to `{ $link }` **hard — no union, no dual-read** —
+and patched the three legacy readers. Prod core-api is untouched and keeps
+serving its frozen build until the backend is decommissioned (E2, ops).
+
 ## Deploy-ordering constraint (safety-critical)
 
 apps/web (Firebase App Hosting) and the BFF (Cloud Run) are **separate deploys**.
@@ -149,18 +159,47 @@ Small, mechanical, but **login-critical** — can ship first, independent of A�
 
 ### Stream D — audio write paths onto Antiphony blobs
 
-1. BFF `antiphony-client.ts`: add a multipart `uploadBlobToAntiphony(c, {file,
-   mimeType, actingActor})` (current `fetchUpstream` is JSON-only) → returns the
-   `data.blob` ref from Antiphony `POST /api/v1/audio/upload`.
-2. BFF authenticated `POST /api/v1/audio/upload` (single `file`, 25MB, mime
-   allowlist; acting-actor = uid) → `{ data: { blob } }`.
-3. BFF anonymous `POST /api/v1/audio/upload-pending` (holding area, mirror
-   core-api `pending-uploads.ts`) + extend `CreateReplyRequestSchema` with
-   optional `pendingUploadId`; reply route does deferred Antiphony upload at
-   reply time (acting-actor now known).
-4. Clients: `packages/web-api/upload-audio.ts` returns the blob ref (not a URL),
-   targets the BFF; `apps/web use-prompt-creation.ts`, `apps/public
-   PublicPrompt.tsx`, and embed `ReplyDot.tsx` embed the blob verbatim.
+Split in two at the storage seam: **pt.1 needs no BFF storage at all** (pure
+broker) and is what unbreaks prod; **pt.2** is the only piece that forces a
+storage binding into the BFF (the anonymous holding area).
+
+**D pt.1 — authenticated writes. ✅ DONE (2026-07-14).** Restores create-prompt
+and create-reply, which were failing in prod against Antiphony.
+
+1. **E1 folded in** (see "schema collision" above): `BlobRefSchema.ref` →
+   `z.object({ $link })`. Fallout was 3 readers + 4 fixtures.
+   `resolveAudioUrl()` deleted (zero consumers; its "prefer `ref` as a URL"
+   semantics are now wrong by construction).
+2. BFF `antiphony-client.ts`: `uploadBlobToAntiphony(c, {bytes, filename,
+   mimeType, actingActor})`. `fetchUpstream` was JSON-only — it now takes an
+   optional `formData` (never hand-set `Content-Type`, or the multipart boundary
+   is lost) and a `timeoutMs` override (uploads get 60s, not the 5s JSON budget).
+3. BFF authenticated `POST /api/v1/audio/upload` (25MB + MIME gate enforced
+   locally so we don't stream a doomed 25MB upstream) → `{ data: { blob } }`.
+   `actingActor` is required: Antiphony's `requireAuth` 401s a service token
+   that asserts no acting user.
+4. Clients: `packages/web-api/upload-audio.ts` gains `uploadAudioViaBff` →
+   returns the **parsed** `BlobRef` (parse, not cast — a bad ref must fail at
+   the upload, not as an opaque Antiphony 400 on the *next* call).
+   `apps/web use-prompt-creation.ts` + `apps/public PublicPrompt.tsx` embed it
+   verbatim; **nothing hand-builds a `BlobRef` anymore**. Upload and create now
+   follow the *same* `isVoxPopBffConfigured()` gate — they must, since each
+   backend's audio reference is meaningless to the other.
+5. embed-ui stays protocol-agnostic: `AudioUploader` returns an opaque
+   `audioRef?: unknown` that `ReplyDot` shuttles into `submitReply`; the app
+   owns all protocol shaping. Typing it as `BlobRef` would drag the Antiphony
+   schema into every embed consumer.
+6. `voxPopApi.raw` + `authenticatedApi.voxPop.raw` added — the JSON verbs can't
+   carry multipart.
+
+**D pt.2 — anonymous (embed-redirect) upload. TODO.** BFF anonymous
+`POST /api/v1/audio/upload-pending` (holding area, mirror core-api
+`pending-uploads.ts` — this gives the BFF its first storage binding) + extend
+`CreateReplyRequestSchema` with optional `pendingUploadId`; the reply route does
+the deferred Antiphony upload at reply time, when the acting actor is finally
+known (`createReplyOrchestrated` always resolves an `authorUid`, so even an
+"anonymous" capture has one by then). Then embed `ReplyDot.tsx`. The
+embed-redirect handoff stays on legacy core-api until this lands.
 
 ### Stream E — atproto-native schema + delete core-api
 
@@ -196,4 +235,17 @@ prompt-create with a real Antiphony blob ref.
   `core-api-fetch.ts` is deferred to **Stream E** — `getPeopleList`'s org-context
   path + every unset-`VOXPOP` fallback still lean on it by design until core-api
   is deleted.
-- [ ] B, C, D, E, F
+- [x] **D pt.1 — authenticated audio writes onto Antiphony blobs** (+ E1 schema
+  flip folded in). Unbreaks create-prompt + create-reply in prod. BFF
+  `POST /audio/upload` brokers bytes → Antiphony returns the CID blob ref →
+  clients embed it verbatim. `BlobRefSchema.ref` is now `{ $link }`.
+  - **Deploy order (safety-critical): BFF first, then apps/web + apps/public.**
+    The web flip sends multipart to a BFF route that doesn't exist until the
+    Cloud Run deploy lands.
+- [ ] D pt.2 (anonymous `upload-pending` + `pendingUploadId` + embed), B, C, E, F
+
+### Suggested order from here
+
+`D pt.2` → `B` (audio reads/embed) → `C` (telephony; its reply-write needs the
+blob upload from D) → `E2` (delete `apps/core-api` + `packages/core`, prune env,
+decommission the backend) → `F` (verify). E1 is already done.

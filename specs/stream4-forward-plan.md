@@ -223,7 +223,13 @@ Project `vox-pop-simple`, region `us-east4`:
       legacy `replyId`-keyed fields verbatim, or reshape while greenfield).
 - [ ] **F7 timing**: retire `apps/core-api` in-repo before or after the Stream 2
       Antiphony repo carve-out.
-- [ ] **Audio storage + signing ownership**: does the audio bucket live in
-      `antiphony-core` (Antiphony mints the signed URLs) or stay in vox-pop-simple
-      storage (BFF brokers signing)? Decides where the direct-to-CDN URLs come
-      from and whether F6 moves audio blobs across projects.
+- [x] **Audio storage + signing ownership — DECIDED: Antiphony owns the blob.**
+      Settled by Antiphony's own implementation (F7 D, 2026-07-14): its
+      `POST /api/v1/audio/upload` hashes the bytes to a CID, stores them
+      content-addressed at `blobs/{originAppId}/{cid}` in the **antiphony-core**
+      bucket, and returns the atproto blob ref; its `GET /api/v1/audio?url=`
+      302s to a signed URL (allowlist: `blobs/` only — it will NOT serve the
+      legacy vox-pop-simple `audio/`, `prompts/`, `replies/` paths). The BFF
+      persists no audio bytes; it brokers the upload hop and clients embed the
+      ref verbatim. Consequences: F6's ETL must move any audio worth keeping
+      into antiphony-core storage, and legacy audio URLs die with core-api.

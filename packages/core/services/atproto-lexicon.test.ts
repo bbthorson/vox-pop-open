@@ -32,7 +32,7 @@ describe('promptRecordToLexicon', () => {
     it('maps a full prompt with audio, description, and live status', () => {
         const result = promptRecordToLexicon(makePrompt({
             description: 'Tell me about it.',
-            audio: { $type: 'blob', ref: 'bafyreigh1234', mimeType: 'audio/webm', size: 12345 },
+            audio: { $type: 'blob', ref: { $link: 'bafyreigh1234' }, mimeType: 'audio/webm', size: 12345 },
         }));
 
         expect(result).toEqual({
@@ -80,7 +80,7 @@ describe('promptRecordToLexicon', () => {
 
     it('preserves blob mimeType, size, and ref through round-trip', () => {
         const result = promptRecordToLexicon(makePrompt({
-            audio: { $type: 'blob', ref: 'bafyabc', mimeType: 'audio/mp4', size: 9876 },
+            audio: { $type: 'blob', ref: { $link: 'bafyabc' }, mimeType: 'audio/mp4', size: 9876 },
         }));
         expect(result.audio).toEqual({
             $type: 'blob',

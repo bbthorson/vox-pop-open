@@ -240,23 +240,6 @@ export function usePromptCreation({
     const toastId = toast.loading('Saving your prompt...');
 
     try {
-      // Upload through core-api's authenticated /audio/upload endpoint
-      // rather than the Firebase client SDK. apps/web no longer touches
-      // Firebase Storage for audio — Step A of specs/signed-url-migration.md.
-      // The returned URL is path-based (no download token), so the eventual
-      // storage.rules lockdown can take effect. `contentType` rides on the
-      // blob; core-api derives the extension from the blob's MIME type.
-      // Audio upload stays on core-api's `/audio/upload` regardless of which
-      // create backend runs below — it returns a stored, path-based URL. On
-      // the BFF path that URL becomes the Antiphony embed's `BlobRef.ref`
-      // (Stream 4's "audio bytes → CDN via signed URL" is a later refinement;
-      // the path URL is a valid ref today). `contentType` rides on the blob;
-      // core-api derives the extension from its MIME type.
-      const { uploadAudioViaCore, normalizeAudioMimeType } = await import('@vox-pop/web-api/upload-audio');
-      const ext = contentType.includes('mp4') || contentType.includes('m4a') ? 'm4a' : 'webm';
-      const filename = `prompt.${ext}`;
-      const audioUrl = await uploadAudioViaCore(audioBlob, authenticatedApi.raw, filename);
-
       // Stream 4 F3: create-prompt writes to the Vox Pop BFF (→ Antiphony
       // `dev.antiphony.audio.post` root post) when the BFF is configured;
       // otherwise it stays on legacy core-api `/prompts`. Reversible,
@@ -264,28 +247,33 @@ export function usePromptCreation({
       // read gate (F5). `newPromptId` is the id the rest of the flow keys
       // off (navigation, atproto publish); on the BFF path it's the
       // Antiphony post id, on the legacy path the legacy prompt id.
+      //
+      // The AUDIO UPLOAD follows the same gate (F7 D): each backend hands back
+      // its own audio reference and they are not interchangeable — the BFF
+      // returns an Antiphony `BlobRef` (content-addressed CID), core-api a
+      // storage URL string. Uploading to the wrong one is exactly the bug that
+      // broke every BFF write before F7 D.
+      const { uploadAudioViaBff, uploadAudioViaCore } = await import('@vox-pop/web-api/upload-audio');
+      const ext = contentType.includes('mp4') || contentType.includes('m4a') ? 'm4a' : 'webm';
+      const filename = `prompt.${ext}`;
       const useBff = isVoxPopBffConfigured();
 
       let newPromptId: string;
       if (useBff) {
+        // Antiphony owns the bytes: it hashes them to a CID and returns the
+        // blob ref we embed verbatim. No hand-built BlobRef, and no MIME/size
+        // bookkeeping here — the ref describes what Antiphony actually stored.
+        const blob = await uploadAudioViaBff(audioBlob, authenticatedApi.voxPop.raw, filename);
+
         // The BFF speaks Antiphony's `CreateAudioPostRequest`: `description`
         // is the post `text`, the uploaded audio is referenced as an
-        // `AudioEmbed` (BlobRef). `setAsGreeting` is deliberately dropped —
-        // the BFF has no per-prompt app-state field for it yet (see the
-        // route's own doc comment); it's a follow-up, not a regression on
-        // the load-bearing create loop.
+        // `AudioEmbed`. `setAsGreeting` is deliberately dropped — the BFF has
+        // no per-prompt app-state field for it yet (see the route's own doc
+        // comment); it's a follow-up, not a regression on the load-bearing
+        // create loop.
         const embed: AudioEmbed = {
           $type: 'dev.antiphony.embed.audio',
-          audio: {
-            $type: 'blob',
-            ref: audioUrl,
-            // The upload stored the blob under the NORMALIZED type (codecs
-            // stripped), so the ref must describe that, not the raw
-            // `contentType` (`audio/webm;codecs=opus`) which would also fail
-            // the BFF/Antiphony schema's exact MIME match.
-            mimeType: normalizeAudioMimeType(contentType, filename),
-            size: audioBlob.size,
-          },
+          audio: blob,
         };
         const { postId } = await authenticatedApi.voxPop.postData<{ postId?: string }>(
           '/prompts',
@@ -296,6 +284,9 @@ export function usePromptCreation({
         }
         newPromptId = postId;
       } else {
+        // Legacy: core-api's /audio/upload returns a path-based storage URL
+        // (no download token) — Step A of specs/signed-url-migration.md.
+        const audioUrl = await uploadAudioViaCore(audioBlob, authenticatedApi.raw, filename);
         // Legacy core-api path. POST /api/v1/prompts is JSON-only — core-api
         // dropped multipart body parsing in PR #413 (hexagonal refactor).
         // The audio has already been uploaded above, so the body is just

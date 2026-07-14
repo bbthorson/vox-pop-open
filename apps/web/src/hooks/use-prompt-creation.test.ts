@@ -17,31 +17,33 @@ vi.mock('next/navigation', () => ({
   }),
 }));
 
-// Audio upload now goes through core-api's authenticated /audio/upload
-// endpoint via `uploadAudioViaCore` (Step A of the signed-URL migration) —
-// apps/web no longer touches the Firebase client SDK for audio. Mock it to
-// return a path-based (token-free) URL.
+// Audio upload follows the create-backend gate (F7 D). The two are NOT
+// interchangeable, which is the whole point of the stream:
+//   - legacy core-api (`uploadAudioViaCore`) → a path-based storage URL string.
+//   - Vox Pop BFF (`uploadAudioViaBff`) → an Antiphony BlobRef (CID `$link`),
+//     which the hook embeds verbatim. Antiphony rejects a string `ref`.
 const mockUploadAudioViaCore = vi.fn().mockResolvedValue(
   'https://storage.googleapis.com/bucket/audio/user123/123.webm',
 );
-// `normalizeAudioMimeType` is a pure helper the hook uses to build the embed's
-// BlobRef.mimeType — faithful mock mirroring the real rule (base type kept if
-// audio/*, else derived from the filename extension).
+const mockBlobRef = {
+  $type: 'blob' as const,
+  ref: { $link: 'bafyreiaudio123' },
+  mimeType: 'audio/webm',
+  size: 10,
+};
+const mockUploadAudioViaBff = vi.fn().mockResolvedValue(mockBlobRef);
 vi.mock('@vox-pop/web-api/upload-audio', () => ({
   uploadAudioViaCore: mockUploadAudioViaCore,
-  normalizeAudioMimeType: (blobType: string | undefined, filename: string): string => {
-    const base = (blobType || '').split(';')[0].trim();
-    if (base.startsWith('audio/')) return base;
-    return filename.endsWith('.m4a') ? 'audio/m4a' : 'audio/webm';
-  },
+  uploadAudioViaBff: mockUploadAudioViaBff,
 }));
 
 // Stub the auth hook. `authenticatedApi.postData('/prompts', ...)` returns
-// the unwrapped envelope's `data`; `authenticatedApi.raw` is passed through
-// to `uploadAudioViaCore` (mocked above, so its identity is all that's
-// asserted).
+// the unwrapped envelope's `data`; `authenticatedApi.raw` /
+// `authenticatedApi.voxPop.raw` are passed through to the upload helpers
+// (mocked above, so their identity is all that's asserted).
 const mockApiPostData = vi.fn().mockResolvedValue({ promptId: 'prompt789' });
 const mockApiRaw = vi.fn();
+const mockVoxPopRaw = vi.fn();
 // Stream 4 F3 BFF path: create-prompt calls `authenticatedApi.voxPop.postData`
 // when the BFF is configured (NEXT_PUBLIC_VOXPOP_API_BASE_URL set). Returns the
 // unwrapped `{ postId }`.
@@ -52,7 +54,7 @@ vi.mock('@vox-pop/web-auth/components/auth/use-authenticated-api', () => ({
   useAuthenticatedApi: () => ({
     postData: mockApiPostData,
     raw: mockApiRaw,
-    voxPop: { postData: mockVoxPopPostData },
+    voxPop: { postData: mockVoxPopPostData, raw: mockVoxPopRaw },
   }),
 }));
 
@@ -219,17 +221,15 @@ describe('usePromptCreation', () => {
 
       const [path, body] = mockVoxPopPostData.mock.calls[0];
       expect(path).toBe('/prompts');
+      // The embed carries Antiphony's OWN blob ref, verbatim — not a
+      // hand-built one, and not a URL string (which Antiphony rejects with
+      // `Expected object, received string` at `embed.audio.ref`).
       expect(body).toMatchObject({
         title: 'Test Prompt',
         text: 'A description',
         embed: {
           $type: 'dev.antiphony.embed.audio',
-          audio: {
-            $type: 'blob',
-            ref: 'https://storage.googleapis.com/bucket/audio/user123/123.webm',
-            mimeType: 'audio/webm',
-            size: testBlob.size,
-          },
+          audio: mockBlobRef,
         },
       });
       // The BFF create shape carries no `setAsGreeting` (deferred) and no
@@ -238,12 +238,9 @@ describe('usePromptCreation', () => {
       expect(body).not.toHaveProperty('audioUrl');
     });
 
-    it('normalizes a codec-suffixed MIME type in the embed (audio/webm;codecs=opus → audio/webm)', async () => {
+    it('uploads via the BFF (not core-api) so the ref means something to Antiphony', async () => {
       const { result } = renderHook(() => usePromptCreation());
-      // MediaRecorder commonly emits a codec-suffixed type; the embed's
-      // BlobRef must carry the bare type the upload actually stored, or the
-      // BFF/Antiphony schema's exact MIME match rejects it.
-      const testBlob = new Blob(['x'], { type: 'audio/webm;codecs=opus' });
+      const testBlob = new Blob(['x'], { type: 'audio/webm' });
 
       await act(async () => {
         result.current.actions.setAudioBlob(testBlob);
@@ -254,8 +251,12 @@ describe('usePromptCreation', () => {
         await result.current.actions.handleSubmitPrompt();
       });
 
-      const [, body] = mockVoxPopPostData.mock.calls[0];
-      expect(body.embed.audio.mimeType).toBe('audio/webm');
+      // Upload and create must target the SAME backend: a core-api upload
+      // yields a storage URL, which is meaningless as an Antiphony blob ref.
+      expect(mockUploadAudioViaBff).toHaveBeenCalledOnce();
+      expect(mockUploadAudioViaCore).not.toHaveBeenCalled();
+      // ...and it goes over the BFF transport, not the core-api one.
+      expect(mockUploadAudioViaBff).toHaveBeenCalledWith(testBlob, mockVoxPopRaw, 'prompt.webm');
     });
 
     it('navigates after the BFF create succeeds (using the returned postId)', async () => {

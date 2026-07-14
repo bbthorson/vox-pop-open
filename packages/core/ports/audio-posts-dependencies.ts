@@ -77,11 +77,17 @@ export interface AudioPostDependencies {
     getAuthorsByIds(ids: string[]): Promise<Map<string, ProfileViewBasic>>;
 
     /**
-     * Resolve a stored canonical audio URL (a `BlobRef.ref`) to a short-lived,
-     * playable signed URL. Returns null when the URL can't be resolved to a
-     * storage object.
+     * Resolve a stored blob ref (`BlobRef.ref.$link` — a content CID since
+     * F7 E1) to a short-lived, playable signed URL. Returns null when it can't
+     * be resolved to a storage object.
+     *
+     * The legacy (vox-pop-simple) binding cannot resolve a CID: those bytes are
+     * content-addressed in ANTIPHONY's bucket, and Antiphony signs them via its
+     * own `/api/v1/audio` proxy. It returns null, so this hydrator yields a view
+     * with no playable embed. That is the correct degradation — this whole
+     * service is legacy and goes away with core-api in Stream E2.
      */
-    signAudioUrl(canonicalUrl: string): Promise<string | null>;
+    signAudioUrl(blobCid: string): Promise<string | null>;
 
     /** Current server time as a `Date`. */
     now(): Date;

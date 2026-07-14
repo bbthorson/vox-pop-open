@@ -13,7 +13,7 @@ import type { ProfileViewBasic } from 'shared/types/views';
 
 const AUDIO_EMBED = {
     $type: 'dev.antiphony.embed.audio' as const,
-    audio: { $type: 'blob' as const, ref: 'https://storage.example/audio/u1/a.webm', mimeType: 'audio/webm', size: 2048 },
+    audio: { $type: 'blob' as const, ref: { $link: 'bafyaudio1' }, mimeType: 'audio/webm', size: 2048 },
     durationMs: 4200,
     alt: 'spoken word',
     waveform: [0, 30, 90],
@@ -99,7 +99,8 @@ describe('hydrateAudioPosts', () => {
         );
 
         const [view] = await svc.hydrateAudioPosts([rec], null);
-        expect(view.embed?.url).toBe(`signed::${AUDIO_EMBED.audio.ref}`);
+        // The hydrator signs the blob's CID (`ref.$link`), not the ref object.
+        expect(view.embed?.url).toBe(`signed::${AUDIO_EMBED.audio.ref.$link}`);
         expect(view.embed?.$type).toBe('dev.antiphony.embed.audio#view');
         expect(view.embed?.transcript).toEqual(transcript);
         expect(view.embed?.durationMs).toBe(4200);

@@ -50,12 +50,17 @@ export interface AuthProvider {
      * …)`. The APP owns the Antiphony payload shaping (parentPostId + audio
      * embed) so embed-ui stays protocol-agnostic and dependency-free.
      *
-     * Receives the just-uploaded audio URL plus the blob (for the embed's
-     * BlobRef size/MIME). Absent ⇒ legacy core-api submit. Only the on-domain
-     * path uses it; the standalone embed's `submitPendingEmbed` handoff is
-     * unaffected.
+     * Receives whatever the uploader returned — `audioRef` (the opaque protocol
+     * payload the app then embeds) and `audioUrl` (the legacy string) — plus the
+     * blob itself. Absent ⇒ legacy core-api submit. Only the on-domain path uses
+     * it; the standalone embed's `submitPendingEmbed` handoff is unaffected.
      */
-    submitReply?(input: { promptId: string; audioUrl: string; audioBlob: Blob }): Promise<void>;
+    submitReply?(input: {
+        promptId: string;
+        audioUrl: string;
+        audioRef?: unknown;
+        audioBlob: Blob;
+    }): Promise<void>;
 }
 
 /**
@@ -66,8 +71,28 @@ export interface AuthProvider {
  * port needed for that path).
  */
 export interface AudioUploader {
-    uploadAudio(blob: Blob, path: string): Promise<{ url: string; path: string }>;
+    uploadAudio(blob: Blob, path: string): Promise<UploadedAudio>;
     getReplyStoragePath(promptId: string, uid: string): string;
+}
+
+/**
+ * What an upload yields. Two shapes, because the two backends reference stored
+ * audio differently and the references are NOT interchangeable:
+ *
+ *  - legacy core-api → `url` (a storage URL string), sent as `audioUrl` on the
+ *    legacy `/replies` submit.
+ *  - Vox Pop BFF → `audioRef`, an opaque protocol payload (today: an Antiphony
+ *    `BlobRef`, content-addressed by CID).
+ *
+ * `audioRef` is deliberately `unknown` here: embed-ui never inspects it, it
+ * only hands it back to `submitReply`, and the APP owns all protocol shaping.
+ * That's what keeps embed-ui protocol-agnostic and dependency-free — typing it
+ * as `BlobRef` would drag the Antiphony schema into every embed consumer.
+ */
+export interface UploadedAudio {
+    url: string;
+    path: string;
+    audioRef?: unknown;
 }
 
 /**

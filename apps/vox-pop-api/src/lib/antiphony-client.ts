@@ -1,5 +1,6 @@
 import type { Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
+import type { BlobRef } from 'shared/types/blob';
 import { logger } from './logger.js';
 import { errorEnvelope } from './error-envelope.js';
 
@@ -35,6 +36,12 @@ import { errorEnvelope } from './error-envelope.js';
 /** Upstream call timeout — matches the convention in apps/web's atproto HTTP clients. */
 const ANTIPHONY_TIMEOUT_MS = 5_000;
 
+/**
+ * Blob uploads get their own, much longer budget: the JSON timeout is sized for
+ * a metadata round-trip, but this streams up to 25MB of audio bytes upstream.
+ */
+const ANTIPHONY_UPLOAD_TIMEOUT_MS = 60_000;
+
 /** Base URL for the Antiphony platform. Falls back to the local core-api port. */
 export function antiphonyBaseUrl(): string {
     // core-api runs on :8090 locally (the firestore emulator owns :8080). In
@@ -69,6 +76,15 @@ export interface ProxyOptions {
 export interface CallOptions extends ProxyOptions {
     /** JSON request body — serialized and sent with `Content-Type: application/json`. */
     body?: unknown;
+    /**
+     * Multipart request body, for binary uploads (`uploadBlobToAntiphony`).
+     * Mutually exclusive with `body`. The `Content-Type` header is deliberately
+     * NOT set when this is present — `fetch` must generate it itself so it can
+     * append the multipart boundary.
+     */
+    formData?: FormData;
+    /** Overrides the default per-call timeout (uploads need a bigger budget). */
+    timeoutMs?: number;
     /**
      * Forwarded to Antiphony as `Idempotency-Key`. Independent of the BFF's
      * own idempotency store (`lib/idempotency.ts`) — belt-and-suspenders so
@@ -131,15 +147,21 @@ async function fetchUpstream(
     if (requestId) headers['X-Request-ID'] = requestId;
     if (opts.actingActor) headers['X-Antiphony-Acting-Actor'] = opts.actingActor;
     if (opts.idempotencyKey) headers['Idempotency-Key'] = opts.idempotencyKey;
+    // Only for JSON. A multipart body must let `fetch` set Content-Type itself,
+    // so it can append the generated boundary — setting it here would produce a
+    // boundary-less header and the upstream parse would fail.
     if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+
+    const requestBody: BodyInit | undefined =
+        opts.formData ?? (opts.body !== undefined ? JSON.stringify(opts.body) : undefined);
 
     let upstream: Response;
     try {
         upstream = await fetch(url, {
             method,
             headers,
-            body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-            signal: AbortSignal.timeout(ANTIPHONY_TIMEOUT_MS),
+            body: requestBody,
+            signal: AbortSignal.timeout(opts.timeoutMs ?? ANTIPHONY_TIMEOUT_MS),
         });
     } catch (err) {
         logger.error({ err, url, requestId }, '[antiphony-client] upstream fetch failed');
@@ -240,4 +262,34 @@ export async function callAntiphonyJson<T>(
             : { success: false as const, error: { message: 'Upstream request failed' }, requestId };
 
     return { ok: false, status: result.status, errorBody };
+}
+
+/**
+ * Upload audio bytes to Antiphony and get back the canonical AT Protocol blob
+ * ref to embed on a post (`{ $type:'blob', ref:{ $link:<cid> }, mimeType, size }`).
+ *
+ * **Antiphony owns the blob** (Stream 4 F7 decision): it hashes the bytes to a
+ * CID, stores them content-addressed at `blobs/{originAppId}/{cid}` in its own
+ * bucket, and serves playback through its `/api/v1/audio` proxy. The BFF never
+ * persists audio bytes of its own — it brokers this one hop. Identical bytes
+ * dedupe onto the same object for free.
+ *
+ * `actingActor` is required: Antiphony's `/audio/upload` is behind `requireAuth`,
+ * which 401s a service token that asserts no acting user.
+ */
+export async function uploadBlobToAntiphony(
+    c: Context,
+    input: { file: Blob; filename: string; actingActor: string },
+): Promise<AntiphonyResult<{ blob: BlobRef }>> {
+    const formData = new FormData();
+    // Appended as-is. The inbound `File` is already a streamable handle on the
+    // bytes, so we never materialize the (up to 25MB) body as an ArrayBuffer —
+    // `FormData`/`fetch` read it directly. The blob carries its own MIME type.
+    formData.append('file', input.file, input.filename);
+
+    return callAntiphonyJson<{ blob: BlobRef }>(c, 'POST', '/api/v1/audio/upload', {
+        formData,
+        actingActor: input.actingActor,
+        timeoutMs: ANTIPHONY_UPLOAD_TIMEOUT_MS,
+    });
 }

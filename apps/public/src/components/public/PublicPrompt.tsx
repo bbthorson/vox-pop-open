@@ -12,9 +12,10 @@ import { useAuthAdapter, useAuthState } from '@vox-pop/web-auth/components/auth/
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { jsonLd } from '@vox-pop/ui/lib/utils/json-ld';
 import { cn } from '@vox-pop/ui/lib/utils';
-import { uploadAudioViaCore, normalizeAudioMimeType } from '@vox-pop/web-api/upload-audio';
+import { uploadAudioViaBff, uploadAudioViaCore } from '@vox-pop/web-api/upload-audio';
 import { isVoxPopBffConfigured } from '@vox-pop/web-api/client';
 import type { AudioEmbed } from 'shared/types/audio';
+import { BlobRefSchema } from 'shared/types/blob';
 
 import { TwoDotsAuthProvider, useTwoDotsAuth } from './TwoDotsAuthContext';
 import { AuthGateSheet } from './AuthGateSheet';
@@ -215,21 +216,17 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
             submitReply: isVoxPopBffConfigured()
                 ? async ({
                       promptId,
-                      audioUrl,
-                      audioBlob,
+                      audioRef,
                   }: {
                       promptId: string;
-                      audioUrl: string;
-                      audioBlob: Blob;
+                      audioRef?: unknown;
                   }) => {
+                      // `audioRef` is the BlobRef the BFF upload returned (see
+                      // the uploader adapter below), embedded verbatim. Parsed,
+                      // not cast — it arrives through embed-ui's `unknown` port.
                       const embed: AudioEmbed = {
                           $type: 'dev.antiphony.embed.audio',
-                          audio: {
-                              $type: 'blob',
-                              ref: audioUrl,
-                              mimeType: normalizeAudioMimeType(audioBlob.type, 'reply.webm'),
-                              size: audioBlob.size,
-                          },
+                          audio: BlobRefSchema.parse(audioRef),
                       };
                       await authenticatedApi.voxPop.postData('/replies', {
                           parentPostId: promptId,
@@ -241,16 +238,25 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
         }),
         [authedUser, authPort, authenticatedApi],
     );
-    // On-domain reply upload goes through core-api's authenticated
-    // /audio/upload endpoint (Step A of specs/signed-url-migration.md).
+    // On-domain reply upload. Follows the same BFF gate as `submitReply` above —
+    // the two must agree, because each backend's audio reference only means
+    // something to that backend: the BFF returns an Antiphony BlobRef (CID), and
+    // core-api a storage URL. `path` is unused downstream either way, so
+    // `getReplyStoragePath` returns ''.
+    //
     // By the time ReplyDot calls this, the OTP auth gate has completed, so
-    // `authenticatedApi` carries a token. The returned URL is path-based
-    // (no Firebase download token). `path` in the port return is now
-    // server-generated + unused downstream (submitReply reads only `.url`);
-    // `getReplyStoragePath` returns '' for the same reason.
+    // `authenticatedApi` carries a token.
     const uploaderAdapter = useMemo<AudioUploader>(
         () => ({
             async uploadAudio(blob: Blob) {
+                if (isVoxPopBffConfigured()) {
+                    const audioRef = await uploadAudioViaBff(
+                        blob,
+                        authenticatedApi.voxPop.raw,
+                        'reply.webm',
+                    );
+                    return { url: '', path: '', audioRef };
+                }
                 const url = await uploadAudioViaCore(blob, authenticatedApi.raw, 'reply.webm');
                 return { url, path: '' };
             },

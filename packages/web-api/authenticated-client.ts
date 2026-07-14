@@ -275,6 +275,15 @@ export function createAuthenticatedApi(tokenProvider: TokenProvider) {
                 withAuth<T>((headers) =>
                     voxPopApi.deleteData<T>(path, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
                 ),
+
+            /**
+             * Raw authenticated fetch — the multipart `POST /audio/upload` path
+             * (`uploadAudioViaBff`). Returns the `Response`; the caller parses.
+             */
+            raw: (path: string, init?: RequestInit) =>
+                withAuth<Response>((headers) =>
+                    voxPopApi.raw(path, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
+                ),
         },
     };
 }

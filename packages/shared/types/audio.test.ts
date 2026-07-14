@@ -17,7 +17,7 @@ const STRONGREF = { uri: 'at://did:plc:abc/dev.antiphony.audio.post/3kj', cid: '
 
 const AUDIO_EMBED = {
     $type: 'dev.antiphony.embed.audio' as const,
-    audio: { $type: 'blob' as const, ref: 'bafyaudio', mimeType: 'audio/webm', size: 1024 },
+    audio: { $type: 'blob' as const, ref: { $link: 'bafyaudio' }, mimeType: 'audio/webm', size: 1024 },
     durationMs: 12500,
     alt: 'A spoken reply',
     waveform: [0, 50, 100, 25],

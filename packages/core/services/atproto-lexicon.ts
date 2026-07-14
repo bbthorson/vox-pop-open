@@ -4,10 +4,10 @@ import type { BlobRef } from 'shared/types/blob';
 
 /**
  * AT Protocol blob, in the JSON wire shape that `Agent.com.atproto.repo.putRecord`
- * accepts. Note `ref: { $link: string }` — the canonical CID-link envelope —
- * which differs from how `BlobRefSchema` stores the value internally
- * (`ref: string`). The wire format is the source of truth at publish time;
- * this module is the boundary that converts.
+ * accepts. Structurally identical to `BlobRefSchema` since Stream 4 F7 E1 made
+ * the stored shape atproto-native (`ref: { $link: cid }`) — this type stays as
+ * the explicit statement of the *wire* contract, which is what putRecord is
+ * validated against.
  */
 export interface LexiconBlob {
     $type: 'blob';
@@ -49,17 +49,14 @@ export interface ProfileLexiconRecord {
  * `undefined` when the record carries no blob (so the caller can omit the
  * field entirely — AT Protocol lexicons don't model `null` as a value).
  *
- * TODO(blob-cid-migration): During the `audioUrl` → `audio: BlobRef` migration,
- * `BlobRef.ref` may transiently hold a Firebase Storage URL instead of a real
- * CID. Apps/web's publisher must call `repo.uploadBlob` to obtain a CID and
- * augment the record before invoking `promptRecordToLexicon` — this function
- * passes whatever `ref` is present straight through.
+ * A pass-through since E1 aligned the stored shape with the wire shape; kept as
+ * the named boundary so the two can diverge again without hunting call sites.
  */
 function blobRefToLexicon(blob: BlobRef | undefined): LexiconBlob | undefined {
     if (!blob) return undefined;
     return {
         $type: 'blob',
-        ref: { $link: blob.ref },
+        ref: blob.ref,
         mimeType: blob.mimeType,
         size: blob.size,
     };

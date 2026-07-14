@@ -174,8 +174,8 @@ export class AudioPostService {
         // is a read boundary that may see records from other code paths.
         const embedRecord = record.embed;
         let embed: AudioEmbedView | undefined;
-        if (embedRecord?.audio?.ref) {
-            const signedUrl = await this.deps.signAudioUrl(embedRecord.audio.ref);
+        if (embedRecord?.audio?.ref?.$link) {
+            const signedUrl = await this.deps.signAudioUrl(embedRecord.audio.ref.$link);
             if (signedUrl) {
                 embed = {
                     $type: 'dev.antiphony.embed.audio#view',
