@@ -12,7 +12,6 @@ import { toast } from 'sonner';
 import { ReplyList } from './ReplyList';
 import { Badge } from '@vox-pop/ui/components/ui/badge';
 import { PromptActionBar } from './PromptActionBar';
-import { getAudioProxyUrl } from '@/config/dashboard';
 import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 
 const ReplyDetailPanel = dynamic(
@@ -75,7 +74,7 @@ export function ReplyInteractiveFeed({ prompt, replies }: ReplyInteractiveFeedPr
                 audioRef.current.pause();
             }
 
-            audioRef.current.src = getAudioProxyUrl(reply.record.audioUrl);
+            audioRef.current.src = reply.record.audioUrl;
             audioRef.current.onended = () => setPlayingId(null);
 
             // Handle potential play interruptions (e.g. quick switching)
@@ -142,7 +141,7 @@ export function ReplyInteractiveFeed({ prompt, replies }: ReplyInteractiveFeedPr
                             {prompt.record.audioUrl && (
                                 <div className="mb-3">
                                     <AudioPlayer
-                                        audioUrl={getAudioProxyUrl(prompt.record.audioUrl)}
+                                        audioUrl={prompt.record.audioUrl}
                                         peaks={prompt.record.waveformPeaks}
                                         // key changes when prompt changes to reset player state
                                         key={prompt.record.id}

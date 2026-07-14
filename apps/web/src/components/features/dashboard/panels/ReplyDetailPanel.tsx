@@ -12,7 +12,6 @@ import { formatDuration } from '@vox-pop/ui/lib/utils';
 import { DotMark, ListenDot } from '@vox-pop/embed-ui';
 import { NotesField } from '../NotesField';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
-import { getAudioProxyUrl } from '@/config/dashboard';
 
 interface ReplyDetailPanelProps {
     reply: ReplyView | null;
@@ -161,7 +160,7 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                         <div className="flex flex-col items-center gap-4 py-2">
                             <DotMark variant="filled" tone="primary" className="w-40 h-40">
                                 <ListenDot
-                                    audioUrl={getAudioProxyUrl(reply.record.audioUrl)}
+                                    audioUrl={reply.record.audioUrl}
                                     peaks={reply.record.waveformPeaks}
                                     mediaSession={{
                                         title: reply.author.displayName || handle,
@@ -173,7 +172,7 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                                 <span className="tabular-nums">{formatDuration(reply.duration ?? 0)}</span>
                                 <span aria-hidden>·</span>
                                 <a
-                                    href={getAudioProxyUrl(reply.enhancedAudioUrl || reply.record.audioUrl)}
+                                    href={reply.enhancedAudioUrl || reply.record.audioUrl}
                                     download
                                     target="_blank"
                                     rel="noopener noreferrer"

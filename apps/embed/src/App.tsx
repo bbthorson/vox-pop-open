@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { EmbedPrompt } from '@vox-pop/embed-ui';
-import type { ProfileView, PromptView } from 'shared/types/views';
 
-import { CORE_API_BASE_URL, VOXPOP_API_BASE_URL, HOST_APP_BASE_URL, getAudioProxyUrl } from './lib/config';
+import { VOXPOP_API_BASE_URL, HOST_APP_BASE_URL } from './lib/config';
+import { ApiError, fetchEmbedData, type ProfileView, type PromptView } from './lib/api';
 
 /**
  * Parse `{handle, promptId}` from the URL.
@@ -10,7 +10,7 @@ import { CORE_API_BASE_URL, VOXPOP_API_BASE_URL, HOST_APP_BASE_URL, getAudioProx
  * Path-based, mirroring apps/web's `/@handle/promptId` URL — drop-in
  * replacement for existing iframe srcs (`s/voxpop.com/embed.voxpop.com/`).
  * The leading `@` on the handle segment is optional; trimmed if present
- * so the URL normalization matches the legacy core-api endpoint.
+ * so the URL normalization matches the API's handle space.
  */
 function parseRoute(pathname: string): { handle: string; promptId: string } | null {
     // Strip leading slash, decode each segment. `decodeURIComponent`
@@ -27,16 +27,6 @@ function parseRoute(pathname: string): { handle: string; promptId: string } | nu
         return null;
     }
 }
-
-interface FetchSuccess {
-    success: true;
-    data: { user: ProfileView; prompt: PromptView };
-}
-interface FetchError {
-    success: false;
-    error?: { message?: string };
-}
-type FetchResult = FetchSuccess | FetchError;
 
 type State =
     | { phase: 'loading' }
@@ -61,36 +51,20 @@ export function App() {
 
         (async () => {
             try {
-                const url = `${CORE_API_BASE_URL}/api/v1/prompts/public/${encodeURIComponent(
+                const { user, prompt } = await fetchEmbedData(
                     route.handle,
-                )}/${encodeURIComponent(route.promptId)}`;
-                const res = await fetch(url, { signal: controller.signal });
-                if (!res.ok) {
-                    if (res.status === 404) {
-                        setState({ phase: 'error', message: 'Prompt not found.' });
-                        return;
-                    }
-                    setState({
-                        phase: 'error',
-                        message: `Failed to load prompt (${res.status}).`,
-                    });
-                    return;
-                }
-                const body = (await res.json()) as FetchResult;
-                if (!body.success) {
-                    setState({
-                        phase: 'error',
-                        message: body.error?.message ?? 'Failed to load prompt.',
-                    });
-                    return;
-                }
-                setState({
-                    phase: 'ready',
-                    user: body.data.user,
-                    prompt: body.data.prompt,
-                });
+                    route.promptId,
+                    controller.signal,
+                );
+                setState({ phase: 'ready', user, prompt });
             } catch (err: unknown) {
                 if (err instanceof Error && err.name === 'AbortError') return;
+                // A missing prompt and a missing creator are the same 404 to a
+                // visitor — neither is worth a distinct message.
+                if (err instanceof ApiError && err.status === 404) {
+                    setState({ phase: 'error', message: 'Prompt not found.' });
+                    return;
+                }
                 setState({
                     phase: 'error',
                     message: err instanceof Error ? err.message : 'Network error.',
@@ -103,8 +77,7 @@ export function App() {
 
     if (state.phase === 'loading') {
         // Intentionally minimal — a flash of skeleton text would be
-        // more distracting than empty space in a small iframe. The
-        // fetch typically completes in <200ms against a warm core-api.
+        // more distracting than empty space in a small iframe.
         return (
             <div className="theme-editorial flex h-full w-full items-center justify-center bg-background" />
         );
@@ -123,30 +96,31 @@ export function App() {
 
 /**
  * Embed composition — renders the shared `EmbedPrompt` from
- * `@vox-pop/embed-ui`, the single source of the embed layout. apps/web's
+ * `@vox-pop/embed-ui`, the single source of the embed layout. apps/public's
  * `?mode=embed` renders the same component, so the chrome-less iframe looks
  * identical across origins.
  *
- * The only apps/embed-specific concerns are the origins (build-time env
- * rather than `APP_CONFIG`, because apps/embed is cross-origin from both) and
- * the audio-proxy resolution.
+ * The only apps/embed-specific concern is the origins (build-time env rather
+ * than `APP_CONFIG`, because apps/embed is cross-origin from both).
  */
 function EmbedView({ user, prompt }: { user: ProfileView; prompt: PromptView }) {
+    const promptId = prompt.uri.slice(prompt.uri.lastIndexOf('/') + 1);
+
     return (
         <EmbedPrompt
-            promptId={prompt.record.id}
-            title={prompt.record.title}
-            description={prompt.record.description}
-            audioUrl={
-                prompt.record.audioUrl
-                    ? getAudioProxyUrl(prompt.record.audioUrl)
-                    : undefined
-            }
-            waveformPeaks={prompt.record.waveformPeaks}
+            promptId={promptId}
+            // Antiphony splits headline/body as `title`/`text`. An untitled
+            // prompt promotes its body to the headline (as the dashboard does)
+            // — and then drops the lede, so the same text doesn't render twice.
+            title={prompt.record.title ?? prompt.record.text}
+            description={prompt.record.title ? prompt.record.text : undefined}
+            // `embed.url` is already a signed, playable URL — no proxy hop.
+            audioUrl={prompt.embed?.url}
+            // Antiphony peaks are 0–100; embed-ui's ripple wants 0–1.
+            waveformPeaks={prompt.embed?.waveform?.map((n) => n / 100)}
             handle={user.handle || undefined}
             displayName={user.displayName || undefined}
-            coreApiBaseUrl={CORE_API_BASE_URL}
-            voxPopApiBaseUrl={VOXPOP_API_BASE_URL || undefined}
+            voxPopApiBaseUrl={VOXPOP_API_BASE_URL}
             hostAppBaseUrl={HOST_APP_BASE_URL}
         />
     );

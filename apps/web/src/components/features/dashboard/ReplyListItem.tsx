@@ -8,8 +8,22 @@ import { cn, formatDuration } from '@vox-pop/ui/lib/utils';
 import { DashboardListRow } from '@/components/layout/DashboardListRow';
 import { ReplyListItemMenu } from './ReplyListItemMenu';
 import { TIMING } from '@/config/timing';
-import { getAudioProxyUrl } from '@/config/dashboard';
 import Link from 'next/link';
+
+/**
+ * One shared media element for cache-warming, across every row in the list.
+ *
+ * A per-row element would leave one live `HTMLMediaElement` (and decoder) per
+ * row the pointer ever grazed — browsers cap those. Reassigning `src` on a
+ * single element aborts the previous warm-up and starts the new one, which is
+ * the behavior we want anyway: the row the pointer is on now is the row about
+ * to be clicked. Bytes already pulled for an aborted row stay in the HTTP
+ * cache regardless.
+ *
+ * Created lazily inside the callback (never at module scope) — `Audio` doesn't
+ * exist during SSR.
+ */
+let preloadAudioEl: HTMLAudioElement | null = null;
 
 interface ReplyListItemProps {
     reply: ReplyView;
@@ -83,13 +97,23 @@ export const ReplyListItem = memo(function ReplyListItem({
     const [menuOpen, setMenuOpen] = useState(false);
     const preloadedRef = useRef(false);
 
-    // Pre-warm the audio proxy cache on hover (desktop) or first touch (mobile)
-    // so playback starts faster. Idempotent via `preloadedRef`.
+    // Pre-warm the audio cache on hover (desktop) or first touch (mobile) so
+    // playback starts faster. Idempotent via `preloadedRef`.
+    //
+    // Warmed with a media element, not a `fetch`: the URL is a signed Storage
+    // URL on another origin, and a cross-origin `fetch` without CORS just
+    // errors out. (It used to warm core-api's same-origin audio proxy — gone
+    // with core-api in F7 B.) A media load needs no CORS and fills the same
+    // HTTP cache the `<audio>` element will read from. See `preloadAudioEl`
+    // for why the element is shared rather than per-row.
     const preloadAudio = useCallback(() => {
         if (preloadedRef.current || !reply.record.audioUrl) return;
         preloadedRef.current = true;
-        const url = getAudioProxyUrl(reply.enhancedAudioUrl || reply.record.audioUrl);
-        fetch(url, { credentials: 'same-origin', redirect: 'manual' }).catch(() => { });
+        if (!preloadAudioEl) {
+            preloadAudioEl = new Audio();
+            preloadAudioEl.preload = 'auto';
+        }
+        preloadAudioEl.src = reply.enhancedAudioUrl || reply.record.audioUrl;
     }, [reply.record.audioUrl, reply.enhancedAudioUrl]);
 
     // On touch, `pointerdown` also fires at the start of a scroll fling — so we

@@ -276,16 +276,14 @@ describe('PublicPrompt', () => {
     expect(screen.queryByText(/A prompt from/)).toBeNull();
   });
 
-  it('renders ListenDot with the audio URL routed through the proxy', () => {
-    // Phase 2 of `specs/signed-url-migration.md` — public-page playback
-    // goes through `/api/v1/audio?url=...` so the eventual storage.rules
-    // lockdown doesn't break <audio> tags. `NEXT_PUBLIC_CORE_API_BASE_URL`
-    // is undefined in this test env, so the proxy URL is relative.
+  it('plays the audio URL as-is, with no proxy hop', () => {
+    // Stream 4 F7 B: the read path hands back Antiphony's signed playback URL,
+    // so the page plays it directly. It used to be wrapped through core-api's
+    // `/api/v1/audio?url=...` proxy — that proxy (and core-api) is gone, and
+    // re-wrapping a signed URL would only break it.
     render(<PublicPrompt user={mockUser} prompt={mockPrompt} />);
     const listenDot = screen.getByTestId('listen-dot');
-    const proxiedUrl = listenDot.getAttribute('data-audio-url') || '';
-    expect(proxiedUrl).toContain('/api/v1/audio?url=');
-    expect(proxiedUrl).toContain(encodeURIComponent('https://test.com/audio.mp3'));
+    expect(listenDot.getAttribute('data-audio-url')).toBe('https://test.com/audio.mp3');
   });
 
   it('renders text-only fallback when audioUrl is missing', () => {

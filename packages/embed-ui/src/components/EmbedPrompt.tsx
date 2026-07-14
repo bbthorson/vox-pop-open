@@ -20,9 +20,9 @@ export interface EmbedPromptProps {
     title: string;
     description?: string | null;
     /**
-     * Playable audio URL, already resolved to whatever proxy the host app
-     * uses (apps/web and apps/embed proxy through different origins, so the
-     * resolution is a host concern). Omit / null for a text-only prompt.
+     * Playable audio URL — the signed URL the read path already resolved
+     * (Antiphony hydrates `embed.url` to a short-lived signed Storage URL, so
+     * there is no proxy hop to add here). Omit / null for a text-only prompt.
      */
     audioUrl?: string | null;
     /** Pre-computed waveform peaks for the listen-dot ripple. */
@@ -32,17 +32,12 @@ export interface EmbedPromptProps {
     /** Creator display name (falls back to handle for the reply host label). */
     displayName?: string;
     /**
-     * Origin where `POST /api/v1/audio/upload-pending` lives. apps/embed passes
-     * its core-api origin; apps/web passes its own origin (rewrites forward
-     * the path). See ReplyDot's `coreApiBaseUrl`.
+     * Origin of the Vox Pop BFF, where `POST /api/v1/audio/upload-pending`
+     * lives. Both embed surfaces call it cross-origin — `promptId` is an
+     * Antiphony post id, so the upload has to land somewhere that can resolve
+     * one. See ReplyDot's `voxPopApiBaseUrl`.
      */
-    coreApiBaseUrl: string;
-    /**
-     * Origin of the Vox Pop BFF. When set, the anonymous pending upload targets
-     * it instead of `coreApiBaseUrl` — required once `promptId` is an Antiphony
-     * post id. See ReplyDot's `voxPopApiBaseUrl`.
-     */
-    voxPopApiBaseUrl?: string;
+    voxPopApiBaseUrl: string;
     /**
      * Origin of the apps/web host that completes the embed handoff (the
      * top-frame redirect target). See ReplyDot's `hostAppBaseUrl`.
@@ -65,8 +60,8 @@ export interface EmbedPromptProps {
  * success animation, responsive side-by-side layout) — but it composes the
  * same `@vox-pop/embed-ui` primitives, so the dot design stays consistent.
  *
- * Differences between the two embed surfaces are exactly the props below
- * (audio-proxy origin, core-api / host origins); everything visual lives here.
+ * Differences between the two embed surfaces are exactly the props below (the
+ * BFF + host origins); everything visual lives here.
  */
 export function EmbedPrompt({
     promptId,
@@ -76,7 +71,6 @@ export function EmbedPrompt({
     waveformPeaks,
     handle,
     displayName,
-    coreApiBaseUrl,
     voxPopApiBaseUrl,
     hostAppBaseUrl,
 }: EmbedPromptProps) {
@@ -111,7 +105,6 @@ export function EmbedPrompt({
                             hostName={displayName || handle || undefined}
                             creatorHandle={handle || undefined}
                             isEmbed
-                            coreApiBaseUrl={coreApiBaseUrl}
                             voxPopApiBaseUrl={voxPopApiBaseUrl}
                             hostAppBaseUrl={hostAppBaseUrl}
                             onError={setReplyError}

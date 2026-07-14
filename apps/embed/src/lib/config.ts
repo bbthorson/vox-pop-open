@@ -19,26 +19,19 @@ function stripTrailingSlash(url: string): string {
 }
 
 /**
- * Origin of the core API (e.g. `https://api.voxpop.audio`).
- * Anonymous calls — public prompt fetch + pending audio upload.
- */
-export const CORE_API_BASE_URL: string = stripTrailingSlash(
-    env.VITE_CORE_API_BASE_URL ?? 'http://localhost:8080',
-);
-
-/**
- * Origin of the Vox Pop BFF (e.g. `https://api.voxpop.audio`). When set, the
- * anonymous pending upload goes here instead of core-api (F7 D pt.2).
+ * Origin of the Vox Pop BFF — the embed's ONLY backend (Stream 4 F7 B).
  *
- * It has to, once the prompt id the embed carries comes from the BFF read path:
- * that id is an Antiphony post id, and core-api's pending route validates it as
- * a legacy `prompts/` doc, which can never resolve.
+ * Anonymous calls: the public prompt read (`GET /api/v1/prompts/:postId` +
+ * `GET /api/v1/resolve/:handle`) and the pending audio upload
+ * (`POST /api/v1/audio/upload-pending`). The BFF's CORS allowlist carries the
+ * embed origins.
  *
- * Empty ⇒ the legacy core-api upload. The embed's OTHER core-api calls (public
- * prompt read, audio proxy) move in Stream B.
+ * The embed used to read from core-api at `https://api.voxpop.audio`, a
+ * hostname that never resolved — so those calls were dead in prod. They now
+ * point at the BFF and that hostname is gone from this app.
  */
 export const VOXPOP_API_BASE_URL: string = stripTrailingSlash(
-    env.VITE_VOXPOP_API_BASE_URL ?? '',
+    env.VITE_VOXPOP_API_BASE_URL ?? 'http://localhost:8091',
 );
 
 /**
@@ -50,26 +43,3 @@ export const VOXPOP_API_BASE_URL: string = stripTrailingSlash(
 export const HOST_APP_BASE_URL: string = stripTrailingSlash(
     env.VITE_HOST_APP_BASE_URL ?? 'http://localhost:9002',
 );
-
-/**
- * Wraps a raw Firebase Storage URL through the core-api audio proxy
- * (`GET /api/v1/audio?url=...`), which 302s to a short-lived signed
- * URL. Pairs with apps/web's `getAudioProxyUrl` in
- * `apps/web/src/config/dashboard.ts`.
- *
- * Idempotent — passing an already-proxied URL returns it unchanged.
- * Defends against future call-site bugs where a proxy URL gets passed
- * back through (we hit one such double-wrapping bug during the Phase 2
- * rollout — the helper guards against the next one).
- *
- * Phase 2 of `specs/signed-url-migration.md` — every audio playback
- * site routes through this so the eventual `storage.rules` lockdown
- * doesn't break `<audio>` tags. The embed runs anonymous; the proxy
- * doesn't require auth, so the redirect works for unauthenticated
- * playback.
- */
-export function getAudioProxyUrl(audioUrl: string): string {
-    if (audioUrl.includes('/api/v1/audio?url=')) return audioUrl;
-    if (audioUrl.includes('GoogleAccessId=') || audioUrl.includes('Signature=')) return audioUrl;
-    return `${CORE_API_BASE_URL}/api/v1/audio?url=${encodeURIComponent(audioUrl)}`;
-}

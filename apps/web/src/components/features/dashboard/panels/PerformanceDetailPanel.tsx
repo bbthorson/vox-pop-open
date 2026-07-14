@@ -11,7 +11,6 @@ import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authe
 import { PanelHeader } from '@/components/layout/PanelHeader';
 import { PromptActionMenu } from '../PromptActionMenu';
 import { DotMark, ListenDot } from '@vox-pop/embed-ui';
-import { getAudioProxyUrl } from '@/config/dashboard';
 
 interface PerformanceDetailPanelProps {
     prompt: PromptView | null;
@@ -116,7 +115,7 @@ export function PerformanceDetailPanel({ prompt, onBack }: PerformanceDetailPane
                     <div className="flex flex-col items-center py-2">
                         <DotMark variant="filled" tone="primary" className="w-40 h-40">
                             <ListenDot
-                                audioUrl={getAudioProxyUrl(prompt.record.audioUrl)}
+                                audioUrl={prompt.record.audioUrl}
                                 peaks={prompt.record.waveformPeaks}
                                 mediaSession={{
                                     title: prompt.record.title || 'Prompt',

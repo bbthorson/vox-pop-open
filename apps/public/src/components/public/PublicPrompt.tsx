@@ -6,7 +6,6 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { ProfileViewBasic, PromptView } from 'shared/types/views';
 import { APP_CONFIG } from '@vox-pop/web-api/config/app';
-import { getAudioProxyUrl } from '@vox-pop/web-api/audio';
 import { Share2 } from 'lucide-react';
 import { useAuthAdapter, useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
@@ -131,8 +130,12 @@ export function PublicPrompt({ user, prompt, mode }: PublicPromptProps) {
 /**
  * EmbedPublicPrompt — the `?mode=embed` branch. Renders the shared
  * `EmbedPrompt` from `@vox-pop/embed-ui` (the single source of the embed
- * layout, also rendered by the standalone apps/embed bundle), supplying the
- * apps/web origins and proxying the audio URL through this app's `/api/v1/audio`.
+ * layout, also rendered by the standalone apps/embed bundle), supplying this
+ * app's origin for the reply handoff and the BFF's for the pending upload.
+ *
+ * `audioUrl` needs no resolution: the read path hands back Antiphony's signed
+ * playback URL (F7 B — the core-api audio proxy it used to be wrapped in is
+ * gone, along with core-api itself).
  *
  * Unlike the full editorial layout, the embed is anonymous-only: no share
  * button, no AuthGateSheet, no merged-dot success — auth and sharing happen on
@@ -144,15 +147,16 @@ function EmbedPublicPrompt({ user, prompt }: { user: ProfileViewBasic; prompt: P
             promptId={prompt.record.id}
             title={prompt.record.title}
             description={prompt.record.description}
-            audioUrl={
-                prompt.record.audioUrl
-                    ? getAudioProxyUrl(prompt.record.audioUrl)
-                    : undefined
-            }
+            audioUrl={prompt.record.audioUrl || undefined}
             waveformPeaks={prompt.record.waveformPeaks}
             handle={user.handle || undefined}
             displayName={user.displayName || undefined}
-            coreApiBaseUrl={APP_CONFIG.BASE_URL}
+            // The pending upload is a BFF route — this app has no
+            // `/api/v1/audio/upload-pending` of its own to forward to. (It used
+            // to pass its own origin here, so the embed-mode upload 404'd.)
+            // Empty when the BFF isn't configured; ReplyDot surfaces that as an
+            // explicit error rather than fetching a garbage URL.
+            voxPopApiBaseUrl={process.env.NEXT_PUBLIC_VOXPOP_API_BASE_URL ?? ''}
             hostAppBaseUrl={APP_CONFIG.BASE_URL}
         />
     );
@@ -493,7 +497,7 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
                                     >
                                         {prompt.record.audioUrl ? (
                                             <ListenDot
-                                                audioUrl={getAudioProxyUrl(prompt.record.audioUrl)}
+                                                audioUrl={prompt.record.audioUrl}
                                                 peaks={prompt.record.waveformPeaks}
                                             />
                                         ) : (

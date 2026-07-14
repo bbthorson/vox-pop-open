@@ -10,7 +10,6 @@ import { EmptyState } from '@vox-pop/ui/components/ui/EmptyState';
 import { Skeleton } from '@vox-pop/ui/components/ui/skeleton';
 import { ReplyListItem } from '../ReplyListItem';
 import type { ReplyView, PromptView } from 'shared/types/views';
-import { getAudioProxyUrl } from '@/config/dashboard';
 import type {
     ReplyFeedFilters,
     FeedStatusFilter,
@@ -133,15 +132,15 @@ export function ReplyFeedPanel({
         } else {
             // Defense in depth — `audioUrl` is required by ReplyRecordSchema,
             // but skip playback if a schema bypass ever lets an empty URL
-            // through (would otherwise produce a network request to
-            // `/api/v1/audio?url=`).
+            // through (an empty `src` resolves to the page URL and would fetch
+            // the document as audio).
             if (!reply.record.audioUrl) return;
             if (!audioRef.current) {
                 audioRef.current = new Audio();
             } else {
                 audioRef.current.pause();
             }
-            audioRef.current.src = getAudioProxyUrl(reply.record.audioUrl);
+            audioRef.current.src = reply.record.audioUrl;
             audioRef.current.onended = () => setPlayingId(null);
             const p = audioRef.current.play();
             if (p !== undefined) p.catch((err) => {

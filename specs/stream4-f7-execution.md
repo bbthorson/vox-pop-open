@@ -110,34 +110,195 @@ each independently deployable in BFF-then-web order.
     the grant or signin will 500 (`Permission 'iam.serviceAccounts.signBlob'
     is required`) at login time even though deploy + CI are green.
 
-### Stream B — audio-proxy + embed reads off core-api
+### Stream B — audio-proxy + embed reads off core-api  *(✅ DONE 2026-07-14)*
 
-1. **BFF has no `/api/v1/audio` proxy route today** — add it (broker Antiphony's
-   `GET /api/v1/audio`, mirroring core-api `audio.ts`'s URL-allowlist behavior).
-2. Point `apps/embed` + `packages/embed-ui` at the BFF for public prompt read
-   (BFF already composes this per F5.5) and audio resolve. Update embed
-   config/`.env.production` (`VITE_CORE_API_BASE_URL`) to the BFF origin.
-3. Repoint the **other two** audio-proxy consumers: `packages/web-api/audio.ts`
-   (`getAudioProxyUrl`, browser-side via `NEXT_PUBLIC_CORE_API_BASE_URL`) used
-   by the apps/web dashboard config and apps/public `PublicPrompt.tsx`.
+**The audio proxy didn't need porting — it needed deleting.** The plan assumed
+the BFF had to grow a `GET /api/v1/audio` route to broker Antiphony's. It
+doesn't: Antiphony's hydrator already resolves `embed.audio.ref.$link` to a
+**short-lived signed Storage URL** and returns it as `embed.url` (see its
+`audio-posts.ts::hydrateOne` → `signAudioUrl`). The proxy's whole job — turn an
+object path into a signed URL — is therefore *already done upstream*, and every
+audio URL a client now holds comes from `embed.url`. Verified against prod:
+`GET /api/v1/prompts/:id` → `storage.googleapis.com/antiphony-core…?GoogleAccessId=…`,
+which `curl`s 200 `audio/mpeg` anonymously. `media-src` in both Next CSPs
+already allows the Antiphony buckets.
+
+So `getAudioProxyUrl` was dead weight in prod *and* actively wrong: it only
+passed through by luck (its signed-URL check matched `GoogleAccessId=`). For
+anything unsigned it built a URL that 404s — `NEXT_PUBLIC_CORE_API_BASE_URL` is
+not set on web/prompts, so it produced a *relative* `/api/v1/audio?url=…` on
+origins with no such route. Both copies are gone (`packages/web-api/audio.ts`
+deleted; `apps/embed`'s copy deleted); all 8 playback sites use
+`record.audioUrl` as-is.
+
+1. **No BFF change at all.** Its `GET /prompts/:postId` (optionalAuth) and
+   `GET /users/:handle` (public) already serve the embed, and CORS already
+   admits `embed.voxpop.audio` + `localhost:5173`.
+2. **apps/embed** reads the BFF directly: two anonymous, zod-validated GETs
+   (prompt + creator) joined client-side, replacing core-api's composite
+   `GET /prompts/public/:handle/:promptId`. Ownership (`authorId === user.id`)
+   is checked client-side, same 404 as the old route; user-handles only, which
+   is what the old route supported. `VITE_CORE_API_BASE_URL` is **deleted** —
+   and with it the dead `api.voxpop.audio` hostname (it never resolved, so the
+   embed's prompt-read + audio-proxy calls were already broken in prod).
+3. **embed-ui** drops the `coreApiBaseUrl` prop; `voxPopApiBaseUrl` is now the
+   single (required) API origin.
+4. **Fixed in passing:** apps/public's `?mode=embed` branch passed its OWN
+   origin as the upload base, so its embed-mode pending upload 404'd. It now
+   passes the BFF origin. And `ReplyListItem`'s hover-preload `fetch()` (built
+   to warm the same-origin proxy) was silently CORS-failing against the signed
+   URL — it now warms via a media element, which needs no CORS.
+
 (upload-pending handled in Stream D.)
+
+## ⛔ Decommission preconditions (READ FIRST)
+
+**The `vox-pop-core-api` App Hosting backend cannot be turned off yet.** Two
+live consumers still call it in prod (`api.voxpop.phonicfactory.com`), and only
+one of them (telephony) was in the original plan.
+
+**Trap:** App Hosting merges the ROOT `apphosting.yaml` as the *base* config for
+every backend, and the per-environment files only override. `apphosting.web.yaml`
+and `apphosting.prompts.yaml` contain no `CORE_API_BASE_URL` — but the deployed
+`vox-pop` and `vox-pop-prompts` Cloud Run services **do** carry
+`CORE_API_BASE_URL` + `NEXT_PUBLIC_CORE_API_BASE_URL`, inherited from the root
+file. Grepping the per-env YAMLs will tell you the web apps are off core-api.
+They are not. Check the deployed service:
+
+```
+gcloud run services describe vox-pop --region us-east4 --project vox-pop-simple \
+  --format="value(spec.template.spec.containers[0].env)" | tr ',' '\n' | grep CORE_API
+```
+
+| Blocker | What breaks if the backend dies today |
+|---|---|
+| **Stream C** — telephony | Inbound calls + voicemail replies |
+| **Stream H** — the browser client | Archive/activate a prompt, mark a reply read, save notes, edit settings, delete account, switch org, register push tokens, disconnect Bluesky, call-forwarding setup |
+
+Order: **C → H → decommission the backend (ops) → E2 (delete the code) →
+I (embed consolidation) → embed lint config.**
 
 ### Stream C — telephony fully off core-api
 
-Two distinct jobs, not just a fallback removal:
+Telephony resolves its base per call via `core-api-client.ts`'s `ServiceTarget`:
+`'voxpop'` → the BFF (connector control-plane + call-forwarding reverse-index,
+already migrated in A3), `'core'` → `CORE_API_BASE_URL`, which is **still the
+live core-api**. Everything below is a `'core'` call.
 
-1. **Reads:** verify every telephony call targets `VOXPOP_API_BASE_URL` and the
-   BFF has all needed routes (connectors, users, prompts, replies,
-   call-forwarding, system/*). Remove the `CORE_API_BASE_URL` fallback in
-   `core-api-client.ts` + `apphosting.yaml`.
-2. **Reply write (depends on Stream D1):** `ivr-service.ts
-   handleRecordingComplete` POSTs `{authorUid, promptId, audioUrl}` to core-api's
-   `/api/v1/system/replies`; the BFF's `replies-system.ts` expects a **BlobRef
-   embed**. Someone has to fetch the provider recording bytes and upload them to
-   Antiphony. Decision needed: (a) BFF `replies-system` accepts `audioUrl` and
-   does the fetch→blob-upload server-side (keeps telephony thin, keeps the
-   provider-URL allowlist in one place — recommended), or (b) telephony downloads
-   and uploads via the BFF's new upload route.
+**1. Reads** (`ivr-service.ts`) — three, and one has no BFF equivalent:
+
+| Telephony call | BFF status |
+|---|---|
+| `GET /api/v1/users/:handleOrUid` | ⚠️ **Gap.** The BFF's public `/users/:handle` resolves by **handle only**. Telephony passes handle-**or-uid** (SIP ingress resolves a uid). Needs a uid-capable system read (`GET /api/v1/system/users/:uid`, `requireSystemAuth`) — or make the existing route fall back to a uid lookup. |
+| `GET /api/v1/prompts/:promptId` | ✅ exists (public). |
+| `GET /api/v1/users/:uid/prompts` | ✅ `GET /api/v1/prompts/by-author/:authorId` is the same query. |
+
+Note `handleGather` plays `inboxPrompt.record.audioUrl` down the phone. Off the
+BFF that's an Antiphony **signed URL** — Twilio fetches it fine (anonymous GET,
+no proxy), and the ~1h TTL comfortably outlives a call. No work, but don't be
+surprised by the URL shape in logs.
+
+**2. Reply write** (depends on D pt.1, now done): `ivr-service.ts`
+`handleRecordingComplete` POSTs `{authorUid, promptId, audioUrl}` (a provider
+recording URL) to core-api's `/api/v1/system/replies`. The BFF's
+`replies-system.ts` takes `{authorUid, parentPostId, text?, embed?}` where
+`embed` is a **BlobRef** — someone must fetch the provider bytes and upload them
+to Antiphony.
+
+**Recommended: (a) the BFF does the fetch.** Teach `replies-system.ts` to accept
+`audioUrl` as an *alternative* to `embed` (never both — same either/or shape
+`pendingUploadId` already uses, see D pt.2), fetch the bytes behind a
+**provider-URL allowlist**, and call `uploadBlobToAntiphony` with the prompt
+owner as `actingActor`. Keeps telephony thin, keeps the allowlist in one place,
+and reuses the D pt.1 upload path wholesale. The alternative (telephony
+downloads and uploads via `POST /audio/upload`) spreads the allowlist into a
+tier-2 service and makes the reply write a two-hop client transaction.
+
+**Note the auth shape:** Twilio recording URLs need the account's basic-auth
+creds to fetch. Those live in telephony's env, not the BFF's — so option (a)
+means either passing a short-lived fetch credential with the request, or giving
+the BFF the Twilio creds. **Resolve this before starting C**; it's the one thing
+that could flip the recommendation to (b).
+
+**3. Cleanup:** delete the `'core'` `ServiceTarget` + `CORE_API_BASE_URL` from
+`core-api-client.ts` and `apps/telephony/apphosting.yaml`.
+
+### Stream H — the browser client off core-api  *(NOT in the original plan)*
+
+**The gap this closes.** Earlier streams flipped the *server-side* reads
+(serverProxy → BFF) and the two create paths (`voxPopApi`). Nobody flipped the
+**browser's default client**. In `packages/web-api/client.ts`, `api` resolves its
+base from `NEXT_PUBLIC_CORE_API_BASE_URL`; only the `.voxPop` namespace targets
+the BFF. So `authenticatedApi.patchData('/users/me', …)` goes to **core-api,
+from the user's browser, in prod, today**.
+
+Live core-api call sites (excluding the `SAME_ORIGIN_PATHS` carve-out —
+`/auth/session` + `/atproto/*` stay on apps/web by design):
+
+| Path | Call site | On the BFF? |
+|---|---|---|
+| `PATCH /users/me` | `SettingsForm.tsx` ×2, `use-onboarding.ts` | ⚠️ **Gap** — BFF has `GET /users/me` only |
+| `POST /users/me/delete` | `SettingsForm.tsx` | ⚠️ **Gap** |
+| `POST /atproto/disconnect` | `SettingsForm.tsx` | ⚠️ **Gap** (and NOT in the same-origin carve-out, so it really is core-api) |
+| `PATCH /prompts/:id/status` | `PromptActionBar.tsx`, `PerformanceDetailPanel.tsx` | ⚠️ **Gap** |
+| `POST /users/me/call-forwarding/verify`, `DELETE /users/me/call-forwarding` | `CallForwardingSetup.tsx` (via the **unauthenticated** `api` client — worth a look while you're there) | ⚠️ **Gap** — BFF has only the system-auth `by-phone`/`by-dedicated` lookups |
+| `POST /users/switch-org` | `OrgContextSwitcher.tsx` | ✅ |
+| `PATCH /replies/:id/status` | `use-reply-status.ts` | ✅ |
+| `PATCH /replies/:id/notes` | `ReplyDetailPanel.tsx` | ✅ |
+| `POST /notifications/register-token`, `/disable-token` | `use-notifications.ts` | ✅ |
+| `POST /replies` | `PublicPrompt.tsx` (legacy branch; the BFF branch already goes through `voxPop`) | ✅ — delete the legacy branch |
+
+**Shape of the work:**
+
+1. Port the five gap routes onto the BFF (`PATCH /users/me`, `POST /users/me/delete`,
+   `POST /atproto/disconnect`, `PATCH /prompts/:postId/status`, user-facing
+   call-forwarding). Prompt *status* is the interesting one — "archived" is an
+   app-layer lifecycle concept, so it likely belongs in `prompt_app_state`
+   alongside `replyCount`, NOT as an Antiphony post mutation. Decide that first.
+2. **Flip the default base:** point `api` / `authenticatedApi` at the BFF and
+   collapse the `.voxPop` namespace into it (it becomes the only base). Keep
+   `SAME_ORIGIN_PATHS` exactly as-is.
+3. Delete `NEXT_PUBLIC_CORE_API_BASE_URL` + `CORE_API_BASE_URL` from the root
+   `apphosting.yaml`, and drop the core-api origin from the CSP `connect-src`
+   in both `next.config.mjs` files.
+
+**Deploy order is safety-critical here** (unlike Stream B): the BFF routes must
+be live *before* the web flip, per the constraint at the top of this doc.
+
+### Stream I — embed consolidation (one embed, not two)
+
+There are two implementations of the embed, and the redundant one is **dead by
+construction**:
+
+- `apps/embed` (`embed.voxpop.audio`, static Vite) — the real one. oembed's
+  iframe `src` and the prompt page's `<link rel=canonical>` both point here.
+  Cookie-less origin, frame-anywhere.
+- `apps/public`'s `?mode=embed` branch (`EmbedPublicPrompt` + `public/widget.js`)
+  — **cannot be framed by a customer's site at all.** `apps/public/src/middleware.ts`
+  sets `frame-ancestors 'self' <embed origin>` on prompt pages (clickjacking
+  control — `prompts.` carries the responder session cookie). So
+  `widget.js`, which frames `prompts.voxpop.audio/@h/id?mode=embed` from a
+  third-party page, is refused by the browser. It's a leftover from when
+  apps/web served the embed itself.
+
+Two implementations of one surface = drift, and it already bit: the `?mode=embed`
+branch passed apps/public's **own** origin as the pending-upload base, so
+embed-mode uploads 404'd against a route that only exists on the BFF (found and
+fixed in Stream B).
+
+**Do:** delete `EmbedPublicPrompt`, the `mode` param plumbing in
+`[handle]/[promptId]/page.tsx` + `generateMetadata`'s embed-canonical branch,
+and `apps/public/public/widget.js`; simplify `middleware.ts` (with no framed
+prompt page left, `frame-ancestors 'none'` everywhere — **verify nothing else
+frames prompts.** first). `@vox-pop/embed-ui` stays: it's the shared component
+package, and it's what keeps the two surfaces looking identical. **Keep the apps
+separate** — the separate cookie-less origin is the security property that makes
+the embed safe to frame anywhere, and a static bundle is the right shape for a
+third-party iframe.
+
+**Then:** give `apps/embed` an `eslint.config.js` (ESLint 9 flat config). It has
+none, so `npm run lint -w @vox-pop/embed` fails on master today — the workspace
+has never been linted.
 
 ### Stream G — web/public platform plumbing off core-api
 
@@ -221,10 +382,10 @@ a lookup that can never resolve. So the whole flow moves, not just the upload.
    `VITE_VOXPOP_API_BASE_URL`. apps/public's `submitPendingReply` follows the
    same BFF gate as its in-page reply.
 
-**Note (pre-existing, for Stream B):** apps/embed's `VITE_CORE_API_BASE_URL` is
-`https://api.voxpop.audio`, which **does not resolve** today — so the embed's
-prompt-read + audio-proxy calls are already dead in prod. Stream B moves them to
-the BFF and that hostname retires with them.
+**Note (closed by Stream B):** apps/embed's `VITE_CORE_API_BASE_URL` was
+`https://api.voxpop.audio`, which **never resolved** — so the embed's
+prompt-read + audio-proxy calls were already dead in prod. Stream B moved them
+to the BFF and deleted that var; the hostname retired with them.
 
 ### Stream E — atproto-native schema + delete core-api
 
@@ -273,11 +434,30 @@ prompt-create with a real Antiphony blob ref.
   Gives the BFF its first (and only) storage binding: a TTL'd staging buffer,
   deleted once the bytes reach Antiphony.
   - **Deploy order: BFF first, then apps/embed + apps/public.**
-- [ ] B, C, E, F
+- [x] **B — audio reads + the dead `api.voxpop.audio` hostname.** No BFF change
+  and no audio-proxy port: Antiphony already hands back a signed, playable
+  `embed.url`, so both `getAudioProxyUrl` copies were deleted rather than
+  repointed. apps/embed now reads the BFF (two public GETs, joined client-side)
+  and `VITE_CORE_API_BASE_URL` is gone. **No deploy-order constraint** — the BFF
+  routes the embed needs have been live since F5.5/G3; only the clients change.
+- [ ] **C** — telephony off core-api (reads + the reply-write blob upload)
+- [ ] **H** — the browser client off core-api (**new**; the un-planned
+  decommission blocker — `authenticatedApi` still resolves to
+  `NEXT_PUBLIC_CORE_API_BASE_URL` in prod)
+- [ ] **ops** — decommission the `vox-pop-core-api` App Hosting backend (Brad).
+  Gated on C + H, not on E2: the backend builds from the retired
+  `bbthorson-vox-pop-core` mirror, so it can die before the code does.
+- [ ] **E2** — delete `apps/core-api` + `packages/core`, prune `@vox-pop/core`,
+  retire the `CORE_API_BASE_URL` default in `server-proxy-http.ts` /
+  `core-api-fetch.ts`, repoint local `dev:stack` at the BFF
+- [ ] **I** — embed consolidation (delete apps/public's dead `?mode=embed`
+  surface) + an eslint config for `apps/embed`
+- [ ] **F** — verify
 
 ### Suggested order from here
 
-`B` (audio reads/embed — also fixes the dead `api.voxpop.audio` in apps/embed) →
-`C` (telephony; its reply-write needs D's blob upload) → `E2` (delete
-`apps/core-api` + `packages/core`, prune env, decommission the backend) →
-`F` (verify). D and E1 are done.
+`C` → `H` → **decommission (ops)** → `E2` → `I` → `F`. B, D and E1 are done.
+
+C and H are the two things standing between here and turning the backend off;
+see **Decommission preconditions** above for what breaks if you don't. E2 is
+pure code deletion and can land after the backend is already dark.

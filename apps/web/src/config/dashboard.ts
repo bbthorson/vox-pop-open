@@ -12,7 +12,7 @@ export const DASHBOARD_CONFIG = {
 
 export type FilterType = typeof DASHBOARD_CONFIG.FILTERS[number]['value'];
 
-// `getAudioProxyUrl` moved to @vox-pop/web-api/audio (shared by inbox + the
-// future apps/public capture surface — see specs/apps-public-split.md § Gotcha
-// 7). Re-exported here so existing dashboard call sites stay unchanged.
-export { getAudioProxyUrl } from '@vox-pop/web-api/audio';
+// `getAudioProxyUrl` is gone (Stream 4 F7 B). Audio URLs arrive from the BFF
+// already resolved — Antiphony hydrates `embed.url` to a signed Storage URL —
+// so playback sites now use `record.audioUrl` as-is. The core-api proxy the
+// helper wrapped retires with core-api.
