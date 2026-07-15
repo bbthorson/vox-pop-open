@@ -10,7 +10,6 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@antiphony/core": "*",
     "@antiphony/shared": "*",
     "@vox-pop/hosted": "*",
     "jose": "^4.15.9",

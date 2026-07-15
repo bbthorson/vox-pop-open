@@ -32,13 +32,13 @@ export const dynamic = 'force-dynamic';
 const SYSTEM_CALL_TIMEOUT_MS = 5_000;
 
 /**
- * Base URL for the AT Proto identity system endpoints. These moved off the
- * retiring core-api onto the Vox Pop BFF (Stream 4 F7 A2), so prefer
- * `VOXPOP_API_BASE_URL` and fall back to `CORE_API_BASE_URL` only for a
- * transitional deploy where the BFF var isn't set yet.
+ * Base URL for the AT Proto identity system endpoints. These moved off core-api
+ * onto the Vox Pop BFF (Stream 4 F7 A2); `VOXPOP_API_BASE_URL` is the base. The
+ * `CORE_API_BASE_URL` fallback was retired in E2 with core-api. Returns
+ * `undefined` when unset so the caller surfaces the misconfig as its own error.
  */
 function atprotoSystemBase(): string | undefined {
-    return process.env.VOXPOP_API_BASE_URL ?? process.env.CORE_API_BASE_URL;
+    return process.env.VOXPOP_API_BASE_URL;
 }
 
 /** Call the BFF to store {handle, did} on an existing user (connect flow). */

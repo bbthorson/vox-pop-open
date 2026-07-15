@@ -456,15 +456,37 @@ to the BFF and deleted that var; the hostname retired with them.
 
 ### Stream E — atproto-native schema + delete core-api
 
-- E1: `packages/shared` `BlobRefSchema.ref` → `z.object({ $link: z.string().min(1) })`
-  (no union needed once legacy readers are gone). Fix shared records/audio
-  fallout.
-- E2: delete `apps/core-api` + `packages/core`, prune `@vox-pop/core`, fix
-  fallout. Decommission the `vox-pop-core-api` App Hosting backend (ops — Brad).
-  Env cleanup across deploys: `CORE_API_BASE_URL`,
-  `NEXT_PUBLIC_CORE_API_BASE_URL`, `VITE_CORE_API_BASE_URL`, and core-api's
-  `SYSTEM_AUTH_TOKEN` audience. Update `url-migration.md` +
-  `stream4-forward-plan.md` (F7 done).
+- E1 (done, folded into D pt.1): `packages/shared` `BlobRefSchema.ref` →
+  `z.object({ $link: z.string().min(1) })`.
+- **E2 (✅ DONE 2026-07-14): `apps/core-api` and `packages/core` are deleted.**
+  What that actually took, beyond `git rm`:
+  - **`auth-port` was NOT deleted — it was relocated.** It's a *browser* auth
+    contract (Firebase adapters, OTP, React hooks) that had no business in the
+    server-side domain package; it moved to `packages/web-auth/ports/`. Moving it
+    surfaced a latent exhaustiveness bug (`credential-in-use` unhandled in a test
+    switch) that `packages/core`'s tsconfig had never typechecked.
+  - **`server-proxy-http.ts` rewritten BFF-only.** Every method had carried a
+    `VOXPOP_API_BASE_URL ?? core-api` fallback arm; that arm now pointed at
+    nothing, so it's gone and the base is **required** (unset ⇒ throw, not a 404
+    storm). The by-uid profile read that used to silently fall back to core-api's
+    addressable `/users/{uid}` now **throws for any non-viewer uid** — exactly
+    what the pre-E2 comment said must happen. `server-proxy-types.ts` no longer
+    derives signatures from the deleted service classes; it states them
+    explicitly against the shared VIEW types. `core-api-fetch.ts` deleted.
+  - **The two org reads (`getPromptsForOrgContext`, `getCachedOrgProfileData`)
+    stay** — the BFF's `/{orgId}/prompts` + `/slug/{slug}/profile` relay onward
+    to the *deployed* core-api backend, which the ops decommission turns off, not
+    this source deletion. Orgs are deferred; when the backend goes dark those two
+    404 → empty/null, the honest answer for an unused feature.
+  - **Env + config cleanup**: `CORE_API_BASE_URL` removed from `apphosting.yaml`,
+    the `.env` files, and the four remaining `?? CORE_API_BASE_URL` fallbacks
+    (rate-limit, session-management, atproto client + callback — all BFF routes
+    now, base required). `@antiphony/core` pruned from 5 packages' deps +
+    tsconfig/vitest aliases. Root `dev:stack` boots the BFF (`:8091`), not
+    core-api; root `lint` drops the two deleted workspaces.
+  - **Still ops (Brad), still separate from this**: turn off the deployed
+    `vox-pop-core-api` App Hosting backend. Nothing in the repo points at it, so
+    it can die whenever. `VITE_CORE_API_BASE_URL` retired back in Stream B.
 
 ### Stream F — verify
 
@@ -528,23 +550,25 @@ prompt-create with a real Antiphony blob ref.
   Prompt `status` lives in `prompt_app_state`, not in the Antiphony record.
   - **Deploy order (safety-critical): BFF (pt.1) first, then apps/web + apps/public.**
 - [ ] **ops** — decommission the `vox-pop-core-api` App Hosting backend (Brad).
-  Gated on C + H, not on E2: the backend builds from the retired
-  `bbthorson-vox-pop-core` mirror, so it can die before the code does.
-- [ ] **E2** — delete `apps/core-api` + `packages/core`, prune `@vox-pop/core`,
-  retire the `CORE_API_BASE_URL` default in `server-proxy-http.ts` /
-  `core-api-fetch.ts`, repoint local `dev:stack` at the BFF
+  Now fully unblocked: nothing in the repo references it. The backend builds from
+  the retired `bbthorson-vox-pop-core` mirror, so deleting the source (E2) didn't
+  touch it — the deployed service keeps running until this switch is thrown.
+- [x] **E2 — `apps/core-api` + `packages/core` deleted; the `CORE_API_BASE_URL`
+  fallbacks retired.** `auth-port` relocated to `packages/web-auth` (it's a
+  browser contract); `server-proxy-http.ts` rewritten BFF-only (base required,
+  by-uid throws for non-viewers); `core-api-fetch.ts` deleted; `@antiphony/core`
+  pruned from 5 packages; `dev:stack`/`lint`/env/CSP cleaned. See Stream E above.
 - [ ] **I** — embed consolidation (delete apps/public's dead `?mode=embed`
   surface) + an eslint config for `apps/embed`
 - [ ] **F** — verify
 
 ### Suggested order from here
 
-**decommission (ops)** → `E2` → `I` → `F`. B, C, D, E1 and H are done.
+**decommission (ops)** → `I` → `F`. B, C, D, E1, H and **E2** are done.
 
-**Nothing in prod calls core-api from a client any more** — both blockers (C, H)
-are cleared, so the `vox-pop-core-api` App Hosting backend can be turned off as
-soon as H pt.2 is deployed. E2 is pure code deletion and can land after the
-backend is already dark.
+**Nothing in the repo calls core-api anymore** — client OR server. The
+`vox-pop-core-api` App Hosting backend can be turned off (the one remaining ops
+step); the source that used to talk to it is already gone.
 
 **Known gaps carried forward** (deliberate, neither a regression):
 - No settings UI for voicemail routing (F7 C) — the API ships, the screen doesn't.

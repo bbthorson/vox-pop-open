@@ -7,16 +7,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Vox Pop is an engagement and productivity tool for content creators and podcasters. It enables creators to capture high-quality audio responses from their audience.
 
 **Tech Stack:**
-*   **Open-core API:** Hono (`apps/core-api`) + firebase-admin; serves `/api/v1/*` for apps/web RSC and direct embed clients (and future mobile clients).
-    *   **⚠️ The open core has graduated to its own repo (2026-06-27):** the protocol/core (`apps/core-api`, `packages/core`, `packages/shared`, `lexicons/`, …) now lives in the **standalone [`bbthorson/antiphony`](https://github.com/bbthorson/antiphony)** repo (deployed at `api.antiphony.dev` / `docs.antiphony.dev`; `@antiphony/shared` published on npm). **That repo is authoritative** for all Antiphony open-core work.
-    *   **Editing discipline:** Antiphony open-core changes (protocol, lexicons, core-api, shared schemas) go in **`bbthorson/antiphony`**, NOT here. The copies of those subtrees in *this* repo are **frozen legacy** that the existing Vox Pop `vox-pop-core-api` still runs; they'll be removed once apps/web migrates onto the Antiphony API (Stream 4). The old public mirror (`bbthorson/vox-pop-core`) and its auto-sync (`sync-public-core.yml`) are **retired** — see `docs/4b-carveout-runbook.md` (historical).
-*   **Frontend (Web):** Next.js (App Router), React, Tailwind CSS, Shadcn/UI (`apps/web`). Pure HTTP client of `apps/core-api` via `serverProxy` + `CORE_API_BASE_URL`.
+*   **App API (BFF):** Hono (`apps/vox-pop-api`) on Cloud Run; serves `/api/v1/*` for apps/web RSC + apps/public + apps/embed + apps/telephony. It's the **app-layer composition service**: it owns Vox Pop app data (connectors, orgs, screening, notifications, per-post/per-reply app-enrichment) in Firebase, and calls the **Antiphony platform** (`api.antiphony.dev`) over HTTP for the canonical audio posts/replies/audio blobs. Spec: `specs/vox-pop-bff.md`.
+    *   **⚠️ `apps/core-api` + `packages/core` were DELETED in Stream 4 E2 (2026-07-14).** The open-core protocol/platform lives in the standalone [`bbthorson/antiphony`](https://github.com/bbthorson/antiphony) repo (deployed at `api.antiphony.dev`; `@antiphony/shared` published on npm) — **that repo is authoritative** for protocol/lexicon/platform work. Nothing in *this* repo calls the old `vox-pop-core-api` backend anymore; that deployed service is pending an ops decommission.
+*   **Frontend (Web):** Next.js (App Router), React, Tailwind CSS, Shadcn/UI (`apps/web`). Pure HTTP client of the BFF via `serverProxy` (RSC, `VOXPOP_API_BASE_URL`) and `authenticatedApi` (browser, `NEXT_PUBLIC_VOXPOP_API_BASE_URL`).
 *   **Frontend (Mobile):** *None currently.* The prior Expo app (`apps/mobile`) was removed 2026-06; a rebuild around a new set of workflows is planned. See `specs/mobile-app.md` (being reworked).
 *   **Backend services:** Firebase (Auth, Firestore, Storage, Cloud Functions).
 *   **AI:** Gemini Pro 1.5 (Transcription, Summarization), in `functions/`.
 *   **Testing:** Vitest, Playwright.
-*   **Operations:** pino (`apps/core-api`); Winston (`apps/web` — migrating to pino post-Phase-4a). Firestore-backed rate limiting.
-*   **Validation:** Zod — shared schemas in `packages/shared` (records, views, request codecs) consumed by core-api, web, and functions.
+*   **Operations:** pino (`apps/vox-pop-api`); Winston (`apps/web` — migrating to pino). Firestore-backed rate limiting.
+*   **Validation:** Zod — shared schemas in `packages/shared` (`@antiphony/shared`: records, views, request codecs) consumed by the BFF, web, and functions.
 
 ---
 
@@ -26,23 +25,23 @@ Vox Pop is an engagement and productivity tool for content creators and podcaste
 
 **Dev servers:**
 ```bash
-npm run dev:stack                               # full stack: emulators + core-api + web + seed (preferred)
+npm run dev:stack                               # full stack: emulators + BFF + web + seed (preferred)
 npm run doctor                                  # preflight: Node 22, Java on PATH, firebase CLI, free ports
 
 # Individual pieces (see docs/local-dev.md):
 npm run dev                                     # apps/web — http://localhost:3000
-PORT=8090 VOXPOP_USE_EMULATOR=true npm run dev -w @vox-pop/core-api   # apps/core-api — http://localhost:8090
+PORT=8091 VOXPOP_USE_EMULATOR=true npm run dev -w @vox-pop/api   # the BFF — http://localhost:8091
 npx firebase emulators:start --only auth,firestore,storage --project vox-pop-simple
 ```
-Requires Node 22 (not 25 — breaks core-api's tsx dev) and a JDK on PATH (emulators).
-core-api runs on :8090 locally because the firestore emulator owns :8080. Emulator
-dev config is committed at `apps/web/.env.development`.
+Requires Node 22 (not 25 — breaks the tsx dev runner) and a JDK on PATH (emulators).
+The BFF runs on :8091 locally (the firestore emulator owns :8080). Emulator dev
+config is committed at `apps/web/.env.development`.
 
 **Tests:**
 ```bash
 npm run test -w @vox-pop/web                    # all web tests
-npm run test -w @vox-pop/core-api               # all core-api tests
-npm run test -w @vox-pop/core                   # all core package tests
+npm run test -w @vox-pop/api                    # all BFF tests
+npm run test -w @vox-pop/web-api                # serverProxy / client / transport
 npm run test -w @vox-pop/web -- src/path/to/foo.test.ts   # single file
 npm run test:e2e -w @vox-pop/web                # Playwright e2e
 ```
@@ -51,7 +50,7 @@ npm run test:e2e -w @vox-pop/web                # Playwright e2e
 ```bash
 npm run typecheck                               # all workspaces
 npm run lint                                    # all workspaces
-npm run lint -w @vox-pop/core-api               # single workspace
+npm run lint -w @vox-pop/api                    # single workspace
 ```
 
 **Other:**
@@ -63,52 +62,52 @@ npm run seed:dev -w @vox-pop/web                # seed dev Firestore data
 
 ## Architecture
 
-### Three-Tier Topology
+### Topology
 
 | Tier | Deployable | Role |
 |------|-----------|------|
-| **Tier 1 — core** | `apps/core-api/` (Hono on Firebase App Hosting) | Canonical records (prompts, replies, users), public REST API. Open source. |
-| **Tier 2 — hosted** | `functions/` (Cloud Functions), `apps/telephony/` | AI enrichment, channel adapters (SIP/telephony), async triggers. Permanently closed. |
-| **Tier 3 — clients** | `apps/web/`, `apps/embed/` (mobile rebuild planned) | UI surfaces; pure HTTP consumers of Tier 1 + Tier 2. |
+| **Platform** | Antiphony (`api.antiphony.dev`, **separate repo** `bbthorson/antiphony`) | Canonical audio posts/replies/blobs, the atproto lexicon layer. Called by the BFF over HTTP. Not in this repo. |
+| **App API (BFF)** | `apps/vox-pop-api/` (Hono on Cloud Run) | App-layer composition: owns Vox Pop app data + app-enrichment in Firebase, fronts the platform for canonical records. The single API origin for every client below. |
+| **Hosted** | `functions/` (Cloud Functions), `apps/telephony/` | AI enrichment, channel adapters (SIP/telephony), async triggers. |
+| **Clients** | `apps/web/`, `apps/public/`, `apps/embed/` (mobile rebuild planned) | UI surfaces; pure HTTP consumers of the BFF. |
 
-### core-api Hexagonal Structure
+### BFF Hexagonal Structure
 
 ```
-apps/core-api/src/
+apps/vox-pop-api/src/
   adapters/
     inbound/rest/        # Hono route handlers — one file per resource group
-                         #   (e.g. users-me.ts, prompts.ts, replies.ts)
-    outbound/firebase/   # Firebase-wired dependency bindings
-                         #   core-services-firebase.ts — CoreServices aggregate
-                         #   *-dependencies.ts — one per domain (prompts, replies, users…)
-  use-cases/             # Cross-resource orchestration (currently sparse)
-  lib/                   # Shared utilities (auth middleware, rate-limit, error-envelope, logger)
+                         #   (e.g. users-me.ts, prompts.ts, replies.ts, system-*.ts)
+    outbound/firebase/   # Firebase-wired bindings (app data + app-enrichment)
+  lib/                   # antiphony-client (HTTP to the platform), auth, idempotency,
+                         #   composed-reply-view, prompt-ownership, error-envelope, …
   middleware/            # Hono middleware (auth, rate-limit, request-id)
-packages/core/
-  services/              # Domain services — NO Firebase imports allowed here
-  ports/                 # Interfaces that outbound adapters implement (auth-port, core-services…)
-packages/shared/
-  types/records.ts       # Raw Firestore document shapes
+packages/hosted/         # App-layer domain services (organizations, screening, …)
+packages/shared/         # @antiphony/shared — schemas shared with the platform
+  types/records.ts       # Raw Firestore / lexicon document shapes
   types/views.ts         # Hydrated client-facing shapes
   api-codecs.ts          # Zod request/response validation schemas
 ```
 
-`packages/core/` has `firebase-admin` and `firebase/*` banned via ESLint. All Firebase-specific code lives in `apps/core-api/src/adapters/outbound/firebase/`.
+App-layer changes go here; canonical protocol/lexicon/platform changes go in the
+`bbthorson/antiphony` repo (see the Tech Stack note). `apps/core-api` +
+`packages/core` were deleted in Stream 4 E2.
 
-### apps/web → core-api Bridge (serverProxy)
+### apps/web → BFF Bridge (serverProxy + authenticatedApi)
 
-RSC components MUST NOT call `services/` directly. They go through:
+- **RSC** components MUST go through `serverProxy`
+  (`packages/web-api/server-proxy.ts` → `server-proxy-http.ts`), which HTTP-calls
+  the BFF's `/api/v1/*` with the session cookie forwarded as a Bearer header, and
+  adapts the BFF's Antiphony-composed wire shapes to `PromptView`/`ReplyView`.
+  Base is `VOXPOP_API_BASE_URL` — **required**, no fallback (E2). `getCached*`
+  methods wrap calls in React `cache()` for request-scoped dedup.
+- **Browser** components go through `authenticatedApi` (`packages/web-api/client.ts`
+  → base `NEXT_PUBLIC_VOXPOP_API_BASE_URL`). The browser hooks adapt the same wire
+  shapes via `packages/web-api/bff-reads.ts`.
 
-```
-RSC component
-  → serverProxy (apps/web/src/lib/api/server-proxy.ts)
-    → httpImpl (server-proxy-http.ts) — HTTP call to core-api /api/v1/*
-      — session cookie forwarded as Bearer Authorization header
-```
-
-`serverProxy` methods named `getCached*` wrap calls in React `cache()` for request-scoped deduplication.
-
-**apps/web remaining v1 routes** (in `apps/web/src/app/api/v1/`): only `auth/`, `atproto/`, and `csp-report/` remain — everything else migrated to core-api in Phase 4a.
+**apps/web remaining same-origin v1 routes** (`apps/web/src/app/api/v1/`): only
+`auth/session`, the `atproto/*` OAuth cluster, and `csp-report/` — everything else
+is on the BFF. See `SAME_ORIGIN_PATHS` in `packages/web-api/client.ts`.
 
 ### Data Model (Record / View / Enrichment)
 
@@ -141,16 +140,16 @@ Use `errorEnvelope(c, ...)` for every error site — never construct error shape
 
 ### Auth Flow
 
-- **Server-side (RSC):** Session cookie forwarded as `Authorization: Bearer <cookie>` in `serverProxy`. Verified by core-api via Firebase Admin SDK.
+- **Server-side (RSC):** Session cookie forwarded as `Authorization: Bearer <cookie>` in `serverProxy`. Verified by the BFF via Firebase Admin SDK.
 - **Client-side:** Get `authenticatedApi` from `useAuthenticatedApi()` (AuthPort). Never construct Bearer headers manually in components — token handling belongs in the transport layer.
 - **AuthPort adapters** live in `apps/web/src/lib/auth/`: `firebase-adapter.ts` (real), `stub-adapter.ts` (unauthenticated routes).
 - **AppLayout trap:** `AppLayout` renders above `AuthenticatedProviders`, so `useAuthState()` there resolves to the stub adapter (signed-out). Don't call auth hooks in the root layout.
 
 ### Rate Limiting
 
-Shared Firestore-backed presets used in both tiers:
-- **core-api**: `rateLimit(RATE_LIMITS.<preset>)` as Hono middleware per-route.
-- **apps/web**: `rateLimit(req, RATE_LIMITS.<preset>)` wrapping the Next.js handler.
+Shared Firestore-backed presets:
+- **BFF (`apps/vox-pop-api`)**: `rateLimit(RATE_LIMITS.<preset>)` as Hono middleware per-route.
+- **apps/web same-origin routes**: `rateLimit(req, RATE_LIMITS.<preset>)` wrapping the Next.js handler (delegates to the BFF's `/api/v1/system/rate-limit/check`).
 
 Presets: `write` (10/15min), `read` (60/min), `auth` (5/min), `hourly` (20/hr), `sensitive` (5/hr), `burst` (20/min), `standard` (10/min).
 
@@ -162,7 +161,7 @@ Presets: `write` (10/15min), `read` (60/min), `auth` (5/min), `hourly` (20/hr), 
 *   **Docs Rule:** Complex code requires comments.
 *   **Public-First API:** Build APIs as if they are for public consumption. Ensure proper Zod validation always.
 *   **Auth Hygiene:** Never manually construct Bearer headers in components. Use `authenticatedApi` (from `useAuthenticatedApi()`) for authenticated requests, `api` for public ones. Token handling is a transport concern, not a component concern. See `specs/auth-architecture.md` for details.
-*   **No Server Actions:** No `use server` in RSC components. All request handlers live in `apps/web/src/app/api/*` or `apps/core-api/src/adapters/inbound/rest/*`.
+*   **No Server Actions:** No `use server` in RSC components. All request handlers live in `apps/web/src/app/api/*` or `apps/vox-pop-api/src/adapters/inbound/rest/*`.
 *   **No Raw Casts:** Never use `as User` or `any`. Zod validates every DB read and API input/output.
 *   **Paid Features:** Record gate in `docs/feature-gates.md`, ship ungated. One consolidated pass adds all gates before beta.
 

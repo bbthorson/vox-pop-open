@@ -1,6 +1,5 @@
 import { requireSession } from '@/lib/auth/require-session';
 import { serverProxy } from '@vox-pop/web-api/server-proxy';
-import { CoreApiFetchError } from '@vox-pop/web-api/core-api-fetch';
 import type { ReplyView } from 'shared/types/views';
 import { toReplyViewPublic } from 'shared/types/views';
 import { HydrationBoundary, dehydrate, QueryClient } from '@tanstack/react-query';
@@ -70,15 +69,10 @@ export default async function DashboardPage(props: PageProps) {
           // than crash the entire dashboard. Logs enough detail to diagnose
           // the upstream cause next time it fires.
           .catch((err: unknown) => {
-            let status: number | string = 'unknown';
-            let path = '/api/v1/replies/feed';
-            if (err instanceof CoreApiFetchError) {
-              status = err.status;
-              path = err.path;
-            }
             const message = err instanceof Error ? err.message : String(err);
             console.error(
-              `[dashboard] SSR replies-feed hydration failed (status=${status}, path=${path}); falling back to client-side fetch:`,
+              '[dashboard] SSR replies-feed hydration failed (path=/api/v1/replies/feed); ' +
+                'falling back to client-side fetch:',
               message,
             );
             return null;

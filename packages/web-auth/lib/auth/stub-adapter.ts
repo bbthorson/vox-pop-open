@@ -42,7 +42,7 @@ import {
     type LinkPhoneOptions,
     type ConfirmLinkPhoneOptions,
     type Result,
-} from '@antiphony/core/ports/auth-port';
+} from '@vox-pop/web-auth/ports/auth-port';
 
 /** The single state the stub ever reports — anonymous, and settled. */
 const SIGNED_OUT: AuthState = { status: 'signed-out' };

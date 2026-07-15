@@ -45,7 +45,7 @@
  */
 
 import React, { createContext, useContext, useSyncExternalStore } from 'react';
-import type { AuthPort, AuthState } from '@antiphony/core/ports/auth-port';
+import type { AuthPort, AuthState } from '@vox-pop/web-auth/ports/auth-port';
 import { stubAuthAdapter } from '@vox-pop/web-auth/lib/auth/stub-adapter';
 
 /**

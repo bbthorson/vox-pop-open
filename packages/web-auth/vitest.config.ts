@@ -11,7 +11,6 @@ export default defineConfig({
             // Cross-package source aliases (mirror apps/web vitest) so tests run
             // against package source, not a built dist.
             '@vox-pop/web-api': path.resolve(__dirname, '../web-api'),
-            '@antiphony/core': path.resolve(__dirname, '../core'),
             '@vox-pop/ui': path.resolve(__dirname, '../ui/src'),
             'shared': path.resolve(__dirname, '../shared'),
         },

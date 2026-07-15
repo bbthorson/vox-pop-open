@@ -1,47 +1,65 @@
-import type { PromptService } from '@antiphony/core/services/prompts';
-import type { FeedService } from '@antiphony/core/services/feeds';
-import type { UserService } from '@antiphony/core/services/users';
-// OrganizationService relocated to @vox-pop/hosted in Stream 4 Phase A3
-// (organizations are an app concern). Type-only import for the serverProxy
-// contract; resolves via the `@vox-pop/hosted/*` tsconfig path.
-import type { OrganizationService } from '@vox-pop/hosted/services/organizations';
-import type { ReplyFeedFilters } from '@antiphony/core/services/replies';
-import type { ReplyView } from 'shared/types/views';
+import type {
+    PromptView,
+    ReplyView,
+    EnrichedReplier,
+    HandleResolution,
+    UserProfileData,
+    OrganizationView,
+    ProfileView,
+} from 'shared/types/views';
+
+/**
+ * Filters for the cross-prompt reply feed.
+ *
+ * **Relocated here from `@antiphony/core/services/replies` in Stream 4 E2**, when
+ * `packages/core` was deleted with core-api. The BFF feed doesn't apply these
+ * server-side (they're app-layer enrichment concerns with no Antiphony analogue,
+ * so the client filters), but the type still shapes the SSR-seed / client-hook
+ * cache key, so it lives on next to the contract that uses it.
+ */
+export interface ReplyFeedFilters {
+    promptId?: string;
+    status?: 'live' | 'archived' | 'all';
+    dateFrom?: Date;
+    dateTo?: Date;
+    readStatus?: 'read' | 'unread' | 'all';
+    /** Restrict to replies authored by this uid across the viewer's prompts. */
+    authorUid?: string;
+}
 
 /**
  * Contract for the `serverProxy` API surface — what RSC code can call.
  *
- * Historically this type was `typeof inprocessImpl` (derived from the
- * in-process Firebase-bound shim that lived in `server-proxy-inprocess.ts`).
- * That shim was retired once every method moved to `httpImpl` (PR #411
- * completed the strangler), so the contract now lives in its own file —
- * decoupled from any implementation. The name `InprocessImpl` is preserved
- * for diff minimality; a future PR can rename to `ServerProxyContract` if
- * we want.
- *
- * Where signatures come from:
- *   - Most methods reuse the corresponding service-class method types via
- *     indexed access (e.g. `PromptService['getPromptData']`). When the
- *     service signature changes, the proxy contract picks it up automatically.
- *   - The three reply orchestrators (`getRepliesForPrompt`, `getFeed`,
- *     `getById`) have hand-written signatures because they don't 1:1 map
- *     to a single underlying service method — the proxy collapses
- *     orchestration into the caller-facing shape.
- *   - The `getCached*` methods (React `cache()` wrappers) reuse the
- *     underlying service method's signature; the cache wrapper is
- *     transparent.
+ * The name `InprocessImpl` is historical: this used to be `typeof
+ * inprocessImpl`, derived from an in-process Firebase-bound shim (retired in PR
+ * #411 when the strangler completed). It later derived its signatures via
+ * indexed access from the `@antiphony/core` service classes — until **Stream 4
+ * E2** deleted that package with core-api, at which point the signatures became
+ * the explicit, self-contained shapes below. That's a strict improvement: the
+ * contract is now stated in terms of the shared VIEW types the methods actually
+ * return, not the internal service methods that used to produce them.
  */
 export interface InprocessImpl {
     prompts: {
-        getPromptsForUser: PromptService['getPromptsForUser'];
-        getPromptsForOrgContext: PromptService['getPromptsForOrgContext'];
-        getPromptData: PromptService['getPromptData'];
-        getCachedPromptData: PromptService['getPromptData'];
+        getPromptsForUser: (
+            userId: string,
+            limit?: number,
+            lastPromptId?: string,
+            publicOnly?: boolean,
+        ) => Promise<PromptView[]>;
+        getPromptsForOrgContext: (
+            orgId: string,
+            limit?: number,
+            lastPromptId?: string,
+            publicOnly?: boolean,
+        ) => Promise<PromptView[]>;
+        getPromptData: (promptId: string) => Promise<PromptView | null>;
+        getCachedPromptData: (promptId: string) => Promise<PromptView | null>;
     };
     replies: {
-        // Caller-facing shape — the orchestrator collapses the service's
-        // `(viewerUid, prompt, recipient, options?)` signature down to the
-        // identifiers needed to re-derive server-side.
+        // Caller-facing shape — the orchestrator collapses the underlying
+        // `(viewerUid, prompt, recipient, options?)` down to the identifiers
+        // needed to re-derive server-side.
         getRepliesForPrompt: (
             promptId: string,
             viewerUid: string | null,
@@ -54,20 +72,20 @@ export interface InprocessImpl {
         getById: (replyId: string) => Promise<ReplyView | null>;
     };
     feeds: {
-        getPeopleList: FeedService['getPeopleList'];
-        // `getCached*` are React `cache()` wrappers around the underlying
-        // FeedService methods; same signatures.
-        getCachedUserProfileData: FeedService['getUserProfileData'];
-        getCachedHandleResolution: FeedService['resolveHandle'];
-        getCachedOrgProfileData: FeedService['getOrgProfileData'];
+        getPeopleList: (userId: string, orgId?: string | null) => Promise<EnrichedReplier[]>;
+        getCachedUserProfileData: (handle: string) => Promise<UserProfileData | null>;
+        getCachedHandleResolution: (handle: string) => Promise<HandleResolution | null>;
+        getCachedOrgProfileData: (
+            slug: string,
+        ) => Promise<{ org: OrganizationView; prompts: PromptView[] } | null>;
     };
     users: {
-        getCachedUserByUid: UserService['getUserDataByUid'];
-        getCachedUserData: UserService['getUserData'];
-        getUserDataByUid: UserService['getUserDataByUid'];
-        getAllPublicHandles: UserService['getAllPublicHandles'];
+        getCachedUserByUid: (uid: string) => Promise<ProfileView | null>;
+        getCachedUserData: (handle: string) => Promise<ProfileView | null>;
+        getUserDataByUid: (uid: string) => Promise<ProfileView | null>;
+        getAllPublicHandles: () => Promise<string[]>;
     };
     organizations: {
-        getUserOrganizations: OrganizationService['getUserOrganizations'];
+        getUserOrganizations: (userId: string) => Promise<OrganizationView[]>;
     };
 }

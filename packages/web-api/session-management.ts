@@ -15,14 +15,12 @@ import logger from './logger';
  * check via `adminAuth.verifySessionCookie(...)` are replaced with an
  * HTTP fetch + the Stage 3 `sessionVerifier` respectively.
  *
- * Stream 4 F7 G1: the mint endpoint moved off the retiring core-api onto
- * the Vox Pop BFF. We now prefer `VOXPOP_API_BASE_URL` and fall back to
- * `CORE_API_BASE_URL` so the flip is a deploy-ordering concern, not a
- * hard cutover — same as the atproto client repoint.
+ * Stream 4 F7 G1: the mint endpoint moved off core-api onto the Vox Pop
+ * BFF. The base is `VOXPOP_API_BASE_URL`; the `CORE_API_BASE_URL` fallback
+ * was retired in E2 with core-api itself.
  *
  * Config required:
- *   - `VOXPOP_API_BASE_URL` (or `CORE_API_BASE_URL` fallback) — apps/web
- *     → BFF transport.
+ *   - `VOXPOP_API_BASE_URL` — apps/web → BFF transport.
  *   - `SYSTEM_AUTH_TOKEN` — shared secret for system-auth.
  */
 
@@ -42,11 +40,11 @@ class MintInvalidTokenError extends Error {
 }
 
 async function mintSessionCookie(idToken: string, expiresInMs: number): Promise<string> {
-    const base = process.env.VOXPOP_API_BASE_URL ?? process.env.CORE_API_BASE_URL;
+    const base = process.env.VOXPOP_API_BASE_URL;
     const systemToken = process.env.SYSTEM_AUTH_TOKEN;
     if (!base || !systemToken) {
         throw new Error(
-            'VOXPOP_API_BASE_URL (or CORE_API_BASE_URL) or SYSTEM_AUTH_TOKEN not configured — session cookie mint impossible',
+            'VOXPOP_API_BASE_URL or SYSTEM_AUTH_TOKEN not configured — session cookie mint impossible',
         );
     }
 

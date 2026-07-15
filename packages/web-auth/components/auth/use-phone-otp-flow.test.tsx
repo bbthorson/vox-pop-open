@@ -1,8 +1,8 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import type { AuthPort, AuthState, RecaptchaVerifierLike } from '@antiphony/core/ports/auth-port';
-import { ok, err } from '@antiphony/core/ports/auth-port';
+import type { AuthPort, AuthState, RecaptchaVerifierLike } from '@vox-pop/web-auth/ports/auth-port';
+import { ok, err } from '@vox-pop/web-auth/ports/auth-port';
 import { AuthAdapterScope } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { usePhoneOtpFlow } from './use-phone-otp-flow';
 

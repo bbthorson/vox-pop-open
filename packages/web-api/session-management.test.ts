@@ -40,11 +40,9 @@ const originalFetch = global.fetch;
 let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
     cookieStore.clear();
-    // Stream 4 F7 G1: mint moved to the BFF. VOXPOP_API_BASE_URL is preferred;
-    // CORE_API_BASE_URL is the deploy-ordering fallback. Set both to distinct
-    // hosts so tests can assert which one wins.
+    // Stream 4 F7 G1: mint moved to the BFF. VOXPOP_API_BASE_URL is the base;
+    // the CORE_API_BASE_URL fallback was retired in E2 with core-api.
     process.env.VOXPOP_API_BASE_URL = 'http://bff.test';
-    process.env.CORE_API_BASE_URL = 'http://core-api.test';
     process.env.SYSTEM_AUTH_TOKEN = 'test-system-token';
     fetchMock = vi.fn();
     global.fetch = fetchMock as unknown as typeof fetch;
@@ -89,7 +87,6 @@ describe('ensureSessionCookie', () => {
         expect(fetchMock).toHaveBeenCalledTimes(1);
 
         const [url, init] = fetchMock.mock.calls[0];
-        // VOXPOP_API_BASE_URL is preferred over the CORE_API_BASE_URL fallback.
         expect(url).toBe('http://bff.test/api/v1/system/auth/mint-session-cookie');
         expect((init as RequestInit).method).toBe('POST');
         const headers = new Headers((init as RequestInit).headers);
@@ -107,20 +104,16 @@ describe('ensureSessionCookie', () => {
         expect(setCookie?.secure).toBe(true);
     });
 
-    it('falls back to CORE_API_BASE_URL when VOXPOP_API_BASE_URL is unset', async () => {
+    it('500s without calling out when VOXPOP_API_BASE_URL is unset — no core-api fallback survives E2', async () => {
         delete process.env.VOXPOP_API_BASE_URL;
-        fetchMock.mockResolvedValueOnce(
-            new Response(
-                JSON.stringify({ success: true, data: { sessionCookie: 'minted-cookie' } }),
-                { status: 200, headers: { 'Content-Type': 'application/json' } },
-            ),
-        );
 
+        // A missing base is a hard misconfig: the mint throws internally and the
+        // handler surfaces a 500, rather than silently reaching for a deleted
+        // backend. Crucially, nothing is fetched.
         const res = await ensureSessionCookie(reqWith('user-id-token'));
 
-        expect(res.status).toBe(200);
-        const [url] = fetchMock.mock.calls[0];
-        expect(url).toBe('http://core-api.test/api/v1/system/auth/mint-session-cookie');
+        expect(res.status).toBe(500);
+        expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it('returns 401 when the mint endpoint rejects the ID token (INVALID_ID_TOKEN envelope)', async () => {
@@ -154,8 +147,7 @@ describe('ensureSessionCookie', () => {
 
     it('returns 500 when both base URLs are missing', async () => {
         delete process.env.VOXPOP_API_BASE_URL;
-        delete process.env.CORE_API_BASE_URL;
-
+    
         const res = await ensureSessionCookie(reqWith('user-id-token'));
 
         expect(res.status).toBe(500);

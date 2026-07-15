@@ -7,12 +7,11 @@ import logger from './logger';
  * instead of touching Firestore directly via `firebase-admin`. PR-F3b
  * stage 1.
  *
- * Stream 4 F7 G2: the check endpoint moved off the retiring core-api onto
- * the Vox Pop BFF (which already serves this route). We prefer
- * `VOXPOP_API_BASE_URL` and fall back to `CORE_API_BASE_URL` so the flip
- * is deploy-ordering, not a hard cutover. Until this landed, retiring
- * core-api would have silently disabled rate limiting (fail-open) on
- * every remaining apps/web + apps/public route.
+ * Stream 4 F7 G2: the check endpoint moved off core-api onto the Vox Pop
+ * BFF (which serves this route). The base is `VOXPOP_API_BASE_URL`; the
+ * old `CORE_API_BASE_URL` fallback was retired in E2 when core-api was
+ * deleted. If the base is unset the check fails OPEN (see below), so a
+ * misconfigured deploy degrades to "no rate limiting", never to a 500.
  *
  * Public API is unchanged: callers still do
  *
@@ -161,13 +160,13 @@ export async function rateLimit(
 
     // Strip a trailing slash so `${base}/api/v1/...` can't produce a
     // double slash (some proxies 404 on it). Matches session-management.ts.
-    const base = (process.env.VOXPOP_API_BASE_URL ?? process.env.CORE_API_BASE_URL)?.replace(/\/$/, '');
+    const base = process.env.VOXPOP_API_BASE_URL?.replace(/\/$/, '');
     const systemToken = process.env.SYSTEM_AUTH_TOKEN;
     if (!base || !systemToken) {
         // Misconfig — fail OPEN so missing config doesn't 500 every request.
         // The repeated log is the alarm; the request still goes through.
         logger.error(
-            '[RateLimit] VOXPOP_API_BASE_URL (or CORE_API_BASE_URL) or SYSTEM_AUTH_TOKEN not configured — failing open',
+            '[RateLimit] VOXPOP_API_BASE_URL or SYSTEM_AUTH_TOKEN not configured — failing open',
         );
         return null;
     }

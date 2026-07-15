@@ -1,8 +1,8 @@
 import React from 'react';
 import { describe, it, expect } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import type { AuthPort, AuthState } from '@antiphony/core/ports/auth-port';
-import { ok, err } from '@antiphony/core/ports/auth-port';
+import type { AuthPort, AuthState } from '@vox-pop/web-auth/ports/auth-port';
+import { ok, err } from '@vox-pop/web-auth/ports/auth-port';
 import { AuthAdapterScope, useAuthAdapter, useAuthState } from './auth-adapter-scope';
 import { stubAuthAdapter } from '@vox-pop/web-auth/lib/auth/stub-adapter';
 

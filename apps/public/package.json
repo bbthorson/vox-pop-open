@@ -13,7 +13,6 @@
   },
   "dependencies": {
     "@tanstack/react-query": "^5.90.12",
-    "@antiphony/core": "*",
     "@vox-pop/design-tokens": "*",
     "@vox-pop/embed-ui": "*",
     "@antiphony/shared": "*",

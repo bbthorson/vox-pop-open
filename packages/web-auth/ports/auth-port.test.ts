@@ -236,6 +236,12 @@ describe('Result<T, E> helpers', () => {
                     return error.retryAfterSeconds
                         ? `Too many attempts. Try again in ${error.retryAfterSeconds}s.`
                         : 'Too many attempts. Please wait and try again.';
+                case 'credential-in-use':
+                    // Was missing here: the `credential-in-use` variant was added
+                    // to the schema but never wired into this exhaustiveness test,
+                    // and packages/core (where this file used to live) didn't
+                    // typecheck it. Moving it into web-auth for E2 surfaced the gap.
+                    return 'That number is already linked to another account.';
                 case 'internal-error':
                     return `Something went wrong (${error.cause}). Please try again.`;
                 default: {

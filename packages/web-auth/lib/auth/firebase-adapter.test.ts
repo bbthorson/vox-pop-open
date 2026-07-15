@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { ConfirmationResult, User } from 'firebase/auth';
 import type { AuthService } from '@vox-pop/web-auth/services/auth-service';
-import type { AuthState, RecaptchaVerifierLike } from '@antiphony/core/ports/auth-port';
+import type { AuthState, RecaptchaVerifierLike } from '@vox-pop/web-auth/ports/auth-port';
 import { FirebaseAuthAdapter, type FirebaseAuthAdapterDeps } from './firebase-adapter';
 
 /**

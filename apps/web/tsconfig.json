@@ -29,9 +29,6 @@
       "shared/*": [
         "../../packages/shared/*"
       ],
-      "@antiphony/core/*": [
-        "../../packages/core/*"
-      ],
       "@vox-pop/web-api/*": [
         "../../packages/web-api/*"
       ],

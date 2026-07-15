@@ -9,7 +9,6 @@ export default defineConfig({
             // Mirror how apps/web resolves the cross-package source aliases so the
             // moved tests run against package source, not a built dist.
             'shared': path.resolve(__dirname, '../shared'),
-            '@antiphony/core': path.resolve(__dirname, '../core'),
             // `server-only` is a build-time marker (throws if pulled into a client
             // bundle). Under vitest there is no RSC boundary — stub it to empty.
             'server-only': path.resolve(__dirname, './test/empty.ts'),

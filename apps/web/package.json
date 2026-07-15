@@ -38,7 +38,6 @@
     "@radix-ui/react-tooltip": "^1.1.8",
     "@t3-oss/env-nextjs": "^0.13.8",
     "@tanstack/react-query": "^5.90.12",
-    "@antiphony/core": "*",
     "@vox-pop/design-tokens": "*",
     "@vox-pop/embed-ui": "*",
     "@antiphony/shared": "*",

@@ -36,15 +36,15 @@ const STATE_FETCH_TIMEOUT_MS = 5_000;
 
 /**
  * Base URL for the AT Proto OAuth state/session stores. These endpoints
- * moved off the retiring core-api onto the Vox Pop BFF (Stream 4 F7), so
- * we prefer `VOXPOP_API_BASE_URL` and fall back to `CORE_API_BASE_URL`
- * only for a transitional deploy where the BFF var isn't set yet.
+ * moved off core-api onto the Vox Pop BFF (Stream 4 F7); `VOXPOP_API_BASE_URL`
+ * is the base, and required — the `CORE_API_BASE_URL` fallback was retired in
+ * E2 with core-api.
  */
 function atprotoStoreBase(): string {
-    const base = process.env.VOXPOP_API_BASE_URL ?? process.env.CORE_API_BASE_URL;
+    const base = process.env.VOXPOP_API_BASE_URL;
     if (!base) {
         throw new Error(
-            'VOXPOP_API_BASE_URL (or CORE_API_BASE_URL) must be set for AT Proto OAuth storage',
+            'VOXPOP_API_BASE_URL must be set for AT Proto OAuth storage',
         );
     }
     return base.replace(/\/$/, '');

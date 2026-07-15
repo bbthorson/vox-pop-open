@@ -78,25 +78,20 @@ describe('GET /api/v1/atproto/callback', () => {
         expect(body).toEqual({ handle: 'brad.bsky.social', did: 'did:plc:abc' });
     });
 
-    it('falls back to CORE_API_BASE_URL when VOXPOP_API_BASE_URL is unset', async () => {
+    it('is a misconfig (no fetch) when VOXPOP_API_BASE_URL is unset — the core-api fallback is gone (E2)', async () => {
         delete process.env.VOXPOP_API_BASE_URL;
-        process.env.CORE_API_BASE_URL = 'http://core-api.test';
 
         const state = makeState({ uid: 'user-1', handle: 'brad.bsky.social' });
         mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
-        fetchMock.mockResolvedValueOnce(
-            new Response(JSON.stringify({ success: true, data: null }), {
-                status: 200,
-                headers: { 'Content-Type': 'application/json' },
-            }),
-        );
 
         const req = new NextRequest(`http://localhost/api/v1/atproto/callback?code=abc&state=${state}`);
-        await GET(req);
+        const res = await GET(req);
 
-        const [url] = fetchMock.mock.calls[0];
-        expect(url).toBe('http://core-api.test/api/v1/system/users/user-1/bluesky-identity');
-        delete process.env.CORE_API_BASE_URL;
+        // With no base there is nothing to call — the route surfaces the
+        // misconfig rather than silently reaching for a deleted backend.
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(res.status).toBe(307);
+        expect(res.headers.get('location')).toContain('reason=misconfig');
     });
 
     it('redirects to error?reason=account_missing when the BFF returns 404', async () => {

@@ -27,7 +27,7 @@
  * — it's a generic submit/network failure, not an `AuthError`.
  */
 
-import type { AuthError } from '@antiphony/core/ports/auth-port';
+import type { AuthError } from '@vox-pop/web-auth/ports/auth-port';
 
 /**
  * Coarse recovery action a surface can key off to pick the right

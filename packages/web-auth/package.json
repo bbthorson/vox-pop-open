@@ -10,7 +10,6 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@antiphony/core": "*",
     "@vox-pop/ui": "*",
     "@vox-pop/web-api": "*",
     "firebase": "^12.0.0"

@@ -2,8 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import LoginWidget from './LoginWidget';
 import { useSearchParams, useRouter } from 'next/navigation';
-import type { AuthPort, AuthState } from '@antiphony/core/ports/auth-port';
-import { ok, err } from '@antiphony/core/ports/auth-port';
+import type { AuthPort, AuthState } from '@vox-pop/web-auth/ports/auth-port';
+import { ok, err } from '@vox-pop/web-auth/ports/auth-port';
 import { AuthAdapterScope } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import React from 'react';
 

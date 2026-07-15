@@ -1,8 +1,8 @@
 import React from 'react';
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import type { AuthPort, AuthState } from '@antiphony/core/ports/auth-port';
-import { ok, err } from '@antiphony/core/ports/auth-port';
+import type { AuthPort, AuthState } from '@vox-pop/web-auth/ports/auth-port';
+import { ok, err } from '@vox-pop/web-auth/ports/auth-port';
 import { AuthAdapterScope } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { PublicPageHeaderAction } from './PublicPromptHeaderActions';
 

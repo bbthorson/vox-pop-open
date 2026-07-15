@@ -9,8 +9,7 @@
         "declaration": true,
         "outDir": "./dist",
         "paths": {
-            "shared/*": ["../shared/*"],
-            "@antiphony/core/*": ["../core/*"]
+            "shared/*": ["../shared/*"]
         }
     },
     "include": [

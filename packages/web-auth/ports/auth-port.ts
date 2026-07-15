@@ -3,11 +3,15 @@ import { z } from 'zod';
 /**
  * AuthPort — the canonical contract for client-side authentication.
  *
- * Step 1 of `specs/drafts/auth-hardening.md`. This file defines the
- * shape; no consumers yet. Steps 2+ implement adapters
- * (`FirebaseAuthAdapter`, `StubAuthAdapter`, future `DidAuthAdapter`)
- * and migrate callers off the current ad-hoc `useAuth()` shape +
- * silent `Promise<string | null>` token API.
+ * **Relocated from `@antiphony/core/ports/auth-port` in Stream 4 E2**, when
+ * `packages/core` was deleted with core-api. It never belonged there: this is a
+ * *browser* auth contract (Firebase adapters, OTP flows, React hooks) and the
+ * core package was the server-side domain layer. Its consumers were always
+ * `web-auth`, `apps/web` and `apps/public` — so it now lives with them, and
+ * nothing about it was Antiphony's to begin with.
+ *
+ * Adapters (`FirebaseAuthAdapter`, `StubAuthAdapter`, a future `DidAuthAdapter`)
+ * implement this shape; see `specs/drafts/auth-hardening.md`.
  *
  * ## Why this file exists
  *
