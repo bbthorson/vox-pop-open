@@ -10,7 +10,6 @@ import { Share2 } from 'lucide-react';
 import { useAuthAdapter, useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { jsonLd } from '@vox-pop/ui/lib/utils/json-ld';
-import { cn } from '@vox-pop/ui/lib/utils';
 import { uploadAudioViaBff } from '@vox-pop/web-api/upload-audio';
 import type { AudioEmbed } from 'shared/types/audio';
 import { BlobRefSchema } from 'shared/types/blob';
@@ -20,14 +19,11 @@ import { AuthGateSheet } from './AuthGateSheet';
 import {
     ListenDot,
     ReplyDot,
-    PromptCard,
     MergedDotSuccess,
     DotMark,
     DotPair,
-    EmbedPrompt,
     EditorialDisplay,
     EditorialLede,
-    EditorialMeta,
     type AuthProvider,
     type AudioUploader,
     type DotsAuthGate,
@@ -36,45 +32,23 @@ import {
 interface PublicPromptProps {
     user: ProfileViewBasic;
     prompt: PromptView;
-    mode?: string;
 }
 
 /**
  * PublicPrompt — the public prompt page.
  *
- * All interactive surfaces render the editorial register: serif hero,
- * DotPair in stacked arrangement, warm-paper tokens.
+ * Renders the editorial register: serif hero, DotPair in stacked arrangement,
+ * warm-paper tokens — a full dvh layout with inline share + AuthGateSheet (OTP
+ * in a bottom sheet).
  *
- * - Non-embed: full dvh layout with inline share + AuthGateSheet (OTP
- *   in a bottom sheet).
- * - Embed (?mode=embed): trimmed composition for narrow, chrome-less
- *   iframes. Auth and merge-success never fire in-frame — the record →
- *   accept flow POSTs to /api/v1/audio/upload-pending and navigates the top frame
- *   to voxpop.com/@handle/promptId?pending=<id>, where OTP completes on
- *   our origin. See PR #305 + specs/audio-pipeline.md.
- * - Card (?mode=card): static `PromptCard` for OG preview contexts.
+ * The off-domain, chrome-less embed lives in the standalone apps/embed bundle
+ * (`embed.voxpop.audio`), NOT here — this surface carries the responder session
+ * cookie and is locked to `frame-ancestors 'none'` (see middleware.ts). The old
+ * in-app `?mode=embed` branch could never be framed by a third party and was
+ * removed in Stream 4 F7 I.
  */
-export function PublicPrompt({ user, prompt, mode }: PublicPromptProps) {
-    const isEmbed = mode === 'embed';
-    const isCard = mode === 'card';
-
-    if (isCard) {
-        const promptUrl = `${APP_CONFIG.BASE_URL}/@${user.handle}/${prompt.record.id}`;
-        return (
-            <PromptCard
-                title={prompt.record.title}
-                description={prompt.record.description}
-                authorName={user.displayName || undefined}
-                authorHandle={user.handle || undefined}
-                authorAvatarUrl={user.avatarUrl || undefined}
-                hasAudio={!!prompt.record.audioUrl}
-                promptUrl={promptUrl}
-                appName={APP_CONFIG.NAME}
-            />
-        );
-    }
-
-    // Structured data shared across embed + editorial layouts.
+export function PublicPrompt({ user, prompt }: PublicPromptProps) {
+    // Structured data for the editorial layout.
     // Use jsonLd() to escape `<` — user-controlled fields (title, description,
     // displayName) could otherwise inject a closing </script> and break out.
     const ldJson = (
@@ -97,21 +71,6 @@ export function PublicPrompt({ user, prompt, mode }: PublicPromptProps) {
         />
     );
 
-    if (isEmbed) {
-        return (
-            <MotionConfig reducedMotion="user">
-                {ldJson}
-                {/* Provider stays even though embed never triggers auth —
-                    ReplyDot calls useTwoDotsAuth() unconditionally (React
-                    hook rules), so the context must be present even when
-                    its state machine stays idle. */}
-                <TwoDotsAuthProvider>
-                    <EmbedPublicPrompt user={user} prompt={prompt} />
-                </TwoDotsAuthProvider>
-            </MotionConfig>
-        );
-    }
-
     return (
         <MotionConfig reducedMotion="user">
             {ldJson}
@@ -123,46 +82,7 @@ export function PublicPrompt({ user, prompt, mode }: PublicPromptProps) {
 }
 
 // =============================================================================
-// Embed layout (off-domain iframe)
-// =============================================================================
-
-/**
- * EmbedPublicPrompt — the `?mode=embed` branch. Renders the shared
- * `EmbedPrompt` from `@vox-pop/embed-ui` (the single source of the embed
- * layout, also rendered by the standalone apps/embed bundle), supplying this
- * app's origin for the reply handoff and the BFF's for the pending upload.
- *
- * `audioUrl` needs no resolution: the read path hands back Antiphony's signed
- * playback URL (F7 B — the core-api audio proxy it used to be wrapped in is
- * gone, along with core-api itself).
- *
- * Unlike the full editorial layout, the embed is anonymous-only: no share
- * button, no AuthGateSheet, no merged-dot success — auth and sharing happen on
- * voxpop.com after `submitPendingEmbed` redirects the top frame.
- */
-function EmbedPublicPrompt({ user, prompt }: { user: ProfileViewBasic; prompt: PromptView }) {
-    return (
-        <EmbedPrompt
-            promptId={prompt.record.id}
-            title={prompt.record.title}
-            description={prompt.record.description}
-            audioUrl={prompt.record.audioUrl || undefined}
-            waveformPeaks={prompt.record.waveformPeaks}
-            handle={user.handle || undefined}
-            displayName={user.displayName || undefined}
-            // The pending upload is a BFF route — this app has no
-            // `/api/v1/audio/upload-pending` of its own to forward to. (It used
-            // to pass its own origin here, so the embed-mode upload 404'd.)
-            // Empty when the BFF isn't configured; ReplyDot surfaces that as an
-            // explicit error rather than fetching a garbage URL.
-            voxPopApiBaseUrl={process.env.NEXT_PUBLIC_VOXPOP_API_BASE_URL ?? ''}
-            hostAppBaseUrl={APP_CONFIG.BASE_URL}
-        />
-    );
-}
-
-// =============================================================================
-// Editorial layout (non-embed)
+// Editorial layout
 // =============================================================================
 
 function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; prompt: PromptView }) {
@@ -341,7 +261,7 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
     }, [authPort]);
 
     // Canonical URL — derived from config + prompt, not window.location, so
-    // query strings (utm params, ?mode=embed, etc.) don't leak into shares.
+    // query strings (utm params, ?pending=<id>, etc.) don't leak into shares.
     const promptUrl = `${APP_CONFIG.BASE_URL}/@${user.handle}/${prompt.record.id}`;
 
     const handleShare = async () => {

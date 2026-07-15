@@ -1,6 +1,5 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { cn } from '@vox-pop/ui/lib/utils';
 import { APP_CONFIG } from '@vox-pop/web-api/config/app';
@@ -19,17 +18,11 @@ import {
  *  - profile  `/@handle`            → header (wordmark + sign-in) + scrollable main
  *  - prompt   `/@handle/promptId`   → header (wordmark + centered @handle +
  *                                      sign-in) + one-viewport main + privacy
- *                                      footer; `?mode=embed` renders chromeless.
+ *                                      footer.
  *
- * `?mode=embed` is read post-mount (two-phase, like apps/web's useLayoutVariant)
- * to avoid a hydration mismatch — SSR always renders the full shell, then the
- * effect flips to chromeless if the iframe target requested embed mode.
+ * The chrome-less embed render is a separate app (apps/embed) — the in-app
+ * `?mode=embed` variant was removed in Stream 4 F7 I.
  */
-function getMode(): string | null {
-    if (typeof window === 'undefined') return null;
-    return new URLSearchParams(window.location.search).get('mode');
-}
-
 export default function PublicShell({ children }: { children: React.ReactNode }) {
     const pathname = usePathname();
     const segments = pathname.split('/').filter(Boolean);
@@ -49,23 +42,6 @@ export default function PublicShell({ children }: { children: React.ReactNode })
         }
     })();
     const isPromptPage = !!handle && segments.length >= 2;
-
-    const [mode, setMode] = useState<string | null>(null);
-    useEffect(() => {
-        setMode(getMode());
-    }, [pathname]);
-    const isEmbed = mode === 'embed' || mode === 'card';
-
-    // Embed mode: chromeless single-viewport target for the apps/embed iframe.
-    if (isEmbed) {
-        return (
-            <div className="theme-editorial min-h-dvh h-dvh overflow-hidden bg-background font-sans antialiased flex flex-col">
-                <main className="flex-grow flex items-center justify-center overflow-hidden">
-                    {children}
-                </main>
-            </div>
-        );
-    }
 
     return (
         <div

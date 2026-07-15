@@ -9,7 +9,7 @@ const nextConfig = {
 
   // Monorepo: trace files from the workspace root so the standalone output
   // includes the source-consumed shared packages (@vox-pop/web-api,
-  // @vox-pop/web-auth, @antiphony/shared, @antiphony/core).
+  // @vox-pop/web-auth, @antiphony/shared).
   outputFileTracingRoot: path.join(__dirname, '../../'),
 
   typescript: {
@@ -27,11 +27,11 @@ const nextConfig = {
     ],
   },
 
-  // Security headers for the public capture surface. NOTE: route-specific
-  // `frame-ancestors` (clickjacking control — `'none'` on profile/prompt
-  // pages, embed-origin allow-list on `?mode=embed`) is set DYNAMICALLY in
-  // src/middleware.ts; static headers here can't branch on query params.
-  // See specs/apps-public-split.md § Gotcha 4.
+  // Security headers for the public capture surface. NOTE: `frame-ancestors`
+  // (clickjacking control — `'none'` on every page here, since `prompts.`
+  // carries the responder session cookie) is set in src/middleware.ts so the
+  // deny header travels with dynamic routes too. The embeddable recorder is a
+  // separate cookie-less app (apps/embed). See specs/apps-public-split.md.
   async headers() {
     // The BFF is the single API origin the browser talks to (Stream 4 F7 H) —
     // must match the browser client's `resolveBase` or every call is CSP-blocked.
@@ -91,9 +91,9 @@ const nextConfig = {
           "worker-src 'self' blob:",
           "object-src 'none'",
           "base-uri 'self'",
-          // NOTE: `frame-ancestors` intentionally omitted here — set per-route
-          // in middleware.ts so embed pages can opt in while profile/prompt
-          // pages stay `'none'`.
+          // NOTE: `frame-ancestors` intentionally omitted here — set in
+          // middleware.ts (uniformly `'none'`) so the deny header travels with
+          // dynamic routes.
           "report-uri /api/csp-report",
         ].join('; '),
       },

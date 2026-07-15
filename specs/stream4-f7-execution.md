@@ -332,7 +332,7 @@ index.
 **Deploy order is safety-critical** (unlike Stream B): pt.1's routes must be live
 *before* pt.2 reaches a browser, per the constraint at the top of this doc.
 
-### Stream I — embed consolidation (one embed, not two)
+### Stream I — embed consolidation (one embed, not two)  *(✅ DONE 2026-07-14)*
 
 There are two implementations of the embed, and the redundant one is **dead by
 construction**:
@@ -366,6 +366,22 @@ third-party iframe.
 **Then:** give `apps/embed` an `eslint.config.js` (ESLint 9 flat config). It has
 none, so `npm run lint -w @vox-pop/embed` fails on master today — the workspace
 has never been linted.
+
+**What shipped.** `EmbedPublicPrompt`, its `EmbedPrompt`/`PromptCard` imports,
+and the whole `mode` param plumbing are gone from `PublicPrompt.tsx`,
+`[handle]/[promptId]/page.tsx` (+ `generateMetadata`'s embed-canonical branch),
+and `PublicShell.tsx` — the **`?mode=card` OG-preview branch went with them**
+(it had no producer anywhere; opengraph-image has its own route). `middleware.ts`
+simplified to unconditional `frame-ancestors 'none'` + `X-Frame-Options: DENY`
+(verified: the only thing that framed `prompts.?mode=embed` was
+`apps/public/public/widget.js`, now deleted; oembed already points its unfurl
+iframe at `EMBED_BASE_URL`/apps/embed, not this host). Stale `?mode=embed` /
+`@antiphony/core` / `core-api` comments in `next.config.mjs` + the oembed route
+were corrected. `apps/embed` got its flat config (js + typescript-eslint
+recommended + rules-of-hooks; no `next/core-web-vitals`, no firebase-admin guard)
+and its `lint` script dropped the ESLint-9-invalid `--ext` flag. `@vox-pop/embed-ui`
+untouched (still the shared component package both surfaces render); the apps stay
+separate — the cookie-less embed origin is the security property.
 
 ### Stream G — web/public platform plumbing off core-api
 
@@ -558,13 +574,15 @@ prompt-create with a real Antiphony blob ref.
   browser contract); `server-proxy-http.ts` rewritten BFF-only (base required,
   by-uid throws for non-viewers); `core-api-fetch.ts` deleted; `@antiphony/core`
   pruned from 5 packages; `dev:stack`/`lint`/env/CSP cleaned. See Stream E above.
-- [ ] **I** — embed consolidation (delete apps/public's dead `?mode=embed`
-  surface) + an eslint config for `apps/embed`
+- [x] **I** — embed consolidation: apps/public's dead `?mode=embed` (+ the
+  producerless `?mode=card`) surface deleted, `middleware.ts` simplified to a
+  uniform `frame-ancestors 'none'`, and `apps/embed` given its first ESLint 9
+  flat config (the workspace lints clean now). See Stream I above.
 - [ ] **F** — verify
 
 ### Suggested order from here
 
-**decommission (ops)** → `I` → `F`. B, C, D, E1, H and **E2** are done.
+**decommission (ops)** → `F`. B, C, D, E1, H, **E2**, and **I** are done.
 
 **Nothing in the repo calls core-api anymore** — client OR server. The
 `vox-pop-core-api` App Hosting backend can be turned off (the one remaining ops

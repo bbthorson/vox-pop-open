@@ -54,7 +54,7 @@ export async function GET(req: NextRequest) {
     const { handle, promptId } = parsed;
 
     // Resolve handle and fetch prompt. Both calls go through serverProxy →
-    // core-api over HTTP (httpImpl); no direct @/services/* imports keeps
+    // the BFF over HTTP (httpImpl); no direct @/services/* imports keeps
     // this route off the firebase-admin chain. Public endpoints both —
     // anonymous oEmbed discovery from WordPress / Slack / Notion etc.
     const [resolution, prompt] = await Promise.all([
@@ -77,10 +77,9 @@ export async function GET(req: NextRequest) {
     const height = Math.min(maxheight, 600);
     // The unfurl iframe is rendered by the consumer (Slack/Discord/Notion/…) in
     // THEIR origin, so it must point at the embed app — the cookie-less,
-    // frame-anywhere recorder. Pointing at `prompts.?mode=embed` (this host)
-    // would be refused: prompts. locks `frame-ancestors` to the embed origin
-    // only (clickjacking control, see apps/public/src/middleware.ts). This also
-    // matches the `<link rel="canonical">` the prompt page emits in embed mode.
+    // frame-anywhere recorder. It can't point at this host (`prompts.`): that
+    // surface is locked to `frame-ancestors 'none'` (clickjacking control, see
+    // apps/public/src/middleware.ts) because it carries the responder cookie.
     const embedUrl = `${APP_CONFIG.EMBED_BASE_URL}/@${encodeURIComponent(handle)}/${encodeURIComponent(promptId)}`;
 
     const response = {

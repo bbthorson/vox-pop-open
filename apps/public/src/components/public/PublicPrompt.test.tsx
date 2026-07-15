@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { PublicPrompt } from './PublicPrompt';
 import { ProfileView, PromptView } from 'shared/types/views';
 
@@ -115,39 +115,6 @@ vi.mock('@vox-pop/embed-ui', () => ({
   ListenDot: ({ audioUrl }: { audioUrl: string }) => (
     <div data-testid="listen-dot" data-audio-url={audioUrl} />
   ),
-  // EmbedPrompt — the shared embed composition (the `?mode=embed` branch now
-  // delegates to it). Faithful enough for the composition assertions: themed
-  // wrapper + title/description/handle + an anonymous reply-dot (no adapters).
-  EmbedPrompt: ({
-    promptId,
-    title,
-    description,
-    handle,
-    displayName,
-  }: {
-    promptId: string;
-    title: string;
-    description?: string | null;
-    handle?: string;
-    displayName?: string;
-  }) => (
-    <div className="theme-editorial">
-      <div data-testid="dot-pair">
-        <span>@{handle}</span>
-        <span>{title}</span>
-        {description ? <span>{description}</span> : null}
-        <div
-          data-testid="reply-dot"
-          data-prompt-id={promptId}
-          data-host-name={displayName || handle}
-          data-is-embed="yes"
-          data-has-auth="no"
-          data-has-uploader="no"
-          data-has-auth-gate="no"
-        />
-      </div>
-    </div>
-  ),
   ReplyDot: ({
     promptId,
     hostName,
@@ -186,8 +153,6 @@ vi.mock('@vox-pop/embed-ui', () => ({
   EditorialLede: ({ children }: { children?: React.ReactNode }) => <span>{children}</span>,
   EditorialMeta: ({ children }: { children?: React.ReactNode }) => <span>{children}</span>,
   EditorialTitle: ({ children }: { children?: React.ReactNode }) => <span>{children}</span>,
-  // PromptCard — only used in ?mode=card branch, not exercised by tests.
-  PromptCard: () => null,
 }));
 
 const mockUser: ProfileView = {
@@ -242,28 +207,6 @@ describe('PublicPrompt', () => {
     expect(screen.getByText('Test Description')).toBeDefined();
   });
 
-  it('renders the editorial embed composition in embed mode', () => {
-    const { container } = render(
-      <PublicPrompt user={mockUser} prompt={mockPrompt} mode="embed" />
-    );
-
-    // Embed wrapper carries the editorial theme class so the warm-paper
-    // tokens resolve — AppLayout's embed branch does not put it on Shell.
-    const themed = container.querySelector('.theme-editorial');
-    expect(themed).not.toBeNull();
-
-    // Same DotPair composition as the non-embed editorial layout — DotMark
-    // + title + lede + handle meta. Title and description still render.
-    expect(screen.getByTestId('dot-pair')).toBeDefined();
-    expect(screen.getByText('Test Prompt')).toBeDefined();
-    expect(screen.getByText('Test Description')).toBeDefined();
-    expect(screen.getByText('@testuser')).toBeDefined();
-
-    // No AuthGateSheet mount point, no "A prompt from" editorial meta —
-    // those belong to the full-page flow, not the chromeless embed.
-    expect(screen.queryByText(/A prompt from/)).toBeNull();
-  });
-
   it('plays the audio URL as-is, with no proxy hop', () => {
     // Stream 4 F7 B: the read path hands back Antiphony's signed playback URL,
     // so the page plays it directly. It used to be wrapped through core-api's
@@ -289,15 +232,6 @@ describe('PublicPrompt', () => {
     const replyDot = screen.getByTestId('reply-dot');
     expect(replyDot.getAttribute('data-prompt-id')).toBe('prompt-1');
     expect(replyDot.getAttribute('data-host-name')).toBe('Test User');
-  });
-
-  it('embed mode: ReplyDot mounts WITHOUT auth/uploader/authGate (anonymous upload path)', () => {
-    render(<PublicPrompt user={mockUser} prompt={mockPrompt} mode="embed" />);
-    const replyDot = screen.getByTestId('reply-dot');
-    expect(replyDot.getAttribute('data-is-embed')).toBe('yes');
-    expect(replyDot.getAttribute('data-has-auth')).toBe('no');
-    expect(replyDot.getAttribute('data-has-uploader')).toBe('no');
-    expect(replyDot.getAttribute('data-has-auth-gate')).toBe('no');
   });
 
   it('editorial (on-domain) mode: ReplyDot receives auth + uploader + authGate adapters', () => {

@@ -1,48 +1,26 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 
 /**
  * Lightweight middleware for the public capture surface. Unlike apps/web's
  * middleware, there is NO auth gate here — every page is anonymous-to-read.
- * Its sole job is dynamic clickjacking control via `frame-ancestors`, which
- * static `next.config.mjs` headers can't express because it branches on the
- * `?mode=embed` query param. See specs/apps-public-split.md § Gotcha 4.
+ * Its sole job is clickjacking control: `prompts.` holds the responder session
+ * cookie, so it must never be framable by a third-party page.
  *
- * `prompts.` holds the responder session cookie, so a wide-open frame policy
- * here is a real clickjacking risk:
- *  - reply-capture prompt pages in `?mode=embed` → framable ONLY by the embed
- *    origin (the apps/embed widget's iframe target).
- *  - everything else (profiles, non-embed prompt pages) → `frame-ancestors 'none'`.
+ * Every page here is `frame-ancestors 'none'`. The embeddable, chrome-less
+ * recorder is a SEPARATE app served from the cookie-less embed origin
+ * (`embed.voxpop.audio`, apps/embed) — it, not this surface, is what a creator's
+ * site frames. The old in-app `?mode=embed` render target was removed in
+ * Stream 4 F7 I, so there is no longer a per-route branch and nothing here is
+ * ever framable. (This is otherwise static, but stays in middleware so the deny
+ * header travels with every response including dynamic routes.)
  */
-
-// Prompt pages are `/:handle/:promptId` — exactly two path segments. Only these
-// are embeddable (and only in `?mode=embed`). Profiles (`/:handle`) never are.
-const EMBEDDABLE_PATTERN = /^\/[^/]+\/[^/]+$/;
-
-// Origin allowed to frame the `?mode=embed` render target — the standalone
-// embed widget app (apps/embed). Overridable per environment.
-const EMBED_ORIGIN = (
-    process.env.NEXT_PUBLIC_EMBED_BASE_URL || 'https://embed.voxpop.audio'
-).replace(/\/$/, '');
-
-export function middleware(request: NextRequest) {
-    const { pathname, searchParams } = request.nextUrl;
-
+export function middleware() {
     const response = NextResponse.next();
 
-    const isEmbedMode = searchParams.get('mode') === 'embed';
-
-    if (EMBEDDABLE_PATTERN.test(pathname) && isEmbedMode) {
-        // Embed render target: allow only same-origin + the embed widget origin.
-        response.headers.set(
-            'Content-Security-Policy',
-            `frame-ancestors 'self' ${EMBED_ORIGIN}`,
-        );
-    } else {
-        // Default: deny all framing (belt-and-suspenders with X-Frame-Options
-        // for legacy UAs that don't honour CSP frame-ancestors).
-        response.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
-        response.headers.set('X-Frame-Options', 'DENY');
-    }
+    // Deny all framing (X-Frame-Options is belt-and-suspenders with CSP
+    // frame-ancestors for legacy UAs that don't honour CSP).
+    response.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+    response.headers.set('X-Frame-Options', 'DENY');
 
     return response;
 }
