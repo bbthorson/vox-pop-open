@@ -1,6 +1,11 @@
+---
+status: draft
+last_validated: 2026-07-16
+---
+
 # Data Separation: A Three-Tier Hub-and-Spoke Architecture
 
-> **Status:** Draft, under review. Codifies the architectural model for *what goes where* in the Vox Pop codebase. Companion to [`architecture.md`](architecture.md) (server-side topology) and [`decoupling-migration.md`](decoupling-migration.md) (the migration that got us here).
+> **Status:** Draft, under review. Codifies the architectural model for *what goes where* in the Vox Pop codebase. Companion to [`architecture.md`](architecture.md) (server-side topology) and [`archive/decoupling-migration.md`](archive/decoupling-migration.md) (the migration that got us here).
 > **Owner:** Brad.
 > **Supersedes:** the former `drafts/apps-web-service-shim-retirement.md` draft (since deleted; in git history) — its "pure-HTTP apps/web" target is wrong, see §10.
 
@@ -194,7 +199,7 @@ When deciding where a new endpoint or service belongs, ask in order:
 
 ## 7. AT Proto Boundaries
 
-**Replies are NOT published to the AT Proto firehose.** Only prompts are (Phase 4c, [`4c-atproto-prompts.md`](4c-atproto-prompts.md)).
+**Replies are NOT published to the AT Proto firehose.** Only prompts are (Phase 4c, [`archive/4c-atproto-prompts.md`](archive/4c-atproto-prompts.md)).
 
 Reasons:
 - Reply audio is heavyweight; AT Proto isn't optimized for large blob distribution.

@@ -1,3 +1,8 @@
+---
+status: active
+last_validated: 2026-07-16
+---
+
 # Spec: Design System & UI Patterns
 
 <!-- Canonical workspace tokens. Values are HSL triplets consumed via hsl(var(--X))

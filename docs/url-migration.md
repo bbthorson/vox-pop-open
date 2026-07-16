@@ -1,3 +1,8 @@
+---
+status: active
+last_validated: 2026-07-16
+---
+
 # Production URL migration registry
 
 A registry of every place a production hostname is hardcoded, so the
@@ -60,8 +65,7 @@ Two architectural shifts happened between the original nesting decision
 
 The marketing site moved off Firebase Hosting (`voxpop.phonicfactory.com` +
 `*.web.app`) onto Cloudflare Pages so the apex can also serve the
-`did:web:voxpop.audio` document as a static file. See the
-[`voxpop-audio-migration`](../../.claude/…) memory / PR #703 for the DID
+`did:web:voxpop.audio` document as a static file. See the `voxpop-audio-migration` memory (stored in `.claude/`) / PR #703 for the DID
 stand-up detail. The Firebase `deploy-marketing.yml` still runs in parallel —
 retire it once the Cloudflare domain is fully verified.
 

@@ -1,3 +1,8 @@
+---
+status: active
+last_validated: 2026-07-16
+---
+
 # Security Policy
 
 ## Reporting a Vulnerability

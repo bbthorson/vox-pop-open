@@ -1,3 +1,8 @@
+---
+status: active
+last_validated: 2026-07-16
+---
+
 # Tech Debt and Architecture Drift
 
 Living registry of code-theory drift, deferred migrations, and open design
@@ -230,7 +235,7 @@ Design is complete. Implementation deliberately deferred until `apps/relationshi
 
 **File:** `apps/mobile/src/services/people.ts`
 
-All four methods (`getPeopleList`, `getPersonReplies`, `getPersonNotes`, `updatePersonNotes`) return empty or no-op. **The architecture decision this was waiting on is now made** ([`specs/mobile-app.md`](../specs/mobile-app.md) § 3, § 5, § 7): the greenfield rewrite owns contacts/CRM via an op-sqlite local mirror synced against the `apps/relationships/` service (`PersonEnrichmentRecord`), so this stub is superseded by the rewrite rather than patched in place.
+All four methods (`getPeopleList`, `getPersonReplies`, `getPersonNotes`, `updatePersonNotes`) return empty or no-op. **The architecture decision this was waiting on is now made** ([`specs/future/mobile-app.md`](../specs/future/mobile-app.md) § 3, § 5, § 7): the greenfield rewrite owns contacts/CRM via an op-sqlite local mirror synced against the `apps/relationships/` service (`PersonEnrichmentRecord`), so this stub is superseded by the rewrite rather than patched in place.
 
 ---
 

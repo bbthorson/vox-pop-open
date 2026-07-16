@@ -1,3 +1,8 @@
+---
+status: active
+last_validated: 2026-07-16
+---
+
 # Listener Reply & Verification Flow
 
 This document details the frictionless "One Tap to Record" submission flow for listeners/responders.

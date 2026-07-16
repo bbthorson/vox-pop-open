@@ -1,3 +1,8 @@
+---
+status: draft
+last_validated: 2026-07-16
+---
+
 # Passkey Authentication — Implementation Plan
 
 > **Status:** Plan, no code yet. Reviewed by user before implementation begins.
@@ -8,7 +13,7 @@
 > finalization).** The original draft wired the passkey *client* flow
 > through the legacy `useAuth()` / `signInWithCustomToken` /
 > `FirebaseAuthProvider` plumbing. With the typed auth port now landed
-> ([`packages/core/ports/auth-port.ts`](../../packages/core/ports/auth-port.ts),
+> ([`packages/web-auth/ports/auth-port.ts`](../../packages/web-auth/ports/auth-port.ts),
 > see [`auth-architecture.md`](../auth-architecture.md)), passkey
 > **sign-in** is re-expressed as a `SignInOptions` variant on the port —
 > see [§ Client integration against the `AuthPort`](#client-integration-against-the-authport).
@@ -59,7 +64,7 @@ client-side auth surface; passkeys are one more `method`.
 ### The port additions
 
 ```ts
-// packages/core/ports/auth-port.ts — extended when the passkey adapter lands
+// packages/web-auth/ports/auth-port.ts — extended when the passkey adapter lands
 export type SignInOptions =
     | { method: 'firebase-phone'; phoneNumber: string; verifier: RecaptchaVerifierLike }
     | { method: 'passkey'; userVerification?: 'required' | 'preferred' };  // ← new

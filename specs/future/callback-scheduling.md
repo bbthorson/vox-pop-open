@@ -1,3 +1,8 @@
+---
+status: design
+last_validated: 2026-07-16
+---
+
 # Spec: Scheduled Callbacks — the escape hatch (design only)
 
 > **Status (2026-06):** Architecture / design only. **No implementation this round.** This is the
@@ -43,7 +48,7 @@ A time-boxed `allow` screening rule (see [`mobile-app.md`](./mobile-app.md) § 6
 
 ## 3. Data model
 
-A new `CallbackRequest` record. **Tier placement** (per [`data-separation.md`](./data-separation.md)
+A new `CallbackRequest` record. **Tier placement** (per [`data-separation.md`](../data-separation.md)
 § 6 placement heuristics): it is *user-authored coordination state*, not derived enrichment, so it is
 **canonical, owned by core-api**. The *execution* (outbound dialing, bridging, the fire-at-T timer)
 is tier-2 telephony. Core-api owns the record; telephony reads/transitions it over HTTP, the same
@@ -82,7 +87,7 @@ proposed ──accept──▶ accepted ──enqueue──▶ scheduled ──(
 ## 4. Scheduling mechanism — Cloud Tasks (recommended)
 
 **There is no time-based execution anywhere today** — `functions/` is purely event/Firestore-trigger
-driven (see [`cloud-functions.md`](./cloud-functions.md)). This subsystem introduces the first one.
+driven (see [`cloud-functions.md`](../cloud-functions.md)). This subsystem introduces the first one.
 
 Options considered:
 
@@ -127,7 +132,7 @@ forwarding **verification** calls.
 - **Abuse / rate-limits** — cap proposals per A→B pair; reuse the Firestore-backed rate-limit presets
   (`sensitive` / `hourly`). A scheduled outbound call is a spam/cost vector; gate it.
 - **Cost** — every callback is up to three Twilio legs (call A, call B, conference). This is a strong
-  candidate for a **paid feature gate** (see [`docs/feature-gates.md`](../docs/feature-gates.md)).
+  candidate for a **paid feature gate** (see [`docs/feature-gates.md`](../../docs/feature-gates.md)).
 - **Cancellation window** — B (or A) can cancel up to T; cancel deletes the task and notifies the
   other party.
 

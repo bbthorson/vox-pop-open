@@ -1,41 +1,48 @@
-# @vox-pop/api — Vox Pop BFF
+# @vox-pop/api (BFF Gateway)
 
-App-layer composition service (Hono). The **single origin** `apps/web` talks to.
+A lightweight [Hono](https://hono.dev) application serving as the Backend-for-Frontend (BFF) composition gateway for the Vox Pop platform.
 
-```
-[apps/web] ──► [@vox-pop/api (BFF)] ──HTTP──► api.antiphony.dev   (posts/audio)
-                  owns Vox Pop app data:  ├──► apps/telephony      (connectors)
-                  connectors, orgs,       ├──► apps/relationships  (people/CRM)
-                  screening, channels,    └──► 3rd-party enrichment
-                  notifications, app-enrichment
-```
+---
 
-## The load-bearing rule
+## Purpose & Boundaries
 
-This service **calls Antiphony, it does not replicate it.** It may import
-`@antiphony/shared` (wire contracts) and `@vox-pop/hosted` (app-layer domain
-services), but **never `@antiphony/core`** — that's the Antiphony
-implementation, and importing it would run Antiphony's data layer in-process.
-The ban is enforced in `eslint.config.mjs` (`no-restricted-imports`).
+The BFF acts as a client composition hub and proxy layer:
+1. **Composes Client Views**: Aggregates canonical posts and profiles fetched from the Antiphony platform (`api.antiphony.dev`) with local app-enrichments (CRM notes, screening rules, user activity).
+2. **PII Isolation Seam**: Phone-OTP authentication and responder contact numbers are managed strictly in the BFF database/session layer and never sent upstream to Antiphony.
+3. **Telephony Egress**: Integrates the phone door and connector config controls.
+4. **Closed-Source Tier**: Lives in the proprietary section of the monorepo; never imports `@antiphony/core`.
 
-It *does* keep `firebase-admin`: it owns Vox Pop's own Firestore data directly.
-It is **not** a thin stateless gateway.
+---
 
-## Status
+## Environment Variables
 
-**A1 scaffold** — boots with health endpoints only; route surface is empty.
-App-layer route families are lifted out of `apps/core-api` one PR at a time in
-A3; the Antiphony HTTP client lands in A4. See `specs/vox-pop-bff.md` for the
-full plan, the route-ownership split, and the identity seam.
+| Variable | Dev Default | Description |
+| :--- | :--- | :--- |
+| `PORT` | `8091` | Local server port. |
+| `VOXPOP_USE_EMULATOR` | `true` | When true, points Auth/Firestore/Storage clients at the local Firebase emulator suite. |
+| `SYSTEM_AUTH_TOKEN` | `local-dev-system-secret-12345678` | Secret shared with twilio/telephony connectors to authorize webhook ingress. |
+| `ALLOWED_ORIGINS` | `http://localhost:3000,http://localhost:3002` | CORS-allowlist origin URLs for browser clients. |
+| `GCLOUD_PROJECT` | `vox-pop-simple` | Google Cloud project ID for emulation/deploy. |
 
-## Commands
+---
 
+## Development & Operations
+
+### Run locally
+To run the BFF API in watch mode:
 ```bash
-npm run dev       -w @vox-pop/api   # tsx watch (PORT defaults to 8080)
-npm run typecheck -w @vox-pop/api
-npm run lint      -w @vox-pop/api
-npm run test      -w @vox-pop/api
-npm run build     -w @vox-pop/api   # esbuild → dist/index.js
+npm run dev -w @vox-pop/api
 ```
 
-Closed source — **not** part of the public Antiphony mirror (`SUBTREES`).
+### Run Tests
+Verification tests use the in-memory/mock Firebase environments:
+```bash
+npm run test -w @vox-pop/api
+```
+
+### Build & Package
+Build compiles TypeScript to `dist/index.js` using esbuild:
+```bash
+npm run build -w @vox-pop/api
+npm run start -w @vox-pop/api
+```

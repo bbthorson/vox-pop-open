@@ -1,3 +1,8 @@
+---
+status: design
+last_validated: 2026-07-16
+---
+
 # Spec: Mobile App — the "phone + contacts replacement"
 
 > **Status (2026-06):** Unified spec. This is the **single source of truth** for the mobile app —
@@ -5,7 +10,7 @@
 > callback escape hatch. It supersedes and absorbs the former `specs/consumer-call-app.md` (now a
 > redirect stub). The scheduled-callback subsystem keeps its deep design in
 > [`callback-scheduling.md`](./callback-scheduling.md) (summarized in § 8). The relationships-service
-> CRM/discovery work is detailed in [`people-enrichment-split.md`](./people-enrichment-split.md).
+> CRM/discovery work is detailed in [`people-enrichment-split.md`](../archive/people-enrichment-split.md).
 >
 > **This round produced docs + plan only — no code.** The build is phased in § 10.
 
@@ -239,7 +244,7 @@ privacy worry:
 
 ### Relationships-service changes this implies
 
-Detailed in [`people-enrichment-split.md`](./people-enrichment-split.md):
+Detailed in [`people-enrichment-split.md`](../archive/people-enrichment-split.md):
 
 1. **Extend `PersonEnrichmentRecordSchema`** (`packages/shared/types/records.ts`) with
    `lifecycleStatus`, `relationshipScore`, `cadenceDays`, `lastInteractionTs`.
@@ -351,7 +356,7 @@ calendar & call-history context-mining (wanted, but too much for MVP), capture-a
 callbacks (§ 8), client-side-encrypted sync, blind-pairwise (Argon2id) discovery hardening, spam
 directory (§ 11).
 
-### Feature gates (see [`docs/feature-gates.md`](../docs/feature-gates.md))
+### Feature gates (see [`docs/feature-gates.md`](../../docs/feature-gates.md))
 
 Ship ungated; record the intended gates: **dedicated number**, **capture-all**, and **scheduled
 callbacks** are the natural consumer paid features.

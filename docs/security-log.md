@@ -1,3 +1,8 @@
+---
+status: active
+last_validated: 2026-07-16
+---
+
 # Security Incident Log
 
 Chronological record of security vulnerabilities discovered and fixed in Vox Pop. Each entry captures the vulnerability, what we learned, and the preventive measure applied.

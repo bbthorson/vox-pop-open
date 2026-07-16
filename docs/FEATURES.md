@@ -1,3 +1,8 @@
+---
+status: active
+last_validated: 2026-07-16
+---
+
 # Vox Pop Feature Tiers
 
 Vox Pop follows an **open-core** model. The base voice messaging platform is open source and self-hostable; premium features (AI enrichment, IVR, embed, dashboard UX) are layered on top through the hosted product.

@@ -1,3 +1,8 @@
+---
+status: active
+last_validated: 2026-07-16
+---
+
 # Creator Onboarding Flow
 
 This document details the onboarding process for creators who register an account to manage prompts, replies, and settings. 

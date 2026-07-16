@@ -1,3 +1,8 @@
+---
+status: active
+last_validated: 2026-07-16
+---
+
 # Vox Pop Data Model
 
 > [!IMPORTANT]

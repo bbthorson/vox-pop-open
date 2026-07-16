@@ -1,10 +1,15 @@
+---
+status: active
+last_validated: 2026-07-16
+---
+
 # Vox Pop Roadmap
 
 This document outlines the long-term plans and future features for Vox Pop.
 
 ## Phase status (architecture migration)
 
-- **Phase 4a — Core API extraction:** ✅ Complete (April 2026). All `/api/v1/*` endpoints ported from `apps/web` to the standalone Hono service. Bearer-token auth bridge, transport flip via `CORE_API_BASE_URL`. See [`specs/decoupling-migration.md`](../specs/decoupling-migration.md) for the migration history.
+- **Phase 4a — Core API extraction:** ✅ Complete (April 2026). All `/api/v1/*` endpoints ported from `apps/web` to the standalone Hono service. Bearer-token auth bridge, transport flip via `CORE_API_BASE_URL`. See [`specs/archive/decoupling-migration.md`](../specs/archive/decoupling-migration.md) for the migration history.
 - **Phase 4b — Open-source carve-out:** ✅ Complete (June 2026). The open core graduated to its own standalone repository: [github.com/bbthorson/antiphony](https://github.com/bbthorson/antiphony) (deployed at `api.antiphony.dev` / `docs.antiphony.dev`). The legacy subtree-split mirror is retired.
 - **Phase 4c — AT Protocol prompt publishing:** ✅ MVP complete (PR #509). AT URI round-trip lookup is functional.
 - **Stream 4 — Antiphony posts & BFF Integration:** ⏳ In Progress. Unified prompts and replies under a single `posts` collection in Antiphony (`dev.antiphony.audio.post`). Transitioning all client routing to the new Hono BFF (`apps/vox-pop-api`) on Cloud Run at `api.voxpop.audio`, which composes client views and forwards writes to `api.antiphony.dev`. Slating legacy `apps/core-api` for deletion at F7.
@@ -32,10 +37,10 @@ Explore integrating Gemini AI to enhance the user experience for both creators a
 > **Status (2026-06):** Strategy + design locked; greenfield rewrite planned. The mobile app becomes
 > a **consumer call-killer + self-grooming contacts app** (Android-first, separate brand, shared
 > backend); the web app stays the business/podcaster surface. **Unified spec (single source of
-> truth):** [`specs/mobile-app.md`](../specs/mobile-app.md) — it absorbed the former
+> truth):** [`specs/future/mobile-app.md`](../specs/future/mobile-app.md) — it absorbed the former
 > `consumer-call-app.md`. The scheduled-callback escape hatch keeps its deep design in
-> [`specs/callback-scheduling.md`](../specs/callback-scheduling.md); the relationships-service CRM +
-> discovery-directory work is in [`specs/people-enrichment-split.md`](../specs/people-enrichment-split.md).
+> [`specs/future/callback-scheduling.md`](../specs/future/callback-scheduling.md); the relationships-service CRM +
+> discovery-directory work is in [`specs/archive/people-enrichment-split.md`](../specs/archive/people-enrichment-split.md).
 > The telephony/IVR plumbing this builds on ships in `apps/telephony/`.
 
 Replace the disruptive phone call with async voice messaging (trustworthy escape hatch so an urgent

@@ -8,74 +8,58 @@ Vox Pop is an engagement and productivity tool for content creators, podcasters,
 
 Vox Pop follows an **open-core** model with a clean code-level split between the open and hosted tiers:
 
-- **Open core (MIT, public)** — `apps/core-api/` + `packages/core/` + `packages/shared/`. The HTTP API surface, business logic, and data shapes. Self-hostable on any Firebase-compatible stack.
-- **Hosted only (closed, this monorepo)** — `apps/web/`, `apps/mobile/`, `functions/`. Dashboard UI, mobile client, AI enrichment (transcription, voice isolation, scoring), IVR / call-forwarding, and the embed widget for third-party sites.
+- **Open core (MIT, public)** — Stored in the independent repository [github.com/bbthorson/antiphony](https://github.com/bbthorson/antiphony) (deployed at `api.antiphony.dev`). This repository consumes `@antiphony/shared` (Zod schemas) as the contract.
+- **Hosted only (closed, this monorepo)** — `apps/web/` (dashboard), `apps/public/` (capture), `apps/embed/` (widget), `apps/vox-pop-api/` (Hono BFF), `functions/` (AI triggers), and `apps/telephony/` (Twilio phone door).
 
-**Phase 4a is complete** (April 2026) — every open-core endpoint serves out of `apps/core-api`, with apps/web routing through it via `serverProxy` + `CORE_API_BASE_URL`. **Phase 4b is in progress** — the MIT license + carve-out runbook are in-tree; the actual `git subtree split` into [github.com/bbthorson/vox-pop-core](https://github.com/bbthorson/vox-pop-core) is the remaining manual step. Once 4b runs, this monorepo continues to host the closed tiers and consumes the open-core packages via workspace reference. See [`docs/4b-carveout-runbook.md`](docs/4b-carveout-runbook.md) for the carve-out procedure and [`specs/decoupling-migration.md`](specs/decoupling-migration.md) § Phase 4b for the strategic context.
+The open-core split is complete. Pointers to legacy sync workflows are retired, and all active client/server code in this repository interacts with Antiphony over HTTP.
 
 See [FEATURES.md](docs/FEATURES.md) for the per-feature openness map.
 
 ### Platform & connectors
 
-Orthogonal to the open/closed split is a **platform vs. connector** layering
-(Plan B):
+- **Platform (the hub)** — Consumed via the externalized Antiphony platform service (`api.antiphony.dev`). Handles canonical posts, profiles, and basic AT Protocol lexicon records.
+- **BFF Gateway** — `apps/vox-pop-api/`. Composes views by fetching canonical posts from Antiphony and joining them with local app-enrichments (transcripts, sentiment, CRM notes).
+- **Connectors / clients** — Ingress doors: `apps/telephony` (Twilio phone door), `apps/embed` (Vite widget). Egress readers: `apps/web` (dashboard), `apps/public` (audience prompt pages).
 
-- **Platform (the hub)** — `packages/core`, `packages/shared`, `lexicons`,
-  `apps/core-api`. The canonical data model, business logic, and the `/api/v1/*`
-  contract. Everything else depends inward on this; nothing here depends on an
-  app. (Enforced by the dependency-direction lint — Plan A, A6.)
-- **Connectors / consumers** — every `apps/*`. Directional bridges to a surface
-  or modality: `apps/web` (dashboard/BFF), `apps/mobile`, `apps/embed` (egress
-  widget), `apps/telephony` (Twilio/SIP ingress), `apps/relationships`. Connectors own
-  their modality and persist canonical state by calling the platform's HTTP API.
-
-A connector's per-owner settings live in the platform behind the uniform
-**connector-config control plane** (`/api/v1/connectors/{connectorType}/config` —
-Plan B); the web settings page is the control-plane UI. See
-[`specs/plan-b-connector-boundaries.md`](specs/plan-b-connector-boundaries.md).
+A connector's per-owner settings live in the platform behind the uniform **connector-config control plane** (`/api/v1/connectors/{connectorType}/config` — Plan B); the web settings page is the control-plane UI. See [`specs/archive/plan-b-connector-boundaries.md`](specs/archive/plan-b-connector-boundaries.md).
 
 ## Architecture
 
-Two backends, one shared Firestore data plane:
+Composed BFF topology:
 
 ```
 Browser / Mobile / Embed
      │
      ▼
-apps/web (Next.js)              apps/core-api (Hono)
-  ├─ App Router pages              ├─ /api/v1/* — JSON API
-  ├─ RSC / serverProxy ────────────┤  (auth-gated read+write)
-  ├─ Auth-session cookies          └─ Firebase-wired bindings
-  ├─ IVR / Twilio (closed tier)
-  ├─ atproto OAuth callbacks
-  └─ Embed widget assets
-
-                   ▲                            ▲
-                   └─── shared session store ───┘
-                              │
-                              ▼
-                  Firebase (Auth + Firestore + Storage)
-                              │
-                              ▼
-                    functions/ (closed tier)
-                    AI enrichment: transcribe,
-                    score, voice-isolate
+apps/web / apps/public / apps/embed (Clients)
+     │
+     ▼
+apps/vox-pop-api (Hono BFF Gateway) ──HTTP──► api.antiphony.dev (Antiphony Platform)
+   ├─ Composes composed-views                       ├─ Canonical posts/profiles
+   ├─ Accesses App-Enrichments & CRM                └─ Signed Storage CDN URLs
+   ├─ Integrates apps/telephony (Twilio)
+   └─ Auth-session cookie verification
+                   │
+                   ▼
+       Firebase (Auth + Firestore + Storage)
+                   │
+                   ▼
+         functions/ (AI Enrichment)
+         transcribe, score, voice-isolate
 ```
 
-`apps/core-api` is a standalone [Hono](https://hono.dev) service — no Next.js, no React, no framework runtime overhead. Self-hosters can deploy it to Cloud Run, Docker, Cloudflare Workers, or any Node-compatible target.
-
-`apps/web` is a pure HTTP client of `apps/core-api` for the API surface (post Phase 4a transport flip), plus the closed-tier surfaces (dashboard, IVR, OAuth callbacks, embed assets) that stay first-party.
+`apps/vox-pop-api` is the Hono BFF composition gateway serving `/api/v1/*` for the Next.js web applications, embed widget, and telephony ingress. It delegates canonical data writes and reads to `api.antiphony.dev` over HTTP.
 
 ## Tech Stack
 
-- **Open-core API:** Hono + firebase-admin (`apps/core-api`).
-- **Web UI:** Next.js (App Router), React, Tailwind, Shadcn/UI (`apps/web`).
-- **Mobile:** Expo (React Native), TypeScript (`apps/mobile`).
+- **BFF API Gateway:** Hono + firebase-admin (`apps/vox-pop-api`).
+- **Web UI:** Next.js (App Router), React, Tailwind, Shadcn/UI (`apps/web` / `apps/public`).
+- **Embed Widget:** Vite SPA (`apps/embed`) + React component primitives (`packages/embed-ui`).
 - **Backend services:** Firebase (Auth, Firestore, Storage, Cloud Functions).
-- **AI (closed tier):** Google Gemini 1.5 Flash (transcription, summarization).
-- **Logging:** pino (`core-api`), Winston (`apps/web` — migrating to pino post-4a).
-- **Validation:** Zod across packages — `Records`, `Views`, request/response codecs all defined once in `packages/shared`.
-- **Testing:** Vitest (unit + component), Playwright (E2E).
+- **AI Triggers:** Google Gemini 1.5 Flash (transcription, summarization in `functions/`).
+- **Logging:** pino (`apps/vox-pop-api`), Winston (`apps/web`).
+- **Validation:** Zod schemas and request/response codecs defined in `packages/shared` (`@antiphony/shared`).
+- **Testing:** Vitest (unit + integration), Playwright (E2E).
 
 ## Getting Started
 
@@ -108,16 +92,13 @@ npm run dev:stack
 | Service | URL |
 |---------|-----|
 | Web app (Next.js dashboard) | http://localhost:3000 |
-| Core API (Hono) | http://localhost:8090 |
+| public app (audience capture) | http://localhost:3002 |
+| Hono BFF Gateway | http://localhost:8091 |
 | Emulator UI | http://localhost:4000 |
 
-Emulator-only dev config is committed at `apps/web/.env.development` (no real
-secrets), so this works from a clean checkout. To sign in locally without SMS,
-`POST /api/auth/dev-login` (creates a session for the seeded `devtester` user).
+Emulator-only dev config is committed at `apps/web/.env.development` (no real secrets), so this works from a clean checkout. To sign in locally without SMS, `POST http://localhost:8091/api/auth/dev-login` (creates a session for the seeded `devtester` user).
 
-See **[`docs/local-dev.md`](docs/local-dev.md)** for the full runbook,
-troubleshooting (Node 22, Java on PATH, port collisions), and how to run pieces
-individually.
+See **[`docs/local-dev.md`](docs/local-dev.md)** for the full runbook, troubleshooting (Node 22, Java on PATH, port collisions), and how to run pieces individually.
 
 ### Environment (real backend)
 
@@ -133,16 +114,15 @@ See `apps/web/.env.example` and `functions/.env.example` for all variables.
 ## Verification
 
 ```bash
-# core-api
-npm run typecheck -w @vox-pop/core-api
-npm run lint -w @vox-pop/core-api
-npm run test -w @vox-pop/core-api -- --run
-npm run build -w @vox-pop/core-api      # esbuild; bundle stays < 500kb
+# Workspace Typechecking
+npm run typecheck
 
-# apps/web
-npm run lint -w @vox-pop/web
+# Workspace Linting
+npm run lint
+
+# Run specific workspace tests
 npm run test -w @vox-pop/web -- --run
-npm run build -w @vox-pop/web
+npm run test -w @vox-pop/api -- --run
 ```
 
 ## Documentation
@@ -150,7 +130,7 @@ npm run build -w @vox-pop/web
 ### Architecture & engineering
 
 - **[`specs/architecture.md`](specs/architecture.md)** — Two-backend topology, request paths, error shapes.
-- **[`specs/decoupling-migration.md`](specs/decoupling-migration.md)** — Phase-by-phase migration plan that landed the apps/web ↔ core-api split.
+- **[`specs/archive/decoupling-migration.md`](specs/archive/decoupling-migration.md)** — Phase-by-phase migration plan that landed the apps/web ↔ core-api split.
 - **[`specs/data-model.md`](specs/data-model.md)** — Firestore collections, schemas, index requirements.
 - **[`specs/auth-architecture.md`](specs/auth-architecture.md)** — Bearer-token + session-cookie flow, dual verification.
 - **[`specs/cloud-functions.md`](specs/cloud-functions.md)** — Background jobs and triggers.
@@ -161,22 +141,20 @@ npm run build -w @vox-pop/web
 - **[`specs/frontend-patterns.md`](specs/frontend-patterns.md)** — React + Next.js conventions.
 - **[`specs/design-system.md`](specs/design-system.md)** — Workspace UI design system.
 - **[`specs/design-system-public.md`](specs/design-system-public.md)** — Editorial register for public pages.
-- **[`specs/mobile-app.md`](specs/mobile-app.md)** — Expo / React Native patterns.
+- **[`specs/future/mobile-app.md`](specs/future/mobile-app.md)** — Mobile app CRM specifications.
 
 ### Operations
 
 - **[`specs/testing-strategy.md`](specs/testing-strategy.md)** — Emulator-first testing approach.
 - **[`specs/archive/signed-url-migration.md`](specs/archive/signed-url-migration.md)** — Audio object access strategy.
-- **[`specs/upload-scanning.md`](specs/upload-scanning.md)** — Anti-abuse for anonymous uploads.
+- **[`specs/future/upload-scanning.md`](specs/future/upload-scanning.md)** — Anti-abuse for anonymous uploads.
 - **[`lexicons/README.md`](lexicons/README.md)** — AT Protocol lexicon alignment (canonical JSON + record-shape mapping).
-- **[`docs/4b-carveout-runbook.md`](docs/4b-carveout-runbook.md)** — Step-by-step open-source carve-out (Phase 4b).
-- **[`docs/openapi.yaml`](docs/openapi.yaml)** — OpenAPI 3.0 spec for `/api/v1/*`.
+- **[`docs/archive/4b-carveout-runbook.md`](docs/archive/4b-carveout-runbook.md)** — Step-by-step open-source carve-out (Phase 4b).
 
 ### Project meta
 
 - **[`CLAUDE.md`](CLAUDE.md)** — Engineering rules + agent navigation guide.
 - **[`docs/FEATURES.md`](docs/FEATURES.md)** — Per-feature openness map (open-core vs hosted).
-- **[`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)** — Contribution workflow.
 - **[`docs/SECURITY.md`](docs/SECURITY.md)** — Security disclosure process.
 - **[`docs/roadmap.md`](docs/roadmap.md)** — Forward-looking work.
 
@@ -184,4 +162,4 @@ npm run build -w @vox-pop/web
 
 MIT — see [LICENSE](LICENSE) at the repo root.
 
-The open-core directories (`apps/core-api/`, `packages/core/`, `packages/shared/`) carry their own MIT `LICENSE` files so the license travels cleanly with the [Phase 4b subtree split](docs/4b-carveout-runbook.md) into the public [vox-pop-core](https://github.com/bbthorson/vox-pop-core) repo. The closed-tier directories (`apps/web/`, `apps/mobile/`, `functions/`) are governed by the root MIT license today; per [FEATURES.md](docs/FEATURES.md), they're "Tier 2: Proprietary (Hosted App)" in intent and may receive their own restrictive licenses in a follow-up.
+The open-core directories (`apps/core-api/`, `packages/core/`, `packages/shared/`) carry their own MIT `LICENSE` files so the license travels cleanly with the [Phase 4b subtree split](docs/archive/4b-carveout-runbook.md) into the public [vox-pop-core](https://github.com/bbthorson/vox-pop-core) repo. The closed-tier directories (`apps/web/`, `apps/mobile/`, `functions/`) are governed by the root MIT license today; per [FEATURES.md](docs/FEATURES.md), they're "Tier 2: Proprietary (Hosted App)" in intent and may receive their own restrictive licenses in a follow-up.

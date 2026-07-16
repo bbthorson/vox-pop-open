@@ -1,3 +1,8 @@
+---
+status: active
+last_validated: 2026-07-16
+---
+
 # Channels — inbound & outbound
 
 Status: **Phase 1 shipped (#643)** — the read-model (`GET /api/v1/users/me/channels`),

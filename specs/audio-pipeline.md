@@ -1,66 +1,68 @@
 # Spec: Audio Pipeline
 
+---
+status: active
+last_validated: 2026-07-16
+---
+
 ## Overview
 
-The audio pipeline handles the complete lifecycle of audio in Vox Pop: recording on client devices, upload to Firebase Storage, optional voice isolation (denoising), AI transcription and analysis, waveform generation, and playback with visualization. This pipeline applies to both prompt audio and reply audio, though AI enrichment is currently only triggered for replies.
+The audio pipeline handles the complete lifecycle of audio in Vox Pop: recording on client devices, upload via the Hono BFF Gateway (`apps/vox-pop-api`) to Firebase Storage, voice isolation (denoising), AI transcription/analysis, waveform generation, and playback. This pipeline applies to both prompts and replies, with AI enrichment executing on replies.
 
 ## Pipeline Flow
 
 ```
-Client Record → Upload to Storage → Firestore Document Created
-                                            │
-                                    ┌───────┴───────┐
-                                    │  Cloud Trigger │
-                                    │ (onReplyCreated)│
-                                    └───────┬───────┘
-                                            │
-                                   ┌────────┴────────┐
-                                   │ Check Author Tier │
-                                   └────────┬────────┘
-                                            │
-                              ┌─────────────┴──────────────┐
-                          Paid Tier                     Free Tier
-                              │                             │
-                    ┌─────────┴─────────┐                   │
-                    │ Voice Isolation    │                   │
-                    │ (ElevenLabs)       │                   │
-                    └─────────┬─────────┘                   │
-                              │                             │
-                    Enhanced audio URL                      │
-                    stored on document                      │
-                              │                             │
-                              └──────────┬──────────────────┘
+Client Record ──► Upload via BFF ──► Storage Bucket + Firestore Record
+                                             │
+                                     ┌───────┴───────┐
+                                     │  Cloud Trigger │
+                                     │ (onReplyCreated)│
+                                     └───────┬───────┘
+                                             │
+                                    ┌────────┴────────┐
+                                    │ Check Author Tier │
+                                    └────────┬────────┘
+                                             │
+                              ┌─────────────┴───────┐
+                          Paid Tier             Free Tier
+                              │                     │
+                    ┌─────────┴─────────┐           │
+                    │ Voice Isolation    │           │
+                    │ (ElevenLabs)       │           │
+                    └─────────┬─────────┘           │
+                              │                     │
+                    Enhanced audio URL              │
+                    stored on document              │
+                              │                     │
+                              └──────────┬──────────┘
                                          │
-                            ┌────────────┴────────────┐
-                            │      Run in Parallel     │
-                            ├──────────┬───────────────┤
-                      AI Enrichment    │    Waveform Peaks
-                      (Gemini 2.5)     │    (ffmpeg + PCM)
-                            │          │          │
-                            ▼          │          ▼
-                      transcription    │    waveformPeaks[]
-                      sentiment        │
-                      energyLevel      │
-                      engagementScore  │
-                      tags[]           │
-                      summary          │
-                            │          │          │
-                            └──────────┴──────────┘
-                                       │
-                              Firestore Update
-                              (single write)
+                             ┌───────────┴───────────┐
+                             │     Run in Parallel   │
+                             ├──────────┬────────────┤
+                       AI Enrichment    │    Waveform Peaks
+                       (Gemini 2.5)     │    (ffmpeg + PCM)
+                             │          │          │
+                             ▼          │          ▼
+                       transcription    │    waveformPeaks[]
+                       sentiment        │
+                       energyLevel      │
+                       engagementScore  │
+                       tags[]           │
+                       summary          │
+                             │          │          │
+                             └──────────┴──────────┘
+                                        │
+                               Firestore Update
+                           (Dual write: Enrichment)
 ```
 
 ## 1. Recording & Upload
 
-### Client-Side (Mobile)
-- **Recording:** `expo-av` `Audio.Recording` API captures audio in WebM/Opus format
-- **Hook:** `useAudioRecorder()` manages recording state, permissions, and produces a local file URI
-- **Upload:** `storageService.uploadAudio(localUri)` uploads to Firebase Storage path `replies/{promptId}/{userId}_{timestamp}.webm`
-- **Reply Creation:** `replyService.createReply(promptId, audioUrl)` creates the Firestore document with `audioUrl` and `storagePath`
-
-### Client-Side (Web)
-- Uses MediaRecorder API with similar flow, uploads via the web storage service
+### Client-Side (Mobile & Web)
+- **Recording:** Client devices capture audio in WebM/Opus format (using `expo-av` on Mobile, and the MediaRecorder API on Web).
+- **Handoff:** Clients request an upload slot from the Hono BFF via `POST /api/v1/audio/upload-pending` to get signed storage paths and metadata.
+- **Upload:** Clients upload audio blobs directly to the designated Firebase Storage path `replies/{promptId}/{userId}_{timestamp}.webm`.
+- **Record Creation:** Client calls `POST /api/v1/replies` on the BFF. The BFF forwards the canonical write to Antiphony, and performs a local write to the Firestore `replies` collection (which triggers the Firebase Cloud Functions pipeline).
 
 ### Storage Layout
 ```
@@ -160,15 +162,25 @@ uri = reply.record.enhancedAudioUrl || reply.record.audioUrl
 
 ## 6. Firestore Document Fields
 
-After the pipeline completes, a reply document contains:
+After the pipeline completes, fields are written across two document locations according to the AI-Enrichment Split model:
+
+### Canonical Location: `replies/{replyId}`
+These fields model the core audio payload and playback assets:
 
 | Field | Type | Source | Description |
-|-------|------|--------|-------------|
+| :--- | :--- | :--- | :--- |
 | `audioUrl` | string | Client upload | Original audio download URL |
 | `storagePath` | string | Client upload | GCS path to original audio |
 | `enhancedAudioUrl` | string? | Voice Isolation | Denoised audio signed URL (paid tiers) |
 | `enhancedStoragePath` | string? | Voice Isolation | GCS path to denoised audio |
 | `waveformPeaks` | number[]? | Waveform Service | 200 normalized amplitude values (0-1) |
+| `audioDurationSec` | number? | Waveform Service | Total duration of the audio in seconds |
+
+### Enrichment Location: `reply_enrichments/{replyId}`
+These fields hold transient AI-generated metadata:
+
+| Field | Type | Source | Description |
+| :--- | :--- | :--- | :--- |
 | `transcription` | string? | Gemini AI | Full text transcription |
 | `sentiment` | enum? | Gemini AI | Positive / Negative / Neutral |
 | `energyLevel` | enum? | Gemini AI | High / Low |
@@ -176,7 +188,7 @@ After the pipeline completes, a reply document contains:
 | `aiLabels` | string[]? | Gemini AI | Descriptive tags |
 | `aiSummary` | string? | Gemini AI | Brief text summary |
 | `notes` | string? | Gemini AI (auto) | Auto-populated from summary |
-| `aiStatus` | enum | Pipeline | pending → complete / error |
+| `aiStatus` | enum | Pipeline | `pending` → `complete` / `error` / `skipped_too_short` |
 | `aiError` | string? | Pipeline | Error message if failed |
 
 ## 7. Secrets & Configuration

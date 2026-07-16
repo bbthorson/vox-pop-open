@@ -1,3 +1,8 @@
+---
+status: active
+last_validated: 2026-07-16
+---
+
 # Vox Pop API Documentation Index
 
 Vox Pop defaults to **code and configuration files as the single source of truth** for API contracts. This keeps documentation in sync with execution and prevents manual documentation drift.
@@ -7,11 +12,10 @@ Vox Pop defaults to **code and configuration files as the single source of truth
 ## 1. Public Platform API (Open Core)
 The public REST API (`/api/v1/*`) handles core platform resources (identity, prompts, replies, and organizations).
 
-*   **OpenAPI Contract**: [apps/core-api/openapi.json](../apps/core-api/openapi.json)
-    *   This is the machine-readable contract generated directly from our live Hono route declarations.
-    *   CI verifies the set of public routes against [openapi.surface.json](../apps/core-api/openapi.surface.json) on every pull request.
-*   **Interactive Reference**: Renders via Scalar at [vox-pop-docs.web.app](https://vox-pop-docs.web.app) (our developer docs site).
-*   **Implementation**: Look directly at the route files in [apps/core-api/src/adapters/inbound/rest/](../apps/core-api/src/adapters/inbound/rest/) for Zod validation schemas and route logic.
+*   **Antiphony Repository**: [github.com/bbthorson/antiphony](https://github.com/bbthorson/antiphony)
+    *   This is the standalone open-core service defining post, profile, and tenant lexicon declarations.
+*   **Interactive Reference**: Renders via Scalar at [docs.antiphony.dev](https://docs.antiphony.dev) (our developer docs site).
+*   **Implementation**: Open-core route handlers are defined in the standalone Antiphony service.
 
 ---
 
@@ -20,7 +24,7 @@ Internal endpoints, webhooks, and BFF (Backend-for-Frontend) endpoints are docum
 
 *   **Creator Dashboard (BFF)**:
     *   Includes session auth, AT Protocol OAuth callbacks, and CSP reporting.
-    *   **Location**: [apps/web/src/app/api/](../apps/web/src/app/api/) (Refer to Next.js route handlers and inline comments).
+    *   **Location**: [apps/vox-pop-api/](../apps/vox-pop-api/) (Refer to Hono route declarations and inline docs).
 *   **Telephony Connector**:
     *   Includes Twilio integration webhooks and SIP lookups.
     *   **Location**: [apps/telephony/](../apps/telephony/) (Refer to telephony route logic).

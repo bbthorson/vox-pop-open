@@ -187,7 +187,6 @@ Read these architectural and setup documents to understand different parts of th
 *   **AT Protocol Lexicons:** Read `lexicons/README.md`
 
 ### 2. Active Work in Progress (WIP)
-*   **Apps Public Capture Split**: Read `specs/apps-public-split.md` (planned extraction of capturing pages to `apps/public`)
 *   **Workspace Repository Split Plan**: Read `specs/plan-d-repo-split.md` (decoupling platform vs. connectors)
 *   **Inbound/Outbound Channels (settings IA)**: Read `specs/channels.md` (design proposal — channels UI over the connector control-plane)
 
@@ -198,7 +197,6 @@ Read these architectural and setup documents to understand different parts of th
 
 ### 4. Setup, Operations & Health
 *   **Local Dev Stack Configuration**: Read `docs/local-dev.md`
-*   **Open-Source Sync Runbook (Phase 4b — RETIRED 2026-06-27)**: Read `docs/4b-carveout-runbook.md` (historical; the mirror sync is gone, open core now lives in `bbthorson/antiphony`)
 *   **Feature Gates (Paid features registry)**: Read `docs/feature-gates.md`
 *   **Tech Debt & Drift Registry**: Read `docs/tech-debt.md`
 
@@ -214,3 +212,14 @@ Read these architectural and setup documents to understand different parts of th
 *   *June 2026 UX Audit*: `docs/archive/ux-audit-2026-06.md`
 *   *Signed URL Migration*: `specs/archive/signed-url-migration.md`
 *   *AI Enrichment Split (original)*: `specs/archive/ai-enrichment-split.md`
+*   *Beta Readiness Audit (June 2026)*: `docs/archive/beta-readiness.md`
+*   *Open-Source Sync Runbook (Phase 4b)*: `docs/archive/4b-carveout-runbook.md`
+*   *AT Protocol Prompt Publishing Spec (Phase 4c)*: `specs/archive/4c-atproto-prompts.md`
+*   *Antiphony Rebranding & Roadmap*: `specs/archive/antiphony-roadmap.md`
+*   *Antiphony Rebranding Plan*: `specs/archive/antiphony.md`
+*   *Apps Public Capture Split*: `specs/archive/apps-public-split.md`
+*   *Dashboard List Controls (Sort/Filter)*: `specs/archive/dashboard-list-controls.md`
+*   *Replies Feed Inbox Aggregation*: `specs/archive/replies-feed-inbox.md`
+*   *Stream 4 core-api Decommission Execution*: `specs/archive/stream4-f7-execution.md`
+*   *Stream 4 BFF Integration Forward Plan*: `specs/archive/stream4-forward-plan.md`
+*   *Hono BFF Proposal*: `specs/archive/vox-pop-bff.md`

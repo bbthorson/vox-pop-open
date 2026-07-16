@@ -16,17 +16,15 @@ agent/contributor working guide see [`../CLAUDE.md`](../CLAUDE.md).
 | :-- | :-- |
 | [`API.md`](API.md) | High-level API architecture index pointing to core OpenAPI contracts and app-specific helper APIs. |
 | [`tech-debt.md`](tech-debt.md) | **The single "what's left" registry** — drift, deferred migrations, open design questions. Update when items resolve or new ones surface. |
-| [`local-dev.md`](local-dev.md) | Running the full stack locally (`npm run dev:stack` — emulators + core-api + web + seed) and troubleshooting. |
+| [`local-dev.md`](local-dev.md) | Running the full stack locally (`npm run dev:stack` — emulators + web + seed) and troubleshooting. |
 | [`beta-smoke-test.md`](beta-smoke-test.md) | ~10-min manual post-deploy pass over the core journeys — catches the domain/config drift that green CI misses. Run before inviting beta testers. |
 | [`roadmap.md`](roadmap.md) / [`FEATURES.md`](FEATURES.md) | Product roadmap and the current feature set. |
 | [`feature-gates.md`](feature-gates.md) | Pre-beta paid-feature registry — record gates here, ship ungated, gate in one pass before beta. |
 | [`SECURITY.md`](SECURITY.md) / [`security-log.md`](security-log.md) | Security policy and the running log of security-relevant changes. |
 | [`creator-onboarding.md`](creator-onboarding.md) | User onboarding flow for creators (account registration, handle reservation). |
 | [`listener-reply-flow.md`](listener-reply-flow.md) | Frictionless voice response and phone verification flow for listeners. |
-| [Developer Onboarding](../apps/core-api/CONTRIBUTING.md) | Guidelines and setup instructions for open-core contributors (located in `apps/core-api/CONTRIBUTING.md`). |
 | [`decisions/`](decisions/) | Architecture decision records (e.g. `client-caller-split.md`). |
 | [`testing/`](testing/) | Testing playbooks (e.g. `e2e-master-account.md`). |
-| [`4b-carveout-runbook.md`](4b-carveout-runbook.md) | Open-source carve-out runbook (the public-mirror sync). |
 | [`url-migration.md`](url-migration.md) | Registry of hardcoded prod URLs (append a row when a PR adds one). |
 
 ---

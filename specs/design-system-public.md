@@ -1,3 +1,8 @@
+---
+status: active
+last_validated: 2026-07-16
+---
+
 # Spec: Editorial Register (Public Pages)
 
 <!-- Canonical editorial tokens. Values are HSL triplets consumed via hsl(var(--X))
@@ -113,7 +118,7 @@ Editorial-only components in `apps/public/src/components/public/`:
 Legacy files kept for `?mode=embed` and `?mode=card`:
 
 - `ListenDot.tsx`, `ReplyDot.tsx`, `PromptCard.tsx` — still used by embed and card-mode surfaces. Do not delete.
-- **These files are the seed of `packages/embed-ui/`** (see [`decoupling-migration.md`](decoupling-migration.md) § Phase 4b). When touching them, avoid introducing deep couplings to `apps/web` — no dashboard hooks, no closed-tier state, no `apps/web/src/config/*` references beyond the design tokens. They'll be extracted as an open-source package during Phase 4b; keeping them portable in-place makes the move mechanical.
+- **These files are the seed of `packages/embed-ui/`** (see [`archive/decoupling-migration.md`](archive/decoupling-migration.md) § Phase 4b). When touching them, avoid introducing deep couplings to `apps/web` — no dashboard hooks, no closed-tier state, no `apps/web/src/config/*` references beyond the design tokens. They'll be extracted as an open-source package during Phase 4b; keeping them portable in-place makes the move mechanical.
 
 ## 6. Spacing and rhythm
 

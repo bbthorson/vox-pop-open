@@ -64,6 +64,10 @@ describe('extractClientIp', () => {
     it('still collapses private ranges to unknown', () => {
         expect(withXff('10.0.0.1')).toBe('unknown');
         expect(withXff('127.0.0.1')).toBe('unknown');
+        expect(withXff('169.254.1.2')).toBe('unknown');
+        expect(withXff('0.0.0.0')).toBe('unknown');
+        expect(withXff('fc00::1')).toBe('unknown');
+        expect(withXff('fe80::1')).toBe('unknown');
     });
 
     it('accepts IPv6', () => {

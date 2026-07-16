@@ -1,3 +1,8 @@
+---
+status: active
+last_validated: 2026-07-16
+---
+
 # Architecture & Data Flow
 
 ## Three-Tier Topology
@@ -18,7 +23,7 @@ The open-core graduated to its own repository `bbthorson/antiphony` (2026-06-27)
 
 > **Decisions recorded 2026-06-18** (forward-looking — not all implemented yet).
 > These set the target client topology and the AT Protocol stance the other
-> specs hang off. Companion docs: [`4c-atproto-prompts.md`](4c-atproto-prompts.md)
+> specs hang off. Companion docs: [`archive/4c-atproto-prompts.md`](archive/4c-atproto-prompts.md)
 > (publishing), [`auth-architecture.md`](auth-architecture.md) (identity),
 > [`lexicons/README.md`](../lexicons/README.md) (record shapes),
 > [`plan-d-repo-split.md`](plan-d-repo-split.md) (split sequencing).
@@ -136,7 +141,7 @@ The shared types follow a **Record/View** pattern:
 
 ## Response Shapes
 
-One unified envelope, discriminated by `success: boolean`. Established across the envelope-Phase-0-through-5 migration (PRs #436–#444) and enforced going forward by `vox-pop/no-success-envelope-extras` (an ESLint rule in `eslint-rules/`) plus the `errorEnvelope(c, ...)` helper that every error site routes through. The canonical reference is [`specs/api-ledger.md`](api-ledger.md) § "Envelope contract"; this section is the short version.
+One unified envelope, discriminated by `success: boolean`. Established across the envelope-Phase-0-through-5 migration (PRs #436–#444) and enforced going forward by `vox-pop/no-success-envelope-extras` (an ESLint rule in `eslint-rules/`) plus the `errorEnvelope(c, ...)` helper that every error site routes through. The canonical reference is the API envelope contract; this section is the short version.
 
 ### Success responses
 

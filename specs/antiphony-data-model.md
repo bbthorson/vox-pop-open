@@ -1,10 +1,15 @@
+---
+status: design
+last_validated: 2026-07-16
+---
+
 # Antiphony Canonical Data Model
 
 > **Status:** Design — decisions captured from the 2026-06-25 design session. Some sub-points are
 > explicitly open (see §12). No code yet; this is the source of truth to review *before*
 > implementation.
 >
-> **Companion docs:** [`antiphony.md`](./antiphony.md) (the carve-out/rename), and
+> **Companion docs:** [`antiphony.md`](archive/antiphony.md) (the carve-out/rename), and
 > [`data-separation.md`](./data-separation.md) (the tier model this refines — see §3).
 
 ## 1. Principles (the through-line)
@@ -273,7 +278,7 @@ Use atproto's **labeling layer** instead of a `moderation` field on the record.
 Today: `com.voxpop.audio.prompt` / `.reply` / `com.voxpop.actor.profile` — Vox Pop's namespace.
 These are the **platform's** record types, so they move to Antiphony's namespace: the **reverse-DNS
 of whatever domain Antiphony is hosted under** (gated on the still-open Antiphony domain decision in
-[`antiphony.md`](./antiphony.md) Phase 0). Example, if the domain were `antiphony.fm`:
+[`antiphony.md`](archive/antiphony.md) Phase 0). Example, if the domain were `antiphony.fm`:
 
 - `fm.antiphony.audio.prompt`, `fm.antiphony.audio.reply` (or `.audio.post` — §6)
 - `fm.antiphony.embed.audio`
@@ -286,7 +291,7 @@ This NSID migration is heavy (every record `$type` + stored data) — but the **
 
 - **`@antiphony/shared`** exports only canonical-record + platform-enrichment shapes (lexicon
   codecs, the audio embed, the post/prompt/reply records, the basic profile view). It is the
-  publishable contract (see [`antiphony.md`](./antiphony.md) Phase 2.5).
+  publishable contract (see [`antiphony.md`](archive/antiphony.md) Phase 2.5).
 - **Each app** defines its own enrichment + extended-view types in its own package — `@vox-pop/*`
   for sentiment/summary/social-video; Bardcast's package for character attributes. They import
   `@antiphony/shared` and extend the base views; they never add fields to it.

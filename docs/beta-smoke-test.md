@@ -1,3 +1,8 @@
+---
+status: active
+last_validated: 2026-07-16
+---
+
 # Beta smoke test
 
 A fast, **manual** pass over the core journeys to run **after every production

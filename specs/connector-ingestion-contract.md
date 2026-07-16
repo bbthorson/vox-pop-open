@@ -1,3 +1,8 @@
+---
+status: active
+last_validated: 2026-07-16
+---
+
 # Connector ingestion contract (system-auth plane)
 
 > **Audience:** authors of a **connector** app (`apps/telephony`, future ingress

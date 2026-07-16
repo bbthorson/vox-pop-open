@@ -1,9 +1,14 @@
+---
+status: active
+last_validated: 2026-07-16
+---
+
 # Authentication Architecture
 
 > **Status (2026-06-02): Finalization complete.** The client-side auth
 > surface has been rebuilt against a typed port + adapter pattern and the
 > migration is **done end-to-end**. The canonical contract lives at
-> [`packages/core/ports/auth-port.ts`](../packages/core/ports/auth-port.ts)
+> [`packages/web-auth/ports/auth-port.ts`](../packages/web-auth/ports/auth-port.ts)
 > (PR #517); the `FirebaseAuthAdapter` + `StubAuthAdapter`, the
 > root-mounted `AuthAdapterScope`, the `Result`/`AuthError` message
 > catalog, and reCAPTCHA-on-the-port all landed (Steps 2–7). The design
@@ -27,11 +32,11 @@
 >   AT-Proto OAuth writes) are Tier-1 (Antiphony); identity
 >   *service* (people / phone-merge / CRM) is the Tier-2
 >   `apps/relationships/`.
-> - [`specs/people-enrichment-split.md`](people-enrichment-split.md) —
+> - [`specs/archive/people-enrichment-split.md`](archive/people-enrichment-split.md) —
 >   data design for the `apps/relationships/` extraction (CRM
 >   notes, identity-merge state, `personId = "${viewerUid}_${targetUid}"`
 >   shape).
-> - [`specs/people-lexicon-prior-art.md`](people-lexicon-prior-art.md) —
+> - [`specs/archive/people-lexicon-prior-art.md`](archive/people-lexicon-prior-art.md) —
 >   AT-Protocol lexicon design (`com.voxpop.people.contact` record
 >   type + `com.voxpop.people.*` RPC namespace) for the
 >   `apps/relationships/` surface.
@@ -40,7 +45,7 @@
 >   passkey *client* flow is a `{ method: 'passkey' }` `SignInOptions`
 >   variant on `AuthPort`; the backend (simplewebauthn endpoints) is
 >   port-independent. Still no code lands.
-> - [`specs/4c-atproto-prompts.md`](4c-atproto-prompts.md) — AT-Proto
+> - [`specs/archive/4c-atproto-prompts.md`](archive/4c-atproto-prompts.md) — AT-Proto
 >   OAuth flow that writes identity into Antiphony system
 >   endpoints; will swap to a `DidAuthAdapter` against `AuthPort` in
 >   Step 8 of the migration.
@@ -300,12 +305,12 @@ The authenticated HTTP client is obtained via `useAuthenticatedApi()`, whose `To
 
 ### Typed Errors: `Result<T, AuthError>` + the message catalog
 
-The legacy `getToken(): Promise<string | null>` overloads a silent `null` across four distinct meanings (not signed in / hydrating / refresh failed / lost mid-call). The canonical `AuthPort` (`packages/core/ports/auth-port.ts`) replaces it with `getToken(): Promise<Result<string, AuthError>>` — failure is part of the signature, and every variant is a typed `AuthError` discriminated by `code`.
+The legacy `getToken(): Promise<string | null>` overloads a silent `null` across four distinct meanings (not signed in / hydrating / refresh failed / lost mid-call). The canonical `AuthPort` (`packages/web-auth/ports/auth-port.ts`) replaces it with `getToken(): Promise<Result<string, AuthError>>` — failure is part of the signature, and every variant is a typed `AuthError` discriminated by `code`.
 
 User-facing copy for those errors has a single source of truth: **`apps/web/src/lib/auth/auth-error-messages.ts`**. `describeAuthError(error: AuthError) → { message, recovery }` switches exhaustively on `code` (and on `which` for `invalid-credential`). The `never`-assignment in its `default` branch is a **compile-time canary**: adding a new `AuthError` variant without a copy + recovery mapping fails the build. The `recovery` hint (`'sign-in' | 'refresh' | 'wait' | 'contact-support'`) lets a surface pick the right affordance. This collapses the previously-fragmented inline strings ("Authentication not ready", "Session expired…", etc.) into one map.
 
 **Status:**
-- ✅ Contract (`AuthPort`, `Result`, `AuthError`) — `packages/core/ports/auth-port.ts`.
+- ✅ Contract (`AuthPort`, `Result`, `AuthError`) — `packages/web-auth/ports/auth-port.ts`.
 - ✅ Adapters returning `Result` — `firebase-adapter.ts`, `stub-adapter.ts`.
 - ✅ Message catalog — `auth-error-messages.ts`; apps/web consumers (`AuthGate`, the dashboard error boundary) source their auth copy from it.
 - ✅ All call sites read the `Result`-returning `getToken` from the injected adapter (via `useAuthAdapter()` / `useAuthenticatedApi()`); the legacy `Promise<string | null>` provider shape is gone.
@@ -382,7 +387,7 @@ Firestore rules already check org membership via `exists(organizations/{authorId
 > Folded in from the now-removed `specs/drafts/auth-hardening.md` (B.5 of
 > the auth finalization). Kept as the design rationale; the *live* shape is
 > documented in the sections above and in the contract at
-> [`packages/core/ports/auth-port.ts`](../packages/core/ports/auth-port.ts).
+> [`packages/web-auth/ports/auth-port.ts`](../packages/web-auth/ports/auth-port.ts).
 
 ### The failure modes that motivated it
 
@@ -442,7 +447,7 @@ AT-Proto login is an **adapter swap** — not a component rewrite — and it
 coexists with `FirebaseAuthAdapter`. It reuses the **existing OAuth
 handshake** (`authorize`/`callback`/`client-metadata.json`,
 `@atproto/oauth-client-node`, DPoP) that
-[`specs/4c-atproto-prompts.md`](4c-atproto-prompts.md) built for *publishing*,
+[`specs/archive/4c-atproto-prompts.md`](archive/4c-atproto-prompts.md) built for *publishing*,
 then bridges **DID → a Firebase custom token** so the existing session-cookie
 + UID machinery is untouched. (That custom-token `signIn` variant — deliberately
 omitted from the port until it had a consumer — was added with this bridge.)

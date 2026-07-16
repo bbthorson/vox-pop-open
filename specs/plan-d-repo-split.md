@@ -1,3 +1,8 @@
+---
+status: design
+last_validated: 2026-07-16
+---
+
 # Plan D — Repo split (post-launch, trigger-gated)
 
 > **Status:** parked — gated on Plan A and on a real trigger · **Scope:** private

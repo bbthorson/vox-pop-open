@@ -84,6 +84,7 @@ apps/web/public/sw.js
 !/scripts/nuke-legacy-content.ts
 !/scripts/revoke-audio-download-tokens.ts
 !/scripts/preflight.mjs
+!/scripts/check-markdown-links.mjs
 
 # log files
 *.log
