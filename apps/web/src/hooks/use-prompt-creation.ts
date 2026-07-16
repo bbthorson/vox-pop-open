@@ -19,14 +19,6 @@ interface PromptCreationState {
   promptSubmitted: boolean;
   newPromptId: string | null;
   setAsGreeting: boolean;
-  /**
-   * Whether to publish this prompt to the user's AT Protocol PDS after
-   * creation. Off by default. The form only enables the checkbox when
-   * the user has a linked AT Proto identity; failures here are
-   * non-fatal — the prompt persists locally either way and the user
-   * sees a warning toast.
-   */
-  publishToAtproto: boolean;
 }
 
 /**
@@ -39,7 +31,6 @@ type PromptCreationAction =
   | { type: 'SET_TITLE'; payload: string }
   | { type: 'SET_DESCRIPTION'; payload: string }
   | { type: 'SET_AS_GREETING'; payload: boolean }
-  | { type: 'SET_PUBLISH_TO_ATPROTO'; payload: boolean }
   | { type: 'SUBMIT_PROMPT' }
   | { type: 'PROMPT_SUBMITTED'; payload: string }
   | { type: 'SET_ERROR'; payload: string | null }
@@ -60,7 +51,6 @@ const initialState: PromptCreationState = {
   promptSubmitted: false,
   newPromptId: null,
   setAsGreeting: false,
-  publishToAtproto: false,
 };
 
 // 3. Reducer Function
@@ -85,8 +75,6 @@ function promptCreationReducer(state: PromptCreationState, action: PromptCreatio
       return { ...state, description: action.payload };
     case 'SET_AS_GREETING':
       return { ...state, setAsGreeting: action.payload };
-    case 'SET_PUBLISH_TO_ATPROTO':
-      return { ...state, publishToAtproto: action.payload };
     case 'SUBMIT_PROMPT':
       return { ...state, isLoading: true, error: null };
     case 'PROMPT_SUBMITTED':
@@ -168,11 +156,6 @@ export function usePromptCreation({
     dispatch({ type: 'SET_AS_GREETING', payload: value });
   }, []);
 
-  // Action: Set whether to publish to AT Protocol on create.
-  const setPublishToAtproto = useCallback((value: boolean) => {
-    dispatch({ type: 'SET_PUBLISH_TO_ATPROTO', payload: value });
-  }, []);
-
   /**
    * Handles the submission of the prompt.
    *
@@ -229,7 +212,6 @@ export function usePromptCreation({
     // NOTE: `state.setAsGreeting` is captured by the form but not sent — the BFF
     // has no per-prompt greeting flag yet. The checkbox still drives the
     // telephony greeting via voicemail routing, which is configured separately.
-    const publishToAtproto = state.publishToAtproto;
     const contentType = audioBlob.type || 'audio/webm';
 
     const toastId = toast.loading('Saving your prompt...');
@@ -295,17 +277,6 @@ export function usePromptCreation({
         router.push('/dashboard');
       }
 
-      // AT Protocol publish opt-in. The legacy `/atproto/publish-prompt`
-      // path — which read a core-api `PromptRecord` (with `audioUrl`) by id
-      // to build the PDS record via `@antiphony/core` — was removed in F7 A2
-      // pt.2: core-api is being retired and the BFF serves prompts as
-      // Antiphony posts, not legacy records, so there was nothing left to
-      // read. An Antiphony-native republish is a future feature; until then
-      // the opt-in is acknowledged with a non-blocking notice.
-      if (publishToAtproto) {
-        toast.info('Publishing to Bluesky for prompts created here is coming soon.');
-      }
-
       // Request notification permission after prompt creation.
       // Natural moment — user just created something they'll want replies to.
       // FCM token registration is handled by PermissionCheckModal in the dashboard layout.
@@ -322,7 +293,7 @@ export function usePromptCreation({
       // recovers the audio + metadata.
       dispatch({ type: 'SET_ERROR', payload: (error as Error).message || 'Failed to submit prompt.' });
     }
-  }, [state.audioBlob, state.title, state.description, state.setAsGreeting, state.publishToAtproto, router, onNavigateAway, authenticatedApi]);
+  }, [state.audioBlob, state.title, state.description, state.setAsGreeting, router, onNavigateAway, authenticatedApi]);
 
   // Action: Reset the state to its initial values.
   const reset = useCallback(() => {
@@ -339,7 +310,6 @@ export function usePromptCreation({
       setTitle,
       setDescription,
       setAsGreeting,
-      setPublishToAtproto,
       handleSubmitPrompt,
       reset,
     },

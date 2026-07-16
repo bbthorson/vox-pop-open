@@ -29,24 +29,51 @@ export interface RateLimitOptions {
     limit: number;
     windowMs: number;
     message?: string;
+    /**
+     * Bucket discriminator — separates counters for presets that share a
+     * client. Every preset MUST set this; see `bucketFor()` for why, and
+     * for the fallback that covers inline (preset-less) options.
+     */
+    bucket?: string;
 }
 
 export const RATE_LIMITS = {
     /** Create/update operations (10 per 15 min). */
-    write: { limit: 10, windowMs: 15 * 60 * 1000 } satisfies RateLimitOptions,
+    write: { bucket: 'write', limit: 10, windowMs: 15 * 60 * 1000 } satisfies RateLimitOptions,
     /** Read/list operations (60 per min). */
-    read: { limit: 60, windowMs: 60 * 1000 } satisfies RateLimitOptions,
+    read: { bucket: 'read', limit: 60, windowMs: 60 * 1000 } satisfies RateLimitOptions,
     /** Auth-sensitive operations (5 per min). */
-    auth: { limit: 5, windowMs: 60 * 1000 } satisfies RateLimitOptions,
+    auth: { bucket: 'auth', limit: 5, windowMs: 60 * 1000 } satisfies RateLimitOptions,
     /** Uploads, deletes, maintenance tasks (20 per hour). */
-    hourly: { limit: 20, windowMs: 60 * 60 * 1000 } satisfies RateLimitOptions,
+    hourly: { bucket: 'hourly', limit: 20, windowMs: 60 * 60 * 1000 } satisfies RateLimitOptions,
     /** High-impact operations: org creation, AI generation (5 per hour). */
-    sensitive: { limit: 5, windowMs: 60 * 60 * 1000 } satisfies RateLimitOptions,
+    sensitive: { bucket: 'sensitive', limit: 5, windowMs: 60 * 60 * 1000 } satisfies RateLimitOptions,
     /** Frequent writes: session management, autosave (20 per min). */
-    burst: { limit: 20, windowMs: 60 * 1000 } satisfies RateLimitOptions,
+    burst: { bucket: 'burst', limit: 20, windowMs: 60 * 1000 } satisfies RateLimitOptions,
     /** Moderate operations: RSS imports (10 per min). */
-    standard: { limit: 10, windowMs: 60 * 1000 } satisfies RateLimitOptions,
+    standard: { bucket: 'standard', limit: 10, windowMs: 60 * 1000 } satisfies RateLimitOptions,
 } as const;
+
+/**
+ * Bucket segment of the Firestore key.
+ *
+ * Without this, every preset shared one `ratelimit_<ip>` doc: the 60/min
+ * `read` checks a client makes while browsing incremented the same counter
+ * `write` (10 per 15 min) then tested, so ordinary reads exhausted the write
+ * allowance and creates 429'd. Presets must count independently.
+ *
+ * The `limit`x`windowMs` fallback separates inline options (no preset) that
+ * differ in configuration — but two inline call sites sharing a limit and
+ * window still share a bucket, since nothing distinguishes them. Only an
+ * explicit `bucket` guarantees separation, which is why every preset sets one.
+ *
+ * Must stay identical to `bucketFor()` in `packages/web-api/rate-limit.ts` —
+ * apps/web builds keys on its side and sends them to `/system/rate-limit/check`,
+ * so a divergence silently splits or merges buckets across the two backends.
+ */
+export function bucketFor(options: RateLimitOptions): string {
+    return options.bucket ?? `${options.limit}x${options.windowMs}`;
+}
 
 // Circuit breaker state — module-scoped intentionally so it persists across
 // requests within the same Cloud Run instance.
@@ -83,7 +110,8 @@ export interface CheckRateLimitResult {
  * middleware factory below.
  *
  * @param key — the Firestore doc id under `rate_limits/`. Typically
- *              `ratelimit_<ip>` or a custom key set by the caller.
+ *              `ratelimit_<bucket>_<ip>`, where `<bucket>` separates presets
+ *              so their counters don't share a doc (see `bucketFor`).
  * @param options — limit + windowMs.
  * @param requestId — optional, threaded into log lines for correlation.
  */
@@ -210,7 +238,7 @@ export const rateLimit = (options: RateLimitOptions, customKey?: string): Middle
             { requestId: c.get('requestId'), xff: xff ?? null, clientIp: ip },
             '[rate-limit] xff diagnostic',
         );
-        const key = `ratelimit_${customKey || ip}`;
+        const key = `ratelimit_${bucketFor(options)}_${customKey || ip}`;
         const result = await checkRateLimit(key, options, c.get('requestId'));
         if (!result.allowed) {
             return c.json(

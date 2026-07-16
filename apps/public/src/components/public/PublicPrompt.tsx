@@ -296,21 +296,41 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
 
     return (
         <div className="relative flex flex-col items-center justify-center w-full flex-1 min-h-0 px-6 py-4 md:py-8">
-            {/* Share — top-right of the content area. Absolute so it doesn't
-                steal vertical space from the dots + hero. Hidden in merged
-                state via the conditional below. */}
+            {/* Share — sits directly under the header's sign-in button.
+                Absolute so it doesn't steal vertical space from the dots +
+                hero. Hidden in merged state via the conditional below.
+
+                The wrapper repeats the header's `mx-auto w-full
+                max-w-editorial px-6` (PublicShell) so the button's right edge
+                lands on the same column edge as the sign-in action. Pinning
+                the button itself to `right-4` instead tracked the viewport,
+                which on wide screens drifted far outside the 72rem column the
+                header ends at.
+
+                Absolute children resolve against the padding box of the
+                positioned ancestor, so `inset-x-0` spans the full width here
+                (through the parent's own px-6) — the same box the header
+                centers in. Dot sizing is viewport-derived (`dvh`/`dvmin`), so
+                it's unaffected by this column: the wrapper is an overlay and
+                never becomes the dots' layout parent.
+
+                pointer-events-none on the full-width wrapper so its empty
+                area can't swallow clicks meant for the content beneath; the
+                button re-enables them for itself. */}
             {!isMerged && (
-                <button
-                    onClick={handleShare}
-                    className="absolute top-2 right-4 md:top-4 md:right-6 z-10 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs text-ink-muted hover:text-ink-strong hover:bg-surface-sunken/60 transition-colors"
-                    aria-label="Share this prompt"
-                    data-testid="public-prompt-share-button"
-                >
-                    <Share2 className="h-4 w-4" />
-                    <span className="hidden sm:inline font-heading uppercase tracking-[0.12em]">
-                        Share
-                    </span>
-                </button>
+                <div className="pointer-events-none absolute inset-x-0 top-2 md:top-4 z-10 mx-auto w-full max-w-editorial px-6 flex justify-end">
+                    <button
+                        onClick={handleShare}
+                        className="pointer-events-auto inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs text-ink-muted hover:text-ink-strong hover:bg-surface-sunken/60 transition-colors"
+                        aria-label="Share this prompt"
+                        data-testid="public-prompt-share-button"
+                    >
+                        <Share2 className="h-4 w-4" />
+                        <span className="hidden sm:inline font-heading uppercase tracking-[0.12em]">
+                            Share
+                        </span>
+                    </button>
+                </div>
             )}
 
             {/* Pending-upload failure banner — shown if the handoff from the

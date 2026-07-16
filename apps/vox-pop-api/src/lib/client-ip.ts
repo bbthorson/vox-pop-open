@@ -41,6 +41,36 @@ function normalizeIp(ip: string): string {
 }
 
 /**
+ * Is this a well-formed IPv4 / IPv6 literal?
+ *
+ * Enforces this module's contract: callers get an address or `'unknown'`,
+ * never arbitrary text. Without it a chain entry survives verbatim into the
+ * rate-limit Firestore doc id and the `ipHash` abuse signature. A slash there
+ * is illegal in a doc id, so Firestore throws, the rate limiter books it as a
+ * *systemic* failure, and five of them trip the circuit breaker — disabling
+ * rate limiting service-wide for 30s. Collapsing to `'unknown'` instead keeps
+ * such requests in a real (rate-limited) bucket.
+ *
+ * Only reachable if the `TRUSTED_PROXY_HOPS` offset lands on a client-supplied
+ * entry rather than an edge-appended one — i.e. if a request reaches this
+ * service over an ingress path whose hop count differs from the App Hosting
+ * chain the offset is calibrated against. That's a topology assumption, not a
+ * guarantee, and this is a security control: validate rather than assume.
+ *
+ * Expects an already-normalized (lowercased, v4-unwrapped) address.
+ */
+function isIpLiteral(ip: string): boolean {
+    // IPv4 dotted quad, each octet 0–255.
+    if (/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(ip)) {
+        return ip.split('.').every((octet) => Number(octet) <= 255);
+    }
+    // IPv6. Deliberately permissive about group arrangement — the edge emits
+    // well-formed addresses, so the job here is only to exclude values
+    // carrying characters an address cannot contain (notably `/`).
+    return ip.includes(':') && /^[0-9a-f:]+$/.test(ip);
+}
+
+/**
  * Private / loopback / reserved ranges collapse to `'unknown'` so they can't
  * share a single rate-limit bucket or inflate a single ipHash abuse signature.
  * Expects an already-normalized (lowercased, v4-unwrapped) address.
@@ -73,6 +103,10 @@ function isNonRoutable(ip: string): boolean {
  * trusted Google edge recorded for the connecting client. Entries further left
  * are client-supplied and therefore spoofable; the rightmost is the GFE itself.
  *
+ * **Always returns an IPv4/IPv6 literal or `'unknown'`** — never arbitrary
+ * header text. Callers rely on that: the value becomes a Firestore doc-id
+ * segment (rate-limit bucket) and an `ipHash` input.
+ *
  * Single source of truth — used by the rate-limit middleware and the
  * pending-uploads route.
  */
@@ -86,6 +120,10 @@ export function extractClientIp(xff: string | undefined): string {
     // trust a potentially client-spoofed single value.
     const idx = parts.length - 1 - TRUSTED_PROXY_HOPS;
     const ip = idx >= 0 ? normalizeIp(parts[idx]) : 'unknown';
+
+    // Order matters: reject non-addresses before range checks, so the range
+    // predicates only ever see something shaped like an address.
+    if (!isIpLiteral(ip)) return 'unknown';
 
     return isNonRoutable(ip) ? 'unknown' : ip;
 }

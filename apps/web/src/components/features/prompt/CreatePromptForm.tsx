@@ -35,13 +35,11 @@ export default function CreatePromptForm({
     description,
     error,
     promptSubmitted,
-    publishToAtproto,
   } = state;
   const {
     setAudioBlob,
     setTitle,
     setDescription,
-    setPublishToAtproto,
     handleSubmitPrompt,
   } = actions;
 
@@ -289,33 +287,6 @@ export default function CreatePromptForm({
                   {description.length}/200
                 </span>
               </div>
-            </div>
-
-            {/*
-              AT Protocol publish opt-in. Always visible — the form doesn't
-              block on knowing whether the viewer has a linked identity (no
-              need to round-trip /users/me at mount). The legacy publish route
-              was removed in F7 A2 pt.2; opting in currently surfaces a
-              non-blocking "coming soon" notice on submit (an Antiphony-native
-              republish is a future feature). The prompt itself always saves.
-            */}
-            <div className="pt-2">
-              <label className="flex items-start gap-3 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={publishToAtproto}
-                  onChange={(e) => setPublishToAtproto(e.target.checked)}
-                  disabled={isLoading}
-                  className="mt-1 h-4 w-4 rounded border-border accent-primary"
-                  data-testid="prompt-publish-atproto-input"
-                />
-                <div>
-                  <p className="text-sm font-medium text-foreground">Publish to AT Protocol</p>
-                  <p className="text-xs text-muted-foreground">
-                    Mirror this prompt to your linked Bluesky identity (requires connecting in <span className="italic">Settings → Connections</span>). Failures don&apos;t affect the local prompt.
-                  </p>
-                </div>
-              </label>
             </div>
 
             {/* Submit */}

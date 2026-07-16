@@ -45,15 +45,17 @@ import { errorEnvelope } from '../../../lib/error-envelope.js';
 
 const CheckRequestSchema = z.object({
     /**
-     * Firestore doc id under `rate_limits/`. Typically `ratelimit_<ip>` or
-     * a custom key set by the caller. The caller is responsible for IP
-     * extraction + private-IP rejection; the endpoint is key-agnostic.
+     * Firestore doc id under `rate_limits/`. Typically
+     * `ratelimit_<bucket>_<ip>`. The caller is responsible for IP
+     * extraction, private-IP rejection, and bucketing presets apart (see
+     * `bucketFor` in the rate-limit middleware); the endpoint is
+     * key-agnostic.
      *
      * Constraints enforce Firestore doc-id legality: no slashes (would
      * traverse into a sub-collection), no `.` / `..` (reserved), and a
-     * length cap. Current callers pass `ratelimit_<ip>` or
-     * `ratelimit_<uid>` which all comply trivially; the schema guards
-     * against a future caller passing a path-shaped or reserved value.
+     * length cap. Current callers pass `ratelimit_<bucket>_<ip>` or
+     * `ratelimit_<bucket>_<uid>` which all comply trivially; the schema
+     * guards against a future caller passing a path-shaped or reserved value.
      */
     key: z
         .string()

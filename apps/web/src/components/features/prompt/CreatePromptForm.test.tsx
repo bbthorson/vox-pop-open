@@ -28,7 +28,6 @@ const baseMockState = {
   promptSubmitted: false,
   newPromptId: null,
   setAsGreeting: false,
-  publishToAtproto: false,
 };
 
 const baseMockActions = {
@@ -40,7 +39,6 @@ const baseMockActions = {
   handleSubmitPrompt: vi.fn(),
   reset: vi.fn(),
   setAsGreeting: vi.fn(),
-  setPublishToAtproto: vi.fn(),
 };
 
 describe('CreatePromptForm', () => {

@@ -4,7 +4,7 @@ Living registry of code-theory drift, deferred migrations, and open design
 questions. **This is the single source of truth for "what's left."** Update
 it when items are resolved or newly discovered.
 
-_Last updated: 2026-06-22 (drift-status sweep — closed #2 telephony, #4 apps/web envelope, #5 deploy-root, CSP; narrowed #1 to its remaining `functions/` edge)_
+_Last updated: 2026-07-16 (added the [Beta Punch List](#beta-punch-list-2026-07-16) — the active pre-beta priority list; #5 rate-limit bucket collision, #1 share alignment, #4a atproto opt-in removal landed)_
 
 > **2026-06-02 finalization pass.** The auth/identity migration is **complete
 > end-to-end** (typed `AuthPort` + adapters; all consumers on
@@ -37,6 +37,105 @@ list — only `[issue]` items are worth tracking outside this doc:
   deferral gated on a product trigger ("when billing lands", "first request
   for cross-device merge", "only if latency becomes a measured pain"). Stays
   in this doc; do **not** open an issue until its trigger fires.
+
+---
+
+## Beta Punch List (2026-07-16)
+
+Pre-beta-testing punch list, triaged by effort. **This is the active priority
+list** — it sits above the drift items below until beta opens. Items are ordered
+as they were triaged, not by priority; the recommended order is #5 → #1 → #4a →
+#6 → #3, cheapest-unblocking-first.
+
+### ✅ Landed 2026-07-16
+
+- **#5 — "Too many requests" when creating a prompt.** Every rate-limit preset
+  shared one `ratelimit_<ip>` Firestore bucket, so a client's 60/min `read`
+  checks incremented the same counter `write` (10 per 15 min) then tested
+  against — browsing the dashboard exhausted the write allowance and prompt
+  creation 429'd. Keys are now `ratelimit_<bucket>_<ip>` via `bucketFor()`,
+  which **must stay identical** in `apps/vox-pop-api/src/middleware/rate-limit.ts`
+  and `packages/web-api/rate-limit.ts` (both write the same collection).
+  Regression tests: `packages/web-api/rate-limit.test.ts`.
+- **#1 — Share button misaligned on the public prompt page.** The header centers
+  on a 72rem `max-w-editorial` column while the share button pinned to
+  `right-4` (the viewport), so it drifted outside that column on wide screens.
+  It now shares the header's column box and lands under the sign-in button.
+  Dot sizing is viewport-derived (`dvh`/`dvmin`) and is unaffected.
+- **#4a — AT Protocol opt-in removed from prompt creation.** The checkbox fed a
+  publish route already deleted in F7 A2 pt.2; opting in only produced a
+  "coming soon" toast. Removed the whole dead state slice (`publishToAtproto`,
+  `SET_PUBLISH_TO_ATPROTO`, setter, submit branch), not just the input. Note
+  this does **not** touch the AT Protocol follow-up (3c) below — that section
+  still describes `/api/v1/atproto/publish-prompt` and `packages/core`, both of
+  which are gone; it needs its own accuracy pass.
+
+### Open — small, ready to pick up
+
+- **#3 — No recording indicator when capturing a reply.** `ReplyDot` /
+  `RecordingContent` in `packages/embed-ui/` give no visual signal that capture
+  is live. Wanted: a pulsating treatment on the dots, mirroring the circular
+  clock-rotation `ListenDot` already uses for playback, so capture and playback
+  read as one system. Shared by apps/public **and** apps/embed — one fix covers
+  both surfaces.
+- **#6 — Replies not listed under a prompt.** `PerformanceDetailPanel.tsx:131`
+  renders a `Replies` metric from `prompt.replyCount` and stops there; there's
+  no list, and no `PromptDetailPanel` exists at all (the panels dir has Reply /
+  Person / Performance only). A `ReplyList` component already exists, so this is
+  mostly composition.
+
+### Open — needs diagnosis before it can be sized
+
+- **apps/web and the BFF disagree on the trusted-proxy hop count.** Found during
+  the #5 Gemini review (2026-07-16); **not fixed**, needs production data.
+  `apps/vox-pop-api/src/lib/client-ip.ts` reads the entry **2** hops in from the
+  right (`TRUSTED_PROXY_HOPS`), because the June 2026 H5 investigation measured
+  the App Hosting chain as `<client>, <GCLB>, <GFE>` and found that a 1-hop read
+  bucketed every request on the stable GCLB IP.
+  `packages/web-api/rate-limit.ts` still takes the **rightmost** entry — the
+  1-hop read H5 identified as wrong. If apps/web sits behind that same topology,
+  its same-origin routes (`auth/session`, `atproto/*`, `csp-report`) all share
+  **one** bucket keyed on a Google infra IP, which would make `auth` (5/min)
+  effectively global. That should be loudly broken, and hasn't been reported —
+  so either these routes see a different chain, or the impact is masked by low
+  volume. **Resolve by reading real XFF chains for these routes** (the
+  rate-limiter's `xff diagnostic` log line is the detector), then either port
+  the hop logic or document why apps/web legitimately differs. Do not "fix" it
+  blind: changing the offset changes bucketing for auth routes.
+
+- **#2 — Push notifications won't enable in the inbox app.** Suspected fallout
+  from the production URL change. `NEXT_PUBLIC_FCM_VAPID_KEY` is a secret in
+  `apphosting.web.yaml:44`, and `use-notifications.ts` fails soft to
+  "Notification configuration missing" when it's absent. A URL change doesn't
+  invalidate an FCM token by itself, so the leading suspects are **the secret
+  not being bound to the new backend** or **`/sw.js` not registering on the new
+  origin**. Config diagnosis, not a code change — timebox it (~30m); if it isn't
+  the secret binding, it's a rabbit hole and should be scheduled properly.
+
+### Open — significant, deliberately deferred
+
+- **#4b — New-prompt creation redesign.** Replace the pulsating rectangular card
+  with the same dot-recorder UX the replier sees on the prompt page (record dot
+  up top, then title + description), so creating a prompt feels like building
+  the prompt page. Single-button (no two-button reply split). Then a **third
+  step: distribute** — surface the shareable URL after creation. That distribute
+  view is wanted in **two** places (post-creation and the dashboard prompt share
+  action), so build it **once** as a shared component. Sized as a real redesign;
+  do not squeeze it into a punch-list session.
+- **#7 — Embeds unfinished.** Confirmed: **`apps/embed` does not typecheck on
+  `master`** — `src/App.tsx(123,13)` passes `promptId`/`voxPopApiBaseUrl`/etc.
+  to `EmbedPrompt`, whose props don't accept them (TS2322). Its README also
+  still documents `CORE_API_BASE_URL` and `npm run dev -w @vox-pop/core-api`,
+  a service deleted in Stream 4 E2. So the app is real but its state is
+  unclear — **audit before scoping**. (Root `npm run typecheck` fails today
+  because of this; per-workspace typechecks are clean.)
+- **#8 — Enhancements need rewiring.** Video creation (`functions/src/services/
+  videoService.ts`, `functions/src/callable/generateVideo.ts`) and sentiment
+  analysis, both currently in `functions/`. Whether video becomes a split
+  service with Antiphony is **an open product/architecture decision, not yet
+  made** — this item is not ready to start. Related: Architecture Drift #1
+  below covers the same `functions/` files' adapter-layer drift; the two should
+  be resolved together rather than touching those files twice.
 
 ---
 
@@ -164,6 +263,15 @@ The web phone-OTP duplication between `LoginWidget` and `AuthGate` was resolved 
 ## Deferred Features
 
 ### AT Protocol follow-up (3c) — `[issue]`
+
+> **⚠️ Stale, needs an accuracy pass (flagged 2026-07-16).** This section
+> predates Stream 4 and still refers to `/api/v1/atproto/publish-prompt`
+> (removed in F7 A2 pt.2), `packages/core` (deleted in E2), and core-api as the
+> canonical prompt store (retired). The create-form publish opt-in it implied
+> was removed in punch-list #4a. The *intent* below (profile publishing;
+> publish-status UI under the Channels IA) may still hold, but every file path
+> and route in it must be re-derived against the BFF + Antiphony topology
+> before anyone works from it.
 
 Optional polish on the AT Protocol prompt-publishing MVP (PR #509). Reply
 publishing is **blocked separately** — deferred until AT Protocol supports

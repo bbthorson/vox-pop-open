@@ -47,6 +47,11 @@ export interface RateLimitOptions {
     message?: string;
     /** Unused; retained for source-compatibility with pre-PR-F3b callsites. */
     statusCode?: number;
+    /**
+     * Bucket discriminator — separates counters for presets that share a
+     * client. Every preset MUST set this; see `bucketFor()` below.
+     */
+    bucket?: string;
 }
 
 /**
@@ -59,20 +64,55 @@ export interface RateLimitOptions {
  */
 export const RATE_LIMITS = {
     /** For create/update operations (10 per 15 min) */
-    write: { limit: 10, windowMs: 15 * 60 * 1000 } satisfies RateLimitOptions,
+    write: { bucket: 'write', limit: 10, windowMs: 15 * 60 * 1000 } satisfies RateLimitOptions,
     /** For read/list operations (60 per min) */
-    read: { limit: 60, windowMs: 60 * 1000 } satisfies RateLimitOptions,
+    read: { bucket: 'read', limit: 60, windowMs: 60 * 1000 } satisfies RateLimitOptions,
     /** For auth-sensitive operations (5 per min) */
-    auth: { limit: 5, windowMs: 60 * 1000 } satisfies RateLimitOptions,
+    auth: { bucket: 'auth', limit: 5, windowMs: 60 * 1000 } satisfies RateLimitOptions,
     /** For uploads, deletes, and maintenance tasks (20 per hour) */
-    hourly: { limit: 20, windowMs: 60 * 60 * 1000 } satisfies RateLimitOptions,
+    hourly: { bucket: 'hourly', limit: 20, windowMs: 60 * 60 * 1000 } satisfies RateLimitOptions,
     /** For high-impact operations: org creation, AI generation (5 per hour) */
-    sensitive: { limit: 5, windowMs: 60 * 60 * 1000 } satisfies RateLimitOptions,
+    sensitive: { bucket: 'sensitive', limit: 5, windowMs: 60 * 60 * 1000 } satisfies RateLimitOptions,
     /** For frequent writes: session management, autosave (20 per min) */
-    burst: { limit: 20, windowMs: 60 * 1000 } satisfies RateLimitOptions,
+    burst: { bucket: 'burst', limit: 20, windowMs: 60 * 1000 } satisfies RateLimitOptions,
     /** For moderate operations: RSS imports (10 per min) */
-    standard: { limit: 10, windowMs: 60 * 1000 } satisfies RateLimitOptions,
+    standard: { bucket: 'standard', limit: 10, windowMs: 60 * 1000 } satisfies RateLimitOptions,
 } as const;
+
+/**
+ * Bucket segment of the Firestore key.
+ *
+ * Without this, every preset shared one `ratelimit_<ip>` doc: the 60/min
+ * `read` checks a client makes while browsing incremented the same counter
+ * `write` (10 per 15 min) then tested, so ordinary reads exhausted the write
+ * allowance and creates 429'd. Presets must count independently.
+ *
+ * Must stay identical to `bucketFor()` in
+ * `apps/vox-pop-api/src/middleware/rate-limit.ts` — both sides write the same
+ * `rate_limits` collection, so a divergence silently splits or merges buckets.
+ */
+export function bucketFor(options: RateLimitOptions): string {
+    return options.bucket ?? `${options.limit}x${options.windowMs}`;
+}
+
+/**
+ * Is this a well-formed IPv4 / IPv6 literal?
+ *
+ * Enforces `extractClientIp`'s contract: an address or `'unknown'`, never
+ * arbitrary header text. Junk would otherwise reach the rate-limit key, and
+ * the BFF's check endpoint rejects slash-bearing keys with a 400 — which this
+ * shim books as a failure, tripping the circuit breaker and disabling rate
+ * limiting for 30s. Collapsing to `'unknown'` keeps such requests in a real
+ * (rate-limited) bucket instead.
+ *
+ * Mirrors `isIpLiteral` in `apps/vox-pop-api/src/lib/client-ip.ts`.
+ */
+function isIpLiteral(ip: string): boolean {
+    if (/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(ip)) {
+        return ip.split('.').every((octet) => Number(octet) <= 255);
+    }
+    return ip.includes(':') && /^[0-9a-f:]+$/.test(ip.toLowerCase());
+}
 
 /**
  * Extract the client IP from the request.
@@ -82,11 +122,18 @@ export const RATE_LIMITS = {
  * *last* value (the one the trusted proxy appended) rather than the first
  * (which the client can forge).
  *
- * Loopback and private-range IPs are rejected so attackers can't claim
- * internal addresses to share a single rate-limit bucket. Logic mirrors
- * `apps/core-api/src/lib/client-ip.ts` exactly — the two functions read
- * the same header on the same load balancer and must agree on the bucket
- * key they produce.
+ * **Always returns an IPv4/IPv6 literal or `'unknown'`** — the value becomes a
+ * Firestore doc-id segment, so arbitrary text must not survive to the key.
+ *
+ * ⚠️ **Known divergence from the BFF** (flagged 2026-07-16, not fixed here):
+ * this takes the *rightmost* entry, i.e. 1 trusted hop.
+ * `apps/vox-pop-api/src/lib/client-ip.ts` takes **2** hops
+ * (`TRUSTED_PROXY_HOPS`) because the June 2026 H5 investigation measured the
+ * App Hosting chain as `<client>, <GCLB>, <GFE>` — a 1-hop read there bucketed
+ * every request on the stable GCLB IP. If apps/web sits behind the same
+ * topology, this function has that same bug and these routes share one bucket.
+ * Auditing that needs production XFF chains for *these* routes; see
+ * `docs/tech-debt.md` § Beta Punch List.
  */
 export function extractClientIp(req: NextRequest): string {
     const forwarded = req.headers.get('x-forwarded-for');
@@ -96,15 +143,15 @@ export function extractClientIp(req: NextRequest): string {
     const parts = forwarded.split(',').map(s => s.trim()).filter(Boolean);
     const ip = parts[parts.length - 1] || 'unknown';
 
+    if (!isIpLiteral(ip)) return 'unknown';
+
     // Reject private/loopback IPs to prevent bucket-sharing attacks
     if (
-        ip === 'unknown' ||
         ip.startsWith('10.') ||
         ip.startsWith('192.168.') ||
         /^172\.(1[6-9]|2\d|3[0-1])\./.test(ip) ||
         ip === '127.0.0.1' ||
-        ip === '::1' ||
-        ip === 'localhost'
+        ip === '::1'
     ) {
         return 'unknown';
     }
@@ -156,7 +203,7 @@ export async function rateLimit(
     }
 
     const ip = extractClientIp(req);
-    const key = `ratelimit_${customKey || ip}`;
+    const key = `ratelimit_${bucketFor(options)}_${customKey || ip}`;
 
     // Strip a trailing slash so `${base}/api/v1/...` can't produce a
     // double slash (some proxies 404 on it). Matches session-management.ts.
