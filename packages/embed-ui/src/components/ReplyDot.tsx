@@ -6,6 +6,7 @@ import { Mic, Square, Send, X, Loader2, Play, Pause } from 'lucide-react';
 import { useAudioRecorder } from '../hooks/use-audio-recorder';
 import { useContainerSize } from '../hooks/use-container-size';
 import { HairlineRipple } from './HairlineRipple';
+import { CaptureSweep } from './CaptureSweep';
 import { DotMark, type DotMarkVariant, type DotMarkTone } from './DotMark';
 import {
     phaseTransition,
@@ -131,7 +132,8 @@ interface ReplyDotProps {
  *
  * Simplified flow:
  * - idle: Mic icon centered
- * - recording: HairlineRipple pulses around dot, single stop button centered
+ * - recording: CaptureSweep rotates inside the dot + HairlineRipple pulses
+ *   around it, single stop button centered
  * - review: the dot shrinks to a centered play-preview control, with discard
  *   (X, left) and send (→, right) as buttons flanking the dot — OUTSIDE the
  *   circle so the cramped "three buttons inside the dot" layout is gone. The
@@ -562,6 +564,11 @@ export function ReplyDot({
                         ref={containerRef}
                         className="relative flex items-center justify-center w-full h-full"
                     >
+                        {/* Sweep first: it's the level-independent "still
+                            rolling" cue, and must paint under the ripple and
+                            the centered control. */}
+                        <CaptureSweep active={showBlob} tone={dotTone} reducedMotion={reducedMotion} />
+
                         {/* HairlineRipple — renders behind content, extends beyond dot */}
                         {showBlob && dotSize > 0 && (
                             <HairlineRipple

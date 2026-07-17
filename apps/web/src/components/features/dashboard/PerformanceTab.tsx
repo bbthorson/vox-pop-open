@@ -28,10 +28,15 @@ interface PerformanceTabProps {
  * where the hook reports empty.
  */
 export function PerformanceTab({ initialPrompts, activePromptId: initialPromptId }: PerformanceTabProps) {
-    const { allPrompts, isErrorPrompts, refetchPrompts } = useDashboardData({});
-    const prompts = allPrompts.length > 0 ? allPrompts : initialPrompts;
-
     const [selectedPromptId, setSelectedPromptId] = useUrlSyncedSelection('promptId', initialPromptId ?? null);
+
+    // Selection is passed straight into the hook so the detail panel's reply
+    // list is a THREAD read (`GET /prompts/:id/replies`) — complete and
+    // server-paginated. The hook no-ops until a prompt is selected.
+    const { allPrompts, isErrorPrompts, refetchPrompts, replies, isLoadingReplies } = useDashboardData({
+        activePromptId: selectedPromptId,
+    });
+    const prompts = allPrompts.length > 0 ? allPrompts : initialPrompts;
 
     const selectedPrompt = useMemo(
         () => prompts.find(p => p.record.id === selectedPromptId) ?? null,
@@ -57,6 +62,8 @@ export function PerformanceTab({ initialPrompts, activePromptId: initialPromptId
             detailPane={
                 <PerformanceDetailPanel
                     prompt={selectedPrompt}
+                    replies={replies}
+                    isLoadingReplies={isLoadingReplies}
                     onBack={handleClearSelection}
                 />
             }

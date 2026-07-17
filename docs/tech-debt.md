@@ -9,7 +9,7 @@ Living registry of code-theory drift, deferred migrations, and open design
 questions. **This is the single source of truth for "what's left."** Update
 it when items are resolved or newly discovered.
 
-_Last updated: 2026-07-16 (added the [Beta Punch List](#beta-punch-list-2026-07-16) — the active pre-beta priority list; #5 rate-limit bucket collision, #1 share alignment, #4a atproto opt-in removal landed)_
+_Last updated: 2026-07-16 (the [Beta Punch List](#beta-punch-list-2026-07-16) is the active pre-beta priority list; #5 rate-limit bucket collision, #1 share alignment, #4a atproto opt-in removal, #3 recording indicator landed; #7 embeds closed as already-fixed; local-dev drift found while verifying #3)_
 
 > **2026-06-02 finalization pass.** The auth/identity migration is **complete
 > end-to-end** (typed `AuthPort` + adapters; all consumers on
@@ -49,8 +49,46 @@ list — only `[issue]` items are worth tracking outside this doc:
 
 Pre-beta-testing punch list, triaged by effort. **This is the active priority
 list** — it sits above the drift items below until beta opens. Items are ordered
-as they were triaged, not by priority; the recommended order is #5 → #1 → #4a →
-#6 → #3, cheapest-unblocking-first.
+as they were triaged, not by priority. The original recommended order was
+#5 → #1 → #4a → #6 → #3; all of those have now landed (#7 turned out to be
+already fixed — see below). Remaining: **#8** (the feed-filter regression, found
+while doing #6 — the largest open item and the only one with user-visible wrong
+data), then the #2 / XFF diagnoses.
+
+### ✅ Landed 2026-07-17
+
+- **#6 — Replies not listed under a prompt.** `PerformanceTab` now passes its
+  selected prompt into `useDashboardData`, and `PerformanceDetailPanel` renders
+  the returned replies through the existing `ReplyList` (loading skeletons,
+  empty state, inline playback on one reused `Audio` element).
+
+  **The triage premise was wrong: "there is no endpoint for this" was false in
+  three layers.** Antiphony has always had `GET /api/v1/posts/{postId}/replies`;
+  the BFF has fronted it at `GET /api/v1/prompts/{postId}/replies` since Stream 4
+  F2 (`prompts.ts:472` — composed, owner-tier gated, cursor-paginated); and
+  `serverProxy.replies.getRepliesForPrompt` (`server-proxy-http.ts:388`) has
+  wrapped that with tests. So the recommended fix — lifting `search`'s `promptId`
+  predicate onto the feed — would have built a second, worse way to ask a
+  question the stack already answered. **Do not do it for #6.** (It is still
+  roughly right for **#8**, which is a different problem.) The note's evidence
+  was the BFF feed route's own description saying filters are "client-side for
+  now" — that string is stale and led the triage astray; #8 covers it.
+
+  Only the UI was missing. The one wrinkle: `useDashboardData`'s replies query
+  was **dead code** until now — `PerformanceTab` was its only caller and passed
+  `{}`, so `activePromptId` was never set, and `use-dashboard-data.test.ts` mocks
+  `useQuery` wholesale (asserting the query key, never running the queryFn). This
+  change is the first time that fetch executes. It was **not verified live** —
+  see the local-dev drift section: no local stack can serve `/prompts/*`. Risk is
+  bounded because it reuses `adaptReplyPage` against the same
+  `{items, nextCursor}` `ComposedReplyView` shape the Replies tab proves in prod.
+
+  Design note: the list shows the prompt's **direct** replies (Antiphony's thread
+  read is `reply.parent`-scoped) while the `Replies` metric above it counts the
+  **whole thread** (`reply-creation.ts:138` increments on the thread *root*), so
+  a reply-to-a-reply lands in the metric but not the list. The section header is
+  therefore deliberately **not** captioned with a count — two numbers that
+  disagree is worse than one. Revisit if threads get deep enough to notice.
 
 ### ✅ Landed 2026-07-16
 
@@ -74,20 +112,84 @@ as they were triaged, not by priority; the recommended order is #5 → #1 → #4
   this does **not** touch the AT Protocol follow-up (3c) below — that section
   still describes `/api/v1/atproto/publish-prompt` and `packages/core`, both of
   which are gone; it needs its own accuracy pass.
+- **#3 — Recording indicator when capturing.** New `CaptureSweep`
+  (`packages/embed-ui/src/components/CaptureSweep.tsx`) + the `captureSweep`
+  preset in `motion.ts`, wired into **both** recorders (`ReplyDot`,
+  `RecordingContent`), so apps/public and apps/embed are covered by the one
+  change.
+
+  **The triage premise was wrong** and the fix is narrower than it read: the
+  dots were *not* signal-less — a `HairlineRipple` already rendered during
+  recording in both. But the ripple is **amplitude-reactive**, so it dies to
+  nothing in a silent room — exactly when the user most needs to know the take
+  is still rolling. `CaptureSweep` is level-independent and holds through
+  silence; it complements the ripple rather than replacing it.
+
+  Design note: `ListenDot`'s playback sweep is **determinate** (`currentTime /
+  duration` fills a conic wedge). Capture has no known duration, so the wedge
+  **rotates at a constant rate** instead of filling — same circular vocabulary,
+  honest about the indeterminacy. Gated on the recorder's `isRecording`, *not*
+  `phase === 'recording'`: the phase flips optimistically on tap while
+  `getUserMedia` is still resolving, and a sweep in that gap would claim a hot
+  mic before there is one. `aria-hidden` — it's a redundant cue; the centered
+  control already swaps to a "Stop recording" button, which is what screen
+  readers announce. Under `prefers-reduced-motion` it holds a **static tint**
+  rather than dropping out, so reduced-motion users don't get the *least*
+  signal.
+
+  Verified live on `/prompts/new` (sweep in the DOM, gated correctly, rotating)
+  and visually at full dot size. **Known limitation:** on `/prompts/new` the
+  `DotMark` is only 80px — exactly the size of the opaque 80px record button
+  covering it — so the sweep is occluded there and adds nothing visible until
+  **#4b** resizes that dot. It is fully visible on the large reply dots, which
+  is what #3 was about.
 
 ### Open — small, ready to pick up
 
-- **#3 — No recording indicator when capturing a reply.** `ReplyDot` /
-  `RecordingContent` in `packages/embed-ui/` give no visual signal that capture
-  is live. Wanted: a pulsating treatment on the dots, mirroring the circular
-  clock-rotation `ListenDot` already uses for playback, so capture and playback
-  read as one system. Shared by apps/public **and** apps/embed — one fix covers
-  both surfaces.
-- **#6 — Replies not listed under a prompt.** `PerformanceDetailPanel.tsx:131`
-  renders a `Replies` metric from `prompt.replyCount` and stops there; there's
-  no list, and no `PromptDetailPanel` exists at all (the panels dir has Reply /
-  Person / Performance only). A `ReplyList` component already exists, so this is
-  mostly composition.
+_(none — see #8 below, which is not small.)_
+
+### Open — significant, found 2026-07-17
+
+- **#8 — The Replies tab's filters are silently dead (regression from F7 H,
+  #732).** `use-reply-feed.ts:52` builds
+  `?promptId=&status=&readStatus=&order=&dateFrom=&dateTo=` and sends it to the
+  BFF's `/replies/feed`, whose query schema (`replies.ts:174`) declares only
+  `{limit, cursor}`. Zod **strips** unknown keys rather than rejecting them, so
+  the server drops every filter and returns the unfiltered inbox — no 400, no
+  log, no visible failure. Nothing filters client-side either: there is no
+  `.filter(` over `feedReplies` in `use-reply-feed`, `RepliesTab`, or
+  `ReplyFeedPanel` — the hook only flattens pages (`use-reply-feed.ts:116`).
+
+  **It is a regression, not an original gap.** core-api's feed
+  (`apps/core-api/src/adapters/inbound/rest/replies-feed.ts` at `a65d876d^`)
+  declared and enforced `promptId`, `authorUid`, `status`, `readStatus`, `order`,
+  `dateFrom`, `dateTo` server-side. F7 H repointed the browser at a BFF route
+  that never reimplemented them. The BFF route's description still claims the
+  filters are "client-side for now" — **that string is false** and is what sent
+  #6's triage down the wrong path.
+
+  User-visible today: the prompt-scope chip does nothing; `status` defaults to
+  `'live'` and is ignored, so **archived replies show in the inbox**; the
+  newest/oldest sort from #659 is dead; date bounds are ignored. The tell:
+  `/replies/search` *does* honor all of these server-side, so the filter bar
+  works while you're typing a search and stops the moment you clear the box.
+  The dead deep-link at `PersonDetailPanel.tsx:392`
+  (`/?tab=replies&promptId=…`) lands on the unfiltered inbox for the same reason
+  — which is why **#6 deliberately did not add a jump-to-Replies-tab link**.
+
+  **Sizing is not trivial**, which is why this isn't in the "small" bucket.
+  Antiphony's `GET /posts` accepts only `kind`/`rootAuthor`/`limit`/`cursor`, so
+  the BFF cannot push these upstream. `status`/`readStatus`/dates are app-layer
+  Firestore enrichment the BFF owns, so honoring them means a bounded scan +
+  in-process filter (what `/replies/search` already does at
+  `SEARCH_SCAN_LIMIT = 100`) — which silently under-lists past the window, the
+  exact flaw #6's triage was worried about. `promptId` is the happy exception: it
+  maps cleanly onto the complete, properly-paginated
+  `GET /prompts/:id/replies`. A pagination-aware fix likely means either an
+  app-layer index or accepting a documented scan bound.
+
+  Beta call: archived replies leaking into a creator's inbox is wrong data on the
+  main surface, so this probably outranks the remaining diagnoses.
 
 ### Open — needs diagnosis before it can be sized
 
@@ -127,13 +229,20 @@ as they were triaged, not by priority; the recommended order is #5 → #1 → #4
   view is wanted in **two** places (post-creation and the dashboard prompt share
   action), so build it **once** as a shared component. Sized as a real redesign;
   do not squeeze it into a punch-list session.
-- **#7 — Embeds unfinished.** Confirmed: **`apps/embed` does not typecheck on
-  `master`** — `src/App.tsx(123,13)` passes `promptId`/`voxPopApiBaseUrl`/etc.
-  to `EmbedPrompt`, whose props don't accept them (TS2322). Its README also
-  still documents `CORE_API_BASE_URL` and `npm run dev -w @vox-pop/core-api`,
-  a service deleted in Stream 4 E2. So the app is real but its state is
-  unclear — **audit before scoping**. (Root `npm run typecheck` fails today
-  because of this; per-workspace typechecks are clean.)
+- ~~**#7 — Embeds unfinished.**~~ **Closed 2026-07-16 — every claim in it was
+  already fixed when re-checked.** `apps/embed` **does** typecheck (the
+  `App.tsx:123` TS2322 on `EmbedPrompt`'s props is gone — #734's embed
+  consolidation fixed the prop shape), root `npm run typecheck` exits **0 with
+  zero errors**, and the README documents `VITE_VOXPOP_API_BASE_URL` /
+  `VITE_HOST_APP_BASE_URL` against the BFF with no `CORE_API_BASE_URL` or
+  `core-api` dev command (#736's docs pass). The only surviving `core-api`
+  mentions in the app are historical comments in `src/lib/config.ts` +
+  `src/lib/api.ts` explaining what changed — not drift.
+
+  Both fixes landed the *same day* this item was triaged (#734, #736), which is
+  why it read as open. If "embeds unfinished" still means something, it's a
+  product-completeness question that needs restating from scratch — the audit
+  this entry asked for has no findings left to act on.
 - **#8 — Enhancements need rewiring.** Video creation (`functions/src/services/
   videoService.ts`, `functions/src/callable/generateVideo.ts`) and sentiment
   analysis, both currently in `functions/`. Whether video becomes a split
@@ -141,6 +250,64 @@ as they were triaged, not by priority; the recommended order is #5 → #1 → #4
   made** — this item is not ready to start. Related: Architecture Drift #1
   below covers the same `functions/` files' adapter-layer drift; the two should
   be resolved together rather than touching those files twice.
+
+---
+
+## Local dev stack drift (found 2026-07-16 verifying #3; widened 2026-07-17 verifying #6)
+
+All of these were hit in one sitting trying to *see* a punch-list change run.
+They're config/doc drift, not architecture — but they sit directly in the path
+of verifying anything on the public capture surface, so they're recorded here
+rather than lost.
+
+> **2026-07-17 — it's broader than "the capture surface".** Trying to verify #6
+> showed **no prompt or reply surface has a local end-to-end path**, the
+> dashboard included. `ANTIPHONY_API_BASE_URL` / `ANTIPHONY_SERVICE_TOKEN` are
+> set in **no `.env` in the repo**, so the local BFF's `antiphonyToken()` returns
+> undefined and every `/api/v1/prompts/*` read 503s "Antiphony client not
+> configured" — and post-E2 the canonical prompt/reply store is Antiphony, so the
+> Firestore seed can't stand in. Combined with the RSC base pointing at the
+> deployed BFF (below), which won't accept an emulator-minted session,
+> `npm run dev:stack` boots a dashboard that cannot read its own data. **#6 was
+> therefore merged unverified-live**, on tests plus the fact that its endpoint is
+> proven in prod by the Replies tab. This is now the single biggest tax on the
+> punch list: every remaining item is UI on data the local stack can't serve.
+> The real decision (run Antiphony locally / stub it / point dev at a shared
+> instance) is the one already flagged below — it is no longer deferrable.
+
+- **The public prompt page can't run locally at all — needs a decision.** Two
+  blockers, stacked. (1) `apps/public/.env.development` sets only
+  `NEXT_PUBLIC_VOXPOP_API_BASE_URL`; the RSC read path needs the **server-side**
+  `VOXPOP_API_BASE_URL`, which E2 made mandatory with no fallback, so
+  `/[handle]/[promptId]` 500s on `bffBase()`. (2) Setting it to
+  `http://localhost:8091` only gets you a **503** from the BFF on
+  `/api/v1/prompts/:id` — "Antiphony client not configured". The canonical
+  prompt store now lives in the separate Antiphony service, which `dev:stack`
+  neither runs nor points at. So **reply capture — the #3/#4b surface — has no
+  local end-to-end path today.** (1) is a one-line env fix; (2) is the real
+  question: run Antiphony locally, stub it, or point dev at a shared instance?
+  Also note `dev:stack` doesn't start `apps/public` (:3002) at all.
+- **`apps/web`'s dev RSC reads point at *production*.**
+  `apps/web/.env.development:33` sets `VOXPOP_API_BASE_URL` to the deployed
+  Cloud Run BFF (`https://vox-pop-api-…run.app`) while
+  `NEXT_PUBLIC_VOXPOP_API_BASE_URL` (line 29) points at `localhost:8091`. So
+  under `npm run dev:stack` the browser talks to the local BFF but server
+  components read the deployed one — the local BFF the stack just booted serves
+  only half the app. **Verify intent before changing**: if deliberate, say so in
+  the file; if not, it means local RSC work has been silently reading prod data.
+- **`npm run doctor` is stale and passes when it shouldn't.**
+  `scripts/preflight.mjs:87` still probes port **8090 for `core-api`** (deleted
+  in E2; the BFF is 8091), and its Java check accepts **JDK 17** — which
+  firebase-tools now rejects outright (`Error: firebase-tools no longer supports
+  Java version before 21`). Preflight printed "✓ Java on PATH" and "Preflight
+  passed", then the emulators died on the next line. A green doctor that boots
+  into a hard failure is worse than no doctor. Its Node-25 message also still
+  describes "core-api's dev server".
+- **`docs/local-dev.md` documents the wrong JDK.** Lines 36 and 100–101 say
+  **JDK 17+** and recommend `openjdk@17` / `brew install openjdk@17` — that JDK
+  cannot boot the emulators anymore. Should be **21+** (`openjdk@25` works).
+  `.claude/skills/run-web/SKILL.md` repeats both errors *and* still documents
+  core-api on :8090 + `npm run dev -w @vox-pop/core-api`.
 
 ---
 

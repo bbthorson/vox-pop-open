@@ -6,6 +6,7 @@ import { Mic, Square, Play, Pause, Send, X } from 'lucide-react';
 import { useAudioRecorder } from '../hooks/use-audio-recorder';
 import { useContainerSize } from '../hooks/use-container-size';
 import { HairlineRipple } from './HairlineRipple';
+import { CaptureSweep } from './CaptureSweep';
 import { DotMark, type DotMarkVariant, type DotMarkTone } from './DotMark';
 import {
     phaseTransition,
@@ -226,6 +227,11 @@ export function RecordingContent({
                         ref={containerRef}
                         className="relative flex items-center justify-center w-full h-full"
                     >
+                        {/* Sweep first: it's the level-independent "still
+                            rolling" cue, and must paint under the ripple and
+                            the centered control. */}
+                        <CaptureSweep active={showBlob} tone={dotTone} reducedMotion={reducedMotion} />
+
                         {showBlob && dotSize > 0 && (
                             <HairlineRipple
                                 analyser={analyserNode}

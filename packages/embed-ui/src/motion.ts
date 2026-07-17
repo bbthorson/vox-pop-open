@@ -50,3 +50,27 @@ export const iconSwap = {
     exit: { scale: 0.8, opacity: 0 },
     transition: { duration: 0.15 },
 } as const;
+
+/**
+ * Capture sweep — the live-recording counterpart to ListenDot's playback sweep,
+ * spread onto `CaptureSweep`'s rotating wedge.
+ *
+ * Playback's sweep is *determinate*: it maps `currentTime / duration` onto a
+ * filling conic wedge, so the fill angle IS the progress. Capture has no known
+ * duration — a take ends when the speaker stops — so there is no fraction to
+ * fill. The wedge therefore rotates at a constant rate instead: same circular
+ * clock vocabulary, but indeterminate, which is the honest reading. Rotation
+ * carries "live"; the opacity breath keeps it from reading as a stalled
+ * spinner.
+ */
+export const captureSweep = {
+    // Explicit `[0, 360]` keyframes, not a bare `360`: a bare target animates
+    // from the element's CURRENT rotation, so a re-render mid-spin retargets to
+    // "wherever we are → 360" over the full duration and the rate visibly
+    // stutters. Keyframes pin every cycle to the same 0→360 sweep.
+    animate: { rotate: [0, 360], opacity: [0.55, 1, 0.55] as number[] },
+    transition: {
+        rotate: { duration: 2.4, repeat: Infinity, ease: 'linear' as const },
+        opacity: { duration: 1.6, repeat: Infinity, ease: 'easeInOut' as const },
+    },
+};
