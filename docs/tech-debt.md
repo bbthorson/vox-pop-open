@@ -48,14 +48,44 @@ list — only `[issue]` items are worth tracking outside this doc:
 ## Beta Punch List (2026-07-16)
 
 Pre-beta-testing punch list, triaged by effort. **This is the active priority
-list** — it sits above the drift items below until beta opens. Items are ordered
-as they were triaged, not by priority. The original recommended order was
-#5 → #1 → #4a → #6 → #3; all of those have now landed (#7 turned out to be
-already fixed — see below). Remaining: **#8** (the feed-filter regression, found
-while doing #6 — the largest open item and the only one with user-visible wrong
-data), then the #2 / XFF diagnoses.
+list** — it sits above the drift items below until beta opens. Items are numbered
+as they were triaged, not by priority.
+
+**Status (2026-07-17):** the original batch is done — #5 → #1 → #4a → #6 → #3 all
+landed (#7 was already fixed when re-checked). Everything still open was found
+*while doing that batch*, and the two that matter were found in the last session:
+
+| Next | Item | Why it's next |
+| :--- | :--- | :--- |
+| **1st** | **#9** — Replies tab's filters silently dead | The only item shipping **wrong data** to users today: archived replies are in the inbox, prompt-scope and sort chips do nothing. Beta-facing. |
+| **2nd** | **#10** — no local end-to-end path | Gates everything else: #3 shipped with a known limitation and #6 shipped unverified-live *because of this*. Needs a decision, not a fix. |
+| **also now** | **#12** — reply search matches nothing | Dead user-facing surface *today*, and stays dead until Antiphony's transcription launches. Needs a product call (hide / honest empty state / ship it dead), not engineering. |
+| **size it** | **#8** — enrichment producer is a no-op stub | Trigger decision now settled and already wired; gated on Antiphony transcription launching. **Nothing has scored a reply since F3**, so the sentiment UI promises a completion that can never happen. |
+| then | **#2** / XFF diagnoses, **#4b** (redesign, deliberately deferred) | |
+
+**The pattern worth noticing:** #9 and #12 are both *correct code with absent or
+dropped data* — a filter predicate that never receives its params, a search
+predicate that never receives its input. Neither is a logic bug and no unit test
+would have caught either. Both shipped through the same gap (#10: nobody can run
+the thing). That is the actual beta risk here, not code quality.
+
+#9 and #10 point at each other: #9 is the kind of bug that ships precisely
+because #10 means nobody can see the tab run locally. Fixing #10 first would make
+#9 verifiable — but #9 is user-visible now, and #10 is a decision that may not be
+same-day. **Recommended: #9 first, on tests + code reading; #10 immediately after.**
 
 ### ✅ Landed 2026-07-17
+
+- **#11 — `ReplyInteractiveFeed` deleted.** ~215 lines (prompt header + reply
+  list + playback + `ReplyDetailPanel`) plus its test, imported by nothing else —
+  a superseded prompt-detail surface from before the WorkspaceLayout panels. Its
+  own test kept it green, so nothing flagged it, and it read as a live worked
+  example of "list a prompt's replies with playback" while being unreachable.
+  Read before deleting: #6's inline playback covers the same ground, and better
+  (its `togglePlay` had the same stuck-Pause bug Gemini caught on #737, plus no
+  `onerror` and no stale-row guard). The two archived specs that name the file
+  (`specs/archive/ai-enrichment-split.md`, `specs/archive/signed-url-migration.md`)
+  are historical records and were left alone.
 
 - **#6 — Replies not listed under a prompt.** `PerformanceTab` now passes its
   selected prompt into `useDashboardData`, and `PerformanceDetailPanel` renders
@@ -70,9 +100,9 @@ data), then the #2 / XFF diagnoses.
   wrapped that with tests. So the recommended fix — lifting `search`'s `promptId`
   predicate onto the feed — would have built a second, worse way to ask a
   question the stack already answered. **Do not do it for #6.** (It is still
-  roughly right for **#8**, which is a different problem.) The note's evidence
+  roughly right for **#9**, which is a different problem.) The note's evidence
   was the BFF feed route's own description saying filters are "client-side for
-  now" — that string is stale and led the triage astray; #8 covers it.
+  now" — that string is stale and led the triage astray; #9 covers it.
 
   Only the UI was missing. The one wrinkle: `useDashboardData`'s replies query
   was **dead code** until now — `PerformanceTab` was its only caller and passed
@@ -146,12 +176,13 @@ data), then the #2 / XFF diagnoses.
 
 ### Open — small, ready to pick up
 
-_(none — see #8 below, which is not small.)_
+_(none — see #9/#10 below, neither of which is small.)_
 
 ### Open — significant, found 2026-07-17
 
-- **#8 — The Replies tab's filters are silently dead (regression from F7 H,
-  #732).** `use-reply-feed.ts:52` builds
+- **#9 — The Replies tab's filters are silently dead (regression from F7 H,
+  #732).** _(Numbered **#8** in PR #737's body/commits — that collided with the
+  pre-existing #8 below, so it is **#9** from here on. Same item.)_ `use-reply-feed.ts:52` builds
   `?promptId=&status=&readStatus=&order=&dateFrom=&dateTo=` and sends it to the
   BFF's `/replies/feed`, whose query schema (`replies.ts:174`) declares only
   `{limit, cursor}`. Zod **strips** unknown keys rather than rejecting them, so
@@ -177,19 +208,139 @@ _(none — see #8 below, which is not small.)_
   (`/?tab=replies&promptId=…`) lands on the unfiltered inbox for the same reason
   — which is why **#6 deliberately did not add a jump-to-Replies-tab link**.
 
-  **Sizing is not trivial**, which is why this isn't in the "small" bucket.
-  Antiphony's `GET /posts` accepts only `kind`/`rootAuthor`/`limit`/`cursor`, so
-  the BFF cannot push these upstream. `status`/`readStatus`/dates are app-layer
-  Firestore enrichment the BFF owns, so honoring them means a bounded scan +
-  in-process filter (what `/replies/search` already does at
-  `SEARCH_SCAN_LIMIT = 100`) — which silently under-lists past the window, the
-  exact flaw #6's triage was worried about. `promptId` is the happy exception: it
-  maps cleanly onto the complete, properly-paginated
-  `GET /prompts/:id/replies`. A pagination-aware fix likely means either an
-  app-layer index or accepting a documented scan bound.
+  **Why it isn't a one-line schema fix.** Antiphony's `GET /posts` accepts only
+  `kind`/`rootAuthor`/`limit`/`cursor` (verified against the live spec at
+  `https://api.antiphony.dev/openapi.json`, 2026-07-17), so the BFF cannot push
+  any of these upstream. `status`/`readStatus`/notes/sentiment are app-layer
+  Firestore enrichment the BFF owns — they only exist *after* composition, so
+  filtering necessarily happens in-process, after the upstream read.
 
-  Beta call: archived replies leaking into a creator's inbox is wrong data on the
-  main surface, so this probably outranks the remaining diagnoses.
+  ---
+
+  #### Plan (drafted 2026-07-17 — ready to execute)
+
+  **Step 0 — split `order` off; it is a different problem.** Antiphony has **no
+  `order` param**, and forward cursor pagination over a newest-first feed cannot
+  yield oldest-first without draining the entire set. So the #659 sort is **not
+  fixable at the BFF**. Either drop the control from `ReplyFeedPanel` until
+  Antiphony supports it, or open an issue on `bbthorson/antiphony`. **Do not**
+  try to emulate it in-process. Decide this first — it changes the UI diff.
+
+  **Step 1 — accept the five implementable filters** (`promptId`, `status`,
+  `readStatus`, `dateFrom`, `dateTo`) on `feedRoute`'s query schema
+  (`replies.ts:174`). Mirror `SearchQuerySchema` exactly: same names, same
+  defaults (`status` → `'live'`, `readStatus` → `'all'`), and **the same lenient
+  `!v` date refinement** — a cleared date picker sends an empty string, and a
+  strict check would turn "I removed my filter" into a 400 (the search schema
+  already documents this trap).
+
+  **Step 2 — lift search's predicate; do not duplicate it.** The search handler
+  already contains the exact filter body, including the correct
+  **thread-root** `promptId` check. Extract it to a shared
+  `matchesReplyFilters(view, filters)` in the same file and call it from both
+  routes, so the two can't drift. **Leave the `q`/`needle` transcript match
+  out of the shared predicate** — text search is search-only; the feed has no
+  `q`. Search calls the shared predicate *and then* its own text check.
+
+  > **Correction to an earlier note in this doc:** `GET /prompts/:id/replies` is
+  > **not** a drop-in for the feed's `promptId`. That endpoint is
+  > `reply.parent`-scoped (direct replies), while the feed/search filter means
+  > the thread **root** — a reply-to-a-reply belongs to the prompt that started
+  > the thread. Using the thread endpoint here would silently drop nested
+  > replies. Filter on `r.record.reply?.root?.uri`, as search does.
+
+  **Step 3 — pagination is the real work.** Filtering *after* the upstream page
+  means 20 fetched can become 2 matched, or 0 while `nextCursor` is non-null.
+  Fill server-side: loop upstream pages until `limit` matches are collected or
+  upstream is exhausted, **capped** (~5 upstream pages / 100 posts per request)
+  so latency stays bounded. Return the cursor of the last **consumed** upstream
+  post — not the last matched one — or the next page re-scans what this one
+  already rejected. **Cursor rule:** return `null` if and only if upstream is
+  exhausted (its `nextCursor` came back `null`) — that is the one signal that
+  ends the client's infinite scroll. If the **cap** trips with a partial page,
+  upstream is *not* exhausted, so return a non-null cursor and let the client
+  scroll for the rest. Getting these two cases backwards either truncates the
+  feed silently or spins forever on a feed that has ended. This is strictly
+  better than search's
+  one-shot `SEARCH_SCAN_LIMIT = 100` (which genuinely under-lists): the cursor
+  keeps advancing, so the set stays **complete**, just unevenly paged.
+
+  **Step 4 — client.** `use-reply-feed.ts:52` already sends every param, so there
+  may be **no client change** beyond step 0's `order` decision. Verify
+  `replyFeedFilterKey` still matches the server seed in `dashboard/page.tsx` —
+  `RepliesTab` carries a comment warning that client/server filter-key drift
+  causes an unwanted refetch on mount.
+
+  **Step 5 — tests.** `replies.test.ts` has **no feed-filter coverage at all** —
+  that absence is how this shipped. Cover: each filter honored; the fill loop
+  crossing an upstream page boundary; the cap returning a non-null cursor; an
+  empty-string date not 400ing. Write the archived-in-inbox case first, as a
+  failing test.
+
+  **Step 6 — fix the string that caused this.** The feed route's description
+  still claims app-layer filters are "client-side for now". It is false, and it
+  is what mis-triaged #6. Replace it with what's honored and what isn't.
+
+  **Then:** re-check the dead deep-link at `PersonDetailPanel.tsx:392`, and
+  reconsider the jump-to-Replies-tab link #6 deliberately omitted — both become
+  correct once the feed honors `promptId`.
+
+  **Verification reality:** #10 means this cannot be driven locally. It is
+  BFF-side with pure predicate logic, so route tests are a genuine substitute —
+  unlike #6, which was UI. Do not let that argue for skipping #10.
+
+- **#12 — Reply search matches nothing (and looks like it works).** Found
+  2026-07-17, following the #8 thread to its end. `/replies/search` filters on
+  `r.transcription`, and **as of F3 there is no transcript source at all**:
+  Antiphony's `embed.transcript` is empty because the BFF never sends
+  `processing: { transcribe: true }` **and Antiphony's transcription service has
+  not launched yet** (product owner, 2026-07-17); the enrichment record's
+  `transcription` fallback is filled by "the deferred producer", which is the
+  no-op stub in #8. Both sources empty ⇒ `transcription` is `undefined` on every
+  reply ⇒ **the predicate rejects everything, for every query.**
+
+  Pre-F3 replies don't rescue it: the feed reads Antiphony now, so legacy
+  Firestore `replies/{id}` docs aren't in the corpus at all.
+
+  **Why it's separate from #8 and not just a symptom:** it's a *user-facing
+  surface that is silently dead today*, and it stays dead for the whole window
+  between now and Antiphony's transcription launch + our opt-in + (maybe) a
+  backfill. The search box renders, accepts input, spins, and returns "No
+  matches" — indistinguishable from "you have no replies about that". #8 is
+  blocked on decisions; this needs a **product call now**: hide the search box
+  until transcripts exist, show an honest "search needs transcripts, coming
+  soon" state, or ship it knowing it always returns nothing.
+
+  No test would catch this and none is missing — the route's predicate is
+  *correct*. Its input is absent. That's exactly the failure mode #9 has
+  (right code, wrong/absent data), which is worth noting as a pattern: this
+  codebase's live bugs are not in its logic.
+
+- **#10 — Nothing on the punch list can be verified live (Antiphony isn't wired
+  into `dev:stack`).** Promoted from a drift note to a punch-list item on
+  2026-07-17 because it now gates the rest of the list. `ANTIPHONY_API_BASE_URL`
+  / `ANTIPHONY_SERVICE_TOKEN` are set in **no `.env` in the repo**, so the local
+  BFF's `antiphonyToken()` returns undefined and every `/api/v1/prompts/*` read
+  503s "Antiphony client not configured". Post-E2 the canonical prompt/reply
+  store **is** Antiphony, so the Firestore emulator seed cannot stand in. Add to
+  that the RSC base pointing at the deployed BFF
+  (`apps/web/.env.development:33`), which won't accept an emulator-minted
+  session, and the result is that `npm run dev:stack` boots a dashboard that
+  cannot read its own data.
+
+  **This is not a papercut — it is why #3 shipped with a "known limitation" and
+  #6 shipped unverified-live.** Every remaining item is UI over data the local
+  stack can't serve, so each one either ships on tests alone or doesn't ship.
+
+  **Needs a decision, not just a fix** (the same one flagged in the drift section
+  below, now overdue): run Antiphony locally, stub it at the BFF boundary, or
+  point dev at a shared/staging instance. Only the third is cheap today. Whatever
+  is chosen, the fallout is already inventoried below — `dev:stack` doesn't start
+  `apps/public` (:3002), `apps/public/.env.development` lacks the server-side
+  `VOXPOP_API_BASE_URL`, `scripts/preflight.mjs:87` still probes the deleted
+  core-api on :8090 and accepts a JDK that firebase-tools now rejects, and
+  `docs/local-dev.md` + `.claude/skills/run-web/SKILL.md` document that dead
+  topology. Do the decision first; the doc/config repairs are mechanical after it.
 
 ### Open — needs diagnosis before it can be sized
 
@@ -250,6 +401,80 @@ _(none — see #8 below, which is not small.)_
   made** — this item is not ready to start. Related: Architecture Drift #1
   below covers the same `functions/` files' adapter-layer drift; the two should
   be resolved together rather than touching those files twice.
+
+  > **Sharpened 2026-07-17 — this is bigger than "rewiring", and it is
+  > beta-facing.** The reply-enrichment **producer is a no-op**:
+  > `apps/vox-pop-api/src/lib/enrichment-queue.ts::enqueueReplyEnrichment` only
+  > logs "would enqueue" (an F4 seam, deliberately stubbed), and the old consumer
+  > `functions/src/triggers/replies.ts::transcribeAndScore` is **dead on arrival**
+  > for Antiphony-backed replies — it fires on `replies/{id}` in this project's
+  > Firestore, which no longer receives writes. So **nothing produces sentiment /
+  > energy / engagement / aiSummary for any reply created since F3.**
+  >
+  > Consequence worth naming: the sentiment breakdown on the Performance tab and
+  > the empty state #6 just shipped — *"No sentiment data yet. Replies are scored
+  > when AI enrichment completes"* — describe a completion that **can never
+  > happen**. The UI is honest about the mechanism and wrong about the outcome.
+  > Same for `ReplyDetailPanel`'s AI cluster.
+  >
+  > **The read path is fine** — do not confuse the two. `composeRepliesForView`
+  > reads `enrichments/replies/items/{postId}` and lifts the whole cluster
+  > correctly; `status`/`readAt`/`notes` are **user-written** through the BFF
+  > (`replyAppEnrichmentService.update` via `PATCH /replies/:id/status`,
+  > `/read`, `/notes`) and work today. **This is why #9 is unblocked**: the feed
+  > filters on `promptId`/dates (Antiphony-native) and `status`/`readStatus`
+  > (user-written) — none of them touch the stubbed AI producer.
+  >
+  > One thing to check when this is picked up: `/replies/search` matches on
+  > `transcription`, which is **Antiphony-first** (`embed.transcript`, with the
+  > enrichment record only a fallback). If Antiphony transcription is enabled,
+  > search survives the stub; if it isn't, search matches nothing and that is a
+  > second silent-empty surface. Verify against a real Antiphony response before
+  > sizing.
+  >
+  > **Trigger decision — SETTLED 2026-07-17 (product owner):** enrichment runs
+  > **when the BFF receives the post id back from Antiphony after upload**. That
+  > seam already exists and is already in exactly that place —
+  > `reply-creation.ts:131` calls `enqueueReplyEnrichment({ postId, parentUri,
+  > authorId })` immediately after `POST /api/v1/posts` returns. So the first of
+  > the stub's two open decisions is **closed, and the wiring for it is done**;
+  > what's missing is only the consumer body. This item is smaller than it reads.
+  >
+  > **But the trigger instant is earlier than the data.** Two findings, from
+  > checking that timing against the live spec (2026-07-17):
+  >
+  > 1. **The BFF never opts into Antiphony transcription** — `POST /api/v1/posts`
+  >    accepts `processing: { transcribe?: boolean, denoise?: boolean }` and the
+  >    BFF sends no `processing` key at all (`reply-creation.ts:108`; grep for
+  >    `processing` across `apps/vox-pop-api/src` returns only idempotency hits).
+  >
+  >    **Decision (product owner, 2026-07-17): ask Antiphony for the transcript.**
+  >    Send `processing: { transcribe: true }`. Antiphony's transcript is the
+  >    preferred source; re-transcribing ourselves stays available as a fallback
+  >    but is **not** the plan. This matches the Antiphony-first precedence
+  >    `composed-reply-view.ts` already implements.
+  >
+  >    **Also per the product owner: Antiphony's transcription service has not
+  >    launched yet** (it will). So the flag is inert today and this cannot be
+  >    verified end-to-end until it ships — see the search consequence below.
+  > 2. **At `postId`-receipt the transcript is `pending`, never `ready`.** So a
+  >    consumer that fires at the seam has nothing to read yet, and Antiphony has
+  >    **no webhook/callback** (its whole surface is `/audio`, `/audio/upload`,
+  >    `/posts`, `/posts/{id}`, `/posts/{id}/replies`). "Run on post id" therefore
+  >    needs a wait strategy: poll `GET /posts/{postId}` until
+  >    `embed.processing.transcribe === 'ready'` (with a failed/skipped bailout),
+  >    or ask the Antiphony repo for a callback.
+  >
+  > **Which of those two you pick decides the second open question.** If we opt
+  > into Antiphony transcription and consume `embed.transcript`, the consumer
+  > never touches audio bytes and the "audio storage + signing ownership" question
+  > (`specs/archive/stream4-forward-plan.md`) **doesn't gate this at all** — Gemini
+  > scores text, and the enrichment is a text-in/text-out job. Only if we
+  > transcribe ourselves does that question bind. **Resolve the transcription
+  > question first; it may unblock this item entirely.**
+  >
+  > Size it against beta rather than leaving it implicit: shipping a scoring UI
+  > that never scores is worse than shipping no scoring UI.
 
 ---
 
