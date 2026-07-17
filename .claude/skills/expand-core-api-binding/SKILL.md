@@ -100,7 +100,7 @@ Return to the parent `port-route-to-core-api` flow — this skill is a subroutin
 
 Commit + push + PR as usual. Title convention: `chore(core-api): backfill <binding>.<method>`. Small PR, no separate draft needed unless you want to stage it.
 
-Run the `pr-gemini-review-cycle` skill after push.
+Run `/code-review` after push to review the diff (add `--comment` to post inline PR comments). (The old Gemini Code Assist bot was removed 2026-07-17.)
 
 ## Common gotchas
 

@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-07-16
+last_validated: 2026-07-17
 ---
 
 # Tech Debt and Architecture Drift
@@ -172,8 +172,8 @@ same-day. **Recommended: #9 first, on tests + code reading; #10 immediately afte
   "coming soon" toast. Removed the whole dead state slice (`publishToAtproto`,
   `SET_PUBLISH_TO_ATPROTO`, setter, submit branch), not just the input. Note
   this does **not** touch the AT Protocol follow-up (3c) below — that section
-  still describes `/api/v1/atproto/publish-prompt` and `packages/core`, both of
-  which are gone; it needs its own accuracy pass.
+  described `/api/v1/atproto/publish-prompt` and `packages/core`, both of which
+  are gone. (Its accuracy pass has since been done — punch-list #13, 2026-07-17.)
 - **#3 — Recording indicator when capturing.** New `CaptureSweep`
   (`packages/embed-ui/src/components/CaptureSweep.tsx`) + the `captureSweep`
   preset in `motion.ts`, wired into **both** recorders (`ReplyDot`,
@@ -208,7 +208,32 @@ same-day. **Recommended: #9 first, on tests + code reading; #10 immediately afte
 
 ### Open — small, ready to pick up
 
-_(none — see #9/#10 below, neither of which is small.)_
+Populated 2026-07-17 by promoting genuinely small tasks out of the registry
+below — all three (#13, #14, #15) were then done in the same pass.
+
+- ~~**#13 — AT Protocol follow-up (3c) accuracy pass (doc-only).**~~ ✅ **Done
+  2026-07-17.** The [AT Protocol follow-up (3c)](#at-protocol-follow-up-3c--issue)
+  section was re-derived against the BFF + Antiphony topology: the removed
+  `/api/v1/atproto/publish-prompt` route, deleted `packages/core` transformer, and
+  retired core-api-as-canonical-store are now described as gone, the surviving
+  surface is scoped to login/identity, and the remaining 3c work is reframed as a
+  from-scratch build with the DPoP-session-portability question called out.
+
+- ~~**#14 — Stale `apps/mobile` "Deferred Migrations" entries (doc-only).**~~
+  ✅ **Done 2026-07-17.** `apps/mobile` was removed 2026-06; the two entries that
+  pointed at `apps/mobile/src/services/people.ts` and `apps/mobile/app/login.tsx`
+  were consolidated into a single "superseded by the rebuild" pointer
+  (`specs/future/mobile-app.md`), and the resolved apps/web foreground-FCM note
+  that was riding along was split out into its own entry.
+
+- ~~**#15 — `dev:stack` doesn't start `apps/public` (:3002) (small code).**~~
+  ✅ **Done 2026-07-17.** The `concurrently` block in `package.json` (`dev:stack`)
+  now runs a third `public` process (`-n bff,web,public` +
+  `npm run dev -w @vox-pop/public`). No inline env needed — `apps/public`'s
+  committed `.env.development` already sets the server-side
+  `VOXPOP_API_BASE_URL=http://localhost:8091`, which `next dev` loads
+  automatically. Removes the "run it by hand" caveat that kept biting punch-list
+  verification.
 
 ### Open — significant, found 2026-07-17
 
@@ -541,9 +566,9 @@ _(none — see #9/#10 below, neither of which is small.)_
 > topology with an honest note that live tab-verification depends on the stack
 > serving data; `apps/web/.env.development`'s RSC base now points at the **local**
 > BFF; and `apps/public/.env.development` gained the mandatory server-side
-> `VOXPOP_API_BASE_URL`. The one **remaining** item is operational, not drift:
-> `dev:stack` still doesn't start `apps/public` (:3002) — run it alongside by
-> hand if you need the capture surface. Per-item strike-throughs below.
+> `VOXPOP_API_BASE_URL`. **Fully resolved 2026-07-17 (punch-list #15):**
+> `dev:stack` now starts `apps/public` (:3002) as its own `public` process, so no
+> item here remains open. Per-item strike-throughs below.
 
 All of these were hit in one sitting trying to *see* a punch-list change run.
 They're config/doc drift, not architecture — but they sit directly in the path
@@ -568,8 +593,8 @@ rather than lost.
 - **✅ RESOLVED — The public prompt page can't run locally at all.** Both
   blockers cleared: (1) `apps/public/.env.development` now sets the server-side
   `VOXPOP_API_BASE_URL`, and (2) the local BFF serves `/api/v1/prompts/:id` via
-  the #10 Antiphony stub instead of 503ing. (`dev:stack` still doesn't *start*
-  `apps/public` on :3002 — run it by hand.) Original writeup: Two
+  the #10 Antiphony stub instead of 503ing. (`dev:stack` now also *starts*
+  `apps/public` on :3002 as its own `public` process — punch-list #15.) Original writeup: Two
   blockers, stacked. (1) `apps/public/.env.development` sets only
   `NEXT_PUBLIC_VOXPOP_API_BASE_URL`; the RSC read path needs the **server-side**
   `VOXPOP_API_BASE_URL`, which E2 made mandatory with no fallback, so
@@ -699,37 +724,54 @@ Design is complete. Implementation deliberately deferred until `apps/relationshi
 
 ---
 
-### Mobile `people` service entirely stubbed — `[doc-only]`
+### Mobile CRM/`people` + phone-OTP sharing — superseded by the rebuild — `[doc-only]`
 
-**File:** `apps/mobile/src/services/people.ts`
-
-All four methods (`getPeopleList`, `getPersonReplies`, `getPersonNotes`, `updatePersonNotes`) return empty or no-op. **The architecture decision this was waiting on is now made** ([`specs/future/mobile-app.md`](../specs/future/mobile-app.md) § 3, § 5, § 7): the greenfield rewrite owns contacts/CRM via an op-sqlite local mirror synced against the `apps/relationships/` service (`PersonEnrichmentRecord`), so this stub is superseded by the rewrite rather than patched in place.
+The Expo app (`apps/mobile`) was **removed 2026-06**, so the two entries formerly
+here no longer point at code that exists: the stubbed `people` service
+(`getPeopleList` / `getPersonReplies` / `getPersonNotes` / `updatePersonNotes`,
+all no-ops) and the phone-OTP flow not being shared with mobile. Both are
+**subsumed by the greenfield rebuild** ([`specs/future/mobile-app.md`](../specs/future/mobile-app.md)
+§ 3, § 5, § 7): it owns contacts/CRM via an op-sqlite local mirror synced against
+`apps/relationships/` (`PersonEnrichmentRecord`), and designs auth fresh rather
+than sharing web components. One carry-over worth remembering when the rebuild
+starts: lift the pure `formatPhone` / `formatPhoneDisplay` helpers
+(`apps/web/src/lib/phone-format.ts`) into a `packages/*` module so web and a
+future native client can share them — the only realistically shareable auth piece.
 
 ---
 
-### AT Proto: blob CID migration incomplete — `[doc-only]`
+### AT Proto: blob CID migration — ✅ moot — `[doc-only]`
 
-**File:** `packages/core/services/atproto-lexicon.ts` line 54
-
-`TODO(blob-cid-migration)`: `BlobRef.ref` may transiently hold a Firebase Storage URL instead of a real CID during the `audioUrl → audio: BlobRef` migration. Publisher code in `apps/web` needs to handle this edge case.
+Was a `TODO(blob-cid-migration)` in `packages/core/services/atproto-lexicon.ts`
+(now deleted with `packages/core`): `BlobRef.ref` could transiently hold a Firebase
+Storage URL instead of a real CID during the `audioUrl → audio: BlobRef`
+migration, and apps/web publisher code had to handle it. **Superseded** — audio
+blobs are now owned by **Antiphony** (served via CDN), the `audioUrl → BlobRef`
+migration was a core-api-era concern, and the apps/web publisher it referenced no
+longer exists. Nothing to carry forward.
 
 ---
 
 ### AT Proto: profile `rssFeedUrl` not yet wired for publishing — `[doc-only]`
 
-**File:** `packages/core/services/atproto-lexicon.ts` line 109
-
-`TODO(profile-rssfeed)`: `rssFeedUrl` lives on `OrganizationRecord`, not `UserRecord`. The profile-publishing orchestrator (feature 3c below) must load the user's primary org and merge the feed URL before calling `putRecord`.
+Was a `TODO(profile-rssfeed)` in the deleted `packages/core/services/atproto-lexicon.ts`;
+the code is gone but the **data-model consideration survives** for the from-scratch
+3c profile-publishing build: `rssFeedUrl` lives on `OrganizationRecord`, not
+`UserRecord`, so whatever orchestrator publishes the profile must load the user's
+primary org and merge the feed URL before writing the record. Tracked here so 3c
+doesn't rediscover it.
 
 ---
 
-### Phone-OTP flow not shared with mobile — `[doc-only]`
+### Web foreground-FCM remount churn — ✅ resolved — `[doc-only]`
 
-**File:** `apps/mobile/app/login.tsx`
-
-The web phone-OTP duplication between `LoginWidget` and `AuthGate` was resolved by extracting `usePhoneOtpFlow()` + `<PhoneInput>` (`apps/web/src/components/auth/`) and the shared `formatPhone`/`formatPhoneDisplay` helpers (`apps/web/src/lib/phone-format.ts`). Mobile's login was deliberately left out of that pass: it uses `@react-native-firebase/auth` directly (not the web `AuthPort`), and the hook/`PhoneInput`/`CountryCodeSelect`/`OtpInput` are web components RN can't consume. **Future (only if mobile sharing is wanted):** lift the pure `formatPhone`/`formatPhoneDisplay` helpers into a `packages/*` module so both web and mobile can import them — the only realistically shareable piece.
-
-> The `NotificationManager` FCM remount churn (it re-probed support + re-subscribed the foreground `onMessage` listener on every cross-group navigation) was resolved alongside this: the listener setup now lives in a module-scoped, idempotent `ensureForegroundMessageListener` (`apps/web/src/lib/firebase/foreground-messages.ts`), so remounts are no-ops.
+(Formerly filed under "Phone-OTP flow not shared with mobile", whose
+`apps/mobile` target no longer exists — see the consolidated mobile entry above.)
+The `NotificationManager` FCM remount churn (it re-probed support + re-subscribed
+the foreground `onMessage` listener on every cross-group navigation) is resolved:
+the listener setup now lives in a module-scoped, idempotent
+`ensureForegroundMessageListener` (`apps/web/src/lib/firebase/foreground-messages.ts`),
+so remounts are no-ops.
 
 ---
 
@@ -737,49 +779,59 @@ The web phone-OTP duplication between `LoginWidget` and `AuthGate` was resolved 
 
 ### AT Protocol follow-up (3c) — `[issue]`
 
-> **⚠️ Stale, needs an accuracy pass (flagged 2026-07-16).** This section
-> predates Stream 4 and still refers to `/api/v1/atproto/publish-prompt`
-> (removed in F7 A2 pt.2), `packages/core` (deleted in E2), and core-api as the
-> canonical prompt store (retired). The create-form publish opt-in it implied
-> was removed in punch-list #4a. The *intent* below (profile publishing;
-> publish-status UI under the Channels IA) may still hold, but every file path
-> and route in it must be re-derived against the BFF + Antiphony topology
-> before anyone works from it.
+> **✅ Re-derived 2026-07-17 (accuracy pass — punch-list #13).** Every piece of
+> prompt-publishing scaffolding this section used to describe is **gone from the
+> tree**: the `/api/v1/atproto/publish-prompt` route (removed F7 A2 pt.2), the
+> `profileRecordToLexicon` transformer + `packages/core/services/atproto-lexicon.ts`
+> (deleted in E2), and core-api as the canonical prompt store (retired —
+> canonical prompts/replies now live in **Antiphony**, `api.antiphony.dev`,
+> fronted by the BFF). PR #509's publish MVP no longer exists in the codebase.
+> The surviving atproto surface is **login/identity only**: the apps/web OAuth
+> cluster (`authorize`, `authorize-login`, `callback`, `client-metadata.json`,
+> `consume-token`) plus the BFF system routes (`system-atproto-signin`,
+> `system-atproto-session`, `system-atproto-state`, `system-bluesky-identity`).
+> Nothing publishes to a PDS today. The *intent* below still holds; it is a
+> **from-scratch build**, not a follow-up on existing code.
 
-Optional polish on the AT Protocol prompt-publishing MVP (PR #509). Reply
-publishing is **blocked separately** — deferred until AT Protocol supports
-private posts (replies carry private + premium AI output fields, so a public
-PDS record would leak them; decided 2026-06-22). Reference:
-`specs/4c-atproto-prompts.md`, `docs/roadmap.md` § Phase 4c.
+Optional AT Protocol publishing polish. Reply publishing is **blocked
+separately** — deferred until AT Protocol supports private posts (replies carry
+private + premium AI output fields, so a public PDS record would leak them;
+decided 2026-06-22). Reference: `specs/archive/4c-atproto-prompts.md`,
+`docs/roadmap.md` § Phase 4c.
 
-**Scope narrowed 2026-06-22.** Under today's posture the PDS record is a
-**non-canonical share artifact** (canonical prompt lives in core-api; responses
-happen on Vox Pop via the URL in the post). That makes durable retry overkill,
-so **3d and 3e are dropped** (see below). The surviving work is 3c, and it
-should land **inside the Channels settings redesign** (`specs/channels.md`),
-not as a standalone settings widget — Bluesky publishing is already modeled
+**Scope (posture unchanged 2026-06-22; paths re-derived 2026-07-17).** A PDS
+record is a **non-canonical share artifact** (the canonical prompt lives in
+Antiphony; responses happen on Vox Pop via the URL in the post). That makes
+durable retry overkill, so **3d and 3e are dropped** (see below). The surviving
+work is 3c, and it should land **inside the Channels IA** (`specs/channels.md`),
+whose Phase-1 read-model already exists in the BFF
+(`GET /api/v1/users/me/channels`, `users-channels.ts`) — Bluesky is modeled
 there as a first-class **outbound channel** (status pill + enable toggle +
-Configure; phasing step 3 promotes it to an `atproto`/`bluesky` connector type).
+Configure; a later phase promotes it to an `atproto`/`bluesky` connector type).
 
-- **3c — Profile publishing (~3h).** The transformer `profileRecordToLexicon`
-  already exists in `packages/core/services/atproto-lexicon.ts`; mechanics
-  mirror prompt publishing (restore session → `putRecord` with
-  `collection: NSID.Profile, rkey: 'self'`). Add an apps/web orchestrator
-  route `/api/v1/atproto/publish-profile` + a `publishProfileToAtproto`
-  function in `apps/web/src/lib/atproto/publisher.ts`. Trigger UX: the
-  Configure action / toggle under the **Bluesky outbound channel** (Channels
-  IA), or auto-publish on profile save when an AT Proto identity is linked.
-  (The `rssFeedUrl`-from-primary-org piece is the separate
+- **3c — Profile publishing (from scratch; the old ~3h estimate assumed a
+  transformer that no longer exists).** `profileRecordToLexicon` is **gone**
+  (it was in the deleted `packages/core`); a replacement must be written against
+  `@antiphony/shared`'s NSID map (`NSID.Profile` / `NSID.ActorProfile` in
+  `packages/shared/nsid.ts`). **Open question before sizing — where the publish
+  orchestrator lives.** Publishing needs the user's **DPoP-bound** session, and
+  DPoP tokens can't be handed to another service; today only the apps/web atproto
+  routes (`callback` / `consume-token`) hold that session, so a BFF-side publish
+  route can't simply restore it. Decide apps/web-orchestrated vs. a new BFF seam
+  against that constraint — don't assume the pre-Stream-4 apps/web mechanism
+  ports. Trigger UX: the Configure action / toggle under the **Bluesky outbound
+  channel** (Channels IA), or auto-publish on profile save when an AT Proto
+  identity is linked. (The `rssFeedUrl`-from-primary-org piece is the separate
   `TODO(profile-rssfeed)` above.)
-- **Publish-status UI (replaces 3d, ~1–2h).** The real risk from a failed
-  publish is a *silent* one — the user believing a prompt reached Bluesky when
-  it didn't. Cover it without a queue: persist a small publish state on the
-  prompt (`not-published` / `published` (reuse the stored `at://` URI) /
-  `failed`), surface it on the prompt and as the Bluesky channel's row status,
-  and offer click-to-retry that just re-calls the existing inline
-  `/api/v1/atproto/publish-prompt`. Manual retry suffices because the publish
-  is user-initiated and failures are either transient (retry later) or terminal
-  (token revoked → must reconnect, which a background queue can't fix anyway).
+- **Publish-status UI (replaces 3d).** The real risk from a failed publish is a
+  *silent* one — the user believing a prompt reached Bluesky when it didn't.
+  Cover it without a queue: persist a small publish state (`not-published` /
+  `published` (store the `at://` URI) / `failed`) as app-layer enrichment on the
+  prompt, surface it on the prompt and as the Bluesky channel's row status, and
+  offer click-to-retry against the publish route built for 3c. Manual retry
+  suffices because the publish is user-initiated and failures are either
+  transient (retry later) or terminal (token revoked → must reconnect, which a
+  background queue can't fix anyway).
 
 **Dropped 2026-06-22:**
 
@@ -787,7 +839,7 @@ Configure; phasing step 3 promotes it to an `atproto`/`bluesky` connector type).
   share artifact, and the Cloud Functions trigger would duplicate the OAuth /
   DPoP session machinery into the closed tier (DPoP-bound tokens can't cross
   the network — the reason publishing lives in apps/web in the first place;
-  `specs/4c-atproto-prompts.md` § "Crucial split"). If the posture ever flips
+  `specs/archive/4c-atproto-prompts.md` § "Crucial split"). If the posture ever flips
   to **PDS-canonical**, durability returns as something *stronger* than 3d —
   synchronous write-or-fail-the-create semantics — not this bolt-on queue, so
   dropping it now costs nothing toward that future. (PDS-canonical is Phase 5

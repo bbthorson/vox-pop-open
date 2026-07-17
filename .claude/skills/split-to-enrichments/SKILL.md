@@ -57,7 +57,7 @@ Every split touches these places. Use this as a checklist; skip a step only if y
 Both apps need updates because both wire up the deps.
 
 - [ ] `apps/core-api/src/adapters/outbound/firebase/<resource>-dependencies.ts`: ADD a `<resource>EnrichmentsCollection()` helper, a `parse<Resource>EnrichmentDoc()` helper (with logger error on schema-validation failure), and implementations of the three new methods. Use `getAll` for batch reads with the 1000-ref chunk cap. Use `set` with merge for writes.
-- [ ] `apps/web/src/services/<resource>-dependencies.ts`: same pattern. **Use the same helper structure** (collection helper + parse helper) — don't inline. Gemini will flag the inconsistency otherwise (see PR #403's review).
+- [ ] `apps/web/src/services/<resource>-dependencies.ts`: same pattern. **Use the same helper structure** (collection helper + parse helper) — don't inline. Review will flag the inconsistency otherwise (this was caught in PR #403's review).
 - [ ] `apps/web/src/services/hydration-dependencies.ts`: ADD `get<Resource>EnrichmentsByIds` method that delegates to the local `firebaseReplyDependencies` (or whichever binding) via STATIC import. Not `await import()` — see the post-#403 PR #405 fix; dynamic imports in server-only Next.js code behave inconsistently across dev/prod bundling.
 - [ ] `apps/core-api/src/adapters/outbound/firebase/hydration-dependencies.ts`: same delegation, also static import.
 

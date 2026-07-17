@@ -167,16 +167,14 @@ PR body should include:
 - Local verification results
 - "What's next" link to the next planned endpoint PR
 
-## Step 10 — Gemini review workflow
+## Step 10 — Review workflow
 
-After push, wait ~60s then:
+After push, review the diff with Claude's own `/code-review` skill (add `--comment` to
+post findings as inline PR comments). The Gemini Code Assist bot that used to review
+pushes automatically was removed 2026-07-17 — don't wait for or fetch its comments.
 
-```bash
-gh api repos/<owner>/<repo>/pulls/<N>/comments --jq '.[] | {path, line, body: (.body | .[0:400])}'
-```
-
-For each comment:
-- **Evaluate on merit** — Gemini's high-severity comments are usually right; medium ones often are; occasionally pushback is correct.
+For each finding:
+- **Evaluate on merit** — apply what's genuinely right, push back where it's wrong in context.
 - **Apply accepted fixes in a new commit** on the branch. Never use the GitHub web UI's "commit suggestion" — it's anchor-sensitive and has corrupted the file twice on this project.
 - **Post a single summary comment** on the PR linking each thread to its resolution:
 
