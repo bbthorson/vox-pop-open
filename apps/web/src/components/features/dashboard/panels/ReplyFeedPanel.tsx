@@ -4,8 +4,7 @@ import React, { useRef, useState, useCallback, useEffect } from 'react';
 import { Inbox, Search, AlertCircle } from 'lucide-react';
 import { PanelHeader } from '@/components/layout/PanelHeader';
 import { ListControls } from '@/components/layout/ListControls';
-import { REPLY_VIEW_OPTIONS, REPLY_SORT_OPTIONS, type ReplyFeedView } from '@/config/dashboard-controls';
-import type { ReplyFeedOrder } from '@/hooks/use-reply-feed';
+import { REPLY_VIEW_OPTIONS, type ReplyFeedView } from '@/config/dashboard-controls';
 import { EmptyState } from '@vox-pop/ui/components/ui/EmptyState';
 import { Skeleton } from '@vox-pop/ui/components/ui/skeleton';
 import { ReplyListItem } from '../ReplyListItem';
@@ -181,6 +180,14 @@ export function ReplyFeedPanel({
                 }}
             />
 
+            {/*
+              * No Sort control: oldest-first is not implementable at the BFF —
+              * Antiphony has no `order` param, and forward cursor pagination over
+              * a newest-first feed can't yield oldest-first without draining the
+              * whole inbox. The control was removed rather than left as a dead
+              * toggle. Restore it (with REPLY_SORT_OPTIONS) once Antiphony's
+              * `GET /posts` supports ordering. See docs/tech-debt.md #9.
+              */}
             <ListControls
                 filter={{
                     id: 'reply-view-select',
@@ -188,13 +195,6 @@ export function ReplyFeedPanel({
                     value: currentView,
                     onChange: (v) => onChangeFilters({ ...filters, ...viewToFilterPatch(v as ReplyFeedView) }),
                     options: REPLY_VIEW_OPTIONS,
-                }}
-                sort={{
-                    id: 'reply-sort-select',
-                    label: 'Sort',
-                    value: filters.order ?? 'newest',
-                    onChange: (v) => onChangeFilters({ ...filters, order: v as ReplyFeedOrder }),
-                    options: REPLY_SORT_OPTIONS,
                 }}
             />
 

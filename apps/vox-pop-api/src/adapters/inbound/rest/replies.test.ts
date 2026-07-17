@@ -251,21 +251,49 @@ describe('POST /api/v1/replies', () => {
 });
 
 describe('GET /api/v1/replies/feed', () => {
-    const inboxReply = {
-        uri: 'at://did:web:voxpop.audio/dev.antiphony.audio.post/r1',
-        cid: 'cid-r1',
+    // Shaped like a `ComposedReplyView` (what `composeRepliesForView` produces),
+    // since the tests stub that helper to a passthrough. Real composition always
+    // sets `status` (default 'live') and `isRead`, so fixtures must too — the
+    // feed's default `status=live` filter would otherwise drop a status-less row.
+    const mkReply = (
+        id: string,
+        opts: {
+            rootId?: string;
+            status?: 'live' | 'archived';
+            isRead?: boolean;
+            createdAt?: string | Date;
+        } = {},
+    ) => ({
+        uri: `at://did:web:voxpop.audio/dev.antiphony.audio.post/${id}`,
+        cid: `cid-${id}`,
         kind: 'reply' as const,
         authorId: 'responder',
         record: {
             text: '',
-            createdAt: '2026-07-05T00:00:00.000Z',
+            createdAt: opts.createdAt ?? '2026-07-05T00:00:00.000Z',
             reply: {
-                root: { uri: 'at://did:web:voxpop.audio/dev.antiphony.audio.post/p1', cid: 'cid-p1' },
-                parent: { uri: 'at://did:web:voxpop.audio/dev.antiphony.audio.post/p1', cid: 'cid-p1' },
+                root: {
+                    uri: `at://did:web:voxpop.audio/dev.antiphony.audio.post/${opts.rootId ?? 'p1'}`,
+                    cid: `cid-${opts.rootId ?? 'p1'}`,
+                },
+                parent: {
+                    uri: `at://did:web:voxpop.audio/dev.antiphony.audio.post/${opts.rootId ?? 'p1'}`,
+                    cid: `cid-${opts.rootId ?? 'p1'}`,
+                },
             },
         },
+        status: opts.status ?? 'live',
+        isRead: opts.isRead ?? false,
         viewer: { isAuthor: false, canReply: true },
+    });
+    const inboxReply = mkReply('r1');
+
+    /** Mock one upstream page and the passthrough compose. */
+    const mockPage = (items: unknown[], nextCursor: string | null) => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: { items, nextCursor } } as never);
+        vi.mocked(composeRepliesForView).mockImplementation(async (posts) => posts as never);
     };
+    const uris = (body: { data: { items: { uri: string }[] } }) => body.data.items.map((i) => i.uri);
 
     it('401s without auth', async () => {
         const res = await app().request('/api/v1/replies/feed');
@@ -314,6 +342,114 @@ describe('GET /api/v1/replies/feed', () => {
             headers: { authorization: 'Bearer t' },
         });
         expect(res.status).toBe(502);
+    });
+
+    // --- App-layer filters (regression coverage for F7 H #732: the feed silently
+    //     dropped every filter, so archived replies showed in the live inbox). ---
+
+    it('excludes archived replies from the default (live) inbox', async () => {
+        mockPage([mkReply('r1', { status: 'live' }), mkReply('r2', { status: 'archived' })], null);
+        const res = await app().request('/api/v1/replies/feed?limit=20', { headers: { authorization: 'Bearer t' } });
+        expect(res.status).toBe(200);
+        expect(uris(await res.json())).toEqual([expect.stringContaining('/r1')]);
+    });
+
+    it('status=archived returns only archived replies', async () => {
+        mockPage([mkReply('r1', { status: 'live' }), mkReply('r2', { status: 'archived' })], null);
+        const res = await app().request('/api/v1/replies/feed?limit=20&status=archived', {
+            headers: { authorization: 'Bearer t' },
+        });
+        expect(uris(await res.json())).toEqual([expect.stringContaining('/r2')]);
+    });
+
+    it('readStatus=unread excludes read replies', async () => {
+        mockPage([mkReply('r1', { isRead: false }), mkReply('r2', { isRead: true })], null);
+        const res = await app().request('/api/v1/replies/feed?limit=20&readStatus=unread', {
+            headers: { authorization: 'Bearer t' },
+        });
+        expect(uris(await res.json())).toEqual([expect.stringContaining('/r1')]);
+    });
+
+    it('promptId scopes to the thread ROOT, not the direct parent', async () => {
+        mockPage([mkReply('r1', { rootId: 'p1' }), mkReply('r2', { rootId: 'p2' })], null);
+        const res = await app().request('/api/v1/replies/feed?limit=20&promptId=p2', {
+            headers: { authorization: 'Bearer t' },
+        });
+        expect(uris(await res.json())).toEqual([expect.stringContaining('/r2')]);
+    });
+
+    it('date bounds filter on createdAt', async () => {
+        // Strings, NOT Date objects — this is the real wire shape (callAntiphonyJson
+        // JSON.parses and never runs the schema transform). A Date fixture here
+        // would mask the `.getTime()`-on-a-string crash the predicate must survive.
+        mockPage(
+            [
+                mkReply('r1', { createdAt: '2026-01-01T00:00:00.000Z' }),
+                mkReply('r2', { createdAt: '2026-03-01T00:00:00.000Z' }),
+            ],
+            null,
+        );
+        const res = await app().request('/api/v1/replies/feed?limit=20&dateFrom=2026-02-01T00:00:00.000Z', {
+            headers: { authorization: 'Bearer t' },
+        });
+        expect(uris(await res.json())).toEqual([expect.stringContaining('/r2')]);
+    });
+
+    it('treats an empty-string date as absent (no 400)', async () => {
+        mockPage([mkReply('r1')], null);
+        const res = await app().request('/api/v1/replies/feed?limit=20&dateFrom=&dateTo=', {
+            headers: { authorization: 'Bearer t' },
+        });
+        expect(res.status).toBe(200);
+        expect(uris(await res.json())).toEqual([expect.stringContaining('/r1')]);
+    });
+
+    it('back-fills across upstream pages until it has enough matches, then reports exhaustion', async () => {
+        // Page 1: 20 archived (0 match the default live filter), more upstream.
+        // Page 2: 1 live match, upstream exhausted.
+        const page1 = Array.from({ length: 20 }, (_, i) => mkReply(`a${i}`, { status: 'archived' }));
+        vi.mocked(callAntiphonyJson)
+            .mockResolvedValueOnce({ ok: true, status: 200, data: { items: page1, nextCursor: 'c1' } } as never)
+            .mockResolvedValueOnce({
+                ok: true,
+                status: 200,
+                data: { items: [mkReply('live1', { status: 'live' })], nextCursor: null },
+            } as never);
+        vi.mocked(composeRepliesForView).mockImplementation(async (posts) => posts as never);
+
+        const res = await app().request('/api/v1/replies/feed?limit=20', { headers: { authorization: 'Bearer t' } });
+        const body = await res.json();
+
+        expect(uris(body)).toEqual([expect.stringContaining('/live1')]);
+        expect(body.data.nextCursor).toBeNull(); // upstream exhausted ⇒ null
+        expect(callAntiphonyJson).toHaveBeenCalledTimes(2);
+        // Second page resumes from the first page's cursor.
+        expect(callAntiphonyJson).toHaveBeenNthCalledWith(
+            2,
+            expect.anything(),
+            'GET',
+            '/api/v1/posts?rootAuthor=u-1&limit=20&cursor=c1',
+            expect.objectContaining({ actingActor: 'u-1' }),
+        );
+    });
+
+    it('stops at the page cap and returns a non-null cursor when matches remain unfound', async () => {
+        // Every page is all-archived with more upstream ⇒ the live filter never
+        // fills, the 5-page cap trips, and we hand the client a cursor to continue.
+        const archivedPage = Array.from({ length: 20 }, (_, i) => mkReply(`a${i}`, { status: 'archived' }));
+        vi.mocked(callAntiphonyJson).mockResolvedValue({
+            ok: true,
+            status: 200,
+            data: { items: archivedPage, nextCursor: 'more' },
+        } as never);
+        vi.mocked(composeRepliesForView).mockImplementation(async (posts) => posts as never);
+
+        const res = await app().request('/api/v1/replies/feed?limit=5', { headers: { authorization: 'Bearer t' } });
+        const body = await res.json();
+
+        expect(body.data.items).toHaveLength(0);
+        expect(body.data.nextCursor).not.toBeNull(); // NOT exhausted — cap tripped
+        expect(callAntiphonyJson).toHaveBeenCalledTimes(5); // MAX_FEED_UPSTREAM_PAGES
     });
 });
 

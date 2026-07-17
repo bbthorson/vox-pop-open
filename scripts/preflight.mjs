@@ -2,14 +2,15 @@
 /**
  * Preflight doctor for the local dev stack (`npm run dev:stack`).
  *
- * Fails fast with actionable messages before booting emulators + core-api +
+ * Fails fast with actionable messages before booting emulators + BFF +
  * web, so a missing prerequisite surfaces as one clear error instead of a
  * confusing mid-boot crash. Checks, in order:
  *
  *   1. Node major version matches `.nvmrc` (hard fail). Node 25 breaks
- *      core-api's `tsx` dev entry on a `shared/errors` CJS-interop error —
+ *      the BFF's `tsx` dev entry on a `shared/errors` CJS-interop error —
  *      this is the guard against that.
- *   2. Java is on PATH (the Firebase emulators run on the JVM).
+ *   2. Java 21+ is on PATH (the Firebase emulators run on the JVM, and
+ *      firebase-tools refuses any JDK older than 21).
  *   3. The Firebase CLI resolves.
  *   4. The ports the stack needs are free.
  *
@@ -44,7 +45,7 @@ function checkNode() {
     }
     problems.push(
         `Node ${process.versions.node} — this repo requires Node ${wanted} (see .nvmrc).\n` +
-        `      Node 25 crashes core-api's dev server on a 'shared/errors' ESM/CJS interop error.\n` +
+        `      Node 25 crashes the BFF's dev server on a 'shared/errors' ESM/CJS interop error.\n` +
         `      Fix with one of:\n` +
         `        nvm install ${wanted} && nvm use ${wanted}\n` +
         `        volta install node@${wanted}   (auto-selected via package.json "volta" pin)`
@@ -52,18 +53,43 @@ function checkNode() {
 }
 
 // ─── 2. Java (emulator JVM) ─────────────────────────────────────────────────
+// firebase-tools ≥ some 2024 release refuses to boot the emulators on any JDK
+// older than 21 ("Error: firebase-tools no longer supports Java version before
+// 21"). Merely finding `java` on PATH isn't enough — a JDK 17 passes `java
+// -version` and then dies at emulator boot, so parse the version and hard-fail
+// below 21. (`java -version` prints to stderr and exits 0, hence the `2>&1`.)
+const JAVA_HELP =
+    `      On macOS the Homebrew JDK is often installed but not linked. Try:\n` +
+    `        brew install openjdk@21\n` +
+    `        export PATH="/opt/homebrew/opt/openjdk@21/bin:$PATH"   (add to your shell profile)`;
+
 function checkJava() {
+    let versionOutput;
     try {
-        execSync('java -version', { stdio: 'pipe' });
-        ok('Java on PATH (Firebase emulators)');
+        versionOutput = execSync('java -version 2>&1', { stdio: 'pipe' }).toString();
     } catch {
-        problems.push(
-            `Java not found on PATH — the Firebase emulators need a JVM.\n` +
-            `      On macOS the Homebrew JDK is often installed but not linked. Try:\n` +
-            `        export PATH="/opt/homebrew/opt/openjdk@17/bin:$PATH"\n` +
-            `      (add it to your shell profile to make it permanent), or: brew install openjdk@17`
-        );
+        problems.push(`Java not found on PATH — the Firebase emulators need a JVM (21+).\n` + JAVA_HELP);
+        return;
     }
+    // e.g. 'openjdk version "21.0.1" …' or legacy 'java version "1.8.0_381"'.
+    const m = versionOutput.match(/version "(\d+)(?:\.(\d+))?/);
+    const major = m ? (m[1] === '1' ? parseInt(m[2], 10) : parseInt(m[1], 10)) : NaN;
+    if (Number.isNaN(major)) {
+        warnings.push(
+            `Java is on PATH but its version couldn't be parsed from:\n` +
+            `      ${versionOutput.split('\n')[0]}\n` +
+            `      firebase-tools requires JDK 21+.`
+        );
+        return;
+    }
+    if (major < 21) {
+        problems.push(
+            `Java ${major} on PATH — firebase-tools requires JDK 21+ and refuses to boot the\n` +
+            `      emulators on anything older ("no longer supports Java version before 21").\n` + JAVA_HELP
+        );
+        return;
+    }
+    ok(`Java ${major} on PATH (Firebase emulators; 21+ required)`);
 }
 
 // ─── 3. Firebase CLI ────────────────────────────────────────────────────────
@@ -84,7 +110,7 @@ const PORTS = [
     { port: 9099, who: 'auth emulator' },
     { port: 9199, who: 'storage emulator' },
     { port: 4400, who: 'emulator hub' },
-    { port: 8090, who: 'core-api' },
+    { port: 8091, who: 'BFF (vox-pop-api)' },
     { port: 3000, who: 'web (next dev)' },
 ];
 

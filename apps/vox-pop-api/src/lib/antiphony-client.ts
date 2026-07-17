@@ -3,6 +3,7 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { BlobRef } from 'shared/types/blob';
 import { logger } from './logger.js';
 import { errorEnvelope } from './error-envelope.js';
+import { antiphonyStubEnabled, stubUpstream } from './antiphony-stub.js';
 
 /**
  * Thin HTTP client for the Antiphony platform service (standalone
@@ -121,6 +122,17 @@ async function fetchUpstream(
     opts: CallOptions,
 ): Promise<UpstreamOutcome> {
     const requestId = c.get('requestId');
+
+    // Local-dev short-circuit: serve the whole upstream from an in-memory
+    // fixture so `dev:stack` renders data without the real Antiphony service
+    // (tech-debt #10). Gated entirely by VOXPOP_ANTIPHONY_STUB — inert (and this
+    // branch never taken) in every deployed environment. Sits before the token
+    // check because the stub authenticates nothing.
+    if (antiphonyStubEnabled()) {
+        logger.debug({ requestId, method, path }, '[antiphony-client] serving from local stub');
+        const stubbed = stubUpstream(c, method, path, opts);
+        return { ok: true, status: stubbed.status, bodyText: stubbed.bodyText };
+    }
 
     const serviceToken = antiphonyServiceToken();
     if (!serviceToken || serviceToken.trim().length === 0) {

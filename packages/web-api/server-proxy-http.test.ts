@@ -328,14 +328,17 @@ describe('serverProxy httpImpl — BFF reads', () => {
         global.fetch = fetchMock as unknown as typeof fetch;
 
         const result = await httpImpl.replies!.getFeed!(
-            { status: 'live', readStatus: 'all' },
+            { status: 'live', readStatus: 'all', promptId: 'prompt1' },
             { limit: 20 },
         );
 
         const [url] = fetchMock.mock.calls[0];
-        // Cross-prompt inbox route; app-layer filters are NOT forwarded (no
-        // Antiphony analogue yet), so the URL carries only limit/cursor.
-        expect(url).toBe('https://bff.example.com/api/v1/replies/feed?limit=20');
+        // App-layer filters ARE forwarded now — the BFF applies them in-process
+        // (post-#732 fix), and the SSR seed must send the same filters the client
+        // hook will, or a deep-linked filter would seed the wrong cache key.
+        expect(url).toBe(
+            'https://bff.example.com/api/v1/replies/feed?limit=20&promptId=prompt1&status=live&readStatus=all',
+        );
         expect(result.items).toHaveLength(2);
         expect(result.items[0].record.id).toBe('reply1');
         expect(result.items[0].record.promptId).toBe('prompt1');

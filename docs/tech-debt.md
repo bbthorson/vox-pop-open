@@ -9,7 +9,7 @@ Living registry of code-theory drift, deferred migrations, and open design
 questions. **This is the single source of truth for "what's left."** Update
 it when items are resolved or newly discovered.
 
-_Last updated: 2026-07-16 (the [Beta Punch List](#beta-punch-list-2026-07-16) is the active pre-beta priority list; #5 rate-limit bucket collision, #1 share alignment, #4a atproto opt-in removal, #3 recording indicator landed; #7 embeds closed as already-fixed; local-dev drift found while verifying #3)_
+_Last updated: 2026-07-17 (the [Beta Punch List](#beta-punch-list-2026-07-16) is the active pre-beta priority list; #5 rate-limit bucket collision, #1 share alignment, #4a atproto opt-in removal, #3 recording indicator landed; #7 embeds closed as already-fixed. **#9 + #10 resolved 2026-07-17** — the Replies feed now honors its app-layer filters server-side (shared predicate + fill-loop pagination; Sort control removed pending an Antiphony `order` param), and local dev serves prompt/reply data via a BFF-boundary Antiphony stub; the local-dev config/doc drift (doctor, JDK 21, dev-login port, RSC base, apps/public env) was fixed in the same pass.)_
 
 > **2026-06-02 finalization pass.** The auth/identity migration is **complete
 > end-to-end** (typed `AuthPort` + adapters; all consumers on
@@ -57,8 +57,8 @@ landed (#7 was already fixed when re-checked). Everything still open was found
 
 | Next | Item | Why it's next |
 | :--- | :--- | :--- |
-| **1st** | **#9** — Replies tab's filters silently dead | The only item shipping **wrong data** to users today: archived replies are in the inbox, prompt-scope and sort chips do nothing. Beta-facing. |
-| **2nd** | **#10** — no local end-to-end path | Gates everything else: #3 shipped with a known limitation and #6 shipped unverified-live *because of this*. Needs a decision, not a fix. |
+| ~~1st~~ | ~~**#9** — Replies tab's filters silently dead~~ | ✅ **Resolved 2026-07-17** — the BFF feed now honors `promptId`/`status`/`readStatus`/date with a shared predicate + fill-loop pagination; archived replies no longer leak into the live inbox. See the [Landed](#-landed-2026-07-17) note. |
+| ~~2nd~~ | ~~**#10** — no local end-to-end path~~ | ✅ **Resolved 2026-07-17** — BFF-boundary Antiphony stub; see the [Landed](#-landed-2026-07-17) note. |
 | **also now** | **#12** — reply search matches nothing | Dead user-facing surface *today*, and stays dead until Antiphony's transcription launches. Needs a product call (hide / honest empty state / ship it dead), not engineering. |
 | **size it** | **#8** — enrichment producer is a no-op stub | Trigger decision now settled and already wired; gated on Antiphony transcription launching. **Nothing has scored a reply since F3**, so the sentiment UI promises a completion that can never happen. |
 | then | **#2** / XFF diagnoses, **#4b** (redesign, deliberately deferred) | |
@@ -75,6 +75,38 @@ because #10 means nobody can see the tab run locally. Fixing #10 first would mak
 same-day. **Recommended: #9 first, on tests + code reading; #10 immediately after.**
 
 ### ✅ Landed 2026-07-17
+
+- **#9 — Replies tab's filters silently dead.** The BFF `/replies/feed` route now
+  accepts `promptId`/`status`(default `live`)/`readStatus`/`dateFrom`/`dateTo` and
+  applies them in-process after composition. The exact filter body was **extracted
+  to a shared `matchesReplyFilters(view, filters)`** (`replies.ts`) called by both
+  the feed and `/replies/search`, so the two can't drift again — search keeps its
+  own transcript (`q`) check on top. `promptId` matches the reply's **thread root**
+  (`record.reply.root`), not its direct parent. Filtering shrinks a page, so the
+  feed **back-fills**: it pulls up to `MAX_FEED_UPSTREAM_PAGES` (5) upstream pages
+  until it has `limit` matches, returns the **last examined** id as the cursor, and
+  reports `nextCursor: null` **iff** the inbox is truly exhausted (cap-tripped ⇒
+  non-null, so the client scrolls on). The SSR seed (`server-proxy-http.getFeed`)
+  now **forwards the same filters** the client hook sends, so a deep-linked
+  `?status=archived` seeds the right cache key instead of flashing the live inbox.
+  Regression coverage in `replies.test.ts` (archived-not-in-live written first,
+  each filter, page-boundary back-fill, cap→non-null cursor, empty-string date ≠
+  400) + `server-proxy-http.test.ts`.
+
+  **Step 0 decision — the Sort control was removed, not fixed.** Antiphony's
+  `GET /posts` has no `order` param, and forward cursor pagination over a
+  newest-first feed can't yield oldest-first without draining the whole inbox — so
+  oldest-first is **not implementable at the BFF**. The dead toggle was removed
+  from `ReplyFeedPanel` (the `order` types/`REPLY_SORT_OPTIONS` stay dormant for
+  when Antiphony supports ordering). **Follow-up for `bbthorson/antiphony`:** add
+  an `order`/`sort` param to `GET /posts` to restore it.
+
+  **Verification caveat (same as #10):** covered by unit tests + typecheck/lint;
+  not driven through a live boot (no JDK 21 on this machine). Now that #10's stub
+  exists, the next person with an emulator can drive the Replies tab end-to-end.
+  Bonus: the dead deep-link `/?tab=replies&promptId=…` (`PersonDetailPanel`) now
+  lands on a correctly prompt-scoped inbox, since the feed + seed both honor
+  `promptId`.
 
 - **#11 — `ReplyInteractiveFeed` deleted.** ~215 lines (prompt header + reply
   list + playback + `ReplyDetailPanel`) plus its test, imported by nothing else —
@@ -181,7 +213,10 @@ _(none — see #9/#10 below, neither of which is small.)_
 ### Open — significant, found 2026-07-17
 
 - **#9 — The Replies tab's filters are silently dead (regression from F7 H,
-  #732).** _(Numbered **#8** in PR #737's body/commits — that collided with the
+  #732).** ✅ **RESOLVED 2026-07-17 — see the [Landed](#-landed-2026-07-17) note
+  above for what shipped.** The diagnosis + plan below is kept as the record of
+  how it was fixed (the plan was executed as written, including the Step 0
+  decision to remove the Sort control). _(Numbered **#8** in PR #737's body/commits — that collided with the
   pre-existing #8 below, so it is **#9** from here on. Same item.)_ `use-reply-feed.ts:52` builds
   `?promptId=&status=&readStatus=&order=&dateFrom=&dateTo=` and sends it to the
   BFF's `/replies/feed`, whose query schema (`replies.ts:174`) declares only
@@ -317,8 +352,25 @@ _(none — see #9/#10 below, neither of which is small.)_
   codebase's live bugs are not in its logic.
 
 - **#10 — Nothing on the punch list can be verified live (Antiphony isn't wired
-  into `dev:stack`).** Promoted from a drift note to a punch-list item on
-  2026-07-17 because it now gates the rest of the list. `ANTIPHONY_API_BASE_URL`
+  into `dev:stack`).** ✅ **RESOLVED 2026-07-17 — stub at the BFF boundary.**
+  A local-dev in-memory fake for Antiphony (`apps/vox-pop-api/src/lib/antiphony-stub.ts`)
+  now serves the read/write surface the BFF calls (`GET/POST /posts`,
+  `GET /posts/{id}`, `GET /posts/{id}/replies`, `POST /audio/upload`) from a
+  fixture keyed to the same ids/uids as `seed-dev-data.mjs`, so Firestore
+  composition (replier identity, transcript enrichment) lines up. It hooks into
+  the one funnel `fetchUpstream` and is gated **entirely** by
+  `VOXPOP_ANTIPHONY_STUB` (set by `dev:stack`) — inert in every deployed env.
+  The RSC base (`apps/web/.env.development`) now points at the **local** BFF, and
+  `apps/public` got its mandatory server-side `VOXPOP_API_BASE_URL`. So
+  `dev:stack` now boots a dashboard that reads its own data. **Verification
+  caveat:** covered by 10 route-level unit tests (`antiphony-stub.test.ts`) +
+  typecheck; **not driven through a full live boot in the landing session
+  (no JDK 21 on that machine → emulators wouldn't start)**. It's BFF-side
+  predicate/fixture logic, so tests are a genuine substitute — but the first
+  person with a working emulator should confirm the dashboard renders. Decommission
+  the stub if/when local dev points at a real Antiphony instance.
+
+  Original problem (kept for context): `ANTIPHONY_API_BASE_URL`
   / `ANTIPHONY_SERVICE_TOKEN` are set in **no `.env` in the repo**, so the local
   BFF's `antiphonyToken()` returns undefined and every `/api/v1/prompts/*` read
   503s "Antiphony client not configured". Post-E2 the canonical prompt/reply
@@ -480,6 +532,19 @@ _(none — see #9/#10 below, neither of which is small.)_
 
 ## Local dev stack drift (found 2026-07-16 verifying #3; widened 2026-07-17 verifying #6)
 
+> **✅ Mostly resolved 2026-07-17 (alongside #10).** The config/doc items below
+> are fixed: `scripts/preflight.mjs` now checks port **8091** (BFF, not the
+> deleted core-api :8090) and **hard-fails on JDK < 21** (parses `java -version`
+> instead of just checking `java` exists) with a core-api→BFF comment sweep;
+> `docs/local-dev.md` documents **JDK 21+** and the correct `:3000` dev-login
+> origin; `.claude/skills/run-web/SKILL.md` was rewritten to the BFF/:8091
+> topology with an honest note that live tab-verification depends on the stack
+> serving data; `apps/web/.env.development`'s RSC base now points at the **local**
+> BFF; and `apps/public/.env.development` gained the mandatory server-side
+> `VOXPOP_API_BASE_URL`. The one **remaining** item is operational, not drift:
+> `dev:stack` still doesn't start `apps/public` (:3002) — run it alongside by
+> hand if you need the capture surface. Per-item strike-throughs below.
+
 All of these were hit in one sitting trying to *see* a punch-list change run.
 They're config/doc drift, not architecture — but they sit directly in the path
 of verifying anything on the public capture surface, so they're recorded here
@@ -500,7 +565,11 @@ rather than lost.
 > The real decision (run Antiphony locally / stub it / point dev at a shared
 > instance) is the one already flagged below — it is no longer deferrable.
 
-- **The public prompt page can't run locally at all — needs a decision.** Two
+- **✅ RESOLVED — The public prompt page can't run locally at all.** Both
+  blockers cleared: (1) `apps/public/.env.development` now sets the server-side
+  `VOXPOP_API_BASE_URL`, and (2) the local BFF serves `/api/v1/prompts/:id` via
+  the #10 Antiphony stub instead of 503ing. (`dev:stack` still doesn't *start*
+  `apps/public` on :3002 — run it by hand.) Original writeup: Two
   blockers, stacked. (1) `apps/public/.env.development` sets only
   `NEXT_PUBLIC_VOXPOP_API_BASE_URL`; the RSC read path needs the **server-side**
   `VOXPOP_API_BASE_URL`, which E2 made mandatory with no fallback, so
@@ -512,7 +581,9 @@ rather than lost.
   local end-to-end path today.** (1) is a one-line env fix; (2) is the real
   question: run Antiphony locally, stub it, or point dev at a shared instance?
   Also note `dev:stack` doesn't start `apps/public` (:3002) at all.
-- **`apps/web`'s dev RSC reads point at *production*.**
+- **✅ RESOLVED — `apps/web`'s dev RSC reads point at *production*.** Now points
+  at the local BFF (`http://localhost:8091`), with a comment explaining why the
+  deployed BFF can't stand in (it 401s emulator sessions). Original writeup:
   `apps/web/.env.development:33` sets `VOXPOP_API_BASE_URL` to the deployed
   Cloud Run BFF (`https://vox-pop-api-…run.app`) while
   `NEXT_PUBLIC_VOXPOP_API_BASE_URL` (line 29) points at `localhost:8091`. So
@@ -520,7 +591,10 @@ rather than lost.
   components read the deployed one — the local BFF the stack just booted serves
   only half the app. **Verify intent before changing**: if deliberate, say so in
   the file; if not, it means local RSC work has been silently reading prod data.
-- **`npm run doctor` is stale and passes when it shouldn't.**
+- **✅ RESOLVED — `npm run doctor` is stale and passes when it shouldn't.** Now
+  probes **:8091** (the BFF), parses `java -version` and **hard-fails on JDK < 21**
+  (no more green-doctor-into-hard-failure), and the core-api comments are swept to
+  BFF. Original writeup:
   `scripts/preflight.mjs:87` still probes port **8090 for `core-api`** (deleted
   in E2; the BFF is 8091), and its Java check accepts **JDK 17** — which
   firebase-tools now rejects outright (`Error: firebase-tools no longer supports
@@ -528,11 +602,13 @@ rather than lost.
   passed", then the emulators died on the next line. A green doctor that boots
   into a hard failure is worse than no doctor. Its Node-25 message also still
   describes "core-api's dev server".
-- **`docs/local-dev.md` documents the wrong JDK.** Lines 36 and 100–101 say
-  **JDK 17+** and recommend `openjdk@17` / `brew install openjdk@17` — that JDK
-  cannot boot the emulators anymore. Should be **21+** (`openjdk@25` works).
-  `.claude/skills/run-web/SKILL.md` repeats both errors *and* still documents
-  core-api on :8090 + `npm run dev -w @vox-pop/core-api`.
+- **✅ RESOLVED — `docs/local-dev.md` documents the wrong JDK.** Now says **JDK
+  21+** and recommends `openjdk@21`, and its dev-login example uses the correct
+  `:3000` origin. `.claude/skills/run-web/SKILL.md` was rewritten to the BFF/:8091
+  topology (JDK 21, no core-api :8090) with an explicit caveat that the tab
+  verifications depend on the stack actually serving data. Original writeup:
+  Lines 36 and 100–101 say **JDK 17+** and recommend `openjdk@17` — that JDK
+  cannot boot the emulators anymore.
 
 ---
 

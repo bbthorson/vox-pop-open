@@ -1,13 +1,23 @@
 ---
 name: run-web
-description: Launch the Vox Pop web dashboard locally (emulators + core-api + web + seed) and drive it in a browser. Use when asked to run, start, screenshot, or manually verify the app — anything that needs the dashboard actually rendering with data. The dashboard is a pure HTTP client of core-api, so a single server is never enough; this skill brings up the whole wired stack and authenticates via dev-login. The built-in /run and /verify skills should defer to this.
+description: Launch the Vox Pop web dashboard locally (emulators + BFF + web + seed) and drive it in a browser. Use when asked to run, start, screenshot, or manually verify the app — anything that needs the dashboard actually rendering with data. The dashboard is a pure HTTP client of the BFF, so a single server is never enough; this skill brings up the whole wired stack and authenticates via dev-login. The built-in /run and /verify skills should defer to this.
 ---
 
 # Run the Vox Pop web app locally
 
 The dashboard (`apps/web`) renders nothing useful without the full stack behind
-it: Firebase emulators + `apps/core-api` (on :8090) + seed data. One command
-brings it all up.
+it: Firebase emulators + the BFF (`apps/vox-pop-api`, on :8091) + seed data. One
+command brings it all up.
+
+> ⚠️ **Read this before promising a live verification.** Post-Stream-4 E2 the
+> canonical prompt/reply store is the standalone **Antiphony** service, not this
+> repo's Firestore. `dev:stack` does **not** run or point at Antiphony
+> (`ANTIPHONY_API_BASE_URL` / `ANTIPHONY_SERVICE_TOKEN` are set in no committed
+> `.env`), so every `/api/v1/prompts/*` and `/api/v1/replies/*` read **503s
+> "Antiphony client not configured"**. The Firestore emulator seed can't stand in
+> for it. This is tech-debt **#10** — until it's resolved, the prompt/reply/search
+> verifications below cannot be driven locally. Auth, the shell, and Firestore-backed
+> app data (orgs, settings) still work. See `docs/tech-debt.md` § #10.
 
 ## Prerequisites (hard requirements)
 
@@ -17,10 +27,11 @@ Run the preflight first — it fails fast with the exact fix for anything missin
 npm run doctor
 ```
 
-- **Node 22** — Node 25 crashes core-api's `tsx` dev server (`shared/errors`
-  ESM/CJS interop). `nvm use 22` or `volta install node@22`.
-- **JDK on `PATH`** — emulators need a JVM. macOS Homebrew JDK is often unlinked:
-  `export PATH="/opt/homebrew/opt/openjdk@17/bin:$PATH"`.
+- **Node 22** (see `.nvmrc`) — Node 25 crashes the BFF's `tsx` dev server
+  (`shared/errors` ESM/CJS interop). `nvm use 22` or `volta install node@22`.
+- **JDK 21+ on `PATH`** — emulators need a JVM, and firebase-tools refuses any
+  JDK older than 21. macOS Homebrew JDK is often unlinked:
+  `export PATH="/opt/homebrew/opt/openjdk@21/bin:$PATH"`.
 
 ## Boot the stack
 
@@ -29,19 +40,19 @@ npm run dev:stack
 ```
 
 Run it in the background (it stays up until killed). It boots the emulators,
-seeds data, then starts core-api (:8090) and web (:3000) under `concurrently`.
+seeds data, then starts the BFF (:8091) and web (:3000) under `concurrently`.
 Wait for **web on http://localhost:3000** to respond before driving.
 
 | Service | URL |
 |---------|-----|
 | Web dashboard | http://localhost:3000 |
-| core-api | http://localhost:8090 |
+| BFF (vox-pop-api) | http://localhost:8091 |
 | Emulator UI | http://localhost:4000 |
 
 ## Authenticate
 
-The dashboard is auth-gated. `dev-login` mints a session cookie for the seeded
-`devtester` user — no SMS/email needed:
+The dashboard is auth-gated. `dev-login` (an `apps/web` route on :3000) mints a
+session cookie for the seeded `devtester` user — no SMS/email needed:
 
 ```bash
 curl -X POST http://localhost:3000/api/auth/dev-login   # sets the __session cookie
@@ -53,28 +64,32 @@ cookie (Playwright: `ctx.request.post('http://localhost:3000/api/auth/dev-login'
 ## Drive it (Playwright)
 
 Chromium ships with the repo (`npx playwright install chromium` if missing). A
-driver authenticates, navigates to `/dashboard`, and screenshots. What the seed
-guarantees you can check:
+driver authenticates, navigates to `/dashboard`, and screenshots.
+
+> The tab checks below assume prompt/reply data is being served — which, per the
+> #10 note above, it currently is **not** without Antiphony wired in. Treat them
+> as what to verify *once #10 is resolved* (or against a stack pointed at a real
+> Antiphony). Inputs are reachable by accessible label: `getByLabel('Search
+> replies' | 'Search prompts' | 'Search people')`; the Replies status filter is
+> `getByLabel('View')`.
 
 - **Replies tab** — 2 replies from `devtester` with real transcription text.
   Search `guitar` → 1 match; `pineapple` → 1 match; `zzzqqq` → "No matches".
 - **Performance tab** (`?tab=performance`) — 3 prompts; search `embarrassing` → 1.
 - **People tab** (`?tab=people`) — `janereplies` listed; search `jane` → 1.
 
-Inputs are reachable by accessible label: `getByLabel('Search replies' | 'Search
-prompts' | 'Search people')`; the Replies status filter is `getByLabel('View')`.
-
 ## Direct API spot-check (no browser)
 
 ```bash
 # capture the __session cookie from dev-login, then:
-curl -s 'http://localhost:8090/api/v1/replies/search?q=guitar' \
+curl -s 'http://localhost:8091/api/v1/replies/search?q=guitar' \
   -H "Authorization: Bearer <session-cookie>"   # → { data: { items: [1 reply] } }
+#                                                   (503 today — see the #10 note)
 ```
 
 ## Notes
 
-- Project id is `vox-pop-simple` everywhere (emulators, seed, core-api, web).
+- Project id is `vox-pop-simple` everywhere (emulators, seed, BFF, web).
 - Emulator dev env is committed at `apps/web/.env.development` — no setup needed.
 - Full troubleshooting + individual-piece commands: `docs/local-dev.md`.
 - Audio playback won't work locally (seed audio URL points at a real bucket);

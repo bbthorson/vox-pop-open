@@ -21,8 +21,11 @@ npm run dev:stack    # emulators + Hono BFF + web dashboard, all wired
 Then open http://localhost:3000 and sign in locally:
 
 ```bash
-curl -X POST http://localhost:8091/api/auth/dev-login   # session for seeded `devtester`
+curl -X POST http://localhost:3000/api/auth/dev-login   # session for seeded `devtester`
 ```
+
+(`dev-login` is an `apps/web` route on :3000, not a BFF route — it mints the
+`__session` cookie the browser then presents to the BFF on :8091.)
 
 `Ctrl-C` tears the whole stack down.
 
@@ -33,7 +36,7 @@ curl -X POST http://localhost:8091/api/auth/dev-login   # session for seeded `de
 | Requirement | Why | Check |
 | :--- | :--- | :--- |
 | **Node 22** (see `.nvmrc`) | Node 25 can crash on ESM/CJS interop loader issues | `node -v` |
-| **JDK 17+ on `PATH`** | The Firebase emulators run on the JVM | `java -version` |
+| **JDK 21+ on `PATH`** | The Firebase emulators run on the JVM (firebase-tools rejects JDK < 21) | `java -version` |
 | **Firebase CLI** | Emulator lifecycle (`firebase-tools` devDependency) | `npx firebase --version` |
 | Free ports | 8080/9099/9199/4400 (emulators), 8091 (BFF), 3000 (web) | `npm run doctor` |
 
@@ -97,7 +100,9 @@ npm run dev -w @vox-pop/web
 ## Troubleshooting
 
 - **`npm run doctor` fails on Node** — We pinned Node version to `"22.22.3"` in `package.json` to resolve Volta parser errors. Install it using your node manager of choice.
-- **`java -version` not found** — On macOS, the Homebrew JDK is often unlinked:
-  `export PATH="/opt/homebrew/opt/openjdk@17/bin:$PATH"` (add to your shell profile), or `brew install openjdk@17`.
+- **`java -version` not found, or "firebase-tools no longer supports Java version before 21"** —
+  Install a JDK 21+ (`openjdk@21` or newer — `openjdk@25` works). On macOS the
+  Homebrew JDK is often unlinked:
+  `export PATH="/opt/homebrew/opt/openjdk@21/bin:$PATH"` (add to your shell profile), or `brew install openjdk@21`.
 - **Port already in use** — `npm run doctor` names the PID holding each port. Run `kill -9 <PID>` to free it up.
 - **Replies show "Transcription pending…" / reply search returns nothing** — The seed didn't write the enrichment documents. Re-run `npm run seed:dev -w @vox-pop/web` against a running emulator.

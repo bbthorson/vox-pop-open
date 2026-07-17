@@ -345,3 +345,38 @@ describe('uploadBlobToAntiphony', () => {
         });
     });
 });
+
+// The local-dev stub short-circuit (tech-debt #10). Proves the funnel hook in
+// `fetchUpstream`: with VOXPOP_ANTIPHONY_STUB=true, calls resolve from the
+// in-memory fixture with NO service token and NO network — the branch a deployed
+// env (flag unset) never enters. Stub-internal behaviour is covered in
+// antiphony-stub.test.ts; this only locks the wiring + gating.
+describe('callAntiphonyJson — VOXPOP_ANTIPHONY_STUB short-circuit', () => {
+    beforeEach(() => {
+        process.env.VOXPOP_ANTIPHONY_STUB = 'true';
+        delete process.env.ANTIPHONY_SERVICE_TOKEN; // deliberately absent — the stub needs none
+    });
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        delete process.env.VOXPOP_ANTIPHONY_STUB;
+    });
+
+    it('serves fixture data without a token and without calling fetch', async () => {
+        const fetchMock = vi.fn();
+        vi.stubGlobal('fetch', fetchMock);
+
+        const res = await mkJsonApp<{ kind: string }>('GET', '/api/v1/posts/seed-prompt-audio').request('/t');
+        const result = await res.json();
+
+        expect(result).toMatchObject({ ok: true, status: 200, data: { kind: 'prompt' } });
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('is inert when the flag is unset (falls through to the real client)', async () => {
+        delete process.env.VOXPOP_ANTIPHONY_STUB;
+        // No token set ⇒ the real client fails closed with 503, proving the stub
+        // branch was NOT taken.
+        const res = await mkJsonApp('GET', '/api/v1/posts/seed-prompt-audio').request('/t');
+        await expect(res.json()).resolves.toMatchObject({ ok: false, status: 503 });
+    });
+});

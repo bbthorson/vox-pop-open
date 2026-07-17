@@ -338,18 +338,29 @@ export const httpImpl = {
         // `GET /posts?rootAuthor=<viewer>` ("replies to my prompts"),
         // reverse-chronological and cursor-paginated.
         //
-        // `filters` is accepted and NOT applied: status/readStatus/promptId/date
-        // are app-layer enrichment concerns with no Antiphony analogue, so the
-        // feed returns every reply to the viewer's prompts and the client filters.
-        // The arg stays in the signature because the SSR seed and the client hook
-        // must agree on a cache key, and that key is built from the filters.
+        // `filters` (status/readStatus/promptId/date) ARE forwarded and honored
+        // server-side (the BFF applies them in-process after composition — see
+        // `matchesReplyFilters` in the BFF's replies route). This SSR seed MUST
+        // send the same filters the client hook (`use-reply-feed`'s `buildPath`)
+        // will, or a deep-linked `?status=archived` would seed the archived cache
+        // key with an unfiltered (live) first page and flash wrong data until the
+        // client's refetch corrected it. `order` is intentionally not sent —
+        // Antiphony has no sort param, so the BFF ignores it.
         getFeed: async (
-            _filters?: ReplyFeedFilters,
+            filters?: ReplyFeedFilters,
             pagination?: { limit?: number; cursor?: string | null },
         ): Promise<ReplyFeedResult> => {
+            // Guard toISOString against an invalid Date (it throws RangeError) —
+            // same defense the client hook's buildPath applies before serializing.
+            const isoOrUndef = (d?: Date) => (d && !Number.isNaN(d.getTime()) ? d.toISOString() : undefined);
             const path = withQuery('/api/v1/replies/feed', {
                 limit: pagination?.limit,
                 cursor: pagination?.cursor ?? undefined,
+                promptId: filters?.promptId,
+                status: filters?.status,
+                readStatus: filters?.readStatus,
+                dateFrom: isoOrUndef(filters?.dateFrom),
+                dateTo: isoOrUndef(filters?.dateTo),
             });
             // Per-item parse: one malformed reply (say, a historical row with a
             // busted `createdAt`) must not crash the whole inbox. Skip + log it
