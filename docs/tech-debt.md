@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-07-18
+last_validated: 2026-07-19
 ---
 
 # Tech Debt and Architecture Drift
@@ -10,6 +10,14 @@ questions. **This is the single source of truth for "what's left."** Update
 it when items are resolved or newly discovered.
 
 _Last updated: 2026-07-18 (**#12 resolved** — reply search now carries an honest disabled state behind a one-line revert flag, per the product call; **Drift #3 partially resolved** — a root `build:packages` on `pretypecheck`/`predev:stack` stops stale `dist/` phantom type errors, though the in-flight-dev-server case still wants path-mapping. The [Beta Punch List](#beta-punch-list-2026-07-16) is the active pre-beta priority list; #5 rate-limit bucket collision, #1 share alignment, #4a atproto opt-in removal, #3 recording indicator landed; #7 embeds closed as already-fixed. **#9 + #10 resolved 2026-07-17** — the Replies feed now honors its app-layer filters server-side (shared predicate + fill-loop pagination; Sort control removed pending an Antiphony `order` param), and local dev serves prompt/reply data via a BFF-boundary Antiphony stub; the local-dev config/doc drift (doctor, JDK 21, dev-login port, RSC base, apps/public env) was fixed in the same pass.)_
+
+_2026-07-19: **Antiphony enrichment is live** (product owner) — the external gate
+on **#8** is lifted, and the item is restructured below as **two chained
+pipelines** rather than one. A **webhook service is being built in Antiphony**
+(product owner, 2026-07-19) to replace the polling strategy this doc previously
+assumed; #8's consumer is blocked on its deploy. **#2** narrowed further — both
+remaining suspects are now **empirically ruled out**, leaving the origin theory
+as the only one standing._
 
 > **2026-06-02 finalization pass.** The auth/identity migration is **complete
 > end-to-end** (typed `AuthPort` + adapters; all consumers on
@@ -60,8 +68,8 @@ landed (#7 was already fixed when re-checked). Everything still open was found
 | ~~1st~~ | ~~**#9** — Replies tab's filters silently dead~~ | ✅ **Resolved 2026-07-17** — the BFF feed now honors `promptId`/`status`/`readStatus`/date with a shared predicate + fill-loop pagination; archived replies no longer leak into the live inbox. See the [Landed](#-landed-2026-07-17) note. |
 | ~~2nd~~ | ~~**#10** — no local end-to-end path~~ | ✅ **Resolved 2026-07-17** — BFF-boundary Antiphony stub; see the [Landed](#-landed-2026-07-17) note. |
 | ~~also now~~ | ~~**#12** — reply search matches nothing~~ | ✅ **Resolved 2026-07-18** — product call was the honest disabled state; shipped behind a one-line revert flag. See the [Landed](#-landed-2026-07-18) note. |
-| **size it** | **#8** — enrichment producer is a no-op stub | Trigger decision now settled and already wired; gated on Antiphony transcription launching. **Nothing has scored a reply since F3**, so the sentiment UI promises a completion that can never happen. |
-| then | **#2** / XFF diagnoses, **#4b** (redesign, deliberately deferred) | |
+| **1st** | **#8** — enrichment producer is a no-op stub | ⚡ **Unblocked 2026-07-19 — Antiphony enrichment is live.** Now framed as [two chained pipelines](#-unblocked-2026-07-19--antiphony-enrichment-is-live); backfill via `PATCH` + `reprocess`. **Consumer is waiting on the in-flight Antiphony webhook** — don't build a poller. **Nothing has scored a reply since F3**, so the sentiment UI still promises a completion that can't happen. |
+| then | **#2** (origin theory is the [last suspect standing](#open--needs-diagnosis-before-it-can-be-sized) — one console line closes it) / XFF diagnosis, **#4b** (redesign, deliberately deferred) | |
 
 **The pattern worth noticing:** #9 and #12 are both *correct code with absent or
 dropped data* — a filter predicate that never receives its params, a search
@@ -558,7 +566,55 @@ below — all three (#13, #14, #15) were then done in the same pass.
   > **Not affected by the 2026-07-18 `sw-template.js` edit.** That change dropped
   > an unused `messaging` binding while deliberately KEEPING the
   > `firebase.messaging()` call, so it is behavior-preserving and fixed nothing
-  > here. Noted because the timing invites the assumption.
+  > here. Noted because the timing invites the assumption. (Same for the
+  > 2026-07-19 `try/catch` wrap in #741 — it only contains a throw on
+  > *Push-less* origins; behavior on push-capable origins is unchanged.)
+  >
+  > ---
+  >
+  > **Narrowed again 2026-07-19 — BOTH remaining suspects are ruled out
+  > empirically. The origin theory is the only one left standing.** Everything
+  > below was checked against publicly-fetchable production build artifacts; no
+  > DevTools session was needed and none of it required prod access.
+  >
+  > - **`sw.js` serving / empty config — RULED OUT.**
+  >   `https://inbox.voxpop.audio/sw.js` returns **HTTP 200**, 6190 bytes,
+  >   `application/javascript`, with a **fully populated** `firebaseConfig` (real
+  >   `apiKey`, `projectId: vox-pop-simple`, all six fields). `hasFirebaseConfig`
+  >   is therefore true and `firebase.messaging()` runs. The artifact served from
+  >   `inbox.voxpop.phonicfactory.com` is **byte-identical** — both domains get
+  >   the same build.
+  > - **The secret's VALUE — RULED OUT.** This was the "check Secret Manager only
+  >   if the origin theory fails" fallback; it can be closed without going there.
+  >   `NEXT_PUBLIC_FCM_VAPID_KEY` is inlined into the shipped bundle
+  >   (`/_next/static/chunks/1895-*.js`) as `l="BN2AZlEJBcgqIrNla6NLqsce6TJt…"`,
+  >   and `l` is what feeds `{vapidKey: l}` at all three `getToken` call sites.
+  >   Declared, populated, reaching the browser.
+  >
+  >   > ⚠️ **Do not misread the second VAPID-shaped string.** `chunks/5371-*.js`
+  >   > contains `BDOU99-h67HcA6JeFXHbSNMu7e2yNNu3RzoMj8TM4W88…` — that is the
+  >   > well-known **default key baked into firebase-js-sdk itself**, not ours.
+  >   > It will look like a duplicate/conflicting key to the next investigator.
+  >
+  > **So the origin theory is now reached by elimination, not suspicion** — but
+  > it is still *unproven*. One line in the console on `inbox.voxpop.audio`
+  > discriminates the remaining cases:
+  >
+  > ```js
+  > Notification.permission
+  > ```
+  >
+  > - **`"denied"`** — the likeliest case, and **terminal in code**.
+  >   `use-notifications.ts:126` calls `Notification.requestPermission()`, which
+  >   on an already-denied origin resolves to `'denied'` **without prompting**;
+  >   the user gets `toast('Notifications Denied')` and no path forward. That
+  >   matches the reported symptom ("won't enable") better than `default` does.
+  >   Fix is product/UX — detect `denied` and surface recovery instructions —
+  >   **not** config, and not something app logic can re-prompt its way out of.
+  > - **`"default"`** — milder origin story; the existing button should work and
+  >   moved users simply need re-prompting.
+  > - **`"granted"`** — origin theory is wrong too; move on to token
+  >   registration or the `POST /notifications/register-token` round-trip.
 
 ### Open — significant, deliberately deferred
 
@@ -666,6 +722,112 @@ below — all three (#13, #14, #15) were then done in the same pass.
   > Size it against beta rather than leaving it implicit: shipping a scoring UI
   > that never scores is worse than shipping no scoring UI.
 
+  > ---
+  >
+  > ## ✅ Unblocked 2026-07-19 — Antiphony enrichment is LIVE
+  >
+  > **The external gate is lifted** (product owner, 2026-07-19). Existing posts
+  > have **not** been through it, so today's corpus is still unenriched.
+  >
+  > ### This is TWO pipelines, not one — keep them separate
+  >
+  > Conflating them is what made this item read as vague "rewiring". They chain:
+  > the first produces the second's only input.
+  >
+  > | | **Antiphony enrichment** | **Vox Pop enrichment** |
+  > |---|---|---|
+  > | In → out | audio → transcript / waveform / denoise / trim | transcript → sentiment, energy, engagement, `aiSummary` |
+  > | Owner | Antiphony platform (separate repo) | this repo — `enqueueReplyEnrichment` |
+  > | Trigger | `POST /posts` with `processing` (new) **or** `PATCH` (existing) | fires once a transcript exists |
+  > | Status | **live 2026-07-19** | **still the no-op stub** (`enrichment-queue.ts:37`) |
+  >
+  > Vox Pop enrichment is text-in/text-out (Gemini scores a transcript), so it
+  > never touches audio bytes — which is why the "audio storage + signing
+  > ownership" question does **not** gate this item. That conditional in the
+  > 2026-07-17 note is now resolved in the not-gating direction.
+  >
+  > ### `PATCH /api/v1/posts/{postId}` — the backfill lever
+  >
+  > Verified against the live spec (`api.antiphony.dev/openapi.json`, 2026-07-19):
+  >
+  > ```
+  > PATCH /api/v1/posts/{postId}
+  > body: { processing: { transcribe?, denoise?, trim?, waveform?, reprocess? } }   // `processing` required
+  > 200 → re-hydrated post view
+  > ```
+  >
+  > **`reprocess: true` means the backfill needs no re-upload and no migration
+  > script over audio** — PATCH existing post ids in place. That reduces "none of
+  > the current posts have gone through it" from an architectural question to a
+  > batch job.
+  >
+  > **Correction to the 2026-07-17 note above:** it records the options as
+  > `{ transcribe?, denoise? }`. The live surface has **five** flags. Two are new
+  > information:
+  >
+  > - **`waveform`** — we compute waveforms ourselves in
+  >   `functions/src/services/waveformService.ts` (141 lines), which sits on
+  >   **Architecture Drift #1** awaiting adapter-ization. If Antiphony does this
+  >   now, that file may be **deletable rather than refactorable**. Resolving
+  >   drift by deletion beats resolving it by abstraction — check before doing
+  >   the Drift #1 work on it.
+  > - **`trim`** — no local equivalent; new capability.
+  >
+  > **`PATCH` is fire-and-poll, not fire-and-read.** Its 200 returns a re-hydrated
+  > view, which reads as though it might carry the transcript. It won't, for the
+  > same reason the create path doesn't — at PATCH-receipt `transcribe` is
+  > `pending`.
+  >
+  > ### Still true: the BFF opts into nothing
+  >
+  > The 2026-07-17 decision to send `processing: { transcribe: true }` on create
+  > was **settled but never implemented**. Re-verified 2026-07-19: grepping
+  > `apps/vox-pop-api/src` for `processing` returns one unrelated comment and
+  > **zero sends**. That one-line opt-in is a prerequisite for every *new* reply;
+  > `PATCH` covers the existing ones.
+  >
+  > ### 🔨 Webhook — being built in Antiphony (product owner, 2026-07-19)
+  >
+  > **This supersedes the polling strategy this doc previously assumed.** A basic
+  > webhook service is in flight in the `bbthorson/antiphony` repo; payload types
+  > will ship via the **`@antiphony/shared` npm package**, so the consumer should
+  > take them from there rather than hand-rolling a shape.
+  >
+  > **#8's consumer is blocked on that deploy.** Don't build a poller in the
+  > meantime — it would be thrown away.
+  >
+  > **What to ask of the payload:** `postId`, *which* processing step completed,
+  > and the **terminal status** (`ready` / `failed` / `skipped`) — not merely
+  > "something changed". A webhook that forces a follow-up `GET` to learn what
+  > happened buys very little.
+  >
+  > > **⚠️ Build the reconciliation sweep anyway — the webhook does not remove
+  > > it.** Deliveries get dropped (receiver down mid-deploy, a 500 on our side,
+  > > retry budget exhausted). If the webhook is the *only* trigger, every
+  > > dropped delivery is a reply **permanently stuck in pending**, with nothing
+  > > to notice it. That is precisely the failure class this codebase keeps
+  > > shipping — #9 and #12 were both *correct code with absent data and no
+  > > error*. Write a `pending` marker when we create/PATCH, and run a scheduled
+  > > sweep that advances stragglers. The webhook then delivers latency; the
+  > > sweep delivers the guarantee.
+  >
+  > ### Decide before writing the enrichment record
+  >
+  > `embed.transcript` carries **both** `text` and a `segments[]` array with
+  > `startMs`/`endMs`. Scoring `text` is the beta-sized choice; `segments` would
+  > allow time-ranged sentiment. Pick now — it is cheaper than re-shaping the
+  > enrichment record later. Poll/verify target either way:
+  > `embed.processing.transcribe`, enum `pending | ready | failed | skipped`.
+  >
+  > ### Knock-on: #12 becomes reversible
+  >
+  > Once transcripts land, `/replies/search` has a real corpus and #12's
+  > `SEARCH_DISABLED_PENDING_TRANSCRIPTS` flag can be flipped to `false` — the
+  > wiring was deliberately left intact for exactly this. **Sequence it after a
+  > backfill**, though: flipping it while only post-cutover replies have
+  > transcripts brings back a quieter version of the original bug, where search
+  > silently can't see older replies.
+
 ---
 
 ## Local dev stack drift (found 2026-07-16 verifying #3; widened 2026-07-17 verifying #6)
@@ -761,6 +923,15 @@ Code that deviates from the documented hexagonal architecture.
 **Files (still drifted, verified 2026-06-22):** `functions/src/utils/storage.ts`, `functions/src/triggers/*` (`organizations.ts`, `prompts.ts`, `replies.ts`), `functions/src/services/*` (`waveformService.ts`, `aiService.ts`, `voiceIsolationService.ts`, `replyEnrichmentDualWrite.ts`, `videoService.ts`), `functions/src/callable/generateVideo.ts`. (`functions/src/admin.ts` is the legitimate Admin SDK init — expected, not drift.)
 
 **Drift:** these hold direct Firebase imports / external-API coupling that should sit behind outbound adapter interfaces. **Blocked** on Task D (service-to-service DI); `functions/` was never adapter-ized. Lowest priority of the open drift items — it's a closed-source tier-2 surface, not on the open-core boundary.
+
+> **⚠️ Check for deletion before refactoring (2026-07-19).** Antiphony's
+> `PATCH /api/v1/posts/{postId}` now accepts a **`waveform`** processing flag, so
+> `functions/src/services/waveformService.ts` (141 lines, on the file list above)
+> may be **redundant rather than drifted** — the platform can produce
+> `embed.waveform` itself. Same question applies to any local denoise/trim path.
+> Resolving drift by deletion beats resolving it by abstraction; confirm what
+> Antiphony actually emits before spending adapter work on these files. See the
+> [#8 two-pipeline note](#-unblocked-2026-07-19--antiphony-enrichment-is-live).
 
 **Tracked in:** `specs/decoupling-migration.md` "Not yet ported" section.
 
