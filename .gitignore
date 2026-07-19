@@ -100,11 +100,16 @@ service-account.json
 implementation_plan.md
 .gemini/
 gha-creds-*.json
+# Built package output. Consumed by downstream workspaces via each package's
+# `main`/`types`, and rebuilt by the root `build:packages` script (which
+# `pretypecheck` / `predev:stack` run) so a stale dist can't produce phantom
+# type errors. (`packages/core/dist/` dropped — that package was deleted in
+# Stream 4 E2.)
 packages/shared/dist/
-packages/core/dist/
 packages/design-tokens/dist/
 packages/embed-ui/dist/
 packages/ui/dist/
+packages/hosted/dist/
 functions/scripts/test-output*
 
 # Claude Code agent worktrees — transient scratch directories the

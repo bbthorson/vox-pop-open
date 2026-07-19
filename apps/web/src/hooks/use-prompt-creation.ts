@@ -293,7 +293,11 @@ export function usePromptCreation({
       // recovers the audio + metadata.
       dispatch({ type: 'SET_ERROR', payload: (error as Error).message || 'Failed to submit prompt.' });
     }
-  }, [state.audioBlob, state.title, state.description, state.setAsGreeting, router, onNavigateAway, authenticatedApi]);
+    // `state.setAsGreeting` is deliberately NOT a dependency: this callback never
+    // reads it (the BFF has no per-prompt greeting field — see the notes above),
+    // so listing it only rebuilt the callback on a toggle that changes nothing
+    // here. Re-add it if the flag ever starts being sent.
+  }, [state.audioBlob, state.title, state.description, router, onNavigateAway, authenticatedApi]);
 
   // Action: Reset the state to its initial values.
   const reset = useCallback(() => {

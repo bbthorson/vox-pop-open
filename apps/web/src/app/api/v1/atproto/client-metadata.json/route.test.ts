@@ -1,5 +1,4 @@
 import { describe, it, expect, vi } from 'vitest';
-import { NextRequest } from 'next/server';
 
 vi.mock('server-only', () => ({}));
 vi.mock('@vox-pop/web-api/config/app', () => ({
@@ -10,8 +9,10 @@ import { GET } from './route';
 
 describe('GET /api/v1/atproto/client-metadata.json', () => {
   it('returns AT Proto client metadata', async () => {
-    const req = new NextRequest('http://localhost/api/v1/atproto/client-metadata.json');
-    const res = await (GET as any)(req);
+    // `GET()` takes no arguments — the metadata is built purely from
+    // APP_CONFIG. The previous `(GET as any)(req)` fed it a NextRequest it
+    // never reads, and the cast existed only to suppress the arity error.
+    const res = await GET();
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(data.client_name).toBe('VoxPop');

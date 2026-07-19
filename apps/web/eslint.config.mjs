@@ -11,7 +11,11 @@ const compat = new FlatCompat({
 
 const config = [
     {
-        ignores: ["dist/", "functions/", "**/functions/**", ".next/", "node_modules/", "coverage/", ".firebase/", "next-env.d.ts", "e2e/", "scripts/", "playwright-report/", "test-results/"],
+        // `public/sw.js` is a GENERATED, gitignored build artifact (written from
+        // `src/sw-template.js` by `generate-sw.js`). Linting it reported every
+        // template warning twice — once on the source you can fix, once on the
+        // artifact you can't — so the real file is the template.
+        ignores: ["dist/", "functions/", "**/functions/**", ".next/", "node_modules/", "coverage/", ".firebase/", "next-env.d.ts", "e2e/", "scripts/", "playwright-report/", "test-results/", "public/sw.js"],
     },
     ...compat.extends("next/core-web-vitals"),
     ...tseslint.configs.recommended,

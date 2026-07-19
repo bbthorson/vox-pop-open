@@ -226,9 +226,16 @@ const AudioPlayer = memo(({
 
     initWaveSurfer();
 
+    // Capture this instance's ownership token at SETUP. The ref is never
+    // reassigned (it's a per-instance identity created once at mount), so this
+    // is equivalent today — but it states the intent the cleanup actually has:
+    // release the global MediaSession only if the owner is still the token this
+    // effect claimed with, not whatever the ref happens to hold at teardown.
+    const ownershipToken = mediaSessionTokenRef.current;
+
     return () => {
       isMounted = false;
-      if (currentMediaSessionOwner === mediaSessionTokenRef.current) {
+      if (currentMediaSessionOwner === ownershipToken) {
         clearGlobalMediaSession();
         currentMediaSessionOwner = null;
       }

@@ -56,6 +56,15 @@ export default function CallForwardingSetup() {
     const [error, setError] = useState<string | null>(null);
     const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
+    // NB on the `api` dependency threaded through every hook below: it is
+    // referentially STABLE, so listing it never re-runs an effect or rebuilds a
+    // callback. `useAuthenticatedApi` memoizes on the `AuthPort` from context,
+    // and the provider passes `getFirebaseAuthAdapter()` — a module singleton.
+    // It was previously omitted, which was correct only by accident of that
+    // three-layers-away invariant; if the adapter ever stops being a singleton,
+    // omitting it would silently become a stale-closure bug with no lint signal.
+    // Listing it makes these hooks correct regardless.
+
     // Load existing config on mount
     useEffect(() => {
         (async () => {
@@ -78,7 +87,7 @@ export default function CallForwardingSetup() {
                 setInitialLoading(false);
             }
         })();
-    }, []);
+    }, [api]);
 
     // Polling for verification result
     useEffect(() => {
@@ -116,7 +125,7 @@ export default function CallForwardingSetup() {
         return () => {
             if (pollRef.current) clearInterval(pollRef.current);
         };
-    }, [step]);
+    }, [step, api]);
 
     const handleCheckPhone = useCallback(async () => {
         const digits = phone.replace(/\D/g, '');
@@ -139,7 +148,7 @@ export default function CallForwardingSetup() {
         } finally {
             setLoading(false);
         }
-    }, [phone]);
+    }, [phone, api]);
 
     const handleSetupForwarding = useCallback(async (tier: 'free' | 'paid') => {
         const digits = phone.replace(/\D/g, '');
@@ -160,7 +169,7 @@ export default function CallForwardingSetup() {
         } finally {
             setLoading(false);
         }
-    }, [phone]);
+    }, [phone, api]);
 
     const handleVerify = useCallback(async () => {
         setLoading(true);
@@ -173,7 +182,7 @@ export default function CallForwardingSetup() {
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [api]);
 
     const handleRemove = useCallback(async () => {
         setLoading(true);
@@ -190,7 +199,7 @@ export default function CallForwardingSetup() {
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [api]);
 
     const copyToClipboard = useCallback((text: string) => {
         navigator.clipboard.writeText(text);

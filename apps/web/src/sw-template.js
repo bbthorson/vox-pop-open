@@ -15,10 +15,28 @@ const firebaseConfig = {
 // .env.local). Without this guard, `firebase.initializeApp({apiKey: "", ...})`
 // throws and the SW fails to evaluate — blocking installability and PWA shortcuts.
 const hasFirebaseConfig = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
-let messaging = null;
 if (hasFirebaseConfig) {
   firebase.initializeApp(firebaseConfig);
-  messaging = firebase.messaging();
+  // Called for its SIDE EFFECT, not its value — initializing messaging in a SW
+  // is what makes the FCM SDK auto-display background `notification` payloads
+  // (see the FCM section below). The returned instance is deliberately not
+  // bound: nothing in this SW calls a method on it, because we intentionally
+  // register no onBackgroundMessage/notificationclick handlers of our own.
+  // DO NOT delete this line to satisfy a linter — background notifications
+  // stop rendering, silently.
+  //
+  // Wrapped because this THROWS `messaging/unsupported-browser` wherever the
+  // Push API is absent — notably iOS Safari in a normal tab (Push is installed-
+  // PWA-only there). At SW top level an unhandled throw fails registration of
+  // the ENTIRE worker, so an unsupported-push browser would also lose offline
+  // caching and the fetch handlers below. Same class of hazard as the
+  // `hasFirebaseConfig` guard above. Not logged as an error: on those origins
+  // this is the expected outcome, not a fault.
+  try {
+    firebase.messaging();
+  } catch (err) {
+    console.debug('[SW] Firebase Messaging unavailable; push disabled:', err);
+  }
 }
 
 // --- PWA Asset Caching ---

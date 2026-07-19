@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-07-17
+last_validated: 2026-07-18
 ---
 
 # Tech Debt and Architecture Drift
@@ -9,7 +9,7 @@ Living registry of code-theory drift, deferred migrations, and open design
 questions. **This is the single source of truth for "what's left."** Update
 it when items are resolved or newly discovered.
 
-_Last updated: 2026-07-17 (the [Beta Punch List](#beta-punch-list-2026-07-16) is the active pre-beta priority list; #5 rate-limit bucket collision, #1 share alignment, #4a atproto opt-in removal, #3 recording indicator landed; #7 embeds closed as already-fixed. **#9 + #10 resolved 2026-07-17** — the Replies feed now honors its app-layer filters server-side (shared predicate + fill-loop pagination; Sort control removed pending an Antiphony `order` param), and local dev serves prompt/reply data via a BFF-boundary Antiphony stub; the local-dev config/doc drift (doctor, JDK 21, dev-login port, RSC base, apps/public env) was fixed in the same pass.)_
+_Last updated: 2026-07-18 (**#12 resolved** — reply search now carries an honest disabled state behind a one-line revert flag, per the product call; **Drift #3 partially resolved** — a root `build:packages` on `pretypecheck`/`predev:stack` stops stale `dist/` phantom type errors, though the in-flight-dev-server case still wants path-mapping. The [Beta Punch List](#beta-punch-list-2026-07-16) is the active pre-beta priority list; #5 rate-limit bucket collision, #1 share alignment, #4a atproto opt-in removal, #3 recording indicator landed; #7 embeds closed as already-fixed. **#9 + #10 resolved 2026-07-17** — the Replies feed now honors its app-layer filters server-side (shared predicate + fill-loop pagination; Sort control removed pending an Antiphony `order` param), and local dev serves prompt/reply data via a BFF-boundary Antiphony stub; the local-dev config/doc drift (doctor, JDK 21, dev-login port, RSC base, apps/public env) was fixed in the same pass.)_
 
 > **2026-06-02 finalization pass.** The auth/identity migration is **complete
 > end-to-end** (typed `AuthPort` + adapters; all consumers on
@@ -59,7 +59,7 @@ landed (#7 was already fixed when re-checked). Everything still open was found
 | :--- | :--- | :--- |
 | ~~1st~~ | ~~**#9** — Replies tab's filters silently dead~~ | ✅ **Resolved 2026-07-17** — the BFF feed now honors `promptId`/`status`/`readStatus`/date with a shared predicate + fill-loop pagination; archived replies no longer leak into the live inbox. See the [Landed](#-landed-2026-07-17) note. |
 | ~~2nd~~ | ~~**#10** — no local end-to-end path~~ | ✅ **Resolved 2026-07-17** — BFF-boundary Antiphony stub; see the [Landed](#-landed-2026-07-17) note. |
-| **also now** | **#12** — reply search matches nothing | Dead user-facing surface *today*, and stays dead until Antiphony's transcription launches. Needs a product call (hide / honest empty state / ship it dead), not engineering. |
+| ~~also now~~ | ~~**#12** — reply search matches nothing~~ | ✅ **Resolved 2026-07-18** — product call was the honest disabled state; shipped behind a one-line revert flag. See the [Landed](#-landed-2026-07-18) note. |
 | **size it** | **#8** — enrichment producer is a no-op stub | Trigger decision now settled and already wired; gated on Antiphony transcription launching. **Nothing has scored a reply since F3**, so the sentiment UI promises a completion that can never happen. |
 | then | **#2** / XFF diagnoses, **#4b** (redesign, deliberately deferred) | |
 
@@ -73,6 +73,24 @@ the thing). That is the actual beta risk here, not code quality.
 because #10 means nobody can see the tab run locally. Fixing #10 first would make
 #9 verifiable — but #9 is user-visible now, and #10 is a decision that may not be
 same-day. **Recommended: #9 first, on tests + code reading; #10 immediately after.**
+
+### ✅ Landed 2026-07-18
+
+- **#12 — Reply search disabled with an honest reason.** Product call taken;
+  `PanelSearchInput` grew `disabled`/`disabledReason`, `ReplyFeedPanel` gates it
+  on `SEARCH_DISABLED_PENDING_TRANSCRIPTS`. Search wiring left intact — flipping
+  the flag re-enables it. Full detail on the [#12 entry](#open--significant-found-2026-07-17).
+
+- **Drift #3 (partial) — stale `dist/` can no longer produce phantom type
+  errors.** Root `build:packages`, hooked as `pretypecheck` + `predev:stack`;
+  `packages/hosted/dist/` added to `.gitignore`. Reproduced the phantom TS2305
+  and confirmed the hook prevents it. **Does not** cover editing a package while
+  `dev:stack` runs — see the [Drift #3 entry](#3-workspace-packages-consumed-via-stale-built-dist-no-auto-rebuild--issue).
+
+- **#9 follow-ups closed (no code).** Step 6's stale route description was
+  already fixed in the landing pass, and the `PersonDetailPanel` deep-link was
+  verified correct — `promptId` comes from the same `postIdFromUri(root.uri)`
+  derivation the server filter uses.
 
 ### ✅ Landed 2026-07-17
 
@@ -345,11 +363,54 @@ below — all three (#13, #14, #15) were then done in the same pass.
   reconsider the jump-to-Replies-tab link #6 deliberately omitted — both become
   correct once the feed honors `promptId`.
 
+  > **✅ Both follow-ups closed 2026-07-18 (verified, no code needed).**
+  >
+  > - **Step 6 was already done** in the landing pass — `replies.ts:180-186`
+  >   documents each filter honestly; the "client-side for now" string is gone.
+  > - **The deep-link is correct, and by construction.** The worry worth checking
+  >   was the opposite of a dead link: `PersonDetailPanel.tsx:392` builds
+  >   `?promptId=${reply.record.promptId}`, and if that were `undefined`
+  >   post-Antiphony, #9 making the filter live would have turned a
+  >   *harmlessly-ignored* param into a filter on the literal string
+  >   `"undefined"` — i.e. an **empty inbox**, a fresh regression caused by the
+  >   fix. It isn't: `antiphony-view-adapter.ts:168` fills `promptId` from
+  >   `record.reply.root.uri` via `postIdFromUri`, which is the *same derivation*
+  >   `matchesReplyFilters` uses on the server. Link and filter agree because
+  >   they share the helper, not by coincidence.
+  >
+  > Worth noting for whoever revisits: the panel reads `/replies/feed?limit=100`
+  > and narrows by author client-side, so `record.promptId` arriving via
+  > `adaptReplyPage` is load-bearing for both the deep-link *and* the
+  > prompt-title lookup at `:105`. If that adapter field is ever dropped, both
+  > break silently and together.
+
   **Verification reality:** #10 means this cannot be driven locally. It is
   BFF-side with pure predicate logic, so route tests are a genuine substitute —
   unlike #6, which was UI. Do not let that argue for skipping #10.
 
-- **#12 — Reply search matches nothing (and looks like it works).** Found
+- **#12 — Reply search matches nothing (and looks like it works).** ✅
+  **RESOLVED 2026-07-18 — honest disabled state.** The product call (product
+  owner, 2026-07-18) was **option 2 of the three below: an honest disabled
+  state**, not hiding the box and not shipping it dead. `PanelSearchInput` gained
+  `disabled` + `disabledReason`; `ReplyFeedPanel` passes them behind a single
+  named flag, `SEARCH_DISABLED_PENDING_TRANSCRIPTS`. The reason
+  (*"Search needs transcripts — coming soon"*) **replaces** the placeholder and
+  the `aria-label` and is set as `title`, so it reaches sighted, screen-reader,
+  and hover users alike — a disabled control whose reason is invisible is just a
+  broken control.
+
+  **The search wiring was deliberately left intact** — `useReplySearch`, the
+  `isSearchMode` branches in `ReplyFeedPanel`, and the BFF `/replies/search`
+  route are all untouched and still correct. Re-enabling is **flipping the flag
+  to `false`**, nothing more. With the input disabled, `searchQuery` stays `''`,
+  so `isSearchMode` is never true and no dead requests are issued.
+
+  Coverage: `PanelSearchInput.test.tsx` (5 tests) asserts the field is genuinely
+  inert (typing does not reach `onChange`) *and* that the reason reaches the
+  accessible name — the attribute alone would pass while the user learned
+  nothing. Diagnosis below kept as the record of why.
+
+  Original writeup: Found
   2026-07-17, following the #8 thread to its end. `/replies/search` filters on
   `r.transcription`, and **as of F3 there is no transcript source at all**:
   Antiphony's `embed.transcript` is empty because the BFF never sends
@@ -446,6 +507,58 @@ below — all three (#13, #14, #15) were then done in the same pass.
   not being bound to the new backend** or **`/sw.js` not registering on the new
   origin**. Config diagnosis, not a code change — timebox it (~30m); if it isn't
   the secret binding, it's a rabbit hole and should be scheduled properly.
+
+  > **Narrowed 2026-07-18 — suspect 1 (secret binding) is RULED OUT at the
+  > config layer.** Checked while doing the #12 / lint work; no fix attempted.
+  >
+  > Two plausible mechanisms were chased and **both disproved**:
+  >
+  > 1. **`generate-sw.js` baking an empty Firebase config.** It reads the six
+  >    `NEXT_PUBLIC_FIREBASE_*` vars at **build** time and, if they're missing,
+  >    warns but **exits 0**, writing a `sw.js` whose config is empty strings —
+  >    `hasFirebaseConfig` then goes false and `firebase.messaging()` never runs,
+  >    killing background push silently. None of those six are in
+  >    `apphosting.web.yaml`. **But** they are in the *base* `apphosting.yaml`,
+  >    all six with `availability: [BUILD, RUNTIME]`. Not the cause.
+  > 2. **The base/override merge not applying.** `apphosting.yaml` +
+  >    `apphosting.web.yaml` are complementary, not duplicative, and merge only
+  >    when the backend's **"Environment name" is literally `web`** — a
+  >    backend-level setting that lives *outside the repo* and is exactly the
+  >    kind of thing lost when a backend is recreated. Verified against the live
+  >    backend (`apphosting_list_backends`): `vox-pop` has `environment: web`.
+  >    Correctly set. Not the cause.
+  >
+  > So the override does apply and `NEXT_PUBLIC_FCM_VAPID_KEY` **is** declared,
+  > with `BUILD` availability — which is the part that matters, since
+  > `NEXT_PUBLIC_*` is inlined into the browser bundle at build. **Don't
+  > re-derive this.**
+  >
+  > **What's left, in priority order:**
+  >
+  > - **The origin (now the leading suspect).** The `vox-pop` backend serves
+  >   **three** domains: the default `…hosted.app` (2025-11-27),
+  >   `inbox.voxpop.phonicfactory.com` (2026-06-20), and **`inbox.voxpop.audio`
+  >   (2026-07-04)**. Service worker registrations, notification permission
+  >   grants, and FCM tokens are **all origin-scoped** — none of them travel
+  >   between those hosts. `use-notifications.ts:130` calls `getRegistration()`
+  >   and only registers `/sw.js` when absent, so on a new origin it re-registers,
+  >   mints a new token, and needs permission granted again. That matches both
+  >   the symptom and the "production URL change" timing.
+  > - **The secret's VALUE, not its binding.** Declared ≠ populated: the yaml can
+  >   reference a Secret Manager entry that is empty, at a version the compute SA
+  >   can't read. Check this only if the origin theory doesn't hold.
+  >
+  > **Cheapest next step (~2 min, no code):** on `inbox.voxpop.audio`, open
+  > DevTools → Application → Service Workers. If `/sw.js` is registered and
+  > `Notification.permission` is `default`, it's the origin story (and the fix is
+  > product/UX — re-prompting moved users — not config). If the console shows
+  > *"Notification configuration missing"*, it's the secret's value; go to
+  > Secret Manager.
+  >
+  > **Not affected by the 2026-07-18 `sw-template.js` edit.** That change dropped
+  > an unused `messaging` binding while deliberately KEEPING the
+  > `firebase.messaging()` call, so it is behavior-preserving and fixed nothing
+  > here. Noted because the timing invites the assumption.
 
 ### Open — significant, deliberately deferred
 
@@ -670,6 +783,32 @@ Code that deviates from the documented hexagonal architecture.
 **Symptoms seen:** a phantom local typecheck error (`onError` missing on `ReplyDotProps`) from a stale `embed-ui/dist` after `onError` was added to source; the Node-25 `tsx` `shared/errors` runtime failure has the same root (resolution landing on a stale/CJS `dist`). CI is unaffected (it builds packages fresh), so these only bite local dev.
 
 **Fix options:** a root `predev`/`pretypecheck` that builds the packages, TS project references / path-mapping to source, or `tsc -b --watch` on the packages during dev. Low urgency; cheap once chosen. A worked-out path-mapping proposal lives at [`specs/drafts/dx-tsconfig-path-mapping.md`](../specs/drafts/dx-tsconfig-path-mapping.md).
+
+> **⚠️ Partially resolved 2026-07-18 — the cheap half is in; the drift is not
+> closed.** Root `package.json` gained `build:packages` (design-tokens → shared →
+> ui → embed-ui → hosted, in dependency order), hooked as **`pretypecheck`** and
+> **`predev:stack`**. So `npm run typecheck` and `npm run dev:stack` can no
+> longer read a stale `dist/`. Cost is ~7.5s on those two commands; CI is
+> unaffected (it already built fresh).
+>
+> **Verified in both directions**, not assumed: a probe export added to
+> `packages/design-tokens/src` and consumed from `apps/web` typechecks clean
+> through the hook, and reproduces exactly the documented phantom
+> `error TS2305: Module '"@vox-pop/design-tokens"' has no exported member` when
+> the `dist` is made stale again. Probe reverted.
+>
+> Also fixed in the same pass: **`packages/hosted/dist/` was never gitignored**
+> (every other package's was). Harmless while nobody built it locally — but
+> `build:packages` builds it every time, so it would have started showing up as
+> untracked in everyone's `git status`. Added; the stale `packages/core/dist/`
+> entry (package deleted in Stream 4 E2) was dropped alongside it.
+>
+> **Still open — why this is "partially":** the hook fixes *batch* commands only.
+> Editing a package's source **while `dev:stack` is already running** still
+> serves the old `dist` until you restart, because nothing watches. The real fix
+> is still path-mapping to source (`specs/drafts/dx-tsconfig-path-mapping.md`) or
+> `tsc -b --watch`. This just removes the sharpest edge — the phantom typecheck
+> error that costs you twenty minutes before you think to rebuild.
 
 ---
 

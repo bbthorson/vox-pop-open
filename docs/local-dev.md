@@ -95,6 +95,39 @@ PORT=8091 VOXPOP_USE_EMULATOR=true npm run dev -w @vox-pop/api
 npm run dev -w @vox-pop/web
 ```
 
+**Running a piece individually skips the package build.** `dev:stack` and
+`typecheck` build the workspace packages first (see below); the commands above
+don't. If you've edited `packages/*` since your last build, run
+`npm run build:packages` before them.
+
+---
+
+## Workspace packages (`packages/*`)
+
+`@antiphony/shared`, `@vox-pop/design-tokens`, `@vox-pop/ui`,
+`@vox-pop/embed-ui`, and `@vox-pop/hosted` are consumed through their **built
+`dist/`**, not their source. So editing one of them changes nothing downstream
+until it's rebuilt:
+
+```bash
+npm run build:packages     # all five, in dependency order (~8s)
+```
+
+`npm run typecheck` and `npm run dev:stack` run this automatically
+(`pretypecheck` / `predev:stack`), so the common paths are covered.
+
+**The failure mode to recognize:** a type error naming an export you can plainly
+see in the package source —
+
+```
+error TS2305: Module '"@vox-pop/design-tokens"' has no exported member 'FOO'
+```
+
+That is a stale `dist`, not a real error. Run `build:packages`. **One case the
+hooks don't cover:** editing a package while `dev:stack` is *already running* —
+the dev server keeps serving the old `dist` until you restart it. See
+`docs/tech-debt.md` Architecture Drift #3 for the durable fix.
+
 ---
 
 ## Troubleshooting
