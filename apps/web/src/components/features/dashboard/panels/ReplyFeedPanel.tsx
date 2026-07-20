@@ -55,29 +55,6 @@ interface ReplyFeedPanelProps {
 }
 
 /**
- * Reply search matches on a reply's `transcription`, and **nothing produces one
- * today**: the BFF doesn't opt into Antiphony transcription (its service hasn't
- * launched), and the enrichment-record fallback is filled by a producer that is
- * still a no-op stub. Both sources empty ⇒ the search predicate rejects every
- * reply for every query.
- *
- * The route is *correct*; its input is absent. So this is not a bug to fix here
- * — it's a promise not to make. A live box returning "No matches" is
- * indistinguishable from "you have no replies about that", which is a silently
- * wrong answer; a disabled box that says why is an honest one.
- *
- * **To re-enable:** flip this to `false` once transcripts actually land. That is
- * the whole revert — the search wiring below (`useReplySearch` in `RepliesTab`,
- * the `isSearchMode` branches) is untouched and still works.
- *
- * See docs/tech-debt.md § #12b (flipping this flag) and § #8 (the producer that
- * has to land first). Original #12 diagnosis is in
- * docs/archive/tech-debt-resolved-2026H1.md.
- */
-const SEARCH_DISABLED_PENDING_TRANSCRIPTS = true;
-const SEARCH_DISABLED_REASON = 'Search needs transcripts — coming soon';
-
-/**
  * Composed "View" filter — collapses the old (status × readStatus) matrix into
  * a single 4-option Select that mirrors the People + Performance tabs' "one
  * filter" header shape. Power users can still hit any (status, readStatus)
@@ -200,8 +177,6 @@ export function ReplyFeedPanel({
                     onChange: onSearchQueryChange,
                     placeholder: 'Search replies…',
                     ariaLabel: 'Search replies',
-                    disabled: SEARCH_DISABLED_PENDING_TRANSCRIPTS,
-                    disabledReason: SEARCH_DISABLED_REASON,
                 }}
             />
 

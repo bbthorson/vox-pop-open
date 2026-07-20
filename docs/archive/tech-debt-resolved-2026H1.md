@@ -29,6 +29,7 @@ Code comments across the repo cite these by number. Where they landed:
 | **#10** | No local end-to-end path (Antiphony not wired into `dev:stack`) | 2026-07-17 |
 | **#11** | `ReplyInteractiveFeed` deleted (unreachable surface) | 2026-07-17 |
 | **#12** | Reply search matches nothing → honest disabled state | 2026-07-18 |
+| **#12b** | Reply search re-enabled once transcripts landed | 2026-07-20 |
 | **#13** | AT Protocol 3c accuracy pass (doc-only) | 2026-07-17 |
 | **#14** | Stale `apps/mobile` deferred-migration entries (doc-only) | 2026-07-17 |
 | **#15** | `dev:stack` doesn't start `apps/public` (:3002) | 2026-07-17 |
@@ -57,6 +58,20 @@ not code quality.
   `PanelSearchInput` grew `disabled`/`disabledReason`, `ReplyFeedPanel` gates it
   on `SEARCH_DISABLED_PENDING_TRANSCRIPTS`. Search wiring left intact — flipping
   the flag re-enables it. Full detail on the [#12 entry](#open--significant-found-2026-07-17).
+  **Re-enabled 2026-07-20 — see #12b below.**
+
+### ✅ Landed 2026-07-20
+
+- **#12b — Reply search re-enabled.** The #8 enrichment pipeline now produces
+  transcripts, so `/replies/search` has a real corpus. The whole change was
+  flipping `SEARCH_DISABLED_PENDING_TRANSCRIPTS` to `false`; the search wiring
+  (`useReplySearch`, the `isSearchMode` branches, the BFF `/replies/search`
+  route) had been deliberately left intact for exactly this. With the flag gone,
+  the `disabled`/`disabledReason` plumbing that #12 added to `PanelSearchInput`
+  had no remaining caller and was removed, along with `SEARCH_DISABLED_REASON`
+  and the disabled-state assertions in `PanelSearchInput.test.tsx`. Low-urgency:
+  with only a handful of transcribed replies it won't feel like a feature yet,
+  but it's correct to enable.
 
 - **Drift #3 (partial) — stale `dist/` can no longer produce phantom type
   errors.** Root `build:packages`, hooked as `pretypecheck` + `predev:stack`;

@@ -31,7 +31,6 @@ readable once it hit 1,650 lines, 85% of which was archaeology.
 | # | Item | State | What it actually needs |
 |---|------|-------|------------------------|
 | **#8** | Reply AI scoring pipeline | ✅ Code complete | **4 ops steps**: scheduler job, `GEMINI_API_KEY`, index deploy, backfill |
-| **#12b** | Re-enable reply search | 1 line | Sequenced after #8's backfill |
 | — | Telephony deploy | Not deployed | Cloud Run backend + base-URL config |
 | — | XFF trusted-proxy hop count | Needs prod data | Read real XFF chains |
 | **Drift #3** | Stale `dist/` during live dev | Partially resolved | Pick path-mapping vs `tsc -b --watch` |
@@ -42,7 +41,7 @@ readable once it hit 1,650 lines, 85% of which was archaeology.
 | — | Prompts → Bluesky | **Untracked** | Needs a decision: rebuild or drop |
 | — | `[doc-only]` tail | Parked | Named triggers; see § Deferred |
 
-**Priority: #8 → #12b.** Everything else is either blocked on a decision, waiting
+**Priority: #8.** Everything else is either blocked on a decision, waiting
 on an observation, or deliberately deferred.
 
 ---
@@ -265,19 +264,6 @@ Key on `(postId, stage)`, take the latest, tiebreak on `occurredAt`.
 
 The payload deliberately carries **no artifact** — the status tells you whether
 the artifact is worth fetching; the hydrated `GET` is where you fetch it.
-
----
-
-## #12b — Re-enable reply search — `[issue]`
-
-`/replies/search` was disabled behind `SEARCH_DISABLED_PENDING_TRANSCRIPTS` in
-[#12](archive/tech-debt-resolved-2026H1.md) because there was no transcript
-source. The wiring was deliberately left intact — re-enabling is **flipping the
-flag to `false`**, nothing more.
-
-**Sequence it after #8's backfill.** Flipping it while only post-cutover replies
-have transcripts brings back a quieter version of the original bug, where search
-silently can't see older replies.
 
 ---
 
