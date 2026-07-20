@@ -1,6 +1,6 @@
 ---
 status: design
-last_validated: 2026-07-16
+last_validated: 2026-07-19
 ---
 
 # Spec: Mobile App — the "phone + contacts replacement"
@@ -13,6 +13,16 @@ last_validated: 2026-07-16
 > CRM/discovery work is detailed in [`people-enrichment-split.md`](../archive/people-enrichment-split.md).
 >
 > **This round produced docs + plan only — no code.** The build is phased in § 10.
+>
+> **Status (2026-07-19):** Revalidated against the post-Stream-4 architecture. `apps/core-api` +
+> `packages/core` were **deleted** (Stream 4 E2); everything the mobile app talks to is now the
+> **BFF** (`apps/vox-pop-api`), which fronts the **Antiphony platform** (`api.antiphony.dev`) for
+> canonical posts/replies/audio. The prior Expo app was **removed 2026-06**, so "greenfield" is now
+> literal — `apps/mobile/` is an empty slot. Biggest substantive change since 2026-06: the
+> **server-side call pipeline this spec depended on is shipped and in production** (§ 2.0) — an
+> incoming call is greeted by the owner's own live prompt and the voicemail lands as an Antiphony
+> reply post. What remains is the device side. Also added: the Truecaller positioning (§ 1) and the
+> free-tier **one-live-prompt** limit (§ 2.0, feature-gates).
 
 ---
 
@@ -43,6 +53,15 @@ reorganization.
 handling — `CallScreeningService` / `RoleManager` (default-dialer/contacts role) make a genuine
 phone-replacement and native call interception possible.
 
+**The closest existing analogue is Truecaller** — an app whose whole identity is holding the
+phone's caller-ID/screening roles to identify and intercept incoming calls. Our version goes one
+step further than identify-and-block: an intercepted call is **routed into the Vox Pop pipeline**
+(telephony → BFF → Antiphony), where the **owner's own live prompt — an Antiphony audio post —
+plays as the greeting**, and the caller's message lands in the owner's inbox as a reply post on
+that prompt. Truecaller kills the interruption; we kill the interruption *and capture the intent*.
+The routing/greeting/capture half of that sentence is **already in production** (§ 2.0) — the
+Truecaller half (native interception) is the device-side build.
+
 ---
 
 ## 2. Capture model — phased
@@ -50,13 +69,45 @@ phone-replacement and native call interception possible.
 "Capture every call" is the thesis, but it's a device/carrier/OS problem, not a backend one. We
 stage it so Phase 1 ships on infrastructure that already works.
 
+### Phase 0 — the server-side pipeline (SHIPPED, in production)
+
+The entire call-to-inbox path this spec depends on exists today, end to end
+(`apps/telephony/src/lib/ivr-service.ts`, Stream 4 F7 C):
+
+1. **Resolve the callee.** An incoming call reaches `apps/telephony` addressed by SIP handle,
+   dedicated number (paid), or carrier `ForwardedFrom` (free).
+2. **Ask the BFF what a caller can reach.** `GET /api/v1/system/voicemail/routing` returns the
+   owner's default prompt + a keypad extension map over their other live prompts. Prompts are
+   **Antiphony posts** (addressed by post id); which prompt an un-targeted call lands on is the
+   owner's configured choice via `PUT /api/v1/users/me/voicemail/{default,extension}` — routes the
+   mobile app is an explicitly anticipated client of.
+3. **The owner's prompt IS the greeting.** The default prompt's own audio (an Antiphony signed URL)
+   plays to the caller; extensions are offered for the owner's other prompts.
+4. **The voicemail becomes a reply post.** The recording is pulled from Twilio, uploaded through
+   the BFF to Antiphony (content-addressed blob), and written as a reply post on the prompt —
+   idempotent on `RecordingSid`. The caller's number resolves to the *same* uid Firebase phone-auth
+   would mint on the web, so a voicemail and a later on-domain reply are one identity.
+
+So the phases below stage only the remaining question: **how calls come to divert into that
+pipeline** from the user's device.
+
+**One live prompt (free tier).** Free users are limited to **one prompt with `status: 'live'` at a
+time** — one limit shared across voicemail and the public prompt page (they're the same prompt
+lifecycle). This makes free-tier voicemail routing trivial (the single live prompt is necessarily
+the default target; no extension menu), and makes **multiple simultaneous live prompts — and with
+them the keypad extension menu — a paid affordance**. Enforced server-side in the BFF at prompt
+create (`POST /api/v1/prompts`) and un-archive (`PATCH /api/v1/prompts/{postId}/status`). Ships
+ungated per policy; recorded in [`docs/feature-gates.md`](../../docs/feature-gates.md).
+
 ### Phase 1 (build): rewrite *missed* calls
 
 Use the existing **conditional** carrier forwarding (forward-on-busy / no-answer / unreachable). The
-user's phone rings normally; only **unanswered** calls divert to Vox Pop, where the IVR captures an
-async voice message that lands in the inbox. There is **no live-screening decision** in this phase —
-the OS/carrier already handled the ring — which is exactly why the build surface is small. This is
-the feature gate that de-risks the whole effort.
+user's phone rings normally; only **unanswered** calls divert into the shipped § 2.0 pipeline, where
+the owner's prompt greets the caller and the message lands in the inbox. There is **no
+live-screening decision** in this phase — the OS/carrier already handled the ring — which is exactly
+why the build surface is small: the backend needs **nothing new**; the mobile work is the
+forwarding-setup UX and the inbox/recording UI. This is the feature gate that de-risks the whole
+effort.
 
 ### Phase 2+ (design only): capture-all
 
@@ -66,7 +117,33 @@ To actually *stop the interruption before it rings*, the options are:
 - **Give out a Vox Pop number** — the user hands out a Vox Pop-owned number; their real number stays
   private. Clean model, but requires a number-adoption story.
 - **Native OS screening** — Android `CallScreeningService` + `RoleManager` (and the default-dialer /
-  default-contacts roles, which a greenfield CNG build makes possible) to intercept and screen calls natively.
+  default-contacts roles, which a greenfield CNG build makes possible) to intercept and screen calls
+  natively. **This is the Truecaller-shaped mode (§ 1)**: the app holds the screening role, consults
+  the allowlist, and routes screened calls into the § 2.0 pipeline instead of merely blocking them.
+
+  **What the API can actually do (validated 2026-07-19 against the Android docs):**
+  `onScreenCall(Call.Details)` fires for calls from numbers **not in the user's contacts**; the
+  service must call `respondToCall()` **within 5 seconds**, and the `CallResponse` options are
+  exactly: disallow, reject (as if the user declined manually), silence, skip-call-log,
+  skip-notification. It **cannot redirect, forward, or answer** the call
+  (`CallRedirectionService` exists but applies to **outgoing** calls only). Three consequences:
+
+  1. **Screening decides; carrier forwarding routes.** Native screening cannot itself divert a call
+     into the § 2.0 pipeline. The mechanism is composition: `setRejectCall(true)` declines the call
+     as-if-manually, and the **same conditional carrier forwarding from Phase 1**
+     (forward-on-busy / no-answer) then carries the declined call to the Vox Pop number. Phase 1's
+     forwarding rail isn't a stopgap — it stays load-bearing under capture-all. *Must be validated
+     per-carrier on real devices* (whether a screening-service reject reliably triggers the
+     busy/no-answer forward is carrier-dependent).
+  2. **Contacts always ring through** — the OS never screens numbers in the contacts provider.
+     This matches the allowlist default ("people in your address book are trusted"), but it means a
+     screening rule *against* a contact's number can't be enforced natively. Since this app is also
+     the **contacts replacement** (§ 5), the lever is contacts-provider membership: an
+     archived/blocked contact can be withheld from the Android contacts provider (kept only in the
+     local SQLite DB), which re-exposes their calls to `onScreenCall`.
+  3. **The 5-second budget rules out a network round-trip on the hot path.** The allowlist decision
+     must come from the local `screening_cache` (§ 4), synced ahead of time — another reason the
+     hybrid data model keeps a device mirror of backend-canonical screening rules.
 
 Capture-all is where the **allowlist becomes behavioral** (decides ring-through vs. async).
 
@@ -102,8 +179,8 @@ So canonical ownership is decided **per data category**:
 |---|---|---|---|
 | **Raw contacts** (name, number, avatar) | **Device / local SQLite** | source of truth | Privacy posture (§ 7): on-device normalize+hash; raw PII is **never canonical** server-side. Only hashed numbers leave the device. |
 | **CRM enrichment** (notes, tags, `lifecycleStatus`, `relationshipScore`, `cadenceDays`, `lastInteractionTs`) | **relationships service** (`enrichments/people/items/{viewerUid}_{targetUid}`) | mirror + offline edits | Needs cross-device + web-dashboard visibility. Already per-viewer-keyed; we extend the schema (§ 5, § 7). |
-| **Screening rules / allowlist** | **core-api** (`ScreeningRuleRecord`) | cache | Telephony evaluates it server-side at call time. |
-| **Inbox / voicemails** (replies + AI) | **core-api** + `functions` | cache | Already canonical, enriched async. |
+| **Screening rules / allowlist** | **BFF** (`apps/vox-pop-api`, `ScreeningRuleRecord`, CRUD at `/users/me/screening`) | cache | Telephony evaluates it server-side at call time. |
+| **Inbox / voicemails** (replies + AI) | **Antiphony** (canonical reply posts) + **BFF** app-enrichment + `functions` (AI) | cache | Already canonical, enriched async. |
 | **Discovery directory** (`HMAC(e164)` → uid) | **relationships service** | n/a (opt-in upload) | Opt-in shared index for contact resolution. Hashed at rest; no plaintext (§ 7). |
 
 ### Sync engine
@@ -138,8 +215,9 @@ The on-device schema (illustrative — finalized in the Phase-0 build):
   `notes`, `tags`, plus the server-owned `lifecycle_status` / `relationship_score` / `cadence_days`
   / `last_interaction_ts`, `updated_at`. Reconciled via delta pull.
 - **`screening_cache`** — local cache of `ScreeningRuleRecord` rows for display/edit (canonical in
-  core-api).
-- **`inbox_cache`** — local cache of voicemail/reply views + AI fields (canonical in core-api).
+  the BFF).
+- **`inbox_cache`** — local cache of voicemail/reply views + AI fields (canonical in
+  Antiphony + BFF app-enrichment).
 - **`outbox`** — pending offline writes (entity, op, payload, `created_at`) flushed on connectivity.
 - **FTS5 virtual table** over contact `name` + `notes` + `tags` so the **Attic stays searchable**
   even though archived contacts are hidden from the main list.
@@ -170,8 +248,10 @@ from the Kinship notes (and explicitly *not* the rest — see § 10 deferred lis
 Users need **temporary, self-expiring exceptions** — *"I'm waiting for a callback from Delta; let
 this number through for the next hour."*
 
-The data model is **already shipped** (`ScreeningRuleRecord`, owned by core-api — canonical
-user-authored config, CRUD shipped ungated 2026-06-06):
+The data model is **already shipped** (`ScreeningRuleRecord`, owned by the BFF — routes at
+`/api/v1/users/me/screening` in `apps/vox-pop-api`, domain logic in
+`packages/hosted/services/screening.ts`; canonical user-authored config, CRUD shipped ungated
+2026-06-06):
 
 ```typescript
 // packages/shared/types/records.ts
@@ -268,7 +348,7 @@ never waits or dials. Cancellation notifies the caller. A time-boxed `allow` scr
 (`source: 'callback'`) is auto-inserted around the agreed time so the bridge rings through even
 under capture-all.
 
-- **Record:** a canonical `CallbackRequestRecord` owned by core-api; execution (outbound dialing,
+- **Record:** a canonical `CallbackRequestRecord` owned by the BFF; execution (outbound dialing,
   bridging, fire-at-T timer) is tier-2 telephony.
 - **Scheduling:** Cloud Tasks (delayed enqueue) for precise fire-at-T — the **first time-based
   execution primitive in the stack** — with an optional low-frequency Cloud Scheduler sweep as a
@@ -288,37 +368,39 @@ The "separate brand" framing tempts a premature repo split. It shouldn't happen 
 ### Codebase
 
 - **Stays in the private monorepo at `apps/mobile/`.** Root workspaces are `apps/*` / `packages/*` /
-  `functions`; mobile is `@vox-pop/mobile` consuming `@vox-pop/shared` via a workspace `*` dep.
+  `functions`; mobile is `@vox-pop/mobile` consuming `@antiphony/shared` via a workspace `*` dep
+  (also published on npm, which keeps the future-split escape hatch open).
 - **Closed-source, not part of the public carve-out.** Resolved 2026-04-23. Staying in-repo
-  preserves **atomic type changes** across mobile ↔ core-api ↔ telephony ↔ identity. (The greenfield
-  rewrite happens **in place** at `apps/mobile/` — new app, same workspace.)
+  preserves **atomic type changes** across mobile ↔ BFF ↔ telephony ↔ relationships. The prior Expo
+  app was **deleted 2026-06** (`apps/mobile/` is currently an empty slot; its package.json/workspace
+  are gone), so the greenfield build **recreates** the workspace there — new app, same path.
 - **Brand ≠ directory.** The new brand is a **client-config/presentation layer**: app name,
   `scheme`, deep-link domain in `app.json`; new Android package; store
   listings; possibly a distinct EAS project. It runs against the **same Firebase project, same
-  core-api, same relationships service, same inbox data**. Do **not** rename `apps/mobile/` or the
+  BFF, same relationships service, same inbox data**. Do **not** rename `apps/mobile/` or the
   `@vox-pop/mobile` workspace for branding.
 
 ### Schema-placement rule (important)
 
-Schemas that are part of the **public API contract** (request/response shapes core-api validates) go
-in `packages/shared` — and therefore **mirror to the public core repo**. Keep purely
-mobile-private/UI types (and the **local SQLite schema**) inside `apps/mobile`. Apply this
-deliberately to the new contact-sync / discovery-directory request shapes and to the
-`PersonEnrichmentRecord` field additions.
+Schemas that are part of an **API contract** (request/response shapes the BFF or relationships
+service validates) go in `packages/shared` (`@antiphony/shared`) — the package shared with the
+Antiphony platform repo and **published on npm**. Keep purely mobile-private/UI types (and the
+**local SQLite schema**) inside `apps/mobile`. Apply this deliberately to the new contact-sync /
+discovery-directory request shapes and to the `PersonEnrichmentRecord` field additions.
 
 ### When a repo split *would* be justified (document the trigger; don't do it now)
 
 A hard brand divergence, an independent release cadence, or a deep native-platform fork. If that
-happens, `@vox-pop/shared` is already mirrored publicly and can be consumed as a published package
+happens, `@antiphony/shared` is already published on npm and can be consumed as a published package
 instead of a workspace link.
 
 ### Hosting
 
 - **The app itself:** no server hosting — EAS build → Play Store (Android-first) / App Store; FCM for
   push; a deep-link domain for `p/[handle]/...`.
-- **Backend services it talks to (unchanged):** core-api (Firebase App Hosting, deploys from the
-  public mirror), telephony (App Hosting, private tier-2), identity (App Hosting, private tier-2),
-  functions (Cloud Functions).
+- **Backend services it talks to (unchanged):** the BFF `apps/vox-pop-api` (Hono on Cloud Run — the
+  single API origin, fronting Antiphony at `api.antiphony.dev`), telephony (App Hosting, private
+  tier-2), relationships (App Hosting, private tier-2), functions (Cloud Functions).
 - **New services this strategy implies:** callback scheduling lives in `apps/telephony/` + Cloud
   Tasks (§ 8); contact-sync resolution + discovery directory + identity-merge live in
   `apps/relationships/` (§ 7). A spam directory (§ 11) would be external/AT-Proto-hosted, not a core
@@ -337,11 +419,16 @@ Design captured here; code is a later round.
 - `expo-contacts` import → local contacts; contact list + detail (the "contacts app").
 - Lifecycle + Attic (main list hides archived; search includes it).
 
-**Phase 1 — Call-killer core (port keepers + screening)**
-- Port the audio/reply/inbox/recording pieces worth keeping: `AudioPlayer`, `PlaybackWaveform`,
-  `AudioWaveform`, `RecordingFlow`, `ReplyListItem`, `InsightBadge`, `NotesField`, and the audio
-  hooks (`useAudioPlayback`, `useAudioRecorder`).
-- Missed-call forwarding setup (port `CallForwardingSetup` + `useCallForwarding`).
+**Phase 1 — Call-killer core (recover keepers + screening)**
+- Recover the audio/reply/inbox/recording pieces worth keeping **from git history** (the old Expo
+  app was deleted 2026-06; these components no longer exist in the tree): `AudioPlayer`,
+  `PlaybackWaveform`, `AudioWaveform`, `RecordingFlow`, `ReplyListItem`, `InsightBadge`,
+  `NotesField`, and the audio hooks (`useAudioPlayback`, `useAudioRecorder`). Treat them as
+  reference material, not drop-ins — they predate the BFF wire shapes.
+- Missed-call forwarding setup (recover `CallForwardingSetup` + `useCallForwarding` the same way).
+- **Voicemail routing UI** against the shipped `/users/me/voicemail` config routes (§ 2.0): pick the
+  default prompt; manage keypad extensions (extension menu is effectively paid-tier — the free tier
+  has one live prompt to route to).
 - Screening allowlist UI against `ScreeningRuleRecord` + time-boxed exceptions (§ 6).
 - Inbox reframed as voicemail; relationship-score + cadence display.
 
@@ -358,8 +445,10 @@ directory (§ 11).
 
 ### Feature gates (see [`docs/feature-gates.md`](../../docs/feature-gates.md))
 
-Ship ungated; record the intended gates: **dedicated number**, **capture-all**, and **scheduled
-callbacks** are the natural consumer paid features.
+Ship ungated; record the intended gates: **dedicated number**, **capture-all**, **scheduled
+callbacks**, and the **one-live-prompt limit** (free = one live prompt across voicemail + the
+public prompt page, which also makes the extension menu a paid affordance — § 2.0) are the natural
+consumer paid features.
 
 ---
 
@@ -402,13 +491,37 @@ near-term design doesn't foreclose it.
 - **2026-06:** Spam directory is research-only, risk-first.
 - **2026-06:** Mobile stays in `apps/mobile/` (private monorepo); brand is a config layer, not a move.
 - **2026-04-23:** Mobile closed-source, not in the public carve-out.
+- **2026-07-19:** Spec revalidated post-Stream-4: canonical homes are now the **BFF**
+  (`apps/vox-pop-api`) + **Antiphony** platform; `core-api`/`packages/core` references retired. The
+  server-side call pipeline (call → telephony → BFF → prompt-audio greeting → voicemail as
+  Antiphony reply post, plus `/users/me/voicemail` routing config) is **shipped** — mobile phases
+  now cover only the device side.
+- **2026-07-19:** Positioning sharpened: the Phase-2 native-screening mode is explicitly the
+  **Truecaller-shaped** product — hold the call-screening role, route screened calls into the
+  pipeline instead of blocking.
+- **2026-07-19:** **Free tier = one live prompt at a time**, shared across voicemail and the public
+  prompt page; multiple live prompts (and the keypad extension menu) are paid. Recorded in
+  `docs/feature-gates.md`; ships ungated per policy. No grandfathering question — there are no live
+  free users pre-beta, so the hard limit applies from day one.
+- **2026-07-19:** **Capture-all mechanism resolved** against the Android `CallScreeningService`
+  docs: the API cannot redirect/forward/answer an incoming call, so native screening *decides*
+  (reject within the 5-second `respondToCall` window, from the local screening cache) and
+  **carrier conditional forwarding routes** the declined call into the § 2.0 pipeline. Contacts are
+  never screened by the OS; per-contact screening works via contacts-provider membership (the
+  Attic withholds archived contacts from the provider).
 
 ---
 
 ## 13. Open questions
 
 - Brand name for the consumer app (intentionally not chosen here).
-- Native call screening capabilities and permissions model on Android.
+- ~~Whether `CallScreeningService` can redirect a screened call into the pipeline~~ — **resolved
+  2026-07-19**: it cannot (allow/reject/silence only; `CallRedirectionService` is outgoing-only).
+  Mechanism is reject + carrier conditional forwarding (§ 2). What remains open is the narrower
+  empirical question: **per-carrier device testing** that a screening-service reject reliably
+  triggers forward-on-busy/no-answer.
+- Whether archiving the (single) live prompt should prompt the user to pick a new voicemail
+  default, or fall back silently to the newest-prompt rule.
 - Sync conflict policy beyond LWW if multi-device contention ever shows up.
 - Discovery-directory governance: how aggressively to surface "found on VoxPop," and the
   blind-pairwise migration timing.
