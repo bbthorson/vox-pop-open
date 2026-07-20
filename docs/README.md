@@ -15,7 +15,8 @@ agent/contributor working guide see [`../CLAUDE.md`](../CLAUDE.md).
 | Doc | What it covers |
 | :-- | :-- |
 | [`API.md`](API.md) | High-level API architecture index pointing to core OpenAPI contracts and app-specific helper APIs. |
-| [`tech-debt.md`](tech-debt.md) | **The single "what's left" registry** — drift, deferred migrations, open design questions. Update when items resolve or new ones surface. |
+| [`tech-debt.md`](tech-debt.md) | **The single "what's left" registry** — drift, deferred migrations, open design questions. **Open items only** — move entries to the archive below when they resolve. |
+| [`archive/tech-debt-resolved-2026H1.md`](archive/tech-debt-resolved-2026H1.md) | Resolved tech-debt entries with their diagnosis narratives, indexed by item number (#1–#15, Drift #2/#4/#5/#6). Code comments cite these numbers. |
 | [`local-dev.md`](local-dev.md) | Running the full stack locally (`npm run dev:stack` — emulators + web + seed) and troubleshooting. |
 | [`beta-smoke-test.md`](beta-smoke-test.md) | ~10-min manual post-deploy pass over the core journeys — catches the domain/config drift that green CI misses. Run before inviting beta testers. |
 | [`roadmap.md`](roadmap.md) / [`FEATURES.md`](FEATURES.md) | Product roadmap and the current feature set. |

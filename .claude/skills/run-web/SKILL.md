@@ -9,15 +9,18 @@ The dashboard (`apps/web`) renders nothing useful without the full stack behind
 it: Firebase emulators + the BFF (`apps/vox-pop-api`, on :8091) + seed data. One
 command brings it all up.
 
-> ⚠️ **Read this before promising a live verification.** Post-Stream-4 E2 the
-> canonical prompt/reply store is the standalone **Antiphony** service, not this
-> repo's Firestore. `dev:stack` does **not** run or point at Antiphony
-> (`ANTIPHONY_API_BASE_URL` / `ANTIPHONY_SERVICE_TOKEN` are set in no committed
-> `.env`), so every `/api/v1/prompts/*` and `/api/v1/replies/*` read **503s
-> "Antiphony client not configured"**. The Firestore emulator seed can't stand in
-> for it. This is tech-debt **#10** — until it's resolved, the prompt/reply/search
-> verifications below cannot be driven locally. Auth, the shell, and Firestore-backed
-> app data (orgs, settings) still work. See `docs/tech-debt.md` § #10.
+> ℹ️ **Prompt/reply data comes from a local stub, not real Antiphony.**
+> Post-Stream-4 E2 the canonical prompt/reply store is the standalone
+> **Antiphony** service, not this repo's Firestore, and `dev:stack` doesn't run
+> or point at it. Since 2026-07-17 an in-memory fake
+> (`apps/vox-pop-api/src/lib/antiphony-stub.ts`) serves the read/write surface
+> the BFF calls, from a fixture keyed to the same ids/uids as
+> `seed-dev-data.mjs` — so `/api/v1/prompts/*` and `/api/v1/replies/*` work
+> locally and the verifications below **can** be driven. It's gated entirely by
+> `VOXPOP_ANTIPHONY_STUB` (set by `dev:stack`) and is inert in every deployed env.
+>
+> Caveat when reporting results: you are verifying against fixture data, not a
+> real Antiphony instance. Say so rather than implying a full end-to-end run.
 
 ## Prerequisites (hard requirements)
 

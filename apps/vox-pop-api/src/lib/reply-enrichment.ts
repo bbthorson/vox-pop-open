@@ -103,6 +103,14 @@ export async function runReplyEnrichment(
         if (existing?.aiStatus === 'complete') return { status: 'already-complete' };
     }
 
+    // Stamp the attempt BEFORE doing any work, not after. This is what rotates
+    // the record to the back of the sweep's least-recently-attempted queue, so
+    // it must happen even when the attempt then fails, throws, or the instance
+    // dies mid-call — otherwise one reply that reliably breaks would sit at the
+    // head of the queue and starve every reply behind it. Cost is one write per
+    // attempt, which is the price of a fair queue.
+    await replyAppEnrichmentService.update(postId, { aiAttemptedAt: new Date() });
+
     const result = await callAntiphonyJson<unknown>(null, 'GET', `/api/v1/posts/${postId}`);
     if (!result.ok) {
         const message = result.errorBody?.error.message ?? 'upstream read failed';
@@ -127,6 +135,17 @@ export async function runReplyEnrichment(
         // before the opt-in landed in `reply-creation.ts` — those need a
         // `PATCH /api/v1/posts/{id}` with `{ processing: { transcribe: true } }`
         // to backfill, which is the batch job this returns `not-requested` for.
+        //
+        // Recorded as terminal, NOT left at `pending`. Leaving it pending would
+        // park the record in the sweep's queue permanently: every pass would
+        // re-read it from Antiphony and rewrite `aiAttemptedAt`, forever, while
+        // consuming a slot in the bounded batch. The backfill re-opens these by
+        // PATCHing the post — and because it also rewrites `aiStatus: 'pending'`,
+        // marking terminal here does not make the record unrecoverable.
+        await replyAppEnrichmentService.update(postId, {
+            aiStatus: 'skipped_too_short',
+            aiError: 'Antiphony transcription was never requested for this post',
+        });
         return { status: 'unavailable', reason: 'not-requested' };
     }
     if (stage === 'pending') return { status: 'pending' };

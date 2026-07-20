@@ -83,6 +83,7 @@ apps/web/public/sw.js
 !/scripts/migrate-app-did-and-author.ts
 !/scripts/nuke-legacy-content.ts
 !/scripts/revoke-audio-download-tokens.ts
+!/scripts/backfill-reply-transcription.ts
 !/scripts/preflight.mjs
 !/scripts/check-markdown-links.mjs
 

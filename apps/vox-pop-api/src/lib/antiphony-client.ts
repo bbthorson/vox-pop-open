@@ -117,7 +117,7 @@ type UpstreamOutcome =
  */
 async function fetchUpstream(
     c: Context | null,
-    method: 'GET' | 'POST',
+    method: 'GET' | 'POST' | 'PATCH',
     path: string,
     opts: CallOptions,
 ): Promise<UpstreamOutcome> {
@@ -237,7 +237,8 @@ export async function proxyGetToAntiphony(
 }
 
 /**
- * Call the Antiphony platform (GET or POST) and return a parsed, inspectable
+ * Call the Antiphony platform (GET, POST or PATCH) and return a parsed,
+ * inspectable
  * result instead of relaying straight to the client — for handlers that need
  * to branch on the response (e.g. a create-reply orchestration that resolves
  * a parent post before deciding whether to write).
@@ -249,7 +250,7 @@ export async function proxyGetToAntiphony(
  */
 export async function callAntiphonyJson<T>(
     c: Context | null,
-    method: 'GET' | 'POST',
+    method: 'GET' | 'POST' | 'PATCH',
     path: string,
     opts: CallOptions = {},
 ): Promise<AntiphonyResult<T>> {

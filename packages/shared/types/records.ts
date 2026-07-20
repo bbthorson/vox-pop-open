@@ -348,6 +348,16 @@ export const ReplyAppEnrichmentRecordSchema = z.object({
     notes: z.string().optional(),
     aiStatus: z.enum(['pending', 'complete', 'error', 'skipped_too_short']).optional(),
     aiError: z.string().optional(),
+    /** When the enrichment consumer last *tried* this reply — written on every
+     *  attempt, success or not (tech-debt #8). Distinct from `aiStatus`, which
+     *  records the outcome.
+     *
+     *  Load-bearing for the reconciliation sweep, which orders its work queue by
+     *  this field ascending (least-recently-attempted first). Without it the
+     *  sweep would re-read the same first N `pending` docs every pass and never
+     *  reach the rest — one permanently-stuck reply would starve everything
+     *  behind it. Rotating on attempt makes the queue fair. */
+    aiAttemptedAt: FirestoreTimestampSchema.optional(),
     aiSummary: z.string().optional(),
     aiLabels: z.array(z.string()).optional(),
     /** Fallback transcript, written by the (deferred) Vox Pop producer only

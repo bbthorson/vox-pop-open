@@ -48,6 +48,19 @@ beforeEach(() => {
     update.mockResolvedValue(undefined);
 });
 
+/**
+ * Assert the ONLY write was the attempt stamp — nothing recorded an outcome.
+ *
+ * Deliberately stricter than "no `aiStatus` key". These cases replaced an
+ * `expect(update).not.toHaveBeenCalled()` that had to change once every attempt
+ * began stamping `aiAttemptedAt`; asserting the exact payload keeps the original
+ * strength, so writing `sentiment` or `aiSummary` on a path with no transcript
+ * still fails the test rather than slipping through a narrower check.
+ */
+function expectOnlyAttemptStamp() {
+    expect(update.mock.calls).toEqual([['p1', { aiAttemptedAt: expect.any(Date) }]]);
+}
+
 describe('runReplyEnrichment', () => {
     it('scores a ready transcript and writes the AI cluster', async () => {
         okPost(postView({ stage: 'ready', transcript: { segments: [], text: 'hello there' } }));
@@ -88,12 +101,27 @@ describe('runReplyEnrichment', () => {
         expect(scorer.score).toHaveBeenCalledWith('one two');
     });
 
-    it('returns pending without writing while the stage is still running', async () => {
+    it('returns pending without recording an outcome while the stage is still running', async () => {
         okPost(postView({ stage: 'pending' }));
 
         expect(await runReplyEnrichment('p1', { scorer })).toEqual({ status: 'pending' });
-        expect(update).not.toHaveBeenCalled();
+        expectOnlyAttemptStamp();
         expect(scorer.score).not.toHaveBeenCalled();
+    });
+
+    // The sweep orders its queue by `aiAttemptedAt` ascending, so a record that
+    // fails without being stamped would stay at the head of the queue forever
+    // and starve everything behind it. Stamping must therefore happen on the
+    // failure paths too — which is why it's written up front, before the work.
+    it.each([
+        ['a still-pending stage', () => okPost(postView({ stage: 'pending' }))],
+        ['a failed upstream read', () => callAntiphonyJson.mockResolvedValue({ ok: false, status: 502 })],
+    ])('stamps aiAttemptedAt even on %s', async (_label, arrange) => {
+        arrange();
+
+        await runReplyEnrichment('p1', { scorer });
+
+        expect(update).toHaveBeenCalledWith('p1', { aiAttemptedAt: expect.any(Date) });
     });
 
     it('records a terminal dead end when Antiphony fails the stage', async () => {
@@ -118,14 +146,20 @@ describe('runReplyEnrichment', () => {
         }));
     });
 
-    it('reports posts that never opted into transcription as backfill candidates', async () => {
+    it('retires posts that never opted into transcription instead of re-sweeping them forever', async () => {
         okPost(postView({}));
 
         expect(await runReplyEnrichment('p1', { scorer })).toEqual({
             status: 'unavailable', reason: 'not-requested',
         });
-        // Nothing written: these are recoverable via PATCH, not dead.
-        expect(update).not.toHaveBeenCalled();
+        // Must be terminal, not left `pending`: a record that stays pending is
+        // re-claimed by every sweep pass forever, burning an upstream GET each
+        // time and permanently occupying a slot in the bounded batch. The
+        // backfill re-opens these by rewriting `aiStatus: 'pending'`, so
+        // terminal here is recoverable, not final.
+        expect(update).toHaveBeenCalledWith('p1', expect.objectContaining({
+            aiStatus: 'skipped_too_short',
+        }));
     });
 
     it('short-circuits when the reply is already complete', async () => {
@@ -150,7 +184,7 @@ describe('runReplyEnrichment', () => {
         expect(await runReplyEnrichment('p1', { scorer: failing })).toMatchObject({ status: 'error' });
         // Crucially NOT marked complete/error in the record — a transient Gemini
         // outage must not permanently mark a good reply as unscoreable.
-        expect(update).not.toHaveBeenCalled();
+        expectOnlyAttemptStamp();
     });
 
     it('stays retryable when the upstream read fails', async () => {
@@ -160,7 +194,7 @@ describe('runReplyEnrichment', () => {
         });
 
         expect(await runReplyEnrichment('p1', { scorer })).toMatchObject({ status: 'error' });
-        expect(update).not.toHaveBeenCalled();
+        expectOnlyAttemptStamp();
     });
 
     it('treats ready-but-empty as retryable rather than scoring an empty string', async () => {
@@ -168,7 +202,7 @@ describe('runReplyEnrichment', () => {
 
         expect(await runReplyEnrichment('p1', { scorer })).toMatchObject({ status: 'error' });
         expect(scorer.score).not.toHaveBeenCalled();
-        expect(update).not.toHaveBeenCalled();
+        expectOnlyAttemptStamp();
     });
 
     it('runs without a Hono context', async () => {

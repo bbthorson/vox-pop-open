@@ -38,7 +38,16 @@ export async function enqueueReplyEnrichment(input: EnrichmentQueueInput): Promi
 
     // Mark first. If the optimistic attempt below throws, or the instance dies
     // mid-call, the reply is still on the books as needing enrichment.
-    await replyAppEnrichmentService.update(postId, { aiStatus: 'pending' });
+    //
+    // `aiAttemptedAt` is seeded here even though nothing has been attempted yet,
+    // because the sweep's query orders by it — and in Firestore, ordering by a
+    // field silently EXCLUDES documents that lack it. An unseeded doc would be
+    // invisible to the sweep forever, which is precisely the "pending with
+    // nothing to notice it" failure the sweep exists to prevent.
+    await replyAppEnrichmentService.update(postId, {
+        aiStatus: 'pending',
+        aiAttemptedAt: new Date(),
+    });
 
     // Optimistic single attempt — no retry, no poll. Expected to return
     // `pending` almost every time; it pays off only for a short reply that

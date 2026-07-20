@@ -70,7 +70,9 @@ interface ReplyFeedPanelProps {
  * the whole revert — the search wiring below (`useReplySearch` in `RepliesTab`,
  * the `isSearchMode` branches) is untouched and still works.
  *
- * See docs/tech-debt.md — Beta Punch List #12 (and #8 for the producer).
+ * See docs/tech-debt.md § #12b (flipping this flag) and § #8 (the producer that
+ * has to land first). Original #12 diagnosis is in
+ * docs/archive/tech-debt-resolved-2026H1.md.
  */
 const SEARCH_DISABLED_PENDING_TRANSCRIPTS = true;
 const SEARCH_DISABLED_REASON = 'Search needs transcripts — coming soon';

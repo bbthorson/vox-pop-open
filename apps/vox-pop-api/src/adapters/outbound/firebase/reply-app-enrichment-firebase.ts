@@ -80,4 +80,31 @@ export const firebaseReplyAppEnrichmentDependencies: ReplyAppEnrichmentDependenc
         if (Object.keys(update).length === 0) return;
         await enrichmentsCollection().doc(postId).set(update, { merge: true });
     },
+
+    async listByAiStatus(
+        aiStatus: NonNullable<ReplyAppEnrichmentRecord['aiStatus']>,
+        limit: number,
+    ): Promise<ReplyAppEnrichmentRecord[]> {
+        if (limit <= 0) return [];
+
+        // `orderBy('aiAttemptedAt')` is what makes the sweep fair rather than
+        // starving (see the port). Note the Firestore consequence: ordering by a
+        // field EXCLUDES documents that don't have it. Records written before
+        // `aiAttemptedAt` existed would be invisible to the sweep forever — so
+        // `enqueueReplyEnrichment` seeds it at creation, and every attempt
+        // rewrites it. Backfilling pre-existing docs is part of the #8 backfill.
+        //
+        // Requires the composite index (aiStatus ASC, aiAttemptedAt ASC) in
+        // firestore.indexes.json — Firestore's automatic single-field indexes
+        // don't cover equality + orderBy on a different field.
+        const snap = await enrichmentsCollection()
+            .where('aiStatus', '==', aiStatus)
+            .orderBy('aiAttemptedAt', 'asc')
+            .limit(limit)
+            .get();
+
+        // A drifted doc reads as absent (same posture as the point reads) rather
+        // than failing the whole sweep — one bad record must not stop the queue.
+        return snap.docs.map(parseDoc).filter((r): r is ReplyAppEnrichmentRecord => r !== null);
+    },
 };

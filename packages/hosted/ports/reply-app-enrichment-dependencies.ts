@@ -24,4 +24,20 @@ export interface ReplyAppEnrichmentDependencies {
 
     /** Merge-write a partial update (upserts). */
     setEnrichment(postId: string, update: ReplyAppEnrichmentUpdate): Promise<void>;
+
+    /**
+     * The reconciliation sweep's work queue (tech-debt #8): up to `limit`
+     * enrichment docs with the given `aiStatus`, **least-recently-attempted
+     * first** (`aiAttemptedAt` ascending, docs never attempted sorting first).
+     *
+     * The ordering is the contract, not an implementation detail. An
+     * unordered/id-ordered version would hand the sweep the same first N docs
+     * every pass, so a reply sitting behind a permanently-`pending` one would
+     * never be attempted. Callers must write `aiAttemptedAt` on every attempt
+     * to keep the rotation honest.
+     */
+    listByAiStatus(
+        aiStatus: NonNullable<ReplyAppEnrichmentRecord['aiStatus']>,
+        limit: number,
+    ): Promise<ReplyAppEnrichmentRecord[]>;
 }

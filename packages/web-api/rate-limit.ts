@@ -133,7 +133,7 @@ function isIpLiteral(ip: string): boolean {
  * every request on the stable GCLB IP. If apps/web sits behind the same
  * topology, this function has that same bug and these routes share one bucket.
  * Auditing that needs production XFF chains for *these* routes; see
- * `docs/tech-debt.md` § Beta Punch List.
+ * `docs/tech-debt.md` § "Needs observation before it can be sized".
  */
 export function extractClientIp(req: NextRequest): string {
     const forwarded = req.headers.get('x-forwarded-for');

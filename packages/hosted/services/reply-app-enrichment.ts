@@ -28,4 +28,16 @@ export class ReplyAppEnrichmentService {
     async update(postId: string, patch: ReplyAppEnrichmentUpdate): Promise<void> {
         await this.deps.setEnrichment(postId, patch);
     }
+
+    /**
+     * The reconciliation sweep's work queue — least-recently-attempted first.
+     * See the port for why that ordering is load-bearing.
+     */
+    async listByAiStatus(
+        aiStatus: NonNullable<ReplyAppEnrichmentRecord['aiStatus']>,
+        limit: number,
+    ): Promise<ReplyAppEnrichmentRecord[]> {
+        if (limit <= 0) return [];
+        return this.deps.listByAiStatus(aiStatus, limit);
+    }
 }

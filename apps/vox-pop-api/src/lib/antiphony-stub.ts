@@ -48,6 +48,17 @@ interface StubPost {
     /** Present ⇒ the post carries an audio embed. */
     audioUrl?: string;
     durationMs?: number;
+    /**
+     * Transcription stage, set by `PATCH /api/v1/posts/{id}` with
+     * `{ processing: { transcribe: true } }`. Absent ⇒ never opted in, which is
+     * what `runReplyEnrichment` reports as `not-requested`.
+     *
+     * The stub settles to `ready` immediately rather than modelling `pending`.
+     * Real Antiphony is asynchronous, so local dev sees the *post*-transcription
+     * state without the wait — enough to exercise the enrichment path, but note
+     * it does NOT reproduce the pending→ready timing the sweep exists to handle.
+     */
+    transcribe?: 'ready';
 }
 
 const cidFor = (postId: string) => `stub-cid-${postId}`;
@@ -175,6 +186,15 @@ function toPostView(p: StubPost, actingActor?: string): unknown {
                       $type: 'dev.antiphony.embed.audio#view',
                       url: p.audioUrl,
                       ...(p.durationMs ? { durationMs: p.durationMs } : {}),
+                      ...(p.transcribe
+                          ? {
+                                processing: { transcribe: p.transcribe },
+                                transcript: {
+                                    text: `Stub transcript for ${p.postId}.`,
+                                    segments: [],
+                                },
+                            }
+                          : {}),
                   },
               }
             : {}),
@@ -225,7 +245,7 @@ interface StubCallOptions {
  */
 export function stubUpstream(
     c: Context | null,
-    method: 'GET' | 'POST',
+    method: 'GET' | 'POST' | 'PATCH',
     path: string,
     opts: StubCallOptions,
 ): StubResponse {
@@ -293,6 +313,18 @@ export function stubUpstream(
     if (method === 'GET' && postMatch) {
         const p = posts.get(decodeURIComponent(postMatch[1]));
         if (!p) return errData(404, 'Post not found');
+        return okData(toPostView(p, actingActor));
+    }
+
+    // PATCH /api/v1/posts/{id} → request processing stages (tech-debt #8).
+    // Only `transcribe` is modelled; the other stages (denoise/trim/waveform/
+    // reprocess) parse fine and are accepted as no-ops, so a caller exercising
+    // them locally sees a success rather than a confusing 404.
+    if (method === 'PATCH' && postMatch) {
+        const p = posts.get(decodeURIComponent(postMatch[1]));
+        if (!p) return errData(404, 'Post not found');
+        const body = (opts.body ?? {}) as { processing?: { transcribe?: boolean } };
+        if (body.processing?.transcribe) p.transcribe = 'ready';
         return okData(toPostView(p, actingActor));
     }
 
