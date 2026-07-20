@@ -55,10 +55,11 @@ Learned the hard way during the 2026-07-20 rotation — all three of these cause
 real breakage:
 
 > **1. Never pipe `base64` straight into `--data-file=-`.** It emits a trailing
-> newline, which gets stored *in the secret*. `requireSystemAuth` calls
-> `expected.trim()` for its emptiness and length guards but compares with the
-> **raw** value, so a newline-suffixed secret passes every guard and then matches
-> nothing — total system-auth outage that reads as "token mismatch." Strip it:
+> newline, which gets stored *in the secret*. As of the 2026-07-20 hardening
+> `requireSystemAuth` trims `SYSTEM_AUTH_TOKEN` once at the source, so its guards
+> **and** the comparison all use the trimmed value — a newline-suffixed secret now
+> authenticates correctly rather than silently matching nothing. Strip it at write
+> time anyway, so what's stored is exactly the token:
 >
 > ```sh
 > head -c 32 /dev/urandom | base64 | tr -d '\n' \

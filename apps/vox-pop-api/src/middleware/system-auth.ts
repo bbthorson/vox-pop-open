@@ -90,8 +90,16 @@ const SYSTEM_AUTH_TOKEN_MIN_LENGTH = 32;
  */
 export const requireSystemAuth = (): MiddlewareHandler => {
     return async (c, next) => {
-        const expected = process.env.SYSTEM_AUTH_TOKEN;
-        if (!expected || expected.trim().length === 0) {
+        // Trim once at the source so the emptiness/length guards and the
+        // constant-time comparison all operate on the same value. A secret
+        // stored with trailing whitespace (e.g. base64 piped into
+        // `gcloud secrets versions add --data-file=-`, which appends a
+        // newline) otherwise passes every guard and then matches nothing —
+        // a silent, total system-auth outage (hit during the 2026-07-20
+        // rotation). Note that the caller-supplied token is also trimmed
+        // by extractBearer.
+        const expected = process.env.SYSTEM_AUTH_TOKEN?.trim();
+        if (!expected || expected.length === 0) {
             // Fail-closed — refusing the request is better than silently
             // letting it through. The deployment is misconfigured.
             logger.error(
@@ -101,14 +109,14 @@ export const requireSystemAuth = (): MiddlewareHandler => {
             return c.json(errorEnvelope(c, 'System auth not configured'), 503);
         }
 
-        if (expected.trim().length < SYSTEM_AUTH_TOKEN_MIN_LENGTH) {
+        if (expected.length < SYSTEM_AUTH_TOKEN_MIN_LENGTH) {
             // Token is set but too short to provide adequate security.
             // Fail-closed — refuse all requests until the secret is rotated.
             logger.error(
                 {
                     requestId: c.get('requestId'),
                     minLength: SYSTEM_AUTH_TOKEN_MIN_LENGTH,
-                    actualLength: expected.trim().length,
+                    actualLength: expected.length,
                 },
                 '[system-auth] SYSTEM_AUTH_TOKEN is too short; refusing (rotate to ≥32 chars)',
             );
