@@ -116,12 +116,16 @@ type UpstreamOutcome =
  * error page) — identical posture regardless of which caller is asking.
  */
 async function fetchUpstream(
-    c: Context,
+    c: Context | null,
     method: 'GET' | 'POST',
     path: string,
     opts: CallOptions,
 ): Promise<UpstreamOutcome> {
-    const requestId = c.get('requestId');
+    // `c` is nullable for callers that run OUTSIDE an inbound request — the
+    // enrichment consumer's reconciliation pass has no Hono context to borrow.
+    // Only two things here need one (the request-id header and `forwardQuery`),
+    // and both degrade cleanly; everything auth-related is process env.
+    const requestId = c?.get('requestId');
 
     // Local-dev short-circuit: serve the whole upstream from an in-memory
     // fixture so `dev:stack` renders data without the real Antiphony service
@@ -149,7 +153,7 @@ async function fetchUpstream(
     // Provide a base so a relative `c.req.url` (possible in some test / serverless
     // runtimes) can't throw `TypeError: Invalid URL`. Only `.search` is read, so
     // the base is otherwise irrelevant.
-    const qs = opts.forwardQuery ? new URL(c.req.url, 'http://localhost').search : '';
+    const qs = opts.forwardQuery && c ? new URL(c.req.url, 'http://localhost').search : '';
     const url = `${antiphonyBaseUrl()}${path}${qs}`;
 
     const headers: Record<string, string> = {
@@ -244,12 +248,12 @@ export async function proxyGetToAntiphony(
  * authoritative there, not something the BFF should paraphrase).
  */
 export async function callAntiphonyJson<T>(
-    c: Context,
+    c: Context | null,
     method: 'GET' | 'POST',
     path: string,
     opts: CallOptions = {},
 ): Promise<AntiphonyResult<T>> {
-    const requestId = c.get('requestId');
+    const requestId = c?.get('requestId') ?? 'no-request-context';
     const result = await fetchUpstream(c, method, path, opts);
     if (!result.ok) {
         return {

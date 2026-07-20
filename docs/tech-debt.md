@@ -9,15 +9,29 @@ Living registry of code-theory drift, deferred migrations, and open design
 questions. **This is the single source of truth for "what's left."** Update
 it when items are resolved or newly discovered.
 
-_Last updated: 2026-07-18 (**#12 resolved** — reply search now carries an honest disabled state behind a one-line revert flag, per the product call; **Drift #3 partially resolved** — a root `build:packages` on `pretypecheck`/`predev:stack` stops stale `dist/` phantom type errors, though the in-flight-dev-server case still wants path-mapping. The [Beta Punch List](#beta-punch-list-2026-07-16) is the active pre-beta priority list; #5 rate-limit bucket collision, #1 share alignment, #4a atproto opt-in removal, #3 recording indicator landed; #7 embeds closed as already-fixed. **#9 + #10 resolved 2026-07-17** — the Replies feed now honors its app-layer filters server-side (shared predicate + fill-loop pagination; Sort control removed pending an Antiphony `order` param), and local dev serves prompt/reply data via a BFF-boundary Antiphony stub; the local-dev config/doc drift (doctor, JDK 21, dev-login port, RSC base, apps/public env) was fixed in the same pass.)_
+_Last updated: 2026-07-20 (**#12 resolved** — reply search now carries an honest disabled state behind a one-line revert flag, per the product call; **Drift #3 partially resolved** — a root `build:packages` on `pretypecheck`/`predev:stack` stops stale `dist/` phantom type errors, though the in-flight-dev-server case still wants path-mapping. The [Beta Punch List](#beta-punch-list-2026-07-16) is the active pre-beta priority list; #5 rate-limit bucket collision, #1 share alignment, #4a atproto opt-in removal, #3 recording indicator landed; #7 embeds closed as already-fixed. **#9 + #10 resolved 2026-07-17** — the Replies feed now honors its app-layer filters server-side (shared predicate + fill-loop pagination; Sort control removed pending an Antiphony `order` param), and local dev serves prompt/reply data via a BFF-boundary Antiphony stub; the local-dev config/doc drift (doctor, JDK 21, dev-login port, RSC base, apps/public env) was fixed in the same pass.)_
 
 _2026-07-19: **Antiphony enrichment is live** (product owner) — the external gate
 on **#8** is lifted, and the item is restructured below as **two chained
-pipelines** rather than one. A **webhook service is being built in Antiphony**
-(product owner, 2026-07-19) to replace the polling strategy this doc previously
-assumed; #8's consumer is blocked on its deploy. **#2** narrowed further — both
-remaining suspects are now **empirically ruled out**, leaving the origin theory
-as the only one standing._
+pipelines** rather than one. A **webhook was spec'd in Antiphony**
+(`spec/enrichment-webhooks`, proposed 2026-07-19) — but it is **a design doc on
+an unmerged branch with no implementation**, and its own spec makes the **pull
+path authoritative and the reconciliation sweep permanent**, so **#8's consumer
+is not blocked**: build pull-first, and the webhook later swaps the trigger, not
+the logic. **#2** narrowed further — both remaining suspects are now
+**empirically ruled out**, leaving the origin theory as the only one standing.
+**AT Proto 3c settled** — it is profile publishing; the Bluesky-post work is
+Phase 4c, which shipped and was deleted, and is now **untracked**._
+
+_2026-07-20: **#8's consumer built pull-first** — `runReplyEnrichment` + Gemini
+scorer + the `transcribe: true` opt-in, plus a BFF-side blocker found while
+building it (`AudioEmbedViewSchema` didn't model `processing`, and Zod strips
+unknown keys, so the BFF was **silently discarding stage state at its own
+boundary**). The webhook payload was confirmed against the **published** docs at
+`docs.antiphony.dev` — identical to the unmerged spec, so that contract is
+settled. **#8 was also split**: it had been two unrelated items under one number,
+and the video/waveform half is now **[#8b](#8b)**. **#8 is not closed** — the
+reconciliation sweep is unwired, so replies still aren't scored in practice._
 
 > **2026-06-02 finalization pass.** The auth/identity migration is **complete
 > end-to-end** (typed `AuthPort` + adapters; all consumers on
@@ -68,7 +82,7 @@ landed (#7 was already fixed when re-checked). Everything still open was found
 | ~~1st~~ | ~~**#9** — Replies tab's filters silently dead~~ | ✅ **Resolved 2026-07-17** — the BFF feed now honors `promptId`/`status`/`readStatus`/date with a shared predicate + fill-loop pagination; archived replies no longer leak into the live inbox. See the [Landed](#-landed-2026-07-17) note. |
 | ~~2nd~~ | ~~**#10** — no local end-to-end path~~ | ✅ **Resolved 2026-07-17** — BFF-boundary Antiphony stub; see the [Landed](#-landed-2026-07-17) note. |
 | ~~also now~~ | ~~**#12** — reply search matches nothing~~ | ✅ **Resolved 2026-07-18** — product call was the honest disabled state; shipped behind a one-line revert flag. See the [Landed](#-landed-2026-07-18) note. |
-| **1st** | **#8** — enrichment producer is a no-op stub | ⚡ **Unblocked 2026-07-19 — Antiphony enrichment is live.** Now framed as [two chained pipelines](#-unblocked-2026-07-19--antiphony-enrichment-is-live); backfill via `PATCH` + `reprocess`. **Consumer is waiting on the in-flight Antiphony webhook** — don't build a poller. **Nothing has scored a reply since F3**, so the sentiment UI still promises a completion that can't happen. |
+| **1st** | **#8** — reply AI scoring pipeline | 🚧 **In progress 2026-07-20 — pull-first consumer built, sweep not wired.** _(Scope narrowed the same day: the video/waveform half split out to **#8b**.)_ `runReplyEnrichment` + Gemini scorer + the `transcribe: true` opt-in are in; found and fixed a BFF-side blocker (the embed view silently dropped `processing`). **Remaining: the reconciliation sweep** (needs a scheduling-infra decision — no `onSchedule`/Cloud Tasks precedent in this repo), `GEMINI_API_KEY` in the BFF env, and a `PATCH` backfill for pre-existing replies. Until the sweep lands the create seam sees `pending` almost every time, so **replies still aren't being scored in practice**. |
 | then | **#2** (origin theory is the [last suspect standing](#open--needs-diagnosis-before-it-can-be-sized) — one console line closes it) / XFF diagnosis, **#4b** (redesign, deliberately deferred) | |
 
 **The pattern worth noticing:** #9 and #12 are both *correct code with absent or
@@ -640,13 +654,34 @@ below — all three (#13, #14, #15) were then done in the same pass.
   why it read as open. If "embeds unfinished" still means something, it's a
   product-completeness question that needs restating from scratch — the audit
   this entry asked for has no findings left to act on.
-- **#8 — Enhancements need rewiring.** Video creation (`functions/src/services/
-  videoService.ts`, `functions/src/callable/generateVideo.ts`) and sentiment
-  analysis, both currently in `functions/`. Whether video becomes a split
-  service with Antiphony is **an open product/architecture decision, not yet
-  made** — this item is not ready to start. Related: Architecture Drift #1
-  below covers the same `functions/` files' adapter-layer drift; the two should
-  be resolved together rather than touching those files twice.
+- **#8 — Reply AI scoring pipeline** (sentiment / energy / engagement /
+  `aiSummary`). **In progress** — see the 2026-07-20 status block below for what
+  is built and the three concrete steps left.
+
+  > **✂️ Split 2026-07-20.** This entry was *"#8 — Enhancements need rewiring"*
+  > and covered **two unrelated pieces of work** under one number: the reply
+  > scoring pipeline, and rewiring the video/waveform enhancements in
+  > `functions/`. That conflation is most of why the item read as vague and
+  > un-startable for months — one half was a finishable engineering task, the
+  > other was blocked on a product decision nobody had made, and bundling them
+  > meant the finishable half inherited the blocked half's "not ready to start".
+  >
+  > **#8 is now the scoring pipeline only.** The enhancement rewiring moved to
+  > **[#8b](#8b)** — including the Architecture Drift #1 coupling, which belongs
+  > with the `functions/` files, not with this. The number stayed on this half
+  > deliberately: every cross-reference to "#8" in this doc (#12's transcript
+  > dependency, the two-pipeline note, the schema-distribution note) already
+  > means the enrichment pipeline, so renumbering *this* half would have
+  > invalidated them all.
+  >
+  > **Why `#8b` and not the next free integer:** there isn't one that's safe.
+  > This doc runs two numbering series — the tech-debt items (#1–#12) and the
+  > punch list — and the punch list already uses #13/#14/#15, so a bare "#13"
+  > would be ambiguous on sight. It has been bitten by exactly this before (see
+  > the #8→#9 collision note in the punch-list section). The `#4a`/`#4b`
+  > suffix idiom already in use here sidesteps both series and encodes the
+  > provenance for free. Only the split-off half is suffixed: renaming this one
+  > to `#8a` would have broken the cross-references it was kept for.
 
   > **Sharpened 2026-07-17 — this is bigger than "rewiring", and it is
   > beta-facing.** The reply-enrichment **producer is a no-op**:
@@ -786,30 +821,100 @@ below — all three (#13, #14, #15) were then done in the same pass.
   > **zero sends**. That one-line opt-in is a prerequisite for every *new* reply;
   > `PATCH` covers the existing ones.
   >
-  > ### 🔨 Webhook — being built in Antiphony (product owner, 2026-07-19)
+  > ### 🔨 Webhook — spec'd in Antiphony, NOT yet built (read against source 2026-07-19)
   >
-  > **This supersedes the polling strategy this doc previously assumed.** A basic
-  > webhook service is in flight in the `bbthorson/antiphony` repo; payload types
-  > will ship via the **`@antiphony/shared` npm package**, so the consumer should
-  > take them from there rather than hand-rolling a shape.
+  > **Status corrected.** Read directly from the `bbthorson/antiphony` checkout
+  > (`~/Code/antiphony`, branch `spec/enrichment-webhooks`, commit `4fe0fe2`
+  > *"spec(processing): enrichment stage-settled webhooks"*): what exists is
+  > **`specs/enrichment-webhooks.md`, a 174-line design doc marked `Status:
+  > proposed 2026-07-19`** — on an unmerged branch, with an "Implementation
+  > sketch (for the follow-up PR)" at the end. There is **no implementation**:
+  > grepping the repo for `X-Antiphony-Signature` / `webhookUrl` /
+  > `ANTIPHONY_APP_WEBHOOK` returns **zero hits**. Nothing is deployed.
   >
-  > **#8's consumer is blocked on that deploy.** Don't build a poller in the
-  > meantime — it would be thrown away.
+  > **⚠️ There will be no deploy signal to wait for.** The spec states the
+  > webhook is *"Not a public API surface … no OpenAPI change, same as the
+  > `/system/*` plumbing."* Confirmed: `api.antiphony.dev/openapi.json` (v0.4.0,
+  > fetched 2026-07-19) lists only the five `/posts` + `/audio` paths. **Polling
+  > the OpenAPI spec will never tell you the webhook shipped** — the only signal
+  > is the Antiphony repo itself.
   >
-  > **What to ask of the payload:** `postId`, *which* processing step completed,
-  > and the **terminal status** (`ready` / `failed` / `skipped`) — not merely
-  > "something changed". A webhook that forces a follow-up `GET` to learn what
-  > happened buys very little.
+  > **Correction — payload types will NOT ship via `@antiphony/shared`.** The
+  > previous note said to take them from the package. The spec's step 6 says the
+  > opposite: *"Versions — none. Internal outbound integration; no contract or
+  > exported-type change."* (`@antiphony/shared` is still 0.4.0, published
+  > 2026-07-11, pre-dating the spec.) The consumer **must** define the payload
+  > shape locally. It is five fields:
   >
-  > > **⚠️ Build the reconciliation sweep anyway — the webhook does not remove
-  > > it.** Deliveries get dropped (receiver down mid-deploy, a 500 on our side,
-  > > retry budget exhausted). If the webhook is the *only* trigger, every
-  > > dropped delivery is a reply **permanently stuck in pending**, with nothing
-  > > to notice it. That is precisely the failure class this codebase keeps
-  > > shipping — #9 and #12 were both *correct code with absent data and no
-  > > error*. Write a `pending` marker when we create/PATCH, and run a scheduled
-  > > sweep that advances stragglers. The webhook then delivers latency; the
-  > > sweep delivers the guarantee.
+  > ```ts
+  > type StageSettledEvent = {
+  >   originAppId: string;                                  // tenant; ours is voxpop
+  >   postId: string;
+  >   stage: 'denoise' | 'trim' | 'transcribe' | 'waveform';
+  >   status: 'ready' | 'failed' | 'skipped';                // terminal only; never `pending`
+  >   occurredAt: string;                                    // ISO; ordering + replay detection
+  > };
+  > ```
+  >
+  > Auth is **HMAC-SHA256 over the raw body**, `X-Antiphony-Signature:
+  > sha256=<hex>`, keyed by a per-tenant secret — *not* a bearer token. The
+  > receiver recomputes and constant-time-compares, and must reject skewed
+  > `occurredAt` to blunt replay. Note this means the BFF needs a **raw-body**
+  > route (Hono's JSON parsing discards the exact bytes the signature covers).
+  >
+  > #### ✅ The consumer is NOT blocked — this reverses the previous guidance
+  >
+  > The prior note said *"blocked on that deploy; don't build a poller, it would
+  > be thrown away."* **Antiphony's own spec contradicts that**, in a section
+  > titled *"The webhook is an accelerator, not a source of truth"*:
+  >
+  > > *"The authoritative record of enrichment state is the post's `processing`
+  > > map in Firestore, readable via the view. The webhook is a latency
+  > > optimization over that pull state — never a second source of truth … The
+  > > BFF must therefore still be able to reconcile from the view."*
+  >
+  > Delivery is explicitly **best-effort** — bounded timeout, a couple of
+  > retries, then *"logged and swallowed"*, with no queue and no dead-letter. And
+  > the spec's *"What this is NOT"* names the sweep as a permanent peer, not a
+  > casualty: *"Not a replacement for the reconciliation sweep … They cover
+  > different failures; both are wanted."*
+  >
+  > **So the pull path is permanent by design, and building it is not throwaway
+  > work.** Build the consumer **pull-first** — read `embed.processing.transcribe`
+  > from the post view, driven by a `pending` marker + scheduled sweep. When the
+  > webhook eventually ships it **swaps the trigger, not the logic**: the handler
+  > verifies the HMAC and calls the same code the sweep calls. That is a
+  > cheap seam to leave, and it means #8 can start now.
+  >
+  > The one thing genuinely worth waiting for is *tuning* — don't tighten the
+  > sweep interval to compensate for absent push latency, since the webhook will
+  > relieve it.
+  >
+  > > **⚠️ Build the reconciliation sweep regardless — it is now doubly
+  > > required.** It was already required because deliveries get dropped
+  > > (receiver down mid-deploy, a 500 on our side, retry budget exhausted); the
+  > > spec confirms a specific window where a stage settles, fires, then dies
+  > > before releasing its lease — redelivery *won't re-settle it*, so that
+  > > stage's webhook is **"more likely lost than duplicated."** If push were the
+  > > only trigger, each drop is a reply **permanently stuck in pending** with
+  > > nothing to notice it — precisely the failure class this codebase keeps
+  > > shipping (#9 and #12 were both *correct code with absent data and no
+  > > error*). The webhook delivers latency; the sweep delivers the guarantee.
+  >
+  > #### Dedupe rule — "latest wins", NOT "ignore if seen"
+  >
+  > Easy to get backwards, and the spec is explicit. Delivery is
+  > **at-least-once**, but a repeated `(postId, stage)` is not always a
+  > duplicate: when a byte-mutating stage re-runs, the derived stages legitimately
+  > go `ready → pending → ready`, and that second `ready` describes a **new,
+  > recomputed artifact**. Suppressing it as "already seen" would pin the
+  > enrichment to a stale transcript. Key on `(postId, stage)` and **take the
+  > latest**, using `occurredAt` as the tiebreaker.
+  >
+  > **The payload deliberately carries no artifact** (no transcript text, no
+  > peaks, no URL) — the status tells the BFF whether the artifact is worth
+  > fetching, and the hydrated `GET` is where it fetches it. So a
+  > `waveform: skipped` needs no GET at all; a `transcribe: ready` invites one.
   >
   > ### Decide before writing the enrichment record
   >
@@ -819,6 +924,83 @@ below — all three (#13, #14, #15) were then done in the same pass.
   > enrichment record later. Poll/verify target either way:
   > `embed.processing.transcribe`, enum `pending | ready | failed | skipped`.
   >
+  > ### 🚧 IN PROGRESS 2026-07-20 — pull-first consumer built
+  >
+  > Built on branch `docs/tech-debt-antiphony-enrichment-live`, following the
+  > pull-first guidance above. **The scoring pipeline now exists end to end**;
+  > what remains is the trigger that catches stragglers.
+  >
+  > The webhook payload was cross-checked against the **published** docs
+  > (`docs.antiphony.dev/build-your-own/overview/`, 2026-07-20). They match the
+  > unmerged spec exactly — same five fields, same `X-Antiphony-Signature:
+  > sha256=<hex>` HMAC, same "accelerator, not a source of truth" framing, same
+  > latest-wins dedupe. **The payload contract above is confirmed, not
+  > provisional.** Still no implementation and still no deploy.
+  >
+  > **A blocker in OUR code, found while building:** `AudioEmbedViewSchema`
+  > didn't model `processing` at all. Zod strips unknown keys, so the BFF was
+  > **silently discarding stage state at its own boundary** — nothing downstream
+  > could tell "transcript not requested" from "still pending". The pull path was
+  > unbuildable until this was fixed, and no amount of Antiphony-side progress
+  > would have revealed it. Fixed in `packages/shared/types/audio.ts`
+  > (`ProcessingStateSchema`).
+  >
+  > | | |
+  > |---|---|
+  > | `packages/shared/types/audio.ts` | `processing` on the embed view (the fix above) |
+  > | `reply-creation.ts` | **sends `processing: { transcribe: true }`** — the 2026-07-17 decision, finally implemented |
+  > | `lib/reply-enrichment.ts` (new) | `runReplyEnrichment(postId)` — the whole job, as a function of a post id |
+  > | `lib/reply-scorer.ts` (new) | Gemini text→scores, injection hardening ported from `functions/src/services/aiService.ts` |
+  > | `enrichment-queue.ts` | no longer a no-op: marks `aiStatus: 'pending'`, takes one optimistic shot |
+  >
+  > 13 new tests; full BFF suite 496 green, typecheck + lint clean.
+  >
+  > **Decisions taken while building** (the "decide before writing" question
+  > above, now answered):
+  > - **Scored `text`, not `segments`** — the beta-sized choice, as suggested.
+  > - **Transcription is NOT copied into the enrichment record.** `transcription`
+  >   there stays the fallback slot for when Antiphony transcription is off;
+  >   `composeReplyViews` reads Antiphony-first, so a copy would be a second
+  >   source that goes stale the moment a stage re-runs.
+  > - **Scoring lives in the BFF, not `functions/`.** It is text-in/text-out, so
+  >   it never touches audio bytes — the "audio storage + signing ownership"
+  >   question stays un-gating, as predicted.
+  > - **`enrichAudio` in `functions/` was deliberately NOT ported.** It bundles
+  >   transcription *and* scoring against audio; reusing it would pay for
+  >   transcription twice and produce two divergent transcripts per recording.
+  > - **Failure posture: transient errors never write a terminal status.** A
+  >   Gemini outage leaves the record `pending` for the sweep to retry. Only
+  >   Antiphony's own `failed`/`skipped` writes a dead end.
+  >
+  > #### ⛔ What is NOT done — the sweep, and it is the guarantee
+  >
+  > `runReplyEnrichment` is trigger-agnostic and idempotent, but **the only
+  > trigger wired today is the create seam**, which will observe `pending`
+  > essentially every time (the post id comes back long before transcription
+  > finishes). **So in practice almost nothing gets scored yet.** The optimistic
+  > attempt is a cheap win for short replies, not a mechanism.
+  >
+  > This is the doubly-required sweep from the warning above, and it needs an
+  > **infra decision that has no precedent in this repo**: there are zero
+  > `onSchedule` functions and zero Cloud Tasks usage anywhere. Options are a
+  > scheduled Cloud Function, Cloud Scheduler → an authenticated BFF
+  > `/system/*` route, or Cloud Tasks. The query target already exists —
+  > `enrichments/replies/items` where `aiStatus == 'pending'` — because
+  > `enqueueReplyEnrichment` now writes that marker. **Don't tighten the interval
+  > to compensate for absent push latency** (per the tuning note above).
+  >
+  > Also still open, both small:
+  > - **`GEMINI_API_KEY` is not in the BFF environment.** `scoringConfigured()`
+  >   gates on it and leaves records untouched at `pending` when absent — so
+  >   enabling the key later lets the sweep pick them up rather than finding them
+  >   wrongly marked terminal. Needs the Secret Manager / `apphosting.yaml` wiring
+  >   that `functions/` already has.
+  > - **Backfill.** Every pre-existing reply returns `unavailable /
+  >   not-requested` — it never opted in. `PATCH /api/v1/posts/{id}` with
+  >   `{ processing: { transcribe: true } }` fixes each one in place (no
+  >   re-upload); note `callAntiphonyJson` is `'GET' | 'POST'` today and needs
+  >   `PATCH` added.
+  >
   > ### Knock-on: #12 becomes reversible
   >
   > Once transcripts land, `/replies/search` has a real corpus and #12's
@@ -827,6 +1009,38 @@ below — all three (#13, #14, #15) were then done in the same pass.
   > backfill**, though: flipping it while only post-cutover replies have
   > transcripts brings back a quieter version of the original bug, where search
   > silently can't see older replies.
+
+- <a id="8b"></a>**#8b — Enhancement rewiring: video + waveform.** Split out of
+  #8 on 2026-07-20 (see that entry for why). Covers the two `functions/`-hosted
+  enhancements that are **not** part of the scoring pipeline:
+  `functions/src/services/videoService.ts`, `functions/src/callable/
+  generateVideo.ts`, and `functions/src/services/waveformService.ts`.
+
+  **Blocked on a product/architecture decision, not on engineering.** Whether
+  video becomes a split service with Antiphony has not been decided — so this
+  item is *not ready to start*, and that was always true of this half. Nothing
+  in the 2026-07-19/20 Antiphony work changes it: enrichment going live and the
+  webhook spec both concern the audio→transcript path, which video doesn't use.
+
+  **Resolve together with Architecture Drift #1**, which covers adapter-layer
+  drift in the same files. Doing them separately means touching `videoService.ts`
+  twice. This coupling is the main reason the item is worth keeping numbered
+  rather than folding into Drift #1 outright — the product decision has to land
+  first, and Drift #1 shouldn't wait on it for the *other* files it covers.
+
+  > **New information 2026-07-19 — `waveform` may be a deletion, not a
+  > refactor.** Antiphony's `POST`/`PATCH /api/v1/posts` now accept a `waveform`
+  > processing flag, and the hydrated view carries
+  > `embed.waveform` + `embed.processing.waveform`. We compute waveforms
+  > ourselves in `waveformService.ts` (141 lines), which is sitting on Drift #1
+  > awaiting adapter-ization. **If Antiphony's stage is equivalent, that file is
+  > deletable rather than refactorable** — resolving drift by deletion beats
+  > resolving it by abstraction. Check this *before* doing any Drift #1 work on
+  > that file; the BFF already models `processing.waveform` as of 2026-07-20, so
+  > the comparison is cheap to run.
+  >
+  > Note the same question does **not** apply to `videoService.ts` — Antiphony
+  > has no video surface, so that one is a genuine build-or-split decision.
 
 ---
 
@@ -1102,6 +1316,37 @@ so remounts are no-ops.
 > `system-atproto-session`, `system-atproto-state`, `system-bluesky-identity`).
 > Nothing publishes to a PDS today. The *intent* below still holds; it is a
 > **from-scratch build**, not a follow-up on existing code.
+
+> **✅ "Is 3c about posting to Bluesky?" — SETTLED 2026-07-19. No: 3c is
+> profile publishing.** The question was raised because the label reads like
+> post publishing. Checked against three independent sources, all agreeing:
+>
+> 1. **The numbering is a collision, and that is the whole confusion.**
+>    **Phase 4c** = *prompt* publishing (posting to a PDS / Bluesky) — that is
+>    the reading that felt right, and it is a real thing that existed.
+>    **3c** is one of the numbered **follow-ups (3c–3e)** to Phase 4c, first
+>    written in `a221a72a` and unchanged since: *"3c — Profile publishing
+>    (~3h)."* Two adjacent atproto items, one digit apart, different work.
+> 2. **The lexicons are actor records, not post records.** 3c publishes via
+>    `NSID.Profile` (`com.voxpop.actor.profile`) / `NSID.ActorProfile`
+>    (`dev.antiphony.actor.profile`) — `packages/shared/nsid.ts:15,20`, both
+>    mapping to the `users` collection. Post publishing would go through
+>    `NSID.AudioPost` (`dev.antiphony.audio.post`), which 3c never touches.
+> 3. **`specs/channels.md:251` independently describes it the same way** —
+>    *"Profile publishing (3c) is the channel's Configure action"*.
+>
+> So the registry description is correct and needs no restructuring.
+>
+> **But the instinct behind the question found a real gap.** Posting prompts to
+> Bluesky *did* ship — Phase 4c MVP, PR #509 (`docs/roadmap.md:14`: *"✅ MVP
+> complete … AT URI round-trip lookup is functional"*) — and was then **deleted**:
+> the `/api/v1/atproto/publish-prompt` route in F7 A2 pt.2, the
+> `profileRecordToLexicon` transformer with `packages/core` in E2. **Nothing in
+> this registry tracks bringing it back.** The section below covers only 3c
+> (profile) and the publish-status UI. If prompts-to-Bluesky is still wanted,
+> it is **untracked work needing a fresh entry**, not a sub-task of 3c — and it
+> would be a from-scratch rebuild against Antiphony + the DPoP constraint below,
+> not a revert of #509.
 
 Optional AT Protocol publishing polish. Reply publishing is **blocked
 separately** — deferred until AT Protocol supports private posts (replies carry

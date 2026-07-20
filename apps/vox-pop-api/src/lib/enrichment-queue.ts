@@ -1,27 +1,27 @@
 import { logger } from './logger.js';
+import { replyAppEnrichmentService } from '../adapters/outbound/firebase/reply-app-enrichment-service.js';
+import { runReplyEnrichment } from './reply-enrichment.js';
 
 /**
- * Stub for the F4-scoped async reply-enrichment pipeline (AI transcription,
- * sentiment, summary). Deliberately a no-op for F3 ("write ops") — this is
- * the producer-side seam so create-reply's write path is complete now and F4
- * only has to add a real consumer, not touch the write path again.
+ * Producer side of the reply-enrichment pipeline (tech-debt #8).
  *
- * Why not build the real pipeline here: the old Firestore-trigger consumer
- * (`functions/src/triggers/replies.ts::transcribeAndScore`) is dead on
- * arrival for Antiphony-backed replies — it fires on `replies/{id}` in this
- * project's Firestore, which no longer receives writes now that replies are
- * Antiphony posts. A real replacement needs two decisions this PR
- * deliberately doesn't make: where the F4 consumer lives (a `functions/`
- * HTTP trigger? inside `apps/vox-pop-api` itself? a new tier-2 service?) and
- * how it reads the audio bytes, which depends on the still-open
- * "audio storage + signing ownership" decision in
- * `specs/stream4-forward-plan.md`. Building a real queue now would bake in a
- * guess on both.
+ * Was a deliberate no-op from F3 until 2026-07-20. Two things unblocked it:
+ * Antiphony's enrichment service went live (so a transcript can actually
+ * exist), and reading Antiphony's webhook spec established that the pull path
+ * is authoritative and permanent — so this could be built now rather than
+ * waiting on a webhook that is still only a design doc. See
+ * `reply-enrichment.ts` for that reasoning in full.
  *
- * When F4 lands: replace the body with a real enqueue (Cloud Tasks is the
- * likely fit — point-to-point, no topic/subscription infra needed for a
- * single producer/single consumer, and this repo has no existing Pub/Sub or
- * Cloud Tasks precedent either way).
+ * **What this does NOT do: wait.** At the create seam the transcript is always
+ * `pending` — the post id comes back from Antiphony the instant the post is
+ * written, long before audio processing finishes. Blocking or polling here
+ * would hold a Cloud Run request open for the length of a transcription job, on
+ * the response path of a user-facing write, to win a few seconds against a
+ * sweep that has to exist anyway. So this marks the reply as awaiting
+ * enrichment and takes one cheap optimistic shot.
+ *
+ * The `pending` marker is the load-bearing part: it is what makes a reply
+ * *findable* later. Without it a dropped enrichment is invisible.
  */
 
 export interface EnrichmentQueueInput {
@@ -34,5 +34,20 @@ export interface EnrichmentQueueInput {
 }
 
 export async function enqueueReplyEnrichment(input: EnrichmentQueueInput): Promise<void> {
-    logger.info({ ...input }, '[enrichment-queue] would enqueue reply enrichment (F4 stub, no-op)');
+    const { postId } = input;
+
+    // Mark first. If the optimistic attempt below throws, or the instance dies
+    // mid-call, the reply is still on the books as needing enrichment.
+    await replyAppEnrichmentService.update(postId, { aiStatus: 'pending' });
+
+    // Optimistic single attempt — no retry, no poll. Expected to return
+    // `pending` almost every time; it pays off only for a short reply that
+    // Antiphony happened to finish fast. `runReplyEnrichment` is idempotent, so
+    // a wasted attempt costs one upstream GET.
+    try {
+        const outcome = await runReplyEnrichment(postId);
+        logger.info({ postId, outcome: outcome.status }, '[enrichment-queue] initial attempt');
+    } catch (err) {
+        logger.error({ err, postId }, '[enrichment-queue] initial attempt threw');
+    }
 }

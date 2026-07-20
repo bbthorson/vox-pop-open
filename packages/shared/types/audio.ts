@@ -91,6 +91,35 @@ export const TimedTranscriptSchema = z.object({
 export type TimedTranscript = z.infer<typeof TimedTranscriptSchema>;
 
 /**
+ * State of one Antiphony audio-enrichment stage. `pending` is the only
+ * non-terminal value — the other three all mean "this stage will not change
+ * again unless something re-triggers it", which is what makes them safe to
+ * branch on without re-polling.
+ */
+export const ProcessingStageStateSchema = z.enum(['pending', 'ready', 'failed', 'skipped']);
+export type ProcessingStageState = z.infer<typeof ProcessingStageStateSchema>;
+
+/**
+ * Antiphony's per-stage enrichment status map, carried on the hydrated embed.
+ *
+ * **This is the authoritative record of enrichment state** — Antiphony's
+ * `specs/enrichment-webhooks.md` is explicit that the stage-settled webhook is
+ * "a latency optimization over that pull state — never a second source of
+ * truth". So the Vox Pop consumer reads *this*, and a webhook (unbuilt) would
+ * only tell it when to look.
+ *
+ * Stages are individually optional: a post only carries the ones it opted into
+ * via `processing` on `POST`/`PATCH /api/v1/posts`.
+ */
+export const ProcessingStateSchema = z.object({
+    transcribe: ProcessingStageStateSchema.optional(),
+    denoise: ProcessingStageStateSchema.optional(),
+    trim: ProcessingStageStateSchema.optional(),
+    waveform: ProcessingStageStateSchema.optional(),
+});
+export type ProcessingState = z.infer<typeof ProcessingStateSchema>;
+
+/**
  * `dev.antiphony.embed.audio#view` — HYDRATED shape. Carries a resolved,
  * playable URL (a signed Storage URL in the centralized deployment) and the
  * transcript lifted from the enrichment record at read time.
@@ -105,6 +134,17 @@ export const AudioEmbedViewSchema = z.object({
     waveform: z.array(z.number().int().min(0).max(100)).max(1000).optional(),
     /** Lifted from the transcript enrichment record; absent until transcription completes. */
     transcript: TimedTranscriptSchema.optional(),
+    /**
+     * Per-stage enrichment status. Absent on posts that opted into no stages.
+     *
+     * Added 2026-07-20 (tech-debt #8). Antiphony has always returned this, but
+     * this schema didn't model it — and Zod strips unknown keys, so the BFF was
+     * silently discarding stage state at its own boundary. Nothing downstream
+     * could tell "transcript not requested" from "transcript still pending",
+     * which is precisely the distinction the pull-first enrichment consumer
+     * branches on.
+     */
+    processing: ProcessingStateSchema.optional(),
 });
 export type AudioEmbedView = z.infer<typeof AudioEmbedViewSchema>;
 

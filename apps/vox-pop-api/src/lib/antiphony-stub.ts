@@ -224,7 +224,7 @@ interface StubCallOptions {
  * masquerading as a misconfigured upstream.
  */
 export function stubUpstream(
-    c: Context,
+    c: Context | null,
     method: 'GET' | 'POST',
     path: string,
     opts: StubCallOptions,
@@ -232,7 +232,7 @@ export function stubUpstream(
     // The BFF bakes the query into `path` for /posts reads; org proxies use
     // forwardQuery against the inbound request. Support both.
     const url = new URL(path, 'http://stub');
-    if (opts.forwardQuery) {
+    if (opts.forwardQuery && c) {
         const inbound = new URL(c.req.url, 'http://stub').searchParams;
         inbound.forEach((v, k) => url.searchParams.set(k, v));
     }
