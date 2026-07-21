@@ -33,11 +33,11 @@ readable once it hit 1,650 lines, 85% of which was archaeology.
 | — | Relationships tab surfaces nothing | Explained — mostly expected | Nothing now; one latent phone-replier bug to fix before telephony |
 | — | Telephony deploy | Not deployed | Cloud Run backend + base-URL config |
 | — | XFF trusted-proxy hop count | Needs prod data | Read real XFF chains |
-| **#8b** | Enhancement rewiring (video + waveform) | ⛔ Blocked | Product decision on video-vs-Antiphony |
-| **Drift #1** | `functions/` outside the adapter layer | ⛔ Blocked | Coupled to #8b — same files |
+| **#8b** waveform | Delete redundant `waveformService.ts` | ✅ Unblocked | Antiphony returns `embed.waveform`; just delete + Drift #1 |
+| **#8b** video | Video enhancement rewiring | ⛔ Blocked | Product decision on video-vs-Antiphony |
+| **Drift #1** | `functions/` outside the adapter layer | ⛔ Blocked | Coupled to #8b video — same files |
 | **#4b** | New-prompt creation redesign | Deferred | It's a real design project |
-| — | AT Protocol 3c (profile publishing) | Deferred | DPoP session-portability question |
-| — | Prompts → Bluesky | **Untracked** | Needs a decision: rebuild or drop |
+| — | AT Proto profile import at signup | Optional | One-time seed from Bluesky profile (3c publish dropped) |
 | — | `[doc-only]` tail | Parked | Named triggers; see § Deferred |
 
 **#8 (reply AI scoring) closed 2026-07-21** — pipeline live and verified in prod,
@@ -45,6 +45,36 @@ moved to the archive. Everything now open is blocked on a decision, waiting on a
 observation, or deliberately deferred; the one latent code bug is the
 phone-replier drop in the Relationships tab (below), which is gated on the
 unbuilt identity-hydration work.
+
+### Recommended order for a fresh session
+
+The remainder splits by **what unblocks it** — most is waiting on a product
+decision, not on engineering time. A cold session should work these in order:
+
+1. **Decisions only the product owner can make (these gate the most).**
+   - **Video / #8b video + Drift #1** — decide video-vs-Antiphony. (The *waveform*
+     half is already resolved — see Tier 2.) This is now the **only** open product
+     decision; AT Protocol publishing (prompts *and* profile/3c) is all dropped.
+2. **Small, unblocked tasks (just do them, no decision needed).**
+   - **Delete `waveformService.ts`** — Antiphony returns `embed.waveform` and the
+     shared schema already carries it (confirmed 2026-07-21); the local computation
+     is dead. Deletion also shrinks Drift #1. See § #8b.
+   - **XFF hop count** — read the rate-limiter's `xff diagnostic` log line in prod,
+     then port the 2-hop logic or document why apps/web differs. **Don't fix blind.**
+3. **Launch track (own effort, gated on Twilio setup).**
+   - **Telephony deploy** — `deploy-telephony.yml` + the
+     `NEXT_PUBLIC_TELEPHONY_BASE_URL` landmine + Twilio secrets. Fix the
+     **Relationships-tab Cause 2** (phone-replier drop) in the *same* effort — it's
+     the same identity-hydration seam, not a standalone task.
+4. **Parked — no action until a named trigger fires.** Everything under *Deferred
+   by design / Migrations / Features* and the *Open Design Questions* table. Leave
+   them; they're correctly deferred.
+
+> Context for a cold start: the 2026-07-21 session also simplified the settings
+> page (Bluesky-login / phone-2FA / Call-routing, PR #749) and recorded the
+> channels model in `specs/channels.md` + the `settings-channels-simplification`
+> memory. The **outbound = share button** decision there is what tips Prompts →
+> Bluesky toward "drop."
 
 ---
 
@@ -170,36 +200,31 @@ bucketing for auth routes.
 
 ### #8b — Enhancement rewiring: video + waveform — `[issue]`
 
-Split out of #8 on 2026-07-20. Covers the two `functions/`-hosted enhancements
-that are **not** part of the scoring pipeline: `functions/src/services/videoService.ts`,
-`functions/src/callable/generateVideo.ts`, `functions/src/services/waveformService.ts`.
+Split out of #8 on 2026-07-20. Covers the `functions/`-hosted enhancements that
+are **not** part of the scoring pipeline. **2026-07-21 the two halves diverged:**
 
-**Blocked on product/architecture, not engineering.** Whether video becomes a
-split service with Antiphony has not been decided. Nothing in the 2026-07-19/20
-Antiphony work changes this — enrichment going live and the webhook spec both
-concern the audio→transcript path, which video doesn't use.
+**Waveform → confirmed DELETION (unblocked, actionable now).** Antiphony's
+hydrated view returns `embed.waveform` as a `number[]` (verified 2026-07-21
+against the live contract: `embed.waveform: [ … ]` + `embed.processing.waveform`),
+and **our own shared schema already carries it** —
+`packages/shared/types/audio.ts:65` models `waveform: z.array(z.number().int().min(0).max(100))`
+on the view. So the platform computes and returns the waveform and the BFF already
+surfaces it; the local computation in `functions/src/services/waveformService.ts`
+(141 lines) is redundant. **Delete it** rather than adapter-izing it — which also
+removes it from Drift #1. Anything that needs waveform data (e.g. a future
+waveform→video renderer for Bluesky sharing) reads `embed.waveform` off the
+composed view.
 
-> **`waveform` may be a deletion, not a refactor.** Antiphony's `POST`/`PATCH
-> /api/v1/posts` accept a `waveform` processing flag and the hydrated view carries
-> `embed.waveform` + `embed.processing.waveform`. We compute waveforms ourselves in
-> `waveformService.ts` (141 lines), which sits on Drift #1 awaiting adapter-ization.
-> **If Antiphony's stage is equivalent, that file is deletable rather than
-> refactorable** — resolving drift by deletion beats resolving it by abstraction.
-> Check *before* any Drift #1 work on it; the BFF models `processing.waveform` as
-> of 2026-07-20, so the comparison is cheap. The same question does **not** apply
-> to `videoService.ts` — Antiphony has no video surface.
+**Video → still BLOCKED on product/architecture.** `functions/src/services/videoService.ts`
++ `functions/src/callable/generateVideo.ts`. Whether video becomes a split service
+with Antiphony is undecided, and **Antiphony has no video surface** — it computes
+waveforms, not video. The waveform→video generation discussed for Bluesky sharing
+(Bluesky takes video, not audio) is a candidate *new* app-tier service consuming
+`embed.waveform`; it is **not launch-blocking**. Nothing in the 2026-07-19/20
+Antiphony work changes the video question.
 
-**Resolve together with Architecture Drift #1**, which covers adapter drift in the
-same files. Doing them separately means touching `videoService.ts` twice.
-
-### Prompts → Bluesky — untracked
-
-Posting prompts to Bluesky **shipped** (Phase 4c MVP, PR #509) and was then
-**deleted** — the `/api/v1/atproto/publish-prompt` route in F7 A2 pt.2, the
-`profileRecordToLexicon` transformer with `packages/core` in E2. **Nothing tracks
-bringing it back.** If it's still wanted it's a from-scratch rebuild against
-Antiphony + the DPoP constraint (see AT Protocol 3c below), not a revert of #509.
-**Needs a decision: rebuild, or drop it explicitly.**
+**Sequencing:** do the waveform deletion with Drift #1 (same files); leave
+`videoService.ts` untouched until the video decision, so it isn't touched twice.
 
 ---
 
@@ -226,43 +251,6 @@ tier-2 surface, not on the open-core boundary.
 > **Check for deletion before refactoring** — see the `waveform` note under #8b.
 > Confirm what Antiphony actually emits before spending adapter work on
 > `waveformService.ts` or any local denoise/trim path.
-
----
-
-### 3. Workspace packages consumed via stale built `dist/` — ✅ resolved 2026-07-21 — `[issue]`
-
-**Drift:** `@antiphony/shared`, `@vox-pop/embed-ui`, `@vox-pop/design-tokens` are
-consumed through their built `dist/` (their `main`/`types` point there), and those
-dirs are gitignored. Editing a package's source did not update what downstream
-sees until it's rebuilt.
-
-**✅ The cheap half is in (2026-07-18).** Root `build:packages` (design-tokens →
-shared → ui → embed-ui → hosted, in dependency order), hooked as `pretypecheck`
-and `predev:stack`. So `npm run typecheck` and `npm run dev:stack` can no longer
-read a stale `dist/`. Cost ~7.5s on those two commands; CI unaffected. Verified in
-both directions — a probe export reproduced the documented phantom
-`error TS2305` when the `dist` was made stale, and typechecked clean through the
-hook. Also fixed: `packages/hosted/dist/` was never gitignored.
-
-**✅ The live half is now in (2026-07-21) — Approach A.** The batch hook only
-covered *startup*; editing a package's source **while `dev:stack` was already
-running** still served the old `dist` until restart, because nothing watched. Now a
-`watch` script on each of the five `dist/`-built packages (`tsc --watch` for the
-four tsc packages, `tsup --watch` for `@antiphony/shared`'s dual build) runs under a
-root `dev:packages` aggregator, wired as a fourth `concurrently` process in
-`dev:stack`. Verified both watchers rebuild `dist/` on a real source change.
-
-**Design write-up (approach chosen + the one caveat):**
-[`specs/drafts/dx-tsconfig-path-mapping.md`](../specs/drafts/dx-tsconfig-path-mapping.md).
-Approach B (source path-mapping) was rejected — it needs per-consumer bundler config
-and can't naively map `@antiphony/shared`'s dual CJS/ESM `exports`.
-
-> **One honest caveat, verified 2026-07-21.** `apps/web`/`apps/public` (`next dev`)
-> pick up the refreshed `dist/` and HMR the browser — the primary win. The BFF
-> (`tsx watch`) **ignores `node_modules` by default**, so it does *not* auto-restart
-> on `@antiphony/shared`/`@vox-pop/hosted` changes — but the dist is now fresh, so a
-> BFF restart picks up the new code with no manual `build:packages`. If that gap is
-> ever felt, Approach B (or a BFF `tsx watch` include) is the follow-up.
 
 ---
 
@@ -308,61 +296,43 @@ which owns contacts/CRM via an op-sqlite local mirror synced against
 `packages/*` module so web and a future native client can share them — the only
 realistically shareable auth piece.
 
-### AT Proto: profile `rssFeedUrl` not yet wired for publishing — `[doc-only]`
-
-Was a `TODO(profile-rssfeed)` in the deleted `packages/core/services/atproto-lexicon.ts`.
-The code is gone but the **data-model consideration survives** for the 3c build:
-`rssFeedUrl` lives on `OrganizationRecord`, not `UserRecord`, so whatever
-orchestrator publishes the profile must load the user's primary org and merge the
-feed URL before writing the record. Tracked here so 3c doesn't rediscover it.
-
 ---
 
 ## Deferred Features
 
-### AT Protocol follow-up (3c) — `[issue]`
+### AT Protocol profile — DROPPED publish-out; optional import-in — `[doc-only]`
 
-**Settled 2026-07-19: 3c is profile publishing, not post publishing.** The label
-invites the opposite reading, and the numbering is a collision: **Phase 4c** was
-*prompt* publishing (posting to a PDS); **3c** is one of the numbered follow-ups
-to it — *"3c — Profile publishing."* The lexicons confirm it — 3c publishes via
-`NSID.Profile` / `NSID.ActorProfile` (`packages/shared/nsid.ts:15,20`), both
-mapping to the `users` collection; post publishing would go through
-`NSID.AudioPost`, which 3c never touches. `specs/channels.md:251` describes it the
-same way.
+**3c (profile *publishing*) is DROPPED (2026-07-21, product owner) — the direction
+is reversed.** 3c would have *pushed* our profile out to the user's PDS (write
+`NSID.Profile`/`NSID.ActorProfile`). That's unnecessary: **the user authenticates
+*with* their AT Protocol identity**, so their PDS profile already exists and is
+canonical *there* — mirroring our copy back onto it adds nothing and drags in the
+whole DPoP-session-portability problem for no benefit. With prompt publishing also
+dropped and reply publishing blocked (below), **nothing publishes to a PDS, by
+design.** No code exists to remove (all publishing scaffolding was deleted in
+Stream 4 E2).
 
-**All prompt-publishing scaffolding is gone from the tree** (route removed F7 A2
-pt.2; transformer + `packages/core` deleted in E2; core-api retired as canonical
-store). The surviving atproto surface is **login/identity only**. Nothing
-publishes to a PDS today. The intent below holds; it is a **from-scratch build**.
+**The useful direction is the opposite: a one-time profile *import* at sign-up.**
+*Optional, not committed — sized here so it isn't rediscovered as a publish task.*
+On first sign-in/sign-up, pull the user's existing Bluesky profile
+(`displayName`, `avatar`, `description`→bio) and **seed** their empty Vox Pop
+profile fields, so onboarding starts pre-filled instead of blank.
 
-Reply publishing is **blocked separately** — deferred until AT Protocol supports
-private posts (replies carry private + premium AI output fields, so a public PDS
-record would leak them; decided 2026-06-22).
+- **Net-new + small.** Sign-in today stores only `{ handle, did }`
+  (`system-bluesky-identity.ts`); it fetches no profile fields. The import would
+  add one `app.bsky.actor.getProfile`-style read against the DID at signup.
+- **One-shot seed, NOT sync (decided).** Copy only into *empty* fields, once, at
+  account creation. We do **not** keep the two in sync — after signup the Vox Pop
+  profile is the user's to edit freely; later Bluesky edits don't propagate.
+- **Natural home:** the onboarding / first-sign-in path (near where the user doc is
+  created and `setBlueskyIdentity` runs), not settings.
+- **No DPoP blocker.** A public profile read doesn't need the write-capable
+  DPoP-bound session that publishing did — the crux that stalled 3c doesn't apply.
 
-A PDS record is a **non-canonical share artifact** (the canonical prompt lives in
-Antiphony), which makes durable retry overkill — so **3d and 3e are dropped**. The
-surviving work should land **inside the Channels IA** (`specs/channels.md`), whose
-Phase-1 read-model already exists in the BFF (`GET /api/v1/users/me/channels`).
-
-- **3c — Profile publishing (from scratch).** `profileRecordToLexicon` is gone; a
-  replacement must be written against `@antiphony/shared`'s NSID map. **Open
-  question before sizing — where the publish orchestrator lives.** Publishing needs
-  the user's **DPoP-bound** session, and DPoP tokens can't be handed to another
-  service; today only the apps/web atproto routes hold that session, so a BFF-side
-  publish route can't simply restore it. Decide apps/web-orchestrated vs. a new BFF
-  seam against that constraint — **don't assume the pre-Stream-4 apps/web mechanism
-  ports.**
-- **Publish-status UI (replaces 3d).** The real risk from a failed publish is a
-  *silent* one. Persist a small publish state (`not-published` / `published` (store
-  the `at://` URI) / `failed`) as app-layer enrichment on the prompt, surface it on
-  the prompt and as the Bluesky channel's row status, and offer click-to-retry.
-  Manual retry suffices — the publish is user-initiated and failures are either
-  transient or terminal (token revoked → must reconnect, which a queue can't fix).
-
-**Dropped 2026-06-22:** ~~3d background retry queue~~ (disproportionate; would
-duplicate OAuth/DPoP machinery into the closed tier). ~~3e "publish all my prompts"
-backfill~~ (only loss is deliberate resharing; revisit if it becomes a product ask).
+Reply publishing stays **blocked separately** — deferred until AT Protocol supports
+private posts (replies carry private + premium AI fields a public PDS record would
+leak; decided 2026-06-22). **3d/3e (publish retry queue, publish-all backfill) are
+moot** now that there's no publish path at all.
 
 ### Org tier billing reconciliation — `[doc-only]`
 
@@ -454,6 +424,18 @@ made; don't open an issue.
 > leaves the monorepo.
 
 ### Recorded decisions
+
+- **Prompts → Bluesky publishing: DROPPED (2026-07-21, product owner).** Posting
+  prompts to a PDS shipped as the Phase 4c MVP (PR #509) and was deleted in
+  Stream 4 (route in F7 A2 pt.2; `profileRecordToLexicon` + `packages/core` in E2).
+  It will **not** be rebuilt. Prompt distribution is a per-prompt **share button /
+  URL** (the outbound-channel decision from the settings-simplification session —
+  see `specs/channels.md` + the `settings-channels-simplification` memory), so a
+  PDS *prompt* record adds nothing over sharing the canonical link. Confirmed no
+  residual code (`grep publish-prompt` → nothing). **No AT Protocol publishing of
+  any kind is planned** — profile publishing (3c) was dropped the same day (the
+  direction reversed to an optional profile *import*, see § Deferred Features), and
+  reply publishing stays blocked on private-post support. Nothing writes to a PDS.
 
 - **Keep the `(focus)` route group (2026-06-04).** Investigated whether `(focus)`
   (`/prompts/new`, `/settings`, `/onboard`) hurts navigation performance. It does

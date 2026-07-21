@@ -261,6 +261,18 @@ channels are **always-on, zero-config** (web capture) — they appear in the UI 
    This is also where the surviving **AT Protocol follow-up** lands (the 3c–3e
    block in `docs/tech-debt.md`, narrowed 2026-06-22) — it should ship *as* this
    channel, not as standalone settings widgets:
+
+   > ⛔ **DROPPED 2026-07-21 — this entire sub-item is obsolete.** No AT Protocol
+   > publishing is planned: *prompt* publishing was dropped (distribution is a
+   > per-prompt share button/URL) and *profile* publishing (3c) was dropped because
+   > the user already authenticates *with* their AT Protocol identity — pushing our
+   > profile back to their PDS is redundant. The only surviving AT-Proto profile
+   > idea is the **opposite direction**: an optional one-time profile *import* at
+   > sign-up (seed Vox Pop fields from the Bluesky profile; no sync). There is no
+   > "Bluesky publishing" outbound channel. The bullets below are kept only as a
+   > record of the abandoned plan. See `docs/tech-debt.md` § Recorded decisions +
+   > § Deferred Features.
+
    - **Prompt publishing** (shipped, PR #509/#513) becomes this channel's core
      behavior — the `enabled` flag replaces the implicit "DID linked" gate.
    - **Profile publishing** (3c) is the channel's **Configure** action: publish

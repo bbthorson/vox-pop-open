@@ -38,6 +38,7 @@ Code comments across the repo cite these by number. Where they landed:
 | **Drift #4** | Response-envelope standardization on `apps/web` routes | 2026-06-22 |
 | **Drift #5** | core-api deploying the mirror's root `apphosting.yaml` | 2026-06-22 |
 | **Drift #6** | `packages/shared` CJS/ESM zod dual-package crash | 2026-06-23 |
+| **Drift #3** | Workspace packages consumed via stale built `dist/` | 2026-07-21 |
 
 Still open, in the live registry: **#8** (scoring pipeline), **#8b** (video +
 waveform), **#4b** (prompt-creation redesign), **Drift #1** (`functions/`
@@ -1038,3 +1039,34 @@ had sat undeployed (two for ~a year).
 > until a query fails in prod, and dead indexes accumulating unnoticed. A CI check
 > diffing `firestore.indexes.json` against `gcloud firestore indexes composite
 > list` would catch both. Not built.
+
+## Architecture Drift #3 — workspace packages via stale built `dist/` — resolved 2026-07-21
+
+`@antiphony/shared`, `@vox-pop/embed-ui`, `@vox-pop/design-tokens` (and
+`@vox-pop/hosted`) are consumed through their built `dist/` — `main`/`types` point
+there and those dirs are gitignored — so editing a package's source didn't update
+what downstream saw until a rebuild. Fixed in two halves.
+
+**Cheap half (2026-07-18) — startup freshness.** Root `build:packages`
+(design-tokens → shared → ui → embed-ui → hosted, dependency order), hooked as
+`pretypecheck` and `predev:stack`. `npm run typecheck` and `npm run dev:stack` can
+no longer read a stale `dist/` (~7.5s cost; CI unaffected). A probe export
+reproduced the phantom `error TS2305` on a stale dist and typechecked clean through
+the hook. Also fixed `packages/hosted/dist/` never being gitignored.
+
+**Live half (2026-07-21) — Approach A.** The batch hook only covered startup;
+editing package source *while `dev:stack` ran* still served the old `dist`. Added a
+`watch` script per `dist/`-built package (`tsc --watch` for the four tsc packages,
+`tsup --watch` for `@antiphony/shared`'s dual build) under a root `dev:packages`
+aggregator, wired as a fourth `concurrently` process in `dev:stack`. Both watchers
+verified to rebuild on a real source change.
+
+> **The one honest caveat.** `apps/web`/`apps/public` (`next dev`) pick up the
+> refreshed `dist/` and HMR — the primary win. The BFF (`tsx watch`) **ignores
+> `node_modules` by default**, so it does *not* auto-restart on
+> `@antiphony/shared`/`@vox-pop/hosted` changes — but the dist is now fresh, so a
+> BFF restart picks up the new code with no manual `build:packages`. If ever felt,
+> Approach B (source path-mapping) or a BFF `tsx watch` include is the follow-up.
+> Approach B was rejected up front — needs per-consumer bundler config and can't
+> naively map `@antiphony/shared`'s dual CJS/ESM `exports`. Design write-up:
+> `specs/drafts/dx-tsconfig-path-mapping.md`.
