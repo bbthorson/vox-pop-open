@@ -1,0 +1,68 @@
+{
+  "expo": {
+    "name": "mobile",
+    "slug": "mobile",
+    "scheme": "voxpop",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSContactsUsageDescription": "Vox Pop imports your address book on-device to seed your allowlist (who rings through) and to put names on your voicemails. Numbers are normalized and hashed locally before anything leaves your phone."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#ffffff"
+      },
+      "package": "com.voxpop.mobile",
+      "googleServicesFile": "./google-services.json",
+      "permissions": [
+        "android.permission.READ_CONTACTS"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-notifications",
+      "@react-native-firebase/app",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 26
+          }
+        }
+      ],
+      [
+        "@op-engineering/op-sqlite",
+        {
+          "fts5": true
+        }
+      ],
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "Vox Pop imports your address book on-device to seed your allowlist and name inbound voicemails. Numbers are hashed locally before anything is uploaded."
+        }
+      ]
+    ],
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "01041414-ac1a-4f37-9170-0ea84c58470e"
+      }
+    },
+    "owner": "bbthorson"
+  }
+}

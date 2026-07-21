@@ -60,6 +60,7 @@
   },
   "scripts": {
     "build": "node ./scripts/clean.mjs && tsup",
+    "watch": "tsup --watch",
     "typecheck": "tsc --noEmit",
     "lint": "eslint ."
   },

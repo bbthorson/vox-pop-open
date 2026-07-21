@@ -33,7 +33,6 @@ readable once it hit 1,650 lines, 85% of which was archaeology.
 | **#8** | Reply AI scoring pipeline | ✅ Code complete | **4 ops steps**: scheduler job, `GEMINI_API_KEY`, index deploy, backfill |
 | — | Telephony deploy | Not deployed | Cloud Run backend + base-URL config |
 | — | XFF trusted-proxy hop count | Needs prod data | Read real XFF chains |
-| **Drift #3** | Stale `dist/` during live dev | Partially resolved | Pick path-mapping vs `tsc -b --watch` |
 | **#8b** | Enhancement rewiring (video + waveform) | ⛔ Blocked | Product decision on video-vs-Antiphony |
 | **Drift #1** | `functions/` outside the adapter layer | ⛔ Blocked | Coupled to #8b — same files |
 | **#4b** | New-prompt creation redesign | Deferred | It's a real design project |
@@ -327,12 +326,28 @@ rather than descriptive, and nothing catches that.
 | 2 × `items` COLLECTION_GROUP (`connectorType` + `settings.phoneNumber` / `settings.voxpopNumber`) | `1c3953c7`, telephony connector-config migration | **Legitimate and now live** — they back the call-forwarding reverse lookup `call-forwarding-lookup.ts` still serves. Had been missing since 2026. |
 | 3 × `posts` (`originAppId` + …) | `c28d8203`, "Stream 1 PR2 — core-api /posts endpoints" | **Stale.** They index a `posts` collection this project no longer writes: core-api was deleted in Stream 4 E2 and canonical posts moved to Antiphony's own service. **Removed from the file 2026-07-20**; deleting the live ones needs a deliberate `firebase deploy --only firestore:indexes` and confirming the deletion prompt. |
 
-**⚠️ Open question found while doing this — are `prompts` and `replies` indexes
-stale too?** Five indexes remain on collections (`replies`, `prompts` ×4) whose
-canonical data also moved to Antiphony. They may be pure legacy like the `posts`
-ones, or they may still back a fallback read or a migration script. **Not
-removed — no evidence either way**, and dropping an index something still queries
-breaks that read at runtime, not at deploy. Check before assuming.
+**✅ Resolved 2026-07-21 — the `prompts`/`replies` indexes were stale too; removed
+from the file.** The five (`replies` ×1, `prompts` ×4) were the old author/org
+dashboard-prompt listings and the "replies for a prompt, newest first" feed —
+exactly the reads that moved to Antiphony. Evidence, not assumption:
+
+- **The BFF never queries these collections.** Every field-filtered Firestore
+  query in `apps/vox-pop-api/src/adapters/outbound/firebase/` hits either the
+  `items` collection-group (telephony reverse-lookup) or `enrichments/replies/items`
+  (the sweep) or a single-field `.where(...).limit(1)` on `users`/`organizations`.
+  None touch top-level `prompts`/`replies`.
+- **The only remaining `prompts`/`replies` access is in `functions/` + scripts**,
+  and none of it needs a composite: `triggers/prompts.ts` filters replies by
+  `promptId` equality only (**no `orderBy` exists anywhere in `functions/`**, so the
+  automatic single-field index serves it); `backfill-prompt-aggregates.ts` uses two
+  equality filters (`promptId` + `status`), served by single-field zigzag merge, and
+  doesn't match `(promptId, createdAt)` anyway; everything else is `.doc(id)` or an
+  unfiltered `.get()`. The seed route only writes.
+
+Same posture as the `posts` row above: **removed from the file; deleting the live
+indexes is a separate `firebase deploy --only firestore:indexes` that confirms the
+destructive prompt** (do the `posts` and `prompts`/`replies` deletions in the same
+pass). The file now lists only the 3 `items` indexes that are actually queried.
 
 **Worth a guard.** The failure mode is silent in both directions: a needed index
 missing until a query fails in production, and dead indexes accumulating with
@@ -427,11 +442,11 @@ tier-2 surface, not on the open-core boundary.
 
 ---
 
-### 3. Workspace packages consumed via stale built `dist/` — partially resolved — `[issue]`
+### 3. Workspace packages consumed via stale built `dist/` — ✅ resolved 2026-07-21 — `[issue]`
 
 **Drift:** `@antiphony/shared`, `@vox-pop/embed-ui`, `@vox-pop/design-tokens` are
 consumed through their built `dist/` (their `main`/`types` point there), and those
-dirs are gitignored. Editing a package's source does not update what downstream
+dirs are gitignored. Editing a package's source did not update what downstream
 sees until it's rebuilt.
 
 **✅ The cheap half is in (2026-07-18).** Root `build:packages` (design-tokens →
@@ -442,13 +457,25 @@ both directions — a probe export reproduced the documented phantom
 `error TS2305` when the `dist` was made stale, and typechecked clean through the
 hook. Also fixed: `packages/hosted/dist/` was never gitignored.
 
-**⛔ Still open — why this is "partially":** the hook fixes *batch* commands only.
-Editing a package's source **while `dev:stack` is already running** still serves
-the old `dist` until restart, because nothing watches.
+**✅ The live half is now in (2026-07-21) — Approach A.** The batch hook only
+covered *startup*; editing a package's source **while `dev:stack` was already
+running** still served the old `dist` until restart, because nothing watched. Now a
+`watch` script on each of the five `dist/`-built packages (`tsc --watch` for the
+four tsc packages, `tsup --watch` for `@antiphony/shared`'s dual build) runs under a
+root `dev:packages` aggregator, wired as a fourth `concurrently` process in
+`dev:stack`. Verified both watchers rebuild `dist/` on a real source change.
 
-**Remaining fix — pick one:** path-mapping to source (worked-out proposal at
-[`specs/drafts/dx-tsconfig-path-mapping.md`](../specs/drafts/dx-tsconfig-path-mapping.md))
-or `tsc -b --watch` on the packages during dev. Low urgency; cheap once chosen.
+**Design write-up (approach chosen + the one caveat):**
+[`specs/drafts/dx-tsconfig-path-mapping.md`](../specs/drafts/dx-tsconfig-path-mapping.md).
+Approach B (source path-mapping) was rejected — it needs per-consumer bundler config
+and can't naively map `@antiphony/shared`'s dual CJS/ESM `exports`.
+
+> **One honest caveat, verified 2026-07-21.** `apps/web`/`apps/public` (`next dev`)
+> pick up the refreshed `dist/` and HMR the browser — the primary win. The BFF
+> (`tsx watch`) **ignores `node_modules` by default**, so it does *not* auto-restart
+> on `@antiphony/shared`/`@vox-pop/hosted` changes — but the dist is now fresh, so a
+> BFF restart picks up the new code with no manual `build:packages`. If that gap is
+> ever felt, Approach B (or a BFF `tsx watch` include) is the follow-up.
 
 ---
 

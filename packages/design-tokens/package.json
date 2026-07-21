@@ -30,6 +30,7 @@
   ],
   "scripts": {
     "build": "tsc",
+    "watch": "tsc --watch --preserveWatchOutput",
     "typecheck": "tsc --noEmit",
     "prepare": "if command -v tsc >/dev/null 2>&1; then tsc; fi"
   },

@@ -1,0 +1,140 @@
+/**
+ * On-device SQLite schema (op-sqlite) — spec § 4.
+ *
+ * This is the local-first data core for the phone+contacts replacement. It is
+ * NOT pure local-first: canonical ownership is split per category (spec § 3):
+ *
+ *   - `contacts`             → device is SOURCE OF TRUTH for raw contact fields
+ *                              (name/number/avatar). Raw PII never becomes
+ *                              canonical server-side (privacy posture § 7).
+ *   - `crm_enrichment_mirror`→ MIRROR of the relationships-service record
+ *                              (notes/tags + server-owned lifecycle/score/
+ *                              cadence). Offline edits queue in `outbox`.
+ *   - `screening_cache`      → CACHE of `ScreeningRuleRecord` (canonical: BFF;
+ *                              telephony evaluates it server-side at call time).
+ *   - `inbox_cache`          → CACHE of voicemail/reply views + AI fields
+ *                              (canonical: Antiphony + BFF app-enrichment).
+ *   - `outbox`               → pending offline writes, flushed on connectivity.
+ *   - `contacts_fts`         → FTS5 over name+notes+tags so the "Attic"
+ *                              (archived contacts, hidden from the main list)
+ *                              stays searchable.
+ *
+ * The SQLite schema is intentionally mobile-private — it does NOT live in
+ * `@antiphony/shared` (schema-placement rule, spec § 9). Only API-contract
+ * request/response shapes are shared.
+ *
+ * Migrations are an ordered, append-only list. `SCHEMA_VERSION` is the count;
+ * `runMigrations()` (db/client.ts) applies everything past `user_version`.
+ */
+
+/** One forward-only migration step. Never edit a shipped entry — append. */
+export interface Migration {
+    /** 1-based version this migration brings the DB up to. */
+    readonly version: number;
+    /** Human label for logs. */
+    readonly label: string;
+    /** Statements executed in a single transaction, in order. */
+    readonly statements: readonly string[];
+}
+
+export const MIGRATIONS: readonly Migration[] = [
+    {
+        version: 1,
+        label: 'initial-local-core',
+        statements: [
+            // --- contacts: source of truth for raw contact fields -----------
+            `CREATE TABLE IF NOT EXISTS contacts (
+                id                  TEXT PRIMARY KEY NOT NULL,   -- uuid
+                name                TEXT NOT NULL DEFAULT '',
+                phone_e164          TEXT,
+                phone_hash          TEXT,                        -- HMAC(e164); only this leaves the device
+                avatar_uri          TEXT,
+                lifecycle_status    TEXT NOT NULL DEFAULT 'active'
+                                        CHECK (lifecycle_status IN ('active','dormant','archived')),
+                last_interaction_ts INTEGER,                     -- epoch ms; cached from backend
+                cadence_days        INTEGER,                     -- desired days between contact
+                relationship_score  REAL,                        -- backend-computed decay score (cached)
+                target_uid          TEXT,                        -- resolved VoxPop uid, nullable
+                updated_at          INTEGER NOT NULL DEFAULT 0   -- epoch ms; drives LWW
+            )`,
+            `CREATE INDEX IF NOT EXISTS idx_contacts_lifecycle ON contacts (lifecycle_status)`,
+            `CREATE INDEX IF NOT EXISTS idx_contacts_target_uid ON contacts (target_uid)`,
+            `CREATE UNIQUE INDEX IF NOT EXISTS idx_contacts_phone_e164 ON contacts (phone_e164) WHERE phone_e164 IS NOT NULL`,
+
+            // --- crm_enrichment_mirror: mirror of relationships-service record
+            // keyed by target_uid. lifecycle/score/cadence/last_interaction are
+            // server-owned; notes/tags are locally editable (queued via outbox).
+            `CREATE TABLE IF NOT EXISTS crm_enrichment_mirror (
+                target_uid          TEXT PRIMARY KEY NOT NULL,
+                notes               TEXT,
+                tags                TEXT,                        -- JSON array
+                lifecycle_status    TEXT,                        -- server-owned
+                relationship_score  REAL,                        -- server-owned
+                cadence_days        INTEGER,                     -- server-owned
+                last_interaction_ts INTEGER,                     -- server-owned
+                updated_at          INTEGER NOT NULL DEFAULT 0
+            )`,
+
+            // --- screening_cache: local cache of ScreeningRuleRecord (BFF canon)
+            `CREATE TABLE IF NOT EXISTS screening_cache (
+                id           TEXT PRIMARY KEY NOT NULL,
+                owner_id     TEXT NOT NULL,
+                e164         TEXT NOT NULL,
+                label        TEXT,
+                action       TEXT NOT NULL CHECK (action IN ('allow','screen')),
+                source       TEXT NOT NULL CHECK (source IN ('manual','contact-sync','callback')),
+                expires_at   INTEGER,                            -- epoch ms; NULL = permanent
+                created_at   INTEGER NOT NULL DEFAULT 0,
+                updated_at   INTEGER NOT NULL DEFAULT 0
+            )`,
+            `CREATE INDEX IF NOT EXISTS idx_screening_e164 ON screening_cache (e164)`,
+
+            // --- inbox_cache: local cache of voicemail/reply views + AI fields
+            `CREATE TABLE IF NOT EXISTS inbox_cache (
+                id             TEXT PRIMARY KEY NOT NULL,        -- reply post id
+                prompt_id      TEXT,
+                caller_uid     TEXT,
+                caller_label   TEXT,                             -- resolved contact name, if known
+                audio_url      TEXT,
+                duration_ms    INTEGER,
+                transcript     TEXT,
+                summary        TEXT,
+                is_unread      INTEGER NOT NULL DEFAULT 1,       -- 0/1
+                created_at     INTEGER NOT NULL DEFAULT 0,
+                updated_at     INTEGER NOT NULL DEFAULT 0
+            )`,
+            `CREATE INDEX IF NOT EXISTS idx_inbox_created ON inbox_cache (created_at DESC)`,
+
+            // --- outbox: pending offline writes, flushed on connectivity ------
+            `CREATE TABLE IF NOT EXISTS outbox (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                entity      TEXT NOT NULL,                       -- 'crm_enrichment' | 'screening' | 'inbox' ...
+                op          TEXT NOT NULL,                       -- 'upsert' | 'delete'
+                entity_id   TEXT NOT NULL,                       -- target row key
+                payload     TEXT NOT NULL,                       -- JSON
+                created_at  INTEGER NOT NULL DEFAULT 0,
+                attempts    INTEGER NOT NULL DEFAULT 0,
+                last_error  TEXT
+            )`,
+            `CREATE INDEX IF NOT EXISTS idx_outbox_created ON outbox (created_at)`,
+
+            // --- contacts_fts: FTS5 over name+notes+tags (the Attic stays
+            // searchable). External-content table backed by `contacts` +
+            // `crm_enrichment_mirror`; kept in sync by services/contacts.ts on
+            // write (spec § 5). Requires the op-sqlite `fts5:true` build flag
+            // (app.json plugin config).
+            `CREATE VIRTUAL TABLE IF NOT EXISTS contacts_fts USING fts5(
+                contact_id UNINDEXED,
+                name,
+                notes,
+                tags,
+                tokenize = 'unicode61'
+            )`,
+        ],
+    },
+];
+
+/** Highest migration version defined — the target `user_version`. */
+export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;
+
+export const DB_NAME = 'voxpop.db';

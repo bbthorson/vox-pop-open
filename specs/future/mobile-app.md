@@ -147,6 +147,16 @@ To actually *stop the interruption before it rings*, the options are:
 
 Capture-all is where the **allowlist becomes behavioral** (decides ring-through vs. async).
 
+> **Alternative capture-all — [`cloud-call-routing.md`](./cloud-call-routing.md).** A 2026-07
+> carrier deep-dive found the native-screening **reject → conditional-forward** composition above is
+> **carrier-fragile** (a local decline surfaces as `SIP 486` *or* a global `SIP 603` depending on the
+> carrier's Carrier-Config, and 603 bypasses forwarding). The sibling doc designs the other
+> capture-all: **unconditional forwarding (CFU) to the cloud**, with approved callers bridged back to
+> the device **over IP** and rung in the **stock Google dialer** (managed `PhoneAccount`). It swaps a
+> carrier-controlled unknown for infrastructure we own, and folds in the "Vox Pop as a SIP / voice
+> identity provider" idea (DID-bound `sip:` alias). Phase 1 (missed-call rewrite) is unaffected either
+> way.
+
 ---
 
 ## 3. Architecture — greenfield Expo, hybrid data

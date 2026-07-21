@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "606365996287",
+    "project_id": "vox-pop-simple",
+    "storage_bucket": "vox-pop-simple.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:606365996287:android:1df4872234fb608e6e28ca",
+        "android_client_info": {
+          "package_name": "com.voxpop.mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAj5mL3xZuxcMWI-yE7QNy8MnytYKWYuZA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

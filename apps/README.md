@@ -21,7 +21,7 @@ app-layer side of that boundary. See `specs/architecture.md` for the full topolo
 | [embed](./embed) | Vite dev server | Firebase Hosting (static, target `embed`) | **Voice Recorder Widget (Vite)**: embedded iframe recorder injected on third-party sites for anonymous recording. |
 | [telephony](./telephony) | (internal) | Firebase App Hosting (own `apphosting.yaml`) | **Twilio/SIP connector (Hono)**: IVR call flow (the owner's prompt audio greets the caller), voicemail-to-reply ingestion via the BFF's system routes, call forwarding, dedicated numbers, SMS invites. |
 | [relationships](./relationships) | (internal) | Firebase App Hosting (own `apphosting.yaml`) | **People-enrichment service (Hono)**: per-viewer CRM notes/tags and identity-merge at `enrichments/people/items/{viewerUid}_{targetUid}`. The dashboard's People tab calls it directly (`NEXT_PUBLIC_RELATIONSHIPS_BASE_URL`). |
-| [mobile](./mobile) | — | — | **Empty slot.** The prior Expo app was removed 2026-06; a greenfield consumer call-app rebuild is planned here — see `specs/future/mobile-app.md`. |
+| [mobile](./mobile) | Expo (Metro) | EAS build → Play Store (Android-first) | **Consumer call-app (Expo/CNG)**: the "phone + contacts replacement" — async voicemail + a self-grooming contacts CRM. Local-first **op-sqlite** core (FTS5) + outbox/reconcile sync; pure HTTP client of the BFF + telephony. **Phase-0 greenfield scaffold** (§ 10 of `specs/future/mobile-app.md`); sync flush/pull, contact import, and audio playback still to be wired. Ships under its own brand (config layer). |
 
 Async AI enrichment (transcription, summarization) lives in `functions/` (Cloud Functions), outside
 this directory.

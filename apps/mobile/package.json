@@ -1,0 +1,55 @@
+{
+  "name": "@vox-pop/mobile",
+  "version": "1.0.0",
+  "main": "expo-router/entry",
+  "scripts": {
+    "start": "expo start --dev-client",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
+    "prebuild": "expo prebuild --clean",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@antiphony/shared": "*",
+    "@op-engineering/op-sqlite": "^14.0.0",
+    "@react-native-async-storage/async-storage": "2.2.0",
+    "@react-native-firebase/app": "^23.8.8",
+    "@react-native-firebase/auth": "^23.8.8",
+    "@tanstack/react-query": "^5.96.2",
+    "babel-preset-expo": "~55.0.8",
+    "expo": "^55.0.14",
+    "expo-av": "^15.1.7",
+    "expo-build-properties": "~55.0.0",
+    "expo-clipboard": "~55.0.13",
+    "expo-constants": "~55.0.13",
+    "expo-contacts": "~55.0.0",
+    "expo-dev-client": "~55.0.26",
+    "expo-device": "~55.0.14",
+    "expo-linking": "~55.0.12",
+    "expo-notifications": "~55.0.18",
+    "expo-router": "~55.0.12",
+    "expo-status-bar": "~55.0.5",
+    "lucide-react-native": "^0.564.0",
+    "react": "19.2.0",
+    "react-native": "0.83.4",
+    "react-native-safe-area-context": "~5.6.2",
+    "react-native-screens": "~4.23.0",
+    "react-native-svg": "15.15.3"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.25.2",
+    "@types/react": "~19.2.10",
+    "typescript": "^5.3.3"
+  },
+  "expo": {
+    "doctor": {
+      "reactNativeDirectoryCheck": {
+        "exclude": [
+          "expo-av"
+        ],
+        "listUnknownPackages": false
+      }
+    }
+  },
+  "private": true
+}

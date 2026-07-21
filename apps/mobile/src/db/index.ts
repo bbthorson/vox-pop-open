@@ -1,0 +1,83 @@
+/**
+ * Local DB barrel — the handle, migrations, and typed row shapes.
+ *
+ * Row shapes mirror the DDL in schema.ts. They are mobile-private (the SQLite
+ * schema is not an API contract, so it stays out of `@antiphony/shared` per the
+ * schema-placement rule, spec § 9). Where a field maps to a shared enum, we
+ * reuse the union from the record types rather than restating string literals.
+ */
+
+export { getDb, closeDb } from './client';
+export { DB_NAME, SCHEMA_VERSION, MIGRATIONS } from './schema';
+export type { Migration } from './schema';
+
+export type LifecycleStatus = 'active' | 'dormant' | 'archived';
+export type ScreeningAction = 'allow' | 'screen';
+export type ScreeningSource = 'manual' | 'contact-sync' | 'callback';
+
+/** `contacts` — device source of truth for raw contact fields. */
+export interface ContactRow {
+    id: string;
+    name: string;
+    phone_e164: string | null;
+    phone_hash: string | null;
+    avatar_uri: string | null;
+    lifecycle_status: LifecycleStatus;
+    last_interaction_ts: number | null;
+    cadence_days: number | null;
+    relationship_score: number | null;
+    target_uid: string | null;
+    updated_at: number;
+}
+
+/** `crm_enrichment_mirror` — mirror of the relationships-service record. */
+export interface CrmEnrichmentRow {
+    target_uid: string;
+    notes: string | null;
+    tags: string | null; // JSON array
+    lifecycle_status: LifecycleStatus | null;
+    relationship_score: number | null;
+    cadence_days: number | null;
+    last_interaction_ts: number | null;
+    updated_at: number;
+}
+
+/** `screening_cache` — cache of ScreeningRuleRecord (canonical: BFF). */
+export interface ScreeningRow {
+    id: string;
+    owner_id: string;
+    e164: string;
+    label: string | null;
+    action: ScreeningAction;
+    source: ScreeningSource;
+    expires_at: number | null;
+    created_at: number;
+    updated_at: number;
+}
+
+/** `inbox_cache` — cache of voicemail/reply views + AI fields. */
+export interface InboxRow {
+    id: string;
+    prompt_id: string | null;
+    caller_uid: string | null;
+    caller_label: string | null;
+    audio_url: string | null;
+    duration_ms: number | null;
+    transcript: string | null;
+    summary: string | null;
+    is_unread: number; // 0/1
+    created_at: number;
+    updated_at: number;
+}
+
+/** `outbox` — pending offline write. */
+export interface OutboxRow {
+    id: number;
+    entity: string;
+    op: 'upsert' | 'delete';
+    entity_id: string;
+    payload: string; // JSON
+    created_at: number;
+    attempts: number;
+    last_error: string | null;
+}
