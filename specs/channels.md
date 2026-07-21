@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-07-16
+last_validated: 2026-07-21
 ---
 
 # Channels — inbound & outbound
@@ -16,6 +16,21 @@ settings page. Builds directly on the existing connector
 control-plane
 (`specs/archive/plan-b-connector-boundaries.md`,
 `specs/connector-ingestion-contract.md`).
+
+> **UI simplified 2026-07-21 — model kept, surface pruned (see § Settings IA).**
+> The full inbound/outbound spine in this spec remains the documented **target**
+> (publishing destinations will grow over time), but the *shipped* settings UI is
+> a deliberate subset, for three reasons: **(1)** Bluesky is now the required
+> login (PR #642), so it's not a channel you *link* — it's your account; the
+> connect/disconnect UI is retired to a read-only identity fact. **(2)** Phone is
+> **2FA**, not a primary auth method — it sits under Account & security, not as an
+> alternate login. **(3)** Outbound distribution is a per-prompt **share button**
+> (URL / oEmbed / Bluesky), not a configured channel, and no non-telephony
+> outbound channel needs setup for the foreseeable future — so the Outbound
+> channel list is deferred. **Telephony is the only channel with real config, and
+> it's inbound prompt-routing** (voicemail prompt + optional IVR). Net shipped IA:
+> *Profile / Account & security / Call routing*. Full rationale:
+> [[settings-channels-simplification]] memory + `docs/tech-debt.md`.
 
 ## Thesis
 
@@ -263,6 +278,30 @@ channels are **always-on, zero-config** (web capture) — they appear in the UI 
      `docs/tech-debt.md` § AT Protocol follow-up (3c).
 
 ### Settings IA — proposed reorganization
+
+> ⚠️ **The full mockup below is the TARGET, not what ships now (2026-07-21).** The
+> three simplifications in the top-of-doc callout reshape the near-term UI. Deltas
+> against the mockup:
+> - **No "Bluesky identity … Disconnect" row.** Bluesky is the login; it renders
+>   as a read-only "Signed in as @handle" fact (Account & security). The
+>   "show publicly" toggle stays in Profile.
+> - **No Outbound channels list yet.** Distribution is a per-prompt share button.
+>   `ChannelsOverview`'s outbound section is hidden until a real publishing
+>   destination needs config. The "Phone voicemail (outbound)" row folds into the
+>   inbound Call-routing config instead of standing as its own outbound row.
+> - **Phone appears once, as 2FA** under Account & security — not as an inbound
+>   "Phone" channel row *and* a login method.
+> - **Inbound collapses to "Call routing"** (telephony): call forwarding + SIP
+>   *plus* a **voicemail prompt** section. Decided 2026-07-21: the default is the
+>   creator's **latest prompt**, resolved at call time by the telephony service —
+>   **no stored binding, no write path** for the default case. Picking a specific
+>   prompt and an **IVR tree** (menu → different prompts) are **"coming soon"**.
+>   Only when those ship does a binding land on
+>   `connector_configs/{uid}/items/telephony`.
+>
+> Near-term shipped IA is therefore **Profile / Account & security / Call
+> routing**. Everything below stays as the destination for when outbound
+> publishing channels earn real configuration.
 
 The profile half is untouched. The operational half (today's "How you reach Vox
 Pop" + "Connections") becomes Inbound / Outbound channel lists, each row a

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useCallback, useEffect } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { useAuthAdapter, useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { describeAuthError } from '@vox-pop/web-auth/lib/auth/auth-error-messages';
@@ -28,7 +28,6 @@ import Image from 'next/image';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { api } from '@vox-pop/web-api/client';
 import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 import CallForwardingSetup from './CallForwardingSetup';
 import ChannelsOverview from './ChannelsOverview';
@@ -76,6 +75,14 @@ function HelpText({ children }: { children: React.ReactNode }) {
   return <p className="text-xs text-muted-foreground mt-1">{children}</p>;
 }
 
+function ComingSoon() {
+  return (
+    <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground flex-shrink-0">
+      Coming soon
+    </span>
+  );
+}
+
 export interface OrgOption {
   id: string;
   name: string;
@@ -90,25 +97,11 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
   const authUser = authState.status === 'signed-in' ? authState.user : null;
   const authenticatedApi = useAuthenticatedApi();
   const router = useRouter();
-  const searchParams = useSearchParams();
 
-  // AT Protocol connection state
-  const [atprotoHandle, setAtprotoHandle] = useState('');
-  const [atprotoLoading, setAtprotoLoading] = useState(false);
-  const [atprotoConnected, setAtprotoConnected] = useState(!!initialData.bluesky?.handle);
-
-  useEffect(() => {
-    const atprotoStatus = searchParams.get('atproto');
-    if (atprotoStatus === 'connected') {
-      toast.success('AT Protocol identity linked!');
-      setAtprotoConnected(true);
-      router.replace('/settings', { scroll: false });
-    } else if (atprotoStatus === 'error') {
-      const reason = searchParams.get('reason') || 'Unknown error';
-      toast.error(`Failed to connect: ${reason}`);
-      router.replace('/settings', { scroll: false });
-    }
-  }, [searchParams, router]);
+  // Bluesky is the sign-in identity now (login is Bluesky-only, PR #642), so
+  // it's never "connected" from settings — it's simply present. Rendered as a
+  // read-only fact below; the linkable connect/disconnect flow was removed.
+  const blueskyHandle = initialData.bluesky?.handle;
 
   const defaultHandle = initialData.handle || '';
 
@@ -186,43 +179,6 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
       toast.error('Logout failed. Please try again.');
     }
   };
-
-  const handleAtprotoConnect = useCallback(async () => {
-    if (!atprotoHandle.trim()) {
-      toast.error('Please enter your Bluesky handle.');
-      return;
-    }
-    setAtprotoLoading(true);
-    try {
-      const data = await api.postData<{ url: string }>('/atproto/authorize', { handle: atprotoHandle.trim() });
-      window.location.href = data.url;
-    } catch (err) {
-      console.error('AT Proto authorize error:', err);
-      toast.error(err instanceof Error ? err.message : 'Failed to start authorization');
-      setAtprotoLoading(false);
-    }
-  }, [atprotoHandle]);
-
-  const handleAtprotoDisconnect = useCallback(async () => {
-    setAtprotoLoading(true);
-    try {
-      // PR-F3b stage 2 ported `/atproto/disconnect` to core-api; the
-      // call is now cross-origin and needs a bearer. Other atproto
-      // routes (authorize/callback/client-metadata.json) stay on
-      // apps/web because the OAuth callback URL is PDS-registered to
-      // this origin — they keep using `api` via the SAME_ORIGIN_PATHS
-      // carve-out in `lib/api/client.ts`.
-      await authenticatedApi.postData('/atproto/disconnect', undefined);
-      setAtprotoConnected(false);
-      toast.success('AT Protocol identity disconnected.');
-      router.refresh();
-    } catch (err) {
-      console.error('AT Proto disconnect error:', err);
-      toast.error('Failed to disconnect.');
-    } finally {
-      setAtprotoLoading(false);
-    }
-  }, [router, authenticatedApi]);
 
   // Account deletion state
   const [deleteLoading, setDeleteLoading] = useState(false);
@@ -564,22 +520,23 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
             )}
           </div>
 
-          {/* Bluesky public-display toggle — only meaningful when Bluesky is linked */}
+          {/* Bluesky public-display toggle. Bluesky is the sign-in identity, so a
+              handle is expected; the guard stays only as defensive cover. */}
           <div className="pt-2 border-t border-border">
             <label className="flex items-start gap-3 cursor-pointer">
               <input
                 type="checkbox"
                 {...register('showBlueskyPublicly')}
-                disabled={!initialData.bluesky?.handle}
+                disabled={!blueskyHandle}
                 className="mt-1 h-4 w-4 rounded border-border accent-primary"
                 data-testid="settings-show-bluesky-input"
               />
               <div>
                 <p className="text-sm font-medium text-foreground">Show my Bluesky on my public profile</p>
                 <HelpText>
-                  {initialData.bluesky?.handle
-                    ? <>When enabled, <span className="font-mono">@{initialData.bluesky.handle}</span> appears under your bio with a link to your Bluesky page.</>
-                    : <>Link a Bluesky identity in <em>Account &amp; identities</em> below, then come back here to toggle this on.</>}
+                  {blueskyHandle
+                    ? <>When enabled, <span className="font-mono">@{blueskyHandle}</span> appears under your bio with a link to your Bluesky page.</>
+                    : <>Available once your Bluesky sign-in identity is on file.</>}
                 </HelpText>
               </div>
             </label>
@@ -593,23 +550,56 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
       </form>
 
       {/* =========================================================
-          Channels — inbound & outbound spine (Phase 1, read-model).
-          The "Configure ›" rows anchor to the per-channel setup
-          controls below (#channel-phone / #channel-sip), and the
-          Bluesky row points at the identity link in Account & identities
-          (#channel-bluesky).
+          Call routing — status strip (Phase 1 read-model). Inbound only;
+          the outbound section is hidden (distribution is a per-prompt share
+          button now). "Configure ›" rows anchor to the per-channel controls
+          below (#channel-phone / #channel-sip). See specs/channels.md.
           ========================================================= */}
       <ChannelsOverview />
 
       {/* =========================================================
-          Channel setup — the per-channel configuration the
-          "Configure ›" rows above anchor to. Inbound call routing
-          only; none of this appears on your public profile.
+          Call routing — the telephony inbound channel config: voicemail
+          prompt (default = latest prompt, no stored binding), call
+          forwarding, and SIP. Picking a specific prompt + IVR are
+          "coming soon". None of this appears on your public profile.
           ========================================================= */}
       <SettingsGroup
-        title="Channel setup"
+        title="Voicemail & call forwarding"
         description="Configure how calls route into your inbox. None of this appears on your public profile."
       >
+        {/* Voicemail prompt — what callers respond to. Default is the creator's
+            LATEST prompt, resolved at call time by the (not-yet-deployed)
+            telephony service, so there's no stored binding to configure here.
+            Picking a specific prompt and IVR routing are not built yet — shown
+            as "coming soon". See specs/channels.md § Settings IA. */}
+        <div id="voicemail-prompt" className="scroll-mt-4 space-y-3">
+          <div>
+            <p className="text-sm font-medium text-foreground mb-1">Voicemail prompt</p>
+            <HelpText>What callers respond to when they reach your inbox by phone.</HelpText>
+          </div>
+
+          <div className="flex items-start gap-3 p-3 rounded-lg border border-border bg-muted/30">
+            <CheckCircle className="h-4 w-4 text-success flex-shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm text-foreground">Callers respond to your latest prompt</p>
+              <HelpText>Automatically uses whichever prompt you published most recently — no setup needed.</HelpText>
+            </div>
+          </div>
+
+          <div className="space-y-2 pl-1">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-sm text-muted-foreground">Pick a specific prompt instead</p>
+              <ComingSoon />
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-sm text-muted-foreground">Route callers to different prompts (IVR menu)</p>
+              <ComingSoon />
+            </div>
+          </div>
+        </div>
+
+        <Separator />
+
         {/* Call Forwarding — nested operational wizard */}
         <div id="channel-phone" className="scroll-mt-4">
           <p className="text-sm font-medium text-foreground mb-1">Call forwarding</p>
@@ -645,17 +635,15 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
       </SettingsGroup>
 
       {/* =========================================================
-          Account & identities — sign-in credentials, linked
-          identities, org memberships, and account actions. None of
-          this appears on your public profile. (Note: "phone" lives
-          here as a *sign-in* credential; phone-as-a-channel — call
-          forwarding — is under Channel setup above, mirroring the way
-          Bluesky's identity link is separate from its publishing
-          channel.)
+          Account & security — sign-in identity (Bluesky, read-only),
+          phone as a second factor, notifications, org memberships, and
+          account actions. None of this appears on your public profile.
+          (Phone is 2FA here, NOT a login method; call routing — phone as
+          an inbound channel — is under Call routing above.)
           ========================================================= */}
       <SettingsGroup
-        title="Account & identities"
-        description="Sign-in, notifications, linked identities, and your teams. None of this appears on your public profile."
+        title="Account & security"
+        description="Sign-in identity, two-factor, notifications, and your teams. None of this appears on your public profile."
       >
         {/* Email — private */}
         <div>
@@ -691,7 +679,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
           <EnableNotificationsButton />
         </div>
 
-        {/* Phone — sign-in credential (distinct from call forwarding above) */}
+        {/* Phone — second factor (distinct from call routing above) */}
         {!hasPhone && linkStep !== 'linked' && (
           <>
             <Separator />
@@ -699,8 +687,8 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
               <div className="flex items-start gap-3">
                 <Phone className="h-5 w-5 text-muted-foreground mt-0.5 flex-shrink-0" />
                 <div>
-                  <p className="text-sm font-medium text-foreground">Link phone number</p>
-                  <HelpText>Sign in from the mobile app with your phone number.</HelpText>
+                  <p className="text-sm font-medium text-foreground">Two-factor authentication</p>
+                  <HelpText>Add a phone number as a second factor when you sign in.</HelpText>
                 </div>
               </div>
 
@@ -774,7 +762,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
             <Separator />
             <div className="p-3 rounded-lg border border-success/20 bg-success/5 flex items-center gap-3">
               <CheckCircle className="h-5 w-5 text-success flex-shrink-0" />
-              <p className="text-sm text-success">Phone number linked. You can now sign in with your phone on the mobile app.</p>
+              <p className="text-sm text-success">Phone number linked. It&apos;ll be used as a second factor when you sign in.</p>
             </div>
           </>
         )}
@@ -787,7 +775,7 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
               <div>
                 <p className="text-sm font-medium text-foreground">Phone on file</p>
                 <p className="text-xs text-muted-foreground font-mono">{phoneNumber}</p>
-                <HelpText>Used for sign-in. Never shown publicly.</HelpText>
+                <HelpText>Used for two-factor authentication. Never shown publicly.</HelpText>
               </div>
             </div>
           </>
@@ -795,56 +783,26 @@ export default function SettingsForm({ initialData, organizations = [] }: { init
 
         <Separator />
 
-        {/* Bluesky — identity link (the publishing channel is the outbound row above) */}
-        <div id="channel-bluesky" className="space-y-3 scroll-mt-4">
+        {/* Bluesky — the sign-in identity (read-only). Login is Bluesky-only, so
+            this is a fact, not a linkable connection. The "show publicly" toggle
+            lives in the profile group above. */}
+        <div id="channel-bluesky" className="space-y-2 scroll-mt-4">
           <div className="flex items-center gap-3">
             <Globe className="h-5 w-5 text-muted-foreground flex-shrink-0" />
             <div>
-              <p className="text-sm font-medium text-foreground">AT Protocol / Bluesky</p>
+              <p className="text-sm font-medium text-foreground">Bluesky identity</p>
               <HelpText>
-                {atprotoConnected && initialData.bluesky?.handle
-                  ? <>Connected as @{initialData.bluesky.handle}. Toggle &ldquo;Show my Bluesky&rdquo; above to surface it publicly.</>
-                  : 'Link your decentralized identity. By default it stays private — you choose whether to surface it on your public profile.'}
+                {blueskyHandle
+                  ? <>You sign in with Bluesky. Toggle &ldquo;Show my Bluesky&rdquo; in your profile to surface it publicly.</>
+                  : 'Your Bluesky sign-in identity appears here.'}
               </HelpText>
             </div>
           </div>
 
-          {atprotoConnected && initialData.bluesky?.handle ? (
-            <div className="flex items-center justify-between p-3 rounded-lg border border-success/20 bg-success/5">
-              <div className="flex items-center gap-2">
-                <CheckCircle className="h-4 w-4 text-success flex-shrink-0" />
-                <span className="text-sm text-success">@{initialData.bluesky.handle}</span>
-              </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="text-destructive hover:text-destructive"
-                onClick={handleAtprotoDisconnect}
-                disabled={atprotoLoading}
-              >
-                {atprotoLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Disconnect'}
-              </Button>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              <div className="flex gap-2">
-                <Input
-                  type="text"
-                  placeholder="yourname.bsky.social"
-                  value={atprotoHandle}
-                  onChange={(e) => setAtprotoHandle(e.target.value.toLowerCase().trim())}
-                  className="h-9"
-                />
-                <Button
-                  size="sm"
-                  onClick={handleAtprotoConnect}
-                  disabled={atprotoLoading || !atprotoHandle.trim()}
-                  className="flex-shrink-0"
-                >
-                  {atprotoLoading ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : null}
-                  Connect
-                </Button>
-              </div>
+          {blueskyHandle && (
+            <div className="flex items-center gap-2 p-3 rounded-lg border border-border bg-muted/30">
+              <CheckCircle className="h-4 w-4 text-success flex-shrink-0" />
+              <span className="text-sm text-foreground">Signed in as @{blueskyHandle}</span>
             </div>
           )}
         </div>

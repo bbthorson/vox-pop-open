@@ -6,13 +6,15 @@ import type { ChannelsResponse, ChannelView, ChannelState } from 'shared/types/c
 import { Loader2, ArrowRight, Lock } from 'lucide-react';
 
 /**
- * Channels overview — the inbound/outbound sections of the settings page
+ * Channels overview — the "Call routing" status strip of the settings page
  * (Phase 1 of specs/channels.md). Read-only presentation over the
  * `GET /users/me/channels` read-model: status pills + a Configure affordance
  * that anchors to the existing per-channel control further down the page.
  *
- * Phase 2 folds the real config screens into these rows and retires the
- * scattered controls; for now this is the unified, channel-first view.
+ * Only the INBOUND section renders (2026-07-21). Outbound distribution is a
+ * per-prompt share button rather than a configured channel, so its section is
+ * hidden; the full inbound/outbound model remains the documented target in
+ * specs/channels.md. Phase 2 folds the real config screens into these rows.
  */
 
 // Channels that have an existing inline control elsewhere on the settings page.
@@ -139,17 +141,17 @@ export default function ChannelsOverview() {
         );
     }
 
+    // Outbound is deliberately NOT rendered (2026-07-21): distribution is a
+    // per-prompt share button, not a configured channel, and no non-telephony
+    // outbound channel needs setup yet. The full inbound/outbound model stays the
+    // documented target — see specs/channels.md § Settings IA. Today the only
+    // inbound channel with config is telephony, so this reads as "Call routing".
     return (
         <div className="space-y-6">
             <ChannelSection
-                title="Inbound channels"
+                title="Call routing"
                 description="How responses reach your inbox."
                 channels={data.inbound}
-            />
-            <ChannelSection
-                title="Outbound channels"
-                description="How you distribute your prompts."
-                channels={data.outbound}
             />
         </div>
     );

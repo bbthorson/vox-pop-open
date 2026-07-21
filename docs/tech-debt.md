@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-07-20
+last_validated: 2026-07-21
 ---
 
 # Tech Debt and Architecture Drift
@@ -30,7 +30,7 @@ readable once it hit 1,650 lines, 85% of which was archaeology.
 
 | # | Item | State | What it actually needs |
 |---|------|-------|------------------------|
-| **#8** | Reply AI scoring pipeline | ✅ Code complete | **4 ops steps**: scheduler job, `GEMINI_API_KEY`, index deploy, backfill |
+| — | Relationships tab surfaces nothing | Explained — mostly expected | Nothing now; one latent phone-replier bug to fix before telephony |
 | — | Telephony deploy | Not deployed | Cloud Run backend + base-URL config |
 | — | XFF trusted-proxy hop count | Needs prod data | Read real XFF chains |
 | **#8b** | Enhancement rewiring (video + waveform) | ⛔ Blocked | Product decision on video-vs-Antiphony |
@@ -40,229 +40,64 @@ readable once it hit 1,650 lines, 85% of which was archaeology.
 | — | Prompts → Bluesky | **Untracked** | Needs a decision: rebuild or drop |
 | — | `[doc-only]` tail | Parked | Named triggers; see § Deferred |
 
-**Priority: #8.** Everything else is either blocked on a decision, waiting
-on an observation, or deliberately deferred.
+**#8 (reply AI scoring) closed 2026-07-21** — pipeline live and verified in prod,
+moved to the archive. Everything now open is blocked on a decision, waiting on an
+observation, or deliberately deferred; the one latent code bug is the
+phone-replier drop in the Relationships tab (below), which is gated on the
+unbuilt identity-hydration work.
 
 ---
 
-## #8 — Reply AI scoring pipeline — `[issue]`
+## Relationships tab surfaces nothing — mostly expected, one latent bug — `[doc-only]` + `[issue]`
 
-Sentiment / energy / engagement / `aiSummary` for replies. **The pipeline exists
-end to end; the trigger that catches stragglers does not, so almost nothing gets
-scored in practice.**
+Recorded 2026-07-21 after the tab was observed empty. **Two causes; the first is
+not a bug, the second is.** Don't chase the whole thing as one.
 
-### What's built (2026-07-20)
+**Confirmed empty in prod:** the `people` collection has zero documents
+(`firestore list people` → `{}`, 2026-07-21).
 
-| | |
-|---|---|
-| `packages/shared/types/audio.ts` | `ProcessingStateSchema` — `processing` on the embed view |
-| `reply-creation.ts` | sends `processing: { transcribe: true }` on create |
-| `lib/reply-enrichment.ts` | `runReplyEnrichment(postId)` — the whole job, as a function of a post id |
-| `lib/reply-scorer.ts` | Gemini text→scores, injection hardening ported from `functions/src/services/aiService.ts` |
-| `enrichment-queue.ts` | no longer a no-op: marks `aiStatus: 'pending'`, takes one optimistic shot |
+### Cause 1 — the projection is write-time-only with no backfill (expected)
 
-13 tests; full BFF suite green, typecheck + lint clean.
+The tab reads `GET /api/v1/people` (`people.ts`), which lists a **write-time
+rollup** at `people/{ownerUid}/items/{personUid}` maintained by
+`recordPersonReply` in `people-projection.ts`. That file documents "No backfill"
+by design: the legacy content was nuked (F6), so the projection **starts empty
+and only fills from replies written through the BFF after it deployed.**
 
-**A blocker in our own code, found while building:** `AudioEmbedViewSchema`
-didn't model `processing` at all. Zod strips unknown keys, so the BFF was
-**silently discarding stage state at its own boundary** — nothing downstream
-could distinguish "transcript not requested" from "still pending". The pull path
-was unbuildable until this was fixed, and no amount of Antiphony-side progress
-would have revealed it.
+Two things keep it empty today (both per the archived #8 backfill notes in
+[`archive/tech-debt-resolved-2026H1.md`](archive/tech-debt-resolved-2026H1.md)):
+- **All existing replies predate the projection.** The #8 backfill counted
+  exactly **3 replies in the whole corpus**, all pre-cutover (that's why the
+  transcription backfill had to reach for them). None flowed through
+  `createReplyOrchestrated` after F5, so none were ever recorded.
+- **Self-replies never count.** `recordAudienceReplyBestEffort` skips
+  `ownerUid === authorUid` (answering your own prompt doesn't add you to your own
+  audience). Of those 3 replies, **2 are self-replies**, so even a hypothetical
+  backfill would yield at most one row.
 
-**Decisions taken while building:**
-- **Scored `text`, not `segments`** — the beta-sized choice.
-- **Transcription is NOT copied into the enrichment record.** That slot stays the
-  fallback for when Antiphony transcription is off; `composeReplyViews` reads
-  Antiphony-first, so a copy would be a second source that goes stale whenever a
-  stage re-runs.
-- **Scoring lives in the BFF, not `functions/`.** Text-in/text-out — it never
-  touches audio bytes, so the "audio storage + signing ownership" question
-  (`specs/archive/stream4-forward-plan.md`) does **not** gate this item.
-- **`enrichAudio` in `functions/` deliberately NOT ported.** It bundles
-  transcription *and* scoring against audio; reusing it would pay for
-  transcription twice and produce two divergent transcripts per recording.
-- **Failure posture: transient errors never write a terminal status.** A Gemini
-  outage leaves the record `pending` for the sweep to retry. Only Antiphony's own
-  `failed`/`skipped` writes a dead end.
+**This resolves itself:** the tab fills from the first genuine (non-self) reply
+created through the BFF. No action — it's the nuke-and-reseed posture working as
+designed. If a backfill is ever wanted, it can't read Firestore (the reply docs
+are gone — same lesson the #8 backfill learned); it would have to walk Antiphony
+replies per creator and call `recordPersonReply`.
 
-### ✅ The sweep is built (2026-07-20)
+### Cause 2 — phone/lite repliers get silently dropped (latent `[issue]`)
 
-The infra question resolved to **Cloud Scheduler → an authenticated BFF
-`/system/*` route**, which needed no new architectural concept: the BFF is
-**Cloud Run** (`deploy-bff.yml` + root `Dockerfile`), `requireSystemAuth()` +
-`SYSTEM_AUTH_TOKEN` already fronts a dozen `/system/*` routes, and the query
-target already existed. A scheduled Cloud Function would have put the trigger in
-`functions/` while the logic lives in the BFF, dragging in Drift #1.
+`people.ts:66` drops any replier without a hydratable `users/{uid}` profile
+(`if (!profile) return []`). Web repliers always have one, so this is invisible
+today. But it collides head-on with the **unbuilt "replier identity hydration
+(phone→authorId)"** item (the F4/F5 NEXT work): a phone/lite replier keyed by
+phone number has **no `users` doc**, so when telephony launches, a genuine phone
+reply would `recordPersonReply` a `personUid` that then hydrates to nothing and
+**vanishes from the tab** — correct count written, zero rows shown, no error.
+Same silent-drop shape as the config-absent bugs elsewhere in this doc.
 
-| | |
-|---|---|
-| `lib/enrichment-sweep.ts` (new) | `runEnrichmentSweep()` — batched, bounded-concurrency pass over the pending queue |
-| `rest/system-enrichment.ts` (new) | `POST /api/v1/system/enrichment/sweep`, system-auth |
-| `ReplyAppEnrichmentRecord.aiAttemptedAt` | new field — the sweep's fair-ordering key |
-| port + service + Firebase binding | `listByAiStatus(status, limit)`, ordered `aiAttemptedAt` ASC |
-| `firestore.indexes.json` | composite index `(aiStatus ASC, aiAttemptedAt ASC)` |
-| `antiphony-client.ts` | `PATCH` added to the method union (for the backfill) |
-| `scripts/backfill-reply-transcription.ts` (new) | the backfill job |
-
-Full BFF suite **517 green**, typecheck + lint clean.
-
-> **The starvation trap, worth not re-introducing.** The obvious query —
-> `where('aiStatus','==','pending').limit(100)` — returns docs in **id order**, so
-> every pass claims the same first 100. One reply stuck at `pending` (a
-> transcription that never settles) would starve every reply behind it,
-> permanently and silently. The queue is therefore ordered by `aiAttemptedAt`
-> ascending, and `runReplyEnrichment` stamps that field **before** doing any work
-> so the rotation survives a failed or throwing attempt.
->
-> The Firestore consequence to know: **ordering by a field excludes documents that
-> lack it.** A record without `aiAttemptedAt` is invisible to the sweep forever —
-> which is why `enqueueReplyEnrichment` seeds it at creation and the backfill
-> writes it too.
-
-**Don't tighten the sweep interval to compensate for absent push latency** — the
-webhook (below) is what relieves that.
-
-### ⛔ Remaining — ops, not code
-
-**Do them in this order — only step 1 actually depends on the BFF deploy:**
-
-| Order | Step | Why here |
-| :-- | :-- | :-- |
-| 1st | **Deploy the Firestore index** (step 3 below) | Index builds are **async** and can lag. Deploying early is harmless — an unused index just sits — and it avoids "index not ready" on the sweep's first pass. |
-| 2nd | **Run the backfill** (step 4 below) | Doesn't need the sweep deployed: it `PATCH`es Antiphony and writes enrichment docs directly. Transcription is async, so starting it early means transcripts land *while* you deploy. The `pending` markers wait. |
-| 3rd | **Commit + deploy the BFF** | Puts the sweep route live. |
-| 4th | **Resume the Scheduler job** (step 1 below) | The **only** step that genuinely blocks on the route existing — which is why it was created paused. |
-
-**1. ✅ Cloud Scheduler job created 2026-07-20 — but it is `PAUSED`.** Job
-`reply-enrichment-sweep` (`*/10 * * * *` UTC, 300s attempt deadline) exists in
-`us-east4`. Paused deliberately: the sweep route is not deployed yet, and an
-active job would 404 every 10 minutes. **Resume after the BFF deploys:**
-
-```sh
-gcloud scheduler jobs resume reply-enrichment-sweep \
-  --project vox-pop-simple --location us-east4
-
-# Then force one pass rather than waiting for the cadence:
-gcloud scheduler jobs run reply-enrichment-sweep \
-  --project vox-pop-simple --location us-east4
-```
-
-10 minutes is a starting point, not a tuned value — one pass covers 100 replies.
-Watch the `[enrichment-sweep] pass complete` log line (it carries `examined` /
-`scored` / `durationMs`) before changing it, and **loosen rather than tighten**
-once the webhook lands.
-
-> **The Cloud Scheduler API was not enabled on this project** (`gcloud services
-> enable cloudscheduler.googleapis.com`) — enabled 2026-07-20. `us-east4` is a
-> valid Scheduler location and needed no App Engine app.
-
-> ⚠️ **The job's auth header is a literal copy of `SYSTEM_AUTH_TOKEN`, not a
-> reference.** Every consumer binds the secret and picks up new versions on
-> instance restart; this job does not. **A rotation must explicitly update it**
-> (`jobs update http --update-headers`) or the sweep silently 401s every pass
-> while everything else looks healthy. Pipe the command through
-> `grep -viE "authorization|bearer"` — gcloud echoes the created/updated resource
-> including headers, which is how the token leaked during the 2026-07-20
-> rotation.
-
-**2. ~~`GEMINI_API_KEY` into the BFF service.~~ ✅ Already done — this entry was
-wrong.** Verified 2026-07-20 against the live service: `GEMINI_API_KEY` is bound
-to `vox-pop-api` from Secret Manager (`GEMINI_API_KEY:latest`), present on the
-serving revision, and the secret is populated (39 chars, created 2026-03-28). The
-registry had carried it as outstanding since the pipeline was built.
-
-Worth noting *how* it was confirmed, because "declared ≠ populated" is the trap
-that ate hours of the #2 investigation: check the **serving revision**'s env (not
-just `spec.template`), then check the secret has an **enabled version with a
-non-zero payload**. A binding to an empty or unreadable secret looks identical to
-a correct one in `services describe`.
-
-If it ever goes missing, the symptom is `[enrichment-sweep] scoring not
-configured` on every pass — logged loudly on purpose, because "nothing is being
-scored" otherwise looks identical to "there are no replies."
-
-**3. Deploy the Firestore index.** `firebase deploy --only firestore:indexes`.
-The sweep query **fails** without it (Firestore rejects equality + `orderBy` on a
-different field with no composite index). Note this repo's rule-deploy workflow
-is intentionally manual — see the Manual Firestore rule deploys note.
-
-**4. ✅ Backfill run 2026-07-20.** `scripts/backfill-reply-transcription.ts` —
-all **3** replies in the corpus (11 creators walked, only one has replies) are
-now opted into transcription, 0 failures. Two were `transcribe: ready` within
-minutes, so the sweep should score on its first pass.
-
-It enumerates from **Antiphony, not Firestore** — deliberately. Querying
-`enrichments/replies/items` would miss exactly the replies that need it: a
-pre-cutover reply nobody interacted with has **no enrichment doc at all**, so a
-Firestore-driven backfill would skip it and report a clean run.
-
-> **Two Antiphony contract facts this cost a failed run each to learn** — both
-> now encoded in the script, both worth knowing before writing anything else
-> against `/posts`:
->
-> 1. **There is no global post listing.** `GET /api/v1/posts` 401s without
->    `X-Antiphony-Acting-Actor`; a service token alone buys nothing. The inbox
->    query is `?rootAuthor=<uid>` acting as that uid, so "every reply" is the
->    **union over creators** — which is why the script reads the `users`
->    collection at all.
-> 2. **Listing and mutating need DIFFERENT actors.** Listing acts as the inbox
->    owner; `PATCH` authority belongs to the **post's own `authorId`**, and a
->    reply is written by the replier, not the creator. Acting as the inbox owner
->    for both succeeds only on a creator's *self-replies* and 403s on every
->    genuine audience reply — it looked like a 1-of-3 fluke here only because two
->    of the three were self-replies.
-
-`PATCH` is **fire-and-poll, not fire-and-read** — its 200 returns a re-hydrated
-view that looks like it might carry the transcript. It won't, for the same reason
-the create path doesn't: at PATCH-receipt `transcribe` is `pending`. The sweep is
-what completes the job.
-
-### Antiphony webhook — spec'd, NOT built (contract confirmed 2026-07-20)
-
-A `spec/enrichment-webhooks` branch in `bbthorson/antiphony` has a design doc
-(`Status: proposed 2026-07-19`) with **no implementation**. The payload was
-cross-checked against the **published** docs at `docs.antiphony.dev` and matches
-the unmerged spec exactly, so **the contract below is confirmed, not
-provisional.**
-
-**⚠️ There will be no deploy signal to poll for.** The webhook is explicitly not
-a public API surface — no OpenAPI change. Watching `api.antiphony.dev/openapi.json`
-will never tell you it shipped; the only signal is the Antiphony repo.
-
-**Payload types will NOT ship via `@antiphony/shared`** (the spec says "no
-contract or exported-type change"). The consumer must define this locally:
-
-```ts
-type StageSettledEvent = {
-  originAppId: string;                                  // tenant; ours is voxpop
-  postId: string;
-  stage: 'denoise' | 'trim' | 'transcribe' | 'waveform';
-  status: 'ready' | 'failed' | 'skipped';                // terminal only; never `pending`
-  occurredAt: string;                                    // ISO; ordering + replay detection
-};
-```
-
-Auth is **HMAC-SHA256 over the raw body**, `X-Antiphony-Signature: sha256=<hex>`,
-per-tenant secret — *not* a bearer token. This means the BFF needs a **raw-body**
-route (Hono's JSON parsing discards the exact bytes the signature covers).
-
-**The sweep is a permanent peer, not a casualty of the webhook.** Antiphony's own
-spec says so — delivery is best-effort with no queue and no dead-letter, and
-there's a specific window where a stage settles, fires, then dies before releasing
-its lease, making that webhook **"more likely lost than duplicated."** The webhook
-delivers latency; the sweep delivers the guarantee. When it ships it **swaps the
-trigger, not the logic**: verify HMAC, call the same code the sweep calls.
-
-**Dedupe rule — "latest wins", NOT "ignore if seen."** Easy to get backwards.
-Delivery is at-least-once, but a repeated `(postId, stage)` is not always a
-duplicate: when a byte-mutating stage re-runs, derived stages legitimately go
-`ready → pending → ready`, and that second `ready` describes a **new artifact**.
-Suppressing it as "already seen" would pin the enrichment to a stale transcript.
-Key on `(postId, stage)`, take the latest, tiebreak on `occurredAt`.
-
-The payload deliberately carries **no artifact** — the status tells you whether
-the artifact is worth fetching; the hydrated `GET` is where you fetch it.
+Fix belongs with the identity-hydration build, not standalone: either synthesize
+a minimal `ProfileView` for phone identities at the `people.ts` join (so a
+phone-only contact renders with its number, matching `PersonListItem`'s existing
+`isLiteUser` branch), or give phone repliers a real lightweight `users` doc at
+resolve time. **Decide alongside the phone→authorId work** — don't patch the join
+in isolation, or the two will disagree on what a phone identity is.
 
 ---
 
@@ -305,54 +140,6 @@ is close to a copy of `deploy-bff.yml`.
 Note `ConnectorTypeSchema` is `z.ZodEnum<["telephony"]>` — telephony is the *only*
 connector type, so the BFF's whole connector control plane is currently serving
 one connector whose service isn't reachable.
-
----
-
-## Firestore index drift — `firestore.indexes.json` was not descriptive of live state — `[issue]`
-
-Found 2026-07-20 while deploying the #8 sweep's composite index. Running
-`firebase deploy --only firestore:indexes` created **six** indexes, not one: five
-had been sitting in the file undeployed, two of them for about a year.
-
-**Why it happened:** index/rule deploys in this repo are deliberately manual (the
-CI workflow is intentionally broken — see the Manual Firestore rule deploys
-note). Nobody was running them, so the file drifted into being *aspirational*
-rather than descriptive, and nothing catches that.
-
-**What was undeployed:**
-
-| Indexes | From | Assessment |
-| :-- | :-- | :-- |
-| 2 × `items` COLLECTION_GROUP (`connectorType` + `settings.phoneNumber` / `settings.voxpopNumber`) | `1c3953c7`, telephony connector-config migration | **Legitimate and now live** — they back the call-forwarding reverse lookup `call-forwarding-lookup.ts` still serves. Had been missing since 2026. |
-| 3 × `posts` (`originAppId` + …) | `c28d8203`, "Stream 1 PR2 — core-api /posts endpoints" | **Stale.** They index a `posts` collection this project no longer writes: core-api was deleted in Stream 4 E2 and canonical posts moved to Antiphony's own service. **Removed from the file 2026-07-20**; deleting the live ones needs a deliberate `firebase deploy --only firestore:indexes` and confirming the deletion prompt. |
-
-**✅ Resolved 2026-07-21 — the `prompts`/`replies` indexes were stale too; removed
-from the file.** The five (`replies` ×1, `prompts` ×4) were the old author/org
-dashboard-prompt listings and the "replies for a prompt, newest first" feed —
-exactly the reads that moved to Antiphony. Evidence, not assumption:
-
-- **The BFF never queries these collections.** Every field-filtered Firestore
-  query in `apps/vox-pop-api/src/adapters/outbound/firebase/` hits either the
-  `items` collection-group (telephony reverse-lookup) or `enrichments/replies/items`
-  (the sweep) or a single-field `.where(...).limit(1)` on `users`/`organizations`.
-  None touch top-level `prompts`/`replies`.
-- **The only remaining `prompts`/`replies` access is in `functions/` + scripts**,
-  and none of it needs a composite: `triggers/prompts.ts` filters replies by
-  `promptId` equality only (**no `orderBy` exists anywhere in `functions/`**, so the
-  automatic single-field index serves it); `backfill-prompt-aggregates.ts` uses two
-  equality filters (`promptId` + `status`), served by single-field zigzag merge, and
-  doesn't match `(promptId, createdAt)` anyway; everything else is `.doc(id)` or an
-  unfiltered `.get()`. The seed route only writes.
-
-Same posture as the `posts` row above: **removed from the file; deleting the live
-indexes is a separate `firebase deploy --only firestore:indexes` that confirms the
-destructive prompt** (do the `posts` and `prompts`/`replies` deletions in the same
-pass). The file now lists only the 3 `items` indexes that are actually queried.
-
-**Worth a guard.** The failure mode is silent in both directions: a needed index
-missing until a query fails in production, and dead indexes accumulating with
-nobody noticing. A CI check diffing `firestore.indexes.json` against
-`gcloud firestore indexes composite list` would catch both.
 
 ---
 

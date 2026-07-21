@@ -25,6 +25,7 @@ Code comments across the repo cite these by number. Where they landed:
 | **#5** | Rate-limit bucket collision → spurious "Too many requests" | 2026-07-16 |
 | **#6** | Replies not listed under a prompt | 2026-07-17 |
 | **#7** | "Embeds unfinished" — every claim already fixed when re-checked | 2026-07-16 |
+| **#8** | Reply AI scoring pipeline — pull-first consumer + sweep + ops | 2026-07-21 |
 | **#9** | Replies tab's filters silently dead (F7 H regression) | 2026-07-17 |
 | **#10** | No local end-to-end path (Antiphony not wired into `dev:stack`) | 2026-07-17 |
 | **#11** | `ReplyInteractiveFeed` deleted (unreachable surface) | 2026-07-17 |
@@ -912,3 +913,128 @@ disproved against production artifacts — **do not re-derive them.**
   >   moved users simply need re-prompting.
   > - **`"granted"`** — origin theory is wrong too; move on to token
   >   registration or the `POST /notifications/register-token` round-trip.
+
+## #8 — Reply AI scoring pipeline — resolved 2026-07-21
+
+Sentiment / energy / engagement / `aiSummary` for replies. Built pull-first in
+the BFF over several PRs (#744 consumer, #745 sweep + registry restructure), then
+finished operationally on 2026-07-20/21. **Verified live end-to-end 2026-07-21:**
+the current replies carry `aiStatus: 'complete'` with sentiment / energyLevel /
+engagementScore / aiSummary / aiLabels populated; the Cloud Scheduler job returns
+200 every 10 minutes.
+
+### What was built (kept for the reusable lessons)
+
+| | |
+|---|---|
+| `packages/shared/types/audio.ts` | `ProcessingStateSchema` — `processing` on the embed view |
+| `reply-creation.ts` | sends `processing: { transcribe: true }` on create |
+| `lib/reply-enrichment.ts` | `runReplyEnrichment(postId)` — the whole job as a function of a post id |
+| `lib/reply-scorer.ts` | Gemini text→scores, injection hardening ported from `functions/src/services/aiService.ts` |
+| `enrichment-queue.ts` | marks `aiStatus: 'pending'`, takes one optimistic shot |
+| `lib/enrichment-sweep.ts` | `runEnrichmentSweep()` — batched, bounded-concurrency pass over the pending queue |
+| `rest/system-enrichment.ts` | `POST /api/v1/system/enrichment/sweep`, system-auth |
+| `ReplyAppEnrichmentRecord.aiAttemptedAt` | the sweep's fair-ordering key |
+| `firestore.indexes.json` | composite index `(aiStatus ASC, aiAttemptedAt ASC)` |
+| `scripts/backfill-reply-transcription.ts` | the backfill job |
+
+**A blocker found in our own code while building:** `AudioEmbedViewSchema` didn't
+model `processing` at all. Zod strips unknown keys, so the BFF was **silently
+discarding stage state at its own boundary** — nothing downstream could
+distinguish "transcript not requested" from "still pending". The pull path was
+unbuildable until this was fixed.
+
+**Decisions taken while building:**
+- **Scored `text`, not `segments`** — the beta-sized choice.
+- **Transcription is NOT copied into the enrichment record.** That slot stays the
+  fallback for when Antiphony transcription is off; `composeReplyViews` reads
+  Antiphony-first, so a copy would be a second source that goes stale whenever a
+  stage re-runs.
+- **Scoring lives in the BFF, not `functions/`** — text-in/text-out, never touches
+  audio bytes, so the audio-storage/signing-ownership question didn't gate it.
+- **`enrichAudio` in `functions/` deliberately NOT ported** — it bundles
+  transcription *and* scoring against audio; reusing it would pay for
+  transcription twice and produce two divergent transcripts per recording.
+- **Failure posture: transient errors never write a terminal status.** A Gemini
+  outage leaves the record `pending` for the sweep to retry. Only Antiphony's own
+  `failed`/`skipped` writes a dead end.
+
+> **The starvation trap, worth not re-introducing.** The obvious query —
+> `where('aiStatus','==','pending').limit(100)` — returns docs in **id order**, so
+> every pass claims the same first 100. One reply stuck at `pending` would starve
+> every reply behind it, permanently and silently. The queue is ordered by
+> `aiAttemptedAt` ascending, and `runReplyEnrichment` stamps that field **before**
+> doing any work so the rotation survives a failed attempt. Firestore consequence:
+> **ordering by a field excludes documents that lack it** — a record without
+> `aiAttemptedAt` is invisible to the sweep forever, which is why
+> `enqueueReplyEnrichment` seeds it at creation and the backfill writes it too.
+>
+> *(Live tail 2026-07-21: legacy `aiStatus: 'error'` docs from 2026-05 — the
+> retired `gemini-2.0-flash` model — have no `aiAttemptedAt` and so are invisible
+> to the sweep. Harmless: they point at replies nuked in F6, not live content.)*
+
+> **Two Antiphony contract facts the backfill cost a failed run each to learn:**
+> 1. **There is no global post listing.** `GET /api/v1/posts` 401s without
+>    `X-Antiphony-Acting-Actor`; the inbox query is `?rootAuthor=<uid>` acting as
+>    that uid, so "every reply" is the **union over creators**.
+> 2. **Listing and mutating need DIFFERENT actors.** Listing acts as the inbox
+>    owner; `PATCH` authority belongs to the **post's own `authorId`** (the
+>    replier, not the creator). Acting as the inbox owner for both succeeds only on
+>    a creator's *self-replies*.
+>
+> `PATCH` is **fire-and-poll, not fire-and-read** — at PATCH-receipt `transcribe`
+> is `pending`; the sweep completes the job.
+
+### Ops steps (all done)
+
+1. **Cloud Scheduler `reply-enrichment-sweep`** (`*/10 * * * *`, `us-east4`, 300s
+   deadline) — created paused 2026-07-20, **resumed / ENABLED**; returns 200 each
+   pass (verified 2026-07-21). ⚠️ Its auth header is a **literal copy** of
+   `SYSTEM_AUTH_TOKEN`, not a reference — a rotation must explicitly
+   `jobs update http --update-headers` or the sweep silently 401s. Pipe gcloud
+   output through `grep -viE "authorization|bearer"` (it echoes headers).
+2. **`GEMINI_API_KEY`** — bound to `vox-pop-api` from Secret Manager; confirmed on
+   the serving revision with a non-zero payload. Missing-symptom is
+   `[enrichment-sweep] scoring not configured` on every pass.
+3. **Firestore index** `(aiStatus, aiAttemptedAt)` — deployed and live.
+4. **Backfill** — run 2026-07-20; all replies in the corpus opted into
+   transcription, scored on the sweep's first pass.
+
+### Antiphony webhook — spec'd, NOT built (still open; carried forward)
+
+A `spec/enrichment-webhooks` branch in `bbthorson/antiphony` has a design doc
+(proposed 2026-07-19) with **no implementation**. The sweep is a **permanent
+peer**, not a casualty of the webhook — delivery is best-effort, no queue, no
+dead-letter, "more likely lost than duplicated". When the webhook ships it **swaps
+the trigger, not the logic**: verify HMAC-SHA256 over the raw body
+(`X-Antiphony-Signature`, per-tenant secret — needs a raw-body Hono route), then
+call the same code the sweep calls. Dedupe rule is **"latest wins", keyed on
+`(postId, stage)`, tiebreak on `occurredAt`** — a repeated `(postId, stage)` after
+a byte-mutating stage re-runs is a *new* artifact, not a duplicate to suppress.
+Payload types will NOT ship via `@antiphony/shared`; define them locally. **No
+deploy signal to poll** — the only signal is the Antiphony repo.
+
+## Firestore index drift — resolved 2026-07-21
+
+`firestore.indexes.json` had drifted into being **aspirational** rather than
+descriptive: index/rule deploys in this repo are deliberately manual (the CI
+workflow is intentionally broken), so nobody ran them and the file diverged from
+live in both directions. Found 2026-07-20 while deploying the #8 sweep index —
+`firebase deploy --only firestore:indexes` created **six** indexes, five of which
+had sat undeployed (two for ~a year).
+
+- **2 × `items` COLLECTION_GROUP** (telephony connector-config reverse lookup) —
+  legitimate, had been missing since 2026, now live.
+- **3 × `posts` + 5 × (`prompts`/`replies`)** — stale: they indexed collections
+  this project no longer writes (canonical posts/prompts/replies moved to
+  Antiphony; core-api deleted in Stream 4 E2). Evidence they were dead: the BFF
+  never field-queries those top-level collections, and the only remaining
+  `prompts`/`replies` access (in `functions/` + scripts) needs no composite (no
+  `orderBy` anywhere in `functions/`). **Removed from the file, then deleted from
+  live** — the live composite list is now exactly **3 `items` indexes** (confirmed
+  2026-07-21).
+
+> **Worth a guard.** The failure mode is silent both ways — a needed index missing
+> until a query fails in prod, and dead indexes accumulating unnoticed. A CI check
+> diffing `firestore.indexes.json` against `gcloud firestore indexes composite
+> list` would catch both. Not built.
