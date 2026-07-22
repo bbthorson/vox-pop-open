@@ -18,7 +18,7 @@ function isValidStoragePath(p: string): boolean {
 
 /**
  * Resolves a Firebase Storage URL or storage path into bucket + object path.
- * Shared utility used by waveformService, videoService, and aiService.
+ * Shared utility used by videoService.
  */
 export function resolveStorageLocation(
     audioUrl?: string,

@@ -33,9 +33,9 @@ readable once it hit 1,650 lines, 85% of which was archaeology.
 | — | Relationships tab surfaces nothing | Explained — mostly expected | Nothing now; one latent phone-replier bug to fix before telephony |
 | — | Telephony deploy | Not deployed | Cloud Run backend + base-URL config |
 | — | XFF trusted-proxy hop count | Needs prod data | Read real XFF chains |
-| **#8b** waveform | Delete redundant `waveformService.ts` | ✅ Unblocked | Antiphony returns `embed.waveform`; just delete + Drift #1 |
-| **#8b** video | Video enhancement rewiring | ⛔ Blocked | Product decision on video-vs-Antiphony |
-| **Drift #1** | `functions/` outside the adapter layer | ⛔ Blocked | Coupled to #8b video — same files |
+| **#8b** waveform | Dead trigger cluster deleted | ✅ Done 2026-07-21 | Deleted (1,843 lines) + 6 fns undeployed; liveness confirmed dead |
+| **#8b** video | Video stays app-tier | ✅ Decided 2026-07-21 | Antiphony is waveform-only forever; keep `videoService`; optional `embed.waveform`-consume rewire |
+| **Drift #1** | `functions/` outside the adapter layer | ◑ Mostly resolved | Dead reply/prompt triggers deleted; only live video/org tier-2 code remains as low-pri adapter drift |
 | **#4b** | New-prompt creation redesign | Deferred | It's a real design project |
 | — | AT Proto profile import at signup | Optional | One-time seed from Bluesky profile (3c publish dropped) |
 | — | `[doc-only]` tail | Parked | Named triggers; see § Deferred |
@@ -51,14 +51,20 @@ unbuilt identity-hydration work.
 The remainder splits by **what unblocks it** — most is waiting on a product
 decision, not on engineering time. A cold session should work these in order:
 
-1. **Decisions only the product owner can make (these gate the most).**
-   - **Video / #8b video + Drift #1** — decide video-vs-Antiphony. (The *waveform*
-     half is already resolved — see Tier 2.) This is now the **only** open product
-     decision; AT Protocol publishing (prompts *and* profile/3c) is all dropped.
+1. **Decisions only the product owner can make.** — **None left (2026-07-21).** The
+   last one, video-vs-Antiphony, is decided: Antiphony is waveform-only forever, video
+   stays app-tier (see § #8b). AT Protocol publishing (prompts *and* profile/3c) is all
+   dropped. Nothing in this registry is gated on a product decision anymore.
 2. **Small, unblocked tasks (just do them, no decision needed).**
-   - **Delete `waveformService.ts`** — Antiphony returns `embed.waveform` and the
-     shared schema already carries it (confirmed 2026-07-21); the local computation
-     is dead. Deletion also shrinks Drift #1. See § #8b.
+   - ✅ **Dead reply/prompt trigger cluster — DELETED 2026-07-21.** 1,843 lines removed
+     (`triggers/replies.ts` + `prompts.ts` + `waveformService.ts` +
+     `voiceIsolationService.ts` + `aiService.ts` + `backfill-ai.ts`) and 6 Cloud
+     Functions undeployed. Liveness was confirmed dead first (no live writer, zero
+     invocations in 30 days, newest doc 2026-06-02); the BFF `runReplyEnrichment` pull
+     pipeline already enriches new replies. *(The once-mooted follow-on — persist
+     `embed.durationMs`/`embed.waveform` onto `runReplyEnrichment` — is **decided
+     SKIP 2026-07-21**; see § #8b for why: no gap, no consumer, cuts against the
+     no-stale-copy rule.)*
    - **XFF hop count** — read the rate-limiter's `xff diagnostic` log line in prod,
      then port the 2-hop logic or document why apps/web differs. **Don't fix blind.**
 3. **Launch track (own effort, gated on Twilio setup).**
@@ -196,35 +202,137 @@ bucketing for auth routes.
 
 ---
 
-## Blocked on a product decision
+## #8b — Enhancement rewiring: video + waveform — RESOLVED 2026-07-21
 
-### #8b — Enhancement rewiring: video + waveform — `[issue]`
+Split out of #8 on 2026-07-20. Covered the `functions/`-hosted enhancements that
+are **not** part of the scoring pipeline. **Both halves are now closed:** waveform →
+dead-code deletion (done); video → decided app-tier (no code change needed). Kept
+here (not archived) for the pipeline documentation below, which the follow-on work
+references. **2026-07-21 the two halves diverged:**
 
-Split out of #8 on 2026-07-20. Covers the `functions/`-hosted enhancements that
-are **not** part of the scoring pipeline. **2026-07-21 the two halves diverged:**
+**Waveform → NOT a clean delete (re-checked 2026-07-21).** The earlier "just
+delete it" call was wrong — it looked only at the display peaks and missed the
+duration coupling. The nuance:
 
-**Waveform → confirmed DELETION (unblocked, actionable now).** Antiphony's
-hydrated view returns `embed.waveform` as a `number[]` (verified 2026-07-21
-against the live contract: `embed.waveform: [ … ]` + `embed.processing.waveform`),
-and **our own shared schema already carries it** —
-`packages/shared/types/audio.ts:65` models `waveform: z.array(z.number().int().min(0).max(100))`
-on the view. So the platform computes and returns the waveform and the BFF already
-surfaces it; the local computation in `functions/src/services/waveformService.ts`
-(141 lines) is redundant. **Delete it** rather than adapter-izing it — which also
-removes it from Drift #1. Anything that needs waveform data (e.g. a future
-waveform→video renderer for Bluesky sharing) reads `embed.waveform` off the
-composed view.
+- **Display peaks ARE redundant.** Antiphony's hydrated view returns
+  `embed.waveform` as a `number[]` (verified 2026-07-21 against the live contract:
+  `embed.waveform: [ … ]` + `embed.processing.waveform`), and our own shared schema
+  already carries it — `packages/shared/types/audio.ts:65` models
+  `waveform: z.array(z.number().int().min(0).max(100))` on the view. For *rendering*,
+  the local peaks are dead; anything that needs them (e.g. a future waveform→video
+  renderer for Bluesky sharing) can read `embed.waveform` off the composed view.
+- **But `computePeaks` is not a pure peaks function.** It returns
+  `{ peaks, durationSec }`, and `durationSec` is load-bearing: `triggers/replies.ts:413`
+  gates the (paid) Gemini transcription on `durationSec < MIN_TRANSCRIBE_DURATION_SEC`
+  before spending the call. It's also imported live by `triggers/prompts.ts:91` and
+  `functions/scripts/backfill-ai.ts:27` (and mocked in `triggers.test.ts`).
 
-**Video → still BLOCKED on product/architecture.** `functions/src/services/videoService.ts`
-+ `functions/src/callable/generateVideo.ts`. Whether video becomes a split service
-with Antiphony is undecided, and **Antiphony has no video surface** — it computes
-waveforms, not video. The waveform→video generation discussed for Bluesky sharing
-(Bluesky takes video, not audio) is a candidate *new* app-tier service consuming
-`embed.waveform`; it is **not launch-blocking**. Nothing in the 2026-07-19/20
-Antiphony work changes the video question.
+**The persist-on-our-side pipeline already exists and is live — this is just a
+second stage on it.** The "post to Antiphony → it processes async → we get updated
+→ we persist on our side" loop is exactly what shipped as #8 (closed 2026-07-21) for
+transcription/scoring. The retirement rides that, it does not build anything new:
 
-**Sequencing:** do the waveform deletion with Drift #1 (same files); leave
-`videoService.ts` untouched until the video decision, so it isn't touched twice.
+- **The pattern.** `runReplyEnrichment(postId)` (`apps/vox-pop-api/src/lib/reply-enrichment.ts`)
+  is the whole job as a function of a post id: read the post from Antiphony, look at
+  `embed.processing.<stage>`, and when `ready`, persist to
+  `enrichments/replies/items/{postId}` (our side). It reads `post.embed` already.
+- **How it gets triggered today (pull).** Two triggers, one logic: a fire-and-forget
+  kick at the create seam (`enqueueReplyEnrichment`, `reply-creation.ts:140`), plus the
+  reconciliation **sweep** (`Cloud Scheduler → POST /api/v1/system/enrichment/sweep`,
+  `enrichment-sweep.ts`) that re-runs every still-`pending` record. The sweep is the
+  *guarantee* — at create time the stage is essentially always `pending` because
+  Antiphony returns the id before processing finishes.
+- **The webhook is the third trigger, and it's the only missing piece.** Antiphony's
+  stage-settled webhook is spec'd (`specs/enrichment-webhooks.md` **in the
+  `bbthorson/antiphony` repo**, not here) but built on neither side. When it lands it
+  **swaps the trigger, not the logic**: its handler verifies the HMAC, then calls
+  `runReplyEnrichment(postId)` — the same function the sweep calls. Two load-bearing
+  constraints from the spec, already honored in the code: the webhook is a **latency
+  optimization, never a second source of truth** (the handler re-reads the post; it
+  must not consume the payload's `status` as data), and it is **not a replacement for
+  the sweep** (best-effort delivery — trusting it alone silently drops enrichments).
+
+So retiring `waveformService.ts` = extend `runReplyEnrichment` to also read
+`embed.durationMs` + `embed.waveform` (gated on `embed.processing.waveform === 'ready'`)
+and persist them into the same enrichment record — then delete the local ffmpeg path.
+No new pipeline, no webhook prerequisite. Watch the **unit**: Antiphony is `durationMs`
+(ms), the legacy gate constant is `MIN_TRANSCRIBE_DURATION_SEC` (s).
+
+**The old duration-gate does NOT need rewiring — it's already superseded.** In the
+`functions/` path, `durationSec` gated *whether to transcribe*. In the live pipeline
+that decision belongs to **Antiphony** (it owns the `transcribe` stage and can
+`skip` it → `processing.transcribe === 'skipped'`, which `runReplyEnrichment` already
+handles). So there is no app-side transcription gate left to preserve; duration
+becomes plain persisted metadata, not control flow.
+
+**The `functions/` waveform path is vestigial — CONFIRMED DEAD 2026-07-21, and
+that's the real cleanup.** `triggers/replies.ts` / `prompts.ts` fire on
+`replies/{replyId}` / `prompts/{promptId}` **Firestore** docs, but nothing writes
+those collections anymore. Verified three ways:
+- **No live writers (static).** `createReplyOrchestrated` only POSTs to Antiphony;
+  neither the BFF nor telephony writes any `prompts/`/`replies/` Firestore doc. The
+  last writer — the `inbox_<uid>` voicemail seed — is explicitly removed
+  (`system-atproto-signin.ts:166`, `voicemail-routing.ts:14`, `ivr-service.ts:41` all
+  document it as dead). Only the dev seed route + manual backfill scripts write these
+  collections now.
+- **Zero invocations (runtime).** `onReplyCreated`, `transcribeAndScore`,
+  `onPromptCreatedTranscription`, `trackNewReplier` logged **zero invocations across
+  the full ~30-day Cloud Logging retention window**.
+- **Stale data (Firestore).** Newest `replies/` doc is 2026-06-02; newest real
+  `prompts/` doc is the 2026-06-15 inbox seed from the now-removed path. All predate
+  the greenfield cutover, and the recent ones failed with the ffmpeg *"Could not parse
+  audio URL to storage path"* error — the path was already broken before it went
+  dormant.
+
+So this is a **dead-code deletion, not a rewire**: delete `triggers/replies.ts` +
+`triggers/prompts.ts` + `waveformService.ts` and **undeploy** the corresponding
+functions (`onReplyCreated`, `transcribeAndScore`, `onPromptCreatedTranscription`,
+`trackNewReplier`, and the reply/prompt `*Updated` handlers on the same dead
+collections). There is no live behavior to preserve — the BFF pull pipeline already
+enriches new replies. This *is* the bulk of Drift #1; do it there.
+(`triggers/organizations.ts` → `onOrgMembershipChanged` is separate — orgs may still
+be written — so scope the delete to the reply/prompt triggers.)
+
+**Persisting waveform/duration onto `runReplyEnrichment` → DECIDED SKIP (2026-07-21).**
+Once mooted as an optional follow-on ("if we want them queryable app-side"). Audited
+2026-07-22 and dropped — three reasons, none of which a future session should
+re-litigate without a *concrete* query need:
+- **No rendering gap.** `packages/web-api/antiphony-view-adapter.ts` already maps
+  `embed.waveform → waveformPeaks` and `embed.durationMs → duration/audioDurationSec`
+  off the Antiphony view, for **both** prompt and reply views (lines ~145/169/194).
+  Display is fully served, Antiphony-first.
+- **No query consumer.** Nothing in the app-data layer does a `where`/`orderBy` on
+  duration or waveform, and the enrichment record doesn't carry the fields. Persisting
+  them adds queryability that zero code uses.
+- **It fights an explicit pattern.** `reply-enrichment.ts` deliberately does **not**
+  persist the transcript locally (see its `NOTE:` at the final `update()` — "copying
+  the transcript here would create a second copy that silently goes stale if the stage
+  is ever re-run"). Waveform/duration are the identical case: Antiphony-delivered,
+  re-runnable stages. Persisting them re-introduces exactly the staleness that note
+  avoids.
+- **Reopen only** when a real app-side query lands (e.g. "sort replies by length",
+  "filter clips > N seconds") — then persist *that* field with a re-read on stage
+  re-run, not a blind copy.
+
+**Video → DECIDED 2026-07-21 (product owner): app-tier, permanently. No block.**
+Antiphony will **never** produce video — it only ever computes the waveform, and
+turning that waveform into a visualization is an **app-tier** concern. There is no
+split-service question: video stays in the app tier, which is already where it lives.
+- **The current implementation already matches the decision and is wired live.**
+  `functions/src/services/videoService.ts` + `callable/generateVideo.ts`
+  (`generateSocialVideo`) is app-tier tier-2 code, and unlike the deleted triggers it
+  has a real caller path — `apps/web/src/lib/video/generate-video.ts` →
+  `use-video-generation.ts`. So it is **not** dead code; it stays.
+- **Optional follow-on (implementation, not blocked): render from `embed.waveform`.**
+  `videoService` today re-analyzes the raw audio with FFmpeg `showwaves` (`[0:a]`) to
+  draw the wave. Since Antiphony now delivers the peaks as `embed.waveform`, the app
+  could instead render the visualization from that array — dropping the audio
+  re-analysis. Worth it only if we want to shed the FFmpeg audio dependency or keep the
+  shared video visually identical to the displayed waveform. Not required, not
+  launch-blocking.
+
+With this decided, **there are no open product decisions left in this registry** — the
+"gated on a product owner" tier is empty.
 
 ---
 
@@ -236,21 +344,31 @@ Antiphony work changes the video question.
 and stay clean — `packages/shared` is Firebase-free, and the BFF keeps all
 Firebase wiring in `adapters/outbound/firebase/`.
 
-**Files (verified 2026-06-22):** `functions/src/utils/storage.ts`,
-`functions/src/triggers/*` (`organizations.ts`, `prompts.ts`, `replies.ts`),
-`functions/src/services/*` (`waveformService.ts`, `aiService.ts`,
-`voiceIsolationService.ts`, `replyEnrichmentDualWrite.ts`, `videoService.ts`),
-`functions/src/callable/generateVideo.ts`. (`functions/src/admin.ts` is the
-legitimate Admin SDK init — expected, not drift.)
+**The dead half was DELETED 2026-07-21** — the reply/prompt trigger cluster +
+`waveformService.ts` + `voiceIsolationService.ts` + `aiService.ts` are gone (1,843
+lines, 6 fns undeployed). What remains as genuine adapter-drift is only the **live**
+`functions/` surface:
+
+**Files (remaining after the deletion):** `functions/src/utils/storage.ts`,
+`functions/src/triggers/organizations.ts` (`onOrgMembershipChanged` — orgs still
+written), `functions/src/services/replyEnrichmentDualWrite.ts` + `videoService.ts`,
+`functions/src/callable/generateVideo.ts` (all three the live app-tier video path).
+(`functions/src/admin.ts` is the legitimate Admin SDK init — expected, not drift.)
 
 **Drift:** direct Firebase imports / external-API coupling that should sit behind
 outbound adapter interfaces. **Blocked** on service-to-service DI; `functions/`
 was never adapter-ized. Lowest priority of the open drift items — closed-source
-tier-2 surface, not on the open-core boundary.
+tier-2 surface, not on the open-core boundary. Now mostly the video path, which is
+**decided app-tier** (see § #8b) and staying — so this is ordinary low-priority
+adapter cleanup, no longer entangled with any product decision.
 
-> **Check for deletion before refactoring** — see the `waveform` note under #8b.
-> Confirm what Antiphony actually emits before spending adapter work on
-> `waveformService.ts` or any local denoise/trim path.
+> **The dead-code half is done (2026-07-21).** The reply/prompt trigger cluster that
+> fired on the now-unwritten `replies/`/`prompts/` collections was deleted +
+> undeployed (evidence in § #8b). What legitimately remains as *drift to refactor*
+> (vs. delete) is only the still-live surface: `utils/storage.ts`, the video path
+> (`videoService.ts` + `generateVideo.ts` — decided app-tier and staying, § #8b), and
+> `triggers/organizations.ts` (orgs still written). All low-priority adapter cleanup,
+> none of it blocked on anything.
 
 ---
 
@@ -424,6 +542,17 @@ made; don't open an issue.
 > leaves the monorepo.
 
 ### Recorded decisions
+
+- **Video: app-tier, permanently — Antiphony is waveform-only (2026-07-21, product
+  owner).** Antiphony will **never** produce video; it only ever computes the
+  waveform, and turning that waveform into a visualization is an app-tier concern.
+  There is no video-vs-platform split question. The existing app-tier implementation
+  (`functions/src/services/videoService.ts` + `callable/generateVideo.ts` →
+  `generateSocialVideo`, wired from `apps/web` `use-video-generation.ts`) already
+  matches this and stays. Optional, non-blocking follow-on: render the visualization
+  from `embed.waveform` instead of re-analyzing raw audio with FFmpeg `showwaves`.
+  This was the **last open product decision** in the registry; the product-gated tier
+  is now empty. See § #8b.
 
 - **Prompts → Bluesky publishing: DROPPED (2026-07-21, product owner).** Posting
   prompts to a PDS shipped as the Phase 4c MVP (PR #509) and was deleted in
