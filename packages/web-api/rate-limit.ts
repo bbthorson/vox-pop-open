@@ -96,6 +96,49 @@ export function bucketFor(options: RateLimitOptions): string {
 }
 
 /**
+ * Number of trusted reverse-proxy hops appended to the RIGHT of
+ * `X-Forwarded-For` on this backend's ingress.
+ *
+ * apps/web is served by Firebase App Hosting, which fronts its Cloud Run
+ * service with **two** Google infrastructure hops — the same topology the
+ * June 2026 H5 investigation measured for the (then-App-Hosting) BFF and the
+ * reason `apps/vox-pop-api/src/lib/client-ip.ts` reads 2 hops in. Confirmed for
+ * *this* backend 2026-07-21: every `httpRequest.remoteIp` in the `vox-pop`
+ * App Hosting service logs is a GFE address in `192.178.13.x` (14/14 sampled),
+ * byte-for-byte H5's documented `<GFE-ip 192.178.13.x>` hop — so the ingress
+ * chain is `<client>, <GCLB 35.219.x>, <GFE 192.178.13.x>` here too. Taking the
+ * rightmost entry (the old behavior) therefore bucketed every request on the
+ * stable GFE IP, making `auth` (5/min) and `burst` (20/min) effectively global.
+ *
+ * Overridable via `TRUSTED_PROXY_HOPS` (apphosting.web.yaml) so a platform
+ * topology change — or a 2-vs-3 XFF-entry surprise the `remoteIp` sample can't
+ * settle — is a config flip, not a redeploy. The `[rate-limit] xff diagnostic`
+ * log below is the detector: if the extracted `clientIp` starts showing a
+ * Google infra IP (`35.219.x`/`192.178.13.x`) or `unknown`, the hop count
+ * moved. Falls back to 2 when unset or non-numeric.
+ *
+ * Must stay in step with `TRUSTED_PROXY_HOPS` in
+ * `apps/vox-pop-api/src/lib/client-ip.ts` — both sides share the same ingress.
+ */
+const TRUSTED_PROXY_HOPS = (() => {
+    const raw = Number(process.env.TRUSTED_PROXY_HOPS);
+    return Number.isInteger(raw) && raw >= 0 ? raw : 2;
+})();
+
+/**
+ * Normalize an XFF entry: lowercase, and unwrap an IPv4-mapped IPv6 address
+ * (`::ffff:203.0.113.7` → `203.0.113.7`) so the v4 filters + bucket key apply
+ * to the embedded address rather than the wrapped form.
+ *
+ * Mirrors `normalizeIp` in `apps/vox-pop-api/src/lib/client-ip.ts`.
+ */
+function normalizeIp(ip: string): string {
+    const lower = ip.toLowerCase();
+    const mapped = lower.match(/^::ffff:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/);
+    return mapped ? mapped[1] : lower;
+}
+
+/**
  * Is this a well-formed IPv4 / IPv6 literal?
  *
  * Enforces `extractClientIp`'s contract: an address or `'unknown'`, never
@@ -105,48 +148,25 @@ export function bucketFor(options: RateLimitOptions): string {
  * limiting for 30s. Collapsing to `'unknown'` keeps such requests in a real
  * (rate-limited) bucket instead.
  *
+ * Expects an already-normalized (lowercased, v4-unwrapped) address.
  * Mirrors `isIpLiteral` in `apps/vox-pop-api/src/lib/client-ip.ts`.
  */
 function isIpLiteral(ip: string): boolean {
     if (/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(ip)) {
         return ip.split('.').every((octet) => Number(octet) <= 255);
     }
-    return ip.includes(':') && /^[0-9a-f:]+$/.test(ip.toLowerCase());
+    return ip.includes(':') && /^[0-9a-f:]+$/.test(ip);
 }
 
 /**
- * Extract the client IP from the request.
- *
- * On Cloud Run / App Hosting the load balancer sets X-Forwarded-For and
- * the rightmost entry added by the LB is the true client IP. We take the
- * *last* value (the one the trusted proxy appended) rather than the first
- * (which the client can forge).
- *
- * **Always returns an IPv4/IPv6 literal or `'unknown'`** — the value becomes a
- * Firestore doc-id segment, so arbitrary text must not survive to the key.
- *
- * ⚠️ **Known divergence from the BFF** (flagged 2026-07-16, not fixed here):
- * this takes the *rightmost* entry, i.e. 1 trusted hop.
- * `apps/vox-pop-api/src/lib/client-ip.ts` takes **2** hops
- * (`TRUSTED_PROXY_HOPS`) because the June 2026 H5 investigation measured the
- * App Hosting chain as `<client>, <GCLB>, <GFE>` — a 1-hop read there bucketed
- * every request on the stable GCLB IP. If apps/web sits behind the same
- * topology, this function has that same bug and these routes share one bucket.
- * Auditing that needs production XFF chains for *these* routes; see
- * `docs/tech-debt.md` § "Needs observation before it can be sized".
+ * Private / loopback / reserved ranges collapse to `'unknown'` so they can't
+ * share a single rate-limit bucket. Expects an already-normalized address.
+ * Mirrors `isNonRoutable` in `apps/vox-pop-api/src/lib/client-ip.ts`.
  */
-export function extractClientIp(req: NextRequest): string {
-    const forwarded = req.headers.get('x-forwarded-for');
-    if (!forwarded) return 'unknown';
-
-    // Take the rightmost IP — the one added by the trusted reverse proxy.
-    const parts = forwarded.split(',').map(s => s.trim()).filter(Boolean);
-    const ip = parts[parts.length - 1] || 'unknown';
-
-    if (!isIpLiteral(ip)) return 'unknown';
-
-    // Reject private/loopback IPs to prevent bucket-sharing attacks
-    if (
+function isNonRoutable(ip: string): boolean {
+    return (
+        ip === 'unknown' ||
+        ip === 'localhost' ||
         ip.startsWith('10.') ||
         ip.startsWith('192.168.') ||
         /^172\.(1[6-9]|2\d|3[0-1])\./.test(ip) ||
@@ -157,11 +177,39 @@ export function extractClientIp(req: NextRequest): string {
         ip.startsWith('fc') ||
         ip.startsWith('fd') ||
         /^fe[89ab]/.test(ip)
-    ) {
-        return 'unknown';
-    }
+    );
+}
 
-    return ip;
+/**
+ * Extract the client IP from the request.
+ *
+ * Takes the entry `TRUSTED_PROXY_HOPS` positions in from the right of
+ * `X-Forwarded-For` — the IP the trusted Google edge recorded for the
+ * connecting client. Entries further left are client-supplied and spoofable;
+ * the rightmost is the GFE itself. A chain too short to contain the client +
+ * the trusted hop(s) fails safe to `'unknown'` rather than trusting a
+ * potentially client-spoofed single value.
+ *
+ * **Always returns an IPv4/IPv6 literal or `'unknown'`** — the value becomes a
+ * Firestore doc-id segment, so arbitrary text must not survive to the key.
+ *
+ * Ported from the BFF's `client-ip.ts` 2026-07-21 to close the hop-count
+ * divergence flagged 2026-07-16 (was: rightmost/1-hop, which bucketed every
+ * request on the shared Google infra IP — see `TRUSTED_PROXY_HOPS` above).
+ */
+export function extractClientIp(req: NextRequest): string {
+    const forwarded = req.headers.get('x-forwarded-for');
+    if (!forwarded) return 'unknown';
+
+    const parts = forwarded.split(',').map(s => s.trim()).filter(Boolean);
+    const idx = parts.length - 1 - TRUSTED_PROXY_HOPS;
+    const ip = idx >= 0 ? normalizeIp(parts[idx]) : 'unknown';
+
+    // Order matters: reject non-addresses before range checks, so the range
+    // predicates only ever see something shaped like an address.
+    if (!isIpLiteral(ip)) return 'unknown';
+
+    return isNonRoutable(ip) ? 'unknown' : ip;
 }
 
 // --- Local HTTP-failure circuit breaker ---
@@ -208,6 +256,18 @@ export async function rateLimit(
     }
 
     const ip = extractClientIp(req);
+    // Self-verifying diagnostic for the 2026-07-21 hop-count port: emit the raw
+    // XFF chain + the IP we extracted so the first real request confirms the
+    // TRUSTED_PROXY_HOPS offset against this backend's actual App Hosting chain
+    // (the `remoteIp` sample proved the topology but not the header's entry
+    // count). `clientIp` should be a diverse public client IP; if it shows a
+    // Google infra range (35.219.x / 192.178.13.x) or `unknown`, flip
+    // TRUSTED_PROXY_HOPS in apphosting.web.yaml. Mirrors the BFF's H5 probe.
+    // Low volume (pre-beta). Remove/downgrade once confirmed.
+    logger.info(
+        { xff: req.headers.get('x-forwarded-for'), clientIp: ip },
+        '[rate-limit] xff diagnostic',
+    );
     const key = `ratelimit_${bucketFor(options)}_${customKey || ip}`;
 
     // Strip a trailing slash so `${base}/api/v1/...` can't produce a

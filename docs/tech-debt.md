@@ -32,7 +32,7 @@ readable once it hit 1,650 lines, 85% of which was archaeology.
 |---|------|-------|------------------------|
 | — | Relationships tab surfaces nothing | Explained — mostly expected | Nothing now; one latent phone-replier bug to fix before telephony |
 | — | Telephony deploy | Not deployed | Cloud Run backend + base-URL config |
-| — | XFF trusted-proxy hop count | Needs prod data | Read real XFF chains |
+| — | XFF trusted-proxy hop count | ◑ Fix shipped, self-verifying | Read the new `xff diagnostic` log post-deploy to confirm; then downgrade it |
 | **#8b** waveform | Dead trigger cluster deleted | ✅ Done 2026-07-21 | Deleted (1,843 lines) + 6 fns undeployed; liveness confirmed dead |
 | **#8b** video | Video stays app-tier | ✅ Decided 2026-07-21 | Antiphony is waveform-only forever; keep `videoService`; optional `embed.waveform`-consume rewire |
 | **Drift #1** | `functions/` outside the adapter layer | ◑ Mostly resolved | Dead reply/prompt triggers deleted; only live video/org tier-2 code remains as low-pri adapter drift |
@@ -65,8 +65,15 @@ decision, not on engineering time. A cold session should work these in order:
      `embed.durationMs`/`embed.waveform` onto `runReplyEnrichment` — is **decided
      SKIP 2026-07-21**; see § #8b for why: no gap, no consumer, cuts against the
      no-stale-copy rule.)*
-   - **XFF hop count** — read the rate-limiter's `xff diagnostic` log line in prod,
-     then port the 2-hop logic or document why apps/web differs. **Don't fix blind.**
+   - ✅ **XFF hop count — 2-hop logic ported to apps/web 2026-07-21.** Prod App
+     Hosting logs for the `vox-pop` backend showed `remoteIp` uniformly in the GFE
+     range `192.178.13.x` (14/14), matching H5's measured chain — so the rightmost
+     read *was* bucketing on Google infra. Fixed by porting the BFF's hardened 2-hop
+     `extractClientIp` (+ `TRUSTED_PROXY_HOPS` env override) into
+     `packages/web-api/rate-limit.ts`, carrying a self-verifying `xff diagnostic`
+     log. **Remaining: after deploy, read that log once to confirm the extracted
+     `clientIp` is a real client (settles the 2-vs-3 XFF-entry-count question the
+     `remoteIp` sample couldn't), then remove/downgrade the diagnostic.**
 3. **Launch track (own effort, gated on Twilio setup).**
    - **Telephony deploy** — `deploy-telephony.yml` + the
      `NEXT_PUBLIC_TELEPHONY_BASE_URL` landmine + Twilio secrets. Fix the
@@ -181,24 +188,40 @@ one connector whose service isn't reachable.
 
 ## Needs observation before it can be sized
 
-### apps/web and the BFF disagree on the trusted-proxy hop count
+### apps/web and the BFF disagreed on the trusted-proxy hop count — FIX SHIPPED 2026-07-21
 
-Found during the #5 review (2026-07-16); **not fixed**, needs production data.
+Found during the #5 review (2026-07-16); **fixed 2026-07-21**, one post-deploy
+read left to confirm.
 
 `apps/vox-pop-api/src/lib/client-ip.ts` reads the entry **2** hops in from the
 right (`TRUSTED_PROXY_HOPS`), because the June 2026 H5 investigation measured the
 App Hosting chain as `<client>, <GCLB>, <GFE>` and found a 1-hop read bucketed
-every request on the stable GCLB IP. `packages/web-api/rate-limit.ts` still takes
+every request on the stable GCLB IP. `packages/web-api/rate-limit.ts` used to take
 the **rightmost** entry — the 1-hop read H5 identified as wrong.
 
-If apps/web sits behind that topology, its same-origin routes (`auth/session`,
-`atproto/*`, `csp-report`) share **one** bucket keyed on a Google infra IP, making
-`auth` (5/min) effectively global. That should be loudly broken and hasn't been
-reported — so either these routes see a different chain, or low volume is masking
-it. **Resolve by reading real XFF chains** (the rate-limiter's `xff diagnostic`
-log line is the detector), then either port the hop logic or document why apps/web
-legitimately differs. **Do not "fix" it blind** — changing the offset changes
-bucketing for auth routes.
+**Prod data confirmed the bug (2026-07-21).** The `vox-pop` App Hosting service
+logs show `httpRequest.remoteIp` uniformly in the GFE range `192.178.13.x` (14/14
+sampled request entries; zero real client IPs, zero `35.219.x`) — byte-for-byte
+H5's documented `<GFE-ip 192.178.13.x>` hop. apps/web runs on the same App Hosting
+ingress, so the rightmost read *was* returning a Google infra IP and its same-origin
+routes (`auth/session`, `atproto/*`) shared **one** bucket per preset — `auth`
+(5/min) and `burst` (20/min) effectively global. Low pre-beta volume is why it was
+never reported.
+
+**Fix:** ported the BFF's hardened `extractClientIp` into
+`packages/web-api/rate-limit.ts` — take the entry `TRUSTED_PROXY_HOPS` (default 2)
+in from the right, plus the IPv4-mapped-IPv6 unwrap, with a `TRUSTED_PROXY_HOPS`
+env override so a topology change is a config flip. The two implementations now
+mirror each other (comments cross-reference).
+
+**One thing the `remoteIp` sample can't settle:** whether apps/web's XFF *header*
+carries 2 entries (`client, GCLB`) or 3 (`client, GCLB, GFE`) — that decides
+whether 2 hops lands exactly on the client. So the fix ships a self-verifying
+`[rate-limit] xff diagnostic` log (mirrors the BFF's H5 probe). **Post-deploy
+TODO:** read one real chain from the `vox-pop` backend logs — if `clientIp` is a
+diverse public IP, confirmed; if it's still a Google range or `unknown`, flip
+`TRUSTED_PROXY_HOPS` in `apphosting.web.yaml` (no redeploy). Then remove/downgrade
+the diagnostic.
 
 ---
 

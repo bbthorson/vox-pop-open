@@ -19,10 +19,17 @@ vi.mock('./logger', () => ({
 
 import { rateLimit, RATE_LIMITS, bucketFor, extractClientIp } from './rate-limit';
 
+/**
+ * The two trusted Google hops App Hosting appends to the right of the client
+ * entry: `<GCLB 35.219.x>, <GFE 192.178.13.x>`. Extraction reads
+ * TRUSTED_PROXY_HOPS(=2) in from the end, landing on the client.
+ */
+const TRUSTED_TAIL = '35.219.200.199, 192.178.13.5';
+
 /** Build a request carrying a public client IP the extractor will accept. */
 function reqFrom(ip = '203.0.113.5'): NextRequest {
     return new NextRequest('https://example.test/api/v1/prompts', {
-        headers: { 'x-forwarded-for': `70.0.0.1, ${ip}` },
+        headers: { 'x-forwarded-for': `${ip}, ${TRUSTED_TAIL}` },
     });
 }
 
@@ -40,13 +47,36 @@ function mockCheckEndpoint() {
 }
 
 describe('extractClientIp', () => {
+    /** Client entry followed by the two trusted App Hosting hops. */
+    const withClient = (clientEntry: string) =>
+        extractClientIp(
+            new NextRequest('https://example.test/', {
+                headers: { 'x-forwarded-for': `${clientEntry}, ${TRUSTED_TAIL}` },
+            }),
+        );
     const withXff = (xff: string) =>
         extractClientIp(
             new NextRequest('https://example.test/', { headers: { 'x-forwarded-for': xff } }),
         );
 
-    it('takes the rightmost (proxy-appended) entry', () => {
-        expect(withXff('1.1.1.1, 203.0.113.5')).toBe('203.0.113.5');
+    it('takes the client entry two trusted hops in from the right', () => {
+        expect(withClient('203.0.113.5')).toBe('203.0.113.5');
+    });
+
+    it('ignores a client-spoofed leading entry — only the edge-appended hops are trusted', () => {
+        // <spoof>, <client>, <GCLB>, <GFE> — extraction lands on <client>.
+        expect(withXff(`9.9.9.9, 203.0.113.5, ${TRUSTED_TAIL}`)).toBe('203.0.113.5');
+    });
+
+    it('fails safe to unknown when the chain is too short to hold the trusted hops', () => {
+        // A raw client value with no trusted tail must not be trusted as-is —
+        // that was the pre-2026-07-21 rightmost-read bug (it bucketed on the GFE).
+        expect(withXff('203.0.113.5')).toBe('unknown');
+        expect(withXff('203.0.113.5, 35.219.200.199')).toBe('unknown');
+    });
+
+    it('unwraps an IPv4-mapped IPv6 client entry', () => {
+        expect(withClient('::ffff:203.0.113.7')).toBe('203.0.113.7');
     });
 
     // A slash is illegal in a Firestore doc id, so junk reaching the key makes
@@ -58,20 +88,20 @@ describe('extractClientIp', () => {
         ['a hostname', 'attacker.example.com'],
         ['an octet over 255', '999.1.2.3'],
     ])('collapses %s to unknown', (_label, value) => {
-        expect(withXff(value)).toBe('unknown');
+        expect(withClient(value)).toBe('unknown');
     });
 
     it('still collapses private ranges to unknown', () => {
-        expect(withXff('10.0.0.1')).toBe('unknown');
-        expect(withXff('127.0.0.1')).toBe('unknown');
-        expect(withXff('169.254.1.2')).toBe('unknown');
-        expect(withXff('0.0.0.0')).toBe('unknown');
-        expect(withXff('fc00::1')).toBe('unknown');
-        expect(withXff('fe80::1')).toBe('unknown');
+        expect(withClient('10.0.0.1')).toBe('unknown');
+        expect(withClient('127.0.0.1')).toBe('unknown');
+        expect(withClient('169.254.1.2')).toBe('unknown');
+        expect(withClient('0.0.0.0')).toBe('unknown');
+        expect(withClient('fc00::1')).toBe('unknown');
+        expect(withClient('fe80::1')).toBe('unknown');
     });
 
     it('accepts IPv6', () => {
-        expect(withXff('2001:db8::1')).toBe('2001:db8::1');
+        expect(withClient('2001:db8::1')).toBe('2001:db8::1');
     });
 });
 
