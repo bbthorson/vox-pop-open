@@ -30,7 +30,7 @@ readable once it hit 1,650 lines, 85% of which was archaeology.
 
 | # | Item | State | What it actually needs |
 |---|------|-------|------------------------|
-| — | Relationships tab surfaces nothing | Explained — mostly expected | Nothing now; one latent phone-replier bug to fix before telephony |
+| — | Relationships tab surfaces nothing | Explained — expected; latent bug fixed | Nothing; Cause 1 self-resolves on first real reply, Cause 2 fixed 2026-07-22 |
 | — | Telephony deploy | Not deployed | Cloud Run backend + base-URL config |
 | — | XFF trusted-proxy hop count | ◑ Fix shipped, self-verifying | Read the new `xff diagnostic` log post-deploy to confirm; then downgrade it |
 | **#8b** waveform | Dead trigger cluster deleted | ✅ Done 2026-07-21 | Deleted (1,843 lines) + 6 fns undeployed; liveness confirmed dead |
@@ -42,9 +42,9 @@ readable once it hit 1,650 lines, 85% of which was archaeology.
 
 **#8 (reply AI scoring) closed 2026-07-21** — pipeline live and verified in prod,
 moved to the archive. Everything now open is blocked on a decision, waiting on an
-observation, or deliberately deferred; the one latent code bug is the
-phone-replier drop in the Relationships tab (below), which is gated on the
-unbuilt identity-hydration work.
+observation, or deliberately deferred. The one latent code bug — the
+silent-drop in the Relationships tab — was **fixed 2026-07-22** (§ Cause 2 below);
+what remained of its premise turned out to be already handled by `ensureUserForPhone`.
 
 ### Recommended order for a fresh session
 
@@ -76,9 +76,8 @@ decision, not on engineering time. A cold session should work these in order:
      `remoteIp` sample couldn't), then remove/downgrade the diagnostic.**
 3. **Launch track (own effort, gated on Twilio setup).**
    - **Telephony deploy** — `deploy-telephony.yml` + the
-     `NEXT_PUBLIC_TELEPHONY_BASE_URL` landmine + Twilio secrets. Fix the
-     **Relationships-tab Cause 2** (phone-replier drop) in the *same* effort — it's
-     the same identity-hydration seam, not a standalone task.
+     `NEXT_PUBLIC_TELEPHONY_BASE_URL` landmine + Twilio secrets. *(The
+     Relationships-tab Cause 2 that used to ride here is **fixed** — see § Cause 2.)*
 4. **Parked — no action until a named trigger fires.** Everything under *Deferred
    by design / Migrations / Features* and the *Open Design Questions* table. Leave
    them; they're correctly deferred.
@@ -91,10 +90,11 @@ decision, not on engineering time. A cold session should work these in order:
 
 ---
 
-## Relationships tab surfaces nothing — mostly expected, one latent bug — `[doc-only]` + `[issue]`
+## Relationships tab surfaces nothing — mostly expected; latent bug fixed — `[doc-only]`
 
 Recorded 2026-07-21 after the tab was observed empty. **Two causes; the first is
-not a bug, the second is.** Don't chase the whole thing as one.
+not a bug (self-resolves), the second was and is now fixed (2026-07-22).** Don't
+chase the whole thing as one.
 
 **Confirmed empty in prod:** the `people` collection has zero documents
 (`firestore list people` → `{}`, 2026-07-21).
@@ -124,23 +124,35 @@ designed. If a backfill is ever wanted, it can't read Firestore (the reply docs
 are gone — same lesson the #8 backfill learned); it would have to walk Antiphony
 replies per creator and call `recordPersonReply`.
 
-### Cause 2 — phone/lite repliers get silently dropped (latent `[issue]`)
+### Cause 2 — anonymous-caller replies got silently dropped — FIXED 2026-07-22 (`[issue]`)
 
-`people.ts:66` drops any replier without a hydratable `users/{uid}` profile
-(`if (!profile) return []`). Web repliers always have one, so this is invisible
-today. But it collides head-on with the **unbuilt "replier identity hydration
-(phone→authorId)"** item (the F4/F5 NEXT work): a phone/lite replier keyed by
-phone number has **no `users` doc**, so when telephony launches, a genuine phone
-reply would `recordPersonReply` a `personUid` that then hydrates to nothing and
-**vanishes from the tab** — correct count written, zero rows shown, no error.
-Same silent-drop shape as the config-absent bugs elsewhere in this doc.
+`people.ts` drops any replier without a hydratable `users/{uid}` profile
+(`if (!profile) return []`). The original framing here — "phone/lite repliers get
+dropped, gated on the unbuilt phone→authorId hydration" — turned out to be
+**mostly stale**: that hydration shipped as `ensureUserForPhone`
+(`user-identity-write.ts`, Stream 4 F7 C), which seeds a real `users/{uid}` doc
+(`handle: ''` + `phoneNumber`) for **every caller-ID'd caller**, precisely so the
+People join hydrates. A phone reply with caller ID already surfaces correctly and
+renders its number via `PersonListItem`'s `isLiteUser` branch.
 
-Fix belongs with the identity-hydration build, not standalone: either synthesize
-a minimal `ProfileView` for phone identities at the `people.ts` join (so a
-phone-only contact renders with its number, matching `PersonListItem`'s existing
-`isLiteUser` branch), or give phone repliers a real lightweight `users` doc at
-resolve time. **Decide alongside the phone→authorId work** — don't patch the join
-in isolation, or the two will disagree on what a phone identity is.
+The genuine residual was **narrower**: a caller who *withholds* caller ID.
+`resolveCallerUid` (`ivr-service.ts`) attributes those to the shared
+`ANONYMOUS_REPLIER_UID` sentinel (`'guest_sip'`), which has **no `users/` doc by
+design** — an unknown number can't be a person. That reply still got recorded in
+the rollup (`recordPersonReply({ personUid: 'guest_sip' })`) and then dropped at
+hydration: correct count written, zero rows shown, no error — the same silent-drop
+shape as the config-absent bugs elsewhere in this doc.
+
+**Fix (2026-07-22):** the sentinel moved to `packages/shared`
+(`ANONYMOUS_REPLIER_UID` in `types/records.ts`) so telephony and the BFF agree on
+the exact string; `people.ts` now synthesizes a minimal **"Anonymous"**
+`ProfileView` for that sentinel only (no handle, no phone → the UI's
+`handle || 'Anonymous'` fallback applies), while **every other** missing profile
+(a deactivated/deleted real user) still drops as before. Product decision (Brad,
+2026-07-22): an anonymous caller *does* appear as a single "Anonymous · N replies"
+row rather than being invisible. No live impact was ever reachable — telephony is
+undeployed and the `people` collection is empty — so this was latent hardening for
+launch.
 
 ---
 

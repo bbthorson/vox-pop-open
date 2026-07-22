@@ -3,6 +3,7 @@ import { findUserByForwardedPhone, findUserByDedicatedNumber } from './forwardin
 import { logger } from './logger.js';
 import { apiRequest, ApiClientError, withQuery } from './api-client.js';
 import { fetchTwilioRecording, RECORDING_MIME_TYPE } from './twilio-recording.js';
+import { ANONYMOUS_REPLIER_UID } from 'shared/types/records';
 import type {
     IvrResponse,
     IncomingCallContext,
@@ -48,8 +49,12 @@ const VOXPOP_GREETING =
     "If you know the extension of the prompt you'd like to respond to, enter it now followed by pound. " +
     'Otherwise, please stay on the line.';
 
-/** Fallback author for a caller who withholds their number — see `resolveCallerUid`. */
-const ANONYMOUS_CALLER_UID = 'guest_sip';
+/**
+ * Fallback author for a caller who withholds their number — see `resolveCallerUid`.
+ * The shared sentinel (no `users/` doc); the BFF People projection renders it as
+ * an "Anonymous" row.
+ */
+const ANONYMOUS_CALLER_UID = ANONYMOUS_REPLIER_UID;
 
 /** Extract handle from a SIP URI like "sip:handle@domain" */
 export function extractHandleFromSipUri(address: string): string {

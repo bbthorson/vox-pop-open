@@ -427,6 +427,20 @@ export const PersonEnrichmentRecordSchema = z.object({
 export type PersonEnrichmentRecord = z.infer<typeof PersonEnrichmentRecordSchema>;
 
 /**
+ * The author uid a telephony voicemail is attributed to when the caller
+ * withholds caller ID. Unlike a real caller — whom `ensureUserForPhone` mints a
+ * `users/{uid}` doc for — this is a shared literal with **no `users/` doc**: an
+ * unknown number can't be resolved to a person.
+ *
+ * It is a cross-service protocol value: telephony (`ivr-service.ts`) produces it
+ * as the reply author, and the BFF's People projection recognizes it to render
+ * an "Anonymous" row rather than silently dropping the reply at profile
+ * hydration (a uid with no doc otherwise hydrates to nothing). Kept here so both
+ * services agree on the exact string.
+ */
+export const ANONYMOUS_REPLIER_UID = 'guest_sip';
+
+/**
  * SIP Enrichment data stored in `users/{uid}/enrichment/sip`.
  */
 export const SipEnrichmentSchema = z.object({

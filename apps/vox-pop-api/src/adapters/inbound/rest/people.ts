@@ -1,5 +1,6 @@
 import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
 import { EnrichedReplierSchema } from 'shared/types/views';
+import { ANONYMOUS_REPLIER_UID } from 'shared/types/records';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
 import { listPeople } from '../../outbound/firebase/people-projection.js';
@@ -60,10 +61,30 @@ app.openapi(listPeopleRoute, async (c) => {
 
     const people = rollups.flatMap((r) => {
         const profile = profiles.get(r.personUid);
-        // A replier whose account was deleted/deactivated has no profile.
-        // Dropping them matches the old behaviour, which could only surface
-        // people it could hydrate an author for.
-        if (!profile) return [];
+
+        if (!profile) {
+            // The one no-profile identity we KEEP: a voicemail from a caller who
+            // withheld caller ID, attributed to the shared `ANONYMOUS_REPLIER_UID`
+            // sentinel, which has no `users/` doc by design. Synthesize a minimal
+            // "Anonymous" row so the reply (whose count is already in the rollup)
+            // stays visible instead of silently vanishing at hydration — no handle
+            // and no phone, so the UI's `handle || 'Anonymous'` fallback applies.
+            if (r.personUid === ANONYMOUS_REPLIER_UID) {
+                return [
+                    {
+                        profile: { id: r.personUid },
+                        totalReplies: r.totalReplies,
+                        lastReplyDate: r.lastReplyAt,
+                        firstReplyAt: r.firstReplyAt,
+                    },
+                ];
+            }
+
+            // Any OTHER missing profile is a real replier whose account was
+            // deleted/deactivated — drop them, matching the old behaviour, which
+            // could only surface people it could hydrate an author for.
+            return [];
+        }
 
         // `phoneNumber` is stored on the user doc but isn't part of the public
         // ProfileView contract — it's author-only data the old path lifted the

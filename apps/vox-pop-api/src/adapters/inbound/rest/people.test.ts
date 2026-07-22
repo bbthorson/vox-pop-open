@@ -44,6 +44,7 @@ const { app } = await import('../../../app.js');
 const { listPeople } = await import('../../outbound/firebase/people-projection.js');
 const { loadUserProfiles } = await import('../../outbound/firebase/user-profile-read.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
+const { ANONYMOUS_REPLIER_UID } = await import('shared/types/records');
 
 type Profiles = Awaited<ReturnType<typeof loadUserProfiles>>;
 
@@ -117,6 +118,37 @@ describe('GET /api/v1/people', () => {
 
         expect(res.status).toBe(200);
         expect((await res.json()).data).toEqual([]);
+    });
+
+    it('surfaces the anonymous-caller sentinel as an "Anonymous" row instead of dropping it', async () => {
+        // A voicemail from a caller who withheld caller ID is attributed to the
+        // shared sentinel, which has no `users/` doc — it must NOT be dropped like
+        // a deactivated account, or the reply vanishes with its count still counted.
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'owner-1' });
+        vi.mocked(listPeople).mockResolvedValue([
+            { personUid: ANONYMOUS_REPLIER_UID, totalReplies: 2, firstReplyAt: '2026-01-01T00:00:00.000Z', lastReplyAt: '2026-01-03T00:00:00.000Z' },
+            { personUid: 'gone', totalReplies: 1, firstReplyAt: '2026-01-01T00:00:00.000Z', lastReplyAt: '2026-01-02T00:00:00.000Z' },
+        ]);
+        // Neither resolves a profile: the sentinel has no doc by design, 'gone' is
+        // a deactivated real user. Only the sentinel should survive.
+        vi.mocked(loadUserProfiles).mockResolvedValue(new Map() as unknown as Profiles);
+
+        const res = await app().request('/api/v1/people', {
+            headers: { authorization: 'Bearer t' },
+        });
+
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.data).toHaveLength(1);
+        expect(body.data[0]).toMatchObject({
+            profile: { id: ANONYMOUS_REPLIER_UID },
+            totalReplies: 2,
+            lastReplyDate: '2026-01-03T00:00:00.000Z',
+            firstReplyAt: '2026-01-01T00:00:00.000Z',
+        });
+        // No synthetic handle or phone — the UI's `handle || 'Anonymous'` applies.
+        expect(body.data[0].profile.handle).toBeUndefined();
+        expect(body.data[0].phoneNumber).toBeUndefined();
     });
 
     it('returns an empty audience without attempting a profile read', async () => {
