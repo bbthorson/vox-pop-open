@@ -41,7 +41,9 @@ describe('StrongRef / ReplyRef', () => {
 describe('AudioEmbed (record) + AudioEmbedView (hydrated)', () => {
     it('round-trips the stored embed (blob, no transcript)', () => {
         const parsed = AudioEmbedSchema.parse(AUDIO_EMBED);
-        expect(parsed.audio.ref).toBe('bafyaudio');
+        // `ref` is the canonical atproto `{ $link: cid }` envelope, not a bare
+        // string — Antiphony rejects a string ref (see BlobRefSchema; F7 E1).
+        expect(parsed.audio.ref.$link).toBe('bafyaudio');
         expect(parsed.durationMs).toBe(12500);
         // The stored embed has no transcript field — it's lifted onto the view.
         expect('transcript' in parsed).toBe(false);
