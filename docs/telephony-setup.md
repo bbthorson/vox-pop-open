@@ -77,8 +77,9 @@ On the `+12628103616` number in the Twilio console → **Voice & Fax**:
 
 ## Deploy prerequisites
 
-Two things ops must set for a real call to complete (the code path itself is
-done as of PR-E4):
+Three things ops must set (the code path itself is done as of PR-E4). Items 1–2
+are for a real inbound **call** to complete; item 3 is for the dashboard's
+**Settings → call-forwarding setup UI** to reach the service at all:
 
 1. **`TELEPHONY_PUBLIC_BASE_URL` on the Cloud Run service** = its own public
    origin, `https://vox-pop-telephony-sfvude7xuq-uk.a.run.app`. Required for the
@@ -93,6 +94,47 @@ done as of PR-E4):
    ```
 
 2. **The Twilio console webhook** pointed at `/webhooks/sip` (above).
+
+3. **`ALLOWED_ORIGINS` on the Cloud Run service** = the dashboard origins allowed
+   to make browser-direct calls. The `CallForwardingSetup` component calls
+   telephony **cross-origin** (`authenticatedApi.telephony` → the
+   `NEXT_PUBLIC_TELEPHONY_BASE_URL` host), so telephony's CORS allowlist must
+   include the dashboard origin (`https://inbox.voxpop.audio`). **When unset,
+   `parseAllowedOrigins()` falls back to `http://localhost:9002` only** — the
+   production origin is not on it, so the browser's CORS preflight to
+   `/users/me/call-forwarding` is rejected and the Settings UI shows a bare
+   **"Failed to fetch"** (a network/CORS error, distinct from a 404). Mirror the
+   sibling relationships service's committed list
+   (`apps/relationships/apphosting.yaml`). Because the value contains commas,
+   use a gcloud alternate delimiter (`^##^`) so it isn't split into separate
+   vars:
+
+   ```bash
+   gcloud run services update vox-pop-telephony \
+     --project vox-pop-simple --region us-east4 \
+     --update-env-vars "^##^ALLOWED_ORIGINS=https://voxpop.audio,https://inbox.voxpop.audio,https://voxpop.phonicfactory.com,https://vox-pop--vox-pop-simple.us-east4.hosted.app,http://localhost:9002,http://localhost:5173"
+   ```
+
+   Confirm what the service currently has (empty output ⇒ unset ⇒ the
+   localhost-only fallback is in effect):
+
+   ```bash
+   gcloud run services describe vox-pop-telephony \
+     --project vox-pop-simple --region us-east4 \
+     --format="value(spec.template.spec.containers[0].env)" | tr ',' '\n' | grep -i ALLOWED_ORIGINS
+   ```
+
+   Or reproduce the failing preflight directly — a healthy response echoes
+   `access-control-allow-origin: https://inbox.voxpop.audio`; its absence is the
+   confirmed root cause:
+
+   ```bash
+   curl -i -X OPTIONS \
+     -H "Origin: https://inbox.voxpop.audio" \
+     -H "Access-Control-Request-Method: GET" \
+     -H "Access-Control-Request-Headers: authorization" \
+     https://vox-pop-telephony-sfvude7xuq-uk.a.run.app/users/me/call-forwarding
+   ```
 
 ## How authentication works (PR-E4)
 

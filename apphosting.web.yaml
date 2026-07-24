@@ -123,8 +123,15 @@ env:
   # TELEPHONY_BASE). NEXT_PUBLIC → inlined into the client bundle at BUILD, so
   # this only takes effect on the next inbox App Hosting build. Unset would fall
   # back to same-origin, and `inbox.voxpop.audio` serves no such route → a
-  # silent 404 on the Settings → call-forwarding flow. The telephony service's
-  # ALLOWED_ORIGINS already permits this origin.
+  # silent 404 on the Settings → call-forwarding flow.
+  #
+  # Pairing requirement: the telephony service's ALLOWED_ORIGINS (set on the
+  # Cloud Run service, out-of-band) MUST include this origin
+  # (`https://inbox.voxpop.audio`). If it doesn't, the browser's cross-origin
+  # CORS preflight is rejected and the Settings UI shows "Failed to fetch"
+  # (a network error, NOT a 404). When ALLOWED_ORIGINS is unset the service
+  # falls back to `http://localhost:9002` only — which excludes prod. See
+  # docs/telephony-setup.md § Deploy prerequisites (item 3).
   - variable: NEXT_PUBLIC_TELEPHONY_BASE_URL
     value: "https://vox-pop-telephony-sfvude7xuq-uk.a.run.app"
     availability:

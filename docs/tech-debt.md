@@ -221,6 +221,18 @@ is close to a copy of `deploy-bff.yml`.
       steps left. Set the env var on the service (= its own Cloud Run origin) and
       point the console webhook at `…/webhooks/sip`. Both in
       [`docs/telephony-setup.md`](telephony-setup.md) § Deploy prerequisites.
+- [ ] **Set `ALLOWED_ORIGINS` on the `vox-pop-telephony` service** — the CORS
+      allowlist for browser-direct dashboard calls. Was never on the launch
+      checklist; the service was hand-deployed without it, so it falls back to
+      `http://localhost:9002` only and every Settings → call-forwarding call from
+      `https://inbox.voxpop.audio` fails the CORS preflight ("Failed to fetch",
+      not a 404). Unlike the sibling relationships service — whose
+      `ALLOWED_ORIGINS` is committed in `apps/relationships/apphosting.yaml` —
+      telephony deploys via `gcloud run deploy` (App Hosting retired), so there is
+      no committed source of truth; the value lives only on the Cloud Run service.
+      Command + canonical value in
+      [`docs/telephony-setup.md`](telephony-setup.md) § Deploy prerequisites
+      (item 3).
 - [ ] Verify call forwarding end-to-end from Settings
 
 Note `ConnectorTypeSchema` is `z.ZodEnum<["telephony"]>` — telephony is the *only*
