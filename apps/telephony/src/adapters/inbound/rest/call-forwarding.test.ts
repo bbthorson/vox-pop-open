@@ -13,6 +13,7 @@ vi.mock('../../../lib/twilio-numbers.js', () => ({
 
 vi.mock('../../../lib/config.js', () => ({
     getWebBaseUrl: () => 'https://web.test',
+    getTelephonyBaseUrl: () => 'https://telephony.test',
 }));
 
 process.env.LOG_LEVEL = 'silent';

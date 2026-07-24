@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { requireSystemAuth } from '../../../middleware/system-auth.js';
+import { requireTwilioSignature } from '../../../middleware/twilio-signature.js';
 import { ivrService } from '../../../lib/ivr-service.js';
 import { serializeIvrResponse } from '../../../lib/adapters/index.js';
 import { getForwardingConfig, updateVerificationStatus } from '../../../lib/forwarding.js';
@@ -7,12 +7,11 @@ import type { IvrResponse, IncomingCallContext, DigitInputContext, RecordingComp
 import { logger } from '../../../lib/logger.js';
 
 /**
- * SIP webhook routes mounted at `/webhooks/sip/*`. All require
- * system-auth — Twilio's actual webhook URL is on apps/web (which
- * verifies the Twilio signature and proxies here with system-auth).
- * PR-E4 retires the apps/web proxy and points Twilio directly at
- * these telephony URLs; the system-auth gate stays in place for any
- * other internal callers.
+ * SIP webhook routes mounted at `/webhooks/sip/*`. Twilio calls these
+ * directly (PR-E4) and authenticates by signing each request; the
+ * `requireTwilioSignature` middleware verifies `X-Twilio-Signature` and
+ * hands the parsed form to the handler on `c.var.twilioForm` (it has already
+ * consumed the body, so handlers must not re-read `c.req.raw`).
  *
  *   POST /              — incoming call: greeting + menu + record
  *   POST /handle-input  — caller pressed a digit
@@ -28,13 +27,8 @@ function twiml(body: IvrResponse, headers?: Record<string, string>): Response {
     });
 }
 
-async function parseTwilioForm(req: Request): Promise<URLSearchParams> {
-    const text = await req.text();
-    return new URLSearchParams(text);
-}
-
-app.post('/', requireSystemAuth(), async (c) => {
-    const params = await parseTwilioForm(c.req.raw);
+app.post('/', requireTwilioSignature(), async (c) => {
+    const params = c.get('twilioForm');
     const ctx: IncomingCallContext = {
         toAddress: params.get('To') ?? '',
         forwardedFrom: params.get('ForwardedFrom') ?? undefined,
@@ -54,8 +48,8 @@ app.post('/', requireSystemAuth(), async (c) => {
     }
 });
 
-app.post('/handle-input', requireSystemAuth(), async (c) => {
-    const params = await parseTwilioForm(c.req.raw);
+app.post('/handle-input', requireTwilioSignature(), async (c) => {
+    const params = c.get('twilioForm');
     const ctx: DigitInputContext = {
         userId: c.req.query('userId') ?? '',
         digits: params.get('Digits') ?? '',
@@ -73,8 +67,8 @@ app.post('/handle-input', requireSystemAuth(), async (c) => {
     }
 });
 
-app.post('/record', requireSystemAuth(), async (c) => {
-    const params = await parseTwilioForm(c.req.raw);
+app.post('/record', requireTwilioSignature(), async (c) => {
+    const params = c.get('twilioForm');
     const ctx: RecordingCompleteContext = {
         // Set by `recordAction` on the TwiML we returned earlier in the call —
         // the Antiphony post id of the prompt this voicemail answers, plus its
@@ -99,7 +93,7 @@ app.post('/record', requireSystemAuth(), async (c) => {
     }
 });
 
-app.post('/verify-callback', requireSystemAuth(), async (c) => {
+app.post('/verify-callback', requireTwilioSignature(), async (c) => {
     const uid = c.req.query('uid');
     if (!uid) {
         return twiml([
@@ -109,7 +103,7 @@ app.post('/verify-callback', requireSystemAuth(), async (c) => {
     }
 
     try {
-        const params = await parseTwilioForm(c.req.raw);
+        const params = c.get('twilioForm');
         const forwardedFrom = params.get('ForwardedFrom');
         const called = params.get('Called');
 

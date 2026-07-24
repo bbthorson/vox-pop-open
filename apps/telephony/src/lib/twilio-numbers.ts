@@ -1,6 +1,6 @@
 import twilio from 'twilio';
 import { logger } from './logger.js';
-import { getWebBaseUrl } from './config.js';
+import { getTelephonyBaseUrl } from './config.js';
 
 const accountSid = process.env.TWILIO_ACCOUNT_SID;
 const authToken = process.env.TWILIO_AUTH_TOKEN;
@@ -33,7 +33,7 @@ export async function provisionDedicatedNumber(uid: string): Promise<{ phoneNumb
         throw new Error('No Twilio numbers available for provisioning');
     }
 
-    const webhookBase = `${getWebBaseUrl()}/api/v1/webhooks/sip`;
+    const webhookBase = `${getTelephonyBaseUrl()}/webhooks/sip`;
 
     // Purchase the number and configure webhook
     const purchased = await client.incomingPhoneNumbers.create({

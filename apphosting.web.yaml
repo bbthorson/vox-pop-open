@@ -118,4 +118,16 @@ env:
     availability:
       - BUILD
       - RUNTIME
+  # ── Telephony service (`@vox-pop/telephony`, Cloud Run) ──
+  # Where the browser sends call-forwarding setup/verify calls (client.ts's
+  # TELEPHONY_BASE). NEXT_PUBLIC → inlined into the client bundle at BUILD, so
+  # this only takes effect on the next inbox App Hosting build. Unset would fall
+  # back to same-origin, and `inbox.voxpop.audio` serves no such route → a
+  # silent 404 on the Settings → call-forwarding flow. The telephony service's
+  # ALLOWED_ORIGINS already permits this origin.
+  - variable: NEXT_PUBLIC_TELEPHONY_BASE_URL
+    value: "https://vox-pop-telephony-sfvude7xuq-uk.a.run.app"
+    availability:
+      - BUILD
+      - RUNTIME
 

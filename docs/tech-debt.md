@@ -201,15 +201,26 @@ is close to a copy of `deploy-bff.yml`.
       vox-pop-telephony --update-secrets=…` (merge — `SYSTEM_AUTH_TOKEN` preserved).
       Revision `vox-pop-telephony-00002-vnd` serves 100%; all four secrets mount and
       `/health` is green (the clean start proves the compute SA can read them).
-- [ ] **`NEXT_PUBLIC_TELEPHONY_BASE_URL` into `apphosting.web.yaml`** — it is in
-      neither `apphosting.yaml` nor `apphosting.web.yaml` today, and
-      `client.ts:73` **falls back to same-origin when unset**. `CallForwardingSetup.tsx:48`
-      would then call `https://inbox.voxpop.audio/users/me/call-forwarding`, which
-      isn't a Next.js route (apps/web serves only `auth`, `atproto`, `csp-report`)
-      → a silent 404. Same failure shape as #9/#12: correct code, absent config,
-      no error anyone sees. **This will bite on launch day if not fixed first.**
-      (The telephony base URL is `https://vox-pop-telephony-sfvude7xuq-uk.a.run.app`.)
-- [ ] Point Twilio webhooks at the new backend
+- [x] **`NEXT_PUBLIC_TELEPHONY_BASE_URL` into `apphosting.web.yaml` (2026-07-24)** —
+      set to `https://vox-pop-telephony-sfvude7xuq-uk.a.run.app` (`BUILD` + `RUNTIME`,
+      beside `NEXT_PUBLIC_VOXPOP_API_BASE_URL`). **Effective on the next inbox App
+      Hosting build** — it's a `NEXT_PUBLIC_*` var inlined into the client bundle, not
+      a live toggle. Was the silent-404 landmine: unset, `client.ts` falls back to
+      same-origin and `CallForwardingSetup` would 404 against `inbox.voxpop.audio`,
+      which serves no such route.
+- [x] **PR-E4: Twilio-facing webhook ingress (2026-07-24).** Twilio now calls
+      telephony directly, authenticated by request signature. Added
+      `middleware/twilio-signature.ts` (`requireTwilioSignature` — validates
+      `X-Twilio-Signature` with the bound `TWILIO_AUTH_TOKEN`, stashes the parsed
+      form on `c.var.twilioForm`), swapped it for `requireSystemAuth` on all four
+      `/webhooks/sip` routes, deleted the now-dead inbound `system-auth.ts`, fixed
+      the IVR callback URLs (`/api/v1/webhooks/sip/*` → root `/webhooks/sip/*`),
+      and pointed the out-of-band webhook URLs (dedicated-number voice URL,
+      verify-callback) at the new `getTelephonyBaseUrl()` instead of apps/web.
+- [ ] **Point Twilio webhooks + set `TELEPHONY_PUBLIC_BASE_URL`** — the two ops
+      steps left. Set the env var on the service (= its own Cloud Run origin) and
+      point the console webhook at `…/webhooks/sip`. Both in
+      [`docs/telephony-setup.md`](telephony-setup.md) § Deploy prerequisites.
 - [ ] Verify call forwarding end-to-end from Settings
 
 Note `ConnectorTypeSchema` is `z.ZodEnum<["telephony"]>` — telephony is the *only*

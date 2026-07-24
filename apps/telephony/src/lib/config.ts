@@ -7,10 +7,15 @@
  * Env vars:
  *
  *   - `WEB_BASE_URL` — apps/web's public origin (e.g. `https://voxpop.fm`).
- *     Used to build links embedded in outbound SMS invites and to compose
- *     the SIP webhook URL Twilio calls back to (which today still lives
- *     on apps/web as a thin proxy to telephony — PR-E4 will flip Twilio
- *     to call telephony directly).
+ *     Used to build links embedded in outbound SMS invites (e.g. the /invite
+ *     link a first-time caller receives).
+ *
+ *   - `TELEPHONY_PUBLIC_BASE_URL` — this service's OWN public origin (its
+ *     Cloud Run URL). Twilio now calls telephony directly (PR-E4), so the
+ *     webhook URLs we hand to Twilio — the voice URL on a provisioned
+ *     dedicated number, and the verify-callback URL — must point here, not at
+ *     apps/web. Only the paths Twilio calls out-of-band need it; the in-call
+ *     TwiML `action` URLs are relative and resolve against the request host.
  *
  *   - `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER` —
  *     read directly from `process.env` by `twilio-numbers.ts`, `sms.ts`,
@@ -28,6 +33,23 @@ export function getWebBaseUrl(): string {
     if (!v || v.trim().length === 0) {
         throw new Error(
             'WEB_BASE_URL is not set — required for SMS invite links and Twilio webhook callbacks',
+        );
+    }
+    return v.replace(/\/$/, '');
+}
+
+/**
+ * This telephony service's own public base URL (its Cloud Run origin). Throws
+ * if unset — the Twilio webhook URLs we register out-of-band (dedicated-number
+ * voice URL, verify-callback) are addressed to nowhere without it, and Twilio
+ * would silently fail to reach us. The trailing slash is stripped so callers
+ * can append an absolute path.
+ */
+export function getTelephonyBaseUrl(): string {
+    const v = process.env.TELEPHONY_PUBLIC_BASE_URL;
+    if (!v || v.trim().length === 0) {
+        throw new Error(
+            'TELEPHONY_PUBLIC_BASE_URL is not set — required for the Twilio webhook URLs this service registers (dedicated-number voice URL, verify-callback)',
         );
     }
     return v.replace(/\/$/, '');

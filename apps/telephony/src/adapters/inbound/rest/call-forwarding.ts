@@ -8,7 +8,7 @@ import {
     updateVerificationStatus,
 } from '../../../lib/forwarding.js';
 import { placeVerificationCall } from '../../../lib/twilio-numbers.js';
-import { getWebBaseUrl } from '../../../lib/config.js';
+import { getTelephonyBaseUrl } from '../../../lib/config.js';
 import { logger } from '../../../lib/logger.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 
@@ -138,7 +138,7 @@ app.post('/verify', requireUserBearer(), async (c) => {
     // forwarding.ts. The uid is supplied in the verify request body.
     await updateVerificationStatus(parsed.data.uid, 'verifying', undefined, nextAttempts);
 
-    const callbackUrl = `${getWebBaseUrl()}/api/v1/webhooks/sip/verify-callback?uid=${encodeURIComponent(parsed.data.uid)}`;
+    const callbackUrl = `${getTelephonyBaseUrl()}/webhooks/sip/verify-callback?uid=${encodeURIComponent(parsed.data.uid)}`;
 
     try {
         await placeVerificationCall(config.phoneNumber, config.voxpopNumber, callbackUrl);

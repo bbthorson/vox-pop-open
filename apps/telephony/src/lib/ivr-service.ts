@@ -249,7 +249,7 @@ export class IvrService {
             {
                 type: 'gather',
                 finishOnKey: '#',
-                actionUrl: `/api/v1/webhooks/sip/handle-input?userId=${encodeURIComponent(profile.id)}`,
+                actionUrl: `/webhooks/sip/handle-input?userId=${encodeURIComponent(profile.id)}`,
                 actions: gatherActions,
             },
             recordAction(routing.default.postId, profile.id),
@@ -404,7 +404,7 @@ function recordAction(promptPostId: string, ownerUid: string): IvrResponse[numbe
     const qs = new URLSearchParams({ promptPostId, ownerUid });
     return {
         type: 'record',
-        actionUrl: `/api/v1/webhooks/sip/record?${qs.toString()}`,
+        actionUrl: `/webhooks/sip/record?${qs.toString()}`,
         transcribe: true,
     };
 }
