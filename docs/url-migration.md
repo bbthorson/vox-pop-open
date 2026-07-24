@@ -90,11 +90,14 @@ sweep (this PR); the rest are already env-driven or out of scope.
   origins with `gcloud run services update vox-pop-api --region=us-east4
   --update-env-vars ALLOWED_ORIGINS=<comma-list>`. There is nothing to edit in
   the repo for this.
-- **`apps/telephony/apphosting.yaml`** — `WEB_BASE_URL` flipped to
-  `inbox.voxpop.audio`; `ALLOWED_ORIGINS` gained the `voxpop.audio` +
-  `inbox.voxpop.audio` origins (parallel). `CORE_API_BASE_URL` left on
-  phonicfactory (core-api is retiring; the connector paths moved to
-  `VOXPOP_API_BASE_URL` already).
+- **`vox-pop-telephony` Cloud Run service env** (was
+  `apps/telephony/apphosting.yaml`, retired 2026-07-24 when telephony moved to the
+  `gcloud run deploy --source .` path — same story as `vox-pop-api` above). The
+  values it carried — `WEB_BASE_URL=inbox.voxpop.audio`, `ALLOWED_ORIGINS` with the
+  `voxpop.audio` + `inbox.voxpop.audio` origins, `VOXPOP_API_BASE_URL` — now live as
+  **Cloud Run service env vars**, edited with `gcloud run services update
+  vox-pop-telephony --region=us-east4 --update-env-vars …`. Nothing to edit in the
+  repo. (`CORE_API_BASE_URL` is gone — telephony no longer talks to core-api.)
 - **`apps/relationships/apphosting.yaml`** — `ALLOWED_ORIGINS` gained the
   `voxpop.audio` + `inbox.voxpop.audio` origins (parallel).
 - **`apps/marketing/.env.production`** — `NEXT_PUBLIC_BASE_URL` →

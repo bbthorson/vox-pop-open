@@ -156,12 +156,18 @@ launch.
 
 ---
 
-## Telephony — built, never deployed — `[issue]`
+## Telephony — deployed manually; secret-binding + config remain — `[issue]`
 
 `apps/telephony/` is a complete hexagonal Hono deployable (adapters, middleware,
-its own `system-auth`, tests) whose only upstream is the BFF. **It has no
-deployed backend and no deploy workflow.** Twilio has not been set up yet, so
-nothing is broken for users today — this is launch work, not an outage.
+its own `system-auth`, tests) whose only upstream is the BFF.
+
+**Correction (2026-07-24): it IS deployed.** The Cloud Run service
+`vox-pop-telephony` (us-east4) was hand-deployed 2026-07-22
+(`COMMIT_SHA=manual-428b27a2`); `/health` and `/` both answer as
+`vox-pop-telephony`. What was still missing on 2026-07-24 was the *deploy
+automation* and the *Twilio wiring* — both now partly closed (see checklist).
+Twilio number acquired 2026-07-24 (`+12628103616`, `TWILIO_PHONE_NUMBER` secret
+v1).
 
 **Own backend confirmed correct (2026-07-20).** Three reasons, not just tidiness:
 `/webhooks/sip` is a public unauthenticated Twilio-facing route and shouldn't
@@ -179,7 +185,22 @@ is close to a copy of `deploy-bff.yml`.
 
 ### Launch checklist
 
-- [ ] `deploy-telephony.yml` → Cloud Run; retire `apps/telephony/apphosting.yaml`
+- [x] **`deploy-telephony.yml` → Cloud Run (2026-07-24)** — near-copy of
+      `deploy-bff.yml`; builds `./Dockerfile.telephony` via the `--source .`
+      Cloud Build path (the workflow copies it over `./Dockerfile` in its
+      ephemeral checkout, since `--source` only builds a root file literally
+      named `Dockerfile` and that one is the BFF's). `apps/telephony/apphosting.yaml`
+      retired in the same change.
+- [x] **Twilio secrets in Secret Manager (2026-07-24)** — all three
+      (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`) exist
+      with enabled v1 values, automatic replication.
+- [x] **Bind the Twilio secrets onto the `vox-pop-telephony` service (2026-07-24).**
+      Granted `roles/secretmanager.secretAccessor` on each Twilio secret to
+      `firebase-app-hosting-compute@vox-pop-simple.iam.gserviceaccount.com` (their
+      IAM policies were empty), then `gcloud run services update
+      vox-pop-telephony --update-secrets=…` (merge — `SYSTEM_AUTH_TOKEN` preserved).
+      Revision `vox-pop-telephony-00002-vnd` serves 100%; all four secrets mount and
+      `/health` is green (the clean start proves the compute SA can read them).
 - [ ] **`NEXT_PUBLIC_TELEPHONY_BASE_URL` into `apphosting.web.yaml`** — it is in
       neither `apphosting.yaml` nor `apphosting.web.yaml` today, and
       `client.ts:73` **falls back to same-origin when unset**. `CallForwardingSetup.tsx:48`
@@ -187,8 +208,7 @@ is close to a copy of `deploy-bff.yml`.
       isn't a Next.js route (apps/web serves only `auth`, `atproto`, `csp-report`)
       → a silent 404. Same failure shape as #9/#12: correct code, absent config,
       no error anyone sees. **This will bite on launch day if not fixed first.**
-- [ ] Twilio secrets in Secret Manager (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`,
-      `TWILIO_PHONE_NUMBER`)
+      (The telephony base URL is `https://vox-pop-telephony-sfvude7xuq-uk.a.run.app`.)
 - [ ] Point Twilio webhooks at the new backend
 - [ ] Verify call forwarding end-to-end from Settings
 
@@ -452,6 +472,53 @@ realistically shareable auth piece.
 ---
 
 ## Deferred Features
+
+### Per-caller voicemail greetings (caller → prompt routing) — `[doc-only]`
+
+Owner-facing feature (Brad, 2026-07-24 — floated, not yet scheduled): assign a
+specific prompt to a specific caller number or group, so different callers get
+different voicemail greetings — the per-contact-greeting behavior Google Voice
+had. **Interpretation A is the decided one:** per-caller *prompt selection*, NOT
+a greeting-audio field decoupled from the prompt. (Interpretation B — a distinct
+greeting overlaid on one shared box — was considered and rejected: A files the
+reply under the chosen prompt and reuses the whole model.)
+
+**Why it's cheap:** the greeting a caller hears already *is* the selected
+prompt's own audio (`ivr-service.ts` plays `routing.default.audioUrl`). So
+"unique greeting" already equals "different prompt" — this is a *routing/
+selection* feature, no new greeting media.
+
+**The two real changes (everything else exists):**
+- **Resolve the caller's number at the greeting step.** Today `resolveCallerUid`
+  runs only at recording-complete; the number is on the inbound webhook, so
+  moving the lookup earlier into `handleIncomingCall` is data plumbing, not a new
+  capability. Withheld caller-ID (`guest_sip`) can't be personalized → correctly
+  falls to the default.
+- **A per-caller override map, consulted before the owner default.** Hold it on
+  the owner's `user_app_state/{uid}.voicemail` doc (e.g. `callerOverrides:
+  Record<E164, postId>`), mirroring the exact single-doc-point-read rationale the
+  existing `extensions` map already documents in
+  `outbound/firebase/voicemail-routing.ts`. Reuse the `assertOwnedPrompt` guard
+  the extension writes use.
+
+**Touch list:** storage map (`voicemail-routing.ts`) · resolution
+(`system-voicemail.ts`) · early caller-resolve + override lookup
+(`ivr-service.ts:handleIncomingCall`) · write routes (`voicemail-config.ts`) ·
+shared schema · settings UI.
+
+**Open decisions before build:** precedence (caller-override > group > default);
+whether a personalized caller still sees the DTMF extension menu (probably yes —
+the override only changes the default they land on); E.164 normalization must
+match what `resolveCallerUid` / `by-phone` use, or overrides silently miss.
+
+**Groups:** short-term a flat `groupId → { members[], postId }` map on the same
+doc is simplest and testable now; the coherent long-term home is the **People**
+model (`people/{ownerUid}/items/{personUid}` already resolves phone→person) as a
+CRM-tag concept, which ties into the deferred `apps/relationships/` work.
+
+**Trigger:** telephony live end-to-end first (see § Telephony launch checklist) —
+this is a routing refinement on top of a working voicemail path, not part of the
+launch itself.
 
 ### AT Protocol profile — DROPPED publish-out; optional import-in — `[doc-only]`
 

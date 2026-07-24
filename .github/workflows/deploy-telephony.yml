@@ -1,0 +1,81 @@
+name: Deploy Telephony (Cloud Run)
+
+# Deploys apps/telephony (@vox-pop/telephony, Hono) to the Cloud Run service
+# `vox-pop-telephony` in us-east4, from ./Dockerfile.telephony.
+#
+# Why Cloud Run and not App Hosting: same reason as the BFF — App Hosting's
+# buildpack misdetects this monorepo as Next.js and prunes devDependencies
+# (esbuild) at build. This service is the same shape as the BFF (Hono +
+# esbuild), so this workflow is deliberately a near-copy of deploy-bff.yml.
+# apps/telephony/apphosting.yaml (a mirror of the deleted core-api) is retired.
+#
+# The build trick: `gcloud run deploy --source .` only builds a file named
+# `Dockerfile` at the context root, and that file is the BFF's. So we copy
+# Dockerfile.telephony over it in this ephemeral CI checkout first. Nothing
+# commits the copy.
+#
+# Secrets and env vars (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN,
+# TWILIO_PHONE_NUMBER, SYSTEM_AUTH_TOKEN, VOXPOP_API_BASE_URL, WEB_BASE_URL,
+# ALLOWED_ORIGINS, etc.) are configured ON THE SERVICE and are deliberately NOT
+# re-specified here: `gcloud run deploy` preserves existing config for any flag
+# it isn't given, so this deploy cannot clobber them. Only COMMIT_SHA/BUILD_TIME
+# are stamped, so /health tells you exactly what is live. (One-time secret
+# binding lives in ops, not this workflow — see docs/tech-debt.md § Telephony.)
+
+on:
+    push:
+        branches:
+            - master
+        paths:
+            - 'apps/telephony/**'
+            - 'packages/**'
+            - 'Dockerfile.telephony'
+            - '.github/workflows/deploy-telephony.yml'
+    workflow_dispatch:
+
+concurrency:
+    # Never let two deploys race to swap traffic on the same service.
+    group: deploy-telephony
+    cancel-in-progress: false
+
+jobs:
+    deploy_telephony:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+
+            - id: auth
+              uses: google-github-actions/auth@v2
+              with:
+                  credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_VOX_POP_SIMPLE }}
+
+            - uses: google-github-actions/setup-gcloud@v2
+
+            - name: Select the telephony Dockerfile for the --source build
+              run: |
+                  # `gcloud run deploy --source .` only builds ./Dockerfile, which
+                  # is the BFF's. Swap in telephony's for this throwaway checkout.
+                  cp Dockerfile.telephony Dockerfile
+
+            - name: Deploy to Cloud Run
+              run: |
+                  gcloud run deploy vox-pop-telephony \
+                    --source . \
+                    --project vox-pop-simple \
+                    --region us-east4 \
+                    --service-account firebase-app-hosting-compute@vox-pop-simple.iam.gserviceaccount.com \
+                    --allow-unauthenticated \
+                    --update-env-vars "COMMIT_SHA=${GITHUB_SHA},BUILD_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+                    --quiet
+
+            - name: Verify the deployed revision is the commit we just built
+              run: |
+                  # A green deploy that shipped the wrong code is the failure mode
+                  # this whole workflow exists to prevent — so assert it, loudly.
+                  sleep 10
+                  URL=$(gcloud run services describe vox-pop-telephony \
+                    --project vox-pop-simple --region us-east4 --format='value(status.url)')
+                  BODY=$(curl -fsS "$URL/health")
+                  echo "$BODY"
+                  echo "$BODY" | grep -q "$GITHUB_SHA" \
+                    || { echo "::error::/health does not report ${GITHUB_SHA}"; exit 1; }
