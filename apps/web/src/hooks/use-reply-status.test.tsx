@@ -69,18 +69,23 @@ describe('useReplyStatusMutation', () => {
         expect(patchData).toHaveBeenCalledWith('/replies/r-1/status', { status: 'archived' });
     });
 
-    it('removes a deleted reply from the inbox feed', async () => {
+    // R6: the only two statuses the BFF's PATCH /replies/:id/status accepts.
+    // `'deleted'` used to be reachable from the row menu and 400'd at the
+    // schema every time — see the pinned test in the BFF's replies.test.ts.
+    it('restores an archived reply and sends a status the BFF accepts', async () => {
         const { qc, result } = setup();
         qc.setQueryData(['replies-feed', LIVE_VIEW], {
-            pages: [{ items: [makeReply('r-1'), makeReply('r-2')], nextCursor: null }],
+            pages: [{ items: [makeReply('r-1')], nextCursor: null }],
             pageParams: [undefined],
         });
 
         await act(async () => {
-            result.current.mutate({ replyId: 'r-2', status: 'deleted' });
+            result.current.mutate({ replyId: 'r-2', status: 'live' });
         });
 
-        await waitFor(() => expect(feedItems(qc)).toEqual(['r-1']));
+        await waitFor(() =>
+            expect(patchData).toHaveBeenCalledWith('/replies/r-2/status', { status: 'live' }),
+        );
     });
 
     it('applies the change before the request resolves (optimistic, not refetch-driven)', async () => {
@@ -128,10 +133,11 @@ describe('useReplyStatusMutation', () => {
         patchData.mockRejectedValue(new Error('boom'));
 
         await act(async () => {
-            result.current.mutate({ replyId: 'r-1', status: 'deleted' });
+            result.current.mutate({ replyId: 'r-1', status: 'archived' });
         });
 
         await waitFor(() => expect(result.current.isError).toBe(true));
-        expect(qc.getQueryData<ReplyView>(['reply', 'r-1'])!.record.id).toBe('r-1');
+        // Back to 'live' — not merely still present with the optimistic status.
+        expect(qc.getQueryData<ReplyView>(['reply', 'r-1'])!.record.status).toBe('live');
     });
 });

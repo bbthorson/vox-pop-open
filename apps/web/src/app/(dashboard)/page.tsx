@@ -29,6 +29,10 @@ export default async function DashboardPage(props: PageProps) {
   const rawStatus = typeof searchParams?.status === 'string' ? searchParams.status : undefined;
   const feedStatus: 'live' | 'archived' | 'all' =
     rawStatus === 'archived' || rawStatus === 'all' ? rawStatus : 'live';
+  // Search query (`?q=`). Mirrored so a search view is shareable and survives
+  // a refresh (R7). Results themselves are always client-fetched — the search
+  // endpoint is a bounded scan, not something worth blocking SSR on.
+  const searchQuery = typeof searchParams?.q === 'string' ? searchParams.q : undefined;
   const rawReadStatus =
     typeof searchParams?.readStatus === 'string' ? searchParams.readStatus : undefined;
   const feedReadStatus: 'all' | 'read' | 'unread' =
@@ -182,6 +186,7 @@ export default async function DashboardPage(props: PageProps) {
         initialPersonId={personId}
         initialFeedStatus={feedStatus}
         initialFeedReadStatus={feedReadStatus}
+        initialSearchQuery={searchQuery}
         currentOrgId={currentOrg}
         orgOptions={orgOptions}
       />

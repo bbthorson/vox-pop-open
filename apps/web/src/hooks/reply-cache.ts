@@ -33,7 +33,12 @@ import type { ReplyView } from 'shared/types/views';
  *    sort position and paging.
  */
 
-type ReplyStatus = 'live' | 'archived' | 'deleted';
+/**
+ * The statuses a *client* can set. `ReplyRecord.status` also admits
+ * `'deleted'`, but nothing in the app writes it — the BFF's status endpoint
+ * rejects it — so the cache has no eviction path for it either.
+ */
+type ReplyStatus = 'live' | 'archived';
 
 interface FeedPage {
     items: ReplyView[];
@@ -98,7 +103,6 @@ function viewStatusOf(filterKey: unknown): ReplyStatus | 'all' | null {
 
 /** True when a reply at `next` status no longer belongs in a `view` list. */
 function evictedByStatus(view: ReplyStatus | 'all' | null, next: ReplyStatus): boolean {
-    if (next === 'deleted') return true;
     if (view === null || view === 'all') return false;
     return view !== next;
 }
@@ -156,7 +160,7 @@ export function applyReplyStatusToCaches(
     })) {
         if (!Array.isArray(data)) continue;
         const showArchived = key[2] === true;
-        const evict = status === 'deleted' || (!showArchived && status === 'archived');
+        const evict = !showArchived && status === 'archived';
         queryClient.setQueryData<ReplyView[]>(
             key,
             evict
@@ -166,15 +170,12 @@ export function applyReplyStatusToCaches(
     }
 
     // ── Single-reply deep-link cache ────────────────────────────────────────
-    // A deleted reply becomes `null`, which is exactly what the detail pane
-    // already renders as "No Reply Selected" — same path a stale deep link takes.
+    // Always a patch, never an eviction: archiving doesn't make a reply
+    // unreachable, and the open detail pane is what confirms the action landed.
     const singleKey: QueryKey = ['reply', replyId];
     const single = queryClient.getQueryData<ReplyView | null>(singleKey);
     if (single) {
-        queryClient.setQueryData<ReplyView | null>(
-            singleKey,
-            status === 'deleted' ? null : withStatus(single, status),
-        );
+        queryClient.setQueryData<ReplyView | null>(singleKey, withStatus(single, status));
     }
 }
 

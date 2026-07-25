@@ -1,7 +1,10 @@
 'use client';
 
-import React, { useRef, useState, useCallback, useEffect } from 'react';
+import React, { useCallback } from 'react';
 import { Inbox, Search, AlertCircle } from 'lucide-react';
+import { toast } from 'sonner';
+import { useAudioPlayback } from '@/hooks/use-audio-playback';
+import { preferredAudioUrl } from '@/lib/reply-audio';
 import { PanelHeader } from '@/components/layout/PanelHeader';
 import { ListControls } from '@/components/layout/ListControls';
 import { REPLY_VIEW_OPTIONS, type ReplyFeedView } from '@/config/dashboard-controls';
@@ -41,7 +44,7 @@ interface ReplyFeedPanelProps {
     onChangeFilters: (next: ReplyFeedFilters) => void;
     selectedReplyId?: string | null;
     onSelectReply: (reply: ReplyView) => void;
-    onStatusChange?: (replyId: string, status: 'live' | 'archived' | 'deleted') => void;
+    onStatusChange?: (replyId: string, status: 'live' | 'archived') => void;
     /**
      * Search query, owned by the parent (RepliesTab) so it can swap the
      * feed list for `/replies/search` results above the 2-char threshold.
@@ -108,46 +111,22 @@ export function ReplyFeedPanel({
     isSearching,
     isSearchMode,
 }: ReplyFeedPanelProps) {
-    const [playingId, setPlayingId] = useState<string | null>(null);
-    const audioRef = useRef<HTMLAudioElement | null>(null);
-    const playingIdRef = useRef(playingId);
-    playingIdRef.current = playingId;
+    // Playback (including failure handling and the shared-element staleness
+    // guard) lives in `useAudioPlayback`, shared with the Prompts tab's panel.
+    const { playingId, toggle } = useAudioPlayback({
+        onError: () => toast.error('Playback failed'),
+    });
 
-    useEffect(() => {
-        return () => {
-            if (audioRef.current) {
-                audioRef.current.pause();
-                audioRef.current = null;
-            }
-        };
-    }, []);
-
-    const togglePlay = useCallback((reply: ReplyView, e?: React.MouseEvent) => {
-        e?.stopPropagation();
-        const current = playingIdRef.current;
-        if (current === reply.record.id) {
-            setPlayingId(null);
-            if (audioRef.current) audioRef.current.pause();
-        } else {
-            // Defense in depth — `audioUrl` is required by ReplyRecordSchema,
-            // but skip playback if a schema bypass ever lets an empty URL
-            // through (an empty `src` resolves to the page URL and would fetch
-            // the document as audio).
-            if (!reply.record.audioUrl) return;
-            if (!audioRef.current) {
-                audioRef.current = new Audio();
-            } else {
-                audioRef.current.pause();
-            }
-            audioRef.current.src = reply.record.audioUrl;
-            audioRef.current.onended = () => setPlayingId(null);
-            const p = audioRef.current.play();
-            if (p !== undefined) p.catch((err) => {
-                if (err.name !== 'AbortError') console.error('Playback failed:', err);
-            });
-            setPlayingId(reply.record.id);
-        }
-    }, []);
+    const togglePlay = useCallback(
+        (reply: ReplyView, e?: React.MouseEvent) => {
+            e?.stopPropagation();
+            // `preferredAudioUrl` is also what `ReplyListItem` pre-warms on
+            // hover — they must agree or the preload fetches bytes playback
+            // never reads.
+            toggle(reply.record.id, preferredAudioUrl(reply));
+        },
+        [toggle],
+    );
 
     const handleFilterByPrompt = useCallback(
         (promptId: string) => {

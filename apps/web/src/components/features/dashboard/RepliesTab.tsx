@@ -41,6 +41,11 @@ interface RepliesTabProps {
      */
     initialReadStatus?: FeedReadFilter;
     /**
+     * Initial search query from URL (`?q=`). Seeded from the server so a
+     * shared or refreshed search link renders its results (R7).
+     */
+    initialSearchQuery?: string;
+    /**
      * Prompts list passed down from the dashboard's server-side fetch. Used
      * to resolve the prompt-title chip on each reply row and to populate the
      * filter Selects' prompt picker. Avoids the hook owning a second fetch.
@@ -60,6 +65,7 @@ export function RepliesTab({
     initialPromptId,
     initialStatus,
     initialReadStatus,
+    initialSearchQuery,
     initialPrompts,
 }: RepliesTabProps) {
     // Filter state is seeded purely from the server-passed URL props. URL is
@@ -103,13 +109,48 @@ export function RepliesTab({
         if (resetNonce === seenNonceRef.current) return;
         seenNonceRef.current = resetNonce;
         resetReplySelection();
+        // Clear the search too (R7). Tapping Replies to "get back to my inbox"
+        // used to hand back a filtered list with the search box still full,
+        // because the reset cleared selection and scroll but not the query.
+        // `switchTab` already stripped `?q=` from the URL, so — like
+        // `resetReplySelection` — this writes state only.
+        setSearchQueryState('');
         listScrollRef.current?.scrollTo({ top: 0 });
     }, [resetNonce, resetReplySelection]);
 
+    // Build a dashboard URL from the current one, overriding the given params
+    // (null removes). Always pins `tab=replies` — everything this component
+    // writes belongs to the Replies tab. Declared here, above its consumers,
+    // because both the search mirror and the filter mirror depend on it.
+    const buildUrl = useCallback((params: Record<string, string | null>) => {
+        const sp = new URLSearchParams(window.location.search);
+        sp.set('tab', 'replies');
+        for (const [k, v] of Object.entries(params)) {
+            if (v === null || v === '') sp.delete(k);
+            else sp.set(k, v);
+        }
+        return `/?${sp.toString()}`;
+    }, []);
+
     // Search query is owned here so it can be threaded into both the panel's
     // Input and the `useReplySearch` hook below — and into ReplyListItem for
-    // result-text highlighting.
-    const [searchQuery, setSearchQuery] = useState('');
+    // result-text highlighting. Seeded from `?q=` (server-passed, same as the
+    // filters) so a search view survives a refresh and can be shared (R7).
+    const [searchQuery, setSearchQueryState] = useState(initialSearchQuery ?? '');
+
+    // Mirror the query to `?q=` with **replaceState**, deliberately unlike the
+    // filters below. Search is typed a character at a time; pushing an entry
+    // per keystroke would bury the previous real view under a dozen history
+    // steps and make Back useless. Replacing keeps the view shareable,
+    // bookmarkable and refresh-proof — the parts of R7 that matter — without
+    // turning the back button into a slow backspace.
+    const setSearchQuery = useCallback(
+        (next: string) => {
+            setSearchQueryState(next);
+            window.history.replaceState(null, '', buildUrl({ q: next || null }));
+        },
+        [buildUrl],
+    );
 
     const {
         replies: feedReplies,
@@ -147,16 +188,6 @@ export function RepliesTab({
 
     const statusMutation = useReplyStatusMutation({ activePromptId: null });
 
-    const buildUrl = useCallback((params: Record<string, string | null>) => {
-        const sp = new URLSearchParams(window.location.search);
-        sp.set('tab', 'replies');
-        for (const [k, v] of Object.entries(params)) {
-            if (v === null || v === '') sp.delete(k);
-            else sp.set(k, v);
-        }
-        return `/?${sp.toString()}`;
-    }, []);
-
     const handleChangeFilters = useCallback(
         (next: Filters) => {
             setFilters(next);
@@ -164,7 +195,15 @@ export function RepliesTab({
             // view is shareable / bookmarkable. Defaults (`status=live`,
             // `readStatus=all`) are omitted to keep the URL clean for the
             // common landing case.
-            window.history.replaceState(
+            //
+            // **push**, not replace (R8). Changing a filter is a deliberate,
+            // discrete move to a different view, and Back should undo it —
+            // the same reasoning that makes a tab switch push. This is also
+            // what finally gives the `popstate` listener below something to
+            // do: while filters were written with `replaceState`, no two
+            // history entries could ever differ by a filter, so the listener
+            // ran on every Back and always found nothing to restore.
+            window.history.pushState(
                 null,
                 '',
                 buildUrl({
@@ -200,26 +239,27 @@ export function RepliesTab({
         [setSelectedReplyId],
     );
 
+    // Archive / restore only. Selection deliberately survives both: an archived
+    // reply is still readable, and the detail pane showing it (with its
+    // "Archived" banner) is the confirmation that the action worked.
     const handleStatusChange = useCallback(
-        (replyId: string, status: 'live' | 'archived' | 'deleted') => {
+        (replyId: string, status: 'live' | 'archived') => {
             statusMutation.mutate({ replyId, status });
-            if (status === 'deleted' && selectedReplyId === replyId) {
-                // Use handleClearSelection so URL `?replyId=` is cleared
-                // alongside state. Just nulling the state leaves a dangling
-                // URL param that points at a now-deleted reply, which
-                // re-selects it on refresh and renders an empty detail.
-                handleClearSelection();
-            }
         },
-        [statusMutation, selectedReplyId, handleClearSelection],
+        [statusMutation],
     );
 
-    // Sync filter state from URL on browser back/forward. Selection sync is
-    // handled by `useUrlSyncedSelection` above; this listener only reads
-    // filters. Unknown values fall back to defaults rather than throwing.
+    // Sync filter + search state from URL on browser back/forward. Selection
+    // sync is handled by `useUrlSyncedSelection` above; this listener owns the
+    // rest. Unknown values fall back to defaults rather than throwing.
     useEffect(() => {
         const onPopState = () => {
             const sp = new URLSearchParams(window.location.search);
+            // Search writes with `replaceState`, so no two adjacent entries
+            // differ by `q` alone — but a tab switch or filter change pushed
+            // while a search was active leaves entries that DO carry it, and
+            // stepping back onto one has to restore the box.
+            setSearchQueryState(sp.get('q') ?? '');
             const promptId = sp.get('promptId');
             const rawStatus = sp.get('status');
             const status: FeedStatusFilter =

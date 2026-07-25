@@ -8,7 +8,7 @@ interface ReplyListProps {
     playingId: string | null;
     onSelect: (reply: ReplyView) => void;
     onTogglePlay: (reply: ReplyView, e?: React.MouseEvent) => void;
-    onStatusChange?: (replyId: string, status: 'live' | 'archived' | 'deleted') => void;
+    onStatusChange?: (replyId: string, status: 'live' | 'archived') => void;
     isMultiSelectMode?: boolean;
     selectedIds?: Set<string>;
     onToggleCheck?: (id: string) => void;

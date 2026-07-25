@@ -221,8 +221,31 @@ interface DashboardListRowProps {
 
 - Renders as `<div role="button" tabIndex={0}>` so internal interactive elements (Links, action menus, play buttons) nest cleanly. Keyboard activation via Enter/Space.
 - Padding `px-4 py-3`, border `border-b border-border/50`, slot gap `gap-3`.
-- Selection treatment: `bg-accent` + `border-l-primary` on a 2px left rail. A `border-l-2 border-l-transparent` baseline always reserves the 2px so layout doesn't shift when state flips.
-- Hover (interactive rows only): `bg-accent/50`.
+- Selection treatment: `bg-accent/15` + `border-l-primary` on a 2px left rail. A `border-l-2 border-l-transparent` baseline always reserves the 2px so layout doesn't shift when state flips.
+- Hover (interactive rows only): `bg-accent/10` — deliberately lighter than the selected tint, so a hovered row never outweighs the selected one.
+
+> **Tints, never the raw `--accent`.** In this system `--accent` is the brand
+> golden orange (`35 100% 50%`), not the muted highlight shadcn's `bg-accent`
+> normally denotes. Filling a row with it puts `text-muted-foreground` metadata
+> at **2.16:1** — selecting a row made it *less* legible than leaving it alone
+> (audit finding **D7**). Pairing `text-accent-foreground` is not the escape
+> hatch: white on this accent measures **2.20:1**. Measured against
+> `--surface-raised` (the list-pane background), `muted-foreground` contrast:
+>
+> | background | light | dark |
+> |---|---|---|
+> | unselected baseline | 4.76 | 6.99 |
+> | `bg-accent/10` (hover) | 4.38 | 5.85 |
+> | `bg-accent/15` (selected) | 4.22 | 5.28 |
+> | `bg-accent` (before) | **2.16** | **1.35** |
+>
+> Dark mode was the worse offender at 1.35:1 — effectively unreadable.
+> Selection still sits a little under the 4.5 AA line in light mode, because
+> `--muted-foreground` on plain white is only 4.76 to begin with; closing that
+> last gap means darkening the token, which is a separate, app-wide change.
+>
+> The 2px `border-l-primary` rail — not the fill — is what actually signals
+> selection, which is why a light tint is sufficient.
 - Emphasis variants:
   - `default` — normal row
   - `subtle` — `opacity-60` for archived/inactive

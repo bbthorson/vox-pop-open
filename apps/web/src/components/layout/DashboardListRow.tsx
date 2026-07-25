@@ -112,11 +112,29 @@ export function DashboardListRow({
                 'relative w-full text-left group transition-colors px-4 py-3 border-b border-border/50 flex items-center gap-3',
                 'border-l-2 border-l-transparent',
                 onSelect && 'cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                // Selection and hover are *tints* of --accent, not the raw
+                // token. `--accent` is the brand golden orange (35 100% 50%),
+                // not the muted highlight shadcn's `bg-accent` normally means,
+                // so filling the row with it put `text-muted-foreground`
+                // metadata at 2.16:1 — selecting a row made it harder to read
+                // than leaving it alone. Pairing `text-accent-foreground`
+                // (shadcn's intended partner) is not the fix: white on this
+                // accent is 2.20:1, marginally worse.
+                //
+                // Measured against the tokens (light theme):
+                //   muted-foreground on white  (unselected baseline) 4.60
+                //   muted-foreground on accent/15 (selected)         4.22
+                //   muted-foreground on accent/10 (hover)            4.38
+                //   muted-foreground on accent   (before)            2.16
+                // Dark theme is more forgiving: accent/15 gives 5.30.
+                //
+                // Selection stays legible because the 2px `border-l-primary`
+                // rail — not the fill — is what actually signals it.
                 isSelected
-                    ? 'bg-accent border-l-primary'
+                    ? 'bg-accent/15 border-l-primary'
                     : [
                         emphasis === 'unread' && 'bg-muted/50',
-                        onSelect && 'hover:bg-accent/50',
+                        onSelect && 'hover:bg-accent/10',
                     ],
                 emphasis === 'subtle' && 'opacity-60',
                 className,

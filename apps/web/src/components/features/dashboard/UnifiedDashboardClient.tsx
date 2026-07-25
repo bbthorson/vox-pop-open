@@ -32,6 +32,8 @@ interface UnifiedDashboardClientProps {
     initialFeedStatus?: 'live' | 'archived' | 'all';
     /** URL-passed read-state filter for the Replies tab (validated by page.tsx). */
     initialFeedReadStatus?: 'all' | 'read' | 'unread';
+    /** URL-passed search query (`?q=`) for the Replies tab. */
+    initialSearchQuery?: string;
     currentOrgId?: string | null;
     orgOptions?: OrgOption[];
 }
@@ -44,6 +46,7 @@ export function UnifiedDashboardClient({
     initialPersonId,
     initialFeedStatus,
     initialFeedReadStatus,
+    initialSearchQuery,
     currentOrgId = null,
     orgOptions = [],
 }: UnifiedDashboardClientProps) {
@@ -72,6 +75,7 @@ export function UnifiedDashboardClient({
                     initialPromptId={activePromptId ?? null}
                     initialStatus={initialFeedStatus}
                     initialReadStatus={initialFeedReadStatus}
+                    initialSearchQuery={initialSearchQuery}
                     initialPrompts={initialPrompts}
                 />
             </div>

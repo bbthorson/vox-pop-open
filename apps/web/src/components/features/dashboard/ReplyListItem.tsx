@@ -1,4 +1,4 @@
-import { memo, useState, useRef, useCallback, useEffect, Fragment } from 'react';
+import { memo, useRef, useCallback, useEffect, Fragment } from 'react';
 import { useReducedMotion } from 'framer-motion';
 import type { ReplyView } from 'shared/types/views';
 import { MessageSquare, Play, Pause, CheckSquare } from 'lucide-react';
@@ -9,6 +9,7 @@ import { DashboardListRow } from '@/components/layout/DashboardListRow';
 import { ReplyListItemMenu } from './ReplyListItemMenu';
 import { TIMING } from '@/config/timing';
 import Link from 'next/link';
+import { preferredAudioUrl } from '@/lib/reply-audio';
 
 /**
  * One shared media element for cache-warming, across every row in the list.
@@ -32,7 +33,7 @@ interface ReplyListItemProps {
     isPlaying: boolean;
     onSelect: (reply: ReplyView) => void;
     onTogglePlay: (reply: ReplyView, e?: React.MouseEvent) => void;
-    onStatusChange?: (replyId: string, status: 'live' | 'archived' | 'deleted') => void;
+    onStatusChange?: (replyId: string, status: 'live' | 'archived') => void;
     isMultiSelectMode?: boolean;
     isChecked?: boolean;
     onToggleCheck?: (id: string) => void;
@@ -54,12 +55,22 @@ function HighlightedText({ text, highlight }: { text: string; highlight: string 
     if (!highlight || highlight.length < 2) return <>{text}</>;
 
     const regex = new RegExp(`(${highlight.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+    // `String.split` with a capturing group interleaves the captures into the
+    // result, so matches are exactly the odd indices:
+    //   'a foo b foo'.split(/(foo)/i) → ['a ', 'foo', ' b ', 'foo', '']
+    //
+    // This previously re-ran `regex.test(part)` on each part to decide. That
+    // was correct but only by a non-obvious accident: `.test()` on a /g regex
+    // carries `lastIndex` between calls, and it happened to work here solely
+    // because a failed test resets `lastIndex` to 0 and the separator parts can
+    // never contain the search term. Indexing doesn't depend on that reasoning,
+    // and skips a regex execution per part.
     const parts = text.split(regex);
 
     return (
         <>
             {parts.map((part, i) =>
-                regex.test(part) ? (
+                i % 2 === 1 ? (
                     <mark key={i} className="bg-primary/20 text-foreground rounded-sm px-0.5">{part}</mark>
                 ) : (
                     <Fragment key={i}>{part}</Fragment>
@@ -91,10 +102,6 @@ export const ReplyListItem = memo(function ReplyListItem({
 
     const delay = Math.min(index * TIMING.ANIMATION.STAGGER_STEP, TIMING.ANIMATION.STAGGER_MAX);
 
-    // Menu open state is lifted to this component (vs encapsulated in the
-    // menu) because the row needs to apply `z-30` while the dropdown is open
-    // — otherwise sibling rows paint above the dropdown.
-    const [menuOpen, setMenuOpen] = useState(false);
     const preloadedRef = useRef(false);
 
     // Pre-warm the audio cache on hover (desktop) or first touch (mobile) so
@@ -107,14 +114,18 @@ export const ReplyListItem = memo(function ReplyListItem({
     // HTTP cache the `<audio>` element will read from. See `preloadAudioEl`
     // for why the element is shared rather than per-row.
     const preloadAudio = useCallback(() => {
-        if (preloadedRef.current || !reply.record.audioUrl) return;
+        // `preferredAudioUrl` is shared with the panel's player — warming a
+        // different URL than playback requests makes the whole mechanism a
+        // no-op, which is what happened for every reply with enhanced audio.
+        const url = preferredAudioUrl(reply);
+        if (preloadedRef.current || !url) return;
         preloadedRef.current = true;
         if (!preloadAudioEl) {
             preloadAudioEl = new Audio();
             preloadAudioEl.preload = 'auto';
         }
-        preloadAudioEl.src = reply.enhancedAudioUrl || reply.record.audioUrl;
-    }, [reply.record.audioUrl, reply.enhancedAudioUrl]);
+        preloadAudioEl.src = url;
+    }, [reply]);
 
     // On touch, `pointerdown` also fires at the start of a scroll fling — so we
     // can't preload eagerly there or flicking the list would fetch audio for
@@ -332,8 +343,6 @@ export const ReplyListItem = memo(function ReplyListItem({
                 <ReplyListItemMenu
                     isArchived={isArchived}
                     onStatusChange={(status) => onStatusChange(reply.record.id, status)}
-                    isOpen={menuOpen}
-                    onOpenChange={setMenuOpen}
                 />
             )}
         </>
@@ -366,12 +375,6 @@ export const ReplyListItem = memo(function ReplyListItem({
                 metaLine={metaLine}
                 extraRow={extraRow}
                 rightSlot={rightSlot}
-                className={cn(
-                    // When the action menu is open, elevate the row so its
-                    // dropdown can paint above sibling rows. The row already
-                    // has `position: relative` from the primitive base.
-                    menuOpen && 'z-30',
-                )}
             />
         </div>
     );

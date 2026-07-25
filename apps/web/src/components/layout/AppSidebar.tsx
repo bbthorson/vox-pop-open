@@ -1,7 +1,9 @@
 'use client';
 
 import Image from 'next/image';
+import Link from 'next/link';
 import { cn } from '@vox-pop/ui/lib/utils';
+import { shouldHandleNavClick } from '@/lib/nav-click';
 import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 import { NAV_ITEMS } from '@/config/navigation';
 import { useDashboardTab } from '@/contexts/DashboardTabContext';
@@ -43,13 +45,22 @@ export function SidebarContent() {
                 {NAV_ITEMS.map((item) => {
                     const isActive = activeTab === item.tab;
 
+                    // An anchor, not a button (S4): the tabs are real URLs, so
+                    // hover-preview, middle-click and Cmd-click have to work.
+                    // `prefetch={false}` — we intercept the plain click, so
+                    // prefetching an RSC payload we never navigate to is waste.
                     const button = (
-                        <button
+                        <Link
                             key={item.tab}
-                            type="button"
+                            href={item.href}
+                            prefetch={false}
                             aria-label={item.label}
                             aria-current={isActive ? 'page' : undefined}
-                            onClick={() => switchTab(item.tab)}
+                            onClick={(e) => {
+                                if (!shouldHandleNavClick(e)) return;
+                                e.preventDefault();
+                                switchTab(item.tab);
+                            }}
                             data-testid={`sidebar-nav-link-${item.label.toLowerCase()}`}
                             className={cn(
                                 'group relative flex items-center rounded-lg transition-colors duration-150 w-full',
@@ -79,7 +90,7 @@ export function SidebarContent() {
                             >
                                 {item.label}
                             </span>
-                        </button>
+                        </Link>
                     );
 
                     // Tooltip only wraps the button at md (icon-only mode).

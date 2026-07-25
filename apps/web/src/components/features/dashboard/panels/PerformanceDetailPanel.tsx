@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import type { PromptView, ReplyView } from 'shared/types/views';
 import { Badge } from '@vox-pop/ui/components/ui/badge';
 import { EmptyState } from '@vox-pop/ui/components/ui/EmptyState';
@@ -13,6 +13,8 @@ import { PanelHeader } from '@/components/layout/PanelHeader';
 import { PromptActionMenu } from '../PromptActionMenu';
 import { ReplyList } from '../ReplyList';
 import { DotMark, ListenDot } from '@vox-pop/embed-ui';
+import { useAudioPlayback } from '@/hooks/use-audio-playback';
+import { preferredAudioUrl } from '@/lib/reply-audio';
 
 interface PerformanceDetailPanelProps {
     prompt: PromptView | null;
@@ -39,80 +41,28 @@ export function PerformanceDetailPanel({ prompt, replies, isLoadingReplies, onBa
     const queryClient = useQueryClient();
     const authenticatedApi = useAuthenticatedApi();
     const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
-    const [playingId, setPlayingId] = useState<string | null>(null);
-    const audioRef = useRef<HTMLAudioElement | null>(null);
-    /** The reply whose playback was most recently requested — see `togglePlay`. */
-    const requestedIdRef = useRef<string | null>(null);
 
-    // One reused Audio element, torn down on unmount — a fresh element per row
-    // would leave a live decoder behind for every reply ever played. Clearing
-    // `src` is what actually stops an in-flight fetch; pausing alone leaves it
-    // buffering. Handlers come off FIRST: clearing `src` fires `error`, which
-    // would otherwise toast a playback failure on the way out.
-    useEffect(() => () => {
-        const audio = audioRef.current;
-        if (!audio) return;
-        audio.pause();
-        audio.onended = null;
-        audio.onerror = null;
-        audio.src = '';
-        audioRef.current = null;
-    }, []);
+    // Shared with the inbox — see `useAudioPlayback` for the single-element
+    // rationale and the staleness guard.
+    const { playingId, toggle, stop } = useAudioPlayback({
+        onError: () => toast.error('Playback failed'),
+    });
 
     // Stop playback when the panel switches prompts: the element outlives the
     // list, so without this the previous prompt's reply keeps playing under a
     // list that no longer contains it.
+    const promptId = prompt?.record.id;
     useEffect(() => {
-        audioRef.current?.pause();
-        requestedIdRef.current = null;
-        setPlayingId(null);
-    }, [prompt?.record.id]);
+        stop();
+    }, [promptId, stop]);
 
-    const togglePlay = useCallback((reply: ReplyView, e?: React.MouseEvent) => {
-        e?.stopPropagation();
-        if (playingId === reply.record.id) {
-            audioRef.current?.pause();
-            requestedIdRef.current = null;
-            setPlayingId(null);
-            return;
-        }
-        // `audioUrl` is required by the schema; guard anyway so a bypass can't
-        // fire a request at `/api/v1/audio?url=`.
-        if (!reply.record.audioUrl) return;
-        if (!audioRef.current) audioRef.current = new Audio();
-        else audioRef.current.pause();
-        const audio = audioRef.current;
-
-        // Only react if THIS reply is still the current one. The element is
-        // shared, so an `ended`/`error` belonging to a row the user already
-        // switched away from must not stop the row they switched to. Tracked on
-        // a ref, not `playingId`: these closures outlive the render that made
-        // them, and the check must not sit inside a state updater (StrictMode
-        // double-invokes those, which would toast twice).
-        requestedIdRef.current = reply.record.id;
-        const isStale = () => requestedIdRef.current !== reply.record.id;
-        const clearIfCurrent = () => {
-            if (isStale()) return;
-            setPlayingId(null);
-        };
-        const failIfCurrent = () => {
-            if (isStale()) return;
-            setPlayingId(null);
-            toast.error('Playback failed');
-        };
-
-        audio.src = reply.record.audioUrl;
-        audio.onended = clearIfCurrent;
-        // Catches mid-stream decode/network failures, which never reject `play()`.
-        audio.onerror = failIfCurrent;
-        audio.play().catch((err: Error) => {
-            // Aborts are expected when the user switches rows mid-load.
-            if (err.name === 'AbortError') return;
-            // Without this the row stays stuck showing Pause forever.
-            failIfCurrent();
-        });
-        setPlayingId(reply.record.id);
-    }, [playingId]);
+    const togglePlay = useCallback(
+        (reply: ReplyView, e?: React.MouseEvent) => {
+            e?.stopPropagation();
+            toggle(reply.record.id, preferredAudioUrl(reply));
+        },
+        [toggle],
+    );
 
     if (!prompt) {
         return (

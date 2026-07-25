@@ -1,5 +1,5 @@
 import { render, screen, fireEvent } from '@testing-library/react';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { MobileBottomNav } from './MobileBottomNav';
 import { DashboardTabProvider } from '@/contexts/DashboardTabContext';
 
@@ -14,6 +14,12 @@ function Wrapper({ children }: { children: React.ReactNode }) {
 }
 
 describe('MobileBottomNav', () => {
+  // `switchTab` is module-scoped, so without this the "not called" assertions
+  // below would see calls from earlier tests.
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
   it('renders with standardized data-testids', () => {
     render(<MobileBottomNav />, { wrapper: Wrapper });
     expect(screen.getByTestId('mobile-nav-container')).toBeDefined();
@@ -28,5 +34,70 @@ describe('MobileBottomNav', () => {
     fireEvent.click(relationshipsButton);
 
     expect(switchTab).toHaveBeenCalledWith('relationships');
+  });
+
+  // S4: the tabs are real URLs, so the nav items have to be anchors. As
+  // <button>s there was no long-press "Open in new tab" and no Cmd-click.
+  describe('nav items are links (S4)', () => {
+    it('renders an anchor pointing at the tab URL', () => {
+      render(<MobileBottomNav />, { wrapper: Wrapper });
+      const link = screen.getByTestId('mobile-nav-link-relationships');
+
+      expect(link.tagName).toBe('A');
+      // Rooted at `/` rather than the legacy `/dashboard?tab=…`, which
+      // reached the same page only via a 307 in next.config.
+      expect(link.getAttribute('href')).toBe('/?tab=relationships');
+    });
+
+    it('handles a plain click in-app instead of navigating', () => {
+      render(<MobileBottomNav />, { wrapper: Wrapper });
+      const link = screen.getByTestId('mobile-nav-link-relationships');
+
+      const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+      link.dispatchEvent(event);
+
+      expect(switchTab).toHaveBeenCalledWith('relationships');
+      expect(event.defaultPrevented).toBe(true);
+    });
+
+    it('lets a Cmd-click through to the browser', () => {
+      render(<MobileBottomNav />, { wrapper: Wrapper });
+      const link = screen.getByTestId('mobile-nav-link-relationships');
+
+      const event = new MouseEvent('click', {
+        bubbles: true,
+        cancelable: true,
+        metaKey: true,
+      });
+      link.dispatchEvent(event);
+
+      // Not intercepted: the browser opens the href in a new tab. jsdom logs
+      // "Not implemented: navigation" here for the same reason — it tries to
+      // follow the href — which is the evidence this test wants.
+      expect(switchTab).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBe(false);
+    });
+  });
+
+  // S2: the nav is fixed, so AppLayout's <main> has to reserve exactly its
+  // height. Both sides read `--mobile-nav-height` — see AppLayout.test.tsx for
+  // the other half of this pair.
+  describe('safe-area sizing', () => {
+    it('takes its height from the shared nav-height variable', () => {
+      render(<MobileBottomNav />, { wrapper: Wrapper });
+      const classes = screen.getByTestId('mobile-nav-container').className.split(/\s+/);
+      expect(classes).toContain('h-[var(--mobile-nav-height)]');
+      expect(classes).not.toContain('h-16');
+    });
+
+    it('does not use content-box sizing, which added the inset to the height', () => {
+      render(<MobileBottomNav />, { wrapper: Wrapper });
+      const classes = screen.getByTestId('mobile-nav-container').className.split(/\s+/);
+      // With content-box sizing, a 4rem height plus the inset padding made
+      // the nav's real height 64px + inset while <main> reserved a flat 64px.
+      expect(classes).not.toContain('box-content');
+      // The padding stays: it keeps the buttons off the home indicator.
+      expect(classes).toContain('pb-[env(safe-area-inset-bottom)]');
+    });
   });
 });

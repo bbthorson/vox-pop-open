@@ -44,9 +44,10 @@ vi.mock('@/components/features/user/PermissionCheckModal', () => ({
 
 // Probe component to exercise the dashboard tab context from inside AppLayout.
 function TabProbe() {
-  const { switchTab, resetNonce } = useDashboardTab();
+  const { activeTab, switchTab, resetNonce } = useDashboardTab();
   return (
     <div>
+      <span data-testid="active-tab">{activeTab}</span>
       <span data-testid="reset-nonce">{resetNonce}</span>
       <button data-testid="go-replies" onClick={() => switchTab('replies')}>replies</button>
       <button data-testid="go-relationships" onClick={() => switchTab('relationships')}>relationships</button>
@@ -67,6 +68,23 @@ describe('AppLayout', () => {
     render(<AppLayout>Content</AppLayout>);
     expect(screen.getByTestId('layout-main')).toBeDefined();
     expect(screen.getByTestId('mock-sidebar')).toBeDefined();
+  });
+
+  // S2, the other half of the pair pinned in MobileBottomNav.test.tsx. The nav
+  // is `fixed`, so it doesn't occupy layout space — <main> must reserve its
+  // full height or the last list row and "Load more" sit behind it. A flat
+  // `pb-16` was 64px, while the nav's real height was 64px + the home-indicator
+  // inset. Both now read `--mobile-nav-height`.
+  it('reserves the mobile nav height under <main> on the dashboard', () => {
+    vi.mocked(usePathname).mockReturnValue('/');
+    vi.mocked(useSelectedLayoutSegments).mockReturnValue(['(dashboard)']);
+    render(<AppLayout>Content</AppLayout>);
+
+    const classes = screen.getByTestId('layout-main').className.split(/\s+/);
+    expect(classes).toContain('pb-[var(--mobile-nav-height)]');
+    expect(classes).not.toContain('pb-16');
+    // Desktop has no bottom nav, so the reservation is dropped there.
+    expect(classes).toContain('md:pb-0');
   });
 
   it('preserves Sidebar instance when navigating within dashboard', () => {
@@ -101,6 +119,74 @@ describe('AppLayout', () => {
     expect(window.location.search).not.toContain('person');
     expect(window.location.search).not.toContain('tab=relationships');
     expect(window.location.search).toContain('tab=replies');
+  });
+
+  // R8. Every tab write used to be `replaceState`, so Back from Relationships
+  // left the dashboard entirely instead of returning to Replies — while a
+  // comment here claimed each tab was "back-button-able".
+  describe('tab switches are back-navigable (R8)', () => {
+    function renderDashboard(url: string) {
+      vi.mocked(usePathname).mockReturnValue('/');
+      vi.mocked(useSelectedLayoutSegments).mockReturnValue(['(dashboard)']);
+      window.history.replaceState(null, '', url);
+      return render(<AppLayout><TabProbe /></AppLayout>);
+    }
+
+    it('pushes a history entry when the tab actually changes', () => {
+      renderDashboard('/?tab=replies');
+      const before = window.history.length;
+
+      fireEvent.click(screen.getByTestId('go-relationships'));
+
+      expect(window.location.search).toContain('tab=relationships');
+      expect(window.history.length).toBe(before + 1);
+    });
+
+    it('replaces, not pushes, when re-tapping the active tab', () => {
+      renderDashboard('/?tab=replies');
+      const before = window.history.length;
+
+      // A re-tap is a reset-to-list of the view you're already on. Pushing
+      // here would stack duplicate entries and make Back look broken.
+      fireEvent.click(screen.getByTestId('go-replies'));
+
+      expect(screen.getByTestId('reset-nonce').textContent).toBe('1');
+      expect(window.history.length).toBe(before);
+    });
+
+    it('does not push while canonicalizing the landing URL', () => {
+      // Landing on a bare `/` rewrites to `?tab=replies`. That's cleanup of the
+      // entry the user is already on — a push would make Back re-canonicalize
+      // and trap them on the dashboard.
+      const before = window.history.length;
+      renderDashboard('/');
+
+      expect(window.location.search).toContain('tab=replies');
+      expect(window.history.length).toBe(before);
+    });
+
+    it('restores the tab on browser back/forward', () => {
+      renderDashboard('/?tab=replies');
+      fireEvent.click(screen.getByTestId('go-relationships'));
+      expect(screen.getByTestId('active-tab').textContent).toBe('relationships');
+
+      // jsdom does not run history traversal, so put the URL back the way a
+      // Back would and fire the event the browser would fire.
+      window.history.replaceState(null, '', '/?tab=replies');
+      fireEvent.popState(window);
+
+      // Without the popstate listener the URL says replies while the
+      // Relationships tab stays rendered.
+      expect(screen.getByTestId('active-tab').textContent).toBe('replies');
+    });
+
+    it('resolves legacy tab aliases on back/forward too', () => {
+      renderDashboard('/?tab=replies');
+      window.history.replaceState(null, '', '/?tab=people');
+      fireEvent.popState(window);
+
+      expect(screen.getByTestId('active-tab').textContent).toBe('relationships');
+    });
   });
 
   it('re-tapping the active tab still bumps resetNonce', () => {

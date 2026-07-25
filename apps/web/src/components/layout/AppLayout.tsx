@@ -40,6 +40,19 @@ function getSearchParam(name: string): string | null {
     return new URLSearchParams(window.location.search).get(name);
 }
 
+/**
+ * Resolve a raw `?tab=` value to a canonical tab, honoring legacy aliases:
+ *   `performance` → `prompts`       (the tab was renamed; it lists prompts)
+ *   `people`      → `relationships` (renamed)
+ * so old bookmarks and links still land on the right tab. Anything unknown —
+ * including `undefined` — falls back to replies, the default landing.
+ */
+function resolveTab(raw: string | null): DashboardTab {
+    if (raw === 'relationships' || raw === 'people') return 'relationships';
+    if (raw === 'prompts' || raw === 'performance') return 'prompts';
+    return 'replies';
+}
+
 export default function AppLayout({ children }: { children: React.ReactNode }) {
     const pathname = usePathname();
     const router = useRouter();
@@ -78,20 +91,15 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         // `?redirect=` hand-off.
         if (!isDashboard) return;
         const t = getSearchParam('tab');
-        // Resolve the URL param to a canonical tab, honoring legacy aliases:
-        //   `performance` → `prompts`      (the tab was renamed; it lists prompts)
-        //   `people`      → `relationships`(renamed)
-        // so old bookmarks/links still land on the right tab (and self-heal via
-        // the canonicalization rewrite below). Anything unknown falls to replies.
-        const resolved: DashboardTab =
-            (t === 'relationships' || t === 'people') ? 'relationships'
-                : (t === 'prompts' || t === 'performance') ? 'prompts'
-                    : 'replies'; // covers undefined, 'replies', and any invalid value
+        const resolved = resolveTab(t);
         setActiveTab(resolved);
         // Always reflect the active tab in the URL — including the default
-        // (replies) and the bare `/dashboard` landing — so every tab is a
-        // consistent, shareable, back-button-able URL (#4). Only rewrite when
-        // the param isn't already canonical, to avoid a redundant history entry.
+        // (replies) and the bare `/` landing — so every tab is a consistent,
+        // shareable URL. `replaceState` is right here specifically: this is
+        // canonicalization of the entry the user already landed on, not a
+        // navigation, so it must not add a history entry (a Back that returned
+        // to the pre-canonical URL would just re-canonicalize, trapping the
+        // user). Only rewrite when the param isn't already canonical.
         if (t !== resolved) {
             const params = new URLSearchParams(window.location.search);
             params.set('tab', resolved);
@@ -99,26 +107,56 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         }
     }, [pathname, isDashboard]);
 
+    // Back/forward between tabs. The mount effect above only re-runs on
+    // `pathname`, which doesn't change when history moves within `/`, so
+    // without this a Back that restored `?tab=replies` would leave the
+    // Relationships tab rendered against a Replies URL.
+    useEffect(() => {
+        if (!isDashboard) return;
+        const onPopState = () => setActiveTab(resolveTab(getSearchParam('tab')));
+        window.addEventListener('popstate', onPopState);
+        return () => window.removeEventListener('popstate', onPopState);
+    }, [isDashboard]);
+
     const switchTab = useCallback((tab: DashboardTab) => {
+        // Compare against the URL, not React state: what decides push-vs-replace
+        // is whether this would create a history entry distinct from the current
+        // one, and the URL *is* the current entry. Reading state here would also
+        // mean either a stale closure or a non-stable `switchTab` identity.
+        const isSameTab = resolveTab(getSearchParam('tab')) === tab;
+
         setActiveTab(tab);
-        // Bump the reset nonce so the target tab clears any open detail and
-        // scrolls its list to top. Fires even when `tab === activeTab` (re-tap),
-        // so tapping the current tab also resets to the list.
+        // Bump the reset nonce so the target tab clears any open detail, drops
+        // its search query, and scrolls its list to top. Fires even when
+        // `tab === activeTab` (re-tap), so tapping the current tab also resets.
         setResetNonce((n) => n + 1);
-        // Drop selection params so the URL matches the reset-to-list state.
-        // The tab's own selection state is cleared via the nonce effect (which
-        // uses `resetSilently` to avoid re-writing the URL we just cleaned).
+        // Drop per-tab view params so the URL matches the reset-to-list state.
+        // The tab's own state is cleared via the nonce effect (which uses
+        // `resetSilently` to avoid re-writing the URL we just cleaned).
         const params = new URLSearchParams(window.location.search);
         params.delete('replyId');
         params.delete('person');
+        params.delete('q');
         // Always carry the active tab in the URL, including the default
-        // (replies), so the param is present consistently across every tab (#4).
+        // (replies), so the param is present consistently across every tab.
         params.set('tab', tab);
         const qs = params.toString();
-        // Use native history API to update URL without triggering Next.js
-        // server-side re-render (router.replace would re-execute the page
-        // server component and refetch all data).
-        window.history.replaceState(null, '', `/?${qs}`);
+        // Native history API rather than the Next router: `router.push` would
+        // re-execute the page's server component and refetch the whole
+        // dashboard, when all that changed is which client tab is rendered.
+        //
+        // push vs replace (R8): a *different* tab is a navigation the user
+        // should be able to undo, so it pushes. A re-tap of the already-active
+        // tab is a reset-to-list of the view they're already on — pushing
+        // there would stack duplicate entries and make Back appear dead, so it
+        // replaces. This is also what makes the filter/selection `popstate`
+        // listeners downstream meaningful: until tab switches pushed, no UI
+        // action ever put a differing view state into history.
+        if (isSameTab) {
+            window.history.replaceState(null, '', `/?${qs}`);
+        } else {
+            window.history.pushState(null, '', `/?${qs}`);
+        }
     }, []);
 
     const tabContextValue = useMemo(
@@ -189,7 +227,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                     data-testid="layout-main"
                     className={
                         isDashboard
-                            ? "flex-1 overflow-hidden relative pb-16 md:pb-0"
+                            // Bottom padding clears MobileBottomNav, which is
+                            // fixed and would otherwise cover the last list row.
+                            // Same variable the nav sizes itself with (S2).
+                            ? "flex-1 overflow-hidden relative pb-[var(--mobile-nav-height)] md:pb-0"
                             : isLogin
                                 // Fill the dvh-capped column and clip overflow; FocusCard
                                 // (flex-grow) handles vertical centering of the form itself.

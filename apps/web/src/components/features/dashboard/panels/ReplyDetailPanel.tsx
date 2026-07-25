@@ -3,7 +3,7 @@
 import React, { memo, useCallback } from 'react';
 import Link from 'next/link';
 import type { ReplyView } from 'shared/types/views';
-import { MessageSquare, ArrowLeft, ArrowRight, Archive, Trash2, RotateCcw, Download } from 'lucide-react';
+import { MessageSquare, ArrowLeft, ArrowRight, Archive, RotateCcw, Download } from 'lucide-react';
 import { EmptyState } from '@vox-pop/ui/components/ui/EmptyState';
 import { Avatar, AvatarFallback } from '@vox-pop/ui/components/ui/avatar';
 import { PanelHeader } from '@/components/layout/PanelHeader';
@@ -16,7 +16,8 @@ import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authe
 interface ReplyDetailPanelProps {
     reply: ReplyView | null;
     onBack: () => void;
-    onStatusChange?: (replyId: string, status: 'live' | 'archived' | 'deleted') => void;
+    /** Archive / restore. There is no delete — see `ReplyListItemMenu`. */
+    onStatusChange?: (replyId: string, status: 'live' | 'archived') => void;
 }
 
 export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, onStatusChange }: ReplyDetailPanelProps) {
@@ -97,15 +98,6 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                                 <Archive className="h-4 w-4" />
                             </button>
                         )}
-                        <button
-                            type="button"
-                            onClick={() => onStatusChange(reply.record.id, 'deleted')}
-                            className="p-1.5 rounded hover:bg-accent text-destructive hover:text-destructive transition-colors cursor-pointer"
-                            aria-label="Delete reply"
-                            title="Delete"
-                        >
-                            <Trash2 className="h-4 w-4" />
-                        </button>
                     </div>
                 ) : undefined}
             />

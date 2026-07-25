@@ -1,9 +1,11 @@
 'use client';
 
+import Link from 'next/link';
 import { motion, useReducedMotion } from 'framer-motion';
 import { cn } from '@vox-pop/ui/lib/utils';
 import { NAV_ITEMS } from '@/config/navigation';
 import { useDashboardTab } from '@/contexts/DashboardTabContext';
+import { shouldHandleNavClick } from '@/lib/nav-click';
 
 /** Light haptic tick on tab tap. No-op where unsupported (desktop, iOS Safari). */
 function tapHaptic() {
@@ -18,18 +20,32 @@ export function MobileBottomNav() {
 
   return (
     <div
-      className="flex md:hidden fixed bottom-0 left-0 right-0 h-16 bg-background border-t border-border z-50 px-6 justify-around items-center pb-[env(safe-area-inset-bottom)] box-content"
+      // Height is `--mobile-nav-height` (4rem + the home-indicator inset) with
+      // default border-box sizing, so the inset padding is carved out of that
+      // total rather than added to it. The nav's whole footprint is therefore
+      // the variable, which is exactly what AppLayout's <main> reserves; the
+      // button row is the remaining 4rem less the 1px top border (63px), well
+      // clear of the 44px minimum tap target. Don't reintroduce `box-content`
+      // here — content-box is what made the nav and <main> disagree (S2).
+      className="flex md:hidden fixed bottom-0 left-0 right-0 h-[var(--mobile-nav-height)] bg-background border-t border-border z-50 px-6 justify-around items-center pb-[env(safe-area-inset-bottom)]"
       data-testid="mobile-nav-container"
     >
       {NAV_ITEMS.map((item) => {
         const isActive = activeTab === item.tab;
 
         return (
-          <button
+          // An anchor, not a button (S4): the tabs are real URLs, so long-press
+          // "Open in new tab" and Cmd-click have to work. `prefetch={false}`
+          // because we intercept the plain click anyway — prefetching the RSC
+          // payload for a route we never actually navigate to is pure waste.
+          <Link
             key={item.tab}
-            type="button"
+            href={item.href}
+            prefetch={false}
             aria-current={isActive ? 'page' : undefined}
-            onClick={() => {
+            onClick={(e) => {
+              if (!shouldHandleNavClick(e)) return;
+              e.preventDefault();
               tapHaptic();
               switchTab(item.tab);
             }}
@@ -57,7 +73,7 @@ export function MobileBottomNav() {
               <item.icon className={cn("w-6 h-6", isActive && "stroke-[2.5px]")} />
             </motion.span>
             <span className="text-xs font-medium">{item.label}</span>
-          </button>
+          </Link>
         );
       })}
     </div>

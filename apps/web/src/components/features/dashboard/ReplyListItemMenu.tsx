@@ -1,135 +1,92 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
-import { Archive, MoreVertical, RotateCcw, Trash2 } from 'lucide-react';
+import React from 'react';
+import { Archive, MoreVertical, RotateCcw } from 'lucide-react';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@vox-pop/ui/components/ui/dropdown-menu';
 
-type ReplyStatus = 'live' | 'archived' | 'deleted';
+type ReplyStatus = 'live' | 'archived';
 
 interface ReplyListItemMenuProps {
     isArchived: boolean;
     onStatusChange: (status: ReplyStatus) => void;
-    /**
-     * Controlled open state. Lifted to the parent so the parent row can apply
-     * `z-30` while the dropdown is open (otherwise sibling rows would paint
-     * above the dropdown).
-     */
-    isOpen: boolean;
-    onOpenChange: (open: boolean) => void;
 }
 
 /**
- * Three-dot action menu for a reply row. Renders the trigger button (hover-
- * revealed via the parent row's `group` class) and the dropdown of actions
- * (Restore/Archive + Delete, depending on the reply's current state).
+ * Per-row action menu for a reply (Archive / Restore).
  *
- * Extracted from `ReplyListItem` so the row composition stays focused on
- * layout + audio interaction; menu interaction lives here.
+ * **No Delete.** There used to be one, and it could never work: the BFF's
+ * `PATCH /replies/:id/status` accepts `live | archived` only, so `'deleted'`
+ * was rejected at the schema with a 400 (pinned by a test in
+ * `apps/vox-pop-api/…/replies.test.ts`). The visible result was a row that
+ * vanished optimistically, reappeared on rollback, and left a generic
+ * "Failed to update reply status" behind. Archive is the real triage action —
+ * it hides the reply from the default inbox and is reversible. Actually
+ * destroying the audio means deleting the Antiphony post, which is a platform
+ * concern in the `bbthorson/antiphony` repo; see `docs/tech-debt.md`.
+ *
+ * **Visible on touch.** The trigger used to be a flat
+ * `opacity-0 group-hover:opacity-100`, which on a touch device — where no
+ * hover event ever fires — left Archive and Delete permanently invisible but
+ * still hittable: the worst half of both worlds. Hover-to-reveal is now scoped
+ * to pointers that actually hover, so coarse-pointer devices get a persistently
+ * visible trigger and the desktop row stays uncluttered.
+ *
+ * **Radix, not hand-rolled.** The previous implementation was a bespoke `div`
+ * dropdown that closed on `mousedown` only: no Escape, no arrow-key navigation,
+ * no focus return to the trigger, and no `aria-haspopup` / `aria-expanded`.
+ * `DropdownMenu` provides all of that, and — because its content is portaled at
+ * `z-50` — it also removes the reason the open state used to be lifted into
+ * `ReplyListItem` (that existed solely so the row could take `z-30` and paint
+ * its dropdown above sibling rows).
  */
-export function ReplyListItemMenu({
-    isArchived,
-    onStatusChange,
-    isOpen,
-    onOpenChange,
-}: ReplyListItemMenuProps) {
-    const menuRef = useRef<HTMLDivElement>(null);
-
-    // Close menu on outside click. Only listens while open so the global
-    // mousedown handler is detached when the menu isn't on screen.
-    useEffect(() => {
-        if (!isOpen) return;
-        const handler = (e: MouseEvent) => {
-            if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-                onOpenChange(false);
-            }
-        };
-        document.addEventListener('mousedown', handler);
-        return () => document.removeEventListener('mousedown', handler);
-    }, [isOpen, onOpenChange]);
-
+export function ReplyListItemMenu({ isArchived, onStatusChange }: ReplyListItemMenuProps) {
     return (
-        <div className="relative" ref={menuRef}>
-            <button
-                type="button"
-                onClick={(e) => {
-                    e.stopPropagation();
-                    onOpenChange(!isOpen);
-                }}
-                className="p-1.5 rounded-full hover:bg-accent text-muted-foreground hover:text-foreground opacity-0 group-hover:opacity-100 transition-opacity focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none cursor-pointer"
-                aria-label="Reply actions"
-            >
-                <MoreVertical className="h-4 w-4" />
-            </button>
-            {isOpen && (
-                <div className="absolute right-0 top-full mt-1 bg-popover border border-border rounded-md shadow-md z-50 py-1 min-w-[140px]">
+        // The row is a `role="button"` with its own onClick, and React
+        // propagates events through portals via the React tree — so without
+        // this, opening the menu or picking an item would also select the row.
+        <div onClick={(e) => e.stopPropagation()}>
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <button
+                        type="button"
+                        className={[
+                            'p-1.5 rounded-full text-muted-foreground transition-opacity cursor-pointer',
+                            'hover:bg-accent/10 hover:text-foreground',
+                            'focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                            // Visible by default — this is what touch gets.
+                            'opacity-100',
+                            // Only devices with a real hover pointer get the
+                            // reveal-on-hover treatment.
+                            '[@media(hover:hover)]:opacity-0',
+                            '[@media(hover:hover)]:group-hover:opacity-100',
+                            // Keep it on screen while focused or while its own
+                            // menu is open, on every device.
+                            'focus-visible:opacity-100 data-[state=open]:opacity-100',
+                        ].join(' ')}
+                        aria-label="Reply actions"
+                    >
+                        <MoreVertical className="h-4 w-4" />
+                    </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-[140px]">
                     {isArchived ? (
-                        <>
-                            <MenuItem
-                                icon={RotateCcw}
-                                label="Restore"
-                                onClick={() => {
-                                    onOpenChange(false);
-                                    onStatusChange('live');
-                                }}
-                            />
-                            <MenuItem
-                                icon={Trash2}
-                                label="Delete"
-                                tone="destructive"
-                                onClick={() => {
-                                    onOpenChange(false);
-                                    onStatusChange('deleted');
-                                }}
-                            />
-                        </>
+                        <DropdownMenuItem onSelect={() => onStatusChange('live')}>
+                            <RotateCcw className="h-3.5 w-3.5 mr-2" />
+                            Restore
+                        </DropdownMenuItem>
                     ) : (
-                        <>
-                            <MenuItem
-                                icon={Archive}
-                                label="Archive"
-                                onClick={() => {
-                                    onOpenChange(false);
-                                    onStatusChange('archived');
-                                }}
-                            />
-                            <MenuItem
-                                icon={Trash2}
-                                label="Delete"
-                                tone="destructive"
-                                onClick={() => {
-                                    onOpenChange(false);
-                                    onStatusChange('deleted');
-                                }}
-                            />
-                        </>
+                        <DropdownMenuItem onSelect={() => onStatusChange('archived')}>
+                            <Archive className="h-3.5 w-3.5 mr-2" />
+                            Archive
+                        </DropdownMenuItem>
                     )}
-                </div>
-            )}
+                </DropdownMenuContent>
+            </DropdownMenu>
         </div>
-    );
-}
-
-interface MenuItemProps {
-    icon: React.ComponentType<{ className?: string }>;
-    label: string;
-    onClick: () => void;
-    tone?: 'default' | 'destructive';
-}
-
-function MenuItem({ icon: Icon, label, onClick, tone = 'default' }: MenuItemProps) {
-    return (
-        <button
-            type="button"
-            className={
-                'w-full px-3 py-1.5 text-sm text-left hover:bg-accent flex items-center gap-2 cursor-pointer' +
-                (tone === 'destructive' ? ' text-destructive' : '')
-            }
-            onClick={(e) => {
-                e.stopPropagation();
-                onClick();
-            }}
-        >
-            <Icon className="h-3.5 w-3.5" />
-            {label}
-        </button>
     );
 }

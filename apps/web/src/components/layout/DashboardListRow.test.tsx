@@ -25,7 +25,31 @@ describe('DashboardListRow', () => {
         );
         const row = container.firstChild as HTMLElement;
         expect(row.className).toContain('border-l-primary');
-        expect(row.className).toContain('bg-accent');
+        // A *tint*, never the raw token. Filling the row with `--accent` (the
+        // brand golden orange) drops `text-muted-foreground` metadata to
+        // 2.16:1. `toContain('bg-accent')` would match the tint too, so assert
+        // the exact class and explicitly reject the full-opacity fill.
+        expect(row.className).toContain('bg-accent/15');
+        expect(row.className.split(/\s+/)).not.toContain('bg-accent');
+    });
+
+    it('never fills a row with the raw accent token, selected or hovered', () => {
+        const { container } = render(
+            <DashboardListRow isSelected onSelect={() => {}} title="Row" />,
+        );
+        const classes = (container.firstChild as HTMLElement).className.split(/\s+/);
+        // Guards the D7 regression from either direction: an un-tinted
+        // selection fill, or a hover stronger than the selection it sits under.
+        expect(classes).not.toContain('bg-accent');
+        expect(classes).not.toContain('hover:bg-accent/50');
+    });
+
+    it('hovers lighter than it selects, so hover never outweighs selection', () => {
+        const { container } = render(
+            <DashboardListRow onSelect={() => {}} title="Hoverable row" />,
+        );
+        const row = container.firstChild as HTMLElement;
+        expect(row.className).toContain('hover:bg-accent/10');
     });
 
     it('applies subtle emphasis (opacity-60) when emphasis="subtle"', () => {
@@ -54,7 +78,7 @@ describe('DashboardListRow', () => {
             />,
         );
         const row = container.firstChild as HTMLElement;
-        expect(row.className).toContain('bg-accent');
+        expect(row.className).toContain('bg-accent/15');
         expect(row.className).not.toContain('bg-muted/50');
     });
 

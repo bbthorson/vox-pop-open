@@ -9,7 +9,7 @@ import {
   type ReplyCacheSnapshot,
 } from './reply-cache';
 
-type ReplyStatus = 'live' | 'archived' | 'deleted';
+type ReplyStatus = 'live' | 'archived';
 
 interface UseReplyStatusOptions {
   /**
@@ -22,7 +22,11 @@ interface UseReplyStatusOptions {
 }
 
 /**
- * Archive / restore / delete a reply.
+ * Archive / restore a reply.
+ *
+ * Not delete: the BFF's `PATCH /replies/:id/status` accepts `live | archived`
+ * only, so the old `'deleted'` value 400'd at the schema every time. See
+ * `ReplyListItemMenu` for the full story.
  *
  * The optimistic path is deliberate rather than invalidate-and-wait: archiving
  * is the inbox's primary action, and leaving the row on screen for a round-trip
@@ -59,9 +63,7 @@ export function useReplyStatusMutation({ activePromptId }: UseReplyStatusOptions
       toast.error('Failed to update reply status');
     },
     onSuccess: (_data, { status }) => {
-      const label =
-        status === 'archived' ? 'archived' : status === 'deleted' ? 'deleted' : 'restored';
-      toast.success(`Reply ${label}`);
+      toast.success(`Reply ${status === 'archived' ? 'archived' : 'restored'}`);
     },
     onSettled: () => {
       // Reconcile against the server. This is also what fills in the case

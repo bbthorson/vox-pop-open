@@ -108,7 +108,9 @@ while the two secondary tabs are covered.
     never imported anywhere (see § Dead code), and `ReplyListItem`'s
     `isMultiSelectMode` / `isChecked` / `onToggleCheck` props are never passed.
 
-- **R3 — Inbox audio playback has no failure handling.**
+- **R3 — Inbox audio playback has no failure handling.** — ✅ **Fixed (this
+  branch).** Extracted to `hooks/use-audio-playback.ts` and adopted by *both*
+  panels, so there is one player rather than a good copy and a bad one. 11 tests.
   `ReplyFeedPanel.togglePlay` (`:125-150`) sets `playingId` optimistically, then
   swallows `play()` rejections into `console.error` (`:145-147`) without
   clearing it, and registers no `onerror`. An expired signed URL or a decode
@@ -119,18 +121,45 @@ while the two secondary tabs are covered.
   cleared on both paths. Port that implementation into the inbox; it's the
   surface people actually use.
 
-- **R4 — Search-result highlighting drops every second match.**
-  `ReplyListItem.HighlightedText` (`:53-70`) builds one `RegExp(…, 'gi')` and
-  then calls `regex.test(part)` inside the `.map()`. `.test()` on a `/g` regex
-  advances `lastIndex` and resumes from there on the next call, so after the
-  first match the subsequent occurrences of the same term in that transcript
-  fail the test and render unwrapped. Search's only visual affordance is
-  unreliable, and unpredictably so. `split()` with a capture group already tells
-  you which parts are matches — they're the odd indices; no `test()` needed.
+- **R4 — ~~Search-result highlighting drops every second match.~~** — ❌
+  **WITHDRAWN 2026-07-25. This finding was wrong; the code was correct.**
+  The claim was that `regex.test(part)` inside `HighlightedText`'s `.map()`
+  leaks `lastIndex` between calls and so skips every second occurrence. The
+  `/g` statefulness is real, but it is self-correcting in this exact
+  arrangement: **`.test()` resets `lastIndex` to 0 whenever it fails**, and
+  `String.split` with a capturing group guarantees the separator parts never
+  contain the search term. So every separator fails, resets the index, and each
+  match part is then tested from position 0 and correctly returns `true`.
+
+  Verified directly against the original implementation before withdrawing:
+
+  | input | term | highlighted |
+  |---|---|---|
+  | `foo bar foo baz foo` | `foo` | `foo`, `foo`, `foo` |
+  | `abab` | `ab` | `ab`, `ab` |
+  | `Foo and foo and FOO` | `foo` | `Foo`, `foo`, `FOO` |
+
+  This was a pattern-match on a familiar regex footgun without tracing the
+  control flow, and it should have been checked before being written down.
+  The code has since been changed to index the odd parts anyway — simpler, one
+  less regex execution per part, and it doesn't rest on the reset-on-failure
+  subtlety — but that is a readability change, **not** a bug fix. Characterization
+  tests now pin the behaviour in `ReplyListItem.test.tsx`.
 
 ### Medium
 
-- **R5 — The reply action menu is invisible on touch, and hand-rolled.**
+- **R5 — The reply action menu is invisible on touch, and hand-rolled.** — ✅
+  **Fixed (this branch).** Hover-to-reveal is now scoped to pointers that
+  actually hover (`[@media(hover:hover)]:opacity-0` +
+  `[@media(hover:hover)]:group-hover:opacity-100`), so coarse-pointer devices
+  get a persistently visible trigger while the desktop row stays uncluttered;
+  it also stays visible while focused or open. Rebuilt on Radix
+  `DropdownMenu`, which brings Escape, arrow-key navigation, focus return and
+  `aria-haspopup`/`aria-expanded` for free. Because Radix portals its content at
+  `z-50`, the open state no longer has to be lifted into `ReplyListItem` — the
+  `menuOpen` state and the `z-30` row hack it existed to drive are both gone.
+  12 tests; the three touch-visibility ones fail against the old styling.
+  Compilation of the arbitrary variants verified against a production build.
   `ReplyListItemMenu.tsx:57` is `opacity-0 group-hover:opacity-100`. Touch
   devices have no hover, so Archive and Delete on a reply row are permanently
   invisible on mobile — while remaining hittable, which is the worse half of
@@ -140,30 +169,90 @@ while the two secondary tabs are covered.
   `aria-haspopup` / `aria-expanded`, and it dismisses on `mousedown` only (not
   on scroll, not on focus-out).
 
-- **R6 — Delete is immediate, unconfirmed, and offers no undo.**
-  Both entry points — `ReplyListItemMenu.tsx:97-101` and
-  `ReplyDetailPanel.tsx:95-103` — fire straight into the mutation, and the
-  success toast (`use-reply-status.ts:51`) carries no action. This is
-  irreversible destruction of user-generated audio, one accidental tap away
-  inside a hover menu. Minimum bar: an `AlertDialog` confirm, or an Undo action
-  on the toast backed by a deferred write.
+- **R6 — ~~Delete is immediate, unconfirmed, and offers no undo.~~
+  Delete was a dead button.** — ✅ **FIXED 2026-07-25 (Delete removed).**
+  **The severity framing was wrong.** The finding called this "irreversible
+  destruction of user-generated audio, one accidental tap away" and asked for
+  an `AlertDialog` confirm or an undo toast. In fact **no delete has ever
+  succeeded**: the BFF's `PATCH /replies/{postId}/status` types its body as
+  `z.enum(['live', 'archived'])`
+  (`apps/vox-pop-api/src/adapters/inbound/rest/replies.ts:626`), so `'deleted'`
+  was rejected at validation with a 400 — pinned by an existing BFF test,
+  `'400s an invalid status without checking ownership'`, which was passing the
+  whole time. `packages/web-api/client.ts:205` throws `ApiError` on non-2xx.
 
-- **R7 — Search state is invisible to the URL and survives the tab reset.**
-  `searchQuery` is local component state (`RepliesTab.tsx:111`). Filters *are*
-  mirrored to the URL (`handleChangeFilters`, `:159-177`) but the query isn't —
-  so a search view can't be shared, bookmarked, or dismissed with Back. Worse,
-  the bottom-nav reset effect (`:101-106`) clears selection and scroll position
-  but leaves `searchQuery` set, so tapping the Replies tab to "get back to my
-  inbox" returns a filtered list with a populated search box.
+  So the real behaviour of both entry points was: row vanishes (optimistic
+  eviction) → 400 → `onError` restores the snapshot → row reappears → generic
+  "Failed to update reply status". A confirm dialog or an undo toast would each
+  have been guarding a no-op.
 
-- **R8 — Tab switches and filter changes are not back-navigable.**
-  `switchTab` (`AppLayout.tsx:114`) and `handleChangeFilters`
-  (`RepliesTab.tsx:166`) both use `history.replaceState`, overwriting the
-  current entry rather than pushing. Pressing Back from the Relationships tab
-  leaves the dashboard entirely instead of returning to Replies.
-  `AppLayout.tsx:86` claims in a comment that every tab is
-  "back-button-able" — it isn't. Meanwhile `RepliesTab` installs a `popstate`
-  listener for filters (`:206-229`) that no UI action can ever trigger.
+  **Fix: the action was removed rather than made safe.** Archive is the genuine
+  triage action — it hides the reply from the default inbox, and it's
+  reversible. The client-side status union is now `'live' | 'archived'` end to
+  end (`use-reply-status.ts`, `reply-cache.ts`, and the whole `onStatusChange`
+  prop chain), so the dead value is unrepresentable rather than merely unused.
+  Selection now survives archiving too: the previous code cleared the detail
+  pane on delete, and with delete gone there's no case where the open reply
+  becomes unreachable.
+
+  Real deletion — actually destroying the audio — means deleting the Antiphony
+  post, which is platform-tier work in the `bbthorson/antiphony` repo. Recorded
+  in `docs/tech-debt.md` § Reply deletion, together with the cheaper
+  soft-delete option and why it wasn't taken (it would be a second name for
+  Archive). **Flag for the BFF audit** alongside R2's mark-unread gap.
+
+  Related, not fixed here: the unreferenced `BulkActionBar.tsx` carries an
+  `onDelete` prop wired to nothing — see the dead-code section below.
+
+- **R7 — Search state is invisible to the URL and survives the tab reset.** —
+  ✅ **FIXED 2026-07-25.** `searchQuery` was local component state, so a search
+  view couldn't be shared, bookmarked, or survive a refresh; and the bottom-nav
+  reset effect cleared selection and scroll but left the query set, so tapping
+  Replies to "get back to my inbox" handed back a filtered list with a full
+  search box.
+
+  *Fix:* `?q=` is now seeded from the server (`page.tsx` →
+  `UnifiedDashboardClient` → `RepliesTab`, the same path the filters already
+  took), mirrored on every keystroke, restored on `popstate`, and cleared by
+  the tab-tap reset (`switchTab` also strips it from the URL).
+
+  **One deliberate departure from the finding.** R7 asked for the search to be
+  "dismissed with Back", which implies pushing a history entry. Search is typed
+  a character at a time — pushing per keystroke would bury the previous real
+  view under a dozen entries and turn Back into a slow backspace. So `q` is
+  written with `replaceState`: shareable, bookmarkable and refresh-proof (the
+  parts that matter) without wrecking the back button. Back still dismisses a
+  search when the entry underneath it is a genuinely different view, which is
+  the case that reads as "dismiss".
+
+- **R8 — Tab switches and filter changes are not back-navigable.** — ✅
+  **FIXED 2026-07-25.** Both `switchTab` and `handleChangeFilters` used
+  `replaceState`, so Back from Relationships left the dashboard entirely
+  instead of returning to Replies — while a comment in `AppLayout` claimed
+  every tab was "back-button-able".
+
+  *Fix:* a tab switch and a filter change each `pushState`. Two things had to
+  come with that:
+  - **Re-tapping the active tab still replaces.** `switchTab` also fires on a
+    re-tap (that's how a tab resets to its list), and pushing there would stack
+    duplicate entries and make Back look dead. It compares against the URL —
+    the current history entry — rather than React state.
+  - **`AppLayout` grew a `popstate` listener.** Its tab effect only re-ran on
+    `pathname`, which doesn't change when history moves within `/`, so a Back
+    that restored `?tab=replies` would have left the Relationships tab
+    rendered against a Replies URL. Legacy aliases resolve on the way back too.
+
+  URL canonicalization on landing stays `replaceState` on purpose: it's cleanup
+  of the entry the user already landed on, and pushing would let Back
+  re-canonicalize in a loop.
+
+  *One correction to the finding:* it says `RepliesTab`'s filter `popstate`
+  listener is one "no UI action can ever trigger". It did fire — selection
+  already used `pushState` via `useUrlSyncedSelection`, so any Back ran it. The
+  accurate statement is that it could never observe a *change*: with filters
+  written by `replaceState`, no two history entries could differ by a filter,
+  so it ran and always found nothing to restore. Pushing filter changes is what
+  gives it something to do.
 
 - **R9 — Reply detail never says which prompt it answers.**
   `ReplyDetailPanel` renders speaker → audio → transcription → insights →
@@ -173,7 +262,9 @@ while the two secondary tabs are covered.
   user drills in for detail. This is the mirror image of June's **D6** ("prompt
   detail is a dead end"), unaddressed from the other direction.
 
-- **R10 — Audio preload warms a different URL than playback requests.**
+- **R10 — Audio preload warms a different URL than playback requests.** — ✅
+  **Fixed (this branch).** `lib/reply-audio.ts` `preferredAudioUrl()` is now the
+  single policy, used by the preload and both players.
   `ReplyListItem.tsx:116` pre-warms `enhancedAudioUrl || record.audioUrl`;
   `ReplyFeedPanel.tsx:142` plays `record.audioUrl`. For any reply that has
   enhanced audio, the entire hover/touch preload mechanism — a well-designed
@@ -241,15 +332,41 @@ while the two secondary tabs are covered.
   of it.
   *Fix:* `if (!isDashboard) return;` at the top of the effect.
 
-- **S2 — The mobile bottom nav overlaps the list by the safe-area inset.**
-  `MobileBottomNav.tsx:21` is `h-16 … pb-[env(safe-area-inset-bottom)]
-  box-content` — with `box-content`, the padding is *added* to the 4rem height,
-  so the nav's real height is `64px + inset`. `AppLayout.tsx:185` reserves
-  exactly `pb-16` (64px). On any device with a home indicator (~34px), the
-  bottom ~34px of the reply list sits behind the nav — including the last row's
-  tap target and the "Load more" button.
-  *Fix:* `pb-[calc(4rem+env(safe-area-inset-bottom))]` on `main`, or drop
-  `box-content`.
+- **S2 — The mobile bottom nav overlaps the list by the safe-area inset.** — ✅
+  **FIXED 2026-07-25.** The arithmetic in this finding was right, with one
+  correction: **the bug is latent, not live.** `env(safe-area-inset-*)` only
+  reports a non-zero value when the viewport meta opts in with
+  `viewport-fit=cover`; without it the browser insets the layout viewport
+  itself and the inset reads as 0. This app doesn't set it — verified against
+  the served HTML, which is
+  `<meta name="viewport" content="width=device-width, initial-scale=1"/>`
+  (`apps/web/src/app/layout.tsx` has no `viewportFit`). So the nav's padding
+  was inert and the two sides agreed at 64px *by accident*. The trap was armed
+  and waiting for whoever adds `viewport-fit=cover` as PWA polish.
+
+  Measured both ways in Chromium, forcing a 34px inset (desktop reports none).
+  Pre-fix markup, exactly as the finding predicted:
+
+  | | nav real height | `main` reserves | list overhang |
+  |---|---|---|---|
+  | before (`h-16` + `box-content`, `pb-16`) | 99px | 64px | **35px behind the nav** |
+  | after (shared `--mobile-nav-height`) | 98px | 98px | 0 |
+
+  *Fix applied:* a single `--mobile-nav-height:
+  calc(4rem + env(safe-area-inset-bottom))` in `globals.css`, read by both
+  sides — the nav sizes itself with it (border-box, so the inset padding is
+  carved out of the total rather than added to it) and `main` reserves the same
+  variable. Neither the flat `pb-16` nor `box-content` survives, and the two
+  can no longer drift. Pinned by paired tests in `MobileBottomNav.test.tsx` and
+  `AppLayout.test.tsx`. Zero visual change today; correct under either viewport
+  setting. The button row is now 63px rather than 64px — border-box counts the
+  1px `border-t` inside the height, which is what a plain bordered `h-16` nav
+  always did — still well clear of the 44px minimum tap target.
+
+  **Before turning on `viewport-fit=cover`:** the bottom is now handled, but
+  nothing handles the *top*. `AppHeader` would slide under the status bar and
+  notch, and it has no `env(safe-area-inset-top)` padding. That's the remaining
+  work for going edge-to-edge, and it needs real-device testing.
 
 ### Medium
 
@@ -263,13 +380,27 @@ while the two secondary tabs are covered.
   `AppHeader`, or make the wrapper `flex flex-col` with `flex-1 min-h-0` on the
   pane.
 
-- **S4 — Sidebar and bottom-nav items are `<button>`s, not links.**
-  `AppSidebar.tsx:47` and `MobileBottomNav.tsx:28` call `switchTab` on click.
-  But the tabs *are* URL-addressable (`?tab=`), and `NAV_ITEMS` even carries an
-  `href` for each — marked `@deprecated`. The cost: no middle-click, no
-  open-in-new-tab, no URL preview on hover, no Cmd-click. Combined with **R8**
-  (replaceState), tab navigation is invisible to the browser in every way a
-  browser cares about.
+- **S4 — Sidebar and bottom-nav items are `<button>`s, not links.** — ✅
+  **FIXED 2026-07-25.** Both navs now render `<Link>` anchors carrying the
+  tab's real URL, with a shared `shouldHandleNavClick` helper
+  (`src/lib/nav-click.ts`) intercepting only the plain left-click. Cmd/Ctrl-,
+  shift- and alt-clicks, an explicit `target`, and any already-prevented event
+  all fall through to the browser; middle-click needs no case because browsers
+  fire `auxclick`, not `click`. `prefetch={false}` — prefetching the RSC
+  payload for a route we deliberately never navigate to is pure waste.
+
+  Plain clicks still go through `switchTab` rather than the Next router,
+  because `router.push` would re-execute the page's server component and
+  refetch the whole dashboard when all that changed is which client tab
+  renders.
+
+  *One correction to the finding:* the `@deprecated` hrefs were
+  `/dashboard?tab=…`, and `(dashboard)` is a route *group* — the parentheses
+  are stripped, so the dashboard is served at `/`. That looks like a dead link,
+  and this audit initially recorded it as one. It wasn't: `next.config.ts` keeps
+  a legacy `/dashboard → /` 307 (verified: `status 307 -> /`). Repointing the
+  hrefs at `/` saves a redirect hop on every new-tab open; it did not fix a
+  404.
 
 - **S5 — The bottom nav sits on the modal z-layer.**
   `MobileBottomNav.tsx:21` uses `z-50`. `specs/design-system.md` §6 assigns 40
@@ -415,6 +546,130 @@ while the two secondary tabs are covered.
 
 ---
 
+## Confirmed in-browser (2026-07-25)
+
+A full-stack browser pass (`npm run dev:stack` + Playwright, Antiphony **stub**
+fixture data — not a real Antiphony instance).
+
+**Verified working:**
+
+- **S1** — `/settings` stays `/settings`; the bare dashboard canonicalizes to
+  `?tab=replies`. The regression is genuinely fixed in a real browser.
+- **C6** — the semantic tokens resolve, and unlike the palette values they
+  replaced they now adapt to the theme:
+
+  | | light | dark |
+  |---|---|---|
+  | `bg-success` | `rgb(39,176,125)` | `rgb(51,204,148)` |
+  | `bg-warning` | `rgb(245,159,10)` | `rgb(246,170,40)` |
+  | `bg-destructive` | `rgb(239,68,68)` | `rgb(187,43,43)` |
+
+  (The seed fixture carries no `sentimentBreakdown`, so no bar renders; the
+  markup was reconstructed in-page to read the computed colours.)
+- **C7** — prompt rows read `No replies yet` alone. No `· —`, no contradiction.
+- **R3** — with media requests forced to fail, the row reverts to **Play** in
+  ~500ms and toasts "Playback failed"; a second click fires a fresh attempt
+  rather than being swallowed as a toggle-off.
+
+**D7 — selection contrast (June finding).** — ✅ **Fixed (this branch).**
+`DashboardListRow` uses `bg-accent` for the selected row, which resolves to the
+full-saturation golden orange `rgb(255,149,0)` (`--accent: 35 100% 50%`). The
+title survives at 8.13:1, but everything in the `metaLine` and the prompt pill
+is `text-muted-foreground` — `rgb(100,116,139)` — for **2.16:1**, well under the
+4.5:1 AA threshold for text at this size. Selection currently makes a row's
+metadata *harder* to read than when it's unselected. Worth solving at the
+primitive.
+
+*Fixed* by tinting rather than filling: selection is now `bg-accent/15` and
+hover `bg-accent/10` (hover deliberately lighter, so it never outweighs the
+selection beneath it). Pairing `text-accent-foreground` — shadcn's intended
+partner for `bg-accent` — was rejected on measurement: white on this accent is
+**2.20:1**, marginally worse than what it replaced. Measured against
+`--surface-raised`:
+
+| background | light | dark |
+|---|---|---|
+| unselected baseline | 4.76 | 6.99 |
+| `bg-accent/10` (hover) | 4.38 | 5.85 |
+| `bg-accent/15` (selected) | 4.22 | 5.28 |
+| `bg-accent` (before) | **2.16** | **1.35** |
+
+Dark mode was far worse than the light-mode number that prompted this — 1.35:1,
+effectively unreadable. Light-mode selection still sits just under 4.5 because
+`--muted-foreground` on plain white is only 4.76 before any tint; closing that
+is an app-wide token change, noted below.
+
+**Residual, not fixed — `--accent` / `--accent-foreground` are not a usable
+pair.** shadcn's `dropdown-menu`, `select` and `dialog` all use
+`bg-accent text-accent-foreground` for focus/hover, which here is white on
+`rgb(255,149,0)` = **2.20:1**. Every focused dropdown and select item in the app
+has that contrast. Fixing it means changing `--accent-foreground` (or `--accent`)
+in the shared token package, which reaches every surface including the editorial
+register — its own change, and a design call. Flag for the next design-system
+pass.
+
+---
+
+## Local dev correctness
+
+- **L1 — `npm run dev:stack` produced a dashboard where every browser write was
+  CORS-blocked.** — ✅ **Fixed (this branch).** Found while doing the browser
+  pass for R1/R2.
+
+  `parseAllowedOrigins` (`apps/vox-pop-api/src/app.ts:62`) falls back to
+  `['http://localhost:9002']` when `ALLOWED_ORIGINS` is unset — a stale port
+  from the pre-split Firebase Studio setup; `apps/web` has run on `:3000` for a
+  long time. `dev:stack` set `PORT`, `VOXPOP_USE_EMULATOR`,
+  `VOXPOP_ANTIPHONY_STUB`, `GCLOUD_PROJECT` and `SYSTEM_AUTH_TOKEN` on the BFF,
+  but never `ALLOWED_ORIGINS`. The preflight therefore came back `204` with
+  every CORS header *except* `Access-Control-Allow-Origin`, and the browser
+  dropped the request:
+
+  ```
+  $ curl -i -X OPTIONS localhost:8091/api/v1/replies/<id>/status \
+      -H 'Origin: http://localhost:3000' -H 'Access-Control-Request-Method: PATCH'
+  HTTP/1.1 204 No Content
+  access-control-allow-credentials: true
+  access-control-allow-methods: GET,POST,PUT,PATCH,DELETE,OPTIONS
+  ...                       # no access-control-allow-origin
+  ```
+
+  **Why it hid for so long:** reads are SSR'd through `serverProxy` (server-side,
+  no CORS), so the dashboard *looks* fully working. Only browser-initiated
+  writes fail — archive, delete, mark-read, reply notes, contact tags — and
+  several of those fail quietly. Anyone verifying a write locally would conclude
+  their own code was broken; that is exactly what happened here.
+
+  *Fix:* `dev:stack` now passes
+  `ALLOWED_ORIGINS=http://localhost:3000,http://localhost:3002`.
+  *Follow-up (not done — wider blast radius):* the `:9002` fallback is still
+  wrong, and its docstring still claims it exists "so first-run dev works". It's
+  duplicated in `apps/telephony/src/app.ts:46` and pinned by tests in both apps,
+  so correcting the default is its own change. Flag for the BFF audit.
+
+- **L2 — `dev-login` can't exercise any client-side write locally.** The
+  documented local auth path (`POST /api/auth/dev-login`, per the `run-web`
+  skill) mints the `__session` cookie — which is all `serverProxy` needs, so
+  every SSR read works and the dashboard looks fully functional. But it never
+  signs the **browser** Firebase SDK in, so `authenticatedApi` has no ID token
+  and `getTokenOrThrow` throws `ApiError: Not authenticated` *before any request
+  is made*:
+
+  ```
+  [useReplyRead] failed to mark reply read: ApiError: Not authenticated
+      at getTokenOrThrow (packages/web-api/authenticated-client.ts:41)
+  ```
+
+  So archive, delete, mark-read, notes and tags cannot be verified end-to-end
+  locally — only their optimistic and rollback paths. This is the same root
+  cause as June's **A9** ("Dev Login … never consumes the returned
+  `customToken`"): the route *does* return one, nothing consumes it. Fixing A9
+  would also make the local stack able to verify writes, which is a much better
+  argument for it than the original one. Until then, the `run-web` skill's
+  verification list should say it covers reads only.
+
+---
+
 ## Spec drift & dead code
 
 - **`specs/design-system.md` §7 no longer describes the code.** It documents
@@ -453,8 +708,14 @@ importance — **the default landing tab is the only one with no tests at all**:
 | `PeopleClient`, `PersonDetailPanel` | ✅ |
 | `use-dashboard-data`, `use-url-synced-selection`, `use-authed-query` | ✅ |
 
-R1 (cache-key mismatch), R2 (missing mark-read), and R4 (regex `lastIndex`) are
-all exactly the class of bug a single render test would have caught.
+R1 (cache-key mismatch) and R2 (missing mark-read) are exactly the class of bug
+a single render test would have caught.
+
+The gap cuts both ways: R4 was *withdrawn* for the same reason. With no test
+pinning `HighlightedText`'s behaviour, a plausible-looking reading of the code
+went unchallenged and became a "High" finding. Characterization tests would
+have refuted it in seconds — which is the argument for writing them even where
+nothing appears broken.
 
 ---
 
@@ -468,7 +729,7 @@ all exactly the class of bug a single render test would have caught.
 | D4 | Avatar upload keyboard-inaccessible | **Open** (**M1**) |
 | D5 | Sentiment bars hardcode palette colors | **Open** (**C6**) — tokens now exist, so it's a one-liner |
 | D6 | Prompt detail is a dead end | **Fixed** — `PerformanceDetailPanel` now lists the prompt's replies |
-| D7 | Selection contrast | Not re-verified (needs a visual pass) |
+| D7 | Selection contrast | **Open — now measured.** Selected row is `bg-accent` = `rgb(255,149,0)`; `text-muted-foreground` on it scores **2.16:1** (WCAG AA needs 4.5:1). See § Confirmed in-browser |
 | D8 | Sentiment bar is 4px and color-only | **Partial** — `role="img"` + `aria-label` added; still no inline legend in list rows |
 | D9 | A11y duplications/gaps | **Open** — `NotesField` double heading (**C4**), no `aria-pressed` (**C10**) |
 | — | People search misses `displayName` | **Open** (**C9**) |
@@ -511,16 +772,19 @@ Worth protecting during any of the above:
 ## Suggested fix order
 
 1. ~~**One-line, high-blast-radius:** S1, C6, C2, C7, C4~~ — **done.**
-2. **Close the write loops:** R1 (invalidate the keys the inbox actually uses)
-   and R2 (call `/read`, reset the badge) — then S7 becomes worth adding.
-   These two are the difference between the inbox feeling alive and feeling
+2. ~~**Close the write loops:** R1 (invalidate the keys the inbox actually uses)
+   and R2 (call `/read`, reset the badge)~~ — **done.** S7 is now worth adding.
+   These two were the difference between the inbox feeling alive and feeling
    broken.
-3. **Don't lose user work:** R3 (playback failure), R6 (delete confirm/undo),
-   C5 (notes save failure + debounce loss).
-4. **Mobile correctness:** S2 (safe-area), R5 (touch-visible action menu),
-   S5 (z-index).
-5. **State/URL coherence:** R7, R8, S4 — treat as one change; they're the same
-   underlying decision about whether tabs are real navigation.
+3. **Don't lose user work:** ~~R3 (playback failure)~~ — done;
+   ~~R6 (delete confirm/undo)~~ — resolved by removing a delete that never
+   worked; C5 (notes save failure + debounce loss) remains.
+4. **Mobile correctness:** ~~S2 (safe-area)~~ and ~~R5 (touch-visible action
+   menu)~~ both done; S5 (z-index) remains.
+5. ~~**State/URL coherence:** R7, R8, S4 — treat as one change; they're the
+   same underlying decision about whether tabs are real navigation.~~ —
+   **done.** Tabs are real navigation: they push, they're anchors, and the
+   search query rides the URL.
 6. **A11y + polish batch:** M1, C10, R12, C1, C11.
 7. **Housekeeping:** delete `BulkActionBar` + `DashboardControls` or wire them
    up; refresh `specs/design-system.md` §4 and §7; fix the `apps/mobile` note in

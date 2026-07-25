@@ -40,6 +40,7 @@ readable once it hit 1,650 lines, 85% of which was archaeology.
 | **#4b** | New-prompt creation redesign | Deferred | It's a real design project |
 | — | AT Proto profile import at signup | Optional | One-time seed from Bluesky profile (3c publish dropped) |
 | — | BFF can't mark a reply **unread** | Blocks undo on the web mark-read path | Field-delete support in the enrichment port; see § Reply read-state |
+| — | No **delete** path for a reply at any tier | Web action removed 2026-07-25 (it always 400'd) | Platform-tier post deletion in `bbthorson/antiphony`; see § Reply deletion |
 | — | `[doc-only]` tail | Parked | Named triggers; see § Deferred |
 
 ### CRM notes/tags 404'd silently — fixed 2026-07-25
@@ -559,6 +560,48 @@ through the enrichment port so `readAt` can be removed, then either a
 `DELETE /replies/{postId}/read` or a `{ read: boolean }` body on the existing
 route. The client work is small once the route exists — the inbox already owns
 the optimistic-cache helper that would drive it.
+
+### Reply deletion — no delete path exists at any tier — `[issue]`
+
+Raised 2026-07-25 while fixing finding **R6** in `docs/ux-audit-2026-07.md`.
+**Flag this for the BFF audit** alongside the read-state gap above.
+
+`apps/web` shipped a Delete action on replies in two places (the row action menu
+and the detail-panel header) that **could never have worked**. Both fired
+`PATCH /api/v1/replies/{postId}/status` with `{ status: 'deleted' }`, but the
+route's request schema is `z.enum(['live', 'archived'])`
+(`apps/vox-pop-api/src/adapters/inbound/rest/replies.ts`) — so every attempt was
+rejected at validation with a 400. There is an existing BFF test,
+`'400s an invalid status without checking ownership'`, that pins exactly this.
+
+The user-visible result: the row vanished optimistically, the request 400'd, the
+rollback put it back, and a generic "Failed to update reply status" toast
+appeared. Nothing was ever deleted.
+
+**Resolved on the web side by removing the action**, not by adding a confirm
+dialog or an undo toast — both would have been guarding a no-op. Archive is the
+real triage action: it hides the reply from the default inbox and is reversible.
+The client-side status union is now `'live' | 'archived'` end to end
+(`use-reply-status.ts`, `reply-cache.ts`, and the `onStatusChange` prop chain).
+
+**What real deletion would need.** Note that `ReplyRecord.status` in
+`packages/shared/types/records.ts` still admits `'deleted'` — the schema has
+always had room for it; nothing writes it. Two separate decisions:
+
+1. **Soft delete (app tier, cheap).** Widen the status route's enum, and make
+   the list/search filters exclude `'deleted'` *including* under `status=all`,
+   which would otherwise leak deleted replies into the All view. Worth noting
+   the outcome is behaviourally identical to Archive, which is why this wasn't
+   done — it would be a second name for an existing feature.
+2. **Real deletion (platform tier).** Actually destroying the audio means
+   deleting the Antiphony post, which lives in the `bbthorson/antiphony` repo
+   and has no app-tier equivalent. If creators need "purge this recording from
+   my account" — a plausible ask for spam or abusive voicemail — that's a
+   platform lexicon/API change first, and the app-tier UI (with the confirm or
+   undo affordance R6 originally asked for) second.
+
+The dead `BulkActionBar.tsx` also carries an `onDelete` prop wired to nothing;
+it is unreferenced entirely and tracked separately as dead code in the UX audit.
 
 ### Per-caller voicemail greetings (caller → prompt routing) — `[doc-only]`
 

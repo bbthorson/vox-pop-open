@@ -14,6 +14,27 @@
 .grecaptcha-badge { visibility: hidden !important; }
 
 @layer base {
+  :root {
+    /* Total height of the fixed mobile bottom nav, home-indicator inset
+       included. `MobileBottomNav` sizes itself with it and `AppLayout`'s
+       <main> reserves exactly the same amount of bottom padding — read from
+       this one place so the two can't drift apart.
+
+       They had drifted: the nav combined a 4rem height with content-box
+       sizing and a safe-area-inset bottom padding, and content-box ADDS that
+       padding to the height, while <main> reserved a flat 4rem. On a device
+       reporting a home-indicator inset, the bottom of the list — the last
+       row's tap target and the "Load more" button — would sit behind the nav.
+
+       That never actually shipped as a visible bug, because the viewport meta
+       does not set `viewport-fit=cover`, and without it the browser insets the
+       layout viewport itself and `env(safe-area-inset-*)` resolves to 0. So
+       the padding above was inert and the two sides agreed at 64px by
+       accident. This keeps them agreeing on purpose, under either setting —
+       see `docs/ux-audit-2026-07.md` § S2 before turning `viewport-fit` on. */
+    --mobile-nav-height: calc(4rem + env(safe-area-inset-bottom));
+  }
+
   * {
     @apply border-border;
   }

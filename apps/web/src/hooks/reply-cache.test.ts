@@ -67,20 +67,6 @@ describe('reply-cache', () => {
             expect(items.map((r) => r.record.id)).toEqual(['r-2']);
         });
 
-        it('evicts a deleted reply from every feed regardless of filter', () => {
-            qc.setQueryData(['replies-feed', LIVE_VIEW], feed('r-1', 'r-2'));
-            qc.setQueryData(['replies-feed', ALL_VIEW], feed('r-1', 'r-2'));
-            qc.setQueryData(['replies-feed', ARCHIVED_VIEW], feed('r-1'));
-
-            applyReplyStatusToCaches(qc, 'r-1', 'deleted');
-
-            for (const view of [LIVE_VIEW, ALL_VIEW, ARCHIVED_VIEW]) {
-                const items = qc.getQueryData<ReturnType<typeof feed>>(['replies-feed', view])!
-                    .pages[0].items;
-                expect(items.map((r) => r.record.id)).not.toContain('r-1');
-            }
-        });
-
         it('updates every loaded page, not just the first', () => {
             qc.setQueryData(['replies-feed', LIVE_VIEW], {
                 pages: [
@@ -140,20 +126,25 @@ describe('reply-cache', () => {
             expect(qc.getQueryData<ReplyView>(['reply', 'r-1'])!.record.status).toBe('archived');
         });
 
-        it('nulls the single-reply cache on delete so the detail pane empties', () => {
+        // R6: archiving never empties the detail pane. The single-reply cache is
+        // always patched, never nulled — the open reply stays readable, and its
+        // "Archived" banner is what confirms the action landed.
+        it('patches the single-reply cache on archive rather than nulling it', () => {
             qc.setQueryData(['reply', 'r-1'], makeReply('r-1'));
 
-            applyReplyStatusToCaches(qc, 'r-1', 'deleted');
+            applyReplyStatusToCaches(qc, 'r-1', 'archived');
 
-            expect(qc.getQueryData(['reply', 'r-1'])).toBeNull();
+            const single = qc.getQueryData<ReplyView>(['reply', 'r-1']);
+            expect(single).not.toBeNull();
+            expect(single!.record.status).toBe('archived');
         });
 
         it("does not touch another reply's single-reply cache", () => {
             qc.setQueryData(['reply', 'r-2'], makeReply('r-2'));
 
-            applyReplyStatusToCaches(qc, 'r-1', 'deleted');
+            applyReplyStatusToCaches(qc, 'r-1', 'archived');
 
-            expect(qc.getQueryData<ReplyView>(['reply', 'r-2'])!.record.id).toBe('r-2');
+            expect(qc.getQueryData<ReplyView>(['reply', 'r-2'])!.record.status).toBe('live');
         });
 
         it('updates the feed and the single-reply cache in one pass', () => {
@@ -178,7 +169,7 @@ describe('reply-cache', () => {
             qc.setQueryData(['reply', 'r-1'], makeReply('r-1'));
 
             const snapshot = snapshotReplyCaches(qc);
-            applyReplyStatusToCaches(qc, 'r-1', 'deleted');
+            applyReplyStatusToCaches(qc, 'r-1', 'archived');
 
             // Sanity: the optimistic write really happened.
             expect(
