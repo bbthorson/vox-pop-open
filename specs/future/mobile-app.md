@@ -302,8 +302,9 @@ of "people I trust to ring through") and to put names on inbound voicemails.
 - **On-device normalization + hashing** first; upload only what's needed to match. Raw contact PII
   is **never canonical** server-side — mirrors the existing decision to keep replier phone numbers in
   Firebase Auth, not Firestore records.
-- **Home for the durable data:** the **`apps/relationships/`** tier-2 service (built since the original
-  design draft). The CRM fields (§ 5) live on its `PersonEnrichmentRecord`.
+- **Home for the durable data:** the **BFF** (`apps/vox-pop-api`) under `/api/v1/people/*`. The CRM
+  fields (§ 5) live on `PersonEnrichmentRecord`. (This was briefly its own `apps/relationships/`
+  deployable; it folded into the BFF 2026-07-25 — see `specs/data-separation.md` § Where it lives.)
 
 ### The discovery directory (opt-in, hashed)
 
@@ -312,7 +313,7 @@ to resolve a host's address book against known accounts. Separating the two laye
 privacy worry:
 
 - **The directory** is the shared, sensitive set — store `HMAC-SHA256(e164, server-side pepper)`,
-  **never plaintext at rest**. Owned by `apps/relationships`.
+  **never plaintext at rest**. Owned by the BFF.
 - **The host's own resolved contacts** don't need hashing *from the host's view* — they already own
   their address-book plaintext. Hashing protects everyone *else's* verified numbers, not the host's
   own data. So "first-party data for the host" and "privacy for the verified population" aren't in
@@ -338,7 +339,7 @@ Detailed in [`people-enrichment-split.md`](../archive/people-enrichment-split.md
 
 1. **Extend `PersonEnrichmentRecordSchema`** (`packages/shared/types/records.ts`) with
    `lifecycleStatus`, `relationshipScore`, `cadenceDays`, `lastInteractionTs`.
-2. **Add a bulk list/delta endpoint** to `apps/relationships` (today only per-target GET/POST) for
+2. **Add a bulk list/delta endpoint** to the BFF's `/api/v1/people/*` (today only per-target GET/POST) for
    efficient device pull/reconcile; domain logic in
    `packages/hosted/services/person-enrichments.ts`.
 3. **Discovery directory + `importContacts` RPC** (align with the people-lexicon naming:
@@ -412,9 +413,9 @@ instead of a workspace link.
   single API origin, fronting Antiphony at `api.antiphony.dev`), telephony (App Hosting, private
   tier-2), relationships (App Hosting, private tier-2), functions (Cloud Functions).
 - **New services this strategy implies:** callback scheduling lives in `apps/telephony/` + Cloud
-  Tasks (§ 8); contact-sync resolution + discovery directory + identity-merge live in
-  `apps/relationships/` (§ 7). A spam directory (§ 11) would be external/AT-Proto-hosted, not a core
-  service.
+  Tasks (§ 8); contact-sync resolution + discovery directory + identity-merge live on the BFF's
+  `/api/v1/people/*` surface (§ 7). A spam directory (§ 11) would be external/AT-Proto-hosted, not a
+  core service.
 
 ---
 

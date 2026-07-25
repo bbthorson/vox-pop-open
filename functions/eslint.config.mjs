@@ -8,8 +8,11 @@ const compat = new FlatCompat({
 });
 
 export default tseslint.config(
-  // Global ignores
-  { ignores: ["lib/**", "bundled-shared/**", "eslint.config.mjs"] },
+  // Global ignores. `scripts/**` holds one-off dev/ops scripts that are in no
+  // tsconfig `include`, so the type-aware parser below hard-errors on them
+  // ("file was not found in any of the provided project(s)") — which made
+  // `eslint .` non-zero for reasons unrelated to the code being linted.
+  { ignores: ["lib/**", "bundled-shared/**", "scripts/**", "eslint.config.mjs"] },
 
   // Base recommended
   js.configs.recommended,

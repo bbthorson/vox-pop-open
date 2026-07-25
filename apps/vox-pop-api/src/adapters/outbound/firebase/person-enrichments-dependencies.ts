@@ -13,10 +13,14 @@ import { logger } from '../../../lib/logger.js';
  * Firebase Admin binding for {@link PersonEnrichmentsDependencies}.
  *
  * Enrichments live in the sibling namespace from canonical records (see
- * `specs/data-separation.md` § 3), mirroring core-api's reply-enrichment
- * layout. Path: `enrichments/people/items/{viewerUid}_{targetUid}` — the
- * intermediate `people` segment is a document id under `enrichments`, with
- * the items nested beneath it.
+ * `specs/data-separation.md` § 3), mirroring the reply-enrichment layout.
+ * Path: `enrichments/people/items/{viewerUid}_{targetUid}` — the intermediate
+ * `people` segment is a document id under `enrichments`, with the items nested
+ * beneath it.
+ *
+ * Moved here verbatim from the standalone `apps/relationships` deployable,
+ * which this BFF absorbed — the storage layout is unchanged, so existing
+ * documents are read and written exactly as before.
  */
 function personEnrichmentsCollection() {
     return getAdminDb().collection('enrichments').doc('people').collection('items');

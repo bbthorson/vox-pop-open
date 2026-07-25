@@ -14,8 +14,10 @@
  * same base is just two names for one thing, and the `isVoxPopBffConfigured()`
  * gate that used to branch between them has nothing left to branch on.
  *
- * The two sibling services (`telephonyApi`, `relationshipsApi`) remain, because
- * they are genuinely different origins with root-mounted paths.
+ * One sibling service (`telephonyApi`) remains, because it is genuinely a
+ * different origin with root-mounted paths. `relationshipsApi` used to sit
+ * beside it; its routes moved onto the BFF under `/api/v1/people/*`, so CRM
+ * notes/tags now go through `api` like everything else.
  */
 
 import { unwrapEnvelope } from './envelope';
@@ -52,6 +54,44 @@ const BASE = resolveBase();
 const BASE_UNVERSIONED = '/api';
 
 /**
+ * Normalize a root-mounted sibling service's base URL for browser fetches.
+ *
+ * Shared by telephony and relationships: both are separate origins whose
+ * routes are root-mounted (NOT under `/api/v1`), and both fall back to
+ * same-origin when their env var is unset so local dev works without the
+ * service running.
+ *
+ * That fallback is a landmine in production. Same-origin means the request
+ * lands on apps/web, which has no such route, so it 404s — and every caller
+ * treats a 404 as "no data" rather than "misconfigured": notes/tags render
+ * empty, optimistic tag writes roll back, and the only trace is a
+ * `console.error` in the user's browser. The telephony version of exactly
+ * this cost a debugging cycle already (see the `ALLOWED_ORIGINS` postmortem
+ * in commit da723de). So: keep the dev fallback, but say so loudly once at
+ * module init when it engages in a production build, naming the variable to
+ * set. Behavior is otherwise unchanged.
+ */
+function resolveSiblingServiceBase(
+    baseUrl: string | undefined,
+    envVarName: string,
+    serviceName: string,
+): string {
+    // Strip trailing slash so concatenation with root-mounted paths
+    // (`/users/me/...`, `/people/...`) doesn't yield a double slash.
+    const normalized = (baseUrl || '').replace(/\/$/, '');
+
+    if (!normalized && process.env.NODE_ENV === 'production') {
+        console.error(
+            `[web-api] ${envVarName} is not set. Calls to the ${serviceName} service will ` +
+                `resolve same-origin and 404 silently. Set ${envVarName} to the deployed ` +
+                `${serviceName} origin.`,
+        );
+    }
+
+    return normalized;
+}
+
+/**
  * Resolve the telephony service's base URL for browser-side fetches.
  *
  * Mobile + dashboard browser callers hit telephony directly (no proxy)
@@ -67,39 +107,26 @@ const BASE_UNVERSIONED = '/api';
 export function resolveTelephonyBase(
     telephonyBaseUrl: string | undefined = process.env.NEXT_PUBLIC_TELEPHONY_BASE_URL,
 ): string {
-    // Strip trailing slash so concatenation with root-mounted telephony
-    // paths (`/users/me/...`) doesn't yield `//users/me/...`. Empty
-    // string fallback resolves to same-origin (dev convenience).
-    return (telephonyBaseUrl || '').replace(/\/$/, '');
+    return resolveSiblingServiceBase(
+        telephonyBaseUrl,
+        'NEXT_PUBLIC_TELEPHONY_BASE_URL',
+        'telephony',
+    );
 }
 
 const TELEPHONY_BASE = resolveTelephonyBase();
 
-/**
- * Resolve the relationships service's base URL for browser-side fetches.
+/*
+ * There is deliberately NO `resolveRelationshipsBase` here anymore.
  *
- * The dashboard's People tab hits the relationships service (today's
- * `apps/relationships`) directly for per-viewer CRM state — notes/tags about a
- * person. Like telephony, its routes are root-mounted, NOT under `/api/v1`
- * (e.g. `/people/:targetUid/notes` resolves to
- * `https://relationships.example/people/:targetUid/notes`).
- *
- * If `NEXT_PUBLIC_RELATIONSHIPS_BASE_URL` is unset, falls back to
- * same-origin (apps/web) — primarily for local dev when the service isn't
- * running. Production MUST set the env var.
- *
- * Exported for unit tests.
+ * Per-viewer CRM state (notes/tags, identity-merge) used to live behind its own
+ * origin at `apps/relationships`, reached via `NEXT_PUBLIC_RELATIONSHIPS_BASE_URL`.
+ * That service was never deployed and the variable was set nowhere, so every
+ * call fell through to the same-origin dev fallback and 404'd silently. The
+ * routes now live on the BFF under `/api/v1/people/*` alongside the audience
+ * list they belong with, so they go through the plain `api` client below — one
+ * origin, no extra env var, no fallback to get wrong.
  */
-export function resolveRelationshipsBase(
-    relationshipsBaseUrl: string | undefined = process.env.NEXT_PUBLIC_RELATIONSHIPS_BASE_URL,
-): string {
-    // Strip trailing slash so concatenation with root-mounted paths
-    // (`/people/...`) doesn't yield `//people/...`. Empty-string fallback
-    // resolves to same-origin (dev convenience).
-    return (relationshipsBaseUrl || '').replace(/\/$/, '');
-}
-
-const RELATIONSHIPS_BASE = resolveRelationshipsBase();
 
 /**
  * Paths that must always resolve to the app's OWN origin even though the rest of
@@ -325,52 +352,3 @@ export const telephonyApi = {
     },
 };
 
-/**
- * Relationships-service browser client. Used by the dashboard's People tab
- * to hit the relationships service (today's `apps/relationships`) directly for
- * per-viewer CRM state — notes/tags about a person. Paths are root-mounted
- * on the service, NOT under `/api/v1` — e.g. `/people/:targetUid/notes`
- * resolves to `https://relationships.example/people/:targetUid/notes`.
- *
- * Auth: browser sends the Firebase ID token via the `useAuthenticatedApi()`
- * `relationships` wrapper at call sites (same token plumbing as `telephony`).
- *
- * If `NEXT_PUBLIC_RELATIONSHIPS_BASE_URL` is unset (dev fallback), requests
- * resolve to same-origin which will 404 — set the env var, or run the
- * service locally and point at it.
- */
-export const relationshipsApi = {
-    get: <T = unknown>(path: string, init?: RequestInit) =>
-        request<T>(path, { ...init, method: 'GET' }, RELATIONSHIPS_BASE),
-
-    post: <T = unknown>(path: string, body?: unknown, init?: RequestInit) =>
-        request<T>(
-            path,
-            { ...init, method: 'POST', body: body != null ? JSON.stringify(body) : undefined },
-            RELATIONSHIPS_BASE,
-        ),
-
-    delete: <T = unknown>(path: string, init?: RequestInit) =>
-        request<T>(path, { ...init, method: 'DELETE' }, RELATIONSHIPS_BASE),
-
-    // ---- Envelope-aware variants ---- (see `api.getData` etc. above)
-
-    getData: async <T>(path: string, init?: RequestInit): Promise<T> => {
-        const body = await request<unknown>(path, { ...init, method: 'GET' }, RELATIONSHIPS_BASE);
-        return unwrapEnvelope<T>(body);
-    },
-
-    postData: async <T>(path: string, body?: unknown, init?: RequestInit): Promise<T> => {
-        const raw = await request<unknown>(
-            path,
-            { ...init, method: 'POST', body: body != null ? JSON.stringify(body) : undefined },
-            RELATIONSHIPS_BASE,
-        );
-        return unwrapEnvelope<T>(raw);
-    },
-
-    deleteData: async <T>(path: string, init?: RequestInit): Promise<T> => {
-        const body = await request<unknown>(path, { ...init, method: 'DELETE' }, RELATIONSHIPS_BASE);
-        return unwrapEnvelope<T>(body);
-    },
-};

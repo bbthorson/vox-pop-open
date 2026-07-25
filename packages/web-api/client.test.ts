@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { resolveBase, resolveRelationshipsBase, isSameOriginPath, api, telephonyApi, relationshipsApi, ApiError } from './client';
+import { resolveBase, resolveTelephonyBase, isSameOriginPath, api, telephonyApi, ApiError } from './client';
 
 // Since F7 H the ONE browser base is the Vox Pop BFF
 // (NEXT_PUBLIC_VOXPOP_API_BASE_URL). It used to be core-api, which is exactly
@@ -30,25 +30,68 @@ describe('resolveBase', () => {
     });
 });
 
-describe('resolveRelationshipsBase', () => {
+describe('resolveTelephonyBase', () => {
     it('returns empty string (same-origin) when the env var is undefined', () => {
-        expect(resolveRelationshipsBase(undefined)).toBe('');
+        expect(resolveTelephonyBase(undefined)).toBe('');
     });
 
     it('treats an empty-string env var as unset (same-origin)', () => {
-        expect(resolveRelationshipsBase('')).toBe('');
+        expect(resolveTelephonyBase('')).toBe('');
     });
 
     it('returns the configured origin verbatim (root-mounted, no /api/v1)', () => {
-        expect(resolveRelationshipsBase('https://relationships.example.com')).toBe(
-            'https://relationships.example.com',
+        expect(resolveTelephonyBase('https://telephony.example.com')).toBe(
+            'https://telephony.example.com',
         );
     });
 
     it('strips a single trailing slash so paths concatenate cleanly', () => {
-        expect(resolveRelationshipsBase('https://relationships.example.com/')).toBe(
-            'https://relationships.example.com',
+        expect(resolveTelephonyBase('https://telephony.example.com/')).toBe(
+            'https://telephony.example.com',
         );
+    });
+
+    // The same-origin fallback is a silent 404 in production — every caller
+    // reads it as "no data" rather than "misconfigured". Keep the fallback
+    // (dev needs it) but make it announce itself in a production build.
+    describe('unset in production', () => {
+        const originalNodeEnv = process.env.NODE_ENV;
+
+        afterEach(() => {
+            vi.unstubAllEnvs();
+            vi.restoreAllMocks();
+            process.env.NODE_ENV = originalNodeEnv;
+        });
+
+        it('logs an actionable error naming the missing env var', () => {
+            vi.stubEnv('NODE_ENV', 'production');
+            const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+            expect(resolveTelephonyBase(undefined)).toBe('');
+
+            expect(spy).toHaveBeenCalledOnce();
+            expect(spy.mock.calls[0][0]).toContain('NEXT_PUBLIC_TELEPHONY_BASE_URL');
+        });
+
+        it('stays quiet when the env var IS set', () => {
+            vi.stubEnv('NODE_ENV', 'production');
+            const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+            expect(resolveTelephonyBase('https://telephony.example.com')).toBe(
+                'https://telephony.example.com',
+            );
+
+            expect(spy).not.toHaveBeenCalled();
+        });
+
+        it('stays quiet outside production, where same-origin is the dev default', () => {
+            vi.stubEnv('NODE_ENV', 'development');
+            const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+            expect(resolveTelephonyBase(undefined)).toBe('');
+
+            expect(spy).not.toHaveBeenCalled();
+        });
     });
 });
 
@@ -280,25 +323,34 @@ describe('telephonyApi *Data variants', () => {
     });
 });
 
-describe('relationshipsApi *Data variants', () => {
+// CRM notes/tags used to go through a `relationshipsApi` client pointed at
+// `apps/relationships`' own origin. That service folded into the BFF, so these
+// are ordinary `api` calls now — which means they pick up the `/api/v1` prefix
+// instead of being root-mounted. That prefix is the whole point of the move, so
+// pin it.
+describe('CRM notes via the default BFF client', () => {
     beforeEach(() => {
         vi.resetAllMocks();
     });
 
-    it('getData unwraps the envelope', async () => {
-        mockFetch({ body: { success: true, data: { notes: 'hi', tags: ['vip'] } } });
+    it('getData unwraps the envelope and targets /api/v1/people', async () => {
+        const fn = mockFetch({ body: { success: true, data: { notes: 'hi', tags: ['vip'] } } });
 
-        const result = await relationshipsApi.getData<{ notes: string; tags: string[] }>('/people/u-bob/notes');
+        const result = await api.getData<{ notes: string; tags: string[] }>('/people/u-bob/notes');
         expect(result.notes).toBe('hi');
         expect(result.tags).toEqual(['vip']);
+
+        const [url] = fn.mock.calls[0];
+        expect(url).toBe('/api/v1/people/u-bob/notes');
     });
 
     it('postData serializes + unwraps', async () => {
         const fn = mockFetch({ body: { success: true, data: null } });
 
-        await relationshipsApi.postData('/people/u-bob/notes', { notes: 'updated' });
+        await api.postData('/people/u-bob/notes', { notes: 'updated' });
 
-        const [, init] = fn.mock.calls[0];
+        const [url, init] = fn.mock.calls[0];
+        expect(url).toBe('/api/v1/people/u-bob/notes');
         expect((init as RequestInit).method).toBe('POST');
         expect((init as RequestInit).body).toBe(JSON.stringify({ notes: 'updated' }));
     });

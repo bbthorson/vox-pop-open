@@ -98,8 +98,10 @@ sweep (this PR); the rest are already env-driven or out of scope.
   **Cloud Run service env vars**, edited with `gcloud run services update
   vox-pop-telephony --region=us-east4 --update-env-vars …`. Nothing to edit in the
   repo. (`CORE_API_BASE_URL` is gone — telephony no longer talks to core-api.)
-- **`apps/relationships/apphosting.yaml`** — `ALLOWED_ORIGINS` gained the
-  `voxpop.audio` + `inbox.voxpop.audio` origins (parallel).
+- ~~**`apps/relationships/apphosting.yaml`** — `ALLOWED_ORIGINS` gained the
+  `voxpop.audio` + `inbox.voxpop.audio` origins (parallel).~~ *Moot since
+  2026-07-25: that service folded into the BFF and the file is deleted. The BFF
+  carries its own `ALLOWED_ORIGINS` on the Cloud Run service.*
 - **`apps/marketing/.env.production`** — `NEXT_PUBLIC_BASE_URL` →
   `inbox.voxpop.audio`, `PUBLIC_BASE_URL` → `prompts.`, `EMBED_BASE_URL` →
   `embed.`, `DOCS_URL` → `docs.antiphony.dev`. **Baked at build time** —

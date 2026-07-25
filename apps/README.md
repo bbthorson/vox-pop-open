@@ -20,7 +20,6 @@ app-layer side of that boundary. See `specs/architecture.md` for the full topolo
 | [marketing](./marketing) | `3001` | Firebase Hosting (static, target `marketing`) | **Marketing Site (Next.js static export)**: landing page, features, pricing, terms. No Auth/Firebase dependencies. |
 | [embed](./embed) | Vite dev server | Firebase Hosting (static, target `embed`) | **Voice Recorder Widget (Vite)**: embedded iframe recorder injected on third-party sites for anonymous recording. |
 | [telephony](./telephony) | (internal) | Firebase App Hosting (own `apphosting.yaml`) | **Twilio/SIP connector (Hono)**: IVR call flow (the owner's prompt audio greets the caller), voicemail-to-reply ingestion via the BFF's system routes, call forwarding, dedicated numbers, SMS invites. |
-| [relationships](./relationships) | (internal) | Firebase App Hosting (own `apphosting.yaml`) | **People-enrichment service (Hono)**: per-viewer CRM notes/tags and identity-merge at `enrichments/people/items/{viewerUid}_{targetUid}`. The dashboard's People tab calls it directly (`NEXT_PUBLIC_RELATIONSHIPS_BASE_URL`). |
 | [mobile](./mobile) | Expo (Metro) | EAS build → Play Store (Android-first) | **Consumer call-app (Expo/CNG)**: the "phone + contacts replacement" — async voicemail + a self-grooming contacts CRM. Local-first **op-sqlite** core (FTS5) + outbox/reconcile sync; pure HTTP client of the BFF + telephony. **Phase-0 greenfield scaffold** (§ 10 of `specs/future/mobile-app.md`); sync flush/pull, contact import, and audio playback still to be wired. Ships under its own brand (config layer). |
 
 Async AI enrichment (transcription, summarization) lives in `functions/` (Cloud Functions), outside
@@ -52,8 +51,8 @@ See `docs/local-dev.md` for the full setup (Node 22 requirement, JDK, `npm run d
  apps/web      apps/public    apps/embed
  (dashboard)   (capture)      (widget)
       |             |             |
-      +------------ | ------------+          apps/web --> apps/relationships
-                    |                        (People tab, direct HTTP)
+      +------------ | ------------+
+                    |
                     v
        +---------------------------+
        |  apps/vox-pop-api (BFF)   |<------ apps/telephony (system-auth:

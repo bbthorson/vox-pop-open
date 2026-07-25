@@ -15,12 +15,14 @@
  * The default methods target the **Vox Pop BFF** (Stream 4 F7 H — before that
  * they went to core-api, and a caller who wanted the BFF had to reach for a
  * separate `.voxPop` namespace, now removed as one name too many for one base).
- * `.telephony` and `.relationships` remain: those are genuinely other origins.
+ * `.telephony` remains: that is genuinely another origin. `.relationships` is
+ * gone — its routes moved onto the BFF under `/api/v1/people/*`, so CRM
+ * notes/tags go through the default methods like every other BFF call.
  *
  * @see specs/auth-architecture.md "Client-Side Token Handling"
  */
 
-import { api, telephonyApi, relationshipsApi, ApiError } from './client';
+import { api, telephonyApi, ApiError } from './client';
 
 /**
  * Pluggable token source — decoupled from Firebase.
@@ -177,52 +179,6 @@ export function createAuthenticatedApi(tokenProvider: TokenProvider) {
             deleteData: <T = unknown>(path: string, init?: RequestInit) =>
                 withAuth<T>((headers) =>
                     telephonyApi.deleteData<T>(path, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
-                ),
-        },
-
-        /**
-         * Authenticated wrapper for the relationships service (today's
-         * `apps/relationships`). Same token provider + 401-retry plumbing as the
-         * default and telephony methods; the underlying `relationshipsApi`
-         * client targets the relationships host and does NOT auto-prepend
-         * `/api/v1` (routes are root-mounted: `/people/:targetUid/notes`).
-         *
-         * Use this for browser-direct calls to the relationships service from
-         * the dashboard (per-viewer CRM notes/tags). The notes write/read used
-         * to live on core-api's `/api/v1/people/:handle/notes`; that surface
-         * moved here, keyed on the target's immutable uid rather than handle.
-         */
-        relationships: {
-            get: <T = unknown>(path: string, init?: RequestInit) =>
-                withAuth<T>((headers) =>
-                    relationshipsApi.get<T>(path, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
-                ),
-
-            post: <T = unknown>(path: string, body?: unknown, init?: RequestInit) =>
-                withAuth<T>((headers) =>
-                    relationshipsApi.post<T>(path, body, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
-                ),
-
-            delete: <T = unknown>(path: string, init?: RequestInit) =>
-                withAuth<T>((headers) =>
-                    relationshipsApi.delete<T>(path, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
-                ),
-
-            // ---- Envelope-aware variants for relationships ----
-
-            getData: <T = unknown>(path: string, init?: RequestInit) =>
-                withAuth<T>((headers) =>
-                    relationshipsApi.getData<T>(path, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
-                ),
-
-            postData: <T = unknown>(path: string, body?: unknown, init?: RequestInit) =>
-                withAuth<T>((headers) =>
-                    relationshipsApi.postData<T>(path, body, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
-                ),
-
-            deleteData: <T = unknown>(path: string, init?: RequestInit) =>
-                withAuth<T>((headers) =>
-                    relationshipsApi.deleteData<T>(path, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
                 ),
         },
 

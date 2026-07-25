@@ -24,6 +24,14 @@ jobs:
       
     - name: Run Lint
       run: npm run lint
-      
+
+    # Type safety is non-negotiable per CLAUDE.md, but nothing enforced it on a
+    # PR until now — only the Next.js build (which runs at deploy time, after
+    # merge) ever typechecked apps/web, and nothing typechecked the BFF at all.
+    - name: Typecheck
+      run: npm run typecheck
+
+    # Runs every workspace suite, not just apps/web. Before this, 8 of the 9
+    # suites in the monorepo — including all 529 BFF tests — were invisible to CI.
     - name: Run Tests
-      run: npm test -- --run
+      run: npm test

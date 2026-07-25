@@ -139,9 +139,18 @@ const nextConfig = {
         value: [
           "default-src 'self'",
           "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.gstatic.com https://apis.google.com https://www.google.com https://www.gstatic.com/recaptcha/ https://www.google.com/recaptcha/ https://www.googletagmanager.com",
-          "style-src 'self' 'unsafe-inline'",
+          // `fonts.googleapis.com` (stylesheet) + `fonts.gstatic.com` (the
+          // woff2 files it points at) are needed by the three self-contained
+          // fallback pages — `global-error.tsx`, `public/404.html`,
+          // `public/offline.html`. Those render OUTSIDE the root layout, so
+          // they can't use the `next/font` self-hosted Rubik/Arvo the rest of
+          // the app does, and link the Google-hosted copies instead. Without
+          // these two exact hosts the links are CSP-blocked, the branded
+          // fallbacks silently render in Times New Roman, and every one of
+          // them files a violation report at `/api/v1/csp-report`.
+          "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
           "img-src 'self' data: blob: https://firebasestorage.googleapis.com https://picsum.photos https://www.gstatic.com https://www.googletagmanager.com",
-          "font-src 'self'",
+          "font-src 'self' https://fonts.gstatic.com",
           // `https://apis.google.com` is needed for Firebase Auth's popup
           // resolver — it does a runtime `fetch()` to
           // `apis.google.com/js/api.js` on dashboard load. `apis.google.com`

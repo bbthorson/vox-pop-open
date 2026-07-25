@@ -7,8 +7,10 @@
  *
  * Why: see specs/people-enrichment-split.md. The legacy store keyed CRM data
  * by the target's *handle* (mutable — orphans on rename). The enrichment
- * namespace keys by the immutable target uid, and is served by the closed
- * apps/relationships tier-2 service rather than core-api.
+ * namespace keys by the immutable target uid, and is served by the BFF at
+ * `/api/v1/people/{targetUid}/notes` rather than core-api. (That surface was
+ * briefly its own `apps/relationships` deployable; the storage layout this
+ * script writes is unchanged by the fold-in.)
  *
  * Re-keying requires a handle → uid lookup (the `handles/{handle}.uid` doc,
  * the same resolution core-api's `resolveHandle` uses). Rows whose handle no

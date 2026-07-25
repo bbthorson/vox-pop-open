@@ -23,18 +23,10 @@ const mockAuthenticatedApi = {
     patchData: vi.fn(),
     post: mockPost,
     patch: vi.fn(),
-    // CRM notes/tags now go to the relationships service sub-client
-    // (`/people/:targetUid/notes`). Reuse the same path-keyed mocks so the
-    // existing `mockGet`/`mockPost` implementations cover both the activity
-    // (`/replies`, core-api) and notes (`/notes`, relationships) calls.
-    relationships: {
-        get: mockGet,
-        getData: mockGet,
-        post: mockPost,
-        postData: vi.fn(),
-        delete: vi.fn(),
-        deleteData: vi.fn(),
-    },
+    // CRM notes/tags at `/people/{targetUid}/notes` are BFF reads like the rest
+    // — they used to go through a `.relationships` sub-client pointed at a
+    // separate origin. The path-keyed `mockGet`/`mockPost` implementations
+    // cover the activity (`/replies`) and notes (`/notes`) calls alike.
 };
 vi.mock('@vox-pop/web-auth/components/auth/use-authenticated-api', () => ({
     useAuthenticatedApi: () => mockAuthenticatedApi,

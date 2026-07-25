@@ -28,6 +28,8 @@ Internal endpoints, webhooks, and BFF (Backend-for-Frontend) endpoints are docum
 *   **Telephony Connector**:
     *   Includes Twilio integration webhooks and SIP lookups.
     *   **Location**: [apps/telephony/](../apps/telephony/) (Refer to telephony route logic).
-*   **Relationships CRM Service**:
-    *   Includes viewer-scoped contact notes and the opt-in discovery directory.
-    *   **Location**: [apps/relationships/](../apps/relationships/) (Refer to Hono adapter controllers).
+*   **Relationships CRM**:
+    *   Includes viewer-scoped contact notes/tags and identity-merge.
+    *   **Location**: [apps/vox-pop-api/](../apps/vox-pop-api/) under `/api/v1/people/*`. This was
+        briefly its own `apps/relationships/` deployable; it folded into the BFF on 2026-07-25 (see
+        `specs/data-separation.md` § Where it lives).

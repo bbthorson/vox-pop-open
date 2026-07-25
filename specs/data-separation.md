@@ -125,8 +125,6 @@ apps/
 ├── core-api/           tier 1 — [RETIRED/Slated for F7] legacy core-api.
 ├── telephony/          tier 2 — Hono. Phone door: Twilio webhooks, CNAM, SMS,
 │                              call-forwarding setup.
-├── relationships/      tier 2 — Hono. People-enrichment service: CRM notes/tags
-│                              + identity-merge.
 ├── embed/              tier 3 — Vite SPA. Embed capture widget served at embed.voxpop.audio.
 ├── web/                tier 3 — Next.js. Inbox/dashboard only (inbox.voxpop.audio).
 ├── public/             tier 3 — Next.js. Capture surface (prompts.voxpop.audio): public
@@ -151,7 +149,7 @@ Telephony specifically:
 - **Latency budget** — sub-second TwiML responses; can't share a pool with batch enrichment.
 - **Bursty load** — a viral prompt could mean thousands of concurrent calls; needs independent autoscaling.
 - **Security boundary** — webhook handlers are public endpoints; scoped credentials limit blast radius.
-- **Deployment cadence** — telephony hotfixes shouldn't coordinate with relationships-service deploys.
+- **Deployment cadence** — telephony hotfixes shouldn't coordinate with BFF deploys.
 
 Same logic applies to future tier-2 services. The pattern: one coherent deployable per `apps/*`, mirroring how `apps/core-api/`, `apps/web/`, `apps/mobile/` are organized today.
 
@@ -186,8 +184,8 @@ When deciding where a new endpoint or service belongs, ask in order:
 | Twilio webhooks (IVR phone door) | 2 | `apps/telephony` |
 | Embed widget door | 3 | `apps/embed` (widget served at `embed.voxpop.audio`) |
 | Transcription, denoising, AI tags | 2 (async) | `functions/` or Antiphony platform |
-| CRM notes/tags, identity-merge state | 2 | `apps/relationships` (served from `enrichments/people/items`) |
-| Contact-sync, phone-replier mapping | 2 | `apps/relationships` |
+| CRM notes/tags, identity-merge state | 2 | `apps/vox-pop-api` (BFF), served from `enrichments/people/items` |
+| Contact-sync, phone-replier mapping | 2 | `apps/vox-pop-api` (BFF) — future (Phase-2) |
 | Push token registration | 2 | `apps/vox-pop-api` (BFF) |
 | Billing / subscription state | 2 | `apps/billing/` (future) |
 | Dashboard (creator) UI | 3 | `apps/web` (served at `inbox.voxpop.audio` via the BFF) |
@@ -245,11 +243,22 @@ Every door produces a different identity proof. The system has to either treat t
 
 ### Where it lives
 
-The *relationships service* in tier 2 — **`apps/relationships/` (shipped)**. Owns:
+The **BFF (`apps/vox-pop-api`)**, under `/api/v1/people/*`, backed by
+`enrichments/people/items/{viewerUid}_{targetUid}`. Owns:
 - CRM notes/tags per (creator, person) — **shipped**.
 - Merge / linkage state (`aliases` set on the enrichment record) — **shipped** (the creator-mediated manual link above; system-level consent-driven merges are future).
 - Phone-number ↔ person mappings — future (Phase-2 contact-sync).
 - Person-level aggregates — derived at read time by tier-3 clients.
+
+> **History.** This began as its own tier-2 deployable, `apps/relationships/`.
+> It was never deployed, and the dashboard's `NEXT_PUBLIC_RELATIONSHIPS_BASE_URL`
+> was configured nowhere — so the People tab's notes/tags calls fell through to
+> the same-origin dev fallback and 404'd silently. Rather than stand up a fifth
+> origin for four routes, the service was folded into the BFF (2026-07-25); the
+> storage layout is unchanged. The extraction heuristics in § 5 still hold — CRM
+> simply doesn't meet them: no external dependency, no independent latency
+> budget, no separate scaling profile, and it shares the `/api/v1/people`
+> surface with the audience list it annotates.
 
 ### Gnarly bits
 

@@ -32,6 +32,7 @@ readable once it hit 1,650 lines, 85% of which was archaeology.
 |---|------|-------|------------------------|
 | — | Relationships tab surfaces nothing | Explained — expected; latent bug fixed | Nothing; Cause 1 self-resolves on first real reply, Cause 2 fixed 2026-07-22 |
 | — | Telephony deploy | Not deployed | Cloud Run backend + base-URL config |
+| — | CRM notes/tags silently 404'd | ✅ Fixed 2026-07-25 | `apps/relationships` folded into the BFF at `/api/v1/people/*`; service deleted |
 | — | XFF trusted-proxy hop count | ◑ Fix shipped, self-verifying | Read the new `xff diagnostic` log post-deploy to confirm; then downgrade it |
 | **#8b** waveform | Dead trigger cluster deleted | ✅ Done 2026-07-21 | Deleted (1,843 lines) + 6 fns undeployed; liveness confirmed dead |
 | **#8b** video | Video stays app-tier | ✅ Decided 2026-07-21 | Antiphony is waveform-only forever; keep `videoService`; optional `embed.waveform`-consume rewire |
@@ -39,6 +40,35 @@ readable once it hit 1,650 lines, 85% of which was archaeology.
 | **#4b** | New-prompt creation redesign | Deferred | It's a real design project |
 | — | AT Proto profile import at signup | Optional | One-time seed from Bluesky profile (3c publish dropped) |
 | — | `[doc-only]` tail | Parked | Named triggers; see § Deferred |
+
+### CRM notes/tags 404'd silently — fixed 2026-07-25
+
+`apps/relationships` (per-viewer CRM notes/tags + identity-merge) was a tier-2
+deployable that **was never deployed**, and the dashboard's
+`NEXT_PUBLIC_RELATIONSHIPS_BASE_URL` was set in no config — not
+`apphosting.web.yaml`, not anywhere. `resolveRelationshipsBase()` therefore fell
+through to its same-origin dev fallback, so `PersonDetailPanel`'s
+`/people/{uid}/notes` calls landed on apps/web, which has no such route.
+
+The failure was invisible: the GET 404 surfaced as `{ notes: '', tags: [] }` via
+React Query's `undefined`, an added tag appeared optimistically and then rolled
+back, and the only trace was a `console.error` in the user's browser. Not yet
+user-visible only because the Relationships tab is still empty (the `people`
+projection has no documents), so the panel was unreachable — it would have
+broken on the first real audience reply, i.e. the same event that fills the tab.
+
+**Fixed by folding the four routes into the BFF** under `/api/v1/people/*`,
+next to the audience list they annotate. Storage
+(`enrichments/people/items/{viewerUid}_{targetUid}`) is unchanged, the
+relationships service and its `apphosting.yaml` are deleted, and
+`relationshipsApi` / the `.relationships` authenticated wrapper are gone. The
+CRM extraction never met the § 5 tier-2 heuristics: no external dependency, no
+independent latency budget or scaling profile, four routes.
+
+**Guardrail:** the same-origin fallback now logs an actionable error naming the
+missing variable when it engages in a production build. This still applies to
+`NEXT_PUBLIC_TELEPHONY_BASE_URL`, which IS set — but that one already cost a
+debugging cycle (da723de), and it was the last resolver of this shape.
 
 **#8 (reply AI scoring) closed 2026-07-21** — pipeline live and verified in prod,
 moved to the archive. Everything now open is blocked on a decision, waiting on an
@@ -226,10 +256,11 @@ is close to a copy of `deploy-bff.yml`.
       checklist; the service was hand-deployed without it, so it falls back to
       `http://localhost:9002` only and every Settings → call-forwarding call from
       `https://inbox.voxpop.audio` fails the CORS preflight ("Failed to fetch",
-      not a 404). Unlike the sibling relationships service — whose
-      `ALLOWED_ORIGINS` is committed in `apps/relationships/apphosting.yaml` —
-      telephony deploys via `gcloud run deploy` (App Hosting retired), so there is
-      no committed source of truth; the value lives only on the Cloud Run service.
+      not a 404). telephony deploys via `gcloud run deploy` (App Hosting retired),
+      so there is no committed source of truth; the value lives only on the Cloud
+      Run service. (The relationships service used to commit its list in an
+      `apphosting.yaml`; it folded into the BFF 2026-07-25, so no sibling carries
+      a committed copy anymore.)
       Command + canonical value in
       [`docs/telephony-setup.md`](telephony-setup.md) § Deploy prerequisites
       (item 3).
@@ -473,8 +504,10 @@ Sized as a real redesign; do not squeeze it into a punch-list session.
 
 ### People enrichment split — `[doc-only]`
 
-**Spec:** `specs/archive/people-enrichment-split.md`. Design complete;
-implementation deferred until `apps/relationships/` is on the near-term roadmap.
+**Spec:** `specs/archive/people-enrichment-split.md`. Design complete; the
+storage + per-target notes/merge routes shipped on the BFF at
+`/api/v1/people/*` (2026-07-25). What is still deferred is the *cross-device*
+half: bulk list/delta pull and the hashed discovery directory.
 
 **Trigger:** first request for cross-device person-identity merging, or "mark @bob
 and +1234 as the same person."
@@ -484,8 +517,8 @@ and +1234 as the same person."
 The Expo app (`apps/mobile`) was removed 2026-06, so the entries formerly here no
 longer point at code that exists. Both are subsumed by the greenfield rebuild
 ([`specs/future/mobile-app.md`](../specs/future/mobile-app.md) § 3, § 5, § 7),
-which owns contacts/CRM via an op-sqlite local mirror synced against
-`apps/relationships/` and designs auth fresh rather than sharing web components.
+which owns contacts/CRM via an op-sqlite local mirror synced against the BFF's
+`/api/v1/people/*` and designs auth fresh rather than sharing web components.
 
 **One carry-over for when the rebuild starts:** lift the pure `formatPhone` /
 `formatPhoneDisplay` helpers (`apps/web/src/lib/phone-format.ts`) into a
@@ -537,7 +570,7 @@ match what `resolveCallerUid` / `by-phone` use, or overrides silently miss.
 **Groups:** short-term a flat `groupId → { members[], postId }` map on the same
 doc is simplest and testable now; the coherent long-term home is the **People**
 model (`people/{ownerUid}/items/{personUid}` already resolves phone→person) as a
-CRM-tag concept, which ties into the deferred `apps/relationships/` work.
+CRM-tag concept, which ties into the people-enrichment work now on the BFF.
 
 **Trigger:** telephony live end-to-end first (see § Telephony launch checklist) —
 this is a routing refinement on top of a working voicemail path, not part of the
@@ -636,7 +669,7 @@ made; don't open an issue.
 | # | Question | Where it lives |
 |---|----------|---------------|
 | 1 | **Read-path latency** — Two Firestore reads per record (canonical + enrichment). Worth measuring before optimizing. | `specs/data-separation.md` § 13 |
-| 2 | **Identity-merge deployable threshold** — When does `apps/relationships/` earn its own service vs. staying in apps/web? | `specs/data-separation.md` § 13 |
+| 2 | ~~**Identity-merge deployable threshold** — When does `apps/relationships/` earn its own service?~~ **Answered 2026-07-25:** it doesn't. The extracted service was never deployed and folded into the BFF; CRM meets none of the § 5 extraction heuristics. | `specs/data-separation.md` § Where it lives |
 | 3 | **Embed widget Phase 2–4** — Snippet generator, OAuth popup, AT Proto sign-in. When do these get prioritized? | `specs/drafts/embed-widget-carve-out.md` |
 | 4 | **API gateway** — Programmatic POST access: direct on the BFF or build `apps/api-gateway/`? | `specs/data-separation.md` § 13 |
 | 5 | **Partial enrichment failure** — Serve `partial-with-null` or `500` when a tier-2 enrichment read fails? | `specs/data-separation.md` § 13 |

@@ -39,6 +39,7 @@ config is committed at `apps/web/.env.development`.
 
 **Tests:**
 ```bash
+npm run test                                    # every workspace suite (what CI runs)
 npm run test -w @vox-pop/web                    # all web tests
 npm run test -w @vox-pop/api                    # all BFF tests
 npm run test -w @vox-pop/web-api                # serverProxy / client / transport

@@ -104,8 +104,8 @@ are for a real inbound **call** to complete; item 3 is for the dashboard's
    production origin is not on it, so the browser's CORS preflight to
    `/users/me/call-forwarding` is rejected and the Settings UI shows a bare
    **"Failed to fetch"** (a network/CORS error, distinct from a 404). Mirror the
-   sibling relationships service's committed list
-   (`apps/relationships/apphosting.yaml`). Because the value contains commas,
+   BFF's `ALLOWED_ORIGINS` (set on the `vox-pop-api` Cloud Run service; read it
+   with `gcloud run services describe`). Because the value contains commas,
    use a gcloud alternate delimiter (`^##^`) so it isn't split into separate
    vars:
 

@@ -27,6 +27,15 @@ vi.mock('../../outbound/firebase/user-profile-read.js', () => ({
     loadUserProfiles: vi.fn(),
 }));
 
+vi.mock('../../outbound/firebase/person-enrichments-service.js', () => ({
+    personEnrichmentsService: {
+        getNotes: vi.fn(),
+        setNotes: vi.fn(),
+        merge: vi.fn(),
+        getMergeMap: vi.fn(),
+    },
+}));
+
 vi.mock('../../../lib/auth/session-verifier.js', () => ({
     sessionVerifier: { verifyToken: vi.fn() },
 }));
@@ -43,8 +52,10 @@ process.env.LOG_LEVEL = 'silent';
 const { app } = await import('../../../app.js');
 const { listPeople } = await import('../../outbound/firebase/people-projection.js');
 const { loadUserProfiles } = await import('../../outbound/firebase/user-profile-read.js');
+const { personEnrichmentsService } = await import('../../outbound/firebase/person-enrichments-service.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 const { ANONYMOUS_REPLIER_UID } = await import('shared/types/records');
+const { ValidationError } = await import('shared/errors');
 
 type Profiles = Awaited<ReturnType<typeof loadUserProfiles>>;
 
@@ -168,5 +179,99 @@ describe('GET /api/v1/people', () => {
         const res = await app().request('/api/v1/people');
         expect(res.status).toBe(401);
         expect(listPeople).not.toHaveBeenCalled();
+    });
+});
+
+/**
+ * Per-viewer enrichment routes, absorbed from the standalone `apps/relationships`
+ * deployable. Ported from that service's own suite; the assertions are unchanged
+ * apart from the `/api/v1` prefix, so a behaviour drift during the fold-in shows
+ * up as a failure here rather than as silently-empty notes in the dashboard.
+ */
+describe('/api/v1/people enrichment routes', () => {
+    const authed = (body?: unknown): RequestInit => ({
+        method: body === undefined ? 'GET' : 'POST',
+        headers: {
+            Authorization: 'Bearer tok',
+            ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        },
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+
+    beforeEach(() => {
+        vi.resetAllMocks();
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'viewer-1' });
+    });
+
+    it('401s without a bearer token', async () => {
+        const res = await app().request('/api/v1/people/t-1/notes');
+        expect(res.status).toBe(401);
+    });
+
+    it('GET /{targetUid}/notes returns the viewer notes/tags', async () => {
+        vi.mocked(personEnrichmentsService.getNotes).mockResolvedValue({ notes: 'hi', tags: ['vip'] });
+        const res = await app().request('/api/v1/people/t-1/notes', authed());
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ success: true, data: { notes: 'hi', tags: ['vip'] } });
+        // Viewer comes from the token, target from the path — never the body.
+        expect(personEnrichmentsService.getNotes).toHaveBeenCalledWith('viewer-1', 't-1');
+    });
+
+    it('POST /{targetUid}/notes rejects an invalid body', async () => {
+        const res = await app().request('/api/v1/people/t-1/notes', authed({ tags: 'not-an-array' }));
+        expect(res.status).toBe(400);
+        expect(personEnrichmentsService.setNotes).not.toHaveBeenCalled();
+    });
+
+    it('POST /{targetUid}/notes merge-writes valid notes/tags', async () => {
+        vi.mocked(personEnrichmentsService.setNotes).mockResolvedValue();
+        const res = await app().request('/api/v1/people/t-1/notes', authed({ notes: 'note', tags: ['a'] }));
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ success: true, data: null });
+        expect(personEnrichmentsService.setNotes).toHaveBeenCalledWith('viewer-1', 't-1', {
+            notes: 'note',
+            tags: ['a'],
+        });
+    });
+
+    it('POST /{targetUid}/notes leaves the omitted field untouched (partial write)', async () => {
+        // The notes autosave and the tag editor write independently; a
+        // tags-only POST must not clear the notes the user already wrote.
+        vi.mocked(personEnrichmentsService.setNotes).mockResolvedValue();
+        const res = await app().request('/api/v1/people/t-1/notes', authed({ tags: ['a'] }));
+        expect(res.status).toBe(200);
+        expect(personEnrichmentsService.setNotes).toHaveBeenCalledWith('viewer-1', 't-1', { tags: ['a'] });
+    });
+
+    it('POST /{targetUid}/merge records an alias', async () => {
+        vi.mocked(personEnrichmentsService.merge).mockResolvedValue();
+        const res = await app().request('/api/v1/people/primary-1/merge', authed({ alternateUid: 'alt-2' }));
+        expect(res.status).toBe(200);
+        expect(personEnrichmentsService.merge).toHaveBeenCalledWith('viewer-1', 'primary-1', 'alt-2');
+    });
+
+    it('POST /{targetUid}/merge surfaces a self-merge ValidationError as 400', async () => {
+        vi.mocked(personEnrichmentsService.merge).mockRejectedValue(
+            new ValidationError('Cannot merge a person into themselves'),
+        );
+        const res = await app().request('/api/v1/people/primary-1/merge', authed({ alternateUid: 'primary-1' }));
+        expect(res.status).toBe(400);
+        expect((await res.json()).success).toBe(false);
+    });
+
+    it('GET /merge-map returns the viewer merge map', async () => {
+        vi.mocked(personEnrichmentsService.getMergeMap).mockResolvedValue({ 'p-1': ['uid:alt-2'] });
+        const res = await app().request('/api/v1/people/merge-map', authed());
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ success: true, data: { 'p-1': ['uid:alt-2'] } });
+    });
+
+    it('routes /merge-map to the map, not to the notes handler as a targetUid', async () => {
+        // `/merge-map` is one segment and `/{targetUid}/notes` is two, so they
+        // can't collide — but the static-route-first ordering is load-bearing
+        // enough to pin.
+        vi.mocked(personEnrichmentsService.getMergeMap).mockResolvedValue({});
+        await app().request('/api/v1/people/merge-map', authed());
+        expect(personEnrichmentsService.getNotes).not.toHaveBeenCalled();
     });
 });

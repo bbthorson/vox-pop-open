@@ -27,19 +27,20 @@ last_validated: 2026-07-16
 >
 > **See also** (sibling tier-1 / tier-2 docs):
 >
-> - [`specs/data-separation.md`](data-separation.md) § relationships service —
+> - [`specs/data-separation.md`](data-separation.md) § people enrichment —
 >   tier classification: identity *primitives* (canonical user record,
 >   AT-Proto OAuth writes) are Tier-1 (Antiphony); identity
->   *service* (people / phone-merge / CRM) is the Tier-2
->   `apps/relationships/`.
+>   *service* (people / phone-merge / CRM) is Tier-2, served by the BFF
+>   at `/api/v1/people/*` (formerly the standalone `apps/relationships/`,
+>   folded in 2026-07-25).
 > - [`specs/archive/people-enrichment-split.md`](archive/people-enrichment-split.md) —
->   data design for the `apps/relationships/` extraction (CRM
+>   data design for the people-enrichment split (CRM
 >   notes, identity-merge state, `personId = "${viewerUid}_${targetUid}"`
 >   shape).
 > - [`specs/archive/people-lexicon-prior-art.md`](archive/people-lexicon-prior-art.md) —
 >   AT-Protocol lexicon design (`com.voxpop.people.contact` record
 >   type + `com.voxpop.people.*` RPC namespace) for the
->   `apps/relationships/` surface.
+>   people surface.
 > - [`specs/drafts/auth-passkeys.md`](drafts/auth-passkeys.md) —
 >   passkey implementation plan. Re-derived against the port (B.6): the
 >   passkey *client* flow is a `{ method: 'passkey' }` `SignInOptions`

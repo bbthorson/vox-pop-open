@@ -53,9 +53,9 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
     const queryClient = useQueryClient();
     const [newTag, setNewTag] = useState('');
     // Both the activity timeline and per-viewer CRM notes key on the target's
-    // immutable uid (`profile.id`) — not the mutable handle. Notes live on the
-    // relationships service; activity is the viewer's cross-prompt reply feed
-    // scoped to this author.
+    // immutable uid (`profile.id`) — not the mutable handle. Both are BFF
+    // reads: notes at `/people/{uid}/notes`, activity as the viewer's
+    // cross-prompt reply feed scoped to this author.
     const targetUid = person?.profile.id ?? null;
 
     // Activity = the viewer's reply feed, narrowed to this author.
@@ -112,7 +112,7 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
     const { data: crmData } = useQuery({
         queryKey: ['relationship-notes', targetUid],
         queryFn: async (): Promise<RelationshipNotesData> => {
-            const data = await authenticatedApi.relationships.getData<{ notes?: string; tags?: string[] }>(
+            const data = await authenticatedApi.getData<{ notes?: string; tags?: string[] }>(
                 `/people/${encodeURIComponent(targetUid!)}/notes`,
             );
             return { notes: data.notes || '', tags: data.tags || [] };
@@ -127,7 +127,7 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
 
     const handleSaveNotes = useCallback(async (newNotes: string) => {
         if (!targetUid) return;
-        await authenticatedApi.relationships.post(`/people/${encodeURIComponent(targetUid)}/notes`, { notes: newNotes });
+        await authenticatedApi.post(`/people/${encodeURIComponent(targetUid)}/notes`, { notes: newNotes });
         queryClient.setQueryData<RelationshipNotesData>(['relationship-notes', targetUid], prev => ({
             notes: newNotes,
             tags: prev?.tags ?? [],
@@ -152,7 +152,7 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
         }));
         setNewTag('');
         try {
-            await authenticatedApi.relationships.post(`/people/${encodeURIComponent(targetUid)}/notes`, { tags: updatedTags });
+            await authenticatedApi.post(`/people/${encodeURIComponent(targetUid)}/notes`, { tags: updatedTags });
         } catch (err) {
             // Roll back to the pre-write snapshot (undefined clears the entry,
             // forcing a refetch of authoritative state on next read).
@@ -172,7 +172,7 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
             tags: updatedTags,
         }));
         try {
-            await authenticatedApi.relationships.post(`/people/${encodeURIComponent(targetUid)}/notes`, { tags: updatedTags });
+            await authenticatedApi.post(`/people/${encodeURIComponent(targetUid)}/notes`, { tags: updatedTags });
         } catch (err) {
             queryClient.setQueryData(['relationship-notes', targetUid], previous);
             console.error('[PersonDetailPanel] failed to remove tag:', err);

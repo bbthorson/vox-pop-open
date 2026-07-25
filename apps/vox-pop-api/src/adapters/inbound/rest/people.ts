@@ -1,16 +1,30 @@
 import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
 import { EnrichedReplierSchema } from 'shared/types/views';
 import { ANONYMOUS_REPLIER_UID } from 'shared/types/records';
+import { PersonNotesUpdateSchema, PersonMergeRequestSchema } from 'shared/api-codecs';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
 import { listPeople } from '../../outbound/firebase/people-projection.js';
 import { loadUserProfiles } from '../../outbound/firebase/user-profile-read.js';
+import { personEnrichmentsService } from '../../outbound/firebase/person-enrichments-service.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 
 /**
  * People — the viewer's audience, mounted at `/api/v1/people` (Stream 4 F5).
  *
- *   GET /  — everyone who has replied to the viewer's prompts
+ *   GET  /                     — everyone who has replied to the viewer's prompts
+ *   GET  /merge-map            — viewer's primaryUid → aliases[] map
+ *   GET  /{targetUid}/notes    — viewer's notes/tags about a person
+ *   POST /{targetUid}/notes    — merge-write notes/tags
+ *   POST /{targetUid}/merge    — declare another uid the same person
+ *
+ * The four enrichment routes were absorbed from the standalone
+ * `apps/relationships` deployable. That service was never deployed and its
+ * `NEXT_PUBLIC_RELATIONSHIPS_BASE_URL` was configured nowhere, so the
+ * dashboard's calls resolved same-origin and 404'd silently. Folding them in
+ * here removes an origin, a CORS allowlist and an env var from the critical
+ * path — and puts every `/people` route behind the one API origin every client
+ * already uses. Storage is unchanged (`enrichments/people/items/{viewer}_{target}`).
  *
  * Replaces core-api's `GET /users/me/audience`, preserving the `EnrichedReplier`
  * response shape exactly so the existing People UI keeps working. What changed
@@ -110,6 +124,126 @@ app.openapi(listPeopleRoute, async (c) => {
     });
 
     return c.json({ success: true as const, data: people }, 200);
+});
+
+// ---------------------------------------------------------------------------
+// Per-viewer people enrichment — CRM notes/tags + identity merge.
+//
+// All viewer-scoped: the (viewer, target) pair keys the storage doc, so one
+// creator's private notes about a person are unreachable from another's token.
+// ---------------------------------------------------------------------------
+
+const TargetUidParam = z.object({
+    targetUid: z.string().min(1).openapi({
+        param: { name: 'targetUid', in: 'path' },
+        example: 'wKq3xY8fPzUeR2mN',
+        description: 'The uid of the person the viewer is annotating.',
+    }),
+});
+
+const PersonNotesSchema = z.object({
+    notes: z.string(),
+    tags: z.array(z.string()),
+});
+
+// `/merge-map` is registered before the `/{targetUid}/*` routes. They don't
+// actually collide (merge-map is a single segment; the others are two), but
+// registering the static route first is the defensive ordering pattern.
+const getMergeMapRoute = createRoute({
+    method: 'get',
+    path: '/merge-map',
+    tags: ['People'],
+    summary: "Get the viewer's identity-merge map",
+    description:
+        'Map of `primaryUid → aliases[]` for every person this viewer has merged. Clients apply the collapse over the un-merged people list; the canonical tier stays ignorant of this app-layer state.',
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
+    responses: {
+        200: jsonResponse(z.record(z.string(), z.array(z.string())), 'The merge map'),
+        401: errorResponse('Not authenticated'),
+    },
+});
+
+app.openapi(getMergeMapRoute, async (c) => {
+    const viewerUid = c.get('viewerUid')!;
+    const mergeMap = await personEnrichmentsService.getMergeMap(viewerUid);
+    return c.json({ success: true as const, data: mergeMap }, 200);
+});
+
+const getNotesRoute = createRoute({
+    method: 'get',
+    path: '/{targetUid}/notes',
+    tags: ['People'],
+    summary: "Get the viewer's notes and tags about a person",
+    description:
+        "Private, per-viewer CRM state. Returns empty defaults (`{ notes: '', tags: [] }`) rather than 404 when the viewer has never annotated this person — the UI relies on that.",
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
+    request: { params: TargetUidParam },
+    responses: {
+        200: jsonResponse(PersonNotesSchema, "The viewer's notes and tags"),
+        401: errorResponse('Not authenticated'),
+    },
+});
+
+app.openapi(getNotesRoute, async (c) => {
+    const viewerUid = c.get('viewerUid')!;
+    const { targetUid } = c.req.valid('param');
+    const notes = await personEnrichmentsService.getNotes(viewerUid, targetUid);
+    return c.json({ success: true as const, data: notes }, 200);
+});
+
+const setNotesRoute = createRoute({
+    method: 'post',
+    path: '/{targetUid}/notes',
+    tags: ['People'],
+    summary: "Update the viewer's notes and tags about a person",
+    description:
+        'Merge-write: omitting `notes` or `tags` leaves that field untouched rather than clearing it, so the notes autosave and the tag editor can write independently.',
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
+    request: {
+        params: TargetUidParam,
+        body: { content: { 'application/json': { schema: PersonNotesUpdateSchema } } },
+    },
+    responses: {
+        200: jsonResponse(z.null(), 'Saved'),
+        400: errorResponse('Invalid request'),
+        401: errorResponse('Not authenticated'),
+    },
+});
+
+app.openapi(setNotesRoute, async (c) => {
+    const viewerUid = c.get('viewerUid')!;
+    const { targetUid } = c.req.valid('param');
+    const update = c.req.valid('json');
+    await personEnrichmentsService.setNotes(viewerUid, targetUid, update);
+    return c.json({ success: true as const, data: null }, 200);
+});
+
+const mergeRoute = createRoute({
+    method: 'post',
+    path: '/{targetUid}/merge',
+    tags: ['People'],
+    summary: 'Declare another uid to be the same person',
+    description:
+        'Viewer-scoped identity merge: records `alternateUid` as an alias of the target. Creator-side only — it does not propagate to the canonical tier. Merging a person into themselves is a 400.',
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
+    request: {
+        params: TargetUidParam,
+        body: { content: { 'application/json': { schema: PersonMergeRequestSchema } } },
+    },
+    responses: {
+        200: jsonResponse(z.null(), 'Merged'),
+        400: errorResponse('Invalid request, or an attempted self-merge'),
+        401: errorResponse('Not authenticated'),
+    },
+});
+
+app.openapi(mergeRoute, async (c) => {
+    const viewerUid = c.get('viewerUid')!;
+    const { targetUid: primaryUid } = c.req.valid('param');
+    const { alternateUid } = c.req.valid('json');
+    // Self-merge throws ValidationError (→ 400 via the error handler).
+    await personEnrichmentsService.merge(viewerUid, primaryUid, alternateUid);
+    return c.json({ success: true as const, data: null }, 200);
 });
 
 export { app as peopleRoute };
