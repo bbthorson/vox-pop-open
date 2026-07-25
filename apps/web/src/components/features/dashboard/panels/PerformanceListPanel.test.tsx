@@ -60,13 +60,45 @@ describe('PerformanceListPanel', () => {
         expect(screen.getByText('9.0/10')).toBeDefined();
     });
 
-    it('renders em-dash for engagement when avgEngagementScore is null (no enriched replies yet)', () => {
+    it('omits the engagement segment when avgEngagementScore is null (no enriched replies yet)', () => {
         const prompts = [makePrompt({ id: 'a', title: 'No Data', avgEngagementScore: null })];
         render(<PerformanceListPanel prompts={prompts} selectedPromptId={null} onSelectPrompt={vi.fn()} />);
 
-        // null reads as "no data" — em-dash, not "0/10" which would imply
-        // a bottom-of-range score.
-        expect(screen.getByText('—')).toBeDefined();
+        // The invariant: missing data must never render as "0/10", which would
+        // imply a real bottom-of-range score. It's now expressed by dropping
+        // the segment rather than substituting a bare em-dash, which read as a
+        // rendering glitch next to the other metadata.
+        expect(screen.queryByText('0.0/10')).toBeNull();
+        expect(screen.queryByText('—')).toBeNull();
+    });
+
+    it('does not contradict itself when a prompt has replies but no resolvable lastReplyAt', () => {
+        // The row that motivated this: replyCount > 0 with an absent/unparseable
+        // lastReplyAt used to render "3 replies · No replies yet · —".
+        const prompts = [
+            makePrompt({ id: 'a', title: 'Contradiction', replyCount: 3, lastReplyAt: null }),
+        ];
+        render(<PerformanceListPanel prompts={prompts} selectedPromptId={null} onSelectPrompt={vi.fn()} />);
+
+        expect(screen.getByText('3 replies')).toBeDefined();
+        expect(screen.queryByText('No replies yet')).toBeNull();
+        expect(screen.queryByText('—')).toBeNull();
+    });
+
+    it('collapses the zero-reply case to a single phrase', () => {
+        const prompts = [makePrompt({ id: 'a', title: 'Fresh', replyCount: 0 })];
+        render(<PerformanceListPanel prompts={prompts} selectedPromptId={null} onSelectPrompt={vi.fn()} />);
+
+        // "0 replies · No replies yet" says the same thing twice.
+        expect(screen.getByText('No replies yet')).toBeDefined();
+        expect(screen.queryByText('0 replies')).toBeNull();
+    });
+
+    it('singularizes a one-reply count', () => {
+        const prompts = [makePrompt({ id: 'a', title: 'Single', replyCount: 1 })];
+        render(<PerformanceListPanel prompts={prompts} selectedPromptId={null} onSelectPrompt={vi.fn()} />);
+
+        expect(screen.getByText('1 reply')).toBeDefined();
     });
 
     it('renders a sentiment bar with an aria label when at least one reply has been scored', () => {

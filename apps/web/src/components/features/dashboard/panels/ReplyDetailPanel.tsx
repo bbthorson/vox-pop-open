@@ -62,8 +62,13 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                 title="Reply Detail"
                 left={
                     <button
+                        type="button"
                         onClick={onBack}
-                        className="lg:hidden p-2 -ml-2 rounded-full hover:bg-accent"
+                        // `md:hidden`, not `lg:` — WorkspaceLayout goes two-pane
+                        // at md (768px), so a `lg:` hide left a Back arrow on
+                        // screen between 768–1023px next to an already-visible
+                        // list, where it only cleared the selection.
+                        className="md:hidden -ml-2 p-2 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
                         aria-label="Back to replies"
                     >
                         <ArrowLeft className="h-5 w-5" />

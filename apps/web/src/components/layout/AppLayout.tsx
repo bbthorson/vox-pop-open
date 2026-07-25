@@ -70,6 +70,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     // active tab). See DashboardTabContext for the subscriber contract.
     const [resetNonce, setResetNonce] = useState(0);
     useEffect(() => {
+        // Dashboard-only. AppLayout is mounted in the ROOT layout, so without
+        // this guard the canonicalization below runs on every route and
+        // rewrites the URL of the focus/auth pages to `/?tab=replies` — the
+        // address bar would read `/` on /settings, /prompts/new, /onboard and
+        // /login, breaking refresh, bookmarking, and (on /login) the
+        // `?redirect=` hand-off.
+        if (!isDashboard) return;
         const t = getSearchParam('tab');
         // Resolve the URL param to a canonical tab, honoring legacy aliases:
         //   `performance` → `prompts`      (the tab was renamed; it lists prompts)
@@ -90,7 +97,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             params.set('tab', resolved);
             window.history.replaceState(null, '', `/?${params.toString()}`);
         }
-    }, [pathname]);
+    }, [pathname, isDashboard]);
 
     const switchTab = useCallback((tab: DashboardTab) => {
         setActiveTab(tab);

@@ -118,6 +118,71 @@ describe('AppLayout', () => {
     expect(screen.getByTestId('reset-nonce').textContent).toBe('2');
   });
 
+  // AppLayout is mounted in the ROOT layout, so the tab-canonicalization
+  // effect sees every route — not just the dashboard. It used to run
+  // unguarded, rewriting /settings to `/?tab=replies` and clobbering
+  // /login's `?redirect=`.
+  it('does not rewrite the URL of a (focus) route', () => {
+    vi.mocked(usePathname).mockReturnValue('/settings');
+    vi.mocked(useSelectedLayoutSegments).mockReturnValue(['(focus)', 'settings']);
+    window.history.replaceState(null, '', '/settings');
+
+    render(<AppLayout>Content</AppLayout>);
+
+    expect(window.location.pathname).toBe('/settings');
+    expect(window.location.search).not.toContain('tab=');
+  });
+
+  it('does not rewrite the URL of an (auth) route, preserving ?redirect=', () => {
+    vi.mocked(usePathname).mockReturnValue('/login');
+    vi.mocked(useSelectedLayoutSegments).mockReturnValue(['(auth)', 'login']);
+    window.history.replaceState(null, '', '/login?redirect=%2Fsettings');
+
+    render(<AppLayout>Content</AppLayout>);
+
+    expect(window.location.pathname).toBe('/login');
+    expect(window.location.search).toBe('?redirect=%2Fsettings');
+  });
+
+  it('still canonicalizes ?tab= on the dashboard', () => {
+    vi.mocked(usePathname).mockReturnValue('/');
+    vi.mocked(useSelectedLayoutSegments).mockReturnValue(['(dashboard)']);
+    // Legacy alias — should self-heal to the canonical `relationships`.
+    window.history.replaceState(null, '', '/?tab=people');
+
+    render(<AppLayout>Content</AppLayout>);
+
+    expect(window.location.pathname).toBe('/');
+    expect(window.location.search).toContain('tab=relationships');
+  });
+
+  it('canonicalizes the bare dashboard landing to ?tab=replies', () => {
+    vi.mocked(usePathname).mockReturnValue('/');
+    vi.mocked(useSelectedLayoutSegments).mockReturnValue(['(dashboard)']);
+    window.history.replaceState(null, '', '/');
+
+    render(<AppLayout>Content</AppLayout>);
+
+    expect(window.location.search).toContain('tab=replies');
+  });
+
+  it('canonicalizes on navigation back from a focus route to the dashboard', () => {
+    vi.mocked(usePathname).mockReturnValue('/settings');
+    vi.mocked(useSelectedLayoutSegments).mockReturnValue(['(focus)', 'settings']);
+    window.history.replaceState(null, '', '/settings');
+    const { rerender } = render(<AppLayout>Content</AppLayout>);
+    expect(window.location.pathname).toBe('/settings');
+
+    // Navigate back to the dashboard — the guard must not leave the tab
+    // param permanently unset once we're on a dashboard route again.
+    vi.mocked(usePathname).mockReturnValue('/');
+    vi.mocked(useSelectedLayoutSegments).mockReturnValue(['(dashboard)']);
+    window.history.replaceState(null, '', '/');
+    rerender(<AppLayout>Content</AppLayout>);
+
+    expect(window.location.search).toContain('tab=replies');
+  });
+
   it('unmounts Sidebar when navigating from dashboard to focus route', () => {
     // 1. Initial render at /dashboard
     vi.mocked(usePathname).mockReturnValue('/');

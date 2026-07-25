@@ -39,6 +39,7 @@ readable once it hit 1,650 lines, 85% of which was archaeology.
 | **Drift #1** | `functions/` outside the adapter layer | ◑ Mostly resolved | Dead reply/prompt triggers deleted; only live video/org tier-2 code remains as low-pri adapter drift |
 | **#4b** | New-prompt creation redesign | Deferred | It's a real design project |
 | — | AT Proto profile import at signup | Optional | One-time seed from Bluesky profile (3c publish dropped) |
+| — | BFF can't mark a reply **unread** | Blocks undo on the web mark-read path | Field-delete support in the enrichment port; see § Reply read-state |
 | — | `[doc-only]` tail | Parked | Named triggers; see § Deferred |
 
 ### CRM notes/tags 404'd silently — fixed 2026-07-25
@@ -528,6 +529,36 @@ realistically shareable auth piece.
 ---
 
 ## Deferred Features
+
+### Reply read-state — BFF cannot mark a reply *unread* — `[issue]`
+
+Raised 2026-07-25 while wiring the web mark-read path (finding **R2** in
+`docs/ux-audit-2026-07.md`). **Flag this for the BFF audit.**
+
+`POST /api/v1/replies/{postId}/read`
+(`apps/vox-pop-api/src/adapters/inbound/rest/replies.ts`) sets `readAt` on the
+reply's enrichment doc, and the composed view derives `isRead` from it
+(`composed-reply-view.ts:81`). The route's own description already calls out the
+gap:
+
+> Idempotent. (Marking unread again is a later follow-up — it needs field-delete
+> support in the enrichment port.)
+
+**Why it matters now.** Until 2026-07-25 nothing in `apps/web` called this route
+at all, so the gap was invisible. The inbox now marks a reply read on selection,
+which makes read-state a real, user-visible property — and a one-way one. There
+is no "mark unread", so:
+
+- A misclick permanently clears the unread flag on that reply.
+- The **Unread** view filter can only ever shrink.
+- There's no undo affordance we can offer, so the web side deliberately ships
+  without one rather than showing a control that can't work.
+
+**What it needs.** A field-delete (`FieldValue.delete()` or equivalent) path
+through the enrichment port so `readAt` can be removed, then either a
+`DELETE /replies/{postId}/read` or a `{ read: boolean }` body on the existing
+route. The client work is small once the route exists — the inbox already owns
+the optimistic-cache helper that would drive it.
 
 ### Per-caller voicemail greetings (caller → prompt routing) — `[doc-only]`
 

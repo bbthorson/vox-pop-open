@@ -1,57 +1,73 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
-import type { ReplyView } from 'shared/types/views';
 import { toast } from 'sonner';
+import {
+  applyReplyStatusToCaches,
+  invalidateReplyCaches,
+  restoreReplyCaches,
+  snapshotReplyCaches,
+  type ReplyCacheSnapshot,
+} from './reply-cache';
 
 type ReplyStatus = 'live' | 'archived' | 'deleted';
 
 interface UseReplyStatusOptions {
+  /**
+   * Retained for call-site compatibility. Cache updates no longer key off it —
+   * `reply-cache` walks every reply cache that exists and reads each one's own
+   * filter off its query key, which is what makes this work from the inbox
+   * (where there is no active prompt) as well as the Prompts tab.
+   */
   activePromptId?: string | null;
 }
 
+/**
+ * Archive / restore / delete a reply.
+ *
+ * The optimistic path is deliberate rather than invalidate-and-wait: archiving
+ * is the inbox's primary action, and leaving the row on screen for a round-trip
+ * reads as the action having failed — which is the exact bug this replaced.
+ * `reply-cache` owns the surgery; this hook owns the request, the rollback, and
+ * the toast.
+ */
 export function useReplyStatusMutation({ activePromptId }: UseReplyStatusOptions = {}) {
   const queryClient = useQueryClient();
   const authenticatedApi = useAuthenticatedApi();
+  void activePromptId;
 
   return useMutation({
     mutationFn: async ({ replyId, status }: { replyId: string; status: ReplyStatus }) => {
       await authenticatedApi.patchData(`/replies/${replyId}/status`, { status });
       return { replyId, status };
     },
-    onMutate: async ({ replyId, status }) => {
-      // Cancel in-flight fetches
-      await queryClient.cancelQueries({ queryKey: ['replies', activePromptId] });
+    onMutate: async ({ replyId, status }): Promise<{ snapshot: ReplyCacheSnapshot }> => {
+      // Cancel in-flight reads first, or a response that left the server before
+      // our write can land on top of the optimistic state and resurrect the row.
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: ['replies-feed'] }),
+        queryClient.cancelQueries({ queryKey: ['reply-search'] }),
+        queryClient.cancelQueries({ queryKey: ['replies'] }),
+        queryClient.cancelQueries({ queryKey: ['reply'] }),
+      ]);
 
-      // Snapshot previous data for rollback
-      const previousReplies = queryClient.getQueryData<ReplyView[]>(['replies', activePromptId]);
-
-      // Optimistic update: update reply status in cache
-      if (previousReplies) {
-        queryClient.setQueryData<ReplyView[]>(
-          ['replies', activePromptId],
-          previousReplies.map(r =>
-            r.record.id === replyId
-              ? { ...r, record: { ...r.record, status } }
-              : r
-          )
-        );
-      }
-
-      return { previousReplies };
+      const snapshot = snapshotReplyCaches(queryClient);
+      applyReplyStatusToCaches(queryClient, replyId, status);
+      return { snapshot };
     },
     onError: (_err, _vars, context) => {
-      // Rollback on error
-      if (context?.previousReplies) {
-        queryClient.setQueryData(['replies', activePromptId], context.previousReplies);
-      }
+      if (context?.snapshot) restoreReplyCaches(queryClient, context.snapshot);
       toast.error('Failed to update reply status');
     },
     onSuccess: (_data, { status }) => {
-      const label = status === 'archived' ? 'archived' : status === 'deleted' ? 'deleted' : 'restored';
+      const label =
+        status === 'archived' ? 'archived' : status === 'deleted' ? 'deleted' : 'restored';
       toast.success(`Reply ${label}`);
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ['replies'] });
+      // Reconcile against the server. This is also what fills in the case
+      // `applyReplyStatusToCaches` deliberately won't guess at — a reply that
+      // becomes *eligible* for a list it isn't currently in.
+      invalidateReplyCaches(queryClient);
     },
   });
 }

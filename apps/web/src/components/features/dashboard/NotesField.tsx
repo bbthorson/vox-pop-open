@@ -60,8 +60,14 @@ export function NotesField({
 
     return (
         <div className="space-y-2">
-            <div className="flex items-center justify-between">
-                <h4 className="font-semibold text-sm">Notes</h4>
+            {/* No heading here — every caller already renders its own ("Reply
+                Notes" in ReplyDetailPanel, "Notes" in PersonDetailPanel), so
+                owning one too rendered the word twice on screen and nested a
+                second heading under theirs in the a11y tree. The textarea's
+                `aria-label` still names the field. The row is always mounted at
+                a fixed height so the textarea doesn't jump when the save
+                indicator appears and disappears. */}
+            <div className="flex h-4 items-center justify-end">
                 {(isSaving || lastSaved) && (
                     <div className="flex items-center gap-1.5 text-xs text-muted-foreground animate-fade-in">
                         {lastSaved && !isSaving && (

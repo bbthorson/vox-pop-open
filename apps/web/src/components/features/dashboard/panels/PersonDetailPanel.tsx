@@ -214,10 +214,10 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
                     <button
                         type="button"
                         onClick={onBack}
-                        className="md:hidden p-1 -ml-1 rounded hover:bg-accent"
-                        aria-label="Go back to people list"
+                        className="md:hidden -ml-2 p-2 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
+                        aria-label="Back to relationships"
                     >
-                        <ArrowLeft className="h-4 w-4" />
+                        <ArrowLeft className="h-5 w-5" />
                     </button>
                 }
             />

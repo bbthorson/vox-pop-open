@@ -135,10 +135,7 @@ interface PromptRowProps {
 
 function PromptRow({ prompt, isSelected, onSelect }: PromptRowProps) {
     const status = prompt.record.status;
-    const replyCount = prompt.replyCount ?? 0;
-    const avgScore = prompt.analytics?.avgEngagementScore;
     const breakdown = prompt.analytics?.sentimentBreakdown;
-    const lastReply = prompt.lastReplyAt;
     const hasSentiment = !!breakdown && (breakdown.positive + breakdown.neutral + breakdown.negative > 0);
 
     return (
@@ -149,17 +146,7 @@ function PromptRow({ prompt, isSelected, onSelect }: PromptRowProps) {
             testId="performance-row"
             title={prompt.record.title || '(untitled)'}
             titleBadges={status === 'archived' ? <StatusBadge status="archived" /> : undefined}
-            metaLine={
-                <span className="flex items-center gap-3">
-                    <span>{replyCount} {replyCount === 1 ? 'reply' : 'replies'}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{formatRelative(lastReply) ?? 'No replies yet'}</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="tabular-nums" title="Average engagement score (1-10)">
-                        {avgScore != null ? `${avgScore.toFixed(1)}/10` : '—'}
-                    </span>
-                </span>
-            }
+            metaLine={<PromptMetaLine prompt={prompt} />}
             extraRow={hasSentiment ? <SentimentBar breakdown={breakdown!} /> : undefined}
             rightSlot={
                 <div onClick={(e) => e.stopPropagation()}>
@@ -167,6 +154,53 @@ function PromptRow({ prompt, isSelected, onSelect }: PromptRowProps) {
                 </div>
             }
         />
+    );
+}
+
+/**
+ * Secondary metadata line for a prompt row.
+ *
+ * Built as a segment list rather than a fixed three-slot template, because the
+ * fixed version produced self-contradicting rows: a prompt with replies but no
+ * resolvable `lastReplyAt` rendered "3 replies · No replies yet · —", and the
+ * bare em-dash placeholder for a missing score read as a rendering glitch.
+ * Segments that have nothing to say are now omitted, and the zero-reply case
+ * collapses to a single honest phrase instead of restating itself.
+ */
+function PromptMetaLine({ prompt }: { prompt: PromptView }) {
+    const replyCount = prompt.replyCount ?? 0;
+    const avgScore = prompt.analytics?.avgEngagementScore;
+    const lastReply = formatRelative(prompt.lastReplyAt);
+
+    const segments: React.ReactNode[] = [];
+    if (replyCount === 0) {
+        // "0 replies · No replies yet" says the same thing twice.
+        segments.push(<span key="empty">No replies yet</span>);
+    } else {
+        segments.push(
+            <span key="count">
+                {replyCount} {replyCount === 1 ? 'reply' : 'replies'}
+            </span>,
+        );
+        if (lastReply) segments.push(<span key="last">{lastReply}</span>);
+        if (avgScore != null) {
+            segments.push(
+                <span key="score" className="tabular-nums" title="Average engagement score (1-10)">
+                    {avgScore.toFixed(1)}/10
+                </span>,
+            );
+        }
+    }
+
+    return (
+        <span className="flex items-center gap-3">
+            {segments.map((segment, i) => (
+                <React.Fragment key={i}>
+                    {i > 0 && <span aria-hidden="true">·</span>}
+                    {segment}
+                </React.Fragment>
+            ))}
+        </span>
     );
 }
 
@@ -184,9 +218,9 @@ function SentimentBar({ breakdown }: SentimentBarProps) {
             role="img"
             aria-label={`Sentiment: ${breakdown.positive} positive, ${breakdown.neutral} neutral, ${breakdown.negative} negative`}
         >
-            {breakdown.positive > 0 && <div className="bg-emerald-500" style={{ width: `${pct(breakdown.positive)}%` }} />}
-            {breakdown.neutral > 0 && <div className="bg-amber-400" style={{ width: `${pct(breakdown.neutral)}%` }} />}
-            {breakdown.negative > 0 && <div className="bg-rose-500" style={{ width: `${pct(breakdown.negative)}%` }} />}
+            {breakdown.positive > 0 && <div className="bg-success" style={{ width: `${pct(breakdown.positive)}%` }} />}
+            {breakdown.neutral > 0 && <div className="bg-warning" style={{ width: `${pct(breakdown.neutral)}%` }} />}
+            {breakdown.negative > 0 && <div className="bg-destructive" style={{ width: `${pct(breakdown.negative)}%` }} />}
         </div>
     );
 }

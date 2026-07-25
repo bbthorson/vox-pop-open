@@ -14,6 +14,7 @@ import {
 } from '@/hooks/use-reply-feed';
 import { useReplySearch } from '@/hooks/use-reply-search';
 import { useReplyStatusMutation } from '@/hooks/use-reply-status';
+import { useClearUnreadBadgeOnMount, useReplyRead } from '@/hooks/use-reply-read';
 import { useUrlSyncedSelection } from '@/hooks/use-url-synced-selection';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { adaptReply } from '@vox-pop/web-api/bff-reads';
@@ -176,10 +177,23 @@ export function RepliesTab({
         [buildUrl],
     );
 
+    // Opening a reply is what marks it read — the same contract as every mail
+    // client. `markRead` is idempotent per session and skips the request when
+    // the cached copy is already read, so re-clicking the open row is free.
+    // Note this also fires for keyboard selection (Enter/Space on a row), which
+    // is intended: activating a row is a deliberate act, unlike arrowing past it
+    // (ArrowUp/Down only move focus in DashboardListRow, they don't select).
+    const { markRead } = useReplyRead();
+    useClearUnreadBadgeOnMount();
+
     const handleSelectReply = useCallback(
-        (reply: ReplyView) => setSelectedReplyId(reply.record.id),
-        [setSelectedReplyId],
+        (reply: ReplyView) => {
+            setSelectedReplyId(reply.record.id);
+            markRead(reply.record.id);
+        },
+        [setSelectedReplyId, markRead],
     );
+
 
     const handleClearSelection = useCallback(
         () => setSelectedReplyId(null),
@@ -264,6 +278,16 @@ export function RepliesTab({
         refetchOnMount: false,
     });
     const selectedReply = inFeedReply ?? fallbackReplyQuery.data ?? null;
+
+    // Deep links (`?replyId=`) and browser back/forward select a reply without
+    // going through `handleSelectReply`. Keyed off the *resolved* reply, not the
+    // id: `markRead` skips replies it can't find in cache, and a deep link past
+    // the first feed page isn't cached until `fallbackReplyQuery` settles — so
+    // keying off the id alone would fire once against an empty cache and never
+    // run again.
+    useEffect(() => {
+        if (selectedReply) markRead(selectedReply.record.id);
+    }, [selectedReply, markRead]);
 
     return (
         <WorkspaceLayout

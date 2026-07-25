@@ -157,10 +157,10 @@ export function PerformanceDetailPanel({ prompt, replies, isLoadingReplies, onBa
                     <button
                         type="button"
                         onClick={onBack}
-                        className="md:hidden p-1.5 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors -ml-1"
-                        aria-label="Back to list"
+                        className="md:hidden -ml-2 p-2 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
+                        aria-label="Back to prompts"
                     >
-                        <ArrowLeft className="h-4 w-4" />
+                        <ArrowLeft className="h-5 w-5" />
                     </button>
                 }
                 right={
@@ -298,9 +298,9 @@ function SentimentStackedBar({ breakdown }: SentimentProps) {
             role="img"
             aria-label={`Sentiment breakdown: ${breakdown.positive} positive, ${breakdown.neutral} neutral, ${breakdown.negative} negative`}
         >
-            {breakdown.positive > 0 && <div className="bg-emerald-500" style={{ width: `${pct(breakdown.positive)}%` }} />}
-            {breakdown.neutral > 0 && <div className="bg-amber-400" style={{ width: `${pct(breakdown.neutral)}%` }} />}
-            {breakdown.negative > 0 && <div className="bg-rose-500" style={{ width: `${pct(breakdown.negative)}%` }} />}
+            {breakdown.positive > 0 && <div className="bg-success" style={{ width: `${pct(breakdown.positive)}%` }} />}
+            {breakdown.neutral > 0 && <div className="bg-warning" style={{ width: `${pct(breakdown.neutral)}%` }} />}
+            {breakdown.negative > 0 && <div className="bg-destructive" style={{ width: `${pct(breakdown.negative)}%` }} />}
         </div>
     );
 }
@@ -308,9 +308,9 @@ function SentimentStackedBar({ breakdown }: SentimentProps) {
 function SentimentLegend({ breakdown }: SentimentProps) {
     return (
         <div className="flex items-center gap-4 text-xs text-muted-foreground">
-            <LegendItem color="bg-emerald-500" label="Positive" count={breakdown.positive} />
-            <LegendItem color="bg-amber-400" label="Neutral" count={breakdown.neutral} />
-            <LegendItem color="bg-rose-500" label="Negative" count={breakdown.negative} />
+            <LegendItem color="bg-success" label="Positive" count={breakdown.positive} />
+            <LegendItem color="bg-warning" label="Neutral" count={breakdown.neutral} />
+            <LegendItem color="bg-destructive" label="Negative" count={breakdown.negative} />
         </div>
     );
 }

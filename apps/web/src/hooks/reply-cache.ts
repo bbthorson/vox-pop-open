@@ -1,0 +1,254 @@
+'use client';
+
+import type { QueryClient, QueryKey } from '@tanstack/react-query';
+import type { ReplyView } from 'shared/types/views';
+
+/**
+ * Optimistic cache surgery for replies, shared by every reply mutation.
+ *
+ * A reply is cached in four different shapes across the dashboard, and a
+ * mutation that only knows about one of them looks broken to the user:
+ *
+ * | Key                                  | Shape                                  | Owner              |
+ * |--------------------------------------|----------------------------------------|--------------------|
+ * | `['replies-feed', filterKey]`        | infinite: `{ pages: [{ items, … }] }`  | the inbox          |
+ * | `['reply-search', q, filterKey]`     | `ReplyView[]`                          | inbox search       |
+ * | `['replies', promptId, showArchived]`| `ReplyView[]`                          | Prompts tab thread |
+ * | `['reply', replyId]`                 | `ReplyView \| null`                    | deep-link fallback |
+ *
+ * The previous mutation touched `['replies', promptId]` — a key shape nothing
+ * writes (the real one has three elements) — and invalidated `['replies']`,
+ * which does NOT prefix-match `['replies-feed']`. So archiving from the inbox
+ * updated nothing at all.
+ *
+ * Two rules drive everything here:
+ *
+ * 1. **Patch, then evict.** Apply the change to the reply wherever it's cached,
+ *    then drop it from any cache whose own filter it no longer satisfies. The
+ *    filter is readable off the query key, so "archiving a reply while viewing
+ *    Live" removes the row, while "…while viewing All" just dims it.
+ * 2. **Never fabricate.** We only ever patch or remove. A reply that becomes
+ *    eligible for a cache it isn't in (archiving while viewing Archived) is
+ *    left to the `onSettled` refetch — inventing a row would mean guessing its
+ *    sort position and paging.
+ */
+
+type ReplyStatus = 'live' | 'archived' | 'deleted';
+
+interface FeedPage {
+    items: ReplyView[];
+    nextCursor: string | null;
+}
+
+interface InfiniteFeedData {
+    pages: FeedPage[];
+    pageParams: unknown[];
+}
+
+/** Every cache entry a mutation touched, for exact rollback on failure. */
+export type ReplyCacheSnapshot = Array<[QueryKey, unknown]>;
+
+/** Query-key prefixes holding reply data. Order is irrelevant; coverage isn't. */
+const REPLY_CACHE_PREFIXES: QueryKey[] = [
+    ['replies-feed'],
+    ['reply-search'],
+    ['replies'],
+    ['reply'],
+];
+
+/**
+ * Snapshot every reply cache before an optimistic write.
+ *
+ * Note `['reply']` does not prefix-match `['reply-search', …]` — React Query
+ * compares key elements, and `'reply' !== 'reply-search'` — so these four
+ * prefixes select disjoint sets.
+ */
+export function snapshotReplyCaches(queryClient: QueryClient): ReplyCacheSnapshot {
+    return REPLY_CACHE_PREFIXES.flatMap((queryKey) =>
+        queryClient.getQueriesData({ queryKey }),
+    );
+}
+
+/** Restore a snapshot verbatim. Used from `onError`. */
+export function restoreReplyCaches(
+    queryClient: QueryClient,
+    snapshot: ReplyCacheSnapshot,
+): void {
+    for (const [key, data] of snapshot) {
+        queryClient.setQueryData(key, data);
+    }
+}
+
+/** Mark every reply cache stale so the server's version wins once settled. */
+export function invalidateReplyCaches(queryClient: QueryClient): void {
+    for (const queryKey of REPLY_CACHE_PREFIXES) {
+        queryClient.invalidateQueries({ queryKey });
+    }
+}
+
+/**
+ * `status` filter carried on a `['replies-feed', …]` / `['reply-search', …]`
+ * key. `'all'` (or a malformed key) means "never evict on status".
+ */
+function viewStatusOf(filterKey: unknown): ReplyStatus | 'all' | null {
+    if (typeof filterKey !== 'object' || filterKey === null) return null;
+    const status = (filterKey as { status?: unknown }).status;
+    return status === 'live' || status === 'archived' || status === 'all' ? status : null;
+}
+
+/** True when a reply at `next` status no longer belongs in a `view` list. */
+function evictedByStatus(view: ReplyStatus | 'all' | null, next: ReplyStatus): boolean {
+    if (next === 'deleted') return true;
+    if (view === null || view === 'all') return false;
+    return view !== next;
+}
+
+function withStatus(reply: ReplyView, status: ReplyStatus): ReplyView {
+    return { ...reply, record: { ...reply.record, status } };
+}
+
+/**
+ * Apply a status change across every reply cache, optimistically.
+ *
+ * Call `snapshotReplyCaches` first if you need rollback.
+ */
+export function applyReplyStatusToCaches(
+    queryClient: QueryClient,
+    replyId: string,
+    status: ReplyStatus,
+): void {
+    // ── Inbox feed (infinite query) ──────────────────────────────────────────
+    for (const [key, data] of queryClient.getQueriesData<InfiniteFeedData>({
+        queryKey: ['replies-feed'],
+    })) {
+        if (!data?.pages) continue;
+        const evict = evictedByStatus(viewStatusOf(key[1]), status);
+        queryClient.setQueryData<InfiniteFeedData>(key, {
+            ...data,
+            pages: data.pages.map((page) => ({
+                ...page,
+                items: evict
+                    ? page.items.filter((r) => r.record.id !== replyId)
+                    : page.items.map((r) => (r.record.id === replyId ? withStatus(r, status) : r)),
+            })),
+        });
+    }
+
+    // ── Inbox search results (flat array; filter lives at key[2]) ────────────
+    for (const [key, data] of queryClient.getQueriesData<ReplyView[]>({
+        queryKey: ['reply-search'],
+    })) {
+        if (!Array.isArray(data)) continue;
+        const evict = evictedByStatus(viewStatusOf(key[2]), status);
+        queryClient.setQueryData<ReplyView[]>(
+            key,
+            evict
+                ? data.filter((r) => r.record.id !== replyId)
+                : data.map((r) => (r.record.id === replyId ? withStatus(r, status) : r)),
+        );
+    }
+
+    // ── Prompts-tab thread list: ['replies', promptId, showArchived] ─────────
+    // Here the "view" is a boolean, not a status enum: `showArchived === false`
+    // is equivalent to a Live-only view.
+    for (const [key, data] of queryClient.getQueriesData<ReplyView[]>({
+        queryKey: ['replies'],
+    })) {
+        if (!Array.isArray(data)) continue;
+        const showArchived = key[2] === true;
+        const evict = status === 'deleted' || (!showArchived && status === 'archived');
+        queryClient.setQueryData<ReplyView[]>(
+            key,
+            evict
+                ? data.filter((r) => r.record.id !== replyId)
+                : data.map((r) => (r.record.id === replyId ? withStatus(r, status) : r)),
+        );
+    }
+
+    // ── Single-reply deep-link cache ────────────────────────────────────────
+    // A deleted reply becomes `null`, which is exactly what the detail pane
+    // already renders as "No Reply Selected" — same path a stale deep link takes.
+    const singleKey: QueryKey = ['reply', replyId];
+    const single = queryClient.getQueryData<ReplyView | null>(singleKey);
+    if (single) {
+        queryClient.setQueryData<ReplyView | null>(
+            singleKey,
+            status === 'deleted' ? null : withStatus(single, status),
+        );
+    }
+}
+
+/**
+ * `readStatus` filter carried on a feed / search query key. `'all'` (or a
+ * malformed key) means "never evict on read-state".
+ */
+function viewReadStatusOf(filterKey: unknown): 'read' | 'unread' | 'all' | null {
+    if (typeof filterKey !== 'object' || filterKey === null) return null;
+    const readStatus = (filterKey as { readStatus?: unknown }).readStatus;
+    return readStatus === 'read' || readStatus === 'unread' || readStatus === 'all'
+        ? readStatus
+        : null;
+}
+
+/**
+ * Flip a reply to read across every cache, optimistically.
+ *
+ * Deliberately **not** evicting from the Unread view. Marking-on-select means
+ * the row you just clicked would vanish out from under the detail pane you're
+ * reading — and since the BFF can't mark a reply unread again (see
+ * `docs/tech-debt.md` § Reply read-state), there'd be no way to bring it back.
+ * The row stays, un-bolds in place, and disappears on the next refetch, which
+ * is the behaviour every mail client has settled on.
+ */
+export function applyReplyReadToCaches(queryClient: QueryClient, replyId: string): void {
+    const markRead = (r: ReplyView): ReplyView =>
+        r.record.id === replyId && !r.isRead ? { ...r, isRead: true } : r;
+
+    for (const [key, data] of queryClient.getQueriesData<InfiniteFeedData>({
+        queryKey: ['replies-feed'],
+    })) {
+        if (!data?.pages) continue;
+        // `viewReadStatusOf` is read only to document the decision above — an
+        // 'unread' view is patched in place, not filtered.
+        void viewReadStatusOf(key[1]);
+        queryClient.setQueryData<InfiniteFeedData>(key, {
+            ...data,
+            pages: data.pages.map((page) => ({ ...page, items: page.items.map(markRead) })),
+        });
+    }
+
+    for (const [key, data] of queryClient.getQueriesData<ReplyView[]>({
+        queryKey: ['reply-search'],
+    })) {
+        if (!Array.isArray(data)) continue;
+        queryClient.setQueryData<ReplyView[]>(key, data.map(markRead));
+    }
+
+    for (const [key, data] of queryClient.getQueriesData<ReplyView[]>({
+        queryKey: ['replies'],
+    })) {
+        if (!Array.isArray(data)) continue;
+        queryClient.setQueryData<ReplyView[]>(key, data.map(markRead));
+    }
+
+    const singleKey: QueryKey = ['reply', replyId];
+    const single = queryClient.getQueryData<ReplyView | null>(singleKey);
+    if (single && !single.isRead) {
+        queryClient.setQueryData<ReplyView | null>(singleKey, { ...single, isRead: true });
+    }
+}
+
+/** True when this reply is cached anywhere and still unread. */
+export function isReplyUnreadInCaches(queryClient: QueryClient, replyId: string): boolean {
+    for (const [, data] of queryClient.getQueriesData<InfiniteFeedData>({
+        queryKey: ['replies-feed'],
+    })) {
+        for (const page of data?.pages ?? []) {
+            const hit = page.items.find((r) => r.record.id === replyId);
+            if (hit) return !hit.isRead;
+        }
+    }
+    const single = queryClient.getQueryData<ReplyView | null>(['reply', replyId]);
+    if (single) return !single.isRead;
+    return false;
+}

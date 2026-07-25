@@ -201,6 +201,7 @@ Read these architectural and setup documents to understand different parts of th
 *   **Local Dev Stack Configuration**: Read `docs/local-dev.md`
 *   **Feature Gates (Paid features registry)**: Read `docs/feature-gates.md`
 *   **Tech Debt & Drift Registry**: Read `docs/tech-debt.md`
+*   **UX/UI Audit — apps/web inbox (July 2026, open findings)**: Read `docs/ux-audit-2026-07.md`
 
 ### 5. Historical Archives (Completed Migrations & Snapshot Audits)
 *   *Hono API Extraction Plan*: `specs/archive/decoupling-migration.md`
