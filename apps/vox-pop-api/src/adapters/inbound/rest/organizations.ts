@@ -13,25 +13,35 @@ import {
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { optionalAuth, requireAuth } from '../../../middleware/auth.js';
 import { organizationService } from '../../outbound/firebase/organization-service.js';
-import { errorEnvelope } from '../../../lib/error-envelope.js';
+import { errorEnvelope, narrowUpstreamStatus } from '../../../lib/error-envelope.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
-import { proxyGetToAntiphony } from '../../../lib/antiphony-client.js';
+import { callAntiphonyJson } from '../../../lib/antiphony-client.js';
+import {
+    AntiphonyPromptSummarySchema,
+    postIdFromUri,
+    type AntiphonyPostView,
+} from '../../../lib/antiphony-post-view.js';
+import { getPromptAppStates } from '../../outbound/firebase/prompt-app-state.js';
 
 /**
  * Organization endpoints mounted at `/api/v1/organizations` (Vox Pop app).
  *
  * Lifted from `apps/core-api` in Stream 4 Phase A3. `OrganizationService`
  * relocated to `@vox-pop/hosted` (self-contained — it absorbed the org/member/
- * invite view hydration), so the 10 CRUD/membership/invite endpoints are served
+ * invite view hydration), so the CRUD/membership/invite endpoints are served
  * natively by the BFF's Firebase binding.
  *
- * Two endpoints stay coupled to the **legacy** prompt/feed model that
- * `apps/core-api` still owns (and that Phase 5 retires):
- *   GET /slug/{slug}/profile  — public org-profile aggregation (feed).
- *   GET /{orgId}/prompts       — org-context prompt list (legacy prompts).
- * Rather than drag `PromptService`/`FeedService` into the BFF just to delete
- * them later, those two proxy over HTTP to core-api (A4 client pulled forward).
- * core-api retains exactly those two org endpoints as the legacy backend.
+ * **Every route here is now native.** Two used to proxy to core-api for the
+ * legacy prompt/feed model, and both were broken by its deletion (Stream 4 E2)
+ * — the proxy was re-pointed at Antiphony, which has no organizations surface
+ * because orgs are a Vox Pop app construct, not a platform one:
+ *
+ *   - `GET /{orgId}/prompts` — reimplemented natively below (membership gate +
+ *     the same Antiphony-composed prompt read `GET /api/v1/prompts` uses). Its
+ *     failure was crashing the dashboard; see the note on the route.
+ *   - `GET /slug/{slug}/profile` — reimplemented natively below. The org half
+ *     comes straight from `OrganizationService`; the prompts half waits on the
+ *     same `orgId` facet the org-prompts route documents.
  *
  * Route ordering: more-specific paths first so the parameter matcher doesn't
  * capture a literal segment ("slug") as {orgId}.
@@ -62,18 +72,56 @@ const jsonBody = <T extends z.ZodTypeAny>(schema: T) => ({
 const app = new OpenAPIHono({ defaultHook: envelopeValidationHook });
 
 // ---------------------------------------------------------------------------
-// GET /slug/{slug}/profile — public aggregated payload (PROXIED to core-api)
+// GET /slug/{slug}/profile — public org profile page payload
 // ---------------------------------------------------------------------------
-// Legacy feed aggregation (org details + public prompts + RSS). Plain pass-
-// through — core-api owns `FeedService.getOrgProfileData` and returns the
-// canonical envelope (incl. 404). Public: no auth forwarded. Registered before
-// `/slug/{slug}` so the literal `/profile` tail wins.
-app.get('/slug/:slug/profile', rateLimit(RATE_LIMITS.read), (c) =>
-    proxyGetToAntiphony(
-        c,
-        `/api/v1/organizations/slug/${encodeURIComponent(c.req.param('slug'))}/profile`,
-    ),
-);
+//
+// Backs the org branch of apps/public's `[handle]` page. Served NATIVELY: it
+// used to proxy to core-api's `FeedService.getOrgProfileData`, and when that was
+// deleted the proxy pointed at Antiphony, which has no organizations surface —
+// so the upstream 404'd, `allowNull` mapped that to null, and the page called
+// `notFound()`. The public org profile has therefore been dead (a hard 404 for
+// every org) since the core-api removal, quietly, because the failure mode was
+// indistinguishable from "no such org".
+//
+// `prompts` is empty for the same reason `GET /{orgId}/prompts` is viewer-scoped
+// — no post carries an `orgId` facet yet and the platform has no filter for one
+// (see that route's note). Returning the org with an empty prompt list restores
+// the page and degrades honestly; it fills in on its own once org-tagged posts
+// exist. The alternative — keep 404ing — hides a real org behind a "not found"
+// that is simply untrue.
+//
+// Public: no auth. Registered before `/slug/{slug}` so the literal `/profile`
+// tail wins.
+
+const orgProfileRoute = createRoute({
+    method: 'get',
+    path: '/slug/{slug}/profile',
+    tags: ['Organizations'],
+    summary: 'Public organization profile payload',
+    description:
+        'Public (no auth). Returns the organization plus its public prompts. `prompts` is currently ' +
+        'always empty pending the `orgId` post facet — see the note above this route.',
+    middleware: [rateLimit(RATE_LIMITS.read)] as const,
+    request: { params: SlugParam },
+    responses: {
+        200: jsonResponse(
+            z.object({ org: OrganizationViewSchema, prompts: z.array(z.unknown()) }),
+            'The organization and its public prompts',
+        ),
+        404: errorResponse('Organization not found'),
+    },
+});
+
+app.openapi(orgProfileRoute, async (c) => {
+    const { slug } = c.req.valid('param');
+    // No requester: this is the anonymous public page, so `currentUserRole` on
+    // the view is intentionally absent.
+    const org = await organizationService.getOrganizationBySlug(slug);
+    if (!org) {
+        return c.json(errorEnvelope(c, 'Organization not found'), 404);
+    }
+    return c.json({ success: true as const, data: { org, prompts: [] } }, 200);
+});
 
 // ---------------------------------------------------------------------------
 // GET /slug/{slug} — resolve org by slug
@@ -134,21 +182,120 @@ app.openapi(listMembersRoute, async (c) => {
 });
 
 // ---------------------------------------------------------------------------
-// GET /{orgId}/prompts — list prompts in org context (PROXIED to core-api)
+// GET /{orgId}/prompts — the viewer's prompts in an org context
 // ---------------------------------------------------------------------------
-// Legacy prompt read (`PromptService.getPromptsForOrgContext`). core-api runs
-// its own membership gate + pagination; the BFF asserts the viewer as the
-// acting actor (service-token auth, not a forwarded bearer — see
-// antiphony-client.ts) and relays the envelope. Registered before `/{orgId}`
-// so the literal `/prompts` tail wins. `requireAuth` fails fast at the edge
-// for parity with the native routes; core-api re-verifies.
-app.get('/:orgId/prompts', requireAuth(), rateLimit(RATE_LIMITS.read), (c) =>
-    proxyGetToAntiphony(
+//
+// Served NATIVELY. It previously proxied to `/api/v1/organizations/{orgId}/
+// prompts` on core-api; when core-api was deleted (Stream 4 E2) the call was
+// re-pointed at Antiphony along with everything else, but Antiphony has no
+// organizations surface at all — orgs are a Vox Pop app construct. So the proxy
+// could only ever fail, and because apps/web's `getPromptsForOrgContext` reads
+// this without `allowNull`, that failure THREW and took the whole dashboard RSC
+// render down for any user with an active org.
+//
+// ## What it returns today, and why it isn't org-wide yet
+//
+// The target model is: a post is always authored BY the individual who recorded
+// it, but may be created UNDER an org, and is then visible to that org's other
+// members. The storage facet for exactly this already exists — `orgId` on
+// `AudioPostRecordSchema` ("Optional org context (facet)"), indexed but not part
+// of the public lexicon.
+//
+// Two things are missing before org-wide listing can work, and BOTH are outside
+// this service:
+//   1. Nothing writes the facet — `CreateAudioPostRequestSchema` has no `orgId`,
+//      so no post carries one.
+//   2. Nothing can query it — Antiphony's `GET /posts` takes only
+//      `kind`/`rootAuthor`/`limit`/`cursor` (verified 2026-07-17; see the note
+//      in `replies.ts`). There is no `?orgId=` filter to call.
+//
+// Until Antiphony grows that filter, this returns the VIEWER'S OWN prompts,
+// behind a real org-membership gate. That is honest and useful (the dashboard
+// shows you your prompts) rather than empty, it keeps the endpoint a live seam
+// instead of a stub, and widening it later is a one-line query change here —
+// swap the `kind=prompt` acting-actor read for an `orgId=<orgId>` read once the
+// upstream supports it. The membership gate below is already the correct gate
+// for that wider result, so it does not need revisiting then.
+//
+// Registered before `/{orgId}` so the literal `/prompts` tail wins.
+
+const orgPromptsRoute = createRoute({
+    method: 'get',
+    path: '/{orgId}/prompts',
+    tags: ['Organizations'],
+    summary: "List the viewer's prompts in an organization context",
+    description:
+        "Requires membership of `{orgId}` (403 otherwise). Returns the viewer's own prompts, composed " +
+        "with the BFF's `replyCount`/`lastReplyAt` app-enrichment — the same wire shape as " +
+        '`GET /api/v1/prompts`. Org-WIDE listing (other members\' posts created under this org) is ' +
+        'pending an `orgId` filter on the platform; see the note above this route.',
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
+    request: {
+        params: OrgIdParam,
+        query: z.object({
+            limit: z.coerce.number().int().min(1).max(100).optional().openapi({ description: '1–100 (default 20)' }),
+            cursor: z.string().optional().openapi({ description: 'Pagination cursor — the last post id from the prior page' }),
+        }),
+    },
+    responses: {
+        200: jsonResponse(
+            z.object({ items: z.array(AntiphonyPromptSummarySchema), nextCursor: z.string().nullable() }),
+            'Composed prompts for the org context',
+        ),
+        400: errorResponse('Invalid query parameters'),
+        401: errorResponse('Not authenticated'),
+        403: errorResponse('Not a member of this organization'),
+        502: errorResponse('Antiphony upstream error'),
+        503: errorResponse('Antiphony client not configured'),
+    },
+});
+
+app.openapi(orgPromptsRoute, async (c) => {
+    const uid = c.get('viewerUid')!;
+    const { orgId } = c.req.valid('param');
+    const { limit, cursor } = c.req.valid('query');
+
+    // Membership gate — the same check `GET /{orgId}/members` uses. core-api ran
+    // this upstream; serving natively means we own it, and it is the gate the
+    // eventual org-wide read needs too.
+    const role = await organizationService.getMemberRole(orgId, uid);
+    if (!role) {
+        return c.json(errorEnvelope(c, 'Not a member of this organization'), 403);
+    }
+
+    const effectiveLimit = limit ?? 20;
+    const qs = new URLSearchParams({ kind: 'prompt', limit: String(effectiveLimit) });
+    if (cursor) qs.set('cursor', cursor);
+
+    const result = await callAntiphonyJson<{ items: AntiphonyPostView[]; nextCursor: string | null }>(
         c,
-        `/api/v1/organizations/${encodeURIComponent(c.req.param('orgId'))}/prompts`,
-        { actingActor: c.get('viewerUid') ?? undefined, forwardQuery: true },
-    ),
-);
+        'GET',
+        `/api/v1/posts?${qs.toString()}`,
+        { actingActor: uid },
+    );
+    if (!result.ok || !result.data) {
+        return c.json(
+            result.errorBody ?? errorEnvelope(c, 'Antiphony upstream error'),
+            narrowUpstreamStatus(result.status, [400, 401, 503] as const),
+        );
+    }
+
+    // Same composition as `GET /api/v1/prompts` — one batched app-state read, no
+    // per-item hydration.
+    const { items, nextCursor } = result.data;
+    const appStates = await getPromptAppStates(items.map((item) => postIdFromUri(item.uri)));
+    const composed = items.map((item) => {
+        const state = appStates.get(postIdFromUri(item.uri));
+        return {
+            ...item,
+            replyCount: state?.replyCount ?? 0,
+            lastReplyAt: state?.lastReplyAt,
+            status: state?.status ?? 'live',
+        };
+    });
+
+    return c.json({ success: true as const, data: { items: composed, nextCursor } }, 200);
+});
 
 // ---------------------------------------------------------------------------
 // GET /{orgId} — org details

@@ -3,6 +3,7 @@ import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { callAntiphonyJson } from '../../../lib/antiphony-client.js';
 import type { AntiphonyPostView } from '../../../lib/antiphony-post-view.js';
 import { createPendingUpload, hashIp, extractClientIp } from '../../../lib/pending-uploads.js';
+import { validateAudioFile } from '../../../lib/audio-validation.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 import { logger } from '../../../lib/logger.js';
@@ -31,17 +32,14 @@ import { logger } from '../../../lib/logger.js';
  *   - Rows are post-scoped at write time; the reply-bind refuses a mismatch.
  */
 
-const ALLOWED_TYPES = new Set([
-    'audio/m4a',
-    'audio/x-m4a',
-    'audio/mp4',
-    'audio/mpeg',
-    'audio/webm',
-    'audio/ogg',
-    'audio/wav',
-]);
-
-const MAX_SIZE = 25 * 1024 * 1024;
+/**
+ * Size FLOOR, local to this route: the anonymous embed recorder is the one
+ * client that can hand us a zero-length "recording" when a user taps stop
+ * instantly, and staging those fills the holding area with rows that will never
+ * bind. The authenticated and system-auth uploads deliberately have no floor.
+ * Everything else (type allowlist, 25MB ceiling) comes from the shared gate in
+ * `lib/audio-validation.ts`.
+ */
 const MIN_SIZE = 512;
 
 const app = new OpenAPIHono({ defaultHook: envelopeValidationHook });
@@ -92,17 +90,18 @@ app.openapi(uploadPendingRoute, async (c) => {
         return c.json(errorEnvelope(c, 'Missing "promptId" field'), 400);
     }
 
-    if (fileField.size > MAX_SIZE) {
-        return c.json(errorEnvelope(c, 'File too large (max 25MB)'), 400);
-    }
     if (fileField.size < MIN_SIZE) {
         return c.json(errorEnvelope(c, 'File too small'), 400);
     }
 
-    const mimeType = fileField.type || 'audio/mp4';
-    if (!ALLOWED_TYPES.has(mimeType)) {
-        return c.json(errorEnvelope(c, `Unsupported audio type: ${mimeType}`), 400);
+    // Shared gate — same ceiling, same allowlist, same messages as the
+    // authenticated and system-auth uploads. Previously copied inline here,
+    // which is exactly the drift `audio-validation.ts` was extracted to stop.
+    const valid = validateAudioFile(fileField);
+    if (!valid.ok) {
+        return c.json(errorEnvelope(c, valid.message), 400);
     }
+    const { mimeType } = valid;
 
     // Verify the parent post exists BEFORE taking the bytes — otherwise anyone
     // can fill the staging area with uploads against ids that will never bind.

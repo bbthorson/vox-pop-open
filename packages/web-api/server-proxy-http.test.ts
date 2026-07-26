@@ -453,11 +453,46 @@ describe('serverProxy httpImpl — BFF reads', () => {
         global.fetch = missMock as unknown as typeof fetch;
 
         // Unique slug: getCachedOrgProfileData is `cache()`-wrapped and the
-        // core-api describe block above already memoized the common slugs.
+        // describe block above already memoized the common slugs.
         const result = await httpImpl.feeds!.getCachedOrgProfileData!('acme-g3-bff');
 
         expect(missMock.mock.calls[0][0]).toBe('https://bff.example.com/api/v1/organizations/slug/acme-g3-bff/profile');
         expect(result).toBeNull();
+    });
+
+    // The BFF serves this natively now. A REAL org must come back as data — the
+    // previous proxy could only 404, which `allowNull` turned into null and the
+    // public page turned into notFound(), so every org profile was a silent hard
+    // 404. A 404-only test would have passed throughout that outage; this is the
+    // case that would have caught it.
+    it('returns the org payload when the BFF resolves the slug', async () => {
+        sessionAbsent();
+        const hitMock = vi.fn().mockResolvedValue({
+            ok: true,
+            status: 200,
+            json: async () => ({
+                success: true,
+                data: {
+                    org: {
+                        record: {
+                            id: 'org-1',
+                            slug: 'acme-live',
+                            ownerId: 'u-owner',
+                            name: 'Acme',
+                            createdAt: new Date().toISOString(),
+                        },
+                    },
+                    prompts: [],
+                },
+            }),
+        });
+        global.fetch = hitMock as unknown as typeof fetch;
+
+        const result = await httpImpl.feeds!.getCachedOrgProfileData!('acme-live');
+
+        expect(result).not.toBeNull();
+        expect(result!.org.record.id).toBe('org-1');
+        expect(result!.prompts).toEqual([]);
     });
 
     it('routes getPromptsForOrgContext to the BFF org-prompts route (F7 G3)', async () => {
@@ -472,6 +507,33 @@ describe('serverProxy httpImpl — BFF reads', () => {
         await httpImpl.prompts!.getPromptsForOrgContext!('org-1', 20);
 
         expect(fetchMock.mock.calls[0][0]).toBe('https://bff.example.com/api/v1/organizations/org-1/prompts?limit=20');
+    });
+
+    // The org branch now parses the SAME Antiphony-composed wire shape as
+    // `getPromptsForUser` and adapts it through `adaptPrompt`. It used to parse
+    // core-api's legacy `PromptViewSchema` directly — so a correct BFF response
+    // would have failed the schema here even once the route was fixed. Pinned
+    // against the shared `promptSummaryWire` fixture so the two dashboard
+    // branches cannot drift apart on shape again.
+    it('maps org-context prompts through the Antiphony adapter, like getPromptsForUser', async () => {
+        sessionPresent('member-session');
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            status: 200,
+            json: async () => ({
+                success: true,
+                data: { items: [promptSummaryWire('org-prompt-1')], nextCursor: null },
+            }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        const result = await httpImpl.prompts!.getPromptsForOrgContext!('org-1', 20);
+
+        expect(result).toHaveLength(1);
+        expect(result[0].record.id).toBe('org-prompt-1');
+        expect(result[0].record.title).toBe('Headline');
+        expect(result[0].transcription).toBe('prompt transcript');
+        expect(result[0].replyCount).toBe(2);
     });
 
     // ---- F5: user profile + org list (the last two core-api reads on the

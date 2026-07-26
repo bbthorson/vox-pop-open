@@ -353,11 +353,11 @@ export function stubUpstream(
         return okData({ items, nextCursor: null });
     }
 
-    // Legacy org proxies (proxyGetToAntiphony) — not part of the dashboard
-    // verification surface; return an empty, well-formed list rather than 503.
-    if (method === 'GET' && /\/prompts$/.test(pathname)) {
-        return okData({ items: [], nextCursor: null });
-    }
+    // The catch-all `/\/prompts$/` branch that used to sit here is gone. It
+    // existed for the legacy org proxies (`/organizations/{orgId}/prompts` via
+    // proxyGetToAntiphony); that route is now served natively off the real
+    // `/api/v1/posts` read handled above, so the branch matched nothing and only
+    // stood to swallow a genuinely unhandled path as a silent empty list.
 
     logger.warn({ method, path: pathname }, '[antiphony-stub] unhandled path — returning 404');
     return errData(404, 'Not found (antiphony stub)');

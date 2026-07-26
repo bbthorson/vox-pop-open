@@ -2,11 +2,15 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 /**
  * Tests for the organization endpoints mounted at `/api/v1/organizations` on the
- * Vox Pop BFF. The 10 CRUD/membership/invite endpoints are served natively by
- * the relocated `OrganizationService` (mocked here via its wiring module). The
- * two legacy prompt/feed-coupled reads (`/slug/{slug}/profile`,
- * `/{orgId}/prompts`) proxy to core-api — asserted against a mocked
- * `proxyGetToAntiphony` (the client itself is unit-tested separately).
+ * Vox Pop BFF. Every route is served natively by the relocated
+ * `OrganizationService` (mocked here via its wiring module).
+ *
+ * `/{orgId}/prompts` is native too as of the org-proxy repair: a membership gate
+ * plus the same Antiphony-composed prompt read `GET /api/v1/prompts` uses,
+ * asserted against a mocked `callAntiphonyJson`. Its predecessor proxied to
+ * core-api and was tested against a mocked `proxyGetToAntiphony` — which is
+ * precisely why its breakage went unnoticed: mocking the proxy asserts the path
+ * we *send*, never that anything serves it. `/slug/{slug}/profile` is gone.
  */
 
 vi.mock('../../outbound/firebase/organization-service.js', () => ({
@@ -32,6 +36,14 @@ vi.mock('../../outbound/firebase/organization-service.js', () => ({
 
 vi.mock('../../../lib/antiphony-client.js', () => ({
     proxyGetToAntiphony: vi.fn(),
+    callAntiphonyJson: vi.fn(),
+}));
+
+vi.mock('../../outbound/firebase/prompt-app-state.js', () => ({
+    getPromptAppState: vi.fn(),
+    getPromptAppStates: vi.fn(async () => new Map()),
+    setPromptStatus: vi.fn(),
+    incrementPromptReplyCount: vi.fn(),
 }));
 
 vi.mock('../../../lib/auth/session-verifier.js', () => ({
@@ -49,7 +61,8 @@ process.env.LOG_LEVEL = 'silent';
 
 const { app } = await import('../../../app.js');
 const { organizationService } = await import('../../outbound/firebase/organization-service.js');
-const { proxyGetToAntiphony } = await import('../../../lib/antiphony-client.js');
+const { proxyGetToAntiphony, callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
+const { getPromptAppStates } = await import('../../outbound/firebase/prompt-app-state.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 
 const jsonInit = (body: unknown, extra: Record<string, string> = {}) => ({
@@ -86,13 +99,8 @@ function mkMemberView(userId: string, role: 'owner' | 'admin' | 'member' = 'memb
     } as unknown as Awaited<ReturnType<typeof organizationService.getMembers>>[number];
 }
 
-/** Canned JSON Response for a mocked proxy relay. */
-function proxyResponse(body: unknown, status = 200) {
-    return new Response(JSON.stringify(body), {
-        status,
-        headers: { 'content-type': 'application/json' },
-    });
-}
+// The `proxyResponse` helper that lived here is gone with the last proxied org
+// route; nothing in this file relays a canned upstream Response any more.
 
 describe('GET /api/v1/organizations (F5 — the viewer\'s own orgs)', () => {
     beforeEach(() => {
@@ -234,33 +242,40 @@ describe('GET /api/v1/organizations/slug/:slug', () => {
     });
 });
 
-describe('GET /api/v1/organizations/slug/:slug/profile (proxied)', () => {
+describe('GET /api/v1/organizations/slug/:slug/profile (native)', () => {
     beforeEach(() => {
         vi.resetAllMocks();
     });
 
-    it('relays the proxied profile payload (public, no auth)', async () => {
-        vi.mocked(proxyGetToAntiphony).mockResolvedValue(
-            proxyResponse({ success: true, data: { org: mkOrgView('org-1'), prompts: [], rssSummary: null } }),
-        );
+    it('returns the org with an empty prompt list, public and un-proxied', async () => {
+        vi.mocked(organizationService.getOrganizationBySlug).mockResolvedValue(mkOrgView('org-1'));
 
+        // No authorization header — this is the anonymous public page.
         const res = await app().request('/api/v1/organizations/slug/acme/profile');
 
         expect(res.status).toBe(200);
         const body = await res.json();
         expect(body.data.org.record.id).toBe('org-1');
-        expect(proxyGetToAntiphony).toHaveBeenCalledWith(
-            expect.anything(),
-            '/api/v1/organizations/slug/acme/profile',
-        );
+        expect(body.data.prompts).toEqual([]);
+        // The whole point of the repair: no hop to a platform without orgs.
+        expect(proxyGetToAntiphony).not.toHaveBeenCalled();
     });
 
-    it('relays a proxied 404 verbatim', async () => {
-        vi.mocked(proxyGetToAntiphony).mockResolvedValue(
-            proxyResponse({ success: false, error: { message: 'Organization not found' } }, 404),
-        );
+    it('404s an unknown slug', async () => {
+        vi.mocked(organizationService.getOrganizationBySlug).mockResolvedValue(null);
         const res = await app().request('/api/v1/organizations/slug/ghost/profile');
         expect(res.status).toBe(404);
+    });
+
+    // Route ordering: `/slug/{slug}/profile` must be matched before
+    // `/slug/{slug}`, or the literal `profile` tail gets eaten as a slug.
+    it('does not shadow the sibling /slug/:slug resolve route', async () => {
+        vi.mocked(organizationService.getOrganizationBySlug).mockResolvedValue(mkOrgView('org-2'));
+        const res = await app().request('/api/v1/organizations/slug/acme');
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.data.record.id).toBe('org-2');
+        expect(body.data.prompts).toBeUndefined();
     });
 });
 
@@ -300,15 +315,32 @@ describe('GET /api/v1/organizations/:orgId/members', () => {
     });
 });
 
-describe('GET /api/v1/organizations/:orgId/prompts (proxied)', () => {
+describe('GET /api/v1/organizations/:orgId/prompts (native)', () => {
     beforeEach(() => {
         vi.resetAllMocks();
+        vi.mocked(getPromptAppStates).mockResolvedValue(new Map());
     });
 
-    it('forwards auth + query and relays the proxied page', async () => {
+    const antiphonyPage = (items: unknown[]) => ({
+        ok: true,
+        status: 200,
+        data: { items, nextCursor: null },
+    });
+
+    const promptPost = (id: string) => ({
+        uri: `at://did:plc:x/dev.antiphony.audio.post/${id}`,
+        cid: 'bafy',
+        kind: 'prompt',
+        authorId: 'u-member',
+        record: { id, text: 'hi', createdAt: new Date().toISOString() },
+        viewer: { isAuthor: true, canReply: true },
+    });
+
+    it('gates on org membership, then returns the composed prompt page', async () => {
         vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-member' });
-        vi.mocked(proxyGetToAntiphony).mockResolvedValue(
-            proxyResponse({ success: true, data: { items: [], nextCursor: null } }),
+        vi.mocked(organizationService.getMemberRole).mockResolvedValue('member');
+        vi.mocked(callAntiphonyJson).mockResolvedValue(
+            antiphonyPage([promptPost('p1')]) as never,
         );
 
         const res = await app().request('/api/v1/organizations/org-1/prompts?limit=3', {
@@ -317,18 +349,54 @@ describe('GET /api/v1/organizations/:orgId/prompts (proxied)', () => {
 
         expect(res.status).toBe(200);
         const body = await res.json();
+        expect(body.data.items).toHaveLength(1);
         expect(body.data.nextCursor).toBeNull();
-        expect(proxyGetToAntiphony).toHaveBeenCalledWith(
-            expect.anything(),
-            '/api/v1/organizations/org-1/prompts',
-            { actingActor: 'u-member', forwardQuery: true },
-        );
+        // Reads Antiphony's real posts endpoint — NOT an /organizations/* path,
+        // which the platform does not serve.
+        const [, method, path] = vi.mocked(callAntiphonyJson).mock.calls[0];
+        expect(method).toBe('GET');
+        expect(path).toContain('/api/v1/posts?');
+        expect(path).toContain('kind=prompt');
+        expect(path).toContain('limit=3');
     });
 
-    it('401s at the edge (proxy not called) when no auth is provided', async () => {
+    // The gate is the security-relevant half and is the one that carries
+    // forward unchanged when this widens to org-wide listing.
+    it('403s a non-member without touching Antiphony', async () => {
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-stranger' });
+        vi.mocked(organizationService.getMemberRole).mockResolvedValue(null);
+
+        const res = await app().request('/api/v1/organizations/org-1/prompts', {
+            headers: { authorization: 'Bearer t' },
+        });
+
+        expect(res.status).toBe(403);
+        expect(callAntiphonyJson).not.toHaveBeenCalled();
+    });
+
+    it('401s at the edge when no auth is provided', async () => {
         const res = await app().request('/api/v1/organizations/org-1/prompts');
         expect(res.status).toBe(401);
-        expect(proxyGetToAntiphony).not.toHaveBeenCalled();
+        expect(organizationService.getMemberRole).not.toHaveBeenCalled();
+        expect(callAntiphonyJson).not.toHaveBeenCalled();
+    });
+
+    it('relays an upstream failure as 502 rather than throwing', async () => {
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-member' });
+        vi.mocked(organizationService.getMemberRole).mockResolvedValue('member');
+        vi.mocked(callAntiphonyJson).mockResolvedValue({
+            ok: false,
+            status: 500,
+            errorBody: { success: false, error: { message: 'boom' }, requestId: 'r' },
+        } as never);
+
+        const res = await app().request('/api/v1/organizations/org-1/prompts', {
+            headers: { authorization: 'Bearer t' },
+        });
+
+        // 500 is not in the narrow list, so it collapses to 502 — the honest
+        // "our upstream failed" code, and a status apps/web can reason about.
+        expect(res.status).toBe(502);
     });
 });
 

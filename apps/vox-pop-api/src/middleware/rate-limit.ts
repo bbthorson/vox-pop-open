@@ -230,11 +230,17 @@ export const rateLimit = (options: RateLimitOptions, customKey?: string): Middle
     return async (c, next) => {
         const xff = c.req.header('x-forwarded-for');
         const ip = extractClientIp(xff);
-        // H5 verification diagnostic (June 2026): emit the raw XFF chain + the
-        // IP we extracted so a single known-source request confirms the
-        // TRUSTED_PROXY_HOPS offset in client-ip.ts against real production
-        // traffic. Low volume (pre-beta). Remove/downgrade once confirmed.
-        logger.info(
+        // H5 hop-count detector: emits the raw XFF chain + the IP we extracted,
+        // so a known-source request can confirm the TRUSTED_PROXY_HOPS offset in
+        // client-ip.ts (which names this line as its detector — if `clientIp`
+        // starts showing a Google infra IP or `unknown`, the hop count moved).
+        //
+        // At DEBUG, not info: the offset was verified and the fix shipped
+        // 2026-07-21 (docs/tech-debt.md), and every route on this service
+        // carries a rate limit — so at info this logged a client IP on
+        // literally every request. Kept rather than deleted so the detector
+        // survives; raise the log level to re-arm it.
+        logger.debug(
             { requestId: c.get('requestId'), xff: xff ?? null, clientIp: ip },
             '[rate-limit] xff diagnostic',
         );

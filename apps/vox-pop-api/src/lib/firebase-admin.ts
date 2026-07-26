@@ -15,7 +15,8 @@ const { credential } = admin;
  *
  * The BFF owns Vox Pop app data (connector configs, organizations, screening,
  * notifications, channels, app-enrichment) and needs Firestore + Auth (bearer
- * verification). It does not touch Storage.
+ * verification), plus Storage for the one thing it stages bytes for — see
+ * `getAdminStorage()` below.
  */
 
 const appName = process.env.FIREBASE_PROJECT_ID || process.env.GCLOUD_PROJECT || 'vox-pop-api';
@@ -36,6 +37,14 @@ function getAdminApp(): admin.app.App {
     if (useEmulators) {
         process.env.FIRESTORE_EMULATOR_HOST = process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8080';
         process.env.FIREBASE_AUTH_EMULATOR_HOST = process.env.FIREBASE_AUTH_EMULATOR_HOST || '127.0.0.1:9099';
+        // Storage too — the BFF is now the ONLY service that writes to Storage
+        // (`lib/pending-uploads.ts`, the anonymous embed-redirect staging area).
+        // Without this the Admin SDK ignores the running storage emulator and
+        // `getAdminStorage().bucket()` resolves to the REAL production bucket,
+        // so a local `dev:stack` upload writes to prod. Port 9199 matches
+        // `firebase.json` and apps/web's identical line in its own bootstrap.
+        process.env.FIREBASE_STORAGE_EMULATOR_HOST =
+            process.env.FIREBASE_STORAGE_EMULATOR_HOST || '127.0.0.1:9199';
 
         const emulatorProjectId = process.env.GCLOUD_PROJECT || process.env.FIREBASE_PROJECT_ID || 'vox-pop-simple';
         adminApp = admin.initializeApp(

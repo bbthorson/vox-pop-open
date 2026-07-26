@@ -41,6 +41,7 @@ readable once it hit 1,650 lines, 85% of which was archaeology.
 | — | AT Proto profile import at signup | Optional | One-time seed from Bluesky profile (3c publish dropped) |
 | — | BFF can't mark a reply **unread** | Blocks undo on the web mark-read path | Field-delete support in the enrichment port; see § Reply read-state |
 | — | No **delete** path for a reply at any tier | Web action removed 2026-07-25 (it always 400'd) | Platform-tier post deletion in `bbthorson/antiphony`; see § Reply deletion |
+| — | Org-scoped prompts return viewer-scoped/empty content | ◑ Routes repaired 2026-07-26; feature still gated | `?orgId=` filter on `GET /posts` in `bbthorson/antiphony`, then write the facet; see § Org-scoped prompts |
 | — | `[doc-only]` tail | Parked | Named triggers; see § Deferred |
 
 ### CRM notes/tags 404'd silently — fixed 2026-07-25
@@ -602,6 +603,64 @@ always had room for it; nothing writes it. Two separate decisions:
 
 The dead `BulkActionBar.tsx` also carries an `onDelete` prop wired to nothing;
 it is unreferenced entirely and tracked separately as dead code in the UX audit.
+
+### Org-scoped prompts — the `orgId` post facet is never written or queryable — `[issue]`
+
+Raised 2026-07-26 during the BFF audit, while repairing the two org routes that
+had been proxying to Antiphony (see below for why they were broken).
+
+**The intended model** (confirmed with Brad, 2026-07-26): a post is always
+authored **by** the individual who recorded it, but may be created **under** an
+org the author belongs to, and is then visible to that org's other members — so
+relationships can be tracked across the org rather than per-person.
+
+The storage facet for exactly this already exists. `AudioPostRecordSchema`
+(`packages/shared/types/audio.ts`) carries `orgId: z.string().nullable().optional()`,
+documented as *"Optional org context (facet)"* — a storage-indexed field that is
+deliberately **not** part of the public lexicon, alongside `originAppId` and
+`authorId`.
+
+**Two things block it, and neither is in this repo's app tier:**
+
+1. **Nothing writes the facet.** `CreateAudioPostRequestSchema` has no `orgId`
+   field, and no BFF write path sets one. Every post in existence has an empty
+   facet, so even a perfect read would return nothing.
+2. **Nothing can query it.** Antiphony's `GET /api/v1/posts` accepts only
+   `kind` / `rootAuthor` / `limit` / `cursor` (verified 2026-07-17; the same
+   constraint is documented in `replies.ts` for the app-layer reply filters).
+   There is no `?orgId=` filter to call, so the read cannot be expressed.
+
+(2) is a change in **`bbthorson/antiphony`** and gates the whole feature. (1) is
+a small BFF + codec change that is pointless before (2) lands.
+
+**What ships in the meantime.** Both org routes are served natively and degrade
+honestly rather than failing:
+
+- `GET /api/v1/organizations/{orgId}/prompts` — org-membership gate (403 for
+  non-members) plus the **viewer's own** prompts. Useful, not org-wide.
+- `GET /api/v1/organizations/slug/{slug}/profile` — the org, with `prompts: []`.
+
+Both carry the rationale inline. Widening either is a query change once the
+upstream filter exists — the membership gate is already the correct gate for the
+wider result, so it does not need revisiting.
+
+**Why this was invisible.** Both routes previously proxied to core-api; when that
+was deleted (Stream 4 E2) the proxy was re-pointed at Antiphony along with
+everything else — but organizations are a Vox Pop app construct and Antiphony has
+no organizations surface at all, so both calls could only fail. Their tests
+mocked `proxyGetToAntiphony`, which asserts the path the BFF *sends* and never
+that anything serves it. Two real outages hid behind green tests:
+
+- **The dashboard crashed** for any user with an active org. `getPromptsForOrgContext`
+  reads without `allowNull`, so `getJson` threw, and the throw reached an
+  un-caught `Promise.all` in `apps/web/src/app/(dashboard)/page.tsx`.
+- **Every org profile page 404'd silently.** The proxy 404'd, `allowNull` mapped
+  that to `null`, and `apps/public`'s `[handle]` page called `notFound()` — a real
+  org rendering as "not found", indistinguishable from a bad slug.
+
+Both fixed 2026-07-26. The lesson worth keeping: a mocked proxy client tests the
+request, never the contract. Where a route's whole job is to relay, the mock
+asserts nothing about whether the other end exists.
 
 ### Per-caller voicemail greetings (caller → prompt routing) — `[doc-only]`
 

@@ -8,7 +8,6 @@ import {
     OrganizationViewSchema,
     OrgProfileDataSchema,
     ProfileViewSchema,
-    PromptViewSchema,
     PromptViewPublicSchema,
     ReplyViewPublicSchema,
 } from 'shared/types/views';
@@ -451,28 +450,42 @@ export const httpImpl = {
             async (promptId: string): Promise<PromptDataResult> => fetchPrompt(promptId),
         ),
 
-        // Org-context prompt list. Orgs are DEFERRED (single-user slice), and this
-        // is the one read still fronting the legacy org aggregation: the BFF's
-        // `/{orgId}/prompts` relays onward to the deployed core-api backend, which
-        // is decommissioned by a later ops step, not by deleting source here. Once
-        // that backend goes dark this 404s → empty list, which is the honest
-        // answer for a feature nobody's using. `getUserOrganizations` (native on
-        // the BFF) is what actually decides whether org context is ever entered.
+        // Org-context prompt list — the dashboard's branch for a viewer with an
+        // active org. The BFF now serves `/{orgId}/prompts` NATIVELY (membership
+        // gate + the same Antiphony-composed read `/api/v1/prompts` uses), so this
+        // parses the SAME wire shape as `getPromptsForUser` above and adapts it
+        // through `adaptPrompt`.
+        //
+        // It previously parsed `PromptViewSchema` directly — core-api's legacy
+        // shape — which is the tell that this path never made the Antiphony
+        // migration: the BFF's proxy had been re-pointed at a service with no
+        // organizations surface, so the call could only fail, and `getJson`
+        // throws on non-2xx without `allowNull`. That throw reached the
+        // dashboard's un-caught `Promise.all` and took the whole render down for
+        // any user with an org. Both branches now speak one dialect.
+        //
+        // `publicOnly` is accepted for signature compatibility but no longer
+        // forwarded: the BFF route scopes by membership + acting actor, and had
+        // no `publicOnly` handling on the receiving end either.
         getPromptsForOrgContext: async (
             orgId: string,
             limit: number = 20,
             lastPromptId?: string,
-            publicOnly: boolean = false,
+            _publicOnly: boolean = false,
         ): Promise<PromptsForOrgContextResult> => {
             const page = await getJson(
                 withQuery(`/api/v1/organizations/${encodeURIComponent(orgId)}/prompts`, {
                     limit,
                     cursor: lastPromptId,
-                    publicOnly: publicOnly ? 'true' : undefined,
                 }),
-                z.object({ items: z.array(PromptViewSchema), nextCursor: z.string().nullable() }),
+                z.object({ items: z.array(z.unknown()), nextCursor: z.string().nullable() }),
             );
-            return page.items;
+            const prompts: PromptsForOrgContextResult = [];
+            for (const raw of page.items) {
+                const view = adaptPrompt(raw, 'org-list');
+                if (view) prompts.push(view);
+            }
+            return prompts;
         },
     },
     feeds: {
@@ -542,10 +555,18 @@ export const httpImpl = {
             return getJson('/api/v1/people', z.array(EnrichedReplierSchema));
         },
 
-        // Aggregated org-profile page (org details + public prompts + RSS). Like
-        // `getPromptsForOrgContext`, the BFF's `/slug/{slug}/profile` relays to the
-        // deployed core-api backend — org content isn't modeled as Antiphony posts.
-        // Deferred; 404 ⇒ null (→ the page calls notFound()).
+        // Aggregated org-profile page, backing the org branch of apps/public's
+        // `[handle]` route. The BFF now serves `/slug/{slug}/profile` NATIVELY
+        // off OrganizationService.
+        //
+        // It previously proxied to core-api; after that deletion the proxy hit
+        // Antiphony, which has no organizations surface, so this 404'd — and
+        // because `allowNull` maps 404 to null, the page called `notFound()`.
+        // Every org profile has been a silent hard 404 since. `allowNull` stays:
+        // a genuinely unknown slug still 404s and still means null.
+        //
+        // `prompts` is empty until posts carry an `orgId` facet; see the BFF
+        // route's note.
         getCachedOrgProfileData: cache(async (slug: string): Promise<CachedOrgProfileDataResult> => {
             return getJson(
                 `/api/v1/organizations/slug/${encodeURIComponent(slug)}/profile`,
