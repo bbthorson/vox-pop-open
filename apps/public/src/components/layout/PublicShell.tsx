@@ -88,8 +88,14 @@ export default function PublicShell({ children }: { children: React.ReactNode })
                 {children}
             </main>
 
-            {/* Minimal footer on creator pages: privacy note (prompt only) +
-                copyright. */}
+            {/* Minimal footer on creator pages: privacy note (prompt only),
+                legal links + copyright.
+
+                The legal links are not decoration: this surface collects a
+                phone number in the reply flow, and before this the only
+                Privacy/Terms anywhere on it pointed at Google's reCAPTCHA
+                policies. They live on the marketing apex (cross-origin), hence
+                plain `<a>`. */}
             {handle && (
                 <footer className="shrink-0 w-full max-w-editorial mx-auto px-6 flex flex-col gap-4">
                     {isPromptPage && (
@@ -97,7 +103,35 @@ export default function PublicShell({ children }: { children: React.ReactNode })
                             Your response is private.
                         </p>
                     )}
-                    <div className="pt-4 pb-6 border-t border-border/50 flex flex-col items-center">
+                    <div className="pt-4 pb-6 border-t border-border/50 flex flex-col items-center gap-2">
+                        <nav className="flex items-center gap-4 text-xs text-muted-foreground">
+                            <a
+                                href={`${APP_CONFIG.MARKETING_URL}/privacy`}
+                                className="hover:text-foreground transition-colors"
+                            >
+                                Privacy
+                            </a>
+                            <a
+                                href={`${APP_CONFIG.MARKETING_URL}/terms`}
+                                className="hover:text-foreground transition-colors"
+                            >
+                                Terms
+                            </a>
+                            {/* Reader-facing way into the product. Profile
+                                pages are an indexable acquisition surface, and
+                                until now the only in-app affordance on them was
+                                the header sign-in — nothing told a visitor they
+                                could do this too. Kept off the prompt page,
+                                where the single job is recording a reply. */}
+                            {!isPromptPage && (
+                                <a
+                                    href={APP_CONFIG.MARKETING_URL}
+                                    className="hover:text-foreground transition-colors"
+                                >
+                                    Open your own line
+                                </a>
+                            )}
+                        </nav>
                         <p className="text-xs text-muted-foreground/50 text-center">
                             &copy; {new Date().getFullYear()} {APP_CONFIG.NAME}
                         </p>

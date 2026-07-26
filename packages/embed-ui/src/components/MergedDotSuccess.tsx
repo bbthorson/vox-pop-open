@@ -19,6 +19,21 @@ interface MergedDotSuccessProps {
     /** Called when "Send another" is clicked. */
     onSendAnother: () => void;
     /**
+     * Destination for the "Create your profile" CTA shown to a responder who
+     * authenticated during this session — the profile editor, which lives on
+     * the INBOX app, NOT on whichever surface rendered this component.
+     *
+     * Required as a prop precisely because embed-ui is origin-agnostic: this
+     * used to be a hardcoded relative `/settings`, which resolved against
+     * `prompts.`/`embed.` (neither serves that route) and 404'd on the single
+     * highest-value moment in the funnel. Callers pass an ABSOLUTE URL built
+     * from `APP_CONFIG.INBOX_BASE_URL`.
+     *
+     * Omit to hide the CTA entirely — better than showing a button that
+     * goes nowhere.
+     */
+    createProfileHref?: string;
+    /**
      * Link component for client-side navigation. Apps/web passes Next.js
      * `Link`; the standalone embed can omit this and the component falls
      * back to a plain `<a>` (full-page reload, which is fine because
@@ -54,6 +69,7 @@ export function MergedDotSuccess({
     creatorHandle,
     creatorDisplayName,
     onSendAnother,
+    createProfileHref,
     LinkComponent = DefaultLink,
 }: MergedDotSuccessProps) {
     const creatorName = creatorDisplayName || (creatorHandle ? `@${creatorHandle}` : null);
@@ -64,6 +80,12 @@ export function MergedDotSuccess({
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ type: 'spring', stiffness: 180, damping: 22 }}
+            // The reply landing is the one outcome a responder must not miss.
+            // Announce it: the phase swap is a pure visual transition, so
+            // without a live region a screen-reader user gets no confirmation
+            // their recording was sent.
+            role="status"
+            aria-live="polite"
         >
             {/* Merged dot — ghost-toned with a confident checkmark */}
             <DotMark
@@ -102,14 +124,19 @@ export function MergedDotSuccess({
 
             {/* Secondary actions */}
             <div className="flex flex-col items-center gap-3">
-                {isNewUser ? (
-                    <LinkComponent
-                        href="/settings"
+                {/* Plain `<a>`, not LinkComponent: `createProfileHref` is an
+                    absolute cross-origin URL (the inbox app) by contract, so
+                    there's no client-side route to push — this is always a
+                    full navigation off this origin. LinkComponent stays for
+                    the same-origin creator link below. */}
+                {isNewUser && createProfileHref ? (
+                    <a
+                        href={createProfileHref}
                         className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-primary text-primary-foreground text-sm font-medium shadow-md hover:bg-primary/90 transition-colors"
                     >
                         <UserPlus className="h-4 w-4" />
                         Create your profile
-                    </LinkComponent>
+                    </a>
                 ) : null}
 
                 <div className="flex items-center gap-5 text-sm">

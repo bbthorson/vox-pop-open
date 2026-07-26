@@ -6,10 +6,13 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { ProfileViewBasic, PromptView } from 'shared/types/views';
 import { APP_CONFIG } from '@vox-pop/web-api/config/app';
-import { Share2 } from 'lucide-react';
+import { Check, Share2 } from 'lucide-react';
+import { cn } from '@vox-pop/ui/lib/utils';
 import { useAuthAdapter, useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { jsonLd } from '@vox-pop/ui/lib/utils/json-ld';
+import { Avatar, AvatarFallback, AvatarImage } from '@vox-pop/ui/components/ui/avatar';
+import { getInitials } from '@vox-pop/ui/lib/utils/get-initials';
 import { uploadAudioViaBff } from '@vox-pop/web-api/upload-audio';
 import type { AudioEmbed } from 'shared/types/audio';
 import { BlobRefSchema } from 'shared/types/blob';
@@ -262,7 +265,34 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
 
     // Canonical URL — derived from config + prompt, not window.location, so
     // query strings (utm params, ?pending=<id>, etc.) don't leak into shares.
-    const promptUrl = `${APP_CONFIG.BASE_URL}/@${user.handle}/${prompt.record.id}`;
+    //
+    // PUBLIC_BASE_URL, not BASE_URL: this page is served by apps/public, and
+    // PUBLIC_BASE_URL is the field that means "the public capture origin"
+    // regardless of which app reads it. BASE_URL only happened to be right
+    // here because apphosting.prompts.yaml repoints it at this host — and its
+    // fallback (`localhost:3000`) is the dashboard's dev port, not ours, so an
+    // env-less run emitted share links to the wrong port.
+    const promptUrl = `${APP_CONFIG.PUBLIC_BASE_URL}/@${user.handle}/${prompt.record.id}`;
+
+    // Share confirmation for the clipboard fallback. `navigator.share` opens
+    // the OS sheet (self-evidently "something happened"); the desktop
+    // clipboard path had no feedback at all, so the button read as inert.
+    // Rendered on the button itself rather than as a corner toast — the
+    // confirmation belongs where the tap landed.
+    const [shareState, setShareState] = useState<'idle' | 'copied' | 'error'>('idle');
+    const shareResetRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    useEffect(() => {
+        return () => {
+            if (shareResetRef.current) clearTimeout(shareResetRef.current);
+        };
+    }, []);
+
+    const flashShareState = useCallback((next: 'copied' | 'error') => {
+        setShareState(next);
+        if (shareResetRef.current) clearTimeout(shareResetRef.current);
+        shareResetRef.current = setTimeout(() => setShareState('idle'), 2400);
+    }, []);
 
     const handleShare = async () => {
         if (typeof navigator === 'undefined') return;
@@ -288,9 +318,13 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
         }
 
         try {
-            await navigator.clipboard?.writeText(promptUrl);
+            if (!navigator.clipboard) throw new Error('no clipboard');
+            await navigator.clipboard.writeText(promptUrl);
+            flashShareState('copied');
         } catch {
-            /* ignore */
+            // Clipboard unavailable or denied (insecure context, permission
+            // policy). Say so rather than leaving the tap silent.
+            flashShareState('error');
         }
     };
 
@@ -321,17 +355,50 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
                 <div className="pointer-events-none absolute inset-x-0 top-2 md:top-4 z-10 mx-auto w-full max-w-editorial px-6 flex justify-end">
                     <button
                         onClick={handleShare}
-                        className="pointer-events-auto inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs text-ink-muted hover:text-ink-strong hover:bg-surface-sunken/60 transition-colors"
+                        // min-h-11 (44px): this is a real page action, and at
+                        // the old `py-1.5 text-xs` it was a ~28px box holding a
+                        // bare 16px icon on mobile.
+                        className="pointer-events-auto inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-xs text-ink-muted hover:text-ink-strong hover:bg-surface-sunken/60 transition-colors"
                         aria-label="Share this prompt"
                         data-testid="public-prompt-share-button"
                     >
-                        <Share2 className="h-4 w-4" />
-                        <span className="hidden sm:inline font-heading uppercase tracking-[0.12em]">
-                            Share
+                        {shareState === 'copied' ? (
+                            <Check className="h-4 w-4 text-success" />
+                        ) : (
+                            <Share2 className="h-4 w-4" />
+                        )}
+                        {/* The label is `hidden sm:inline` at rest so the icon
+                            stands alone on mobile, but the copy/error
+                            confirmation must be readable on every width —
+                            that's the whole point of it. */}
+                        <span
+                            className={cn(
+                                'font-heading uppercase tracking-[0.12em]',
+                                shareState === 'idle' ? 'hidden sm:inline' : 'inline',
+                                shareState === 'copied' && 'text-success',
+                                shareState === 'error' && 'text-destructive',
+                            )}
+                        >
+                            {shareState === 'copied'
+                                ? 'Link copied'
+                                : shareState === 'error'
+                                  ? 'Copy failed'
+                                  : 'Share'}
                         </span>
                     </button>
                 </div>
             )}
+
+            {/* Share outcome, announced. (The reply state machine announces
+                itself from inside ReplyDot, which owns the phase; the final
+                confirmation is on MergedDotSuccess's role="status".) */}
+            <p className="sr-only" role="status" aria-live="polite">
+                {shareState === 'copied'
+                    ? 'Link copied to clipboard.'
+                    : shareState === 'error'
+                      ? 'Could not copy the link. Copy it from the address bar instead.'
+                      : ''}
+            </p>
 
             {/* Pending-upload failure banner — shown if the handoff from the
                 embed iframe didn't succeed (expired TTL, mismatched prompt,
@@ -366,6 +433,10 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
                             creatorHandle={user.handle || undefined}
                             creatorDisplayName={user.displayName || undefined}
                             onSendAnother={resetMerge}
+                            // Absolute: the profile editor lives on the inbox
+                            // origin, not this one. A relative `/settings`
+                            // 404s here (see APP_CONFIG.INBOX_BASE_URL).
+                            createProfileHref={`${APP_CONFIG.INBOX_BASE_URL}/settings`}
                             LinkComponent={Link}
                         />
                     </motion.div>
@@ -439,6 +510,38 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
                                 }
                                 between={
                                     <div className="flex flex-col items-center gap-2 py-1">
+                                        {/* Creator byline. A visitor arriving from a
+                                            shared link previously had no way to tell
+                                            whose question this was — the only
+                                            attribution was the small centered @handle
+                                            up in the header chrome, on the page that
+                                            then asks for their phone number.
+
+                                            Deliberately compact (24px avatar, text-xs):
+                                            this layout is pinned to one viewport and
+                                            competes with two dots plus a footer, so the
+                                            byline buys context for ~28px of height. */}
+                                        <Link
+                                            href={`/@${user.handle}`}
+                                            className="group inline-flex items-center gap-2 text-ink-muted hover:text-ink-strong transition-colors"
+                                        >
+                                            <Avatar className="h-6 w-6 border border-rule/60">
+                                                <AvatarImage
+                                                    src={user.avatarUrl || undefined}
+                                                    alt=""
+                                                />
+                                                <AvatarFallback className="text-[10px] font-heading font-bold bg-surface-sunken text-ink-strong">
+                                                    {getInitials(user.displayName || user.handle)}
+                                                </AvatarFallback>
+                                            </Avatar>
+                                            <span className="text-xs">
+                                                asked by{' '}
+                                                <span className="font-medium text-ink-strong">
+                                                    {user.displayName || `@${user.handle}`}
+                                                </span>
+                                            </span>
+                                        </Link>
+
                                         {/* Override EditorialDisplay's 2rem floor — on
                                             the prompt hero we compete with two dots
                                             plus a footer in 100dvh, so the title has

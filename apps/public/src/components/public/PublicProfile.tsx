@@ -87,10 +87,26 @@ export function PublicProfile({ user, prompts }: PublicProfileProps) {
                     </div>
 
                     <div className="flex flex-col gap-2 max-w-prose">
-                        <EditorialMeta>@{user.handle}</EditorialMeta>
-                        {user.displayName && (
+                        {/* The h1 is unconditional. Rendering it only when a
+                            displayName exists left handle-only creators with NO
+                            h1 at all — the page's first heading became "Open
+                            lines" (an h2), a heading-order failure on the app's
+                            indexable surface. The @handle above is EditorialMeta
+                            (a span), so it can't stand in.
+
+                            When there's no display name the handle IS the
+                            name, so it becomes the h1 and the meta line is
+                            dropped rather than printed twice. */}
+                        {user.displayName ? (
+                            <>
+                                <EditorialMeta>@{user.handle}</EditorialMeta>
+                                <EditorialDisplay as="h1" className="max-w-full">
+                                    {user.displayName}
+                                </EditorialDisplay>
+                            </>
+                        ) : (
                             <EditorialDisplay as="h1" className="max-w-full">
-                                {user.displayName}
+                                @{user.handle}
                             </EditorialDisplay>
                         )}
                         {user.bio && (

@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { User, LogIn } from 'lucide-react';
 import { Button } from '@vox-pop/ui/components/ui/button';
+import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 import { useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 
 /**
@@ -25,6 +26,12 @@ export function PublicPromptHeaderHandle({ handle }: { handle: string }) {
  * Login/profile action for the right side of the header on public pages.
  * Shows a profile icon linking to dashboard if authenticated,
  * or a sign-in link if not.
+ *
+ * Both destinations live on the INBOX origin (apps/web), not this app — so
+ * they're absolute `<a>` hrefs, not `next/link`. A relative `/login` here
+ * resolves against `prompts.voxpop.audio`, which has no such route: it falls
+ * through to the `[handle]` catch-all, fails handle resolution, and 404s. See
+ * `APP_CONFIG.INBOX_BASE_URL`.
  */
 export function PublicPageHeaderAction() {
   // Read-state migration onto the AuthPort (Phase C). `useAuthState()`'s
@@ -39,19 +46,19 @@ export function PublicPageHeaderAction() {
   if (authState.status === 'signed-in') {
     return (
       <Button variant="ghost" size="icon" asChild title="My Dashboard" aria-label="My Dashboard">
-        <Link href="/dashboard">
+        <a href={`${APP_CONFIG.INBOX_BASE_URL}/dashboard`}>
           <User className="h-5 w-5" />
-        </Link>
+        </a>
       </Button>
     );
   }
 
   return (
     <Button variant="ghost" size="sm" asChild>
-      <Link href="/login" className="flex items-center gap-1.5">
+      <a href={`${APP_CONFIG.INBOX_BASE_URL}/login`} className="flex items-center gap-1.5">
         <LogIn className="h-4 w-4" />
         <span className="hidden sm:inline">Sign in</span>
-      </Link>
+      </a>
     </Button>
   );
 }

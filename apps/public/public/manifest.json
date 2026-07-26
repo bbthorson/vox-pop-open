@@ -1,7 +1,7 @@
 {
   "name": "Vox Pop",
   "short_name": "VoxPop",
-  "description": "Audio messaging for creators and communities. Collect, manage, and showcase listener audio.",
+  "description": "Listen to prompts from creators and reply in your own voice.",
   "icons": [
     {
       "src": "/icons/icon-192x192.png",
@@ -33,32 +33,5 @@
   "scope": "/",
   "background_color": "#0A0F1A",
   "theme_color": "#F65831",
-  "orientation": "portrait-primary",
-  "gcm_sender_id": "103953800507",
-  "shortcuts": [
-    {
-      "name": "Dashboard",
-      "short_name": "Dashboard",
-      "description": "View your personalized dashboard",
-      "url": "/dashboard/prompts",
-      "icons": [
-        {
-          "src": "/icons/icon-192x192.png",
-          "sizes": "192x192"
-        }
-      ]
-    },
-    {
-      "name": "New Prompt",
-      "short_name": "New Prompt",
-      "description": "Create a new audio prompt",
-      "url": "/prompts/new",
-      "icons": [
-        {
-          "src": "/icons/icon-192x192.png",
-          "sizes": "192x192"
-        }
-      ]
-    }
-  ]
+  "orientation": "portrait-primary"
 }

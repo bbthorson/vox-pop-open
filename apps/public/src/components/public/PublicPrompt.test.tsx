@@ -79,8 +79,6 @@ vi.mock('./TwoDotsAuthContext', () => ({
     authGate: { isActive: false, handlers: null },
     requestAuth: vi.fn(),
     dismissAuth: vi.fn(),
-    bottomDotAction: null,
-    setBottomDotAction: vi.fn(),
     mergeState: null,
     setMergeState: vi.fn(),
     resetMerge: vi.fn(),

@@ -8,7 +8,6 @@ import {
     SheetTitle,
     SheetDescription,
 } from '@vox-pop/ui/components/ui/sheet';
-import { Loader2 } from 'lucide-react';
 import { AuthGate } from './AuthGate';
 import { useTwoDotsAuth } from './TwoDotsAuthContext';
 
@@ -19,9 +18,10 @@ import { useTwoDotsAuth } from './TwoDotsAuthContext';
  * area between the two dots. In the editorial layout the dots and the
  * prompt hero stay visible while the sheet slides up, anchoring the user.
  *
- * Reads `bottomDotAction` from TwoDotsAuthContext — when AuthGate is on
- * the `dialpad` phase and digits are complete, it publishes a `dial`
- * action that we surface as the sheet's primary footer button.
+ * (Historical note: this used to document reading a `bottomDotAction` from
+ * TwoDotsAuthContext and surfacing it as "the sheet's primary footer button".
+ * No such footer was ever built — AuthGate renders its own actions inline —
+ * so the whole channel was write-only and has been removed.)
  */
 export function AuthGateSheet() {
     const { authGate } = useTwoDotsAuth();
@@ -55,29 +55,13 @@ export function AuthGateSheet() {
                 </SheetHeader>
 
                 <div className="mt-4 flex flex-col items-center">
-                    {handlers && (
-                        <AuthGate
-                            onAuthenticated={handlers.onAuthenticated}
-                            onCancel={handlers.onCancel}
-                        />
-                    )}
+                    {/* Cancellation is handled by `onOpenChange` above (close
+                        button, backdrop, Esc) — the gate doesn't take a
+                        callback for it. */}
+                    {handlers && <AuthGate onAuthenticated={handlers.onAuthenticated} />}
                 </div>
 
             </SheetContent>
         </Sheet>
-    );
-}
-
-/**
- * Small inline indicator shown on the prompt page while the auth gate is
- * open — replaces the idle reply dot so the user knows their recorded audio
- * is safe while they authenticate.
- */
-export function AuthGatePendingIndicator() {
-    return (
-        <div className="flex flex-col items-center gap-2">
-            <Loader2 className="h-6 w-6 text-accent-warm animate-spin" aria-hidden="true" />
-            <span className="text-xs text-ink-muted">Recording saved</span>
-        </div>
     );
 }

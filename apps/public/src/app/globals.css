@@ -6,7 +6,14 @@
    .theme-editorial, .dark .theme-editorial. Lifted into a shared
    workspace package so apps/embed (future Vite app) consumes the
    same values. The non-token rules below (resets, fonts, focus,
-   scrollbar, recaptcha hide, animations) stay apps/web-specific. */
+   scrollbar, recaptcha hide) are this app's own.
+
+   This file started as a copy of apps/web's globals.css and carried ~115
+   lines of dashboard-only animation with it — the 2.4s voxpop-rotary
+   loader, shimmer, fade-in/slide-up/scale-in, pulse-opacity and the
+   [data-recording] breathing glow. None were referenced anywhere in
+   apps/public or in the shipped @vox-pop/ui / @vox-pop/embed-ui bundles,
+   so they've been dropped rather than kept "just in case". */
 @import "@vox-pop/design-tokens/tokens.css";
 
 /* Hide the floating reCAPTCHA badge — required text attribution is shown inline instead.
@@ -58,230 +65,28 @@
 
 @layer utilities {
 
-  /* Fade In Animation */
-  @keyframes fade-in {
-    from {
-      opacity: 0;
-    }
-
-    to {
-      opacity: 1;
-    }
-  }
-
-  .animate-fade-in {
-    animation: fade-in 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  }
-
-  /* Slide Up Animation */
-  @keyframes slide-up {
-    from {
-      opacity: 0;
-      transform: translateY(10px);
-    }
-
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-
-  .animate-slide-up {
-    animation: slide-up 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  }
-
-  /* Scale In Animation */
-  @keyframes scale-in {
-    from {
-      opacity: 0;
-      transform: scale(0.95);
-    }
-
-    to {
-      opacity: 1;
-      transform: scale(1);
-    }
-  }
-
-  .animate-scale-in {
-    animation: scale-in 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  }
-
-  /* Pulse Opacity */
-  @keyframes pulse-opacity {
-
-    0%,
-    100% {
-      opacity: 1;
-    }
-
-    50% {
-      opacity: 0.5;
-    }
-  }
-
-  .animate-pulse-opacity {
-    animation: pulse-opacity 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-  }
-
-  /* Shimmer for loading states */
-  @keyframes shimmer {
-    0% {
-      background-position: -1000px 0;
-    }
-
-    100% {
-      background-position: 1000px 0;
-    }
-  }
-
-  .animate-shimmer {
-    animation: shimmer 2s infinite;
-    background: linear-gradient(to right,
-        hsl(var(--muted)) 0%,
-        hsl(var(--accent)) 50%,
-        hsl(var(--muted)) 100%);
-    background-size: 1000px 100%;
-  }
-
-  /* Breathing Glow (for recording indicator) */
-  [data-recording="true"] {
-    border-radius: var(--radius);
-    animation: breathing-glow 3s infinite ease-in-out;
-  }
-
-  @keyframes breathing-glow {
-    0% {
-      box-shadow: 0 0 0 0 hsl(var(--primary) / 0);
-    }
-
-    50% {
-      box-shadow: 0 0 30px 5px hsl(var(--primary) / 0.3);
-    }
-
-    100% {
-      box-shadow: 0 0 0 0 hsl(var(--primary) / 0);
-    }
-  }
-
-  /* Smooth transitions */
-  .transition-all-smooth {
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  }
-
-  /* =========================================================================
-   * VOX POP Rotary Loading Animation (2.4s total)
+  /*
+   * Reduced-motion safety net.
    *
-   * Timeline:
-   *   0–100ms   fade in letters at circle positions
-   *   100–700ms hold circle (rotary dial visible)
-   *   700–900ms dial winds -25°
-   *   900–1300ms letters collapse to VOX/POP grid, dial unwinds
-   *   1300–1600ms hold wordmark (readable)
-   *   1600–1900ms letters fade out
-   *   1700–2200ms dots grow from O positions
-   *   2200–2400ms dots settle (overshoot bounce)
-   * ========================================================================= */
-
-  .voxpop-rotary {
-    animation: voxpop-dial 2.4s ease-in-out forwards;
-  }
-
-  .voxpop-letter {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    font-family: var(--font-arvo), 'Arvo', serif;
-    font-weight: 700;
-    font-size: 1.25rem;
-    line-height: 1;
-    color: hsl(var(--foreground));
-    opacity: 0;
-    pointer-events: none;
-    animation: voxpop-collapse 2.4s ease-in-out forwards;
-  }
-
-  .voxpop-dot {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: 80px;
-    height: 80px;
-    border-radius: 50%;
-    border: 2px solid hsl(var(--border));
-    background: hsl(var(--muted) / 0.3);
-    opacity: 0;
-    pointer-events: none;
-    animation: voxpop-dot-reveal 2.4s ease-out forwards;
-  }
-
-  /* Container rotation — subtle dial-winding during collapse */
-  /* 0-29% still, 29-38% wind to -25°, 38-54% unwind back */
-  @keyframes voxpop-dial {
-    0%, 29% { transform: rotate(0deg); }
-    38%     { transform: rotate(-25deg); }
-    54%, 100% { transform: rotate(0deg); }
-  }
-
-  /* Letters: fade in at circle → hold → translate to grid → hold → fade out */
-  @keyframes voxpop-collapse {
-    /* 0-4%: invisible at circle position */
-    0% {
-      opacity: 0;
-      transform: translate(-50%, -50%) translate(var(--vp-cx), var(--vp-cy));
-    }
-    /* 4%=100ms: fade in */
-    4% {
-      opacity: 1;
-      transform: translate(-50%, -50%) translate(var(--vp-cx), var(--vp-cy));
-    }
-    /* 29%=700ms: hold circle */
-    29% {
-      opacity: 1;
-      transform: translate(-50%, -50%) translate(var(--vp-cx), var(--vp-cy));
-    }
-    /* 54%=1300ms: arrived at grid */
-    54% {
-      opacity: 1;
-      transform: translate(-50%, -50%) translate(var(--vp-gx), var(--vp-gy));
-    }
-    /* 67%=1600ms: hold wordmark */
-    67% {
-      opacity: 1;
-      transform: translate(-50%, -50%) translate(var(--vp-gx), var(--vp-gy));
-    }
-    /* 79%=1900ms: faded out */
-    79% {
-      opacity: 0;
-      transform: translate(-50%, -50%) translate(var(--vp-gx), var(--vp-gy));
-    }
-    100% {
-      opacity: 0;
-      transform: translate(-50%, -50%) translate(var(--vp-gx), var(--vp-gy));
-    }
-  }
-
-  /* Dots: appear at O grid position → scale up to full dot size */
-  @keyframes voxpop-dot-reveal {
-    /* 0-71%=1700ms: invisible */
-    0%, 71% {
-      opacity: 0;
-      transform: translate(-50%, -50%) translate(0px, var(--vp-gy)) scale(0);
-    }
-    /* 83%=2000ms: growing */
-    83% {
-      opacity: 1;
-      transform: translate(-50%, -50%) translate(0px, var(--vp-dot-y)) scale(0.6);
-    }
-    /* 92%=2200ms: overshoot */
-    92% {
-      opacity: 1;
-      transform: translate(-50%, -50%) translate(0px, var(--vp-dot-y)) scale(1.05);
-    }
-    /* 96-100%: settle */
-    96%, 100% {
-      opacity: 1;
-      transform: translate(-50%, -50%) translate(0px, var(--vp-dot-y)) scale(1);
+   * Framer Motion is handled at the component level (`MotionConfig
+   * reducedMotion="user"` on both page components, `useReducedMotion` inside
+   * ReplyDot/ListenDot), but CSS transitions/animations were never covered —
+   * `prefers-reduced-motion` appeared nowhere in this app or in the token
+   * package. Public pages lean on CSS `transition-colors`/`animate-pulse` for
+   * hovers and loading skeletons, so honour the OS setting for those too.
+   *
+   * Not `animation: none`: killing animations outright can strand a component
+   * mid-keyframe. Collapsing the duration lets them run to their end state
+   * instantly, which is the behaviour the media query is meant to produce.
+   */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
     }
   }
 }

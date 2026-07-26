@@ -532,6 +532,28 @@ export function ReplyDot({
     const hasRecordedContent = audioBlob !== null;
     const effectiveDotVariant: DotMarkVariant = hasRecordedContent ? 'filled' : dotVariant;
 
+    // Spoken status for each phase. The visual language here is icon-only
+    // controls swapping inside a circle — nothing a screen reader announces on
+    // its own — so without this a non-sighted responder can't tell whether
+    // recording started, whether their audio was captured, or whether the
+    // reply is uploading. `null` = nothing worth saying (idle is self-evident
+    // from the labelled record button; success is announced by the caller's
+    // confirmation screen, which carries its own role="status").
+    const phaseAnnouncement: string | null = (() => {
+        switch (phase) {
+            case 'recording':
+                return 'Recording. Activate the stop button when you are done.';
+            case 'review':
+                return 'Recording captured. Play it back, discard it, or send your reply.';
+            case 'authenticating':
+                return 'Recording saved. Verify your phone number to send it.';
+            case 'sending':
+                return 'Sending your reply.';
+            default:
+                return null;
+        }
+    })();
+
     const isReview = phase === 'review';
     // Distance from the dot's center to the inner edge of each flank button.
     // Derived from the *shrunken* review radius so the buttons hug the smaller
@@ -545,6 +567,12 @@ export function ReplyDot({
         // positioned siblings of the dot, so they escape the dot's
         // `overflow-hidden` clip and overflow the cluster symmetrically.
         <div className="relative flex items-center justify-center">
+            {/* Phase announcements. Visually hidden, polite so it never
+                interrupts — the visible UI is icon-only and silent otherwise. */}
+            <p className="sr-only" role="status" aria-live="polite">
+                {phaseAnnouncement ?? ''}
+            </p>
+
             {/* Dot wrapper — scales the whole circle down in review. Kept as a
                 separate element from DotMark so its transform never collides
                 with DotMark's `layout` animation (the merge handoff). */}

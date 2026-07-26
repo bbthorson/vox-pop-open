@@ -1,4 +1,4 @@
-import { redirect, notFound } from 'next/navigation';
+import { notFound } from 'next/navigation';
 import { Metadata } from 'next';
 import { serverProxy } from '@vox-pop/web-api/server-proxy';
 import { PublicProfile } from '@/components/public/PublicProfile';
@@ -60,46 +60,51 @@ export default async function UserProfilePage({ params }: UserProfilePageProps) 
     handle = decodeURIComponent(handle).toLowerCase().replace(/^@/, '');
   }
 
-  try {
-    const resolution = await serverProxy.feeds.getCachedHandleResolution(handle);
+  // Data fetching is the only thing inside the try. `notFound()` works by
+  // THROWING a Next control-flow signal, so calling it from inside a try whose
+  // catch swallowed everything (the previous shape) meant no unknown handle
+  // ever reached not-found.tsx: it was caught and turned into `redirect('/')`,
+  // which lands on a root this app has no page for. The visitor lost the URL
+  // they typed, crawlers saw 307→404 instead of a clean 404, and a genuine BFF
+  // failure rendered "profile not found" instead of error.tsx — so the styled
+  // error boundary (which reports to Error Reporting) was unreachable here.
+  //
+  // Now: resolve inside, decide outside. A thrown backend error propagates to
+  // error.tsx; a resolved-but-missing profile falls through to notFound().
+  const resolution = await serverProxy.feeds.getCachedHandleResolution(handle);
 
-    if (!resolution) {
-      notFound();
-    }
-
-    if (resolution.type === 'user') {
-      // Existing user profile flow
-      const profileData = await serverProxy.feeds.getCachedUserProfileData(handle);
-
-      if (!profileData || !profileData.profileUser) {
-        notFound();
-      }
-
-      const { profileUser, allPromptsWithReplies } = profileData;
-      const activePrompts = allPromptsWithReplies.filter(
-        (prompt) => prompt.record.status === 'live'
-      );
-
-      return <PublicProfile user={profileUser} prompts={activePrompts} />;
-    }
-
-    // Org profile flow
-    const orgData = await serverProxy.feeds.getCachedOrgProfileData(handle);
-
-    if (!orgData) {
-      notFound();
-    }
-
-    return (
-      <OrgPublicProfile
-        org={orgData.org}
-        prompts={orgData.prompts}
-      />
-    );
-  } catch (error) {
-    console.error(`Error rendering profile page for handle ${handle}:`, error);
-    redirect('/');
+  if (!resolution) {
+    notFound();
   }
+
+  if (resolution.type === 'user') {
+    const profileData = await serverProxy.feeds.getCachedUserProfileData(handle);
+
+    if (!profileData || !profileData.profileUser) {
+      notFound();
+    }
+
+    const { profileUser, allPromptsWithReplies } = profileData;
+    const activePrompts = allPromptsWithReplies.filter(
+      (prompt) => prompt.record.status === 'live'
+    );
+
+    return <PublicProfile user={profileUser} prompts={activePrompts} />;
+  }
+
+  // Org profile flow
+  const orgData = await serverProxy.feeds.getCachedOrgProfileData(handle);
+
+  if (!orgData) {
+    notFound();
+  }
+
+  return (
+    <OrgPublicProfile
+      org={orgData.org}
+      prompts={orgData.prompts}
+    />
+  );
 }
 
 export const revalidate = 60;

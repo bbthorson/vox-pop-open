@@ -26,6 +26,13 @@ export default async function OgImage({
     const handle = decodeURIComponent(rawHandle).toLowerCase().replace(/^@/, '');
 
     const baseUrl = APP_CONFIG.BASE_URL;
+
+    // Host printed as the card's CTA. Derived from MARKETING_URL (the product's
+    // front door) — `APP_CONFIG.DOMAIN` still defaults to the pre-cutover
+    // `voxpop.com`, so every shared prompt card was advertising a domain that
+    // isn't ours any more.
+    const brandHost = APP_CONFIG.MARKETING_URL.replace(/^https?:\/\//i, '');
+
     const [arvoData, rubikData] = await Promise.all([
         fetch(`${baseUrl}${BRAND_FONTS.files.heading}`).then(r => r.arrayBuffer()),
         fetch(`${baseUrl}${BRAND_FONTS.files.body}`).then(r => r.arrayBuffer()),
@@ -184,7 +191,7 @@ export default async function OgImage({
                         marginTop: '16px',
                     }}
                 >
-                    Tap to listen and reply · {APP_CONFIG.DOMAIN}
+                    Tap to listen and reply · {brandHost}
                 </div>
             </div>
         ),

@@ -1,6 +1,7 @@
 const domain = process.env.NEXT_PUBLIC_APP_DOMAIN || 'voxpop.com';
 const publicBaseUrl = (process.env.NEXT_PUBLIC_PUBLIC_BASE_URL || 'https://prompts.voxpop.audio').replace(/\/+$/, '');
 const embedBaseUrl = (process.env.NEXT_PUBLIC_EMBED_BASE_URL || 'https://embed.voxpop.audio').replace(/\/+$/, '');
+const inboxBaseUrl = (process.env.NEXT_PUBLIC_INBOX_BASE_URL || 'https://inbox.voxpop.audio').replace(/\/+$/, '');
 
 export const APP_CONFIG = {
     BASE_URL: process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000',
@@ -32,6 +33,22 @@ export const APP_CONFIG = {
      * are NOT framable cross-origin. Override per-env via NEXT_PUBLIC_EMBED_BASE_URL.
      */
     EMBED_BASE_URL: embedBaseUrl,
+    /**
+     * Inbox / dashboard origin (apps/web — the `inbox.` host). This is the app
+     * that owns `/login`, `/dashboard`, `/settings` and `/prompts/*`.
+     *
+     * apps/web itself runs ON this origin, so there `BASE_URL === INBOX_BASE_URL`
+     * and relative links work. The other surfaces (apps/public, apps/embed) are
+     * SEPARATE origins whose `BASE_URL` is their own host — a relative `/login`
+     * there resolves against `prompts.`/`embed.`, which serve no such route (it
+     * falls through to the `[handle]` catch-all and 404s). Any cross-app
+     * navigation from those surfaces MUST be an absolute URL built from this
+     * value, and rendered as a plain `<a>` rather than a `next/link` (there is no
+     * shared router across origins).
+     *
+     * Override per-env via NEXT_PUBLIC_INBOX_BASE_URL.
+     */
+    INBOX_BASE_URL: inboxBaseUrl,
     /** Primary domain for user handles (e.g. user.voxpop.com) */
     DOMAIN: domain,
     /** App display name */

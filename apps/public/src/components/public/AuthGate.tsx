@@ -9,7 +9,7 @@ import { describeAuthError } from '@vox-pop/web-auth/lib/auth/auth-error-message
 import { usePhoneOtpFlow } from '@vox-pop/web-auth/components/auth/use-phone-otp-flow';
 import { PhoneInput } from '@vox-pop/web-auth/components/auth/PhoneInput';
 import { formatPhone } from '@vox-pop/web-auth/lib/phone-format';
-import { useTwoDotsAuth } from './TwoDotsAuthContext';
+import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 import { OtpInput } from './OtpInput';
 import { Button } from '@vox-pop/ui/components/ui/button';
 
@@ -23,8 +23,13 @@ type AuthGatePhase =
 interface AuthGateProps {
     /** Called when auth is complete and the user is verified. */
     onAuthenticated: () => void;
-    /** Called when user wants to cancel auth and go back. */
-    onCancel: () => void;
+    /**
+     * No `onCancel` here: cancellation is the SHEET's concern, not the gate's.
+     * `AuthGateSheet` wires Radix's `onOpenChange` (close button, backdrop, Esc)
+     * straight to the context's `handlers.onCancel`. The gate used to take the
+     * callback only to publish it on a `bottomDotAction` channel that nothing
+     * ever rendered — see TwoDotsAuthContext's historical note.
+     */
 }
 
 /**
@@ -34,11 +39,11 @@ interface AuthGateProps {
  * submit a reply. Handles returning users (confirm), new users (dialpad →
  * OTP), and session creation. The phases slide up/down via Framer Motion.
  *
- * The phone-OTP mechanics (dialpad input + send + verify + confirmation
- * handle) are shared with `LoginWidget` via `usePhoneOtpFlow` + `<PhoneInput>`;
- * this component owns only its bottom-sheet specifics: the returning-user
- * `confirm` phase, session creation, the `TwoDotsAuthContext` bottom-dot
- * wiring, and the `onAuthenticated`/`onCancel` callbacks.
+ * The phone-OTP mechanics (dialpad input + send + verify + resend +
+ * confirmation handle) are shared with `LoginWidget` via `usePhoneOtpFlow` +
+ * `<PhoneInput>`; this component owns only its bottom-sheet specifics: the
+ * returning-user `confirm` phase, session creation, and the
+ * `onAuthenticated`/`onCancel` callbacks.
  *
  * Off-domain embed auth used to happen here too (via a popup flow) — that
  * was replaced by the embed-redirect flow (see `ReplyDot` embed path +
@@ -46,9 +51,7 @@ interface AuthGateProps {
  */
 export function AuthGate({
     onAuthenticated,
-    onCancel,
 }: AuthGateProps) {
-    const { setBottomDotAction } = useTwoDotsAuth();
     const authenticatedApi = useAuthenticatedApi();
     // Read auth state via the port; `user` here is the canonical
     // `{ uid, phoneNumber }` (this gate only reads `user.phoneNumber`).
@@ -67,12 +70,25 @@ export function AuthGate({
         error: otpError,
         sendOtp,
         verifyOtp,
+        // The hook has owned a cooldown-gated resend all along (and apps/web's
+        // LoginWidget surfaces it); this gate just never read it, so an
+        // undelivered SMS was a dead end on the last step before a captured
+        // recording becomes a reply.
+        resend,
+        resendCooldown,
     } = usePhoneOtpFlow();
 
     const isReturningUser = user && !!user.phoneNumber;
     const [phase, setPhase] = useState<AuthGatePhase>(() =>
         isReturningUser ? 'confirm' : 'dialpad'
     );
+
+    // Set once the user explicitly asks for the dialpad from the confirm
+    // screen ("Use a different number"). Without it the auto-promotion below
+    // would bounce them straight back to `confirm` — `isReturningUser` is still
+    // true, so the effect would fire on the very next render and the button
+    // would appear to do nothing.
+    const [dialpadRequested, setDialpadRequested] = useState(false);
 
     // The `phase` initializer runs once on mount. If the gate mounts before
     // auth has settled (e.g. the `?pending=` embed handoff opens the sheet
@@ -82,10 +98,10 @@ export function AuthGate({
     // moves dialpad → confirm (the always-correct direction for a returning
     // user); never interferes with the otp/verifying/ready phases.
     useEffect(() => {
-        if (isReturningUser && phase === 'dialpad') {
+        if (isReturningUser && phase === 'dialpad' && !dialpadRequested) {
             setPhase('confirm');
         }
-    }, [isReturningUser, phase]);
+    }, [isReturningUser, phase, dialpadRequested]);
 
     // The `confirm` phase (returning user) is separate from the OTP flow, so
     // it carries its own in-flight + error state rather than the hook's.
@@ -132,11 +148,6 @@ export function AuthGate({
         // On failure the hook sets `otpError`, rendered below the dialpad.
     }, [sendOtp, phoneDigits]);
 
-    // Keep the bottom dot in cancel mode across all phases
-    useEffect(() => {
-        setBottomDotAction({ mode: 'cancel', onTrigger: onCancel });
-    }, [phase, setBottomDotAction, onCancel]);
-
     // Handle OTP verification. The hook confirms the code (atomically signing
     // in / creating the account); we then create the session and proceed.
     const handleVerifyOtp = useCallback(async (code: string) => {
@@ -177,7 +188,7 @@ export function AuthGate({
                                 {formatPhone(user.phoneNumber)}
                             </span>
                         </div>
-                        <div className="flex items-center gap-3 mt-1">
+                        <div className="flex flex-col items-center gap-2 mt-1">
                             <motion.button
                                 type="button"
                                 onClick={handleConfirm}
@@ -188,6 +199,26 @@ export function AuthGate({
                             >
                                 {isConfirming ? 'Connecting...' : "That's me"}
                             </motion.button>
+                            {/* Same dead-end shape as the missing OTP resend:
+                                "That's me" was the ONLY action here, so a
+                                returning user on a shared device — or whose
+                                number has changed — could either reply as
+                                someone else or abandon the reply. */}
+                            {!isConfirming && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        // Latch the intent so the
+                                        // returning-user auto-promotion doesn't
+                                        // pull them straight back here.
+                                        setDialpadRequested(true);
+                                        setPhase('dialpad');
+                                    }}
+                                    className="text-xs text-ink-subtle hover:text-ink-strong transition-colors"
+                                >
+                                    Use a different number
+                                </button>
+                            )}
                         </div>
                         {confirmError && (
                             <p className="text-xs text-destructive">{confirmError}</p>
@@ -226,6 +257,35 @@ export function AuthGate({
                             {isProcessing && <Loader2 className="animate-spin h-4 w-4 mr-2" />}
                             Send code
                         </Button>
+                        {/* Consent disclosure. This is the moment we collect a
+                            phone number, and until now the only legal links on
+                            the entire surface pointed at GOOGLE's policies —
+                            our own terms weren't linked anywhere. The wording
+                            is restored from the retired DialPad, which held the
+                            only version of it and stopped rendering when this
+                            gate moved to the shared PhoneInput. */}
+                        <p className="text-[11px] text-ink-subtle text-center leading-snug">
+                            By verifying, you agree the creator may contact you
+                            about their content, per our{' '}
+                            <a
+                                href={`${APP_CONFIG.MARKETING_URL}/privacy`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="underline underline-offset-2 hover:text-ink-muted"
+                            >
+                                Privacy Policy
+                            </a>
+                            {' and '}
+                            <a
+                                href={`${APP_CONFIG.MARKETING_URL}/terms`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="underline underline-offset-2 hover:text-ink-muted"
+                            >
+                                Terms
+                            </a>
+                            .
+                        </p>
                         <p className="text-[11px] text-ink-subtle text-center">
                             Protected by reCAPTCHA{' '}
                             <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Privacy</a>
@@ -251,6 +311,8 @@ export function AuthGate({
                             isVerifying={isProcessing}
                             error={otpError ? describeAuthError(otpError).message : null}
                             phoneNumber={formatPhone(sentPhoneNumber) || undefined}
+                            onResend={() => void resend()}
+                            resendCooldown={resendCooldown}
                             onBack={() => {
                                 setPhase('dialpad');
                             }}

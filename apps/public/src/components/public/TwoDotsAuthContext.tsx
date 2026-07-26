@@ -12,14 +12,6 @@ interface AuthGateState {
     } | null;
 }
 
-/** Bottom dot action state — what the bottom dot should show/do in auth mode */
-interface BottomDotAction {
-    /** 'cancel' shows X, 'dial' shows Phone icon */
-    mode: 'cancel' | 'dial';
-    /** Trigger function for the current mode */
-    onTrigger: () => void;
-}
-
 /** Merge animation state — dots come together after successful reply */
 export interface MergeState {
     phase: 'merging' | 'merged';
@@ -33,10 +25,6 @@ interface TwoDotsAuthContextValue {
     requestAuth: (onAuthenticated: () => void, onCancel: () => void) => void;
     /** Called when auth completes or is cancelled. */
     dismissAuth: () => void;
-    /** Current bottom dot action (set by AuthGate, read by AuthGateSheet) */
-    bottomDotAction: BottomDotAction | null;
-    /** Called by AuthGate to update what the bottom dot does. */
-    setBottomDotAction: (action: BottomDotAction | null) => void;
     /** Merge animation state — dots combine after successful submission. */
     mergeState: MergeState | null;
     /** Trigger the dots-merge animation after successful submission. */
@@ -57,14 +45,16 @@ const TwoDotsAuthContext = createContext<TwoDotsAuthContextValue | null>(null);
  *
  * (Historical note: `bearerToken`/`setBearerToken` lived here to ferry
  * embed popup-auth tokens. The popup flow was removed in the
- * embed-redirect redesign — pending uploads + top-frame nav replaced it.)
+ * embed-redirect redesign — pending uploads + top-frame nav replaced it.
+ * `bottomDotAction`/`setBottomDotAction` also lived here, for a bottom-dot
+ * affordance that was never built: AuthGate wrote to it on every phase
+ * change and nothing ever read it back.)
  */
 export function TwoDotsAuthProvider({ children }: { children: React.ReactNode }) {
     const [authGate, setAuthGate] = useState<AuthGateState>({
         isActive: false,
         handlers: null,
     });
-    const [bottomDotAction, setBottomDotAction] = useState<BottomDotAction | null>(null);
     const [mergeState, setMergeState] = useState<MergeState | null>(null);
 
     const resetMerge = useCallback(() => {
@@ -80,19 +70,16 @@ export function TwoDotsAuthProvider({ children }: { children: React.ReactNode })
 
     const dismissAuth = useCallback(() => {
         setAuthGate({ isActive: false, handlers: null });
-        setBottomDotAction(null);
     }, []);
 
     const value = useMemo(() => ({
         authGate,
         requestAuth,
         dismissAuth,
-        bottomDotAction,
-        setBottomDotAction,
         mergeState,
         setMergeState,
         resetMerge,
-    }), [authGate, requestAuth, dismissAuth, bottomDotAction, mergeState, resetMerge]);
+    }), [authGate, requestAuth, dismissAuth, mergeState, resetMerge]);
 
     return (
         <TwoDotsAuthContext.Provider value={value}>

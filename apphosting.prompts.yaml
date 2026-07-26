@@ -52,6 +52,17 @@ env:
     availability:
       - BUILD
       - RUNTIME
+  # Inbox/dashboard origin (apps/web). This app links OUT to it — header
+  # sign-in, the dashboard icon, and the post-reply "Create your profile" CTA —
+  # and none of those routes exist here. They were relative paths until now,
+  # which meant `/login` etc. resolved against `prompts.`, fell through to the
+  # `[handle]` catch-all, failed handle resolution and 404'd. Absolute now, via
+  # APP_CONFIG.INBOX_BASE_URL.
+  - variable: NEXT_PUBLIC_INBOX_BASE_URL
+    value: "https://inbox.voxpop.audio"
+    availability:
+      - BUILD
+      - RUNTIME
   # ── Vox Pop BFF (`@vox-pop/api`) — the Antiphony-backed read + write path ──
   # Stream 4 F5.5. Reversible: delete these two and every gated call falls back
   # to core-api, which stays configured in the shared base.

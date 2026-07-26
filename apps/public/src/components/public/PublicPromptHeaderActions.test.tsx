@@ -4,6 +4,7 @@ import { render, screen } from '@testing-library/react';
 import type { AuthPort, AuthState } from '@vox-pop/web-auth/ports/auth-port';
 import { ok, err } from '@vox-pop/web-auth/ports/auth-port';
 import { AuthAdapterScope } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
+import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 import { PublicPageHeaderAction } from './PublicPromptHeaderActions';
 
 /**
@@ -44,23 +45,48 @@ function renderInState(state: AuthState) {
 }
 
 describe('PublicPageHeaderAction', () => {
-    it('signed-in → links to the dashboard', () => {
+    // Both destinations live on the INBOX origin, not this app. These
+    // assertions previously required the *relative* `/dashboard` and `/login`,
+    // which is exactly the bug: apps/public serves neither route, so each
+    // resolved against `prompts.` → the `[handle]` catch-all → 404. Absolute
+    // is the contract now, and these tests hold it.
+    const INBOX = APP_CONFIG.INBOX_BASE_URL;
+
+    it('signed-in → links to the dashboard on the inbox origin', () => {
         renderInState({ status: 'signed-in', user: { uid: 'u-1', phoneNumber: null } });
         const link = screen.getByRole('link', { name: /my dashboard/i });
-        expect(link).toHaveAttribute('href', '/dashboard');
+        expect(link).toHaveAttribute('href', `${INBOX}/dashboard`);
     });
 
-    it('signed-out → shows the sign-in link', () => {
+    it('signed-out → shows the sign-in link on the inbox origin', () => {
         renderInState({ status: 'signed-out' });
         const link = screen.getByRole('link', { name: /sign in/i });
-        expect(link).toHaveAttribute('href', '/login');
+        expect(link).toHaveAttribute('href', `${INBOX}/login`);
     });
 
     it('hydrating → shows the sign-in default (not the dashboard icon)', () => {
         // Server/first-paint snapshot is signed-out; hydrating is treated
         // as "not signed-in" → the sign-in affordance, never the dashboard.
         renderInState({ status: 'hydrating' });
-        expect(screen.getByRole('link', { name: /sign in/i })).toHaveAttribute('href', '/login');
+        expect(screen.getByRole('link', { name: /sign in/i })).toHaveAttribute(
+            'href',
+            `${INBOX}/login`,
+        );
         expect(screen.queryByRole('link', { name: /my dashboard/i })).toBeNull();
+    });
+
+    it('never emits a same-origin link — apps/public serves no auth routes', () => {
+        // The regression guard: a relative href here is always a 404 in
+        // production, and it's invisible in a unit test unless asserted.
+        for (const state of [
+            { status: 'signed-out' } as const,
+            { status: 'signed-in', user: { uid: 'u-1', phoneNumber: null } } as const,
+        ]) {
+            const { unmount } = renderInState(state);
+            for (const link of screen.getAllByRole('link')) {
+                expect(link.getAttribute('href')).toMatch(/^https?:\/\//);
+            }
+            unmount();
+        }
     });
 });

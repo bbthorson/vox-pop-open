@@ -1,17 +1,26 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { Button } from '@vox-pop/ui/components/ui/button';
-import { AlertTriangle } from 'lucide-react';
+import {
+  EditorialNotice,
+  EDITORIAL_NOTICE_ACTION_CLASS,
+} from '@/components/public/EditorialNotice';
 
 /**
  * Route-level error boundary for the public respondent app — the anonymous
  * capture flow's most important first impression. Without this, an uncaught
- * throw (serverProxy failure, core-api 500, hydration mismatch) renders Next's
+ * throw (serverProxy failure, BFF 500, hydration mismatch) renders Next's
  * unstyled default error screen.
  *
- * Styling mirrors `not-found.tsx`. On mount we POST the error to
- * /api/client-error, which forwards it to GCP Error Reporting server-side.
+ * Styling mirrors `not-found.tsx` — editorial register (serif display, dot
+ * ornament, warm-paper tokens), not the dashboard's Shadcn/sans treatment.
+ *
+ * Note this boundary only became reachable on the profile route once
+ * `[handle]/page.tsx` stopped wrapping its data fetch in a catch-all that
+ * redirected to `/` (which turned every backend failure into a 404).
+ *
+ * On mount we POST the error to /api/client-error, which forwards it to GCP
+ * Error Reporting server-side.
  */
 export default function PublicError({
   error,
@@ -42,15 +51,16 @@ export default function PublicError({
   }, [error]);
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-[50vh] text-center px-4">
-      <div className="h-16 w-16 rounded-full bg-muted flex items-center justify-center mb-6">
-        <AlertTriangle className="h-8 w-8 text-muted-foreground" />
-      </div>
-      <h1 className="text-2xl font-bold mb-2">Something went wrong</h1>
-      <p className="text-muted-foreground mb-6 max-w-sm">
-        We couldn&apos;t load this page. Please try again in a moment.
-      </p>
-      <Button onClick={() => reset()}>Try again</Button>
-    </div>
+    <EditorialNotice
+      title="We dropped the call"
+      action={
+        <button onClick={() => reset()} className={EDITORIAL_NOTICE_ACTION_CLASS}>
+          Try again
+        </button>
+      }
+    >
+      Something went wrong loading this page. It&apos;s on our end — try again in
+      a moment.
+    </EditorialNotice>
   );
 }
