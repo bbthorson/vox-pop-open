@@ -1,103 +1,159 @@
 ---
 status: active
-last_validated: 2026-07-16
+last_validated: 2026-07-26
 ---
 
 # Vox Pop Feature Tiers
 
-Vox Pop follows an **open-core** model. The base voice messaging platform is open source and self-hostable; premium features (AI enrichment, IVR, embed, dashboard UX) are layered on top through the hosted product.
+The per-feature openness map: what's open source, what's commercial, and which
+file actually serves it.
 
-After Phase 4a (complete) every endpoint that's open-core lives in `apps/core-api`. After Phase 4b (in progress) those same files live in the public [vox-pop-core](https://github.com/bbthorson/vox-pop-core) repo, consumed by the closed tiers as workspace deps.
+> **Tier definitions live in [`specs/data-separation.md`](../specs/data-separation.md) § 1.**
+> This document maps features onto those tiers; it does not define them.
+>
+> It used to define its own, and that is exactly how it rotted: it described
+> tiers in terms of `apps/core-api/` and `packages/core/` — both **deleted** in
+> Stream 4 E2 (2026-07-14) — and pointed at a `vox-pop-core` repo that became
+> `bbthorson/antiphony`. Every path in the tables below was re-verified against
+> the tree on 2026-07-26.
 
-> **Note on file paths below:** "Pre-flip" referred to a world where everything lived in `apps/web`. As of Phase 4a, every Tier-1 endpoint actually serves out of `apps/core-api`; apps/web's RSC routes through `serverProxy`. The "Key Files" column reflects post-flip reality.
-
----
-
-## Tier 1: Open Core (MIT)
-
-Voice-messaging primitives. Lives in `apps/core-api/`, `packages/core/`, `packages/shared/`.
-
-| Feature | Key Files | Status |
-|---------|-----------|--------|
-| Prompt CRUD (create, read, update status, soft delete, mark-read) | `apps/core-api/src/adapters/inbound/rest/prompts.ts`, `packages/core/services/prompts.ts` | Phase 4a |
-| Reply CRUD (create, read, status, notes, bulk actions, author-data) | `apps/core-api/src/adapters/inbound/rest/replies.ts`, `apps/core-api/src/adapters/inbound/rest/prompts-replies.ts`, `packages/core/services/replies.ts` | Phase 4a |
-| User profiles, handle claim + availability check | `apps/core-api/src/adapters/inbound/rest/users-me.ts`, `apps/core-api/src/adapters/inbound/rest/users.ts`, `packages/core/services/users.ts` | Phase 4a |
-| Organizations (create, members, invites, role mgmt, slug uniqueness) | `apps/core-api/src/adapters/inbound/rest/organizations.ts`, `packages/core/services/organizations.ts` | Phase 4a |
-| Inbox view across the viewer's prompts | Client-side composition over the `/prompts` + `/replies` primitives — no dedicated core-api route | Phase 4a |
-| Reply search across the viewer's replies | `apps/core-api/src/adapters/inbound/rest/replies-search.ts` | Phase 4a |
-| Aggregated profile / org-profile views (public) | `apps/core-api/src/adapters/inbound/rest/users-profile.ts`, `apps/core-api/src/adapters/inbound/rest/organizations.ts` | Phase 4a |
-| Audio storage abstraction + signed-URL serving | `apps/core-api/src/adapters/inbound/rest/audio.ts`, `packages/core/services/storage.ts`, `apps/core-api/src/adapters/outbound/firebase/storage-dependencies.ts` | Phase 4a |
-| RSS parser endpoint | `apps/core-api/src/adapters/inbound/rest/rss-parse.ts`, `packages/core/services/rss.ts` | Phase 4a |
-| Pending-upload (anonymous embed-redirect flow) | `apps/core-api/src/adapters/inbound/rest/audio-upload-pending.ts`, `apps/core-api/src/lib/pending-uploads.ts` | Phase 4a |
-| Bearer-token auth bridge (ID token OR session cookie) | `apps/core-api/src/middleware/auth.ts`, `apps/core-api/src/lib/auth/session-verifier.ts` | Phase 4a |
-| Idempotency-Key support on writes | `apps/core-api/src/lib/idempotency.ts` | Phase 4a |
-| Shared types + request codecs | `packages/shared/types/`, `packages/shared/api-codecs.ts`, `packages/shared/nsid.ts` | Implemented |
-| AT Protocol prompt publishing — pure transformation | _planned, see_ `specs/4c-atproto-prompts.md` | Phase 4c |
-
-### Notes
-- The `/api/v1/auth/session` route (cookie minting on login) is in `apps/web`, NOT core-api — session cookies are scoped to apps/web's origin. After login, both backends accept those cookies via the bearer bridge.
-- AT Protocol Reply publishing is intentionally deferred — Reply records carry AI-enriched fields populated by closed-tier `functions/`, and publishing them faithfully would leak premium output for free. See `specs/4c-atproto-prompts.md`.
+| Tier | What it owns | Open source? |
+|---|---|---|
+| **Tier 1 — Antiphony** | Canonical records (posts, replies, audio blobs, public profiles), identity primitives, visibility rules | ✅ open — **separate repo** |
+| **Tier 2 — hosted services & BFF** | Gateway/composition, doors (channel adapters), enrichments (derived data) | ❌ commercial |
+| **Tier 3 — clients** | UI surfaces that read composed views from the BFF | mixed |
 
 ---
 
-## Tier 2: Hosted Product (proprietary)
+## Tier 1 — Antiphony (open, MIT)
 
-The Vox Pop hosted platform — closed-source, monetizes the open core through enrichment + UX.
+**Not in this repo.** The protocol/platform lives at
+[`bbthorson/antiphony`](https://github.com/bbthorson/antiphony), deployed at
+`api.antiphony.dev`. That repo is authoritative for anything protocol, lexicon,
+or canonical-record shaped — this one reaches it over HTTP and never imports it.
 
-| Feature | Key Files | Status |
-|---------|-----------|--------|
-| Dashboard UI (creator workspace) | `apps/web/src/app/(dashboard)/`, `apps/web/src/components/` | Implemented |
-| Mobile app | `apps/mobile/` | Implemented |
-| Embed widget for third-party sites | `apps/web/src/components/public/`, `apps/web/public/widget.js` | Implemented |
-| Firebase Auth UI (login, magic link, phone auth) | `apps/web/src/components/auth/`, `apps/web/src/services/auth-service.ts` | Implemented |
-| Session-cookie minting on login | `apps/web/src/app/api/v1/auth/session/route.ts` | Implemented |
-| AI transcription, summarization, sentiment, engagement scoring | `functions/src/triggers/replies.ts`, `functions/src/services/aiService.ts` | Implemented |
-| Push notifications (FCM token register/disable) | `apps/core-api/src/adapters/inbound/rest/notifications.ts` (token mgmt is open-core; trigger fan-out is closed-tier) | Implemented |
-| AT Protocol OAuth flow (authorize / callback / client-metadata.json / disconnect) | `apps/web/src/app/api/v1/atproto/`, `apps/web/src/lib/atproto/client.ts` | Implemented; stays apps/web (origin-coupled redirect URI) |
-| IVR / call-forwarding / phone-lookup (Twilio) | `apps/web/src/services/ivr/`, `apps/web/src/app/api/v1/users/me/{phone-lookup,call-forwarding}/`, `apps/web/src/app/api/v1/webhooks/sip/` | Implemented; intentionally hosted-only |
+Features it serves: canonical audio posts + replies, audio blob storage and
+signed-URL serving, public profiles, visibility rules.
+
+What remains here that belongs to Tier 1:
+
+| Artifact | Path | Notes |
+|---|---|---|
+| Lexicon definitions | `lexicons/` (carries its own MIT `LICENSE`) | `dev.antiphony.*` and `com.voxpop.*` NSIDs |
+| Shared contracts | `packages/shared` (`@antiphony/shared`) | Records, views, api-codecs, NSIDs, error types. The only publishable workspace — everything else is `private: true`. |
+
+The boundary is enforced, not merely documented: `apps/vox-pop-api/eslint.config.mjs`
+bans importing `@antiphony/core`, and all platform reads go through
+`apps/vox-pop-api/src/lib/antiphony-client.ts`.
+
+> **Open question — two copies of the contract.** `packages/shared` here builds
+> and publishes as `@antiphony/shared` (`publishConfig.access: public`), and
+> every workspace consumes it as `"*"` (the local one). The Antiphony repo also
+> publishes a package of that name. Which is authoritative is undecided, and two
+> copies of a shared contract is a drift risk worth closing deliberately.
+
+---
+
+## Tier 2 — Hosted services & BFF (commercial)
+
+Closed-source. Monetizes the open core through composition, doors, and enrichment.
+
+| Feature | Key files | Status |
+|---|---|---|
+| BFF gateway — composed reads/writes, the single `/api/v1/*` origin | `apps/vox-pop-api/src/app.ts`, `src/adapters/inbound/rest/` | Implemented |
+| Antiphony HTTP client + local stub | `apps/vox-pop-api/src/lib/antiphony-client.ts`, `src/lib/antiphony-stub.ts` | Implemented |
+| Prompt + reply composition (app state over canonical posts) | `.../rest/prompts.ts`, `.../rest/replies.ts`, `src/lib/composed-reply-view.ts` | Implemented |
+| Organizations (create, members, invites, roles, slug uniqueness) | `.../rest/organizations.ts`, `packages/hosted/services/organizations.ts` | Implemented — org-*scoped* prompt feeds are gated on an Antiphony `?orgId=` filter; see `docs/tech-debt.md` |
+| AI enrichment — transcription, summarization, scoring (`@google/genai`) | `apps/vox-pop-api/src/lib/reply-enrichment.ts`, `src/lib/reply-scorer.ts`, `src/lib/enrichment-sweep.ts` | Implemented — **pull-first**, reconciled by sweep |
+| Reply app-enrichment storage (tier-2 derived state) | `packages/hosted/services/reply-app-enrichment.ts` | Implemented |
+| Screening | `packages/hosted/services/screening.ts`, `.../rest/screening.ts` | Implemented |
+| Connectors / channel control-plane | `packages/hosted/services/connector-config.ts`, `.../rest/connectors.ts` | Implemented |
+| People / CRM enrichment | `packages/hosted/services/person-enrichments.ts`, `.../rest/people.ts` | Implemented |
+| Call forwarding | `packages/hosted/services/call-forwarding.ts`, `.../rest/call-forwarding-lookup.ts` | Implemented |
+| Telephony door — IVR call flow, voicemail-to-reply, SMS invites | `apps/telephony/` | Implemented |
+| Push notifications (FCM token register/disable) | `.../rest/notifications.ts` | Implemented |
+| Auth bridge (Firebase ID token **or** session cookie) | `apps/vox-pop-api/src/middleware/auth.ts`, `src/lib/auth/session-verifier.ts` | Implemented |
+| System-auth plane (shared-secret internal callbacks) | `apps/vox-pop-api/src/middleware/system-auth.ts`, `.../rest/system-*.ts` | Implemented |
+| Idempotency-Key on writes | `apps/vox-pop-api/src/lib/idempotency.ts` | Implemented |
+| Firestore-backed rate limiting | `apps/vox-pop-api/src/middleware/rate-limit.ts` | Implemented |
+| Pending-upload (anonymous embed-redirect flow) | `.../rest/audio-upload-pending.ts`, `src/lib/pending-uploads.ts` | Implemented |
+| Organization Firestore triggers | `functions/src/triggers/organizations.ts` | Implemented |
+| Social-video generation (callable) | `functions/src/callable/generateVideo.ts`, `functions/src/services/videoService.ts` | Implemented |
 | Audio denoising / voice isolation | _planned (Meta SAM Audio / ElevenLabs)_ | Planned |
 | Subscription billing (Stripe) | `packages/shared/types/records.ts` (schema only) | Schema only |
 
 ### Notes
-- Tier-2 features can interact with Tier-1 records but are themselves closed.
-- IVR + browser-origin endpoints (atproto callback, csp-report, SIP webhooks) stay on apps/web at Phase 4b carve-out time. The OAuth redirect URI is registered with the user's PDS and can't move; SIP webhook URLs are configured in Twilio's console. See `specs/4c-atproto-prompts.md` § "What this leaves open" for the full classification.
+
+- **AI enrichment moved.** It used to run as a Firestore `onWrite` trigger in
+  `functions/`; it now runs in the BFF, pulling enrichment state from Antiphony
+  with a reconciliation sweep, because delivery-based enrichment silently drops
+  work. `functions/` is down to org triggers and the video callable.
+- Tier-2 features may read Tier-1 records, but never the reverse.
+- Gating for paid features is recorded in `docs/feature-gates.md` and ships
+  ungated until one consolidated pass before beta.
 
 ---
 
-## Open-core boundary at Phase 4b carve-out time
+## Tier 3 — Clients (mixed)
 
-```
-github.com/bbthorson/vox-pop-core (public, MIT)
-├── apps/core-api/                ← all Tier 1 endpoints
-├── packages/core/                ← service interfaces + classes
-├── packages/shared/              ← types, codecs, NSIDs
-└── lexicons/                     ← Phase 4c (AT Proto record shapes)
+UI surfaces. Pure HTTP consumers of the BFF — no client holds Firebase data
+credentials or talks to Antiphony directly.
 
-github.com/bbthorson/vox-pop-simple (private; this repo)
-├── apps/web/                     ← Tier 2 dashboard + UX, OAuth callbacks, embed assets
-├── apps/mobile/                  ← Tier 2 mobile client
-├── functions/                    ← Tier 2 AI enrichment
-└── packages/hosted/              ← reserved for hosted-tier services (currently empty)
-```
+| Client | Path | Notes |
+|---|---|---|
+| Creator dashboard | `apps/web/` | Next.js App Router; RSC via `serverProxy`, browser via `authenticatedApi` |
+| Public capture surface | `apps/public/` | Anonymous-readable profiles, reply capture, RSS, oEmbed |
+| Embed widget | `apps/embed/` | Vite SPA recorder for third-party sites |
+| Mobile app | `apps/mobile/` | Expo; **Phase-0 greenfield scaffold** (see `specs/future/mobile-app.md`) |
+| Marketing site | `apps/marketing/` | Next.js static export; no auth/Firebase |
 
-The private repo consumes the public packages via workspace reference once `vox-pop-core` exists.
+Client-side features that are origin-coupled and therefore stay in `apps/web`
+rather than moving to the BFF:
+
+| Feature | Path | Why it stays |
+|---|---|---|
+| Session-cookie minting on login | `apps/web/src/app/api/v1/auth/session/` | Cookies are scoped to apps/web's origin |
+| AT Protocol OAuth cluster | `apps/web/src/app/api/v1/atproto/` | The redirect URI is registered with the user's PDS and can't move |
+| CSP violation reports | `apps/web/src/app/api/v1/csp-report/` | Browser posts to the reporting origin |
+
+These three are the *entire* remaining same-origin `/api/v1/*` surface — see
+`SAME_ORIGIN_PATHS` in `packages/web-api/client.ts`.
+
+---
+
+## Licensing today
+
+The root `LICENSE` is MIT and currently governs the whole tree. `lexicons/`
+carries its own MIT `LICENSE` so the license travels with the directory if it
+moves. Every workspace except `packages/shared` is `private: true`, so nothing
+else can be published by accident.
+
+The Tier-2 and Tier-3 directories are commercial *in intent* while still sitting
+under the root MIT license; applying restrictive licensing to them is an open
+follow-up, not a completed step. Don't cite this file as evidence that
+`apps/web/` or `apps/vox-pop-api/` is proprietary-licensed today — it isn't yet.
 
 ---
 
 ## Coupling status
 
-Where tier boundaries previously crossed, what got decoupled in Phase 4a, and what's left:
+Where tier boundaries cross, and what's left:
 
-| Coupling | Status | Where it lives now |
-|----------|--------|--------------------|
-| `services/replies.ts` → `aiService` | **Resolved.** Reply enrichment is consumed only via Firestore-trigger output (`record.transcription`, `record.aiSummary`, etc.); the service layer doesn't import the AI module. | AI enrichment is in `functions/src/triggers/replies.ts`; ReplyService just reads the enriched record. |
-| Direct Firestore in `/api/v1/*` route handlers | **Resolved for ported endpoints.** All Tier-1 writes flow through `*Dependencies.ts` bindings; routes call services, services call deps. | `apps/core-api/src/adapters/outbound/firebase/*-dependencies.ts` — Firebase-wired bindings, swappable for Postgres/in-memory. |
-| Auth tightly Firebase-specific | **Partially decoupled.** Core's `SessionVerifier` interface is portable (Firebase ID tokens + session cookies); the binding lives in `apps/core-api/src/lib/auth/session-verifier.ts` and a self-hoster can replace it. The token-issuance side (apps/web's `/auth/session` cookie minting) is still Firebase-specific. | `packages/core` ships the contract; `apps/web` ships the issuance. |
-| FCM / push notifications | **Token-mgmt resolved (`/notifications/{register,disable}-token`); delivery still closed-tier.** Self-hosters can ingest tokens but won't have the enrichment-trigger fan-out without `functions/`. | `apps/core-api/src/adapters/inbound/rest/notifications.ts` (open) + `functions/` (closed). |
-| Storage Firebase-specific | **Resolved at the seam.** `BlobStore` interface in `packages/core/services/storage.ts`; the Firebase-Storage binding lives in `apps/core-api/src/adapters/outbound/firebase/storage-dependencies.ts`. Self-hosters implement an S3 / R2 / local-disk binding. | Open. |
-| Cloud Functions tightly coupled to Firestore triggers | **Unchanged.** AI enrichment fires off `onWrite` triggers; portable to other event sources but no abstraction exists yet. | `functions/src/triggers/`. |
-| Logging stack split | **Intentional, post-4a follow-up.** core-api uses pino; apps/web uses Winston. Migration of apps/web is captured in `specs/decoupling-migration.md` § Post-4a Follow-ups. | apps/web is on the migration list. |
+| Coupling | Status | Where it lives |
+|---|---|---|
+| Canonical records vs. app data | **Resolved by extraction.** Antiphony is a separate service in a separate repo, reached only over HTTP. | `apps/vox-pop-api/src/lib/antiphony-client.ts` |
+| Enrichment coupled to Firestore triggers | **Resolved.** Enrichment is a pull-first BFF consumer with a reconciliation sweep, not an `onWrite` trigger. | `apps/vox-pop-api/src/lib/reply-enrichment.ts` |
+| Org-scoped content | **Open — blocked upstream.** The `orgId` post facet exists in the schema but nothing writes it, and Antiphony's `GET /posts` has no `orgId` filter. | Tracked in `docs/tech-debt.md` |
+| Auth tightly Firebase-specific | **Partially decoupled.** The `SessionVerifier` seam is portable; token *issuance* (apps/web's cookie minting) is still Firebase-specific. | BFF ships the verifier; apps/web ships the issuance |
+| Storage Firebase-specific | **Partially decoupled.** The BFF is now the only writer to Storage, so there is a single seam to swap — but no `BlobStore` interface exists in this repo since `packages/core` was deleted. | `apps/vox-pop-api/src/lib/pending-uploads.ts` |
+| Two copies of `@antiphony/shared` | **Open.** See the Tier-1 note above. | `packages/shared` vs. the Antiphony repo's published package |
+| Logging stack split | **Open, intentional.** BFF is on pino; apps/web is still on Winston. | apps/web is on the migration list |
 
 ### Strategy going forward
 
-The two large remaining couplings are **token issuance** (apps/web's session-cookie minting is Firebase-specific) and **Cloud Functions trigger fan-out** (AI enrichment can't run without Firebase). Neither blocks self-hosting in principle: a self-hoster can swap apps/web's auth provider entirely and forgo AI enrichment. They block "drop-in replacement of Firebase," which is a different bar.
+The open-core story now rests on Antiphony standing alone, which it does. The
+remaining barriers to a Firebase-free self-host are **token issuance** (apps/web's
+session-cookie minting) and **storage binding** (no portable `BlobStore`
+interface survived the `packages/core` deletion). Neither blocks self-hosting in
+principle — swap the auth provider, forgo enrichment — but both block "drop-in
+replacement of Firebase," which is a higher bar.

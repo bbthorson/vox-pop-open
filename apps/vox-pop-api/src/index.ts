@@ -3,7 +3,7 @@
  *
  * App-layer composition service and single origin for apps/web. Owns Vox Pop
  * app data + calls api.antiphony.dev over HTTP for canonical posts/audio.
- * See `apps/vox-pop-api/README.md` and `specs/vox-pop-bff.md`.
+ * See `apps/vox-pop-api/README.md` and `specs/archive/vox-pop-bff.md`.
  */
 
 import { serve } from '@hono/node-server';

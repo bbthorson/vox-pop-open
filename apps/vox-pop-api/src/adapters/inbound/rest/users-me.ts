@@ -12,6 +12,7 @@ import {
     deactivateUser,
 } from '../../outbound/firebase/user-identity-write.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
+import { HandleValueSchema } from '../../../lib/handle-validation.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 
 /**
@@ -46,22 +47,9 @@ const UpdateUserSchema = UpdateProfileRequestSchema.extend({
     email: z.string().email().optional(),
 }).partial();
 
-/**
- * Handles that would shadow a literal route under `/api/v1/users/*`. A user who
- * claimed `me` would, depending on registration order, hide either their own
- * profile lookup or the public `/users/:handle` read behind it.
- */
-const RESERVED_HANDLES = new Set(['me', 'handle', 'handles', 'switch-org', 'badges']);
-
-const HandleSchema = z.object({
-    handle: z
-        .string()
-        .min(3)
-        .max(20)
-        .toLowerCase()
-        .regex(/^[a-z0-9_]+$/, 'Handle must be alphanumeric')
-        .refine((h) => !RESERVED_HANDLES.has(h), { message: 'Handle is reserved' }),
-});
+// Shared with the atproto sign-in derive path — see `lib/handle-validation.ts`
+// for why the rule can only live in one place.
+const HandleSchema = z.object({ handle: HandleValueSchema });
 
 const DeleteSchema = z.object({
     confirm: z.literal(true, { errorMap: () => ({ message: 'Confirmation required' }) }),

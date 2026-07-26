@@ -48,7 +48,7 @@ import { atprotoRoute } from './adapters/inbound/rest/atproto.js';
  * **notifications** + **screening/channels** + **users-actions** +
  * **call-forwarding/rate-limit**. The Antiphony HTTP client (A4) was pulled
  * forward for the two legacy-coupled org reads that proxy to core-api. Next:
- * A5 deploy wiring, then Phase B repoints apps/web here. See specs/vox-pop-bff.md.
+ * A5 deploy wiring, then Phase B repoints apps/web here. See specs/archive/vox-pop-bff.md.
  *
  * Exported as a factory so tests build a fresh app per test.
  */

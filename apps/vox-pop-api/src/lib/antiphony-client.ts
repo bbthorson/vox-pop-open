@@ -9,7 +9,7 @@ import { antiphonyStubEnabled, stubUpstream } from './antiphony-stub.js';
  * Thin HTTP client for the Antiphony platform service (standalone
  * `bbthorson/antiphony` repo, deployed at `api.antiphony.dev`). The BFF calls
  * Antiphony over HTTP rather than importing `@antiphony/core` — the
- * load-bearing dependency boundary (specs/vox-pop-bff.md § "The dependency
+ * load-bearing dependency boundary (specs/archive/vox-pop-bff.md § "The dependency
  * boundary").
  *
  * **Auth (F1):** the BFF authenticates to Antiphony as an *application*, per

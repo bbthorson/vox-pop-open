@@ -9,7 +9,7 @@ import { organizationService } from '../../outbound/firebase/organization-servic
  * space (Stream 4 F7 G3).
  *
  * Ported off the retiring core-api's `resolve.ts` + `feedService.resolveHandle`.
- * Per Stance A (specs/vox-pop-bff.md § "Identity ownership") the BFF owns the
+ * Per Stance A (specs/archive/vox-pop-bff.md § "Identity ownership") the BFF owns the
  * client-facing identity surface: it resolves the USER half natively over its
  * own `handles`/`users` collections and composes the ORG half on top via the
  * (hosted) OrganizationService. Handle space is unified — `@name` may be a user

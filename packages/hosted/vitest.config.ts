@@ -11,7 +11,7 @@ export default defineConfig({
         alias: {
             // Mirror the tsconfig `paths` mapping so vitest resolves `shared/*`
             // imports the same way `tsc` does. (App-layer services moved here
-            // from @antiphony/core in Stream 4 Phase A2 — see specs/vox-pop-bff.md.)
+            // from @antiphony/core in Stream 4 Phase A2 — see specs/archive/vox-pop-bff.md.)
             'shared': new URL('../shared', import.meta.url).pathname,
         },
     },

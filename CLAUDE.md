@@ -7,10 +7,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Vox Pop is an engagement and productivity tool for content creators and podcasters. It enables creators to capture high-quality audio responses from their audience.
 
 **Tech Stack:**
-*   **App API (BFF):** Hono (`apps/vox-pop-api`) on Cloud Run; serves `/api/v1/*` for apps/web RSC + apps/public + apps/embed + apps/telephony. It's the **app-layer composition service**: it owns Vox Pop app data (connectors, orgs, screening, notifications, per-post/per-reply app-enrichment) in Firebase, and calls the **Antiphony platform** (`api.antiphony.dev`) over HTTP for the canonical audio posts/replies/audio blobs. Spec: `specs/vox-pop-bff.md`.
+*   **App API (BFF):** Hono (`apps/vox-pop-api`) on Cloud Run; serves `/api/v1/*` for apps/web RSC + apps/public + apps/embed + apps/telephony. It's the **app-layer composition service**: it owns Vox Pop app data (connectors, orgs, screening, notifications, per-post/per-reply app-enrichment) in Firebase, and calls the **Antiphony platform** (`api.antiphony.dev`) over HTTP for the canonical audio posts/replies/audio blobs. Spec: `specs/archive/vox-pop-bff.md`.
     *   **⚠️ `apps/core-api` + `packages/core` were DELETED in Stream 4 E2 (2026-07-14).** The open-core protocol/platform lives in the standalone [`bbthorson/antiphony`](https://github.com/bbthorson/antiphony) repo (deployed at `api.antiphony.dev`; `@antiphony/shared` published on npm) — **that repo is authoritative** for protocol/lexicon/platform work. Nothing in *this* repo calls the old `vox-pop-core-api` backend anymore; that deployed service is pending an ops decommission.
 *   **Frontend (Web):** Next.js (App Router), React, Tailwind CSS, Shadcn/UI (`apps/web`). Pure HTTP client of the BFF via `serverProxy` (RSC, `VOXPOP_API_BASE_URL`) and `authenticatedApi` (browser, `NEXT_PUBLIC_VOXPOP_API_BASE_URL`).
-*   **Frontend (Mobile):** *None currently.* The prior Expo app (`apps/mobile`) was removed 2026-06; a rebuild around a new set of workflows is planned. See `specs/mobile-app.md` (being reworked).
+*   **Frontend (Mobile):** `apps/mobile` — Expo consumer call-app (async voicemail + self-grooming contacts CRM), local-first op-sqlite core. The prior Expo app was removed 2026-06; this is the **Phase-0 greenfield scaffold** that replaced it (PR #748) — sync flush/pull, contact import, and audio playback are not wired yet. See `specs/future/mobile-app.md`.
 *   **Backend services:** Firebase (Auth, Firestore, Storage, Cloud Functions).
 *   **AI:** Gemini Pro 1.5 (Transcription, Summarization), in `functions/`.
 *   **Testing:** Vitest, Playwright.
@@ -70,7 +70,7 @@ npm run seed:dev -w @vox-pop/web                # seed dev Firestore data
 | **Platform** | Antiphony (`api.antiphony.dev`, **separate repo** `bbthorson/antiphony`) | Canonical audio posts/replies/blobs, the atproto lexicon layer. Called by the BFF over HTTP. Not in this repo. |
 | **App API (BFF)** | `apps/vox-pop-api/` (Hono on Cloud Run) | App-layer composition: owns Vox Pop app data + app-enrichment in Firebase, fronts the platform for canonical records. The single API origin for every client below. |
 | **Hosted** | `functions/` (Cloud Functions), `apps/telephony/` | AI enrichment, channel adapters (SIP/telephony), async triggers. |
-| **Clients** | `apps/web/`, `apps/public/`, `apps/embed/` (mobile rebuild planned) | UI surfaces; pure HTTP consumers of the BFF. |
+| **Clients** | `apps/web/`, `apps/public/`, `apps/embed/`, `apps/mobile/` (Phase-0 scaffold), `apps/marketing/` | UI surfaces; pure HTTP consumers of the BFF. |
 
 ### BFF Hexagonal Structure
 

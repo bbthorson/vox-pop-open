@@ -162,4 +162,8 @@ npm run test -w @vox-pop/api -- --run
 
 MIT — see [LICENSE](LICENSE) at the repo root.
 
-The open-core directories (`apps/core-api/`, `packages/core/`, `packages/shared/`) carry their own MIT `LICENSE` files so the license travels cleanly with the [Phase 4b subtree split](docs/archive/4b-carveout-runbook.md) into the public [vox-pop-core](https://github.com/bbthorson/vox-pop-core) repo. The closed-tier directories (`apps/web/`, `apps/mobile/`, `functions/`) are governed by the root MIT license today; per [FEATURES.md](docs/FEATURES.md), they're "Tier 2: Proprietary (Hosted App)" in intent and may receive their own restrictive licenses in a follow-up.
+The open core completed its carve-out: it is no longer a directory in this repo but a standalone project at [bbthorson/antiphony](https://github.com/bbthorson/antiphony), deployed at `api.antiphony.dev`. (`apps/core-api/` and `packages/core/` were deleted in Stream 4 E2; the [Phase 4b runbook](docs/archive/4b-carveout-runbook.md) is history, not a plan.)
+
+What remains here of the open tier is `lexicons/`, which carries its own MIT `LICENSE` so the license travels with the directory, and `packages/shared` (`@antiphony/shared`), the contracts package shared with the platform.
+
+Everything else — the BFF, hosted services, clients — is governed by the root MIT license today. Per [FEATURES.md](docs/FEATURES.md) those tiers are commercial *in intent* and may receive their own restrictive licenses in a follow-up, but that has not happened yet.

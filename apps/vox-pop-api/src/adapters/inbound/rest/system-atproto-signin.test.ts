@@ -159,6 +159,31 @@ describe('POST /api/v1/system/atproto/signin', () => {
         });
     });
 
+    // The derive path used to enforce length/charset by hand and never consult
+    // RESERVED_HANDLES, so a Bluesky user at `handle.bsky.social` auto-claimed
+    // the reserved handle `handle` that POST /users/me/handle 400s on.
+    it('new user: skips a derived handle that is reserved', async () => {
+        findUserByDid.mockResolvedValueOnce(null);
+        createUser.mockResolvedValueOnce({ uid: 'new-uid' });
+        ensureUserStub.mockResolvedValueOnce(true);
+        updateUserProfile.mockResolvedValueOnce(undefined);
+        createCustomToken.mockResolvedValueOnce('custom-token-new');
+
+        const res = await post(
+            JSON.stringify({ did: 'did:plc:abc', handle: 'handle.bsky.social' }),
+        );
+
+        expect(res.status).toBe(200);
+        // 'handle' is never even attempted — the first write is the next
+        // candidate, not a ConflictError retry.
+        expect(updateUserProfile).toHaveBeenCalledTimes(1);
+        expect(updateUserProfile).toHaveBeenCalledWith('new-uid', {
+            handle: 'handle_2',
+            displayName: 'handle',
+            bluesky: { handle: 'handle.bsky.social', did: 'did:plc:abc' },
+        });
+    });
+
     it('500s and cleans up the orphan when provisioning fails after auth-user create', async () => {
         findUserByDid.mockResolvedValueOnce(null);
         createUser.mockResolvedValueOnce({ uid: 'orphan-uid' });

@@ -18,7 +18,7 @@ import type { OrganizationDependencies } from '../ports/organizations-dependenci
  * Relocated from `@antiphony/core` to `@vox-pop/hosted` in Stream 4 Phase A3.
  * Organizations are a Vox Pop **app** concern (not an Antiphony platform
  * service), so the service moves to the closed app-layer package alongside
- * connector-config / screening / call-forwarding. See specs/vox-pop-bff.md.
+ * connector-config / screening / call-forwarding. See specs/archive/vox-pop-bff.md.
  *
  * As part of the move it absorbed the org/member/invite **view hydration**
  * that previously lived on the core `HydrationService` — orgs were its only

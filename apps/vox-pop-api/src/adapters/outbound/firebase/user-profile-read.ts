@@ -7,7 +7,7 @@ import { logger } from '../../../lib/logger.js';
  * Minimal user-profile read for the BFF.
  *
  * Organizations hydration needs a member's / inviter's `ProfileView` (member
- * cards, inviter name). Stance A (specs/vox-pop-bff.md § "Identity ownership")
+ * cards, inviter name). Stance A (specs/archive/vox-pop-bff.md § "Identity ownership")
  * puts the whole `/users` surface on the BFF eventually; until that family
  * migrates, this is the single read slice the org routes need — extracted here
  * (rather than proxied to Antiphony per member, which would N+1 the org member

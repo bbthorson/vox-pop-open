@@ -8,6 +8,7 @@ import {
     updateUserProfile,
 } from '../../outbound/firebase/user-identity-write.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
+import { isValidHandle } from '../../../lib/handle-validation.js';
 import { logger } from '../../../lib/logger.js';
 import { ConflictError } from 'shared/errors';
 
@@ -67,13 +68,19 @@ async function claimHandleForNewUser(
 ): Promise<string> {
     const base = deriveHandle(blueskyHandle);
     const displayName = blueskyHandle.split('.')[0];
+    // Every candidate goes through the same gate `POST /users/me/handle` uses.
+    // `deriveHandle` already enforces length/charset/case, but it knows nothing
+    // about RESERVED_HANDLES — so `handle.bsky.social` used to auto-claim the
+    // reserved handle `handle` here while the front door 400s on it. A rejected
+    // candidate is simply skipped; if that empties the list, the uid fallback
+    // below still lands (it can never be reserved).
     const candidates = [
         base,
         `${base.slice(0, 18)}_2`,
         `${base.slice(0, 18)}_3`,
         `${base.slice(0, 18)}_4`,
         `${base.slice(0, 18)}_5`,
-    ];
+    ].filter(isValidHandle);
 
     // Claim the handle and link the identity in a single transaction so a
     // handle is never claimed without its Bluesky identity (and vice

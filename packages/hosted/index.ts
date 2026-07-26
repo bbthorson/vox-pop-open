@@ -45,7 +45,7 @@ export type {
 // Stream 4 Phase A2). These are Vox Pop app concerns, not Antiphony platform
 // services — they were misfiled in the open tier-1 package. Storage-agnostic
 // services + ports; the Firebase bindings live in apps/core-api (and move to
-// apps/vox-pop-api in A3). See specs/vox-pop-bff.md.
+// apps/vox-pop-api in A3). See specs/archive/vox-pop-bff.md.
 export {
     ScreeningService,
     type ScreeningRuleInput,

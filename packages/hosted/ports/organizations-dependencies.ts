@@ -13,7 +13,7 @@ import type { ProfileView } from 'shared/types/views';
  *
  * Relocated from `@antiphony/core` to `@vox-pop/hosted` in Stream 4 Phase A3:
  * organizations are a Vox Pop **app** concern, not an Antiphony platform
- * service. See specs/vox-pop-bff.md § "The dependency boundary".
+ * service. See specs/archive/vox-pop-bff.md § "The dependency boundary".
  *
  * Member docs are keyed on `userId` (the caller supplies the ID), so there is
  * no `newMemberId()` — only `newOrganizationId()` and `newInviteId()`.

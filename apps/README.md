@@ -14,7 +14,7 @@ app-layer side of that boundary. See `specs/architecture.md` for the full topolo
 
 | Application | Port (Local) | Deploy Target | Role & Scope |
 | :--- | :--- | :--- | :--- |
-| [vox-pop-api](./vox-pop-api) | `8091` | Cloud Run | **App API / BFF (Hono)**: the single `/api/v1/*` origin for every client below. Composes canonical posts/profiles from Antiphony with app data it owns in Firebase (connectors, orgs, screening, notifications, per-post/per-reply app-enrichment). PII isolation seam: phone-OTP identity never goes upstream. Spec: `specs/vox-pop-bff.md`. |
+| [vox-pop-api](./vox-pop-api) | `8091` | Cloud Run | **App API / BFF (Hono)**: the single `/api/v1/*` origin for every client below. Composes canonical posts/profiles from Antiphony with app data it owns in Firebase (connectors, orgs, screening, notifications, per-post/per-reply app-enrichment). PII isolation seam: phone-OTP identity never goes upstream. Spec: `specs/archive/vox-pop-bff.md`. |
 | [web](./web) | `3000` | Firebase App Hosting (root `apphosting.web.yaml`) | **Creator Dashboard (Next.js)**: inbox, creator settings, onboarding, session auth. Pure HTTP client of the BFF via `serverProxy` (RSC) / `authenticatedApi` (browser). |
 | [public](./public) | `3002` | Firebase App Hosting (root `apphosting.prompts.yaml`, backend `vox-pop-prompts`) | **Public capture surface (Next.js)**: anonymous-to-read creator profiles, prompt reply-capture pages (responder phone-OTP), RSS feeds, oEmbed. Split from apps/web so the read path never ships the dashboard's Firebase/auth bundle. |
 | [marketing](./marketing) | `3001` | Firebase Hosting (static, target `marketing`) | **Marketing Site (Next.js static export)**: landing page, features, pricing, terms. No Auth/Firebase dependencies. |
