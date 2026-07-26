@@ -27,7 +27,13 @@ export function MobileBottomNav() {
       // button row is the remaining 4rem less the 1px top border (63px), well
       // clear of the 44px minimum tap target. Don't reintroduce `box-content`
       // here — content-box is what made the nav and <main> disagree (S2).
-      className="flex md:hidden fixed bottom-0 left-0 right-0 h-[var(--mobile-nav-height)] bg-background border-t border-border z-50 px-6 justify-around items-center pb-[env(safe-area-inset-bottom)]"
+      //
+      // `z-40` is the sidebar tier per `specs/design-system.md` §6 — this nav is
+      // the mobile counterpart of `AppSidebar` (also `z-40`), and the two are
+      // mutually exclusive at the `md` breakpoint. It was `z-50` (S5), which is
+      // the modal tier: it tied with every sheet, dialog and dropdown overlay,
+      // so stacking fell through to DOM order and the nav could paint over them.
+      className="flex md:hidden fixed bottom-0 left-0 right-0 h-[var(--mobile-nav-height)] bg-background border-t border-border z-40 px-6 justify-around items-center pb-[env(safe-area-inset-bottom)]"
       data-testid="mobile-nav-container"
     >
       {NAV_ITEMS.map((item) => {

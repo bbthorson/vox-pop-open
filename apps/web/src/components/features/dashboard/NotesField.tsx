@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
-import { Check } from 'lucide-react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { Check, AlertCircle } from 'lucide-react';
 import { TIMING } from '@/config/timing';
 
 interface NotesFieldProps {
@@ -10,19 +10,49 @@ interface NotesFieldProps {
     placeholder?: string;
 }
 
+/** Save indicator state. `error` keeps the *last* failure visible until the next
+ *  attempt resolves — a failed save must never leave "Saved" on screen (C5). */
+type SaveState = 'idle' | 'saving' | 'saved' | 'error';
+
 export function NotesField({
     initialValue = '',
     onSave,
     placeholder = 'Add private notes...'
 }: NotesFieldProps) {
     const [value, setValue] = useState(initialValue);
-    const [isSaving, setIsSaving] = useState(false);
-    const [lastSaved, setLastSaved] = useState<Date | null>(null);
+    const [saveState, setSaveState] = useState<SaveState>('idle');
     const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+    // Text the debounce timer is holding but hasn't sent yet. Read by the
+    // unmount flush below, so it has to be a ref, not state.
+    const pendingRef = useRef<string | null>(null);
+    // `onSave` is a new closure whenever the caller's selection changes; the
+    // unmount effect can't depend on it (it must run only on unmount), so it
+    // reads the latest one through a ref.
+    const onSaveRef = useRef(onSave);
+    useEffect(() => {
+        onSaveRef.current = onSave;
+    }, [onSave]);
 
     useEffect(() => {
         setValue(initialValue);
     }, [initialValue]);
+
+    const save = useCallback(async (next: string) => {
+        pendingRef.current = null;
+        setSaveState('saving');
+        try {
+            await onSaveRef.current(next);
+            setSaveState('saved');
+        } catch (error) {
+            console.error('Failed to save notes:', error);
+            // Put the text back in the pending slot so the unmount flush (or a
+            // manual Retry) picks it up. Without this a failed save silently
+            // dropped the edit while the indicator still read "Saved".
+            pendingRef.current = next;
+            setSaveState('error');
+        }
+    }, []);
 
     useEffect(() => {
         // Clear existing timeout
@@ -32,17 +62,16 @@ export function NotesField({
 
         // Only auto-save if value has changed from initial
         if (value !== initialValue) {
-            saveTimeoutRef.current = setTimeout(async () => {
-                setIsSaving(true);
-                try {
-                    await onSave(value);
-                    setLastSaved(new Date());
-                } catch (error) {
-                    console.error('Failed to save notes:', error);
-                } finally {
-                    setIsSaving(false);
-                }
+            pendingRef.current = value;
+            saveTimeoutRef.current = setTimeout(() => {
+                void save(value);
             }, TIMING.NOTES_DEBOUNCE); // Debounce for 1 second
+        } else {
+            // Edited back to where it started (or the caller pushed a fresh
+            // `initialValue`): there is nothing to save, so drop anything the
+            // pending slot is still holding — otherwise the unmount flush would
+            // re-send stale text the user has already backed out of.
+            pendingRef.current = null;
         }
 
         return () => {
@@ -50,13 +79,29 @@ export function NotesField({
                 clearTimeout(saveTimeoutRef.current);
             }
         };
-    }, [value, initialValue, onSave]);
+    }, [value, initialValue, save]);
 
-    const getStatusText = () => {
-        if (isSaving) return 'Saving...';
-        if (lastSaved) return 'Saved';
-        return '';
-    };
+    // Unmount flush (C5). Both callers remount this field via `key={id}` when
+    // the selection changes, so without this, switching replies within the
+    // 1000ms debounce window threw the edit away with no warning. Deliberately
+    // fire-and-forget: the component is gone, there is no indicator left to
+    // update — but the closure in `onSaveRef` is still bound to the *old* id,
+    // which is exactly the row the text belongs to.
+    useEffect(() => {
+        return () => {
+            const pending = pendingRef.current;
+            if (pending === null) return;
+            pendingRef.current = null;
+            void onSaveRef.current(pending).catch((error) => {
+                console.error('Failed to flush notes on unmount:', error);
+            });
+        };
+    }, []);
+
+    const retry = useCallback(() => {
+        const pending = pendingRef.current ?? value;
+        void save(pending);
+    }, [save, value]);
 
     return (
         <div className="space-y-2">
@@ -68,14 +113,33 @@ export function NotesField({
                 a fixed height so the textarea doesn't jump when the save
                 indicator appears and disappears. */}
             <div className="flex h-4 items-center justify-end">
-                {(isSaving || lastSaved) && (
-                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground animate-fade-in">
-                        {lastSaved && !isSaving && (
-                            <Check className="h-3 w-3 text-success" />
-                        )}
-                        <span className={isSaving ? 'animate-pulse' : ''}>
-                            {getStatusText()}
+                {saveState !== 'idle' && (
+                    <div
+                        // `role="status"` so the save outcome is announced; the
+                        // error case is the one a user must not miss.
+                        role="status"
+                        className={
+                            saveState === 'error'
+                                ? 'flex items-center gap-1.5 text-xs text-destructive animate-fade-in'
+                                : 'flex items-center gap-1.5 text-xs text-muted-foreground animate-fade-in'
+                        }
+                    >
+                        {saveState === 'saved' && <Check className="h-3 w-3 text-success" />}
+                        {saveState === 'error' && <AlertCircle className="h-3 w-3" />}
+                        <span className={saveState === 'saving' ? 'animate-pulse' : ''}>
+                            {saveState === 'saving' && 'Saving...'}
+                            {saveState === 'saved' && 'Saved'}
+                            {saveState === 'error' && "Couldn't save"}
                         </span>
+                        {saveState === 'error' && (
+                            <button
+                                type="button"
+                                onClick={retry}
+                                className="underline hover:no-underline cursor-pointer"
+                            >
+                                Retry
+                            </button>
+                        )}
                     </div>
                 )}
             </div>

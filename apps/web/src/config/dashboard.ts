@@ -1,16 +1,13 @@
+// `FILTERS` (all / open / responded) and the `FilterType` it derived went with
+// `DashboardControls`, the only thing that ever read them. The live filter
+// vocabulary is `REPLY_VIEW_OPTIONS` in `config/dashboard-controls.ts`, which
+// `ReplyFeedPanel` feeds to `ListControls`.
 export const DASHBOARD_CONFIG = {
-    FILTERS: [
-        { value: 'all', label: 'All' },
-        { value: 'open', label: 'Open' },
-        { value: 'responded', label: 'Responded' },
-    ] as const,
     ENGAGEMENT_SCORE: {
         HIGH_THRESHOLD: 7,
         LOW_THRESHOLD: 3,
     },
 } as const;
-
-export type FilterType = typeof DASHBOARD_CONFIG.FILTERS[number]['value'];
 
 // `getAudioProxyUrl` is gone (Stream 4 F7 B). Audio URLs arrive from the BFF
 // already resolved — Antiphony hydrates `embed.url` to a signed Storage URL —

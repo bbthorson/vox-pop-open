@@ -102,12 +102,9 @@ Workspace-register only — the dashboard at `/dashboard` on mobile (`< md`). Bu
 
 To maintain a consistent and high-density view across both mobile and desktop environments, dashboard controls should follow this pattern:
 
-*   **Unified Component:** Use a single control component for both mobile and desktop layouts (e.g., `DashboardControls`).
+*   **Unified Component:** Use a single control component for both mobile and desktop layouts. That component is `ListControls` (`components/layout/ListControls.tsx`) — the middle tier of the panel composition described in §7. (This section previously named `DashboardControls`, which was never wired up and has been deleted.)
 *   **Filtering:** Use a dropdown (`Select`) component for filtering options instead of multiple buttons. This conserves space on mobile screens and provides a clean interface on desktop.
-*   **Search:** Place the search input adjacent to the filter dropdown.
-*   **Layout:**
-    *   Search Input (Flexible width)
-    *   Filter Dropdown (Fixed width)
+*   **Search:** Search is **not** part of this row — it lives in `PanelHeader` (§7), right-aligned. `ListControls` is a `justify-end` row of selects only.
 
 ## 5. Branding: Two Dots
 

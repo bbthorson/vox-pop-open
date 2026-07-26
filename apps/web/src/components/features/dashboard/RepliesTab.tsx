@@ -362,6 +362,17 @@ export function RepliesTab({
                         reply={selectedReply}
                         onBack={handleClearSelection}
                         onStatusChange={handleStatusChange}
+                        // R9: unlike the list row's pill, this is unconditional —
+                        // single-prompt accounts get the context line too, since
+                        // the detail pane is where a deep link can land cold.
+                        // `undefined` when the prompt isn't in the map (deep link
+                        // to a reply on a prompt outside `initialPrompts`); the
+                        // panel falls back to a generic label and still links.
+                        promptTitle={
+                            selectedReply
+                                ? promptsById.get(selectedReply.record.promptId)?.record.title
+                                : undefined
+                        }
                     />
                 </Suspense>
             }

@@ -100,4 +100,17 @@ describe('MobileBottomNav', () => {
       expect(classes).toContain('pb-[env(safe-area-inset-bottom)]');
     });
   });
+
+  // S5: `specs/design-system.md` §6 reserves 50 for modals/dialogs/dropdowns
+  // and gives 40 to sidebars. The nav is the mobile sidebar, not a modal.
+  describe('stacking order (S5)', () => {
+    it('sits on the sidebar layer, not the modal layer', () => {
+      render(<MobileBottomNav />, { wrapper: Wrapper });
+      const classes = screen.getByTestId('mobile-nav-container').className.split(/\s+/);
+      expect(classes).toContain('z-40');
+      // At z-50 it tied with every sheet/dialog/dropdown overlay, so which one
+      // painted on top fell through to DOM order.
+      expect(classes).not.toContain('z-50');
+    });
+  });
 });

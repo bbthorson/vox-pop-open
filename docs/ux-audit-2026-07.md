@@ -254,7 +254,14 @@ while the two secondary tabs are covered.
   so it ran and always found nothing to restore. Pushing filter changes is what
   gives it something to do.
 
-- **R9 — Reply detail never says which prompt it answers.**
+- **R9 — Reply detail never says which prompt it answers.** — ✅ **Fixed
+  2026-07-25.** The pane now opens with a "Reply to *&lt;prompt title&gt;*"
+  context line linking to `/?tab=prompts&promptId=…`. `RepliesTab` resolves the
+  title from the `promptsById` map it already builds for the list pill, but
+  passes it **unconditionally** — single-prompt accounts get the line too,
+  because the detail pane is where a cold deep link lands. When the prompt isn't
+  in the map (a deep link past `initialPrompts`) the line falls back to
+  "Untitled prompt" and still links out. Three tests.
   `ReplyDetailPanel` renders speaker → audio → transcription → insights →
   notes. There is no prompt title and no link back to the prompt. The list row
   carries a prompt pill, but only for accounts with 2+ prompts
@@ -402,7 +409,9 @@ while the two secondary tabs are covered.
   hrefs at `/` saves a redirect hop on every new-tab open; it did not fix a
   404.
 
-- **S5 — The bottom nav sits on the modal z-layer.**
+- **S5 — The bottom nav sits on the modal z-layer.** — ✅ **Fixed 2026-07-25.**
+  Now `z-40`, the sidebar tier it shares with `AppSidebar` (the two are mutually
+  exclusive at `md`). Asserted in `MobileBottomNav.test.tsx`.
   `MobileBottomNav.tsx:21` uses `z-50`. `specs/design-system.md` §6 assigns 40
   to sidebars and reserves 50 for modals/dialogs/dropdowns. The nav should be
   ≤40; at 50 it competes with every sheet and dropdown for stacking order.
@@ -460,7 +469,14 @@ while the two secondary tabs are covered.
   reads "Notes" twice. This is June's **D9**, still open, and it's a visual bug
   as much as an a11y one.
 
-- **C5 — `NotesField` fails silently and loses in-flight edits.**
+- **C5 — `NotesField` fails silently and loses in-flight edits.** — ✅ **Fixed
+  2026-07-25.** The three states collapsed into one `SaveState`, so a failure
+  can no longer coexist with a stale "Saved": the row turns destructive, reads
+  "Couldn't save", and offers **Retry**. The debounce now writes the in-flight
+  text to a `pendingRef`, and an unmount-scoped effect flushes it
+  fire-and-forget through an `onSaveRef` — still bound to the *old* reply id,
+  which is the row the text belongs to. Backing an edit out to `initialValue`
+  clears the pending slot so nothing stale gets re-sent. Six tests.
   A failed save is swallowed to `console.error` (`:40-42`) — and because
   `lastSaved` isn't cleared, the indicator keeps reading **"Saved"** from an
   earlier success while the current text is unsaved. Actively misleading on the
@@ -679,12 +695,22 @@ pass.
   became a `justify-end` row of selects only (`ListControls.tsx:52`). The
   current shape is arguably better — the doc just needs to catch up.
 - **`specs/design-system.md` §4 documents `DashboardControls`**, which is not
-  imported anywhere. Dead component, live spec section.
+  imported anywhere. Dead component, live spec section. — ✅ **Fixed
+  2026-07-25.** `DashboardControls.tsx` + its test are deleted, and §4 now
+  describes `ListControls`, the component that actually fills that slot (and
+  records that search moved into `PanelHeader`, so §4 no longer contradicts §7).
+  `DASHBOARD_CONFIG.FILTERS` / `FilterType` went with it — the deleted component
+  was their only reader.
 - **`BulkActionBar.tsx` (88 lines) is never imported**, and the multi-select
   props it needs (`isMultiSelectMode`, `isChecked`, `onToggleCheck`) are
   declared on `ReplyListItem` but never passed by `ReplyFeedPanel`. A complete
   bulk-action feature — including the mark-read action missing per **R2** — is
-  built and unreachable.
+  built and unreachable. — ✅ **Deleted 2026-07-25.** *Still open:* the
+  `isMultiSelectMode` / `isChecked` / `onToggleCheck` props survive on
+  `ReplyListItem` **and** on `ReplyList`, which threads them through from
+  `PerformanceDetailPanel` — that path is live, so the props weren't removed
+  with the bar. Nothing passes them today; either wire multi-select on the
+  prompt thread or drop the props there too.
 - **`CLAUDE.md` says the Expo app "was removed 2026-06"**, but `apps/mobile/`
   exists in-tree (re-added by #748, "Phase-0 greenfield scaffold") with a
   working inbox tab. Worth correcting — it's the first thing an agent reads.
@@ -776,18 +802,19 @@ Worth protecting during any of the above:
    and R2 (call `/read`, reset the badge)~~ — **done.** S7 is now worth adding.
    These two were the difference between the inbox feeling alive and feeling
    broken.
-3. **Don't lose user work:** ~~R3 (playback failure)~~ — done;
-   ~~R6 (delete confirm/undo)~~ — resolved by removing a delete that never
-   worked; C5 (notes save failure + debounce loss) remains.
-4. **Mobile correctness:** ~~S2 (safe-area)~~ and ~~R5 (touch-visible action
-   menu)~~ both done; S5 (z-index) remains.
+3. ~~**Don't lose user work:** R3 (playback failure); R6 (delete confirm/undo) —
+   resolved by removing a delete that never worked; C5 (notes save failure +
+   debounce loss).~~ — **done.**
+4. ~~**Mobile correctness:** S2 (safe-area), R5 (touch-visible action menu),
+   S5 (z-index).~~ — **done.**
 5. ~~**State/URL coherence:** R7, R8, S4 — treat as one change; they're the
    same underlying decision about whether tabs are real navigation.~~ —
    **done.** Tabs are real navigation: they push, they're anchors, and the
    search query rides the URL.
 6. **A11y + polish batch:** M1, C10, R12, C1, C11.
-7. **Housekeeping:** delete `BulkActionBar` + `DashboardControls` or wire them
-   up; refresh `specs/design-system.md` §4 and §7; fix the `apps/mobile` note in
-   `CLAUDE.md`.
+7. **Housekeeping:** ~~delete `BulkActionBar` + `DashboardControls` or wire them
+   up~~ — **deleted;** ~~refresh `specs/design-system.md` §4~~ — **done;** §7
+   (the `PanelControls` → `PanelHeader` + `ListControls` drift) and the
+   `apps/mobile` note in `CLAUDE.md` remain.
 8. **Backfill tests on the Replies path** — ideally alongside step 2, so R1/R2
    land with regression cover.

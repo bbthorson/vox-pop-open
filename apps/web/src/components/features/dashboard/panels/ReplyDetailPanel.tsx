@@ -18,9 +18,17 @@ interface ReplyDetailPanelProps {
     onBack: () => void;
     /** Archive / restore. There is no delete — see `ReplyListItemMenu`. */
     onStatusChange?: (replyId: string, status: 'live' | 'archived') => void;
+    /**
+     * Title of the prompt this reply answers, for the context line (R9). The
+     * list row's prompt pill only renders for accounts with 2+ prompts, so
+     * without this the detail pane was the one place that never said what the
+     * reply was replying to. Optional: a deep-linked reply can resolve before
+     * (or outside of) the caller's prompt map, and the line still links out.
+     */
+    promptTitle?: string;
 }
 
-export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, onStatusChange }: ReplyDetailPanelProps) {
+export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, onStatusChange, promptTitle }: ReplyDetailPanelProps) {
     const replyId = reply?.record.id;
     const authenticatedApi = useAuthenticatedApi();
 
@@ -103,6 +111,20 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
             />
 
             <div className="flex-1 overflow-y-auto">
+                {/* Prompt context (R9) — the first thing in the pane, because
+                    "which prompt is this answering?" is the question the pane
+                    used to leave unanswered. Links to the prompt's own detail
+                    pane using the same `?tab=…&promptId=…` deep-link shape
+                    `PerformanceTab`'s `useUrlSyncedSelection` reads. */}
+                <div className="px-5 py-2 border-b border-border/50 text-xs text-muted-foreground">
+                    <span>Reply to </span>
+                    <Link
+                        href={`/?tab=prompts&promptId=${encodeURIComponent(reply.record.promptId)}`}
+                        className="font-medium text-foreground hover:text-primary hover:underline"
+                    >
+                        {promptTitle || 'Untitled prompt'}
+                    </Link>
+                </div>
                 {/* Archived Banner */}
                 {isArchived && (
                     <div className="px-5 py-2 bg-muted/50 border-b border-border text-sm text-muted-foreground flex items-center justify-between">
