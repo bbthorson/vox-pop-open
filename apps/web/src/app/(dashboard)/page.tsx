@@ -16,6 +16,11 @@ export default async function DashboardPage(props: PageProps) {
   const replyId = typeof searchParams?.replyId === 'string' ? searchParams.replyId : undefined;
   const personId = typeof searchParams?.person === 'string' ? searchParams.person : undefined;
   const tab = typeof searchParams?.tab === 'string' ? searchParams.tab : undefined;
+  // `?share=1` — a one-shot signal set by the create-prompt flow, asking the
+  // Prompts tab to lead the deep-linked prompt's detail pane with the "Share
+  // this prompt" callout. Only meaningful alongside `promptId`; the tab strips
+  // it from the URL once consumed so a refresh doesn't re-suggest sharing.
+  const justPublished = searchParams?.share === '1' && !!promptId;
   // Replies tab is the default landing (no `?tab=` param) and the explicit
   // `?tab=replies` selection. Server-hydrate the feed first page for both so
   // the inbox renders instant without a client roundtrip.
@@ -182,6 +187,7 @@ export default async function DashboardPage(props: PageProps) {
         userId={currentUserId}
         initialPrompts={prompts}
         activePromptId={promptId}
+        justPublished={justPublished}
         initialReplyId={replyId}
         initialPersonId={personId}
         initialFeedStatus={feedStatus}

@@ -137,6 +137,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         params.delete('replyId');
         params.delete('person');
         params.delete('q');
+        // The post-publish share signal is one-shot and belongs to the prompt
+        // that was just created — a deliberate tab tap has moved on from it.
+        params.delete('share');
         // Always carry the active tab in the URL, including the default
         // (replies), so the param is present consistently across every tab.
         params.set('tab', tab);

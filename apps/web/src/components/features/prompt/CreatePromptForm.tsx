@@ -9,6 +9,7 @@ import { Label } from "@vox-pop/ui/components/ui/label";
 import { Textarea } from "@vox-pop/ui/components/ui/textarea";
 import { Alert, AlertDescription, AlertTitle } from "@vox-pop/ui/components/ui/alert";
 import { RecordingContent, type RecordPhase } from "@/components/audio/RecordingContent";
+import { EditorialDisplay, EditorialLede, EditorialMeta } from "@vox-pop/embed-ui";
 import { AlertCircle, Loader2 } from "lucide-react";
 import { cn } from "@vox-pop/ui/lib/utils";
 import { TIMING } from "@/config/timing";
@@ -145,8 +146,23 @@ export default function CreatePromptForm({
       className="w-full max-w-lg mx-auto px-4 py-8 space-y-8 animate-fade-in"
       data-testid="create-prompt-container"
     >
-      {/* Heading */}
-      <h1 className="text-2xl font-bold text-center">New Prompt</h1>
+      {/* Heading. Editorial typography from `@vox-pop/embed-ui` — the same
+          `EditorialDisplay`/`EditorialLede` pair the public prompt page sets its
+          question in, so composing a prompt reads like the page it produces.
+          The components are register-agnostic (semantic tokens from
+          `@vox-pop/design-tokens`), so here they resolve to the workspace
+          register — apps/web never adopts `.theme-editorial` itself
+          (`specs/design-system-public.md` § 1). */}
+      <header className="text-center flex flex-col items-center gap-1">
+        <EditorialDisplay as="h1" className="text-[clamp(1.5rem,3vw+1rem,2.25rem)]">
+          New Prompt
+        </EditorialDisplay>
+        {!showDetails && (
+          <EditorialLede className="text-sm md:text-base">
+            Ask your audience a question. They answer in their own voice.
+          </EditorialLede>
+        )}
+      </header>
 
       {/* Errors */}
       {error && (
@@ -169,7 +185,7 @@ export default function CreatePromptForm({
           Capture stage (idle/recording): the dot is large and vertically
           centered — it owns the recording area. Detail stage (review): it
           shrinks to make room for the form revealed below. The size animates
-          via a CSS transition on the wrapper rather than Framer `layout` —
+          via a CSS transition on the dot rather than Framer `layout` —
           DotMark deliberately disables `layout` for fluid sizing (a vmin tick
           retriggers layout measurement and cancels the inner mic's enter
           animation; see DotMark.tsx). `motion-reduce:transition-none` honors
@@ -184,18 +200,32 @@ export default function CreatePromptForm({
           showDetails ? "min-h-0" : "min-h-[55vh] justify-center gap-6"
         )}
       >
-        <div
-          className={cn(
-            "transition-[width,height] duration-500 ease-in-out motion-reduce:transition-none",
-            showDetails ? "w-40 h-40" : "w-[min(78vw,22rem)] h-[min(78vw,22rem)]"
-          )}
-        >
+        <div>
           {/* RecordingContent owns its own DotMark (ring→filled) so the review
               discard/accept controls render OUTSIDE the circle — consistent with
-              ReplyDot. Don't wrap it in another DotMark. */}
+              ReplyDot. Don't wrap it in another DotMark.
+
+              Size the dot with EXPLICIT lengths on `dotClassName`, the way
+              `PublicPrompt` sizes `ReplyDot`. It used to be `w-full h-full`
+              against a sized wrapper div, which silently collapsed: between the
+              wrapper and the `DotMark` sit RecordingContent's own flank-cluster
+              and `motion.div`, both auto-width, and a percentage against an
+              auto-sized parent resolves to the *content* size. The 352px wrapper
+              held an 84px dot — exactly the opaque record button plus its border,
+              which is why `CaptureSweep` and `HairlineRipple` were invisible here
+              (tech-debt #3's "the DotMark is only 80px"). Measured 2026-07-26. */}
           <RecordingContent
-            dotClassName="w-full h-full"
+            dotClassName={cn(
+              "transition-[width,height] duration-500 ease-in-out motion-reduce:transition-none",
+              showDetails ? "size-40" : "size-[min(78vw,22rem)]"
+            )}
             dotTone="primary"
+            // No in-dot label here, deliberately. The public page's LISTEN /
+            // REPLY labels disambiguate *two* dots; this screen has one, and the
+            // caption below already carries live state ("Tap to record." →
+            // "Speak clearly. Tap to stop."). A static RECORD label was tried
+            // and dropped: it duplicated the caption at rest, went stale during
+            // the recording phase, and sat right where CaptureSweep animates.
             onRecordingComplete={(blob) => setAudioBlob(blob)}
             onAccept={() => setFormVisible(true)}
             acceptLabel="Continue to publishing"
@@ -219,13 +249,13 @@ export default function CreatePromptForm({
           />
         </div>
         <div className="text-center">
-          <p className="text-sm text-muted-foreground" aria-live="polite">
+          <EditorialMeta as="p" aria-live="polite">
             {recordPhase === 'recording'
               ? 'Speak clearly. Tap to stop.'
               : recordPhase === 'review'
                 ? 'Preview, send, or discard.'
                 : 'Tap to record.'}
-          </p>
+          </EditorialMeta>
         </div>
       </div>
 

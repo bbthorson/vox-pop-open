@@ -101,6 +101,69 @@ describe('PerformanceDetailPanel', () => {
         expect(screen.getByText(/No replies yet/)).toBeDefined();
     });
 
+    // Post-publish distribute step (tech-debt #4b). The callout is the whole
+    // reason `/prompts/new` now lands here instead of on the Replies inbox.
+    it('leads with the share callout when the prompt was just published', async () => {
+        render(
+            <PerformanceDetailPanel
+                prompt={makePrompt()}
+                replies={[]}
+                isLoadingReplies={false}
+                onBack={vi.fn()}
+                justPublished
+            />,
+            { wrapper: Wrapper },
+        );
+
+        const callout = screen.getByTestId('prompt-published-share-callout');
+        expect(callout).toBeDefined();
+
+        // Inline, NOT auto-opened: the dialog appears only once the creator
+        // asks for it, so it never lands on top of the mobile pane transition.
+        expect(screen.queryByRole('dialog')).toBeNull();
+
+        fireEvent.click(screen.getByTestId('prompt-published-share-button'));
+        await waitFor(() => expect(screen.getByRole('dialog')).toBeDefined());
+        expect(screen.getByTestId('share-prompt-url').getAttribute('value')).toContain(
+            '/@alice/p-1',
+        );
+    });
+
+    it('omits the share callout on an ordinary prompt selection', () => {
+        render(
+            <PerformanceDetailPanel
+                prompt={makePrompt()}
+                replies={[]}
+                isLoadingReplies={false}
+                onBack={vi.fn()}
+            />,
+            { wrapper: Wrapper },
+        );
+
+        expect(screen.queryByTestId('prompt-published-share-callout')).toBeNull();
+        // The header share action is still there — the callout is the extra
+        // nudge, not the only way in.
+        expect(screen.getByLabelText('Share prompt')).toBeDefined();
+    });
+
+    it('dismissing the callout calls back so the tab can drop the signal', () => {
+        const onDismiss = vi.fn();
+        render(
+            <PerformanceDetailPanel
+                prompt={makePrompt()}
+                replies={[]}
+                isLoadingReplies={false}
+                onBack={vi.fn()}
+                justPublished
+                onDismissJustPublished={onDismiss}
+            />,
+            { wrapper: Wrapper },
+        );
+
+        fireEvent.click(screen.getByLabelText('Dismiss share suggestion'));
+        expect(onDismiss).toHaveBeenCalledOnce();
+    });
+
     it('does not leave the row stuck on Pause when playback fails', async () => {
         // jsdom has no media stack: HTMLMediaElement.play is undefined, so stub
         // it to the rejection a real browser gives for an autoplay block.

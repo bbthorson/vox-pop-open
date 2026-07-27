@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { PromptView } from 'shared/types/views';
 import { WorkspaceLayout } from '@/components/layout/WorkspaceLayout';
 import { useDashboardData } from '@/hooks/use-dashboard-data';
@@ -11,6 +11,11 @@ import { PerformanceDetailPanel } from './panels/PerformanceDetailPanel';
 interface PerformanceTabProps {
     initialPrompts: PromptView[];
     activePromptId?: string | null;
+    /**
+     * `activePromptId` was just created via `/prompts/new` (the URL carried
+     * `?share=1`). Leads that prompt's detail pane with the share callout.
+     */
+    justPublished?: boolean;
 }
 
 /**
@@ -27,20 +32,59 @@ interface PerformanceTabProps {
  * belt-and-suspenders fallback for the (now unreachable in practice) case
  * where the hook reports empty.
  */
-export function PerformanceTab({ initialPrompts, activePromptId: initialPromptId }: PerformanceTabProps) {
+export function PerformanceTab({
+    initialPrompts,
+    activePromptId: initialPromptId,
+    justPublished = false,
+}: PerformanceTabProps) {
     const [selectedPromptId, setSelectedPromptId] = useUrlSyncedSelection('promptId', initialPromptId ?? null);
+
+    // Which prompt (if any) should lead with the post-publish share callout.
+    // Bound to an ID rather than a bare boolean so navigating to a *different*
+    // prompt drops the callout without needing an effect to chase the change.
+    const [sharePromptId, setSharePromptId] = useState<string | null>(
+        justPublished ? (initialPromptId ?? null) : null,
+    );
+
+    // `?share=1` is a one-shot signal, not durable view state: React holds it
+    // from here on, so strip it from the URL. Without this, a refresh (or
+    // copying the address bar to another device) would re-suggest sharing a
+    // prompt that was published some time ago. `replaceState` — this is
+    // cleanup of the entry the user already landed on, not a navigation.
+    useEffect(() => {
+        if (!justPublished || typeof window === 'undefined') return;
+        const params = new URLSearchParams(window.location.search);
+        if (!params.has('share')) return;
+        params.delete('share');
+        const qs = params.toString();
+        window.history.replaceState(
+            null,
+            '',
+            `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`,
+        );
+    }, [justPublished]);
+
+    const dismissShareCallout = useCallback(() => setSharePromptId(null), []);
 
     // Selection is passed straight into the hook so the detail panel's reply
     // list is a THREAD read (`GET /prompts/:id/replies`) — complete and
     // server-paginated. The hook no-ops until a prompt is selected.
-    const { allPrompts, isErrorPrompts, refetchPrompts, replies, isLoadingReplies } = useDashboardData({
-        activePromptId: selectedPromptId,
-    });
+    const { allPrompts, activePrompt, isErrorPrompts, refetchPrompts, replies, isLoadingReplies } =
+        useDashboardData({ activePromptId: selectedPromptId });
     const prompts = allPrompts.length > 0 ? allPrompts : initialPrompts;
 
+    // Fall back to the hook's deep-link fetch (`GET /prompts/:id`, fired only
+    // when the id isn't in the list) when the selected prompt isn't in the list
+    // read. This tab used to drop that result on the floor — it derived the
+    // selection from the list alone, so the request went out and the pane still
+    // rendered "Select a prompt".
+    //
+    // Load-bearing for the post-publish landing: a just-created prompt can miss
+    // the list read it races, and that's precisely when the detail pane has to
+    // render — it's carrying the share callout.
     const selectedPrompt = useMemo(
-        () => prompts.find(p => p.record.id === selectedPromptId) ?? null,
-        [prompts, selectedPromptId],
+        () => prompts.find(p => p.record.id === selectedPromptId) ?? activePrompt ?? null,
+        [prompts, selectedPromptId, activePrompt],
     );
 
     const handleSelectPrompt = (promptId: string) => setSelectedPromptId(promptId);
@@ -65,6 +109,8 @@ export function PerformanceTab({ initialPrompts, activePromptId: initialPromptId
                     replies={replies}
                     isLoadingReplies={isLoadingReplies}
                     onBack={handleClearSelection}
+                    justPublished={!!selectedPromptId && selectedPromptId === sharePromptId}
+                    onDismissJustPublished={dismissShareCallout}
                 />
             }
         />

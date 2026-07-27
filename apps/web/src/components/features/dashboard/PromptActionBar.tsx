@@ -17,10 +17,10 @@ interface PromptActionBarProps {
 
 /**
  * Shared prompt action buttons: archive/activate toggle plus the share
- * dropdown (delegated to `PromptActionMenu`). The Performance tab uses
- * `PromptActionMenu` directly and handles archive/activate via its own
- * detail-pane lifecycle controls — so the share UI is the only piece
- * that lives in both places.
+ * action (delegated to `PromptActionMenu`, which opens `SharePromptDialog`).
+ * The Performance tab drives that dialog directly and handles archive/activate
+ * via its own detail-pane lifecycle controls — so the share UI is the only
+ * piece that lives in both places.
  */
 export function PromptActionBar({ prompt, size = 'compact' }: PromptActionBarProps) {
     const queryClient = useQueryClient();

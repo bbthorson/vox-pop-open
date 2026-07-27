@@ -26,6 +26,11 @@ interface UnifiedDashboardClientProps {
     userId: string;
     initialPrompts: PromptView[];
     activePromptId?: string | null;
+    /**
+     * The deep-linked prompt was just created (`?share=1`). Passed through to
+     * the Prompts tab, which leads its detail pane with the share callout.
+     */
+    justPublished?: boolean;
     initialReplyId?: string;
     initialPersonId?: string;
     /** URL-passed status filter for the Replies tab (validated by page.tsx). */
@@ -42,6 +47,7 @@ export function UnifiedDashboardClient({
     userId,
     initialPrompts,
     activePromptId,
+    justPublished = false,
     initialReplyId,
     initialPersonId,
     initialFeedStatus,
@@ -85,6 +91,7 @@ export function UnifiedDashboardClient({
                 <PerformanceTab
                     initialPrompts={initialPrompts}
                     activePromptId={activePromptId ?? null}
+                    justPublished={justPublished}
                 />
             </div>
             <div className={activeTab === 'relationships' ? 'h-full' : 'hidden'}>

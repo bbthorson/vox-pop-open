@@ -5,14 +5,15 @@ import type { PromptView, ReplyView } from 'shared/types/views';
 import { Badge } from '@vox-pop/ui/components/ui/badge';
 import { EmptyState } from '@vox-pop/ui/components/ui/EmptyState';
 import { Skeleton } from '@vox-pop/ui/components/ui/skeleton';
-import { Archive, ArrowLeft, BarChart3, Eye } from 'lucide-react';
+import { Button } from '@vox-pop/ui/components/ui/button';
+import { Archive, ArrowLeft, BarChart3, Eye, Share2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { PanelHeader } from '@/components/layout/PanelHeader';
-import { PromptActionMenu } from '../PromptActionMenu';
+import { SharePromptDialog } from '../SharePromptDialog';
 import { ReplyList } from '../ReplyList';
-import { DotMark, ListenDot } from '@vox-pop/embed-ui';
+import { DotMark, ListenDot, EditorialMeta } from '@vox-pop/embed-ui';
 import { useAudioPlayback } from '@/hooks/use-audio-playback';
 import { preferredAudioUrl } from '@/lib/reply-audio';
 
@@ -26,6 +27,15 @@ interface PerformanceDetailPanelProps {
     replies: ReplyView[];
     isLoadingReplies: boolean;
     onBack: () => void;
+    /**
+     * This prompt was just published from `/prompts/new`. Leads the pane with
+     * the "Share this prompt" callout — the third step of the creation flow
+     * (tech-debt #4b "distribute"), which is where a brand-new prompt with no
+     * replies actually needs the creator to go next.
+     */
+    justPublished?: boolean;
+    /** Dismiss the post-publish callout. */
+    onDismissJustPublished?: () => void;
 }
 
 /**
@@ -37,10 +47,18 @@ interface PerformanceDetailPanelProps {
  * delete surface isn't exposed via the action bar today; treating it as a
  * follow-up keeps this PR's scope tight.
  */
-export function PerformanceDetailPanel({ prompt, replies, isLoadingReplies, onBack }: PerformanceDetailPanelProps) {
+export function PerformanceDetailPanel({
+    prompt,
+    replies,
+    isLoadingReplies,
+    onBack,
+    justPublished = false,
+    onDismissJustPublished,
+}: PerformanceDetailPanelProps) {
     const queryClient = useQueryClient();
     const authenticatedApi = useAuthenticatedApi();
     const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+    const [shareOpen, setShareOpen] = useState(false);
 
     // Shared with the inbox — see `useAudioPlayback` for the single-element
     // rationale and the staleness guard.
@@ -125,12 +143,67 @@ export function PerformanceDetailPanel({ prompt, replies, isLoadingReplies, onBa
                         >
                             {isActive ? <Archive className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                         </button>
-                        <PromptActionMenu prompt={prompt} size="default" />
+                        {/* Drives the pane's own SharePromptDialog rather than
+                            `PromptActionMenu` (which carries its own instance) —
+                            the header action and the post-publish callout must
+                            open the same dialog, not two copies of it. */}
+                        <button
+                            type="button"
+                            onClick={() => setShareOpen(true)}
+                            className="p-1.5 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
+                            aria-label="Share prompt"
+                            title="Share"
+                        >
+                            <Share2 className="h-4 w-4" />
+                        </button>
                     </>
                 }
             />
 
             <div className="flex-1 overflow-y-auto px-5 py-5 space-y-6">
+                {/* Post-publish distribute step. Inline rather than an
+                    auto-opened modal: on mobile this pane is itself sliding in
+                    over the list, and a dialog landing on top of that transition
+                    reads as an interruption. The creator opens the share surface
+                    when they're ready — but they can't miss that it's there. */}
+                {justPublished && (
+                    <section
+                        aria-labelledby="just-published-heading"
+                        className="relative rounded-lg border border-primary/30 bg-primary/5 p-4"
+                        data-testid="prompt-published-share-callout"
+                    >
+                        <button
+                            type="button"
+                            onClick={onDismissJustPublished}
+                            className="absolute top-2 right-2 p-1.5 rounded text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
+                            aria-label="Dismiss share suggestion"
+                        >
+                            <X className="h-4 w-4" />
+                        </button>
+                        <EditorialMeta as="p" className="text-primary">
+                            Your prompt is live
+                        </EditorialMeta>
+                        <h3 id="just-published-heading" className="mt-1 text-base font-semibold">
+                            Share this prompt
+                        </h3>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                            Nobody can reply until they have the link. Send it to your audience and
+                            their answers land right here.
+                        </p>
+                        <Button
+                            type="button"
+                            className="mt-3"
+                            onClick={() => setShareOpen(true)}
+                            data-testid="prompt-published-share-button"
+                        >
+                            <Share2 className="h-4 w-4 mr-2" />
+                            {/* Not "Share this prompt" again — the heading two
+                                lines up already says that. */}
+                            Get the link
+                        </Button>
+                    </section>
+                )}
+
                 <div>
                     <div className="flex items-center gap-2 mb-2">
                         <h2 className="text-xl font-semibold">{prompt.record.title || '(untitled)'}</h2>
@@ -214,6 +287,10 @@ export function PerformanceDetailPanel({ prompt, replies, isLoadingReplies, onBa
                     )}
                 </section>
             </div>
+
+            {/* One share surface for the pane: the header action and the
+                post-publish callout both drive this instance. */}
+            <SharePromptDialog prompt={prompt} open={shareOpen} onOpenChange={setShareOpen} />
         </div>
     );
 }

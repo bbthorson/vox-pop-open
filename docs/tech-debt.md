@@ -37,7 +37,7 @@ readable once it hit 1,650 lines, 85% of which was archaeology.
 | **#8b** waveform | Dead trigger cluster deleted | ✅ Done 2026-07-21 | Deleted (1,843 lines) + 6 fns undeployed; liveness confirmed dead |
 | **#8b** video | Video stays app-tier | ✅ Decided 2026-07-21 | Antiphony is waveform-only forever; keep `videoService`; optional `embed.waveform`-consume rewire |
 | **Drift #1** | `functions/` outside the adapter layer | ◑ Mostly resolved | Dead reply/prompt triggers deleted; only live video/org tier-2 code remains as low-pri adapter drift |
-| **#4b** | New-prompt creation redesign | Deferred | It's a real design project |
+| **#4b** | New-prompt creation redesign | ✅ Done 2026-07-26 | Dot recorder (steps 1–2) shipped with `embed-ui`; distribute step + shared `SharePromptDialog` landed 2026-07-26 |
 | — | AT Proto profile import at signup | Optional | One-time seed from Bluesky profile (3c publish dropped) |
 | — | BFF can't mark a reply **unread** | Blocks undo on the web mark-read path | Field-delete support in the enrichment port; see § Reply read-state |
 | — | No **delete** path for a reply at any tier | Web action removed 2026-07-25 (it always 400'd) | Platform-tier post deletion in `bbthorson/antiphony`; see § Reply deletion |
@@ -484,22 +484,75 @@ adapter cleanup, no longer entangled with any product decision.
 
 ---
 
-## Deferred by design
+## #4b — New-prompt creation redesign — RESOLVED 2026-07-26
 
-### #4b — New-prompt creation redesign
+(Was the sole entry under "Deferred by design"; that tier is now empty.)
 
-Replace the pulsating rectangular card with the same dot-recorder UX the replier
+**The original entry:** Replace the pulsating rectangular card with the same dot-recorder UX the replier
 sees on the prompt page (record dot up top, then title + description), so creating
 a prompt feels like building the prompt page. Single-button (no two-button reply
 split). Then a **third step: distribute** — surface the shareable URL after
 creation. That distribute view is wanted in **two** places (post-creation and the
 dashboard prompt share action), so build it **once** as a shared component.
 
-Sized as a real redesign; do not squeeze it into a punch-list session.
+**Steps 1–2 landed with the `embed-ui` carve-out.** `CreatePromptForm` renders
+`RecordingContent` from `@vox-pop/embed-ui` — the same component family (and the
+same `DotMark` / `HairlineRipple` / `CaptureSweep` / `useAudioRecorder` graph)
+that backs `ReplyDot` on the public page, single-button, with the detail form
+gated behind an explicit accept.
 
-> Unblocks a known limitation from #3: on `/prompts/new` the `DotMark` is only
-> 80px — exactly the size of the opaque record button covering it — so the
-> `CaptureSweep` recording indicator is occluded there until this resizes the dot.
+**The #3 `CaptureSweep` occlusion was NOT fixed by that, and is fixed now
+(2026-07-26).** This entry carried it as a blocker — "the `DotMark` is only 80px,
+exactly the size of the opaque record button covering it" — and the source *looked*
+like it had been resolved, because `CreatePromptForm` wrapped the recorder in a
+`w-[min(78vw,22rem)]` div. Measured in a real browser, the `DotMark` was still
+**84px**: `dotClassName="w-full h-full"` resolved against `RecordingContent`'s own
+flank-cluster and `motion.div`, both auto-width, and a percentage against an
+auto-sized parent collapses to the *content* size — the 80px button plus its
+border. So the 352px wrapper held an 84px dot and both `CaptureSweep` and
+`HairlineRipple` painted underneath it, invisible.
+
+Fixed by sizing the dot with **explicit lengths on `dotClassName`**
+(`size-[min(78vw,22rem)]` ↔ `size-40`), which is how `PublicPrompt` has always
+sized `ReplyDot`. Verified visually: the sweep now renders inside the ring during
+capture. **Lesson for the next reuse pass — `w-full` is not a safe way to size any
+of the dot components; they own their own `DotMark` behind auto-width wrappers.**
+
+**Step 3 (distribute) landed 2026-07-26.** `SharePromptDialog`
+(`features/dashboard/`) is the one share surface — public link (OS share sheet
+with clipboard fallback), embed snippet, and a hand-off to `ShareVideoDialog` —
+built over the shared URL/snippet helpers in `lib/prompt-share.ts`. Both callers
+open it: the header/row share action (`PromptActionMenu`, now just a trigger —
+it used to be a dropdown of three disconnected actions) and the post-publish
+callout in `PerformanceDetailPanel`. Publishing now routes to
+`/?tab=prompts&promptId=<id>&share=1` — the new prompt's own detail pane, leading
+with "Share this prompt" — instead of `/dashboard`, which redirected to `/` and
+landed on the Replies tab. `share` is one-shot: `PerformanceTab` strips it from
+the URL on mount so a refresh doesn't re-suggest sharing.
+
+The callout is **inline, not an auto-opened modal**: on mobile the detail pane is
+itself sliding in over the list, and a dialog landing on top of that transition
+reads as an interruption.
+
+**Latent bug found and fixed on the same path.** `PerformanceTab` derived its
+selection from the prompts *list* alone, so a deep-linked prompt missing from that
+read left the pane on "Select a prompt" — even though `useDashboardData` had
+already fetched it (`['prompt', id]`, `enabled` precisely when the id isn't in the
+list). The request went out and the result was discarded. Pre-existing for any
+`?promptId=` deep link; load-bearing now, because a just-created prompt can miss
+the list read it races and that's exactly when the pane carries the callout.
+
+Editorial typography (`EditorialDisplay` / `EditorialLede` / `EditorialMeta`) is
+reused from `embed-ui` on `/prompts/new`. These are register-agnostic components,
+so they resolve to the workspace register — apps/web still never adopts
+`.theme-editorial` (`specs/design-system-public.md` § 1).
+
+An in-dot `RECORD` label (echoing the public page's `LISTEN` / `REPLY`) was built
+and **removed after looking at it**: those labels disambiguate *two* dots, and this
+screen has one whose caption already carries live state. In place it duplicated the
+caption at rest, went stale during the recording phase, and sat exactly where
+`CaptureSweep` animates. Re-add via `DotMark`'s existing `label` prop if the brand
+echo is ever wanted.
 
 ---
 
@@ -807,7 +860,7 @@ made; don't open an issue.
 | 4 | **API gateway** — Programmatic POST access: direct on the BFF or build `apps/api-gateway/`? | `specs/data-separation.md` § 13 |
 | 5 | **Partial enrichment failure** — Serve `partial-with-null` or `500` when a tier-2 enrichment read fails? | `specs/data-separation.md` § 13 |
 | 6 | **Auth adapter swap mid-session** — Can the adapter change while a session is live? | `specs/auth-architecture.md` § Future Work |
-| 7 | **Route consolidation** — Move `/settings` + `/prompts/new` from `(focus)` into `/dashboard/*`? Semantically cleaner, BUT any shift MUST preserve the 2026-06-04 hard auth boundary (heavy Firebase SDK off anonymous routes) — see Recorded decisions. Don't move `/onboard` (pre-auth route). | this doc + `docs/README.md` |
+| 7 | **Route consolidation** — Move `/settings` + `/prompts/new` from `(focus)` into `/dashboard/*`? Semantically cleaner, BUT any shift MUST preserve the 2026-06-04 hard auth boundary (heavy Firebase SDK off anonymous routes) — see Recorded decisions. Don't move `/onboard` (pre-auth route). *(2026-07-26: `/prompts/new` now exits into `/?tab=prompts&promptId=…`, so the create flow already terminates inside the dashboard — the seam is only on the way in. Still not a reason to move it; the auth boundary is the whole point of the group.)* | this doc + `docs/README.md` |
 | 8 | **Schema distribution + model-ownership enforcement** — How should the canonical data model reach each consumer, and how do we enforce that only the platform authors it? | this doc; `specs/data-separation.md` |
 
 > **#8 detail — shared package vs generated-from-OpenAPI.** The runtime split is
@@ -852,8 +905,12 @@ made; don't open an issue.
   URL** (the outbound-channel decision from the settings-simplification session —
   see `specs/channels.md` + the `settings-channels-simplification` memory), so a
   PDS *prompt* record adds nothing over sharing the canonical link. Confirmed no
-  residual code (`grep publish-prompt` → nothing). **No AT Protocol publishing of
-  any kind is planned** — profile publishing (3c) was dropped the same day (the
+  residual code (`grep publish-prompt` → nothing).
+  **The share button this decision leans on now exists** as of 2026-07-26 —
+  `SharePromptDialog` (§ #4b): canonical link, embed snippet, share video, opened
+  from every prompt surface and from the post-publish landing. Outbound
+  distribution is done; nothing here is waiting on it.
+  **No AT Protocol publishing of any kind is planned** — profile publishing (3c) was dropped the same day (the
   direction reversed to an optional profile *import*, see § Deferred Features), and
   reply publishing stays blocked on private-post support. Nothing writes to a PDS.
 

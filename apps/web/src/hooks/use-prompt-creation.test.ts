@@ -101,7 +101,7 @@ describe('usePromptCreation', () => {
   // upload + POST, which fired the browser's native "Leave this page?" dialog on
   // the route-group transition AND silently lost prompts on a failed POST,
   // because the user had already navigated away from their only retry surface.
-  it('navigates to /dashboard only AFTER the POST succeeds, keying off the returned postId', async () => {
+  it('navigates only AFTER the POST succeeds, keying off the returned postId', async () => {
     const { result } = renderHook(() => usePromptCreation());
 
     let postSettled = false;
@@ -114,7 +114,12 @@ describe('usePromptCreation', () => {
     await submit(result, new Blob(['x'], { type: 'audio/webm' }));
 
     expect(postSettled).toBe(true);
-    expect(mockRouterPush).toHaveBeenCalledWith('/dashboard');
+    // Destination is the new prompt's own detail pane with the distribute step
+    // requested (`share=1`) — NOT the legacy `/dashboard` path, which redirects
+    // to `/` and lands on the Replies tab (tech-debt #4b step 3).
+    expect(mockRouterPush).toHaveBeenCalledWith(
+      '/?tab=prompts&promptId=antiphony-post-1&share=1',
+    );
     expect(mockApiPostData.mock.invocationCallOrder[0]).toBeLessThan(
       mockRouterPush.mock.invocationCallOrder[0],
     );

@@ -271,10 +271,22 @@ export function usePromptCreation({
       // Navigate AFTER the save succeeded. This is the part of the
       // flow the rewrite specifically targets — under the old order,
       // this ran before the upload had even started.
+      //
+      // Destination (tech-debt #4b, step 3 "distribute"): the newly created
+      // prompt's own detail pane, with `share=1` asking that pane to lead with
+      // the "Share this prompt" callout. Creating a prompt that nobody can
+      // reach is a dead end, so the flow ends on distribution rather than on a
+      // list the new prompt isn't even visible in.
+      //
+      // This used to be `router.push('/dashboard')`, which is doubly wrong now:
+      // `/dashboard` is a legacy path that `next.config.mjs` 307-redirects to
+      // `/` (a wasted round trip), and `/` with no `tab` param lands on the
+      // Replies inbox — a different tab from the one holding the thing the user
+      // just made.
       if (onNavigateAway) {
         onNavigateAway();
       } else {
-        router.push('/dashboard');
+        router.push(`/?tab=prompts&promptId=${encodeURIComponent(newPromptId)}&share=1`);
       }
 
       // Request notification permission after prompt creation.

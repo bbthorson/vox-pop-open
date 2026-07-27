@@ -32,24 +32,28 @@ function makePrompt(overrides?: { audioUrl?: string; title?: string }): PromptVi
 }
 
 describe('PromptActionMenu', () => {
-    it('shows Copy Link / Embed Code / Share Video when the prompt has audio', async () => {
+    it('opens the shared share dialog with the public link and embed snippet', async () => {
         const user = userEvent.setup();
         render(<PromptActionMenu prompt={makePrompt()} />);
         await user.click(screen.getByLabelText('Share prompt'));
 
-        expect(await screen.findByText('Copy Link')).toBeDefined();
-        expect(screen.getByText('Embed Code')).toBeDefined();
-        expect(screen.getByText('Share Video')).toBeDefined();
+        expect(await screen.findByRole('dialog')).toBeDefined();
+        // The link is a readonly input, not text — assert on its value so the
+        // handle/id composition is actually covered.
+        const url = screen.getByTestId('share-prompt-url');
+        expect(url.getAttribute('value')).toContain('/@alice/p-1');
+        expect(screen.getByText(/Embed on a website/)).toBeDefined();
+        expect(screen.getByText(/Generate share video/)).toBeDefined();
     });
 
-    it('hides Share Video when audioUrl is empty', async () => {
+    it('hides the video option when audioUrl is empty', async () => {
         const user = userEvent.setup();
         render(<PromptActionMenu prompt={makePrompt({ audioUrl: '' })} />);
         await user.click(screen.getByLabelText('Share prompt'));
 
-        expect(await screen.findByText('Copy Link')).toBeDefined();
-        expect(screen.getByText('Embed Code')).toBeDefined();
+        expect(await screen.findByRole('dialog')).toBeDefined();
+        expect(screen.getByText(/Embed on a website/)).toBeDefined();
         // Video share is the AI-generated artifact and can't exist without source audio.
-        expect(screen.queryByText('Share Video')).toBeNull();
+        expect(screen.queryByText(/Generate share video/)).toBeNull();
     });
 });

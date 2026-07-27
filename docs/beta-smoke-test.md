@@ -52,9 +52,14 @@ there should be **no 403s** from `*.googleapis.com` on the login page.
 
 ## C. Create → capture → inbox (the core loop)
 
-- [ ] `/prompts/new`: record a prompt, publish. It appears in the dashboard.
-- [ ] **Copy Link** from the prompt's share menu → opens on **`prompts.`**, page
-      renders the prompt (not a 404 / not the inbox host).
+- [ ] `/prompts/new`: record a prompt, publish. It lands on the **Prompts** tab
+      with that prompt's detail pane open, leading with the "Share this prompt"
+      callout — not on the Replies inbox.
+- [ ] Refresh there: the callout is **gone** (`?share=1` is one-shot) but the
+      prompt stays selected.
+- [ ] **Share** from the callout (or the pane's share action) → the share dialog
+      opens; its link opens on **`prompts.`** and renders the prompt (not a
+      404 / not the inbox host).
 - [ ] On a **second device / incognito**, open that link, record a reply, submit
       (audio uploads, success state shows).
 - [ ] Back in the inbox **Replies** tab: the reply appears.
