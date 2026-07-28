@@ -34,8 +34,9 @@ import { logger } from '../../../lib/logger.js';
  *
  * Keyed by the replier's **uid**, which is exactly what `getPeopleList` keyed on
  * (`repliersMap.get(authorId)`), so the `EnrichedReplier` contract is unchanged.
- * Cross-channel identity merging (phone ↔ uid) is a separate concern owned by
- * `apps/relationships`; deliberately not smuggled in here.
+ * Cross-channel identity merging (phone ↔ uid) is a separate concern, owned by
+ * the per-viewer enrichment tier (`enrichments/people/items`, served by the same
+ * `/api/v1/people` routes); deliberately not smuggled in here.
  *
  * ## No backfill
  *
@@ -113,12 +114,35 @@ export async function recordPersonReply(input: {
  * Returns rollups only — profile hydration is the caller's job, so it can batch
  * it (`loadUserProfiles`) in one round trip rather than per person. Keeping the
  * join out of here is what stops this becoming the N+1 the old path was.
+ *
+ * ## The cap is a known limit, not a page
+ *
+ * There is no cursor: an owner with more than `limit` people gets their most
+ * recently active `limit` and no indication the rest exist. That is survivable
+ * only because the list is ordered by recency — the people you'd notice missing
+ * are the ones you last heard from — and because nobody is near 200 yet.
+ *
+ * It stops being survivable when manual contacts land, since those make the cap
+ * reachable by ordinary use rather than by success
+ * (`specs/future/contact-creation.md` § 9). Until then the truncation is at
+ * least *observable*: hitting the cap logs, so the first creator to reach it
+ * shows up in the logs rather than silently losing rows.
  */
 export async function listPeople(ownerUid: string, limit = 200): Promise<PersonRollup[]> {
     const snap = await peopleCollection(ownerUid)
         .orderBy('lastReplyAt', 'desc')
         .limit(limit)
         .get();
+
+    if (snap.docs.length === limit) {
+        // Exactly-at-limit is indistinguishable from over-limit without a
+        // second read, so this over-reports by one full page. That's the right
+        // trade for a warning nobody is expected to see yet.
+        logger.warn(
+            { ownerUid, limit },
+            '[people-projection] audience hit the page cap; older people are being truncated',
+        );
+    }
 
     const rollups: PersonRollup[] = [];
     for (const doc of snap.docs) {

@@ -194,10 +194,10 @@ export const ConnectorConfigInputSchema = ConnectorConfigRecordSchema.omit({
 
 export const ConnectorConfigUpdateSchema = ConnectorConfigInputSchema.partial();
 
-// People enrichment (apps/relationships tier-2). Per-viewer CRM notes/tags + merge.
-// Bounds mirror the legacy inline schema in core-api's people.ts notes route
-// (notes ≤10K; ≤50 tags, each ≤64 chars). Both fields optional so partial
-// merge-writes don't clobber the other.
+// People enrichment (tier-2, served by the BFF's /api/v1/people routes).
+// Per-viewer CRM notes/tags/label + merge. Bounds mirror the legacy inline
+// schema in core-api's people.ts notes route (notes ≤10K; ≤50 tags, each ≤64
+// chars). Every field optional so partial merge-writes don't clobber the others.
 export const PersonNotesUpdateSchema = z.object({
   notes: z.string().max(10_000).optional(),
   tags: z.array(z.string().max(64)).max(50).optional(),

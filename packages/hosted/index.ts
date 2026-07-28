@@ -25,9 +25,11 @@
 //     direct database access.
 //
 // --- People enrichment (first real hosted-tier code) ---
-// CRM notes/tags + identity-merge over canonical people. Consumed by the
-// `apps/relationships` deployable. Storage-agnostic service + port; the Firebase
-// binding lives in apps/relationships. See specs/people-enrichment-split.md.
+// CRM notes/tags + identity-merge over canonical people. Consumed by the BFF's
+// `/api/v1/people` routes, which absorbed the standalone `apps/relationships`
+// deployable. Storage-agnostic service + port; the Firebase binding lives in
+// `apps/vox-pop-api/src/adapters/outbound/firebase/`.
+// See specs/archive/people-enrichment-split.md.
 export {
     PersonEnrichmentsService,
     personEnrichmentId,
