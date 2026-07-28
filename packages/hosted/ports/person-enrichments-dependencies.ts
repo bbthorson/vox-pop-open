@@ -1,15 +1,18 @@
 import type { PersonEnrichmentRecord } from 'shared/types/records';
 
-/** Partial notes/tags update — omit a field to leave it untouched. */
+/** Partial notes/tags/label update — omit a field to leave it untouched. */
 export interface PersonEnrichmentUpdate {
     notes?: string;
     tags?: string[];
+    /** The viewer's own label for the target; '' clears it. */
+    displayName?: string;
 }
 
 /**
  * Storage port for per-viewer people enrichment (CRM notes/tags + identity
  * merge) at `enrichments/people/items/{viewerUid}_{targetUid}`. The Firebase
- * Admin binding lives in `apps/relationships/src/adapters/outbound/firebase/`;
+ * Admin binding lives in
+ * `apps/vox-pop-api/src/adapters/outbound/firebase/person-enrichments-dependencies.ts`;
  * the service ({@link PersonEnrichmentsService}) stays storage-agnostic.
  */
 export interface PersonEnrichmentsDependencies {

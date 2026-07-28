@@ -62,6 +62,9 @@ export const firebasePersonEnrichmentsDependencies: PersonEnrichmentsDependencie
         };
         if (update.notes !== undefined) payload.notes = update.notes;
         if (update.tags !== undefined) payload.tags = update.tags;
+        // '' is a meaningful value here (the viewer cleared their label), so
+        // the guard is on `undefined`, not on falsiness.
+        if (update.displayName !== undefined) payload.displayName = update.displayName;
         await personEnrichmentsCollection()
             .doc(personEnrichmentId(viewerUid, targetUid))
             .set(payload, { merge: true });

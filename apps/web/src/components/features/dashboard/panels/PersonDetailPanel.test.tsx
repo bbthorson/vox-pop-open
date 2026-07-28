@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { EnrichedReplier, ProfileView } from 'shared/types/views';
@@ -56,6 +56,21 @@ function makePerson(): EnrichedReplier {
     } as unknown as EnrichedReplier;
 }
 
+/**
+ * The row Phase 1 exists for: a caller-ID voicemail mints a `users/` doc with
+ * `handle: ''` (`ensureUserForPhone`), so the person has a uid and a phone
+ * number and nothing to call them by.
+ */
+function makeUnnamedCaller(): EnrichedReplier {
+    return {
+        profile: { id: 'phone-1', handle: '', createdAt: new Date('2026-01-01') } as unknown as ProfileView,
+        totalReplies: 2,
+        firstReplyAt: new Date('2026-01-15').toISOString(),
+        lastReplyDate: new Date('2026-05-10').toISOString(),
+        phoneNumber: '+15551234567',
+    } as unknown as EnrichedReplier;
+}
+
 function Wrapper({ children }: { children: React.ReactNode }) {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
@@ -100,6 +115,69 @@ describe('PersonDetailPanel', () => {
 
         // Notes field renders with the seeded value via the stub.
         expect(screen.getByTestId('notes-field')).toHaveTextContent('first impression: great voice');
+    });
+
+    describe('naming a contact', () => {
+        beforeEach(() => {
+            mockGet.mockImplementation(async (path: string) => {
+                if (path.includes('/feed')) return { items: [], nextCursor: null };
+                if (path.includes('/prompts')) return { items: [], nextCursor: null };
+                if (path.includes('/notes')) return { notes: 'called about the show', tags: ['lead'], displayName: '' };
+                return {};
+            });
+        });
+
+        it('writes only the label, leaving notes and tags untouched', async () => {
+            mockPost.mockResolvedValue({});
+            render(<PersonDetailPanel person={makeUnnamedCaller()} />, { wrapper: Wrapper });
+
+            // Before: nothing to call them by but their number.
+            expect(await screen.findByText('Anonymous')).toBeDefined();
+
+            const input = await screen.findByLabelText('Contact name');
+            fireEvent.change(input, { target: { value: '  Jane from the meetup  ' } });
+            fireEvent.blur(input);
+
+            await waitFor(() =>
+                // Trimmed, and a label-only body — a rename must not restate
+                // (and so risk clobbering) the notes the autosave owns.
+                expect(mockPost).toHaveBeenCalledWith('/people/phone-1/notes', {
+                    displayName: 'Jane from the meetup',
+                }),
+            );
+
+            // The header re-renders from the same value it just saved, without
+            // waiting for a refetch.
+            expect(await screen.findByText('Jane from the meetup')).toBeDefined();
+        });
+
+        it('does not write when the field is blurred unchanged', async () => {
+            mockPost.mockResolvedValue({});
+            render(<PersonDetailPanel person={makeUnnamedCaller()} />, { wrapper: Wrapper });
+
+            const input = await screen.findByLabelText('Contact name');
+            fireEvent.blur(input);
+
+            // Tabbing through the field is not an edit. This is also what keeps
+            // the shared 20/min bucket free for the autosaves that need it.
+            await waitFor(() => expect(screen.getByText('Notes')).toBeDefined());
+            expect(mockPost).not.toHaveBeenCalled();
+        });
+
+        it('keeps the failed name visible with a retry rather than dropping it', async () => {
+            mockPost.mockRejectedValue(new Error('offline'));
+            render(<PersonDetailPanel person={makeUnnamedCaller()} />, { wrapper: Wrapper });
+
+            const input = await screen.findByLabelText('Contact name');
+            fireEvent.change(input, { target: { value: 'Jane' } });
+            fireEvent.blur(input);
+
+            expect(await screen.findByText("Couldn't save")).toBeDefined();
+            expect(screen.getByRole('button', { name: 'Retry' })).toBeDefined();
+            // The text the user typed is still in the field to retry from — a
+            // failed save must never look like a successful one.
+            expect((input as HTMLInputElement).value).toBe('Jane');
+        });
     });
 
     // The panel reads the BFF, so these fixtures are Antiphony WIRE shapes

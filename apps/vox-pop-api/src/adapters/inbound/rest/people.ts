@@ -14,8 +14,8 @@ import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../li
  *
  *   GET  /                     — everyone who has replied to the viewer's prompts
  *   GET  /merge-map            — viewer's primaryUid → aliases[] map
- *   GET  /{targetUid}/notes    — viewer's notes/tags about a person
- *   POST /{targetUid}/notes    — merge-write notes/tags
+ *   GET  /{targetUid}/notes    — viewer's notes/tags/label for a person
+ *   POST /{targetUid}/notes    — merge-write notes/tags/label
  *   POST /{targetUid}/merge    — declare another uid the same person
  *
  * The four enrichment routes were absorbed from the standalone
@@ -71,7 +71,14 @@ app.openapi(listPeopleRoute, async (c) => {
     // ONE batched read for every profile — never hydrate in a loop. This is the
     // N+1 the old recompute path fell into, and the reason the join lives here
     // rather than inside listPeople().
-    const profiles = await loadUserProfiles(rollups.map((r) => r.personUid));
+    //
+    // The viewer's labels come from a single prefix query over their own
+    // enrichment docs (same read `/merge-map` makes), joined in memory below.
+    // Both reads are independent, so they go out together.
+    const [profiles, viewerLabels] = await Promise.all([
+        loadUserProfiles(rollups.map((r) => r.personUid)),
+        personEnrichmentsService.getDisplayNames(uid),
+    ]);
 
     const people = rollups.flatMap((r) => {
         const profile = profiles.get(r.personUid);
@@ -90,6 +97,7 @@ app.openapi(listPeopleRoute, async (c) => {
                         totalReplies: r.totalReplies,
                         lastReplyDate: r.lastReplyAt,
                         firstReplyAt: r.firstReplyAt,
+                        viewerDisplayName: viewerLabels[r.personUid],
                     },
                 ];
             }
@@ -119,6 +127,10 @@ app.openapi(listPeopleRoute, async (c) => {
                 totalReplies: r.totalReplies,
                 lastReplyDate: r.lastReplyAt,
                 firstReplyAt: r.firstReplyAt,
+                // Kept beside the profile rather than merged into it: the
+                // viewer's label is their private annotation, not a fact about
+                // the target's account.
+                viewerDisplayName: viewerLabels[r.personUid],
             },
         ];
     });
@@ -144,6 +156,8 @@ const TargetUidParam = z.object({
 const PersonNotesSchema = z.object({
     notes: z.string(),
     tags: z.array(z.string()),
+    /** The viewer's own label for this person; '' when unset. */
+    displayName: z.string(),
 });
 
 // `/merge-map` is registered before the `/{targetUid}/*` routes. They don't
@@ -173,9 +187,9 @@ const getNotesRoute = createRoute({
     method: 'get',
     path: '/{targetUid}/notes',
     tags: ['People'],
-    summary: "Get the viewer's notes and tags about a person",
+    summary: "Get the viewer's notes, tags and label for a person",
     description:
-        "Private, per-viewer CRM state. Returns empty defaults (`{ notes: '', tags: [] }`) rather than 404 when the viewer has never annotated this person — the UI relies on that.",
+        "Private, per-viewer CRM state. Returns empty defaults (`{ notes: '', tags: [], displayName: '' }`) rather than 404 when the viewer has never annotated this person — the UI relies on that.",
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
     request: { params: TargetUidParam },
     responses: {
@@ -195,10 +209,14 @@ const setNotesRoute = createRoute({
     method: 'post',
     path: '/{targetUid}/notes',
     tags: ['People'],
-    summary: "Update the viewer's notes and tags about a person",
+    summary: "Update the viewer's notes, tags and label for a person",
     description:
-        'Merge-write: omitting `notes` or `tags` leaves that field untouched rather than clearing it, so the notes autosave and the tag editor can write independently.',
-    middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
+        'Merge-write: omitting `notes`, `tags` or `displayName` leaves that field untouched rather than clearing it, so the notes autosave, the tag editor and the name field can write independently. Send `displayName: ""` to clear the label.',
+    // `burst` (20/min), not `write` (10/15min): every writer on this route is a
+    // debounced autosave — notes, tags, and now the name field — and `write` is
+    // keyed by IP, not uid (`rate-limit.ts`), so it is shared with every other
+    // write the same client makes. Ordinary CRM editing exhausted it.
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.burst)] as const,
     request: {
         params: TargetUidParam,
         body: { content: { 'application/json': { schema: PersonNotesUpdateSchema } } },

@@ -126,11 +126,28 @@ service cloud.firestore {
     // specs/data-separation.md § 3 and specs/people-enrichment-split.md.
     // Path: enrichments/people/items/{viewerUid}_{targetUid}.
     //
-    // CLIENT ACCESS BLOCKED: all reads/writes go through the apps/relationships
-    // tier-2 service's auth-checked endpoints (it verifies the bearer with
-    // firebase-admin, which bypasses these rules). Browsers never touch this
-    // namespace directly.
+    // CLIENT ACCESS BLOCKED: all reads/writes go through the BFF's auth-checked
+    // `/api/v1/people/*` endpoints, which absorbed the standalone
+    // apps/relationships service (they verify the bearer with firebase-admin,
+    // which bypasses these rules). Browsers never touch this namespace directly.
+    //
+    // Breach-tier: alongside notes and tags these docs now hold the creator's
+    // own labels for their contacts, and will hold `tel:` aliases when manual
+    // contacts land (specs/future/contact-creation.md § 7).
     match /enrichments/people/items/{personId} {
+      allow read, write: if false;
+    }
+
+    // People projection — the write-time audience rollup behind GET /people.
+    // Path: people/{ownerUid}/items/{personUid}. Carries who has replied to a
+    // creator and when.
+    //
+    // CLIENT ACCESS BLOCKED, explicitly. This was previously safe only via
+    // Firestore's implicit default-deny, which is a silent guarantee: any
+    // future broadening of a rule above it (or a wildcard match added in
+    // maintenance) would have exposed one creator's whole audience with no
+    // diff line to notice. Written out so the denial is a decision.
+    match /people/{ownerUid}/items/{personUid} {
       allow read, write: if false;
     }
 

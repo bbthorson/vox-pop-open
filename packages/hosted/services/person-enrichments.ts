@@ -4,10 +4,12 @@ import type {
     PersonEnrichmentUpdate,
 } from '../ports/person-enrichments-dependencies';
 
-/** Hydrated notes/tags pair returned to callers (empty defaults on miss). */
+/** Hydrated CRM state returned to callers (empty defaults on miss). */
 export interface PersonNotes {
     notes: string;
     tags: string[];
+    /** The viewer's own label for this person; '' when unset. */
+    displayName: string;
 }
 
 /**
@@ -43,7 +45,8 @@ export function uidAlias(uid: string): string {
  * all Firestore access goes through {@link PersonEnrichmentsDependencies}.
  * Lives in the closed `@vox-pop/hosted` tier (NOT `packages/core`) because
  * CRM + identity-merge are proprietary, hosted-only concerns. Consumed by the
- * `apps/relationships` deployable. See `specs/people-enrichment-split.md`.
+ * BFF's `/api/v1/people` routes, which absorbed the standalone
+ * `apps/relationships` deployable. See `specs/archive/people-enrichment-split.md`.
  */
 export class PersonEnrichmentsService {
     constructor(private readonly deps: PersonEnrichmentsDependencies) {}
@@ -55,10 +58,34 @@ export class PersonEnrichmentsService {
      */
     async getNotes(viewerUid: string, targetUid: string): Promise<PersonNotes> {
         const rec = await this.deps.getEnrichment(viewerUid, targetUid);
-        return { notes: rec?.notes ?? '', tags: rec?.tags ?? [] };
+        return {
+            notes: rec?.notes ?? '',
+            tags: rec?.tags ?? [],
+            displayName: rec?.displayName ?? '',
+        };
     }
 
-    /** Merge-write the viewer's notes/tags about `targetUid` (partial). */
+    /**
+     * Every label this viewer has assigned, as `targetUid → displayName`, for
+     * the People list composition.
+     *
+     * One prefix query for the whole roster — the same read `getMergeMap`
+     * makes — rather than a per-person enrichment fetch, which would be the
+     * N+1 the People rework exists to avoid. Blank labels are omitted so
+     * callers can treat a miss and a cleared field identically.
+     */
+    async getDisplayNames(viewerUid: string): Promise<Record<string, string>> {
+        const all = await this.deps.listViewerEnrichments(viewerUid);
+        const labels: Record<string, string> = {};
+        for (const rec of all) {
+            if (rec.displayName) {
+                labels[targetUidFromId(viewerUid, rec.id)] = rec.displayName;
+            }
+        }
+        return labels;
+    }
+
+    /** Merge-write the viewer's notes/tags/label about `targetUid` (partial). */
     async setNotes(
         viewerUid: string,
         targetUid: string,

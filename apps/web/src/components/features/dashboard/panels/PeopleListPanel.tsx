@@ -7,6 +7,7 @@ import { PanelHeader } from '@/components/layout/PanelHeader';
 import { ListControls } from '@/components/layout/ListControls';
 import { PEOPLE_SORT_OPTIONS, type PeopleSortKey } from '@/config/dashboard-controls';
 import { DashboardListRow } from '@/components/layout/DashboardListRow';
+import { personLabel, personLabelOrEmpty } from '@/lib/person-label';
 import type { EnrichedReplier } from 'shared/types/views';
 
 interface PeopleListPanelProps {
@@ -26,11 +27,12 @@ export function PeopleListPanel({ scrollRef, enrichedRepliers, selectedPersonId,
         // Client-side filter against the in-memory list. Mirrors Performance's
         // pattern — the list is already fully loaded (people/list returns
         // the whole roster), so there's no win from a server-side query and
-        // the filter is responsive even on slow networks. Searches against
-        // handle and phone number; both are sometimes blank for lite users.
+        // the filter is responsive even on slow networks. Searches the name
+        // as displayed (so a creator finds a phone contact by the label they
+        // gave it) and the phone number; both are sometimes blank.
         const filtered = q
             ? enrichedRepliers.filter((r) =>
-                  (r.profile.handle ?? '').toLowerCase().includes(q) ||
+                  personLabelOrEmpty(r).toLowerCase().includes(q) ||
                   (r.phoneNumber ?? '').toLowerCase().includes(q),
               )
             : enrichedRepliers;
@@ -38,8 +40,16 @@ export function PeopleListPanel({ scrollRef, enrichedRepliers, selectedPersonId,
             switch (sortBy) {
                 case 'replies':
                     return b.totalReplies - a.totalReplies;
-                case 'name':
-                    return (a.profile.handle || '').localeCompare(b.profile.handle || '');
+                case 'name': {
+                    // Sorts by what's on screen. Unnamed people sort last
+                    // instead of clumping at the top on the empty string —
+                    // "Anonymous" isn't a name anyone chose, so it shouldn't
+                    // win the alphabet.
+                    const an = personLabelOrEmpty(a);
+                    const bn = personLabelOrEmpty(b);
+                    if (!an !== !bn) return an ? -1 : 1;
+                    return an.localeCompare(bn);
+                }
                 case 'recent':
                 default:
                     return new Date(b.lastReplyDate).getTime() - new Date(a.lastReplyDate).getTime();
@@ -130,7 +140,7 @@ const PersonListItem = memo(function PersonListItem({
         <DashboardListRow
             isSelected={isSelected}
             onSelect={() => onSelect(replier)}
-            title={replier.profile.handle || 'Anonymous'}
+            title={personLabel(replier)}
             metaLine={
                 <span className="flex items-center gap-3">
                     {isLiteUser && replier.phoneNumber && (
@@ -157,6 +167,9 @@ const PersonListItem = memo(function PersonListItem({
         prev.isSelected === next.isSelected &&
         prev.replier.profile.id === next.replier.profile.id &&
         prev.replier.totalReplies === next.replier.totalReplies &&
-        prev.replier.lastReplyDate === next.replier.lastReplyDate
+        prev.replier.lastReplyDate === next.replier.lastReplyDate &&
+        // Part of the rendered title — omitting it makes a rename in the
+        // detail pane invisible in the list until something else invalidates.
+        prev.replier.viewerDisplayName === next.replier.viewerDisplayName
     );
 });

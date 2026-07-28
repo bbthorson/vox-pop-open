@@ -33,6 +33,7 @@ vi.mock('../../outbound/firebase/person-enrichments-service.js', () => ({
         setNotes: vi.fn(),
         merge: vi.fn(),
         getMergeMap: vi.fn(),
+        getDisplayNames: vi.fn(),
     },
 }));
 
@@ -74,6 +75,8 @@ function mkProfile(id: string, extra: Record<string, unknown> = {}) {
 describe('GET /api/v1/people', () => {
     beforeEach(() => {
         vi.resetAllMocks();
+        // Default: the viewer has labelled nobody. Individual tests override.
+        vi.mocked(personEnrichmentsService.getDisplayNames).mockResolvedValue({});
     });
 
     it('joins rollups to profiles in ONE batched read and preserves EnrichedReplier', async () => {
@@ -114,6 +117,68 @@ describe('GET /api/v1/people', () => {
 
         // Owner comes from the token, never the request.
         expect(listPeople).toHaveBeenCalledWith('owner-1');
+    });
+
+    it("lifts the viewer's label onto the row without touching the canonical profile", async () => {
+        // The point of the whole feature: a caller-ID voicemail mints a stub
+        // user with `handle: ''`, so a roster of phone repliers is a wall of
+        // "Anonymous" until the creator can name them.
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'owner-1' });
+        vi.mocked(listPeople).mockResolvedValue([
+            { personUid: 'phone-1', totalReplies: 1, firstReplyAt: '2026-01-01T00:00:00.000Z', lastReplyAt: '2026-01-01T00:00:00.000Z' },
+            { personUid: 'p-2', totalReplies: 1, firstReplyAt: '2026-02-01T00:00:00.000Z', lastReplyAt: '2026-02-01T00:00:00.000Z' },
+        ]);
+        vi.mocked(loadUserProfiles).mockResolvedValue(
+            new Map([
+                // The `ensureUserForPhone` shape: a real uid, no handle.
+                ['phone-1', mkProfile('phone-1', { handle: '', displayName: undefined, phoneNumber: '+15551234567' })],
+                ['p-2', mkProfile('p-2')],
+            ]) as unknown as Profiles,
+        );
+        vi.mocked(personEnrichmentsService.getDisplayNames).mockResolvedValue({
+            'phone-1': 'Jane from the meetup',
+        });
+
+        const res = await app().request('/api/v1/people', {
+            headers: { authorization: 'Bearer t' },
+        });
+
+        const body = await res.json();
+        expect(body.data[0].viewerDisplayName).toBe('Jane from the meetup');
+        // Viewer-scoped annotation, NOT a profile edit — one creator's label
+        // must never look like a fact about the target's account.
+        expect(body.data[0].profile.handle).toBe('');
+        expect(body.data[0].profile.displayName).toBeUndefined();
+        // Unlabelled people carry no label at all rather than an empty string.
+        expect(body.data[1].viewerDisplayName).toBeUndefined();
+
+        // ONE prefix query for the whole roster, not one read per person.
+        expect(personEnrichmentsService.getDisplayNames).toHaveBeenCalledTimes(1);
+        expect(personEnrichmentsService.getDisplayNames).toHaveBeenCalledWith('owner-1');
+    });
+
+    it('lets the viewer label the withheld-caller-ID sentinel row', async () => {
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'owner-1' });
+        vi.mocked(listPeople).mockResolvedValue([
+            { personUid: ANONYMOUS_REPLIER_UID, totalReplies: 2, firstReplyAt: '2026-01-01T00:00:00.000Z', lastReplyAt: '2026-01-03T00:00:00.000Z' },
+        ]);
+        vi.mocked(loadUserProfiles).mockResolvedValue(new Map() as unknown as Profiles);
+        vi.mocked(personEnrichmentsService.getDisplayNames).mockResolvedValue({
+            [ANONYMOUS_REPLIER_UID]: 'Withheld callers',
+        });
+
+        const res = await app().request('/api/v1/people', {
+            headers: { authorization: 'Bearer t' },
+        });
+
+        const body = await res.json();
+        // The sentinel has no `users/` doc, so it takes the synthesized branch —
+        // which has to carry the label too, or the one row a creator most wants
+        // to annotate is the one row that can't be.
+        expect(body.data[0]).toMatchObject({
+            profile: { id: ANONYMOUS_REPLIER_UID },
+            viewerDisplayName: 'Withheld callers',
+        });
     });
 
     it('drops people whose profile no longer resolves (deleted/deactivated)', async () => {
@@ -173,6 +238,8 @@ describe('GET /api/v1/people', () => {
         expect(res.status).toBe(200);
         expect((await res.json()).data).toEqual([]);
         expect(loadUserProfiles).not.toHaveBeenCalled();
+        // The label query is skipped too — nothing to join it against.
+        expect(personEnrichmentsService.getDisplayNames).not.toHaveBeenCalled();
     });
 
     it('401s when no auth is provided', async () => {
@@ -208,11 +275,18 @@ describe('/api/v1/people enrichment routes', () => {
         expect(res.status).toBe(401);
     });
 
-    it('GET /{targetUid}/notes returns the viewer notes/tags', async () => {
-        vi.mocked(personEnrichmentsService.getNotes).mockResolvedValue({ notes: 'hi', tags: ['vip'] });
+    it('GET /{targetUid}/notes returns the viewer notes/tags/label', async () => {
+        vi.mocked(personEnrichmentsService.getNotes).mockResolvedValue({
+            notes: 'hi',
+            tags: ['vip'],
+            displayName: 'Jane',
+        });
         const res = await app().request('/api/v1/people/t-1/notes', authed());
         expect(res.status).toBe(200);
-        expect(await res.json()).toEqual({ success: true, data: { notes: 'hi', tags: ['vip'] } });
+        expect(await res.json()).toEqual({
+            success: true,
+            data: { notes: 'hi', tags: ['vip'], displayName: 'Jane' },
+        });
         // Viewer comes from the token, target from the path — never the body.
         expect(personEnrichmentsService.getNotes).toHaveBeenCalledWith('viewer-1', 't-1');
     });
@@ -241,6 +315,35 @@ describe('/api/v1/people enrichment routes', () => {
         const res = await app().request('/api/v1/people/t-1/notes', authed({ tags: ['a'] }));
         expect(res.status).toBe(200);
         expect(personEnrichmentsService.setNotes).toHaveBeenCalledWith('viewer-1', 't-1', { tags: ['a'] });
+    });
+
+    it('POST /{targetUid}/notes writes the label alone, leaving notes and tags alone', async () => {
+        // The name field, the tag editor and the notes autosave are three
+        // independent writers on one route; naming someone must not wipe the
+        // notes already written about them.
+        vi.mocked(personEnrichmentsService.setNotes).mockResolvedValue();
+        const res = await app().request('/api/v1/people/t-1/notes', authed({ displayName: 'Jane' }));
+        expect(res.status).toBe(200);
+        expect(personEnrichmentsService.setNotes).toHaveBeenCalledWith('viewer-1', 't-1', {
+            displayName: 'Jane',
+        });
+    });
+
+    it('POST /{targetUid}/notes accepts an empty label as a clear', async () => {
+        // '' is a real value, distinct from omitting the field — it's how the
+        // UI removes a label it previously set.
+        vi.mocked(personEnrichmentsService.setNotes).mockResolvedValue();
+        const res = await app().request('/api/v1/people/t-1/notes', authed({ displayName: '' }));
+        expect(res.status).toBe(200);
+        expect(personEnrichmentsService.setNotes).toHaveBeenCalledWith('viewer-1', 't-1', {
+            displayName: '',
+        });
+    });
+
+    it('POST /{targetUid}/notes rejects an over-long label', async () => {
+        const res = await app().request('/api/v1/people/t-1/notes', authed({ displayName: 'x'.repeat(121) }));
+        expect(res.status).toBe(400);
+        expect(personEnrichmentsService.setNotes).not.toHaveBeenCalled();
     });
 
     it('POST /{targetUid}/merge records an alias', async () => {

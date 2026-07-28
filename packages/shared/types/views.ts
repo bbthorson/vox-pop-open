@@ -535,6 +535,15 @@ export const EnrichedReplierSchema = z.object({
     firstReplyAt: z.string(),
     /** Phone number for anonymous repliers (from Firebase Auth, only visible to prompt author) */
     phoneNumber: z.string().optional(),
+    /**
+     * The viewing creator's own label for this person, lifted from their
+     * tier-2 `PersonEnrichmentRecord.displayName`. Deliberately NOT folded
+     * into `profile.displayName`: that field is the target's own canonical
+     * profile, and overwriting it would make one creator's private label look
+     * like a fact about the account. Clients resolve the label with
+     * `personLabel()` — viewer label first, then the canonical profile.
+     */
+    viewerDisplayName: z.string().optional(),
 });
 export type EnrichedReplier = z.infer<typeof EnrichedReplierSchema>;
 

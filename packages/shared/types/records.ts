@@ -386,10 +386,10 @@ export type ReplyAppEnrichmentRecord = z.infer<typeof ReplyAppEnrichmentRecordSc
 /**
  * Per-viewer CRM enrichment about a target person, owned by the viewing
  * creator. Stored at `enrichments/people/items/{viewerUid}_{targetUid}` —
- * the tier-2 enrichment namespace, served by the closed `apps/relationships`
- * deployable (NOT core-api), so self-hosters running core-api see clean
- * canonical records without phantom CRM/identity fields. See
- * `specs/data-separation.md` § 3 and `specs/people-enrichment-split.md`.
+ * the tier-2 enrichment namespace, served by the BFF's closed `/api/v1/people`
+ * routes (NOT the platform), so self-hosters see clean canonical records
+ * without phantom CRM/identity fields. See `specs/data-separation.md` § 3 and
+ * `specs/archive/people-enrichment-split.md`.
  *
  * `id` is the composite `${viewerUid}_${targetUid}` (Option D in the split
  * spec): immutable across handle renames, and per-viewer scoped — Alice's
@@ -401,6 +401,23 @@ export type ReplyAppEnrichmentRecord = z.infer<typeof ReplyAppEnrichmentRecordSc
 export const PersonEnrichmentRecordSchema = z.object({
     /** Composite key `${viewerUid}_${targetUid}`. */
     id: z.string(),
+
+    /**
+     * Per-viewer display label for the target — what the creator calls this
+     * person in their own CRM.
+     *
+     * NOT a profile edit. `users/{targetUid}` belongs to the target, and a
+     * caller-ID voicemail mints one with `handle: ''` (`ensureUserForPhone`),
+     * so without this every phone replier renders as "Anonymous" and a roster
+     * of them is indistinguishable. The viewer names their own contact; the
+     * label is viewer-scoped by the composite doc id and never propagates to
+     * the canonical tier or to any other viewer.
+     *
+     * Empty string means "no label" (that's how a cleared field arrives from
+     * the merge-write), so read paths should treat '' and absent the same.
+     * See `specs/future/contact-creation.md` § 5.
+     */
+    displayName: z.string().optional(),
 
     /** Per-viewer CRM notes about the target. */
     notes: z.string().optional(),

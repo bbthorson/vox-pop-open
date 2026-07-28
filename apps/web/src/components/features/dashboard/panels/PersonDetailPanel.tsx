@@ -16,6 +16,8 @@ import { getInitials } from '@vox-pop/ui/lib/utils/get-initials';
 import { TIMING } from '@/config/timing';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { NotesField } from '../NotesField';
+import { DisplayNameField } from '../DisplayNameField';
+import { personLabel } from '@/lib/person-label';
 import { adaptPromptPage, adaptReplyPage } from '@vox-pop/web-api/bff-reads';
 import type { EnrichedReplier, ReplyView } from 'shared/types/views';
 
@@ -27,6 +29,8 @@ interface ReplyFeedPage {
 interface RelationshipNotesData {
     notes: string;
     tags: string[];
+    /** The viewer's own label for this person; '' when unset. */
+    displayName: string;
 }
 
 const EMPTY_TAGS: string[] = [];
@@ -112,10 +116,16 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
     const { data: crmData } = useQuery({
         queryKey: ['relationship-notes', targetUid],
         queryFn: async (): Promise<RelationshipNotesData> => {
-            const data = await authenticatedApi.getData<{ notes?: string; tags?: string[] }>(
-                `/people/${encodeURIComponent(targetUid!)}/notes`,
-            );
-            return { notes: data.notes || '', tags: data.tags || [] };
+            const data = await authenticatedApi.getData<{
+                notes?: string;
+                tags?: string[];
+                displayName?: string;
+            }>(`/people/${encodeURIComponent(targetUid!)}/notes`);
+            return {
+                notes: data.notes || '',
+                tags: data.tags || [],
+                displayName: data.displayName || '',
+            };
         },
         enabled: !!targetUid,
         staleTime: TIMING.STALE_TIME.CRM_NOTES,
@@ -124,6 +134,9 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
     const replies = feedData?.items ?? [];
     const notes = crmData?.notes ?? '';
     const tags = crmData?.tags ?? EMPTY_TAGS;
+    // The notes query owns the editable value; the list row's copy is the
+    // fallback for the first render, before that query resolves.
+    const displayName = crmData?.displayName ?? person?.viewerDisplayName ?? '';
 
     const handleSaveNotes = useCallback(async (newNotes: string) => {
         if (!targetUid) return;
@@ -131,7 +144,33 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
         queryClient.setQueryData<RelationshipNotesData>(['relationship-notes', targetUid], prev => ({
             notes: newNotes,
             tags: prev?.tags ?? [],
+            displayName: prev?.displayName ?? '',
         }));
+    }, [targetUid, queryClient, authenticatedApi]);
+
+    const handleSaveDisplayName = useCallback(async (newName: string) => {
+        if (!targetUid) return;
+        await authenticatedApi.post(`/people/${encodeURIComponent(targetUid)}/notes`, { displayName: newName });
+        queryClient.setQueryData<RelationshipNotesData>(['relationship-notes', targetUid], prev => ({
+            notes: prev?.notes ?? '',
+            tags: prev?.tags ?? EMPTY_TAGS,
+            displayName: newName,
+        }));
+        // The label is rendered from the people list too — the row title, the
+        // header here, sorting and search all read `viewerDisplayName`. Patch
+        // every org-scoped variant of that cache (`['people-list', orgId]`)
+        // rather than invalidating, so the rename shows up without a refetch.
+        queryClient.setQueriesData<{ enrichedRepliers: EnrichedReplier[] }>(
+            { queryKey: ['people-list'] },
+            (prev) =>
+                prev && {
+                    enrichedRepliers: prev.enrichedRepliers.map((r) =>
+                        r.profile.id === targetUid
+                            ? { ...r, viewerDisplayName: newName || undefined }
+                            : r,
+                    ),
+                },
+        );
     }, [targetUid, queryClient, authenticatedApi]);
 
     const handleAddTag = useCallback(async () => {
@@ -149,6 +188,7 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
         queryClient.setQueryData<RelationshipNotesData>(['relationship-notes', targetUid], prev => ({
             notes: prev?.notes ?? '',
             tags: updatedTags,
+            displayName: prev?.displayName ?? '',
         }));
         setNewTag('');
         try {
@@ -170,6 +210,7 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
         queryClient.setQueryData<RelationshipNotesData>(['relationship-notes', targetUid], prev => ({
             notes: prev?.notes ?? '',
             tags: updatedTags,
+            displayName: prev?.displayName ?? '',
         }));
         try {
             await authenticatedApi.post(`/people/${encodeURIComponent(targetUid)}/notes`, { tags: updatedTags });
@@ -192,7 +233,11 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
     }
 
     const { profile } = person;
-    const initials = getInitials(profile.handle);
+    // Everything user-facing names the person the same way — see personLabel().
+    // The label the field is editing wins over the list row's copy so the
+    // header updates the moment a rename saves.
+    const label = personLabel({ ...person, viewerDisplayName: displayName || undefined });
+    const initials = getInitials(label);
     // Defensive date coercion — see ReplyListItem.tsx for the rationale.
     // Strict FirestoreTimestampSchema should reject malformed inputs at the
     // boundary, but the consumer-level guard protects against future shape
@@ -230,7 +275,13 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
                             {initials}
                         </AvatarFallback>
                     </Avatar>
-                    <h2 className="font-semibold text-xl">{profile.handle || 'Anonymous'}</h2>
+                    <h2 className="font-semibold text-xl">{label}</h2>
+                    {/* When the viewer's own label is what's shown above, keep
+                        the account handle visible — otherwise there's no way to
+                        tell which account a renamed contact actually is. */}
+                    {profile.handle && label !== profile.handle && (
+                        <p className="text-sm text-muted-foreground mt-0.5">{profile.handle}</p>
+                    )}
                     {!profile.handle && person.phoneNumber && (
                         <p className="text-sm text-muted-foreground mt-0.5 flex items-center justify-center gap-1.5">
                             <Phone className="h-3.5 w-3.5" />
@@ -260,6 +311,23 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
                             <ContactRow icon={Clock} label="Last active" value={formatDistanceToNow(lastReplyDate, { addSuffix: true })} />
                         )}
                     </div>
+                </section>
+
+                {/* Name — the viewer's own label for this person. Private to
+                    them: it never touches the target's profile. */}
+                <section className="px-5 py-4 border-b border-border" aria-labelledby="person-name-heading">
+                    <h3 id="person-name-heading" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
+                        Name
+                    </h3>
+                    <DisplayNameField
+                        // Same remount-on-selection contract as NotesField
+                        // below: without it the field keeps the previous
+                        // contact's text when the selection changes.
+                        key={person.profile.id}
+                        initialValue={displayName}
+                        onSave={handleSaveDisplayName}
+                        placeholder={profile.handle ? 'Call them something else…' : 'Who is this?'}
+                    />
                 </section>
 
                 {/* Tags */}

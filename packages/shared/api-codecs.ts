@@ -201,6 +201,9 @@ export const ConnectorConfigUpdateSchema = ConnectorConfigInputSchema.partial();
 export const PersonNotesUpdateSchema = z.object({
   notes: z.string().max(10_000).optional(),
   tags: z.array(z.string().max(64)).max(50).optional(),
+  // The viewer's own label for this person. Merge-write like the others:
+  // omitting it leaves the stored label alone; sending '' clears it.
+  displayName: z.string().max(120).optional(),
 });
 
 // Identity-merge: declare `alternateUid` to be the same person as the target
