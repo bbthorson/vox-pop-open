@@ -92,6 +92,28 @@ function readConfigRequest(auth: ForwardingAuth) {
 }
 
 /**
+ * Resolve the viewer's uid from their bearer, by asking the BFF.
+ *
+ * Telephony cannot decode the token itself (no firebase-admin — see
+ * `middleware/user-bearer.ts`), and it must NOT accept a uid supplied by the
+ * caller: `updateVerificationStatus` below writes connector status with SYSTEM
+ * auth and an explicit `ownerId`, so a client-chosen uid would let any signed-in
+ * user mark someone else's forwarding `verified` + `enabled`. The BFF does
+ * verify the token, so asking it is the only way to get a uid we can trust.
+ *
+ * Returns null when the token is valid but no profile exists yet (signed in,
+ * not onboarded) — `GET /users/me` models that as 200-with-null, not 404. An
+ * invalid/expired token surfaces as `ApiClientError` with status 401.
+ */
+export async function resolveViewerUid(bearer: string): Promise<string | null> {
+    const res = await apiRequest<{ success: boolean; data: { id: string } | null }>(
+        '/api/v1/users/me',
+        { auth: { mode: 'user', bearer } },
+    );
+    return res.data?.id ?? null;
+}
+
+/**
  * Read a user's call-forwarding config via the BFF. Returns null on 404.
  */
 export async function getForwardingConfig(auth: ForwardingAuth): Promise<CallForwardingConfig | null> {

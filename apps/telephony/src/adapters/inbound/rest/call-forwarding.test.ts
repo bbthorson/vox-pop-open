@@ -5,6 +5,7 @@ vi.mock('../../../lib/forwarding.js', () => ({
     setupForwarding: vi.fn(),
     removeForwarding: vi.fn(),
     updateVerificationStatus: vi.fn(),
+    resolveViewerUid: vi.fn(),
 }));
 
 vi.mock('../../../lib/twilio-numbers.js', () => ({
@@ -40,6 +41,8 @@ const sampleConfig = {
 
 beforeEach(() => {
     vi.resetAllMocks();
+    // The uid is resolved from the bearer via the BFF on every write path.
+    vi.mocked(forwardingMod.resolveViewerUid).mockResolvedValue('u-1');
 });
 
 afterEach(() => {
@@ -72,7 +75,8 @@ describe('GET /users/me/call-forwarding', () => {
 });
 
 describe('POST /users/me/call-forwarding', () => {
-    const body = { uid: 'u-1', phoneNumber: '+15551234567', tier: 'free' };
+    // No `uid` — it is resolved from the bearer, never accepted from the client.
+    const body = { phoneNumber: '+15551234567', tier: 'free' };
 
     it('returns 401 without bearer', async () => {
         const res = await app().request('/users/me/call-forwarding', {
@@ -121,9 +125,108 @@ describe('POST /users/me/call-forwarding', () => {
         const res = await app().request('/users/me/call-forwarding', {
             method: 'POST',
             headers: { ...bearer, ...json },
-            body: JSON.stringify({ uid: 'u-1', phoneNumber: 'invalid', tier: 'free' }),
+            body: JSON.stringify({ phoneNumber: 'invalid', tier: 'free' }),
         });
         expect(res.status).toBe(400);
+    });
+
+    // Regression: the dashboard posts exactly this shape. Requiring `uid` in the
+    // body made every real setup attempt 400 once the browser began calling
+    // telephony directly (PR-E4).
+    it('accepts the body the browser actually sends (no uid)', async () => {
+        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(null);
+        vi.mocked(forwardingMod.setupForwarding).mockResolvedValue({
+            config: sampleConfig,
+            instructions: { lines: [], deactivateCode: null },
+        } as never);
+
+        const res = await app().request('/users/me/call-forwarding', {
+            method: 'POST',
+            headers: { ...bearer, ...json },
+            body: JSON.stringify({ phoneNumber: '+15551234567', tier: 'free' }),
+        });
+
+        expect(res.status).toBe(200);
+    });
+
+    // Provisioning buys a real recurring Twilio number, so it is off by
+    // default and must be refused before any Twilio call is made.
+    it('refuses paid tier with 503 while provisioning is disabled', async () => {
+        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(null);
+
+        const res = await app().request('/users/me/call-forwarding', {
+            method: 'POST',
+            headers: { ...bearer, ...json },
+            body: JSON.stringify({ phoneNumber: '+15551234567', tier: 'paid' }),
+        });
+
+        expect(res.status).toBe(503);
+        expect(forwardingMod.setupForwarding).not.toHaveBeenCalled();
+    });
+
+    it('allows paid tier when provisioning is explicitly enabled', async () => {
+        vi.stubEnv('TELEPHONY_DEDICATED_NUMBERS_ENABLED', 'true');
+        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(null);
+        vi.mocked(forwardingMod.setupForwarding).mockResolvedValue({
+            config: sampleConfig,
+            instructions: { lines: [], deactivateCode: null },
+        } as never);
+
+        const res = await app().request('/users/me/call-forwarding', {
+            method: 'POST',
+            headers: { ...bearer, ...json },
+            body: JSON.stringify({ phoneNumber: '+15551234567', tier: 'paid' }),
+        });
+
+        expect(res.status).toBe(200);
+        expect(forwardingMod.setupForwarding).toHaveBeenCalledWith(
+            'user-token',
+            'u-1',
+            '+15551234567',
+            'paid',
+        );
+        vi.unstubAllEnvs();
+    });
+
+    // The free tier must stay unaffected by the provisioning kill-switch.
+    it('still allows free tier while provisioning is disabled', async () => {
+        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(null);
+        vi.mocked(forwardingMod.setupForwarding).mockResolvedValue({
+            config: sampleConfig,
+            instructions: { lines: [], deactivateCode: null },
+        } as never);
+
+        const res = await app().request('/users/me/call-forwarding', {
+            method: 'POST',
+            headers: { ...bearer, ...json },
+            body: JSON.stringify({ phoneNumber: '+15551234567', tier: 'free' }),
+        });
+
+        expect(res.status).toBe(200);
+    });
+
+    // A uid in the body must not reach setupForwarding — it is ignored in
+    // favour of the bearer-resolved one.
+    it('ignores a client-supplied uid', async () => {
+        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(null);
+        vi.mocked(forwardingMod.setupForwarding).mockResolvedValue({
+            config: sampleConfig,
+            instructions: { lines: [], deactivateCode: null },
+        } as never);
+
+        const res = await app().request('/users/me/call-forwarding', {
+            method: 'POST',
+            headers: { ...bearer, ...json },
+            body: JSON.stringify({ uid: 'victim', phoneNumber: '+15551234567', tier: 'free' }),
+        });
+
+        expect(res.status).toBe(200);
+        expect(forwardingMod.setupForwarding).toHaveBeenCalledWith(
+            'user-token',
+            'u-1',
+            '+15551234567',
+            'free',
+        );
     });
 });
 
@@ -144,12 +247,12 @@ describe('DELETE /users/me/call-forwarding', () => {
     });
 });
 
+// This route takes no body — the dashboard calls it bodyless. Every request
+// below omits one deliberately; sending `{ uid }` used to be mandatory.
 describe('POST /users/me/call-forwarding/verify', () => {
     it('returns 401 without bearer', async () => {
         const res = await app().request('/users/me/call-forwarding/verify', {
             method: 'POST',
-            headers: json,
-            body: JSON.stringify({ uid: 'u-1' }),
         });
         expect(res.status).toBe(401);
     });
@@ -158,8 +261,7 @@ describe('POST /users/me/call-forwarding/verify', () => {
         vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(null);
         const res = await app().request('/users/me/call-forwarding/verify', {
             method: 'POST',
-            headers: { ...bearer, ...json },
-            body: JSON.stringify({ uid: 'u-1' }),
+            headers: bearer,
         });
         expect(res.status).toBe(404);
     });
@@ -171,8 +273,7 @@ describe('POST /users/me/call-forwarding/verify', () => {
         } as never);
         const res = await app().request('/users/me/call-forwarding/verify', {
             method: 'POST',
-            headers: { ...bearer, ...json },
-            body: JSON.stringify({ uid: 'u-1' }),
+            headers: bearer,
         });
         expect(res.status).toBe(409);
     });
@@ -183,8 +284,7 @@ describe('POST /users/me/call-forwarding/verify', () => {
 
         const res = await app().request('/users/me/call-forwarding/verify', {
             method: 'POST',
-            headers: { ...bearer, ...json },
-            body: JSON.stringify({ uid: 'u-1' }),
+            headers: bearer,
         });
 
         expect(res.status).toBe(200);
@@ -195,5 +295,22 @@ describe('POST /users/me/call-forwarding/verify', () => {
             1, // sampleConfig has verificationAttempts: 0 → next attempt is 1
         );
         expect(twilioNumbersMod.placeVerificationCall).toHaveBeenCalled();
+    });
+
+    // The uid drives a system-auth status write that can set `enabled: true` on
+    // an arbitrary account, so an unresolvable viewer must stop the request
+    // rather than fall back to anything client-supplied.
+    it('does not write status when the viewer has no profile', async () => {
+        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(sampleConfig as never);
+        vi.mocked(forwardingMod.resolveViewerUid).mockResolvedValue(null);
+
+        const res = await app().request('/users/me/call-forwarding/verify', {
+            method: 'POST',
+            headers: bearer,
+        });
+
+        expect(res.status).toBe(403);
+        expect(forwardingMod.updateVerificationStatus).not.toHaveBeenCalled();
+        expect(twilioNumbersMod.placeVerificationCall).not.toHaveBeenCalled();
     });
 });

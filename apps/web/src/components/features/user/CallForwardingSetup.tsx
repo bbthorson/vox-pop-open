@@ -33,6 +33,18 @@ interface SetupResponse {
     instructions: ForwardingInstructions;
 }
 
+/**
+ * Dedicated-number provisioning is switched OFF while the telephony flow is
+ * being tested. Each one is a real recurring Twilio purchase (~$1.15/mo) that
+ * has to be released by hand, and a mis-click buys one immediately.
+ *
+ * This constant only greys out the affordance. The enforcing half is
+ * `TELEPHONY_DEDICATED_NUMBERS_ENABLED` on the telephony service, which 503s a
+ * `tier: 'paid'` setup regardless of what the browser sends — flip BOTH to
+ * re-enable. See `call-forwarding.ts` for the gcloud command.
+ */
+const DEDICATED_NUMBERS_ENABLED = false;
+
 const STEP_PROGRESS: Record<WizardStep, number> = {
     'idle': 0,
     'phone-input': 20,
@@ -300,8 +312,18 @@ export default function CallForwardingSetup() {
 
                         <button
                             onClick={() => handleSetupForwarding('paid')}
-                            disabled={loading}
-                            className="p-4 rounded-lg border border-border hover:border-primary/50 text-left transition-colors"
+                            disabled={loading || !DEDICATED_NUMBERS_ENABLED}
+                            aria-disabled={!DEDICATED_NUMBERS_ENABLED}
+                            title={
+                                DEDICATED_NUMBERS_ENABLED
+                                    ? undefined
+                                    : 'Dedicated numbers are temporarily unavailable'
+                            }
+                            className={
+                                DEDICATED_NUMBERS_ENABLED
+                                    ? 'p-4 rounded-lg border border-border hover:border-primary/50 text-left transition-colors'
+                                    : 'p-4 rounded-lg border border-border/60 bg-muted/30 text-left opacity-60 cursor-not-allowed'
+                            }
                         >
                             <p className="text-sm font-medium text-foreground">
                                 Dedicated Number
@@ -310,6 +332,11 @@ export default function CallForwardingSetup() {
                             <p className="text-xs text-muted-foreground mt-1">
                                 Your own VoxPop number. Most reliable. Works with all carriers.
                             </p>
+                            {!DEDICATED_NUMBERS_ENABLED && (
+                                <p className="text-xs font-medium text-muted-foreground mt-2">
+                                    Temporarily unavailable
+                                </p>
+                            )}
                         </button>
                     </div>
 
@@ -423,7 +450,10 @@ export default function CallForwardingSetup() {
                         <Button size="sm" onClick={() => { setError(null); setStep('instructions'); }}>
                             Try Again
                         </Button>
-                        {config?.tier === 'free' && (
+                        {/* Hidden rather than greyed while provisioning is off: this
+                            one deletes the working config before it navigates, so an
+                            inert-looking button would still be destructive. */}
+                        {DEDICATED_NUMBERS_ENABLED && config?.tier === 'free' && (
                             <Button size="sm" variant="outline" onClick={async () => {
                                 await handleRemove();
                                 setStep('tier-select');
