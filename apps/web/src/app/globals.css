@@ -165,25 +165,13 @@
     background-size: 1000px 100%;
   }
 
-  /* Breathing Glow (for recording indicator) */
-  [data-recording="true"] {
-    border-radius: var(--radius);
-    animation: breathing-glow 3s infinite ease-in-out;
-  }
-
-  @keyframes breathing-glow {
-    0% {
-      box-shadow: 0 0 0 0 hsl(var(--primary) / 0);
-    }
-
-    50% {
-      box-shadow: 0 0 30px 5px hsl(var(--primary) / 0.3);
-    }
-
-    100% {
-      box-shadow: 0 0 0 0 hsl(var(--primary) / 0);
-    }
-  }
+  /* The `[data-recording="true"]` breathing glow lived here. It was meant to
+     pulse the recording DOT, but the only element that ever carried the
+     attribute was `NewPromptContainer`'s full-width wrapper — so what actually
+     pulsed was a rounded RECTANGLE around the whole focus card. Dropped rather
+     than re-aimed at the dot: `DotMark` already signals live recording
+     (CaptureSweep / HairlineRipple), so a second ambient pulse was redundant.
+     apps/public dropped the same rule as dead code — see its globals.css. */
 
   /* Smooth transitions */
   .transition-all-smooth {

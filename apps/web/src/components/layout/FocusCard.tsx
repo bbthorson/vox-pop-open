@@ -52,8 +52,14 @@ export default function FocusCard({
         </Button>
       )}
 
+      {/* Deliberately NO `transition-all` here. No caller changes `size` after
+          mount, so it never animated the max-width it was presumably added for
+          — what it did animate was every incidental box change, so the card
+          visibly lagged behind children that resize themselves (the record dot
+          on /prompts/new morphs 22rem → size-40, and that dot owns its own
+          `transition-[width,height]`). Keep motion on the element that moves. */}
       <div
-        className={cn("w-full space-y-8 transition-all duration-500 ease-in-out", sizeStyles[size], className)}
+        className={cn("w-full space-y-8", sizeStyles[size], className)}
         {...props}
       >
         {/* Header Block */}

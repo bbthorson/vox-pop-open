@@ -78,6 +78,15 @@ const nextConfig = {
     // CSP-blocked. Stream 4 F7 H repointed BOTH from core-api to the BFF; core-api
     // is no longer reachable from the browser at all.
     const voxPopApiBaseUrl = process.env.NEXT_PUBLIC_VOXPOP_API_BASE_URL;
+    // Same deal for the telephony service (`@vox-pop/telephony` on Cloud Run):
+    // the Settings → call-forwarding flow calls it cross-origin from the
+    // browser via `telephonyApi` (client.ts's TELEPHONY_BASE), so its origin
+    // must be in `connect-src` or every setup/verify/lookup request is blocked
+    // before it leaves the page. Keep this in sync with
+    // `NEXT_PUBLIC_TELEPHONY_BASE_URL` in apphosting.web.yaml — same env var,
+    // which is why it's read here rather than hardcoded. When unset the client
+    // falls back to same-origin, which `'self'` already covers.
+    const telephonyBaseUrl = process.env.NEXT_PUBLIC_TELEPHONY_BASE_URL;
 
     // Scope the GCS `media-src` allowance to OUR bucket (least privilege)
     // rather than all of `storage.googleapis.com`. Signed-URL paths are
@@ -123,6 +132,7 @@ const nextConfig = {
       'https://www.googletagmanager.com',
       'https://www.google-analytics.com',
       voxPopApiBaseUrl,
+      telephonyBaseUrl,
       ...emulatorConnectSrc,
     ].filter(Boolean).join(' ');
 

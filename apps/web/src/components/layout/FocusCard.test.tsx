@@ -9,12 +9,16 @@ describe('FocusCard', () => {
     expect(screen.getByText('Test Content')).toBeDefined();
   });
 
-  it('applies data-recording attribute to the inner container', () => {
-    const { container } = render(<FocusCard data-recording="true"><div>Test Content</div></FocusCard>);
-    // The attribute is applied to the inner container.
-    // Use querySelector to find the element with the attribute
-    const element = container.querySelector('[data-recording="true"]');
+  // `data-*` attributes land on the inner (sized) container, not the outer
+  // centering wrapper — callers style/target the card itself. This used to be
+  // written against `data-recording`, the attribute behind the old breathing
+  // glow; that feature is gone, so the case now uses an arbitrary attribute to
+  // assert the forwarding behavior it was really covering all along.
+  it('forwards data-* attributes to the inner container', () => {
+    const { container } = render(<FocusCard data-state="open"><div>Test Content</div></FocusCard>);
+    const element = container.querySelector('[data-state="open"]');
     expect(element).not.toBeNull();
+    expect(element?.classList.contains('w-full')).toBe(true);
   });
 
   it('passes other props to the inner container', () => {
