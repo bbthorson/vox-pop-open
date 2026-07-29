@@ -1,7 +1,9 @@
-import { Hono, type Context } from 'hono';
-import { z } from 'zod';
+import { OpenAPIHono, z } from '@hono/zod-openapi';
+import type { Context } from 'hono';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
+import { createAppRoute } from '../../../lib/openapi-route.js';
+import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 import { checkPromptOwnership } from '../../../lib/prompt-ownership.js';
 import {
     getVoicemailRouting,
@@ -38,7 +40,30 @@ import { errorEnvelope } from '../../../lib/error-envelope.js';
  * into someone else's inbox.
  */
 
-const app = new Hono();
+const app = new OpenAPIHono({ defaultHook: envelopeValidationHook });
+
+/** Antiphony post id of a prompt this viewer authored. */
+const promptIdSchema = z.string().min(1).max(128).openapi({
+    description: 'Antiphony post id of a prompt the viewer authored',
+});
+
+const extensionSchema = z
+    .string()
+    .regex(EXTENSION_PATTERN, 'extension must be 1–6 digits')
+    .nullable()
+    .openapi({
+        description: 'Keypad code, 1–6 digits. null clears the prompt\'s extension.',
+        example: '101',
+    });
+
+const RoutingSchema = z.object({
+    defaultPromptId: z.string().nullable().openapi({
+        description: 'Where an un-targeted voicemail lands. null = newest-prompt fallback.',
+    }),
+    extensions: z.record(z.string(), z.string()).openapi({
+        description: 'Keypad code → prompt id',
+    }),
+});
 
 /**
  * The shared ownership guard (`checkPromptOwnership`), phrased for this route:
@@ -60,30 +85,63 @@ async function assertOwnedPrompt(
     return { ok: false, status: owned.status, message };
 }
 
-app.get('/', requireAuth(), rateLimit(RATE_LIMITS.read), async (c) => {
-    const uid = c.get('viewerUid')!;
-    const routing = await getVoicemailRouting(uid);
-    return c.json({
-        success: true as const,
-        data: { defaultPromptId: routing.defaultPromptId ?? null, extensions: routing.extensions },
-    });
+const getRoutingRoute = createAppRoute({
+    method: 'get',
+    path: '/',
+    tags: ['Voicemail'],
+    operationId: 'getVoicemailRouting',
+    summary: "Get the viewer's voicemail routing",
+    description:
+        'The default prompt an un-targeted voicemail lands on, plus the keypad-extension map. This ' +
+        'is the owner-facing view of what an inbound channel reads from the system voicemail route.',
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
+    responses: {
+        200: jsonResponse(RoutingSchema, 'The current routing config'),
+    },
 });
 
-app.put('/default', requireAuth(), rateLimit(RATE_LIMITS.write), async (c) => {
+app.openapi(getRoutingRoute, async (c) => {
     const uid = c.get('viewerUid')!;
+    const routing = await getVoicemailRouting(uid);
+    return c.json(
+        {
+            success: true as const,
+            data: { defaultPromptId: routing.defaultPromptId ?? null, extensions: routing.extensions },
+        },
+        200,
+    );
+});
 
-    let body: unknown;
-    try {
-        body = await c.req.json();
-    } catch {
-        return c.json(errorEnvelope(c, 'Invalid JSON body'), 400);
-    }
+const setDefaultRoute = createAppRoute({
+    method: 'put',
+    path: '/default',
+    tags: ['Voicemail'],
+    operationId: 'setDefaultVoicemailPrompt',
+    summary: 'Set the default voicemail prompt',
+    description:
+        'Chooses where a voicemail with no keypad extension lands. Passing null reverts to the ' +
+        "newest-prompt fallback. The prompt must be one the viewer authored.",
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
+    request: {
+        body: {
+            content: { 'application/json': { schema: z.object({ promptId: promptIdSchema.nullable() }) } },
+            description: 'The prompt to default to, or null to clear',
+        },
+    },
+    responses: {
+        200: jsonResponse(
+            z.object({ defaultPromptId: z.string().nullable() }),
+            'The new default',
+        ),
+        400: errorResponse('Malformed body, or the id names a reply rather than a prompt'),
+        403: errorResponse('The prompt belongs to someone else'),
+        404: errorResponse('No such prompt'),
+    },
+});
 
-    const parsed = z.object({ promptId: z.string().min(1).max(128).nullable() }).safeParse(body);
-    if (!parsed.success) {
-        return c.json(errorEnvelope(c, 'Invalid request body', { issues: parsed.error.issues }), 400);
-    }
-    const { promptId } = parsed.data;
+app.openapi(setDefaultRoute, async (c) => {
+    const uid = c.get('viewerUid')!;
+    const { promptId } = c.req.valid('json');
 
     if (promptId) {
         const owned = await assertOwnedPrompt(c, promptId, uid);
@@ -91,29 +149,45 @@ app.put('/default', requireAuth(), rateLimit(RATE_LIMITS.write), async (c) => {
     }
 
     await setDefaultPrompt(uid, promptId);
-    return c.json({ success: true as const, data: { defaultPromptId: promptId } });
+    return c.json({ success: true as const, data: { defaultPromptId: promptId } }, 200);
 });
 
-app.put('/extension', requireAuth(), rateLimit(RATE_LIMITS.write), async (c) => {
+const setExtensionRoute = createAppRoute({
+    method: 'put',
+    path: '/extension',
+    tags: ['Voicemail'],
+    operationId: 'setPromptExtension',
+    summary: "Set or clear a prompt's keypad extension",
+    description:
+        'Gives one of the viewer\'s prompts a keypad code a caller can dial to reach it directly, or ' +
+        'clears it with null. Codes are unique per owner — reusing one that is already assigned is a ' +
+        'conflict rather than a silent reassignment.',
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
+    request: {
+        body: {
+            content: {
+                'application/json': {
+                    schema: z.object({ promptId: promptIdSchema, extension: extensionSchema }),
+                },
+            },
+            description: 'The prompt and the extension to give it',
+        },
+    },
+    responses: {
+        200: jsonResponse(
+            z.object({ promptId: z.string(), extension: z.string().nullable() }),
+            'The updated mapping',
+        ),
+        400: errorResponse('Malformed body, a non-prompt id, or too many extensions'),
+        403: errorResponse('The prompt belongs to someone else'),
+        404: errorResponse('No such prompt'),
+        409: errorResponse('That extension is already assigned to another prompt'),
+    },
+});
+
+app.openapi(setExtensionRoute, async (c) => {
     const uid = c.get('viewerUid')!;
-
-    let body: unknown;
-    try {
-        body = await c.req.json();
-    } catch {
-        return c.json(errorEnvelope(c, 'Invalid JSON body'), 400);
-    }
-
-    const parsed = z
-        .object({
-            promptId: z.string().min(1).max(128),
-            extension: z.string().regex(EXTENSION_PATTERN, 'extension must be 1–6 digits').nullable(),
-        })
-        .safeParse(body);
-    if (!parsed.success) {
-        return c.json(errorEnvelope(c, 'Invalid request body', { issues: parsed.error.issues }), 400);
-    }
-    const { promptId, extension } = parsed.data;
+    const { promptId, extension } = c.req.valid('json');
 
     const owned = await assertOwnedPrompt(c, promptId, uid);
     if (!owned.ok) return c.json(errorEnvelope(c, owned.message), owned.status);
@@ -130,7 +204,7 @@ app.put('/extension', requireAuth(), rateLimit(RATE_LIMITS.write), async (c) => 
         throw err;
     }
 
-    return c.json({ success: true as const, data: { promptId, extension } });
+    return c.json({ success: true as const, data: { promptId, extension } }, 200);
 });
 
 export { app as voicemailConfigRoute };

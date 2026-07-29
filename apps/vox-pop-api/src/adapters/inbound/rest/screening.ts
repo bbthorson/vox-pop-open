@@ -1,9 +1,11 @@
-import { Hono } from 'hono';
+import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { ScreeningRuleInputSchema, ScreeningRuleUpdateSchema } from 'shared/api-codecs';
+import { ScreeningRuleRecordSchema } from 'shared/types/records';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
+import { createAppRoute } from '../../../lib/openapi-route.js';
+import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 import { screeningService } from '../../outbound/firebase/screening-service.js';
-import { errorEnvelope } from '../../../lib/error-envelope.js';
 
 /**
  * Screening-allowlist CRUD, mounted at `/api/v1/users/me/screening`.
@@ -18,61 +20,121 @@ import { errorEnvelope } from '../../../lib/error-envelope.js';
  * capture-all behavior in apps/telephony. See `specs/consumer-call-app.md` § 5.
  * This feature ships ungated; the paid gate lands in the pre-beta consolidation
  * pass (`docs/feature-gates.md`).
+ *
+ * Body validation is declarative, so the `defaultHook` emits the 400 envelope —
+ * replacing the `c.req.json()` + `safeParse` pair each write handler carried.
  */
 
-const app = new Hono();
+const app = new OpenAPIHono({ defaultHook: envelopeValidationHook });
 
-app.get('/', requireAuth(), rateLimit(RATE_LIMITS.read), async (c) => {
+/** Path param shared by the two rule-scoped routes. */
+const ruleIdParam = z.object({
+    ruleId: z.string().openapi({ description: 'The rule to act on' }),
+});
+
+const listRulesRoute = createAppRoute({
+    method: 'get',
+    path: '/',
+    tags: ['Screening'],
+    operationId: 'listScreeningRules',
+    summary: "List the viewer's screening rules",
+    description:
+        'Every screening rule the viewer owns, newest first. A rule decides whether a known caller ' +
+        'rings through (`allow`) or drops straight to async voicemail (`screen`).',
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
+    responses: {
+        200: jsonResponse(z.array(ScreeningRuleRecordSchema), "The viewer's rules, newest first"),
+    },
+});
+
+app.openapi(listRulesRoute, async (c) => {
     const uid = c.get('viewerUid')!;
     const rules = await screeningService.listRules(uid);
-    return c.json({ success: true, data: rules });
+    return c.json({ success: true as const, data: rules }, 200);
 });
 
-app.post('/', requireAuth(), rateLimit(RATE_LIMITS.write), async (c) => {
-    const uid = c.get('viewerUid')!;
-
-    let body: unknown;
-    try {
-        body = await c.req.json();
-    } catch {
-        return c.json(errorEnvelope(c, 'Invalid JSON body'), 400);
-    }
-
-    const validation = ScreeningRuleInputSchema.safeParse(body);
-    if (!validation.success) {
-        return c.json(errorEnvelope(c, 'Invalid request body', { issues: validation.error.issues }), 400);
-    }
-
-    const rule = await screeningService.createRule(uid, validation.data);
-    return c.json({ success: true, data: rule });
+const createRuleRoute = createAppRoute({
+    method: 'post',
+    path: '/',
+    tags: ['Screening'],
+    operationId: 'createScreeningRule',
+    summary: 'Create a screening rule',
+    description:
+        'Creates a `manual`-source rule for one E.164 caller number. `expiresAt` makes it a ' +
+        'self-expiring exception; omit it for a permanent rule.',
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
+    request: {
+        body: {
+            content: { 'application/json': { schema: ScreeningRuleInputSchema } },
+            description: 'The rule to create',
+        },
+    },
+    responses: {
+        200: jsonResponse(ScreeningRuleRecordSchema, 'The created rule'),
+        400: errorResponse('Malformed body, or a number that is not E.164'),
+    },
 });
 
-app.patch('/:ruleId', requireAuth(), rateLimit(RATE_LIMITS.write), async (c) => {
+app.openapi(createRuleRoute, async (c) => {
     const uid = c.get('viewerUid')!;
-    const ruleId = c.req.param('ruleId');
+    const rule = await screeningService.createRule(uid, c.req.valid('json'));
+    return c.json({ success: true as const, data: rule }, 200);
+});
 
-    let body: unknown;
-    try {
-        body = await c.req.json();
-    } catch {
-        return c.json(errorEnvelope(c, 'Invalid JSON body'), 400);
-    }
+const updateRuleRoute = createAppRoute({
+    method: 'patch',
+    path: '/{ruleId}',
+    tags: ['Screening'],
+    operationId: 'updateScreeningRule',
+    summary: 'Update a screening rule',
+    description:
+        'Partial update of `label`, `action`, `e164`, or `expiresAt`. Omitted fields are left as they ' +
+        'are. Rules are viewer-scoped, so another owner\'s rule id reads as not found.',
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
+    request: {
+        params: ruleIdParam,
+        body: {
+            content: { 'application/json': { schema: ScreeningRuleUpdateSchema } },
+            description: 'The fields to change',
+        },
+    },
+    responses: {
+        200: jsonResponse(ScreeningRuleRecordSchema, 'The updated rule'),
+        400: errorResponse('Malformed body, or a number that is not E.164'),
+        404: errorResponse('No such rule for this viewer'),
+    },
+});
 
-    const validation = ScreeningRuleUpdateSchema.safeParse(body);
-    if (!validation.success) {
-        return c.json(errorEnvelope(c, 'Invalid request body', { issues: validation.error.issues }), 400);
-    }
-
+app.openapi(updateRuleRoute, async (c) => {
+    const uid = c.get('viewerUid')!;
+    const { ruleId } = c.req.valid('param');
     // NotFoundError (unknown ruleId) is mapped to 404 by the error handler.
-    const rule = await screeningService.updateRule(uid, ruleId, validation.data);
-    return c.json({ success: true, data: rule });
+    const rule = await screeningService.updateRule(uid, ruleId, c.req.valid('json'));
+    return c.json({ success: true as const, data: rule }, 200);
 });
 
-app.delete('/:ruleId', requireAuth(), rateLimit(RATE_LIMITS.write), async (c) => {
+const deleteRuleRoute = createAppRoute({
+    method: 'delete',
+    path: '/{ruleId}',
+    tags: ['Screening'],
+    operationId: 'deleteScreeningRule',
+    summary: 'Delete a screening rule',
+    description:
+        'Removes a rule. Idempotent from the caller\'s perspective — the callers this rule covered ' +
+        'fall back to the default screening behavior.',
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
+    request: { params: ruleIdParam },
+    responses: {
+        200: jsonResponse(z.null(), 'Rule deleted'),
+        404: errorResponse('No such rule for this viewer'),
+    },
+});
+
+app.openapi(deleteRuleRoute, async (c) => {
     const uid = c.get('viewerUid')!;
-    const ruleId = c.req.param('ruleId');
+    const { ruleId } = c.req.valid('param');
     await screeningService.deleteRule(uid, ruleId);
-    return c.json({ success: true, data: null });
+    return c.json({ success: true as const, data: null }, 200);
 });
 
 export { app as screeningRoute };

@@ -1,4 +1,4 @@
-import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
+import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { CreateReplyRequestSchema } from 'shared/api-codecs';
 import { postIdFromUri, type AntiphonyPostView } from '../../../lib/antiphony-post-view.js';
 import { ComposedReplyViewSchema, composeRepliesForView, type ComposedReplyView } from '../../../lib/composed-reply-view.js';
@@ -18,6 +18,7 @@ import {
     IdempotencyInProgressError,
 } from '../../../lib/idempotency.js';
 import { errorEnvelope, narrowUpstreamStatus } from '../../../lib/error-envelope.js';
+import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 
 /**
@@ -35,10 +36,11 @@ const CreateResponseSchema = z.object({ postId: z.string() });
 
 const app = new OpenAPIHono({ defaultHook: envelopeValidationHook });
 
-const createRouteDef = createRoute({
+const createRouteDef = createAppRoute({
     method: 'post',
     path: '/',
     tags: ['Replies'],
+    operationId: 'createReply',
     summary: 'Reply to a prompt or another reply',
     description:
         'Creates a `dev.antiphony.audio.post` with a `reply` reference to `parentPostId`, authored by ' +
@@ -62,7 +64,10 @@ const createRouteDef = createRoute({
         403: errorResponse('Not a permitted participant on this thread'),
         404: errorResponse('Parent post not found'),
         409: errorResponse('Idempotency conflict — prior request still in flight'),
-        429: errorResponse('Antiphony rejected the write'),
+        // Two sources, hence the explicit entry overriding what createAppRoute
+        // would derive: the local `write` limit (10 per 15 min), and an upstream
+        // 429 passed through from Antiphony below.
+        429: errorResponse('Rate limit exceeded (10 per 15 min), or Antiphony rejected the write'),
         500: errorResponse('Antiphony upstream error'),
         502: errorResponse('Antiphony upstream error'),
         503: errorResponse('Antiphony client not configured'),
@@ -235,10 +240,11 @@ export function matchesReplyFilters(r: ComposedReplyView, f: ReplyFilterParams):
     return true;
 }
 
-const feedRoute = createRoute({
+const feedRoute = createAppRoute({
     method: 'get',
     path: '/feed',
     tags: ['Replies'],
+    operationId: 'listReplyFeed',
     summary: "List all replies to the viewer's prompts (inbox), newest first",
     description:
         "The dashboard's cross-prompt Replies feed. Fronts Antiphony `GET /api/v1/posts?rootAuthor=<viewer>` " +
@@ -395,10 +401,11 @@ const SearchResponseSchema = z.object({
     query: z.string(),
 });
 
-const searchRoute = createRoute({
+const searchRoute = createAppRoute({
     method: 'get',
     path: '/search',
     tags: ['Replies'],
+    operationId: 'searchReplies',
     summary: "Search the transcripts of replies to the viewer's prompts",
     description:
         'Case-insensitive substring match on the transcript, with the same app-layer filters as the feed ' +
@@ -463,10 +470,11 @@ const ReplyByIdParamSchema = z.object({
     replyId: z.string().openapi({ description: 'The reply post id' }),
 });
 
-const getByIdRoute = createRoute({
+const getByIdRoute = createAppRoute({
     method: 'get',
     path: '/{replyId}',
     tags: ['Replies'],
+    operationId: 'getReply',
     summary: 'Fetch a single reply by id (deep-link recovery)',
     description:
         "Powers the dashboard's deep-link recovery when a `?replyId=` lives past the loaded feed pages. " +
@@ -582,10 +590,11 @@ async function applyReplyAction(
     return { ok: true };
 }
 
-const notesRoute = createRoute({
+const notesRoute = createAppRoute({
     method: 'patch',
     path: '/{postId}/notes',
     tags: ['Replies'],
+    operationId: 'updateReplyNotes',
     summary: "Save the prompt owner's private notes on a reply",
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
     request: {
@@ -613,10 +622,11 @@ app.openapi(notesRoute, async (c) => {
     return c.json({ success: true as const, data: { postId } }, 200);
 });
 
-const statusRoute = createRoute({
+const statusRoute = createAppRoute({
     method: 'patch',
     path: '/{postId}/status',
     tags: ['Replies'],
+    operationId: 'updateReplyStatus',
     summary: "Set a reply's inbox triage status (live/archived)",
     description:
         'App-layer triage only — archiving hides the reply from the default inbox; it does NOT delete the Antiphony post.',
@@ -646,10 +656,11 @@ app.openapi(statusRoute, async (c) => {
     return c.json({ success: true as const, data: { postId } }, 200);
 });
 
-const readRoute = createRoute({
+const readRoute = createAppRoute({
     method: 'post',
     path: '/{postId}/read',
     tags: ['Replies'],
+    operationId: 'markReplyRead',
     summary: 'Mark a reply read by the prompt owner',
     description:
         'Sets `readAt` so the composed view reports `isRead: true`. Idempotent. (Marking unread again is a ' +

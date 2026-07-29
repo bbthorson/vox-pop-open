@@ -1,7 +1,8 @@
-import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
+import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
 import { removeBlueskyIdentity } from '../../outbound/firebase/user-identity-write.js';
+import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 
 /**
@@ -23,10 +24,11 @@ import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../li
 
 const app = new OpenAPIHono({ defaultHook: envelopeValidationHook });
 
-const disconnectRoute = createRoute({
+const disconnectRoute = createAppRoute({
     method: 'post',
     path: '/disconnect',
     tags: ['Auth'],
+    operationId: 'disconnectAtprotoIdentity',
     summary: 'Disconnect the linked AT Protocol identity',
     description:
         "Removes the viewer's linked AT Protocol identity (DID + handle) from their profile. Does NOT revoke " +

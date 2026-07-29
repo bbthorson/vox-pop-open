@@ -1,10 +1,11 @@
-import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
+import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { callAntiphonyJson } from '../../../lib/antiphony-client.js';
 import type { AntiphonyPostView } from '../../../lib/antiphony-post-view.js';
 import { createPendingUpload, hashIp, extractClientIp } from '../../../lib/pending-uploads.js';
 import { validateAudioFile } from '../../../lib/audio-validation.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
+import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 import { logger } from '../../../lib/logger.js';
 
@@ -52,10 +53,16 @@ const PendingResponseSchema = z.object({
 
 // Multipart body (`file` + `promptId`) parsed manually in the handler — see the
 // note on the sibling `/audio/upload` route.
-const uploadPendingRoute = createRoute({
+const uploadPendingRoute = createAppRoute({
     method: 'post',
     path: '/',
     tags: ['Audio'],
+    operationId: 'uploadPendingAudio',
+    // Opt out of the document-level bearer requirement (see OPENAPI_INFO in
+    // app.ts). This is the one genuinely anonymous app route: the off-site embed
+    // iframe has no actor yet, so the bytes stage here until `POST /replies`
+    // binds them.
+    security: [],
     summary: 'Upload audio (anonymous, embed)',
     description:
         'Anonymous multipart/form-data upload for the embed-redirect flow. Fields: `file` ' +

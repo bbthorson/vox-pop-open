@@ -35,3 +35,14 @@ jobs:
     # suites in the monorepo — including all 529 BFF tests — were invisible to CI.
     - name: Run Tests
       run: npm test
+
+    # The BFF's OpenAPI document is generated from its Zod route definitions and
+    # committed at apps/vox-pop-api/openapi.json, so a contract change shows up
+    # as a reviewable diff. This regenerates and fails if the committed snapshot
+    # no longer matches the code — without it the snapshot rots silently, which
+    # is the one failure the whole "commit the spec" approach exists to prevent.
+    #
+    # Fix a failure by running `npm run openapi -w @vox-pop/api` and committing
+    # the result.
+    - name: Check OpenAPI snapshot is current
+      run: npm run openapi:check -w @vox-pop/api

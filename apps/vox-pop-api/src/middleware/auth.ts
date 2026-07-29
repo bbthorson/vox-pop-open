@@ -2,6 +2,7 @@ import type { MiddlewareHandler } from 'hono';
 import { sessionVerifier } from '../lib/auth/session-verifier.js';
 import { logger } from '../lib/logger.js';
 import { errorEnvelope } from '../lib/error-envelope.js';
+import { tagEffect } from '../lib/route-effects.js';
 
 /**
  * Auth bridge middleware for the Vox Pop BFF. Verbatim mirror of
@@ -68,9 +69,12 @@ function setAnonymous(
 
 /**
  * Optional auth — never errors; just decorates the context.
+ *
+ * Tagged `auth-optional` so `createAppRoute` knows NOT to document a 401 here
+ * (see `lib/route-effects.ts`).
  */
 export const optionalAuth = (): MiddlewareHandler => {
-    return async (c, next) => {
+    return tagEffect(async (c, next) => {
         const token = extractBearer(c.req.header('authorization'));
         if (!token) {
             setAnonymous(c);
@@ -93,16 +97,19 @@ export const optionalAuth = (): MiddlewareHandler => {
         }
 
         return next();
-    };
+    }, { kind: 'auth-optional' });
 };
 
 /**
  * Required auth — 401 on missing header OR invalid token. Response shape
  * follows the error-handler middleware's format so clients can consume
  * both transport-level and handler-level auth failures the same way.
+ *
+ * Tagged `auth-required` so `createAppRoute` documents the 401 automatically
+ * (see `lib/route-effects.ts`).
  */
 export const requireAuth = (): MiddlewareHandler => {
-    return async (c, next) => {
+    return tagEffect(async (c, next) => {
         const token = extractBearer(c.req.header('authorization'));
         if (!token) {
             setAnonymous(c);
@@ -123,5 +130,5 @@ export const requireAuth = (): MiddlewareHandler => {
         }
 
         return next();
-    };
+    }, { kind: 'auth-required' });
 };

@@ -1,4 +1,4 @@
-import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
+import { OpenAPIHono, z } from '@hono/zod-openapi';
 import {
     CreateOrgRequestSchema,
     UpdateOrgRequestSchema,
@@ -14,6 +14,7 @@ import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { optionalAuth, requireAuth } from '../../../middleware/auth.js';
 import { organizationService } from '../../outbound/firebase/organization-service.js';
 import { errorEnvelope, narrowUpstreamStatus } from '../../../lib/error-envelope.js';
+import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 import { callAntiphonyJson } from '../../../lib/antiphony-client.js';
 import {
@@ -93,10 +94,11 @@ const app = new OpenAPIHono({ defaultHook: envelopeValidationHook });
 // Public: no auth. Registered before `/slug/{slug}` so the literal `/profile`
 // tail wins.
 
-const orgProfileRoute = createRoute({
+const orgProfileRoute = createAppRoute({
     method: 'get',
     path: '/slug/{slug}/profile',
     tags: ['Organizations'],
+    operationId: 'getOrganizationProfileBySlug',
     summary: 'Public organization profile payload',
     description:
         'Public (no auth). Returns the organization plus its public prompts. `prompts` is currently ' +
@@ -127,10 +129,11 @@ app.openapi(orgProfileRoute, async (c) => {
 // GET /slug/{slug} — resolve org by slug
 // ---------------------------------------------------------------------------
 
-const resolveSlugRoute = createRoute({
+const resolveSlugRoute = createAppRoute({
     method: 'get',
     path: '/slug/{slug}',
     tags: ['Organizations'],
+    operationId: 'getOrganizationBySlug',
     summary: 'Resolve an organization by slug',
     description: 'Public — auth optional. When authenticated, `currentUserRole` on the returned view reflects the viewer\'s membership.',
     middleware: [optionalAuth(), rateLimit(RATE_LIMITS.read)] as const,
@@ -155,10 +158,11 @@ app.openapi(resolveSlugRoute, async (c) => {
 // GET /{orgId}/members — list members
 // ---------------------------------------------------------------------------
 
-const listMembersRoute = createRoute({
+const listMembersRoute = createAppRoute({
     method: 'get',
     path: '/{orgId}/members',
     tags: ['Organizations'],
+    operationId: 'listOrganizationMembers',
     summary: 'List organization members',
     description: 'Requires membership (owner, admin, or member).',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
@@ -219,10 +223,11 @@ app.openapi(listMembersRoute, async (c) => {
 //
 // Registered before `/{orgId}` so the literal `/prompts` tail wins.
 
-const orgPromptsRoute = createRoute({
+const orgPromptsRoute = createAppRoute({
     method: 'get',
     path: '/{orgId}/prompts',
     tags: ['Organizations'],
+    operationId: 'listOrganizationPrompts',
     summary: "List the viewer's prompts in an organization context",
     description:
         "Requires membership of `{orgId}` (403 otherwise). Returns the viewer's own prompts, composed " +
@@ -301,10 +306,11 @@ app.openapi(orgPromptsRoute, async (c) => {
 // GET /{orgId} — org details
 // ---------------------------------------------------------------------------
 
-const getOrgRoute = createRoute({
+const getOrgRoute = createAppRoute({
     method: 'get',
     path: '/{orgId}',
     tags: ['Organizations'],
+    operationId: 'getOrganization',
     summary: 'Get organization details',
     description: 'Requires membership (owner, admin, or member).',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
@@ -344,10 +350,11 @@ app.openapi(getOrgRoute, async (c) => {
  * Scoped to the caller by construction: the uid comes from the verified token,
  * never a parameter, so this cannot be used to enumerate someone else's orgs.
  */
-const listMyOrgsRoute = createRoute({
+const listMyOrgsRoute = createAppRoute({
     method: 'get',
     path: '/',
     tags: ['Organizations'],
+    operationId: 'listOrganizations',
     summary: "List the authenticated viewer's organizations",
     description:
         "Returns every organization the viewer is a member of (owner, admin, or member). Scoped to the caller's own uid; empty array when they belong to none.",
@@ -364,10 +371,11 @@ app.openapi(listMyOrgsRoute, async (c) => {
     return c.json({ success: true as const, data: orgs }, 200);
 });
 
-const createOrgRoute = createRoute({
+const createOrgRoute = createAppRoute({
     method: 'post',
     path: '/',
     tags: ['Organizations'],
+    operationId: 'createOrganization',
     summary: 'Create an organization',
     description: 'Any authenticated user can create an org and becomes its owner. The slug is reserved transactionally; a collision returns 409.',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.sensitive)] as const,
@@ -398,10 +406,11 @@ app.openapi(createOrgRoute, async (c) => {
 // PATCH /{orgId} — update an organization
 // ---------------------------------------------------------------------------
 
-const updateOrgRoute = createRoute({
+const updateOrgRoute = createAppRoute({
     method: 'patch',
     path: '/{orgId}',
     tags: ['Organizations'],
+    operationId: 'updateOrganization',
     summary: 'Update an organization',
     description: 'Admin+ only. A slug rename is collision-checked against other orgs (409 on conflict).',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
@@ -441,10 +450,11 @@ app.openapi(updateOrgRoute, async (c) => {
 // POST /{orgId}/members — direct-add a member
 // ---------------------------------------------------------------------------
 
-const addMemberRoute = createRoute({
+const addMemberRoute = createAppRoute({
     method: 'post',
     path: '/{orgId}/members',
     tags: ['Organizations'],
+    operationId: 'addOrganizationMember',
     summary: 'Directly add a member',
     description: 'Admin+ only. Bypasses the email-invite flow (caller already knows the target UID).',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
@@ -475,10 +485,11 @@ app.openapi(addMemberRoute, async (c) => {
 // PATCH /{orgId}/members/{userId} — change a member's role
 // ---------------------------------------------------------------------------
 
-const updateMemberRoleRoute = createRoute({
+const updateMemberRoleRoute = createAppRoute({
     method: 'patch',
     path: '/{orgId}/members/{userId}',
     tags: ['Organizations'],
+    operationId: 'updateOrganizationMemberRole',
     summary: 'Change a member\'s role',
     description: 'Admin+ only. The owner\'s role cannot be changed.',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
@@ -509,10 +520,11 @@ app.openapi(updateMemberRoleRoute, async (c) => {
 // DELETE /{orgId}/members/{userId} — remove a member
 // ---------------------------------------------------------------------------
 
-const removeMemberRoute = createRoute({
+const removeMemberRoute = createAppRoute({
     method: 'delete',
     path: '/{orgId}/members/{userId}',
     tags: ['Organizations'],
+    operationId: 'removeOrganizationMember',
     summary: 'Remove a member',
     description: 'Self-removal (leave) is allowed for any member; admin+ can remove others. The owner cannot be removed.',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
@@ -546,10 +558,11 @@ app.openapi(removeMemberRoute, async (c) => {
 // POST /{orgId}/invites — create an invite
 // ---------------------------------------------------------------------------
 
-const createInviteRoute = createRoute({
+const createInviteRoute = createAppRoute({
     method: 'post',
     path: '/{orgId}/invites',
     tags: ['Organizations'],
+    operationId: 'createOrganizationInvite',
     summary: 'Create an invite',
     description: 'Admin+ only. 7-day expiry.',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
@@ -585,10 +598,11 @@ app.openapi(createInviteRoute, async (c) => {
 // POST /{orgId}/invites/{inviteId} — accept an invite
 // ---------------------------------------------------------------------------
 
-const acceptInviteRoute = createRoute({
+const acceptInviteRoute = createAppRoute({
     method: 'post',
     path: '/{orgId}/invites/{inviteId}',
     tags: ['Organizations'],
+    operationId: 'acceptOrganizationInvite',
     summary: 'Accept an invite',
     description: 'Any authenticated user can accept an invite addressed to them. Returns the new membership.',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,

@@ -1,10 +1,11 @@
-import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
+import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { BlobRefSchema } from 'shared/types/blob';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
 import { uploadBlobToAntiphony } from '../../../lib/antiphony-client.js';
 import { validateAudioFile } from '../../../lib/audio-validation.js';
 import { errorEnvelope, narrowUpstreamStatus } from '../../../lib/error-envelope.js';
+import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 
 /**
@@ -44,10 +45,11 @@ const UploadResponseSchema = z.object({
 // rather than via a Zod body schema: binary form fields don't round-trip
 // cleanly through zod-openapi, and the handler keeps its specific size/MIME
 // error messages. The field contract lives in the description instead.
-const uploadRoute = createRoute({
+const uploadRoute = createAppRoute({
     method: 'post',
     path: '/',
     tags: ['Audio'],
+    operationId: 'uploadAudio',
     summary: 'Upload audio (authenticated)',
     description:
         'Authenticated multipart/form-data upload with a single `file` field (max 25MB; types: m4a, ' +

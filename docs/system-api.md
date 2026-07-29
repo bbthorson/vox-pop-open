@@ -1,11 +1,16 @@
 # System API (`/api/v1/system/*`)
 
-The **system API** is core-api's internal callback surface: endpoints that
+The **system API** is the BFF's internal callback surface: endpoints that
 trusted sibling services (apps/web, apps/telephony, and future tier-2
 deployables) call on behalf of an end user who has no user-auth context at the
-call site. It sits **outside** the public, versioned, OpenAPI-documented
-`/api/v1/*` contract and carries **no stability guarantee** — both ends ship
-from this repo and move together.
+call site. It sits **outside** the app-facing, OpenAPI-documented `/api/v1/*`
+contract and carries **no stability guarantee** — both ends ship from this repo
+and move together.
+
+Handlers live in `apps/vox-pop-api/` — **the BFF**. This page was written when
+that service was `apps/core-api`, which Stream 4 E2 deleted; the naming was
+brought current on 2026-07-28, including `CORE_API_BASE_URL` →
+`VOXPOP_API_BASE_URL`. Nothing about the surface itself moved.
 
 > **Naming note.** The archived `specs/archive/decoupling-migration.md` planned
 > this as `/api/internal/*`. That path was never built; the surface landed as
@@ -14,8 +19,22 @@ from this repo and move together.
 > writes direct-to-Firestore via `functions/src/services/replyEnrichmentDualWrite.ts`
 > (tracked as architecture drift in [#650](https://github.com/bbthorson/vox-pop/issues/650)).
 
-All routes are plain Hono (not the OpenAPI-registered `app.openapi(...)` form),
-so they are intentionally absent from `/openapi.json`.
+## Relationship to `/openapi.json`
+
+These routes are **deliberately absent** from the emitted OpenAPI document, and
+that exclusion is structural rather than a filter: they are plain Hono routers,
+while every app-facing route is declared with `createAppRoute` on an
+`OpenAPIHono` router. Only the latter contributes definitions, so a system route
+cannot leak into the app-facing spec by accident. A contract test
+(`apps/vox-pop-api/src/openapi-contract.test.ts`) asserts exactly that.
+
+**So this page is the system surface's only documentation.** If you add a system
+route, it will not show up anywhere else — write it up here.
+
+> **One exception to the path convention.** `/api/v1/call-forwarding/*` is
+> system-auth but does **not** live under `/system/`. Anything deciding what is
+> internal must therefore key on the `requireSystemAuth()` middleware, not on
+> the URL prefix.
 
 ---
 
@@ -99,7 +118,7 @@ one.
 
 ## Response envelope
 
-System endpoints use the same envelope as the rest of core-api:
+System endpoints use the same envelope as the rest of the BFF:
 
 ```jsonc
 { "success": true,  "data": <payload> }
@@ -113,7 +132,7 @@ service boundary.
 
 ## Endpoints
 
-All paths are relative to the core-api origin (`CORE_API_BASE_URL`).
+All paths are relative to the BFF origin (`VOXPOP_API_BASE_URL`).
 
 ### Replies
 
@@ -122,7 +141,7 @@ Create a reply on behalf of a resolved user. Used by channel services
 (apps/telephony today) that capture a reply from a caller for whom they hold no
 Firebase ID token — e.g. a Twilio SIP inbound call resolved to a uid via
 `/api/v1/call-forwarding/by-phone`, followed by a recording upload. The channel
-service trusts its own ingress and drives the canonical write through core-api.
+service trusts its own ingress and drives the canonical write through the BFF.
 
 - **Rate limit:** `write`
 - **Body:** `{ authorUid: string, promptId: string, audioUrl: string (url) }`
@@ -130,6 +149,131 @@ service trusts its own ingress and drives the canonical write through core-api.
   caller's identity.
 - **Response:** the hydrated reply view — identical shape to user-auth
   `POST /api/v1/replies`.
+
+### Voicemail routing (inbound channels)
+
+#### `GET /api/v1/system/voicemail/routing?uid=<uid>`
+Everything an inbound channel needs to answer a call, in one request (F7 C).
+apps/telephony is the first caller; the planned Android voicemail app is the
+second.
+
+**This is the contract, not the IVR.** It answers the channel-agnostic question
+— *"which of this user's prompts can a caller reach, and which do they get by
+default?"* — and leaves every word the caller actually hears to the channel.
+Nothing in the payload is Twilio-shaped.
+
+- **Rate limit:** `read`
+- **Query:** `uid` (1–128 chars) — the **recipient**, resolved out-of-band from
+  the dialed number. The acting party is a service, not this user.
+- **Response:** `{ default: Target | null, options: [{ extension, ...Target }] }`
+  where `Target = { postId, title, audioUrl? }`. `title` falls back to the post's
+  text, since the lexicon's `title` is optional and a caller has to hear
+  *something* identifying the prompt.
+- **Resolution, and why it degrades the way it does:**
+  - `default` is the owner's configured `defaultPromptId`. If that is unset **or
+    no longer resolves** (they deleted the prompt), it falls back to their newest
+    live prompt — logging a warning in the deleted case. That fallback is what
+    makes voicemail work for someone who has never opened a settings screen,
+    which is everyone today, since the config UI does not exist yet.
+  - `default: null` means the user has no prompts at all. The channel decides
+    what to say about that.
+  - An `options` entry whose post has since been deleted is **dropped silently**
+    rather than failing the call: a stale extension should cost that one menu
+    entry, never the whole voicemail.
+- **Latency note:** one Antiphony read per addressable prompt, issued in
+  parallel — the caller is on the phone.
+
+Owner-facing counterpart: `GET|PUT /api/v1/users/me/voicemail*`, which IS in the
+app-facing OpenAPI document.
+
+### Audio upload (no-bearer callers)
+
+#### `POST /api/v1/system/audio/upload`
+The system-auth twin of `POST /api/v1/audio/upload` (F7 C) — same gate, same
+broker-to-Antiphony hop, same blob-ref response. The only difference is where the
+acting actor comes from: the caller asserts it as `authorUid`, having resolved it
+out-of-band (telephony turns the inbound number into a uid via
+`POST /api/v1/system/users/by-phone`), instead of it coming from a verified
+session.
+
+- **Rate limit:** `write`
+- **Body:** `multipart/form-data` — `file` (MIME allowlist + 25MB ceiling from
+  the shared `lib/audio-validation.ts` gate) and `authorUid` (1–128 chars, no
+  slashes).
+- **Response:** `{ blob: { $type: 'blob', ref: { $link: <cid> }, … } }` — the
+  atproto blob ref a subsequent post embed carries.
+
+**Why the bytes come to us rather than us fetching a URL.** The obvious shortcut
+is to accept a provider recording URL and have the BFF fetch it. Deliberately
+not done: it would put an authenticated fetch-any-URL primitive inside the BFF
+(an SSRF-shaped capability guarded only by an allowlist we would have to keep
+correct forever); it would move Twilio's credentials out of the one service with
+any business holding them; and it does not generalize — the planned Android app
+*has bytes* and no URL anyone else could fetch. A bytes-in contract serves both
+callers; a URL-in contract serves only the one that happens to be Twilio.
+
+### Call routing (reverse index)
+
+Mounted at `/api/v1/call-forwarding` — **system-auth despite not living under
+`/system/`** (see the path-convention note at the top). A Twilio SIP webhook
+arriving at apps/telephony holds no user bearer; the dialed number is all it
+has, so it resolves number → uid here before it can do anything else. These are
+the first call in the inbound-call path.
+
+Both read the connector-config primitive
+(`connector_configs/{uid}/items/telephony`, Plan B B3'). The former per-user
+CRUD (`/users/me/call-forwarding`) and the `by-uid` read/patch are retired —
+telephony reads config and reports status through `/api/v1/connectors/*` and
+`/api/v1/system/connectors/*` instead.
+
+#### `GET /api/v1/call-forwarding/by-phone?phoneNumber=<e164>`
+Find the uid behind a **free-tier forwarded** inbound number.
+**Rate limit:** `read`. `404` when no forwarding config matches.
+
+#### `GET /api/v1/call-forwarding/by-dedicated?voxpopNumber=<e164>`
+Find the uid behind a **paid-tier dedicated Vox Pop** number.
+**Rate limit:** `read`. `404` when no dedicated-number config matches.
+
+- **Response (both):** `{ uid: string }`
+
+### Identity for no-bearer callers
+
+Mounted at `/api/v1/system/users` (F7 C). The pair that lets telephony turn a
+phone call into a Vox Pop identity.
+
+#### `GET /api/v1/system/users/:uid`
+Profile by **uid**. **Rate limit:** `read`. `400` on a uid containing a slash,
+`404` if no such user.
+
+**Why this exists when `GET /api/v1/users/:handle` already does.** The public
+route resolves a *handle*. Telephony resolves callers the other way round — SIP
+ingress and the call-forwarding reverse-index above both hand it a *uid* — so it
+had no way to hydrate one. Widening the public route to accept uids was
+rejected deliberately: that would let anyone enumerate profiles by uid, a
+capability a handle lookup does not grant. So the uid lookup lives here, behind
+system-auth.
+
+#### `POST /api/v1/system/users/by-phone`
+Find-or-create the identity behind a phone number. **Rate limit:** `write` (it
+mints).
+
+- **Body:** `{ phoneNumber: string }` — **E.164 only**, e.g. `+15551234567`.
+- **Response:** `{ uid: string }`
+
+**This is the identity seam for voicemail.** The uid returned is the *same one*
+the web OTP gate mints for that number, which is what makes a voicemail and an
+on-domain reply from the same human resolve to one person rather than two.
+
+**The number is validated strictly, never normalized.** A number we "fixed up"
+could resolve to a *different person's* uid, and silently attributing someone's
+voicemail to the wrong human is far worse than returning a 400. If a caller's
+number does not arrive in E.164, that is a bug in the channel, and it should
+surface as one.
+
+> Related: a caller who **withholds** caller ID cannot be identified at all, and
+> is attributed to the shared `ANONYMOUS_REPLIER_UID` sentinel (`guest_sip`) —
+> which deliberately has no `users/` doc. See `docs/tech-debt.md` § Relationships
+> tab, Cause 2 for how that surfaces in the People projection.
 
 ### Connectors (ingestion plane)
 
@@ -185,7 +329,7 @@ disconnecting their identity `DELETE`s the doc.
 
 - **Encryption boundary:** the payload (DPoP keypairs + refresh tokens) is
   encrypted client-side by apps/web with `SESSION_ENCRYPTION_KEY` (AES-256-GCM)
-  before `PUT`. **core-api never sees plaintext and never holds the key.**
+  before `PUT`. **The BFF never sees plaintext and never holds the key.**
 - **`PUT`** — `{ ciphertext: string }` (presence + string only; format opaque).
 
 ### Auth — session cookie minting
@@ -263,6 +407,11 @@ scored.
 | Method(s) | Path | Rate limit | Caller |
 | --- | --- | --- | --- |
 | `POST` | `/api/v1/system/replies` | `write` | apps/telephony |
+| `GET` | `/api/v1/system/voicemail/routing` | `read` | apps/telephony, future Android app |
+| `POST` | `/api/v1/system/audio/upload` | `write` | apps/telephony, future Android app |
+| `GET` | `/api/v1/system/users/:uid` | `read` | apps/telephony |
+| `POST` | `/api/v1/system/users/by-phone` | `write` | apps/telephony |
+| `GET` | `/api/v1/call-forwarding/by-phone`, `/by-dedicated` | `read` | apps/telephony |
 | `GET` | `/api/v1/system/connectors/:connectorType/config` | `read` | connector services |
 | `POST` | `/api/v1/system/connectors/:connectorType/status` | `write` | connector services |
 | `POST` | `/api/v1/system/rate-limit/check` | — | apps/web |
@@ -273,11 +422,17 @@ scored.
 | `POST` | `/api/v1/system/atproto/signin` | — | apps/web |
 | `POST` | `/api/v1/system/enrichment/sweep` | — | Cloud Scheduler |
 
-Handlers live in `apps/vox-pop-api/src/adapters/inbound/rest/system-*.ts` and
-`connectors-system.ts` / `rate-limit-check.ts`; they are mounted in
-`apps/vox-pop-api/src/app.ts`.
+Handlers live in `apps/vox-pop-api/src/adapters/inbound/rest/system-*.ts` plus
+`connectors-system.ts`, `rate-limit-check.ts`, and `call-forwarding-lookup.ts`;
+all are mounted in `apps/vox-pop-api/src/app.ts`.
 
-> **This catalogue is incomplete.** `system-voicemail.ts` and
-> `system-audio-upload.ts` (both added in Stream 4 F7 C, both consumed by
-> apps/telephony) have never been documented here. Noted rather than fixed —
-> writing them up properly is its own pass.
+> **Coverage as of 2026-07-28: complete.** Every route in the table above has a
+> prose section. `system-voicemail.ts`, `system-audio-upload.ts`,
+> `system-users.ts`, and `call-forwarding-lookup.ts` were all written up in this
+> pass; the "catalogue is incomplete" caveat that used to sit here is resolved.
+>
+> Keep it that way. Because system routes are excluded from `/openapi.json` by
+> construction, this page is their only documentation — a new system route
+> written up nowhere is documented *nowhere*, not merely under-documented. The
+> four above sat undocumented from Stream 4 F7 C until this pass for exactly
+> that reason.

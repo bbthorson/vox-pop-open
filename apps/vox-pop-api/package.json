@@ -11,7 +11,9 @@
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "openapi": "tsx scripts/emit-openapi.ts",
+    "openapi:check": "tsx scripts/emit-openapi.ts && git diff --exit-code -- openapi.json"
   },
   "dependencies": {
     "@antiphony/shared": "*",

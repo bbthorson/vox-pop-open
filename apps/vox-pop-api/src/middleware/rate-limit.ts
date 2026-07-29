@@ -4,6 +4,7 @@ import { extractClientIp } from '../lib/client-ip.js';
 import { logger } from '../lib/logger.js';
 import { errorEnvelope } from '../lib/error-envelope.js';
 
+import { tagEffect } from '../lib/route-effects.js';
 /**
  * Rate-limit middleware. Verbatim mirror of
  * `apps/core-api/src/middleware/rate-limit.ts`.
@@ -227,7 +228,7 @@ export async function checkRateLimit(
  *   app.get('/api/v1/handles', rateLimit(RATE_LIMITS.read), async (c) => { ... })
  */
 export const rateLimit = (options: RateLimitOptions, customKey?: string): MiddlewareHandler => {
-    return async (c, next) => {
+    return tagEffect(async (c, next) => {
         const xff = c.req.header('x-forwarded-for');
         const ip = extractClientIp(xff);
         // H5 hop-count detector: emits the raw XFF chain + the IP we extracted,
@@ -253,5 +254,5 @@ export const rateLimit = (options: RateLimitOptions, customKey?: string): Middle
             );
         }
         return next();
-    };
+    }, { kind: 'rate-limited', limit: options.limit, windowMs: options.windowMs });
 };

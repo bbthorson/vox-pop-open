@@ -1,7 +1,9 @@
-import { Hono } from 'hono';
+import { OpenAPIHono } from '@hono/zod-openapi';
 import { cors } from 'hono/cors';
 import { requestId } from './middleware/request-id.js';
 import { errorHandler } from './middleware/error-handler.js';
+import { envelopeValidationHook } from './lib/openapi-envelopes.js';
+import { DOCS_HTML } from './lib/docs-page.js';
 import { connectorsRoute } from './adapters/inbound/rest/connectors.js';
 import { connectorsSystemRoute } from './adapters/inbound/rest/connectors-system.js';
 import { organizationsRoute } from './adapters/inbound/rest/organizations.js';
@@ -65,8 +67,65 @@ export function parseAllowedOrigins(raw: string | undefined = process.env.ALLOWE
     return entries.length > 0 ? entries : ['http://localhost:9002'];
 }
 
-export function app(): Hono {
-    const a = new Hono();
+/**
+ * OpenAPI document metadata, shared by the served `/openapi.json` route and the
+ * `emit-openapi` script that writes the committed snapshot. Kept here so the two
+ * can never describe the surface differently.
+ */
+export const OPENAPI_INFO = {
+    openapi: '3.1.0',
+    info: {
+        title: 'Vox Pop BFF',
+        version: '0.1.0',
+        description: [
+            'Internal reference for the Vox Pop app API (`@vox-pop/api`) — the',
+            'composition layer between the clients (web, public, embed, telephony)',
+            'and the Antiphony platform.',
+            '',
+            '**This documents the app-facing surface only.** The system callback',
+            'routes (`/api/v1/system/*`, plus `/api/v1/call-forwarding/*`) are',
+            'shared-secret, service-to-service endpoints with no stability',
+            'guarantee, and are deliberately excluded — they are written up in',
+            '`docs/system-api.md` instead. They are plain Hono routers, so they',
+            'contribute no definitions here by construction, not by a filter.',
+            '',
+            'Every response uses the envelope `{ success, data }` on success and',
+            '`{ success, error, requestId }` on failure.',
+        ].join('\n'),
+    },
+    servers: [
+        { url: 'https://vox-pop-api-606365996287.us-east4.run.app', description: 'Production (Cloud Run)' },
+        { url: 'http://localhost:8091', description: 'Local dev (the Firestore emulator owns :8080)' },
+    ],
+    /**
+     * Default-secure: every operation requires a bearer unless it explicitly
+     * opts out with `security: []`. Declaring it document-wide rather than on
+     * each of the 49 `createRoute` definitions means a *forgotten* annotation
+     * reads as "needs auth" instead of "public" — the safe direction to fail.
+     * Today the only opt-out is the anonymous embed staging upload.
+     */
+    security: [{ bearerAuth: [] as string[] }],
+};
+
+export function app(): OpenAPIHono {
+    // OpenAPIHono, not Hono: `.route()` only merges a sub-app's OpenAPI
+    // definitions when the ROOT is an OpenAPIHono. It was a plain Hono until
+    // 2026-07-28, which meant the ~48 fully-annotated `createRoute` definitions
+    // across 11 routers were compiled and then silently discarded — no spec was
+    // ever emitted. `defaultHook` mirrors what those sub-apps already set, so a
+    // validation failure returns the standard error envelope.
+    const a = new OpenAPIHono({ defaultHook: envelopeValidationHook });
+
+    // Bearer auth for the app surface (Firebase ID token / session cookie).
+    // Declared once here rather than per-route; individual `createRoute` defs
+    // opt in with `security: [{ bearerAuth: [] }]`.
+    a.openAPIRegistry.registerComponent('securitySchemes', 'bearerAuth', {
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'JWT',
+        description:
+            'Firebase ID token, or the session cookie forwarded as a bearer by `serverProxy`.',
+    });
 
     // 1. Request ID — first, so downstream middleware + the error handler can
     //    bind it to log lines.
@@ -103,6 +162,18 @@ export function app(): Hono {
             deployedAt: process.env.BUILD_TIME ?? null,
         }),
     );
+
+    // 3b. The OpenAPI document, assembled from every `createRoute` definition
+    //     on the mounted OpenAPIHono sub-apps. Unauthenticated on purpose: it
+    //     describes endpoints that each enforce their own auth, and being able
+    //     to curl it from anywhere is most of its value as an internal
+    //     reference. Declared BEFORE the routes so it can't be shadowed.
+    a.doc31('/openapi.json', OPENAPI_INFO);
+
+    // 3c. Human-readable rendering of that same document. One spec, rendered —
+    //     not a second copy that can drift. See `lib/docs-page.ts` for why this
+    //     is a CDN shell rather than the bundled Scalar package.
+    a.get('/docs', (c) => c.html(DOCS_HTML));
 
     // 4. Routes — mounted under /api/v1/* (A3, one family per PR).
 

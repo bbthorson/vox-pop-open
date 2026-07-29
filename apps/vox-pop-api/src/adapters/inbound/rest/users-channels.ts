@@ -1,4 +1,4 @@
-import { OpenAPIHono, createRoute } from '@hono/zod-openapi';
+import { OpenAPIHono } from '@hono/zod-openapi';
 import {
     CHANNEL_DESCRIPTORS,
     ChannelsResponseSchema,
@@ -14,6 +14,7 @@ import { loadUserProfile } from '../../outbound/firebase/user-profile-read.js';
 import { getAdminDb } from '../../../lib/firebase-admin.js';
 import { logger } from '../../../lib/logger.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
+import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 
 /**
@@ -157,10 +158,11 @@ async function readHasSip(uid: string): Promise<boolean> {
 
 const app = new OpenAPIHono({ defaultHook: envelopeValidationHook });
 
-const getChannelsRoute = createRoute({
+const getChannelsRoute = createAppRoute({
     method: 'get',
     path: '/',
     tags: ['Users', 'Channels'],
+    operationId: 'listChannels',
     summary: 'List the viewer\'s inbound & outbound channels',
     description:
         'Uniform read-model over the viewer\'s channel state — the connector ' +

@@ -1,9 +1,10 @@
-import { Hono } from 'hono';
+import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { FcmTokenRequestSchema } from 'shared/api-codecs';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
+import { createAppRoute } from '../../../lib/openapi-route.js';
+import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 import { registerFcmToken, disableFcmToken } from '../../outbound/firebase/fcm-token-store.js';
-import { errorEnvelope } from '../../../lib/error-envelope.js';
 
 /**
  * Notification endpoints mounted at `/api/v1/notifications`.
@@ -16,55 +17,70 @@ import { errorEnvelope } from '../../../lib/error-envelope.js';
  * Idempotent at the Firestore level — re-registering or
  * double-disabling the same token is a no-op.
  *
+ * Body validation is declarative (`request.body`), so the OpenAPIHono
+ * `defaultHook` emits the 400 envelope. That replaced a hand-rolled
+ * `c.req.json()` + `safeParse` pair in each handler, which produced the same
+ * two 400s with more code and no schema in the document.
+ *
  * Parity sources (deleted in PR-F3a):
  *   apps/web/src/app/api/v1/notifications/register-token/route.ts
  *   apps/web/src/app/api/v1/notifications/disable-token/route.ts
  */
 
-const app = new Hono();
+const app = new OpenAPIHono({ defaultHook: envelopeValidationHook });
 
-app.post('/register-token', requireAuth(), rateLimit(RATE_LIMITS.write), async (c) => {
-    const uid = c.get('viewerUid')!;
+/** Both routes share a body, a response, and their failure modes. */
+const tokenRequestBody = {
+    content: { 'application/json': { schema: FcmTokenRequestSchema } },
+    description: 'The FCM device token',
+} as const;
 
-    let body: unknown;
-    try {
-        body = await c.req.json();
-    } catch {
-        return c.json(errorEnvelope(c, 'Invalid JSON body'), 400);
-    }
-
-    const parsed = FcmTokenRequestSchema.safeParse(body);
-    if (!parsed.success) {
-        return c.json(
-            errorEnvelope(c, 'Invalid token', { issues: parsed.error.issues }),
-            400,
-        );
-    }
-
-    await registerFcmToken(uid, parsed.data.token);
-    return c.json({ success: true, data: null });
+const registerTokenRoute = createAppRoute({
+    method: 'post',
+    path: '/register-token',
+    tags: ['Notifications'],
+    operationId: 'registerFcmToken',
+    summary: 'Register a device for push',
+    description:
+        "Appends an FCM device token to the viewer's token list. Idempotent — re-registering a " +
+        'token already on the list is a no-op, so a client may call this on every app start.',
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
+    request: { body: tokenRequestBody },
+    responses: {
+        200: jsonResponse(z.null(), 'Token registered'),
+        400: errorResponse('Malformed body or missing token'),
+    },
 });
 
-app.post('/disable-token', requireAuth(), rateLimit(RATE_LIMITS.write), async (c) => {
+app.openapi(registerTokenRoute, async (c) => {
     const uid = c.get('viewerUid')!;
+    const { token } = c.req.valid('json');
+    await registerFcmToken(uid, token);
+    return c.json({ success: true as const, data: null }, 200);
+});
 
-    let body: unknown;
-    try {
-        body = await c.req.json();
-    } catch {
-        return c.json(errorEnvelope(c, 'Invalid JSON body'), 400);
-    }
+const disableTokenRoute = createAppRoute({
+    method: 'post',
+    path: '/disable-token',
+    tags: ['Notifications'],
+    operationId: 'disableFcmToken',
+    summary: 'Deregister a device from push',
+    description:
+        "Removes an FCM device token from the viewer's token list. Idempotent — disabling a token " +
+        'that is not on the list is a no-op.',
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
+    request: { body: tokenRequestBody },
+    responses: {
+        200: jsonResponse(z.null(), 'Token disabled'),
+        400: errorResponse('Malformed body or missing token'),
+    },
+});
 
-    const parsed = FcmTokenRequestSchema.safeParse(body);
-    if (!parsed.success) {
-        return c.json(
-            errorEnvelope(c, 'Invalid token', { issues: parsed.error.issues }),
-            400,
-        );
-    }
-
-    await disableFcmToken(uid, parsed.data.token);
-    return c.json({ success: true, data: null });
+app.openapi(disableTokenRoute, async (c) => {
+    const uid = c.get('viewerUid')!;
+    const { token } = c.req.valid('json');
+    await disableFcmToken(uid, token);
+    return c.json({ success: true as const, data: null }, 200);
 });
 
 export { app as notificationsRoute };

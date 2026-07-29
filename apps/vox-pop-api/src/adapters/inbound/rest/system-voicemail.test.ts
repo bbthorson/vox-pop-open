@@ -15,7 +15,12 @@ vi.mock('../../../lib/antiphony-client.js', () => ({
     callAntiphonyJson: vi.fn(),
 }));
 
-vi.mock('../../outbound/firebase/voicemail-routing.js', () => ({
+// Partial mock (spread the original) — a bare factory drops the module's
+// non-function exports, and `EXTENSION_PATTERN` is read at MODULE scope by
+// `voicemail-config.ts`, which `app.ts` imports alongside this router. Matches
+// the pattern voicemail-config.test.ts already uses.
+vi.mock('../../outbound/firebase/voicemail-routing.js', async (orig) => ({
+    ...(await orig<typeof import('../../outbound/firebase/voicemail-routing.js')>()),
     getVoicemailRouting: vi.fn(),
 }));
 

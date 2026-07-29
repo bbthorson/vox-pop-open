@@ -1,4 +1,4 @@
-import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
+import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { CreateAudioPostRequestSchema } from 'shared/api-codecs';
 import {
     AntiphonyPromptSummarySchema,
@@ -22,6 +22,7 @@ import {
     IdempotencyInProgressError,
 } from '../../../lib/idempotency.js';
 import { errorEnvelope, narrowUpstreamStatus } from '../../../lib/error-envelope.js';
+import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 
 /**
@@ -63,10 +64,11 @@ const CreateResponseSchema = z.object({ postId: z.string() });
 
 const app = new OpenAPIHono({ defaultHook: envelopeValidationHook });
 
-const createRouteDef = createRoute({
+const createRouteDef = createAppRoute({
     method: 'post',
     path: '/',
     tags: ['Prompts'],
+    operationId: 'createPrompt',
     summary: 'Create a prompt (root audio post)',
     description:
         'Creates a `dev.antiphony.audio.post` with no `reply` reference, authored by the viewer. ' +
@@ -89,7 +91,10 @@ const createRouteDef = createRoute({
         403: errorResponse('Antiphony rejected the write'),
         404: errorResponse('Antiphony rejected the write'),
         409: errorResponse('Idempotency conflict — prior request still in flight'),
-        429: errorResponse('Antiphony rejected the write'),
+        // Two sources, hence the explicit entry overriding what createAppRoute
+        // would derive: the local `write` limit (10 per 15 min), and an upstream
+        // 429 passed through from Antiphony below.
+        429: errorResponse('Rate limit exceeded (10 per 15 min), or Antiphony rejected the write'),
         500: errorResponse('Antiphony upstream error'),
         502: errorResponse('Antiphony upstream error'),
         503: errorResponse('Antiphony client not configured'),
@@ -182,10 +187,11 @@ const ListResponseSchema = z.object({
     nextCursor: z.string().nullable(),
 });
 
-const listRoute = createRoute({
+const listRoute = createAppRoute({
     method: 'get',
     path: '/',
     tags: ['Prompts'],
+    operationId: 'listPrompts',
     summary: "List the viewer's own prompts",
     description:
         "Paginated list of the viewer's own root posts (kind=prompt), composed with the BFF's own " +
@@ -246,10 +252,11 @@ app.openapi(listRoute, async (c) => {
     return c.json({ success: true as const, data: { items: composed, nextCursor } }, 200);
 });
 
-const getByIdRoute = createRoute({
+const getByIdRoute = createAppRoute({
     method: 'get',
     path: '/{postId}',
     tags: ['Prompts'],
+    operationId: 'getPrompt',
     summary: 'Get a prompt by id (public)',
     description:
         "Returns the composed `PromptSummaryView` (Antiphony's hydrated post + the BFF's own reply-count " +
@@ -325,10 +332,11 @@ app.openapi(getByIdRoute, async (c) => {
 
 const StatusUpdateSchema = z.object({ status: z.enum(['live', 'archived']) });
 
-const patchStatusRoute = createRoute({
+const patchStatusRoute = createAppRoute({
     method: 'patch',
     path: '/{postId}/status',
     tags: ['Prompts'],
+    operationId: 'updatePromptStatus',
     summary: "Archive or re-activate the viewer's own prompt",
     description:
         'Sets the app-layer lifecycle status. `archived` hides the prompt from the public read (`GET /prompts/:id` ' +
@@ -388,10 +396,11 @@ app.openapi(patchStatusRoute, async (c) => {
 // state comes back computed as if <authorId> were the viewer (isAuthor=true);
 // the profile list ignores it. Public route — no viewer session required.
 
-const byAuthorRoute = createRoute({
+const byAuthorRoute = createAppRoute({
     method: 'get',
     path: '/by-author/{authorId}',
     tags: ['Prompts'],
+    operationId: 'listPromptsByAuthor',
     summary: "List a user's prompts (public)",
     description:
         "Paginated list of the live root posts (kind=prompt) authored by `authorId`, composed with the " +
@@ -470,10 +479,11 @@ const ThreadRepliesResponseSchema = z.object({
     nextCursor: z.string().nullable(),
 });
 
-const repliesRoute = createRoute({
+const repliesRoute = createAppRoute({
     method: 'get',
     path: '/{postId}/replies',
     tags: ['Prompts'],
+    operationId: 'listPromptReplies',
     summary: 'List replies to a prompt (or another reply) — thread order',
     description:
         "Returns the post's direct replies (posts whose `reply.parent` is this post), oldest first, " +

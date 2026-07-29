@@ -1,6 +1,8 @@
-import { Hono } from 'hono';
-import { toProfileViewBasic } from 'shared/types/views';
+import { OpenAPIHono, z } from '@hono/zod-openapi';
+import { toProfileViewBasic, HandleResolutionSchema } from 'shared/types/views';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
+import { createAppRoute } from '../../../lib/openapi-route.js';
+import { jsonResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 import { getUserProfileByHandle } from '../../outbound/firebase/user-profile-read.js';
 import { organizationService } from '../../outbound/firebase/organization-service.js';
 
@@ -22,28 +24,62 @@ import { organizationService } from '../../outbound/firebase/organization-servic
  * apps/web's `getCachedHandleResolution` only swaps its base URL.
  */
 
-const app = new Hono();
+const app = new OpenAPIHono({ defaultHook: envelopeValidationHook });
 
-app.get('/:handle', rateLimit(RATE_LIMITS.read), async (c) => {
-    const handle = c.req.param('handle');
+const resolveHandleRoute = createAppRoute({
+    method: 'get',
+    path: '/{handle}',
+    tags: ['Users'],
+    operationId: 'resolveHandle',
+    summary: 'Resolve a handle to a user or org (public)',
+    description:
+        'Looks a handle up across the unified handle space — it may name a user or an org slug, ' +
+        'users first. Public and unauthenticated; the user case is projected to the PII-free basic ' +
+        'profile shape. A handle matching neither resolves to `data: null` with a 200, not a 404, ' +
+        'so callers can distinguish "no such handle" from a transport failure.',
+    // No auth of any kind: this is a public identity lookup. Anonymous callers
+    // are the point, so there is no 401 to document.
+    security: [],
+    middleware: [rateLimit(RATE_LIMITS.read)] as const,
+    request: {
+        params: z.object({
+            handle: z.string().openapi({
+                description: 'The handle to resolve, without a leading `@`',
+                example: 'voxpop',
+            }),
+        }),
+    },
+    responses: {
+        200: jsonResponse(
+            HandleResolutionSchema.nullable(),
+            'The resolved user or org, or null when the handle matches neither',
+        ),
+    },
+});
+
+app.openapi(resolveHandleRoute, async (c) => {
+    const { handle } = c.req.valid('param');
 
     // Path-separator guard (defense-in-depth): a `/`-bearing handle must never
     // reach a Firestore `.doc(...)` on either the user OR the org lookup.
     // `getUserProfileByHandle` guards its own reads, but short-circuit here so
     // the org resolver below is never called with a path-shaped slug either.
-    if (handle.includes('/')) return c.json({ success: true, data: null });
+    if (handle.includes('/')) return c.json({ success: true as const, data: null }, 200);
 
     const user = await getUserProfileByHandle(handle);
     if (user) {
-        return c.json({ success: true, data: { type: 'user', profile: toProfileViewBasic(user) } });
+        return c.json(
+            { success: true as const, data: { type: 'user' as const, profile: toProfileViewBasic(user) } },
+            200,
+        );
     }
 
     const org = await organizationService.getOrganizationBySlug(handle);
     if (org) {
-        return c.json({ success: true, data: { type: 'org', org } });
+        return c.json({ success: true as const, data: { type: 'org' as const, org } }, 200);
     }
 
-    return c.json({ success: true, data: null });
+    return c.json({ success: true as const, data: null }, 200);
 });
 
 export { app as resolveRoute };

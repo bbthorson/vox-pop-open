@@ -1,4 +1,4 @@
-import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
+import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { EnrichedReplierSchema } from 'shared/types/views';
 import { ANONYMOUS_REPLIER_UID } from 'shared/types/records';
 import { PersonNotesUpdateSchema, PersonMergeRequestSchema } from 'shared/api-codecs';
@@ -7,6 +7,7 @@ import { requireAuth } from '../../../middleware/auth.js';
 import { listPeople } from '../../outbound/firebase/people-projection.js';
 import { loadUserProfiles } from '../../outbound/firebase/user-profile-read.js';
 import { personEnrichmentsService } from '../../outbound/firebase/person-enrichments-service.js';
+import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 
 /**
@@ -46,10 +47,11 @@ import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../li
 
 const app = new OpenAPIHono({ defaultHook: envelopeValidationHook });
 
-const listPeopleRoute = createRoute({
+const listPeopleRoute = createAppRoute({
     method: 'get',
     path: '/',
     tags: ['People'],
+    operationId: 'listPeople',
     summary: "List the viewer's audience",
     description:
         "Everyone who has replied to the authenticated viewer's prompts, most recently active first, with all-time per-person rollups (totalReplies, firstReplyAt, lastReplyDate). Carries phone numbers for lite repliers — author-only data, scoped to the caller.",
@@ -163,10 +165,11 @@ const PersonNotesSchema = z.object({
 // `/merge-map` is registered before the `/{targetUid}/*` routes. They don't
 // actually collide (merge-map is a single segment; the others are two), but
 // registering the static route first is the defensive ordering pattern.
-const getMergeMapRoute = createRoute({
+const getMergeMapRoute = createAppRoute({
     method: 'get',
     path: '/merge-map',
     tags: ['People'],
+    operationId: 'getPersonMergeMap',
     summary: "Get the viewer's identity-merge map",
     description:
         'Map of `primaryUid → aliases[]` for every person this viewer has merged. Clients apply the collapse over the un-merged people list; the canonical tier stays ignorant of this app-layer state.',
@@ -183,10 +186,11 @@ app.openapi(getMergeMapRoute, async (c) => {
     return c.json({ success: true as const, data: mergeMap }, 200);
 });
 
-const getNotesRoute = createRoute({
+const getNotesRoute = createAppRoute({
     method: 'get',
     path: '/{targetUid}/notes',
     tags: ['People'],
+    operationId: 'getPersonNotes',
     summary: "Get the viewer's notes, tags and label for a person",
     description:
         "Private, per-viewer CRM state. Returns empty defaults (`{ notes: '', tags: [], displayName: '' }`) rather than 404 when the viewer has never annotated this person — the UI relies on that.",
@@ -205,10 +209,11 @@ app.openapi(getNotesRoute, async (c) => {
     return c.json({ success: true as const, data: notes }, 200);
 });
 
-const setNotesRoute = createRoute({
+const setNotesRoute = createAppRoute({
     method: 'post',
     path: '/{targetUid}/notes',
     tags: ['People'],
+    operationId: 'updatePersonNotes',
     summary: "Update the viewer's notes, tags and label for a person",
     description:
         'Merge-write: omitting `notes`, `tags` or `displayName` leaves that field untouched rather than clearing it, so the notes autosave, the tag editor and the name field can write independently. Send `displayName: ""` to clear the label.',
@@ -236,10 +241,11 @@ app.openapi(setNotesRoute, async (c) => {
     return c.json({ success: true as const, data: null }, 200);
 });
 
-const mergeRoute = createRoute({
+const mergeRoute = createAppRoute({
     method: 'post',
     path: '/{targetUid}/merge',
     tags: ['People'],
+    operationId: 'mergePerson',
     summary: 'Declare another uid to be the same person',
     description:
         'Viewer-scoped identity merge: records `alternateUid` as an alias of the target. Creator-side only — it does not propagate to the canonical tier. Merging a person into themselves is a 400.',

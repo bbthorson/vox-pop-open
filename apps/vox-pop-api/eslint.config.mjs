@@ -58,6 +58,10 @@ export default [
                 ],
             }],
             "vox-pop/no-success-envelope-extras": "error",
+            // Route declarations must go through `createAppRoute` so the
+            // 401/429/500 their middleware can produce get documented. Scoped
+            // to the REST adapters below, since nothing else declares routes.
+            "vox-pop/use-create-app-route": "off",
             "@typescript-eslint/no-explicit-any": "warn",
             "@typescript-eslint/no-unused-vars": [
                 "warn",
@@ -67,6 +71,18 @@ export default [
                     caughtErrorsIgnorePattern: "^_",
                 },
             ],
+        },
+    },
+    {
+        // Route declarations live only here. `createAppRoute` derives the
+        // 401/429/500 responses from a route's own `middleware` array — the
+        // failure modes the handler↔schema type-check structurally cannot see
+        // (they short-circuit before the handler). Bare `createRoute` silently
+        // skips that, which is how 93 undocumented error responses accumulated
+        // before the 2026-07-28 audit. `--fix` renames the call sites.
+        files: ["src/adapters/inbound/rest/**/*.ts"],
+        rules: {
+            "vox-pop/use-create-app-route": "error",
         },
     },
 ];

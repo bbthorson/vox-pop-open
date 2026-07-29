@@ -1,4 +1,4 @@
-import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
+import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { ConflictError } from 'shared/errors';
 import { UpdateProfileRequestSchema } from 'shared/api-codecs';
 import { ProfileViewSchema } from 'shared/types/views';
@@ -13,6 +13,7 @@ import {
 } from '../../outbound/firebase/user-identity-write.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { HandleValueSchema } from '../../../lib/handle-validation.js';
+import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 
 /**
@@ -63,10 +64,11 @@ const HandleAvailabilityResponseSchema = z.object({
 
 const app = new OpenAPIHono({ defaultHook: envelopeValidationHook });
 
-const getMeRoute = createRoute({
+const getMeRoute = createAppRoute({
     method: 'get',
     path: '/me',
     tags: ['Users'],
+    operationId: 'getCurrentUser',
     summary: "Get the authenticated viewer's profile",
     description:
         "Returns the viewer's own `users/{uid}` profile, or null when no profile exists yet (signed in but not onboarded — not an error).",
@@ -87,10 +89,11 @@ app.openapi(getMeRoute, async (c) => {
 // PATCH /me — update profile
 // ---------------------------------------------------------------------------
 
-const patchMeRoute = createRoute({
+const patchMeRoute = createAppRoute({
     method: 'patch',
     path: '/me',
     tags: ['Users'],
+    operationId: 'updateCurrentUser',
     summary: "Update the authenticated viewer's profile",
     description:
         'Partial update of profile fields (display name, bio, handle, email, …). A handle change is a ' +
@@ -137,10 +140,11 @@ app.openapi(patchMeRoute, async (c) => {
 // GET /me/handle/available — onboarding's live availability check
 // ---------------------------------------------------------------------------
 
-const handleAvailableRoute = createRoute({
+const handleAvailableRoute = createAppRoute({
     method: 'get',
     path: '/me/handle/available',
     tags: ['Users'],
+    operationId: 'checkHandleAvailability',
     summary: 'Check handle availability',
     description:
         'Whether `candidate` is free, taken by someone else, already owned by the viewer, or malformed. ' +
@@ -192,10 +196,11 @@ app.openapi(handleAvailableRoute, async (c) => {
 // POST /me/handle — claim it (onboarding step 1)
 // ---------------------------------------------------------------------------
 
-const claimHandleRoute = createRoute({
+const claimHandleRoute = createAppRoute({
     method: 'post',
     path: '/me/handle',
     tags: ['Users'],
+    operationId: 'claimHandle',
     summary: "Claim (or re-affirm) the viewer's handle",
     description:
         'Reserves the handle for the viewer in one transaction, releasing their previous one. Re-claiming a ' +
@@ -232,10 +237,11 @@ app.openapi(claimHandleRoute, async (c) => {
 // POST /me/delete — deactivate
 // ---------------------------------------------------------------------------
 
-const deleteAccountRoute = createRoute({
+const deleteAccountRoute = createAppRoute({
     method: 'post',
     path: '/me/delete',
     tags: ['Users'],
+    operationId: 'deleteCurrentUser',
     summary: "Deactivate the viewer's account",
     description:
         'Soft-delete: marks the user doc deactivated, releases the handle, and revokes every refresh token. ' +

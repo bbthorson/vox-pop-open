@@ -1,11 +1,12 @@
 import admin from 'firebase-admin';
-import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
+import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { SwitchOrgRequestSchema, BadgeResetRequestSchema } from 'shared/api-codecs';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
 import { organizationService } from '../../outbound/firebase/organization-service.js';
 import { getAdminDb, getAdminAuth } from '../../../lib/firebase-admin.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
+import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 
 /**
@@ -29,10 +30,11 @@ const SwitchOrgResponseSchema = z.object({
 
 const app = new OpenAPIHono({ defaultHook: envelopeValidationHook });
 
-const switchOrgRoute = createRoute({
+const switchOrgRoute = createAppRoute({
     method: 'post',
     path: '/switch-org',
     tags: ['Users'],
+    operationId: 'switchActiveOrganization',
     summary: 'Switch active organization context',
     description: 'Sets the active-org custom claim for the authenticated viewer. Verifies membership in the target org before granting the claim; re-denormalizes the full org map from membership docs.',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.burst)] as const,
@@ -106,10 +108,11 @@ app.openapi(switchOrgRoute, async (c) => {
     }, 200);
 });
 
-const badgesReadRoute = createRoute({
+const badgesReadRoute = createAppRoute({
     method: 'post',
     path: '/badges/read',
     tags: ['Users'],
+    operationId: 'resetNotificationBadge',
     summary: 'Reset a notification badge counter',
     description: 'Resets the `new_replier` or `unread_reply` badge for the authenticated viewer.',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,

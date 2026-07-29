@@ -43,4 +43,62 @@ describe('@vox-pop/api scaffold', () => {
             expect(parseAllowedOrigins('  ,  ')).toEqual(['http://localhost:9002']);
         });
     });
+
+    describe('API reference', () => {
+        it('serves the rendered reference at /docs', async () => {
+            const res = await app().request('/docs');
+            expect(res.status).toBe(200);
+            expect(res.headers.get('content-type')).toContain('text/html');
+            const html = await res.text();
+            // It must point at the SAME document the service emits — the whole
+            // point is one spec rendered, not a second copy to keep in sync.
+            expect(html).toContain('data-url="/openapi.json"');
+            // Pinned, not @latest: a Scalar release must not change this page
+            // without a deploy.
+            expect(html).toMatch(/@scalar\/api-reference@\d+\.\d+\.\d+/);
+        });
+
+        it('does not shadow the API surface', async () => {
+            // `/docs` is registered before the routes; make sure that didn't
+            // swallow anything under /api/v1.
+            const res = await app().request('/api/v1/users/me');
+            expect(res.status).toBe(401);
+        });
+    });
+
+    /**
+     * Mount-order regression guard.
+     *
+     * Three routers mount at `/api/v1/users`, and one of them (`usersPublicRoute`)
+     * carries `/{handle}`. It is mounted LAST on purpose so the literal paths —
+     * `/me`, `/switch-org` — match first. `app.ts` documents that in a comment,
+     * which does not fail when someone reorders the `.route()` calls.
+     *
+     * These assertions do. Each probe hits a literal path whose correct route is
+     * auth-guarded, while the parameterized route that would shadow it is fully
+     * public (`security: []`). So an UNAUTHENTICATED request is the discriminator,
+     * with no mocking and no I/O:
+     *
+     *   401 → the literal, auth-guarded route matched. Correct.
+     *   404 → `/{handle}` matched instead and found no user by that name. Shadowed.
+     *
+     * The sibling pin in `openapi-contract.test.ts` stops the ambiguous-pair SET
+     * from growing; this stops the existing pairs from resolving the wrong way.
+     */
+    describe('route mount order (ambiguous literal-vs-param paths)', () => {
+        it('GET /api/v1/users/me hits the profile route, not /users/{handle}', async () => {
+            const res = await app().request('/api/v1/users/me');
+            expect(res.status).toBe(401);
+        });
+
+        it('POST /api/v1/users/switch-org hits the action route, not /users/{handle}', async () => {
+            const res = await app().request('/api/v1/users/switch-org', { method: 'POST' });
+            expect(res.status).toBe(401);
+        });
+
+        it('GET /api/v1/users/me/channels is not shadowed either', async () => {
+            const res = await app().request('/api/v1/users/me/channels');
+            expect(res.status).toBe(401);
+        });
+    });
 });

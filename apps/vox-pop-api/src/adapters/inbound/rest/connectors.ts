@@ -1,4 +1,4 @@
-import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
+import { OpenAPIHono, z } from '@hono/zod-openapi';
 import {
     ConnectorConfigRecordSchema,
     ConnectorStatusSchema,
@@ -9,6 +9,7 @@ import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
 import { connectorConfigService } from '../../outbound/firebase/connector-config-service.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
+import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 
 /**
@@ -48,10 +49,11 @@ const app = new OpenAPIHono({ defaultHook: envelopeValidationHook });
 // GET /{connectorType}/config — read config
 // ---------------------------------------------------------------------------
 
-const getConfigRoute = createRoute({
+const getConfigRoute = createAppRoute({
     method: 'get',
     path: '/{connectorType}/config',
     tags: ['Connectors'],
+    operationId: 'getConnectorConfig',
     summary: 'Get the viewer\'s connector config',
     description: 'Returns the authenticated viewer\'s `ConnectorConfigRecord` for the connector, or 404 if none is set.',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
@@ -77,10 +79,11 @@ app.openapi(getConfigRoute, async (c) => {
 // PUT /{connectorType}/config — create or replace
 // ---------------------------------------------------------------------------
 
-const putConfigRoute = createRoute({
+const putConfigRoute = createAppRoute({
     method: 'put',
     path: '/{connectorType}/config',
     tags: ['Connectors'],
+    operationId: 'replaceConnectorConfig',
     summary: 'Create or replace the viewer\'s connector config',
     description: 'Idempotent full write of the config envelope. `settings` is an opaque, connector-specific blob; `secretRef` references a secret store (never a raw secret). Server stamps `createdAt`/`updatedAt`.',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
@@ -107,10 +110,11 @@ app.openapi(putConfigRoute, async (c) => {
 // PATCH /{connectorType}/config — partial update
 // ---------------------------------------------------------------------------
 
-const patchConfigRoute = createRoute({
+const patchConfigRoute = createAppRoute({
     method: 'patch',
     path: '/{connectorType}/config',
     tags: ['Connectors'],
+    operationId: 'updateConnectorConfig',
     summary: 'Partially update the viewer\'s connector config',
     description: 'Merge-update config fields (`settings`, `secretRef`, `enabled`, `status`). 404 if no config exists yet.',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
@@ -139,10 +143,11 @@ app.openapi(patchConfigRoute, async (c) => {
 // DELETE /{connectorType}/config — remove config
 // ---------------------------------------------------------------------------
 
-const deleteConfigRoute = createRoute({
+const deleteConfigRoute = createAppRoute({
     method: 'delete',
     path: '/{connectorType}/config',
     tags: ['Connectors'],
+    operationId: 'deleteConnectorConfig',
     summary: 'Delete the viewer\'s connector config',
     description: 'Removes the config record. Idempotent — succeeds even if none exists. Any connector-side teardown (e.g. releasing a provisioned resource) is the connector\'s responsibility before calling this.',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
@@ -164,10 +169,11 @@ app.openapi(deleteConfigRoute, async (c) => {
 // GET /{connectorType}/status — read status
 // ---------------------------------------------------------------------------
 
-const getStatusRoute = createRoute({
+const getStatusRoute = createAppRoute({
     method: 'get',
     path: '/{connectorType}/status',
     tags: ['Connectors'],
+    operationId: 'getConnectorStatus',
     summary: 'Get the connector\'s status',
     description: 'Returns the connector-reported `status` for the viewer\'s config, or 404 if none is set.',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
@@ -194,10 +200,13 @@ app.openapi(getStatusRoute, async (c) => {
 // ---------------------------------------------------------------------------
 
 function makeToggleRoute(action: 'enable' | 'disable') {
-    return createRoute({
+    return createAppRoute({
         method: 'post',
         path: `/{connectorType}/${action}`,
         tags: ['Connectors'],
+        // Templated like the path — the factory produces two distinct
+        // operations, so they need two distinct ids.
+        operationId: `${action}Connector`,
         summary: `${action === 'enable' ? 'Enable' : 'Disable'} the connector`,
         description: `Flip the viewer's connector \`enabled\` flag to \`${action === 'enable'}\`. 404 if no config exists yet.`,
         middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,

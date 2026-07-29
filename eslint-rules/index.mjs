@@ -10,6 +10,10 @@
  *   - `require-success-envelope`: the complement — requires inline
  *     `.json({ … })` route responses to BE an envelope (carry a `success`
  *     key) in the first place. Used on apps/web's route handlers.
+ *   - `use-create-app-route`: requires BFF route declarations to use
+ *     `createAppRoute` over bare `createRoute`, so the error responses a
+ *     route's middleware can produce (401/429/500) are documented. The
+ *     handler type-check can't see those — see the rule file.
  *
  * Add new rules by importing them here and registering them in the
  * `rules` map below — the import path stays stable (`../../eslint-rules/`)
@@ -18,6 +22,7 @@
 
 import noSuccessEnvelopeExtras from "./no-success-envelope-extras.mjs";
 import requireSuccessEnvelope from "./require-success-envelope.mjs";
+import useCreateAppRoute from "./use-create-app-route.mjs";
 
 /** @type {import("eslint").ESLint.Plugin} */
 const plugin = {
@@ -25,6 +30,7 @@ const plugin = {
     rules: {
         "no-success-envelope-extras": noSuccessEnvelopeExtras,
         "require-success-envelope": requireSuccessEnvelope,
+        "use-create-app-route": useCreateAppRoute,
     },
 };
 
