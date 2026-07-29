@@ -10,7 +10,9 @@
     "start": "npm run shell",
     "deploy": "firebase deploy --only functions && node scripts/write-deploy-manifest.mjs",
     "logs": "firebase functions:log",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && npm run typecheck:tests",
+    "typecheck:tests": "tsc --noEmit -p tsconfig.dev.json",
+    "test": "vitest run",
     "depcheck": "depcheck"
   },
   "engines": {
@@ -33,7 +35,8 @@
     "depcheck": "^1.4.7",
     "eslint": "^9.39.2",
     "eslint-plugin-import": "^2.25.4",
-    "typescript-eslint": "^8.33.1"
+    "typescript-eslint": "^8.33.1",
+    "vitest": "^4.1.9"
   },
   "private": true
 }

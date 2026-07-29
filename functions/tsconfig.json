@@ -19,5 +19,14 @@
   "compileOnSave": true,
   "include": [
     "src"
+  ],
+  // Tests must not reach `lib/` — firebase.json's functions `ignore` list
+  // doesn't filter them, so a compiled *.test.js (and its `vitest` import,
+  // which is not a runtime dependency) was being uploaded with the deploy.
+  // tsconfig.dev.json still includes them, so lint and `typecheck:tests`
+  // keep covering test sources.
+  "exclude": [
+    "src/**/*.test.ts",
+    "src/test/**"
   ]
 }

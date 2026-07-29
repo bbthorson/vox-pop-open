@@ -36,6 +36,7 @@ readable once it hit 1,650 lines, 85% of which was archaeology.
 | — | XFF trusted-proxy hop count | ◑ Fix shipped, self-verifying | Read the new `xff diagnostic` log post-deploy to confirm; then downgrade it |
 | **#8b** waveform | Dead trigger cluster deleted | ✅ Done 2026-07-21 | Deleted (1,843 lines) + 6 fns undeployed; liveness confirmed dead |
 | **#8b** video | Video stays app-tier | ✅ Decided 2026-07-21 | Antiphony is waveform-only forever; keep `videoService`; optional `embed.waveform`-consume rewire |
+| — | `videoService` ffmpeg fallback is wired to nothing | Dead export, found 2026-07-29 while adding tests | `runFfmpeg`'s doc comment promises a retry with `buildFfmpegArgsFallback` when drawtext fails (no libfreetype); the implementation never retries, so a font-less environment fails the whole render. Either wire the retry or delete the export and the comment |
 | **Drift #1** | `functions/` outside the adapter layer | ◑ Mostly resolved | Dead reply/prompt triggers deleted; only live video/org tier-2 code remains as low-pri adapter drift |
 | **#4b** | New-prompt creation redesign | ✅ Done 2026-07-26 | Dot recorder (steps 1–2) shipped with `embed-ui`; distribute step + shared `SharePromptDialog` landed 2026-07-26 |
 | — | AT Proto profile import at signup | Optional | One-time seed from Bluesky profile (3c publish dropped) |
