@@ -1,4 +1,7 @@
-const domain = process.env.NEXT_PUBLIC_APP_DOMAIN || 'voxpop.com';
+// Default matches the live domain. It used to be `voxpop.com`, which we do not
+// own — and because `.env.production` never set NEXT_PUBLIC_APP_DOMAIN, that
+// default shipped, putting sales@/support@voxpop.com on every page.
+const domain = process.env.NEXT_PUBLIC_APP_DOMAIN || 'voxpop.audio';
 
 export const APP_CONFIG = {
     BASE_URL: process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000',
@@ -36,13 +39,23 @@ export const APP_CONFIG = {
     /** Custom element tag name for the embed widget */
     WIDGET_TAG: 'vox-pop-prompt',
     /**
-     * Canonical developer / open-core docs site (Astro Starlight, deployed
-     * from the standalone Antiphony repo). apps/web is an example app built on
-     * the open core, so all developer-facing doc links point here rather than
-     * hosting a duplicate API reference in-app. The open core owns its own docs
-     * (docs.antiphony.dev); Vox Pop's `docs.voxpop.*` surface was dropped in the
-     * voxpop.audio cutover (see docs/url-migration.md). Override via
-     * NEXT_PUBLIC_DOCS_URL.
+     * THIS site's own public origin (the marketing apex). Distinct from
+     * BASE_URL, which is the *inbox* — pointing metadata at BASE_URL made the
+     * marketing site declare inbox.voxpop.audio as its canonical base, so every
+     * relative OG/canonical URL resolved to the wrong origin (fixed 2026-07-28).
+     *
+     * Defaults to the localhost dev port for this app (:3001, per README).
+     */
+    SITE_URL: (process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3001').replace(/\/+$/, ''),
+    /**
+     * Docs site for **Antiphony** — the open-source audio call-and-response
+     * layer Vox Pop is built on (Astro Starlight, deployed from the standalone
+     * `bbthorson/antiphony` repo).
+     *
+     * ⚠️ This is NOT a Vox Pop API reference, and Vox Pop is NOT open source.
+     * A public Vox Pop API is on the roadmap; until it ships, don't link
+     * "our API docs" anywhere — there aren't any. Note `.dev`: `antiphony.com`
+     * belongs to an unrelated third party. Override via NEXT_PUBLIC_DOCS_URL.
      */
     DOCS_URL: process.env.NEXT_PUBLIC_DOCS_URL || 'https://docs.antiphony.dev',
     /** Contact email for sales inquiries */

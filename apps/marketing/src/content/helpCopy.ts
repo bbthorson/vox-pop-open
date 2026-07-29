@@ -3,13 +3,27 @@
  *
  * Mirrors the `landingCopy.ts` / `plans.ts` pattern: copy lives here as data,
  * and the `/help` routes render it. This is the END-USER (creator) help center
- * — distinct from the developer/open-core API docs, which live on the canonical
- * Starlight site (see `APP_CONFIG.DOCS_URL`).
+ * — distinct from the docs for *Antiphony*, the open-source audio layer Vox Pop
+ * is built on, which live on its own Starlight site (`APP_CONFIG.DOCS_URL`).
+ *
+ * The same claim discipline as `landingCopy.ts` applies here — see its header.
+ * In short: Vox Pop itself is NOT open source, there is no published RSS feed,
+ * and there is no bulk data export yet (`docs/tech-debt.md` § Data export).
  *
  * To add an article: append an entry to `helpArticles`. The index page and the
  * `/help/[slug]` renderer pick it up automatically. `icon` must be one of the
  * keys wired up in the help index's icon map.
  */
+
+import { APP_CONFIG } from '@/config/app';
+
+/**
+ * Bare public-capture host (no scheme) for use inline in prose, e.g.
+ * "prompts.voxpop.audio/@yourhandle". Prompt pages live on apps/public, NOT on
+ * this marketing apex and NOT on the inbox — the copy used to say `voxpop.app`,
+ * a domain that has never existed.
+ */
+const PUBLIC_HOST = APP_CONFIG.PUBLIC_BASE_URL.replace(/^https?:\/\//, '');
 
 export type HelpIcon =
     | 'Rocket'
@@ -57,8 +71,8 @@ export const helpArticles: HelpArticle[] = [
             {
                 heading: 'Create your account',
                 body: [
-                    'Sign up with your email or your Bluesky handle. There is no credit card required — the free tier includes unlimited prompts and replies.',
-                    'During onboarding you will claim a handle (for example, @yourshow). That handle is the home for your public prompts and your RSS feed, and it travels with you thanks to open, portable identity.',
+                    'Sign in with your Bluesky account — that is the only way in, and it means your identity is portable rather than another password to remember. There is no credit card required; the free tier includes unlimited prompts and replies.',
+                    'During onboarding you will claim a handle (for example, @yourshow). That handle is the home for your public prompts, and it travels with you.',
                 ],
             },
             {
@@ -100,7 +114,7 @@ export const helpArticles: HelpArticle[] = [
             {
                 heading: 'Publish and find your link',
                 body: [
-                    'Publishing makes the prompt live at your public page (voxpop.app/@yourhandle). Every prompt gets its own shareable URL and an embeddable widget.',
+                    `Publishing makes the prompt live on your public page (${PUBLIC_HOST}/@yourhandle). Every prompt gets its own shareable URL and an embeddable widget.`,
                 ],
             },
             {
@@ -132,7 +146,7 @@ export const helpArticles: HelpArticle[] = [
                     'Listen in-browser, no downloads needed to triage.',
                     'Rate and tag replies so the best ones rise to the top.',
                     'Add private notes to a reply for your own production workflow.',
-                    'Download the audio (WebM) and drag it straight into your edit.',
+                    'Download the audio and drag it straight into your edit (WebM in most browsers, MP4 from Safari).',
                 ],
             },
             {
@@ -164,9 +178,9 @@ export const helpArticles: HelpArticle[] = [
                 ],
             },
             {
-                heading: 'Your data is portable',
+                heading: 'Your data is yours',
                 body: [
-                    'You can export your audio and listener data any time. You own your audience — Vox Pop just helps you collect and manage it.',
+                    'You can download any reply\'s audio from your inbox, and delete your account and its data at any time from Settings. Bulk export of your whole contact list is in the works. You own your audience — Vox Pop just helps you collect and manage it.',
                 ],
             },
         ],
@@ -194,7 +208,7 @@ export const helpArticles: HelpArticle[] = [
             {
                 heading: 'For developers',
                 body: [
-                    'Vox Pop is open core: the recording, messaging, embeds, and a full public REST API are open source, so you can build your own experiences on top of it. Full API and self-hosting docs live on the developer docs site.',
+                    'The audio layer underneath Vox Pop is Antiphony — open-source call-and-response infrastructure with its own documentation. A public Vox Pop API is on the roadmap; until it lands, the embed widget and oEmbed are the supported integration points.',
                 ],
             },
         ],
@@ -229,19 +243,19 @@ export const helpArticles: HelpArticle[] = [
                     'Unlimited prompts and replies.',
                     'The embeddable widget and oEmbed unfurls.',
                     'SMS verification for every replier.',
-                    'A basic listener CRM and your RSS feed.',
+                    'A basic listener CRM.',
                 ],
             },
             {
                 heading: 'Paid plans',
                 body: [
-                    'Creator Pro and Business tiers add AI features (transcription, summaries), advanced analytics, and team collaboration. See the Pricing page for the current breakdown.',
+                    'Creator Pro and Business tiers will add AI features (transcription, summaries), advanced analytics, and team collaboration. None of them are billable yet — everything shipping today is on the free tier. See the Pricing page for what is planned.',
                 ],
             },
             {
                 heading: 'Managing your account',
                 body: [
-                    'You can update your profile, export your data, or delete your account at any time from Settings. Deleting your account removes your data in line with our Privacy Policy.',
+                    'You can update your profile or delete your account at any time from Settings. Deleting your account removes your data in line with our Privacy Policy.',
                 ],
             },
             {

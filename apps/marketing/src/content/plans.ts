@@ -10,6 +10,8 @@
  * - Organization: business → enterprise (all orgs are paid)
  */
 
+import { APP_CONFIG } from '@/config/app';
+
 export type PlanId = 'free' | 'creator_pro' | 'business' | 'enterprise';
 export type PlanTrack = 'individual' | 'organization';
 
@@ -75,7 +77,7 @@ const FEATURES = {
     sharedInbox: f('Shared inbox', 'Collaborative reply management across your team'),
     orgBranding: f('Organization branding', 'Custom logo, colors, and domain on your public pages'),
     rolePermissions: f('Role-based permissions', 'Control who can publish, moderate, and manage'),
-    apiAccess: f('Full API access', 'Build custom integrations with the Vox Pop API'),
+    apiAccess: f('Public API access', 'Build custom integrations once the public Vox Pop API ships'),
 
     // Creator Pro / Business
     advancedCrm: f('Advanced CRM & segmentation', 'Audience segments, engagement scoring, and export tools'),
@@ -85,7 +87,11 @@ const FEATURES = {
     domainVerification: f('Custom domain & DNS', 'Serve your Vox Pop pages from your own domain'),
     adIntegrations: f('Ad network integration', 'Upload listener data to Meta, Google, and other ad platforms'),
     ssoSaml: f('SSO / SAML', 'Single sign-on for your team via your identity provider'),
-    selfHosted: f('Self-hosted option', 'Run Vox Pop on your own infrastructure'),
+    // NOTE: there is deliberately no `selfHosted` feature. Vox Pop is not open
+    // source, so "run it on your own infrastructure" is not a thing we can sell.
+    // `dedicatedTenant` (isolated DB + storage) is the real enterprise
+    // deliverable and covers the need this used to claim. The open-source
+    // project is Antiphony, the audio layer — not the Vox Pop apps.
     dedicatedSupport: f('Dedicated account manager'),
 } as const;
 
@@ -112,7 +118,9 @@ export const PLANS: Plan[] = [
         isCurrent: true,
         badge: 'FREE',
         cta: 'Get Started',
-        ctaHref: '/login',
+        // App origin, not a bare path — this renders on the marketing apex,
+        // where `/login` does not exist.
+        ctaHref: `${APP_CONFIG.BASE_URL}/login`,
         features: [
             included(FEATURES.unlimitedPrompts),
             included(FEATURES.widgetEmbed),
@@ -213,7 +221,6 @@ export const PLANS: Plan[] = [
             comingSoon(FEATURES.domainVerification),
             comingSoon(FEATURES.adIntegrations),
             comingSoon(FEATURES.ssoSaml),
-            comingSoon(FEATURES.selfHosted),
             comingSoon(FEATURES.dedicatedSupport),
         ],
     },

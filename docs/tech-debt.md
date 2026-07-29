@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-07-21
+last_validated: 2026-07-28
 ---
 
 # Tech Debt and Architecture Drift
@@ -41,6 +41,7 @@ readable once it hit 1,650 lines, 85% of which was archaeology.
 | — | AT Proto profile import at signup | Optional | One-time seed from Bluesky profile (3c publish dropped) |
 | — | BFF can't mark a reply **unread** | Blocks undo on the web mark-read path | Field-delete support in the enrichment port; see § Reply read-state |
 | — | No **delete** path for a reply at any tier | Web action removed 2026-07-25 (it always 400'd) | Platform-tier post deletion in `bbthorson/antiphony`; see § Reply deletion |
+| — | **Data export** promised in the privacy policy, doesn't exist | Bulk export in progress; download serves raw WebM/Opus | Transcode+name on download, then bulk export, then restore the copy; see § Data export |
 | — | Org-scoped prompts return viewer-scoped/empty content | ◑ Routes repaired 2026-07-26; feature still gated | `?orgId=` filter on `GET /posts` in `bbthorson/antiphony`, then write the facet; see § Org-scoped prompts |
 | — | `[doc-only]` tail | Parked | Named triggers; see § Deferred |
 
@@ -84,10 +85,11 @@ what remained of its premise turned out to be already handled by `ensureUserForP
 The remainder splits by **what unblocks it** — most is waiting on a product
 decision, not on engineering time. A cold session should work these in order:
 
-1. **Decisions only the product owner can make.** — **None left (2026-07-21).** The
-   last one, video-vs-Antiphony, is decided: Antiphony is waveform-only forever, video
-   stays app-tier (see § #8b). AT Protocol publishing (prompts *and* profile/3c) is all
-   dropped. Nothing in this registry is gated on a product decision anymore.
+1. **Decisions only the product owner can make.** — **One, added 2026-07-28:** the
+   bulk-export scope question (audio only, or audio + the listener CRM) in § Data
+   export. Everything older is decided: video-vs-Antiphony resolved 2026-07-21
+   (Antiphony is waveform-only forever, video stays app-tier — see § #8b), and AT
+   Protocol publishing (prompts *and* profile/3c) is all dropped.
 2. **Small, unblocked tasks (just do them, no decision needed).**
    - ✅ **Dead reply/prompt trigger cluster — DELETED 2026-07-21.** 1,843 lines removed
      (`triggers/replies.ts` + `prompts.ts` + `waveformService.ts` +
@@ -443,8 +445,8 @@ split-service question: video stays in the app tier, which is already where it l
   shared video visually identical to the displayed waveform. Not required, not
   launch-blocking.
 
-With this decided, **there are no open product decisions left in this registry** — the
-"gated on a product owner" tier is empty.
+With this decided, the "gated on a product owner" tier was empty as of 2026-07-21.
+(One new decision landed 2026-07-28 — bulk-export scope; see § Data export.)
 
 ---
 
@@ -656,6 +658,68 @@ always had room for it; nothing writes it. Two separate decisions:
 
 The dead `BulkActionBar.tsx` also carries an `onDelete` prop wired to nothing;
 it is unreferenced entirely and tracked separately as dead code in the UX audit.
+
+### Data export — promised in the privacy policy, doesn't exist — `[issue]`
+
+Raised 2026-07-28 during the `apps/marketing` copy audit. **Two separable
+problems: a compliance-shaped gap (no bulk export) and a workflow-shaped one
+(the per-reply download is raw browser output).** The marketing copy is being
+scoped down to what's true in that same pass — this entry tracks the *product*
+work, not the copy.
+
+**Nothing exports.** There is no export UI in `SettingsForm.tsx` (it has account
+deletion at :856 and nothing else of this shape) and no export route on the BFF.
+Bulk export is reportedly in progress (Brad, 2026-07-28); this entry is here so
+the promise/implementation gap is recorded rather than rediscovered.
+
+Four surfaces currently claim it, and they are not equally severe:
+
+- **`apps/marketing/src/app/privacy/page.tsx`** — *"You can download your data
+  through the dashboard."* This is the one that matters: a data-access promise in
+  a published privacy policy that the product cannot honor. Being rewritten in
+  the copy pass to describe deletion + per-reply download; it should be restored
+  to the stronger claim once export ships.
+- `landingCopy.ts` FAQ — "download all your audio files and listener data anytime"
+- `helpCopy.ts` listener-crm — "export your audio and listener data any time"
+- `helpCopy.ts` account-and-billing — "export your data … from Settings"
+
+**The per-reply download works but hands back raw recorder output.**
+`ReplyDetailPanel.tsx:193` is a plain `<a download>` pointed at
+`enhancedAudioUrl || record.audioUrl` — the stored object, whatever the browser
+produced. `use-audio-recorder.ts:40-43` records `audio/webm` and falls back to
+`audio/mp4` on Safari, and **nothing transcodes on the serving path** (the only
+ffmpeg in the tree is `functions/src/services/videoService.ts`, which renders
+waveform videos).
+
+Why that's load-bearing rather than cosmetic: WebM/Opus does not import natively
+into Premiere, Pro Tools, or Logic. It's fine in Descript, Audacity, and Reaper.
+So "download the reply and drop it into your edit" — which is becoming the
+*primary* portability story now that the open-source framing is dropped (Vox Pop
+is not open source; see § Positioning below) — is true for roughly half the
+market and a conversion chore for the half with pro-podcast budgets. The download
+also carries no meaningful filename, since it resolves to a raw storage URL.
+
+**What it needs, in dependency order:**
+
+1. **Transcode + name on download** — serve mp3 or wav with a real filename
+   (`show-prompt-replier.mp3`). Contained: it's a new path on a codebase that
+   already runs ffmpeg in `functions/`, and it unlocks the strong version of the
+   editor hand-off claim. Cheaper than bulk export and worth more to a creator.
+2. **Bulk export** — in progress. Scope question worth settling before it lands:
+   audio only, or audio + the listener CRM (contacts, notes, tags, reply
+   history)? The privacy-policy promise implies the latter; the workflow story
+   only needs the former.
+3. **Restore the copy** on all four surfaces above once (2) ships.
+
+**Positioning context (2026-07-28, product owner):** Vox Pop is **not** open
+source — the audio-storage layer was spun out as Antiphony (open source,
+`docs.antiphony.dev`), and open-sourcing the Vox Pop apps is a long-term goal,
+not a current fact. RSS is not planned for a while. A public API is coming but
+the internal API was significantly reworked and the docs need a rewrite. The
+marketing site's `/open` page is being **dropped** rather than rewritten, since
+its audience is developers who can't be served yet; it comes back when the public
+API and its docs exist. This matters here because it's what promotes data
+portability from a nice-to-have into the load-bearing no-lock-in story.
 
 ### Org-scoped prompts — the `orgId` post facet is never written or queryable — `[issue]`
 

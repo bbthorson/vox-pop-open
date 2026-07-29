@@ -20,10 +20,24 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: HelpArticleParams): Promise<Metadata> {
     const { slug } = await params;
     const article = getHelpArticle(slug);
-    if (!article) return { title: `Help Center · ${APP_CONFIG.NAME}` };
+    // Bare titles — the root layout's `template` appends the brand.
+    if (!article) return { title: 'Help Center' };
+    // ...unless the article title already says "Vox Pop" (e.g. "Getting started
+    // with Vox Pop"), in which case `absolute` opts out of the template so the
+    // brand isn't repeated. The H1 keeps the fuller phrasing either way.
+    const title = article.title.includes(APP_CONFIG.NAME)
+        ? { absolute: `${article.title} · ${APP_CONFIG.NAME} Help` }
+        : article.title;
     return {
-        title: `${article.title} · ${APP_CONFIG.NAME} Help`,
+        title,
         description: article.summary,
+        alternates: { canonical: `/help/${slug}` },
+        openGraph: {
+            title: article.title,
+            siteName: APP_CONFIG.NAME,
+            description: article.summary,
+            url: `/help/${slug}`,
+        },
     };
 }
 

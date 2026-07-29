@@ -3,7 +3,32 @@
  *
  * All marketing pages pull from this file instead of hardcoding content.
  * This makes it easy to update messaging in one place and keep pages consistent.
+ *
+ * \u2500\u2500 Claim discipline \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+ * Copy here describes what SHIPS TODAY. Two traps this file has fallen
+ * into before, both fixed in the 2026-07-28 audit:
+ *
+ * 1. **Vox Pop is not open source.** The open-source project is
+ *    *Antiphony* (the audio call-and-response layer, docs.antiphony.dev).
+ *    Never describe Vox Pop itself as open core / self-hostable \u2014 the
+ *    apps are closed for now. Say "built on" Antiphony, not "is" open.
+ * 2. **Roadmap features must read as roadmap.** Anything marked
+ *    `comingSoon` in `plans.ts` (AI, analytics, teams, ad integrations,
+ *    the public API) cannot appear here in the present tense. When you
+ *    add a claim, grep `plans.ts` for it first.
+ *
+ * There is also no published RSS feed and no bulk data export \u2014 both
+ * are tracked in `docs/tech-debt.md` \u00a7 Data export. Don't re-add either.
  */
+
+import { APP_CONFIG } from '@/config/app';
+
+/**
+ * App-origin CTA target. The marketing site is a separate static export on
+ * the apex, so a bare `/login` here 404s on voxpop.audio \u2014 it must point at
+ * the inbox origin. Mirrors what SiteHeader/SiteFooter already do.
+ */
+const APP_URL = APP_CONFIG.BASE_URL;
 
 export const marketingCopy = {
     hero: {
@@ -11,7 +36,7 @@ export const marketingCopy = {
         subheadline:
             'Turn passive downloads into an active conversation. Collect studio-quality voice messages from your fans \u2014no apps, no logins, no stress.',
         cta: 'Start Collecting Voices',
-        ctaHref: '/login',
+        ctaHref: `${APP_URL}/login`,
     },
 
     howItWorks: {
@@ -66,17 +91,17 @@ export const marketingCopy = {
             },
             {
                 icon: 'Share2' as const,
-                title: 'Social Sharing',
+                title: 'Social Videos',
                 description:
-                    'Generate branded waveform videos from any prompt or reply. Share to Instagram, TikTok, or X with one click.',
+                    'Turn any prompt or reply into a branded waveform video, sized for YouTube, Instagram, or TikTok. Generate it, download it, post it.',
             },
         ],
     },
 
     ethos: {
-        title: 'Built Open. No Walled Gardens.',
+        title: 'Your audience. Your audio. No lock-in.',
         description:
-            'Open API. RSS feeds. oEmbed. Self-host the whole thing. Vox Pop is built on open standards and designed with open social principles. We\'re working on deeper AT Protocol integration so your identity and content aren\'t locked to any one platform.',
+            'You sign in with your Bluesky handle, so your identity is yours — not an account you rent from us. Every reply is a real audio file you can download and drop straight into your edit. And the audio layer underneath is Antiphony, our open-source call-and-response infrastructure, so your recordings never sit in a black box.',
     },
 
     faq: [
@@ -86,7 +111,7 @@ export const marketingCopy = {
         },
         {
             question: 'What audio formats are supported?',
-            answer: 'Recordings are captured as WebM audio, which works in all modern browsers. You can download them and convert to any format for your podcast workflow.',
+            answer: 'Replies are captured as WebM in most browsers and MP4 in Safari \u2014 both standard formats. You can download any reply from your inbox and convert it if your editor needs something else.',
         },
         {
             question: 'Can I customize the widget?',
@@ -94,11 +119,11 @@ export const marketingCopy = {
         },
         {
             question: 'Is there a free plan?',
-            answer: 'Yes. The free tier includes unlimited prompts and replies, the embeddable widget, SMS verification, and a basic listener CRM. Creator Pro and Business tiers add AI features, advanced analytics, and team collaboration.',
+            answer: 'Yes. The free tier includes unlimited prompts and replies, the embeddable widget, SMS verification, and a basic listener CRM. Creator Pro and Business tiers will add AI features, advanced analytics, and team collaboration.',
         },
         {
             question: 'What happens to my data if I leave?',
-            answer: 'You can download all your audio files and listener data anytime. You own your audience data \u2014we just help you collect and manage it.',
+            answer: 'You can download any reply\'s audio straight from your inbox, and you can delete your account and its data at any time from Settings. Bulk export of your full listener database is in the works.',
         },
         {
             question: 'Do I need to install an app?',
@@ -110,56 +135,7 @@ export const marketingCopy = {
         headline: 'Ready to hear from your audience?',
         subheadline: 'Set up your inbox in under five minutes. Free forever, no credit card required.',
         cta: 'Get Started',
-        ctaHref: '/login',
-    },
-
-    // ── Open Standards page ──────────────────────────────────────────
-
-    open: {
-        hero: {
-            badge: 'Open by Design',
-            headline: 'Your audience. Your data.',
-            headlineFaded: 'Your rules.',
-            subheadline:
-                'Vox Pop is built on open standards so your content, your audience data, and your identity are never locked to our platform.',
-            cta: 'Read the API Docs',
-            ctaHref: '/docs',
-            secondaryCta: 'Get Started Free',
-            secondaryCtaHref: '/login',
-        },
-        pillars: [
-            {
-                icon: 'Code' as const,
-                iconBg: 'bg-info/10 text-info',
-                title: 'Public API',
-                description:
-                    'A real REST API with real documentation. Build custom integrations, export your data, automate your workflow. If you can see it in the dashboard, you can access it via the API.',
-            },
-            {
-                icon: 'Globe' as const,
-                iconBg: 'bg-success/10 text-success',
-                title: 'Embeddable Everywhere',
-                description:
-                    'oEmbed support and web components let your content live wherever your audience is. Embed prompts on any website with two lines of code.',
-            },
-            {
-                icon: 'Fingerprint' as const,
-                iconBg: 'bg-primary/10 text-primary',
-                title: 'Portable Identity',
-                description:
-                    'AT Protocol-style handles mean your identity isn\'t tied to us. Your handle, your profile, your content — portable by design.',
-            },
-        ],
-        openCore: {
-            title: 'Open Core, Fair Business',
-            description:
-                'The core of Vox Pop — recording, messaging, embeds, and the API — is open source. Premium features like AI transcription, analytics, and team tools are how we keep the lights on. You get transparency and portability; we get to build a sustainable business.',
-        },
-        cta: {
-            headline: 'No lock-in. No surprises.',
-            subheadline:
-                'Read the docs, explore the API, or just sign up and start collecting voices. Your data is always yours.',
-        },
+        ctaHref: `${APP_URL}/login`,
     },
 
     // ── Growth / Teams page ─────────────────────────────────────────
@@ -185,16 +161,16 @@ export const marketingCopy = {
             {
                 icon: 'Target' as const,
                 iconBg: 'bg-destructive/10 text-destructive',
-                title: 'Retargeting that Works',
+                title: 'An Audience You Actually Own',
                 description:
-                    'Upload your listener list to Meta or Google and serve ads directly to people who already love the show. No guessing, no wasted spend.',
+                    'A verified phone identity per replier, held as first-party data — not a rented follower count on a platform that can change the rules next quarter.',
             },
             {
                 icon: 'Database' as const,
                 iconBg: 'bg-success/10 text-success',
-                title: 'Lookalike Growth',
+                title: 'Built for Activation',
                 description:
-                    'Take your verified super-fans and tell the ad algorithms: "Find me more people like this." The most efficient way to grow with high-quality listeners.',
+                    'That verified list is the input ad platforms want for retargeting and lookalike audiences. Direct Meta and Google integrations are on the roadmap — talk to us about where your network needs them.',
             },
         ],
         cta: {

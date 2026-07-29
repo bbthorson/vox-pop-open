@@ -1,8 +1,15 @@
 import React from 'react';
 import Link from 'next/link';
+import type { Metadata } from 'next';
 import { Container } from '@/components/layout/Container';
 import { Section } from '@/components/layout/Section';
 import { APP_CONFIG } from '@/config/app';
+
+export const metadata: Metadata = {
+    title: 'Terms of Service',
+    description: `The terms that govern your use of ${APP_CONFIG.NAME}.`,
+    alternates: { canonical: '/terms' },
+};
 
 export default function TermsPage() {
     return (

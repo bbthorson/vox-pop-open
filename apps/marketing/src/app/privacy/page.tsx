@@ -1,7 +1,14 @@
 import React from 'react';
+import type { Metadata } from 'next';
 import { Container } from '@/components/layout/Container';
 import { Section } from '@/components/layout/Section';
 import { APP_CONFIG } from '@/config/app';
+
+export const metadata: Metadata = {
+    title: 'Privacy Policy',
+    description: `How ${APP_CONFIG.NAME} collects, uses, and protects your data.`,
+    alternates: { canonical: '/privacy' },
+};
 
 export default function PrivacyPage() {
     return (
@@ -9,8 +16,11 @@ export default function PrivacyPage() {
             <Section className="py-20 md:py-32">
                 <Container size="md">
                     <h1 className="text-4xl font-bold text-foreground mb-4">Privacy Policy</h1>
+                    {/* Bump this whenever the substance changes — it was last
+                        moved for the 2026-07-28 correction to Your Rights, which
+                        had promised a dashboard data download that doesn't exist. */}
                     <p className="text-sm text-muted-foreground mb-12">
-                        Last updated: April 2026
+                        Last updated: July 2026
                     </p>
 
                     <div className="prose prose-neutral dark:prose-invert max-w-none space-y-8">
@@ -40,8 +50,12 @@ export default function PrivacyPage() {
 
                         <section>
                             <h2 className="text-2xl font-bold text-foreground">Your Rights</h2>
+                            {/* Claims here must match what the product can actually
+                                do — this is a legal document. Bulk export is NOT
+                                built (docs/tech-debt.md § Data export); restore a
+                                broader promise only when it ships. */}
                             <p className="text-muted-foreground leading-relaxed">
-                                You can request deletion of your account and associated data at any time from your account settings. You can download your data through the dashboard. If you have questions about your data, contact us at{' '}
+                                You can request deletion of your account and associated data at any time from your account settings. Creators can download the audio for any individual reply from their dashboard, and you can request a copy of the data we hold about you by contacting us. If you have questions about your data, contact us at{' '}
                                 <a href={`mailto:${APP_CONFIG.SUPPORT_EMAIL}`} className="text-primary underline">{APP_CONFIG.SUPPORT_EMAIL}</a>.
                             </p>
                         </section>

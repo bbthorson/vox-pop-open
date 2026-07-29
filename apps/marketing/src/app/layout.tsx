@@ -26,13 +26,35 @@ export const viewport: Viewport = {
   ],
 };
 
+/** Shared by the meta description and the OG/Twitter cards. */
+const SITE_DESCRIPTION =
+  'Collect studio-quality voice messages from your audience. Ask a question, embed the recorder on your site, and drop the best replies straight into your edit.';
+
 export const metadata: Metadata = {
-  metadataBase: new URL(APP_CONFIG.BASE_URL),
+  // The MARKETING origin, not the inbox. Relative canonical/OG URLs resolve
+  // against this, so BASE_URL here would attribute every page to
+  // inbox.voxpop.audio (the bug fixed 2026-07-28).
+  metadataBase: new URL(APP_CONFIG.SITE_URL),
   title: {
-    default: APP_CONFIG.NAME,
+    default: `${APP_CONFIG.NAME} — voice replies from your audience`,
+    // Pages set a bare title (e.g. "Pricing") and this adds the brand. A page
+    // that bakes the brand into its own `title` will double it up.
     template: `%s | ${APP_CONFIG.NAME}`,
   },
-  description: 'The voice of the people. Share your thoughts and listen to others.',
+  description: SITE_DESCRIPTION,
+  alternates: { canonical: '/' },
+  openGraph: {
+    type: 'website',
+    siteName: APP_CONFIG.NAME,
+    title: `${APP_CONFIG.NAME} — voice replies from your audience`,
+    description: SITE_DESCRIPTION,
+    url: '/',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: `${APP_CONFIG.NAME} — voice replies from your audience`,
+    description: SITE_DESCRIPTION,
+  },
   icons: {
     icon: [
       { url: '/favicon.svg', type: 'image/svg+xml' },
@@ -62,7 +84,10 @@ export default function RootLayout({
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
           <div className="flex min-h-dvh flex-col">
             <SiteHeader />
-            <main className="flex-grow">{children}</main>
+            {/* A plain <div>, NOT <main> — every page component renders its own
+                <main>, and nesting them is invalid HTML (two landmarks for
+                assistive tech). The flex-grow that pins the footer lives here. */}
+            <div className="flex-grow">{children}</div>
             <SiteFooter />
           </div>
         </ThemeProvider>

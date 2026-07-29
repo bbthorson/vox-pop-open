@@ -1,5 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
+import type { Metadata } from 'next';
 import { Target, Users, BarChart3, Database, ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Container } from '@/components/layout/Container';
@@ -10,6 +11,16 @@ import { getOrgPlans } from '@/content/plans';
 import { Check, Clock } from 'lucide-react';
 
 const iconMap = { Users, Target, Database, BarChart3 } as const;
+
+const DESCRIPTION =
+    'RSS tells you nothing about who is listening. Build a verified, first-party database of the fans who care enough to pick up the mic.';
+
+export const metadata: Metadata = {
+    title: 'For Networks',
+    description: DESCRIPTION,
+    alternates: { canonical: '/growth' },
+    openGraph: { title: 'For Networks', description: DESCRIPTION, url: '/growth' },
+};
 
 export default function GrowthPage() {
     const { growth } = marketingCopy;

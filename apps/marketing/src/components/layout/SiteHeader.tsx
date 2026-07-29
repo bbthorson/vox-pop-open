@@ -16,7 +16,6 @@ import { APP_CONFIG } from '@/config/app';
 const NAV_LINKS = [
   { label: 'For Creators', href: '/' },
   { label: 'For Networks', href: '/growth' },
-  { label: 'Open', href: '/open' },
   { label: 'Pricing', href: '/pricing' },
   { label: 'Help', href: '/help' },
 ] as const;

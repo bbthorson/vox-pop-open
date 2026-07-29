@@ -1,9 +1,21 @@
 import React from 'react';
+import type { Metadata } from 'next';
 import { Container } from '@/components/layout/Container';
 import { Section } from '@/components/layout/Section';
 import PricingPreview from '@/components/features/landing/PricingPreview';
 import { marketingCopy } from '@/content/landingCopy';
 import { ChevronDown } from 'lucide-react';
+
+const DESCRIPTION =
+    'Start free with unlimited prompts, replies, and the embeddable widget. Creator Pro and team plans are on the way.';
+
+// Bare title — the root layout's `template` appends the brand.
+export const metadata: Metadata = {
+    title: 'Pricing',
+    description: DESCRIPTION,
+    alternates: { canonical: '/pricing' },
+    openGraph: { title: 'Pricing', description: DESCRIPTION, url: '/pricing' },
+};
 
 export default function PricingPage() {
     const { faq } = marketingCopy;

@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { Check, Sparkles, Clock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '@/components/ui/card';
-import { getIndividualPlans, getOrgPlans, type Plan } from '@/content/plans';
+import { getIndividualPlans, getOrgPlans, getPlan, type Plan } from '@/content/plans';
 import { APP_CONFIG } from '@/config/app';
 
 function PlanCard({ plan }: { plan: Plan }) {
@@ -58,8 +58,9 @@ function PlanCard({ plan }: { plan: Plan }) {
             </CardContent>
             <CardFooter>
                 {plan.ctaHref ? (
+                    // Absolute app-origin URL — plain <a>, not next/link.
                     <Button asChild className="w-full" size="lg" variant={isFreeTier ? 'default' : 'outline'}>
-                        <Link href={plan.ctaHref}>{plan.cta}</Link>
+                        <a href={plan.ctaHref}>{plan.cta}</a>
                     </Button>
                 ) : plan.cta === 'Contact Sales' ? (
                     <Button asChild className="w-full" size="lg" variant="outline">
@@ -74,9 +75,6 @@ function PlanCard({ plan }: { plan: Plan }) {
         </Card>
     );
 }
-
-// Need getPlan for the "Everything in Free, plus:" filter
-import { getPlan } from '@/content/plans';
 
 /**
  * Pricing preview showing all plan tiers.

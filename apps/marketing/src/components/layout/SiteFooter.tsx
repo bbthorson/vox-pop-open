@@ -15,11 +15,14 @@ const footerColumns: { title: string; links: FooterLink[] }[] = [
     ],
   },
   {
-    title: 'Developers',
+    // Vox Pop itself is not open source; Antiphony — the audio
+    // call-and-response layer it's built on — is, and owns its own docs.
+    // The `/open` page was dropped in the 2026-07-28 audit (it described
+    // Vox Pop as open core, which is not true); this link is what's left
+    // of that column until a public Vox Pop API and its docs exist.
+    title: 'Open Source',
     links: [
-      { label: 'Open Standards', href: '/open' },
-      // Canonical developer docs live on the Starlight site.
-      { label: 'Developer Docs', href: APP_CONFIG.DOCS_URL, external: true },
+      { label: 'Antiphony Docs', href: APP_CONFIG.DOCS_URL, external: true },
     ],
   },
   {

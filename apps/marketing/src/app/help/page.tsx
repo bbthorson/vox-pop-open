@@ -17,9 +17,13 @@ import { Section } from '@/components/layout/Section';
 import { APP_CONFIG } from '@/config/app';
 import { helpArticles, helpIntro, type HelpIcon } from '@/content/helpCopy';
 
+// Bare title: the root layout's `template` appends "| Vox Pop". Including the
+// brand here too produced "Help Center · Vox Pop | Vox Pop".
 export const metadata: Metadata = {
-    title: `Help Center · ${APP_CONFIG.NAME}`,
+    title: 'Help Center',
     description: helpIntro.subtitle,
+    alternates: { canonical: '/help' },
+    openGraph: { title: 'Help Center', description: helpIntro.subtitle, url: '/help' },
 };
 
 const ICONS: Record<HelpIcon, LucideIcon> = {

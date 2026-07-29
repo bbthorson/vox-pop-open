@@ -1,7 +1,8 @@
 {
+  "//": "Marketing-site manifest. Deliberately minimal: this is a static brochure site, NOT the inbox PWA. It was copied wholesale from apps/web, which left `display: standalone`, a `gcm_sender_id` (FCM, no push here), and Dashboard/New Prompt shortcuts pointing at /dashboard/prompts and /prompts/new — routes that live on the inbox origin and 404 on this apex. All removed 2026-07-28.",
   "name": "Vox Pop",
   "short_name": "VoxPop",
-  "description": "Audio messaging for creators and communities. Collect, manage, and showcase listener audio.",
+  "description": "Collect studio-quality voice messages from your audience.",
   "icons": [
     {
       "src": "/icons/icon-192x192.png",
@@ -29,36 +30,8 @@
     }
   ],
   "start_url": "/",
-  "display": "standalone",
+  "display": "browser",
   "scope": "/",
   "background_color": "#0A0F1A",
-  "theme_color": "#F65831",
-  "orientation": "portrait-primary",
-  "gcm_sender_id": "103953800507",
-  "shortcuts": [
-    {
-      "name": "Dashboard",
-      "short_name": "Dashboard",
-      "description": "View your personalized dashboard",
-      "url": "/dashboard/prompts",
-      "icons": [
-        {
-          "src": "/icons/icon-192x192.png",
-          "sizes": "192x192"
-        }
-      ]
-    },
-    {
-      "name": "New Prompt",
-      "short_name": "New Prompt",
-      "description": "Create a new audio prompt",
-      "url": "/prompts/new",
-      "icons": [
-        {
-          "src": "/icons/icon-192x192.png",
-          "sizes": "192x192"
-        }
-      ]
-    }
-  ]
+  "theme_color": "#F65831"
 }

@@ -1,5 +1,5 @@
 /**
- * Kill-switch service worker for the marketing apex (voxpop.phonicfactory.com).
+ * Kill-switch service worker for the marketing apex (voxpop.audio).
  *
  * The apex previously served apps/web (the inbox PWA), which registered a
  * Firebase-Messaging service worker at `/sw.js` (scope `/`). When the domain was

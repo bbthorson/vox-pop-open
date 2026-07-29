@@ -36,8 +36,11 @@ export default function HomePage() {
                         <p className="text-lg md:text-xl text-muted-foreground mb-8 max-w-lg">
                             {hero.subheadline}
                         </p>
+                        {/* Plain <a>, not <Link> — ctaHref is an absolute URL on
+                            the app origin, which next/link would try to treat as
+                            a client-side route. Same pattern as SiteHeader. */}
                         <Button asChild size="lg" className="px-8">
-                            <Link href={hero.ctaHref}>{hero.cta}</Link>
+                            <a href={hero.ctaHref}>{hero.cta}</a>
                         </Button>
                     </div>
 
@@ -165,7 +168,7 @@ export default function HomePage() {
                                     </ul>
                                     {plan.ctaHref ? (
                                         <Button asChild className="w-full" variant={isFreeTier ? 'default' : 'outline'}>
-                                            <Link href={plan.ctaHref}>{plan.cta}</Link>
+                                            <a href={plan.ctaHref}>{plan.cta}</a>
                                         </Button>
                                     ) : (
                                         <Button className="w-full" variant="outline" disabled>{plan.cta}</Button>
@@ -220,7 +223,7 @@ export default function HomePage() {
                     <h2 className="text-3xl md:text-4xl font-bold mb-4 text-foreground">{finalCta.headline}</h2>
                     <p className="text-lg text-muted-foreground mb-8">{finalCta.subheadline}</p>
                     <Button asChild size="lg" className="px-10">
-                        <Link href={finalCta.ctaHref}>{finalCta.cta}</Link>
+                        <a href={finalCta.ctaHref}>{finalCta.cta}</a>
                     </Button>
                 </Container>
             </Section>
