@@ -21,9 +21,10 @@ interface PromptActionMenuProps {
  * post-publish callout in `PerformanceDetailPanel` opens the exact same
  * surface (tech-debt #4b).
  *
- * Kept as its own component because the trigger appears in two places with
- * different sizing: the Performance tab's per-row actions and
- * `PromptActionBar` (which adds the archive/activate lifecycle button).
+ * Rendered by the Performance tab's per-row actions (`PerformanceListPanel`).
+ * The detail pane deliberately mounts its own `SharePromptDialog` instead of
+ * this trigger, so its header action and post-publish callout open a single
+ * shared dialog instance.
  */
 export function PromptActionMenu({ prompt, size = 'compact' }: PromptActionMenuProps) {
     const [shareOpen, setShareOpen] = useState(false);

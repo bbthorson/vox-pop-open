@@ -1,0 +1,89 @@
+{
+  // Dead-code detection for the monorepo. Run: `npm run deadcode`
+  //
+  // Knip auto-detects Next.js pages/layouts/routes, vitest test files, and
+  // eslint configs via its plugins, so this file only declares the entry
+  // points it CANNOT infer. Resist adding patterns knip already covers — it
+  // prints "Configuration hints" naming any pattern that is redundant or
+  // matches nothing. A clean run prints no hints.
+  //
+  // NOTE: dead code comes in chains. Deleting an unreachable wrapper can
+  // orphan whatever it imported, which only surfaces on the NEXT run. Re-run
+  // until the report stops changing. (Worked example: deleting the unused
+  // DynamicAudioPlayer wrapper on 2026-07-28 orphaned AudioPlayer.tsx behind
+  // it — knip could not see the second layer until the first was gone.)
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+
+  "workspaces": {
+    ".": {
+      "entry": [
+        "eslint-rules/*.mjs",
+        "scripts/*.{mjs,ts}",
+        "firestore.rules.test.mjs"
+      ]
+    },
+
+    "apps/web": {
+      "entry": [
+        "src/scripts/*.{js,mjs}",
+        "src/sw-template.js",
+        "e2e/**/*.spec.ts"
+      ]
+    },
+    "apps/marketing": { "entry": ["public/sw.js"] },
+    "apps/embed": { "entry": ["public/widget.js"] },
+
+    // expo-router does file-system routing over app/; knip has no expo plugin.
+    "apps/mobile": { "entry": ["index.ts", "app/**/*.{ts,tsx}", "metro.config.js"] },
+
+    "functions": { "entry": ["scripts/*.ts"] },
+
+    // These two don't declare vitest/eslint in devDependencies (they rely on
+    // root hoisting), so knip's vitest/eslint plugins never activate for them
+    // and their test + config files look unreachable. Declared explicitly
+    // rather than ignoring the dependencies — ignoring them switches the
+    // plugins off everywhere, which strands every workspace's test files.
+    "packages/shared": {
+      "entry": ["**/*.test.ts", "eslint.config.mjs", "vitest.config.ts"]
+    },
+    "packages/embed-ui": { "entry": ["eslint.config.mjs"] },
+
+    // test/empty.ts is a vitest alias target for the `server-only` marker,
+    // wired via path.resolve() in vitest.config.ts — knip can't follow that.
+    "packages/web-api": { "entry": ["test/empty.ts"] }
+  },
+
+  // apps/mobile is the Phase-0 greenfield scaffold (PR #748): sync flush/pull,
+  // contact import, and audio playback are built but deliberately not wired to
+  // a caller yet. See specs/future/mobile-app.md. Remove this block when the
+  // sync engine is wired — at that point these SHOULD be reachable, and a
+  // finding here would be a real bug.
+  "ignore": [
+    "apps/mobile/src/lib/api-client.ts",
+    "apps/mobile/src/lib/api-error.ts",
+    "apps/mobile/src/lib/envelope.ts",
+    "apps/mobile/src/lib/telephony-client.ts",
+    "apps/mobile/src/services/screening.ts",
+    "apps/mobile/src/sync/engine.ts",
+    "apps/mobile/src/sync/outbox.ts"
+  ],
+
+  "ignoreDependencies": [
+    // Consumed through eslint-config-next's flat-compat indirection.
+    "eslint-config-next",
+    "@next/eslint-plugin-next",
+    "eslint-plugin-react",
+    "eslint-plugin-react-hooks",
+    "eslint-plugin-import",
+    "globals",
+
+    // Imported via tsconfig path aliases (e.g. `shared/*` ->
+    // ../../packages/shared/*) rather than by package name, so knip can't tie
+    // the import back to the dependency. See
+    // specs/drafts/dx-tsconfig-path-mapping.md — if that drift is ever fixed,
+    // drop these three and the findings become real again.
+    "@antiphony/shared",
+    "@vox-pop/design-tokens",
+    "@vox-pop/hosted"
+  ]
+}

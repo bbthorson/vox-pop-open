@@ -21,11 +21,17 @@
     "test:rules": "firebase emulators:exec --only firestore --project demo-rules-test 'node firestore.rules.test.mjs'",
     "lint": "npm run lint:docs && npm run lint --workspaces --if-present",
     "lint:docs": "node scripts/check-markdown-links.mjs",
-    "typecheck": "npm run typecheck --workspaces"
+    "typecheck": "npm run typecheck --workspaces",
+    "predeadcode": "npm run build:packages",
+    "deadcode": "knip --include files,dependencies,devDependencies,unlisted,binaries,duplicates",
+    "predeadcode:all": "npm run build:packages",
+    "deadcode:all": "knip"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.0",
     "concurrently": "^9.1.2",
     "firebase-tools": "^15.22.0",
+    "knip": "5.88.1",
     "typescript": "^5.7.2"
   },
   "engines": {

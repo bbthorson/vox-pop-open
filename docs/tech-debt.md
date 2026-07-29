@@ -43,6 +43,8 @@ readable once it hit 1,650 lines, 85% of which was archaeology.
 | — | No **delete** path for a reply at any tier | Web action removed 2026-07-25 (it always 400'd) | Platform-tier post deletion in `bbthorson/antiphony`; see § Reply deletion |
 | — | **Data export** promised in the privacy policy, doesn't exist | Bulk export in progress; download serves raw WebM/Opus | Transcode+name on download, then bulk export, then restore the copy; see § Data export |
 | — | Org-scoped prompts return viewer-scoped/empty content | ◑ Routes repaired 2026-07-26; feature still gated | `?orgId=` filter on `GET /posts` in `bbthorson/antiphony`, then write the facet; see § Org-scoped prompts |
+| — | Dot playback has no seek, speed, or elapsed time | Regression, unnoticed since the dot migration | Decide whether `ListenDot` grows a scrub affordance; see § Dot playback |
+| — | `ListenDot` / `ReplyDot` duplicate playback + disagree on `DotMark` | Found 2026-07-28 | Fold `ReplyDot`'s review preview into `ListenDot`; see § Dot convergence |
 | — | `[doc-only]` tail | Parked | Named triggers; see § Deferred |
 
 ### CRM notes/tags 404'd silently — fixed 2026-07-25
@@ -859,6 +861,108 @@ Reply publishing stays **blocked separately** — deferred until AT Protocol sup
 private posts (replies carry private + premium AI fields a public PDS record would
 leak; decided 2026-06-22). **3d/3e (publish retry queue, publish-all backfill) are
 moot** now that there's no publish path at all.
+
+### Dot playback dropped seek, speed, and elapsed time — `[issue]`
+
+Found 2026-07-28 during a dead-code sweep, by comparing the orphaned
+`apps/web/src/components/audio/AudioPlayer.tsx` against the `ListenDot` that
+superseded it. **This is a real regression, not an artifact of the dead file** —
+it applies to every playback surface shipping today.
+
+`ListenDot` (`packages/embed-ui/src/components/ListenDot.tsx`) is a play/pause
+affordance shaped like a dot. It renders a conic-gradient progress sweep, but
+that element is `pointer-events-none` — so **there is no seek at all**, by mouse
+or keyboard. There is also no playback-speed control and no elapsed/total time
+readout. The only interactive element is one play/pause `<button>`.
+
+The player it replaced had all three, plus keyboard-accessible scrubbing:
+`role="slider"` with `aria-valuemin`/`valuemax`/`valuenow`/`valuetext`, and
+Arrow/Home/End/Space handlers wired to WaveSurfer `skip`/`seekTo`. It also
+registered `seekbackward`/`seekforward` MediaSession actions (±15s); `ListenDot`
+registers only `play`/`pause`/`seekto`, so hardware media keys can't skip either.
+
+**Why it went unnoticed:** the `DotMark`/`ListenDot` unification (`deffc336`)
+was framed as a visual convergence with the public pages, and the transport
+features weren't in the diff — the old player stayed in the tree behind a
+`next/dynamic` wrapper, so nothing looked deleted. Its last consumer
+(`ReplyInteractiveFeed`) was removed 2026-07-17 in #738 and the wrapper +
+player were deleted 2026-07-28 as unreachable.
+
+**Impact scales with clip length.** Fine for a 20-second reply; for a multi-minute
+voicemail there is no way to skip forward, resume from the middle, or see how long
+it runs. Non-sighted and keyboard-only users have no playback control beyond
+play/pause.
+
+**Direction decided (Brad, 2026-07-28): build it into the dot, don't restore a
+conventional player.** The dot is the product differentiator, so scrubbing should
+become a **rotary drag — the dot as a DJ pad** (turntable-style), rather than a
+scrub bar bolted alongside it. Not scheduled; recorded so the next session builds
+toward it instead of re-adding a transport bar.
+
+**What that implies for implementation.** None of the deleted player's seek code
+would have helped, which is why keeping it was rejected: its seeking was
+WaveSurfer calls (`ws.skip`/`seekTo`/`setTime`) against a linear horizontal axis,
+while `ListenDot` uses a plain `Audio` element where seeking is `currentTime = x`.
+A rotary control is different math again — pointer angle via `atan2`, wrap
+handling across the 12-o'clock seam, pointer capture so the drag survives leaving
+the circle — and belongs in `packages/embed-ui` beside `ListenDot` /
+`HairlineRipple` / `CaptureSweep`, whose conic-gradient progress sweep is the
+thing being dragged.
+
+**Carry the a11y contract forward, since it's the part that doesn't rebuild
+itself.** `role="slider"` is value-based, not geometry-based, so a knob is still a
+slider to a screen reader. Reproduce: `aria-valuemin`/`valuemax`/`valuenow`, an
+`aria-valuetext` reading `"1:04 of 3:20"`, and a keyboard map (arrows nudge ±5s,
+Home/End jump to start/end) so the pad isn't pointer-only. Speed control and the
+elapsed/total readout are separate decisions and need no rotary work.
+
+**Small live bug on the same file:** `togglePlayback` does `await audio.play()`
+with no `.catch()`, called directly from `onClick`. A rejected play (autoplay
+policy, network failure, decode error) becomes an unhandled promise rejection
+with no user-visible error — the old player had a full error state with a Retry.
+
+### `ListenDot` / `ReplyDot` convergence — `[issue]`
+
+Raised by Brad 2026-07-28 ("they should be extremely similar — they share
+components"). Confirmed: the *primitives* are shared correctly, but three real
+duplications sit on top.
+
+**What's already shared, and working:** both pull `HairlineRipple`,
+`useContainerSize`, the `../motion` presets, and `useReducedMotion`.
+`HairlineRipple` has a clean dual interface — `ListenDot` drives it with
+pre-computed `peaks` + `progress` (playback), `ReplyDot` with a live `analyser`
+node (recording). That seam is the pattern working; don't disturb it.
+
+**1. `ReplyDot`'s review phase re-implements `ListenDot`.** It carries its own
+`audioPlaybackRef` / `isPlayingBack` / `handlePlayback`
+(`ReplyDot.tsx:175–176, 271–287`) — a second play/pause-a-blob-in-a-circle with
+no progress indication and no ripple, plus teardown duplicated across
+`handleDiscard` and the unmount effect. Counting the now-deleted `AudioPlayer`,
+audio playback was implemented **three times** in this repo. The review-phase
+control is exactly what `ListenDot` does minus `peaks`; the likely fix is
+`ListenDot` growing an optional blob/`audioUrl`-without-peaks mode and `ReplyDot`
+rendering it.
+
+**2. Asymmetric `DotMark` ownership.** `ReplyDot` renders its own `DotMark` (14
+references); `ListenDot` renders none (0), so callers wrap it manually — 3 of its
+4 call sites repeat `<DotMark variant="filled" tone="primary" className="w-40 h-40">`
+(`ReplyDetailPanel.tsx:180`, `PerformanceDetailPanel.tsx:222`,
+`EmbedPrompt.tsx:92`). `ReplyDot` has a good reason (its review flank buttons must
+escape `DotMark`'s `overflow-hidden`), but the result is two sibling components
+with opposite contracts and duplicated sizing config at every call site.
+
+**3. Sizing drift.** Both carry "Bug 4" comments from the same sizing pass and
+landed on different numbers: `ListenDot` uses 64px icons with an `ml-2`
+optical-centering hack for Lucide's `Play` centroid; `ReplyDot` uses 80px buttons
+with 36px icons, and its review play button is 64px with `ml-0.5`.
+
+**Prerequisite for any of this:** `w-full` is not a safe way to size these
+components — they own their own `DotMark` behind auto-width wrappers, which is
+what caused the #4b `CaptureSweep` occlusion. Size with explicit lengths.
+
+**Note on tooling:** none of this is findable by `knip` (see `npm run deadcode`) —
+both components are live and imported. Dead-code detection finds *unreachable*
+files, not *duplicated logic*.
 
 ### Org tier billing reconciliation — `[doc-only]`
 
