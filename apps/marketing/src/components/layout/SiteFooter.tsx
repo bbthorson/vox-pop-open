@@ -38,7 +38,7 @@ const footerColumns: { title: string; links: FooterLink[] }[] = [
  * Static marketing footer — adapted from apps/web's AppFooter. No auth, no
  * client hooks; safe as a server component in the static export.
  */
-export function SiteFooter() {
+function SiteFooter() {
   return (
     <footer className="border-t border-border py-8 md:py-12">
       <Container size="lg">

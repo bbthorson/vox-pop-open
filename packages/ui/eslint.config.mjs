@@ -1,0 +1,128 @@
+import js from "@eslint/js";
+import tseslint from "typescript-eslint";
+
+/**
+ * ESLint config for `@vox-pop/ui`.
+ *
+ * The package is PURE PRESENTATIONAL — shadcn/Radix primitives plus the
+ * cn/format/json-ld/safe-href helpers, shared by apps/web (inbox) and
+ * apps/public (capture). This config enforces the invariants stated in the
+ * package description at lint time rather than by convention:
+ *
+ *   - No Next.js imports (`next`, `next/*`). Both consumers are Next apps, so
+ *     an accidental `next/link` here compiles fine locally and only breaks the
+ *     day a non-Next consumer (apps/embed, Vite) picks the package up.
+ *   - No Firebase imports. Auth and data belong to @vox-pop/web-auth and
+ *     @vox-pop/web-api; a primitive that reads Firebase is not presentational.
+ *   - No data fetching. Components take props; callers do the fetching.
+ *   - No apps/* or `@/*` path imports — ui is upstream of every app and can't
+ *     reach back.
+ *
+ * Mirrors packages/embed-ui/eslint.config.mjs, which enforces the same
+ * portability posture one layer up.
+ */
+export default [
+    {
+        ignores: ["dist/", "node_modules/"],
+    },
+    js.configs.recommended,
+    ...tseslint.configs.recommended,
+    {
+        languageOptions: {
+            // Presentational package — browser globals only, no Node.
+            globals: {
+                window: "readonly",
+                document: "readonly",
+                navigator: "readonly",
+                localStorage: "readonly",
+                matchMedia: "readonly",
+                HTMLElement: "readonly",
+                HTMLAnchorElement: "readonly",
+                HTMLButtonElement: "readonly",
+                HTMLDivElement: "readonly",
+                HTMLHeadingElement: "readonly",
+                HTMLInputElement: "readonly",
+                HTMLParagraphElement: "readonly",
+                HTMLSpanElement: "readonly",
+                HTMLTableElement: "readonly",
+                HTMLTableCellElement: "readonly",
+                HTMLTableRowElement: "readonly",
+                HTMLTableSectionElement: "readonly",
+                HTMLTextAreaElement: "readonly",
+                HTMLUListElement: "readonly",
+                HTMLLIElement: "readonly",
+                SVGSVGElement: "readonly",
+                MediaQueryListEvent: "readonly",
+                URL: "readonly",
+                console: "readonly",
+                setTimeout: "readonly",
+                clearTimeout: "readonly",
+                setInterval: "readonly",
+                clearInterval: "readonly",
+                requestAnimationFrame: "readonly",
+                cancelAnimationFrame: "readonly",
+                ResizeObserver: "readonly",
+                Event: "readonly",
+                KeyboardEvent: "readonly",
+                MouseEvent: "readonly",
+                getComputedStyle: "readonly",
+                fetch: "readonly",
+            },
+        },
+        rules: {
+            "no-restricted-imports": [
+                "error",
+                {
+                    patterns: [
+                        {
+                            group: [
+                                "next",
+                                "next/*",
+                                "firebase",
+                                "firebase/*",
+                                "firebase-admin",
+                                "firebase-admin/*",
+                                "@vox-pop/web-api",
+                                "@vox-pop/web-api/*",
+                                "@vox-pop/web-auth",
+                                "@vox-pop/web-auth/*",
+                                "@/*",
+                                "apps/*",
+                                "../../apps/**",
+                                "../../../apps/**",
+                            ],
+                            message:
+                                "@vox-pop/ui is pure presentational and framework-portable. Next.js, Firebase, the data/auth layers, and apps/* paths are forbidden — components take props and the caller does the fetching. See the package description.",
+                        },
+                    ],
+                },
+            ],
+            "@typescript-eslint/no-explicit-any": "warn",
+            "@typescript-eslint/no-unused-vars": [
+                "warn",
+                {
+                    argsIgnorePattern: "^_",
+                    varsIgnorePattern: "^_",
+                    caughtErrorsIgnorePattern: "^_",
+                },
+            ],
+        },
+    },
+    {
+        // Test files run under vitest (globals: true) in a jsdom environment.
+        files: ["**/*.test.ts", "**/*.test.tsx", "src/test/**"],
+        languageOptions: {
+            globals: {
+                describe: "readonly",
+                it: "readonly",
+                test: "readonly",
+                expect: "readonly",
+                vi: "readonly",
+                beforeAll: "readonly",
+                afterAll: "readonly",
+                beforeEach: "readonly",
+                afterEach: "readonly",
+            },
+        },
+    },
+];

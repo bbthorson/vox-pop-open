@@ -32,7 +32,7 @@ const NAV_LINKS = [
  */
 const APP_URL = APP_CONFIG.BASE_URL;
 
-export function SiteHeader() {
+function SiteHeader() {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
 

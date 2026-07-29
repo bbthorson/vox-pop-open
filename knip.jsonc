@@ -38,16 +38,6 @@
 
     "functions": { "entry": ["scripts/*.ts"] },
 
-    // These two don't declare vitest/eslint in devDependencies (they rely on
-    // root hoisting), so knip's vitest/eslint plugins never activate for them
-    // and their test + config files look unreachable. Declared explicitly
-    // rather than ignoring the dependencies — ignoring them switches the
-    // plugins off everywhere, which strands every workspace's test files.
-    "packages/shared": {
-      "entry": ["**/*.test.ts", "eslint.config.mjs", "vitest.config.ts"]
-    },
-    "packages/embed-ui": { "entry": ["eslint.config.mjs"] },
-
     // test/empty.ts is a vitest alias target for the `server-only` marker,
     // wired via path.resolve() in vitest.config.ts — knip can't follow that.
     "packages/web-api": { "entry": ["test/empty.ts"] }

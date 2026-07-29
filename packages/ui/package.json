@@ -27,6 +27,7 @@
     "build": "tsc",
     "watch": "tsc --watch --preserveWatchOutput",
     "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
     "prepare": "if command -v tsc >/dev/null 2>&1; then tsc; fi",
     "test": "vitest run"
   },
@@ -60,6 +61,7 @@
     "tailwind-merge": "^2.5.5"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.2",
     "@testing-library/dom": "^10.4.1",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.1.0",
@@ -67,10 +69,12 @@
     "@types/react": "^19.0.7",
     "@types/react-dom": "^19.0.3",
     "@vitejs/plugin-react": "^4.3.4",
+    "eslint": "^9.39.2",
     "jsdom": "^25.0.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "typescript": "^5.7.2",
+    "typescript-eslint": "^8.18.0",
     "vitest": "^4.1.9"
   }
 }
