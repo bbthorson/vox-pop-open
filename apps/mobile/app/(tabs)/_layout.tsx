@@ -1,7 +1,7 @@
 import { Redirect, Tabs } from 'expo-router';
 import { Settings, Users, Voicemail } from 'lucide-react-native';
 import { useAuth } from '@/auth/AuthContext';
-import { colors } from '@/theme';
+import { useThemeColors } from '@/hooks/use-theme-colors';
 
 /**
  * The three tabs that express the "phone + contacts replacement" paradigm:
@@ -14,6 +14,10 @@ import { colors } from '@/theme';
  */
 export default function TabsLayout() {
     const { user, initializing } = useAuth();
+    // react-navigation's tint options are color strings, so the tab bar reads
+    // the generated palette rather than a className.
+    const colors = useThemeColors();
+
     if (initializing) return null;
     if (!user) return <Redirect href="/login" />;
 
@@ -23,6 +27,9 @@ export default function TabsLayout() {
                 headerShown: true,
                 tabBarActiveTintColor: colors.primary,
                 tabBarInactiveTintColor: colors.mutedForeground,
+                tabBarStyle: { backgroundColor: colors.background, borderTopColor: colors.border },
+                headerStyle: { backgroundColor: colors.background },
+                headerTintColor: colors.foreground,
             }}
         >
             <Tabs.Screen

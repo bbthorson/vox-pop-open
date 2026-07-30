@@ -169,7 +169,9 @@ paradigm needs a local-first contacts core and native call modules, so we **rewr
 **Expo CNG / prebuild** (not Expo Go — native modules require it) and port only the pieces worth
 keeping (audio/reply/recording — see § 10). Stack: Expo Router, **op-sqlite** (FTS5 + JSI speed),
 Firebase phone auth (kept), `@tanstack/react-query` for server reads, `expo-contacts`,
-`lucide-react-native`, theme tokens ported from `src/theme.ts`.
+`lucide-react-native`, and **NativeWind v5 / Tailwind v4** with the palette generated from
+`packages/design-tokens` (see `specs/design-system.md` § 1 — the earlier hand-copied
+`src/theme.ts` drifted and has been removed).
 
 ### Hybrid data model — canonical split per category
 

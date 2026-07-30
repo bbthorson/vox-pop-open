@@ -41,6 +41,11 @@ export async function sync(): Promise<SyncResult> {
  */
 async function flushOutbox(): Promise<{ flushed: number; failed: number }> {
     const rows = pending();
+    // Stub: every case below throws today, so nothing increments this yet. Phase 8
+    // writes the real flush bodies and the `flushed += 1` that goes with them.
+    // ESLint reports unused disable directives, so the line below removes itself
+    // the moment that lands.
+    // eslint-disable-next-line prefer-const
     let flushed = 0;
     let failed = 0;
 

@@ -1,0 +1,33 @@
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+@import "tailwindcss/utilities.css";
+
+/*
+ * Palette. Generated from packages/design-tokens by scripts/generate-theme.mjs —
+ * never hand-edit tokens.css. Imported after Tailwind's theme layer so the
+ * `@theme` block inside it can bind --color-* to our CSS variables.
+ */
+@import "./tokens.css";
+
+/*
+ * Platform fonts. Web uses Arvo (headings) + Rubik (body) via next/font; on
+ * native we take the system stack and carry the weight/size hierarchy instead
+ * of shipping font binaries. Revisit with expo-font if the brand needs Arvo.
+ */
+@media android {
+    :root {
+        --font-sans: normal;
+        --font-serif: serif;
+        --font-mono: monospace;
+        --font-rounded: normal;
+    }
+}
+
+@media ios {
+    :root {
+        --font-sans: system-ui;
+        --font-serif: ui-serif;
+        --font-mono: ui-monospace;
+        --font-rounded: ui-rounded;
+    }
+}

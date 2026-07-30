@@ -1,5 +1,14 @@
 import auth, { type FirebaseAuthTypes } from '@react-native-firebase/auth';
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { connectDevAuthEmulator } from './dev-login';
+
+/*
+ * Emulator wiring runs at module scope, not inside the provider, because the
+ * native SDKs want it configured before the auth instance is otherwise used —
+ * and the provider's effect registers `onAuthStateChanged`, which is exactly
+ * such a use. A no-op unless EXPO_PUBLIC_USE_FIREBASE_EMULATOR=true.
+ */
+connectDevAuthEmulator();
 
 /**
  * Firebase phone-auth context (spec § 3 — "Firebase phone auth (kept)").

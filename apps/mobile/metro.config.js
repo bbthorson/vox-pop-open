@@ -1,4 +1,5 @@
 const { getDefaultConfig } = require('expo/metro-config');
+const { withNativewind } = require('nativewind/metro');
 const path = require('path');
 
 const projectRoot = __dirname;
@@ -41,4 +42,15 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
     return context.resolveRequest(context, moduleName, platform);
 };
 
-module.exports = config;
+// 4. NativeWind / react-native-css must wrap LAST, so it sees the fully
+// configured object. It reads `config.resolver.resolveRequest` and calls it as
+// the parent resolver (react-native-css/dist/commonjs/metro/index.js), so the
+// React-pinning hook above survives the wrap rather than being overwritten.
+// Wrapping before step 3 would let our assignment clobber NativeWind's.
+module.exports = withNativewind(config, {
+    // Inlining breaks PlatformColor inside CSS variables.
+    inlineVariables: false,
+    // We wrap components explicitly in src/tw instead of patching every
+    // react-native export with a className prop.
+    globalClassNamePolyfill: false,
+});

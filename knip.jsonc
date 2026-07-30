@@ -34,7 +34,24 @@
     "apps/embed": { "entry": ["public/widget.js"] },
 
     // expo-router does file-system routing over app/; knip has no expo plugin.
-    "apps/mobile": { "entry": ["index.ts", "app/**/*.{ts,tsx}", "metro.config.js"] },
+    //
+    // src/components and src/tw are entry points rather than ignores. They are
+    // the shared primitive inventory — DashboardListRow, the form controls, the
+    // className-enabled RN wrappers — built ahead of the Phase 3–6 screens that
+    // consume them, so nothing under app/ reaches most of them yet. Listing
+    // them as roots keeps knip traversing their imports (which is what marks
+    // clsx, tailwind-merge and expo-image as used); an `ignore` would hide the
+    // files and report those dependencies as dead. Drop these two globs once
+    // the tab screens import the inventory directly.
+    "apps/mobile": {
+      "entry": [
+        "index.ts",
+        "app/**/*.{ts,tsx}",
+        "metro.config.js",
+        "src/components/**/*.tsx",
+        "src/tw/**/*.tsx"
+      ]
+    },
 
     "functions": { "entry": ["scripts/*.ts"] },
 
@@ -74,6 +91,15 @@
     // drop these three and the findings become real again.
     "@antiphony/shared",
     "@vox-pop/design-tokens",
-    "@vox-pop/hosted"
+    "@vox-pop/hosted",
+
+    // apps/mobile source-imports the pure leaves of this package by path
+    // (`@vox-pop/ui/lib/utils/get-initials`), resolved through the
+    // `@vox-pop/ui/*` mapping in apps/mobile/tsconfig.json. It is deliberately
+    // NOT a dependency in apps/mobile/package.json: the package is a DOM
+    // component library and declaring it would invite the barrel import that
+    // apps/mobile/eslint.config.mjs exists to ban. Expect @vox-pop/web-api and
+    // @vox-pop/web-auth to land here for the same reason in Phase 2/3.
+    "@vox-pop/ui"
   ]
 }

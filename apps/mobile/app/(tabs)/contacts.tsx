@@ -1,9 +1,10 @@
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList } from 'react-native';
 import type { ContactRow } from '@/db';
+import { useThemeColors } from '@/hooks/use-theme-colors';
 import * as contacts from '@/services/contacts';
-import { colors, fonts, radius, spacing } from '@/theme';
+import { Pressable, Text, TextInput, View } from '@/tw';
 
 /**
  * Contacts tab — the main list (Attic excluded). Search spans the Attic too
@@ -13,12 +14,16 @@ import { colors, fonts, radius, spacing } from '@/theme';
  * queries directly for the skeleton; a `useContacts` hook with query-invalidation
  * on sync is Phase-0 polish.
  *
+ * TODO(phase-5): this tab becomes Relationships, sourced from the BFF `/people`
+ * endpoints. The local contacts table and service stay put, reserved for the
+ * device-contacts import on the forward roadmap.
  * TODO(phase-0): reconnect surfacing (relationship-score/cadence "who to
  * reconnect with"), swipe-to-archive, and the expo-contacts import entry point.
  */
 export default function ContactsScreen() {
     const router = useRouter();
     const [query, setQuery] = useState('');
+    const colors = useThemeColors();
 
     const rows = useMemo<ContactRow[]>(
         () => (query.trim() ? contacts.search(query) : contacts.listMain()),
@@ -26,9 +31,9 @@ export default function ContactsScreen() {
     );
 
     return (
-        <View style={styles.screen}>
+        <View className="flex-1 bg-background">
             <TextInput
-                style={styles.search}
+                className="m-4 rounded-xl border border-border px-4 py-2 text-base text-foreground"
                 value={query}
                 onChangeText={setQuery}
                 placeholder="Search contacts (includes the Attic)"
@@ -37,22 +42,33 @@ export default function ContactsScreen() {
             <FlatList
                 data={rows}
                 keyExtractor={(c) => c.id}
-                ItemSeparatorComponent={() => <View style={styles.sep} />}
+                // Inset to clear the avatar column: p-4 + h-11 avatar + gap-4.
+                ItemSeparatorComponent={() => <View className="ml-[76px] h-px bg-border" />}
                 ListEmptyComponent={
-                    <Text style={styles.empty}>
+                    <Text className="p-8 text-center text-base text-muted-foreground">
                         No contacts yet. Import your address book to seed your allowlist.
                     </Text>
                 }
                 renderItem={({ item }) => (
-                    <Pressable style={styles.row} onPress={() => router.push(`/contacts/${item.id}`)}>
-                        <View style={styles.avatar}>
-                            <Text style={styles.avatarText}>
+                    <Pressable
+                        accessibilityRole="button"
+                        className="flex-row items-center gap-4 p-4"
+                        onPress={() => router.push(`/contacts/${item.id}`)}
+                    >
+                        <View className="h-11 w-11 items-center justify-center rounded-full bg-secondary">
+                            <Text className="text-lg font-semibold text-primary">
                                 {item.name?.trim()?.[0]?.toUpperCase() ?? '?'}
                             </Text>
                         </View>
-                        <View style={styles.rowBody}>
-                            <Text style={styles.name}>{item.name || 'Unknown'}</Text>
-                            {item.phone_e164 ? <Text style={styles.phone}>{item.phone_e164}</Text> : null}
+                        <View className="flex-1">
+                            <Text className="text-base font-semibold text-foreground">
+                                {item.name || 'Unknown'}
+                            </Text>
+                            {item.phone_e164 ? (
+                                <Text className="mt-0.5 text-sm text-muted-foreground">
+                                    {item.phone_e164}
+                                </Text>
+                            ) : null}
                         </View>
                     </Pressable>
                 )}
@@ -60,32 +76,3 @@ export default function ContactsScreen() {
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    screen: { flex: 1, backgroundColor: colors.background },
-    search: {
-        margin: spacing.md,
-        borderWidth: 1,
-        borderColor: colors.border,
-        borderRadius: radius.md,
-        paddingHorizontal: spacing.md,
-        paddingVertical: spacing.sm,
-        fontSize: fonts.md,
-        color: colors.foreground,
-    },
-    row: { flexDirection: 'row', alignItems: 'center', padding: spacing.md, gap: spacing.md },
-    rowBody: { flex: 1 },
-    avatar: {
-        width: 44,
-        height: 44,
-        borderRadius: radius.full,
-        backgroundColor: colors.secondary,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    avatarText: { fontSize: fonts.lg, fontWeight: '600', color: colors.primary },
-    name: { fontSize: fonts.md, fontWeight: '600', color: colors.foreground },
-    phone: { fontSize: fonts.sm, color: colors.mutedForeground, marginTop: 2 },
-    sep: { height: 1, backgroundColor: colors.borderLight, marginLeft: spacing.md + 44 + spacing.md },
-    empty: { padding: spacing.xl, textAlign: 'center', color: colors.mutedForeground, fontSize: fonts.md },
-});

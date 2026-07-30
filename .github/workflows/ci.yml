@@ -46,3 +46,37 @@ jobs:
     # the result.
     - name: Check OpenAPI snapshot is current
       run: npm run openapi:check -w @vox-pop/api
+
+    # Same idiom as the OpenAPI check above, for a different generated artifact.
+    # apps/mobile's palette is generated from packages/design-tokens into two
+    # COMMITTED files (src/styles/tokens.css, src/theme.generated.ts) — committed
+    # because Metro has no build step that could produce them, and because the
+    # hex values are worth reviewing in a diff.
+    #
+    # That makes them driftable: editing the design tokens without regenerating
+    # leaves mobile rendering last month's colours, and nothing else would ever
+    # notice. This regenerates and fails if the committed output moved.
+    #
+    # Fix a failure by running `npm run theme -w @vox-pop/mobile` and committing.
+    - name: Check mobile theme tokens are current
+      run: npm run theme:check -w @vox-pop/mobile
+
+    # expo-doctor validates the app config schema, the Expo SDK's expected
+    # dependency versions, and native module duplication — drift that typecheck,
+    # lint and tests are all structurally blind to, because it lives in
+    # app.json and package.json rather than in code.
+    #
+    # NOT a hard gate, deliberately. One check fails today and will keep
+    # failing: "no duplicate dependencies installed" sees react@19.2.0 in
+    # apps/mobile/node_modules alongside react@19.2.4 hoisted to the root. That
+    # duplication is on purpose — Expo SDK 55 expects 19.2.0 while apps/web
+    # resolves 19.2.4, and metro.config.js's `resolveRequest` hook exists
+    # precisely to force a single React into the bundle. Deduplicating would
+    # mean downgrading React for the whole monorepo.
+    #
+    # So read this step's log, don't just read its colour: the baseline is
+    # "18/19 checks passed". Anything below that is new, and worth fixing.
+    - name: Expo doctor (mobile)
+      run: npx --yes expo-doctor
+      working-directory: apps/mobile
+      continue-on-error: true

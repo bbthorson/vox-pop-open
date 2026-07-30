@@ -3,10 +3,57 @@
   "compilerOptions": {
     "strict": true,
     "paths": {
-      "@antiphony/shared": ["../../packages/shared/index.ts"],
-      "@antiphony/shared/*": ["../../packages/shared/*"],
-      "@/*": ["./src/*"]
-    }
+      "@antiphony/shared": [
+        "../../packages/shared/index.ts"
+      ],
+      "@antiphony/shared/*": [
+        "../../packages/shared/*"
+      ],
+      
+      // `shared/*` is not a duplicate of the alias above: packages/web-api's own
+      // tsconfig maps `shared/*` and its source files import that specifier, so
+      // anything pulled in from web-api needs it resolvable here too. Both
+      // aliases land on the same absolute files, so Metro dedupes them and
+      // there is only ever one Zod instance.
+      "shared/*": [
+        "../../packages/shared/*"
+      ],
+      
+      // Source imports of the platform-agnostic half of these packages. The
+      // Firebase-JS-SDK and Next-only halves are blocked by no-restricted-imports
+      // in eslint.config.mjs — a path mapping existing here is not permission to
+      // import anything under it.
+      "@vox-pop/web-api/*": [
+        "../../packages/web-api/*"
+      ],
+      "@vox-pop/web-auth/*": [
+        "../../packages/web-auth/*"
+      ],
+      "@vox-pop/ui/*": [
+        "../../packages/ui/src/*"
+      ],
+      "@vox-pop/design-tokens/*": [
+        "../../packages/design-tokens/src/*"
+      ],
+      "@/*": [
+        "./src/*"
+      ]
+    },
+
+    // Matches apps/vox-pop-api. `vitest/globals` types the bare
+    // `describe`/`it`/`expect` the suites use (vitest.config.ts sets
+    // `globals: true`); `node` is for vitest.config.ts itself, which is a .ts
+    // file in `include` and uses `node:path` and `__dirname`.
+    "types": [
+      "node",
+      "vitest/globals"
+    ]
   },
-  "include": ["**/*.ts", "**/*.tsx", ".expo/types/**/*.ts", "expo-env.d.ts"]
+  "include": [
+    "**/*.ts",
+    "**/*.tsx",
+    ".expo/types/**/*.ts",
+    "expo-env.d.ts",
+    "nativewind-env.d.ts"
+  ]
 }

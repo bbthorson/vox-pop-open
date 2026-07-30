@@ -6,8 +6,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
-    "newArchEnabled": true,
+    "userInterfaceStyle": "automatic",
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
@@ -15,8 +14,10 @@
     },
     "ios": {
       "supportsTablet": true,
+      "bundleIdentifier": "com.voxpop.mobile",
       "infoPlist": {
-        "NSContactsUsageDescription": "Vox Pop imports your address book on-device to seed your allowlist (who rings through) and to put names on your voicemails. Numbers are normalized and hashed locally before anything leaves your phone."
+        "NSContactsUsageDescription": "Vox Pop imports your address book on-device to seed your allowlist (who rings through) and to put names on your voicemails. Numbers are normalized and hashed locally before anything leaves your phone.",
+        "NSMicrophoneUsageDescription": "Vox Pop records the audio prompts you publish and the voice replies you send."
       }
     },
     "android": {
@@ -27,7 +28,23 @@
       "package": "com.voxpop.mobile",
       "googleServicesFile": "./google-services.json",
       "permissions": [
-        "android.permission.READ_CONTACTS"
+        "android.permission.READ_CONTACTS",
+        "android.permission.RECORD_AUDIO"
+      ],
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ],
+          "data": [
+            {
+              "scheme": "voxpop",
+              "host": "auth"
+            }
+          ]
+        }
       ]
     },
     "plugins": [
@@ -43,9 +60,9 @@
         }
       ],
       [
-        "@op-engineering/op-sqlite",
+        "expo-audio",
         {
-          "fts5": true
+          "microphonePermission": "Vox Pop records the audio prompts you publish and the voice replies you send."
         }
       ],
       [

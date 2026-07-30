@@ -1,9 +1,9 @@
 import { useMemo } from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { FlatList } from 'react-native';
 import type { InboxRow } from '@/db';
 import { formatDuration } from '@/lib/format';
 import * as inbox from '@/services/inbox';
-import { colors, fonts, radius, spacing } from '@/theme';
+import { Text, View } from '@/tw';
 
 /**
  * Inbox tab — voicemail (spec § 2, § 10).
@@ -13,36 +13,43 @@ import { colors, fonts, radius, spacing } from '@/theme';
  * Served from the local cache for instant/offline open; the sync engine
  * refreshes it from the BFF.
  *
- * TODO(phase-1): recover the audio playback keepers from git history
- * (AudioPlayer, PlaybackWaveform, useAudioPlayback) and wire tap → play +
- * mark-read; transcript/summary display; caller-name resolution against the
- * local contacts table.
+ * TODO(phase-3): this tab becomes Replies, sourced from the BFF reply feed via
+ * React Query, with tap → detail route, playback, and mark-read; caller-name
+ * resolution moves onto the people service.
  */
 export default function InboxScreen() {
     const rows = useMemo<InboxRow[]>(() => inbox.listCached(), []);
 
     return (
-        <View style={styles.screen}>
+        <View className="flex-1 bg-background">
             <FlatList
                 data={rows}
                 keyExtractor={(r) => r.id}
-                ItemSeparatorComponent={() => <View style={styles.sep} />}
+                ItemSeparatorComponent={() => <View className="ml-4 h-px bg-border" />}
                 ListEmptyComponent={
-                    <Text style={styles.empty}>
+                    <Text className="p-8 text-center text-base text-muted-foreground">
                         No voicemails yet. Missed calls that divert to Vox Pop show up here.
                     </Text>
                 }
                 renderItem={({ item }) => (
-                    <View style={styles.row}>
-                        <View style={[styles.dot, item.is_unread ? styles.dotUnread : null]} />
-                        <View style={styles.rowBody}>
-                            <Text style={styles.caller}>{item.caller_label || item.caller_uid || 'Unknown caller'}</Text>
-                            <Text style={styles.preview} numberOfLines={2}>
+                    <View className="flex-row items-center gap-4 p-4">
+                        <View
+                            className={`h-2 w-2 rounded-full ${
+                                item.is_unread ? 'bg-primary' : 'bg-transparent'
+                            }`}
+                        />
+                        <View className="flex-1">
+                            <Text className="text-base font-semibold text-foreground">
+                                {item.caller_label || item.caller_uid || 'Unknown caller'}
+                            </Text>
+                            <Text className="mt-0.5 text-sm text-muted-foreground" numberOfLines={2}>
                                 {item.summary || item.transcript || 'Voicemail'}
                             </Text>
                         </View>
                         {item.duration_ms != null ? (
-                            <Text style={styles.duration}>{formatDuration(item.duration_ms)}</Text>
+                            <Text className="text-sm text-muted-foreground">
+                                {formatDuration(item.duration_ms)}
+                            </Text>
                         ) : null}
                     </View>
                 )}
@@ -50,16 +57,3 @@ export default function InboxScreen() {
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    screen: { flex: 1, backgroundColor: colors.background },
-    row: { flexDirection: 'row', alignItems: 'center', padding: spacing.md, gap: spacing.md },
-    rowBody: { flex: 1 },
-    dot: { width: 8, height: 8, borderRadius: radius.full, backgroundColor: 'transparent' },
-    dotUnread: { backgroundColor: colors.primary },
-    caller: { fontSize: fonts.md, fontWeight: '600', color: colors.foreground },
-    preview: { fontSize: fonts.sm, color: colors.mutedForeground, marginTop: 2 },
-    duration: { fontSize: fonts.sm, color: colors.mutedForeground },
-    sep: { height: 1, backgroundColor: colors.borderLight, marginLeft: spacing.md },
-    empty: { padding: spacing.xl, textAlign: 'center', color: colors.mutedForeground, fontSize: fonts.md },
-});

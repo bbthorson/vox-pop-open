@@ -1,7 +1,8 @@
 import { Redirect } from 'expo-router';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator } from 'react-native';
 import { useAuth } from '@/auth/AuthContext';
-import { colors } from '@/theme';
+import { useThemeColors } from '@/hooks/use-theme-colors';
+import { View } from '@/tw';
 
 /**
  * Entry gate: wait for the first auth resolution, then route to the tabs
@@ -9,10 +10,13 @@ import { colors } from '@/theme';
  */
 export default function Index() {
     const { user, initializing } = useAuth();
+    // ActivityIndicator takes a color string, not a className, so this is one of
+    // the few places that reads the generated palette directly.
+    const colors = useThemeColors();
 
     if (initializing) {
         return (
-            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background }}>
+            <View className="flex-1 items-center justify-center bg-background">
                 <ActivityIndicator color={colors.primary} />
             </View>
         );

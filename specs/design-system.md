@@ -6,10 +6,11 @@ last_validated: 2026-07-16
 # Spec: Design System & UI Patterns
 
 <!-- Canonical workspace tokens. Values are HSL triplets consumed via hsl(var(--X))
-     in Tailwind. Dark-mode variants live in apps/web/src/app/globals.css. -->
+     in Tailwind. Light and dark variants both live in packages/design-tokens;
+     apps/web/src/app/globals.css only @imports them. -->
 ```yaml
 register: workspace
-foundation: apps/web/src/app/globals.css
+foundation: packages/design-tokens/src/tokens.css
 colors:
   primary: "12 92% 58%"         # Warm coral
   accent: "35 100% 50%"         # Golden orange
@@ -42,7 +43,7 @@ Vox Pop runs two coexisting visual registers:
 | **Workspace** | `/dashboard`, onboarding, settings, login/focus         | Dense-pro, Linear/Vercel-inspired, utilitarian            |
 | **Editorial** | Creator public pages (`/@handle`, `/@handle/promptId`)  | Warm paper, serif display, generous whitespace, magazine  |
 
-Both registers share one token foundation (`:root` CSS variables in `globals.css`). The Editorial register is a scoped overlay applied via a `.theme-editorial` class on `Shell`, toggled by `AppLayout` when `publicHandle` is truthy. It overrides a narrow slice of tokens (`--background`, `--primary`, `--radius`, etc.) and adds its own ink/surface/rule ramp. Dashboard pages never receive this class.
+Both registers share one token foundation (`:root` CSS variables in `packages/design-tokens`). The Editorial register is a scoped overlay applied via a `.theme-editorial` class on `Shell`, toggled by `AppLayout` when `publicHandle` is truthy. It overrides a narrow slice of tokens (`--background`, `--primary`, `--radius`, etc.) and adds its own ink/surface/rule ramp. Dashboard pages never receive this class.
 
 - **This doc** covers the Workspace register.
 - **Editorial register**: see `specs/design-system-public.md` for tokens, typography, dot vocabulary, and component inventory.
@@ -60,13 +61,45 @@ Establish a professional, high-density "Dashboard" architecture inspired by mode
 * **Materials:** Use `backdrop-blur`, subtle borders (`border-border/50`), and deep navy/zinc backgrounds instead of heavy shadows.
 * **Data-First:** Tables and grids over "cards" and animations.
 
-## 1. Global Styles ("Deep Navy" Theme)
-**File:** `src/app/globals.css`
+## 1. Color tokens — one source, three consumers
 
-The application uses a custom Tailwind theme defined in `globals.css`.
-- **Light Mode:** Clean white/gray scale.
-- **Dark Mode:** Deep navy/zinc (not pure black).
-- **Primary Color:** A vibrant blue (`221 83% 53%`).
+**Source of truth:** `packages/design-tokens/src/tokens.ts` and its CSS twin
+`packages/design-tokens/src/tokens.css`. Nothing else defines a palette value.
+
+- **Light mode:** clean white/warm-gray scale.
+- **Dark mode:** deep navy/zinc (not pure black).
+- **Primary:** warm coral `12 92% 58%` — *not* blue. Accent is golden orange
+  `35 100% 50%`.
+
+Values are stored as bare HSL fragments (`12 92% 58%`) so they can be consumed
+as `hsl(var(--primary))`. Each consumer reads that one source differently:
+
+| Consumer | How it reads the tokens |
+| --- | --- |
+| `apps/web`, `apps/public`, `apps/embed` | `globals.css` does `@import "@vox-pop/design-tokens/tokens.css"`; Tailwind v3 resolves `bg-primary` etc. through the shared preset. |
+| Canvas / JS at runtime | `tokens.ts` (`lightTokens`/`darkTokens`), or `getComputedStyle` — see "Canvas and CSS Variables" below. |
+| `apps/mobile` | **Generated.** `apps/mobile/scripts/generate-theme.mjs` reads `tokens.ts` and emits `src/styles/tokens.css` (a Tailwind v4 `@theme` block) plus `src/theme.generated.ts` (hex, for props that take a JS color). |
+
+**Mobile is generated, never hand-copied.** `apps/mobile` previously kept a
+hand-maintained `src/theme.ts` of hex constants with a comment asking the next
+person to keep it in sync with the web palette. It drifted — its `foreground`
+was `#0F172A` (Tailwind's slate-900) where the actual token `222 47% 11%`
+converts to `#0f1729`. That file is gone. Regenerate with:
+
+```bash
+npm run theme -w @vox-pop/mobile        # rewrite the two generated files
+npm run theme:check -w @vox-pop/mobile  # CI: fails if they are stale
+```
+
+Both generated files are committed so a fresh clone builds without running the
+generator, and CI re-runs it and diffs — the same idiom as `openapi:check`.
+Changing a color therefore means editing `tokens.ts`/`tokens.css` and
+re-running the generator; it is never correct to edit
+`apps/mobile/src/styles/tokens.css` or `src/theme.generated.ts` directly.
+
+Mobile deliberately does **not** consume `@vox-pop/design-tokens/tailwind-preset`:
+that export is a Tailwind v3 config object, and mobile is on Tailwind v4, which
+is CSS-first.
 
 ## 2. Mobile Interaction Pattern: Stacked Views
 
@@ -157,10 +190,17 @@ const raw = getComputedStyle(document.documentElement).getPropertyValue('--prima
 const color = `hsl(${raw})`; // "12 92% 58%" → "hsl(12 92% 58%)"
 ```
 
+Alternatively import `lightTokens`/`darkTokens` from `@vox-pop/design-tokens/tokens`,
+which holds the same fragments without needing a layout pass. On React Native
+there is no `getComputedStyle`: use `themeFor()` from
+`apps/mobile/src/theme.generated.ts`, or `useCSSVariable` from `@/tw` to read a
+variable out of the react-native-css store.
+
 ## 6. General Styling Rules
 
 - **Text sizes**: Use standard Tailwind only (`text-xs`, `text-sm`, `text-base`, `text-lg`). Never use `text-[Npx]`.
-- **Colors**: Use CSS variables via Tailwind (`text-primary`, `bg-success`, `text-destructive`, `bg-warning`). Never hardcode colors like `text-green-600` or `bg-red-500`.
+- **Colors**: Use CSS variables via Tailwind (`text-primary`, `bg-success`, `text-destructive`, `bg-warning`). Never hardcode colors like `text-green-600` or `bg-red-500`, and never write a raw hex literal in a component.
+  - **On mobile** the same class names work — that is the point of the generated `@theme` block, so a class lifted from `apps/web` resolves unchanged. Import the wrapped primitives from `@/tw` (plain `react-native` exports ignore `className`). When an API demands a JS color string rather than a class — `tabBarActiveTintColor`, a lucide icon `color` — use `themeFor(useColorScheme())` from `@/theme.generated`, not a literal.
 - **Z-index layers**: 10 (panels), 20 (side overlays), 30 (sticky headers, mobile panes), 40 (sidebars), 50 (modals/dialogs/dropdowns).
 - **Panel headers**: Always `h-12` with `PanelHeader` component.
 
