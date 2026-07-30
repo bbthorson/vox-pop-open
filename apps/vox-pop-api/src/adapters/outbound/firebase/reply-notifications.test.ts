@@ -39,6 +39,13 @@ vi.mock('../../../lib/firebase-admin.js', () => ({
             };
         },
     }),
+    // NOTE: no `messaging()` here, deliberately. The real `getAdmin()` returns
+    // the bare `admin` namespace, whose `messaging()` resolves against the
+    // DEFAULT app — which this service never creates (it only ever initializes a
+    // named app), so calling it throws `app/no-app` in production. An earlier
+    // version of this mock did expose `messaging()`, which is exactly how the
+    // broken call shipped: every push silently failed while these tests passed.
+    // FCM must come from `getAdminMessaging()`.
     getAdmin: () => ({
         firestore: {
             FieldValue: {
@@ -47,8 +54,8 @@ vi.mock('../../../lib/firebase-admin.js', () => ({
                 arrayRemove: (...vals: string[]) => ({ __arrayRemove: vals }),
             },
         },
-        messaging: () => ({ sendEachForMulticast }),
     }),
+    getAdminMessaging: () => ({ sendEachForMulticast }),
 }));
 
 process.env.LOG_LEVEL = 'silent';

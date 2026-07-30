@@ -1,5 +1,5 @@
 import admin from 'firebase-admin';
-import { getAdminDb, getAdmin } from '../../../lib/firebase-admin.js';
+import { getAdminDb, getAdmin, getAdminMessaging } from '../../../lib/firebase-admin.js';
 import { logger } from '../../../lib/logger.js';
 
 /**
@@ -18,7 +18,7 @@ import { logger } from '../../../lib/logger.js';
  * notification failure block the reply-creation response.
  */
 
-export interface NotifyNewReplyOptions {
+interface NotifyNewReplyOptions {
     /** Sender label for the notification title (handle, display name, or "Someone"). */
     authorLabel: string;
     /** URL the notification opens on click. */
@@ -80,7 +80,7 @@ export async function notifyNewReply(recipientUid: string, opts: NotifyNewReplyO
         tokens,
     };
 
-    const response = await admin_.messaging().sendEachForMulticast(fcmMessage);
+    const response = await getAdminMessaging().sendEachForMulticast(fcmMessage);
     if (response.failureCount === 0) return;
 
     const staleTokens: string[] = [];

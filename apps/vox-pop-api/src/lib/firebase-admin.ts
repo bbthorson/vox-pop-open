@@ -2,6 +2,7 @@ import admin from 'firebase-admin';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import { getStorage } from 'firebase-admin/storage';
+import { getMessaging } from 'firebase-admin/messaging';
 
 // firebase-admin is CommonJS. Node's ESM loader only exposes the default
 // export; named imports fail at runtime. Destructure from the default.
@@ -133,11 +134,33 @@ export function getAdminStorage() {
     return getStorage(getAdminApp());
 }
 
+/**
+ * FCM, for reply push notifications (`adapters/outbound/firebase/reply-notifications.ts`).
+ *
+ * This MUST exist rather than callers reaching for `getAdmin().messaging()`.
+ * This bootstrap only ever creates a **named** app, never the default one, and
+ * `admin.messaging()` resolves against the default — so it throws `app/no-app`
+ * at runtime. `admin.firestore.FieldValue`/`.Timestamp` are static and do NOT
+ * have this problem, which is exactly why the bug hid: the same `getAdmin()`
+ * handle works for the Firestore statics on either side of the messaging call.
+ */
+export function getAdminMessaging() {
+    return getMessaging(getAdminApp());
+}
+
 export function isUsingEmulator(): boolean {
     return process.env.VOXPOP_USE_EMULATOR === 'true';
 }
 
-/** Access to the `admin` namespace for `admin.firestore.FieldValue` etc. */
+/**
+ * Access to the `admin` namespace for the Firestore **statics** —
+ * `admin.firestore.FieldValue`, `admin.firestore.Timestamp`. Those resolve
+ * without an app.
+ *
+ * Do NOT use this to reach a service getter (`admin.messaging()`,
+ * `admin.storage()`, `admin.auth()`); those need the default app and will throw
+ * `app/no-app`. Use `getAdminMessaging()` / `getAdminStorage()` / `getAdminAuth()`.
+ */
 export function getAdmin() {
     getAdminApp();
     return admin;
