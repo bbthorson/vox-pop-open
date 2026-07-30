@@ -155,6 +155,33 @@ describe('createReplyOrchestrated', () => {
         await vi.waitFor(() => expect(incrementPromptReplyCount).toHaveBeenCalledWith('p1'));
     });
 
+    it('opts into BOTH transcription and denoising on the created post', async () => {
+        // These flags are the only thing that makes Antiphony process the audio,
+        // and nothing else in the system compensates if they are wrong: without
+        // `transcribe` every downstream AI field stays empty forever, and without
+        // `denoise` there is no noise reduction anywhere in the product. They were
+        // previously unasserted, which is how `denoise` stayed off unnoticed.
+        vi.mocked(callAntiphonyJson)
+            .mockResolvedValueOnce({ ok: true, status: 200, data: promptView() })
+            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-new' } });
+
+        await createReplyOrchestrated(fakeContext(), {
+            authorUid: 'responder-uid',
+            parentPostId: 'p1',
+            text: 'here is my answer',
+        });
+
+        expect(callAntiphonyJson).toHaveBeenNthCalledWith(
+            2,
+            expect.anything(),
+            'POST',
+            '/api/v1/posts',
+            expect.objectContaining({
+                body: expect.objectContaining({ processing: { transcribe: true, denoise: true } }),
+            }),
+        );
+    });
+
     it('increments the THREAD ROOT app-state, not the immediate parent, for a reply-to-a-reply', async () => {
         const parent = replyView(); // parent is itself a reply; root points at the original prompt "p1"
         vi.mocked(callAntiphonyJson)

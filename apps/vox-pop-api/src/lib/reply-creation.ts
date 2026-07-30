@@ -114,8 +114,20 @@ export async function createReplyOrchestrated(
     //
     // Not awaited into anything: the transcript is `pending` at create-receipt,
     // never `ready`. `enqueueReplyEnrichment` below owns the wait.
+    //
+    // `denoise` matters most for the channel that produces the worst audio: a
+    // phone call. Telephony replies arrive as 8kHz µ-law over whatever line the
+    // caller happened to be on, and this is the only noise reduction anywhere in
+    // the product — `docs/FEATURES.md` lists voice isolation as "planned"
+    // because nothing in THIS repo does it, but the platform has had it all
+    // along and we were simply not asking.
+    //
+    // Opting in at create time rather than via `PATCH /api/v1/posts/{postId}`:
+    // that endpoint is author-only, and for a voicemail the author is the
+    // CALLER, not the prompt owner — the BFF holds no acting actor for them
+    // after the fact. Here we already act as the author (`actingActor` below).
     const createResult = await callAntiphonyJson<{ postId: string }>(c, 'POST', '/api/v1/posts', {
-        body: { text, embed, reply, langs, selfLabels, processing: { transcribe: true } },
+        body: { text, embed, reply, langs, selfLabels, processing: { transcribe: true, denoise: true } },
         actingActor: authorUid,
         idempotencyKey,
     });
