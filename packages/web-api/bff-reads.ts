@@ -43,12 +43,12 @@ interface WirePage {
     nextCursor: string | null;
 }
 
-export interface PromptPage {
+interface PromptPage {
     items: PromptView[];
     nextCursor: string | null;
 }
 
-export interface ReplyPage {
+interface ReplyPage {
     items: ReplyView[];
     nextCursor: string | null;
 }

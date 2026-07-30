@@ -21,20 +21,9 @@ import {
   getFirestore,
   type Firestore,
   doc,
-  updateDoc,
-  arrayUnion,
   getDoc,
-  query,
-  collection,
-  where,
-  orderBy,
-  limit,
-  getDocs,
   onSnapshot,
-  serverTimestamp,
   setDoc,
-  addDoc,
-  arrayRemove,
   connectFirestoreEmulator,
   type DocumentSnapshot,
   type FirestoreError
@@ -42,14 +31,11 @@ import {
 import {
   getStorage,
   type FirebaseStorage,
-  ref,
-  uploadBytes,
-  getDownloadURL,
   connectStorageEmulator
 } from 'firebase/storage';
 import { getFunctions, httpsCallable, connectFunctionsEmulator, type Functions } from 'firebase/functions';
-import { getMessaging, type Messaging, getToken, onMessage, isSupported as isFcmSupported } from 'firebase/messaging';
-import { getAnalytics, isSupported as isAnalyticsSupported, type Analytics } from 'firebase/analytics';
+import { getMessaging, getToken, onMessage, isSupported as isFcmSupported } from 'firebase/messaging';
+import { getAnalytics, isSupported as isAnalyticsSupported } from 'firebase/analytics';
 
 export const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -65,8 +51,6 @@ let auth: Auth = undefined as unknown as Auth;
 let db: Firestore = undefined as unknown as Firestore;
 let storage: FirebaseStorage = undefined as unknown as FirebaseStorage;
 let functions: Functions = undefined as unknown as Functions;
-let messaging: Messaging | undefined;
-let analytics: Analytics | undefined;
 
 /**
  * Outcome of `initializeRecaptchaConfig` (reCAPTCHA Enterprise activation for
@@ -183,15 +167,19 @@ if (typeof window !== 'undefined') {
     }
   }
 
+  // Both are called for their initialization side effect only — nothing here
+  // holds the handle. `getMessaging` is memoized by the SDK, so the FCM paths
+  // in apps/web re-derive the same instance on demand; `getAnalytics` is the
+  // sole place Google Analytics gets wired up.
   isFcmSupported().then((supported) => {
     if (supported) {
-      messaging = getMessaging(app);
+      getMessaging(app);
     }
   });
 
   isAnalyticsSupported().then((supported) => {
     if (supported) {
-      analytics = getAnalytics(app);
+      getAnalytics(app);
     }
   });
 }
@@ -202,30 +190,13 @@ export {
   db,
   storage,
   functions,
-  messaging,
-  analytics,
   // functions
   httpsCallable,
   // firestore
   doc,
-  updateDoc,
-  arrayUnion,
   getDoc,
-  query,
-  collection,
-  where,
-  orderBy,
-  limit,
-  getDocs,
   onSnapshot,
-  serverTimestamp,
   setDoc,
-  addDoc,
-  arrayRemove,
-  // storage
-  ref,
-  uploadBytes,
-  getDownloadURL,
   // auth
   onAuthStateChanged,
   onIdTokenChanged,
@@ -242,4 +213,4 @@ export {
   onMessage,
   isFcmSupported
 };
-export type { User, Auth, AuthCredential, FirebaseApp, Firestore, FirebaseStorage, Functions, ConfirmationResult, DocumentSnapshot, FirestoreError };
+export type { User, Auth, AuthCredential, ConfirmationResult, DocumentSnapshot, FirestoreError };

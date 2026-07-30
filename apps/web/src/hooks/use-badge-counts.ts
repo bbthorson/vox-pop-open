@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { db, doc, onSnapshot, DocumentSnapshot, FirestoreError } from '@vox-pop/web-auth/lib/firebase/client';
 import { useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 
-export interface BadgeCounts {
+interface BadgeCounts {
   unreadCount: number;
   newReplierCount: number;
 }

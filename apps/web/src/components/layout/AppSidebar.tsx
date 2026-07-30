@@ -18,7 +18,7 @@ import {
  * Labels render via a responsive inline span — no JS branching — so the
  * sidebar expands purely via CSS when the viewport grows.
  */
-export function SidebarContent() {
+function SidebarContent() {
     const { activeTab, switchTab } = useDashboardTab();
 
     return (

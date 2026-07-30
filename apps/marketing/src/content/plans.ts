@@ -107,7 +107,7 @@ function comingSoon(feature: Omit<PlanFeature, 'included'>): PlanFeature {
 
 // ─── Plan definitions ───────────────────────────────────────────────
 
-export const PLANS: Plan[] = [
+const PLANS: Plan[] = [
     {
         id: 'free',
         track: 'individual',
@@ -240,12 +240,4 @@ export function getIndividualPlans(): Plan[] {
 
 export function getOrgPlans(): Plan[] {
     return PLANS.filter(p => p.track === 'organization');
-}
-
-/** Features that differentiate a plan from the free tier */
-export function getUpgradeFeatures(id: PlanId): PlanFeature[] {
-    const free = getPlan('free');
-    const plan = getPlan(id);
-    const freeLabels = new Set(free.features.map(f => f.label));
-    return plan.features.filter(f => !freeLabels.has(f.label));
 }

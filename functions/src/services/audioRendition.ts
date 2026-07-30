@@ -95,7 +95,7 @@ export function parseSourceUrl(raw: string): { url: URL; cid: string } {
 }
 
 /** The cached rendition for a CID, or null when it hasn't been built yet. */
-export async function readCachedRendition(cid: string): Promise<Buffer | null> {
+async function readCachedRendition(cid: string): Promise<Buffer | null> {
     const file = admin.storage().bucket().file(`${RENDITION_PREFIX}/${cid}.mp3`);
     const [exists] = await file.exists();
     if (!exists) return null;

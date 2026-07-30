@@ -83,7 +83,7 @@ function ComingSoon() {
   );
 }
 
-export interface OrgOption {
+interface OrgOption {
   id: string;
   name: string;
   slug: string;

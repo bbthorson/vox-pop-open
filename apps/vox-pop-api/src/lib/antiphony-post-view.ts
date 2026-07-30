@@ -54,4 +54,3 @@ export const AntiphonyPromptSummarySchema = AntiphonyPostViewSchema.extend({
     lastReplyAt: FirestoreTimestampSchema.optional(),
     status: z.enum(['live', 'archived']).default('live'),
 });
-export type AntiphonyPromptSummary = z.infer<typeof AntiphonyPromptSummarySchema>;

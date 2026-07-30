@@ -18,7 +18,7 @@ interface ErrorEnvelopeOptions {
     details?: unknown;
 }
 
-export interface ErrorEnvelopeBody {
+interface ErrorEnvelopeBody {
     success: false;
     error: {
         message: string;

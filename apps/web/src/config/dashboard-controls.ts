@@ -1,5 +1,4 @@
 import type { ListControlOption } from '@/components/layout/ListControls';
-import type { ReplyFeedOrder } from '@/hooks/reply-feed-key';
 
 /**
  * Per-tab descriptors for the shared `ListControls` bar — the sort options
@@ -38,10 +37,7 @@ export const REPLY_VIEW_OPTIONS: readonly (ListControlOption & { value: ReplyFee
 ];
 
 // ── Replies (sort) ───────────────────────────────────────────────────────────
-// The Replies feed is server-sorted + cursor-paginated, so unlike People /
-// Performance (client-side sort) this drives the `order` query param on
-// `/api/v1/replies/feed`. `value` is `ReplyFeedOrder` from `reply-feed-key`.
-export const REPLY_SORT_OPTIONS: readonly (ListControlOption & { value: ReplyFeedOrder })[] = [
-    { value: 'newest', label: 'Newest' },
-    { value: 'oldest', label: 'Oldest' },
-];
+// No sort options: the Replies feed can only be served newest-first today, so
+// there is nothing to choose between. See docs/tech-debt.md #9 — when Antiphony's
+// `GET /posts` learns an `order` param, add the newest/oldest pair back here
+// (typed `value: ReplyFeedOrder` from `reply-feed-key`).

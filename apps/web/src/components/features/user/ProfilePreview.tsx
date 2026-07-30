@@ -17,7 +17,7 @@ import { APP_CONFIG } from '@vox-pop/web-api/config/app';
  * Avatar accepts either a saved URL string or an in-progress `File` for
  * per-keystroke avatar feedback before upload.
  */
-export interface ProfilePreviewProps {
+interface ProfilePreviewProps {
     handle: string;
     displayName?: string | null;
     bio?: string | null;

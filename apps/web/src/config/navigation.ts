@@ -1,7 +1,7 @@
 import { Users, Inbox, Mic } from 'lucide-react';
 import type { DashboardTab } from '@/components/features/dashboard/UnifiedDashboardClient';
 
-export interface NavItem {
+interface NavItem {
     label: string;
     icon: React.ElementType;
     tab: DashboardTab;

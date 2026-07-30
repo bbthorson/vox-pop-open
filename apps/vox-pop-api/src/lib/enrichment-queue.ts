@@ -24,7 +24,7 @@ import { runReplyEnrichment } from './reply-enrichment.js';
  * *findable* later. Without it a dropped enrichment is invisible.
  */
 
-export interface EnrichmentQueueInput {
+interface EnrichmentQueueInput {
     /** The reply post's id (Antiphony's `POST /api/v1/posts` response). */
     postId: string;
     /** The parent (prompt or reply) this post answers, by `at://` uri. */

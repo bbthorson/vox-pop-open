@@ -2,7 +2,7 @@
 
 import { useSelectedLayoutSegments } from 'next/navigation';
 
-export type LayoutVariant = 'dashboard' | 'focus';
+type LayoutVariant = 'dashboard' | 'focus';
 
 /**
  * Route-group folder names (Next.js App Router). These are the first segment

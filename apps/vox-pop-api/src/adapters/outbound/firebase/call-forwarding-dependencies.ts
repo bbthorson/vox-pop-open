@@ -1,8 +1,6 @@
 import { getAdminDb } from '../../../lib/firebase-admin.js';
 import type { CallForwardingDependencies } from '@vox-pop/hosted/ports/call-forwarding-dependencies';
 
-export type { CallForwardingDependencies };
-
 /**
  * Firebase-wired `CallForwardingDependencies` binding for core-api — the
  * telephony SIP reverse-index lookups.

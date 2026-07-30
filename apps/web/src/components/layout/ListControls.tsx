@@ -16,7 +16,7 @@ export interface ListControlOption {
 }
 
 /** A labeled <select> slot — used for both the sort and filter controls. */
-export interface ListSelectControl {
+interface ListSelectControl {
     /** Unique id wiring the visible label to the select trigger for a11y. */
     id: string;
     label: string;

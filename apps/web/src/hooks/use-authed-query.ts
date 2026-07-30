@@ -38,7 +38,7 @@ import { useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-sco
  * Originally extracted from the bespoke gate added to `useReplySearch` (#568).
  */
 
-export interface AuthGateExtras {
+interface AuthGateExtras {
     /** True while the auth adapter is still determining the session. */
     isAuthHydrating: boolean;
     /** True once the viewer is signed in and authenticated requests can fire. */

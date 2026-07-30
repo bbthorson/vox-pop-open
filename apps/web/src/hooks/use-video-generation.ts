@@ -5,7 +5,7 @@ import {
   type GenerateVideoResponse,
 } from '@/lib/video/generate-video';
 
-export type VideoStatus = 'idle' | 'generating' | 'complete' | 'error';
+type VideoStatus = 'idle' | 'generating' | 'complete' | 'error';
 
 interface UseVideoGenerationReturn {
   /** Current generation status */

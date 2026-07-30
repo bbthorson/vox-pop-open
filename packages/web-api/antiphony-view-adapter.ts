@@ -40,7 +40,7 @@ import type { PromptView, ReplyView, ProfileView } from 'shared/types/views';
 // contract); only the top-level author shape differs from `@antiphony/shared`.
 // ---------------------------------------------------------------------------
 
-export const AntiphonyPostViewSchema = z.object({
+const AntiphonyPostViewSchema = z.object({
     uri: z.string(),
     cid: z.string(),
     kind: z.enum(['prompt', 'reply']),
@@ -50,14 +50,13 @@ export const AntiphonyPostViewSchema = z.object({
     embed: AudioEmbedViewSchema.optional(),
     viewer: ViewerStateSchema,
 });
-export type AntiphonyPostView = z.infer<typeof AntiphonyPostViewSchema>;
 
 /** The BFF composes prompts with its own `replyCount`/`lastReplyAt` app-state. */
 export const PromptSummaryWireSchema = AntiphonyPostViewSchema.extend({
     replyCount: z.number().int().min(0).default(0),
     lastReplyAt: FirestoreTimestampSchema.optional(),
 });
-export type PromptSummaryWire = z.infer<typeof PromptSummaryWireSchema>;
+type PromptSummaryWire = z.infer<typeof PromptSummaryWireSchema>;
 
 /**
  * The BFF's composed reply view (Stream 4 F4) — Antiphony post + hydrated
@@ -80,7 +79,7 @@ export const ComposedReplyViewWireSchema = AntiphonyPostViewSchema.extend({
     aiLabels: z.array(z.string()).optional(),
     aiStatus: z.enum(['pending', 'complete', 'error', 'skipped_too_short']).optional(),
 });
-export type ComposedReplyViewWire = z.infer<typeof ComposedReplyViewWireSchema>;
+type ComposedReplyViewWire = z.infer<typeof ComposedReplyViewWireSchema>;
 
 // ---------------------------------------------------------------------------
 // Mappers

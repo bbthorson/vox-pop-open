@@ -45,7 +45,7 @@ import { logger } from '../../../lib/logger.js';
  * parsed from the wire, so it's a plain type — the Zod validation that matters
  * on this path is on the *inbound* post, which `callAntiphonyJson` already owns.
  */
-export interface VoicemailTarget {
+interface VoicemailTarget {
     postId: string;
     title: string;
     /** Signed, anonymously-playable Antiphony URL. Absent when the prompt has no audio. */

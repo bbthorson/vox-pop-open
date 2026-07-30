@@ -50,9 +50,9 @@ export const SWEEP_BATCH_SIZE = 100;
  * background work and must never be the reason a user-facing Antiphony read
  * gets rate-limited.
  */
-export const SWEEP_CONCURRENCY = 5;
+const SWEEP_CONCURRENCY = 5;
 
-export interface SweepResult {
+interface SweepResult {
     /** Records claimed from the queue this pass. */
     examined: number;
     /** Newly scored and written by THIS pass. */
@@ -97,7 +97,7 @@ async function mapWithConcurrency<T, R>(
     return results;
 }
 
-export interface SweepOptions extends RunOptions {
+interface SweepOptions extends RunOptions {
     /** Override the batch size (tests, or a manual drain). */
     limit?: number;
     /** Override the concurrency ceiling. */

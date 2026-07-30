@@ -43,7 +43,7 @@ const USER_CONFIG_PATH = `/api/v1/connectors/${CONNECTOR_TYPE}/config`;
 const SYSTEM_CONFIG_PATH = `/api/v1/system/connectors/${CONNECTOR_TYPE}/config`;
 const SYSTEM_STATUS_PATH = `/api/v1/system/connectors/${CONNECTOR_TYPE}/status`;
 
-export type ForwardingAuth =
+type ForwardingAuth =
     | { mode: 'user'; bearer: string }
     | { mode: 'system'; uid: string };
 

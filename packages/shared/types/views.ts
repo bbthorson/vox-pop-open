@@ -130,24 +130,21 @@ export const ProfileViewSelfSchema = ProfileViewDetailedSchema.extend({
 });
 export type ProfileViewSelf = z.infer<typeof ProfileViewSelfSchema>;
 
-/** Admin profile — includes moderation and relationship data. */
-export const ProfileViewAdminSchema = ProfileViewSelfSchema.extend({
+/**
+ * Admin profile — includes moderation and relationship data.
+ *
+ * @deprecated Use the scoped view that matches your access level:
+ * - ProfileViewBasicSchema (public)
+ * - ProfileViewDetailedSchema (authenticated)
+ * - ProfileViewSelfSchema (own profile / GET /users/me)
+ */
+export const ProfileViewSchema = ProfileViewSelfSchema.extend({
     blockedUsers: z.array(z.string()).optional(),
     followers: z.array(z.string()).optional(),
     following: z.array(z.string()).optional(),
     reportCount: z.number().optional(),
     isBanned: z.boolean().optional(),
 });
-export type ProfileViewAdmin = z.infer<typeof ProfileViewAdminSchema>;
-
-/**
- * @deprecated Use the scoped view that matches your access level:
- * - ProfileViewBasicSchema (public)
- * - ProfileViewDetailedSchema (authenticated)
- * - ProfileViewSelfSchema (own profile / GET /users/me)
- * - ProfileViewAdminSchema (admin routes)
- */
-export const ProfileViewSchema = ProfileViewAdminSchema;
 export type ProfileView = z.infer<typeof ProfileViewSchema>;
 
 /**

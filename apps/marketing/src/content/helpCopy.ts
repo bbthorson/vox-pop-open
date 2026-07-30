@@ -34,7 +34,7 @@ export type HelpIcon =
     | 'Share2'
     | 'CreditCard';
 
-export interface HelpSection {
+interface HelpSection {
     heading: string;
     /** One or more paragraphs. */
     body?: string[];
@@ -42,7 +42,7 @@ export interface HelpSection {
     list?: string[];
 }
 
-export interface HelpArticle {
+interface HelpArticle {
     slug: string;
     title: string;
     /** One-line summary shown on the help index cards. */

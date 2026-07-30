@@ -1,6 +1,5 @@
 import { Toaster } from '@vox-pop/ui/components/ui/toaster';
 import { TooltipProvider } from '@vox-pop/ui/components/ui/tooltip';
-import { MobileMenuProvider } from './MobileMenuContext';
 import ServiceWorkerRegister from '../ServiceWorkerRegister';
 import ErrorBoundary from '@vox-pop/ui/components/ui/error-boundary';
 import QueryProvider from '../providers/QueryProvider';
@@ -16,7 +15,7 @@ import QueryProvider from '../providers/QueryProvider';
  *  - `QueryProvider` — React Query (~15kB, auth-independent). The cache is
  *    used by hydration on multiple route groups (public profile, dashboard,
  *    etc.) — sharing one client across the tree avoids tearing.
- *  - `TooltipProvider`, `MobileMenuProvider` — small UI plumbing.
+ *  - `TooltipProvider` — small UI plumbing.
  *  - `ErrorBoundary`, `Toaster` — must work on every page, including 500s.
  *
  * Removed from global (moved to AuthenticatedProviders):
@@ -31,12 +30,10 @@ export default function ClientProviders({ children }: { children: React.ReactNod
             <ServiceWorkerRegister />
             <QueryProvider>
                 <TooltipProvider>
-                    <MobileMenuProvider>
-                        <ErrorBoundary>
-                            {children}
-                        </ErrorBoundary>
-                        <Toaster />
-                    </MobileMenuProvider>
+                    <ErrorBoundary>
+                        {children}
+                    </ErrorBoundary>
+                    <Toaster />
                 </TooltipProvider>
             </QueryProvider>
         </>

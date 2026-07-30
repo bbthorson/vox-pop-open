@@ -33,7 +33,7 @@ import { getAdminDb, getAdmin } from '../../../lib/firebase-admin.js';
  * dashboard asks, is a cheap invert of the same map.
  */
 
-export interface VoicemailRouting {
+interface VoicemailRouting {
     /** The post a caller reaches by default. Undefined = fall back to the newest prompt. */
     defaultPromptId?: string;
     /** `digits → postId`. Digits are the keypad code the caller enters. */
@@ -50,7 +50,7 @@ export const EXTENSION_PATTERN = /^[0-9]{1,6}$/;
 
 /** Hard cap on how many extensions one owner can mint — bounds both the doc
  *  size and the number of Antiphony hydration reads the IVR menu costs. */
-export const MAX_EXTENSIONS = 20;
+const MAX_EXTENSIONS = 20;
 
 function userAppStateCollection() {
     return getAdminDb().collection('user_app_state');

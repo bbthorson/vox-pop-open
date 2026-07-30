@@ -9,7 +9,7 @@ import { getRedirectPath } from '@/lib/navigation';
 import type { ProfileView } from 'shared/types/views';
 import { ApiError } from '@vox-pop/web-api/client';
 
-export type WizardStep = 'identity' | 'profile';
+type WizardStep = 'identity' | 'profile';
 
 export function useOnboarding() {
   // Phase C: read auth via the port. `user` here is the canonical

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { withErrorHandler } from './withErrorHandler';
-import { getAuthenticatedUid, getDecodedAuth, type DecodedAuth } from './auth-helper';
+import { getAuthenticatedUid } from './auth-helper';
 import { verifyOrigin } from './security';
 import { rateLimit as rateLimitFn, type RateLimitOptions } from './rate-limit';
 
@@ -16,20 +16,9 @@ interface ProtectedContext<TParams = Record<string, string>> {
   params: TParams;
 }
 
-interface DecodedContext<TParams = Record<string, string>> {
-  auth: DecodedAuth;
-  uid: string;
-  params: TParams;
-}
-
 type ProtectedHandler<TParams = Record<string, string>> = (
   req: NextRequest,
   ctx: ProtectedContext<TParams>,
-) => Promise<NextResponse> | NextResponse;
-
-type DecodedHandler<TParams = Record<string, string>> = (
-  req: NextRequest,
-  ctx: DecodedContext<TParams>,
 ) => Promise<NextResponse> | NextResponse;
 
 /**
@@ -77,36 +66,3 @@ export function protectedRoute<TParams = Record<string, string>>(
   );
 }
 
-/**
- * Same as protectedRoute but returns decoded auth with org context.
- * Use for routes that need currentOrg or org membership data.
- */
-export function protectedRouteWithOrg<TParams = Record<string, string>>(
-  handler: DecodedHandler<TParams>,
-  options?: ProtectedRouteOptions,
-) {
-  return withErrorHandler(
-    async (req: NextRequest, context: { params: Promise<TParams> }) => {
-      const csrfResult = verifyOrigin(req);
-      if (csrfResult) return csrfResult;
-
-      const auth = await getDecodedAuth(req);
-      if (!auth) {
-        return NextResponse.json(
-          { status: 'error', message: 'Unauthorized' },
-          { status: 401 },
-        );
-      }
-
-      if (options?.rateLimit) {
-        const key = options.rateLimitByIp ? undefined : auth.uid;
-        const result = await rateLimitFn(req, options.rateLimit, key);
-        if (result) return result;
-      }
-
-      const params = await context.params as TParams;
-
-      return handler(req, { auth, uid: auth.uid, params });
-    },
-  );
-}

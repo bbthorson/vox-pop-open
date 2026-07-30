@@ -25,12 +25,12 @@ interface UsePhoneOtpFlowOptions {
   initialDigits?: string;
 }
 
-export type PhoneOtpSendResult = { ok: true } | { ok: false; error: AuthError };
-export type PhoneOtpVerifyResult =
+type PhoneOtpSendResult = { ok: true } | { ok: false; error: AuthError };
+type PhoneOtpVerifyResult =
   | { ok: true; uid: string }
   | { ok: false; error: AuthError };
 
-export interface UsePhoneOtpFlow {
+interface UsePhoneOtpFlow {
   countryCode: CountryCode;
   /** Sets the country code and clears the digits (matches both call sites). */
   setCountryCode: (code: CountryCode) => void;

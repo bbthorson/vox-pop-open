@@ -64,7 +64,7 @@ export function getTelephonyBaseUrl(): string {
  * call, not a broken one. A hard throw here would take down every inbound call
  * over a missing optional dependency.
  */
-export function getRenditionServiceUrl(): string | null {
+function getRenditionServiceUrl(): string | null {
     const v = process.env.TELEPHONY_AUDIO_FUNCTION_URL;
     if (!v || v.trim().length === 0) return null;
     return v.replace(/\/$/, '');

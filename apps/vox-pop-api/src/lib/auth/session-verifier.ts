@@ -12,7 +12,7 @@ export interface VerifiedSession {
     [claim: string]: unknown;
 }
 
-export interface SessionVerifier {
+interface SessionVerifier {
     verifyToken(token: string): Promise<VerifiedSession>;
 }
 

@@ -32,5 +32,3 @@ export const logger = pino({
 export function correlationId(): string {
     return randomUUID();
 }
-
-export type Logger = typeof logger;

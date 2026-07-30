@@ -36,7 +36,7 @@ declare global {
   }
 }
 
-export interface UseSpeechRecognitionOptions {
+interface UseSpeechRecognitionOptions {
   /** Fires once after `stop()` has been called and the engine has emitted its
    *  final transcript. Receives the accumulated finalized text (interim
    *  fragments excluded). */
@@ -45,7 +45,7 @@ export interface UseSpeechRecognitionOptions {
   language?: string;
 }
 
-export interface UseSpeechRecognitionState {
+interface UseSpeechRecognitionState {
   /** Whether the browser exposes a usable SpeechRecognition implementation. */
   supported: boolean;
   /** True between `start()` and the engine's `end` event. */

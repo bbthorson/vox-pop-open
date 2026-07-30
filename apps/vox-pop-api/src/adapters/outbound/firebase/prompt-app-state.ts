@@ -26,9 +26,9 @@ import { getAdminDb, getAdmin } from '../../../lib/firebase-admin.js';
 
 /** App-layer lifecycle. `archived` = hidden from the owner's default list and
  *  closed to new replies; the Antiphony post itself is untouched. */
-export type PromptStatus = 'live' | 'archived';
+type PromptStatus = 'live' | 'archived';
 
-export interface PromptAppState {
+interface PromptAppState {
     replyCount: number;
     /** Converted to a plain `Date` at the read boundary — matches
      *  `FirestoreTimestampSchema`'s output type, so callers can hand this

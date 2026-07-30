@@ -1,7 +1,7 @@
 import type { IvrResponse } from '../types';
 import { ivrResponseToTwiml } from './twilio';
 
-export type SipProvider = 'twilio' | 'plivo' | 'internal';
+type SipProvider = 'twilio' | 'plivo' | 'internal';
 
 export function serializeIvrResponse(actions: IvrResponse, provider: SipProvider = 'twilio'): string {
     switch (provider) {

@@ -13,7 +13,7 @@ interface AuthGateState {
 }
 
 /** Merge animation state — dots come together after successful reply */
-export interface MergeState {
+interface MergeState {
     phase: 'merging' | 'merged';
     /** Whether the user authenticated during this session (show "Create profile" CTA) */
     isNewUser: boolean;

@@ -15,7 +15,7 @@ import { logger } from './logger.js';
  * apps/telephony and apps/web go through identical logic.
  */
 
-export interface CreateReplyInput {
+interface CreateReplyInput {
     /** The resolved author uid — the BFF's own end-user for `/replies`, or the
      *  caller-supplied resolved uid for `/system/replies` (telephony resolves
      *  phone → uid via `call-forwarding-lookup.ts` before calling in). */

@@ -4,7 +4,6 @@ import admin from 'firebase-admin';
 import { credential } from 'firebase-admin';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
-import { getStorage } from 'firebase-admin/storage';
 
 /**
  * This module provides easy access to Firebase Admin services.
@@ -133,36 +132,9 @@ export function getAdminDb() {
 }
 
 /**
- * Gets the Storage admin instance.
- * @returns The Storage admin instance.
- */
-export function getAdminStorage() {
-  return getStorage(getAdminApp());
-}
-
-/**
  * Gets the Auth admin instance.
  * @returns The Auth admin instance.
  */
 export function getAdminAuth() {
   return getAuth(getAdminApp());
-}
-
-/**
- * Whether the Firebase Auth Emulator is in use.
- * When true, revocation checks in verifySessionCookie/verifyIdToken
- * should be skipped as the emulator doesn't fully support them.
- */
-export function isUsingEmulator(): boolean {
-  return process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR === 'true';
-}
-
-/**
- * Gets the main Firebase admin namespace.
- * This function also ensures the admin app is initialized.
- * @returns The Firebase admin namespace.
- */
-export function getAdmin() {
-  getAdminApp(); // Ensures the app is initialized before returning the namespace.
-  return admin;
 }

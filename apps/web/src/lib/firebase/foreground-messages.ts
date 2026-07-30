@@ -15,7 +15,7 @@ import { app, getMessaging, isFcmSupported, onMessage } from '@vox-pop/web-auth/
  */
 let fcmSupportedPromise: Promise<boolean> | null = null;
 
-export function getFcmSupported(): Promise<boolean> {
+function getFcmSupported(): Promise<boolean> {
   if (!fcmSupportedPromise) {
     fcmSupportedPromise = isFcmSupported();
   }

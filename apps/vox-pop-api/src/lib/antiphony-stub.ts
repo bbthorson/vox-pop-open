@@ -214,7 +214,7 @@ function rootAuthorOf(p: StubPost): string | undefined {
 
 // ─── Dispatch ───────────────────────────────────────────────────────────────
 
-export interface StubResponse {
+interface StubResponse {
     status: number;
     bodyText: string;
 }

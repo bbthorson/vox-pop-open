@@ -29,10 +29,10 @@ import { logger } from './logger.js';
  * what we want: the id spaces are different and a cross-bind would be wrong.
  */
 
-export const PENDING_UPLOADS_COLLECTION = 'pending_uploads';
-export const PENDING_UPLOAD_TTL_MS = 10 * 60 * 1000;
+const PENDING_UPLOADS_COLLECTION = 'pending_uploads';
+const PENDING_UPLOAD_TTL_MS = 10 * 60 * 1000;
 
-export interface PendingUpload {
+interface PendingUpload {
     id: string;
     storagePath: string;
     mimeType: string;
@@ -149,7 +149,7 @@ export async function resolvePendingUpload(
  * Blob (not raw bytes) because that's what `uploadBlobToAntiphony` forwards
  * straight into FormData — and it carries the MIME type with it.
  */
-export async function downloadPendingBlob(storagePath: string, mimeType: string): Promise<Blob> {
+async function downloadPendingBlob(storagePath: string, mimeType: string): Promise<Blob> {
     const [buffer] = await getAdminStorage().bucket().file(storagePath).download();
     // Node's `Buffer` types as `Buffer<ArrayBufferLike>`, which is NOT assignable
     // to `BlobPart` — narrowing it to a `Uint8Array` view satisfies the type

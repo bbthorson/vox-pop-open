@@ -7,8 +7,6 @@ import {
 } from 'shared/types/records';
 import type { ConnectorConfigDependencies } from '@vox-pop/hosted/ports/connector-config-dependencies';
 
-export type { ConnectorConfigDependencies };
-
 /**
  * Firebase-wired `ConnectorConfigDependencies` binding for the Vox Pop BFF
  * (Plan B). Relocated from `apps/core-api` in Stream 4 Phase A3.

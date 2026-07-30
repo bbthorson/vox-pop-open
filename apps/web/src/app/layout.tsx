@@ -71,7 +71,6 @@ export default function RootLayout({
           {/* The ClientProviders component wraps the app with necessary context providers:
               - FirebaseAuthProvider (Authentication)
               - ServiceWorkerRegister (PWA)
-              - MobileMenuProvider (UI state)
               - NotificationManager (Notifications)
               - ErrorBoundary (Global error handling)
               - Toaster (Toast notifications)

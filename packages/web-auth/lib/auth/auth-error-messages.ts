@@ -42,7 +42,7 @@ import type { AuthError } from '@vox-pop/web-auth/ports/auth-port';
  */
 export type AuthErrorRecovery = 'sign-in' | 'refresh' | 'wait' | 'contact-support';
 
-export interface AuthErrorMessage {
+interface AuthErrorMessage {
     /** User-facing copy. Complete sentence(s), ready to render. */
     message: string;
     /** What the user should do next. Drives the recovery affordance. */

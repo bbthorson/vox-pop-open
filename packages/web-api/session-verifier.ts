@@ -34,7 +34,7 @@ export interface VerifiedSession {
  * Server Components MUST call through this interface rather than importing
  * `firebase-admin` directly. See `specs/decoupling-migration.md`.
  */
-export interface SessionVerifier {
+interface SessionVerifier {
     /**
      * Verify a Firebase session cookie. Throws on invalid/expired/tampered
      * cookies. Used by RSC server-side gating (page render auth).

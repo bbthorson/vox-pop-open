@@ -29,7 +29,7 @@ import type { AntiphonyPostView } from './antiphony-post-view.js';
  * (what the caller was *trying* to do differs), the classification doesn't.
  */
 
-export type PromptOwnership =
+type PromptOwnership =
     | { ok: true; post: AntiphonyPostView }
     | { ok: false; status: 404; reason: 'not_found' }
     | { ok: false; status: 403; reason: 'not_author' }

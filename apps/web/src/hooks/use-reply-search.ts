@@ -23,7 +23,7 @@ import { useDebounce } from './use-debounce';
  * `searchResults`; below it, the feed pages take over.
  */
 
-export interface ReplySearchFilters {
+interface ReplySearchFilters {
     promptId?: string | null;
     status?: 'live' | 'archived' | 'all';
     readStatus?: 'read' | 'unread' | 'all';

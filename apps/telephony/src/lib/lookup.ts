@@ -11,40 +11,11 @@ function getTwilioClient() {
     return twilio(accountSid, authToken);
 }
 
-export interface CallerNameResult {
-    callerName: string | null;
-    callerType: string | null; // 'CONSUMER' | 'BUSINESS'
-}
-
-export interface LineTypeResult {
+interface LineTypeResult {
     lineType: string | null; // 'mobile' | 'landline' | 'fixedVoip' | 'nonFixedVoip' | 'tollFree' etc
     carrier: string | null;
     mobileCountryCode: string | null;
     mobileNetworkCode: string | null;
-}
-
-/**
- * Look up caller name for a phone number using Twilio Lookup v2.
- * US numbers only. Returns null fields if lookup fails or isn't available.
- */
-export async function lookupCallerName(phoneNumber: string): Promise<CallerNameResult> {
-    const client = getTwilioClient();
-    if (!client) return { callerName: null, callerType: null };
-
-    try {
-        const result = await client.lookups.v2
-            .phoneNumbers(phoneNumber)
-            .fetch({ fields: 'caller_name' });
-
-        const callerName = result.callerName as Record<string, string> | null;
-        return {
-            callerName: callerName?.caller_name || null,
-            callerType: callerName?.caller_type || null,
-        };
-    } catch (error) {
-        logger.error({ err: error }, '[Lookup] Caller name lookup failed');
-        return { callerName: null, callerType: null };
-    }
 }
 
 /**

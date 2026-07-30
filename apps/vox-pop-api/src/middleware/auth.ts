@@ -1,5 +1,5 @@
 import type { MiddlewareHandler } from 'hono';
-import { sessionVerifier } from '../lib/auth/session-verifier.js';
+import { sessionVerifier, type VerifiedSession } from '../lib/auth/session-verifier.js';
 import { logger } from '../lib/logger.js';
 import { errorEnvelope } from '../lib/error-envelope.js';
 import { tagEffect } from '../lib/route-effects.js';
@@ -36,7 +36,7 @@ declare module 'hono' {
         /** Authenticated user's uid, or null when anonymous. Set by auth middleware. */
         viewerUid: string | null;
         /** Full verified session with custom claims, or null when anonymous. */
-        viewerSession: import('../lib/auth/session-verifier.js').VerifiedSession | null;
+        viewerSession: VerifiedSession | null;
     }
 }
 

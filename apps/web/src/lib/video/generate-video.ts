@@ -6,7 +6,7 @@ import { functions, httpsCallable } from '@vox-pop/web-auth/lib/firebase/client'
 
 export type AspectRatio = '9:16' | '1:1' | '16:9';
 
-export interface GenerateVideoRequest {
+interface GenerateVideoRequest {
   entityType: 'prompt' | 'reply';
   entityId: string;
   aspectRatio?: AspectRatio;

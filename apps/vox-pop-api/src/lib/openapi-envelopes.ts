@@ -21,7 +21,7 @@ import type { Context } from 'hono';
  *     200: { content: { 'application/json': { schema: successEnvelope(ProfileViewSchema) } }, description: '...' },
  *   }
  */
-export function successEnvelope<T extends z.ZodTypeAny>(payload: T) {
+function successEnvelope<T extends z.ZodTypeAny>(payload: T) {
     return z.object({
         success: z.literal(true),
         data: payload,
@@ -32,7 +32,7 @@ export function successEnvelope<T extends z.ZodTypeAny>(payload: T) {
  * Standard error-envelope shape. Mirrors `errorEnvelope()` in
  * `./error-envelope.ts` so OpenAPI clients know what to expect on any 4xx/5xx.
  */
-export const errorEnvelopeSchema = z.object({
+const errorEnvelopeSchema = z.object({
     success: z.literal(false),
     error: z.object({
         message: z.string(),

@@ -3,8 +3,6 @@ import { ScreeningRuleRecordSchema, type ScreeningRuleRecord } from 'shared/type
 import type { ScreeningRuleDependencies } from '@vox-pop/hosted/ports/screening-dependencies';
 import { logger } from '../../../lib/logger.js';
 
-export type { ScreeningRuleDependencies };
-
 /**
  * Firebase-wired `ScreeningRuleDependencies` binding for core-api.
  *

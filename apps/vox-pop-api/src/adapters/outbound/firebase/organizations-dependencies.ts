@@ -12,8 +12,6 @@ import type {
 import type { OrganizationDependencies } from '@vox-pop/hosted';
 import { loadUserProfile } from './user-profile-read.js';
 
-export type { OrganizationDependencies };
-
 /**
  * Firebase-wired `OrganizationDependencies` binding for the Vox Pop BFF.
  *

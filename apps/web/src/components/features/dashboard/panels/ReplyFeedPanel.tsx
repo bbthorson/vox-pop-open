@@ -164,8 +164,9 @@ export function ReplyFeedPanel({
               * Antiphony has no `order` param, and forward cursor pagination over
               * a newest-first feed can't yield oldest-first without draining the
               * whole inbox. The control was removed rather than left as a dead
-              * toggle. Restore it (with REPLY_SORT_OPTIONS) once Antiphony's
-              * `GET /posts` supports ordering. See docs/tech-debt.md #9.
+              * toggle. Restore it (with a sort option list in
+              * `@/config/dashboard-controls`) once Antiphony's `GET /posts`
+              * supports ordering. See docs/tech-debt.md #9.
               */}
             <ListControls
                 filter={{

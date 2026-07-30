@@ -45,7 +45,7 @@ import { logger } from '../../../lib/logger.js';
  * dual-read window and nothing to reconcile.
  */
 
-export interface PersonRollup {
+interface PersonRollup {
     personUid: string;
     totalReplies: number;
     firstReplyAt: string;

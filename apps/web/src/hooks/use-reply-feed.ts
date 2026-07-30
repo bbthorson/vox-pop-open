@@ -10,15 +10,13 @@ import {
     type FeedReadFilter,
     type FeedStatusFilter,
     type ReplyFeedFilters,
-    type ReplyFeedOrder,
 } from '@/hooks/reply-feed-key';
 
 // Re-export the shared types so existing `@/hooks/use-reply-feed` importers
 // keep working without churn. The cache-key helper itself lives in the
 // server-safe module so dashboard/page.tsx (RSC) can call it without
 // tripping Next.js's client-boundary enforcement.
-export type { FeedReadFilter, FeedStatusFilter, ReplyFeedFilters, ReplyFeedOrder };
-export { replyFeedFilterKey };
+export type { FeedReadFilter, FeedStatusFilter, ReplyFeedFilters };
 
 /**
  * Client-side hook for the cross-prompt reply feed (the Replies tab inbox).
@@ -34,11 +32,6 @@ export { replyFeedFilterKey };
  * Dev needs `NEXT_PUBLIC_VOXPOP_API_BASE_URL` pointed at a running BFF; the
  * same-origin fallback has no such handler and will 404.
  */
-
-export interface ReplyFeedPage {
-    items: ReplyView[];
-    nextCursor: string | null;
-}
 
 const PAGE_SIZE = 20;
 

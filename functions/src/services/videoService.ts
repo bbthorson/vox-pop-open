@@ -13,7 +13,7 @@ import { resolveStorageLocation } from "../utils/storage";
 
 export type AspectRatio = "9:16" | "1:1" | "16:9";
 
-export interface VideoGenerationOptions {
+interface VideoGenerationOptions {
     /** Firebase Storage download URL */
     audioUrl?: string;
     /** Direct GCS storage path (e.g. prompts/userId/uuid.webm) */
@@ -26,7 +26,7 @@ export interface VideoGenerationOptions {
     aspectRatio?: AspectRatio;
 }
 
-export interface VideoGenerationResult {
+interface VideoGenerationResult {
     /** Public download URL for the generated video */
     videoUrl: string;
     /** GCS path for the generated video */

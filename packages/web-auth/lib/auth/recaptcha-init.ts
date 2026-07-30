@@ -29,7 +29,7 @@
 import type { Auth } from 'firebase/auth';
 import { RecaptchaVerifier } from '@vox-pop/web-auth/lib/firebase/client';
 
-export const DEFAULT_RECAPTCHA_CONTAINER_ID = 'recaptcha-preload';
+const DEFAULT_RECAPTCHA_CONTAINER_ID = 'recaptcha-preload';
 
 /**
  * Construct + render an invisible RecaptchaVerifier against the given

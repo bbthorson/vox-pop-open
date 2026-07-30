@@ -38,7 +38,7 @@ function handlesCollection() {
  * local rather than importing core's `UpdateProfileDto` so the BFF stays
  * decoupled from the retiring `@antiphony/core` ports.
  */
-export interface ProfileWriteDto {
+interface ProfileWriteDto {
     handle?: string;
     displayName?: string;
     updatedAt?: Date;

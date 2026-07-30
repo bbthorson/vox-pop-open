@@ -13,7 +13,7 @@
  * and the copies had already started to drift.
  */
 
-export const ALLOWED_AUDIO_TYPES = new Set([
+const ALLOWED_AUDIO_TYPES = new Set([
     'audio/m4a',
     'audio/x-m4a',
     'audio/mp4',
@@ -23,9 +23,9 @@ export const ALLOWED_AUDIO_TYPES = new Set([
     'audio/wav',
 ]);
 
-export const MAX_AUDIO_SIZE = 25 * 1024 * 1024; // 25 MB
+const MAX_AUDIO_SIZE = 25 * 1024 * 1024; // 25 MB
 
-export type AudioValidation = { ok: true; mimeType: string } | { ok: false; message: string };
+type AudioValidation = { ok: true; mimeType: string } | { ok: false; message: string };
 
 /**
  * Validate an uploaded audio file's size and MIME type.

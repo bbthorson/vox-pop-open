@@ -6,8 +6,6 @@ import type {
     ReplyAppEnrichmentUpdate,
 } from '@vox-pop/hosted/ports/reply-app-enrichment-dependencies';
 
-export type { ReplyAppEnrichmentDependencies };
-
 /**
  * Firebase-wired `ReplyAppEnrichmentDependencies` binding for the Vox Pop BFF
  * (Stream 4 F4, "app-enrichment home"). The storage-agnostic

@@ -310,7 +310,7 @@ type PeopleListResult = Awaited<ReturnType<InprocessImpl['feeds']['getPeopleList
  * only methods actually ported to HTTP are present. The router treats
  * missing entries as "fall back to in-process".
  */
-export type PartialHttpImpl = {
+type PartialHttpImpl = {
     [K in keyof InprocessImpl]?: Partial<InprocessImpl[K]>;
 };
 

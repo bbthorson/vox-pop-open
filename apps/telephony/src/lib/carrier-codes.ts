@@ -74,7 +74,7 @@ const CARRIER_PATTERNS: [RegExp, string][] = [
  * Match a Twilio Lookup carrier name to our known carrier data.
  * Returns null for unknown carriers.
  */
-export function resolveCarrier(carrierName: string | null): CarrierInfo | null {
+function resolveCarrier(carrierName: string | null): CarrierInfo | null {
     if (!carrierName) return null;
 
     for (const [pattern, carrierId] of CARRIER_PATTERNS) {

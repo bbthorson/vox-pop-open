@@ -217,7 +217,7 @@ type ReplyFilterParams = Pick<z.infer<typeof ReplyFilterQuerySchema>, 'promptId'
  * (`record.reply.root`), not its direct parent: a reply-to-a-reply still belongs
  * to the prompt that started the thread.
  */
-export function matchesReplyFilters(r: ComposedReplyView, f: ReplyFilterParams): boolean {
+function matchesReplyFilters(r: ComposedReplyView, f: ReplyFilterParams): boolean {
     if (f.status !== 'all' && r.status !== f.status) return false;
     if (f.readStatus === 'read' && !r.isRead) return false;
     if (f.readStatus === 'unread' && r.isRead) return false;

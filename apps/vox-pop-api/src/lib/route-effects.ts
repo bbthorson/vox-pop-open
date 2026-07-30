@@ -25,7 +25,7 @@ import type { MiddlewareHandler } from 'hono';
 /** Non-enumerable marker key, so a tag never shows up in logs or serialization. */
 const ROUTE_EFFECT = Symbol.for('voxpop.routeEffect');
 
-export type RouteEffect =
+type RouteEffect =
     /** Rejects unauthenticated callers with 401. */
     | { kind: 'auth-required' }
     /** Accepts anonymous callers; never 401s on its own. */

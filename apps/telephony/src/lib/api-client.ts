@@ -57,12 +57,12 @@ export class ApiClientError extends Error {
     }
 }
 
-export type AuthMode =
+type AuthMode =
     | { mode: 'user'; bearer: string }
     | { mode: 'system' }
     | { mode: 'none' };
 
-export interface ApiRequestOptions {
+interface ApiRequestOptions {
     method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
     auth: AuthMode;
     body?: unknown;

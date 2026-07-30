@@ -60,7 +60,7 @@ const VOXPOP_GREETING =
 const ANONYMOUS_CALLER_UID = ANONYMOUS_REPLIER_UID;
 
 /** Extract handle from a SIP URI like "sip:handle@domain" */
-export function extractHandleFromSipUri(address: string): string {
+function extractHandleFromSipUri(address: string): string {
     if (address.startsWith('sip:')) {
         const match = address.match(/^sip:([^@]+)@/);
         return match ? match[1] : address.substring(4);

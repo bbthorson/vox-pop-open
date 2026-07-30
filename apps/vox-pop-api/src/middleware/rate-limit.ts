@@ -26,7 +26,7 @@ import { tagEffect } from '../lib/route-effects.js';
  * share a single rate-limit bucket.
  */
 
-export interface RateLimitOptions {
+interface RateLimitOptions {
     limit: number;
     windowMs: number;
     message?: string;
@@ -72,7 +72,7 @@ export const RATE_LIMITS = {
  * apps/web builds keys on its side and sends them to `/system/rate-limit/check`,
  * so a divergence silently splits or merges buckets across the two backends.
  */
-export function bucketFor(options: RateLimitOptions): string {
+function bucketFor(options: RateLimitOptions): string {
     return options.bucket ?? `${options.limit}x${options.windowMs}`;
 }
 
@@ -100,7 +100,7 @@ const CIRCUIT_COOLDOWN_MS = 30_000;
  * with 429 for any `allowed: false`. Surfacing the sub-reason would invite
  * UI branching on an internal implementation detail.
  */
-export interface CheckRateLimitResult {
+interface CheckRateLimitResult {
     allowed: boolean;
 }
 
