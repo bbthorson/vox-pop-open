@@ -33,7 +33,7 @@
       "predeploy": [
         "npm run --prefix packages/shared build",
         "rm -rf functions/bundled-shared && mkdir -p functions/bundled-shared && cp packages/shared/package.json functions/bundled-shared/ && cp -r packages/shared/dist functions/bundled-shared/",
-        "cd functions && npm install --package-lock-only --workspaces=false --install-links 2>/dev/null; cd ..",
+        "cd functions && npm install --package-lock-only --workspaces=false && cd ..",
         "npm run --prefix functions build"
       ],
       "ignore": [

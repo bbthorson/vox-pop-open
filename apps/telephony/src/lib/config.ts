@@ -54,3 +54,25 @@ export function getTelephonyBaseUrl(): string {
     }
     return v.replace(/\/$/, '');
 }
+
+/**
+ * The `telephonyAudio` Cloud Function that transcodes prompt audio to mp3 —
+ * see `functions/src/http/telephonyAudio.ts`.
+ *
+ * Returns null when unset rather than throwing: without a rendition service the
+ * IVR speaks the prompt title instead of playing its audio, which is a degraded
+ * call, not a broken one. A hard throw here would take down every inbound call
+ * over a missing optional dependency.
+ */
+export function getRenditionServiceUrl(): string | null {
+    const v = process.env.TELEPHONY_AUDIO_FUNCTION_URL;
+    if (!v || v.trim().length === 0) return null;
+    return v.replace(/\/$/, '');
+}
+
+/** The rendition URL Twilio should fetch for a given source blob URL. */
+export function buildRenditionUrl(sourceAudioUrl: string): string | null {
+    const base = getRenditionServiceUrl();
+    if (!base) return null;
+    return `${base}?src=${encodeURIComponent(sourceAudioUrl)}`;
+}

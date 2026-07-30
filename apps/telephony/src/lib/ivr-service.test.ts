@@ -23,6 +23,7 @@ vi.mock('./forwarding.js', () => ({
     findUserByDedicatedNumber: vi.fn(),
 }));
 vi.mock('./sms.js', () => ({ sendCallerInviteSms: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('./playable-audio.js', () => ({ isTwilioPlayable: vi.fn() }));
 
 process.env.LOG_LEVEL = 'silent';
 
@@ -30,6 +31,7 @@ const { IvrService } = await import('./ivr-service.js');
 const { apiRequest } = await import('./api-client.js');
 const { fetchTwilioRecording } = await import('./twilio-recording.js');
 const { sendCallerInviteSms } = await import('./sms.js');
+const { isTwilioPlayable } = await import('./playable-audio.js');
 
 const ivr = new IvrService();
 
@@ -79,6 +81,8 @@ beforeEach(() => {
     vi.mocked(fetchTwilioRecording).mockResolvedValue(
         new Blob([new Uint8Array([1, 2, 3])], { type: 'audio/mpeg' }),
     );
+    // Default to playable; the webm case is exercised explicitly below.
+    vi.mocked(isTwilioPlayable).mockResolvedValue(true);
 });
 
 describe('handleIncomingCall', () => {
@@ -96,6 +100,73 @@ describe('handleIncomingCall', () => {
 
         const record = actions.find((a) => a.type === 'record');
         expect(record?.type === 'record' && record.actionUrl).toContain(`promptPostId=${DEFAULT_TARGET.postId}`);
+    });
+
+    it('plays the mp3 rendition when the source format is one Twilio cannot decode', async () => {
+        process.env.TELEPHONY_AUDIO_FUNCTION_URL = 'https://fn.example/telephonyAudio';
+        // Source is webm (unplayable); the rendition service answers with mp3.
+        vi.mocked(isTwilioPlayable).mockImplementation(async (url: string) =>
+            url.startsWith('https://fn.example/'),
+        );
+
+        try {
+            const actions = await ivr.handleIncomingCall({ toAddress: 'sip:alice@voxpop' });
+            const gather = actions.find((a) => a.type === 'gather');
+            const played = gather?.type === 'gather' ? gather.actions.find((a) => a.type === 'play') : undefined;
+
+            expect(played?.type === 'play' && played.url).toBe(
+                `https://fn.example/telephonyAudio?src=${encodeURIComponent(DEFAULT_TARGET.audioUrl)}`,
+            );
+        } finally {
+            delete process.env.TELEPHONY_AUDIO_FUNCTION_URL;
+        }
+    });
+
+    it('warms the rendition cache and speaks the title when it is not ready yet', async () => {
+        process.env.TELEPHONY_AUDIO_FUNCTION_URL = 'https://fn.example/telephonyAudio';
+        // Neither the source nor the (not-yet-built) rendition is playable.
+        vi.mocked(isTwilioPlayable).mockResolvedValue(false);
+        const warm = vi.fn().mockResolvedValue({ ok: true });
+        vi.stubGlobal('fetch', warm);
+
+        try {
+            const actions = await ivr.handleIncomingCall({ toAddress: 'sip:alice@voxpop' });
+            const gather = actions.find((a) => a.type === 'gather');
+            const children = gather?.type === 'gather' ? gather.actions : [];
+
+            expect(children.some((a) => a.type === 'play')).toBe(false);
+            expect(children).toContainEqual({ type: 'say', text: DEFAULT_TARGET.title });
+            // A cold rendition must not block the call, but it should be built
+            // in the background so the NEXT caller hears the real audio.
+            expect(warm).toHaveBeenCalledWith(
+                expect.stringContaining('https://fn.example/telephonyAudio'),
+                expect.objectContaining({ method: 'HEAD' }),
+            );
+        } finally {
+            delete process.env.TELEPHONY_AUDIO_FUNCTION_URL;
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('speaks the prompt title instead of playing audio Twilio cannot decode', async () => {
+        // Browser-recorded prompts are webm/opus. `<Play>` does not reject
+        // those — it emits static — so an unplayable format must never reach it.
+        // No rendition service configured here, so the title is all we have.
+        vi.mocked(isTwilioPlayable).mockResolvedValue(false);
+
+        const actions = await ivr.handleIncomingCall({ toAddress: 'sip:alice@voxpop' });
+        const gather = actions.find((a) => a.type === 'gather');
+        const children = gather?.type === 'gather' ? gather.actions : [];
+
+        expect(children.some((a) => a.type === 'play')).toBe(false);
+        expect(children).toContainEqual({ type: 'say', text: DEFAULT_TARGET.title });
+
+        // The caller still gets recorded against the right prompt — degrading
+        // the greeting must not cost the voicemail.
+        const record = actions.find((a) => a.type === 'record');
+        expect(record?.type === 'record' && record.actionUrl).toContain(
+            `promptPostId=${DEFAULT_TARGET.postId}`,
+        );
     });
 
     it('announces each extension digit by digit (TTS would say "one hundred and one")', async () => {

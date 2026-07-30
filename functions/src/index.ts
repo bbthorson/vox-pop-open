@@ -6,3 +6,4 @@ import "./admin";
 // pipeline). See docs/tech-debt.md § #8b / Drift #1.
 export * from "./triggers/organizations";
 export * from "./callable/generateVideo";
+export * from "./http/telephonyAudio";

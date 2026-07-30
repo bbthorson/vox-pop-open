@@ -3,8 +3,11 @@ import { findUserByForwardedPhone, findUserByDedicatedNumber } from './forwardin
 import { logger } from './logger.js';
 import { apiRequest, ApiClientError, withQuery } from './api-client.js';
 import { fetchTwilioRecording, RECORDING_MIME_TYPE } from './twilio-recording.js';
+import { isTwilioPlayable } from './playable-audio.js';
+import { buildRenditionUrl } from './config.js';
 import { ANONYMOUS_REPLIER_UID } from 'shared/types/records';
 import type {
+    IvrAction,
     IvrResponse,
     IncomingCallContext,
     DigitInputContext,
@@ -226,9 +229,26 @@ export class IvrService {
         // The default prompt's own audio IS the greeting the caller answers. Off
         // the BFF this is an Antiphony signed URL; Twilio fetches it anonymously
         // and its TTL comfortably outlives a call.
-        if (routing.default.audioUrl) {
-            gatherActions.push({ type: 'play', url: routing.default.audioUrl });
+        //
+        // But only if Twilio can decode it. Browser-recorded prompts are
+        // webm/opus, which `<Play>` renders as static rather than refusing —
+        // see `playable-audio.ts`.
+        //
+        // Three-way: play the original when it's already playable (voicemail
+        // audio arrives from Twilio as mp3, so this is the common case); else
+        // hand Twilio the mp3 rendition; else speak the title. Speaking the
+        // title is a poor substitute for hearing the owner ask the question,
+        // but it is a substitute — a minute of noise is not.
+        const audioAction = routing.default.audioUrl
+            ? await this.resolvePromptAudio(routing.default.audioUrl)
+            : null;
+
+        if (audioAction) {
+            gatherActions.push(audioAction);
         } else {
+            if (routing.default.audioUrl) {
+                gatherActions.push({ type: 'say', text: routing.default.title });
+            }
             gatherActions.push({ type: 'say', text: 'Please leave a message.' });
         }
 
@@ -254,6 +274,42 @@ export class IvrService {
             },
             recordAction(routing.default.postId, profile.id),
         ];
+    }
+
+    /**
+     * The `<Play>` action for a prompt's audio, or null when nothing playable
+     * can be produced and the caller should hear the title spoken instead.
+     *
+     * Prefers the original: it's one fewer hop, and audio that already arrived
+     * as mp3 needs no rendition. Falls back to the transcoding function only
+     * for formats Twilio can't decode, and probes that with HEAD — the function
+     * is ours (unlike the GCS signed URL, which is signed per-method), so a HEAD
+     * gets the content type without pulling the whole body back.
+     */
+    private async resolvePromptAudio(audioUrl: string): Promise<IvrAction | null> {
+        if (await isTwilioPlayable(audioUrl)) {
+            return { type: 'play', url: audioUrl };
+        }
+
+        const renditionUrl = buildRenditionUrl(audioUrl);
+        if (!renditionUrl) {
+            logger.warn('[IVR] prompt audio is unplayable and no rendition service is configured');
+            return null;
+        }
+
+        // A cache HIT answers in milliseconds and we play it. A MISS has to
+        // download, run ffmpeg, and upload — seconds, against a Twilio webhook
+        // budget of ~15s with a caller listening to silence. So probe briefly,
+        // and on a miss warm the cache in the background and speak the title
+        // this once. The first call after a prompt changes is degraded; every
+        // call after it plays the real audio.
+        if (await isTwilioPlayable(renditionUrl, { method: 'HEAD' })) {
+            return { type: 'play', url: renditionUrl };
+        }
+
+        void fetch(renditionUrl, { method: 'HEAD' }).catch(() => {});
+        logger.warn('[IVR] rendition not ready; warming cache and speaking title this call');
+        return null;
     }
 
     /**
