@@ -153,6 +153,35 @@ export async function getUserProfileByHandle(handle: string): Promise<ProfileVie
 }
 
 /**
+ * The user's linked AT Protocol DID, or null when they have never completed the
+ * OAuth ceremony. Written by both identity flows in `user-identity-write.ts`:
+ * `setBlueskyIdentity` (connect) and `updateUserProfile` (login).
+ *
+ * Feeds `X-Antiphony-Acting-Actor-Did`, which Antiphony stamps as `authorDid`
+ * on created posts (`specs/service-auth.md` in `bbthorson/antiphony`). Call it
+ * through `actingIdentity()` (`lib/acting-identity.ts`) rather than directly —
+ * that helper carries the rule about which paths may assert a DID at all.
+ *
+ * **Reads the raw document on purpose — do not route this through
+ * `loadUserProfile()`.** `ProfileViewSchema` carries `showBlueskyPublicly`, and
+ * `toPublicProfile` strips `bluesky` from the projection when it is false
+ * (`packages/shared/types/views.ts`). That flag governs *profile display*: a
+ * creator who keeps their Bluesky link off their public profile still authored
+ * the post as that DID. Going through the view would silently drop the DID for
+ * exactly those users — a wrong `authorDid` with no error anywhere.
+ *
+ * Deactivated docs are NOT excluded here (unlike `parseProfileDoc`). A
+ * deactivated account can't reach a write path to begin with, and authorship of
+ * an already-created record isn't a function of current account status.
+ */
+export async function getLinkedDid(uid: string): Promise<string | null> {
+    if (!uid || !uid.trim()) return null;
+    const doc = await usersCollection().doc(uid).get();
+    const did = doc.data()?.bluesky?.did;
+    return typeof did === 'string' && did.length > 0 ? did : null;
+}
+
+/**
  * Every public handle — sitemap enumeration. `.listDocuments()` fetches doc
  * references only (no body reads), matching core-api's cost-conscious impl.
  */

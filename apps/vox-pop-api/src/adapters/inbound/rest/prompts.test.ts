@@ -45,6 +45,16 @@ vi.mock('../../../lib/composed-reply-view.js', async (importOriginal) => {
     return { ...actual, composeRepliesForView: vi.fn() };
 });
 
+// Only `getLinkedDid` is stubbed (partial mock — the rest of the module is
+// real). The create-prompt path resolves the author's DID through it, and the
+// `getAdminDb` stub above has no `.get()` on a doc ref: without this the read
+// would throw, `actingIdentity` would swallow it, and every assertion about the
+// DID below would pass vacuously against a uid-only identity.
+vi.mock('../../outbound/firebase/user-profile-read.js', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../outbound/firebase/user-profile-read.js')>();
+    return { ...actual, getLinkedDid: vi.fn() };
+});
+
 process.env.LOG_LEVEL = 'silent';
 
 const { app } = await import('../../../app.js');
@@ -53,6 +63,7 @@ const { checkIdempotency, failIdempotency, IdempotencyInProgressError } = await 
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 const { getPromptAppState, getPromptAppStates, setPromptStatus } = await import('../../outbound/firebase/prompt-app-state.js');
 const { composeRepliesForView } = await import('../../../lib/composed-reply-view.js');
+const { getLinkedDid } = await import('../../outbound/firebase/user-profile-read.js');
 
 const jsonInit = (body: unknown, extra: Record<string, string> = {}) => ({
     method: 'POST' as const,
@@ -80,6 +91,8 @@ beforeEach(() => {
     // Passthrough: return the relayed posts as-is so the thread tests can assert
     // relay/paging without exercising the (separately-tested) merge.
     vi.mocked(composeRepliesForView).mockImplementation(async (posts) => posts as never);
+    // Default to the no-linked-identity case — the majority of users.
+    vi.mocked(getLinkedDid).mockResolvedValue(null);
 });
 
 describe('POST /api/v1/prompts', () => {
@@ -111,6 +124,39 @@ describe('POST /api/v1/prompts', () => {
                 body: expect.objectContaining({ text: 'What should we build next?' }),
             }),
         );
+    });
+
+    /*
+     * Creating a prompt is one of only two calls in the BFF that Antiphony
+     * stamps an `authorDid` from, so this is where the DID has to actually reach
+     * the client. Asserted at the route rather than only in
+     * `antiphony-client.test.ts` because the unit test proves the header is sent
+     * when the option is set — it cannot prove this route sets it.
+     */
+    it('asserts the author DID on the create when the creator has a linked identity', async () => {
+        vi.mocked(getLinkedDid).mockResolvedValue('did:plc:abc123');
+        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: { postId: 'p1' } });
+
+        await app().request('/api/v1/prompts', jsonInit({ text: 'What should we build next?' }));
+
+        expect(getLinkedDid).toHaveBeenCalledWith('u-1');
+        expect(callAntiphonyJson).toHaveBeenCalledWith(
+            expect.anything(),
+            'POST',
+            '/api/v1/posts',
+            expect.objectContaining({ actingActor: 'u-1', actingActorDid: 'did:plc:abc123' }),
+        );
+    });
+
+    it('omits the author DID for a creator who has not linked one', async () => {
+        vi.mocked(getLinkedDid).mockResolvedValue(null);
+        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: { postId: 'p1' } });
+
+        await app().request('/api/v1/prompts', jsonInit({ text: 'What should we build next?' }));
+
+        const opts = vi.mocked(callAntiphonyJson).mock.calls[0][3] as Record<string, unknown>;
+        expect(opts.actingActor).toBe('u-1');
+        expect('actingActorDid' in opts).toBe(false);
     });
 
     it('400s when the body carries a reply reference (prompts must be thread-roots)', async () => {

@@ -8,6 +8,10 @@ vi.mock('./antiphony-client.js', () => ({
 
 vi.mock('../adapters/outbound/firebase/user-profile-read.js', () => ({
     loadUserProfile: vi.fn(),
+    // Reached via `actingIdentity` on the create. Must be declared here: a
+    // missing export would make the DID read throw, `actingIdentity` would
+    // swallow it, and every DID assertion below would pass vacuously.
+    getLinkedDid: vi.fn(),
 }));
 
 vi.mock('../adapters/outbound/firebase/reply-notifications.js', () => ({
@@ -29,7 +33,7 @@ vi.mock('../adapters/outbound/firebase/people-projection.js', () => ({
 process.env.LOG_LEVEL = 'silent';
 
 const { callAntiphonyJson } = await import('./antiphony-client.js');
-const { loadUserProfile } = await import('../adapters/outbound/firebase/user-profile-read.js');
+const { loadUserProfile, getLinkedDid } = await import('../adapters/outbound/firebase/user-profile-read.js');
 const { notifyNewReply } = await import('../adapters/outbound/firebase/reply-notifications.js');
 const { incrementPromptReplyCount } = await import('../adapters/outbound/firebase/prompt-app-state.js');
 const { enqueueReplyEnrichment } = await import('./enrichment-queue.js');
@@ -105,6 +109,8 @@ describe('createReplyOrchestrated', () => {
         vi.mocked(notifyNewReply).mockResolvedValue(undefined);
         vi.mocked(incrementPromptReplyCount).mockResolvedValue(undefined);
         vi.mocked(enqueueReplyEnrichment).mockResolvedValue(undefined);
+        // The default for a replier: no linked AT Proto identity, ever.
+        vi.mocked(getLinkedDid).mockResolvedValue(null);
     });
 
     it('happy path: resolves the parent, writes the reply, notifies the recipient, enqueues enrichment', async () => {
@@ -153,6 +159,61 @@ describe('createReplyOrchestrated', () => {
         // Root == parent here (replying directly to a prompt) — the app-state
         // counter is keyed by post id, recovered from the root's uri.
         await vi.waitFor(() => expect(incrementPromptReplyCount).toHaveBeenCalledWith('p1'));
+    });
+
+    /*
+     * The voicemail / phone-OTP replier — the overwhelmingly common author on
+     * this path, and the one that must not change. A caller's uid is minted from
+     * their phone number (`ensureUserForPhone`) and they will never hold an AT
+     * Proto account, so the create must go out exactly as it did before the DID
+     * header existed.
+     */
+    it('sends no author DID for a replier with no linked identity', async () => {
+        vi.mocked(getLinkedDid).mockResolvedValue(null);
+        vi.mocked(callAntiphonyJson)
+            .mockResolvedValueOnce({ ok: true, status: 200, data: promptView() })
+            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-new' } });
+
+        await createReplyOrchestrated(fakeContext(), {
+            authorUid: 'caller-uid',
+            parentPostId: 'p1',
+            text: 'left you a voicemail',
+        });
+
+        const createOpts = vi.mocked(callAntiphonyJson).mock.calls[1][3] as Record<string, unknown>;
+        expect(createOpts.actingActor).toBe('caller-uid');
+        expect('actingActorDid' in createOpts).toBe(false);
+    });
+
+    /*
+     * A replier who DOES hold a DID (someone with a creator account answering
+     * another creator's prompt) gets it stamped — authorship is a property of
+     * the author, not of which surface they came in through.
+     */
+    it('asserts the author DID on the create when the replier has one linked', async () => {
+        vi.mocked(getLinkedDid).mockResolvedValue('did:plc:responder');
+        vi.mocked(callAntiphonyJson)
+            .mockResolvedValueOnce({ ok: true, status: 200, data: promptView() })
+            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-new' } });
+
+        await createReplyOrchestrated(fakeContext(), {
+            authorUid: 'responder-uid',
+            parentPostId: 'p1',
+            text: 'here is my answer',
+        });
+
+        expect(getLinkedDid).toHaveBeenCalledWith('responder-uid');
+        expect(callAntiphonyJson).toHaveBeenNthCalledWith(
+            2,
+            expect.anything(),
+            'POST',
+            '/api/v1/posts',
+            expect.objectContaining({ actingActor: 'responder-uid', actingActorDid: 'did:plc:responder' }),
+        );
+        // The parent GET is a viewer-scoped read, not an authorship claim — it
+        // must NOT carry the DID.
+        const parentOpts = vi.mocked(callAntiphonyJson).mock.calls[0][3] as Record<string, unknown>;
+        expect('actingActorDid' in parentOpts).toBe(false);
     });
 
     it('opts into BOTH transcription and denoising on the created post', async () => {

@@ -9,6 +9,7 @@ import { ComposedReplyViewSchema, composeRepliesForView } from '../../../lib/com
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { optionalAuth, requireAuth } from '../../../middleware/auth.js';
 import { callAntiphonyJson } from '../../../lib/antiphony-client.js';
+import { actingIdentity } from '../../../lib/acting-identity.js';
 import { checkPromptOwnership } from '../../../lib/prompt-ownership.js';
 import {
     getPromptAppState,
@@ -140,9 +141,11 @@ app.openapi(createRouteDef, async (c) => {
         );
     }
 
+    // `actingIdentity` rather than a bare `actingActor` — this is a post CREATE,
+    // so it also asserts the author's AT Proto DID when they have one linked.
     const result = await callAntiphonyJson<{ postId: string }>(c, 'POST', '/api/v1/posts', {
         body: validation.data,
-        actingActor: uid,
+        ...(await actingIdentity(uid)),
         idempotencyKey: c.req.header('idempotency-key'),
     });
 

@@ -20,9 +20,9 @@ import { antiphonyStubEnabled, stubUpstream } from './antiphony-stub.js';
  * `X-Antiphony-Acting-Actor` rather than forwarding the caller's own Firebase
  * bearer. Antiphony derives `originAppId` (tenancy) from the matched token,
  * never from the request. `X-Antiphony-Acting-Actor-Did` (stamped as
- * `authorDid` on created posts) is not sent yet — the BFF doesn't have a
- * linked-atproto-identity read path itself yet (Part A2 / identity linking,
- * unbuilt); wire it through here once that lands.
+ * `authorDid` on created posts) IS now sent, on the two post-creating calls —
+ * see `lib/acting-identity.ts` for why only those, and why the acting actor
+ * itself stays a Firebase uid rather than becoming the DID.
  *
  * Introduced early (A4 pulled forward) for the two organization endpoints that
  * are coupled to the **legacy** prompt/feed model still owned by core-api —
@@ -69,6 +69,17 @@ export interface ProxyOptions {
      * viewer-less request (`canReply: false`).
      */
     actingActor?: string;
+    /**
+     * The acting actor's AT Protocol DID, sent as `X-Antiphony-Acting-Actor-Did`.
+     * Antiphony stamps it as `authorDid` on created posts and trusts the
+     * assertion within our tenancy (DID *verification* is an explicit platform
+     * non-goal — we performed the OAuth ceremony).
+     *
+     * Only meaningful on `POST /api/v1/posts`, which is the only thing that
+     * stamps it. Build it with `actingIdentity()` (`lib/acting-identity.ts`)
+     * rather than resolving a DID by hand at a call site.
+     */
+    actingActorDid?: string;
     /** Append the caller's query string to the upstream URL. */
     forwardQuery?: boolean;
 }
@@ -162,6 +173,7 @@ async function fetchUpstream(
     };
     if (requestId) headers['X-Request-ID'] = requestId;
     if (opts.actingActor) headers['X-Antiphony-Acting-Actor'] = opts.actingActor;
+    if (opts.actingActorDid) headers['X-Antiphony-Acting-Actor-Did'] = opts.actingActorDid;
     if (opts.idempotencyKey) headers['Idempotency-Key'] = opts.idempotencyKey;
     // Only for JSON. A multipart body must let `fetch` set Content-Type itself,
     // so it can append the generated boundary — setting it here would produce a

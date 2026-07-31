@@ -2,6 +2,7 @@ import type { Context } from 'hono';
 import type { AudioEmbed, ReplyRef, StrongRef } from 'shared/types/audio';
 import type { AntiphonyPostView } from './antiphony-post-view.js';
 import { callAntiphonyJson, type AntiphonyResult } from './antiphony-client.js';
+import { actingIdentity } from './acting-identity.js';
 import { loadUserProfile } from '../adapters/outbound/firebase/user-profile-read.js';
 import { notifyNewReply } from '../adapters/outbound/firebase/reply-notifications.js';
 import { incrementPromptReplyCount } from '../adapters/outbound/firebase/prompt-app-state.js';
@@ -126,9 +127,13 @@ export async function createReplyOrchestrated(
     // that endpoint is author-only, and for a voicemail the author is the
     // CALLER, not the prompt owner — the BFF holds no acting actor for them
     // after the fact. Here we already act as the author (`actingActor` below).
+    // `actingIdentity` rather than a bare `actingActor`: a post CREATE also
+    // asserts the author's AT Proto DID when one is linked. For a voicemail the
+    // author is the CALLER — a phone-minted uid with no DID — so this resolves
+    // to nothing extra there, which is correct (see lib/acting-identity.ts).
     const createResult = await callAntiphonyJson<{ postId: string }>(c, 'POST', '/api/v1/posts', {
         body: { text, embed, reply, langs, selfLabels, processing: { transcribe: true, denoise: true } },
-        actingActor: authorUid,
+        ...(await actingIdentity(authorUid)),
         idempotencyKey,
     });
 

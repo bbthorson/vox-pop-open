@@ -208,6 +208,49 @@ describe('callAntiphonyJson', () => {
         expect(headers['X-Antiphony-Acting-Actor']).toBe('u-1');
     });
 
+    /*
+     * The acting-actor DID (`specs/service-auth.md` in `bbthorson/antiphony`):
+     * optional, and stamped as `authorDid` on created posts. The two assertions
+     * below are the whole contract from this side — it rides ALONGSIDE the
+     * acting actor (which stays the Firebase uid, because it doubles as the
+     * read-side author/viewer join key), and it is absent when there is no
+     * linked identity.
+     */
+    it('sends the acting-actor DID alongside — not instead of — the acting actor', async () => {
+        const fetchMock = vi.fn().mockResolvedValue(jsonUpstream({ success: true, data: { postId: 'p1' } }));
+        vi.stubGlobal('fetch', fetchMock);
+
+        await mkJsonApp('POST', '/api/v1/posts', {
+            body: { text: 'hi' },
+            actingActor: 'u-1',
+            actingActorDid: 'did:plc:abc123',
+        }).request('/t');
+
+        const headers = fetchMock.mock.calls[0][1].headers as Record<string, string>;
+        expect(headers['X-Antiphony-Acting-Actor']).toBe('u-1');
+        expect(headers['X-Antiphony-Acting-Actor-Did']).toBe('did:plc:abc123');
+    });
+
+    /*
+     * The replier path. Phone-OTP users and voicemail callers have no DID, so
+     * their post creates must go out exactly as they did before this header
+     * existed — an empty-string or `undefined` header would be a new value on
+     * the wire for every reply in the product.
+     */
+    it('omits the DID header entirely when the actor has no linked identity', async () => {
+        const fetchMock = vi.fn().mockResolvedValue(jsonUpstream({ success: true, data: { postId: 'p1' } }));
+        vi.stubGlobal('fetch', fetchMock);
+
+        await mkJsonApp('POST', '/api/v1/posts', {
+            body: { text: 'hi' },
+            actingActor: 'u-replier',
+        }).request('/t');
+
+        const headers = fetchMock.mock.calls[0][1].headers as Record<string, string>;
+        expect(headers['X-Antiphony-Acting-Actor']).toBe('u-replier');
+        expect('X-Antiphony-Acting-Actor-Did' in headers).toBe(false);
+    });
+
     it('relays a non-2xx upstream envelope as { ok: false, errorBody }', async () => {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
             jsonUpstream({ success: false, error: { message: 'Only the thread participants can reply here' } }, 403),
