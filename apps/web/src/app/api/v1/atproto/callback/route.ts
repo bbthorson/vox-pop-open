@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { randomBytes } from 'node:crypto';
 import { getAtprotoOAuthClient } from '@/lib/atproto/client';
 import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 import logger from '@vox-pop/web-api/logger';
@@ -24,12 +25,47 @@ export const dynamic = 'force-dynamic';
  *     `/complete-atproto-login`, where the client exchanges it for a full
  *     Firebase session.
  *
+ *   - **`'login-mobile'`:** the same login, driven by apps/mobile through an
+ *     in-app browser. The cookie handoff above is unavailable — the browser's
+ *     cookie jar is not reachable from the app's `fetch` — so the custom token
+ *     is stashed in the BFF's one-time-code store and the app receives only the
+ *     code, over the `voxpop://auth/callback` deep link.
+ *
  * Stays on apps/web because the OAuth callback URL is PDS-registered to this
  * origin. Both write operations are delegated to the BFF's system endpoints —
  * apps/web has no direct Firestore access here.
  */
 
 const SYSTEM_CALL_TIMEOUT_MS = 5_000;
+
+/**
+ * Deep-link target for the mobile handoff.
+ *
+ * **A hardcoded constant, deliberately — never read a redirect target from
+ * `state`.** `state` originates in an unauthenticated `authorize-login` request,
+ * so honouring a URL from it would turn this route into an open redirect that
+ * hands an attacker a Firebase custom token. The branch below keys on `mode`
+ * alone for the same reason.
+ *
+ * Matches the intent filter in `apps/mobile/app.json` (`scheme: "voxpop"`,
+ * `host: "auth"`) and the `returnUrl` the app passes to
+ * `WebBrowser.openAuthSessionAsync`.
+ */
+const MOBILE_DEEP_LINK = 'voxpop://auth/callback';
+
+/**
+ * 302 to a custom-scheme URL.
+ *
+ * `NextResponse.redirect()` validates its argument as an http(s) URL and
+ * rejects `voxpop://`, so set the Location header directly.
+ */
+function deepLinkRedirect(params: Record<string, string>): NextResponse {
+    const query = new URLSearchParams(params).toString();
+    return new NextResponse(null, {
+        status: 302,
+        headers: { Location: `${MOBILE_DEEP_LINK}?${query}` },
+    });
+}
 
 /**
  * Base URL for the AT Proto identity system endpoints. These moved off core-api
@@ -106,6 +142,46 @@ async function signInWithAtprotoDid(
     return { ok: true, customToken: json.data?.customToken };
 }
 
+/**
+ * Park a custom token in the BFF's one-time-code store and return the code.
+ *
+ * The code is 32 random bytes so it survives being visible in a deep link that
+ * a hostile app on the same device could observe; the `verifier` — which that
+ * app never sees, since it only ever travelled app→apps/web over TLS — is what
+ * actually authorises the redemption.
+ */
+async function storeHandoffCode(
+    customToken: string,
+    verifier: string,
+): Promise<{ ok: boolean; code?: string; reason?: string }> {
+    const base = atprotoSystemBase();
+    const systemToken = process.env.SYSTEM_AUTH_TOKEN;
+    if (!base || !systemToken) return { ok: false, reason: 'misconfig' };
+
+    const code = randomBytes(32).toString('base64url');
+    const url = `${base.replace(/\/$/, '')}/api/v1/system/atproto-handoff/${encodeURIComponent(code)}`;
+
+    let res: Response;
+    try {
+        res = await fetch(url, {
+            method: 'PUT',
+            headers: { Authorization: `Bearer ${systemToken}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ customToken, verifier }),
+            signal: AbortSignal.timeout(SYSTEM_CALL_TIMEOUT_MS),
+        });
+    } catch (err) {
+        logger.error({ err }, '[AT Proto] handoff store HTTP failed');
+        return { ok: false, reason: 'transport' };
+    }
+
+    if (!res.ok) {
+        const body = await res.text().catch(() => '');
+        logger.error({ status: res.status, body }, '[AT Proto] handoff store rejected');
+        return { ok: false, reason: `upstream_${res.status}` };
+    }
+    return { ok: true, code };
+}
+
 export async function GET(req: NextRequest) {
     const params = req.nextUrl.searchParams;
 
@@ -118,7 +194,7 @@ export async function GET(req: NextRequest) {
             return NextResponse.redirect(new URL('/settings?atproto=error&reason=missing_state', APP_CONFIG.BASE_URL));
         }
 
-        let decoded: { mode?: string; uid?: string; handle?: string } | null = null;
+        let decoded: { mode?: string; uid?: string; handle?: string; verifier?: string } | null = null;
         try {
             const payload = JSON.parse(Buffer.from(state, 'base64url').toString());
             if (payload && typeof payload === 'object') decoded = payload;
@@ -131,9 +207,35 @@ export async function GET(req: NextRequest) {
             return NextResponse.redirect(new URL('/login?error=atproto_invalid_state', APP_CONFIG.BASE_URL));
         }
 
-        const { mode, uid, handle: inputHandle } = decoded;
+        const { mode, uid, handle: inputHandle, verifier } = decoded;
         const did = session.did;
         const handle = inputHandle ?? '';
+
+        // ── Mobile login flow (mode === 'login-mobile') ────────────────────────
+        if (mode === 'login-mobile') {
+            try {
+                if (!verifier) {
+                    logger.error('[AT Proto] mobile callback missing verifier in state');
+                    return deepLinkRedirect({ error: 'missing_verifier' });
+                }
+
+                const result = await signInWithAtprotoDid(did, handle);
+                if (!result.ok || !result.customToken) {
+                    return deepLinkRedirect({ error: result.reason ?? 'signin_failed' });
+                }
+
+                const stored = await storeHandoffCode(result.customToken, verifier);
+                if (!stored.ok || !stored.code) {
+                    return deepLinkRedirect({ error: stored.reason ?? 'handoff_failed' });
+                }
+
+                logger.info({ did }, '[AT Proto] mobile login: handoff code stored, deep-linking');
+                return deepLinkRedirect({ code: stored.code });
+            } catch (mobileErr) {
+                logger.error({ err: mobileErr }, '[AT Proto] Mobile login flow failed unexpectedly');
+                return deepLinkRedirect({ error: 'signin_failed' });
+            }
+        }
 
         // ── Login flow (mode === 'login') ──────────────────────────────────────
         if (mode === 'login') {

@@ -41,6 +41,29 @@ function makeState(payload: { uid: string; handle: string }): string {
     return Buffer.from(JSON.stringify(payload)).toString('base64url');
 }
 
+/** State for the mobile handoff flow — arbitrary keys, so rogue ones can be tested. */
+function makeMobileState(payload: Record<string, unknown>): string {
+    return Buffer.from(JSON.stringify({ mode: 'login-mobile', ...payload })).toString('base64url');
+}
+
+const VERIFIER = 'aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5bC7dE9f';
+
+/** A 200 from `POST /system/atproto/signin`. */
+function signinOk(customToken = 'custom-token-abc'): Response {
+    return new Response(JSON.stringify({ success: true, data: { customToken, uid: 'u1' } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+    });
+}
+
+/** A 200 from `PUT /system/atproto-handoff/:code`. */
+function handoffOk(): Response {
+    return new Response(JSON.stringify({ success: true, data: null }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+    });
+}
+
 describe('GET /api/v1/atproto/callback', () => {
     it('redirects to error when state is missing', async () => {
         mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state: null });
@@ -145,5 +168,115 @@ describe('GET /api/v1/atproto/callback', () => {
         const res = await GET(req);
         expect(res.status).toBe(307);
         expect(res.headers.get('location')).toContain('atproto=error');
+    });
+
+    describe("mode: 'login-mobile'", () => {
+        async function callWithState(state: string) {
+            mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
+            const req = new NextRequest(
+                `http://localhost/api/v1/atproto/callback?code=abc&state=${state}`,
+            );
+            return GET(req);
+        }
+
+        it('stores the token under a fresh code and deep-links it to the app', async () => {
+            fetchMock.mockResolvedValueOnce(signinOk()).mockResolvedValueOnce(handoffOk());
+
+            const res = await callWithState(
+                makeMobileState({ handle: 'brad.bsky.social', verifier: VERIFIER }),
+            );
+
+            expect(res.status).toBe(302);
+            const location = res.headers.get('location') ?? '';
+            expect(location.startsWith('voxpop://auth/callback?')).toBe(true);
+
+            // The code the app receives must be the one the BFF was told about.
+            const code = new URL(location).searchParams.get('code');
+            expect(code).toBeTruthy();
+
+            const [handoffUrl, handoffInit] = fetchMock.mock.calls[1];
+            expect(handoffUrl).toBe(
+                `http://bff.test/api/v1/system/atproto-handoff/${encodeURIComponent(code as string)}`,
+            );
+            expect((handoffInit as RequestInit).method).toBe('PUT');
+            expect(JSON.parse((handoffInit as RequestInit).body as string)).toEqual({
+                customToken: 'custom-token-abc',
+                verifier: VERIFIER,
+            });
+
+            // The custom token itself must never reach the deep link.
+            expect(location).not.toContain('custom-token-abc');
+        });
+
+        it('ignores a redirect target smuggled into state — the deep link is hardcoded', async () => {
+            fetchMock.mockResolvedValueOnce(signinOk()).mockResolvedValueOnce(handoffOk());
+
+            const res = await callWithState(
+                makeMobileState({
+                    handle: 'brad.bsky.social',
+                    verifier: VERIFIER,
+                    // `state` comes from an unauthenticated authorize-login call,
+                    // so an attacker controls these. Honouring either would hand
+                    // them the sign-in.
+                    redirectUri: 'evil://steal/callback',
+                    returnUrl: 'https://evil.example/callback',
+                }),
+            );
+
+            const location = res.headers.get('location') ?? '';
+            expect(location.startsWith('voxpop://auth/callback?')).toBe(true);
+            expect(location).not.toContain('evil');
+        });
+
+        it('deep-links an error when state carries no verifier', async () => {
+            const res = await callWithState(makeMobileState({ handle: 'brad.bsky.social' }));
+
+            expect(res.status).toBe(302);
+            expect(res.headers.get('location')).toBe(
+                'voxpop://auth/callback?error=missing_verifier',
+            );
+            // Nothing was minted — the flow stops before signin.
+            expect(fetchMock).not.toHaveBeenCalled();
+        });
+
+        it('deep-links an error when the BFF signin fails', async () => {
+            fetchMock.mockResolvedValueOnce(
+                new Response(JSON.stringify({ success: false }), { status: 500 }),
+            );
+
+            const res = await callWithState(
+                makeMobileState({ handle: 'brad.bsky.social', verifier: VERIFIER }),
+            );
+
+            expect(res.status).toBe(302);
+            expect(res.headers.get('location')).toContain('error=upstream_500');
+        });
+
+        it('deep-links an error when the handoff store rejects', async () => {
+            fetchMock
+                .mockResolvedValueOnce(signinOk())
+                .mockResolvedValueOnce(
+                    new Response(JSON.stringify({ success: false }), { status: 400 }),
+                );
+
+            const res = await callWithState(
+                makeMobileState({ handle: 'brad.bsky.social', verifier: VERIFIER }),
+            );
+
+            expect(res.status).toBe(302);
+            expect(res.headers.get('location')).toContain('error=upstream_400');
+        });
+
+        it('does not set the web flow\'s pending-token cookie', async () => {
+            fetchMock.mockResolvedValueOnce(signinOk()).mockResolvedValueOnce(handoffOk());
+
+            const res = await callWithState(
+                makeMobileState({ handle: 'brad.bsky.social', verifier: VERIFIER }),
+            );
+
+            // The cookie is unreachable from a native app; leaving one set would
+            // park a live custom token in the in-app browser for its lifetime.
+            expect(res.cookies.get('__atproto_pending_token')).toBeUndefined();
+        });
     });
 });

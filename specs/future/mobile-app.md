@@ -426,8 +426,11 @@ instead of a workspace link.
 Design captured here; code is a later round.
 
 **Phase 0 — Greenfield skeleton + local-first contacts core**
-- New Expo app (CNG/prebuild): expo-router, theme port, Firebase phone auth (kept), api-client +
-  telephony-client ports.
+- New Expo app (CNG/prebuild): expo-router, theme port, Firebase auth, api-client +
+  telephony-client ports. *(Originally "Firebase phone auth (kept)". Superseded 2026-07-31 —
+  AT Protocol is now the primary sign-in and phone the linked secondary; see § 12. Phone auth is
+  kept in the sense that matters: it is still the mechanism, just behind Settings rather than at
+  the front door.)*
 - op-sqlite schema + FTS5 (§ 4); sync engine (outbox write-behind + pull/reconcile).
 - `expo-contacts` import → local contacts; contact list + detail (the "contacts app").
 - Lifecycle + Attic (main list hides archived; search includes it).
@@ -516,6 +519,23 @@ near-term design doesn't foreclose it.
   prompt page; multiple live prompts (and the keypad extension menu) are paid. Recorded in
   `docs/feature-gates.md`; ships ungated per policy. No grandfathering question — there are no live
   free users pre-beta, so the hard limit applies from day one.
+- **2026-07-31:** **Mobile sign-in is AT-Proto-primary, phone-secondary**, via a **web-brokered
+  handoff**. This resolves a contradiction: the Phase-0 scaffold's code comments
+  (`app/login.tsx`, `src/auth/dev-login.ts`) said Phase 2 would replace phone OTP with AT-Proto
+  OAuth, while § 10 above said "Firebase phone auth (kept)" and no decision here covered it.
+  Mechanism: the app posts a handle + a locally-generated `verifier` to apps/web's
+  `authorize-login`, drives PDS consent through `expo-web-browser`, and apps/web's callback parks
+  the minted Firebase custom token in a BFF one-time-code store and deep-links only the code back
+  over `voxpop://auth/callback`; the app redeems it via `exchange-code`. The verifier never
+  appears in the deep link, which is what stops another app that registered the `voxpop://` scheme
+  from spending an intercepted code. Native `@atproto/oauth-client-expo` was rejected for now —
+  the BFF authenticates Firebase ID tokens and Antiphony holds the PDS session server-side, so a
+  device-held DPoP session buys nothing today, and it would cost a new native dep plus a second
+  client-metadata doc with a reverse-domain redirect URI. **Consequence:** an account can now
+  exist with no phone number, so `LinkPhoneCard` in Settings is load-bearing, not a nicety —
+  forwarding (§ 2), the discovery directory (§ 7) and voicemail↔reply identity all key on the
+  number. *Hardening not yet done:* Android App Links (`assetlinks.json` + a verified `https://`
+  redirect) would remove scheme-hijacking structurally and reduce the verifier to belt-and-braces.
 - **2026-07-19:** **Capture-all mechanism resolved** against the Android `CallScreeningService`
   docs: the API cannot redirect/forward/answer an incoming call, so native screening *decides*
   (reject within the 5-second `respondToCall` window, from the local screening cache) and

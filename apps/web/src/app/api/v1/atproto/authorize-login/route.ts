@@ -8,6 +8,15 @@ export const dynamic = 'force-dynamic';
 
 const BodySchema = z.object({
     handle: z.string().min(3, 'Handle is required'),
+    /** Present only for apps/mobile — see the `login-mobile` note below. */
+    client: z.literal('mobile').optional(),
+    /**
+     * The mobile handoff secret. 32 random bytes base64url is 43 chars; the
+     * floor sits below that so a future encoding change doesn't start
+     * rejecting valid verifiers, while still refusing a guessable value.
+     * Mirrors `VERIFIER_MIN_LENGTH` in the BFF's `system-atproto-handoff.ts`.
+     */
+    verifier: z.string().min(32).max(512).optional(),
 });
 
 /**
@@ -19,6 +28,19 @@ const BodySchema = z.object({
  * can distinguish this from the "connect Bluesky to existing account" flow.
  *
  * Returns the PDS authorization URL; the caller redirects the user there.
+ *
+ * ## `client: 'mobile'`
+ *
+ * apps/mobile drives the same ceremony through an in-app browser, but can't
+ * read the HttpOnly cookie the `'login'` mode finishes with (see the callback
+ * route). Passing `client: 'mobile'` plus a `verifier` switches the callback to
+ * `mode: 'login-mobile'`, which hands the app a one-time code over the
+ * `voxpop://auth/callback` deep link instead.
+ *
+ * **The verifier is safe to carry in `state`.** `@atproto/oauth-client` stores
+ * `options.state` server-side as `appState` in the stateStore (our BFF's
+ * `atproto_oauth_states` collection) and puts only a random nonce on the wire,
+ * so it never reaches the PDS.
  */
 export async function POST(req: NextRequest) {
     const rateLimitResult = await rateLimit(req, RATE_LIMITS.auth);
@@ -36,11 +58,21 @@ export async function POST(req: NextRequest) {
         return jsonError('Invalid handle', 400);
     }
 
-    const { handle } = validation.data;
+    const { handle, client: callerClient, verifier } = validation.data;
+
+    // A mobile flow without a verifier can't complete the handoff — the
+    // exchange would have nothing to authenticate against. Reject here rather
+    // than let it fail three hops later at `exchange-code`.
+    if (callerClient === 'mobile' && !verifier) {
+        return jsonError('verifier is required for the mobile flow', 400);
+    }
 
     try {
         const client = getAtprotoOAuthClient();
-        const statePayload = JSON.stringify({ mode: 'login', handle });
+        const statePayload =
+            callerClient === 'mobile'
+                ? JSON.stringify({ mode: 'login-mobile', handle, verifier })
+                : JSON.stringify({ mode: 'login', handle });
         const state = Buffer.from(statePayload).toString('base64url');
         const url = await client.authorize(handle, { scope: 'atproto', state });
         return jsonData({ url: url.toString() });

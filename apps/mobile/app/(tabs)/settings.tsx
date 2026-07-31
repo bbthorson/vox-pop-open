@@ -1,26 +1,32 @@
 import { ChevronRight, LogOut, PhoneForwarded, ShieldCheck, Voicemail } from 'lucide-react-native';
 import { useAuth } from '@/auth/AuthContext';
+import { LinkPhoneCard } from '@/components/LinkPhoneCard';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { Pressable, ScrollView, Text, View } from '@/tw';
 
 /**
  * Settings tab — the control surface for the call-killer (spec § 10, Phase 1).
  *
- * These rows are the Phase-1 build targets, stubbed now as navigation landmarks
- * (stub-UI-defer-wiring): each opens a screen wired against a shipped backend.
+ * `LinkPhoneCard` is the one *wired* thing here, and it sits above the rest on
+ * purpose: with AT Protocol as the primary sign-in an account can have no phone
+ * number, and every row below it is inert until one exists (§ 2, § 7).
+ *
+ * The rows themselves are Phase-1 build targets, stubbed now as navigation
+ * landmarks (stub-UI-defer-wiring): each opens a screen wired against a shipped
+ * backend.
  *   - Call forwarding → apps/telephony forwarding setup/verify (§ 2.1).
  *   - Screening allowlist → BFF /users/me/screening (§ 6).
  *   - Voicemail routing → BFF /users/me/voicemail default+extensions (§ 2.0);
  *     the extension menu is effectively paid-tier (free = one live prompt).
  */
 export default function SettingsScreen() {
-    const { user, signOut } = useAuth();
+    const { signOut } = useAuth();
     // lucide takes a `color` string, so icons read the generated palette.
     const colors = useThemeColors();
 
     return (
         <ScrollView className="flex-1 bg-background" contentContainerClassName="gap-6 p-4">
-            <Text className="text-base text-muted-foreground">{user?.phoneNumber ?? 'Signed in'}</Text>
+            <LinkPhoneCard />
 
             <View className="overflow-hidden rounded-xl border border-border">
                 <SettingsRow

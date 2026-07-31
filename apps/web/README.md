@@ -68,6 +68,7 @@ These endpoints are internal helper APIs for the Creator Dashboard BFF:
     *   `GET /api/v1/atproto/callback`: OAuth callback endpoint that handles authorization code swap.
     *   `GET /api/v1/atproto/client-metadata.json`: Exposes the AT Protocol OAuth client metadata document.
     *   `GET /api/v1/atproto/consume-token`: Swaps the temporary login token for session credentials.
+    *   `POST /api/v1/atproto/exchange-code`: apps/mobile's counterpart to `consume-token` — redeems the one-time handoff code from the `voxpop://auth/callback` deep link for a Firebase custom token. A native app cannot read the HttpOnly cookie `consume-token` relies on.
     *   `POST /api/v1/atproto/publish-prompt`: Publishes prompt updates/actions to the user's AT Protocol feed.
 *   **oEmbed**:
     *   `GET /api/oembed`: Implements the oEmbed provider specification to return iframe embed codes for voice prompts.

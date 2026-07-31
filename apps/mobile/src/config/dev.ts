@@ -1,11 +1,11 @@
 /**
  * Local-development configuration.
  *
- * Everything here exists to serve one thing: the `__DEV__` dev-login button on
- * the sign-in screen (see `src/auth/dev-login.ts`). That button lets Phases 3–6
- * — the replies inbox, prompts, relationships, settings — be built and demoed
- * against real seeded data *before* the AT-Proto OAuth handoff of Phase 2
- * exists, so the riskiest phase stops blocking every other phase.
+ * Everything here exists to serve the `__DEV__` dev-login button on the sign-in
+ * screen (see `src/auth/dev-login.ts`). That button lets Phases 3–6 — the
+ * replies inbox, prompts, relationships, settings — be built and demoed against
+ * real seeded data without standing up a tunnel for the AT-Proto OAuth flow
+ * every time.
  *
  * **Kept free of react-native imports on purpose.** The URL derivation below is
  * the part with edge cases worth pinning, and vitest here runs in a node
@@ -14,18 +14,17 @@
  * instead, which keeps this file testable.
  */
 
+import { WEB_URL } from './app';
+
 /** The Firebase Auth emulator's port, per firebase.json's `emulators.auth`. */
 const AUTH_EMULATOR_PORT = 9099;
 
 /**
- * The apps/web origin. Distinct from `EXPO_PUBLIC_API_URL` (the BFF): the
- * dev-login route and the Phase-2 AT-Proto `authorize-login`/`exchange-code`
- * routes are same-origin Next handlers that live on apps/web, not on the BFF.
- *
- * On a physical device this MUST be the LAN IP of the machine running the
- * stack. `localhost` there is the *phone's* loopback.
+ * Re-exported from `config/app.ts`, where it now lives — the apps/web origin
+ * stopped being a dev-only concern when AT-Proto sign-in shipped. Kept exported
+ * here so existing importers don't have to care which module owns it.
  */
-export const WEB_URL = (process.env.EXPO_PUBLIC_WEB_URL ?? '').replace(/\/$/, '');
+export { WEB_URL };
 
 /**
  * Mirrors apps/web's `NEXT_PUBLIC_USE_FIREBASE_EMULATOR`. Opt-in rather than

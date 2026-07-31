@@ -26,6 +26,7 @@ import { systemAtprotoStateRoute } from './adapters/inbound/rest/system-atproto-
 import { systemAtprotoSessionRoute } from './adapters/inbound/rest/system-atproto-session.js';
 import { systemBlueskyIdentityRoute } from './adapters/inbound/rest/system-bluesky-identity.js';
 import { systemAtprotoSigninRoute } from './adapters/inbound/rest/system-atproto-signin.js';
+import { systemAtprotoHandoffRoute } from './adapters/inbound/rest/system-atproto-handoff.js';
 import { systemAuthMintRoute } from './adapters/inbound/rest/system-auth-mint.js';
 import { systemUsersRoute } from './adapters/inbound/rest/system-users.js';
 import { systemVoicemailRoute } from './adapters/inbound/rest/system-voicemail.js';
@@ -291,6 +292,12 @@ export function app(): OpenAPIHono {
     // SA to have Service Account Token Creator (see the route's ops note).
     a.route('/api/v1/system/users', systemBlueskyIdentityRoute);
     a.route('/api/v1/system/atproto', systemAtprotoSigninRoute);
+
+    // One-time-code store for the mobile AT Proto login handoff. apps/web's
+    // callback writes the custom token here and deep-links the code to the app;
+    // apps/web's public `exchange-code` route redeems it. System-auth only —
+    // this hands out custom tokens, so it has no public face.
+    a.route('/api/v1/system/atproto-handoff', systemAtprotoHandoffRoute);
 
     // System-auth user reads/mints (F7 C) — `GET /:uid` closes telephony's
     // uid-lookup gap (the public route resolves handles only), and
