@@ -1,4 +1,4 @@
-import { NodeOAuthClient, type NodeSavedState, type NodeSavedStateStore, type NodeSavedSession, type NodeSavedSessionStore } from '@atproto/oauth-client-node';
+import { NodeOAuthClient, oauthRedirectUriSchema, type OAuthRedirectUri, type NodeSavedState, type NodeSavedStateStore, type NodeSavedSession, type NodeSavedSessionStore } from '@atproto/oauth-client-node';
 import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 import logger from '@vox-pop/web-api/logger';
 import { encryptSession, decryptSession } from './session-crypto';
@@ -208,43 +208,114 @@ function createHttpSessionStore(): NodeSavedSessionStore {
 
 let _client: NodeOAuthClient | null = null;
 
+/** Browser (cookie-handoff) callback path. `redirect_uris[0]` — the default. */
+export const ATPROTO_CALLBACK_PATH = '/api/v1/atproto/callback';
+
+/**
+ * apps/mobile (one-time-code handoff) callback path.
+ *
+ * **Mobile gets its own redirect URI so the callback knows the client from the
+ * request path alone, before any state decoding.** The shared route can only
+ * learn it is serving mobile by decoding `appState`, which happens *after*
+ * `client.callback()` — so any failure inside that call (an expired or already
+ * consumed authorization session, the most likely real-world error) lands in a
+ * catch block that cannot tell mobile from web, and redirects to an http(s)
+ * page. A native in-app browser has no handler for that: `openAuthSessionAsync`
+ * resolves only on the registered deep link or a manual dismiss, so the app
+ * hangs on a spinner showing a web settings page. Splitting the path fixes that
+ * structurally rather than with another catch block.
+ */
+export const ATPROTO_MOBILE_CALLBACK_PATH = '/api/v1/atproto/callback/mobile';
+
+/**
+ * Origin the loopback client registers its redirects on.
+ *
+ * The AT Protocol OAuth spec's development profile permits `http://localhost`
+ * client IDs without hosted metadata, but the redirect targets must be literal
+ * loopback IPs — `localhost` is not accepted there. Hence 127.0.0.1 even when
+ * `APP_CONFIG.BASE_URL` says `localhost`.
+ */
+const LOOPBACK_ORIGIN = 'http://127.0.0.1:3000';
+
+function isLoopbackBase(baseUrl: string): boolean {
+    return baseUrl.includes('localhost') || baseUrl.includes('127.0.0.1');
+}
+
+/**
+ * The two registered redirect URIs, browser first.
+ *
+ * Order is load-bearing: `client.authorize()` defaults to `redirect_uris[0]`
+ * when no explicit `redirect_uri` is passed, so the browser flow keeps working
+ * untouched and only the mobile caller has to opt in.
+ *
+ * Each URI is narrowed through the library's own `oauthRedirectUriSchema`
+ * rather than cast: the OAuth types model a redirect URI as a template-literal
+ * union (loopback IP, https, or a reverse-DNS custom scheme), and parsing is
+ * what turns our runtime-built string into that type honestly. It also means a
+ * malformed `BASE_URL` — plain `http://` on a non-loopback host, say — fails
+ * loudly here instead of being rejected later by the PDS.
+ */
+export function atprotoRedirectUris(baseUrl: string): [OAuthRedirectUri, ...OAuthRedirectUri[]] {
+    const origin = isLoopbackBase(baseUrl) ? LOOPBACK_ORIGIN : baseUrl;
+    return [
+        oauthRedirectUriSchema.parse(`${origin}${ATPROTO_CALLBACK_PATH}`),
+        oauthRedirectUriSchema.parse(`${origin}${ATPROTO_MOBILE_CALLBACK_PATH}`),
+    ];
+}
+
+/** The redirect URI apps/mobile authorizes against. */
+export function atprotoMobileRedirectUri(): OAuthRedirectUri {
+    return atprotoRedirectUris(APP_CONFIG.BASE_URL)[1];
+}
+
+/**
+ * Build the OAuth client metadata.
+ *
+ * Exported so `/api/v1/atproto/client-metadata.json` serves exactly what the
+ * client authorizes with — these were two independent literals before, which is
+ * how `redirect_uris` drifts between what the PDS validates and what we send.
+ */
+export function buildAtprotoClientMetadata(baseUrl: string) {
+    const redirectUris = atprotoRedirectUris(baseUrl);
+    const shared = {
+        client_name: APP_CONFIG.NAME,
+        redirect_uris: redirectUris,
+        scope: 'atproto',
+        grant_types: ['authorization_code'] as ['authorization_code'],
+        response_types: ['code'] as ['code'],
+        token_endpoint_auth_method: 'none' as const,
+        application_type: 'web' as const,
+        dpop_bound_access_tokens: true,
+    };
+
+    if (isLoopbackBase(baseUrl)) {
+        // Development profile: the client_id *is* the metadata. `redirect_uri`
+        // repeats once per registered URI — the spec models it as a multi-valued
+        // query parameter, not a JSON array.
+        const encoded = redirectUris.map((uri) => `redirect_uri=${encodeURIComponent(uri)}`).join('&');
+        return {
+            ...shared,
+            client_id: `http://localhost?${encoded}&scope=${encodeURIComponent('atproto')}`,
+            client_uri: LOOPBACK_ORIGIN,
+        };
+    }
+
+    // Production: client_id is the URL this metadata is hosted at.
+    return {
+        ...shared,
+        client_id: `${baseUrl}${ATPROTO_CLIENT_METADATA_PATH}`,
+        client_uri: baseUrl,
+    };
+}
+
+/** Where the hosted metadata lives; doubles as the production `client_id`. */
+export const ATPROTO_CLIENT_METADATA_PATH = '/api/v1/atproto/client-metadata.json';
+
 export function getAtprotoOAuthClient(): NodeOAuthClient {
     if (_client) return _client;
 
-    const baseUrl = APP_CONFIG.BASE_URL;
-    const isLocalDev = baseUrl.includes('localhost') || baseUrl.includes('127.0.0.1');
-
-    const clientMetadata = isLocalDev
-        ? {
-            // Loopback client for local development
-            // AT Protocol spec allows http://127.0.0.1 without hosted metadata
-            client_name: APP_CONFIG.NAME,
-            client_id: `http://localhost?redirect_uri=${encodeURIComponent('http://127.0.0.1:3000/api/v1/atproto/callback')}&scope=${encodeURIComponent('atproto')}`,
-            client_uri: 'http://127.0.0.1:3000',
-            redirect_uris: ['http://127.0.0.1:3000/api/v1/atproto/callback'] as [string],
-            scope: 'atproto',
-            grant_types: ['authorization_code'] as ['authorization_code'],
-            response_types: ['code'] as ['code'],
-            token_endpoint_auth_method: 'none' as const,
-            application_type: 'web' as const,
-            dpop_bound_access_tokens: true,
-        }
-        : {
-            // Production: client_id is the URL where client metadata is hosted
-            client_name: APP_CONFIG.NAME,
-            client_id: `${baseUrl}/api/v1/atproto/client-metadata.json`,
-            client_uri: baseUrl,
-            redirect_uris: [`${baseUrl}/api/v1/atproto/callback`] as [string],
-            scope: 'atproto',
-            grant_types: ['authorization_code'] as ['authorization_code'],
-            response_types: ['code'] as ['code'],
-            token_endpoint_auth_method: 'none' as const,
-            application_type: 'web' as const,
-            dpop_bound_access_tokens: true,
-        };
-
     _client = new NodeOAuthClient({
-        clientMetadata,
+        clientMetadata: buildAtprotoClientMetadata(APP_CONFIG.BASE_URL),
         stateStore: createHttpStateStore(),
         sessionStore: createHttpSessionStore(),
     });

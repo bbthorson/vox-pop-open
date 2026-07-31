@@ -20,7 +20,7 @@ describe('deriveAuthEmulatorUrl', () => {
     });
 
     it('refuses to derive from an https origin', () => {
-        // Phase 2 needs a tunnelled apps/web so the PDS can reach the OAuth
+        // AT-Proto sign-in needs a tunnelled apps/web so the PDS can reach the OAuth
         // callback, and that origin is https. useEmulator() only accepts http,
         // so the honest answer is null — the override is the way through.
         expect(deriveAuthEmulatorUrl('https://voxpop.ngrok.app')).toBeNull();

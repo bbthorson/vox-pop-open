@@ -66,6 +66,7 @@ These endpoints are internal helper APIs for the Creator Dashboard BFF:
     *   `POST /api/v1/atproto/authorize-login`: Initiates OAuth authorization flow with Bluesky/AT Protocol.
     *   `POST /api/v1/atproto/authorize`: Redirects to the AT Protocol identity provider.
     *   `GET /api/v1/atproto/callback`: OAuth callback endpoint that handles authorization code swap.
+    *   `GET /api/v1/atproto/callback/mobile`: apps/mobile's OAuth callback, a separately registered `redirect_uri`. Every exit — success or failure — is a 302 to the `voxpop://auth/callback` deep link, which the shared callback above cannot guarantee because it only learns the client is mobile *after* the code exchange. Note the redirect URI must be supplied at both authorize and callback time; the OAuth library does not persist it.
     *   `GET /api/v1/atproto/client-metadata.json`: Exposes the AT Protocol OAuth client metadata document.
     *   `GET /api/v1/atproto/consume-token`: Swaps the temporary login token for session credentials.
     *   `POST /api/v1/atproto/exchange-code`: apps/mobile's counterpart to `consume-token` — redeems the one-time handoff code from the `voxpop://auth/callback` deep link for a Firebase custom token. A native app cannot read the HttpOnly cookie `consume-token` relies on.

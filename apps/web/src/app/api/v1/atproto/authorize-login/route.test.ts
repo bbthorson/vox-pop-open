@@ -16,9 +16,12 @@ vi.mock('@vox-pop/web-api/rate-limit', () => ({
     RATE_LIMITS: MOCK_RATE_LIMITS,
 }));
 
+const MOBILE_REDIRECT_URI = 'http://127.0.0.1:3000/api/v1/atproto/callback/mobile';
+
 const mockAuthorize = vi.fn();
 vi.mock('@/lib/atproto/client', () => ({
     getAtprotoOAuthClient: () => ({ authorize: mockAuthorize }),
+    atprotoMobileRedirectUri: () => MOBILE_REDIRECT_URI,
 }));
 
 import { rateLimit, RATE_LIMITS } from '@vox-pop/web-api/rate-limit';
@@ -30,10 +33,15 @@ function request(body: unknown) {
     return createTestRequest('/api/v1/atproto/authorize-login', { method: 'POST', body });
 }
 
+/** The options object the route handed to `client.authorize`. */
+function capturedOptions(): Record<string, unknown> {
+    const [, options] = mockAuthorize.mock.calls[0];
+    return options as Record<string, unknown>;
+}
+
 /** Decode the `state` the route handed to `client.authorize`. */
 function capturedState(): Record<string, unknown> {
-    const [, options] = mockAuthorize.mock.calls[0];
-    return JSON.parse(Buffer.from((options as { state: string }).state, 'base64url').toString());
+    return JSON.parse(Buffer.from(capturedOptions().state as string, 'base64url').toString());
 }
 
 describe('POST /api/v1/atproto/authorize-login', () => {
@@ -72,6 +80,21 @@ describe('POST /api/v1/atproto/authorize-login', () => {
             handle: 'brad.bsky.social',
             verifier: VERIFIER,
         });
+    });
+
+    it('authorizes the mobile flow against the mobile redirect URI', async () => {
+        await POST(request({ handle: 'brad.bsky.social', client: 'mobile', verifier: VERIFIER }));
+
+        expect(capturedOptions().redirect_uri).toBe(MOBILE_REDIRECT_URI);
+    });
+
+    it('leaves redirect_uri unset for the web flow', async () => {
+        // Unset, not merely different: the library falls back to
+        // `redirect_uris[0]`, so passing nothing is what keeps the browser flow
+        // on the path it already shipped with.
+        await POST(request({ handle: 'brad.bsky.social' }));
+
+        expect(capturedOptions()).not.toHaveProperty('redirect_uri');
     });
 
     it('never leaks the verifier into the web flow state', async () => {

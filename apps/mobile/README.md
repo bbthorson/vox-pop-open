@@ -277,12 +277,19 @@ its `devLogin` import are eliminated from a production bundle.
 cp .env.example .env            # fill BFF/web/telephony hosts
 npm install                     # from the repo root (workspace install)
 npx expo install --fix -w @vox-pop/mobile   # reconcile native dep versions to the SDK
-npm run prebuild -w @vox-pop/mobile         # generate native projects (CNG)
+npm run prebuild -w @vox-pop/mobile         # generate the native project (CNG)
 npm run android  -w @vox-pop/mobile         # build + run on a device/emulator
 npm run typecheck -w @vox-pop/mobile
 npm run lint -w @vox-pop/mobile             # incl. the import firewall
 npm run test -w @vox-pop/mobile
 ```
+
+> **Android only.** `prebuild` passes `-p android` deliberately. The
+> `@react-native-firebase/app` config plugin hard-fails the iOS mod without an
+> `expo.ios.googleServicesFile` + a checked-in `GoogleService-Info.plist`, and
+> neither exists — the product premise (call screening, conditional forwarding)
+> is Android-only anyway. `app.json` keeps its `ios` block so adding the plist
+> is the only step needed if that ever changes.
 
 > Native call interception (`CallScreeningService`, the Truecaller-shaped mode)
 > is **Phase 2, design-only** (spec § 2). Phase 1 diverts only *missed* calls via

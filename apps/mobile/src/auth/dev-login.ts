@@ -5,16 +5,17 @@ import { AUTH_EMULATOR_URL, DEV_LOGIN_CONFIGURED, WEB_URL } from '@/config/dev';
 /**
  * `__DEV__`-only sign-in against apps/web's dev-login route.
  *
- * **Why this exists.** Phase 2 replaces the phone-OTP screen with AT-Proto
- * OAuth, and that flow is the riskiest work in the plan: it spans apps/web, the
- * BFF, a one-time code handoff, and a custom URL scheme. Phases 3–6 — the
- * replies inbox, prompts, relationships, settings — need nothing from it except
- * *a signed-in user*. `apps/web/src/app/api/auth/dev-login/route.ts` returns its
- * `customToken` in the JSON body (line 113), not only as a session cookie,
- * which is exactly the credential `signInWithCustomToken` takes. Combined with
+ * **Why this exists.** The real sign-in path — AT-Proto OAuth via the
+ * web-brokered handoff in `atproto-login.ts` — spans apps/web, the BFF, a
+ * one-time code handoff, and a custom URL scheme, and needs a public tunnel to
+ * exercise end-to-end because the PDS has to reach the callback. The rest of
+ * the app — the replies inbox, prompts, relationships, settings — needs nothing
+ * from it except *a signed-in user*.
+ * `apps/web/src/app/api/auth/dev-login/route.ts` returns its `customToken` in
+ * the JSON body (line 113), not only as a session cookie, which is exactly the
+ * credential `signInWithCustomToken` takes. Combined with
  * `VOXPOP_ANTIPHONY_STUB=true` in `npm run dev:stack`, that puts the app in
- * front of real seeded prompts and replies on day one and lets Phase 2 proceed
- * in parallel on a different surface.
+ * front of real seeded prompts and replies without standing up a tunnel first.
  *
  * **Scope.** The route signs in as one fixed test user — uid
  * `dev-test-user-001`, handle `devtester` — which is the same user
@@ -22,7 +23,7 @@ import { AUTH_EMULATOR_URL, DEV_LOGIN_CONFIGURED, WEB_URL } from '@/config/dev';
  * no user selection here and there should not be; `seed-user-jane` exists as a
  * *replier* in those fixtures, not as a second inbox to log into.
  *
- * **This is not the Phase-2 auth path and must never become it.** The route is
+ * **This is not the real auth path and must never become it.** The route is
  * hard-404'd outside development-with-emulators, so there is no production
  * surface to attack, but the guards below are restated locally anyway: a
  * function that mints a session for a known uid should not rely on a server it

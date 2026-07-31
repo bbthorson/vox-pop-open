@@ -46,8 +46,9 @@ export const USE_FIREBASE_EMULATOR = process.env.EXPO_PUBLIC_USE_FIREBASE_EMULAT
  *
  * 1. **`http://` only.** `auth().useEmulator()` parses with
  *    `/^http:\/\/([\w\d-.]+):(\d+)$/` and throws otherwise. So an `https` web
- *    origin — which is what Phase 2's ngrok/cloudflared tunnel needs, since the
- *    PDS has to reach the OAuth callback — cannot be derived from. That returns
+ *    origin — which is what the AT-Proto sign-in flow's ngrok/cloudflared tunnel
+ *    needs, since the PDS has to reach the OAuth callback — cannot be derived
+ *    from. That returns
  *    `null` here, and the explicit override is the way through.
  * 2. **Any port on the input is discarded**, not preserved: apps/web is :3000,
  *    the emulator is :9099.

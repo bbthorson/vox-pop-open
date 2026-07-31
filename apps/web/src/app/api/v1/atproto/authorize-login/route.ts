@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { getAtprotoOAuthClient } from '@/lib/atproto/client';
+import { atprotoMobileRedirectUri, getAtprotoOAuthClient } from '@/lib/atproto/client';
 import { rateLimit, RATE_LIMITS } from '@vox-pop/web-api/rate-limit';
 import { jsonData, jsonError } from '@vox-pop/web-api/route-envelope';
 import { z } from 'zod';
@@ -69,12 +69,20 @@ export async function POST(req: NextRequest) {
 
     try {
         const client = getAtprotoOAuthClient();
-        const statePayload =
-            callerClient === 'mobile'
-                ? JSON.stringify({ mode: 'login-mobile', handle, verifier })
-                : JSON.stringify({ mode: 'login', handle });
+        const isMobile = callerClient === 'mobile';
+        const statePayload = isMobile
+            ? JSON.stringify({ mode: 'login-mobile', handle, verifier })
+            : JSON.stringify({ mode: 'login', handle });
         const state = Buffer.from(statePayload).toString('base64url');
-        const url = await client.authorize(handle, { scope: 'atproto', state });
+        // Mobile authorizes against its own registered redirect URI so the
+        // callback can dispatch on path — see ATPROTO_MOBILE_CALLBACK_PATH.
+        // Omitting it for the browser flow leaves `redirect_uris[0]` in play,
+        // which is the behaviour that shipped.
+        const url = await client.authorize(handle, {
+            scope: 'atproto',
+            state,
+            ...(isMobile ? { redirect_uri: atprotoMobileRedirectUri() } : {}),
+        });
         return jsonData({ url: url.toString() });
     } catch (error) {
         const message = error instanceof Error ? error.message : 'Failed to initiate Bluesky login';

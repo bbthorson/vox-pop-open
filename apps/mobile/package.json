@@ -6,7 +6,7 @@
     "start": "expo start --dev-client",
     "android": "expo run:android",
     "ios": "expo run:ios",
-    "prebuild": "expo prebuild --clean",
+    "prebuild": "expo prebuild --clean -p android",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
