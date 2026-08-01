@@ -1,7 +1,7 @@
 'use client';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { ReactNode, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
 /**
  * React Query provider for the public capture surface. Standalone copy (not

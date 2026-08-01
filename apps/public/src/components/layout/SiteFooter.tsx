@@ -1,0 +1,77 @@
+import { Container } from '@/components/layout/Container';
+import { APP_CONFIG } from '@vox-pop/web-api/config/app';
+
+type FooterLink = { label: string; href: string; external?: boolean };
+
+const footerColumns: { title: string; links: FooterLink[] }[] = [
+  {
+    title: 'Product',
+    links: [
+      { label: 'For Creators', href: '/' },
+      { label: 'For Networks', href: '/growth' },
+      { label: 'Pricing', href: '/pricing' },
+      { label: 'Help', href: '/help' },
+    ],
+  },
+  {
+    title: 'Open Source',
+    links: [
+      { label: 'Antiphony Docs', href: APP_CONFIG.DOCS_URL, external: true },
+    ],
+  },
+  {
+    title: 'Legal',
+    links: [
+      { label: 'Privacy', href: '/privacy' },
+      { label: 'Terms', href: '/terms' },
+    ],
+  },
+];
+
+export default function SiteFooter() {
+  return (
+    <footer className="border-t border-border py-8 md:py-12 bg-background">
+      <Container size="lg">
+        <div className="flex flex-col md:flex-row justify-between gap-8">
+          <div className="flex flex-col gap-2">
+            <span className="font-bold text-foreground">{APP_CONFIG.NAME}</span>
+            <p className="text-sm text-muted-foreground">
+              &copy; {new Date().getFullYear()} {APP_CONFIG.NAME}. All rights reserved.
+            </p>
+          </div>
+
+          <div className="flex gap-12 md:gap-16">
+            {footerColumns.map((column) => (
+              <div key={column.title} className="flex flex-col gap-2">
+                <span className="text-xs font-medium text-muted-foreground/60 uppercase tracking-wider">
+                  {column.title}
+                </span>
+                {column.links.map((link) =>
+                  link.external ? (
+                    <a
+                      key={link.href}
+                      href={link.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+                    >
+                      {link.label}
+                    </a>
+                  ) : (
+                    <a
+                      key={link.href}
+                      href={link.href}
+                      className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+                    >
+                      {link.label}
+                    </a>
+                  )
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      </Container>
+    </footer>
+  );
+}

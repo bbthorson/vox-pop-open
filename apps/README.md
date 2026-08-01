@@ -67,7 +67,7 @@ See `docs/local-dev.md` for the full setup (Node 22 requirement, JDK, `npm run d
 ```
 
 Shared workspace packages under `packages/`:
-*   `@antiphony/shared` (`packages/shared`): record/view schemas + request codecs shared with the Antiphony platform; published on npm.
+*   `@vox-pop/shared` (`packages/shared`): record/view schemas + request codecs mirroring the Antiphony platform's shapes plus the app-layer ones. Workspace-only (`private: true`) — not to be confused with the upstream `@antiphony/shared` published on npm by the Antiphony repo.
 *   `@vox-pop/hosted`: app-layer domain services (organizations, screening, person-enrichments, …).
 *   `@vox-pop/web-api`: the apps/web ↔ BFF bridge (`serverProxy`, `authenticatedApi`).
 *   `@vox-pop/ui`, `@vox-pop/design-tokens`, `@vox-pop/embed-ui`: shared presentation.

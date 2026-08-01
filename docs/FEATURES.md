@@ -40,17 +40,32 @@ What remains here that belongs to Tier 1:
 | Artifact | Path | Notes |
 |---|---|---|
 | Lexicon definitions | `lexicons/` (carries its own MIT `LICENSE`) | `dev.antiphony.*` and `com.voxpop.*` NSIDs |
-| Shared contracts | `packages/shared` (`@antiphony/shared`) | Records, views, api-codecs, NSIDs, error types. The only publishable workspace — everything else is `private: true`. |
+| Shared contracts | `packages/shared` (`@vox-pop/shared`) | Records, views, api-codecs, NSIDs, error types. `private: true` like every other workspace. |
 
 The boundary is enforced, not merely documented: `apps/vox-pop-api/eslint.config.mjs`
 bans importing `@antiphony/core`, and all platform reads go through
 `apps/vox-pop-api/src/lib/antiphony-client.ts`.
 
-> **Open question — two copies of the contract.** `packages/shared` here builds
-> and publishes as `@antiphony/shared` (`publishConfig.access: public`), and
-> every workspace consumes it as `"*"` (the local one). The Antiphony repo also
-> publishes a package of that name. Which is authoritative is undecided, and two
-> copies of a shared contract is a drift risk worth closing deliberately.
+> **Open question — two copies of the contract (name collision resolved).**
+> `packages/shared` used to be *named* `@antiphony/shared`, the same name the
+> Antiphony repo publishes on npm, so the workspace copy shadowed the registry
+> one and the two could never be installed side by side. It is now
+> `@vox-pop/shared` and `private: true`, which makes the real question
+> answerable rather than answering it.
+>
+> The two are not the same package that drifted — they are different packages.
+> The published one is the *protocol* contract (audio posts, blobs, NSIDs,
+> `FirestoreTimestamp`, the audio-post codecs). Ours is that plus the whole
+> *app* layer (`types/views`, prompt/reply/user/org/connector/screening records,
+> `types/channels`), and our vendored copy of the protocol half has already gone
+> stale — see `AntiphonyPostViewSchema` in
+> `apps/vox-pop-api/src/lib/antiphony-post-view.ts`, a hand-rolled correction of
+> a shape the published package already gets right.
+>
+> Still open: adopting `@antiphony/shared@^0.5.0` for the protocol half and
+> re-pointing `types/audio.ts` at it, which would delete that workaround and its
+> mirror in `packages/web-api/antiphony-view-adapter.ts`. The app-layer types
+> stay here regardless.
 
 ---
 
@@ -146,7 +161,7 @@ Where tier boundaries cross, and what's left:
 | Org-scoped content | **Open — blocked upstream.** The `orgId` post facet exists in the schema but nothing writes it, and Antiphony's `GET /posts` has no `orgId` filter. | Tracked in `docs/tech-debt.md` |
 | Auth tightly Firebase-specific | **Partially decoupled.** The `SessionVerifier` seam is portable; token *issuance* (apps/web's cookie minting) is still Firebase-specific. | BFF ships the verifier; apps/web ships the issuance |
 | Storage Firebase-specific | **Partially decoupled.** The BFF is now the only writer to Storage, so there is a single seam to swap — but no `BlobStore` interface exists in this repo since `packages/core` was deleted. | `apps/vox-pop-api/src/lib/pending-uploads.ts` |
-| Two copies of `@antiphony/shared` | **Open.** See the Tier-1 note above. | `packages/shared` vs. the Antiphony repo's published package |
+| Two copies of the shared contract | **Partially closed.** The name collision is resolved (ours is `@vox-pop/shared`); adopting the published protocol half is still open. See the Tier-1 note above. | `packages/shared` vs. the Antiphony repo's published `@antiphony/shared` |
 | Logging stack split | **Open, intentional.** BFF is on pino; apps/web is still on Winston. | apps/web is on the migration list |
 
 ### Strategy going forward

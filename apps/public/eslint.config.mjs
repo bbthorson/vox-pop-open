@@ -1,18 +1,11 @@
-import { FlatCompat } from "@eslint/eslintrc";
 import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 
-const compat = new FlatCompat({
-    baseDirectory: import.meta.dirname,
-    recommendedConfig: js.configs.recommended,
-    allConfig: js.configs.all,
-});
-
 const config = [
     {
-        ignores: [".next/", "node_modules/", "next-env.d.ts"],
+        ignores: ["dist/", ".astro/", "node_modules/", ".next/"],
     },
-    ...compat.extends("next/core-web-vitals"),
+    js.configs.recommended,
     ...tseslint.configs.recommended,
     {
         rules: {
@@ -23,11 +16,6 @@ const config = [
             }],
         },
     },
-    // Public-app purity guard. apps/public is a pure HTTP client of core-api +
-    // a browser-side responder-auth surface. It must NOT import the Firebase
-    // ADMIN SDK (privileged server credential) — admin stays in apps/web (see
-    // specs/apps-public-split.md § Gotcha 2 + 9). The browser firebase SDK is
-    // allowed (responder phone-OTP), so only `firebase-admin` is banned.
     {
         files: ["src/**/*.{ts,tsx}"],
         rules: {

@@ -104,7 +104,7 @@ don't. If you've edited `packages/*` since your last build, run
 
 ## Workspace packages (`packages/*`)
 
-`@antiphony/shared`, `@vox-pop/design-tokens`, `@vox-pop/ui`,
+`@vox-pop/shared`, `@vox-pop/design-tokens`, `@vox-pop/ui`,
 `@vox-pop/embed-ui`, and `@vox-pop/hosted` are consumed through their **built
 `dist/`**, not their source. So editing one of them changes nothing downstream
 until it's rebuilt:

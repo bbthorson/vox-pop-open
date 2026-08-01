@@ -55,13 +55,12 @@ Two architectural shifts happened between the original nesting decision
 
 | Surface | App | Host | Deploy |
 |---|---|---|---|
-| Marketing (apex) | `apps/marketing` | `voxpop.audio` | **Cloudflare Pages** (`vox-pop-marketing`, direct upload — see `deploy-marketing-cloudflare.yml`) |
+| Marketing & Public capture | `apps/public` (Astro 7) | `voxpop.audio` | **Cloudflare Pages** (`@astrojs/cloudflare` SSR/Hybrid) |
 | Inbox / dashboard | `apps/web` | `inbox.voxpop.audio` | Firebase App Hosting |
-| Public capture | `apps/public` | `prompts.voxpop.audio` | Firebase App Hosting |
-| Embed widget | `apps/embed` | `embed.voxpop.audio` | Firebase Hosting / Cloudflare (TBD) |
+| Embed widget | `apps/embed` | `embed.voxpop.audio` | Firebase Hosting / Cloudflare |
 | API / BFF | `apps/vox-pop-api` | `api.voxpop.audio` | Cloud Run (Dockerfile) |
 | Telephony | `apps/telephony` | `tel.voxpop.audio` (planned) | Firebase App Hosting |
-| App DID | `apps/marketing/public/.well-known/did.json` | `voxpop.audio/.well-known/did.json` | Cloudflare Pages (rides the marketing export) |
+| App DID | `apps/public/public/.well-known/did.json` | `voxpop.audio/.well-known/did.json` | Cloudflare Pages |
 
 The marketing site moved off Firebase Hosting (`voxpop.phonicfactory.com` +
 `*.web.app`) onto Cloudflare Pages so the apex can also serve the

@@ -17,7 +17,7 @@ import type { PromptView, ReplyView, ProfileView } from 'shared/types/views';
  * **Wire shape.** Deployed Antiphony (`api.antiphony.dev`) is HEADLESS — it
  * returns posts with a flat `authorId`/`authorDid`, NOT a hydrated `author`
  * object (profiles live in the app/BFF, not the protocol). The
- * `AudioPostView`/`PromptSummaryView` schemas in `@antiphony/shared` still model
+ * `AudioPostView`/`PromptSummaryView` schemas in `@vox-pop/shared` still model
  * the old nested-`author` shape (stale since #681; the frozen core-api mirror
  * is the only thing that still produces it, and it's on the cutover chopping
  * block). So this module owns the REAL wire contract the BFF relays —
@@ -37,7 +37,7 @@ import type { PromptView, ReplyView, ProfileView } from 'shared/types/views';
 // ---------------------------------------------------------------------------
 // Wire schemas — what the BFF actually returns (relayed Antiphony shape).
 // Reuses the shared record/embed/viewer sub-schemas (those DO match the live
-// contract); only the top-level author shape differs from `@antiphony/shared`.
+// contract); only the top-level author shape differs from `@vox-pop/shared`.
 // ---------------------------------------------------------------------------
 
 const AntiphonyPostViewSchema = z.object({

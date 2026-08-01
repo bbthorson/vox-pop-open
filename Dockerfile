@@ -8,7 +8,7 @@
 # service as Next and skipping devDependencies at build.
 #
 # Build context = repo ROOT: npm workspaces keep a single package-lock.json
-# here, and esbuild bundles @vox-pop/hosted + @antiphony/shared from SOURCE via
+# here, and esbuild bundles @vox-pop/hosted + @vox-pop/shared from SOURCE via
 # tsconfig path aliases, so the whole workspace must be present at build time.
 # Single stage (mirrors the local build exactly) for reliability over image
 # size — this is a low-traffic solo service.

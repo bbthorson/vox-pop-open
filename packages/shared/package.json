@@ -1,6 +1,7 @@
 {
-  "name": "@antiphony/shared",
+  "name": "@vox-pop/shared",
   "version": "0.1.0",
+  "private": true,
   "type": "module",
   "sideEffects": false,
   "main": "./dist/cjs/index.cjs",
@@ -55,9 +56,6 @@
   "files": [
     "dist"
   ],
-  "publishConfig": {
-    "access": "public"
-  },
   "scripts": {
     "build": "node ./scripts/clean.mjs && tsup",
     "watch": "tsup --watch",

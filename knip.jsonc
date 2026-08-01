@@ -89,7 +89,7 @@
     // the import back to the dependency. See
     // specs/drafts/dx-tsconfig-path-mapping.md — if that drift is ever fixed,
     // drop these three and the findings become real again.
-    "@antiphony/shared",
+    "@vox-pop/shared",
     "@vox-pop/design-tokens",
     "@vox-pop/hosted",
 

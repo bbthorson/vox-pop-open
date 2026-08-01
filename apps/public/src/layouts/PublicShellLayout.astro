@@ -1,0 +1,22 @@
+---
+import RootLayout from './RootLayout.astro';
+import PublicShell from '@/components/layout/PublicShell.tsx';
+import ClientProviders from '@/components/layout/ClientProviders.tsx';
+
+interface Props {
+  title?: string;
+  description?: string;
+  ogImage?: string;
+}
+
+const { title, description, ogImage } = Astro.props;
+const currentPath = Astro.url.pathname;
+---
+
+<RootLayout title={title} description={description} ogImage={ogImage}>
+  <ClientProviders client:load>
+    <PublicShell pathname={currentPath} client:load>
+      <slot />
+    </PublicShell>
+  </ClientProviders>
+</RootLayout>

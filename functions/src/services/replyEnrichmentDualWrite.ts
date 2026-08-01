@@ -21,7 +21,7 @@
  */
 import * as admin from "firebase-admin";
 import { db } from "../admin";
-import type { ReplyEnrichmentRecord } from "@antiphony/shared";
+import type { ReplyEnrichmentRecord } from "@vox-pop/shared";
 
 /**
  * The set of `ReplyRecord` fields that live on the enrichment doc

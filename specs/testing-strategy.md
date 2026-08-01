@@ -24,7 +24,7 @@ Used for testing utility functions, hooks, and isolated logic.
 -   **Command**: `npm run test`
 -   **Scope**:
     -   Utility functions.
-    -   Zod schemas in the `@antiphony/shared` workspace (records/views/audio), plus the data/auth seams in `@vox-pop/hosted` and `@vox-pop/web-auth`.
+    -   Zod schemas in the `@vox-pop/shared` workspace (records/views/audio), plus the data/auth seams in `@vox-pop/hosted` and `@vox-pop/web-auth`.
     -   Custom hooks (e.g., `use-badge-counts.ts`)
 
 ### 3. Integration Tests

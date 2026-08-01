@@ -12,7 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@antiphony/shared": "*"
+    "@vox-pop/shared": "*"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.2",

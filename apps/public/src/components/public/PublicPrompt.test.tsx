@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { PublicPrompt } from './PublicPrompt';
-import { ProfileView, PromptView } from 'shared/types/views';
+import type { ProfileView, PromptView } from 'shared/types/views';
 
 // Minimal shape of the app-built ReplyDot auth adapter the Stream 4 tests
 // exercise (the app's `submitReply` hook + the wrapped BFF client).

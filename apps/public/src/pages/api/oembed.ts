@@ -1,0 +1,100 @@
+import type { APIRoute } from 'astro';
+import { APP_CONFIG } from '@vox-pop/web-api/config/app';
+import { serverProxy } from '@vox-pop/web-api/server-proxy';
+
+export const prerender = false;
+
+export const GET: APIRoute = async ({ request }) => {
+  const urlObj = new URL(request.url);
+  const url = urlObj.searchParams.get('url');
+  const format = urlObj.searchParams.get('format') || 'json';
+  const maxwidth = parseInt(urlObj.searchParams.get('maxwidth') || '480', 10);
+  const maxheight = parseInt(urlObj.searchParams.get('maxheight') || '600', 10);
+
+  if (format !== 'json') {
+    return new Response(JSON.stringify({ error: 'Only JSON format is supported' }), {
+      status: 501,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  if (!url) {
+    return new Response(JSON.stringify({ error: 'Missing required "url" parameter' }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  const parsed = parsePromptUrl(url);
+  if (!parsed) {
+    return new Response(JSON.stringify({ error: 'URL does not match a Vox Pop prompt' }), {
+      status: 404,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  const { handle, promptId } = parsed;
+
+  const [resolution, prompt] = await Promise.all([
+    serverProxy.feeds.getCachedHandleResolution(handle),
+    serverProxy.prompts.getCachedPromptData(promptId),
+  ]);
+
+  if (!resolution || !prompt) {
+    return new Response(JSON.stringify({ error: 'Prompt not found' }), {
+      status: 404,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  const authorName = resolution.type === 'user'
+    ? (resolution.profile.displayName || `@${resolution.profile.handle}`)
+    : resolution.org.record.name;
+
+  const width = Math.min(maxwidth, 480);
+  const height = Math.min(maxheight, 600);
+  const embedUrl = `${APP_CONFIG.EMBED_BASE_URL}/@${encodeURIComponent(handle)}/${encodeURIComponent(promptId)}`;
+
+  const response = {
+    version: '1.0',
+    type: 'rich',
+    provider_name: APP_CONFIG.NAME,
+    provider_url: APP_CONFIG.BASE_URL,
+    title: prompt.record.title,
+    author_name: authorName,
+    author_url: `${APP_CONFIG.BASE_URL}/@${handle}`,
+    width,
+    height,
+    html: `<iframe src="${embedUrl}" width="${width}" height="${height}" frameborder="0" allow="microphone" style="border-radius:8px;border:1px solid #e5e7eb;"></iframe>`,
+    thumbnail_url: `${APP_CONFIG.BASE_URL}/@${handle}/${promptId}/opengraph-image`,
+    thumbnail_width: 1200,
+    thumbnail_height: 630,
+  };
+
+  return new Response(JSON.stringify(response), {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/json+oembed',
+      'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600',
+    },
+  });
+};
+
+function parsePromptUrl(url: string): { handle: string; promptId: string } | null {
+  try {
+    const parsed = new URL(url);
+    const segments = parsed.pathname.split('/').filter(Boolean);
+
+    if (segments.length !== 2) return null;
+
+    let handle = decodeURIComponent(segments[0]).toLowerCase();
+    handle = handle.replace(/^@/, '');
+    const promptId = segments[1];
+
+    if (!handle || !promptId) return null;
+
+    return { handle, promptId };
+  } catch {
+    return null;
+  }
+}

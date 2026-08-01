@@ -5,7 +5,7 @@ import { FirestoreTimestampSchema } from 'shared/types/records';
 /**
  * The REAL wire shape Antiphony (`api.antiphony.dev`) returns for a hydrated
  * post view: a FLAT `authorId`/`authorDid`, NOT the nested `author` object the
- * `@antiphony/shared` `AudioPostView` still models.
+ * `@vox-pop/shared` `AudioPostView` still models.
  *
  * Antiphony is headless — user profiles live in the calling app (this BFF), not
  * the protocol — so it returns identity as bare ids and the app hydrates them.
@@ -43,7 +43,7 @@ export type AntiphonyPostView = z.infer<typeof AntiphonyPostViewSchema>;
 /**
  * The composed prompt view the BFF returns for list/single-get: an Antiphony
  * post plus the BFF's own `replyCount`/`lastReplyAt`/`status` app-state. The
- * honest replacement for `@antiphony/shared`'s stale `PromptSummaryViewSchema`
+ * honest replacement for `@vox-pop/shared`'s stale `PromptSummaryViewSchema`
  * (which carries the nested `author`); mirrors web-api's `PromptSummaryWireSchema`.
  *
  * `status` is app-layer lifecycle, NOT a protocol field — see

@@ -1,0 +1,10 @@
+---
+export const prerender = true;
+
+import PublicShellLayout from '@/layouts/PublicShellLayout.astro';
+import { NotFoundNotice } from '@/components/public/NotFoundNotice';
+---
+
+<PublicShellLayout title="Page Not Found | Vox Pop" description="This handle or page does not exist.">
+  <NotFoundNotice client:load />
+</PublicShellLayout>

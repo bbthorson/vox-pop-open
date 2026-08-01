@@ -386,8 +386,7 @@ The "separate brand" framing tempts a premature repo split. It shouldn't happen 
 ### Codebase
 
 - **Stays in the private monorepo at `apps/mobile/`.** Root workspaces are `apps/*` / `packages/*` /
-  `functions`; mobile is `@vox-pop/mobile` consuming `@antiphony/shared` via a workspace `*` dep
-  (also published on npm, which keeps the future-split escape hatch open).
+  `functions`; mobile is `@vox-pop/mobile` consuming `@vox-pop/shared` via a workspace `*` dep.
 - **Closed-source, not part of the public carve-out.** Resolved 2026-04-23. Staying in-repo
   preserves **atomic type changes** across mobile ↔ BFF ↔ telephony ↔ relationships. The prior Expo
   app was **deleted 2026-06** (`apps/mobile/` is currently an empty slot; its package.json/workspace
@@ -401,16 +400,17 @@ The "separate brand" framing tempts a premature repo split. It shouldn't happen 
 ### Schema-placement rule (important)
 
 Schemas that are part of an **API contract** (request/response shapes the BFF or relationships
-service validates) go in `packages/shared` (`@antiphony/shared`) — the package shared with the
-Antiphony platform repo and **published on npm**. Keep purely mobile-private/UI types (and the
+service validates) go in `packages/shared` (`@vox-pop/shared`) — the workspace contract package
+that mirrors the Antiphony platform's shapes. It is **not** published; the `@antiphony/shared` on
+npm is the platform repo's own package. Keep purely mobile-private/UI types (and the
 **local SQLite schema**) inside `apps/mobile`. Apply this deliberately to the new contact-sync /
 discovery-directory request shapes and to the `PersonEnrichmentRecord` field additions.
 
 ### When a repo split *would* be justified (document the trigger; don't do it now)
 
 A hard brand divergence, an independent release cadence, or a deep native-platform fork. If that
-happens, `@antiphony/shared` is already published on npm and can be consumed as a published package
-instead of a workspace link.
+happens, `@vox-pop/shared` would need to be published (it is `private: true` today) so it could be
+consumed as a package instead of a workspace link.
 
 ### Hosting
 

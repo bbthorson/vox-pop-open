@@ -3,10 +3,10 @@
   "compilerOptions": {
     "strict": true,
     "paths": {
-      "@antiphony/shared": [
+      "@vox-pop/shared": [
         "../../packages/shared/index.ts"
       ],
-      "@antiphony/shared/*": [
+      "@vox-pop/shared/*": [
         "../../packages/shared/*"
       ],
       

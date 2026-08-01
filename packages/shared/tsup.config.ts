@@ -1,7 +1,7 @@
 import { defineConfig, type Options } from 'tsup';
 
 /**
- * Dual ESM/CJS build for `@antiphony/shared`.
+ * Dual ESM/CJS build for `@vox-pop/shared`.
  *
  * Why a bundler instead of plain `tsc`: the source uses *extensionless*
  * relative imports (`from './types/records'`). Node's ESM resolver requires

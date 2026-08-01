@@ -1,0 +1,21 @@
+---
+import RootLayout from './RootLayout.astro';
+import SiteHeader from '@/components/layout/SiteHeader.tsx';
+import SiteFooter from '@/components/layout/SiteFooter.tsx';
+
+interface Props {
+  title?: string;
+  description?: string;
+}
+
+const { title, description } = Astro.props;
+const currentPath = Astro.url.pathname;
+---
+
+<RootLayout title={title} description={description}>
+  <SiteHeader currentPath={currentPath} client:load />
+  <main class="flex-grow">
+    <slot />
+  </main>
+  <SiteFooter client:visible />
+</RootLayout>

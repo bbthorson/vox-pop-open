@@ -1,0 +1,58 @@
+---
+export const prerender = false;
+
+import PublicShellLayout from '@/layouts/PublicShellLayout.astro';
+import { serverProxy } from '@vox-pop/web-api/server-proxy';
+import { PublicProfile } from '@/components/public/PublicProfile';
+import { OrgPublicProfile } from '@/components/public/OrgPublicProfile';
+
+let handle = Astro.params.handle || '';
+
+if (handle) {
+  try {
+    handle = decodeURIComponent(handle).toLowerCase().replace(/^@/, '');
+  } catch {
+    handle = handle.toLowerCase().replace(/^@/, '');
+  }
+}
+
+const resolution = await serverProxy.feeds.getCachedHandleResolution(handle);
+
+if (!resolution) {
+  return Astro.redirect('/404');
+}
+
+let title = 'Vox Pop';
+let description = 'Vox Pop voice prompts';
+let profileUser = null;
+let activePrompts: any[] = [];
+let orgData = null;
+
+if (resolution.type === 'user') {
+  const data = await serverProxy.feeds.getCachedUserProfileData(handle);
+  if (!data || !data.profileUser) {
+    return Astro.redirect('/404');
+  }
+  profileUser = data.profileUser;
+  activePrompts = data.allPromptsWithReplies.filter(
+    (prompt: any) => prompt.record.status === 'live'
+  );
+  title = `@${profileUser.handle} | Vox Pop`;
+  description = profileUser.bio || `Check out ${profileUser.displayName || '@' + profileUser.handle}'s audio prompts on Vox Pop.`;
+} else {
+  orgData = await serverProxy.feeds.getCachedOrgProfileData(handle);
+  if (!orgData) {
+    return Astro.redirect('/404');
+  }
+  title = `${orgData.org.record.name} | Vox Pop`;
+  description = orgData.org.record.description || `${orgData.org.record.name} on Vox Pop.`;
+}
+---
+
+<PublicShellLayout title={title} description={description}>
+  {resolution.type === 'user' && profileUser ? (
+    <PublicProfile user={profileUser} prompts={activePrompts} client:load />
+  ) : orgData ? (
+    <OrgPublicProfile org={orgData.org} prompts={orgData.prompts} client:load />
+  ) : null}
+</PublicShellLayout>

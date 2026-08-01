@@ -8,7 +8,7 @@ Vox Pop is an engagement and productivity tool for content creators, podcasters,
 
 Vox Pop follows an **open-core** model with a clean code-level split between the open and hosted tiers:
 
-- **Open core (MIT, public)** — Stored in the independent repository [github.com/bbthorson/antiphony](https://github.com/bbthorson/antiphony) (deployed at `api.antiphony.dev`). This repository consumes `@antiphony/shared` (Zod schemas) as the contract.
+- **Open core (MIT, public)** — Stored in the independent repository [github.com/bbthorson/antiphony](https://github.com/bbthorson/antiphony) (deployed at `api.antiphony.dev`), which publishes the platform contract as `@antiphony/shared` on npm. This repository's own contract package is the workspace-local `@vox-pop/shared` (`packages/shared`), which carries the app-layer schemas on top; adopting the published platform package for the protocol half is tracked separately.
 - **Hosted only (closed, this monorepo)** — `apps/web/` (dashboard), `apps/public/` (capture), `apps/embed/` (widget), `apps/vox-pop-api/` (Hono BFF), `functions/` (AI triggers), and `apps/telephony/` (Twilio phone door).
 
 The open-core split is complete. Pointers to legacy sync workflows are retired, and all active client/server code in this repository interacts with Antiphony over HTTP.
@@ -58,7 +58,7 @@ apps/vox-pop-api (Hono BFF Gateway) ──HTTP──► api.antiphony.dev (Antip
 - **Backend services:** Firebase (Auth, Firestore, Storage, Cloud Functions).
 - **AI Triggers:** Google Gemini 1.5 Flash (transcription, summarization in `functions/`).
 - **Logging:** pino (`apps/vox-pop-api`), Winston (`apps/web`).
-- **Validation:** Zod schemas and request/response codecs defined in `packages/shared` (`@antiphony/shared`).
+- **Validation:** Zod schemas and request/response codecs defined in `packages/shared` (`@vox-pop/shared`).
 - **Testing:** Vitest (unit + integration), Playwright (E2E).
 
 ## Getting Started
@@ -164,6 +164,6 @@ MIT — see [LICENSE](LICENSE) at the repo root.
 
 The open core completed its carve-out: it is no longer a directory in this repo but a standalone project at [bbthorson/antiphony](https://github.com/bbthorson/antiphony), deployed at `api.antiphony.dev`. (`apps/core-api/` and `packages/core/` were deleted in Stream 4 E2; the [Phase 4b runbook](docs/archive/4b-carveout-runbook.md) is history, not a plan.)
 
-What remains here of the open tier is `lexicons/`, which carries its own MIT `LICENSE` so the license travels with the directory, and `packages/shared` (`@antiphony/shared`), the contracts package shared with the platform.
+What remains here of the open tier is `lexicons/`, which carries its own MIT `LICENSE` so the license travels with the directory, and `packages/shared` (`@vox-pop/shared`), the contracts package that mirrors the platform's shapes alongside the app-layer ones.
 
 Everything else — the BFF, hosted services, clients — is governed by the root MIT license today. Per [FEATURES.md](docs/FEATURES.md) those tiers are commercial *in intent* and may receive their own restrictive licenses in a follow-up, but that has not happened yet.

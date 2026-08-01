@@ -20,7 +20,7 @@
  *                              stays searchable.
  *
  * The SQLite schema is intentionally mobile-private — it does NOT live in
- * `@antiphony/shared` (schema-placement rule, spec § 9). Only API-contract
+ * `@vox-pop/shared` (schema-placement rule, spec § 9). Only API-contract
  * request/response shapes are shared.
  *
  * Migrations are an ordered, append-only list. `SCHEMA_VERSION` is the count;

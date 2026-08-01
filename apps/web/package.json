@@ -24,7 +24,7 @@
     "@tanstack/react-query": "^5.90.12",
     "@vox-pop/design-tokens": "*",
     "@vox-pop/embed-ui": "*",
-    "@antiphony/shared": "*",
+    "@vox-pop/shared": "*",
     "@vox-pop/ui": "*",
     "@vox-pop/web-api": "*",
     "@vox-pop/web-auth": "*",

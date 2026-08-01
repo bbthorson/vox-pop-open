@@ -138,7 +138,7 @@ functions/              tier 2 — Cloud Functions. ASYNC, event-driven enricher
 
 packages/
 ├── core/               [RETIRED] legacy shared library for core-api.
-├── shared/             Shared types + Zod schemas (records, views) used across all tiers (scope: @antiphony/shared).
+├── shared/             Shared types + Zod schemas (records, views) used across all tiers (scope: @vox-pop/shared).
 └── hosted/             Shared library for tier-2/BFF services (scope: @vox-pop/hosted).
 ```
 

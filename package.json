@@ -10,8 +10,8 @@
   "scripts": {
     "dev": "npm run dev -w @vox-pop/web",
     "doctor": "node scripts/preflight.mjs",
-    "build:packages": "npm run build -w @vox-pop/design-tokens && npm run build -w @antiphony/shared && npm run build -w @vox-pop/ui && npm run build -w @vox-pop/embed-ui && npm run build -w @vox-pop/hosted",
-    "dev:packages": "concurrently -k -n tokens,shared,ui,embed-ui,hosted \"npm run watch -w @vox-pop/design-tokens\" \"npm run watch -w @antiphony/shared\" \"npm run watch -w @vox-pop/ui\" \"npm run watch -w @vox-pop/embed-ui\" \"npm run watch -w @vox-pop/hosted\"",
+    "build:packages": "npm run build -w @vox-pop/design-tokens && npm run build -w @vox-pop/shared && npm run build -w @vox-pop/ui && npm run build -w @vox-pop/embed-ui && npm run build -w @vox-pop/hosted",
+    "dev:packages": "concurrently -k -n tokens,shared,ui,embed-ui,hosted \"npm run watch -w @vox-pop/design-tokens\" \"npm run watch -w @vox-pop/shared\" \"npm run watch -w @vox-pop/ui\" \"npm run watch -w @vox-pop/embed-ui\" \"npm run watch -w @vox-pop/hosted\"",
     "predev:stack": "npm run build:packages",
     "pretypecheck": "npm run build:packages",
     "dev:stack": "npm run doctor && firebase emulators:exec --only auth,firestore,storage --project vox-pop-simple 'node apps/web/src/scripts/seed-dev-data.mjs && concurrently -k -n packages,bff,web,public \"npm run dev:packages\" \"PORT=8091 VOXPOP_USE_EMULATOR=true VOXPOP_ANTIPHONY_STUB=true GCLOUD_PROJECT=vox-pop-simple SYSTEM_AUTH_TOKEN=local-dev-system-secret-12345678 ALLOWED_ORIGINS=http://localhost:3000,http://localhost:3002 npm run dev -w @vox-pop/api\" \"npm run dev -w @vox-pop/web\" \"npm run dev -w @vox-pop/public\"'",

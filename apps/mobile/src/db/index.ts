@@ -2,7 +2,7 @@
  * Local DB barrel — the handle, migrations, and typed row shapes.
  *
  * Row shapes mirror the DDL in schema.ts. They are mobile-private (the SQLite
- * schema is not an API contract, so it stays out of `@antiphony/shared` per the
+ * schema is not an API contract, so it stays out of `@vox-pop/shared` per the
  * schema-placement rule, spec § 9). Where a field maps to a shared enum, we
  * reuse the union from the record types rather than restating string literals.
  */

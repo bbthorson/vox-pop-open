@@ -134,7 +134,7 @@ permission to import anything under it.** This is the allowlist:
 | Importable | What it gives you |
 |---|---|
 | `@vox-pop/web-api/bff-reads`, `.../antiphony-view-adapter` | BFF wire shapes → `PromptView`/`ReplyView`. Pure Zod. |
-| `@antiphony/shared/types/*` (and `shared/types/*`) | The record/view/audio/blob schemas. Pure Zod. |
+| `@vox-pop/shared/types/*` (and `shared/types/*`) | The record/view/audio/blob schemas. Pure Zod. |
 | `@vox-pop/web-auth/ports/auth-port` | `AuthState`/`AuthError`/`Result`. Zod only. |
 | `@vox-pop/web-auth/lib/phone-format`, `.../lib/auth/auth-error-messages` | Pure formatters. |
 | `@vox-pop/ui/lib/utils/get-initials`, `.../format-relative` | Pure leaves — **not** the barrel, and not `lib/utils.ts` (that's `cn()`, which drags clsx + tailwind-merge). |

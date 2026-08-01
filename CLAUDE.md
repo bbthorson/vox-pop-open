@@ -15,7 +15,7 @@ Vox Pop is an engagement and productivity tool for content creators and podcaste
 *   **AI:** Gemini Pro 1.5 (Transcription, Summarization), in `functions/`.
 *   **Testing:** Vitest, Playwright.
 *   **Operations:** pino (`apps/vox-pop-api`); Winston (`apps/web` — migrating to pino). Firestore-backed rate limiting.
-*   **Validation:** Zod — shared schemas in `packages/shared` (`@antiphony/shared`: records, views, request codecs) consumed by the BFF, web, and functions.
+*   **Validation:** Zod — shared schemas in `packages/shared` (`@vox-pop/shared`: records, views, request codecs) consumed by the BFF, web, and functions. Not to be confused with the upstream `@antiphony/shared` on npm, which is the platform's protocol contract only; this workspace package was renamed off that name so the two can coexist.
 
 ---
 
@@ -84,7 +84,7 @@ apps/vox-pop-api/src/
                          #   composed-reply-view, prompt-ownership, error-envelope, …
   middleware/            # Hono middleware (auth, rate-limit, request-id)
 packages/hosted/         # App-layer domain services (organizations, screening, …)
-packages/shared/         # @antiphony/shared — schemas shared with the platform
+packages/shared/         # @vox-pop/shared — schemas mirroring the platform + app layer
   types/records.ts       # Raw Firestore / lexicon document shapes
   types/views.ts         # Hydrated client-facing shapes
   api-codecs.ts          # Zod request/response validation schemas

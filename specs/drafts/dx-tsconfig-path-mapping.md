@@ -8,7 +8,7 @@ which describe the tree anymore. Addresses Architecture Drift #3 in
 
 > **What shipped:** a `watch` script on each of the five `dist/`-built packages
 > (using each one's own compiler — `tsc --watch` for the four tsc packages, `tsup
-> --watch` for `@antiphony/shared`), a root `dev:packages` aggregator
+> --watch` for `@vox-pop/shared`), a root `dev:packages` aggregator
 > (`concurrently`), and that aggregator wired as a fourth process into `dev:stack`
 > alongside `bff`/`web`/`public`. Approach B (source path-mapping) was **not**
 > taken — see § 3.
@@ -32,7 +32,7 @@ watches.
 
 | Package | Scope | Consumed as |
 |---|---|---|
-| `packages/shared` | `@antiphony/shared` | `dist/` — **dual CJS/ESM** (`dist/cjs/index.cjs`, conditional `exports`) |
+| `packages/shared` | `@vox-pop/shared` | `dist/` — **dual CJS/ESM** (`dist/cjs/index.cjs`, conditional `exports`) |
 | `packages/ui` | `@vox-pop/ui` | `dist/` (single build) |
 | `packages/embed-ui` | `@vox-pop/embed-ui` | `dist/` (single build) |
 | `packages/design-tokens` | `@vox-pop/design-tokens` | `dist/` (single build) |
@@ -61,7 +61,7 @@ resolve through `dist/` — nothing about *how* packages resolve changes, only
 
 > **Not literal `tsc -b --watch`.** A solution-style build (`tsc -b`) would need
 > `composite: true` + project references on every package tsconfig, and — the
-> blocker — `@antiphony/shared` builds with **tsup** (dual CJS/ESM), which `tsc -b`
+> blocker — `@vox-pop/shared` builds with **tsup** (dual CJS/ESM), which `tsc -b`
 > can't produce. So Approach A ships as **per-package watchers in each package's
 > native tool**: `tsc --watch --preserveWatchOutput` for `design-tokens` / `ui` /
 > `embed-ui` / `hosted`, `tsup --watch` for `shared`. Each keeps producing exactly
@@ -73,7 +73,7 @@ under `concurrently` → `dev:packages` added as a process in `dev:stack`'s
 so a complete ordered build exists before any consumer starts; the watchers then
 keep it current.
 
-- **Pro:** zero bundler/resolver config change; `@antiphony/shared`'s dual-build
+- **Pro:** zero bundler/resolver config change; `@vox-pop/shared`'s dual-build
   `exports` untouched.
 - **Con — consumer pickup differs by runtime, verified 2026-07-21:**
   - `apps/web` / `apps/public` (`next dev`) watch the symlinked workspace `dist/`
@@ -81,7 +81,7 @@ keep it current.
     win (edit a token/component, see the dashboard update). This is the path the
     § 4 verification exercises.
   - The BFF (`tsx watch`, v4.22) **ignores `node_modules` by default**, so it does
-    *not* auto-restart when `@antiphony/shared` / `@vox-pop/hosted` `dist/` changes.
+    *not* auto-restart when `@vox-pop/shared` / `@vox-pop/hosted` `dist/` changes.
     But the dist is now fresh, so a BFF restart (or any save in its own `src/`)
     picks up the new package code with **no manual `build:packages`** — still a
     strict improvement over the stale-until-rebuilt status quo.
@@ -102,7 +102,7 @@ scopes to Next.js `transpilePackages` so it compiles them on the fly.
   "@vox-pop/embed-ui": ["../../packages/embed-ui/src/index.ts"],
   "@vox-pop/embed-ui/*": ["../../packages/embed-ui/src/*"],
   "@vox-pop/design-tokens": ["../../packages/design-tokens/src/index.ts"]
-  // NOTE: do NOT naively map "@antiphony/shared" — see the wrinkle below.
+  // NOTE: do NOT naively map "@vox-pop/shared" — see the wrinkle below.
 }
 ```
 
@@ -113,7 +113,7 @@ transpilePackages: ['@vox-pop/ui', '@vox-pop/embed-ui', '@vox-pop/design-tokens'
 ```
 
 - **Pro:** truly instant HMR — no rebuild step at all for the mapped packages.
-- **Con — the `@antiphony/shared` wrinkle:** it ships a **dual CJS/ESM** build
+- **Con — the `@vox-pop/shared` wrinkle:** it ships a **dual CJS/ESM** build
   with conditional `exports`. Mapping it straight to `index.ts` bypasses that
   resolution, and the same mapping has to be reproduced for *every* consumer,
   including the BFF's `tsx`/esbuild path — not just `apps/web`. This is where the
@@ -126,7 +126,7 @@ transpilePackages: ['@vox-pop/ui', '@vox-pop/embed-ui', '@vox-pop/design-tokens'
 ## 3. Decision — Approach A (shipped)
 
 **Chose Approach A** (per-package watchers). It closes the live-edit gap with no
-resolver/bundler surface area and sidesteps the `@antiphony/shared` dual-build
+resolver/bundler surface area and sidesteps the `@vox-pop/shared` dual-build
 entirely. Approach B buys instant-vs-near-instant HMR for the web consumers at the
 cost of dual-build-aware path config replicated per consumer (web, BFF, embed,
 public, marketing) — not worth it for a "low urgency" DX item. **Revisit B only if

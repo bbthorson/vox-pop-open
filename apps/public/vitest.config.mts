@@ -14,7 +14,7 @@ export default defineConfig({
             // Resolve the source-consumed packages to their TS source so tests
             // don't depend on a freshly built dist. Mirrors apps/web.
             '@vox-pop/ui': path.resolve(__dirname, '../../packages/ui/src'),
-            '@antiphony/shared': path.resolve(__dirname, '../../packages/shared'),
+            '@vox-pop/shared': path.resolve(__dirname, '../../packages/shared'),
             'shared': path.resolve(__dirname, '../../packages/shared'),
         },
     },

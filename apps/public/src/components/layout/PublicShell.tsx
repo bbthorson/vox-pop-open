@@ -1,6 +1,3 @@
-'use client';
-
-import { usePathname } from 'next/navigation';
 import { cn } from '@vox-pop/ui/lib/utils';
 import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 import {
@@ -23,9 +20,9 @@ import {
  * The chrome-less embed render is a separate app (apps/embed) — the in-app
  * `?mode=embed` variant was removed in Stream 4 F7 I.
  */
-export default function PublicShell({ children }: { children: React.ReactNode }) {
-    const pathname = usePathname();
-    const segments = pathname.split('/').filter(Boolean);
+export default function PublicShell({ children, pathname = '' }: { children: React.ReactNode; pathname?: string }) {
+    const currentPath = pathname || (typeof window !== 'undefined' ? window.location.pathname : '');
+    const segments = currentPath.split('/').filter(Boolean);
 
     // First segment is the (possibly `@`-prefixed) handle; a second segment
     // means we're on a prompt page. Static endpoints (feeds, api) never render

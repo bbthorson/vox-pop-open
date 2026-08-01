@@ -1,0 +1,201 @@
+---
+export const prerender = true;
+
+import MarketingLayout from '@/layouts/MarketingLayout.astro';
+import { Section } from '@/components/layout/Section';
+import { Container } from '@/components/layout/Container';
+import { Button } from '@/components/ui/button';
+import BetaBadge from '@/components/features/landing/BetaBadge';
+import { marketingCopy } from '@/content/landingCopy';
+import { getIndividualPlans } from '@/content/plans';
+import { Mic, Code, FileAudio, Inbox, Users, Share2, Globe, Check, ArrowRight, ChevronDown } from 'lucide-react';
+
+const { hero, howItWorks, features, ethos, faq, finalCta } = marketingCopy;
+const individualPlans = getIndividualPlans();
+---
+
+<MarketingLayout title="Vox Pop | Your listeners have a lot to say. Let them.">
+  <!-- Hero -->
+  <Section className="pt-12 md:pt-20 pb-16 md:pb-24">
+    <Container size="lg" className="flex flex-col lg:flex-row items-center gap-12 lg:gap-16">
+      <div class="flex-1 w-full max-w-2xl">
+        <div class="mb-6">
+          <BetaBadge />
+        </div>
+        <h1 class="text-4xl md:text-5xl lg:text-6xl font-bold text-foreground mb-6 tracking-tight font-heading">
+          {hero.headline}
+        </h1>
+        <p class="text-lg md:text-xl text-muted-foreground mb-8 max-w-lg">
+          {hero.subheadline}
+        </p>
+        <Button asChild size="lg" className="px-8">
+          <a href={hero.ctaHref}>{hero.cta}</a>
+        </Button>
+      </div>
+    </Container>
+  </Section>
+
+  <!-- How It Works -->
+  <Section variant="muted" border>
+    <Container size="lg">
+      <h2 class="text-3xl md:text-4xl font-bold text-center mb-4 text-foreground font-heading">
+        {howItWorks.title}
+      </h2>
+      <p class="text-center text-muted-foreground mb-12 md:mb-16 max-w-xl mx-auto">
+        {howItWorks.subtitle}
+      </p>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-12">
+        {howItWorks.steps.map((step) => (
+          <div class="flex flex-col items-center text-center">
+            <div class="relative mb-6">
+              <div class="bg-primary/10 text-primary rounded-2xl h-16 w-16 flex items-center justify-center">
+                {step.icon === 'Mic' && <Mic className="h-7 w-7" />}
+                {step.icon === 'Code' && <Code className="h-7 w-7" />}
+                {step.icon === 'FileAudio' && <FileAudio className="h-7 w-7" />}
+              </div>
+              <span class="absolute -top-2 -right-2 text-xs font-bold text-primary bg-background border border-primary/20 rounded-full h-6 w-6 flex items-center justify-center">
+                {step.number}
+              </span>
+            </div>
+            <h3 class="font-semibold text-lg mb-2 text-foreground">{step.title}</h3>
+            <p class="text-muted-foreground text-sm leading-relaxed max-w-xs">{step.description}</p>
+          </div>
+        ))}
+      </div>
+    </Container>
+  </Section>
+
+  <!-- Features -->
+  <Section border>
+    <Container size="lg">
+      <h2 class="text-3xl md:text-4xl font-bold text-center mb-4 text-foreground font-heading">
+        {features.title}
+      </h2>
+      <p class="text-center text-muted-foreground mb-12 md:mb-16 max-w-2xl mx-auto">
+        {features.subtitle}
+      </p>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
+        {features.items.map((feature) => (
+          <div class="flex gap-4 p-6 rounded-2xl border border-border bg-card/50">
+            <div class="bg-primary/10 text-primary rounded-xl h-12 w-12 flex items-center justify-center flex-shrink-0">
+              {feature.icon === 'Inbox' && <Inbox className="h-6 w-6" />}
+              {feature.icon === 'Users' && <Users className="h-6 w-6" />}
+              {feature.icon === 'Code' && <Code className="h-6 w-6" />}
+              {feature.icon === 'Share2' && <Share2 className="h-6 w-6" />}
+            </div>
+            <div>
+              <h3 class="font-semibold text-foreground mb-1">{feature.title}</h3>
+              <p class="text-sm text-muted-foreground leading-relaxed">{feature.description}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+    </Container>
+  </Section>
+
+  <!-- Pricing Preview -->
+  <Section variant="muted" border>
+    <Container size="lg">
+      <h2 class="text-3xl md:text-4xl font-bold text-center mb-4 text-foreground font-heading">
+        Simple, transparent pricing
+      </h2>
+      <p class="text-center text-muted-foreground mb-12 max-w-xl mx-auto">
+        Start free. Upgrade when you need more.
+      </p>
+      <div class="grid md:grid-cols-2 gap-8 max-w-3xl mx-auto">
+        {individualPlans.map((plan) => {
+          const isFreeTier = plan.id === 'free';
+          const displayFeatures = isFreeTier
+            ? plan.features.filter(f => f.included)
+            : plan.features.filter(f => !individualPlans[0].features.some(ff => ff.label === f.label));
+
+          return (
+            <div class={`rounded-2xl border-2 p-6 md:p-8 ${isFreeTier ? 'border-primary bg-background' : 'border-border bg-card/50'}`}>
+              {plan.badge && (
+                <span class={`inline-block text-xs font-bold px-2 py-0.5 rounded mb-4 ${isFreeTier ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}`}>
+                  {plan.badge}
+                </span>
+              )}
+              <h3 class="text-2xl font-bold text-foreground mb-1">{plan.name}</h3>
+              <p class="text-sm text-muted-foreground mb-4">{plan.tagline}</p>
+              {plan.price ? (
+                <div class="mb-6">
+                  <span class="text-3xl font-bold text-foreground">{plan.price}</span>
+                  {plan.period && <span class="text-muted-foreground">/{plan.period}</span>}
+                </div>
+              ) : (
+                <p class="text-muted-foreground mb-6">Coming soon</p>
+              )}
+              {!isFreeTier && (
+                <p class="text-sm text-muted-foreground mb-3">Everything in Free, plus:</p>
+              )}
+              <ul class="space-y-2 mb-6">
+                {displayFeatures.map(f => (
+                  <li class="flex items-start gap-2">
+                    <Check className={`h-4 w-4 flex-shrink-0 mt-0.5 ${isFreeTier ? 'text-primary' : 'text-muted-foreground'}`} />
+                    <span class={`text-sm ${isFreeTier ? '' : 'text-muted-foreground'}`}>{f.label}</span>
+                  </li>
+                ))}
+              </ul>
+              {plan.ctaHref ? (
+                <Button asChild className="w-full" variant={isFreeTier ? 'default' : 'outline'}>
+                  <a href={plan.ctaHref}>{plan.cta}</a>
+                </Button>
+              ) : (
+                <Button className="w-full" variant="outline" disabled>{plan.cta}</Button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <p class="text-center mt-8">
+        <a href="/pricing" class="text-sm text-muted-foreground hover:text-foreground transition-colors inline-flex items-center gap-1">
+          View all plans including teams and enterprise
+          <ArrowRight className="h-3 w-3" />
+        </a>
+      </p>
+    </Container>
+  </Section>
+
+  <!-- Ethos -->
+  <Section border>
+    <Container size="sm" className="text-center">
+      <Globe className="h-10 w-10 mx-auto mb-6 text-muted-foreground" />
+      <h2 class="text-3xl font-bold mb-4 text-foreground font-heading">{ethos.title}</h2>
+      <p class="text-lg text-muted-foreground leading-relaxed">{ethos.description}</p>
+    </Container>
+  </Section>
+
+  <!-- FAQ -->
+  <Section variant="muted" border>
+    <Container size="md">
+      <h2 class="text-3xl font-bold text-center mb-12 text-foreground font-heading">
+        Frequently asked questions
+      </h2>
+      <div class="space-y-0 divide-y divide-border max-w-2xl mx-auto">
+        {faq.map((item) => (
+          <details class="group py-5">
+            <summary class="flex items-center justify-between cursor-pointer list-none">
+              <span class="font-medium text-foreground pr-4">{item.question}</span>
+              <ChevronDown className="h-4 w-4 text-muted-foreground flex-shrink-0 transition-transform group-open:rotate-180" />
+            </summary>
+            <p class="text-sm text-muted-foreground mt-3 leading-relaxed pr-8">
+              {item.answer}
+            </p>
+          </details>
+        ))}
+      </div>
+    </Container>
+  </Section>
+
+  <!-- Final CTA -->
+  <Section border className="py-16 md:py-24">
+    <Container size="sm" className="text-center">
+      <h2 class="text-3xl md:text-4xl font-bold mb-4 text-foreground font-heading">{finalCta.headline}</h2>
+      <p class="text-lg text-muted-foreground mb-8">{finalCta.subheadline}</p>
+      <Button asChild size="lg" className="px-10">
+        <a href={finalCta.ctaHref}>{finalCta.cta}</a>
+      </Button>
+    </Container>
+  </Section>
+</MarketingLayout>

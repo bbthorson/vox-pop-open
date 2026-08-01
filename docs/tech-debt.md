@@ -1035,7 +1035,7 @@ made; don't open an issue.
 > **#8 detail — shared package vs generated-from-OpenAPI.** The runtime split is
 > done (`apps/web` is a pure HTTP client and cannot write canonical data) and
 > schema *authorship* is effectively platform-owned — `apps/web` consumes
-> `@antiphony/shared` almost entirely as type-only View imports and never defines
+> `@vox-pop/shared` almost entirely as type-only View imports and never defines
 > `*RecordSchema` or the request `api-codecs`. The open decisions are about
 > **enforcement** and **distribution channel**, not runtime separation:
 >

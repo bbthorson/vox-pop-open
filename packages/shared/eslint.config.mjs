@@ -2,9 +2,9 @@ import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 
 /**
- * ESLint config for `@antiphony/shared`.
+ * ESLint config for `@vox-pop/shared`.
  *
- * **Dependency direction** (Plan A, A6): `@antiphony/shared` is the contract
+ * **Dependency direction** (Plan A, A6): `@vox-pop/shared` is the contract
  * package at the bottom of the dependency graph — records, views, and the Zod
  * request/response codecs consumed by core-api, web, mobile, and functions. It
  * must not import from any `apps/*` (that would invert the graph and make the

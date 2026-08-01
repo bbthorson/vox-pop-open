@@ -19,7 +19,9 @@ coverage/
 out/
 /public/
 
-# production
+# astro & build outputs
+.astro/
+dist/
 build/
 
 # misc

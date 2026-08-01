@@ -1,0 +1,64 @@
+---
+export const prerender = true;
+
+import MarketingLayout from '@/layouts/MarketingLayout.astro';
+import { Section } from '@/components/layout/Section';
+import { Container } from '@/components/layout/Container';
+import { APP_CONFIG } from '@vox-pop/web-api/config/app';
+import { helpArticles, helpIntro } from '@/content/helpCopy';
+import { Rocket, Mic, Inbox, Users, Code, Share2, CreditCard, ArrowRight } from 'lucide-react';
+---
+
+<MarketingLayout title="Help Center | Vox Pop" description={helpIntro.subtitle}>
+  <Section className="py-20 md:py-28">
+    <Container size="lg">
+      <h1 class="text-4xl font-bold text-foreground mb-4 font-heading">{helpIntro.title}</h1>
+      <p class="text-lg text-muted-foreground max-w-2xl mb-12">
+        {helpIntro.subtitle}
+      </p>
+
+      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {helpArticles.map((article) => (
+          <a
+            href={`/help/${article.slug}`}
+            class="group flex flex-col gap-3 rounded-xl border border-border bg-card p-6 transition-colors hover:border-primary/50 hover:bg-muted/40"
+          >
+            <span class="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              {article.icon === 'Rocket' && <Rocket className="h-5 w-5" />}
+              {article.icon === 'Mic' && <Mic className="h-5 w-5" />}
+              {article.icon === 'Inbox' && <Inbox className="h-5 w-5" />}
+              {article.icon === 'Users' && <Users className="h-5 w-5" />}
+              {article.icon === 'Code' && <Code className="h-5 w-5" />}
+              {article.icon === 'Share2' && <Share2 className="h-5 w-5" />}
+              {article.icon === 'CreditCard' && <CreditCard className="h-5 w-5" />}
+            </span>
+            <span class="font-semibold text-foreground">{article.title}</span>
+            <span class="text-sm text-muted-foreground leading-relaxed">
+              {article.summary}
+            </span>
+            <span class="mt-auto inline-flex items-center gap-1 text-sm font-medium text-primary opacity-0 transition-opacity group-hover:opacity-100">
+              Read <ArrowRight className="h-4 w-4" />
+            </span>
+          </a>
+        ))}
+      </div>
+
+      <p class="mt-12 text-sm text-muted-foreground">
+        Building on Vox Pop? The full API reference and self-hosting guide live on the{' '}
+        <a
+          href={APP_CONFIG.DOCS_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-primary underline"
+        >
+          developer docs site
+        </a>
+        . Still need a hand? Email{' '}
+        <a href={`mailto:${APP_CONFIG.SUPPORT_EMAIL}`} class="text-primary underline">
+          {APP_CONFIG.SUPPORT_EMAIL}
+        </a>
+        .
+      </p>
+    </Container>
+  </Section>
+</MarketingLayout>

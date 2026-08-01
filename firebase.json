@@ -59,63 +59,10 @@
   ],
   "hosting": [
     {
-      "target": "marketing",
-      "public": "apps/marketing/out",
-      "cleanUrls": true,
-      "predeploy": [
-        "npm run build -w @vox-pop/design-tokens",
-        "npm run build -w @vox-pop/marketing"
-      ],
-      "ignore": [
-        "firebase.json",
-        "**/.*",
-        "**/node_modules/**"
-      ],
-      "headers": [
-        {
-          "source": "/_next/static/**",
-          "headers": [
-            {
-              "key": "Cache-Control",
-              "value": "public, max-age=31536000, immutable"
-            }
-          ]
-        },
-        {
-          "source": "**/*.@(js|css|woff|woff2|ttf|eot|svg|png|ico)",
-          "headers": [
-            {
-              "key": "Cache-Control",
-              "value": "public, max-age=31536000, immutable"
-            }
-          ]
-        },
-        {
-          "source": "**/*.html",
-          "headers": [
-            {
-              "key": "Cache-Control",
-              "value": "public, max-age=0, must-revalidate"
-            }
-          ]
-        },
-        {
-          "//": "Kill-switch SW (apps/marketing/public/sw.js) must never be cached, so browsers holding the stale inbox worker re-fetch and replace it. Listed AFTER the broad **/*.js immutable rule so this wins for /sw.js.",
-          "source": "/sw.js",
-          "headers": [
-            {
-              "key": "Cache-Control",
-              "value": "no-cache, no-store, must-revalidate"
-            }
-          ]
-        }
-      ]
-    },
-    {
       "target": "embed",
       "public": "apps/embed/dist",
       "predeploy": [
-        "npm run build -w @antiphony/shared",
+        "npm run build -w @vox-pop/shared",
         "npm run build -w @vox-pop/design-tokens",
         "npm run build -w @vox-pop/embed-ui",
         "npm run build -w @vox-pop/embed"
@@ -176,17 +123,6 @@
     },
     {
       "backendId": "vox-pop",
-      "rootDir": "/",
-      "ignore": [
-        "node_modules",
-        ".git",
-        "firebase-debug.log",
-        "firebase-debug.*.log",
-        "functions"
-      ]
-    },
-    {
-      "backendId": "vox-pop-prompts",
       "rootDir": "/",
       "ignore": [
         "node_modules",

@@ -1,7 +1,6 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
 import { Play } from 'lucide-react';
 import { cn } from '@vox-pop/ui/lib/utils';
 import { type PromptViewPublic } from 'shared/types/views';
@@ -9,14 +8,8 @@ import { DotMark, EditorialMeta } from '@vox-pop/embed-ui';
 
 interface EditorialPromptCardProps {
     prompt: PromptViewPublic;
-    /** Handle used in the URL — org slug or user handle. */
     handle: string;
-    /**
-     * Featured cards use a larger display scale (for the first prompt on
-     * a profile page). Compact cards read as a list.
-     */
     variant?: 'featured' | 'compact';
-    /** Show "by @author" — useful for org pages that aggregate authors. */
     showAuthor?: boolean;
     className?: string;
 }
@@ -26,14 +19,6 @@ function formatCount(n: number): string {
     return `${n}`;
 }
 
-/**
- * EditorialPromptCard — the profile-list card for a creator's prompts.
- *
- * Replaces the tiny `PromptRow` treatment with a proper editorial card:
- * serif title, readable description, a `DotMark` reply-count indicator
- * instead of the 8px right-edge dot. Two variants — `featured` gets
- * display-scale typography, `compact` is the list tier.
- */
 export function EditorialPromptCard({
     prompt,
     handle,
@@ -44,15 +29,9 @@ export function EditorialPromptCard({
     const { record } = prompt;
     const replyCount = prompt.replyCount ?? 0;
     const isFeatured = variant === 'featured';
-
-    // Entrance animation is owned by the caller (PublicProfile /
-    // OrgPublicProfile wrap each card in a staggered motion.div). This
-    // component stays a plain link so cards don't animate twice. Hover is
-    // pure CSS, so no Framer dependency is needed here.
     return (
-        <Link
+        <a
             href={`/${handle}/${record.id}`}
-            prefetch={false}
             className={cn(
                 'group block rounded-2xl border border-rule/60 bg-surface-raised transition-all duration-200 hover:border-primary/40 hover:shadow-editorial',
                 isFeatured ? 'p-6 md:p-8' : 'p-5',
@@ -121,6 +100,6 @@ export function EditorialPromptCard({
                         </div>
                     </div>
                 </div>
-        </Link>
+        </a>
     );
 }

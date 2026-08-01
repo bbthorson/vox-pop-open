@@ -1,0 +1,54 @@
+---
+export const prerender = true;
+
+import MarketingLayout from '@/layouts/MarketingLayout.astro';
+import { Section } from '@/components/layout/Section';
+import { Container } from '@/components/layout/Container';
+import { helpArticles, getHelpArticle } from '@/content/helpCopy';
+import { ArrowLeft } from 'lucide-react';
+
+export function getStaticPaths() {
+  return helpArticles.map((article) => ({
+    params: { slug: article.slug },
+  }));
+}
+
+const { slug } = Astro.params;
+const article = getHelpArticle(slug as string);
+
+if (!article) {
+  return Astro.redirect('/help');
+}
+---
+
+<MarketingLayout title={`${article.title} | Help | Vox Pop`} description={article.summary}>
+  <Section className="py-16 md:py-24">
+    <Container size="md">
+      <a href="/help" class="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground mb-8 transition-colors">
+        <ArrowLeft className="h-4 w-4" />
+        Back to Help Center
+      </a>
+
+      <h1 class="text-3xl md:text-4xl font-bold text-foreground mb-4 font-heading">{article.title}</h1>
+      <p class="text-lg text-muted-foreground mb-12 leading-relaxed">{article.intro}</p>
+
+      <div class="space-y-10">
+        {article.sections.map((section) => (
+          <div class="border-t border-border/50 pt-8">
+            <h2 class="text-2xl font-bold text-foreground mb-4 font-heading">{section.heading}</h2>
+            {section.body && section.body.map((p) => (
+              <p class="text-muted-foreground leading-relaxed mb-4">{p}</p>
+            ))}
+            {section.list && (
+              <ul class="list-disc pl-6 space-y-2 text-muted-foreground">
+                {section.list.map((item) => (
+                  <li>{item}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ))}
+      </div>
+    </Container>
+  </Section>
+</MarketingLayout>

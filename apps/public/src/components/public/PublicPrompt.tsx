@@ -1,10 +1,6 @@
-'use client';
-
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
-import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
-import { ProfileViewBasic, PromptView } from 'shared/types/views';
+import type { ProfileViewBasic, PromptView } from 'shared/types/views';
 import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 import { Check, Share2 } from 'lucide-react';
 import { cn } from '@vox-pop/ui/lib/utils';
@@ -181,10 +177,14 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
 
     // Embed-redirect handoff: an off-domain iframe uploaded audio and
     // navigated the top frame here with `?pending=<pendingId>`. We auto-open
-    // the auth sheet; when the user completes OTP we submit the reply with
-    // `pendingUploadId`, which the server binds to the authenticated uid.
-    const searchParams = useSearchParams();
-    const pendingUploadId = searchParams.get('pending');
+    const [pendingUploadId, setPendingUploadId] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (typeof window !== 'undefined') {
+            const params = new URLSearchParams(window.location.search);
+            setPendingUploadId(params.get('pending'));
+        }
+    }, []);
     const [pendingError, setPendingError] = useState<string | null>(null);
     // In-frame recording / submit errors from ReplyDot. Rendered below the
     // dots (outside the clipped circle), distinct from `pendingError` which
@@ -437,7 +437,7 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
                             // origin, not this one. A relative `/settings`
                             // 404s here (see APP_CONFIG.INBOX_BASE_URL).
                             createProfileHref={`${APP_CONFIG.INBOX_BASE_URL}/settings`}
-                            LinkComponent={Link}
+                            LinkComponent={({ href, children, className }: { href: string; children?: React.ReactNode; className?: string }) => <a href={href} className={className}>{children}</a>}
                         />
                     </motion.div>
                 ) : (
@@ -521,7 +521,7 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
                                             this layout is pinned to one viewport and
                                             competes with two dots plus a footer, so the
                                             byline buys context for ~28px of height. */}
-                                        <Link
+                                        <a
                                             href={`/@${user.handle}`}
                                             className="group inline-flex items-center gap-2 text-ink-muted hover:text-ink-strong transition-colors"
                                         >
@@ -540,7 +540,7 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
                                                     {user.displayName || `@${user.handle}`}
                                                 </span>
                                             </span>
-                                        </Link>
+                                        </a>
 
                                         {/* Override EditorialDisplay's 2rem floor — on
                                             the prompt hero we compete with two dots

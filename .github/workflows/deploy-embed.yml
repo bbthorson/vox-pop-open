@@ -5,7 +5,7 @@ name: Deploy Embed
 # inputs.
 #
 # The `embed` hosting target in firebase.json serves apps/embed/dist; its
-# predeploy builds @antiphony/shared + @vox-pop/design-tokens + @vox-pop/embed-ui
+# predeploy builds @vox-pop/shared + @vox-pop/design-tokens + @vox-pop/embed-ui
 # + @vox-pop/embed (the Vite app → apps/embed/dist), so this workflow just needs
 # node_modules installed before invoking the deploy.
 #

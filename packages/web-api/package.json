@@ -2,7 +2,7 @@
   "name": "@vox-pop/web-api",
   "version": "0.1.0",
   "private": true,
-  "description": "Vox Pop BFF HTTP client + data layer shared by apps/web (inbox) and apps/public (capture). Server proxy, browser client, response-envelope codecs, rate-limit, jose-based session verification, and pino logger. Firebase-free: authenticated callers pass a token-getter (AuthPort), no Firebase SDK import. Depends on @antiphony/core + @antiphony/shared. Consumed from SOURCE via tsconfig paths (mirrors @antiphony/core); no dist build needed for Phase 2.",
+  "description": "Vox Pop BFF HTTP client + data layer shared by apps/web (inbox) and apps/public (capture). Server proxy, browser client, response-envelope codecs, rate-limit, jose-based session verification, and pino logger. Firebase-free: authenticated callers pass a token-getter (AuthPort), no Firebase SDK import. Depends on @antiphony/core + @vox-pop/shared. Consumed from SOURCE via tsconfig paths (mirrors @antiphony/core); no dist build needed for Phase 2.",
   "main": "index.ts",
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -10,7 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@antiphony/shared": "*",
+    "@vox-pop/shared": "*",
     "@vox-pop/hosted": "*",
     "jose": "^4.15.9",
     "pino": "^9.5.0",

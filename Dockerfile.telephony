@@ -9,7 +9,7 @@
 #
 # Build context = repo ROOT (same reason as the BFF image): npm workspaces keep
 # a single package-lock.json here, and telephony's esbuild bundle inlines
-# @antiphony/shared source via tsconfig path aliases, so the whole workspace
+# @vox-pop/shared source via tsconfig path aliases, so the whole workspace
 # must be present at build time. Single stage mirrors the local build exactly.
 FROM node:22-slim
 WORKDIR /app
