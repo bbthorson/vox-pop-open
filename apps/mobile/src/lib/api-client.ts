@@ -17,17 +17,14 @@ const HOST = (process.env.EXPO_PUBLIC_API_URL || 'http://localhost:8091').replac
 const BASE = `${HOST}/api/v1`;
 
 /**
- * Wraps a raw storage URL through the BFF audio proxy (`GET /api/v1/audio?url=`),
- * which 302s to a short-lived signed URL. Mirrors the helpers in apps/web and
- * apps/embed.
+ * NOTE: there is deliberately no audio-proxy helper here.
  *
- * Idempotent — passing an already-proxied URL returns it unchanged, defending
- * against call-site bugs where a proxy URL gets passed back through.
+ * A `getAudioProxyUrl` used to live at this spot, wrapping embed URLs in
+ * `GET /api/v1/audio?url=`. That endpoint belonged to core-api, which was
+ * deleted in Stream 4 E2; the BFF only serves `/api/v1/audio/upload*`, so every
+ * wrapped URL 404s. Antiphony's hydration already returns a signed, playable
+ * URL in `embed.url` — play it directly, as apps/web and apps/embed do.
  */
-export function getAudioProxyUrl(audioUrl: string): string {
-    if (audioUrl.includes('/api/v1/audio?url=')) return audioUrl;
-    return `${BASE}/audio?url=${encodeURIComponent(audioUrl)}`;
-}
 
 async function getAuthHeaders(): Promise<Record<string, string>> {
     const user = auth().currentUser;

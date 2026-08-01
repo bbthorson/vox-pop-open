@@ -3,12 +3,11 @@ import { Pause, Play } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
 import type { LayoutChangeEvent } from 'react-native';
 import { useThemeColors } from '@/hooks/use-theme-colors';
-import { getAudioProxyUrl } from '@/lib/api-client';
 import { formatDuration } from '@/lib/format';
 import { Pressable, Text, View } from '@/tw';
 
 export interface AudioPlayerProps {
-    /** Raw storage URL from the reply's audio embed. Proxied internally. */
+    /** The reply's audio embed URL — already a signed, directly playable URL. */
     url: string;
     /**
      * Duration from the embed metadata, in ms. Used for the elapsed/total
@@ -22,11 +21,16 @@ export interface AudioPlayerProps {
 /**
  * Voicemail playback.
  *
- * **Always proxied.** The embed's `url` points at storage and is not directly
- * fetchable; `getAudioProxyUrl` routes it through the BFF's `/audio` endpoint,
- * which 302s to a short-lived signed URL. Passing the raw URL straight to the
- * player is the failure mode this wraps — it 403s well after the UI has already
- * rendered a play button.
+ * **The embed URL is played as-is.** Antiphony's hydration already returns a
+ * short-lived SIGNED Storage URL in `embed.url`, so it is directly playable.
+ * There is no BFF audio proxy to route it through: `GET /api/v1/audio` was a
+ * core-api endpoint, and core-api was deleted in Stream 4 E2 — the BFF only
+ * serves `/api/v1/audio/upload*`. apps/web and apps/embed both play the wire
+ * URL directly for the same reason.
+ *
+ * The consequence of the signed URL is a TTL, not a proxy: a screen left open
+ * long enough will fail to start playback on a stale URL. Refetching the reply
+ * is the fix if that ever shows up in practice.
  *
  * Seeking is tap-to-position on the track rather than a draggable thumb. A real
  * thumb needs a gesture handler and a shared value to stay smooth, which is
@@ -35,7 +39,7 @@ export interface AudioPlayerProps {
  */
 export function AudioPlayer({ url, durationMs, testID }: AudioPlayerProps) {
     const colors = useThemeColors();
-    const source = useMemo(() => ({ uri: getAudioProxyUrl(url) }), [url]);
+    const source = useMemo(() => ({ uri: url }), [url]);
     const player = useAudioPlayer(source);
     const status = useAudioPlayerStatus(player);
     const [trackWidth, setTrackWidth] = useState(0);
