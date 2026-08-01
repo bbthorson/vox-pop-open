@@ -39,10 +39,10 @@ describe('useUrlSyncedSelection', () => {
     });
 
     it('preserves other URL params when setting', () => {
-        window.history.replaceState(null, '', '/dashboard?tab=replies&promptId=p1');
+        window.history.replaceState(null, '', '/dashboard?tab=inbox&promptId=p1');
         const { result } = renderHook(() => useUrlSyncedSelection('replyId', null));
         act(() => result.current[1]('r1'));
-        expect(window.location.search).toContain('tab=replies');
+        expect(window.location.search).toContain('tab=inbox');
         expect(window.location.search).toContain('promptId=p1');
         expect(window.location.search).toContain('replyId=r1');
     });
@@ -79,7 +79,7 @@ describe('useUrlSyncedSelection', () => {
     });
 
     it('preserves the URL hash when setting', () => {
-        window.history.replaceState(null, '', '/dashboard?tab=replies#settings');
+        window.history.replaceState(null, '', '/dashboard?tab=inbox#settings');
         const { result } = renderHook(() => useUrlSyncedSelection('replyId', null));
         act(() => result.current[1]('r1'));
         expect(window.location.hash).toBe('#settings');

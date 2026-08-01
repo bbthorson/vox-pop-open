@@ -51,7 +51,7 @@ export default function Login() {
      * firing does not bring it back.
      */
     function onSignedIn() {
-        router.replace('/(tabs)/contacts');
+        router.replace('/(tabs)/inbox');
     }
 
     async function run(action: () => Promise<void>) {

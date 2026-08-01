@@ -119,12 +119,12 @@ export function RepliesTab({
     }, [resetNonce, resetReplySelection]);
 
     // Build a dashboard URL from the current one, overriding the given params
-    // (null removes). Always pins `tab=replies` — everything this component
-    // writes belongs to the Replies tab. Declared here, above its consumers,
+    // (null removes). Always pins `tab=inbox` — everything this component
+    // writes belongs to the Inbox tab. Declared here, above its consumers,
     // because both the search mirror and the filter mirror depend on it.
     const buildUrl = useCallback((params: Record<string, string | null>) => {
         const sp = new URLSearchParams(window.location.search);
-        sp.set('tab', 'replies');
+        sp.set('tab', 'inbox');
         for (const [k, v] of Object.entries(params)) {
             if (v === null || v === '') sp.delete(k);
             else sp.set(k, v);

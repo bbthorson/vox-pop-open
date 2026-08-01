@@ -20,6 +20,9 @@ export default function RootLayout() {
                 <Stack.Screen name="index" />
                 <Stack.Screen name="login" />
                 <Stack.Screen name="(tabs)" />
+                {/* Pushed from the gear in the tab header. Sets its own
+                    `headerShown` — see the note in settings.tsx. */}
+                <Stack.Screen name="settings" />
             </Stack>
         </AppProviders>
     );

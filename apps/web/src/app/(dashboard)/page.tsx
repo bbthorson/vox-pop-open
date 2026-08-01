@@ -21,14 +21,17 @@ export default async function DashboardPage(props: PageProps) {
   // this prompt" callout. Only meaningful alongside `promptId`; the tab strips
   // it from the URL once consumed so a refresh doesn't re-suggest sharing.
   const justPublished = searchParams?.share === '1' && !!promptId;
-  // Replies tab is the default landing (no `?tab=` param) and the explicit
-  // `?tab=replies` selection. Server-hydrate the feed first page for both so
-  // the inbox renders instant without a client roundtrip.
-  const shouldHydrateRepliesFeed = tab === undefined || tab === 'replies';
+  // Inbox tab is the default landing (no `?tab=` param) and the explicit
+  // `?tab=inbox` selection. Server-hydrate the feed first page for both so
+  // the inbox renders instant without a client roundtrip. `replies` is the
+  // pre-rename alias — accepted here so an old bookmark still gets its feed
+  // server-hydrated rather than silently falling back to a client fetch.
+  const shouldHydrateRepliesFeed =
+    tab === undefined || tab === 'inbox' || tab === 'replies';
 
   // Pull non-default filter params off the URL so the server hydrates with
   // the same filter the client hook builds on first render. Without this, a
-  // shared link like `?tab=replies&status=archived` would seed the default
+  // shared link like `?tab=inbox&status=archived` would seed the default
   // cache key but the client would ask for the archived one, missing the
   // hydration and firing an immediate refetch.
   const rawStatus = typeof searchParams?.status === 'string' ? searchParams.status : undefined;

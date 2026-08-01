@@ -449,15 +449,15 @@ function ContactRow({ icon: Icon, label, value }: { icon: React.ElementType; lab
 
 /**
  * Activity timeline item — clicking opens the reply in the cross-prompt
- * Replies feed, scoped to the originating prompt. Phase 6 retires the
- * Prompts tab so links point at `?tab=replies` directly.
+ * Inbox feed, scoped to the originating prompt. Phase 6 retires the
+ * Prompts tab so links point at `?tab=inbox` directly.
  */
 function ActivityTimelineItem({ reply, promptTitle }: { reply: ReplyView; promptTitle: string }) {
     const createdAt = new Date(reply.record.createdAt);
     const hasValidCreatedAt = !!reply.record.createdAt && !Number.isNaN(createdAt.getTime());
     return (
         <Link
-            href={`/?tab=replies&promptId=${reply.record.promptId}&replyId=${reply.record.id}`}
+            href={`/?tab=inbox&promptId=${reply.record.promptId}&replyId=${reply.record.id}`}
             className="block px-5 py-3 border-b border-border/50 hover:bg-accent/50 transition-colors group"
         >
             <div className="flex items-start justify-between gap-2 mb-1">

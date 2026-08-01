@@ -178,7 +178,7 @@ export const ReplyListItem = memo(function ReplyListItem({
     // which produces an Invalid Date for malformed strings. date-fns'
     // `formatDistanceToNow(invalid)` throws RangeError — that was the most
     // likely SSR crash culprit on the Replies tab (rendered eagerly only when
-    // the feed cache is seeded, i.e. on direct /dashboard or ?tab=replies loads).
+    // the feed cache is seeded, i.e. on direct /dashboard or ?tab=inbox loads).
     const createdAtDate = reply.record.createdAt instanceof Date
         ? reply.record.createdAt
         : new Date(reply.record.createdAt as string | number);

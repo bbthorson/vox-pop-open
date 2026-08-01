@@ -44,13 +44,14 @@ function getSearchParam(name: string): string | null {
  * Resolve a raw `?tab=` value to a canonical tab, honoring legacy aliases:
  *   `performance` → `prompts`       (the tab was renamed; it lists prompts)
  *   `people`      → `relationships` (renamed)
+ *   `replies`     → `inbox`         (renamed; matches apps/mobile's vocabulary)
  * so old bookmarks and links still land on the right tab. Anything unknown —
- * including `undefined` — falls back to replies, the default landing.
+ * including `undefined` — falls back to inbox, the default landing.
  */
 function resolveTab(raw: string | null): DashboardTab {
     if (raw === 'relationships' || raw === 'people') return 'relationships';
     if (raw === 'prompts' || raw === 'performance') return 'prompts';
-    return 'replies';
+    return 'inbox';
 }
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
@@ -67,17 +68,17 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     } = useLayoutVariant();
 
     // Dashboard tab state — lives here so sidebar + mobile nav can access it.
-    // Same two-phase pattern as `mode` above: SSR always sees 'replies' (no
-    // window), so we default to 'replies' and let a mount effect mirror the
+    // Same two-phase pattern as `mode` above: SSR always sees 'inbox' (no
+    // window), so we default to 'inbox' and let a mount effect mirror the
     // URL's `?tab=` param. Without this, loading `/dashboard?tab=relationships`
     // directly would hit the same React #418 hydration mismatch that `mode`
     // did. `pathname` in deps keeps the tab in sync on client navigations.
     //
     // The mount effect also canonicalizes the URL (always writes the active
     // `?tab=`) and resolves legacy aliases (`performance`→`prompts`,
-    // `people`→`relationships`) in place, so old links self-heal and don't
-    // keep round-tripping on every navigation.
-    const [activeTab, setActiveTab] = useState<DashboardTab>('replies');
+    // `people`→`relationships`, `replies`→`inbox`) in place, so old links
+    // self-heal and don't keep round-tripping on every navigation.
+    const [activeTab, setActiveTab] = useState<DashboardTab>('inbox');
     // Bumped on every `switchTab` call so tabs reset their open detail + scroll
     // to top when their bottom-nav tab is tapped (including a re-tap of the
     // active tab). See DashboardTabContext for the subscriber contract.
@@ -85,7 +86,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     useEffect(() => {
         // Dashboard-only. AppLayout is mounted in the ROOT layout, so without
         // this guard the canonicalization below runs on every route and
-        // rewrites the URL of the focus/auth pages to `/?tab=replies` — the
+        // rewrites the URL of the focus/auth pages to `/?tab=inbox` — the
         // address bar would read `/` on /settings, /prompts/new, /onboard and
         // /login, breaking refresh, bookmarking, and (on /login) the
         // `?redirect=` hand-off.
@@ -94,7 +95,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         const resolved = resolveTab(t);
         setActiveTab(resolved);
         // Always reflect the active tab in the URL — including the default
-        // (replies) and the bare `/` landing — so every tab is a consistent,
+        // (inbox) and the bare `/` landing — so every tab is a consistent,
         // shareable URL. `replaceState` is right here specifically: this is
         // canonicalization of the entry the user already landed on, not a
         // navigation, so it must not add a history entry (a Back that returned
@@ -109,8 +110,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
     // Back/forward between tabs. The mount effect above only re-runs on
     // `pathname`, which doesn't change when history moves within `/`, so
-    // without this a Back that restored `?tab=replies` would leave the
-    // Relationships tab rendered against a Replies URL.
+    // without this a Back that restored `?tab=inbox` would leave the
+    // Relationships tab rendered against an Inbox URL.
     useEffect(() => {
         if (!isDashboard) return;
         const onPopState = () => setActiveTab(resolveTab(getSearchParam('tab')));
@@ -141,7 +142,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         // that was just created — a deliberate tab tap has moved on from it.
         params.delete('share');
         // Always carry the active tab in the URL, including the default
-        // (replies), so the param is present consistently across every tab.
+        // (inbox), so the param is present consistently across every tab.
         params.set('tab', tab);
         const qs = params.toString();
         // Native history API rather than the Next router: `router.push` would

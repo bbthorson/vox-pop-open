@@ -49,7 +49,7 @@ function TabProbe() {
     <div>
       <span data-testid="active-tab">{activeTab}</span>
       <span data-testid="reset-nonce">{resetNonce}</span>
-      <button data-testid="go-replies" onClick={() => switchTab('replies')}>replies</button>
+      <button data-testid="go-inbox" onClick={() => switchTab('inbox')}>inbox</button>
       <button data-testid="go-relationships" onClick={() => switchTab('relationships')}>relationships</button>
     </div>
   );
@@ -109,20 +109,20 @@ describe('AppLayout', () => {
     render(<AppLayout><TabProbe /></AppLayout>);
     expect(screen.getByTestId('reset-nonce').textContent).toBe('0');
 
-    fireEvent.click(screen.getByTestId('go-replies'));
+    fireEvent.click(screen.getByTestId('go-inbox'));
 
     // Nonce bumped so the target tab resets its detail + scroll.
     expect(screen.getByTestId('reset-nonce').textContent).toBe('1');
     // Selection params dropped; the active tab is always reflected in the URL
-    // (#4), so switching to Replies writes `tab=replies` (no longer stripped).
+    // (#4), so switching to Inbox writes `tab=inbox` (no longer stripped).
     expect(window.location.search).not.toContain('replyId');
     expect(window.location.search).not.toContain('person');
     expect(window.location.search).not.toContain('tab=relationships');
-    expect(window.location.search).toContain('tab=replies');
+    expect(window.location.search).toContain('tab=inbox');
   });
 
   // R8. Every tab write used to be `replaceState`, so Back from Relationships
-  // left the dashboard entirely instead of returning to Replies — while a
+  // left the dashboard entirely instead of returning to Inbox — while a
   // comment here claimed each tab was "back-button-able".
   describe('tab switches are back-navigable (R8)', () => {
     function renderDashboard(url: string) {
@@ -133,7 +133,7 @@ describe('AppLayout', () => {
     }
 
     it('pushes a history entry when the tab actually changes', () => {
-      renderDashboard('/?tab=replies');
+      renderDashboard('/?tab=inbox');
       const before = window.history.length;
 
       fireEvent.click(screen.getByTestId('go-relationships'));
@@ -143,50 +143,68 @@ describe('AppLayout', () => {
     });
 
     it('replaces, not pushes, when re-tapping the active tab', () => {
-      renderDashboard('/?tab=replies');
+      renderDashboard('/?tab=inbox');
       const before = window.history.length;
 
       // A re-tap is a reset-to-list of the view you're already on. Pushing
       // here would stack duplicate entries and make Back look broken.
-      fireEvent.click(screen.getByTestId('go-replies'));
+      fireEvent.click(screen.getByTestId('go-inbox'));
 
       expect(screen.getByTestId('reset-nonce').textContent).toBe('1');
       expect(window.history.length).toBe(before);
     });
 
     it('does not push while canonicalizing the landing URL', () => {
-      // Landing on a bare `/` rewrites to `?tab=replies`. That's cleanup of the
+      // Landing on a bare `/` rewrites to `?tab=inbox`. That's cleanup of the
       // entry the user is already on — a push would make Back re-canonicalize
       // and trap them on the dashboard.
       const before = window.history.length;
       renderDashboard('/');
 
-      expect(window.location.search).toContain('tab=replies');
+      expect(window.location.search).toContain('tab=inbox');
       expect(window.history.length).toBe(before);
     });
 
     it('restores the tab on browser back/forward', () => {
-      renderDashboard('/?tab=replies');
+      renderDashboard('/?tab=inbox');
       fireEvent.click(screen.getByTestId('go-relationships'));
       expect(screen.getByTestId('active-tab').textContent).toBe('relationships');
 
       // jsdom does not run history traversal, so put the URL back the way a
       // Back would and fire the event the browser would fire.
-      window.history.replaceState(null, '', '/?tab=replies');
+      window.history.replaceState(null, '', '/?tab=inbox');
       fireEvent.popState(window);
 
-      // Without the popstate listener the URL says replies while the
+      // Without the popstate listener the URL says inbox while the
       // Relationships tab stays rendered.
-      expect(screen.getByTestId('active-tab').textContent).toBe('replies');
+      expect(screen.getByTestId('active-tab').textContent).toBe('inbox');
     });
 
     it('resolves legacy tab aliases on back/forward too', () => {
-      renderDashboard('/?tab=replies');
+      renderDashboard('/?tab=inbox');
       window.history.replaceState(null, '', '/?tab=people');
       fireEvent.popState(window);
 
       expect(screen.getByTestId('active-tab').textContent).toBe('relationships');
     });
+  });
+
+  // The Replies tab was renamed to Inbox. `replies` has to keep resolving —
+  // it was the *default* tab for the whole life of the old name, so it's the
+  // value most likely to be sitting in a bookmark or a shared link.
+  it.each([
+    ['replies', 'inbox'],
+    ['people', 'relationships'],
+    ['performance', 'prompts'],
+  ])('canonicalizes the legacy ?tab=%s to ?tab=%s', (legacy, canonical) => {
+    vi.mocked(usePathname).mockReturnValue('/');
+    vi.mocked(useSelectedLayoutSegments).mockReturnValue(['(dashboard)']);
+    window.history.replaceState(null, '', `/?tab=${legacy}`);
+
+    render(<AppLayout><TabProbe /></AppLayout>);
+
+    expect(screen.getByTestId('active-tab').textContent).toBe(canonical);
+    expect(window.location.search).toContain(`tab=${canonical}`);
   });
 
   it('re-tapping the active tab still bumps resetNonce', () => {
@@ -197,16 +215,16 @@ describe('AppLayout', () => {
     render(<AppLayout><TabProbe /></AppLayout>);
     expect(screen.getByTestId('reset-nonce').textContent).toBe('0');
 
-    // Tapping the already-active Replies tab twice resets each time.
-    fireEvent.click(screen.getByTestId('go-replies'));
+    // Tapping the already-active Inbox tab twice resets each time.
+    fireEvent.click(screen.getByTestId('go-inbox'));
     expect(screen.getByTestId('reset-nonce').textContent).toBe('1');
-    fireEvent.click(screen.getByTestId('go-replies'));
+    fireEvent.click(screen.getByTestId('go-inbox'));
     expect(screen.getByTestId('reset-nonce').textContent).toBe('2');
   });
 
   // AppLayout is mounted in the ROOT layout, so the tab-canonicalization
   // effect sees every route — not just the dashboard. It used to run
-  // unguarded, rewriting /settings to `/?tab=replies` and clobbering
+  // unguarded, rewriting /settings to `/?tab=inbox` and clobbering
   // /login's `?redirect=`.
   it('does not rewrite the URL of a (focus) route', () => {
     vi.mocked(usePathname).mockReturnValue('/settings');
@@ -242,14 +260,14 @@ describe('AppLayout', () => {
     expect(window.location.search).toContain('tab=relationships');
   });
 
-  it('canonicalizes the bare dashboard landing to ?tab=replies', () => {
+  it('canonicalizes the bare dashboard landing to ?tab=inbox', () => {
     vi.mocked(usePathname).mockReturnValue('/');
     vi.mocked(useSelectedLayoutSegments).mockReturnValue(['(dashboard)']);
     window.history.replaceState(null, '', '/');
 
     render(<AppLayout>Content</AppLayout>);
 
-    expect(window.location.search).toContain('tab=replies');
+    expect(window.location.search).toContain('tab=inbox');
   });
 
   it('canonicalizes on navigation back from a focus route to the dashboard', () => {
@@ -266,7 +284,7 @@ describe('AppLayout', () => {
     window.history.replaceState(null, '', '/');
     rerender(<AppLayout>Content</AppLayout>);
 
-    expect(window.location.search).toContain('tab=replies');
+    expect(window.location.search).toContain('tab=inbox');
   });
 
   it('unmounts Sidebar when navigating from dashboard to focus route', () => {

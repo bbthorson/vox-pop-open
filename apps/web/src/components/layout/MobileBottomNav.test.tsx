@@ -7,7 +7,7 @@ const switchTab = vi.fn();
 
 function Wrapper({ children }: { children: React.ReactNode }) {
   return (
-    <DashboardTabProvider value={{ activeTab: 'replies', switchTab, resetNonce: 0 }}>
+    <DashboardTabProvider value={{ activeTab: 'inbox', switchTab, resetNonce: 0 }}>
       {children}
     </DashboardTabProvider>
   );
@@ -23,7 +23,7 @@ describe('MobileBottomNav', () => {
   it('renders with standardized data-testids', () => {
     render(<MobileBottomNav />, { wrapper: Wrapper });
     expect(screen.getByTestId('mobile-nav-container')).toBeDefined();
-    expect(screen.getByTestId('mobile-nav-link-replies')).toBeDefined();
+    expect(screen.getByTestId('mobile-nav-link-inbox')).toBeDefined();
     expect(screen.getByTestId('mobile-nav-link-relationships')).toBeDefined();
   });
 

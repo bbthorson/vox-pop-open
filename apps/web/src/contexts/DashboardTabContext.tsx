@@ -18,7 +18,7 @@ interface DashboardTabContextValue {
 }
 
 const DashboardTabContext = createContext<DashboardTabContextValue>({
-  activeTab: 'replies',
+  activeTab: 'inbox',
   switchTab: () => {},
   resetNonce: 0,
 });

@@ -8,7 +8,7 @@ const switchTab = vi.fn();
 
 function Wrapper({ children }: { children: React.ReactNode }) {
   return (
-    <DashboardTabProvider value={{ activeTab: 'replies', switchTab, resetNonce: 0 }}>
+    <DashboardTabProvider value={{ activeTab: 'inbox', switchTab, resetNonce: 0 }}>
       <TooltipProvider>
         {children}
       </TooltipProvider>
@@ -26,7 +26,7 @@ describe('AppSidebar', () => {
     render(<AppSidebar />, { wrapper: Wrapper });
     expect(screen.getByTestId('sidebar-container')).toBeDefined();
     expect(screen.getByTestId('sidebar-logo')).toBeDefined();
-    expect(screen.getByTestId('sidebar-nav-link-replies')).toBeDefined();
+    expect(screen.getByTestId('sidebar-nav-link-inbox')).toBeDefined();
     expect(screen.getByTestId('sidebar-nav-link-relationships')).toBeDefined();
   });
 

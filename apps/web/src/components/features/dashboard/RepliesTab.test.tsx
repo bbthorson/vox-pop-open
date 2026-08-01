@@ -84,7 +84,7 @@ function renderTab(
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const ui = (nonce: number) => (
         <QueryClientProvider client={queryClient}>
-            <DashboardTabProvider value={{ activeTab: 'replies', switchTab: vi.fn(), resetNonce: nonce }}>
+            <DashboardTabProvider value={{ activeTab: 'inbox', switchTab: vi.fn(), resetNonce: nonce }}>
                 <RepliesTab initialPrompts={makePrompts()} {...props} />
             </DashboardTabProvider>
         </QueryClientProvider>
@@ -98,7 +98,7 @@ const q = () => new URLSearchParams(window.location.search).get('q');
 
 describe('RepliesTab URL coherence', () => {
     beforeEach(() => {
-        window.history.replaceState(null, '', '/?tab=replies');
+        window.history.replaceState(null, '', '/?tab=inbox');
     });
 
     // R7: `searchQuery` was local component state that never reached the URL,
@@ -173,7 +173,7 @@ describe('RepliesTab URL coherence', () => {
 
             // jsdom doesn't traverse history; put the URL where a Back would
             // land and fire the event the browser would fire.
-            window.history.replaceState(null, '', '/?tab=replies&q=earlier');
+            window.history.replaceState(null, '', '/?tab=inbox&q=earlier');
             act(() => {
                 fireEvent.popState(window);
             });
@@ -184,7 +184,7 @@ describe('RepliesTab URL coherence', () => {
         it('clears the search box when stepping back to a query-less entry', () => {
             renderTab({ initialSearchQuery: 'refund' });
 
-            window.history.replaceState(null, '', '/?tab=replies');
+            window.history.replaceState(null, '', '/?tab=inbox');
             act(() => {
                 fireEvent.popState(window);
             });

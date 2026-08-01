@@ -22,5 +22,7 @@ export default function Index() {
         );
     }
 
-    return <Redirect href={user ? '/(tabs)/contacts' : '/login'} />;
+    // Lands on Inbox, matching the web dashboard's default tab — the first
+    // question either surface answers is "who called?".
+    return <Redirect href={user ? '/(tabs)/inbox' : '/login'} />;
 }

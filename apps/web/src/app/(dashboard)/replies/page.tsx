@@ -5,14 +5,15 @@ interface PageProps {
 }
 
 /**
- * Path-form alias for the Replies tab. Redirects `/dashboard/replies` to the
- * canonical `/dashboard?tab=replies` so every content tab is reachable by both
- * the path and query forms symmetrically (#4). Passes through the deep-link
- * selection params (`promptId` / `replyId`).
+ * Legacy path-form alias — the Replies tab was renamed to Inbox. Redirects
+ * `/dashboard/replies` to the canonical `/dashboard?tab=inbox` so old
+ * bookmarks and shared links keep working; `inbox/page.tsx` is the current
+ * path form. Passes through the deep-link selection params (`promptId` /
+ * `replyId`).
  */
 export default async function RepliesRedirect(props: PageProps) {
   const searchParams = await props.searchParams;
-  const params = new URLSearchParams({ tab: 'replies' });
+  const params = new URLSearchParams({ tab: 'inbox' });
 
   if (typeof searchParams?.promptId === 'string') {
     params.set('promptId', searchParams.promptId);

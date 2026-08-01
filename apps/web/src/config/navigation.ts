@@ -21,8 +21,8 @@ interface NavItem {
     href: string;
 }
 
-// Order is the lifecycle: Prompts (what you ask) → Replies (what comes back) →
-// Relationships (who's behind them). Replies is the default landing (see
+// Order is the lifecycle: Prompts (what you ask) → Inbox (what comes back) →
+// Relationships (who's behind them). Inbox is the default landing (see
 // AppLayout). The Mic icon for Prompts is a placeholder — adjust to taste.
 export const NAV_ITEMS: NavItem[] = [
     {
@@ -32,12 +32,12 @@ export const NAV_ITEMS: NavItem[] = [
         href: '/?tab=prompts',
     },
     {
-        label: 'Replies',
+        label: 'Inbox',
         icon: Inbox,
-        tab: 'replies',
-        // Replies is the default tab, but we still carry `?tab=replies` so every
+        tab: 'inbox',
+        // Inbox is the default tab, but we still carry `?tab=inbox` so every
         // tab is consistently param-addressable (see AppLayout canonicalization).
-        href: '/?tab=replies',
+        href: '/?tab=inbox',
     },
     {
         label: 'Relationships',

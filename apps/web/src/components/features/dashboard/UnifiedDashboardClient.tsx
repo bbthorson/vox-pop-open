@@ -10,10 +10,18 @@ import { useDashboardTab } from '@/contexts/DashboardTabContext';
 
 import { OrgContextSwitcher } from './OrgContextSwitcher';
 
-// Tab order in the UI is Prompts · Replies · Relationships (see navigation.ts);
-// Replies is the default landing. `prompts` was formerly `performance` (it's a
-// list of the user's prompts) and `relationships` was formerly `people`.
-export type DashboardTab = 'prompts' | 'replies' | 'relationships';
+// Tab order in the UI is Prompts · Inbox · Relationships (see navigation.ts);
+// Inbox is the default landing. Every tab has been renamed at least once:
+// `prompts` was formerly `performance` (it's a list of the user's prompts),
+// `relationships` was formerly `people`, and `inbox` was formerly `replies`.
+// All the old values survive as aliases in `resolveTab` (AppLayout).
+//
+// `inbox` is the vocabulary apps/mobile already uses end to end (its tab, its
+// `inbox_cache` table, `services/inbox.ts`, `use-inbox`), so this rename makes
+// web adopt the name mobile shipped with rather than the other way round. The
+// *entity* is still a reply — only the tab is an inbox — which is why the
+// components below keep their `Reply*` names.
+export type DashboardTab = 'prompts' | 'inbox' | 'relationships';
 
 interface OrgOption {
     id: string;
@@ -33,11 +41,11 @@ interface UnifiedDashboardClientProps {
     justPublished?: boolean;
     initialReplyId?: string;
     initialPersonId?: string;
-    /** URL-passed status filter for the Replies tab (validated by page.tsx). */
+    /** URL-passed status filter for the Inbox tab (validated by page.tsx). */
     initialFeedStatus?: 'live' | 'archived' | 'all';
-    /** URL-passed read-state filter for the Replies tab (validated by page.tsx). */
+    /** URL-passed read-state filter for the Inbox tab (validated by page.tsx). */
     initialFeedReadStatus?: 'all' | 'read' | 'unread';
-    /** URL-passed search query (`?q=`) for the Replies tab. */
+    /** URL-passed search query (`?q=`) for the Inbox tab. */
     initialSearchQuery?: string;
     currentOrgId?: string | null;
     orgOptions?: OrgOption[];
@@ -75,7 +83,9 @@ export function UnifiedDashboardClient({
                     <OrgContextSwitcher currentOrgId={currentOrgId ?? null} orgs={orgOptions} />
                 </div>
             )}
-            <div className={activeTab === 'replies' ? 'h-full' : 'hidden'}>
+            <div className={activeTab === 'inbox' ? 'h-full' : 'hidden'}>
+                {/* Inbox tab — the cross-prompt replies feed (component still
+                    named RepliesTab; same follow-up as PerformanceTab below). */}
                 <RepliesTab
                     initialReplyId={initialReplyId}
                     initialPromptId={activePromptId ?? null}

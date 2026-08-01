@@ -1,20 +1,31 @@
-import { Redirect, Tabs } from 'expo-router';
+import { Link, Redirect, Tabs } from 'expo-router';
 import { MessageSquareQuote, Settings, Users, Voicemail } from 'lucide-react-native';
 import { useAuth } from '@/auth/AuthContext';
 import { useUnreadCount } from '@/hooks/use-inbox';
 import { useThemeColors } from '@/hooks/use-theme-colors';
+import { Pressable } from '@/tw';
 
 /**
- * The four tabs that express the "phone + contacts replacement" paradigm:
- *   - Contacts: the self-grooming address book (main list + Attic).
- *   - Inbox:    voicemail — async messages captured by the § 2 pipeline.
- *   - Prompts:  the greeting callers hear, and its replies.
- *   - Settings: forwarding setup, screening allowlist, voicemail routing.
+ * Three content tabs, matching the web dashboard's Prompts · Inbox ·
+ * Relationships:
+ *   - Inbox:         voicemail — async messages captured by the § 2 pipeline.
+ *   - Prompts:       the greeting callers hear, and its replies.
+ *   - Relationships: the people behind the replies (still the local contacts
+ *                    list; the BFF `/people` rewire is the next slice).
  *
- * Prompts sits beside Inbox rather than under Settings because the two are the
- * same object graph from opposite ends: a prompt is the question, the inbox is
- * the answers. Burying it in Settings would frame the greeting as configuration
- * rather than content.
+ * Prompts sits beside Inbox because the two are the same object graph from
+ * opposite ends: a prompt is the question, the inbox is the answers.
+ *
+ * Settings used to be a fourth tab and is now the gear in the header. The tab
+ * bar is for the surfaces the app is *about*; settings is a place you visit and
+ * leave. Web draws the same line — its settings sit in the `(focus)` group,
+ * outside the workspace chrome.
+ *
+ * Tab ORDER deviates from web on purpose. Web leads with Prompts and lands on
+ * Inbox, which a sidebar can do freely; a tab bar can't without an
+ * `initialRouteName` that fights the convention that the landing surface is the
+ * leftmost tab. So mobile leads with Inbox — same three surfaces, same names,
+ * same default landing, ordered for the platform.
  *
  * Guarded: an unauthenticated user is bounced to /login (defense in depth on top
  * of index.tsx, in case the tabs are reached via a deep link).
@@ -42,15 +53,25 @@ export default function TabsLayout() {
                 tabBarStyle: { backgroundColor: colors.background, borderTopColor: colors.border },
                 headerStyle: { backgroundColor: colors.background },
                 headerTintColor: colors.foreground,
+                // The gear rides on every tab's header rather than being set
+                // per-screen, so settings is reachable from wherever you are.
+                // `asChild` lets Link hand its navigation to the Pressable so
+                // the icon gets a real touch target and a11y role.
+                headerRight: () => (
+                    <Link href="/settings" asChild>
+                        <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel="Settings"
+                            testID="header-settings"
+                            hitSlop={12}
+                            className="mr-4"
+                        >
+                            <Settings color={colors.foreground} size={22} />
+                        </Pressable>
+                    </Link>
+                ),
             }}
         >
-            <Tabs.Screen
-                name="contacts"
-                options={{
-                    title: 'Contacts',
-                    tabBarIcon: ({ color, size }) => <Users color={color} size={size} />,
-                }}
-            />
             <Tabs.Screen
                 name="inbox"
                 options={{
@@ -67,11 +88,15 @@ export default function TabsLayout() {
                     tabBarIcon: ({ color, size }) => <MessageSquareQuote color={color} size={size} />,
                 }}
             />
+            {/* Still reads the local SQLite contacts table — only the tab's
+                name changes here. The BFF `/people` rewire, and the device
+                contacts import that makes this surface richer than web's, are
+                separate slices. */}
             <Tabs.Screen
-                name="settings"
+                name="contacts"
                 options={{
-                    title: 'Settings',
-                    tabBarIcon: ({ color, size }) => <Settings color={color} size={size} />,
+                    title: 'Relationships',
+                    tabBarIcon: ({ color, size }) => <Users color={color} size={size} />,
                 }}
             />
         </Tabs>

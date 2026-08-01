@@ -232,7 +232,7 @@ describe('PersonDetailPanel', () => {
         // Link target is the Replies tab — Phase 6 retires ?tab=prompts.
         const link = promptLabel.closest('a');
         expect(link).not.toBeNull();
-        expect(link?.getAttribute('href')).toContain('?tab=replies');
+        expect(link?.getAttribute('href')).toContain('?tab=inbox');
         expect(link?.getAttribute('href')).toContain('promptId=p-42');
         expect(link?.getAttribute('href')).toContain('replyId=r-1');
     });
