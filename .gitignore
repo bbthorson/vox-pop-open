@@ -118,3 +118,10 @@ functions/scripts/test-output*
 # Git would otherwise treat them as untracked directories in every
 # session, cluttering `git status`.
 .claude/worktrees/
+
+# Claude Code agent memory. Keyed by the checkout's ABSOLUTE PATH
+# (e.g. `-Users-brad-htd-Code-vox-pop`), so it is per-machine and
+# per-clone by construction — worthless to anyone else and a guaranteed
+# conflict if two people ever tracked it. `.claude/settings.json` and
+# `.claude/skills/` stay tracked on purpose; only this subtree is local.
+.claude/projects/

@@ -1,0 +1,129 @@
+import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { Pause, Play } from 'lucide-react-native';
+import { useCallback, useMemo, useState } from 'react';
+import type { LayoutChangeEvent } from 'react-native';
+import { useThemeColors } from '@/hooks/use-theme-colors';
+import { getAudioProxyUrl } from '@/lib/api-client';
+import { formatDuration } from '@/lib/format';
+import { Pressable, Text, View } from '@/tw';
+
+export interface AudioPlayerProps {
+    /** Raw storage URL from the reply's audio embed. Proxied internally. */
+    url: string;
+    /**
+     * Duration from the embed metadata, in ms. Used for the elapsed/total
+     * readout until the player reports its own — `AudioStatus.duration` is 0
+     * until the media loads, which would otherwise flash "0:00" on open.
+     */
+    durationMs?: number | null;
+    testID?: string;
+}
+
+/**
+ * Voicemail playback.
+ *
+ * **Always proxied.** The embed's `url` points at storage and is not directly
+ * fetchable; `getAudioProxyUrl` routes it through the BFF's `/audio` endpoint,
+ * which 302s to a short-lived signed URL. Passing the raw URL straight to the
+ * player is the failure mode this wraps — it 403s well after the UI has already
+ * rendered a play button.
+ *
+ * Seeking is tap-to-position on the track rather than a draggable thumb. A real
+ * thumb needs a gesture handler and a shared value to stay smooth, which is
+ * more machinery than a voicemail needs; tap-to-seek covers "replay that bit"
+ * with a fraction of the surface.
+ */
+export function AudioPlayer({ url, durationMs, testID }: AudioPlayerProps) {
+    const colors = useThemeColors();
+    const source = useMemo(() => ({ uri: getAudioProxyUrl(url) }), [url]);
+    const player = useAudioPlayer(source);
+    const status = useAudioPlayerStatus(player);
+    const [trackWidth, setTrackWidth] = useState(0);
+
+    // The player reports 0 until the media loads; fall back to the embed's
+    // metadata so the total time is right from the first frame.
+    const totalSeconds = status.duration > 0 ? status.duration : (durationMs ?? 0) / 1000;
+    const elapsedSeconds = status.currentTime;
+    const progress = totalSeconds > 0 ? Math.min(elapsedSeconds / totalSeconds, 1) : 0;
+
+    const toggle = useCallback(() => {
+        if (status.playing) {
+            player.pause();
+            return;
+        }
+        // Restarting from the end is the expected affordance — otherwise a
+        // finished message leaves the button dead until it's manually seeked.
+        if (status.didJustFinish || (totalSeconds > 0 && elapsedSeconds >= totalSeconds - 0.05)) {
+            void player.seekTo(0);
+        }
+        player.play();
+    }, [player, status.playing, status.didJustFinish, elapsedSeconds, totalSeconds]);
+
+    const onTrackLayout = useCallback((e: LayoutChangeEvent) => {
+        setTrackWidth(e.nativeEvent.layout.width);
+    }, []);
+
+    const onTrackPress = useCallback(
+        (locationX: number) => {
+            if (trackWidth <= 0 || totalSeconds <= 0) return;
+            const ratio = Math.max(0, Math.min(locationX / trackWidth, 1));
+            void player.seekTo(ratio * totalSeconds);
+        },
+        [player, trackWidth, totalSeconds],
+    );
+
+    const isBusy = status.isBuffering || !status.isLoaded;
+
+    return (
+        <View className="gap-3" testID={testID}>
+            <View className="flex-row items-center gap-4">
+                <Pressable
+                    onPress={toggle}
+                    disabled={isBusy && !status.playing}
+                    accessibilityRole="button"
+                    accessibilityLabel={status.playing ? 'Pause' : 'Play'}
+                    accessibilityState={{ disabled: isBusy && !status.playing }}
+                    className={`h-14 w-14 items-center justify-center rounded-full ${
+                        isBusy && !status.playing ? 'bg-muted' : 'bg-primary'
+                    }`}
+                    testID={testID ? `${testID}-toggle` : undefined}
+                >
+                    {status.playing ? (
+                        <Pause size={24} color={colors.primaryForeground} fill={colors.primaryForeground} />
+                    ) : (
+                        <Play size={24} color={colors.primaryForeground} fill={colors.primaryForeground} />
+                    )}
+                </Pressable>
+
+                <View className="flex-1 gap-2">
+                    <Pressable
+                        onLayout={onTrackLayout}
+                        onPress={(e) => onTrackPress(e.nativeEvent.locationX)}
+                        accessibilityRole="adjustable"
+                        accessibilityLabel="Playback position"
+                        // A 16pt hit slop on a 6pt bar — the visual track stays
+                        // thin without making the seek target unusable.
+                        hitSlop={{ top: 16, bottom: 16 }}
+                        className="justify-center py-2"
+                    >
+                        <View className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                            <View
+                                className="h-full rounded-full bg-primary"
+                                style={{ width: `${progress * 100}%` }}
+                            />
+                        </View>
+                    </Pressable>
+
+                    <View className="flex-row justify-between">
+                        <Text className="text-xs tabular-nums text-muted-foreground">
+                            {formatDuration(elapsedSeconds * 1000)}
+                        </Text>
+                        <Text className="text-xs tabular-nums text-muted-foreground">
+                            {formatDuration(totalSeconds * 1000)}
+                        </Text>
+                    </View>
+                </View>
+            </View>
+        </View>
+    );
+}

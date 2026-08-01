@@ -1,0 +1,141 @@
+import { z } from 'zod';
+import type { InboxRow } from '@/db';
+
+/**
+ * Mobile's mirror of the BFF's `ComposedReplyView` wire shape, plus the
+ * wire → `inbox_cache` row mapping.
+ *
+ * **Why a mirror and not an import.** The canonical schema lives in
+ * `apps/vox-pop-api/src/lib/composed-reply-view.ts`, a server module that pulls
+ * in Firestore bindings — unreachable from the app, and banned by the import
+ * firewall (see `eslint.config.mjs`). apps/web faces the identical problem and
+ * solves it the same way in `packages/web-api/antiphony-view-adapter.ts`. This
+ * is the third such mirror; the BFF's own comment flags that drift between them
+ * is the risk, so keep this file honest against that schema when it moves.
+ *
+ * **Deliberately partial.** Only the fields mobile actually renders are
+ * modelled. Zod strips unknown keys, so the owner-tier clusters we don't show
+ * yet (notes, sentiment, energy, engagement, aiLabels) are dropped rather than
+ * carried — adding one here is all it takes to surface it later.
+ *
+ * **This module is pure** — no `op-sqlite`, no `react-native`, no `expo-*`.
+ * That is load-bearing: `vitest.config.ts` can only reach pure modules, and it
+ * names the reply cache as exactly the kind of logic worth covering. The
+ * `InboxRow` import is `import type`, which is erased at compile time and so
+ * does not drag the DB handle in at runtime.
+ */
+
+/**
+ * Recover a post id from its `at://` URI — the id is the last path segment.
+ *
+ * A private copy, matching Antiphony's `postIdFromUri`, the BFF's, and
+ * web-api's. Mobile cannot import any of them (firewall + server-only modules),
+ * so the honest options were a fourth copy or a shared leaf; the rule is one
+ * line and has been stable across all three, so a copy wins over widening the
+ * shared surface.
+ */
+export function postIdFromUri(uri: string): string {
+    return uri.slice(uri.lastIndexOf('/') + 1);
+}
+
+/**
+ * Normalize a BFF timestamp to epoch milliseconds.
+ *
+ * The server schema (`FirestoreTimestampSchema`) transforms to a `Date`, but
+ * `Date` does not survive JSON — by the time it reaches the device it is an ISO
+ * string. Numbers are accepted too, since that schema also takes epoch input
+ * and the BFF has no single guaranteed serialization. Unparseable input yields
+ * `0` rather than `NaN`, so a malformed timestamp sorts to the bottom of the
+ * feed instead of poisoning `ORDER BY created_at`.
+ */
+export function toEpochMs(value: string | number): number {
+    const ms = typeof value === 'number' ? value : Date.parse(value);
+    return Number.isFinite(ms) ? ms : 0;
+}
+
+/** Author cluster — the subset of `ProfileView` the inbox row needs. */
+const ReplyAuthorSchema = z.object({
+    id: z.string(),
+    handle: z.string().nullable().optional(),
+    displayName: z.string().nullable().optional(),
+    avatarUrl: z.string().nullable().optional(),
+});
+
+/** Hydrated audio embed — `dev.antiphony.embed.audio#view`. */
+const ReplyEmbedSchema = z.object({
+    url: z.string(),
+    durationMs: z.number().int().min(0).optional(),
+});
+
+/** One item from `GET /api/v1/replies/feed`. */
+export const ReplyWireSchema = z.object({
+    uri: z.string(),
+    cid: z.string(),
+    authorId: z.string(),
+    author: ReplyAuthorSchema,
+    record: z.object({
+        text: z.string().default(''),
+        // `reply.root` is the prompt this voicemail answers. Absent would mean
+        // a non-reply post reached the inbox feed, which the route's
+        // `rootAuthor` query makes impossible — but the schema stays tolerant
+        // rather than throwing away a whole page over one odd row.
+        reply: z
+            .object({
+                root: z.object({ uri: z.string() }),
+                parent: z.object({ uri: z.string() }),
+            })
+            .optional(),
+        createdAt: z.union([z.string(), z.number()]),
+    }),
+    embed: ReplyEmbedSchema.optional(),
+    transcription: z.string().optional(),
+    isRead: z.boolean().default(false),
+    status: z.enum(['live', 'archived']).default('live'),
+    aiSummary: z.string().optional(),
+});
+export type ReplyWire = z.infer<typeof ReplyWireSchema>;
+
+/** The paginated `data` payload of the feed endpoint. */
+export const ReplyFeedSchema = z.object({
+    items: z.array(ReplyWireSchema),
+    nextCursor: z.string().nullable().default(null),
+});
+export type ReplyFeed = z.infer<typeof ReplyFeedSchema>;
+
+/**
+ * Project one composed reply onto an `inbox_cache` row.
+ *
+ * The mobile framing is that **a reply IS a voicemail** (spec § 2): the caller
+ * was greeted by the owner's live prompt and their message landed as a reply
+ * post on it. So `authorId` is the caller and `record.reply.root` is the prompt
+ * that greeted them.
+ *
+ * `caller_label` prefers the hydrated display name, then the handle, and
+ * otherwise stays null so the UI can fall back to the raw uid. Contact-name
+ * resolution (matching `caller_uid` against the local contacts table) is a
+ * later pass — it belongs to the people service, not this mapping.
+ *
+ * `updated_at` is stamped with local receive time because it drives the
+ * per-field LWW reconciliation in `sync/engine.ts`, which compares against
+ * other *local* writes.
+ */
+export function toInboxRow(wire: ReplyWire, now: number = Date.now()): InboxRow {
+    return {
+        id: postIdFromUri(wire.uri),
+        prompt_id: wire.record.reply ? postIdFromUri(wire.record.reply.root.uri) : null,
+        caller_uid: wire.authorId,
+        caller_label: wire.author.displayName || wire.author.handle || null,
+        audio_url: wire.embed?.url ?? null,
+        duration_ms: wire.embed?.durationMs ?? null,
+        transcript: wire.transcription ?? null,
+        summary: wire.aiSummary ?? null,
+        is_unread: wire.isRead ? 0 : 1,
+        created_at: toEpochMs(wire.record.createdAt),
+        updated_at: now,
+    };
+}
+
+/** Project a whole feed page. */
+export function toInboxRows(items: readonly ReplyWire[], now: number = Date.now()): InboxRow[] {
+    return items.map((item) => toInboxRow(item, now));
+}

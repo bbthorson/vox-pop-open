@@ -1,0 +1,174 @@
+import { describe, expect, it } from 'vitest';
+import {
+    ReplyFeedSchema,
+    ReplyWireSchema,
+    postIdFromUri,
+    toEpochMs,
+    toInboxRow,
+    toInboxRows,
+} from './reply-wire';
+
+/** A minimal wire item; spread over it to vary one field at a time. */
+function wireFixture(overrides: Record<string, unknown> = {}) {
+    return {
+        uri: 'at://did:plc:abc/dev.antiphony.audio.post/reply-1',
+        cid: 'bafy-reply-1',
+        authorId: 'caller-uid-1',
+        author: { id: 'caller-uid-1', handle: 'caller.bsky.social', displayName: 'Ada' },
+        record: {
+            text: '',
+            reply: {
+                root: { uri: 'at://did:plc:owner/dev.antiphony.audio.post/prompt-9' },
+                parent: { uri: 'at://did:plc:owner/dev.antiphony.audio.post/prompt-9' },
+            },
+            createdAt: '2026-08-01T12:00:00.000Z',
+        },
+        embed: { url: 'https://cdn.example/a.m4a', durationMs: 4200 },
+        transcription: 'hello there',
+        isRead: false,
+        status: 'live',
+        aiSummary: 'A greeting.',
+        ...overrides,
+    };
+}
+
+describe('postIdFromUri', () => {
+    it('takes the last path segment of an at:// uri', () => {
+        expect(postIdFromUri('at://did:plc:abc/dev.antiphony.audio.post/reply-1')).toBe('reply-1');
+    });
+
+    it('returns the input unchanged when there is no separator', () => {
+        expect(postIdFromUri('reply-1')).toBe('reply-1');
+    });
+});
+
+describe('toEpochMs', () => {
+    it('parses an ISO string', () => {
+        expect(toEpochMs('2026-08-01T12:00:00.000Z')).toBe(Date.parse('2026-08-01T12:00:00.000Z'));
+    });
+
+    it('passes a number through', () => {
+        expect(toEpochMs(1785592800000)).toBe(1785592800000);
+    });
+
+    // A NaN here would propagate into `created_at` and corrupt the feed's
+    // ORDER BY, so an unparseable value must floor to 0 rather than spread.
+    it('floors an unparseable string to 0 instead of NaN', () => {
+        expect(toEpochMs('not-a-date')).toBe(0);
+    });
+});
+
+describe('ReplyWireSchema', () => {
+    it('accepts the composed reply shape', () => {
+        expect(ReplyWireSchema.parse(wireFixture())).toMatchObject({
+            uri: 'at://did:plc:abc/dev.antiphony.audio.post/reply-1',
+            authorId: 'caller-uid-1',
+        });
+    });
+
+    it('defaults isRead and status when the BFF omits them', () => {
+        const parsed = ReplyWireSchema.parse(
+            wireFixture({ isRead: undefined, status: undefined }),
+        );
+        expect(parsed.isRead).toBe(false);
+        expect(parsed.status).toBe('live');
+    });
+
+    it('tolerates a null displayName (Firestore stores null for empty)', () => {
+        const parsed = ReplyWireSchema.parse(
+            wireFixture({ author: { id: 'u', handle: null, displayName: null } }),
+        );
+        expect(parsed.author.displayName).toBeNull();
+    });
+
+    // Owner-tier fields we don't render yet must not leak into the row; Zod
+    // stripping them is what keeps `toInboxRow` honest.
+    it('strips unmodelled owner-tier fields', () => {
+        const parsed = ReplyWireSchema.parse(wireFixture({ notes: 'private', sentiment: 'Positive' }));
+        expect(parsed).not.toHaveProperty('notes');
+        expect(parsed).not.toHaveProperty('sentiment');
+    });
+
+    it('rejects an item with no uri', () => {
+        expect(() => ReplyWireSchema.parse(wireFixture({ uri: undefined }))).toThrow();
+    });
+});
+
+describe('toInboxRow', () => {
+    it('maps a composed reply onto an inbox row', () => {
+        const row = toInboxRow(ReplyWireSchema.parse(wireFixture()), 1_000);
+
+        expect(row).toEqual({
+            id: 'reply-1',
+            prompt_id: 'prompt-9',
+            caller_uid: 'caller-uid-1',
+            caller_label: 'Ada',
+            audio_url: 'https://cdn.example/a.m4a',
+            duration_ms: 4200,
+            transcript: 'hello there',
+            summary: 'A greeting.',
+            is_unread: 1,
+            created_at: Date.parse('2026-08-01T12:00:00.000Z'),
+            updated_at: 1_000,
+        });
+    });
+
+    // is_unread is the INVERSE of isRead and stored as 0/1, not a boolean —
+    // two chances to get it backwards, so pin both directions.
+    it('inverts isRead into the 0/1 is_unread column', () => {
+        const unread = toInboxRow(ReplyWireSchema.parse(wireFixture({ isRead: false })));
+        const read = toInboxRow(ReplyWireSchema.parse(wireFixture({ isRead: true })));
+        expect(unread.is_unread).toBe(1);
+        expect(read.is_unread).toBe(0);
+    });
+
+    it('falls back to the handle when displayName is empty', () => {
+        const row = toInboxRow(
+            ReplyWireSchema.parse(
+                wireFixture({ author: { id: 'u', handle: 'caller.bsky.social', displayName: null } }),
+            ),
+        );
+        expect(row.caller_label).toBe('caller.bsky.social');
+    });
+
+    it('leaves caller_label null when neither name nor handle is present', () => {
+        const row = toInboxRow(
+            ReplyWireSchema.parse(wireFixture({ author: { id: 'u', handle: null, displayName: null } })),
+        );
+        expect(row.caller_label).toBeNull();
+    });
+
+    it('nulls audio fields when the embed is absent', () => {
+        const row = toInboxRow(ReplyWireSchema.parse(wireFixture({ embed: undefined })));
+        expect(row.audio_url).toBeNull();
+        expect(row.duration_ms).toBeNull();
+    });
+
+    it('nulls prompt_id when the post carries no reply ref', () => {
+        const row = toInboxRow(
+            ReplyWireSchema.parse(
+                wireFixture({ record: { text: '', createdAt: '2026-08-01T12:00:00.000Z' } }),
+            ),
+        );
+        expect(row.prompt_id).toBeNull();
+    });
+});
+
+describe('ReplyFeedSchema', () => {
+    it('parses a page and defaults a missing cursor to null', () => {
+        const feed = ReplyFeedSchema.parse({ items: [wireFixture()] });
+        expect(feed.nextCursor).toBeNull();
+        expect(feed.items).toHaveLength(1);
+    });
+
+    it('maps a whole page with one shared timestamp', () => {
+        const feed = ReplyFeedSchema.parse({
+            items: [wireFixture(), wireFixture({ uri: 'at://x/y/reply-2' })],
+            nextCursor: 'cursor-2',
+        });
+        const rows = toInboxRows(feed.items, 555);
+
+        expect(rows.map((r) => r.id)).toEqual(['reply-1', 'reply-2']);
+        expect(rows.every((r) => r.updated_at === 555)).toBe(true);
+    });
+});

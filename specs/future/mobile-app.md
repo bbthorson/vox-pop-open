@@ -49,6 +49,11 @@ telephony door, reply pipeline, inbox, and account model. The mobile product is 
 under its **own brand name** (TBD — § 9); the brand is a presentation/config layer, not a code
 reorganization.
 
+> **Superseded 2026-08-01 — read the § 12 entry before relying on the paragraph above.** Mobile is
+> now the **consumer client of the same product**, under the **same brand**: TweetDeck (web) vs
+> Twitter (mobile). The audience split in the table still holds, but "two products" and "own brand
+> name" no longer do, and feature overlap between the surfaces is expected rather than drift.
+
 **Android-first.** We target Android because it provides the necessary APIs for call
 handling — `CallScreeningService` / `RoleManager` (default-dialer/contacts role) make a genuine
 phone-replacement and native call interception possible.
@@ -542,12 +547,32 @@ near-term design doesn't foreclose it.
   **carrier conditional forwarding routes** the declined call into the § 2.0 pipeline. Contacts are
   never screened by the OS; per-contact screening works via contacts-provider membership (the
   Attic withholds archived contacts from the provider).
+- **2026-08-01:** **Same brand for now, and mobile is the consumer client of the *same* product** —
+  not a separate product on shared infrastructure. The framing is **TweetDeck (web) vs Twitter
+  (mobile)**: one account, one data set, one brand; web is the power surface for managing a
+  portfolio, mobile is the mainstream surface for the everyday job. This **supersedes** the
+  2026-06 "separate brand" line in § 1 / § 9 and softens the two-products table there — the
+  *audiences* still differ, but they are no longer different products. **Consequence:** feature
+  overlap between the surfaces is now expected rather than a smell, so app-layer reads (prompts,
+  replies) legitimately appear on both. Mobile is also where the **hard free/paid lines** will be
+  drawn; per house policy those are recorded in `docs/feature-gates.md` and ship ungated until the
+  one consolidated pre-beta pass.
+- **2026-08-01:** **The mobile data layer is wired to the BFF.** Until now every screen read an
+  `inbox_cache` that nothing ever populated — `apiClient` had no callers, there were no
+  `useQuery` call sites at all, `sync()` was never invoked and `pullDeltas()` returned 0, so the
+  app was a shell that could only ever render empty states. The read path is now
+  **cache-first, network-refreshed**: `refreshFeed()` pulls `GET /replies/feed` (the same endpoint
+  the web dashboard's Replies tab uses), writes through to `inbox_cache`, and returns
+  `listCached()` — so the online and offline renders run identical code. Prompts are
+  **network-only by decision** (no table, no migration, no second reconciliation in the sync
+  engine); React Query's in-memory cache covers the realistic warm-open case.
 
 ---
 
 ## 13. Open questions
 
-- Brand name for the consumer app (intentionally not chosen here).
+- ~~Brand name for the consumer app~~ — **deferred 2026-08-01**: mobile ships under the *same*
+  brand as web for now (§ 12), so there is no second name to choose until that changes.
 - ~~Whether `CallScreeningService` can redirect a screened call into the pipeline~~ — **resolved
   2026-07-19**: it cannot (allow/reject/silence only; `CallRedirectionService` is outgoing-only).
   Mechanism is reject + carrier conditional forwarding (§ 2). What remains open is the narrower
