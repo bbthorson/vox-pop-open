@@ -238,6 +238,11 @@ export default [
     {
         // Build tooling: Node ESM/CJS, run by npm scripts and by Metro's config
         // loader — never bundled into the app.
+        //
+        // `plugins/**` are Expo config plugins. They must stay CommonJS: Expo
+        // resolves and `require()`s them during prebuild, so an ESM export
+        // fails to load. Hence `sourceType: 'commonjs'` for that directory
+        // rather than the module default the rest of this block uses.
         files: ['scripts/**/*.mjs', '*.config.{js,mjs}', '*.js', '*.mjs'],
         languageOptions: {
             globals: nodeGlobals,
@@ -245,6 +250,16 @@ export default [
         },
         rules: {
             // Metro/babel configs are CommonJS and legitimately `require()`.
+            '@typescript-eslint/no-require-imports': 'off',
+        },
+    },
+    {
+        files: ['plugins/**/*.js'],
+        languageOptions: {
+            globals: nodeGlobals,
+            sourceType: 'commonjs',
+        },
+        rules: {
             '@typescript-eslint/no-require-imports': 'off',
         },
     },
