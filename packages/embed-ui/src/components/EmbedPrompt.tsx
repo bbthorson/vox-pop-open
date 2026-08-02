@@ -6,6 +6,7 @@ import { DotPair } from './DotPair';
 import { ListenDot } from './ListenDot';
 import { ReplyDot } from './ReplyDot';
 import { EditorialDisplay, EditorialLede, EditorialMeta } from './typography';
+import { MotionProvider } from './MotionProvider';
 
 /**
  * Canonical embed dot size. Height-driven (`24dvh`) so the dots fill the
@@ -80,6 +81,19 @@ export function EmbedPrompt({
     const [replyError, setReplyError] = useState<string | null>(null);
 
     return (
+        /**
+         * Self-contained motion features: this component is the whole embed,
+         * so it provides its own rather than making apps/embed remember to.
+         *
+         * The ANIMATION-only subset is correct here and worth ~25 kB gzip on a
+         * bundle a creator's site loads on every page view. Nothing in this
+         * tree uses layout projection — no `layoutId` is passed to `DotMark`,
+         * no `dotLayoutId` to `ReplyDot`, and `MergedDotSuccess` (the one
+         * component that needs it) is not reachable from here. If any of that
+         * changes, this must become `MotionProviderMax` or the animation will
+         * silently do nothing.
+         */
+        <MotionProvider>
         <div className="theme-editorial relative flex h-full w-full flex-col items-center justify-center overflow-hidden bg-background px-4 py-3 text-foreground">
             <div className="w-full max-w-md">
                 {/* No LISTEN / REPLY labels — DotMark positions them inside the
@@ -139,5 +153,6 @@ export function EmbedPrompt({
                 )}
             </div>
         </div>
+        </MotionProvider>
     );
 }

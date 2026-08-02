@@ -1,0 +1,61 @@
+---
+import { APP_CONFIG } from '@vox-pop/web-api/config/app';
+
+/**
+ * The live embed on the landing hero — a real `<vox-pop-prompt>` widget
+ * pointed at a demo prompt, so a visitor can try the product before signing up.
+ *
+ * Lost in the Astro migration (it was a `hasDemo` block in the old
+ * apps/marketing `page.tsx`) and restored here as its own component.
+ *
+ * ## The Astro pattern for a third-party custom element
+ *
+ * There is no `next/script` here, and none is needed. `<script is:inline>` is
+ * the equivalent: Astro otherwise treats a `<script>` as an asset to compile,
+ * bundle and hoist, which is exactly wrong for a loader that must run from the
+ * embed origin — `widget.js` derives the iframe's origin from
+ * `document.currentScript.src`, so rewriting or re-hosting it would silently
+ * point the iframe at this app instead (which is `frame-ancestors 'none'` and
+ * refuses to be framed). `is:inline` emits the tag verbatim; `async` keeps it
+ * off the critical path, and `document.currentScript` is still valid inside an
+ * async classic script's first execution.
+ *
+ * The element itself needs no ceremony: Astro templates are HTML, so an unknown
+ * tag and its `prompt-id` attribute pass straight through — no React
+ * `@ts-expect-error` for missing custom-element types, no island, no
+ * hydration. This page is prerendered, so what ships is static HTML.
+ *
+ * ## The gate
+ *
+ * Renders nothing unless BOTH demo vars are set. They are `NEXT_PUBLIC_*`, so
+ * they must ALSO be listed in `PUBLIC_ENV_KEYS` in astro.config.mjs — Vite
+ * rewrites bare `process.env` to `{}`, so a var that is not on that allowlist
+ * is `undefined` no matter what `.env.production` says, and this component
+ * would silently render nothing forever.
+ *
+ * ⚠️ The widget frames `APP_CONFIG.EMBED_BASE_URL` (embed.voxpop.audio). Until
+ * that custom domain is attached to the `vox-pop-embed` Pages project the
+ * iframe is a dead 404 — unset either var to hide the demo in the meantime.
+ */
+const demoHandle = process.env.NEXT_PUBLIC_DEMO_HANDLE || '';
+const demoPromptId = process.env.NEXT_PUBLIC_DEMO_PROMPT_ID || '';
+const hasDemo = Boolean(demoHandle && demoPromptId);
+
+const widgetSrc = `${APP_CONFIG.EMBED_BASE_URL}/${APP_CONFIG.WIDGET_SCRIPT}`;
+---
+
+{
+  hasDemo && (
+    <div class="w-full max-w-sm lg:max-w-md flex-shrink-0">
+      <div class="rounded-2xl overflow-hidden shadow-sm border border-border">
+        <script is:inline async src={widgetSrc} />
+        {/* APP_CONFIG.WIDGET_TAG — hardcoded because it is a literal tag name
+            in the markup, and it is the same string every creator pastes. */}
+        <vox-pop-prompt handle={demoHandle} prompt-id={demoPromptId} height="500px" />
+      </div>
+      <p class="text-xs text-muted-foreground mt-3 text-center">
+        This is a live {APP_CONFIG.NAME} embed. Try it!
+      </p>
+    </div>
+  )
+}

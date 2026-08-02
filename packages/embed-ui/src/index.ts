@@ -23,6 +23,14 @@ export { HairlineRipple } from './components/HairlineRipple';
 export { CaptureSweep } from './components/CaptureSweep';
 export { MergedDotSuccess } from './components/MergedDotSuccess';
 export { PromptCard } from './components/PromptCard';
+/**
+ * Motion feature providers. Every component above renders `m.*`, which needs
+ * ONE of these as an ancestor — see the files for which to pick. Exported from
+ * separate modules so an app that only needs the animation subset never pulls
+ * layout projection into its bundle.
+ */
+export { MotionProvider } from './components/MotionProvider';
+export { MotionProviderMax } from './components/MotionProviderMax';
 export {
     EditorialDisplay,
     EditorialTitle,

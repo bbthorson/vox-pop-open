@@ -2,6 +2,7 @@ import { Toaster } from '@vox-pop/ui/components/ui/toaster';
 import { TooltipProvider } from '@vox-pop/ui/components/ui/tooltip';
 import ErrorBoundary from '@vox-pop/ui/components/ui/error-boundary';
 import QueryProvider from '@/components/providers/QueryProvider';
+import { MotionProviderMax } from '@vox-pop/embed-ui';
 
 /**
  * Global providers for the public capture surface, loaded on every route.
@@ -18,10 +19,16 @@ export default function ClientProviders({ children }: { children: React.ReactNod
     return (
         <QueryProvider>
             <TooltipProvider>
-                <ErrorBoundary>
-                    {children}
-                </ErrorBoundary>
-                <Toaster />
+                {/* `@vox-pop/embed-ui` renders `m.*`, which needs a LazyMotion
+                    ancestor. MAX because the prompt page passes `layoutId` to
+                    DotMark/ReplyDot and renders MergedDotSuccess, whose
+                    success animation IS a shared-element handoff. */}
+                <MotionProviderMax>
+                    <ErrorBoundary>
+                        {children}
+                    </ErrorBoundary>
+                    <Toaster />
+                </MotionProviderMax>
             </TooltipProvider>
         </QueryProvider>
     );

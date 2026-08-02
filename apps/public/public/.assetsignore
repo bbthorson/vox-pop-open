@@ -1,0 +1,13 @@
+# Files in dist/ that must NOT be uploaded as public static assets.
+# Astro copies public/ into dist/, so this lands at the asset-directory root
+# where Workers looks for it.
+#
+# _worker.js is the SSR bundle itself (a DIRECTORY here, not a single file —
+# wrangler.jsonc's `main` points at _worker.js/index.js inside it). Without
+# this, the server bundle would also be served as downloadable static files.
+#
+# _routes.json is a Pages-only routing manifest. Astro still emits it; Workers
+# ignores it entirely (asset-first routing replaces it), so uploading it would
+# just publish an inventory of the site's routes for no benefit.
+_worker.js
+_routes.json

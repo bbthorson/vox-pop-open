@@ -30,20 +30,37 @@ npm run dev -w @vox-pop/embed
 ```
 
 ### Build for Production
-Compiles static assets into `dist/`, which deploys to the **Cloudflare Pages**
-project `vox-pop-embed` (`.github/workflows/deploy-embed-cloudflare.yml`, direct
-upload). `public/_redirects` carries the SPA fallback and `public/_headers` the
-caching — Vite copies both to the deploy root.
+Compiles static assets into `dist/`, which deploys as an **assets-only
+Cloudflare Worker** named `vox-pop-embed` — no `main`, no server code, nothing
+executing. Built and deployed by **Workers Builds** on push; there is no GitHub
+Actions workflow, and `wrangler deploy` creates the Worker on first run, so
+there is no project to provision by hand.
+
+Workers Builds settings live in the Cloudflare dashboard, so they are recorded
+here:
+
+| Setting | Value |
+|---|---|
+| Root directory | `apps/embed` |
+| Build command | `npm run build:cf` |
+| Deploy command | `npx wrangler deploy` |
+| Build watch paths | `apps/embed/*`, `packages/design-tokens/*`, `packages/embed-ui/*`, `packages/shared/*` |
+
+The SPA fallback is `not_found_handling: "single-page-application"` in
+`wrangler.jsonc` — **not** a `_redirects` file any more. Pages inferred SPA
+behaviour from the presence of `index.html`; Workers refuses to guess, so it is
+declared. `public/_headers` still carries the caching rules and Vite still
+copies it to the deploy root; Workers supports it natively.
 
 ```bash
 npm run build -w @vox-pop/embed
 ```
 
-Exercise the real Pages runtime — SPA routing and `_headers` only take effect
+Exercise the real Workers runtime — SPA routing and `_headers` only take effect
 there, not under `vite preview`:
 
 ```bash
-npx wrangler pages dev dist
+npx wrangler dev
 ```
 
 > **Never add `X-Frame-Options` or a `frame-ancestors` CSP here.** This app is

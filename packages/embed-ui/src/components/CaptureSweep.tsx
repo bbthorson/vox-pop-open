@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import type { DotMarkTone } from './DotMark';
 import { captureSweep } from '../motion';
 
@@ -71,7 +71,7 @@ export function CaptureSweep({
             {/* Comet wedge: transparent for most of the turn, ramping to its
                 densest at the leading edge (360deg). Rotating that reads as a
                 sweeping hand rather than a spinning disc. */}
-            <motion.div
+            <m.div
                 className="w-full h-full rounded-full"
                 style={{
                     background:

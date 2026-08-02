@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import { Check, UserPlus } from 'lucide-react';
 import { DotMark } from './DotMark';
 import { EditorialTitle, EditorialLede } from './typography';
@@ -75,7 +75,7 @@ export function MergedDotSuccess({
     const creatorName = creatorDisplayName || (creatorHandle ? `@${creatorHandle}` : null);
 
     return (
-        <motion.div
+        <m.div
             className="flex flex-col items-center gap-6 text-center max-w-prose mx-auto"
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
@@ -94,7 +94,7 @@ export function MergedDotSuccess({
                 size={dotSize}
                 layoutId="merged-dot"
             >
-                <motion.div
+                <m.div
                     className="flex items-center justify-center"
                     initial={{ scale: 0.6, opacity: 0 }}
                     animate={{ scale: 1, opacity: 1 }}
@@ -109,7 +109,7 @@ export function MergedDotSuccess({
                             style={{ width: dotSize * 0.18, height: dotSize * 0.18 }}
                         />
                     </div>
-                </motion.div>
+                </m.div>
             </DotMark>
 
             {/* Confirmation copy */}
@@ -159,6 +159,6 @@ export function MergedDotSuccess({
                     )}
                 </div>
             </div>
-        </motion.div>
+        </m.div>
     );
 }

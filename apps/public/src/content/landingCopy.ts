@@ -1,6 +1,15 @@
 import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 
-const APP_URL = APP_CONFIG.BASE_URL;
+/**
+ * The dashboard origin (apps/web), NOT this app.
+ *
+ * Was `APP_CONFIG.BASE_URL`, which apps/marketing pinned at the inbox host so
+ * these CTAs left the apex. Since the consolidation BASE_URL *is* the apex —
+ * correct for this app's own canonical URLs, fatal for a `/login` link, which
+ * apps/public does not serve (it falls through to the `[handle]` catch-all and
+ * 404s). See the same note in SiteHeader.tsx.
+ */
+const APP_URL = APP_CONFIG.INBOX_BASE_URL;
 
 export const marketingCopy = {
     hero: {

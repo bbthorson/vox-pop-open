@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import { cn } from '../utils/cn';
 
 const DOT_LABEL_MIN = 140;
@@ -95,7 +95,7 @@ export function DotMark({
     const enableLayoutAnim = !!layoutId;
 
     return (
-        <motion.div
+        <m.div
             layout={enableLayoutAnim}
             layoutId={layoutId}
             className={cn(
@@ -122,6 +122,6 @@ export function DotMark({
                     {label}
                 </span>
             )}
-        </motion.div>
+        </m.div>
     );
 }

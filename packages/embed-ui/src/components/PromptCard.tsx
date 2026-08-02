@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import { Mic, Play } from 'lucide-react';
 
 interface PromptCardProps {
@@ -41,7 +41,7 @@ export function PromptCard({
     appName = 'Vox Pop',
 }: PromptCardProps) {
     return (
-        <motion.div
+        <m.div
             className="w-full max-w-md mx-auto"
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
@@ -102,6 +102,6 @@ export function PromptCard({
                     </span>
                 </div>
             </a>
-        </motion.div>
+        </m.div>
     );
 }

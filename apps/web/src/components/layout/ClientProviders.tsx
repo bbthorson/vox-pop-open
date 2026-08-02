@@ -3,6 +3,7 @@ import { TooltipProvider } from '@vox-pop/ui/components/ui/tooltip';
 import ServiceWorkerRegister from '../ServiceWorkerRegister';
 import ErrorBoundary from '@vox-pop/ui/components/ui/error-boundary';
 import QueryProvider from '../providers/QueryProvider';
+import { MotionProviderMax } from '@vox-pop/embed-ui';
 
 /**
  * Global providers loaded on every route, including anonymous public pages
@@ -30,10 +31,19 @@ export default function ClientProviders({ children }: { children: React.ReactNod
             <ServiceWorkerRegister />
             <QueryProvider>
                 <TooltipProvider>
-                    <ErrorBoundary>
-                        {children}
-                    </ErrorBoundary>
-                    <Toaster />
+                    {/* `@vox-pop/embed-ui` renders `m.*`, which needs a
+                        LazyMotion ancestor — without one the dots, the
+                        recording states and the reply-list ripple render
+                        inert. MAX (not the animation subset) because the
+                        dashboard panels use `layoutId` shared-element
+                        transitions. Mounted globally, above ErrorBoundary, so
+                        every route group and every portal is covered. */}
+                    <MotionProviderMax>
+                        <ErrorBoundary>
+                            {children}
+                        </ErrorBoundary>
+                        <Toaster />
+                    </MotionProviderMax>
                 </TooltipProvider>
             </QueryProvider>
         </>

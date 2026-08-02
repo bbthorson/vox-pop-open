@@ -26,6 +26,12 @@ const PUBLIC_ENV_KEYS = [
   'NEXT_PUBLIC_DEFAULT_ORG_ID',
   'NEXT_PUBLIC_DEFAULT_ORG_NAME',
   'NEXT_PUBLIC_DEFAULT_ORG_SLUG',
+  // The landing-hero live demo (components/features/landing/DemoEmbed.astro).
+  // Read at BUILD time by a prerendered page — but still needs to be here:
+  // without the entry the `define` map never substitutes it, Vite's bare
+  // `process.env` → `{}` rewrite wins, and the demo silently never renders.
+  'NEXT_PUBLIC_DEMO_HANDLE',
+  'NEXT_PUBLIC_DEMO_PROMPT_ID',
   'NEXT_PUBLIC_DOCS_URL',
   'NEXT_PUBLIC_EMBED_BASE_URL',
   'NEXT_PUBLIC_FIREBASE_API_KEY',
@@ -81,18 +87,52 @@ const define = Object.fromEntries(
  * reply path dead-ends at sign-in. That is exactly the silent-failure shape
  * this config exists to prevent, so it gets said out loud at build time.
  *
- * A warning rather than a hard failure: a marketing-only deploy is legitimate
- * and shouldn't be blocked on the capture surface's secrets.
+ * HARD FAILURE ON A WORKERS BUILDS DEPLOY, a warning everywhere else.
+ *
+ * This used to warn everywhere, on the reasoning that "a marketing-only deploy
+ * is legitimate and shouldn't be blocked on the capture surface's secrets."
+ * That reasoning predates the consolidation: apps/public now serves the
+ * marketing apex AND the capture surface from one deploy, so a marketing-only
+ * deploy is not a thing that exists — every build here is also the reply path.
+ *
+ * The move to Workers Builds is what makes this urgent. These values used to
+ * come from GitHub Actions secrets; they now come from build variables set in
+ * the Cloudflare dashboard, and a deploy-path migration is exactly when such a
+ * thing gets forgotten. The failure mode is silent: the site builds green,
+ * every page renders, and the reply flow dead-ends at sign-in.
+ *
+ * Still only a warning off the deploy path, so a contributor without the
+ * Firebase config can build and work on the marketing pages.
  */
 const missingFirebase = PUBLIC_ENV_KEYS.filter(
   (key) => key.startsWith('NEXT_PUBLIC_FIREBASE_') && !publicEnv[key],
 );
 if (mode === 'production' && missingFirebase.length > 0) {
+  // WORKERS_CI is set only by Workers Builds — i.e. only on a real deploy.
+  //
+  // Deliberately NOT keyed on the generic `CI`: `astro check` (the typecheck
+  // job) evaluates this config with NODE_ENV=production, so a `CI` gate turned
+  // every CI run red instead of guarding the deploy. Verified by running
+  // `CI=true npm run typecheck -w @vox-pop/public`.
+  const isDeploy = process.env.WORKERS_CI === '1';
+  const detail =
+    `Missing: ${missingFirebase.join(', ')}\n` +
+    `    Set these as Workers Builds "Build variables and secrets" on the\n` +
+    `    vox-pop-marketing Worker (Settings -> Build). See apps/public/README.md.`;
+
+  if (isDeploy) {
+    throw new Error(
+      `\n\n❌ [vox-pop] Refusing to build without the Firebase web config.\n\n` +
+        `    Responder phone-OTP cannot initialize, so the reply path would\n` +
+        `    dead-end at sign-in — on a site that would otherwise look fine.\n` +
+        `    ${detail}\n`,
+    );
+  }
+
   console.warn(
     `\n⚠️  [vox-pop] Building WITHOUT the Firebase web config — responder phone-OTP will not work.\n` +
-      `    Missing: ${missingFirebase.join(', ')}\n` +
-      `    Set these as repo secrets; the deploy workflow passes them into this build.\n` +
-      `    Marketing pages and anonymous profile/prompt reads are unaffected.\n`,
+      `    ${detail}\n` +
+      `    (Not a Workers Builds deploy, so this is a warning only.)\n`,
   );
 }
 
@@ -101,7 +141,7 @@ if (mode === 'production' && missingFirebase.length > 0) {
  *
  * These are deliberately NOT in the `define` map — inlining a secret into a
  * bundle is how they stop being secret. In production they arrive as Workers
- * bindings (`vars` in wrangler.jsonc plus `wrangler pages secret put`), which
+ * bindings (`vars` in wrangler.jsonc plus `wrangler secret put`), which
  * Workers auto-populates onto `process.env` under nodejs_compat.
  *
  * `astro dev` has no such mechanism: Vite loads .env files into

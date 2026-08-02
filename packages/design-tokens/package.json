@@ -5,23 +5,38 @@
   "description": "Vox Pop design tokens — CSS variables, TS constants, and the shared Tailwind preset consumed by apps/web (Next.js) and apps/embed (Vite, future).",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "//exports": [
+    "`default`, not `import`. tsconfig emits COMMONJS here, but every subpath",
+    "used to be exposed under the `import` condition alone — so `require()` of a",
+    "perfectly requireable CJS file was rejected by the exports map itself with",
+    "ERR_PACKAGE_PATH_NOT_EXPORTED.",
+    "",
+    "That is not hypothetical: tailwind.config.ts does",
+    "`import { preset } from '@vox-pop/design-tokens/tailwind-preset'`, and the",
+    "loader postcss uses for it (jiti) resolves in CJS mode. It broke the",
+    "Cloudflare build of apps/public with exactly that error. It stayed hidden",
+    "locally because the Astro/Vite path resolves the same config through ESM.",
+    "",
+    "`default` matches any condition, so both module systems reach the file.",
+    "`types` must stay FIRST — conditions are matched in declaration order."
+  ],
   "exports": {
     ".": {
-      "import": "./dist/index.js",
-      "types": "./dist/index.d.ts"
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
     },
     "./tokens.css": "./src/tokens.css",
     "./tokens": {
-      "import": "./dist/tokens.js",
-      "types": "./dist/tokens.d.ts"
+      "types": "./dist/tokens.d.ts",
+      "default": "./dist/tokens.js"
     },
     "./tailwind-preset": {
-      "import": "./dist/tailwind-preset.js",
-      "types": "./dist/tailwind-preset.d.ts"
+      "types": "./dist/tailwind-preset.d.ts",
+      "default": "./dist/tailwind-preset.js"
     },
     "./fonts": {
-      "import": "./dist/fonts.js",
-      "types": "./dist/fonts.d.ts"
+      "types": "./dist/fonts.d.ts",
+      "default": "./dist/fonts.js"
     }
   },
   "files": [

@@ -59,7 +59,16 @@ export const GET: APIRoute = async ({ request }) => {
 
   const width = Math.min(maxwidth, 480);
   const height = Math.min(maxheight, 600);
-  const embedUrl = `${APP_CONFIG.EMBED_BASE_URL}/@${encodeURIComponent(handle)}/${encodeURIComponent(promptId)}`;
+  // No `@` prefix on the embed origin, deliberately — unlike the canonical
+  // public URL (`author_url` below), which keeps it.
+  //
+  // Two reasons. It matches what `widget.js` builds for its iframe
+  // (`${origin}/${handle}/${promptId}`), so both embed entry points hit one
+  // URL shape. And Workers static assets percent-encodes `@` in an asset path,
+  // answering `/@handle/id` with a 307 to `/%40handle/id` — harmless, since the
+  // embed's `parseRoute` strips an optional leading `@` either way, but it put
+  // a redirect hop inside every unfurled iframe. Measured with `wrangler dev`.
+  const embedUrl = `${APP_CONFIG.EMBED_BASE_URL}/${encodeURIComponent(handle)}/${encodeURIComponent(promptId)}`;
 
   const response = {
     version: '1.0',

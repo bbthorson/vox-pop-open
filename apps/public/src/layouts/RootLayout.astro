@@ -50,7 +50,46 @@ const {
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0A0F1A" />
     <slot name="head" />
   </head>
-  <body class="bg-background text-foreground min-h-screen flex flex-col font-sans antialiased">
+  <!--
+    `min-h-dvh`, NOT `min-h-screen` — this is what made prompt pages jitter.
+
+    The Astro migration added `min-h-screen flex flex-col` here (the Next root
+    layout had a bare <body>) to give the marketing pages a sticky footer. But
+    `min-h-screen` is `min-height: 100vh`, and on a mobile browser `vh` resolves
+    against the LARGE viewport — the height with the URL bar retracted.
+    PublicShell pins prompt pages to `h-dvh` (the DYNAMIC viewport: currently
+    ~80px shorter while the bar is on screen). So the body was ~80px taller than
+    the shell it contained, and the document scrolled by exactly the URL bar's
+    height — `overflow-hidden` on the shell cannot prevent that, because the
+    scroller is the body, not the shell.
+
+    That scroll is what drove the jump: scrolling retracts the URL bar → dvh
+    grows → the shell AND the `clamp(10rem,24dvh,15rem)` dots grow → now nothing
+    overflows → the bar comes back → everything shrinks again.
+
+    Matching the body to `dvh` closes the gap (measured 80px → 0px), so there is
+    nothing to scroll, the bar never retracts, and dvh holds still. Note that
+    switching the shell to `svh` would NOT have fixed this and would have made
+    the gap bigger: the body, not the shell, was the overflowing box. The dot
+    sizing keeps its deliberate `dvh` units — see the measurements recorded in
+    PublicPrompt.tsx.
+  -->
+  <!--
+    `theme-editorial` on the body: the WHOLE public web is the editorial
+    register now, not just the capture surface.
+
+    Creator profiles, prompt pages and the embed all set `theme-editorial`
+    themselves, so the marketing apex was the only surface left rendering the
+    default `:root` tokens — pure white on cool navy at `0.75rem` radius, next
+    to a capture surface on warm paper and warm ink at `1rem`. Two different
+    brands on one origin, reachable from each other in one click.
+
+    Applied here rather than in MarketingLayout so there is a single answer for
+    the app. PublicShell still sets it on its own root: harmless (the tokens are
+    identical) and it keeps that component correct when rendered on its own,
+    as the tests do.
+  -->
+  <body class="theme-editorial bg-background text-foreground min-h-dvh flex flex-col font-sans antialiased">
     <slot />
 
     {/*

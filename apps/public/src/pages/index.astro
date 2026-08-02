@@ -7,6 +7,7 @@ import { Container } from '@/components/layout/Container';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import BetaBadge from '@/components/features/landing/BetaBadge';
+import DemoEmbed from '@/components/features/landing/DemoEmbed.astro';
 import { marketingCopy } from '@/content/landingCopy';
 import { getIndividualPlans } from '@/content/plans';
 import { Mic, Code, FileAudio, Inbox, Users, Share2, Globe, Check, ArrowRight, ChevronDown } from 'lucide-react';
@@ -31,6 +32,8 @@ const individualPlans = getIndividualPlans();
         </p>
         <a href={hero.ctaHref} class={cn(buttonVariants({ size: 'lg' }), 'px-8')}>{hero.cta}</a>
       </div>
+
+      <DemoEmbed />
     </Container>
   </Section>
 

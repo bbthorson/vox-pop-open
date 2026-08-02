@@ -1,4 +1,18 @@
 {
+  // Cloudflare WORKER (not Pages) with static assets, built and deployed by
+  // Workers Builds straight from git — see the Deploys section of README.md.
+  //
+  // Astro emits `dist/_worker.js` (the SSR entry) alongside the prerendered
+  // pages and `_astro/` bundles. Workers serves a matching static asset first
+  // and falls through to `main` for everything else, which reproduces what
+  // Pages' `_routes.json` did: `/`, `/pricing`, `/help/*` and the rest are
+  // files on disk and never wake the Worker, while `/@handle`,
+  // `/@handle/:promptId` and `/api/*` have no matching file and hit SSR.
+  //
+  // `_headers` still applies — Workers supports it natively for static assets,
+  // which is what keeps `frame-ancestors 'none'` + X-Frame-Options on the
+  // PRERENDERED pages that middleware can never see. Do not drop that file.
+  //
   // Server-side (SSR) config. With nodejs_compat and a compatibility_date on or
   // after 2025-04-01, Workers auto-populates process.env from vars + secrets, so
   // the shared packages/web-api code reads these unchanged — no adapter needed.
@@ -7,10 +21,25 @@
   // E2 removed the core-api fallback on purpose), so without it every SSR route
   // (/@handle, /@handle/:promptId, /api/oembed) 500s on the first read.
   //
-  // SECRETS ARE NOT HERE. SESSION_ENCRYPTION_KEY and SYSTEM_AUTH_TOKEN must be
-  // set as Cloudflare secrets, not committed vars:
-  //   npx wrangler pages secret put SESSION_ENCRYPTION_KEY --project-name=vox-pop-marketing
-  //   npx wrangler pages secret put SYSTEM_AUTH_TOKEN     --project-name=vox-pop-marketing
+  // SECRETS ARE NOT HERE. This app needs exactly ONE:
+  //   npx wrangler secret put SYSTEM_AUTH_TOKEN
+  // (`wrangler secret put`, not `wrangler pages secret put --project-name=…`,
+  // now that this is a Worker.) It is the shared secret the rate limiter sends
+  // to the BFF's /api/v1/system/rate-limit/check — see packages/web-api/
+  // rate-limit.ts, which fails OPEN and logs when it is missing, so a forgotten
+  // secret costs rate limiting on /api/oembed rather than a broken site.
+  //
+  // SESSION_ENCRYPTION_KEY is deliberately NOT listed: nothing in this app
+  // reads it. It belongs to apps/web's AT Proto OAuth cluster
+  // (apps/web/src/lib/atproto/session-crypto.ts), which lives on the inbox
+  // origin. Earlier notes here told you to set it on this project; that was
+  // carried over from the Pages config and was never true.
+  //
+  // BUILD-time config is a different thing again and does NOT live here: the
+  // NEXT_PUBLIC_* values are inlined into the bundle by astro.config.mjs. The
+  // committed ones are in .env.production; the Firebase web config comes from
+  // Workers Builds "Build variables and secrets" in the dashboard. See the
+  // hard failure astro.config.mjs raises in CI when they are missing.
   //
   // .jsonc, not .json, so the above are real comments. As plain JSON this needed
   // a `"//vars"` key, which Cloudflare's builder flagged on every build:
@@ -18,7 +47,20 @@
   "name": "vox-pop-marketing",
   "compatibility_date": "2026-08-01",
   "compatibility_flags": ["nodejs_compat"],
-  "pages_build_output_dir": "./dist",
+  // `_worker.js` is a DIRECTORY here (Astro emits index.js + chunks inside it),
+  // so main points at the entry file within it, not the directory.
+  "main": "./dist/_worker.js/index.js",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    // MUST be set. Workers defaults to "auto-trailing-slash", which 307s
+    // /pricing -> /pricing/; Pages dropped the slash instead. Every marketing
+    // page and every internal nav link in the built HTML points at the
+    // slash-less form (`href="/pricing"`), so the default meant a redirect hop
+    // on literally every marketing pageview. Verified against `wrangler dev`:
+    // /pricing, /help and /terms were all 307 before this line and 200 after.
+    "html_handling": "drop-trailing-slash"
+  },
   "vars": {
     "VOXPOP_API_BASE_URL": "https://vox-pop-api-606365996287.us-east4.run.app"
   }

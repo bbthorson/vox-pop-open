@@ -75,7 +75,9 @@ const PLANS: Plan[] = [
         isCurrent: true,
         badge: 'FREE',
         cta: 'Get Started',
-        ctaHref: `${APP_CONFIG.BASE_URL}/login`,
+        // INBOX_BASE_URL, not BASE_URL: `/login` lives on apps/web. BASE_URL is
+        // this app's own apex since the consolidation, where /login 404s.
+        ctaHref: `${APP_CONFIG.INBOX_BASE_URL}/login`,
         features: [
             included(FEATURES.unlimitedPrompts),
             included(FEATURES.widgetEmbed),

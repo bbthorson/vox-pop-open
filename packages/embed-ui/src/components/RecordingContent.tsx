@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { m, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Mic, Square, Play, Pause, Send, X } from 'lucide-react';
 import { useAudioRecorder } from '../hooks/use-audio-recorder';
 import { useContainerSize } from '../hooks/use-container-size';
@@ -217,7 +217,7 @@ export function RecordingContent({
         // Flank buttons are absolutely-positioned siblings, escaping the dot's
         // `overflow-hidden` clip.
         <div className="relative flex items-center justify-center">
-            <motion.div
+            <m.div
                 className="relative"
                 animate={{ scale: isReview ? REVIEW_DOT_SCALE : 1 }}
                 transition={{ type: 'spring', stiffness: 300, damping: 30 }}
@@ -244,7 +244,7 @@ export function RecordingContent({
 
                         <AnimatePresence mode="wait">
                             {phase === 'idle' && (
-                                <motion.button
+                                <m.button
                                     key="idle"
                                     type="button"
                                     onClick={handleTapToRecord}
@@ -254,14 +254,14 @@ export function RecordingContent({
                                     aria-label="Start recording"
                                     data-testid="record-audio-button"
                                 >
-                                    <motion.span {...micBreathing}>
+                                    <m.span {...micBreathing}>
                                         <Mic className="h-9 w-9" />
-                                    </motion.span>
-                                </motion.button>
+                                    </m.span>
+                                </m.button>
                             )}
 
                             {phase === 'recording' && (
-                                <motion.button
+                                <m.button
                                     key="recording"
                                     type="button"
                                     onClick={handleStop}
@@ -271,13 +271,13 @@ export function RecordingContent({
                                     aria-label="Stop recording"
                                 >
                                     <Square className="h-7 w-7 fill-current" />
-                                </motion.button>
+                                </m.button>
                             )}
 
                             {/* REVIEW — the dot holds ONLY the play-preview control;
                                 discard + accept render as flanks outside (below). */}
                             {phase === 'review' && (
-                                <motion.button
+                                <m.button
                                     key="review"
                                     type="button"
                                     onClick={handlePlayback}
@@ -291,12 +291,12 @@ export function RecordingContent({
                                     ) : (
                                         <Play className="h-7 w-7 text-primary ml-0.5" />
                                     )}
-                                </motion.button>
+                                </m.button>
                             )}
                         </AnimatePresence>
                     </div>
                 </DotMark>
-            </motion.div>
+            </m.div>
 
             {/* REVIEW flanks — discard (X, left) and accept (→, right), positioned
                 just outside the shrunken dot so they escape its overflow-hidden
@@ -304,7 +304,7 @@ export function RecordingContent({
                 isn't clobbered by Framer. */}
             <AnimatePresence>
                 {isReview && dotSize > 0 && (
-                    <motion.button
+                    <m.button
                         key="discard-flank"
                         type="button"
                         onClick={handleDiscard}
@@ -321,11 +321,11 @@ export function RecordingContent({
                         aria-label="Discard recording"
                     >
                         <X className="h-5 w-5 text-muted-foreground" />
-                    </motion.button>
+                    </m.button>
                 )}
 
                 {isReview && dotSize > 0 && onAccept && (
-                    <motion.button
+                    <m.button
                         key="accept-flank"
                         type="button"
                         onClick={onAccept}
@@ -342,7 +342,7 @@ export function RecordingContent({
                         aria-label={acceptLabel}
                     >
                         <Send className="h-6 w-6" />
-                    </motion.button>
+                    </m.button>
                 )}
             </AnimatePresence>
         </div>

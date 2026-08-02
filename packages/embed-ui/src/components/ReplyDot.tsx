@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { m, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Mic, Square, Send, X, Loader2, Play, Pause } from 'lucide-react';
 import { useAudioRecorder } from '../hooks/use-audio-recorder';
 import { useContainerSize } from '../hooks/use-container-size';
@@ -576,7 +576,7 @@ export function ReplyDot({
             {/* Dot wrapper — scales the whole circle down in review. Kept as a
                 separate element from DotMark so its transform never collides
                 with DotMark's `layout` animation (the merge handoff). */}
-            <motion.div
+            <m.div
                 className="relative"
                 animate={{ scale: isReview ? REVIEW_DOT_SCALE : 1 }}
                 transition={{ type: 'spring', stiffness: 300, damping: 30 }}
@@ -615,21 +615,21 @@ export function ReplyDot({
                                 changes. Was w-16 h-16 (64px); felt undersized
                                 against the cap-18rem desktop dot. */}
                             {phase === 'idle' && (
-                                <motion.div
+                                <m.div
                                     key="idle"
                                     className="flex flex-col items-center gap-3"
                                     {...phaseTransition}
                                 >
-                                    <motion.button
+                                    <m.button
                                         onClick={handleTapToRecord}
                                         className="w-20 h-20 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-lg"
                                         {...buttonScalePrimary}
                                         aria-label="Start recording your reply"
                                     >
-                                        <motion.span {...micBreathing}>
+                                        <m.span {...micBreathing}>
                                             <Mic className="h-9 w-9" />
-                                        </motion.span>
-                                    </motion.button>
+                                        </m.span>
+                                    </m.button>
                                     {/* Permission / device errors land here after a
                                         failed start. Suppressed when an `onError`
                                         sink is provided — the consumer renders the
@@ -642,12 +642,12 @@ export function ReplyDot({
                                             {error}
                                         </p>
                                     )}
-                                </motion.div>
+                                </m.div>
                             )}
 
                             {/* RECORDING — Stop button only (blob handles visualization) */}
                             {phase === 'recording' && (
-                                <motion.button
+                                <m.button
                                     key="recording"
                                     onClick={handleStop}
                                     className="w-20 h-20 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-lg"
@@ -656,7 +656,7 @@ export function ReplyDot({
                                     aria-label="Stop recording"
                                 >
                                     <Square className="h-7 w-7 fill-current" />
-                                </motion.button>
+                                </m.button>
                             )}
 
                             {/* REVIEW — the dot holds ONLY the play-preview control;
@@ -664,7 +664,7 @@ export function ReplyDot({
                                 (below). No in-dot caption, so the control stays
                                 optically centered. */}
                             {phase === 'review' && (
-                                <motion.button
+                                <m.button
                                     key="review"
                                     onClick={handlePlayback}
                                     className="w-16 h-16 rounded-full border-2 border-border bg-card flex items-center justify-center shadow-sm"
@@ -677,12 +677,12 @@ export function ReplyDot({
                                     ) : (
                                         <Play className="h-7 w-7 text-primary ml-0.5" />
                                     )}
-                                </motion.button>
+                                </m.button>
                             )}
 
                             {/* AUTHENTICATING — Compact indicator */}
                             {phase === 'authenticating' && (
-                                <motion.div
+                                <m.div
                                     key="authenticating"
                                     className="flex flex-col items-center gap-2"
                                     {...phaseTransition}
@@ -691,23 +691,23 @@ export function ReplyDot({
                                         <Mic className="h-5 w-5 text-primary/60" />
                                     </div>
                                     <span className="text-xs text-muted-foreground">Recording saved</span>
-                                </motion.div>
+                                </m.div>
                             )}
 
                             {/* SENDING — Spinner */}
                             {phase === 'sending' && (
-                                <motion.div
+                                <m.div
                                     key="sending"
                                     className="flex items-center justify-center"
                                     {...phaseTransition}
                                 >
                                     <Loader2 className="h-10 w-10 text-primary animate-spin" />
-                                </motion.div>
+                                </m.div>
                             )}
 
                             {/* SUCCESS — Empty placeholder (PublicPrompt shows merged dot animation) */}
                             {phase === 'success' && (
-                                <motion.div
+                                <m.div
                                     key="success"
                                     initial={{ opacity: 0 }}
                                     animate={{ opacity: 0 }}
@@ -716,7 +716,7 @@ export function ReplyDot({
                         </AnimatePresence>
                     </div>
                 </DotMark>
-            </motion.div>
+            </m.div>
 
             {/* REVIEW flanks — discard (back, left) and send (forward, right),
                 positioned just outside the shrunken dot. Each is a direct keyed
@@ -726,7 +726,7 @@ export function ReplyDot({
             <AnimatePresence>
                 {/* Discard (X) — left = "go back" */}
                 {isReview && dotSize > 0 && (
-                    <motion.button
+                    <m.button
                         key="discard-flank"
                         onClick={handleDiscard}
                         className="absolute z-10 w-12 h-12 rounded-full border-2 border-border bg-card flex items-center justify-center shadow-sm"
@@ -746,12 +746,12 @@ export function ReplyDot({
                         aria-label="Discard recording"
                     >
                         <X className="h-5 w-5 text-muted-foreground" />
-                    </motion.button>
+                    </m.button>
                 )}
 
                 {/* Send (→) — right = "go forward". Primary action. */}
                 {isReview && dotSize > 0 && (
-                    <motion.button
+                    <m.button
                         key="send-flank"
                         onClick={handleAccept}
                         className="absolute z-10 w-14 h-14 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-lg"
@@ -769,7 +769,7 @@ export function ReplyDot({
                         aria-label={`Send reply to ${hostName}`}
                     >
                         <Send className="h-6 w-6" />
-                    </motion.button>
+                    </m.button>
                 )}
             </AnimatePresence>
         </div>

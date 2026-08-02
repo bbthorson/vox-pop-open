@@ -12,7 +12,7 @@ the dashboard's Firebase/auth bundle.
 | **Dev port** | `3002` (`apps/web` owns `3000`) |
 | **Backend** | the Vox Pop BFF over HTTP (`@vox-pop/web-api` → `VOXPOP_API_BASE_URL`) |
 | **Auth** | anonymous-to-read; responder **phone-OTP** on the reply path only |
-| **Hosting** | Cloudflare Pages project `vox-pop-marketing` → `voxpop.audio` (`wrangler.jsonc`) |
+| **Hosting** | Cloudflare **Worker** `vox-pop-marketing` → `voxpop.audio` (`wrangler.jsonc`), built by Workers Builds from git |
 
 ## Routes
 
@@ -44,14 +44,67 @@ Two different mechanisms, and mixing them up is how the migration broke:
 
 - **`NEXT_PUBLIC_*` (client-visible)** — inlined at BUILD time by the `define`
   allowlist in `astro.config.mjs`. Values come from `.env.production` (committed,
-  non-secret) plus the Firebase web config injected from Actions secrets. Vite
-  does not do this on its own the way Next did: it rewrites bare `process.env`
-  to `{}`, so anything not on the allowlist silently becomes `undefined`.
+  non-secret) plus the Firebase web config, which arrives as Workers Builds
+  **build variables** (see Deploys). Vite does not do this on its own the way
+  Next did: it rewrites bare `process.env` to `{}`, so anything not on the
+  allowlist silently becomes `undefined`.
 - **Server-only (`VOXPOP_API_BASE_URL`, `SYSTEM_AUTH_TOKEN`,
   `SESSION_ENCRYPTION_KEY`)** — never inlined. In production they are Workers
-  bindings (`vars` in `wrangler.jsonc`; secrets via `wrangler pages secret put`),
+  bindings (`vars` in `wrangler.jsonc`; secrets via `wrangler secret put`),
   which Workers auto-populates onto `process.env` under `nodejs_compat`. In dev
   `astro.config.mjs` copies them out of `.env.development` for parity.
+
+## Deploys
+
+A **Worker with static assets**, built and deployed by **Workers Builds** on
+push — there is no GitHub Actions deploy workflow any more (it was deleted along
+with the embed's). `wrangler deploy` creates the Worker on first run, so there
+is no project to provision by hand.
+
+Workers Builds settings live in the Cloudflare dashboard, not in git. That is
+the one real cost of this setup, so they are written down here:
+
+| Setting | Value |
+|---|---|
+| Root directory | `apps/public` |
+| Build command | `npm run build:cf` |
+| Deploy command | `npx wrangler deploy` |
+| Build watch paths | `apps/public/*`, `packages/design-tokens/*`, `packages/shared/*`, `packages/ui/*`, `packages/web-api/*`, `packages/web-auth/*`, `packages/embed-ui/*` |
+| Build variables | `NEXT_PUBLIC_FIREBASE_{API_KEY,AUTH_DOMAIN,PROJECT_ID,STORAGE_BUCKET,MESSAGING_SENDER_ID,APP_ID}` |
+
+`build:cf` builds the workspace packages first and then the app. Do not set the
+build command to a bare `npm run build`: the shared packages would only be built
+by their `prepare` scripts as a side effect of `npm install`, which is luck
+rather than design.
+
+The build **fails** if the Firebase build variables are missing (see
+`astro.config.mjs`). That is deliberate — without them the site builds green and
+the responder phone-OTP flow silently dead-ends at sign-in.
+
+Two Pages behaviours that do **not** carry over to Workers, both already handled
+in `wrangler.jsonc` and both verified with `wrangler dev`:
+
+- **Trailing slashes.** Workers defaults to `auto-trailing-slash`, which 307s
+  `/pricing` → `/pricing/`; Pages dropped the slash. Every internal link in the
+  built HTML is slash-less, so the default put a redirect on every marketing
+  pageview. Hence `html_handling: "drop-trailing-slash"`.
+- **`_routes.json`.** A Pages-only manifest. Astro still emits it and Workers
+  ignores it; asset-first routing reproduces it exactly (prerendered pages are
+  files and are served without waking the Worker, `/@handle` and `/api/*` have
+  no matching file and fall through to SSR). It is in `.assetsignore` so it is
+  not published.
+
+## One header, two surfaces
+
+`components/layout/SiteHeader.tsx` is the only header. It takes a `variant`:
+`marketing` (nav links + mobile menu, 80rem column) and `public` (no nav, the
+72rem editorial column, auth-aware action). `PublicShell` used to inline its
+own copy — that is how the two drifted, and how the marketing CTAs ended up
+pointing at the apex.
+
+Identity belongs to the **prompt hero**, not the header. `PublicPrompt` renders
+the creator's avatar + "asked by …"; the header deliberately renders no handle,
+so a visitor is not told who is asking twice on one viewport.
 
 ## Cross-origin links
 
@@ -62,6 +115,13 @@ them falls through to the `[handle]` catch-all. Always build them from
 Same rule for share/canonical URLs: use `APP_CONFIG.PUBLIC_BASE_URL`, not
 `BASE_URL`.
 
+⚠️ Being *absolute* is not enough — `APP_CONFIG.BASE_URL` is this app's own
+apex since the consolidation, so `${BASE_URL}/login` is exactly as dead as
+`/login`. apps/marketing pinned BASE_URL at the inbox host to keep its CTAs
+working; that stopped being true when the two apps merged, and every marketing
+CTA silently started 404ing. `SiteHeader.test.tsx` guards the header; the same
+rule applies to `content/landingCopy.ts` and `content/plans.ts`.
+
 ## Astro gotchas
 
 - **`<Button asChild>` does not work from `.astro`.** Astro passes children to a
@@ -71,6 +131,22 @@ Same rule for share/canonical URLs: use `APP_CONFIG.PUBLIC_BASE_URL`, not
   narrowing them to component directories silently purges page-only utilities.
 - **Middleware does not run per-request for prerendered pages.** Response
   headers for those belong in `public/_headers`.
+- **Third-party scripts need `is:inline`; there is no `next/script`.** A bare
+  `<script src>` is an asset Astro compiles, bundles and re-hosts — fatal for
+  the embed loader, which derives its iframe's origin from
+  `document.currentScript.src` and would end up framing *this* app (which is
+  `frame-ancestors 'none'`). `<script is:inline async src={…}>` emits the tag
+  verbatim. The custom element needs nothing special: Astro templates are HTML,
+  so `<vox-pop-prompt prompt-id="…">` passes straight through, no island and no
+  React custom-element typings. See `components/features/landing/DemoEmbed.astro`.
+- **`min-h-screen` on `<body>` breaks the `dvh` prompt shell.** `min-h-screen`
+  is `100vh`, which on mobile resolves against the *large* viewport (URL bar
+  retracted), while `PublicShell` pins prompt pages to `h-dvh` (the *dynamic*
+  one). The body then outgrows the shell by exactly the URL bar's height and
+  the document scrolls — `overflow-hidden` on the shell cannot stop it, because
+  the body is the scroller. Scrolling retracts the bar, which grows `dvh`,
+  which resizes the shell and the `24dvh` dots, which removes the overflow,
+  which brings the bar back: a jitter loop. Keep the body on `min-h-dvh`.
 
 ## Bundle discipline
 
@@ -101,7 +177,7 @@ To exercise the real Workers runtime against the built output:
 
 ```bash
 npm run build -w @vox-pop/public
-npx wrangler pages dev dist --binding VOXPOP_API_BASE_URL=http://localhost:8091
+npx wrangler dev --port 8789   # reads wrangler.jsonc: main, assets, vars
 ```
 
 ## Status

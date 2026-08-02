@@ -1,9 +1,6 @@
 import { cn } from '@vox-pop/ui/lib/utils';
 import { APP_CONFIG } from '@vox-pop/web-api/config/app';
-import {
-    PublicPromptHeaderHandle,
-    PublicPageHeaderAction,
-} from '@/components/public/PublicPromptHeaderActions';
+import SiteHeader from '@/components/layout/SiteHeader';
 
 /**
  * Minimal chrome for the public capture surface (replaces apps/web's
@@ -12,10 +9,15 @@ import {
  * root here rather than conditionally per-route.
  *
  * Variants derived from the pathname:
- *  - profile  `/@handle`            → header (wordmark + sign-in) + scrollable main
- *  - prompt   `/@handle/promptId`   → header (wordmark + centered @handle +
- *                                      sign-in) + one-viewport main + privacy
+ *  - profile  `/@handle`            → header + scrollable main
+ *  - prompt   `/@handle/promptId`   → header + one-viewport main + privacy
  *                                      footer.
+ *
+ * The header itself is the shared `SiteHeader` in its `public` variant — this
+ * file used to inline its own, which is how the marketing and capture headers
+ * drifted apart. The centred `@handle` that inline header carried is gone: the
+ * prompt hero already names the creator (avatar + "asked by …"), so the header
+ * was the second copy of the same fact.
  *
  * The chrome-less embed render is a separate app (apps/embed) — the in-app
  * `?mode=embed` variant was removed in Stream 4 F7 I.
@@ -48,32 +50,7 @@ export default function PublicShell({ children, pathname = '' }: { children: Rea
                 isPromptPage && 'h-dvh overflow-hidden',
             )}
         >
-            <header className="shrink-0 w-full border-b border-border/50">
-                <div className="relative mx-auto w-full max-w-editorial px-6 h-14 flex items-center justify-between gap-2">
-                    {/* Wordmark → marketing home (the apex front door). */}
-                    <a
-                        href={APP_CONFIG.MARKETING_URL}
-                        className="font-heading text-base font-bold text-foreground hover:text-primary transition-colors"
-                    >
-                        {APP_CONFIG.NAME}
-                    </a>
-
-                    {/* Centered @handle on prompt pages (links to the profile).
-                        On sm+ it's absolutely centered so it stays at the true
-                        middle of the wide editorial header regardless of the side
-                        items' widths; on mobile it stays in the flex flow, where
-                        gap-2 + justify-between prevent collisions. The transform is
-                        sm-prefixed too, else it would shift the in-flow element on
-                        mobile. */}
-                    {isPromptPage && handle ? (
-                        <div className="sm:absolute sm:left-1/2 sm:-translate-x-1/2">
-                            <PublicPromptHeaderHandle handle={handle} />
-                        </div>
-                    ) : null}
-
-                    <PublicPageHeaderAction />
-                </div>
-            </header>
+            <SiteHeader variant="public" />
 
             <main
                 className={cn(
