@@ -101,7 +101,7 @@ if (mode === 'production' && missingFirebase.length > 0) {
  *
  * These are deliberately NOT in the `define` map — inlining a secret into a
  * bundle is how they stop being secret. In production they arrive as Workers
- * bindings (`vars` in wrangler.json plus `wrangler pages secret put`), which
+ * bindings (`vars` in wrangler.jsonc plus `wrangler pages secret put`), which
  * Workers auto-populates onto `process.env` under nodejs_compat.
  *
  * `astro dev` has no such mechanism: Vite loads .env files into

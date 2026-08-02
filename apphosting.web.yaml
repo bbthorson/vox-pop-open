@@ -31,9 +31,26 @@ env:
     availability:
       - BUILD
   # Public capture host (apps/public). Share links for prompts point here, not
-  # at the inbox origin. Flips to the apex at the phase-7 voxpop.com cutover.
+  # at the inbox origin.
+  #
+  # Was `https://prompts.voxpop.audio` — the App Hosting backend apps/public ran
+  # on before the Astro migration folded marketing and capture into one
+  # Cloudflare Pages app at the apex. That backend was deleted 2026-08-02, so
+  # this value pointed the dashboard's share links, the public URL shown in
+  # settings/onboarding, and its canonical URLs at a host that no longer
+  # resolves. There is no phase-7 cutover pending: the apex IS voxpop.audio.
   - variable: NEXT_PUBLIC_PUBLIC_BASE_URL
-    value: "https://prompts.voxpop.audio"
+    value: "https://voxpop.audio"
+    availability:
+      - BUILD
+      - RUNTIME
+  # Contact/branding domain. Without it, config/app.ts used to fall back to
+  # `voxpop.com`, which we do not own, and every support@/sales@ mailto: in the
+  # dashboard pointed there. The default is voxpop.audio now, but set it
+  # explicitly so the backend does not depend on a library default for a
+  # user-visible address.
+  - variable: NEXT_PUBLIC_APP_DOMAIN
+    value: "voxpop.audio"
     availability:
       - BUILD
       - RUNTIME

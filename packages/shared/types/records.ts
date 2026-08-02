@@ -101,11 +101,15 @@ export const UserRecordSchema = z.object({
 
     /** User stated intent (e.g. "Podcaster", "Listener") */
     usageIntent: z.string().nullable().optional(),
-    /** 
-     * Domain for federated handle support. 
-     * Defaults to 'voxpop.com'.
+    /**
+     * Domain for federated handle support.
+     *
+     * Nothing reads this yet — federated handles are not implemented — so the
+     * change from the old `voxpop.com` default is inert for behavior. Corrected
+     * anyway: that is a domain we do not own, and an unused default is exactly
+     * the kind of thing that gets picked up as truth once the feature lands.
      */
-    domain: z.string().default('voxpop.com'),
+    domain: z.string().default('voxpop.audio'),
     /**
      * Display Name (e.g. "Brad Thorson"). Nullable: Firestore stores `null`
      * when the user clears this field via the settings form, and the schema

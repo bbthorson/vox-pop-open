@@ -1,5 +1,64 @@
 import type { Instrumentation } from 'next';
 import { reportError } from 'shared/observability/report-error';
+import { setRouteResolver } from '@vox-pop/web-api/server-proxy-timing';
+import { setBearerTokenResolver } from '@vox-pop/web-api/server-proxy-http';
+import { SESSION_COOKIE_NAME } from '@vox-pop/web-api/constants';
+
+/**
+ * Teach `serverProxy`'s timing logs how to label the current route.
+ *
+ * `next/headers` is Next-only, so it cannot live in `packages/web-api` — that
+ * package is shared with apps/public, which is Astro on Cloudflare Workers, and
+ * the static import dragged Next's request-async-storage runtime into its Worker
+ * bundle (and broke any build that did not install `next`). The read belongs
+ * here, in the one app where it works.
+ *
+ * `register()` runs once per server start, before any request is served, so the
+ * resolver is always in place by the time a `[serverProxy]` line is emitted. The
+ * resolver itself is called per-request — `headers()` is request-scoped, so it
+ * must not be invoked here at startup.
+ *
+ * `x-pathname` is injected by src/middleware.ts on every `NextResponse.next()`
+ * branch; contexts that bypass middleware fall through to 'unknown' upstream.
+ */
+export function register(): void {
+  setRouteResolver(async () => {
+    const { headers } = await import('next/headers');
+    const h = await headers();
+    return h.get('x-pathname') ?? 'unknown';
+  });
+
+  /**
+   * How `serverProxy` authenticates its upstream BFF calls, for the same reason
+   * as above — `next/headers` cannot live in the shared package.
+   *
+   * Order matters: the `Authorization` header FIRST, session cookie second.
+   * The SSR pipeline sets the header, and reading only the cookie would make
+   * the viewer check in `fetchViewerProfile` silently fail there — which would
+   * quietly disable the BFF route for every profile read. Returns the RAW token,
+   * no `Bearer ` prefix.
+   *
+   * Both lookups are individually guarded: `headers()` throws outside a request
+   * scope, `cookies()` throws in some edge contexts, and either one failing
+   * should fall through rather than abort the read.
+   */
+  setBearerTokenResolver(async () => {
+    const { cookies, headers } = await import('next/headers');
+
+    try {
+      const fromHeader = (await headers()).get('authorization');
+      if (fromHeader) return fromHeader.replace(/^Bearer\s+/i, '');
+    } catch {
+      // Outside a request scope — fall through to the cookie.
+    }
+
+    try {
+      return (await cookies()).get(SESSION_COOKIE_NAME)?.value ?? null;
+    } catch {
+      return null;
+    }
+  });
+}
 
 /**
  * Next.js server instrumentation. `onRequestError` fires for every uncaught

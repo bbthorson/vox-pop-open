@@ -21,8 +21,8 @@ export function PublicPromptHeaderHandle({ handle }: { handle: string }) {
  * or a sign-in link if not.
  *
  * Both destinations live on the INBOX origin (apps/web), not this app — so
- * they're absolute `<a>` hrefs, not `next/link`. A relative `/login` here
- * resolves against `prompts.voxpop.audio`, which has no such route: it falls
+ * they're absolute `<a>` hrefs. A relative `/login` here resolves against this
+ * app's own origin (the voxpop.audio apex), which has no such route: it falls
  * through to the `[handle]` catch-all, fails handle resolution, and 404s. See
  * `APP_CONFIG.INBOX_BASE_URL`.
  */

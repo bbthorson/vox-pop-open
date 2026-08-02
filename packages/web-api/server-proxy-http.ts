@@ -1,6 +1,6 @@
 import 'server-only';
 import { cache } from 'react';
-import { cookies, headers } from 'next/headers';
+
 import { z } from 'zod';
 import {
     EnrichedReplierSchema,
@@ -12,7 +12,6 @@ import {
     ReplyViewPublicSchema,
 } from 'shared/types/views';
 import type { PromptView, UserProfileData } from 'shared/types/views';
-import { SESSION_COOKIE_NAME } from './constants';
 import {
     PromptSummaryWireSchema,
     ComposedReplyViewWireSchema,
@@ -60,31 +59,58 @@ async function fetchPrompt(promptId: string): Promise<PromptView | null> {
 }
 
 /**
- * Resolve the bearer token this request should carry upstream: the incoming
- * `Authorization` header when middleware set one (the SSR pipeline does), else
- * the session cookie. Returns the RAW token — no `Bearer ` prefix — so callers
- * can both forward it and inspect it.
+ * Supplies the bearer token this request should carry upstream. Null until an
+ * app registers one, which means "anonymous" — the correct default for a
+ * surface with no session concept.
  *
- * Extracted so `getJson` and `fetchViewerProfile` cannot drift apart about
- * *which* token is in play. That drift is not hypothetical: reading only the
- * cookie here would make the viewer check below silently fail in the SSR
+ * This was a direct `cookies()`/`headers()` read from `next/headers`, which made
+ * this module — shared with apps/public, an Astro app on Cloudflare Workers —
+ * statically depend on Next. It dragged Next's request-async-storage runtime
+ * into the Worker bundle to call an API that throws there on every request, and
+ * it broke any build that did not install `next` (Cloudflare Pages' own Git
+ * builder installs a narrower dependency set and died on
+ * `Rollup failed to resolve import "next/headers"`).
+ *
+ * Same inversion as `setRouteResolver` in server-proxy-timing.ts and the
+ * `next/server` removal from rate-limit.ts: the Next-only API lives in the Next
+ * app.
+ */
+type BearerTokenResolver = () => string | null | Promise<string | null>;
+
+let bearerTokenResolver: BearerTokenResolver | null = null;
+
+/**
+ * Register how to obtain the caller's session token for upstream BFF calls.
+ *
+ * Call once at server startup; the resolver itself runs per-request. apps/web
+ * does this from its instrumentation hook, reading the `Authorization` header
+ * the SSR pipeline sets and falling back to the session cookie.
+ *
+ * An app that registers nothing reads anonymously. That is exactly what
+ * apps/public wants — public profiles and prompts are anonymous-to-read, and
+ * the BFF's `GET /prompts/{postId}` is `optionalAuth()` for that reason.
+ */
+export function setBearerTokenResolver(resolver: BearerTokenResolver): void {
+    bearerTokenResolver = resolver;
+}
+
+/**
+ * Resolve the bearer token this request should carry upstream. Returns the RAW
+ * token — no `Bearer ` prefix — so callers can both forward it and inspect it.
+ *
+ * Kept as one function so `getJson` and `fetchViewerProfile` cannot drift apart
+ * about *which* token is in play. That drift is not hypothetical: reading only
+ * the cookie would make the viewer check below silently fail in the SSR
  * pipeline (where the header, not the cookie, is the source), which would
  * quietly disable the BFF route for every profile read.
  */
 async function resolveBearerToken(): Promise<string | null> {
+    if (!bearerTokenResolver) return null;
     try {
-        const h = await headers();
-        const fromHeader = h.get('authorization');
-        if (fromHeader) return fromHeader.replace(/^Bearer\s+/i, '');
+        return await bearerTokenResolver();
     } catch {
-        // headers() can throw outside a request scope — fall through to cookie.
-    }
-
-    try {
-        const cookieStore = await cookies();
-        return cookieStore.get(SESSION_COOKIE_NAME)?.value ?? null;
-    } catch {
-        // cookies() can throw in some edge contexts — treat as unauthenticated.
+        // A request context that cannot produce a token is an anonymous read,
+        // not an error. Never let credential lookup break the fetch.
         return null;
     }
 }

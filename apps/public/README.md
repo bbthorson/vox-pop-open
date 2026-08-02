@@ -12,7 +12,7 @@ the dashboard's Firebase/auth bundle.
 | **Dev port** | `3002` (`apps/web` owns `3000`) |
 | **Backend** | the Vox Pop BFF over HTTP (`@vox-pop/web-api` → `VOXPOP_API_BASE_URL`) |
 | **Auth** | anonymous-to-read; responder **phone-OTP** on the reply path only |
-| **Hosting** | Cloudflare Pages project `vox-pop-marketing` → `voxpop.audio` (`wrangler.json`) |
+| **Hosting** | Cloudflare Pages project `vox-pop-marketing` → `voxpop.audio` (`wrangler.jsonc`) |
 
 ## Routes
 
@@ -49,7 +49,7 @@ Two different mechanisms, and mixing them up is how the migration broke:
   to `{}`, so anything not on the allowlist silently becomes `undefined`.
 - **Server-only (`VOXPOP_API_BASE_URL`, `SYSTEM_AUTH_TOKEN`,
   `SESSION_ENCRYPTION_KEY`)** — never inlined. In production they are Workers
-  bindings (`vars` in `wrangler.json`; secrets via `wrangler pages secret put`),
+  bindings (`vars` in `wrangler.jsonc`; secrets via `wrangler pages secret put`),
   which Workers auto-populates onto `process.env` under `nodejs_compat`. In dev
   `astro.config.mjs` copies them out of `.env.development` for parity.
 

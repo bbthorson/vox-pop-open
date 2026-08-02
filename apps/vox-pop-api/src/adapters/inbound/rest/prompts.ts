@@ -175,9 +175,10 @@ app.openapi(createRouteDef, async (c) => {
 //   - `GET /` is requireAuth() — it's "list MY prompts", meaningless without a
 //     viewer, and Antiphony requires an acting-actor on its list-mine query.
 //   - `GET /{postId}` is optionalAuth() (F5.5) — a prompt is a PUBLIC artifact.
-//     It's the thing `prompts.voxpop.audio` renders to an anonymous visitor so
-//     they can record a reply, so the capture surface must be able to read one
-//     with no session. This is parity with the endpoint it replaces (core-api's
+//     It's the thing the public capture surface (the voxpop.audio apex)
+//     renders to an anonymous visitor so they can record a reply, so that
+//     surface must be able to read one with no session. This is parity with
+//     the endpoint it replaces (core-api's
 //     `GET /prompts/{promptId}` is likewise optionalAuth), not a widening.
 //
 // An anonymous read carries no acting-actor upstream, so Antiphony computes a
@@ -382,7 +383,7 @@ app.openapi(patchStatusRoute, async (c) => {
 // GET /by-author/:authorId — a user's public prompt list (Stream 4 F5.5)
 // ---------------------------------------------------------------------------
 //
-// Powers the public creator profile (`prompts.voxpop.audio/<handle>`): "list
+// Powers the public creator profile (`voxpop.audio/@<handle>`): "list
 // the live prompts authored by <user>", rendered to anonymous visitors so they
 // can pick one to reply to. Same composition as `GET /` (Antiphony post +
 // `prompt_app_state` reply counter), but scoped to an ARBITRARY author instead

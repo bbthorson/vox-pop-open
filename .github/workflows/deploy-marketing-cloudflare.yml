@@ -21,9 +21,9 @@ name: Deploy Public & Marketing (Cloudflare Pages)
 #                         — the Firebase web config for the responder phone-OTP
 #                           flow, inlined at build time (see the build step).
 #
-# Runtime (SSR) config is NOT set here — it lives in apps/public/wrangler.json
+# Runtime (SSR) config is NOT set here — it lives in apps/public/wrangler.jsonc
 # `vars` plus two Cloudflare secrets (SESSION_ENCRYPTION_KEY, SYSTEM_AUTH_TOKEN);
-# see the "//vars" note in that file.
+# see the comments in that file.
 
 on:
   push:

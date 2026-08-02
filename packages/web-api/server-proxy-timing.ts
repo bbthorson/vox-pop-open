@@ -1,6 +1,5 @@
 import 'server-only';
 import { cache } from 'react';
-import { headers } from 'next/headers';
 import logger, { correlationId } from './logger';
 
 /**
@@ -17,18 +16,52 @@ import logger, { correlationId } from './logger';
 const getRenderId = cache(() => correlationId());
 
 /**
- * Request-scoped route/pathname. Read once per render via `cache()` so
- * repeated `serverProxy` calls in the same render share one header read.
+ * Resolves the current route label for the timing log. Null until an app
+ * registers one; unregistered callers log `route: 'unknown'`.
  *
- * The `x-pathname` header is injected by `middleware.ts` on every
- * `NextResponse.next()` branch. Non-page RSC contexts that bypass
- * middleware (or fail to set it) fall through to 'unknown' — the
- * aggregation query treats that as a no-op bucket.
+ * This used to be a direct `headers()` call from `next/headers`, which made
+ * this module — shared by apps/web (Next) and apps/public (Astro on Cloudflare
+ * Workers) — statically depend on Next. Two consequences, both bad:
+ *
+ *   - apps/public's Worker bundle pulled in Next's request-async-storage
+ *     runtime (29 AsyncLocalStorage references) to serve a header read that can
+ *     never work there.
+ *   - The build only succeeded because apps/web's `next` happened to be
+ *     installed in the same node_modules tree. Any build that installs a
+ *     narrower dependency set — Cloudflare Pages' own Git builder does exactly
+ *     that — died on `Rollup failed to resolve import "next/headers"`.
+ *
+ * Inverted so the Next-only API lives in the Next app. Same shape as the
+ * `next/server` removal from rate-limit.ts.
+ */
+type RouteResolver = () => string | Promise<string>;
+
+let routeResolver: RouteResolver | null = null;
+
+/**
+ * Register how to label the current route in `[serverProxy]` timing logs.
+ *
+ * Call once at server startup. apps/web does this from its instrumentation
+ * hook, reading the `x-pathname` header its middleware injects on every
+ * `NextResponse.next()` branch. An app that does not register keeps its timing
+ * logs; they just bucket under `route: 'unknown'`.
+ */
+export function setRouteResolver(resolver: RouteResolver): void {
+    routeResolver = resolver;
+}
+
+/**
+ * Request-scoped route/pathname. Resolved once per render via `cache()` so
+ * repeated `serverProxy` calls in the same render share one read.
+ *
+ * Failures degrade to 'unknown' rather than propagating — a logging label must
+ * never break the request it is describing. Non-page RSC contexts that bypass
+ * middleware land here too; the aggregation query treats it as a no-op bucket.
  */
 const getRoute = cache(async (): Promise<string> => {
+    if (!routeResolver) return 'unknown';
     try {
-        const h = await headers();
-        return h.get('x-pathname') ?? 'unknown';
+        return await routeResolver();
     } catch {
         return 'unknown';
     }

@@ -17,13 +17,6 @@ vi.mock('react', async () => {
     };
 });
 
-// `next/headers` is only available inside a Next request context. In
-// vitest we return a fake async `headers()` whose Map-like result yields
-// a known pathname, so the route label is deterministic.
-vi.mock('next/headers', () => ({
-    headers: async () => new Map([['x-pathname', '/test-route']]),
-}));
-
 // vi.mock factories are hoisted to the top of the file, so any shared
 // state (like mockLoggerInfo) must be declared via vi.hoisted() to be
 // available when the factory runs.
@@ -38,11 +31,16 @@ vi.mock('./logger', () => ({
     correlationId: () => 'test-render-id',
 }));
 
-import { withTiming } from './server-proxy-timing';
+import { withTiming, setRouteResolver } from './server-proxy-timing';
 
 describe('withTiming', () => {
     beforeEach(() => {
         mockLoggerInfo.mockClear();
+        // The route label comes from a registered resolver rather than a direct
+        // `next/headers` read, so this module no longer needs Next present at
+        // all. apps/web registers the real one (reading the `x-pathname` header
+        // its middleware injects) from its instrumentation hook.
+        setRouteResolver(() => '/test-route');
     });
 
     it('logs method name, duration, ok status, and renderId on success', async () => {
@@ -76,6 +74,37 @@ describe('withTiming', () => {
         const [meta] = mockLoggerInfo.mock.calls[0];
         expect(meta.method).toBe('test.failing');
         expect(meta.status).toBe('error');
+    });
+
+    it('falls back to route "unknown" when the resolver throws', async () => {
+        setRouteResolver(() => {
+            throw new Error('no request context');
+        });
+        // `getRoute` is memoized by the fake `cache` above, so force a fresh
+        // module instance rather than fighting the memo.
+        vi.resetModules();
+        const fresh = await import('./server-proxy-timing');
+        fresh.setRouteResolver(() => {
+            throw new Error('no request context');
+        });
+
+        await fresh.withTiming('test.throwing-resolver', async () => 'ok')();
+
+        const [meta] = mockLoggerInfo.mock.calls[0];
+        expect(meta.route).toBe('unknown');
+    });
+
+    it('falls back to route "unknown" when no resolver is registered', async () => {
+        // The apps/public case: Astro on Workers has no `next/headers` and
+        // registers nothing, so timing logs must still emit rather than throw.
+        vi.resetModules();
+        const fresh = await import('./server-proxy-timing');
+
+        await fresh.withTiming('test.no-resolver', async () => 'ok')();
+
+        const [meta] = mockLoggerInfo.mock.calls[0];
+        expect(meta.route).toBe('unknown');
+        expect(meta.status).toBe('ok');
     });
 
     it('preserves typing so wrapped fn keeps its original signature', async () => {

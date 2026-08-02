@@ -16,14 +16,10 @@ vi.mock('react', () => ({
     },
 }));
 
-const { mockHeaders, mockCookies } = vi.hoisted(() => ({
-    mockHeaders: vi.fn(),
-    mockCookies: vi.fn(),
-}));
-vi.mock('next/headers', () => ({
-    headers: mockHeaders,
-    cookies: mockCookies,
-}));
+// No `next/headers` mock: this module no longer reads it. The caller's token
+// arrives through `setBearerTokenResolver`, and WHERE that token comes from
+// (Authorization header first, session cookie second) is apps/web's concern —
+// tested in apps/web/src/instrumentation.test.ts alongside the code that does it.
 
 // A default BFF base for the suite. Individual tests reset it to the value they
 // assert on; the impl now REQUIRES it (post-E2 there is no core-api fallback),
@@ -34,48 +30,26 @@ vi.mock('./constants', () => ({
     SESSION_COOKIE_NAME: '__session',
 }));
 
-import { httpImpl } from './server-proxy-http';
+import { httpImpl, setBearerTokenResolver } from './server-proxy-http';
 
 /**
- * Test helper: fake `next/headers`'s `headers()` result. We only ever read
- * `get('authorization')` or `get('cookie')` from within server-proxy-http,
- * so returning null for everything else is fine.
- */
-const fakeHeaders = (authValue: string | null = null) => ({
-    get: (name: string) => (name.toLowerCase() === 'authorization' ? authValue : null),
-});
-
-/**
- * Test helper: fake `cookies()` result. Reads `__session` (per the
- * SESSION_COOKIE_NAME mock above) and returns the provided cookie value,
- * or null for other names.
- */
-const fakeCookies = (sessionValue: string | null = null) => ({
-    get: (name: string) =>
-        name === '__session' && sessionValue !== null ? { value: sessionValue } : undefined,
-});
-
-/**
- * The old transport forwarded `Cookie: __session=...`. The new one reads
- * the session cookie value and re-wraps as `Authorization: Bearer ...`.
- * This helper gives tests the equivalent setup — the mock call below
- * simulates "viewer has a valid session cookie, no explicit Authorization
- * header present".
+ * The viewer has a session. The transport re-wraps whatever raw token the
+ * resolver yields as `Authorization: Bearer ...`.
  *
- * The string passed is the COOKIE VALUE (what used to live after the
- * `__session=` in the old test fixtures).
+ * The string passed is the RAW token — the cookie value, or the header's value
+ * with its `Bearer ` prefix already stripped. Which of those it came from is
+ * apps/web's business, not this module's.
  */
-const sessionPresent = (sessionCookieValue: string) => {
-    mockHeaders.mockResolvedValue(fakeHeaders(null));
-    mockCookies.mockResolvedValue(fakeCookies(sessionCookieValue));
+const sessionPresent = (token: string) => {
+    setBearerTokenResolver(() => token);
 };
 
 /**
- * No session + no Authorization header — anonymous RSC render.
+ * Anonymous render — no session, no Authorization header. Also the permanent
+ * state for apps/public, which registers no resolver at all.
  */
 const sessionAbsent = () => {
-    mockHeaders.mockResolvedValue(fakeHeaders(null));
-    mockCookies.mockResolvedValue(fakeCookies(null));
+    setBearerTokenResolver(() => null);
 };
 
 /**
@@ -89,8 +63,7 @@ describe('serverProxy transport (getJson)', () => {
     const originalVoxpop = process.env.VOXPOP_API_BASE_URL;
 
     beforeEach(() => {
-        mockHeaders.mockReset();
-        mockCookies.mockReset();
+        sessionAbsent();
         process.env.VOXPOP_API_BASE_URL = 'https://bff.example.com';
     });
     afterEach(() => {
@@ -125,14 +98,10 @@ describe('serverProxy transport (getJson)', () => {
     });
 
     it('ignores spoofed Host / X-Forwarded-Host on the incoming request (SSRF guard)', async () => {
-        mockHeaders.mockResolvedValue({
-            get: (name: string) => {
-                const lower = name.toLowerCase();
-                if (lower === 'host' || lower === 'x-forwarded-host') return 'evil.com';
-                return null;
-            },
-        });
-        mockCookies.mockResolvedValue(fakeCookies('victim-session'));
+        // The guard is that the base comes from VOXPOP_API_BASE_URL alone. The
+        // transport never reads request headers for it, so there is nothing to
+        // spoof through — a session is set here only to exercise the authed path.
+        sessionPresent('victim-session');
         const fetchMock = okJson(null);
         global.fetch = fetchMock as unknown as typeof fetch;
 
@@ -195,8 +164,7 @@ describe('serverProxy httpImpl — BFF reads', () => {
     const originalVoxpop = process.env.VOXPOP_API_BASE_URL;
 
     beforeEach(() => {
-        mockHeaders.mockReset();
-        mockCookies.mockReset();
+        sessionAbsent();
     });
 
     afterEach(() => {
@@ -587,8 +555,7 @@ describe('serverProxy httpImpl — BFF reads', () => {
         // cookie. A viewer check that only consulted `cookies()` would find no
         // uid here, decide "not the viewer", and silently route every profile
         // read back to core-api — disabling the F5 gate without failing.
-        mockHeaders.mockResolvedValue(fakeHeaders(`Bearer ${jwtWithSub('header-uid')}`));
-        mockCookies.mockResolvedValue(fakeCookies(null));
+        sessionPresent(jwtWithSub('header-uid'));
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true,
             status: 200,
