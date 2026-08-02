@@ -2,16 +2,19 @@
   "projects": {
     "default": "vox-pop-simple"
   },
+  "//targets": [
+    "No `hosting` targets remain: the whole public web is on Cloudflare Pages.",
+    "apps/public (marketing apex + capture) moved in #791/#792; apps/embed",
+    "followed here, replacing the `embed` target that pointed at site",
+    "vox-pop-embed. A stale `marketing` target pointing at site vox-pop-simple",
+    "also survived here after #791 deleted its firebase.json entry — removed",
+    "with the rest.",
+    "",
+    "Firebase still owns Auth, Firestore, Storage, Cloud Functions and the",
+    "apps/web inbox on App Hosting; none of those use hosting targets."
+  ],
   "targets": {
     "vox-pop-simple": {
-      "hosting": {
-        "embed": [
-          "vox-pop-embed"
-        ],
-        "marketing": [
-          "vox-pop-simple"
-        ]
-      },
       "storage": {
         "default-bucket": [
           "vox-pop-simple.firebasestorage.app"

@@ -8,14 +8,23 @@
 #
 # Per-backend environment names + their override files:
 #   - apps/web    (inbox)   → env name "web"     → apphosting.web.yaml
-#   - apps/public (capture)  → env name "prompts" → apphosting.prompts.yaml
 #
-# This base holds ONLY what's genuinely shared by both apps (same Firebase
-# project, same core-api, shared system secret). App-specific values —
-# rootDirectory, NEXT_PUBLIC_BASE_URL, and each app's own secrets (the
-# privileged ADMIN_SERVICE_ACCOUNT_JSON stays web-only) — live in the env
-# files. There is intentionally NO rootDirectory here: every backend must
-# select its app via its env file.
+# apps/public is NO LONGER an App Hosting backend. It moved to Cloudflare Pages
+# in #791 (Astro migration + apps/marketing consolidation), which deleted both
+# `apphosting.prompts.yaml` and the `vox-pop-prompts` entry in firebase.json.
+# The deployed backend itself still has to be turned off in Firebase — an ops
+# step, exactly like the `vox-pop-core-api` decommission noted below. Until it
+# is, `prompts.voxpop.audio` keeps serving the pre-migration Next.js build.
+#
+# apps/web is the only backend left, so this base + apphosting.web.yaml is now a
+# split of one config. Kept as-is rather than flattened: the split is what makes
+# adding a second backend cheap, and collapsing it is unrelated churn.
+#
+# This base holds ONLY what's genuinely shared (same Firebase project, shared
+# system secret). App-specific values — rootDirectory, NEXT_PUBLIC_BASE_URL, and
+# each app's own secrets (the privileged ADMIN_SERVICE_ACCOUNT_JSON stays
+# web-only) — live in the env files. There is intentionally NO rootDirectory
+# here: every backend must select its app via its env file.
 
 runConfig:
   minInstances: 0
@@ -73,7 +82,7 @@ env:
   # Both `CORE_API_BASE_URL` (server-side) and `NEXT_PUBLIC_CORE_API_BASE_URL`
   # (browser, removed in F7 H) are gone. The RSC read path, session-cookie mint,
   # rate-limit check, and atproto OAuth stores all resolve `VOXPOP_API_BASE_URL`
-  # (set per-backend in apphosting.web.yaml / apphosting.prompts.yaml) with no
+  # (set per-backend in apphosting.web.yaml) with no
   # fallback — `packages/core` and `apps/core-api` were deleted, so there is
   # nothing left to fall back to. The deployed `vox-pop-core-api` backend can be
   # turned off (ops); nothing in this repo points at it anymore.

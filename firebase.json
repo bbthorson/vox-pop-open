@@ -1,6 +1,6 @@
 {
   "emulators": {
-    "//": "`host` is only honored PER EMULATOR — a top-level emulators.host is silently ignored by the CLI and everything falls back to 127.0.0.1. 0.0.0.0 is required so a physical Android device can reach the emulators over the LAN: @react-native-firebase rewrites localhost/127.0.0.1 to 10.0.2.2 (an Android *emulator* alias, meaningless on hardware), so apps/mobile must name this machine's LAN IP, which loopback-bound emulators would refuse.",
+    "//": "`host` is only honored PER EMULATOR \u2014 a top-level emulators.host is silently ignored by the CLI and everything falls back to 127.0.0.1. 0.0.0.0 is required so a physical Android device can reach the emulators over the LAN: @react-native-firebase rewrites localhost/127.0.0.1 to 10.0.2.2 (an Android *emulator* alias, meaningless on hardware), so apps/mobile must name this machine's LAN IP, which loopback-bound emulators would refuse.",
     "auth": {
       "host": "0.0.0.0",
       "port": 9099
@@ -55,58 +55,6 @@
     {
       "target": "default-bucket",
       "rules": "storage.rules"
-    }
-  ],
-  "hosting": [
-    {
-      "target": "embed",
-      "public": "apps/embed/dist",
-      "predeploy": [
-        "npm run build -w @vox-pop/shared",
-        "npm run build -w @vox-pop/design-tokens",
-        "npm run build -w @vox-pop/embed-ui",
-        "npm run build -w @vox-pop/embed"
-      ],
-      "ignore": [
-        "firebase.json",
-        "**/.*",
-        "**/node_modules/**"
-      ],
-      "rewrites": [
-        {
-          "source": "**",
-          "destination": "/index.html"
-        }
-      ],
-      "headers": [
-        {
-          "source": "/assets/**",
-          "headers": [
-            {
-              "key": "Cache-Control",
-              "value": "public, max-age=31536000, immutable"
-            }
-          ]
-        },
-        {
-          "source": "**/*.@(js|css|woff|woff2|ttf|eot)",
-          "headers": [
-            {
-              "key": "Cache-Control",
-              "value": "public, max-age=31536000, immutable"
-            }
-          ]
-        },
-        {
-          "source": "/index.html",
-          "headers": [
-            {
-              "key": "Cache-Control",
-              "value": "no-cache, no-store, must-revalidate"
-            }
-          ]
-        }
-      ]
     }
   ],
   "apphosting": [

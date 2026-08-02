@@ -14,8 +14,9 @@
 # NOTE: `rootDirectory` is intentionally NOT set here — it is not a valid
 # apphosting.yaml field (App Hosting drops it; it's a backend-level setting).
 # This backend roots at `/` and selects its app via VOXPOP_BUILD_WORKSPACE
-# below, consumed by the parameterized root `npm run build`. See package.json
-# and apphosting.prompts.yaml.
+# below, consumed by the parameterized root `npm run build`. See package.json.
+# (apps/public used to have the sibling apphosting.prompts.yaml; it moved to
+# Cloudflare Pages in #791, so this is the only App Hosting backend left.)
 
 env:
   # Build-time selector for the parameterized root build script — this backend
@@ -93,11 +94,12 @@ env:
   # ⚠️ Keep these PER-BACKEND — do not promote them to the shared base. Each
   # surface opts into the BFF deliberately, and the base stays the core-api
   # fallback that an un-flipped backend (e.g. the emulator env) still needs.
-  # apps/public is now flipped too, but via its OWN file
-  # (apphosting.prompts.yaml) — it became safe to flip only once the BFF's
-  # `GET /prompts/{postId}` went `optionalAuth()` in F5.5; while that route was
-  # `requireAuth()`, setting these on the public backend 401'd every anonymous
-  # visitor on prompts.voxpop.audio.
+  # apps/public was flipped too, via its own apphosting.prompts.yaml — it became
+  # safe to flip only once the BFF's `GET /prompts/{postId}` went
+  # `optionalAuth()` in F5.5; while that route was `requireAuth()`, setting these
+  # on the public backend 401'd every anonymous visitor on prompts.voxpop.audio.
+  # That backend is gone (Cloudflare Pages since #791); the `optionalAuth()`
+  # dependency still holds for the anonymous reads apps/public makes today.
   #
   # BOTH vars must stay set together. `VOXPOP_API_BASE_URL` gates the
   # server-side reads (prompts list, single prompt, reply thread, replies feed,

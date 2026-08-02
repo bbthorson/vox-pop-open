@@ -30,7 +30,29 @@ npm run dev -w @vox-pop/embed
 ```
 
 ### Build for Production
-Compiles static assets into the `dist/` directory, ready to deploy to your static CDN (Firebase Hosting or Cloudflare Pages):
+Compiles static assets into `dist/`, which deploys to the **Cloudflare Pages**
+project `vox-pop-embed` (`.github/workflows/deploy-embed-cloudflare.yml`, direct
+upload). `public/_redirects` carries the SPA fallback and `public/_headers` the
+caching — Vite copies both to the deploy root.
+
 ```bash
 npm run build -w @vox-pop/embed
 ```
+
+Exercise the real Pages runtime — SPA routing and `_headers` only take effect
+there, not under `vite preview`:
+
+```bash
+npx wrangler pages dev dist
+```
+
+> **Never add `X-Frame-Options` or a `frame-ancestors` CSP here.** This app is
+> the chrome-less recorder a creator's own site frames from an arbitrary origin,
+> and it is what oEmbed unfurls point at. apps/public is the one locked to
+> `frame-ancestors 'none'`; a frame header on *this* app silently breaks every
+> embed in the wild.
+
+Whatever origin this is served from must also appear in the BFF's
+`ALLOWED_ORIGINS` (set on the Cloud Run service, not in this repo) — the embed
+calls it cross-origin for the prompt read and the pending upload, so a missing
+entry fails CORS as a network error rather than a 404.
