@@ -46,6 +46,12 @@ here:
 | Deploy command | `npx wrangler deploy` |
 | Build watch paths | `apps/embed/*`, `packages/design-tokens/*`, `packages/embed-ui/*`, `packages/shared/*` |
 
+`build:cf` builds ONLY this app's three workspace packages (design-tokens,
+shared, embed-ui) — not the root `build:packages`, which also builds `ui` and
+`hosted`. Workers Builds runs a SCOPED `npm clean-install` from the root
+directory (357 packages here vs ~960 for a full install), so packages this app
+does not depend on may not have their dependencies present at all.
+
 The SPA fallback is `not_found_handling: "single-page-application"` in
 `wrangler.jsonc` — **not** a `_redirects` file any more. Pages inferred SPA
 behaviour from the presence of `index.html`; Workers refuses to guess, so it is

@@ -48,11 +48,13 @@ Two different mechanisms, and mixing them up is how the migration broke:
   **build variables** (see Deploys). Vite does not do this on its own the way
   Next did: it rewrites bare `process.env` to `{}`, so anything not on the
   allowlist silently becomes `undefined`.
-- **Server-only (`VOXPOP_API_BASE_URL`, `SYSTEM_AUTH_TOKEN`,
-  `SESSION_ENCRYPTION_KEY`)** — never inlined. In production they are Workers
-  bindings (`vars` in `wrangler.jsonc`; secrets via `wrangler secret put`),
-  which Workers auto-populates onto `process.env` under `nodejs_compat`. In dev
+- **Server-only (`VOXPOP_API_BASE_URL`, `SYSTEM_AUTH_TOKEN`)** — never inlined.
+  In production they are Workers bindings (`vars` in `wrangler.jsonc`; the one
+  secret via `wrangler secret put SYSTEM_AUTH_TOKEN`), which Workers
+  auto-populates onto `process.env` under `nodejs_compat`. In dev
   `astro.config.mjs` copies them out of `.env.development` for parity.
+  `SESSION_ENCRYPTION_KEY` is **not** one of this app's — it belongs to
+  apps/web's AT Proto OAuth cluster on the inbox origin.
 
 ## Deploys
 
@@ -72,10 +74,16 @@ the one real cost of this setup, so they are written down here:
 | Build watch paths | `apps/public/*`, `packages/design-tokens/*`, `packages/shared/*`, `packages/ui/*`, `packages/web-api/*`, `packages/web-auth/*`, `packages/embed-ui/*` |
 | Build variables | `NEXT_PUBLIC_FIREBASE_{API_KEY,AUTH_DOMAIN,PROJECT_ID,STORAGE_BUCKET,MESSAGING_SENDER_ID,APP_ID}` |
 
-`build:cf` builds the workspace packages first and then the app. Do not set the
-build command to a bare `npm run build`: the shared packages would only be built
-by their `prepare` scripts as a side effect of `npm install`, which is luck
-rather than design.
+`build:cf` builds this app's workspace packages first, then the app. Two things
+about it are deliberate:
+
+- Not a bare `npm run build` — the shared packages would then only be built by
+  their `prepare` scripts as a side effect of `npm install`, which is luck
+  rather than design.
+- Not the root `build:packages` either. Workers Builds runs a SCOPED
+  `npm clean-install` from the root directory, so a package this app does not
+  depend on (`hosted`) may not have its dependencies installed at all.
+  `build:packages:public` builds exactly design-tokens, shared, ui, embed-ui.
 
 The build **fails** if the Firebase build variables are missing (see
 `astro.config.mjs`). That is deliberate — without them the site builds green and

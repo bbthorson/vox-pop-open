@@ -11,6 +11,8 @@
     "dev": "npm run dev -w @vox-pop/web",
     "doctor": "node scripts/preflight.mjs",
     "build:packages": "npm run build -w @vox-pop/design-tokens && npm run build -w @vox-pop/shared && npm run build -w @vox-pop/ui && npm run build -w @vox-pop/embed-ui && npm run build -w @vox-pop/hosted",
+    "build:packages:embed": "npm run build -w @vox-pop/design-tokens && npm run build -w @vox-pop/shared && npm run build -w @vox-pop/embed-ui",
+    "build:packages:public": "npm run build -w @vox-pop/design-tokens && npm run build -w @vox-pop/shared && npm run build -w @vox-pop/ui && npm run build -w @vox-pop/embed-ui",
     "dev:packages": "concurrently -k -n tokens,shared,ui,embed-ui,hosted \"npm run watch -w @vox-pop/design-tokens\" \"npm run watch -w @vox-pop/shared\" \"npm run watch -w @vox-pop/ui\" \"npm run watch -w @vox-pop/embed-ui\" \"npm run watch -w @vox-pop/hosted\"",
     "predev:stack": "npm run build:packages",
     "pretypecheck": "npm run build:packages",
@@ -45,7 +47,7 @@
   "volta": {
     "node": "22.22.3"
   },
-  "//lightningcss": "Nothing imports lightningcss here. It is a ROOT dependency so that a single copy lands in the root node_modules, which is where react-native-css, @expo/metro-config and vite all resolve it from. react-native-css declares it only as a peer (>=1.27.0) and compiles CSS through its visitor API; that visitor is written against the 1.30.x serde shapes, so on 1.33.0 (what @expo/metro-config's ^1.30.1 floats to) compiling Tailwind's output dies with `failed to deserialize; expected an object-like struct named Specifier` on any `font-family: var(...)` and `...ParsedComponent` on any `@property` — i.e. on preflight and on most utilities. A pin in apps/mobile does NOT work: npm nests it there and the hoisted react-native-css never sees it. `overrides` does not work either: npm treats an already-installed peer as satisfied and will not rewrite it.",
+  "//lightningcss": "Nothing imports lightningcss here. It is a ROOT dependency so that a single copy lands in the root node_modules, which is where react-native-css, @expo/metro-config and vite all resolve it from. react-native-css declares it only as a peer (>=1.27.0) and compiles CSS through its visitor API; that visitor is written against the 1.30.x serde shapes, so on 1.33.0 (what @expo/metro-config's ^1.30.1 floats to) compiling Tailwind's output dies with `failed to deserialize; expected an object-like struct named Specifier` on any `font-family: var(...)` and `...ParsedComponent` on any `@property` \u2014 i.e. on preflight and on most utilities. A pin in apps/mobile does NOT work: npm nests it there and the hoisted react-native-css never sees it. `overrides` does not work either: npm treats an already-installed peer as satisfied and will not rewrite it.",
   "dependencies": {
     "firebase": "^12.11.0",
     "lightningcss": "1.30.1"
