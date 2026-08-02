@@ -55,7 +55,7 @@ Two architectural shifts happened between the original nesting decision
 
 | Surface | App | Host | Deploy |
 |---|---|---|---|
-| Marketing & Public capture | `apps/public` (Astro 7) | `voxpop.audio` | **Cloudflare Pages** (`@astrojs/cloudflare` SSR/Hybrid) |
+| Marketing & Public capture | `apps/public` (Astro 5) | `voxpop.audio` | **Cloudflare Pages** (`@astrojs/cloudflare` SSR/Hybrid) |
 | Inbox / dashboard | `apps/web` | `inbox.voxpop.audio` | Firebase App Hosting |
 | Embed widget | `apps/embed` | `embed.voxpop.audio` | Firebase Hosting / Cloudflare |
 | API / BFF | `apps/vox-pop-api` | `api.voxpop.audio` | Cloud Run (Dockerfile) |

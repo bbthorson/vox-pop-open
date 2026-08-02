@@ -65,7 +65,9 @@ export function createParams<T extends Record<string, string>>(params: T): { par
 // ─── Response Helpers ───────────────────────────────────────────────
 
 /** Parse a JSON response and return both the data and status */
-export async function parseResponse<T = unknown>(res: NextResponse): Promise<{ status: number; data: T }> {
+// Takes the WHATWG `Response`, not `NextResponse`: only `.status` and `.json()`
+// are used, and route handlers legitimately return either.
+export async function parseResponse<T = unknown>(res: Response): Promise<{ status: number; data: T }> {
   const data = await res.json() as T;
   return { status: res.status, data };
 }

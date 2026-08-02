@@ -40,9 +40,10 @@ pglite-debug.log*
 # Committed emulator-only dev defaults (no real secrets — see the file header).
 !apps/web/.env.development
 !apps/public/.env.development
-# Committed build-time public config for the marketing static export (all
-# NEXT_PUBLIC_*, no secrets — baked into the bundle at build time).
-!apps/marketing/.env.production
+# Committed build-time public config for apps/public — the Astro app that now
+# serves both the marketing apex and the capture surface (all NEXT_PUBLIC_*, no
+# secrets — inlined into the bundle at build time by astro.config.mjs).
+!apps/public/.env.production
 .env.local
 .env.development.local
 .env.test.local

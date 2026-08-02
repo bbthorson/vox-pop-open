@@ -1,10 +1,16 @@
 import type { APIRoute } from 'astro';
 import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 import { serverProxy } from '@vox-pop/web-api/server-proxy';
+import { rateLimit, RATE_LIMITS } from '@vox-pop/web-api/rate-limit';
 
 export const prerender = false;
 
 export const GET: APIRoute = async ({ request }) => {
+  // Unauthenticated, and every hit fans out to two BFF reads — the Next route
+  // opened with exactly this check and the Astro port dropped it.
+  const rateLimitResult = await rateLimit(request, RATE_LIMITS.read);
+  if (rateLimitResult) return rateLimitResult;
+
   const urlObj = new URL(request.url);
   const url = urlObj.searchParams.get('url');
   const format = urlObj.searchParams.get('format') || 'json';
@@ -66,9 +72,12 @@ export const GET: APIRoute = async ({ request }) => {
     width,
     height,
     html: `<iframe src="${embedUrl}" width="${width}" height="${height}" frameborder="0" allow="microphone" style="border-radius:8px;border:1px solid #e5e7eb;"></iframe>`,
-    thumbnail_url: `${APP_CONFIG.BASE_URL}/@${handle}/${promptId}/opengraph-image`,
-    thumbnail_width: 1200,
-    thumbnail_height: 630,
+    // NOTE: no `thumbnail_url`. It used to point at the per-prompt
+    // `/opengraph-image` route, which was a Next `ImageResponse` handler deleted
+    // in the Astro migration — the field survived and advertised a URL that
+    // 404s. oEmbed thumbnails are optional, and omitting one is far better than
+    // handing every consumer a broken image. Restoring per-prompt cards needs a
+    // Workers-compatible renderer (satori/resvg-wasm); see the tech-debt entry.
   };
 
   return new Response(JSON.stringify(response), {

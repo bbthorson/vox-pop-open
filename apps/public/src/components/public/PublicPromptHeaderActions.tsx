@@ -1,6 +1,5 @@
 'use client';
 
-import React from 'react';
 import { User, LogIn } from 'lucide-react';
 import { Button } from '@vox-pop/ui/components/ui/button';
 import { APP_CONFIG } from '@vox-pop/web-api/config/app';

@@ -37,11 +37,58 @@ const {
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Arvo:ital,wght@0,400;0,700;1,400;1,700&family=Rubik:ital,wght@0,300..900;1,300..900&display=swap" rel="stylesheet" />
 
-    <!-- Favicon -->
+    <!-- Icons + PWA manifest. Carried over from the Next `metadata`/`viewport`
+         exports, which the migration dropped along with layout.tsx: the
+         manifest link, the .ico fallback, the apple-touch icon and the
+         address-bar theme colour all went with it. Keep themeColor aligned with
+         brand.ts and manifest.json. -->
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="apple-touch-icon" href="/icons/icon-192x192.png" />
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F65831" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0A0F1A" />
     <slot name="head" />
   </head>
   <body class="bg-background text-foreground min-h-screen flex flex-col font-sans antialiased">
     <slot />
+
+    {/*
+      Client-side error reporting. `/api/client-error` survived the migration but
+      its only caller — the Next `app/error.tsx` that POSTed to it — did not, so
+      the endpoint sat there with nothing sending to it. Plain listeners rather
+      than a React boundary so errors thrown outside the islands (and before
+      hydration) are still caught.
+    */}
+    <script is:inline>
+      (function () {
+        var sent = 0;
+        function report(message, stack) {
+          // Cheap flood guard: one bad render can fire these in a loop.
+          if (!message || sent >= 5) return;
+          sent++;
+          try {
+            navigator.sendBeacon(
+              '/api/client-error',
+              new Blob(
+                [JSON.stringify({
+                  message: String(message).slice(0, 2000),
+                  stack: stack ? String(stack).slice(0, 10000) : undefined,
+                  url: location.href.slice(0, 2000),
+                })],
+                { type: 'application/json' },
+              ),
+            );
+          } catch (_) { /* reporting must never itself throw */ }
+        }
+        addEventListener('error', function (e) {
+          report(e.message, e.error && e.error.stack);
+        });
+        addEventListener('unhandledrejection', function (e) {
+          var r = e.reason;
+          report(r && r.message ? r.message : 'Unhandled rejection', r && r.stack);
+        });
+      })();
+    </script>
   </body>
 </html>

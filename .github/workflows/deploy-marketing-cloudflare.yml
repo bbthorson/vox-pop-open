@@ -1,6 +1,6 @@
 name: Deploy Public & Marketing (Cloudflare Pages)
 
-# Publishes apps/public (Astro 7 SSR/Hybrid) to the Cloudflare Pages
+# Publishes apps/public (Astro 5 SSR/Hybrid) to the Cloudflare Pages
 # project `vox-pop-marketing` via DIRECT UPLOAD — serving voxpop.audio and creator profiles/prompts.
 #
 # Why direct upload instead of Cloudflare's Git integration: this is an npm
@@ -12,6 +12,18 @@ name: Deploy Public & Marketing (Cloudflare Pages)
 # Secrets required (repo Settings -> Secrets -> Actions):
 #   CLOUDFLARE_API_TOKEN  — token with the "Cloudflare Pages: Edit" permission
 #   CLOUDFLARE_ACCOUNT_ID — the account that owns the voxpop-marketing project
+#   NEXT_PUBLIC_FIREBASE_API_KEY
+#   NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
+#   NEXT_PUBLIC_FIREBASE_PROJECT_ID
+#   NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET
+#   NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID
+#   NEXT_PUBLIC_FIREBASE_APP_ID
+#                         — the Firebase web config for the responder phone-OTP
+#                           flow, inlined at build time (see the build step).
+#
+# Runtime (SSR) config is NOT set here — it lives in apps/public/wrangler.json
+# `vars` plus two Cloudflare secrets (SESSION_ENCRYPTION_KEY, SYSTEM_AUTH_TOKEN);
+# see the "//vars" note in that file.
 
 on:
   push:
@@ -22,6 +34,13 @@ on:
       - 'packages/design-tokens/**'
       - 'packages/shared/**'
       - 'packages/ui/**'
+      # Both are real dependencies of apps/public and were missing here: the
+      # serverProxy/BFF client and the editorial composition package. A change
+      # confined to either would have shipped to the inbox and left this site
+      # serving the old bundle until some unrelated apps/public commit dragged
+      # it along.
+      - 'packages/web-api/**'
+      - 'packages/embed-ui/**'
       - '.github/workflows/deploy-marketing-cloudflare.yml'
   workflow_dispatch:
 
@@ -41,6 +60,23 @@ jobs:
         run: npm ci
 
       - name: Build packages + public
+        # The NEXT_PUBLIC_* URL/branding config is committed in
+        # apps/public/.env.production and picked up by astro.config.mjs. Only the
+        # Firebase web config is injected here, mirroring how the deleted
+        # apphosting.yaml sourced it from Secret Manager. It is client-visible
+        # once built (Firebase web config always is), but it stays out of the
+        # repo so the project identifiers are not published with it.
+        #
+        # These are BUILD-time only: they are inlined into the bundle, so a
+        # missing secret silently ships an app whose responder phone-OTP flow
+        # cannot initialize. See astro.config.mjs `define`.
+        env:
+          NEXT_PUBLIC_FIREBASE_API_KEY: ${{ secrets.NEXT_PUBLIC_FIREBASE_API_KEY }}
+          NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ secrets.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN }}
+          NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_PROJECT_ID }}
+          NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ secrets.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET }}
+          NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }}
+          NEXT_PUBLIC_FIREBASE_APP_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_APP_ID }}
         run: npm run build:packages && npm run build -w @vox-pop/public
 
       - name: Deploy to Cloudflare Pages (direct upload)

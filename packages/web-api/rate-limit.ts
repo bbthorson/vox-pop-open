@@ -1,5 +1,18 @@
-import { NextRequest, NextResponse } from 'next/server';
 import logger from './logger';
+
+/**
+ * Typed against the WHATWG `Request`/`Response`, not `next/server`.
+ *
+ * Nothing here ever needed Next: the only things touched are `req.headers.get`
+ * and a JSON 429 body. `NextRequest`/`NextResponse` are subclasses of the
+ * standard pair, so every existing apps/web caller still type-checks and a Next
+ * route handler may return a plain `Response`.
+ *
+ * The narrower types were a hard blocker for apps/public, which is Astro on
+ * Cloudflare Workers: importing this module dragged `next/server` into a Worker
+ * bundle. That is why the oEmbed endpoint lost its rate limit in the Astro
+ * migration rather than keeping it.
+ */
 
 /**
  * Rate-limit shim. Calls the sibling service's `POST
@@ -19,7 +32,7 @@ import logger from './logger';
  *   if (result) return result;
  *
  * and `result` is either `null` (proceed) or a fully-formed
- * `NextResponse(429)` with the post-Phase-4 envelope shape
+ * `Response(429)` with the post-Phase-4 envelope shape
  * `{ success: false, error: { message, code: 'RATE_LIMITED' }, requestId }`.
  *
  * Behavior matches the previous Firestore-direct implementation:
@@ -197,7 +210,7 @@ function isNonRoutable(ip: string): boolean {
  * divergence flagged 2026-07-16 (was: rightmost/1-hop, which bucketed every
  * request on the shared Google infra IP — see `TRUSTED_PROXY_HOPS` above).
  */
-export function extractClientIp(req: NextRequest): string {
+export function extractClientIp(req: Request): string {
     const forwarded = req.headers.get('x-forwarded-for');
     if (!forwarded) return 'unknown';
 
@@ -234,17 +247,17 @@ const CIRCUIT_COOLDOWN_MS = 30_000;
 const HTTP_TIMEOUT_MS = 1_000;
 
 /**
- * Rate-limit check. Returns a `NextResponse(429)` if limited, `null` if
+ * Rate-limit check. Returns a `Response(429)` if limited, `null` if
  * allowed. See file header for behavior + failure semantics.
  *
  * `customKey` overrides the IP-derived key. Use it when rate-limiting by
  * uid rather than IP (e.g., authenticated routes via `protectedRoute`).
  */
 export async function rateLimit(
-    req: NextRequest,
+    req: Request,
     options: RateLimitOptions,
     customKey?: string,
-): Promise<NextResponse | null> {
+): Promise<Response | null> {
     // Local circuit breaker: HTTP transport keeps failing — skip the check.
     if (consecutiveFailures >= CIRCUIT_FAILURE_THRESHOLD) {
         if (Date.now() < circuitOpenUntil) {
@@ -325,7 +338,7 @@ export async function rateLimit(
     // healthy, we're just blocked.
     if (res.status === 429) {
         consecutiveFailures = 0;
-        return NextResponse.json(
+        return Response.json(
             {
                 success: false,
                 error: {

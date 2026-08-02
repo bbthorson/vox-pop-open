@@ -17,6 +17,14 @@ const config = [
         },
     },
     {
+        // Build-time config files run in plain Node, not in the browser or the
+        // Workers runtime — `process` is legitimately available there.
+        files: ["*.mjs", "*.ts"],
+        languageOptions: {
+            globals: { process: "readonly", console: "readonly" },
+        },
+    },
+    {
         files: ["src/**/*.{ts,tsx}"],
         rules: {
             "no-restricted-imports": ["error", {

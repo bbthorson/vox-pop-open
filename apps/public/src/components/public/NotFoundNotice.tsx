@@ -1,4 +1,3 @@
-import React from 'react';
 import { EditorialNotice, EDITORIAL_NOTICE_ACTION_CLASS } from './EditorialNotice';
 import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 

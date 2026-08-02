@@ -1,7 +1,9 @@
-# Next.js
-/.next/
-/out/
-next-env.d.ts
+# Astro
+/dist/
+/.astro/
+
+# Cloudflare
+/.wrangler/
 
 # misc
 *.tsbuildinfo

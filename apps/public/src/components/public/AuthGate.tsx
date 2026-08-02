@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Check, Loader2, Phone } from 'lucide-react';
 import { useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';

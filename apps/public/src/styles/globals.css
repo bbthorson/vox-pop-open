@@ -5,6 +5,29 @@
 
 .grecaptcha-badge { visibility: hidden !important; }
 
+/**
+ * Brand font families.
+ *
+ * These two variables are the contract the whole design system hangs off:
+ * @vox-pop/design-tokens' Tailwind preset maps `font-sans` to
+ * `var(--font-rubik), sans-serif` and `font-heading`/`font-serif` to
+ * `var(--font-arvo), serif`, and the base rules below read them directly.
+ *
+ * apps/web defines them via next/font, which generates the family names at
+ * build time. The Astro migration dropped that along with the Next root layout
+ * and replaced it with a Google Fonts <link> in RootLayout.astro — but nothing
+ * ever re-pointed the variables at the loaded families, so every one of those
+ * lookups resolved to nothing. Body text silently fell back to -apple-system
+ * and `font-heading` collapsed to the browser's default serif.
+ *
+ * Declared outside @layer base so they cannot be reordered below the rules
+ * that consume them. Family names must match the RootLayout.astro <link>.
+ */
+:root {
+  --font-rubik: 'Rubik';
+  --font-arvo: 'Arvo';
+}
+
 @layer base {
   * {
     @apply border-border;
@@ -22,7 +45,7 @@
   h4,
   h5,
   h6 {
-    font-family: var(--font-arvo);
+    font-family: var(--font-arvo), Georgia, 'Times New Roman', serif;
   }
 
   *:focus-visible {

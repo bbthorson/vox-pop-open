@@ -1,6 +1,5 @@
 'use client';
 
-import React from 'react';
 import { motion, MotionConfig } from 'framer-motion';
 import type { ProfileViewBasic, PromptViewPublic } from 'shared/types/views';
 import { Avatar, AvatarFallback, AvatarImage } from '@vox-pop/ui/components/ui/avatar';

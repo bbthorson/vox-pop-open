@@ -4,6 +4,7 @@ export const prerender = false;
 import PublicShellLayout from '@/layouts/PublicShellLayout.astro';
 import { serverProxy } from '@vox-pop/web-api/server-proxy';
 import { PublicPrompt } from '@/components/public/PublicPrompt';
+import { NotFoundNotice } from '@/components/public/NotFoundNotice';
 
 let handle = Astro.params.handle || '';
 const promptId = Astro.params.promptId || '';
@@ -21,36 +22,56 @@ const [prompt, resolution] = await Promise.all([
   serverProxy.feeds.getCachedHandleResolution(handle),
 ]);
 
-if (!resolution || !prompt) {
-  return Astro.redirect('/404');
+/**
+ * Not-found renders in place under a real 404 status rather than 302'ing to
+ * /404, which answered 200 and made every dead prompt URL indexable. The
+ * canonical-handle case below stays a redirect — that one IS a redirect.
+ */
+let notFound = !resolution || !prompt;
+let targetUser: Parameters<typeof PublicPrompt>[0]['user'] | null = null;
+
+if (resolution && prompt) {
+  if (resolution.type === 'user') {
+    targetUser = resolution.profile;
+    if (prompt.record.authorId !== resolution.profile.id) {
+      notFound = true;
+    } else if (
+      resolution.profile.handle &&
+      handle !== resolution.profile.handle.toLowerCase()
+    ) {
+      // Handle differs only by case/prefix — send the crawler to the canonical
+      // URL. `@`-prefixed to match the sitemap, oEmbed author_url and every
+      // share link; a bare `/handle/id` would be a second URL for one page.
+      return Astro.redirect(`/@${resolution.profile.handle}/${promptId}`, 308);
+    }
+  } else if (prompt.record.orgId !== resolution.org.record.id) {
+    notFound = true;
+  } else {
+    targetUser = prompt.author;
+  }
 }
 
-let targetUser = null;
+let title: string;
+let description: string;
 
-if (resolution.type === 'user') {
-  targetUser = resolution.profile;
-  if (prompt.record.authorId !== targetUser.id) {
-    return Astro.redirect('/404');
-  }
-  if (targetUser.handle && handle !== targetUser.handle.toLowerCase()) {
-    return Astro.redirect(`/${targetUser.handle}/${promptId}`);
-  }
+if (notFound || !prompt || !resolution) {
+  Astro.response.status = 404;
+  title = 'Page Not Found | Vox Pop';
+  description = 'This handle or page does not exist.';
 } else {
-  const org = resolution.org;
-  if (prompt.record.orgId !== org.record.id) {
-    return Astro.redirect('/404');
-  }
-  targetUser = prompt.author;
+  const displayName = resolution.type === 'user'
+    ? resolution.profile.displayName
+    : resolution.org.record.name;
+
+  title = `${prompt.record.title} | Vox Pop`;
+  description = prompt.record.description || `Record a voice reply to ${displayName}'s prompt.`;
 }
-
-const displayName = resolution.type === 'user'
-  ? resolution.profile.displayName
-  : resolution.org.record.name;
-
-const title = `${prompt.record.title} | Vox Pop`;
-const description = prompt.record.description || `Record a voice reply to ${displayName}'s prompt.`;
 ---
 
 <PublicShellLayout title={title} description={description}>
-  <PublicPrompt user={targetUser} prompt={prompt} client:load />
+  {notFound || !prompt || !targetUser ? (
+    <NotFoundNotice client:load />
+  ) : (
+    <PublicPrompt user={targetUser} prompt={prompt} client:load />
+  )}
 </PublicShellLayout>

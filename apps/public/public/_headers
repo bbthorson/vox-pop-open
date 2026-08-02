@@ -1,0 +1,32 @@
+# Cloudflare Pages headers (https://developers.cloudflare.com/pages/configuration/headers/)
+# Copied verbatim from public/ into the built dist/ dir.
+#
+# This file carries the headers that CANNOT come from src/middleware.ts.
+# Astro middleware runs per-request only for on-demand routes; for the
+# prerendered marketing pages it runs at BUILD time, so the headers it sets
+# never reach the browser. The Astro migration moved the clickjacking control
+# into middleware alone and silently dropped it for every static page.
+
+# atproto handle resolution — the apex is the handle of the "Vox Pop" ACCOUNT
+# (did:plc:zp6xkzxo5uzgstgiy77iiz5j), not of an app. The app DID moved off the
+# apex to did:web:did.voxpop.audio (see infra/did-web/) so that one domain does
+# not name two identities; there is deliberately no did.json here anymore.
+#
+# This assertion is inert until the account also sets its handle to voxpop.audio
+# PDS-side: resolvers verify both directions (domain -> DID here, DID -> handle
+# via the DID doc's alsoKnownAs).
+/.well-known/atproto-did
+  Content-Type: text/plain; charset=utf-8
+  Access-Control-Allow-Origin: *
+
+# Clickjacking control for the prerendered pages. `prompts.` holds the responder
+# session cookie, so nothing this app serves may be framed by a third party. The
+# embeddable, chrome-less recorder is a SEPARATE app on the cookie-less embed
+# origin (embed.voxpop.audio, apps/embed) — that, not this surface, is what a
+# creator's site frames. X-Frame-Options is belt-and-suspenders with CSP
+# frame-ancestors for legacy UAs that do not honour CSP.
+#
+# Kept in step with src/middleware.ts, which covers the on-demand routes.
+/*
+  Content-Security-Policy: frame-ancestors 'none'
+  X-Frame-Options: DENY

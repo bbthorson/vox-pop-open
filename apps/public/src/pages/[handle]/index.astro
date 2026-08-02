@@ -1,10 +1,12 @@
 ---
 export const prerender = false;
 
+import type { UserProfileData } from 'shared/types/views';
 import PublicShellLayout from '@/layouts/PublicShellLayout.astro';
 import { serverProxy } from '@vox-pop/web-api/server-proxy';
 import { PublicProfile } from '@/components/public/PublicProfile';
 import { OrgPublicProfile } from '@/components/public/OrgPublicProfile';
+import { NotFoundNotice } from '@/components/public/NotFoundNotice';
 
 let handle = Astro.params.handle || '';
 
@@ -16,41 +18,58 @@ if (handle) {
   }
 }
 
+/**
+ * A missing profile renders the not-found body under a REAL 404 status.
+ *
+ * The migration used `Astro.redirect('/404')`, which 302s to a page that then
+ * answers 200 — a soft 404. Next's `notFound()` returned a genuine 404, and
+ * crawlers key off the status rather than the copy, so every dead handle became
+ * indexable. Rendering in place also drops a wasted round-trip.
+ */
+let title = 'Vox Pop';
+let description = 'Vox Pop voice prompts';
+let profileUser: UserProfileData['profileUser'] | null = null;
+let activePrompts: UserProfileData['allPromptsWithReplies'] = [];
+let orgData: Awaited<ReturnType<typeof serverProxy.feeds.getCachedOrgProfileData>> = null;
+let notFound = false;
+
 const resolution = await serverProxy.feeds.getCachedHandleResolution(handle);
 
 if (!resolution) {
-  return Astro.redirect('/404');
-}
-
-let title = 'Vox Pop';
-let description = 'Vox Pop voice prompts';
-let profileUser = null;
-let activePrompts: any[] = [];
-let orgData = null;
-
-if (resolution.type === 'user') {
+  notFound = true;
+} else if (resolution.type === 'user') {
   const data = await serverProxy.feeds.getCachedUserProfileData(handle);
   if (!data || !data.profileUser) {
-    return Astro.redirect('/404');
+    notFound = true;
+  } else {
+    profileUser = data.profileUser;
+    activePrompts = data.allPromptsWithReplies.filter(
+      (prompt) => prompt.record.status === 'live'
+    );
+    title = `@${profileUser.handle} | Vox Pop`;
+    description = profileUser.bio || `Check out ${profileUser.displayName || '@' + profileUser.handle}'s audio prompts on Vox Pop.`;
   }
-  profileUser = data.profileUser;
-  activePrompts = data.allPromptsWithReplies.filter(
-    (prompt: any) => prompt.record.status === 'live'
-  );
-  title = `@${profileUser.handle} | Vox Pop`;
-  description = profileUser.bio || `Check out ${profileUser.displayName || '@' + profileUser.handle}'s audio prompts on Vox Pop.`;
 } else {
   orgData = await serverProxy.feeds.getCachedOrgProfileData(handle);
   if (!orgData) {
-    return Astro.redirect('/404');
+    notFound = true;
+  } else {
+    title = `${orgData.org.record.name} | Vox Pop`;
+    description = orgData.org.record.description || `${orgData.org.record.name} on Vox Pop.`;
   }
-  title = `${orgData.org.record.name} | Vox Pop`;
-  description = orgData.org.record.description || `${orgData.org.record.name} on Vox Pop.`;
+}
+
+if (notFound) {
+  Astro.response.status = 404;
+  title = 'Page Not Found | Vox Pop';
+  description = 'This handle or page does not exist.';
 }
 ---
 
 <PublicShellLayout title={title} description={description}>
-  {resolution.type === 'user' && profileUser ? (
+  {notFound ? (
+    <NotFoundNotice client:load />
+  ) : profileUser ? (
     <PublicProfile user={profileUser} prompts={activePrompts} client:load />
   ) : orgData ? (
     <OrgPublicProfile org={orgData.org} prompts={orgData.prompts} client:load />

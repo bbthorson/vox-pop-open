@@ -4,7 +4,8 @@ export const prerender = true;
 import MarketingLayout from '@/layouts/MarketingLayout.astro';
 import { Section } from '@/components/layout/Section';
 import { Container } from '@/components/layout/Container';
-import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 import { marketingCopy } from '@/content/landingCopy';
 import { getOrgPlans } from '@/content/plans';
@@ -33,16 +34,14 @@ const businessPlan = orgPlans.find(p => p.id === 'business');
       </p>
 
       <div class="flex flex-col sm:flex-row gap-4 justify-center">
-        <Button size="lg" className="h-12 px-8 text-lg" asChild>
-          <a href={`mailto:${APP_CONFIG.SALES_EMAIL}`}>
-            {growth.hero.cta}
-          </a>
-        </Button>
-        <Button variant="outline" size="lg" className="h-12 px-8 text-lg" asChild>
-          <a href="/">
-            {growth.hero.secondaryCta}
-          </a>
-        </Button>
+        <a
+          href={`mailto:${APP_CONFIG.SALES_EMAIL}`}
+          class={cn(buttonVariants({ size: 'lg' }), 'h-12 px-8 text-lg')}
+        >{growth.hero.cta}</a>
+        <a
+          href="/"
+          class={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'h-12 px-8 text-lg')}
+        >{growth.hero.secondaryCta}</a>
       </div>
     </Container>
   </Section>
@@ -96,12 +95,10 @@ const businessPlan = orgPlans.find(p => p.id === 'business');
             ))}
         </div>
         <div class="text-center mt-8">
-          <Button variant="outline" asChild>
-            <a href="/pricing">
-              View all plans
-              <ArrowRight className="ml-2 h-4 w-4" />
-            </a>
-          </Button>
+          <a href="/pricing" class={buttonVariants({ variant: 'outline' })}>
+            View all plans
+            <ArrowRight className="ml-2 h-4 w-4" />
+          </a>
         </div>
       </Container>
     </Section>
@@ -111,12 +108,13 @@ const businessPlan = orgPlans.find(p => p.id === 'business');
     <Container size="sm" className="text-center">
       <h2 class="text-3xl font-bold mb-4 text-foreground font-heading">{growth.cta.headline}</h2>
       <p class="text-lg text-muted-foreground mb-8">{growth.cta.subheadline}</p>
-      <Button size="lg" className="px-10 h-14 text-lg" asChild>
-        <a href={`mailto:${APP_CONFIG.SALES_EMAIL}`}>
-          {growth.cta.ctaText}
-          <ArrowRight className="ml-2 h-5 w-5 inline" />
-        </a>
-      </Button>
+      <a
+        href={`mailto:${APP_CONFIG.SALES_EMAIL}`}
+        class={cn(buttonVariants({ size: 'lg' }), 'px-10 h-14 text-lg')}
+      >
+        {growth.cta.ctaText}
+        <ArrowRight className="ml-2 h-5 w-5 inline" />
+      </a>
     </Container>
   </Section>
 </MarketingLayout>

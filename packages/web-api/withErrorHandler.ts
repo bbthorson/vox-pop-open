@@ -5,11 +5,15 @@ import { z } from 'zod';
 import { ServiceError } from 'shared/errors';
 import logger, { correlationId } from './logger';
 
-// Define a generic type for our API handlers
+// Define a generic type for our API handlers.
+// Returns the WHATWG `Response`, not `NextResponse`: a Next route handler may
+// return either, and the narrower type meant a handler that returned anything
+// built without `next/server` — such as the standard `Response` now produced by
+// rateLimit() — failed to type-check.
 type ApiHandler<TContext> = (
   req: NextRequest,
   context: TContext
-) => Promise<NextResponse> | NextResponse;
+) => Promise<Response> | Response;
 
 /**
  * A higher-order function to wrap API route handlers with centralized error handling.

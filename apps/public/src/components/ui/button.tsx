@@ -70,4 +70,17 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
 )
 Button.displayName = "Button"
 
-export { Button }
+/**
+ * `buttonVariants` is exported for .astro call sites.
+ *
+ * `<Button asChild>` does NOT work from an .astro file: Astro hands children to
+ * a React component as an opaque slot wrapper rather than a React element, so
+ * Radix's `Slot` finds nothing to clone and renders the raw child with none of
+ * the button classes merged in. Every hero/CTA link on the marketing pages came
+ * out as unstyled body text that way. From .astro, style the anchor directly:
+ *
+ *   <a href="/login" class={cn(buttonVariants({ size: 'lg' }), 'px-8')}>…</a>
+ *
+ * `asChild` remains correct in .tsx, where the child really is a React element.
+ */
+export { Button, buttonVariants }

@@ -492,9 +492,18 @@ export const httpImpl = {
         // Handle → user-or-org identity. The BFF owns this natively: it composes
         // its own Firestore identity with the org half.
         getCachedHandleResolution: cache(async (handle: string): Promise<ResolveHandleResult> => {
+            // `allowNull` because this endpoint signals "no such handle" with a
+            // 404, not a 200/null — pattern (b) in the getJson note above. Its
+            // absence here was a live bug: `getCachedUserProfileData` below hits
+            // the SAME URL with the option set, so one call mapped 404 to null
+            // while this one threw. Every unknown handle therefore 500'd instead
+            // of reaching the caller's not-found branch, which is why neither
+            // Next's `notFound()` nor the Astro 404 path ever ran for the case
+            // they exist to handle.
             return getJson(
                 `/api/v1/resolve/${encodeURIComponent(handle)}`,
                 HandleResolutionSchema.nullable(),
+                { allowNull: true },
             );
         }),
 
