@@ -87,7 +87,7 @@ env:
   - variable: NEXT_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN
     secret: NEXT_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN
   - variable: NEXT_PUBLIC_DEMO_HANDLE
-    value: "voxpop"
+    value: "voxpop.audio"
     availability:
       - BUILD
       - RUNTIME

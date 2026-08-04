@@ -37,8 +37,8 @@ import { APP_CONFIG } from '@vox-pop/web-api/config/app';
  * that custom domain is attached to the `vox-pop-embed` Pages project the
  * iframe is a dead 404 — unset either var to hide the demo in the meantime.
  */
-const demoHandle = process.env.NEXT_PUBLIC_DEMO_HANDLE || '';
-const demoPromptId = process.env.NEXT_PUBLIC_DEMO_PROMPT_ID || '';
+const demoHandle = process.env.NEXT_PUBLIC_DEMO_HANDLE || 'voxpop.audio';
+const demoPromptId = process.env.NEXT_PUBLIC_DEMO_PROMPT_ID || 'UL1c2yElXikexuDRLxmp';
 const hasDemo = Boolean(demoHandle && demoPromptId);
 
 const widgetSrc = `${APP_CONFIG.EMBED_BASE_URL}/${APP_CONFIG.WIDGET_SCRIPT}`;
