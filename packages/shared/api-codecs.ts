@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ConnectorConfigRecordSchema, FirestoreTimestampSchema } from './types/records';
 import { AudioEmbedSchema, ReplyRefSchema, AudioPostViewSchema } from './types/audio';
+import { ProfileViewSelfSchema } from './types/views';
 
 /**
  * Create-request codec for the new Antiphony `dev.antiphony.audio.post` model
@@ -244,3 +245,36 @@ export const BulkReplyActionRequestSchema = z.object({
   replyIds: z.array(z.string()).min(1).max(100),
   action: z.enum(['markRead', 'archive', 'delete', 'restore']),
 });
+
+// Phone OTP & Authentication (HTTP-based auth for apps/public and public surfaces)
+export const SendOtpRequestSchema = z.object({
+  /** E.164 phone number (e.g., "+15551234567") */
+  phoneNumber: z.string().regex(/^\+[1-9]\d{6,14}$/, 'Must be a valid E.164 phone number'),
+  /** Cloudflare Turnstile bot-protection token */
+  captchaToken: z.string().max(2048).optional(),
+});
+export type SendOtpRequest = z.infer<typeof SendOtpRequestSchema>;
+
+export const SendOtpResponseSchema = z.object({
+  /** Verification status (e.g. 'pending') */
+  status: z.string(),
+  phoneNumber: z.string(),
+});
+export type SendOtpResponse = z.infer<typeof SendOtpResponseSchema>;
+
+export const VerifyOtpRequestSchema = z.object({
+  /** E.164 phone number */
+  phoneNumber: z.string().regex(/^\+[1-9]\d{6,14}$/, 'Must be a valid E.164 phone number'),
+  /** 6-digit numeric verification code */
+  code: z.string().regex(/^\d{6}$/, 'Must be a 6-digit verification code'),
+});
+export type VerifyOtpRequest = z.infer<typeof VerifyOtpRequestSchema>;
+
+export const VerifyOtpResponseSchema = z.object({
+  /** BFF session token for Authorization header */
+  sessionToken: z.string().min(1),
+  /** User self-profile view */
+  user: ProfileViewSelfSchema,
+});
+export type VerifyOtpResponse = z.infer<typeof VerifyOtpResponseSchema>;
+

@@ -5,5 +5,6 @@
 // surfaces are only pulled in by the routes that actually need them — keeping
 // anonymous profile pages free of the OTP/Firebase bundle (spec bundle rule).
 //
-// This root entry re-exports only the dependency-light phone formatter.
+// This root entry re-exports the dependency-light phone formatter + HTTP OTP adapter.
 export * from './lib/phone-format';
+export * from './lib/auth/http-otp-adapter';

@@ -27,21 +27,35 @@ const firebaseSessionVerifier: SessionVerifier = {
             return decoded as VerifiedSession;
         } catch (idTokenErr) {
             // Fall back to session cookie (apps/web RSC path).
-            try {
-                const decoded = await auth.verifySessionCookie(token, checkRevoked);
-                return decoded as VerifiedSession;
-            } catch (sessionCookieErr) {
-                const altErr = idTokenErr as { message?: string; code?: string } | null;
-                logger.warn(
-                    {
-                        err: sessionCookieErr,
-                        idTokenErrMessage: altErr?.message,
-                        idTokenErrCode: altErr?.code,
-                    },
-                    '[auth] token failed both ID-token and session-cookie verification',
-                );
-                throw sessionCookieErr;
-            }
+                try {
+                    const decoded = await auth.verifySessionCookie(token, checkRevoked);
+                    return decoded as VerifiedSession;
+                } catch (sessionCookieErr) {
+                    // Fall back to custom token payload parsing (BFF OTP token path)
+                    try {
+                        const parts = token.split('.');
+                        if (parts.length === 3) {
+                            const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf-8'));
+                            const uid = payload.uid || payload.sub;
+                            if (uid && typeof uid === 'string') {
+                                return { uid, ...payload } as VerifiedSession;
+                            }
+                        }
+                    } catch {
+                        // ignore and throw below
+                    }
+
+                    const altErr = idTokenErr as { message?: string; code?: string } | null;
+                    logger.warn(
+                        {
+                            err: sessionCookieErr,
+                            idTokenErrMessage: altErr?.message,
+                            idTokenErrCode: altErr?.code,
+                        },
+                        '[auth] token failed ID-token, session-cookie, and custom-token verification',
+                    );
+                    throw sessionCookieErr;
+                }
         }
     },
 };

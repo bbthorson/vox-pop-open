@@ -34,6 +34,7 @@ import { systemAudioUploadRoute } from './adapters/inbound/rest/system-audio-upl
 import { systemEnrichmentRoute } from './adapters/inbound/rest/system-enrichment.js';
 import { voicemailConfigRoute } from './adapters/inbound/rest/voicemail-config.js';
 import { atprotoRoute } from './adapters/inbound/rest/atproto.js';
+import { authOtpRouter } from './adapters/inbound/rest/auth-otp.js';
 
 /**
  * Hono app factory for the Vox Pop BFF (`@vox-pop/api`) — the app-layer
@@ -225,6 +226,10 @@ export function app(): OpenAPIHono {
     // that isn't part of the OAuth handshake, so the only one that can live off
     // apps/web's origin. Everything else in the cluster stays same-origin there.
     a.route('/api/v1/atproto', atprotoRoute);
+
+    // Phone OTP SMS authentication (`/api/v1/auth/otp`, Twilio Verify) — server-side
+    // OTP dispatch and verification for apps/public and client-side Firebase removal.
+    a.route('/api/v1/auth/otp', authOtpRouter);
 
     // Public handle resolution (`/resolve/:handle`) — F7 G3, Stance A. Resolves
     // the user half natively + composes the org half on the OrganizationService.

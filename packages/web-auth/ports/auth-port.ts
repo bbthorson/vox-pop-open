@@ -279,6 +279,7 @@ export type SignInOptions =
           method: 'firebase-phone';
           phoneNumber: string;
           verifier: RecaptchaVerifierLike;
+          captchaToken?: string;
       }
     | {
           /** Initiates an AT Protocol OAuth redirect. Returns a `redirectUrl` to navigate to. */

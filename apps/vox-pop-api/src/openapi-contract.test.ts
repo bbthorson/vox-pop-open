@@ -80,6 +80,9 @@ describe('OpenAPI contract', () => {
             'GET /api/v1/users/{handle}',
             // no auth at all — the off-site embed has no actor yet
             'POST /api/v1/audio/upload-pending',
+            // no auth at all — phone OTP endpoints for public capture flow
+            'POST /api/v1/auth/otp/send',
+            'POST /api/v1/auth/otp/verify',
         ]);
     });
 
