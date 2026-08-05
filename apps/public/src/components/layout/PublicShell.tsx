@@ -69,15 +69,20 @@ export default function PublicShell({ children, pathname = '' }: { children: Rea
                 phone number in the reply flow, and before this the only
                 Privacy/Terms anywhere on it pointed at Google's reCAPTCHA
                 policies. They live on the marketing apex (cross-origin), hence
-                plain `<a>`. */}
+                plain `<a>`.
+
+                Vertical rhythm is deliberately tight: this footer is
+                `shrink-0` inside an `overflow-hidden` column, so every pixel
+                here comes straight out of the dots' room on the prompt page.
+                Was gap-4/pt-4/pb-6 (~64px of pure spacing); now ~46px. */}
             {handle && (
-                <footer className="shrink-0 w-full max-w-editorial mx-auto px-6 flex flex-col gap-4">
+                <footer className="shrink-0 w-full max-w-editorial mx-auto px-6 flex flex-col gap-3">
                     {isPromptPage && (
                         <p className="text-xs text-muted-foreground text-center">
                             Your response is private.
                         </p>
                     )}
-                    <div className="pt-4 pb-6 border-t border-border/50 flex flex-col items-center gap-2">
+                    <div className="pt-3 pb-4 border-t border-border/50 flex flex-col items-center gap-1.5">
                         <nav className="flex items-center gap-4 text-xs text-muted-foreground">
                             <a
                                 href={`${APP_CONFIG.MARKETING_URL}/privacy`}

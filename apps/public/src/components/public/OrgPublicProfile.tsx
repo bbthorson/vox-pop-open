@@ -11,6 +11,7 @@ import {
     EditorialLede,
     EditorialMeta,
     EditorialTitle,
+    MotionProviderMax,
 } from '@vox-pop/embed-ui';
 import { Globe } from 'lucide-react';
 import { getInitials } from '@vox-pop/ui/lib/utils/get-initials';
@@ -38,6 +39,10 @@ export function OrgPublicProfile({ org, prompts }: OrgPublicProfileProps) {
     const [featuredPrompt, ...restPrompts] = prompts;
 
     return (
+        /* Own LazyMotion provider: this is a separate Astro island, so the one
+           in ClientProviders does not reach it. EditorialPromptCard renders
+           DotMark (`m.div`). See the note in PublicPrompt.tsx. */
+        <MotionProviderMax>
         <MotionConfig reducedMotion="user">
         <div className="w-full max-w-editorial mx-auto px-6 py-10 md:py-14">
             <script
@@ -187,5 +192,6 @@ export function OrgPublicProfile({ org, prompts }: OrgPublicProfileProps) {
             </div>
         </div>
         </MotionConfig>
+        </MotionProviderMax>
     );
 }

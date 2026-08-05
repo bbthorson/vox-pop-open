@@ -97,6 +97,10 @@ vi.mock('./AuthGateSheet', () => ({
 // the full prop set on data-* attributes so tests can assert on the
 // adapter wiring (embed mode → no adapters; editorial → all three).
 vi.mock('@vox-pop/embed-ui', () => ({
+  // Pass-through: the real one is a LazyMotion feature provider. PublicPrompt
+  // mounts it because Astro islands don't inherit ClientProviders' context —
+  // without it the embed-ui `m.*` icons stay stuck at `initial` opacity 0.
+  MotionProviderMax: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
   DotMark: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
   DotPair: ({ listen, reply, between }: {
     listen: React.ReactNode;

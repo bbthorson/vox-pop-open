@@ -16,6 +16,7 @@ import {
     EditorialLede,
     EditorialMeta,
     EditorialTitle,
+    MotionProviderMax,
 } from '@vox-pop/embed-ui';
 
 interface PublicProfileProps {
@@ -42,6 +43,10 @@ export function PublicProfile({ user, prompts }: PublicProfileProps) {
     const [featured, ...rest] = prompts;
 
     return (
+        /* Own LazyMotion provider: this is a separate Astro island, so the one
+           in ClientProviders does not reach it. EditorialPromptCard renders
+           DotMark (`m.div`). See the note in PublicPrompt.tsx. */
+        <MotionProviderMax>
         <MotionConfig reducedMotion="user">
         <div className="w-full max-w-editorial mx-auto px-6 py-10 md:py-14">
             {/* Structured data for SEO. Use jsonLd() to escape `<` in user-
@@ -240,5 +245,6 @@ export function PublicProfile({ user, prompts }: PublicProfileProps) {
             </div>
         </div>
         </MotionConfig>
+        </MotionProviderMax>
     );
 }

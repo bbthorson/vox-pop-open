@@ -23,6 +23,7 @@ import {
     DotPair,
     EditorialDisplay,
     EditorialLede,
+    MotionProviderMax,
     type AuthProvider,
     type AudioUploader,
     type DotsAuthGate,
@@ -71,12 +72,31 @@ export function PublicPrompt({ user, prompt }: PublicPromptProps) {
     );
 
     return (
-        <MotionConfig reducedMotion="user">
-            {ldJson}
-            <TwoDotsAuthProvider>
-                <EditorialPublicPrompt user={user} prompt={prompt} />
-            </TwoDotsAuthProvider>
-        </MotionConfig>
+        /* MotionProviderMax belongs HERE, not in ClientProviders.
+         *
+         * `@vox-pop/embed-ui` renders `m.*` (ListenDot, ReplyDot, DotMark),
+         * which needs a LazyMotion ancestor. There is one in ClientProviders,
+         * but it never reached this tree: every Astro `client:*` directive
+         * mounts its OWN React root, and this component is a separate island
+         * passed through `<slot />` — React context does not cross that
+         * boundary. Without the provider the `m.*` elements mount at their
+         * `initial` styles and never animate, so `iconSwap`
+         * (`initial: { opacity: 0 }`) left the Play and Mic icons invisible
+         * while the circles and their labels — plain elements — rendered fine.
+         *
+         * MAX because this page passes `layoutId` to DotMark/ReplyDot and
+         * renders MergedDotSuccess, whose success animation is a
+         * shared-element handoff. Any other island rendering embed-ui motion
+         * primitives needs its own provider for the same reason.
+         */
+        <MotionProviderMax>
+            <MotionConfig reducedMotion="user">
+                {ldJson}
+                <TwoDotsAuthProvider>
+                    <EditorialPublicPrompt user={user} prompt={prompt} />
+                </TwoDotsAuthProvider>
+            </MotionConfig>
+        </MotionProviderMax>
     );
 }
 

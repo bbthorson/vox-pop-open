@@ -19,10 +19,17 @@ export default function ClientProviders({ children }: { children: React.ReactNod
     return (
         <QueryProvider>
             <TooltipProvider>
-                {/* `@vox-pop/embed-ui` renders `m.*`, which needs a LazyMotion
-                    ancestor. MAX because the prompt page passes `layoutId` to
-                    DotMark/ReplyDot and renders MergedDotSuccess, whose
-                    success animation IS a shared-element handoff. */}
+                {/* NOTE: this provider does NOT cover the page content.
+                    `{children}` arrives through an Astro `<slot />`, and every
+                    `client:*` directive mounts its own React root — so the
+                    prompt and profile components are sibling islands, not
+                    descendants, and React context does not cross that
+                    boundary. They each mount their own MotionProviderMax; see
+                    the note in components/public/PublicPrompt.tsx.
+
+                    Kept here for this island's own subtree, so anything added
+                    alongside Toaster can render `m.*` without tripping over
+                    the same gap. */}
                 <MotionProviderMax>
                     <ErrorBoundary>
                         {children}
