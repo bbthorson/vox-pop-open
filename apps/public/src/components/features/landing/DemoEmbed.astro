@@ -33,12 +33,17 @@ import { APP_CONFIG } from '@vox-pop/web-api/config/app';
  * is `undefined` no matter what `.env.production` says, and this component
  * would silently render nothing forever.
  *
- * ⚠️ The widget frames `APP_CONFIG.EMBED_BASE_URL` (embed.voxpop.audio). Until
- * that custom domain is attached to the `vox-pop-embed` Pages project the
- * iframe is a dead 404 — unset either var to hide the demo in the meantime.
+ * The widget frames `APP_CONFIG.EMBED_BASE_URL` (embed.voxpop.audio), which
+ * resolves to Cloudflare again as of 2026-08-04 after a stretch of NXDOMAIN.
+ * If the iframe 404s, confirm that custom domain is still bound to the
+ * `vox-pop-embed` project before changing anything here; unsetting either demo
+ * var remains the switch to hide the demo.
+ *
+ * The prompt ID is an Antiphony post rkey, not a legacy vox-pop-simple
+ * Firestore document ID.
  */
 const demoHandle = process.env.NEXT_PUBLIC_DEMO_HANDLE || 'voxpop.audio';
-const demoPromptId = process.env.NEXT_PUBLIC_DEMO_PROMPT_ID || 'UL1c2yElXikexuDRLxmp';
+const demoPromptId = process.env.NEXT_PUBLIC_DEMO_PROMPT_ID || '3mi5a5dynk2n3';
 const hasDemo = Boolean(demoHandle && demoPromptId);
 
 const widgetSrc = `${APP_CONFIG.EMBED_BASE_URL}/${APP_CONFIG.WIDGET_SCRIPT}`;

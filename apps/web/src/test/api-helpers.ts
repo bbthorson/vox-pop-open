@@ -2,7 +2,7 @@
  * Shared test utilities for API route tests.
  * Provides reusable mock factories and assertion helpers.
  */
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 
 // ─── Standard Mock Definitions ──────────────────────────────────────
 // Call these via vi.mock() at the top of each test file.

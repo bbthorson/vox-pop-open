@@ -16,8 +16,6 @@ import {
     type SignInOptions,
     type SignInResult,
     type ConfirmSignInOptions,
-    type LinkPhoneOptions,
-    type ConfirmLinkPhoneOptions,
     type Result,
 } from '../../ports/auth-port';
 import type { SendOtpResponse, VerifyOtpResponse } from '@vox-pop/shared';

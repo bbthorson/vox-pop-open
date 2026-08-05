@@ -92,7 +92,7 @@ env:
       - BUILD
       - RUNTIME
   - variable: NEXT_PUBLIC_DEMO_PROMPT_ID
-    value: "UL1c2yElXikexuDRLxmp"
+    value: "3mi5a5dynk2n3"
     availability:
       - BUILD
       - RUNTIME

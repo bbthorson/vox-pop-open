@@ -13,7 +13,7 @@ const enrichmentDocRef = { __kind: "enrichment-doc" } as const;
 
 vi.mock("../admin", () => {
     const enrichmentItemsCollection = {
-        doc: vi.fn((_id: string) => ({
+        doc: vi.fn(() => ({
             ...enrichmentDocRef,
             set: setMock,
         })),
@@ -31,7 +31,7 @@ vi.mock("../admin", () => {
         }),
     };
     const repliesCollection = {
-        doc: vi.fn((_id: string) => ({
+        doc: vi.fn(() => ({
             ...repliesDocRef,
             update: updateMock,
         })),
