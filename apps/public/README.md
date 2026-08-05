@@ -43,11 +43,16 @@ public/_headers                        the same headers for PRERENDERED pages
 Two different mechanisms, and mixing them up is how the migration broke:
 
 - **`NEXT_PUBLIC_*` (client-visible)** — inlined at BUILD time by the `define`
-  allowlist in `astro.config.mjs`. Values come from `.env.production` (committed,
-  non-secret) plus the Firebase web config, which arrives as Workers Builds
-  **build variables** (see Deploys). Vite does not do this on its own the way
-  Next did: it rewrites bare `process.env` to `{}`, so anything not on the
-  allowlist silently becomes `undefined`.
+  allowlist in `astro.config.mjs`. Values all come from `.env.production`
+  (committed, non-secret); this app needs no build-time secrets. Vite does not
+  do this on its own the way Next did: it rewrites bare `process.env` to `{}`,
+  so anything not on the allowlist silently becomes `undefined`.
+
+  The Firebase web config is **not** part of that allowlist. Since #797 the
+  responder phone-OTP flow runs on the HTTP adapter against the BFF, so nothing
+  this app bundles reads `NEXT_PUBLIC_FIREBASE_*`. Those vars belong to
+  apps/web, which uses the Firebase client SDK and gets them from
+  `apphosting.web.yaml`.
 - **Server-only (`VOXPOP_API_BASE_URL`, `SYSTEM_AUTH_TOKEN`)** — never inlined.
   In production they are Workers bindings (`vars` in `wrangler.jsonc`; the one
   secret via `wrangler secret put SYSTEM_AUTH_TOKEN`), which Workers
@@ -72,7 +77,7 @@ the one real cost of this setup, so they are written down here:
 | Build command | `npm run build:cf` |
 | Deploy command | `npx wrangler deploy` |
 | Build watch paths | `apps/public/*`, `packages/design-tokens/*`, `packages/shared/*`, `packages/ui/*`, `packages/web-api/*`, `packages/web-auth/*`, `packages/embed-ui/*` |
-| Build variables | `NEXT_PUBLIC_FIREBASE_{API_KEY,AUTH_DOMAIN,PROJECT_ID,STORAGE_BUCKET,MESSAGING_SENDER_ID,APP_ID}` |
+| Build variables | none |
 
 `build:cf` builds this app's workspace packages first, then the app. Two things
 about it are deliberate:
@@ -85,9 +90,12 @@ about it are deliberate:
   depend on (`hosted`) may not have its dependencies installed at all.
   `build:packages:public` builds exactly design-tokens, shared, ui, embed-ui.
 
-The build **fails** if the Firebase build variables are missing (see
-`astro.config.mjs`). That is deliberate — without them the site builds green and
-the responder phone-OTP flow silently dead-ends at sign-in.
+This app needs **no build variables**. It used to require the Firebase web
+config, and `astro.config.mjs` hard-failed the deploy without it — that guard
+is gone, because since #797 nothing here reads those vars (the phone-OTP flow
+talks to the BFF over HTTP). The six `NEXT_PUBLIC_FIREBASE_*` entries can be
+deleted from the Worker's build variables; leaving them set is harmless, since
+nothing reads them.
 
 Two Pages behaviours that do **not** carry over to Workers, both already handled
 in `wrangler.jsonc` and both verified with `wrangler dev`:

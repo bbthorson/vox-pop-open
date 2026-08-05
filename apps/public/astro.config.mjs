@@ -18,6 +18,23 @@ const mode = process.env.NODE_ENV === 'production' ? 'production' : 'development
  * Regenerate with:
  *   grep -rho 'process\.env\.NEXT_PUBLIC_[A-Z0-9_]*' packages/web-api \
  *     packages/web-auth apps/public/src | sort -u
+ *
+ * ⚠️ That grep OVER-APPROXIMATES: it scans all of `web-auth`, but this app only
+ * imports part of it. Since #797 the responder phone-OTP flow here runs on the
+ * HTTP adapter (`lib/auth/http-otp-adapter`) against the BFF, and nothing in
+ * the import graph reaches `lib/firebase/client` — so the six
+ * `NEXT_PUBLIC_FIREBASE_*` keys the grep still reports are dead for this app
+ * and are deliberately absent below. Verified against a production build: no
+ * Firebase SDK in `dist/` (no `identitytoolkit`/`firebaseapp.com`), and no
+ * `SessionVerifier` — the other reader of `NEXT_PUBLIC_FIREBASE_PROJECT_ID`,
+ * via `web-api/session-verifier`, which is likewise tree-shaken out.
+ *
+ * apps/web is unaffected: it imports `lib/firebase/client` directly and gets
+ * these vars from `apphosting.web.yaml` through its own Next build.
+ *
+ * If the Firebase client SDK ever comes back to THIS app, re-add the keys here
+ * in the same change — Vite rewrites bare `process.env` to `{}`, so without an
+ * entry the config silently reads `undefined` rather than failing loudly.
  */
 const PUBLIC_ENV_KEYS = [
   'NEXT_PUBLIC_APP_DOMAIN',
@@ -34,12 +51,7 @@ const PUBLIC_ENV_KEYS = [
   'NEXT_PUBLIC_DEMO_PROMPT_ID',
   'NEXT_PUBLIC_DOCS_URL',
   'NEXT_PUBLIC_EMBED_BASE_URL',
-  'NEXT_PUBLIC_FIREBASE_API_KEY',
-  'NEXT_PUBLIC_FIREBASE_APP_ID',
-  'NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN',
-  'NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID',
-  'NEXT_PUBLIC_FIREBASE_PROJECT_ID',
-  'NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET',
+  // No NEXT_PUBLIC_FIREBASE_* here — see the note above about regenerating.
   'NEXT_PUBLIC_INBOX_BASE_URL',
   'NEXT_PUBLIC_MARKETING_URL',
   'NEXT_PUBLIC_NOREPLY_EMAIL',
@@ -78,63 +90,19 @@ const define = Object.fromEntries(
   ]),
 );
 
-/**
- * Make a missing Firebase web config LOUD.
+/*
+ * The Firebase-web-config build guard that used to live here has been removed.
  *
- * These are the only client-visible vars with no safe default — the rest fall
- * back to a sensible URL in config/app.ts. Absent, the app builds and every
- * page renders, but the responder phone-OTP flow cannot initialize, so the
- * reply path dead-ends at sign-in. That is exactly the silent-failure shape
- * this config exists to prevent, so it gets said out loud at build time.
+ * It hard-failed a Workers Builds deploy (and warned elsewhere) when any
+ * `NEXT_PUBLIC_FIREBASE_*` var was unset, on the premise that "the responder
+ * phone-OTP flow cannot initialize, so the reply path dead-ends at sign-in."
+ * #797 moved that flow onto the HTTP adapter against the BFF, so this app no
+ * longer reads those vars at all (see the PUBLIC_ENV_KEYS note above) — the
+ * guard was blocking deploys over a dependency that no longer exists.
  *
- * HARD FAILURE ON A WORKERS BUILDS DEPLOY, a warning everywhere else.
- *
- * This used to warn everywhere, on the reasoning that "a marketing-only deploy
- * is legitimate and shouldn't be blocked on the capture surface's secrets."
- * That reasoning predates the consolidation: apps/public now serves the
- * marketing apex AND the capture surface from one deploy, so a marketing-only
- * deploy is not a thing that exists — every build here is also the reply path.
- *
- * The move to Workers Builds is what makes this urgent. These values used to
- * come from GitHub Actions secrets; they now come from build variables set in
- * the Cloudflare dashboard, and a deploy-path migration is exactly when such a
- * thing gets forgotten. The failure mode is silent: the site builds green,
- * every page renders, and the reply flow dead-ends at sign-in.
- *
- * Still only a warning off the deploy path, so a contributor without the
- * Firebase config can build and work on the marketing pages.
+ * The silent-failure risk it was written to catch is real and still worth
+ * guarding, but it belongs wherever the SDK is actually consumed: apps/web.
  */
-const missingFirebase = PUBLIC_ENV_KEYS.filter(
-  (key) => key.startsWith('NEXT_PUBLIC_FIREBASE_') && !publicEnv[key],
-);
-if (mode === 'production' && missingFirebase.length > 0) {
-  // WORKERS_CI is set only by Workers Builds — i.e. only on a real deploy.
-  //
-  // Deliberately NOT keyed on the generic `CI`: `astro check` (the typecheck
-  // job) evaluates this config with NODE_ENV=production, so a `CI` gate turned
-  // every CI run red instead of guarding the deploy. Verified by running
-  // `CI=true npm run typecheck -w @vox-pop/public`.
-  const isDeploy = process.env.WORKERS_CI === '1';
-  const detail =
-    `Missing: ${missingFirebase.join(', ')}\n` +
-    `    Set these as Workers Builds "Build variables and secrets" on the\n` +
-    `    vox-pop-marketing Worker (Settings -> Build). See apps/public/README.md.`;
-
-  if (isDeploy) {
-    throw new Error(
-      `\n\n❌ [vox-pop] Refusing to build without the Firebase web config.\n\n` +
-        `    Responder phone-OTP cannot initialize, so the reply path would\n` +
-        `    dead-end at sign-in — on a site that would otherwise look fine.\n` +
-        `    ${detail}\n`,
-    );
-  }
-
-  console.warn(
-    `\n⚠️  [vox-pop] Building WITHOUT the Firebase web config — responder phone-OTP will not work.\n` +
-      `    ${detail}\n` +
-      `    (Not a Workers Builds deploy, so this is a warning only.)\n`,
-  );
-}
 
 /**
  * Server-only config, bridged into `process.env` for local dev.
