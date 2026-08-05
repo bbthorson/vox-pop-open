@@ -45,6 +45,7 @@ interface ReplyFeedPanelProps {
     selectedReplyId?: string | null;
     onSelectReply: (reply: ReplyView) => void;
     onStatusChange?: (replyId: string, status: 'live' | 'archived') => void;
+    onMarkUnread?: (replyId: string) => void;
     /**
      * Search query, owned by the parent (RepliesTab) so it can swap the
      * feed list for `/replies/search` results above the 2-char threshold.
@@ -106,6 +107,7 @@ export function ReplyFeedPanel({
     selectedReplyId,
     onSelectReply,
     onStatusChange,
+    onMarkUnread,
     searchQuery,
     onSearchQueryChange,
     isSearching,
@@ -233,6 +235,7 @@ export function ReplyFeedPanel({
                                     onSelect={onSelectReply}
                                     onTogglePlay={togglePlay}
                                     onStatusChange={onStatusChange}
+                                    onMarkUnread={onMarkUnread}
                                     promptTitle={showPromptPill ? (promptTitle || '(untitled)') : undefined}
                                     isPromptFilterActive={isScopedToThisPrompt}
                                     onFilterByPrompt={

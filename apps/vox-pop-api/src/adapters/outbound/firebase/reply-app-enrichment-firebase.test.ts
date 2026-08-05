@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { FieldValue } from 'firebase-admin/firestore';
 
 /**
  * Unit tests for the `enrichments/replies/items/{postId}` binding (Stream 4 F4).
@@ -116,5 +117,35 @@ describe('setEnrichment (merge write)', () => {
     it('no-ops a blank id without hitting Firestore (doc("") would throw)', async () => {
         await deps.setEnrichment('  ', { notes: 'hello' });
         expect(setSpy).not.toHaveBeenCalled();
+    });
+
+    it('turns a null into a field delete rather than storing null', async () => {
+        // The port's clear-this-field signal. Storing a literal null would read
+        // back fine (the schema declares readAt nullable) but leaves the doc
+        // carrying a dead key, and makes "never read" and "marked unread"
+        // two different stored states.
+        await deps.setEnrichment('r1', { readAt: null });
+
+        const [body, opts] = setSpy.mock.calls[0];
+        expect(opts).toEqual({ merge: true });
+        expect(body.readAt).toEqual(FieldValue.delete());
+        expect(body.readAt).not.toBeNull();
+    });
+
+    it('leaves non-null fields alone in the same write', async () => {
+        await deps.setEnrichment('r1', { readAt: null, notes: 'kept' });
+
+        const [body] = setSpy.mock.calls[0];
+        expect(body.notes).toBe('kept');
+        expect(body.readAt).toEqual(FieldValue.delete());
+    });
+
+    it('does not mistake an empty string or 0 for a clear', async () => {
+        // `=== null` and not a falsy check: clearing notes is a different
+        // intent from setting them to "".
+        await deps.setEnrichment('r1', { notes: '', engagementScore: 0 });
+
+        const [body] = setSpy.mock.calls[0];
+        expect(body).toEqual({ notes: '', engagementScore: 0 });
     });
 });

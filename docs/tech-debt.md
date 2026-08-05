@@ -41,7 +41,7 @@ readable once it hit 1,650 lines, 85% of which was archaeology.
 | **Drift #1** | `functions/` outside the adapter layer | ◑ Mostly resolved | Dead reply/prompt triggers deleted; only live video/org tier-2 code remains as low-pri adapter drift |
 | **#4b** | New-prompt creation redesign | ✅ Done 2026-07-26 | Dot recorder (steps 1–2) shipped with `embed-ui`; distribute step + shared `SharePromptDialog` landed 2026-07-26 |
 | — | AT Proto profile import at signup | Optional | One-time seed from Bluesky profile (3c publish dropped) |
-| — | BFF can't mark a reply **unread** | Blocks undo on the web mark-read path | Field-delete support in the enrichment port; see § Reply read-state |
+| — | BFF can't mark a reply **unread** | ✅ Fixed 2026-08-05 | Enrichment port clears a field on `null` (→ `FieldValue.delete()`), `DELETE /replies/{postId}/read`, and a **Mark unread** row action; see § Reply read-state |
 | — | No **delete** path for a reply at any tier | Web action removed 2026-07-25 (it always 400'd) | Platform-tier post deletion in `bbthorson/antiphony`; see § Reply deletion |
 | — | **Data export** promised in the privacy policy, doesn't exist | Bulk export in progress; download serves raw WebM/Opus | Transcode+name on download, then bulk export, then restore the copy; see § Data export |
 | — | Org-scoped prompts return viewer-scoped/empty content | ◑ Routes repaired 2026-07-26; feature still gated | `?orgId=` filter on `GET /posts` in `bbthorson/antiphony`, then write the facet; see § Org-scoped prompts |
@@ -608,35 +608,44 @@ realistically shareable auth piece.
 
 ## Deferred Features
 
-### Reply read-state — BFF cannot mark a reply *unread* — `[issue]`
+### Reply read-state — mark-unread — ✅ fixed 2026-08-05
 
 Raised 2026-07-25 while wiring the web mark-read path (finding **R2** in
-`docs/ux-audit-2026-07.md`). **Flag this for the BFF audit.**
+`docs/ux-audit-2026-07.md`); closed 2026-08-05.
 
-`POST /api/v1/replies/{postId}/read`
-(`apps/vox-pop-api/src/adapters/inbound/rest/replies.ts`) sets `readAt` on the
-reply's enrichment doc, and the composed view derives `isRead` from it
-(`composed-reply-view.ts:81`). The route's own description already calls out the
-gap:
+**What was wrong.** `POST /api/v1/replies/{postId}/read` set `readAt` on the
+reply's enrichment doc and the composed view derived `isRead` from it
+(`composed-reply-view.ts:81`), but nothing could clear it. Since the inbox marks
+a reply read *on selection*, read-state was a real user-visible property and a
+one-way one: a misclick permanently cleared the unread flag, the **Unread** view
+filter could only ever shrink, and the web side deliberately shipped no undo
+rather than a control that couldn't work.
 
-> Idempotent. (Marking unread again is a later follow-up — it needs field-delete
-> support in the enrichment port.)
+**How it was fixed.** Three pieces:
 
-**Why it matters now.** Until 2026-07-25 nothing in `apps/web` called this route
-at all, so the gap was invisible. The inbox now marks a reply read on selection,
-which makes read-state a real, user-visible property — and a one-way one. There
-is no "mark unread", so:
+1. **The port learned to clear a field.** `ReplyAppEnrichmentUpdate` is now
+   three-state — omit (leave alone), set, or `null` (clear). The Firebase
+   binding maps `null` to `FieldValue.delete()`. Storing a literal null would
+   have read back correctly (the record schema declares `readAt` nullable) but
+   leaves docs carrying dead keys and makes `readAt` present-but-null, which any
+   future `orderBy('readAt')` would then match. Deleting the key keeps "never
+   read" and "marked unread" the same stored state, which is what the composed
+   view already assumed. Only schema-nullable fields are clearable — today
+   `readAt` and `status`.
+2. **`DELETE /api/v1/replies/{postId}/read`**, same author-tier guard as the
+   POST it reverses (the replier authored the reply, but the *recipient* owns
+   read-state). Idempotent.
+3. **Web: "Mark unread"** in the row action menu, shown only on a read reply.
+   `applyReplyReadToCaches` took an `isRead` parameter rather than growing a
+   twin. The two directions are deliberately asymmetric: mark-read is implicit
+   and fire-and-forget (no toast — the user didn't ask for it), mark-unread is
+   explicit, so it rolls the row back and toasts on failure.
 
-- A misclick permanently clears the unread flag on that reply.
-- The **Unread** view filter can only ever shrink.
-- There's no undo affordance we can offer, so the web side deliberately ships
-  without one rather than showing a control that can't work.
-
-**What it needs.** A field-delete (`FieldValue.delete()` or equivalent) path
-through the enrichment port so `readAt` can be removed, then either a
-`DELETE /replies/{postId}/read` or a `{ read: boolean }` body on the existing
-route. The client work is small once the route exists — the inbox already owns
-the optimistic-cache helper that would drive it.
+One trap worth remembering: `markUnread` keeps the reply in `useReplyRead`'s
+session guard. The reply is usually still selected, and `RepliesTab` re-runs its
+mark-on-select effect the moment the optimistic patch produces a new cached
+object — without the guard the auto-mark would immediately undo the user's undo.
+Pinned by a test.
 
 ### Reply deletion — no delete path exists at any tier — `[issue]`
 

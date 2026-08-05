@@ -222,7 +222,7 @@ export function RepliesTab({
     // Note this also fires for keyboard selection (Enter/Space on a row), which
     // is intended: activating a row is a deliberate act, unlike arrowing past it
     // (ArrowUp/Down only move focus in DashboardListRow, they don't select).
-    const { markRead } = useReplyRead();
+    const { markRead, markUnread } = useReplyRead();
     useClearUnreadBadgeOnMount();
 
     const handleSelectReply = useCallback(
@@ -350,6 +350,10 @@ export function RepliesTab({
                     selectedReplyId={selectedReplyId}
                     onSelectReply={handleSelectReply}
                     onStatusChange={handleStatusChange}
+                    // Undo for the mark-on-select above. Selection survives it,
+                    // like archive does: the row re-bolds in place and the open
+                    // detail pane is the confirmation the action landed.
+                    onMarkUnread={markUnread}
                     searchQuery={searchQuery}
                     onSearchQueryChange={setSearchQuery}
                     isSearching={isSearching}

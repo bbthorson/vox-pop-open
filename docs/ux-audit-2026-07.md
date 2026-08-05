@@ -89,8 +89,8 @@ while the two secondary tabs are covered.
   skips the request when the cached copy is already read), plus a one-shot
   badge reset on inbox mount gated on auth. Read rows are patched in place
   rather than evicted from the Unread view — see the hook for why. 15 tests.
-  **Still one-way:** the BFF has no mark-unread route, so no undo is offered;
-  logged in `docs/tech-debt.md` § Reply read-state for the BFF audit.
+  **No longer one-way (2026-08-05):** the BFF grew `DELETE /replies/{postId}/read`
+  and the row menu offers **Mark unread** on any read reply.
   The BFF ships `POST /replies/{postId}/read`
   (`apps/vox-pop-api/.../replies.ts:649-677`, "Sets `readAt` so the composed view
   reports `isRead: true`") and `POST /users/badges/read`

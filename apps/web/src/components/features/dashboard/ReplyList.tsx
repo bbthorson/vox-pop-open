@@ -9,6 +9,7 @@ interface ReplyListProps {
     onSelect: (reply: ReplyView) => void;
     onTogglePlay: (reply: ReplyView, e?: React.MouseEvent) => void;
     onStatusChange?: (replyId: string, status: 'live' | 'archived') => void;
+    onMarkUnread?: (replyId: string) => void;
     isMultiSelectMode?: boolean;
     selectedIds?: Set<string>;
     onToggleCheck?: (id: string) => void;
@@ -22,6 +23,7 @@ export const ReplyList = memo(function ReplyList({
     onSelect,
     onTogglePlay,
     onStatusChange,
+    onMarkUnread,
     isMultiSelectMode,
     selectedIds,
     onToggleCheck,
@@ -39,6 +41,7 @@ export const ReplyList = memo(function ReplyList({
                     onSelect={onSelect}
                     onTogglePlay={onTogglePlay}
                     onStatusChange={onStatusChange}
+                    onMarkUnread={onMarkUnread}
                     isMultiSelectMode={isMultiSelectMode}
                     isChecked={selectedIds?.has(reply.record.id)}
                     onToggleCheck={onToggleCheck}

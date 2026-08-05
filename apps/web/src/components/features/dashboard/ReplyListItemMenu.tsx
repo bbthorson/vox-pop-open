@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Archive, MoreVertical, RotateCcw } from 'lucide-react';
+import { Archive, MailOpen, MoreVertical, RotateCcw } from 'lucide-react';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -13,11 +13,14 @@ type ReplyStatus = 'live' | 'archived';
 
 interface ReplyListItemMenuProps {
     isArchived: boolean;
+    isRead: boolean;
     onStatusChange: (status: ReplyStatus) => void;
+    /** Omitted when the surface has no mark-unread wiring; the item hides. */
+    onMarkUnread?: () => void;
 }
 
 /**
- * Per-row action menu for a reply (Archive / Restore).
+ * Per-row action menu for a reply (Mark unread / Archive / Restore).
  *
  * **No Delete.** There used to be one, and it could never work: the BFF's
  * `PATCH /replies/:id/status` accepts `live | archived` only, so `'deleted'`
@@ -44,7 +47,12 @@ interface ReplyListItemMenuProps {
  * `ReplyListItem` (that existed solely so the row could take `z-30` and paint
  * its dropdown above sibling rows).
  */
-export function ReplyListItemMenu({ isArchived, onStatusChange }: ReplyListItemMenuProps) {
+export function ReplyListItemMenu({
+    isArchived,
+    isRead,
+    onStatusChange,
+    onMarkUnread,
+}: ReplyListItemMenuProps) {
     return (
         // The row is a `role="button"` with its own onClick, and React
         // propagates events through portals via the React tree — so without
@@ -74,6 +82,15 @@ export function ReplyListItemMenu({ isArchived, onStatusChange }: ReplyListItemM
                     </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="min-w-[140px]">
+                    {/* Only offered on a read reply — there is nothing to undo
+                        on an unread one, and opening a reply marks it read, so
+                        this is the escape hatch from that automatic write. */}
+                    {isRead && onMarkUnread && (
+                        <DropdownMenuItem onSelect={onMarkUnread}>
+                            <MailOpen className="h-3.5 w-3.5 mr-2" />
+                            Mark unread
+                        </DropdownMenuItem>
+                    )}
                     {isArchived ? (
                         <DropdownMenuItem onSelect={() => onStatusChange('live')}>
                             <RotateCcw className="h-3.5 w-3.5 mr-2" />

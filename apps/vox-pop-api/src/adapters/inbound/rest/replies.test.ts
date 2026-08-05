@@ -609,6 +609,41 @@ describe('reply app-action writers (notes / status / read)', () => {
         expect(replyAppEnrichmentService.update).toHaveBeenCalledWith('r1', { readAt: expect.any(Date) });
     });
 
+    it('DELETE /:postId/read → clears readAt with the port’s null signal', async () => {
+        // `null`, not `undefined`: undefined would be dropped by the merge-write
+        // and leave the reply read, which is the exact one-way door this undoes.
+        owns();
+        const res = await app().request('/api/v1/replies/r1/read', {
+            method: 'DELETE',
+            headers: { authorization: 'Bearer t' },
+        });
+        expect(res.status).toBe(200);
+        expect(replyAppEnrichmentService.update).toHaveBeenCalledWith('r1', { readAt: null });
+    });
+
+    it('403s DELETE /:postId/read for a non-owner and does NOT write', async () => {
+        // The replier authored the reply but the RECIPIENT owns read-state, so
+        // the undo needs the same author-tier guard as the mark-read it reverses.
+        vi.mocked(assertViewerOwnsThreadRoot).mockResolvedValue({
+            ok: false,
+            status: 403,
+            errorBody: { success: false, error: { message: 'Only the prompt owner can modify this reply' }, requestId: 'r' },
+        });
+        const res = await app().request('/api/v1/replies/r1/read', {
+            method: 'DELETE',
+            headers: { authorization: 'Bearer t' },
+        });
+        expect(res.status).toBe(403);
+        expect(replyAppEnrichmentService.update).not.toHaveBeenCalled();
+    });
+
+    it('401s DELETE /:postId/read without auth', async () => {
+        const res = await app().request('/api/v1/replies/r1/read', { method: 'DELETE' });
+        expect(res.status).toBe(401);
+        expect(assertViewerOwnsThreadRoot).not.toHaveBeenCalled();
+        expect(replyAppEnrichmentService.update).not.toHaveBeenCalled();
+    });
+
     it('403s a non-owner and does NOT write', async () => {
         vi.mocked(assertViewerOwnsThreadRoot).mockResolvedValue({
             ok: false,

@@ -34,6 +34,8 @@ interface ReplyListItemProps {
     onSelect: (reply: ReplyView) => void;
     onTogglePlay: (reply: ReplyView, e?: React.MouseEvent) => void;
     onStatusChange?: (replyId: string, status: 'live' | 'archived') => void;
+    /** Undo for the automatic mark-on-select. Omitted ⇒ the menu item hides. */
+    onMarkUnread?: (replyId: string) => void;
     isMultiSelectMode?: boolean;
     isChecked?: boolean;
     onToggleCheck?: (id: string) => void;
@@ -88,6 +90,7 @@ export const ReplyListItem = memo(function ReplyListItem({
     onSelect,
     onTogglePlay,
     onStatusChange,
+    onMarkUnread,
     isMultiSelectMode,
     isChecked,
     onToggleCheck,
@@ -342,7 +345,11 @@ export const ReplyListItem = memo(function ReplyListItem({
             {onStatusChange && !isMultiSelectMode && (
                 <ReplyListItemMenu
                     isArchived={isArchived}
+                    isRead={reply.isRead}
                     onStatusChange={(status) => onStatusChange(reply.record.id, status)}
+                    onMarkUnread={
+                        onMarkUnread ? () => onMarkUnread(reply.record.id) : undefined
+                    }
                 />
             )}
         </>

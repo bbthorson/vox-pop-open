@@ -1,6 +1,24 @@
 import type { ReplyAppEnrichmentRecord } from 'shared/types/records';
 
-/** Partial update to a reply's app-enrichment doc — omit a field to leave it untouched. */
+/**
+ * Partial update to a reply's app-enrichment doc.
+ *
+ * Three-state, and the distinction is load-bearing:
+ *
+ *   - **omit** a field → leave whatever is stored untouched (merge-write);
+ *   - **set** a field → overwrite it;
+ *   - **`null`** → *clear* it, so a later read sees the field as absent.
+ *
+ * Clearing is what makes read-state and triage reversible: `readAt: null` is
+ * "mark unread", and without it marking a reply read is a one-way door (a
+ * misclick permanently drains the Unread view). Only the fields the record
+ * schema declares nullable can be cleared — today `readAt` and `status`.
+ *
+ * A binding is expected to *remove* the key rather than store a literal null;
+ * the Firebase one maps null to `FieldValue.delete()`. Storing null would also
+ * read back correctly (the schema admits it), but leaves the doc carrying dead
+ * keys forever.
+ */
 export type ReplyAppEnrichmentUpdate = Partial<Omit<ReplyAppEnrichmentRecord, 'id'>>;
 
 /**
@@ -22,7 +40,10 @@ export interface ReplyAppEnrichmentDependencies {
      */
     getEnrichments(postIds: string[]): Promise<Map<string, ReplyAppEnrichmentRecord>>;
 
-    /** Merge-write a partial update (upserts). */
+    /**
+     * Merge-write a partial update (upserts). A `null` value clears that field
+     * rather than storing null — see {@link ReplyAppEnrichmentUpdate}.
+     */
     setEnrichment(postId: string, update: ReplyAppEnrichmentUpdate): Promise<void>;
 
     /**

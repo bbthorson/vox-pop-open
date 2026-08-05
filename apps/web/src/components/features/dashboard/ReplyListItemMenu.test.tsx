@@ -4,15 +4,25 @@ import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
 import { ReplyListItemMenu } from './ReplyListItemMenu';
 
-function renderMenu(opts: { isArchived?: boolean; onStatusChange?: () => void } = {}) {
+function renderMenu(
+    opts: {
+        isArchived?: boolean;
+        isRead?: boolean;
+        onStatusChange?: () => void;
+        onMarkUnread?: () => void;
+    } = {},
+) {
     const onStatusChange = opts.onStatusChange ?? vi.fn();
+    const onMarkUnread = opts.onMarkUnread ?? vi.fn();
     const utils = render(
         <ReplyListItemMenu
             isArchived={opts.isArchived ?? false}
+            isRead={opts.isRead ?? false}
             onStatusChange={onStatusChange}
+            onMarkUnread={onMarkUnread}
         />,
     );
-    return { ...utils, onStatusChange };
+    return { ...utils, onStatusChange, onMarkUnread };
 }
 
 const trigger = () => screen.getByRole('button', { name: 'Reply actions' });
@@ -121,6 +131,46 @@ describe('ReplyListItemMenu', () => {
         });
     });
 
+    describe('mark unread', () => {
+        // Opening a reply marks it read automatically, so this is the escape
+        // hatch from a write the user never asked for. Before the BFF grew
+        // `DELETE /replies/:id/read` there was no control here at all, and a
+        // misclick drained the Unread view permanently.
+        it('offers Mark unread on a read reply', async () => {
+            const user = userEvent.setup();
+            const { onMarkUnread } = renderMenu({ isRead: true });
+            await user.click(trigger());
+            await user.click(await screen.findByRole('menuitem', { name: /Mark unread/ }));
+            expect(onMarkUnread).toHaveBeenCalledTimes(1);
+        });
+
+        it('hides it on an unread reply — there is nothing to undo', async () => {
+            const user = userEvent.setup();
+            renderMenu({ isRead: false });
+            await user.click(trigger());
+            await screen.findByRole('menuitem', { name: /Archive/ });
+            expect(screen.queryByRole('menuitem', { name: /Mark unread/ })).toBeNull();
+        });
+
+        it('hides it when the surface passes no handler', async () => {
+            const user = userEvent.setup();
+            render(<ReplyListItemMenu isArchived={false} isRead onStatusChange={vi.fn()} />);
+            await user.click(trigger());
+            await screen.findByRole('menuitem', { name: /Archive/ });
+            expect(screen.queryByRole('menuitem', { name: /Mark unread/ })).toBeNull();
+        });
+
+        it('stays available on an archived reply', async () => {
+            // Archived and read are independent axes — triaging a reply out of
+            // the inbox shouldn't strip the read-state undo.
+            const user = userEvent.setup();
+            const { onMarkUnread } = renderMenu({ isArchived: true, isRead: true });
+            await user.click(trigger());
+            await user.click(await screen.findByRole('menuitem', { name: /Mark unread/ }));
+            expect(onMarkUnread).toHaveBeenCalledTimes(1);
+        });
+    });
+
     describe('event isolation from the surrounding row', () => {
         // The menu lives inside a `role="button"` row that selects on click, and
         // React propagates through portals via the React tree — so a leaked
@@ -129,7 +179,7 @@ describe('ReplyListItemMenu', () => {
             const onRowClick = vi.fn();
             render(
                 <div role="button" tabIndex={0} onClick={onRowClick}>
-                    <ReplyListItemMenu isArchived={false} onStatusChange={vi.fn()} />
+                    <ReplyListItemMenu isArchived={false} isRead={false} onStatusChange={vi.fn()} />
                 </div>,
             );
             fireEvent.click(trigger());
@@ -142,7 +192,7 @@ describe('ReplyListItemMenu', () => {
             const onStatusChange = vi.fn();
             render(
                 <div role="button" tabIndex={0} onClick={onRowClick}>
-                    <ReplyListItemMenu isArchived={false} onStatusChange={onStatusChange} />
+                    <ReplyListItemMenu isArchived={false} isRead={false} onStatusChange={onStatusChange} />
                 </div>,
             );
             await user.click(trigger());

@@ -7,11 +7,18 @@ import { useReplyRead, useClearUnreadBadgeOnMount } from './use-reply-read';
 import { applyReplyReadToCaches, isReplyUnreadInCaches } from './reply-cache';
 
 const post = vi.fn();
+const del = vi.fn();
 let authStatus: 'signed-in' | 'hydrating' = 'signed-in';
 
 vi.mock('@vox-pop/web-auth/components/auth/use-authenticated-api', () => ({
-    useAuthenticatedApi: () => ({ post: (...a: unknown[]) => post(...a) }),
+    useAuthenticatedApi: () => ({
+        post: (...a: unknown[]) => post(...a),
+        delete: (...a: unknown[]) => del(...a),
+    }),
 }));
+
+const toastError = vi.fn();
+vi.mock('sonner', () => ({ toast: { error: (...a: unknown[]) => toastError(...a) } }));
 vi.mock('@vox-pop/web-auth/components/auth/auth-adapter-scope', () => ({
     useAuthState: () => ({ status: authStatus }),
 }));
@@ -63,7 +70,8 @@ describe('applyReplyReadToCaches', () => {
 
     it('keeps the row in an Unread-filtered view rather than evicting it', () => {
         // Marking on select must not yank the row out from under the detail
-        // pane — especially since the BFF has no mark-unread to undo with.
+        // pane. Marking unread is now available as an explicit undo, but an
+        // implicit one that yanks the row is still the wrong default.
         qc.setQueryData(['replies-feed', UNREAD_VIEW], {
             pages: [{ items: [makeReply('r-1')], nextCursor: null }],
             pageParams: [undefined],
@@ -89,6 +97,41 @@ describe('applyReplyReadToCaches', () => {
         });
         applyReplyReadToCaches(qc, 'nope');
         expect(feedItems(qc, LIVE_VIEW)[0].isRead).toBe(false);
+    });
+
+    it('flips back to unread when asked', () => {
+        qc.setQueryData(['replies-feed', LIVE_VIEW], {
+            pages: [{ items: [makeReply('r-1', true), makeReply('r-2', true)], nextCursor: null }],
+            pageParams: [undefined],
+        });
+
+        applyReplyReadToCaches(qc, 'r-1', false);
+
+        const items = feedItems(qc, LIVE_VIEW);
+        expect(items[0].isRead).toBe(false);
+        expect(items[1].isRead).toBe(true);
+    });
+
+    it('keeps the row in a Read-filtered view when marking unread', () => {
+        // Mirror of the eviction decision above: the row re-bolds where it is
+        // rather than teleporting out of the view you're looking at.
+        const READ_VIEW = { promptId: null, status: 'live', readStatus: 'read', order: 'newest' };
+        qc.setQueryData(['replies-feed', READ_VIEW], {
+            pages: [{ items: [makeReply('r-1', true)], nextCursor: null }],
+            pageParams: [undefined],
+        });
+
+        applyReplyReadToCaches(qc, 'r-1', false);
+
+        const items = feedItems(qc, READ_VIEW);
+        expect(items.map((r) => r.record.id)).toEqual(['r-1']);
+        expect(items[0].isRead).toBe(false);
+    });
+
+    it('flips the single-reply cache back to unread too', () => {
+        qc.setQueryData(['reply', 'r-1'], makeReply('r-1', true));
+        applyReplyReadToCaches(qc, 'r-1', false);
+        expect(qc.getQueryData<ReplyView>(['reply', 'r-1'])!.isRead).toBe(false);
     });
 });
 
@@ -194,6 +237,72 @@ describe('useReplyRead', () => {
         });
 
         expect(post).not.toHaveBeenCalled();
+    });
+});
+
+describe('useReplyRead — markUnread', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        post.mockResolvedValue(null);
+        del.mockResolvedValue(null);
+        authStatus = 'signed-in';
+    });
+
+    function seedRead() {
+        const { qc, wrapper } = setup();
+        qc.setQueryData(['replies-feed', LIVE_VIEW], {
+            pages: [{ items: [makeReply('r-1', true)], nextCursor: null }],
+            pageParams: [undefined],
+        });
+        return { qc, wrapper };
+    }
+
+    it('DELETEs the read route and flips the cache back', async () => {
+        const { qc, wrapper } = seedRead();
+        const { result } = renderHook(() => useReplyRead(), { wrapper });
+
+        await act(async () => { result.current.markUnread('r-1'); });
+
+        await waitFor(() => expect(del).toHaveBeenCalledWith('/replies/r-1/read'));
+        expect(feedItems(qc, LIVE_VIEW)[0].isRead).toBe(false);
+    });
+
+    it('blocks the auto mark-on-select from immediately undoing it', async () => {
+        // RepliesTab re-runs its mark-on-select effect the moment the optimistic
+        // patch produces a new cached object. Without the session guard, the
+        // reply would bounce straight back to read.
+        const { wrapper } = seedRead();
+        const { result } = renderHook(() => useReplyRead(), { wrapper });
+
+        await act(async () => { result.current.markUnread('r-1'); });
+        await waitFor(() => expect(del).toHaveBeenCalledTimes(1));
+        await act(async () => { result.current.markRead('r-1'); });
+
+        expect(post).not.toHaveBeenCalled();
+    });
+
+    it('rolls the row back and tells the user when the write fails', async () => {
+        // Unlike mark-read, this one the user asked for — so it can't fail silently.
+        del.mockRejectedValue(new Error('500'));
+        const { qc, wrapper } = seedRead();
+        const { result } = renderHook(() => useReplyRead(), { wrapper });
+
+        await act(async () => { result.current.markUnread('r-1'); });
+
+        await waitFor(() => expect(toastError).toHaveBeenCalledWith('Failed to mark unread'));
+        expect(feedItems(qc, LIVE_VIEW)[0].isRead).toBe(true);
+    });
+
+    it('ignores a null/undefined id', async () => {
+        const { wrapper } = setup();
+        const { result } = renderHook(() => useReplyRead(), { wrapper });
+
+        await act(async () => {
+            result.current.markUnread(null);
+            result.current.markUnread(undefined);
+        });
+
+        expect(del).not.toHaveBeenCalled();
     });
 });
 

@@ -192,29 +192,35 @@ function viewReadStatusOf(filterKey: unknown): 'read' | 'unread' | 'all' | null 
 }
 
 /**
- * Flip a reply to read across every cache, optimistically.
+ * Flip a reply's read state across every cache, optimistically. `isRead`
+ * defaults to true (the mark-on-select path); pass false for the explicit
+ * "mark unread" undo.
  *
- * Deliberately **not** evicting from the Unread view. Marking-on-select means
- * the row you just clicked would vanish out from under the detail pane you're
- * reading — and since the BFF can't mark a reply unread again (see
- * `docs/tech-debt.md` § Reply read-state), there'd be no way to bring it back.
- * The row stays, un-bolds in place, and disappears on the next refetch, which
- * is the behaviour every mail client has settled on.
+ * Deliberately **not** evicting from the Unread view in either direction.
+ * Marking-on-select would otherwise yank the row you just clicked out from
+ * under the detail pane you're reading. The row stays, un-bolds in place, and
+ * disappears on the next refetch, which is the behaviour every mail client has
+ * settled on. Marking unread is the same story mirrored: the row re-bolds where
+ * it is rather than teleporting into a Read-filtered view it doesn't belong in.
  */
-export function applyReplyReadToCaches(queryClient: QueryClient, replyId: string): void {
-    const markRead = (r: ReplyView): ReplyView =>
-        r.record.id === replyId && !r.isRead ? { ...r, isRead: true } : r;
+export function applyReplyReadToCaches(
+    queryClient: QueryClient,
+    replyId: string,
+    isRead = true,
+): void {
+    const setRead = (r: ReplyView): ReplyView =>
+        r.record.id === replyId && r.isRead !== isRead ? { ...r, isRead } : r;
 
     for (const [key, data] of queryClient.getQueriesData<InfiniteFeedData>({
         queryKey: ['replies-feed'],
     })) {
         if (!data?.pages) continue;
-        // `viewReadStatusOf` is read only to document the decision above — an
-        // 'unread' view is patched in place, not filtered.
+        // `viewReadStatusOf` is read only to document the decision above — a
+        // read-filtered view is patched in place, not filtered.
         void viewReadStatusOf(key[1]);
         queryClient.setQueryData<InfiniteFeedData>(key, {
             ...data,
-            pages: data.pages.map((page) => ({ ...page, items: page.items.map(markRead) })),
+            pages: data.pages.map((page) => ({ ...page, items: page.items.map(setRead) })),
         });
     }
 
@@ -222,20 +228,20 @@ export function applyReplyReadToCaches(queryClient: QueryClient, replyId: string
         queryKey: ['reply-search'],
     })) {
         if (!Array.isArray(data)) continue;
-        queryClient.setQueryData<ReplyView[]>(key, data.map(markRead));
+        queryClient.setQueryData<ReplyView[]>(key, data.map(setRead));
     }
 
     for (const [key, data] of queryClient.getQueriesData<ReplyView[]>({
         queryKey: ['replies'],
     })) {
         if (!Array.isArray(data)) continue;
-        queryClient.setQueryData<ReplyView[]>(key, data.map(markRead));
+        queryClient.setQueryData<ReplyView[]>(key, data.map(setRead));
     }
 
     const singleKey: QueryKey = ['reply', replyId];
     const single = queryClient.getQueryData<ReplyView | null>(singleKey);
-    if (single && !single.isRead) {
-        queryClient.setQueryData<ReplyView | null>(singleKey, { ...single, isRead: true });
+    if (single && single.isRead !== isRead) {
+        queryClient.setQueryData<ReplyView | null>(singleKey, { ...single, isRead });
     }
 }
 

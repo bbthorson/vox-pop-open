@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useRef } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { applyReplyReadToCaches, isReplyUnreadInCaches } from './reply-cache';
 
 /**
- * Marks replies read, and clears the unread app badge.
+ * Marks replies read (implicitly, on select) and unread (explicitly, as an
+ * undo), and clears the unread app badge.
  *
  * Until this landed nothing in `apps/web` called either endpoint, so every
  * reply rendered permanently bold, the inbox's **Unread** view filter returned
@@ -15,16 +17,21 @@ import { applyReplyReadToCaches, isReplyUnreadInCaches } from './reply-cache';
  * increments on every incoming reply and `NotificationManager` pushes to
  * `navigator.setAppBadge` — could only ever count up.
  *
- * **Read is currently one-way.** The BFF has no mark-unread route (it needs
- * field-delete support in the enrichment port — see `docs/tech-debt.md`
- * § Reply read-state), so there is deliberately no undo affordance here rather
- * than a control that can't work. That's also why the mutation is fire-and-
- * forget: there is nothing a user could do about a failure, so a failed write
- * rolls the cache back quietly and the next refetch reconciles.
+ * The two directions are deliberately asymmetric:
+ *
+ * - `markRead` is **implicit and fire-and-forget** — the user didn't ask for
+ *   it, so a failure gets no toast; the cache rolls back and the next refetch
+ *   reconciles.
+ * - `markUnread` is an **explicit** action the user will check the result of,
+ *   so it reports failure to its caller and lets the UI surface it.
  */
 export function useReplyRead() {
     const queryClient = useQueryClient();
     const authenticatedApi = useAuthenticatedApi();
+
+    // Guards against re-POSTing for a reply already marked in this session —
+    // selection fires on every click, including re-clicking the open reply.
+    const markedRef = useRef<Set<string>>(new Set());
 
     const mutation = useMutation({
         mutationFn: async (replyId: string) => {
@@ -43,10 +50,35 @@ export function useReplyRead() {
         },
     });
 
-    // Guards against re-POSTing for a reply already marked in this session —
-    // selection fires on every click, including re-clicking the open reply.
-    const markedRef = useRef<Set<string>>(new Set());
+    const unreadMutation = useMutation({
+        mutationFn: async (replyId: string) => {
+            await authenticatedApi.delete(`/replies/${encodeURIComponent(replyId)}/read`);
+            return replyId;
+        },
+        onMutate: async (replyId: string) => {
+            // Cancel in-flight reads first — same reason as the status
+            // mutation: a response that left the server before our write can
+            // land on top of the optimistic state and re-bold the row.
+            await Promise.all([
+                queryClient.cancelQueries({ queryKey: ['replies-feed'] }),
+                queryClient.cancelQueries({ queryKey: ['reply'] }),
+            ]);
+            applyReplyReadToCaches(queryClient, replyId, false);
+        },
+        onError: (err, replyId) => {
+            // Put the flip back immediately. Unlike mark-read, the user chose
+            // this, so the row must not sit there lying about its state in the
+            // gap before the refetch lands — and they get told.
+            applyReplyReadToCaches(queryClient, replyId, true);
+            console.error('[useReplyRead] failed to mark reply unread:', err);
+            toast.error('Failed to mark unread');
+            queryClient.invalidateQueries({ queryKey: ['replies-feed'] });
+            queryClient.invalidateQueries({ queryKey: ['reply'] });
+        },
+    });
+
     const { mutate } = mutation;
+    const { mutate: mutateUnread } = unreadMutation;
 
     const markRead = useCallback(
         (replyId: string | null | undefined) => {
@@ -59,7 +91,20 @@ export function useReplyRead() {
         [mutate, queryClient],
     );
 
-    return { markRead };
+    const markUnread = useCallback(
+        (replyId: string | null | undefined) => {
+            if (!replyId) return;
+            // The id stays in `markedRef` on purpose. The reply is usually still
+            // selected, and RepliesTab re-runs its mark-on-select effect as soon
+            // as the optimistic patch changes the cached object — without this
+            // the auto-mark would immediately undo the user's undo.
+            markedRef.current.add(replyId);
+            mutateUnread(replyId);
+        },
+        [mutateUnread],
+    );
+
+    return { markRead, markUnread };
 }
 
 /**

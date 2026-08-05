@@ -663,8 +663,8 @@ const readRoute = createAppRoute({
     operationId: 'markReplyRead',
     summary: 'Mark a reply read by the prompt owner',
     description:
-        'Sets `readAt` so the composed view reports `isRead: true`. Idempotent. (Marking unread again is a ' +
-        'later follow-up — it needs field-delete support in the enrichment port.)',
+        'Sets `readAt` so the composed view reports `isRead: true`. Idempotent. ' +
+        'Reversible via `DELETE` on the same path.',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
     request: { params: PostIdParamSchema },
     responses: {
@@ -681,6 +681,41 @@ app.openapi(readRoute, async (c) => {
     const uid = c.get('viewerUid')!;
     const { postId } = c.req.valid('param');
     const result = await applyReplyAction(c, postId, uid, { readAt: new Date() });
+    if (!result.ok) {
+        return c.json(result.errorBody, narrowUpstreamStatus(result.status, [400, 401, 403, 404, 503] as const));
+    }
+    return c.json({ success: true as const, data: { postId } }, 200);
+});
+
+const unreadRoute = createAppRoute({
+    method: 'delete',
+    path: '/{postId}/read',
+    tags: ['Replies'],
+    operationId: 'markReplyUnread',
+    summary: 'Mark a reply unread again',
+    description:
+        'Clears `readAt` so the composed view reports `isRead: false`. Idempotent — clearing an already-unread ' +
+        'reply is a no-op. The undo for `POST` on the same path: without it, marking read is a one-way door and ' +
+        'a misclick permanently drains the Unread view.',
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
+    request: { params: PostIdParamSchema },
+    responses: {
+        200: jsonResponse(WriteOkSchema, 'Marked unread'),
+        400: errorResponse('Validation failed'),
+        401: errorResponse('Not authenticated'),
+        403: errorResponse('Not the prompt owner'),
+        404: errorResponse('Reply not found'),
+        502: errorResponse('Antiphony upstream error'),
+        503: errorResponse('Antiphony client not configured'),
+    },
+});
+app.openapi(unreadRoute, async (c) => {
+    const uid = c.get('viewerUid')!;
+    const { postId } = c.req.valid('param');
+    // `null` is the port's clear-this-field signal; the Firebase binding turns
+    // it into a real `FieldValue.delete()` so "never read" and "marked unread"
+    // are the same stored state.
+    const result = await applyReplyAction(c, postId, uid, { readAt: null });
     if (!result.ok) {
         return c.json(result.errorBody, narrowUpstreamStatus(result.status, [400, 401, 403, 404, 503] as const));
     }

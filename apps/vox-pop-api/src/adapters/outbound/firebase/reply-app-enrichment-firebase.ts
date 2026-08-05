@@ -1,3 +1,4 @@
+import { FieldValue } from 'firebase-admin/firestore';
 import { getAdminDb } from '../../../lib/firebase-admin.js';
 import { logger } from '../../../lib/logger.js';
 import { ReplyAppEnrichmentRecordSchema, type ReplyAppEnrichmentRecord } from 'shared/types/records';
@@ -43,6 +44,25 @@ function parseDoc(doc: FirebaseFirestore.DocumentSnapshot): ReplyAppEnrichmentRe
     return parsed.data;
 }
 
+/**
+ * Translate the port's `null`-means-clear convention into Firestore's
+ * `FieldValue.delete()` sentinel (same idiom as `voicemail-routing.ts`).
+ *
+ * A merge-write of a literal `null` would *store* null, which reads back
+ * correctly — the record schema declares the clearable fields nullable — but
+ * leaves the doc accumulating dead keys, and makes `readAt` present-but-null,
+ * which any future `orderBy('readAt')` query would then match. Deleting the key
+ * makes "never read" and "marked unread again" the same state, which is what
+ * the composed view already assumes.
+ */
+function toFirestoreUpdate(update: ReplyAppEnrichmentUpdate): Record<string, unknown> {
+    const out: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(update)) {
+        out[key] = value === null ? FieldValue.delete() : value;
+    }
+    return out;
+}
+
 export const firebaseReplyAppEnrichmentDependencies: ReplyAppEnrichmentDependencies = {
     async getEnrichment(postId: string): Promise<ReplyAppEnrichmentRecord | null> {
         if (!postId || !postId.trim()) return null;
@@ -76,7 +96,7 @@ export const firebaseReplyAppEnrichmentDependencies: ReplyAppEnrichmentDependenc
         // (notes / status / read) each touch only their own fields. `id` is the
         // doc id, never part of the body.
         if (Object.keys(update).length === 0) return;
-        await enrichmentsCollection().doc(postId).set(update, { merge: true });
+        await enrichmentsCollection().doc(postId).set(toFirestoreUpdate(update), { merge: true });
     },
 
     async listByAiStatus(
