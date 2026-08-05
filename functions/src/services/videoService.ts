@@ -111,8 +111,8 @@ export async function generateWaveformVideo(
         const duration = await probeAudioDuration(tmpAudio);
         logger.log("[videoService] Audio duration", { duration });
 
-        // 3. Build and run FFmpeg
-        const args = buildFfmpegArgs({
+        // 3. Render — branded first, waveform-only if the text overlays fail
+        await renderWithTextFallback({
             inputPath: tmpAudio,
             outputPath: tmpOutput,
             width: dims.width,
@@ -121,11 +121,6 @@ export async function generateWaveformVideo(
             title: truncateTitle(title, 40),
             handle,
         });
-
-        logger.log("[videoService] Running FFmpeg", {
-            argCount: args.length,
-        });
-        await runFfmpeg(args);
 
         // 4. Verify output exists
         if (!fs.existsSync(tmpOutput)) {
@@ -342,10 +337,58 @@ function probeAudioDuration(inputPath: string): Promise<number> {
 }
 
 /**
- * Run FFmpeg with the given arguments. Retries once with fallback args
- * (no drawtext) if the first attempt fails with a filter-related error.
+ * Failures that mean "the text overlays could not be drawn" rather than
+ * "this render is broken". Matched against ffmpeg's stderr.
+ *
+ * `drawtext` needs an ffmpeg built with libfreetype *and* needs the bundled
+ * TTFs under `assets/fonts/` to have actually shipped with the function.
+ * Neither is guaranteed by the runtime image, and when either is missing
+ * ffmpeg rejects the whole filter graph — losing the video entirely over a
+ * missing font.
+ */
+const TEXT_RENDER_FAILURE = /drawtext|freetype|fontconfig|font file|valid font/i;
+
+/**
+ * Render the branded video, retrying once without text overlays.
+ *
+ * A waveform-only clip is a far better outcome than no clip, so a font/drawtext
+ * failure degrades instead of propagating. Every other ffmpeg failure (bad
+ * input, encoder error, missing binary) is real and rethrown without a retry —
+ * retrying those would just burn a second render to fail the same way.
+ */
+async function renderWithTextFallback(opts: FfmpegBuildOptions): Promise<void> {
+    let primaryErr: unknown;
+    try {
+        await runFfmpeg(buildFfmpegArgs(opts));
+        return;
+    } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        if (!TEXT_RENDER_FAILURE.test(message)) throw err;
+        primaryErr = err;
+        logger.warn("[videoService] Text overlays unavailable — retrying waveform-only", {
+            reason: message.slice(0, 500),
+        });
+    }
+
+    try {
+        await runFfmpeg(buildFfmpegArgsFallback(opts));
+        logger.log("[videoService] Waveform-only fallback succeeded");
+    } catch (fallbackErr) {
+        // Surface the original failure: if the plain render fails too, the
+        // problem was never the text, and the first error is the useful one.
+        logger.error("[videoService] Waveform-only fallback also failed", {
+            error: fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr),
+        });
+        throw primaryErr;
+    }
+}
+
+/**
+ * Spawn FFmpeg with the given arguments, rejecting with its stderr on a
+ * non-zero exit. Retry policy lives in `renderWithTextFallback`.
  */
 function runFfmpeg(args: string[]): Promise<void> {
+    logger.log("[videoService] Running FFmpeg", { argCount: args.length });
     return new Promise((resolve, reject) => {
         const proc = spawn("ffmpeg", args);
 

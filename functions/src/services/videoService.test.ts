@@ -98,7 +98,11 @@ vi.mock("firebase-admin", () => ({
     }),
 }));
 
-vi.mock("firebase-functions/logger", () => ({ log: vi.fn(), error: vi.fn() }));
+vi.mock("firebase-functions/logger", () => ({
+    log: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+}));
 
 import { generateWaveformVideo, buildFfmpegArgsFallback } from "./videoService";
 
@@ -353,6 +357,87 @@ describe("generateWaveformVideo — failure paths", () => {
     });
 });
 
+describe("generateWaveformVideo — waveform-only fallback", () => {
+    /** The nth ffmpeg invocation's `-filter_complex` value (0-indexed). */
+    function ffmpegFilter(nth: number): string {
+        const call = spawnCalls.filter((c) => c.cmd === "ffmpeg")[nth];
+        if (!call) throw new Error(`ffmpeg was not spawned ${nth + 1} time(s)`);
+        return call.args[call.args.indexOf("-filter_complex") + 1];
+    }
+
+    it("retries without text overlays when drawtext cannot load a font", async () => {
+        // The failure mode this exists for: an ffmpeg build without libfreetype,
+        // or the bundled TTFs not shipping with the deployed function.
+        procQueue = [
+            { stdout: "10\n" },
+            { code: 1, stderr: "[Parsed_drawtext_2 @ 0x55] Cannot load default font file" },
+            { code: 0 },
+        ];
+
+        const result = await generateWaveformVideo(baseOptions);
+
+        expect(spawnCalls.map((c) => c.cmd)).toEqual(["ffprobe", "ffmpeg", "ffmpeg"]);
+        expect(ffmpegFilter(0)).toContain("drawtext");
+        expect(ffmpegFilter(1)).not.toContain("drawtext");
+        // Still a real, uploaded video — just an unbranded one.
+        expect(ffmpegFilter(1)).toContain("showwaves");
+        expect(result.storagePath).toBe("videos/replies/uuid-1/9x16.mp4");
+        expect(upload).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        ["No such filter: 'drawtext'"],
+        ["Could not load a valid font"],
+        ["error initializing freetype"],
+    ])("treats %o as a text failure and degrades", async (stderr) => {
+        procQueue = [{ stdout: "10\n" }, { code: 1, stderr }, { code: 0 }];
+
+        await expect(generateWaveformVideo(baseOptions)).resolves.toBeTruthy();
+        expect(spawnCalls.filter((c) => c.cmd === "ffmpeg")).toHaveLength(2);
+    });
+
+    it("does not retry an ffmpeg failure unrelated to text", async () => {
+        // Retrying a corrupt input would just burn a second render to fail the
+        // same way, and would bury the real error behind the fallback's.
+        procQueue = [
+            { stdout: "10\n" },
+            { code: 1, stderr: "Invalid data found when processing input" },
+        ];
+
+        await expect(generateWaveformVideo(baseOptions)).rejects.toThrow(
+            /Invalid data found when processing input/,
+        );
+        expect(spawnCalls.filter((c) => c.cmd === "ffmpeg")).toHaveLength(1);
+        expect(upload).not.toHaveBeenCalled();
+    });
+
+    it("surfaces the original error when the fallback fails too", async () => {
+        // If the plain render fails as well, the problem was never the text —
+        // the first error is the diagnostic one.
+        procQueue = [
+            { stdout: "10\n" },
+            { code: 1, stderr: "No such filter: 'drawtext'" },
+            { code: 1, stderr: "Encoder libx264 not found" },
+        ];
+
+        await expect(generateWaveformVideo(baseOptions)).rejects.toThrow(
+            /No such filter: 'drawtext'/,
+        );
+    });
+
+    it("cleans up both temp files after falling back", async () => {
+        procQueue = [
+            { stdout: "10\n" },
+            { code: 1, stderr: "Cannot load default font file" },
+            { code: 0 },
+        ];
+
+        await generateWaveformVideo(baseOptions);
+
+        expect(unlinked).toEqual([TMP_AUDIO, TMP_OUTPUT]);
+    });
+});
+
 describe("generateWaveformVideo — temp file cleanup", () => {
     it("removes both temp files after a successful render", async () => {
         queueHappyPath();
@@ -390,10 +475,9 @@ describe("generateWaveformVideo — temp file cleanup", () => {
 });
 
 describe("buildFfmpegArgsFallback", () => {
-    // Exported but currently unreferenced — `runFfmpeg`'s doc comment claims a
-    // retry-without-drawtext that the implementation never performs. Tested as
-    // part of the module's public surface so the intended behaviour is pinned
-    // if that retry is ever wired up.
+    // The args used by the waveform-only retry in `renderWithTextFallback`.
+    // Asserted directly as well as through the retry path below, because the
+    // shape of the degraded render is what makes the fallback worth having.
     const opts = {
         inputPath: "/tmp/in.webm",
         outputPath: "/tmp/out.mp4",

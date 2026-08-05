@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-07-28
+last_validated: 2026-08-05
 ---
 
 # Tech Debt and Architecture Drift
@@ -31,13 +31,13 @@ readable once it hit 1,650 lines, 85% of which was archaeology.
 | # | Item | State | What it actually needs |
 |---|------|-------|------------------------|
 | — | Relationships tab surfaces nothing | Explained — expected; latent bug fixed | Nothing; Cause 1 self-resolves on first real reply, Cause 2 fixed 2026-07-22 |
-| — | Telephony deploy | Not deployed | Cloud Run backend + base-URL config |
+| — | Telephony deploy | ◑ Deployed + configured (re-verified 2026-08-05) | Point the Twilio console webhook, then one real call to verify E2E |
 | — | CRM notes/tags silently 404'd | ✅ Fixed 2026-07-25 | `apps/relationships` folded into the BFF at `/api/v1/people/*`; service deleted |
-| — | XFF trusted-proxy hop count | ◑ Fix shipped, self-verifying | Read the new `xff diagnostic` log post-deploy to confirm; then downgrade it |
+| — | XFF trusted-proxy hop count | ◑ Fix shipped; diagnostic has never fired | Sign in on prod once to emit the `xff diagnostic` line, read it, delete it |
 | **#8b** waveform | Dead trigger cluster deleted | ✅ Done 2026-07-21 | Deleted (1,843 lines) + 6 fns undeployed; liveness confirmed dead |
 | **#8b** video | Video stays app-tier | ✅ Decided 2026-07-21 | Antiphony is waveform-only forever; keep `videoService`; optional `embed.waveform`-consume rewire |
 | — | Per-prompt/profile **OG images** are gone | Regression, found 2026-08-02 auditing the Astro migration | Both `opengraph-image.tsx` routes were Next `ImageResponse` handlers, deleted in the migration with no replacement — shared prompt links now unfurl with no image, and oEmbed's `thumbnail_url` (which pointed at them) had to be dropped rather than advertise a 404. Restoring needs a Workers-compatible renderer (satori + resvg-wasm) since `next/og` cannot run here |
-| — | `videoService` ffmpeg fallback is wired to nothing | Dead export, found 2026-07-29 while adding tests | `runFfmpeg`'s doc comment promises a retry with `buildFfmpegArgsFallback` when drawtext fails (no libfreetype); the implementation never retries, so a font-less environment fails the whole render. Either wire the retry or delete the export and the comment |
+| — | `videoService` ffmpeg fallback is wired to nothing | ✅ Fixed 2026-08-05 | Retry wired: `renderWithTextFallback` runs the branded args, and on a drawtext/font failure re-renders waveform-only rather than losing the video; unrelated ffmpeg failures still fail fast. 6 new tests |
 | **Drift #1** | `functions/` outside the adapter layer | ◑ Mostly resolved | Dead reply/prompt triggers deleted; only live video/org tier-2 code remains as low-pri adapter drift |
 | **#4b** | New-prompt creation redesign | ✅ Done 2026-07-26 | Dot recorder (steps 1–2) shipped with `embed-ui`; distribute step + shared `SharePromptDialog` landed 2026-07-26 |
 | — | AT Proto profile import at signup | Optional | One-time seed from Bluesky profile (3c publish dropped) |
@@ -89,8 +89,9 @@ what remained of its premise turned out to be already handled by `ensureUserForP
 The remainder splits by **what unblocks it** — most is waiting on a product
 decision, not on engineering time. A cold session should work these in order:
 
-1. **Decisions only the product owner can make.** — **One, added 2026-07-28:** the
-   bulk-export scope question (audio only, or audio + the listener CRM) in § Data
+1. **Decisions only the product owner can make.** — **None open as of 2026-08-05.**
+   The bulk-export scope question (added 2026-07-28) was answered that day:
+   **audio only, with listener-CRM export noted as a later addition** — see § Data
    export. Everything older is decided: video-vs-Antiphony resolved 2026-07-21
    (Antiphony is waveform-only forever, video stays app-tier — see § #8b), and AT
    Protocol publishing (prompts *and* profile/3c) is all dropped.
@@ -113,6 +114,14 @@ decision, not on engineering time. A cold session should work these in order:
      log. **Remaining: after deploy, read that log once to confirm the extracted
      `clientIp` is a real client (settles the 2-vs-3 XFF-entry-count question the
      `remoteIp` sample couldn't), then remove/downgrade the diagnostic.**
+
+**Blocked on traffic, not on engineering (checked 2026-08-05).** The diagnostic is
+deployed and live (`packages/web-api/rate-limit.ts:282`, `logger.info`), but a
+Cloud Logging search over the `vox-pop` backend returned **zero** `xff diagnostic`
+entries in 14 days. Nothing is broken — the only same-origin routes still carrying
+a rate limit are `auth/session` and `atproto/*`, so the line emits solely on a
+sign-in, and there hasn't been one. **To close: sign in on `inbox.voxpop.audio`
+once, read the single log line, then delete the diagnostic.**
 3. **Launch track (own effort, gated on Twilio setup).**
    - **Telephony deploy** — `deploy-telephony.yml` + the
      `NEXT_PUBLIC_TELEPHONY_BASE_URL` landmine + Twilio secrets. *(The
@@ -256,24 +265,32 @@ is close to a copy of `deploy-bff.yml`.
       the IVR callback URLs (`/api/v1/webhooks/sip/*` → root `/webhooks/sip/*`),
       and pointed the out-of-band webhook URLs (dedicated-number voice URL,
       verify-callback) at the new `getTelephonyBaseUrl()` instead of apps/web.
-- [ ] **Point Twilio webhooks + set `TELEPHONY_PUBLIC_BASE_URL`** — the two ops
-      steps left. Set the env var on the service (= its own Cloud Run origin) and
-      point the console webhook at `…/webhooks/sip`. Both in
-      [`docs/telephony-setup.md`](telephony-setup.md) § Deploy prerequisites.
-- [ ] **Set `ALLOWED_ORIGINS` on the `vox-pop-telephony` service** — the CORS
-      allowlist for browser-direct dashboard calls. Was never on the launch
-      checklist; the service was hand-deployed without it, so it falls back to
-      `http://localhost:9002` only and every Settings → call-forwarding call from
-      `https://inbox.voxpop.audio` fails the CORS preflight ("Failed to fetch",
-      not a 404). telephony deploys via `gcloud run deploy` (App Hosting retired),
-      so there is no committed source of truth; the value lives only on the Cloud
-      Run service. (The relationships service used to commit its list in an
-      `apphosting.yaml`; it folded into the BFF 2026-07-25, so no sibling carries
-      a committed copy anymore.)
-      Command + canonical value in
+- [x] **`TELEPHONY_PUBLIC_BASE_URL` set (verified 2026-08-05)** — reads
+      `https://vox-pop-telephony-sfvude7xuq-uk.a.run.app` on the live service,
+      alongside `TELEPHONY_AUDIO_FUNCTION_URL`.
+- [x] **`ALLOWED_ORIGINS` set (verified 2026-08-05)** — the CORS allowlist for
+      browser-direct dashboard calls is present on the service and includes
+      `https://inbox.voxpop.audio`, so the Settings → call-forwarding preflight
+      passes. Note the value still lives **only** on the Cloud Run service —
+      telephony deploys via `gcloud run deploy` (App Hosting retired), so there is
+      no committed source of truth and no sibling carries a copy (the
+      relationships service, which used to commit its list in an `apphosting.yaml`,
+      folded into the BFF 2026-07-25). Canonical value in
       [`docs/telephony-setup.md`](telephony-setup.md) § Deploy prerequisites
       (item 3).
-- [ ] Verify call forwarding end-to-end from Settings
+- [ ] **Point the Twilio console webhook at `…/webhooks/sip`** — the one ops step
+      left, and not verifiable from the repo or from `gcloud` (it lives in the
+      Twilio console). See [`docs/telephony-setup.md`](telephony-setup.md)
+      § Deploy prerequisites.
+- [ ] Verify call forwarding end-to-end from Settings — place a real call to
+      `+12628103616` and confirm the reply lands.
+
+**Status re-verified 2026-08-05.** The service is not just deployed but *current*:
+revision built from `7ca4d867` (2026-08-05T02:33Z), all four secrets bound
+(`SYSTEM_AUTH_TOKEN` + the three Twilio values), `TWILIO_PHONE_NUMBER` = 
+`+12628103616`. The earlier Twilio error-22300 blocker (account couldn't provision
+long-code numbers) is resolved — the number exists. Everything above the console
+webhook is done; this item is one phone call from closed.
 
 Note `ConnectorTypeSchema` is `z.ZodEnum<["telephony"]>` — telephony is the *only*
 connector type, so the BFF's whole connector control plane is currently serving
@@ -709,11 +726,16 @@ also carries no meaningful filename, since it resolves to a raw storage URL.
    (`show-prompt-replier.mp3`). Contained: it's a new path on a codebase that
    already runs ffmpeg in `functions/`, and it unlocks the strong version of the
    editor hand-off claim. Cheaper than bulk export and worth more to a creator.
-2. **Bulk export** — in progress. Scope question worth settling before it lands:
-   audio only, or audio + the listener CRM (contacts, notes, tags, reply
-   history)? The privacy-policy promise implies the latter; the workflow story
-   only needs the former.
-3. **Restore the copy** on all four surfaces above once (2) ships.
+2. **Bulk export — DECIDED 2026-08-05 (product owner): audio only.** The scope
+   question ("audio only, or audio + the listener CRM — contacts, notes, tags,
+   reply history?") is settled in favor of the workflow story: ship the
+   recordings, properly named and transcoded. **Listener-CRM export is a
+   deliberate later addition, not a drop** — record it here when it's picked up.
+   Consequence for (3): the privacy policy can only be restored to a claim about
+   *audio* download; the CRM half of "download your data" stays out of the copy
+   until the CRM export lands.
+3. **Restore the copy** on the four surfaces above once (2) ships — scoped to
+   audio, per the decision in (2).
 
 **Positioning context (2026-07-28, product owner):** Vox Pop is **not** open
 source — the audio-storage layer was spun out as Antiphony (open source,
@@ -918,10 +940,20 @@ slider to a screen reader. Reproduce: `aria-valuemin`/`valuemax`/`valuenow`, an
 Home/End jump to start/end) so the pad isn't pointer-only. Speed control and the
 elapsed/total readout are separate decisions and need no rotary work.
 
-**Small live bug on the same file:** `togglePlayback` does `await audio.play()`
-with no `.catch()`, called directly from `onClick`. A rejected play (autoplay
-policy, network failure, decode error) becomes an unhandled promise rejection
-with no user-visible error — the old player had a full error state with a Retry.
+**Small live bug on the same file — fixed 2026-08-05.** `togglePlayback` did
+`await audio.play()` with no `.catch()`, called directly from `onClick`, so a
+rejected play (autoplay policy, network failure, decode error) became an
+unhandled rejection and a dead button. It now catches, keeps the dot idle, and
+renders a `role="status"` message below the dot; pressing again retries (the
+`aria-label` switches to "Retry playing prompt audio"). `AbortError` — a play
+superseded by a newer load — is treated as benign and stays invisible. The
+MediaSession `play` handler had the same `void current.play()` hazard and now
+only claims `playbackState = 'playing'` once the promise resolves, so the
+lockscreen can't advertise a track that never started.
+
+Not the old player's full error state: there's no distinct retry *control*, and
+`packages/embed-ui` has no test runner, so this is unit-untested. Both fold into
+§ Dot convergence, which is where that package earns a test setup.
 
 ### `ListenDot` / `ReplyDot` convergence — `[issue]`
 

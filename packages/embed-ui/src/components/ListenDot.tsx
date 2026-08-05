@@ -32,6 +32,22 @@ let currentMediaSessionOwner: object | null = null;
 
 const MEDIA_SESSION_ACTIONS: MediaSessionAction[] = ['play', 'pause', 'seekto'];
 
+/**
+ * Describe a rejected `HTMLMediaElement.play()` in terms a listener can act on,
+ * or `null` when the rejection is benign and should stay invisible.
+ *
+ * The `DOMException` *name* is the only portable signal here — the messages
+ * differ per browser. `AbortError` means a newer load or pause superseded this
+ * play call, which is normal churn, not a failure.
+ */
+function describePlaybackError(err: unknown): string | null {
+  const name = err instanceof Error ? err.name : '';
+  if (name === 'AbortError') return null;
+  if (name === 'NotAllowedError') return 'Your browser blocked playback — tap play again.';
+  if (name === 'NotSupportedError') return "This audio can't be played in this browser.";
+  return "Couldn't play that audio. Tap to try again.";
+}
+
 function clearGlobalMediaSession() {
   if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
   navigator.mediaSession.playbackState = 'none';
@@ -59,6 +75,7 @@ function clearGlobalMediaSession() {
 export function ListenDot({ audioUrl, peaks, mediaSession }: ListenDotProps) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [playbackError, setPlaybackError] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const animFrameRef = useRef<number>(0);
   const { containerRef, size: dotSize } = useContainerSize();
@@ -74,6 +91,8 @@ export function ListenDot({ audioUrl, peaks, mediaSession }: ListenDotProps) {
     const audio = new Audio(audioUrl);
     audio.preload = 'metadata';
     audioRef.current = audio;
+    // A new source deserves a fresh attempt — don't carry the old clip's error.
+    setPlaybackError(null);
 
     audio.addEventListener('ended', () => {
       setIsPlaying(false);
@@ -150,7 +169,20 @@ export function ListenDot({ audioUrl, peaks, mediaSession }: ListenDotProps) {
         navigator.mediaSession.playbackState = 'paused';
       }
     } else {
-      await audio.play();
+      // `play()` rejects for autoplay policy, a failed fetch, or a decode
+      // error. Unhandled, that surfaced as a dead button plus a console-only
+      // rejection; the caller gets a retryable error state instead.
+      try {
+        await audio.play();
+      } catch (err) {
+        setIsPlaying(false);
+        // `null` means the rejection was benign (a superseded play) — leave the
+        // dot idle without accusing the listener of a failure that isn't one.
+        const message = describePlaybackError(err);
+        if (message) setPlaybackError(message);
+        return;
+      }
+      setPlaybackError(null);
       setIsPlaying(true);
 
       // Claim the browser's MediaSession (lockscreen / media keys) when the
@@ -175,9 +207,20 @@ export function ListenDot({ audioUrl, peaks, mediaSession }: ListenDotProps) {
         navigator.mediaSession.setActionHandler('play', () => {
           const current = audioRef.current;
           if (!current) return;
-          void current.play();
-          setIsPlaying(true);
-          navigator.mediaSession.playbackState = 'playing';
+          // Same rejection risk as the button path; resolve before claiming
+          // "playing", or the lockscreen lies about a stalled track.
+          current.play().then(
+            () => {
+              setIsPlaying(true);
+              navigator.mediaSession.playbackState = 'playing';
+            },
+            (err: unknown) => {
+              setIsPlaying(false);
+              navigator.mediaSession.playbackState = 'paused';
+              const message = describePlaybackError(err);
+              if (message) setPlaybackError(message);
+            },
+          );
         });
         navigator.mediaSession.setActionHandler('pause', () => {
           const current = audioRef.current;
@@ -228,9 +271,11 @@ export function ListenDot({ audioUrl, peaks, mediaSession }: ListenDotProps) {
 
       {/* Play/Pause button — centered */}
       <button
-        onClick={togglePlayback}
+        onClick={() => void togglePlayback()}
         className="relative z-10 flex items-center justify-center cursor-pointer group"
-        aria-label={isPlaying ? 'Pause' : 'Play prompt audio'}
+        aria-label={
+          isPlaying ? 'Pause' : playbackError ? 'Retry playing prompt audio' : 'Play prompt audio'
+        }
       >
         <m.div {...buttonScalePrimary}>
           <AnimatePresence mode="wait">
@@ -256,6 +301,18 @@ export function ListenDot({ audioUrl, peaks, mediaSession }: ListenDotProps) {
           </AnimatePresence>
         </m.div>
       </button>
+
+      {/* Failure notice — sits below the dot so it never covers the control
+          the listener needs to press to retry. `role="status"` announces it
+          without stealing focus. */}
+      {playbackError && (
+        <p
+          role="status"
+          className="absolute left-1/2 top-full z-10 mt-3 w-max max-w-[16rem] -translate-x-1/2 text-center text-sm text-muted-foreground"
+        >
+          {playbackError}
+        </p>
+      )}
     </div>
   );
 }
