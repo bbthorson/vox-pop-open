@@ -63,4 +63,5 @@ CRM that grooms itself instead of rotting into a junk drawer.
 - **Research only:** An open (possibly AT-Proto) spam-number directory — risk-first; not committed.
 
 **North star (years out):** infrastructure a telecom could adopt to sunset legacy voice. Framing
-only.
+only — the feasibility assessment and the identity thesis behind it are in
+[`specs/future/telecom-identity.md`](../specs/future/telecom-identity.md) (design only, not committed).

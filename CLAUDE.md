@@ -195,6 +195,7 @@ Read these architectural and setup documents to understand different parts of th
 *   **Android Call-Killer & Contacts CRM App**: Read `specs/future/mobile-app.md`
 *   **Contact Creation (naming callers + manual contacts)**: Read `specs/future/contact-creation.md`
 *   **Cloud Call Routing (CFU capture-all + SIP/DID identity)**: Read `specs/future/cloud-call-routing.md`
+*   **Telecom Voicemail as an Identity Wedge (carrier deployment + DID attestation)**: Read `specs/future/telecom-identity.md`
 *   **Scheduled Callback Escape Hatch**: Read `specs/future/callback-scheduling.md`
 *   **Upload Anti-Virus Scanning (ClamAV)**: Read `specs/future/upload-scanning.md`
 

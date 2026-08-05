@@ -159,4 +159,91 @@ export const marketingCopy = {
             ctaText: 'Contact Sales',
         },
     },
+
+    /**
+     * MVNO / carrier segment page (`/mvno`).
+     *
+     * Deliberately **not** linked from `SiteHeader` — the carrier deployment
+     * model is design-stage (`specs/future/telecom-identity.md`), so this is a
+     * direct-link page for sales outreach rather than site-wide positioning.
+     * Add a nav entry when the deployment story ships.
+     *
+     * Copy discipline: what ships today (the voicemail pipeline, transcription,
+     * the inbox) is stated plainly; everything still being designed — carrier
+     * deployment, bulk provisioning, verified identity — is marked
+     * forward-looking in the copy itself, following the `growth.valueProps`
+     * precedent ("on the roadmap — talk to us"). Do not promote a roadmap item
+     * to present tense here without checking the spec first.
+     */
+    mvno: {
+        hero: {
+            badge: 'For MVNOs and Carriers',
+            headline: 'Every MVNO resells the same network.',
+            headlineFaded: 'Voicemail is yours to change.',
+            subheadline:
+                'Your subscribers ignore the voicemail you already pay to operate. Replace it with async voice they actually use — recorded against your greeting, transcribed, and answered from an inbox instead of a keypad.',
+            cta: 'Talk to us',
+            secondaryCta: 'See the product',
+        },
+        valueProps: [
+            {
+                icon: 'Signal' as const,
+                iconBg: 'bg-info/10 text-info',
+                title: 'Differentiation you actually control',
+                description:
+                    'Wholesale rates, coverage and handsets are set by the network you resell. Voicemail is one of the few subscriber-facing surfaces that is genuinely yours — and it is the one nobody has meaningfully improved since the answering machine.',
+            },
+            {
+                icon: 'Server' as const,
+                iconBg: 'bg-success/10 text-success',
+                title: 'You already run the hard part',
+                description:
+                    'Provisioning, porting and lifecycle events live in your BSS/OSS, not ours. Our telephony tier is provider-agnostic by design — it speaks an internal call-instruction format, not one vendor\'s dialect — so the integration is a routing change and a mailbox lookup.',
+            },
+            {
+                icon: 'BadgeCheck' as const,
+                iconBg: 'bg-destructive/10 text-destructive',
+                title: 'A verified identity layer, as a byproduct',
+                description:
+                    'Replacing voicemail means resolving every subscriber to a durable identity — which is the groundwork for verification services you could offer well beyond the mailbox. This part is still in design; talk to us about where it would fit your roadmap.',
+            },
+        ],
+        integration: {
+            title: 'What the integration looks like',
+            subtitle:
+                'Four steps, none of which ask you to change how calls reach your network.',
+            steps: [
+                {
+                    number: '01',
+                    title: 'Point voicemail at us',
+                    description:
+                        'Your switch forwards on busy, no-answer or unconditional — whatever you route today. We answer as a terminating service; origination, E911 and attestation stay yours.',
+                },
+                {
+                    number: '02',
+                    title: 'We greet, record and transcribe',
+                    description:
+                        'Subscribers get their own greeting, or a stock one you brand. Every message is transcribed automatically, so voicemail becomes something you read at a glance instead of something you dial into.',
+                },
+                {
+                    number: '03',
+                    title: 'Messages land in an inbox',
+                    description:
+                        'Searchable, shareable, and answerable with a voice reply rather than a callback. Web today; a native subscriber app is on the roadmap.',
+                },
+                {
+                    number: '04',
+                    title: 'Deployed in your environment',
+                    description:
+                        'A dedicated instance rather than shared multi-tenant infrastructure, so residency and retention stay under your policy. Deployment model is in design — this is the conversation we want to have with you.',
+                },
+            ],
+        },
+        cta: {
+            headline: 'Voicemail is the last thing on your roadmap. It should not be.',
+            subheadline:
+                'It is the one service every subscriber has, nobody enjoys, and you are already paying to run. We would like to hear how yours works today.',
+            ctaText: 'Talk to us',
+        },
+    },
 };
