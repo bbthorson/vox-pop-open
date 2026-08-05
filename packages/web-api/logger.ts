@@ -1,5 +1,4 @@
 import { pino } from 'pino';
-import { randomUUID } from 'node:crypto';
 
 /**
  * pino logger for apps/web. Emits single-line JSON to stdout; Cloud Logging
@@ -23,9 +22,17 @@ const logger = pino({
  * Generate a request correlation ID. Used in withErrorHandler and other
  * server-side request paths to stamp logs with a stable ID for support
  * correlation. Aligned with core-api (full UUID) so IDs match across hops.
+ *
+ * Uses the Web Crypto global rather than `node:crypto`. This module is reached
+ * from `server-proxy-timing.ts`, which `apps/web/src/instrumentation.ts` imports
+ * — and Next compiles instrumentation for the edge runtime as well as Node,
+ * where a `node:` scheme import is unresolvable and fails the build. The global
+ * is present in Node 18+, the Next edge runtime, and Cloudflare Workers (which
+ * matters because this package is also shared with apps/public), and
+ * `crypto.randomUUID()` returns the same v4 UUID string.
  */
 export function correlationId(): string {
-    return randomUUID();
+    return crypto.randomUUID();
 }
 
 export default logger;
