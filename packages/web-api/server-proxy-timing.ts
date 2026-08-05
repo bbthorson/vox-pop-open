@@ -1,6 +1,7 @@
 import 'server-only';
 import { cache } from 'react';
 import logger, { correlationId } from './logger';
+import { runtimeRegistry } from './runtime-registry';
 
 /**
  * Request-scoped render ID. React's `cache()` memoizes per-request during
@@ -36,8 +37,6 @@ const getRenderId = cache(() => correlationId());
  */
 type RouteResolver = () => string | Promise<string>;
 
-let routeResolver: RouteResolver | null = null;
-
 /**
  * Register how to label the current route in `[serverProxy]` timing logs.
  *
@@ -47,7 +46,11 @@ let routeResolver: RouteResolver | null = null;
  * logs; they just bucket under `route: 'unknown'`.
  */
 export function setRouteResolver(resolver: RouteResolver): void {
-    routeResolver = resolver;
+    // Shared runtime registry, not module state — see runtime-registry.ts. This
+    // resolver going missing only mislabels a log line, but it is registered from
+    // the same `register()` as the bearer-token resolver, so a silent `unknown`
+    // here is the visible tell that the auth one is also unregistered.
+    runtimeRegistry().routeResolver = resolver;
 }
 
 /**
@@ -59,6 +62,7 @@ export function setRouteResolver(resolver: RouteResolver): void {
  * middleware land here too; the aggregation query treats it as a no-op bucket.
  */
 const getRoute = cache(async (): Promise<string> => {
+    const routeResolver = runtimeRegistry().routeResolver;
     if (!routeResolver) return 'unknown';
     try {
         return await routeResolver();

@@ -32,6 +32,7 @@ vi.mock('./logger', () => ({
 }));
 
 import { withTiming, setRouteResolver } from './server-proxy-timing';
+import { resetRuntimeRegistry } from './runtime-registry';
 
 describe('withTiming', () => {
     beforeEach(() => {
@@ -97,6 +98,13 @@ describe('withTiming', () => {
     it('falls back to route "unknown" when no resolver is registered', async () => {
         // The apps/public case: Astro on Workers has no `next/headers` and
         // registers nothing, so timing logs must still emit rather than throw.
+        //
+        // `vi.resetModules()` alone no longer clears the resolver: it lives on a
+        // globalThis registry so that registration crosses webpack bundles in a
+        // Next production build (see runtime-registry.ts — a module-level `let`
+        // caused the 2026-08-05 dashboard lockout). Surviving a module reset is
+        // the point of that design, so unregistering is now explicit.
+        resetRuntimeRegistry();
         vi.resetModules();
         const fresh = await import('./server-proxy-timing');
 

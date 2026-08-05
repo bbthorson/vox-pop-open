@@ -122,6 +122,36 @@ describe('serverProxy transport (getJson)', () => {
         expect(fetchMock.mock.calls[0][1].headers).toEqual({});
     });
 
+    it('honors a resolver registered through a DIFFERENT module instance', async () => {
+        // Regression cover for the 2026-08-05 dashboard lockout.
+        //
+        // apps/web registers the resolver from `instrumentation.ts`; renders read
+        // it back from page code. A Next production build compiles those into
+        // separate webpack bundles, each with its own copy of this module — so
+        // when the resolver lived in a module-level `let`, registration was
+        // invisible to the reader. `resolveBearerToken()` then returned its
+        // anonymous default and every authenticated BFF call went out with no
+        // Authorization header, 401'ing the whole dashboard.
+        //
+        // A re-imported module is the unit-test stand-in for that second bundle.
+        vi.resetModules();
+        const otherInstance = await import('./server-proxy-http');
+        expect(otherInstance.httpImpl).not.toBe(httpImpl);
+
+        // Register on the OTHER instance (the "instrumentation" side)…
+        otherInstance.setBearerTokenResolver(() => 'token-from-instrumentation');
+
+        const fetchMock = okJson(null);
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        // …and read through THIS one (the "render" side).
+        await httpImpl.feeds!.getCachedHandleResolution!('cross-bundle');
+
+        expect(fetchMock.mock.calls[0][1].headers).toEqual({
+            authorization: 'Bearer token-from-instrumentation',
+        });
+    });
+
     it('throws on a non-ok response', async () => {
         sessionAbsent();
         global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 503, json: async () => ({}) }) as unknown as typeof fetch;

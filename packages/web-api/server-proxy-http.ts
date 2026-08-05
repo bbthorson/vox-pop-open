@@ -1,5 +1,6 @@
 import 'server-only';
 import { cache } from 'react';
+import { runtimeRegistry } from './runtime-registry';
 
 import { z } from 'zod';
 import {
@@ -77,8 +78,6 @@ async function fetchPrompt(promptId: string): Promise<PromptView | null> {
  */
 type BearerTokenResolver = () => string | null | Promise<string | null>;
 
-let bearerTokenResolver: BearerTokenResolver | null = null;
-
 /**
  * Register how to obtain the caller's session token for upstream BFF calls.
  *
@@ -91,7 +90,10 @@ let bearerTokenResolver: BearerTokenResolver | null = null;
  * the BFF's `GET /prompts/{postId}` is `optionalAuth()` for that reason.
  */
 export function setBearerTokenResolver(resolver: BearerTokenResolver): void {
-    bearerTokenResolver = resolver;
+    // Stored on the shared runtime registry, NOT in a module-level `let` — a Next
+    // production build emits several copies of this module and only the registry
+    // is common to all of them. See runtime-registry.ts for the full account.
+    runtimeRegistry().bearerTokenResolver = resolver;
 }
 
 /**
@@ -105,6 +107,7 @@ export function setBearerTokenResolver(resolver: BearerTokenResolver): void {
  * quietly disable the BFF route for every profile read.
  */
 async function resolveBearerToken(): Promise<string | null> {
+    const bearerTokenResolver = runtimeRegistry().bearerTokenResolver;
     if (!bearerTokenResolver) return null;
     try {
         return await bearerTokenResolver();
