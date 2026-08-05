@@ -111,29 +111,19 @@ decision, not on engineering time. A cold session should work these in order:
      read *was* bucketing on Google infra. Fixed by porting the BFF's hardened 2-hop
      `extractClientIp` (+ `TRUSTED_PROXY_HOPS` env override) into
      `packages/web-api/rate-limit.ts`, carrying a self-verifying `xff diagnostic`
-     log. **Confirmed in prod 2026-08-05** — see below.
-
-**✅ Closed 2026-08-05.** The diagnostic had never fired: the only same-origin
-routes still carrying a rate limit are `auth/session` and `atproto/*`, so the line
-emits solely on a sign-in, and there hadn't been one in 14 days. A real sign-in on
-`inbox.voxpop.audio` produced 13 samples, all identical in shape:
-
-```
-xff:      208.80.35.66, 35.219.200.205, 192.178.13.x
-clientIp: 208.80.35.66
-```
-
-**Three entries** (`client, GCLB, GFE`) — settling the 2-vs-3 question the
-`remoteIp` sample couldn't — so the default `TRUSTED_PROXY_HOPS=2` lands exactly
-on the client. Every sample extracted a real public IP; none showed a Google infra
-range or `unknown`. The diagnostic is now at `debug` rather than deleted, matching
-the BFF's line: the detector survives a future topology change (raise the level to
-re-arm it) without writing a client IP to Cloud Logging on every rate-limited
-request.
-3. **Launch track (own effort, gated on Twilio setup).**
-   - **Telephony deploy** — `deploy-telephony.yml` + the
-     `NEXT_PUBLIC_TELEPHONY_BASE_URL` landmine + Twilio secrets. *(The
-     Relationships-tab Cause 2 that used to ride here is **fixed** — see § Cause 2.)*
+     log. **✅ Confirmed in prod 2026-08-05** — a real sign-in emitted a 3-entry
+     chain (`client, GCLB, GFE`), so 2 hops lands exactly on the client and every
+     sample extracted a real public IP. Diagnostic downgraded to `debug`. Full
+     capture in § apps/web and the BFF disagreed on the trusted-proxy hop count.
+   - ✅ **`videoService` ffmpeg fallback wired 2026-08-05** — the promised
+     retry now exists (`renderWithTextFallback`), so a font-less environment
+     degrades to waveform-only instead of losing the video.
+   - ✅ **`ListenDot.togglePlayback` error path 2026-08-05** — a rejected
+     `play()` was an unhandled rejection and a dead button; now caught, surfaced,
+     and retryable.
+3. **Launch track — ✅ complete 2026-08-05.** Telephony is deployed, wired, and
+   verified by real calls landing as reply posts; see § Telephony. *(The
+   Relationships-tab Cause 2 that used to ride here is **fixed** — see § Cause 2.)*
 4. **Parked — no action until a named trigger fires.** Everything under *Deferred
    by design / Migrations / Features* and the *Open Design Questions* table. Leave
    them; they're correctly deferred.
