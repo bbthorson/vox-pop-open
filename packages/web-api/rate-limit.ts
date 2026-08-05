@@ -269,15 +269,22 @@ export async function rateLimit(
     }
 
     const ip = extractClientIp(req);
-    // Self-verifying diagnostic for the 2026-07-21 hop-count port: emit the raw
-    // XFF chain + the IP we extracted so the first real request confirms the
-    // TRUSTED_PROXY_HOPS offset against this backend's actual App Hosting chain
-    // (the `remoteIp` sample proved the topology but not the header's entry
-    // count). `clientIp` should be a diverse public client IP; if it shows a
-    // Google infra range (35.219.x / 192.178.13.x) or `unknown`, flip
-    // TRUSTED_PROXY_HOPS in apphosting.web.yaml. Mirrors the BFF's H5 probe.
-    // Low volume (pre-beta). Remove/downgrade once confirmed.
-    logger.info(
+    // Hop-count detector for the 2026-07-21 port: emits the raw XFF chain and
+    // the IP we extracted, so a known-source request can re-confirm the
+    // TRUSTED_PROXY_HOPS offset. If `clientIp` starts showing a Google infra
+    // range (35.219.x / 192.178.13.x) or `unknown`, flip TRUSTED_PROXY_HOPS in
+    // apphosting.web.yaml. Mirrors the BFF's H5 probe.
+    //
+    // CONFIRMED 2026-08-05 by a real sign-in: the chain is 3 entries
+    // (`208.80.35.66, 35.219.200.205, 192.178.13.x`) and the default 2 hops
+    // lands exactly on the client — settling the 2-vs-3 entry-count question
+    // the `remoteIp` sample couldn't.
+    //
+    // At DEBUG since that confirmation, matching the BFF's line: at info this
+    // wrote a client IP to Cloud Logging on every rate-limited request, which
+    // is retained PII nobody is reading. Kept rather than deleted so the
+    // detector survives; raise the level to re-arm it.
+    logger.debug(
         { xff: req.headers.get('x-forwarded-for'), clientIp: ip },
         '[rate-limit] xff diagnostic',
     );

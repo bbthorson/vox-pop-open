@@ -21,15 +21,15 @@ vi.mock('react', async () => {
 // state (like mockLoggerInfo) must be declared via vi.hoisted() to be
 // available when the factory runs.
 const { mockLoggerInfo } = vi.hoisted(() => ({ mockLoggerInfo: vi.fn() }));
-vi.mock('./logger', () => ({
-    default: {
-        info: mockLoggerInfo,
-        warn: vi.fn(),
-        error: vi.fn(),
-        debug: vi.fn(),
-    },
-    correlationId: () => 'test-render-id',
-}));
+vi.mock('./logger', async () => {
+    const { loggerMock } = await import('./test/logger-mock');
+    // Only `info` is asserted on here (the timing line); the rest of the pino
+    // surface comes from the shared helper so it can't drift.
+    return {
+        default: { ...loggerMock(), info: mockLoggerInfo },
+        correlationId: () => 'test-render-id',
+    };
+});
 
 import { withTiming, setRouteResolver } from './server-proxy-timing';
 import { resetRuntimeRegistry } from './runtime-registry';

@@ -31,9 +31,9 @@ readable once it hit 1,650 lines, 85% of which was archaeology.
 | # | Item | State | What it actually needs |
 |---|------|-------|------------------------|
 | — | Relationships tab surfaces nothing | Explained — expected; latent bug fixed | Nothing; Cause 1 self-resolves on first real reply, Cause 2 fixed 2026-07-22 |
-| — | Telephony deploy | ◑ Deployed + configured (re-verified 2026-08-05) | Point the Twilio console webhook, then one real call to verify E2E |
+| — | Telephony deploy | ✅ Closed 2026-08-05 | Verified by real traffic: 5× `voicemail written as a reply post` + 5× SMS invite in the service log; webhook is pointed |
 | — | CRM notes/tags silently 404'd | ✅ Fixed 2026-07-25 | `apps/relationships` folded into the BFF at `/api/v1/people/*`; service deleted |
-| — | XFF trusted-proxy hop count | ◑ Fix shipped; diagnostic has never fired | Sign in on prod once to emit the `xff diagnostic` line, read it, delete it |
+| — | XFF trusted-proxy hop count | ✅ Confirmed in prod 2026-08-05 | Real sign-in emitted a 3-entry chain; 2 hops lands on the client. Diagnostic downgraded to `debug` |
 | **#8b** waveform | Dead trigger cluster deleted | ✅ Done 2026-07-21 | Deleted (1,843 lines) + 6 fns undeployed; liveness confirmed dead |
 | **#8b** video | Video stays app-tier | ✅ Decided 2026-07-21 | Antiphony is waveform-only forever; keep `videoService`; optional `embed.waveform`-consume rewire |
 | — | Per-prompt/profile **OG images** are gone | Regression, found 2026-08-02 auditing the Astro migration | Both `opengraph-image.tsx` routes were Next `ImageResponse` handlers, deleted in the migration with no replacement — shared prompt links now unfurl with no image, and oEmbed's `thumbnail_url` (which pointed at them) had to be dropped rather than advertise a 404. Restoring needs a Workers-compatible renderer (satori + resvg-wasm) since `next/og` cannot run here |
@@ -111,17 +111,25 @@ decision, not on engineering time. A cold session should work these in order:
      read *was* bucketing on Google infra. Fixed by porting the BFF's hardened 2-hop
      `extractClientIp` (+ `TRUSTED_PROXY_HOPS` env override) into
      `packages/web-api/rate-limit.ts`, carrying a self-verifying `xff diagnostic`
-     log. **Remaining: after deploy, read that log once to confirm the extracted
-     `clientIp` is a real client (settles the 2-vs-3 XFF-entry-count question the
-     `remoteIp` sample couldn't), then remove/downgrade the diagnostic.**
+     log. **Confirmed in prod 2026-08-05** — see below.
 
-**Blocked on traffic, not on engineering (checked 2026-08-05).** The diagnostic is
-deployed and live (`packages/web-api/rate-limit.ts:282`, `logger.info`), but a
-Cloud Logging search over the `vox-pop` backend returned **zero** `xff diagnostic`
-entries in 14 days. Nothing is broken — the only same-origin routes still carrying
-a rate limit are `auth/session` and `atproto/*`, so the line emits solely on a
-sign-in, and there hasn't been one. **To close: sign in on `inbox.voxpop.audio`
-once, read the single log line, then delete the diagnostic.**
+**✅ Closed 2026-08-05.** The diagnostic had never fired: the only same-origin
+routes still carrying a rate limit are `auth/session` and `atproto/*`, so the line
+emits solely on a sign-in, and there hadn't been one in 14 days. A real sign-in on
+`inbox.voxpop.audio` produced 13 samples, all identical in shape:
+
+```
+xff:      208.80.35.66, 35.219.200.205, 192.178.13.x
+clientIp: 208.80.35.66
+```
+
+**Three entries** (`client, GCLB, GFE`) — settling the 2-vs-3 question the
+`remoteIp` sample couldn't — so the default `TRUSTED_PROXY_HOPS=2` lands exactly
+on the client. Every sample extracted a real public IP; none showed a Google infra
+range or `unknown`. The diagnostic is now at `debug` rather than deleted, matching
+the BFF's line: the detector survives a future topology change (raise the level to
+re-arm it) without writing a client IP to Cloud Logging on every rate-limited
+request.
 3. **Launch track (own effort, gated on Twilio setup).**
    - **Telephony deploy** — `deploy-telephony.yml` + the
      `NEXT_PUBLIC_TELEPHONY_BASE_URL` landmine + Twilio secrets. *(The
@@ -204,7 +212,7 @@ launch.
 
 ---
 
-## Telephony — deployed manually; secret-binding + config remain — `[issue]`
+## Telephony — deployed, wired, and verified by real calls — ✅ closed 2026-08-05
 
 `apps/telephony/` is a complete hexagonal Hono deployable (adapters, middleware,
 its own `system-auth`, tests) whose only upstream is the BFF.
@@ -278,23 +286,39 @@ is close to a copy of `deploy-bff.yml`.
       folded into the BFF 2026-07-25). Canonical value in
       [`docs/telephony-setup.md`](telephony-setup.md) § Deploy prerequisites
       (item 3).
-- [ ] **Point the Twilio console webhook at `…/webhooks/sip`** — the one ops step
-      left, and not verifiable from the repo or from `gcloud` (it lives in the
-      Twilio console). See [`docs/telephony-setup.md`](telephony-setup.md)
+- [x] **Point the Twilio console webhook at `…/webhooks/sip` (confirmed 2026-08-05)**
+      — not verifiable from the repo or from `gcloud` (it lives in the Twilio
+      console), but the service logs prove it: Twilio would never have reached
+      `/webhooks/sip` otherwise. See [`docs/telephony-setup.md`](telephony-setup.md)
       § Deploy prerequisites.
-- [ ] Verify call forwarding end-to-end from Settings — place a real call to
-      `+12628103616` and confirm the reply lands.
+- [x] **End-to-end verified (confirmed by Brad 2026-08-05; logs date it earlier).**
+      The `vox-pop-telephony` service log carries the whole loop, five times over:
+      `[IVR] voicemail written as a reply post` ×5 and `[IVR SMS] Invite sent` ×5,
+      plus one `[Twilio] Placed verification call`. Real calls arrive, get routed
+      by the IVR, land as reply posts in the inbox, and the caller gets the
+      follow-up SMS.
 
-**Status re-verified 2026-08-05.** The service is not just deployed but *current*:
-revision built from `7ca4d867` (2026-08-05T02:33Z), all four secrets bound
-(`SYSTEM_AUTH_TOKEN` + the three Twilio values), `TWILIO_PHONE_NUMBER` = 
-`+12628103616`. The earlier Twilio error-22300 blocker (account couldn't provision
-long-code numbers) is resolved — the number exists. Everything above the console
-webhook is done; this item is one phone call from closed.
+**✅ Closed 2026-08-05.** The service is deployed, *current* (revision built from
+`7ca4d867`, 2026-08-05T02:33Z), all four secrets bound (`SYSTEM_AUTH_TOKEN` + the
+three Twilio values), `TWILIO_PHONE_NUMBER` = `+12628103616`, and verified by real
+traffic. The earlier Twilio error-22300 blocker (account couldn't provision
+long-code numbers) is resolved.
 
-Note `ConnectorTypeSchema` is `z.ZodEnum<["telephony"]>` — telephony is the *only*
-connector type, so the BFF's whole connector control plane is currently serving
-one connector whose service isn't reachable.
+**One behaviour worth knowing, working as designed.** Over the same log window,
+`[audio] prompt audio is not a Twilio-playable type` fired 10×, but
+`[IVR] rendition not ready; warming cache and speaking title this call` only 2×.
+Read together that says: the creator's raw prompt audio is **never** directly
+playable by Twilio (it's WebM/Opus), so *every* call depends on the rendition
+service — and it's working, hitting cache 8 times out of 10. The 2 misses are the
+documented first-call-after-a-prompt-changes degradation (`ivr-service.ts:289`),
+where the caller hears the title spoken rather than the recording. Not a bug, but
+it means the rendition service is load-bearing for telephony, not a fallback. It's
+the same raw-WebM/Opus root cause as § Data export's "transcode on download".
+
+Note `ConnectorTypeSchema` is `z.ZodEnum<["telephony"]>` — telephony is still the
+*only* connector type, so the BFF's connector control plane serves exactly one
+connector. That's now a shape observation rather than a risk: the one connector
+works end to end.
 
 ---
 
@@ -326,14 +350,14 @@ in from the right, plus the IPv4-mapped-IPv6 unwrap, with a `TRUSTED_PROXY_HOPS`
 env override so a topology change is a config flip. The two implementations now
 mirror each other (comments cross-reference).
 
-**One thing the `remoteIp` sample can't settle:** whether apps/web's XFF *header*
-carries 2 entries (`client, GCLB`) or 3 (`client, GCLB, GFE`) — that decides
-whether 2 hops lands exactly on the client. So the fix ships a self-verifying
-`[rate-limit] xff diagnostic` log (mirrors the BFF's H5 probe). **Post-deploy
-TODO:** read one real chain from the `vox-pop` backend logs — if `clientIp` is a
-diverse public IP, confirmed; if it's still a Google range or `unknown`, flip
-`TRUSTED_PROXY_HOPS` in `apphosting.web.yaml` (no redeploy). Then remove/downgrade
-the diagnostic.
+**The one thing the `remoteIp` sample couldn't settle** was whether apps/web's XFF
+*header* carries 2 entries (`client, GCLB`) or 3 (`client, GCLB, GFE`) — which
+decides whether 2 hops lands exactly on the client. The fix shipped a
+self-verifying `[rate-limit] xff diagnostic` log (mirroring the BFF's H5 probe) to
+answer it. **Answered 2026-08-05: 3 entries, and 2 hops is correct** — see the
+Executive summary's XFF entry for the captured chain. Diagnostic downgraded to
+`debug`; flipping `TRUSTED_PROXY_HOPS` in `apphosting.web.yaml` remains a config
+change with no redeploy if the topology ever moves.
 
 ---
 

@@ -13,9 +13,12 @@ import { NextRequest } from 'next/server';
 
 vi.mock('server-only', () => ({}));
 
-vi.mock('./logger', () => ({
-    default: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
-}));
+// Whole pino surface, so moving a log line between levels never breaks a test
+// that isn't about logging — see the helper for the failure that prompted it.
+vi.mock('./logger', async () => {
+    const { loggerMock } = await import('./test/logger-mock');
+    return { default: loggerMock() };
+});
 
 import { rateLimit, RATE_LIMITS, bucketFor, extractClientIp } from './rate-limit';
 

@@ -32,9 +32,10 @@ vi.mock('./session-verifier', () => ({
     },
 }));
 
-vi.mock('./logger', () => ({
-    default: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
-}));
+vi.mock('./logger', async () => {
+    const { loggerMock } = await import('./test/logger-mock');
+    return { default: loggerMock() };
+});
 
 const originalFetch = global.fetch;
 let fetchMock: ReturnType<typeof vi.fn>;
