@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { FirestoreTimestampSchema } from './records';
+import { FirestoreTimestampSchema, httpsUrl } from './records';
 import { ProfileViewBasicSchema, ProfileViewSelfSchema } from './views';
 
 // #region DTOs (Public API Contracts)
@@ -23,7 +23,7 @@ export type PublicProfileDto = z.infer<typeof PublicProfileDtoSchema>;
  */
 export const PublicReplyDtoSchema = z.object({
     id: z.string(),
-    audioUrl: z.string().url(),
+    audioUrl: httpsUrl(),
     duration: z.number().optional(),
     createdAt: FirestoreTimestampSchema,
     transcription: z.string().optional(),

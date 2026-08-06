@@ -23,6 +23,7 @@
 import noSuccessEnvelopeExtras from "./no-success-envelope-extras.mjs";
 import requireSuccessEnvelope from "./require-success-envelope.mjs";
 import useCreateAppRoute from "./use-create-app-route.mjs";
+import preferHttpsUrl from "./prefer-https-url.mjs";
 
 /** @type {import("eslint").ESLint.Plugin} */
 const plugin = {
@@ -31,6 +32,7 @@ const plugin = {
         "no-success-envelope-extras": noSuccessEnvelopeExtras,
         "require-success-envelope": requireSuccessEnvelope,
         "use-create-app-route": useCreateAppRoute,
+        "prefer-https-url": preferHttpsUrl,
     },
 };
 

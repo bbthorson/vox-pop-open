@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ConnectorConfigRecordSchema, FirestoreTimestampSchema } from './types/records';
+import { ConnectorConfigRecordSchema, FirestoreTimestampSchema, httpsUrl } from './types/records';
 import { AudioEmbedSchema, ReplyRefSchema, AudioPostViewSchema } from './types/audio';
 import { ProfileViewSelfSchema } from './types/views';
 
@@ -101,7 +101,7 @@ export const CreatePromptRequestSchema = z.object({
   // still read cleanly — this only gates new writes.)
   title: z.string().min(3).max(80),
   description: z.string().max(200).optional(),
-  audioUrl: z.string().url().or(z.literal('')),
+  audioUrl: httpsUrl().or(z.literal('')),
   setAsGreeting: z.union([z.boolean(), z.string().transform(val => val === 'true')]).optional(),
   /** Explicit org context override (normally inferred from auth.currentOrg) */
   orgId: z.string().nullable().optional(),
@@ -111,7 +111,7 @@ export const UpdateProfileRequestSchema = z.object({
   handle: z.string().min(3).max(20).regex(/^[a-zA-Z0-9_]+$/).optional(),
   displayName: z.string().max(50).optional(),
   bio: z.string().max(160).optional(),
-  avatarUrl: z.string().url().nullable().optional(),
+  avatarUrl: httpsUrl().nullable().optional(),
   usageIntent: z.string().max(200).nullable().optional(),
   /**
    * Personal website surfaced on the public profile. Accepts a URL, empty
@@ -119,13 +119,13 @@ export const UpdateProfileRequestSchema = z.object({
    * value stored on `UserRecord` (which requires `.url() | null`) round-trips
    * cleanly through `UserRecordSchema.parse` on subsequent reads.
    */
-  website: z.union([z.string().url(), z.literal(''), z.null()])
+  website: z.union([httpsUrl(), z.literal(''), z.null()])
     .optional()
     .transform((v) => (v === '' ? null : v)),
   /** Up to 5 public links (label + URL) shown under the bio. */
   links: z.array(z.object({
     label: z.string().min(1).max(40),
-    url: z.string().url(),
+    url: httpsUrl(),
   })).max(5).optional(),
   /** When true, surfaces the linked Bluesky identity on the public profile. */
   showBlueskyPublicly: z.boolean().optional(),
@@ -146,19 +146,22 @@ export const BadgeResetRequestSchema = z.object({
 export const CreateOrgRequestSchema = z.object({
   name: z.string().min(3).max(50),
   slug: z.string().min(3).max(30).regex(/^[a-z0-9-]+$/),
-  avatarUrl: z.string().url().optional(),
-  websiteUrl: z.string().url().optional(),
+  avatarUrl: httpsUrl().optional(),
+  websiteUrl: httpsUrl().optional(),
   // 500 chars — enough for a multi-sentence blurb, prevents multi-MB writes.
   description: z.string().max(500).optional(),
 });
 
 export const UpdateOrgRequestSchema = z.object({
+  // NOT nullable: `OrganizationRecordSchema.name`/`description` are non-null,
+  // and `updateOrganization` only filters `undefined` — a `null` here would be
+  // written through and then fail every subsequent `OrganizationRecordSchema.parse`.
   name: z.string().min(3).max(50).optional(),
   slug: z.string().min(3).max(30).regex(/^[a-z0-9-]+$/).optional(),
   // 500 chars — matches CreateOrgRequestSchema.description.
   description: z.string().max(500).optional(),
-  avatarUrl: z.string().url().nullable().optional(),
-  websiteUrl: z.string().url().nullable().optional(),
+  avatarUrl: httpsUrl().nullable().optional(),
+  websiteUrl: httpsUrl().nullable().optional(),
   billingEmail: z.string().email().nullable().optional(),
   // 253 chars — the DNS spec maximum for a fully-qualified domain name.
   domain: z.string().max(253).nullable().optional(),
@@ -200,6 +203,9 @@ export const ConnectorConfigUpdateSchema = ConnectorConfigInputSchema.partial();
 // schema in core-api's people.ts notes route (notes ≤10K; ≤50 tags, each ≤64
 // chars). Every field optional so partial merge-writes don't clobber the others.
 export const PersonNotesUpdateSchema = z.object({
+  // NOT nullable: `PersonEnrichmentRecordSchema.notes`/`displayName` are
+  // non-null and `setNotes` passes the update straight through. Clearing is
+  // done with '' (see the comment below), not `null`.
   notes: z.string().max(10_000).optional(),
   tags: z.array(z.string().max(64)).max(50).optional(),
   // The viewer's own label for this person. Merge-write like the others:

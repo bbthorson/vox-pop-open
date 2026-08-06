@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { FirestoreTimestampSchema, OrganizationRecordSchema, OrganizationMemberRecordSchema, OrgInviteRecordSchema, PromptRecordSchema, ReplyRecordSchema } from './records';
+import { FirestoreTimestampSchema, OrganizationRecordSchema, OrganizationMemberRecordSchema, OrgInviteRecordSchema, PromptRecordSchema, ReplyRecordSchema, httpsUrl } from './records';
 
 /**
  * Layered Profile Views
@@ -285,7 +285,7 @@ export const ReplyViewSchema = z.object({
     // it replaces `audioUrl` for downstream players when present.
     // `enhancedStoragePath` is private (storage paths are server-side
     // bookkeeping).
-    enhancedAudioUrl: z.string().url().optional(),
+    enhancedAudioUrl: httpsUrl().optional(),
     enhancedStoragePath: z.string().optional(),
     // === Social-share video enrichment (lifted; creator-only) ===
     //
@@ -293,7 +293,7 @@ export const ReplyViewSchema = z.object({
     // the URL points at a generated artifact the creator may share to
     // social media, NOT at content the reply page should render. Status /
     // error / source-audio are job-tracking state.
-    socialVideoUrl: z.string().url().optional(),
+    socialVideoUrl: httpsUrl().optional(),
     socialVideoStoragePath: z.string().optional(),
     socialVideoStatus: z.enum(['pending', 'complete', 'error']).optional(),
     socialVideoError: z.string().optional(),

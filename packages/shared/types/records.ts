@@ -120,7 +120,7 @@ export const UserRecordSchema = z.object({
     /** Short bio/description — nullable for the same reason as displayName. */
     bio: z.string().max(160).nullable().optional(),
     /** URL to avatar image — nullable for the same reason as displayName. */
-    avatarUrl: z.string().url().nullable().optional(),
+    avatarUrl: httpsUrl().nullable().optional(),
     /** Optional personal website surfaced on the public profile. */
     website: httpsUrl().nullable().optional(),
     /** Up to 5 additional public links (label + URL) shown under the bio. */
@@ -164,7 +164,7 @@ export const PromptRecordSchema = z.object({
     /** User who created this prompt (differs from authorId when org-owned) */
     createdBy: z.string().optional(),
     /** URL to the recorded audio file (GCS) */
-    audioUrl: z.string().url().or(z.literal('')),
+    audioUrl: httpsUrl().or(z.literal('')),
     /** AT Protocol blob reference (future replacement for audioUrl) */
     audio: BlobRefSchema.optional(),
     /**
@@ -189,12 +189,22 @@ export const PromptRecordSchema = z.object({
     aiStatus: z.enum(['pending', 'complete', 'error']).optional(),
     aiError: z.string().optional(),
     aiSummary: z.string().optional(),
-    aiLabels: z.array(z.string()).optional(),
+    aiLabels: z.array(z.string().max(64)).max(50).optional(),
     transcription: z.string().optional(),
-    /** Pre-computed waveform peaks (normalized 0–1) for instant audio visualization */
+    /**
+     * Pre-computed waveform peaks (normalized 0–1) for instant audio visualization.
+     *
+     * Deliberately unbounded: this is a **read** schema for existing Firestore
+     * documents, so a value/length assertion here can only turn stored data
+     * into a hard parse failure — it gates no writes. The peak-range
+     * convention isn't settled either (`apps/embed` documents peaks as 0–100
+     * ints on the wire and divides by 100 in `normalizeWaveform`), so a 0–1
+     * bound risks rejecting valid rows. Bound this at the write path, and only
+     * after auditing what's actually stored.
+     */
     waveformPeaks: z.array(z.number()).optional(),
     /** Social Share Video Fields */
-    socialVideoUrl: z.string().url().optional(),
+    socialVideoUrl: httpsUrl().optional(),
     socialVideoStoragePath: z.string().optional(),
     socialVideoStatus: z.enum(['pending', 'complete', 'error']).optional(),
     socialVideoError: z.string().optional(),
@@ -221,7 +231,7 @@ export const ReplyRecordSchema = z.object({
     /** The User who replied. @see UserRecord */
     authorId: z.string(),
     /** URL to the recorded audio file (GCS) */
-    audioUrl: z.string().url(),
+    audioUrl: httpsUrl(),
     /** AT Protocol blob reference (future replacement for audioUrl) */
     audio: BlobRefSchema.optional(),
     /** Server timestamp of creation */
@@ -288,7 +298,7 @@ export const ReplyEnrichmentRecordSchema = z.object({
 
     // --- Voice isolation (ElevenLabs, paid tier) ---
     /** Noise-reduced audio URL — replaces `audioUrl` for downstream players when present. PUBLIC. */
-    enhancedAudioUrl: z.string().url().optional(),
+    enhancedAudioUrl: httpsUrl().optional(),
     /** Storage path companion to `enhancedAudioUrl` — private. */
     enhancedStoragePath: z.string().optional(),
 
@@ -297,7 +307,7 @@ export const ReplyEnrichmentRecordSchema = z.object({
     // All `socialVideo*` fields are creator-only. The URL points at the
     // generated artifact (a video file the creator can download and post
     // to social media); the reply detail page does NOT render it.
-    socialVideoUrl: z.string().url().optional(),
+    socialVideoUrl: httpsUrl().optional(),
     socialVideoStoragePath: z.string().optional(),
     socialVideoStatus: z.enum(['pending', 'complete', 'error']).optional(),
     socialVideoError: z.string().optional(),
@@ -426,7 +436,7 @@ export const PersonEnrichmentRecordSchema = z.object({
     /** Per-viewer CRM notes about the target. */
     notes: z.string().optional(),
     /** Per-viewer freeform tags about the target. */
-    tags: z.array(z.string()).optional(),
+    tags: z.array(z.string().max(64)).max(50).optional(),
 
     // === Identity-merge: alias set ===
     //
@@ -441,7 +451,7 @@ export const PersonEnrichmentRecordSchema = z.object({
     // sources". See `specs/people-lexicon-prior-art.md`. The People
     // read-path collapses any replier whose "uid:<uid>" appears here into
     // this primary entry. Empty until the merge feature is used.
-    aliases: z.array(z.string()).optional(),
+    aliases: z.array(z.string().max(256)).max(50).optional(),
 
     lastUpdated: FirestoreTimestampSchema.optional(),
 });
@@ -606,7 +616,7 @@ export const OrganizationRecordSchema = z.object({
      */
     slug: z.string().min(3).max(30).regex(/^[a-z0-9-]+$/),
     /** URL to avatar/logo */
-    avatarUrl: z.string().url().optional(),
+    avatarUrl: httpsUrl().optional(),
     /** External website URL */
     websiteUrl: httpsUrl().optional(),
     /** Description or tagline */

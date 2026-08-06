@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { BlobRefSchema } from './blob';
-import { FirestoreTimestampSchema } from './records';
+import { FirestoreTimestampSchema, httpsUrl } from './records';
 import { ProfileViewBasicSchema } from './views';
 
 /**
@@ -126,7 +126,7 @@ export type ProcessingState = z.infer<typeof ProcessingStateSchema>;
  */
 export const AudioEmbedViewSchema = z.object({
     $type: z.literal('dev.antiphony.embed.audio#view'),
-    url: z.string().url(),
+    url: httpsUrl(),
     durationMs: z.number().int().min(0).optional(),
     // `alt`/`waveform` are copied from the stored embed; keep the same bounds
     // so a view can never carry a larger payload than the record allows.
@@ -190,7 +190,7 @@ export const AudioPostRecordSchema = z.object({
     langs: z.array(z.string()).max(3).optional(),
     /** Author-applied self-label values (content warnings). Simplified from the
      *  lexicon's `com.atproto.label.defs#selfLabels` to the bare value strings. */
-    selfLabels: z.array(z.string()).optional(),
+    selfLabels: z.array(z.string().max(64)).max(50).optional(),
     createdAt: FirestoreTimestampSchema,
 }).refine(
     // `kind` is denormalized from `reply` presence at write time; enforce the

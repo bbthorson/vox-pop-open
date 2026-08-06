@@ -1,5 +1,6 @@
 import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { CreateReplyRequestSchema } from 'shared/api-codecs';
+import { httpsUrl } from 'shared/types/records';
 import { postIdFromUri, type AntiphonyPostView } from '../../../lib/antiphony-post-view.js';
 import { ComposedReplyViewSchema, composeRepliesForView, type ComposedReplyView } from '../../../lib/composed-reply-view.js';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
@@ -731,7 +732,7 @@ app.openapi(unreadRoute, async (c) => {
 
 const DownloadResponseSchema = z.object({
     /** Where the browser should fetch the audio from. */
-    url: z.string().url(),
+    url: httpsUrl(),
     /** The name the download should land under, e.g. `my-show-best-take-alice.mp3`. */
     filename: z.string(),
     /** `mp3` when a rendition was served; `original` when falling back to the stored blob. */

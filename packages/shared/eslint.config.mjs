@@ -1,5 +1,6 @@
 import js from "@eslint/js";
 import tseslint from "typescript-eslint";
+import voxPop from "../../eslint-rules/index.mjs";
 
 /**
  * ESLint config for `@vox-pop/shared`.
@@ -18,7 +19,11 @@ export default [
     js.configs.recommended,
     ...tseslint.configs.recommended,
     {
+        plugins: {
+            "vox-pop": voxPop,
+        },
         rules: {
+            "vox-pop/prefer-https-url": "error",
             "no-restricted-imports": ["error", {
                 patterns: [
                     {

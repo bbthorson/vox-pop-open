@@ -1,5 +1,10 @@
 import { z } from 'zod';
 
+// Subpath import, not the `@vox-pop/shared` barrel: this bundle ships into
+// third-party iframes, so pull only the records module rather than the whole
+// index (api-codecs, observability, errors, …).
+import { httpsUrl } from '@vox-pop/shared/types/records';
+
 import { VOXPOP_API_BASE_URL } from './config';
 
 /**
@@ -36,7 +41,7 @@ export class ApiError extends Error {
  * upstream by hydration).
  */
 const AudioEmbedViewSchema = z.object({
-    url: z.string().url(),
+    url: httpsUrl(),
     /** Peaks are 0–100 ints on the wire; embed-ui wants 0–1 (see `toEmbedPrompt`). */
     waveform: z.array(z.number()).nullish(),
 });
