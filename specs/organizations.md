@@ -367,3 +367,106 @@ phase 2 closes it entirely.
 - **No org-owned posts.** Authorship stays individual, permanently. An org is a
   lens over posts, never their author.
 - **No backfill.** Rollups and indexes start empty and fill forward.
+
+---
+
+## 11. Implementation Blueprints (Phases 1 & 2)
+
+Ready-to-use TypeScript and Zod definitions to simplify building Phase 1 & 2.
+
+### 11.1 Schemas & Types (`packages/shared/types/records.ts`)
+
+```typescript
+// Index entry under organizations/{orgId}/prompts/{postId}
+export const OrgPromptIndexRecordSchema = z.object({
+  postId: z.string(),
+  authorUid: z.string(),
+  createdAt: z.string(), // ISO timestamp
+});
+export type OrgPromptIndexRecord = z.infer<typeof OrgPromptIndexRecordSchema>;
+
+// Reverse lookup pointer under prompt_orgs/{postId}
+export const PromptOrgRecordSchema = z.object({
+  orgId: z.string(),
+  authorUid: z.string(),
+  createdAt: z.string(),
+});
+export type PromptOrgRecord = z.infer<typeof PromptOrgRecordSchema>;
+```
+
+### 11.2 Indexing Helpers (`packages/hosted/services/organizations.ts`)
+
+```typescript
+/**
+ * Write org prompt index + reverse pointer on prompt creation (Phase 1).
+ * Transactional batch write to ensure index consistency.
+ */
+export async function indexPromptForOrg(
+  db: Firestore,
+  params: { orgId: string; postId: string; authorUid: string }
+): Promise<void> {
+  const { orgId, postId, authorUid } = params;
+  const createdAt = new Date().toISOString();
+
+  const orgPromptRef = db
+    .collection('organizations')
+    .doc(orgId)
+    .collection('prompts')
+    .doc(postId);
+
+  const reverseRef = db.collection('prompt_orgs').doc(postId);
+
+  const batch = db.batch();
+  batch.set(orgPromptRef, { postId, authorUid, createdAt });
+  batch.set(reverseRef, { orgId, authorUid, createdAt });
+  await batch.commit();
+}
+
+/**
+ * Read page of prompt IDs for an org (Phase 2).
+ */
+export async function getOrgPromptIds(
+  db: Firestore,
+  orgId: string,
+  options: { limit?: number; startAfterCreatedAt?: string } = {}
+): Promise<Array<{ postId: string; createdAt: string }>> {
+  let query = db
+    .collection('organizations')
+    .doc(orgId)
+    .collection('prompts')
+    .orderBy('createdAt', 'desc')
+    .limit(options.limit ?? 20);
+
+  if (options.startAfterCreatedAt) {
+    query = query.startAfter(options.startAfterCreatedAt);
+  }
+
+  const snap = await query.get();
+  return snap.docs.map(doc => ({
+    postId: doc.id,
+    createdAt: doc.data().createdAt,
+  }));
+}
+```
+
+### 11.3 Firestore Security Rules (`firestore.rules`)
+
+```declarative
+// Org prompt index rules
+match /organizations/{orgId}/prompts/{postId} {
+  allow read: if isOrgMember(orgId);
+  allow write: if isOrgMember(orgId);
+}
+
+match /prompt_orgs/{postId} {
+  allow read: if isAuthenticated();
+  allow write: if isAuthenticated();
+}
+
+// Org people rollups
+match /org_people/{orgId}/items/{personUid} {
+  allow read: if isOrgMember(orgId);
+  allow write: if isOrgMember(orgId);
+}
+```
+

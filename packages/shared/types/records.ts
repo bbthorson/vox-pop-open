@@ -280,10 +280,11 @@ export const ReplyEnrichmentRecordSchema = z.object({
     // === AI-enrichment fields (sole source of truth post Stage 4) ===
     //
     // These lifted off canonical in Stage 4 of `specs/ai-enrichment-split.md`.
-    // Writers (`functions/`) route AI updates here via the split-write
-    // helper in `functions/src/services/replyEnrichmentDualWrite.ts`;
-    // readers source them via the hydrator's enrichment branch (see
-    // `packages/core/services/hydration.ts`).
+    // Writers (`functions/`) address this doc directly via
+    // `replyEnrichmentRef` in `functions/src/services/enrichmentStorage.ts`.
+    // (Until 2026-08-06 they went through a field-routing split-write helper,
+    // `replyEnrichmentDualWrite.ts`; it was deleted once its last caller only
+    // ever passed fields that live here, making the routing a no-op.)
 
     // --- AI core (Gemini-generated) ---
     aiStatus: z.enum(['pending', 'complete', 'error', 'skipped_too_short']).optional(),

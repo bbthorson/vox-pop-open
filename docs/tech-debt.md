@@ -44,7 +44,7 @@ if you're looking for one that used to be here.
 | — | **Bulk data export** doesn't exist (per-reply download does) | Step 1 **shipped 2026-08-06**; the privacy-policy risk is closed | Bulk export (audio-only, decided) — status of the "in progress" work unconfirmed — plus two copy edits; see § Data export |
 | — | Dot playback has no seek, speed, or elapsed time | Direction decided (incl. the rotary mapping), not scheduled | The rotary "DJ pad"; 1–2 days on its own. See § Dot playback |
 | — | Org-scoped prompts return viewer-scoped/empty content | **Unblocked 2026-08-06**; designed in `specs/organizations.md` | Phases 1–2 of that spec: write the org→post index, then read it; see § Org-scoped prompts |
-| **Drift #1** | `functions/` outside the adapter layer | ◑ Mostly resolved | Only the live video/org tier-2 code remains as low-pri adapter drift |
+| **Drift #1** | `functions/` outside the adapter layer | ◑ Mostly resolved | Only the live video/org tier-2 code remains as low-pri adapter drift; narrowed by one file 2026-08-06 |
 | — | AT Proto profile import at signup | Optional | One-time seed from the Bluesky profile (3c publish dropped) |
 | — | `[doc-only]` tail | Parked | Named triggers; see § Deferred Migrations / § Deferred Features / § Open Design Questions |
 
@@ -95,9 +95,34 @@ lines, 6 fns undeployed). What remains as genuine adapter-drift is only the **li
 
 **Files (remaining after the deletion):** `functions/src/utils/storage.ts`,
 `functions/src/triggers/organizations.ts` (`onOrgMembershipChanged` — orgs still
-written), `functions/src/services/replyEnrichmentDualWrite.ts` + `videoService.ts`,
-`functions/src/callable/generateVideo.ts` (all three the live app-tier video path).
+written), `functions/src/services/videoService.ts`,
+`functions/src/callable/generateVideo.ts` (the last two the live app-tier video path).
 (`functions/src/admin.ts` is the legitimate Admin SDK init — expected, not drift.)
+
+> **Narrowed 2026-08-06, not resolved.** `replyEnrichmentDualWrite.ts` came off
+> this list — its field-routing existed to split an update map across the
+> canonical and enrichment docs, and its last caller (`generateVideo.ts`) only
+> ever passed `socialVideo*` fields, all of which live on enrichment. It was
+> replaced by `services/enrichmentStorage.ts`, whose `replyEnrichmentRef(db, id)`
+> takes the Firestore handle as an argument instead of reaching for a module
+> singleton — one file less coupled, and the shape an adapter interface would
+> want. **The drift itself is unchanged:** `generateVideo.ts` still imports `db`
+> from `../admin`, `utils/storage.ts` and `videoService.ts` still call
+> `admin.storage()` directly, `triggers/organizations.ts` is untouched, and no
+> adapter interface was introduced. Still blocked on service-to-service DI.
+
+> **Worth knowing before anyone invests in this path:** `generateSocialVideo`
+> reads `prompts/{id}` and `replies/{id}`, and as of 2026-08-06 the only writers
+> to either collection are the dev seed route (`apps/web/src/app/api/seed/route.ts`)
+> and `functions/scripts/backfill-prompt-aggregates.ts`. The callable is
+> therefore inert in production for **both** entity types — not just replies —
+> and has been since canonical posts moved to Antiphony. Reviving it means
+> resolving posts from Antiphony + the enrichment namespace, which is gated on
+> the open "audio storage + signing ownership" decision in
+> [`specs/archive/stream4-forward-plan.md`](../specs/archive/stream4-forward-plan.md)
+> — the same decision that kept `enhancedAudioUrl`/`socialVideo*` off
+> `ReplyAppEnrichmentRecordSchema`. Any greenfield resolution written before that
+> lands is guessing at where the artifacts live.
 
 **Drift:** direct Firebase imports / external-API coupling that should sit behind
 outbound adapter interfaces. **Blocked** on service-to-service DI; `functions/`

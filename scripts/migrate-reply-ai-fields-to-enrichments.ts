@@ -46,10 +46,11 @@ const STRIP_CANONICAL = process.argv.includes('--strip-canonical');
 
 /**
  * The 15 paid-tier AI fields that move to the enrichment namespace.
- * Mirrors `AI_ENRICHMENT_FIELDS` in
- * `functions/src/services/replyEnrichmentDualWrite.ts` MINUS `notes`,
- * which has special handling (see below). Must stay in sync with
- * `ReplyEnrichmentRecordSchema` in packages/shared/types/records.ts.
+ * This list used to mirror `AI_ENRICHMENT_FIELDS` in
+ * `functions/src/services/replyEnrichmentDualWrite.ts` (MINUS `notes`, which
+ * has special handling — see below); that helper was deleted 2026-08-06, so
+ * `ReplyEnrichmentRecordSchema` in packages/shared/types/records.ts is now the
+ * only thing this must stay in sync with.
  *
  * `waveformPeaks` and `audioDurationSec` are deliberately absent — they
  * stay on canonical (ffmpeg outputs, not paid-tier AI; see spec § 5).

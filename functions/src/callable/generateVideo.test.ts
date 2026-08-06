@@ -53,14 +53,16 @@ vi.mock("../services/videoService", () => ({
 
 /** Enrichment docs live in their own store, keyed by reply id. */
 const enrichmentStore: Record<string, Record<string, unknown>> = {};
-const dualWrites: Array<{ id: string; data: unknown }> = [];
+const enrichmentWrites: Array<{ id: string; data: unknown }> = [];
 
-vi.mock("../services/replyEnrichmentDualWrite", () => ({
-    dualWriteReplyUpdate: async (id: string, data: unknown) => {
-        dualWrites.push({ id, data });
-    },
-    replyEnrichmentRef: (id: string) => ({
+vi.mock("../services/enrichmentStorage", () => ({
+    // `db` is injected by the caller now, so the mock takes (and ignores) it.
+    replyEnrichmentRef: (_db: unknown, id: string) => ({
         get: async () => ({ data: () => enrichmentStore[id] }),
+        set: async (data: Record<string, unknown>) => {
+            enrichmentWrites.push({ id, data });
+            enrichmentStore[id] = { ...enrichmentStore[id], ...data };
+        },
     }),
 }));
 
@@ -87,7 +89,7 @@ beforeEach(() => {
     for (const k of Object.keys(store)) delete store[k];
     for (const k of Object.keys(enrichmentStore)) delete enrichmentStore[k];
     canonicalUpdates.length = 0;
-    dualWrites.length = 0;
+    enrichmentWrites.length = 0;
     generateWaveformVideo.mockReset();
     generateWaveformVideo.mockResolvedValue({
         videoUrl: "https://cdn.example.com/v.mp4",
@@ -185,7 +187,7 @@ describe("generateSocialVideo — ownership", () => {
             }),
             "permission-denied",
         );
-        expect(dualWrites).toHaveLength(0);
+        expect(enrichmentWrites).toHaveLength(0);
     });
 });
 
@@ -279,7 +281,7 @@ describe("generateSocialVideo — generation", () => {
             },
         ]);
         expect(result.cached).toBe(false);
-        expect(dualWrites).toHaveLength(0);
+        expect(enrichmentWrites).toHaveLength(0);
     });
 
     it("routes a reply's writes through the split-write helper, not canonical", async () => {
@@ -289,7 +291,7 @@ describe("generateSocialVideo — generation", () => {
         });
 
         expect(canonicalUpdates).toHaveLength(0);
-        expect(dualWrites.map((w) => w.data)).toEqual([
+        expect(enrichmentWrites.map((w) => w.data)).toEqual([
             { socialVideoStatus: "pending" },
             {
                 socialVideoUrl: "https://cdn.example.com/v.mp4",
@@ -391,7 +393,7 @@ describe("generateSocialVideo — failure", () => {
         );
 
         expect(canonicalUpdates).toHaveLength(0);
-        expect(dualWrites[1].data).toEqual({
+        expect(enrichmentWrites[1].data).toEqual({
             socialVideoStatus: "error",
             socialVideoError: "boom",
         });

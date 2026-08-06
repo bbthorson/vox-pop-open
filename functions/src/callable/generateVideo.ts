@@ -3,7 +3,7 @@ import * as logger from "firebase-functions/logger";
 import { db } from "../admin";
 import { generateWaveformVideo } from "../services/videoService";
 import type { AspectRatio } from "../services/videoService";
-import { dualWriteReplyUpdate, replyEnrichmentRef } from "../services/replyEnrichmentDualWrite";
+import { replyEnrichmentRef } from "../services/enrichmentStorage";
 
 /**
  * HTTPS Callable: Generate a social share video for a prompt or reply.
@@ -82,7 +82,7 @@ export const generateSocialVideo = onCall(
             storagePath?: string;
         };
         if (entityType === "reply") {
-            const enrichment = (await replyEnrichmentRef(entityId).get()).data();
+            const enrichment = (await replyEnrichmentRef(db, entityId).get()).data();
             cachedVideo = {
                 url: enrichment?.socialVideoUrl,
                 status: enrichment?.socialVideoStatus,
@@ -124,11 +124,12 @@ export const generateSocialVideo = onCall(
             handle = userDoc.data()?.handle || "anonymous";
         }
 
-        // 6. Mark as pending. For replies the split-write helper routes
-        // socialVideo* fields to the enrichment doc. Prompts don't have
-        // an enrichment doc, so the prompt branch writes canonical only.
+        // 6. Mark as pending. Every socialVideo* field lives on the reply's
+        // enrichment doc post Stage 4 of the AI-enrichment split, so the reply
+        // branch writes there directly. Prompts don't have an enrichment doc,
+        // so the prompt branch writes canonical only.
         if (entityType === "reply") {
-            await dualWriteReplyUpdate(entityId, { socialVideoStatus: "pending" });
+            await replyEnrichmentRef(db, entityId).set({ socialVideoStatus: "pending" }, { merge: true });
         } else {
             await docRef.update({ socialVideoStatus: "pending" });
         }
@@ -158,7 +159,7 @@ export const generateSocialVideo = onCall(
                 socialVideoSourceAudio: data.audioUrl || data.storagePath,
             };
             if (entityType === "reply") {
-                await dualWriteReplyUpdate(entityId, successUpdate);
+                await replyEnrichmentRef(db, entityId).set(successUpdate, { merge: true });
             } else {
                 await docRef.update(successUpdate);
             }
@@ -186,7 +187,7 @@ export const generateSocialVideo = onCall(
                 socialVideoError: (error as Error).message || "Unknown error",
             };
             if (entityType === "reply") {
-                await dualWriteReplyUpdate(entityId, errorUpdate);
+                await replyEnrichmentRef(db, entityId).set(errorUpdate, { merge: true });
             } else {
                 await docRef.update(errorUpdate);
             }
