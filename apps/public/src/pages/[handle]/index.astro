@@ -32,6 +32,8 @@ let profileUser: UserProfileData['profileUser'] | null = null;
 let activePrompts: UserProfileData['allPromptsWithReplies'] = [];
 let orgData: Awaited<ReturnType<typeof serverProxy.feeds.getCachedOrgProfileData>> = null;
 let notFound = false;
+/** Absolute `og:image` — see the prompt page for why it is origin-relative. */
+let ogImage: string | undefined;
 
 const resolution = await serverProxy.feeds.getCachedHandleResolution(handle);
 
@@ -48,6 +50,7 @@ if (!resolution) {
     );
     title = `@${profileUser.handle} | Vox Pop`;
     description = profileUser.bio || `Check out ${profileUser.displayName || '@' + profileUser.handle}'s audio prompts on Vox Pop.`;
+    ogImage = new URL(`/og/${profileUser.handle || handle}.png`, Astro.url).href;
   }
 } else {
   orgData = await serverProxy.feeds.getCachedOrgProfileData(handle);
@@ -56,6 +59,7 @@ if (!resolution) {
   } else {
     title = `${orgData.org.record.name} | Vox Pop`;
     description = orgData.org.record.description || `${orgData.org.record.name} on Vox Pop.`;
+    ogImage = new URL(`/og/${orgData.org.record.slug}.png`, Astro.url).href;
   }
 }
 
@@ -63,10 +67,12 @@ if (notFound) {
   Astro.response.status = 404;
   title = 'Page Not Found | Vox Pop';
   description = 'This handle or page does not exist.';
+  // Drop any card built above — a 404 must not advertise an image.
+  ogImage = undefined;
 }
 ---
 
-<PublicShellLayout title={title} description={description}>
+<PublicShellLayout title={title} description={description} ogImage={ogImage}>
   {notFound ? (
     <NotFoundNotice client:load />
   ) : profileUser ? (

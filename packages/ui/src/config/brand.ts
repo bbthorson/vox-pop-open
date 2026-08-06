@@ -58,9 +58,22 @@ export const BRAND_COLORS = {
 /**
  * Font families used across the brand.
  *
- * Web: loaded via next/font/google in layout.tsx
- * OG images: loaded from public/fonts/ via fetch
+ * Web: loaded from Google Fonts in the page <head>
+ * OG images: loaded from public/fonts/ via the app's own asset store
  * Cloud Functions: bundled in functions/assets/fonts/
+ *
+ * ⚠️ `Rubik-Regular.ttf` under `public/fonts/` is a STATIC INSTANCE (wght=400)
+ * of the variable Rubik, not the variable file its name suggests. The variable
+ * original carries `fvar`/`gvar`/`avar`, and satori's opentype fork throws
+ * parsing the axis table — which took down every OG card. If you ever refresh
+ * that file from Google Fonts, instance it again:
+ *
+ *   fonttools varLib.instancer Rubik.ttf wght=400 --update-name-table
+ *
+ * Full glyph coverage is preserved (885 codepoints — Latin, Cyrillic, Greek,
+ * Hebrew), so do NOT subset it: card text is user content and can be any
+ * script. `functions/assets/fonts/Rubik.ttf` is deliberately untouched — FFmpeg
+ * handles the variable file fine.
  */
 export const BRAND_FONTS = {
     /** Heading font — used for titles, h1-h6 */

@@ -16,10 +16,10 @@ import { BlobRefSchema } from 'shared/types/blob';
 import { TwoDotsAuthProvider, useTwoDotsAuth } from './TwoDotsAuthContext';
 import { AuthGateSheet } from './AuthGateSheet';
 import {
-    ListenDot,
+    AudioDot,
+    DOT_SIZE,
     ReplyDot,
     MergedDotSuccess,
-    DotMark,
     DotPair,
     EditorialDisplay,
     EditorialLede,
@@ -74,7 +74,7 @@ export function PublicPrompt({ user, prompt }: PublicPromptProps) {
     return (
         /* MotionProviderMax belongs HERE, not in ClientProviders.
          *
-         * `@vox-pop/embed-ui` renders `m.*` (ListenDot, ReplyDot, DotMark),
+         * `@vox-pop/embed-ui` renders `m.*` (AudioDot, ReplyDot, DotMark),
          * which needs a LazyMotion ancestor. There is one in ClientProviders,
          * but it never reached this tree: every Astro `client:*` directive
          * mounts its OWN React root, and this component is a separate island
@@ -84,7 +84,7 @@ export function PublicPrompt({ user, prompt }: PublicPromptProps) {
          * (`initial: { opacity: 0 }`) left the Play and Mic icons invisible
          * while the circles and their labels — plain elements — rendered fine.
          *
-         * MAX because this page passes `layoutId` to DotMark/ReplyDot and
+         * MAX because this page passes `layoutId` to AudioDot/ReplyDot and
          * renders MergedDotSuccess, whose success animation is a
          * shared-element handoff. Any other island rendering embed-ui motion
          * primitives needs its own provider for the same reason.
@@ -495,24 +495,18 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
                             <DotPair
                                 orientation="responsive"
                                 listen={
-                                    <DotMark
-                                        variant="filled"
-                                        tone="primary"
-                                        className="size-[clamp(10rem,24dvh,15rem)] md:size-[clamp(12rem,22dvmin,18rem)]"
+                                    <AudioDot
+                                        className={DOT_SIZE.editorialWide}
                                         label="LISTEN"
                                         layoutId="listen-dot"
-                                    >
-                                        {prompt.record.audioUrl ? (
-                                            <ListenDot
-                                                audioUrl={prompt.record.audioUrl}
-                                                peaks={prompt.record.waveformPeaks}
-                                            />
-                                        ) : (
+                                        audioUrl={prompt.record.audioUrl}
+                                        peaks={prompt.record.waveformPeaks}
+                                        fallback={
                                             <div className="text-sm text-ink-muted text-center px-4">
                                                 Text-only prompt
                                             </div>
-                                        )}
-                                    </DotMark>
+                                        }
+                                    />
                                 }
                                 reply={
                                     <ReplyDot

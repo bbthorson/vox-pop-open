@@ -9,7 +9,7 @@ import { Avatar, AvatarFallback } from '@vox-pop/ui/components/ui/avatar';
 import { PanelHeader } from '@/components/layout/PanelHeader';
 import { getInitials } from '@vox-pop/ui/lib/utils/get-initials';
 import { formatDuration } from '@vox-pop/ui/lib/utils';
-import { DotMark, ListenDot } from '@vox-pop/embed-ui';
+import { AudioDot, DOT_SIZE } from '@vox-pop/embed-ui';
 import { NotesField } from '../NotesField';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 
@@ -169,7 +169,7 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
 
                 <div className="p-5 space-y-5">
                     {/* Audio listen-dot — the panel's audio hero. The unified
-                        DotMark + ListenDot stack shared with public pages; here
+                        AudioDot (DotMark + ListenDot) shared with public pages; here
                         it resolves the workspace coral (`--primary`) since the
                         dashboard never carries the editorial overlay. `audioUrl`
                         is required by ReplyRecordSchema, so the truthy guard is
@@ -177,16 +177,16 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                         protecting the download link below. */}
                     {reply.record.audioUrl && (
                         <div className="flex flex-col items-center gap-4 py-2">
-                            <DotMark variant="filled" tone="primary" className="w-40 h-40">
-                                <ListenDot
-                                    audioUrl={reply.record.audioUrl}
-                                    peaks={reply.record.waveformPeaks}
-                                    mediaSession={{
-                                        title: reply.author.displayName || handle,
-                                        artist: 'Vox Pop reply',
-                                    }}
-                                />
-                            </DotMark>
+                            <AudioDot
+                                className={DOT_SIZE.panel}
+                                audioUrl={reply.record.audioUrl}
+                                peaks={reply.record.waveformPeaks}
+                                subject="this reply"
+                                mediaSession={{
+                                    title: reply.author.displayName || handle,
+                                    artist: 'Vox Pop reply',
+                                }}
+                            />
                             <div className="flex items-center gap-3 text-xs text-muted-foreground">
                                 <span className="tabular-nums">{formatDuration(reply.duration ?? 0)}</span>
                                 <span aria-hidden>·</span>

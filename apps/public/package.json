@@ -2,7 +2,7 @@
   "name": "@vox-pop/public",
   "version": "0.1.0",
   "private": true,
-  "description": "Vox Pop marketing site + public capture surface \u2014 an Astro app serving the voxpop.audio apex: landing/pricing/help/legal, plus anonymous-to-read creator profiles, prompt reply-capture pages and oEmbed discovery. Absorbed the former apps/marketing. Pure HTTP client of the Vox Pop BFF (@vox-pop/api) via @vox-pop/web-api; responder phone-OTP auth via @vox-pop/web-auth. Deploys to the Cloudflare Pages project vox-pop-marketing, isolated from the inbox dashboard (apps/web).",
+  "description": "Vox Pop marketing site + public capture surface — an Astro app serving the voxpop.audio apex: landing/pricing/help/legal, plus anonymous-to-read creator profiles, prompt reply-capture pages and oEmbed discovery. Absorbed the former apps/marketing. Pure HTTP client of the Vox Pop BFF (@vox-pop/api) via @vox-pop/web-api; responder phone-OTP auth via @vox-pop/web-auth. Deploys to the Cloudflare Pages project vox-pop-marketing, isolated from the inbox dashboard (apps/web).",
   "scripts": {
     "dev": "astro dev --port 3002",
     "build": "astro build",
@@ -18,6 +18,7 @@
     "@astrojs/react": "^4.2.1",
     "@astrojs/tailwind": "^6.0.0",
     "@radix-ui/react-slot": "^1.1.2",
+    "@resvg/resvg-wasm": "^2.6.2",
     "@tanstack/react-query": "^5.90.12",
     "@vox-pop/design-tokens": "*",
     "@vox-pop/embed-ui": "*",
@@ -32,6 +33,7 @@
     "lucide-react": "^0.470.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "satori": "^0.29.0",
     "tailwind-merge": "^2.5.5",
     "tailwindcss-animate": "^1.0.7",
     "zod": "^3.24.1"

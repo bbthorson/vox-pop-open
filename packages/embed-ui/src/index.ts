@@ -13,6 +13,13 @@
 export { ReplyDot } from './components/ReplyDot';
 export { ListenDot } from './components/ListenDot';
 export type { ListenDotMediaSession } from './components/ListenDot';
+/**
+ * `AudioDot` is what most consumers want: the `DotMark` + `ListenDot` pair
+ * with the text-only fallback and the playback-error notice already wired.
+ * Reach for the bare `ListenDot` only when you're supplying your own circle.
+ */
+export { AudioDot } from './components/AudioDot';
+export type { AudioDotProps } from './components/AudioDot';
 export { RecordingContent } from './components/RecordingContent';
 export type { RecordPhase } from './components/RecordingContent';
 export { DotMark } from './components/DotMark';
@@ -47,6 +54,20 @@ export type {
     AudioRecorderState,
 } from './hooks/use-audio-recorder';
 export { useContainerSize } from './hooks/use-container-size';
+
+// Dot geometry — the shared source of truth for control/glyph sizes and the
+// canonical dot diameters. Exported so consumers stop re-typing `w-40 h-40`
+// and the `size-[clamp(...)]` expressions.
+export {
+    DOT_SIZE,
+    DOT_PRIMARY_CONTROL,
+    DOT_PRIMARY_ICON,
+    DOT_STOP_ICON,
+    DOT_PLAYBACK_ICON_MAX,
+    DOT_PLAYBACK_ICON_MIN,
+    playbackIconSize,
+    playGlyphOffset,
+} from './dot-metrics';
 
 // Motion presets (shared dot-family animation vocabulary)
 export {

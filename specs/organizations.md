@@ -1,0 +1,369 @@
+---
+status: draft
+last_validated: 2026-08-06
+---
+
+# Organizations — the access tier
+
+> **Status:** Design, not built. The org *container* (CRUD, members, roles,
+> invites, context switching) has shipped and works; nothing it contains is
+> scoped by it. This spec covers the part that makes an org mean something.
+> **Owner:** Brad. **Decisions recorded 2026-08-06** — see § 3.
+> **Companions:** [`data-separation.md`](data-separation.md) (which tier owns
+> what), [`archive/people-enrichment-split.md`](archive/people-enrichment-split.md)
+> (the CRM storage this builds on),
+> [`docs/tech-debt.md`](../docs/tech-debt.md) § Org-scoped prompts.
+
+---
+
+## 1. Principle
+
+**An organization is a Vox Pop app-layer access construct. It aggregates
+relationship information across people who work together. The platform must
+never know it exists.**
+
+Both halves are load-bearing.
+
+*Access, not authorship.* A post is always authored **by** the individual who
+recorded it. An org never authors anything and never appears in a lexicon
+record. What an org does is widen who may *see* a set of facts.
+
+*Never Antiphony.* Organizations are a commercial-product concept — teams,
+seats, billing, shared CRM. Pushing them into the open protocol would put a Vox
+Pop permission model inside a record format that other apps have to implement.
+This settles a question the tech-debt registry had filed as "blocked upstream"
+since 2026-07-26: **there is no `?orgId=` filter coming on Antiphony's
+`GET /posts`, and we should not ask for one.** The org→post relationship is app
+data and lives in Firebase, like every other app-tier fact.
+
+The `orgId` facet already on `AudioPostRecordSchema`
+(`packages/shared/types/audio.ts`, *"Optional org context (facet)"*,
+deliberately outside the public lexicon) may stay as storage-level
+denormalization. Nothing in this design **depends** on the platform being able
+to read or filter it.
+
+---
+
+## 2. What exists today (audited 2026-08-06)
+
+Worth stating precisely, because the gap is much narrower than it looks — and
+narrower in a different place than the registry implied.
+
+### Built and working
+
+| Thing | Where |
+|---|---|
+| Org CRUD, members, roles, invites, view hydration | `packages/hosted/services/organizations.ts` (356 lines) |
+| 13 REST routes (`/organizations/*`) | `apps/vox-pop-api/src/adapters/inbound/rest/organizations.ts` (623 lines) |
+| `OrganizationRecord` / `OrganizationMemberRecord` / `OrgInviteRecord` | `packages/shared/types/records.ts` |
+| Membership denormalized onto the user | `UserRecord.orgMemberships: { [orgId]: role }` |
+| Active-org custom claim + membership verification | `POST /api/v1/users/switch-org` (`users-actions.ts`) |
+| Claims reaching the BFF | `c.get('viewerSession')` — `currentOrg`, `orgs` |
+| Org switcher in the dashboard header | `OrgContextSwitcher.tsx` (renders only at 2+ orgs) |
+| Read-only membership list in settings | `SettingsForm.tsx:810` |
+| Public org profile route + page | `GET /organizations/slug/{slug}/profile`, `OrgPublicProfile.tsx` |
+
+Roles are `owner` / `admin` / `member` on membership docs at
+`organizations/{orgId}/members/{userId}`; invites at
+`organizations/{orgId}/invites/{inviteId}` carry `admin` / `member` and a
+`pending`/`accepted`/`expired`/`revoked` lifecycle.
+
+### Missing — and this is the whole feature
+
+**Org context changes nothing a user can see.**
+
+- `GET /organizations/{orgId}/prompts` gates on membership, then returns the
+  **viewer's own** prompts. Correct gate, wrong result set.
+- `GET /organizations/slug/{slug}/profile` returns the org with `prompts: []`.
+- `GET /api/v1/people` is viewer-scoped by construction. The `?orgId=` param was
+  deliberately **not** carried over from core-api, and the projection at
+  `people/{ownerUid}/items/{personUid}` has no org dimension. Its own header
+  anticipates this exact work: *"when orgs land, the rollup gains an owner
+  dimension rather than the read gaining a filter."*
+- `CreatePromptRequestSchema` accepts `orgId` (`api-codecs.ts:107`, "explicit org
+  context override") and **drops it** — the platform request it translates into
+  has no slot for it, and no app-layer index catches it either.
+
+So switching org today changes a label in the header and a React Query cache
+key. Everything else resolves identically.
+
+**There is also no create/manage UI at all** — not for the org, not for members,
+not for invites. Every route above is reachable only by API. Recorded in
+[`docs/feature-gates.md`](../docs/feature-gates.md), which flags the same thing
+from the gating angle: the client gate has no surface to attach to. Any real
+rollout needs this UI; it is deliberately **not** in the phasing below, because
+it's ordinary CRUD screens over routes that already work and it blocks nothing
+architecturally.
+
+---
+
+## 3. The access model (decided 2026-08-06)
+
+**Shared audience, private replies.**
+
+> Members of an org see the same *people* — identity, contact history, how many
+> times someone replied, who on the team they replied to, shared notes and tags.
+> Playing a reply still requires being the author of the prompt it answers.
+
+The line is: **facts about relationships are shared; the recordings are not.**
+
+Why this line and not "shared inbox":
+
+- It's what an access-and-aggregation construct actually needs. The value is
+  "our org has talked to this person eleven times across four shows" — that's a
+  join over rollups, not over audio.
+- Reply reads are author-scoped everywhere today (read path, panels, signed
+  audio URLs). Sharing playback means re-authorizing all of it, which is a
+  materially larger change with a privacy story attached: a responder replied to
+  **a person**, not to a company, and nothing in the capture flow told them
+  otherwise. (See § 9 — the consent surface is an open question even under the
+  narrow model.)
+- It is a strict subset of "shared replies", so choosing it now doesn't
+  foreclose that later.
+
+**Notes and tags are org-shared when written in org context** (decided the same
+day). Parallel private notebooks would defeat the point of a team CRM. Personal
+context keeps writing personal notes; the two do not merge.
+
+### Role capabilities
+
+| | `member` | `admin` | `owner` |
+|---|---|---|---|
+| See the org's people list + rollups | ✅ | ✅ | ✅ |
+| Read/write org-scoped notes + tags | ✅ | ✅ | ✅ |
+| See the org's prompt list | ✅ | ✅ | ✅ |
+| Play replies to a prompt they don't own | ❌ | ❌ | ❌ |
+| Create a prompt under the org | ✅ | ✅ | ✅ |
+| Invite / remove members, change roles | ❌ | ✅ | ✅ |
+| Edit org profile | ❌ | ✅ | ✅ |
+| Delete the org, transfer ownership | ❌ | ❌ | ✅ |
+
+The bottom four rows are already implemented and enforced. The top five are the
+new work.
+
+---
+
+## 4. Data model
+
+Three additions. All app-tier Firebase, all additive — nothing existing changes
+shape, and there is nothing to migrate.
+
+### 4.1 The org→post index
+
+```
+organizations/{orgId}/prompts/{postId}
+  { postId, authorUid, createdAt }
+```
+
+A subcollection alongside `members` and `invites`. Carries only what listing and
+paging need, so an index scan never hydrates.
+
+```
+prompt_orgs/{postId}
+  { orgId, authorUid }
+```
+
+The reverse pointer. Written in the same batch. It exists so the reply path can
+answer "does this prompt belong to an org?" with a **single point read** rather
+than a collection-group query — the same reasoning
+`outbound/firebase/voicemail-routing.ts` documents for its `extensions` map.
+
+### 4.2 The org dimension on the people rollup
+
+```
+org_people/{orgId}/items/{personUid}
+  { personUid, totalReplies, firstReplyAt, lastReplyAt,
+    memberCounts: { [memberUid]: number } }
+```
+
+Same shape as `people/{ownerUid}/items/{personUid}`, plus `memberCounts` — which
+is the actual product: *who on the team this person has talked to*. Maintained
+with `FieldValue.increment` exactly like the personal rollup, so concurrent
+replies can't lose a count.
+
+A separate collection rather than an `org:`-prefixed key inside `people/`.
+Prefixing would let one query serve both, but it mixes two entity types with
+two different authorization rules in one collection, which the security rules
+then have to disentangle by string inspection.
+
+**Both rollups are written.** An org prompt's reply lands in the author's
+personal `people/` rollup *and* the org's. The personal rollup stays the
+author's own truth and is unaffected by joining or leaving an org.
+
+### 4.3 Scope key on person enrichments
+
+Today: `enrichments/people/items/{viewerUid}_{targetUid}` via
+`personEnrichmentId(viewer, target)`.
+
+Generalize the first half from a viewer uid to a **scope id**:
+
+- `{viewerUid}_{targetUid}` — personal, unchanged, no migration.
+- `org:{orgId}_{targetUid}` — org-shared.
+
+Firebase uids can't contain `:`, so the two namespaces can't collide. The
+`/people/{targetUid}/notes` routes pick the scope from the caller's active-org
+claim after a membership check.
+
+`PersonEnrichmentRecord` gains `updatedBy` (uid) and keeps `updatedAt`. A shared
+free-text `notes` field is last-write-wins, which is tolerable for a small team
+and honest if the UI shows who last touched it — but see § 9.
+
+---
+
+## 5. Write paths
+
+### Prompt create
+
+`POST /api/v1/prompts` already accepts `orgId`. Make it mean something:
+
+1. If `orgId` is present, assert the author is a **member** of it (`getMemberRole`
+   — reuse, don't reinvent; `assertOwnedPrompt` is the wrong guard, this is
+   membership not ownership). Non-member → 403.
+2. Create the post upstream exactly as today. The platform request is unchanged —
+   no new field crosses the boundary.
+3. On success, batch-write `organizations/{orgId}/prompts/{postId}` +
+   `prompt_orgs/{postId}`.
+
+Step 3 is best-effort-with-logging or transactional? **Transactional-ish:** if
+the index write fails after the post exists, the prompt is real but invisible to
+the org, which is a silent wrong answer rather than a loud failure. Fail the
+request and surface it; the orphaned post is recoverable by re-issuing the index
+write, and the alternative is a class of bug this codebase has been bitten by
+repeatedly (correct code, absent data, silent).
+
+### Reply create
+
+`createReplyOrchestrated` (`lib/reply-creation.ts`) already resolves the thread's
+**root author** and calls `recordPersonReply` (`:216`), skipping self-replies.
+Extend `recordAudienceReplyBestEffort`:
+
+1. Point-read `prompt_orgs/{rootPostId}`.
+2. If absent → personal rollup only, exactly as today.
+3. If present → also increment `org_people/{orgId}/items/{personUid}`, bumping
+   `memberCounts[rootAuthorUid]`.
+
+Best-effort, non-blocking, off the response path — same contract the personal
+rollup already has. A dropped org increment is a wrong count, not a lost reply.
+
+**No backfill.** Like the people projection before it, this starts empty and
+fills from the first org-context reply. Historical replies predate any org
+context and there is nothing to reconstruct them from.
+
+---
+
+## 6. Read paths
+
+### `GET /organizations/{orgId}/prompts`
+
+Membership gate (already correct) → page the index subcollection by `createdAt`
+desc → hydrate each `postId` via `GET /api/v1/posts/{id}`, which the BFF already
+calls in `prompts.ts` and `audio-upload-pending.ts`. Pagination is **app-side**:
+the cursor is an index doc key, not an Antiphony cursor.
+
+Cost: N point reads instead of one filtered query, N ≤ page size. For an org's
+prompt list — tens of items — that is the right trade against putting a
+permission concept in the protocol. A `404` on hydrate means the post was
+deleted upstream: drop the row (and prune the index entry), the same tolerance
+the composed views already have for missing enrichment.
+
+### `GET /organizations/slug/{slug}/profile`
+
+Same index, filtered to public/live prompts. Fills in the `prompts: []` that
+currently ships.
+
+### `GET /api/v1/people`
+
+Reads `org_people/{orgId}/items/*` instead of `people/{uid}/items/*` when the
+caller has an active org claim **and** membership verifies. Response shape
+(`EnrichedReplier`) is unchanged except for the added per-member breakdown, so
+the existing People UI keeps working; the org view is a different source, not a
+different contract.
+
+The `?orgId=` query param stays gone. Scope comes from the verified claim, never
+from a caller-supplied parameter — that's what made the old core-api endpoint
+need an explicit IDOR guard.
+
+### Everything reply-shaped
+
+Unchanged. Author-scoped, per § 3.
+
+---
+
+## 7. Authorization
+
+Two rules, and they're different, which is the point:
+
+- **Org-scoped reads** (`org_people/*`, the prompt index, org enrichments):
+  membership in the org, taken from the verified token's claims and re-checked
+  server-side against membership docs. Never from a request parameter.
+- **Reply content** (audio URLs, transcripts, detail panels): authorship of the
+  parent prompt. Untouched by any of this.
+
+The claim is a cache, not the authority. `switch-org` already re-denormalizes
+the full `orgs` map from membership docs on every switch, specifically so claims
+can't drift; org-scoped reads should verify membership rather than trusting a
+stale claim on a long-lived session. Membership removal must be effective
+immediately, not at next token refresh.
+
+Firestore rules need matching clauses for `organizations/{orgId}/prompts`,
+`prompt_orgs`, and `org_people` — see `firestore.rules` and the emulator suite
+(`npm run test:rules`).
+
+---
+
+## 8. Phasing
+
+Each phase is independently shippable and leaves the product coherent.
+
+| Phase | What | Visible? |
+|---|---|---|
+| **1** | Write side: `orgId` on prompt create → index + reverse pointer. Membership gate. | No — but stops discarding the data |
+| **2** | Org prompt reads: `{orgId}/prompts` and the public profile serve the index. | Yes — orgs stop lying |
+| **3** | `org_people` rollup on the reply path + org-scoped People tab. | Yes — the actual feature |
+| **4** | Org-scoped notes/tags via the enrichment scope key. | Yes — team CRM |
+| **—** | Org create/manage UI. Orthogonal, needed for real rollout, blocks nothing. | Yes |
+| **—** | Billing reconciliation, domain auto-join, shared replies. Deferred; see § 9. | — |
+
+Phase 1 alone closes the § Org-scoped prompts tech-debt row's *write* half;
+phase 2 closes it entirely.
+
+---
+
+## 9. Open questions
+
+1. **Consent surface.** A responder replies to a person. Under this model their
+   name, reply history, and any notes become visible to that person's whole org.
+   Nothing in the capture flow says so, and the privacy policy doesn't mention
+   orgs. Needs a decision before phase 3 ships to real orgs — probably a line on
+   the capture surface and in the policy, not a consent gate.
+2. **Shared-note concurrency.** `notes` is one free-text field. Org-shared makes
+   it multi-author last-write-wins. Options: leave it (show `updatedBy` and
+   accept it), append-only entries with attribution, or per-member notes plus a
+   shared field. Only worth solving if a team actually collides.
+3. **Departure semantics.** When a member leaves, their contribution stays in
+   `memberCounts` (the org's aggregate is historically true) and their personal
+   rollup is untouched. Do their org-scoped *notes* stay? Assumed yes — they were
+   written to the org. Confirm.
+4. **Do org prompts appear on members' personal profiles?** A prompt is authored
+   by an individual, so presumably yes, and the org listing is additional rather
+   than exclusive. Confirm before phase 2.
+5. **Billing.** Org creation is ungated and every new org defaults to
+   `tier: 'business'` with no Stripe behind it. Parked with billing
+   ([`docs/tech-debt.md`](../docs/tech-debt.md) § Org tier billing
+   reconciliation); this spec assumes nothing about tiers.
+6. **Identity merge across the org.** `enrichments/people/items` merge-maps are
+   per-viewer. If two members have merged the same phone↔uid pair differently,
+   the org view has to pick one. Deferred with the cross-device merge work
+   ([`archive/people-enrichment-split.md`](archive/people-enrichment-split.md)).
+
+---
+
+## 10. What this deliberately does not do
+
+- **No org identity on the protocol.** No org records, no `?orgId=` filter, no
+  lexicon change, no request to `bbthorson/antiphony`. If a future feature seems
+  to need one, that's a signal the feature belongs in the app tier.
+- **No shared reply playback.** § 3. Revisitable, deliberately not now.
+- **No org-owned posts.** Authorship stays individual, permanently. An org is a
+  lens over posts, never their author.
+- **No backfill.** Rollups and indexes start empty and fill forward.

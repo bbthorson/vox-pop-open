@@ -2,12 +2,14 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { m, AnimatePresence, useReducedMotion } from 'framer-motion';
-import { Mic, Square, Send, X, Loader2, Play, Pause } from 'lucide-react';
+import { Mic, Square, Send, X, Loader2 } from 'lucide-react';
 import { useAudioRecorder } from '../hooks/use-audio-recorder';
 import { useContainerSize } from '../hooks/use-container-size';
 import { HairlineRipple } from './HairlineRipple';
 import { CaptureSweep } from './CaptureSweep';
 import { DotMark, type DotMarkVariant, type DotMarkTone } from './DotMark';
+import { ListenDot } from './ListenDot';
+import { DOT_PRIMARY_CONTROL, DOT_PRIMARY_ICON, DOT_STOP_ICON } from '../dot-metrics';
 import {
     phaseTransition,
     micBreathing,
@@ -134,11 +136,12 @@ interface ReplyDotProps {
  * - idle: Mic icon centered
  * - recording: CaptureSweep rotates inside the dot + HairlineRipple pulses
  *   around it, single stop button centered
- * - review: the dot shrinks to a centered play-preview control, with discard
- *   (X, left) and send (→, right) as buttons flanking the dot — OUTSIDE the
- *   circle so the cramped "three buttons inside the dot" layout is gone. The
- *   dot itself therefore only ever shows record (idle/recording) or play
- *   (review).
+ * - review: the dot shrinks and hands its interior to a `ListenDot` — the same
+ *   playback component the creator's side uses, so the preview gets the
+ *   progress sweep and the play()-rejection handling for free. Discard (X,
+ *   left) and send (→, right) flank the dot — OUTSIDE the circle, so the
+ *   cramped "three buttons inside the dot" layout is gone. The dot itself
+ *   therefore only ever shows record (idle/recording) or play (review).
  * - authenticating: Auth gate shown in connection area (via context)
  * - sending: Loading spinner
  * - success: Check mark with "send another" link
@@ -172,8 +175,6 @@ export function ReplyDot({
     const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
     const [audioUrl, setAudioUrl] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
-    const [isPlayingBack, setIsPlayingBack] = useState(false);
-    const audioPlaybackRef = useRef<HTMLAudioElement | null>(null);
     const { containerRef, size: dotSize } = useContainerSize();
     const reducedMotion = useReducedMotion() ?? false;
 
@@ -199,14 +200,13 @@ export function ReplyDot({
         onErrorRef.current?.(error);
     }, [error]);
 
-    // Cleanup audio URL and playback on unmount
+    // Release the blob URL when it's replaced or the component goes away.
+    // Playback teardown is NOT our problem any more — the review phase renders
+    // a `ListenDot`, which pauses and detaches its own Audio element when it
+    // unmounts (which is exactly what leaving the review phase does).
     useEffect(() => {
         return () => {
             if (audioUrl) URL.revokeObjectURL(audioUrl);
-            if (audioPlaybackRef.current) {
-                audioPlaybackRef.current.pause();
-                audioPlaybackRef.current = null;
-            }
         };
     }, [audioUrl]);
 
@@ -258,32 +258,9 @@ export function ReplyDot({
         setAudioUrl(null);
         setPhase('idle');
         setError(null);
-        setIsPlayingBack(false);
-        if (audioPlaybackRef.current) {
-            audioPlaybackRef.current.pause();
-            audioPlaybackRef.current = null;
-        }
         // Embed contexts don't have an auth gate; the on-domain path
         // does. Either way, only dismiss if the gate is provided.
         authGate?.dismissAuth();
-    };
-
-    const handlePlayback = () => {
-        if (!audioUrl) return;
-
-        if (isPlayingBack && audioPlaybackRef.current) {
-            audioPlaybackRef.current.pause();
-            setIsPlayingBack(false);
-            return;
-        }
-
-        if (!audioPlaybackRef.current) {
-            audioPlaybackRef.current = new Audio(audioUrl);
-            audioPlaybackRef.current.onended = () => setIsPlayingBack(false);
-        }
-
-        audioPlaybackRef.current.play().catch(console.error);
-        setIsPlayingBack(true);
     };
 
     // ─── Embed path: anonymous upload + top-frame redirect ──────────────────
@@ -610,10 +587,10 @@ export function ReplyDot({
 
                         <AnimatePresence mode="wait">
                             {/* IDLE — Mic button.
-                                Bug 4 — primary actions sized to w-20 h-20 (80px)
-                                so the central control doesn't jump as the phase
-                                changes. Was w-16 h-16 (64px); felt undersized
-                                against the cap-18rem desktop dot. */}
+                                Bug 4 sized the primary actions so the central
+                                control doesn't jump as the phase changes; the
+                                numbers now live in `dot-metrics` alongside
+                                ListenDot's, which drifted from these. */}
                             {phase === 'idle' && (
                                 <m.div
                                     key="idle"
@@ -622,12 +599,16 @@ export function ReplyDot({
                                 >
                                     <m.button
                                         onClick={handleTapToRecord}
-                                        className="w-20 h-20 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-lg"
+                                        className="rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-lg"
+                                        style={{
+                                            width: DOT_PRIMARY_CONTROL,
+                                            height: DOT_PRIMARY_CONTROL,
+                                        }}
                                         {...buttonScalePrimary}
                                         aria-label="Start recording your reply"
                                     >
                                         <m.span {...micBreathing}>
-                                            <Mic className="h-9 w-9" />
+                                            <Mic size={DOT_PRIMARY_ICON} />
                                         </m.span>
                                     </m.button>
                                     {/* Permission / device errors land here after a
@@ -650,34 +631,51 @@ export function ReplyDot({
                                 <m.button
                                     key="recording"
                                     onClick={handleStop}
-                                    className="w-20 h-20 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-lg"
+                                    className="rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-lg"
+                                    style={{
+                                        width: DOT_PRIMARY_CONTROL,
+                                        height: DOT_PRIMARY_CONTROL,
+                                    }}
                                     {...phaseTransition}
                                     {...buttonScaleSecondary}
                                     aria-label="Stop recording"
                                 >
-                                    <Square className="h-7 w-7 fill-current" />
+                                    <Square size={DOT_STOP_ICON} className="fill-current" />
                                 </m.button>
                             )}
 
                             {/* REVIEW — the dot holds ONLY the play-preview control;
                                 discard + send render as flanks outside the dot
                                 (below). No in-dot caption, so the control stays
-                                optically centered. */}
-                            {phase === 'review' && (
-                                <m.button
+                                optically centered.
+
+                                The preview IS a `ListenDot` — same glyph, same
+                                progress sweep, same play()-rejection handling
+                                as the creator's side of the conversation. It
+                                used to be a second hand-rolled
+                                play/pause-a-blob-in-a-circle whose only error
+                                path was `console.error`, which left the button
+                                dead and silent when playback failed.
+
+                                No `peaks` to pass (the recorder hands back a
+                                blob, not an analysis), so the ripple stays off
+                                here and the sweep carries progress alone. */}
+                            {phase === 'review' && audioUrl && (
+                                <m.div
                                     key="review"
-                                    onClick={handlePlayback}
-                                    className="w-16 h-16 rounded-full border-2 border-border bg-card flex items-center justify-center shadow-sm"
+                                    className="absolute inset-0"
                                     {...phaseTransition}
-                                    {...buttonScaleSecondary}
-                                    aria-label={isPlayingBack ? 'Pause preview' : 'Play preview'}
                                 >
-                                    {isPlayingBack ? (
-                                        <Pause className="h-7 w-7 text-primary" />
-                                    ) : (
-                                        <Play className="h-7 w-7 text-primary ml-0.5" />
-                                    )}
-                                </m.button>
+                                    <ListenDot
+                                        audioUrl={audioUrl}
+                                        subject="your recording"
+                                        // Route playback failures into our own
+                                        // error state so they surface wherever
+                                        // the consumer renders our messages —
+                                        // outside the clipped circle.
+                                        onError={setError}
+                                    />
+                                </m.div>
                             )}
 
                             {/* AUTHENTICATING — Compact indicator */}

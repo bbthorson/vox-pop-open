@@ -13,7 +13,7 @@ import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authe
 import { PanelHeader } from '@/components/layout/PanelHeader';
 import { SharePromptDialog } from '../SharePromptDialog';
 import { ReplyList } from '../ReplyList';
-import { DotMark, ListenDot, EditorialMeta } from '@vox-pop/embed-ui';
+import { AudioDot, DOT_SIZE, EditorialMeta } from '@vox-pop/embed-ui';
 import { useAudioPlayback } from '@/hooks/use-audio-playback';
 import { preferredAudioUrl } from '@/lib/reply-audio';
 
@@ -214,21 +214,20 @@ export function PerformanceDetailPanel({
                     )}
                 </div>
 
-                {/* Prompt audio — same DotMark + ListenDot play affordance the
+                {/* Prompt audio — same AudioDot play affordance the
                     reply detail panel uses, so the prompt's own question is
                     playable here too. */}
                 {prompt.record.audioUrl && (
                     <div className="flex flex-col items-center py-2">
-                        <DotMark variant="filled" tone="primary" className="w-40 h-40">
-                            <ListenDot
-                                audioUrl={prompt.record.audioUrl}
-                                peaks={prompt.record.waveformPeaks}
-                                mediaSession={{
-                                    title: prompt.record.title || 'Prompt',
-                                    artist: 'Vox Pop prompt',
-                                }}
-                            />
-                        </DotMark>
+                        <AudioDot
+                            className={DOT_SIZE.panel}
+                            audioUrl={prompt.record.audioUrl}
+                            peaks={prompt.record.waveformPeaks}
+                            mediaSession={{
+                                title: prompt.record.title || 'Prompt',
+                                artist: 'Vox Pop prompt',
+                            }}
+                        />
                     </div>
                 )}
 

@@ -25,12 +25,33 @@ const {
     <meta name="description" content={description} />
     <link rel="canonical" href={canonicalUrl} />
 
-    <!-- OpenGraph / Twitter -->
+    <!-- OpenGraph / Twitter.
+
+         `og:image:width`/`height` let an unfurler lay out the card before it
+         has fetched it — without them Slack and X reserve a square and reflow,
+         and some clients skip an image whose dimensions they can't determine.
+         The pair MUST stay in step with CARD_SIZE in lib/og/render-card.ts.
+
+         `twitter:card` is `summary_large_image` only when there IS an image;
+         the small-summary default is correct for a card-less page, and
+         claiming the large variant without one renders an empty banner. -->
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonicalUrl} />
     <meta property="og:type" content="website" />
-    {ogImage && <meta property="og:image" content={ogImage} />}
+    {ogImage && (
+      <>
+        <meta property="og:image" content={ogImage} />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta property="og:image:alt" content={title} />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:image" content={ogImage} />
+      </>
+    )}
+    {!ogImage && <meta name="twitter:card" content="summary" />}
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
 
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />

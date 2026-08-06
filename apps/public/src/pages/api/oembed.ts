@@ -81,12 +81,16 @@ export const GET: APIRoute = async ({ request }) => {
     width,
     height,
     html: `<iframe src="${embedUrl}" width="${width}" height="${height}" frameborder="0" allow="microphone" style="border-radius:8px;border:1px solid #e5e7eb;"></iframe>`,
-    // NOTE: no `thumbnail_url`. It used to point at the per-prompt
-    // `/opengraph-image` route, which was a Next `ImageResponse` handler deleted
-    // in the Astro migration — the field survived and advertised a URL that
-    // 404s. oEmbed thumbnails are optional, and omitting one is far better than
-    // handing every consumer a broken image. Restoring per-prompt cards needs a
-    // Workers-compatible renderer (satori/resvg-wasm); see the tech-debt entry.
+    // `thumbnail_url` is back. It was dropped when the Astro migration deleted
+    // the Next `ImageResponse` handler it pointed at, leaving the field
+    // advertising a URL that 404s; the card now renders on satori + resvg-wasm
+    // at `/og/{handle}/{promptId}.png`. The width/height pair is REQUIRED
+    // alongside the URL by the oEmbed spec — a thumbnail without dimensions is
+    // an invalid response, not a lenient one — and must match CARD_SIZE in
+    // lib/og/render-card.ts.
+    thumbnail_url: `${APP_CONFIG.PUBLIC_BASE_URL}/og/${encodeURIComponent(handle)}/${encodeURIComponent(promptId)}.png`,
+    thumbnail_width: 1200,
+    thumbnail_height: 630,
   };
 
   return new Response(JSON.stringify(response), {

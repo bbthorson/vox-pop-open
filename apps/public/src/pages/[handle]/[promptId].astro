@@ -53,6 +53,16 @@ if (resolution && prompt) {
 
 let title: string;
 let description: string;
+/**
+ * Absolute `og:image`, built from the request origin so preview deploys point
+ * at their own card renderer rather than production's. Only set when the page
+ * actually resolves — advertising a card for a 404 would have crawlers cache
+ * an image for a URL that has no content.
+ *
+ * The canonical handle (not the requested casing) keeps one card URL per
+ * prompt, matching the 308 above.
+ */
+let ogImage: string | undefined;
 
 if (notFound || !prompt || !resolution) {
   Astro.response.status = 404;
@@ -63,12 +73,17 @@ if (notFound || !prompt || !resolution) {
     ? resolution.profile.displayName
     : resolution.org.record.name;
 
+  const canonicalHandle = resolution.type === 'user'
+    ? (resolution.profile.handle || handle)
+    : resolution.org.record.slug;
+
   title = `${prompt.record.title} | Vox Pop`;
   description = prompt.record.description || `Record a voice reply to ${displayName}'s prompt.`;
+  ogImage = new URL(`/og/${canonicalHandle}/${promptId}.png`, Astro.url).href;
 }
 ---
 
-<PublicShellLayout title={title} description={description}>
+<PublicShellLayout title={title} description={description} ogImage={ogImage}>
   {notFound || !prompt || !targetUser ? (
     <NotFoundNotice client:load />
   ) : (

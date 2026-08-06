@@ -14,11 +14,12 @@ vi.mock('@vox-pop/web-auth/components/auth/use-authenticated-api', () => ({
     useAuthenticatedApi: () => ({ patchData: vi.fn() }),
 }));
 
-// The audio hero constructs a real Audio element via embed-ui's ListenDot, which
-// jsdom can't play; this panel test is about the prompt-context line, not playback.
+// The audio hero constructs a real Audio element via embed-ui's ListenDot (now
+// reached through AudioDot), which jsdom can't play; this panel test is about
+// the prompt-context line, not playback.
 vi.mock('@vox-pop/embed-ui', () => ({
-    DotMark: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
-    ListenDot: () => <div data-testid="listen-dot" />,
+    AudioDot: () => <div data-testid="listen-dot" />,
+    DOT_SIZE: { panel: '', editorial: '', editorialWide: '' },
 }));
 
 vi.mock('../NotesField', () => ({

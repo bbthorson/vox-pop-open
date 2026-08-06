@@ -6,6 +6,7 @@ import { Play, Pause } from 'lucide-react';
 import { HairlineRipple } from './HairlineRipple';
 import { useContainerSize } from '../hooks/use-container-size';
 import { buttonScalePrimary, iconSwap } from '../motion';
+import { playbackIconSize, playGlyphOffset } from '../dot-metrics';
 
 /**
  * Lockscreen / hardware-media-key metadata. Optional — pass it (e.g. from the
@@ -23,6 +24,24 @@ interface ListenDotProps {
   audioUrl: string;
   peaks?: number[];
   mediaSession?: ListenDotMediaSession;
+  /**
+   * What the audio *is*, in the accessible name — "Play {subject}".
+   *
+   * The dot is an icon-only control, so this string is the entire label a
+   * screen reader gets. ReplyDot's review phase passes "your recording" so the
+   * preview doesn't announce itself as the creator's prompt.
+   */
+  subject?: string;
+  /**
+   * Optional sink for playback failures. When provided, the consumer owns the
+   * message and the in-dot notice is suppressed.
+   *
+   * This exists because the notice is rendered BELOW the dot and every real
+   * consumer mounts ListenDot inside `DotMark`, which is `overflow-hidden` —
+   * so the in-dot fallback is clipped everywhere it currently ships. Mirrors
+   * `ReplyDot`'s `onError` prop, including firing `null` on clear.
+   */
+  onError?: (message: string | null) => void;
 }
 
 // Module-scope owner: identity of the ListenDot currently driving the browser's
@@ -39,9 +58,18 @@ const MEDIA_SESSION_ACTIONS: MediaSessionAction[] = ['play', 'pause', 'seekto'];
  * The `DOMException` *name* is the only portable signal here — the messages
  * differ per browser. `AbortError` means a newer load or pause superseded this
  * play call, which is normal churn, not a failure.
+ *
+ * Read `name` structurally rather than via `instanceof Error`: `DOMException`
+ * inherits from `Error` in browsers but NOT in every environment (jsdom's
+ * doesn't), and an `instanceof` miss silently downgraded every classified
+ * rejection to the generic message — including the benign `AbortError`, which
+ * would then accuse the listener of a failure that didn't happen.
  */
 function describePlaybackError(err: unknown): string | null {
-  const name = err instanceof Error ? err.name : '';
+  const name =
+    typeof err === 'object' && err !== null && typeof (err as { name?: unknown }).name === 'string'
+      ? (err as { name: string }).name
+      : '';
   if (name === 'AbortError') return null;
   if (name === 'NotAllowedError') return 'Your browser blocked playback — tap play again.';
   if (name === 'NotSupportedError') return "This audio can't be played in this browser.";
@@ -72,7 +100,13 @@ function clearGlobalMediaSession() {
  * The ripple visualization replaces the old horizontal waveform bars,
  * creating concentric hairline rings that emanate from the circle.
  */
-export function ListenDot({ audioUrl, peaks, mediaSession }: ListenDotProps) {
+export function ListenDot({
+  audioUrl,
+  peaks,
+  mediaSession,
+  subject = 'prompt audio',
+  onError,
+}: ListenDotProps) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
   const [playbackError, setPlaybackError] = useState<string | null>(null);
@@ -86,6 +120,15 @@ export function ListenDot({ audioUrl, peaks, mediaSession }: ListenDotProps) {
   const mediaSessionTokenRef = useRef<object>({});
   const mediaSessionRef = useRef(mediaSession);
   mediaSessionRef.current = mediaSession;
+
+  // Mirror playback failures to the consumer's sink when one is provided.
+  // Routed through a ref so the notify effect depends only on the message — an
+  // inline `onError={(m) => …}` would otherwise change identity every render
+  // and re-fire the effect on each one (same reasoning as ReplyDot's copy).
+  const onErrorRef = useRef(onError);
+  useEffect(() => {
+    onErrorRef.current = onError;
+  });
 
   useEffect(() => {
     const audio = new Audio(audioUrl);
@@ -108,6 +151,10 @@ export function ListenDot({ audioUrl, peaks, mediaSession }: ListenDotProps) {
       audio.src = '';
     };
   }, [audioUrl]);
+
+  useEffect(() => {
+    onErrorRef.current?.(playbackError);
+  }, [playbackError]);
 
   // Relinquish MediaSession ownership on unmount so a stale lockscreen card
   // doesn't outlive the dot.
@@ -243,6 +290,9 @@ export function ListenDot({ audioUrl, peaks, mediaSession }: ListenDotProps) {
   };
 
   const hasPeaks = peaks && peaks.length > 0;
+  // Glyph scales with the measured dot so this component can render in a
+  // preview-sized circle (ReplyDot's review phase) without overflowing it.
+  const iconSize = playbackIconSize(dotSize);
 
   return (
     <div ref={containerRef} className="relative flex items-center justify-center w-full h-full">
@@ -274,28 +324,38 @@ export function ListenDot({ audioUrl, peaks, mediaSession }: ListenDotProps) {
         onClick={() => void togglePlayback()}
         className="relative z-10 flex items-center justify-center cursor-pointer group"
         aria-label={
-          isPlaying ? 'Pause' : playbackError ? 'Retry playing prompt audio' : 'Play prompt audio'
+          isPlaying
+            ? `Pause ${subject}`
+            : playbackError
+              ? `Retry playing ${subject}`
+              : `Play ${subject}`
         }
       >
         <m.div {...buttonScalePrimary}>
           <AnimatePresence mode="wait">
             {isPlaying ? (
               <m.div key="pause" {...iconSwap}>
-                {/* Bumped from h-12 w-12 → h-16 w-16 (48 → 64px) per
-                    Bug 4 — the icon is the entire touch target inside
-                    the listen dot, and felt undersized against the
-                    cap-18rem desktop dot. */}
-                <Pause className="h-16 w-16 text-primary fill-primary drop-shadow-md" />
+                {/* Size comes from `dot-metrics` rather than a Tailwind tier —
+                    the glyph is the entire touch target here, so it tracks the
+                    dot's measured diameter (Bug 4 raised it to 64px against the
+                    cap-18rem desktop dot; that's now the ceiling, not a
+                    constant). */}
+                <Pause
+                  size={iconSize}
+                  className="text-primary fill-primary drop-shadow-md"
+                />
               </m.div>
             ) : (
               <m.div key="play" {...iconSwap}>
-                {/* `ml-2` (was `ml-1`) — Lucide's Play triangle has its
-                    visual centroid offset right of its bounding-box center
-                    by roughly icon/6. At 64px that's ~10.7px; `ml-2` (8px)
-                    is the closest Tailwind tier. The icon scaled up in
-                    Bug 4; the margin didn't, so the triangle drifted left
-                    of optical center. */}
-                <Play className="h-16 w-16 drop-shadow-md ml-2 text-primary fill-primary" />
+                {/* Lucide's Play triangle has its visual centroid offset right
+                    of its bounding-box center by roughly icon/6, so the optical
+                    correction has to scale with the glyph — `ml-2` was a
+                    64px-only approximation and drifted at any other size. */}
+                <Play
+                  size={iconSize}
+                  style={{ marginLeft: playGlyphOffset(iconSize) }}
+                  className="drop-shadow-md text-primary fill-primary"
+                />
               </m.div>
             )}
           </AnimatePresence>
@@ -304,8 +364,13 @@ export function ListenDot({ audioUrl, peaks, mediaSession }: ListenDotProps) {
 
       {/* Failure notice — sits below the dot so it never covers the control
           the listener needs to press to retry. `role="status"` announces it
-          without stealing focus. */}
-      {playbackError && (
+          without stealing focus.
+
+          Suppressed when the consumer passes `onError`: this element is
+          positioned outside the dot's box, and `DotMark` (which every real
+          consumer wraps around us) clips it. A consumer with a sink renders
+          the same message where it can actually be seen. */}
+      {!onError && playbackError && (
         <p
           role="status"
           className="absolute left-1/2 top-full z-10 mt-3 w-max max-w-[16rem] -translate-x-1/2 text-center text-sm text-muted-foreground"

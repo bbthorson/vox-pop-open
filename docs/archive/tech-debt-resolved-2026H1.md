@@ -1,7 +1,7 @@
 ---
 status: archive
 archived: 2026-07-20
-last_appended: 2026-08-05
+last_appended: 2026-08-06
 ---
 
 # Tech Debt — Resolved Items (through 2026-08)
@@ -1079,6 +1079,136 @@ verified to rebuild on a real source change.
 > `specs/drafts/dx-tsconfig-path-mapping.md`.
 
 ---
+
+---
+
+## ✅ Closed 2026-08-06
+
+### `ListenDot` / `ReplyDot` convergence — ✅ closed 2026-08-06
+
+Raised by Brad 2026-07-28 ("they should be extremely similar — they share
+components"), re-verified still open 2026-08-05, closed the next day. All three
+duplications are gone and the package that houses them now has a test runner.
+
+**1. `ReplyDot`'s review phase re-implemented `ListenDot` — folded.** The review
+phase now renders a real `ListenDot` (`subject="your recording"`), so
+`audioPlaybackRef` / `isPlayingBack` / `handlePlayback` and the teardown
+duplicated across `handleDiscard` and the unmount effect are deleted. Audio
+playback is written **once** in this repo now, down from three times.
+
+That fold paid off immediately, which is the argument for doing this kind of
+work at all: `ReplyDot`'s copy carried its own version of the
+unhandled-`play()`-rejection hazard fixed on `ListenDot` a day earlier —
+`play().catch(console.error)` — so a failed preview logged to the console and
+left the button dead. It inherited the retryable error state for free.
+
+**2. Asymmetric `DotMark` ownership — resolved with `AudioDot`, not by moving
+the wrapper.** The obvious fix (give `ListenDot` its own `DotMark`, matching
+`ReplyDot`) is wrong, and it's worth recording why: two of the four call sites
+(`PublicPrompt`, `EmbedPrompt`) render a **"Text-only prompt"** placeholder
+inside that same circle when a prompt has no audio. The dot has to outlive the
+player, so the player can't own the dot. `AudioDot` (`DotMark` + `ListenDot` +
+an optional `fallback`) owns that choice instead; all four call sites now pass
+one component. `ReplyDot` keeps its own `DotMark` as the documented exception —
+its review flank buttons must escape `DotMark`'s `overflow-hidden`.
+
+**3. Sizing drift — one module.** `dot-metrics.ts` holds the control/glyph sizes
+both components had landed on independently in the same "Bug 4" pass, plus the
+canonical dot diameters as `DOT_SIZE` presets (callers were re-typing
+`w-40 h-40` and the `size-[clamp(…)]` expressions). Two sizes became
+*derived* rather than constant: the playback glyph is a clamped fraction of the
+measured dot (so it survives the review preview and any future compact dot
+instead of overflowing), and Lucide's `Play` optical-centering offset is now
+`icon/6` — `ml-2` and `ml-0.5` were two hardcoded approximations of that one
+number at two different icon sizes.
+
+**Two live bugs surfaced by doing it**, both fixed in the same pass:
+
+- **The playback error notice was invisible everywhere it shipped.** The
+  `role="status"` message added to `ListenDot` on 2026-08-05 is positioned
+  *below* the dot (`top-full`) — and every real consumer mounts `ListenDot`
+  inside `DotMark`, which is `overflow-hidden`. It was clipped at all four call
+  sites. `ListenDot` now takes an `onError` sink (mirroring `ReplyDot`'s), and
+  `AudioDot` renders the message as a sibling of the circle. Regression-tested
+  by asserting the notice is *not* a descendant of the clipped element.
+- **`describePlaybackError` misclassified every rejection in some
+  environments.** It read the name via `err instanceof Error`, but
+  `DOMException` doesn't inherit from `Error` everywhere (jsdom's doesn't), so
+  the classification silently fell through to the generic message — including
+  for the benign `AbortError`, which would then accuse a listener of a failure
+  that didn't happen. Now read structurally.
+
+**`packages/embed-ui` has a test runner (vitest + jsdom + testing-library).**
+The package shipped without one, which is why the most stateful UI in the repo
+had nowhere to put a regression test. 13 tests cover the accessible names, the
+play/pause toggle, all three `play()`-rejection classes, the `onError` routing,
+`AudioDot`'s fallback branch, and `ReplyDot`'s record → review → discard walk.
+Tests are excluded from the build tsconfig (apps/public scans `dist/` for
+Tailwind class names) and typechecked via `tsconfig.test.json`.
+
+**Untouched deliberately:** the `HairlineRipple` dual interface (`peaks` +
+`progress` for playback, live `analyser` for recording) — that seam is the
+pattern working. The review preview passes no `peaks` (the recorder returns a
+blob, not an analysis), so the ripple stays off there and the progress sweep
+carries playback alone.
+
+### Per-prompt / profile OG images — ✅ restored 2026-08-06
+
+Found 2026-08-02 auditing the Astro migration, re-verified 2026-08-05, shipped
+2026-08-06. Both `opengraph-image.tsx` handlers had been deleted with no
+replacement (`next/og` cannot run on Workers), so **every shared prompt and
+profile link unfurled with no image** and oEmbed had dropped `thumbnail_url`.
+
+Rebuilt on **satori + resvg-wasm** at `/og/{handle}.png` and
+`/og/{handle}/{promptId}.png`, with the card layouts ported from the deleted
+handlers (recoverable at `8f072f8^`) — a restoration, not a redesign.
+`thumbnail_url` is back with the width/height pair the oEmbed spec requires,
+and the layout now also emits `og:image:width`/`height`/`alt` plus
+`twitter:card`.
+
+**The registry predicted the risk correctly — "the stack, not the logic" — but
+named the wrong parts.** All four failures were found by running `wrangler dev`
+against real workerd, and none would have shown up in a Node test:
+
+1. **satori's bundled yoga can't run on Workers.** The default entry embeds
+   yoga's binary and compiles it at runtime; workerd forbids that outright
+   (`CompileError: Wasm code generation disallowed by embedder`). Fix:
+   `satori/standalone`, which omits the embedded copy, plus the `satori/yoga.wasm`
+   it ships for the purpose. resvg was never the problem — `initWasm` already
+   takes a module.
+2. **`init()` takes the yoga BINARY, not a Yoga instance.** Passing a constructed
+   instance (built via `yoga-wasm-web`, a detour that turned out to be
+   unnecessary) fails at runtime with `WebAssembly.instantiate(): Argument 0
+   must be a buffer source` — a memorably unhelpful way to learn the signature.
+3. **`Rubik-Regular.ttf` was a variable font wearing a static name.** It carries
+   `fvar`/`gvar`/`avar`, and satori's opentype fork throws parsing the axis
+   table, which killed every card *after* the WASM problems were solved. Fixed
+   by instancing it to wght=400 with `fonttools varLib.instancer`: 360 kB → 212 kB,
+   all 885 codepoints kept. **Not subset** — card text is user content and can be
+   any script. The note now lives on `BRAND_FONTS` in `packages/ui/src/config/brand.ts`.
+4. **`@{handle}` is two children.** Satori requires explicit `display: flex` on
+   any element with more than one child, and a string next to an expression is
+   two. This one *was* caught by the new tests rather than by workerd, which is
+   the argument for having them.
+
+**Fonts are fetched, not bundled** — through the Workers `ASSETS` binding, so the
+request never leaves the isolate — against the registry's advice to embed them.
+Embedding would have put 250 kB into the one budget with a hard ceiling to save
+an in-isolate read. The `AssetFetcher` seam that makes this configurable is also
+what lets the tests render from disk with no server.
+
+**Sizes, since the registry asked for them before the design.** Worker script
+490 kB → 686 kB gzipped, plus yoga (28 kB) and resvg (950 kB) as separate emitted
+assets: ~1.66 MB against the 3 MB limit. Cards are cached
+`s-maxage=86400, stale-while-revalidate=604800`.
+
+**Degradation is two-tier, deliberately.** A card we can't *compose* (a BFF read
+failed, the handle doesn't resolve) still renders — as the brand card. A card we
+can't *rasterize* redirects to the static app icon. Neither 500s: the page has
+already told the crawler an image exists, and crawlers cache failures. A 404
+page emits no `og:image` at all.
+
+The static-fallback escape hatch the registry offered was not needed.
 
 ## ✅ Moved out 2026-08-05
 

@@ -188,6 +188,7 @@ Read these architectural and setup documents to understand different parts of th
 *   **AT Protocol Lexicons:** Read `lexicons/README.md`
 
 ### 2. Active Work in Progress (WIP)
+*   **Organizations (the access tier)**: Read `specs/organizations.md` (design — orgs are a Vox Pop access construct that aggregates relationship info; the container ships, nothing is scoped by it yet)
 *   **Workspace Repository Split Plan**: Read `specs/plan-d-repo-split.md` (decoupling platform vs. connectors)
 *   **Inbound/Outbound Channels (settings IA)**: Read `specs/channels.md` (design proposal — channels UI over the connector control-plane)
 

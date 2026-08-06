@@ -1,20 +1,20 @@
 'use client';
 
 import React, { useState } from 'react';
-import { DotMark } from './DotMark';
+import { AudioDot } from './AudioDot';
 import { DotPair } from './DotPair';
-import { ListenDot } from './ListenDot';
 import { ReplyDot } from './ReplyDot';
 import { EditorialDisplay, EditorialLede, EditorialMeta } from './typography';
 import { MotionProvider } from './MotionProvider';
+import { DOT_SIZE } from '../dot-metrics';
 
 /**
- * Canonical embed dot size. Height-driven (`24dvh`) so the dots fill the
+ * Canonical embed dot size — height-driven (`24dvh`) so the dots fill the
  * vertical space on a phone rather than flooring to a small width-bound size.
- * Single-sourced here so the standalone embed and apps/web's `?mode=embed`
- * can never drift apart — they render this same component.
+ * Lives in `dot-metrics` with the rest of the dot geometry; aliased here
+ * because both dots in this file must use the same one.
  */
-const EMBED_DOT_SIZE = 'size-[clamp(10rem,24dvh,15rem)]';
+const EMBED_DOT_SIZE = DOT_SIZE.editorial;
 
 export interface EmbedPromptProps {
     promptId: string;
@@ -103,15 +103,16 @@ export function EmbedPrompt({
                     iframe widths. */}
                 <DotPair
                     listen={
-                        <DotMark variant="filled" tone="primary" className={EMBED_DOT_SIZE}>
-                            {audioUrl ? (
-                                <ListenDot audioUrl={audioUrl} peaks={waveformPeaks} />
-                            ) : (
+                        <AudioDot
+                            className={EMBED_DOT_SIZE}
+                            audioUrl={audioUrl}
+                            peaks={waveformPeaks}
+                            fallback={
                                 <div className="px-3 text-center text-xs text-ink-muted">
                                     Text-only prompt
                                 </div>
-                            )}
-                        </DotMark>
+                            }
+                        />
                     }
                     reply={
                         <ReplyDot

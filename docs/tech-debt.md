@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-08-05
+last_validated: 2026-08-06
 ---
 
 # Tech Debt and Architecture Drift
@@ -29,18 +29,19 @@ that the moment a batch of closes was left in place.
 
 ## What's open
 
-Eight rows, all verified against prod or source on 2026-08-05. The closed items
-that used to sit alongside them were moved to the archive in the same pass — see
+Six rows, verified against prod or source on 2026-08-05. Two closed 2026-08-06
+(dot convergence, OG images) and moved to
+[§ Closed 2026-08-06](archive/tech-debt-resolved-2026H1.md#-closed-2026-08-06).
+The closed items that used to sit alongside these went to the archive in the
+2026-08-05 pass — see
 [§ Moved out 2026-08-05](archive/tech-debt-resolved-2026H1.md#-moved-out-2026-08-05)
 if you're looking for one that used to be here.
 
 | # | Item | State | What it actually needs |
 |---|------|-------|------------------------|
-| — | Per-prompt/profile **OG images** are gone | Regression, found 2026-08-02 | A Workers-compatible renderer (satori + resvg-wasm); `next/og` cannot run here. See § OG images |
 | — | **Data export** promised in the privacy policy, doesn't exist | Compliance-shaped; bulk export in progress | Transcode+name on download, then bulk export (audio-only, decided), then restore the copy; see § Data export |
-| — | `ListenDot` / `ReplyDot` duplicate playback + disagree on `DotMark` | Found 2026-07-28; **re-verified still open 2026-08-05** | Fold `ReplyDot`'s review preview into `ListenDot`; see § Dot convergence |
-| — | Dot playback has no seek, speed, or elapsed time | Direction decided, not scheduled | The rotary "DJ pad"; 1–2 days on its own. See § Dot playback |
-| — | Org-scoped prompts return viewer-scoped/empty content | Blocked upstream; **re-verified still blocked 2026-08-05** | `?orgId=` filter on `GET /posts` in `bbthorson/antiphony`, then write the facet; see § Org-scoped prompts |
+| — | Dot playback has no seek, speed, or elapsed time | Direction decided (incl. the rotary mapping), not scheduled | The rotary "DJ pad"; 1–2 days on its own. See § Dot playback |
+| — | Org-scoped prompts return viewer-scoped/empty content | **Unblocked 2026-08-06**; designed in `specs/organizations.md` | Phases 1–2 of that spec: write the org→post index, then read it; see § Org-scoped prompts |
 | **Drift #1** | `functions/` outside the adapter layer | ◑ Mostly resolved | Only the live video/org tier-2 code remains as low-pri adapter drift |
 | — | AT Proto profile import at signup | Optional | One-time seed from the Bluesky profile (3c publish dropped) |
 | — | `[doc-only]` tail | Parked | Named triggers; see § Deferred Migrations / § Deferred Features / § Open Design Questions |
@@ -51,14 +52,17 @@ The remainder splits by **what unblocks it**. There are **no open product-owner
 decisions** as of 2026-08-05 — the last one (bulk-export scope) was answered
 2026-07-28, and reply deletion was dropped 2026-08-05 (see § Recorded decisions).
 
-1. **Unblocked engineering — just do them.** § OG images · § Data export ·
-   § Dot convergence. Data export is the one carrying a *published promise the
-   product cannot honor*, and its first step (transcode + filename) shares a root
-   cause with the telephony rendition dependency — one transcode path serves both.
-   OG images is the one where the *stack* is the risk rather than the logic;
-   time-box it.
-2. **Blocked outside this repo.** § Org-scoped prompts needs an Antiphony change
-   first. Nothing to do here until it lands.
+1. **Unblocked engineering — just do it.** § Data export is the only one left,
+   and it's the one carrying a *published promise the product cannot honor*. Its
+   first step (transcode + filename) is much cheaper than this entry long
+   implied: the telephony rendition service it predicted would "share a root
+   cause" **shipped** (`functions/src/services/audioRendition.ts` +
+   `http/telephonyAudio.ts`) — a CID-cached, SSRF-hardened webm→mp3 path that
+   already returns the right bytes. What's missing is a `Content-Disposition`
+   filename and pointing the reply download at it.
+2. **Nothing is blocked outside this repo any more.** § Org-scoped prompts was
+   the last such row; the 2026-08-06 decision that orgs are strictly a Vox Pop
+   access construct moves it back into the app tier — see that section.
 3. **Parked by decision — don't start without reopening.** § Dot playback (the
    rotary pad), Drift #1, and everything under *Deferred Migrations* /
    *Deferred Features* / *Open Design Questions*. They're correctly deferred.
@@ -68,53 +72,6 @@ decisions** as of 2026-08-05 — the last one (bulk-export scope) was answered
 > model in `specs/channels.md` + the `settings-channels-simplification` memory.
 > The **outbound = share button** decision there is what tipped Prompts → Bluesky
 > toward "drop" (§ Recorded decisions).
-
----
-## Per-prompt / profile OG images are gone — `[issue]`
-
-Found 2026-08-02 auditing the Astro migration; **re-verified 2026-08-05** —
-`find apps -name 'opengraph-image*'` returns nothing, and no page passes an
-`ogImage`, so **no prompt or profile page emits an `og:image` at all.**
-
-**What was lost.** Both surfaces had an `opengraph-image.tsx` — Next
-`ImageResponse` (Satori under the hood) handlers rendering a per-prompt /
-per-profile card. They were deleted in the Astro migration with no replacement,
-because `next/og` cannot run on Cloudflare Workers.
-
-**Two visible consequences:**
-
-- **Shared prompt links unfurl bare.** Every share path — `SharePromptDialog`'s
-  canonical link, an SMS invite, a Bluesky post — produces a link card with no
-  image. This is the primary distribution surface for a prompt, so it's the
-  regression that costs the most per occurrence.
-- **oEmbed had to drop `thumbnail_url`.** The field pointed at the deleted route
-  and was advertising a URL that 404s to every consumer; `apps/public/src/pages/
-  api/oembed.ts:84` now omits it, with the rationale inline. Omitting an optional
-  field beats handing out a broken image, but it means embed consumers get no
-  preview either.
-
-**The plumbing survived — only the renderer is missing.** `RootLayout.astro`
-already accepts an `ogImage` prop and emits the meta tag when set
-(`RootLayout.astro:33`, threaded through `PublicShellLayout.astro`). So this is
-one new route plus wiring two call sites, not a layout change.
-
-**What it needs.** A Workers-compatible renderer: **satori** (JSX → SVG, the same
-engine `next/og` wraps, and it runs anywhere) plus **resvg-wasm** (SVG → PNG,
-since Workers has no native rasterizer). Both are WASM-friendly and this is the
-standard Astro-on-Workers recipe. Two things to watch, because they're where this
-kind of work actually goes wrong:
-
-- **Font loading.** Satori needs the font as an `ArrayBuffer` — no system fonts,
-  no `fontconfig`. Subset and embed the display face rather than fetching it at
-  request time.
-- **Worker bundle size and cold start.** `resvg-wasm` is a real WASM payload
-  against the Workers size limit; check it fits *before* building the card
-  design. Cache aggressively — a prompt card changes only when its title does.
-
-**Time-box it.** Unlike the rest of the open list, the risk here is the stack, not
-the logic. If satori + resvg doesn't come up inside the box, a static branded
-fallback card (one image for every prompt) restores unfurling at a fraction of the
-cost and can ship while the dynamic version is figured out.
 
 ---
 
@@ -208,12 +165,24 @@ Four surfaces currently claim it, and they are not equally severe:
 - `helpCopy.ts` account-and-billing — "export your data … from Settings"
 
 **The per-reply download works but hands back raw recorder output.**
-`ReplyDetailPanel.tsx:193` is a plain `<a download>` pointed at
+`ReplyDetailPanel.tsx` is a plain `<a download>` pointed at
 `enhancedAudioUrl || record.audioUrl` — the stored object, whatever the browser
 produced. `use-audio-recorder.ts:40-43` records `audio/webm` and falls back to
-`audio/mp4` on Safari, and **nothing transcodes on the serving path** (the only
-ffmpeg in the tree is `functions/src/services/videoService.ts`, which renders
-waveform videos).
+`audio/mp4` on Safari, and nothing transcodes **on this path**.
+
+> **Correction, 2026-08-06:** this entry used to say "nothing transcodes on the
+> serving path (the only ffmpeg in the tree is `videoService.ts`)". That stopped
+> being true when telephony shipped. `functions/src/services/audioRendition.ts`
+> + `functions/src/http/telephonyAudio.ts` are a **working webm/opus → mp3
+> renderer**: cached by content address (so a blob transcodes once, ever),
+> SSRF-hardened with a host+bucket allowlist, and deliberately leaving the
+> canonical blob alone because Antiphony content-addresses audio and re-encoding
+> would change the CID. Step 1 below is therefore mostly *plumbing an existing
+> service*, not building one — add a `Content-Disposition` filename (watching the
+> CRLF/quote injection risk, since it carries user-controlled title text), give
+> it a name that isn't `telephonyAudio` (keeping the old one as an alias, since
+> Twilio builds `<Play>` URLs from the deployed name), and point the reply
+> download at it with a raw-URL fallback for sources outside the pinned bucket.
 
 Why that's load-bearing rather than cosmetic: WebM/Opus does not import natively
 into Premiere, Pro Tools, or Logic. It's fine in Descript, Audacity, and Reaper.
@@ -255,6 +224,16 @@ portability from a nice-to-have into the load-bearing no-lock-in story.
 Raised 2026-07-26 during the BFF audit, while repairing the two org routes that
 had been proxying to Antiphony (see below for why they were broken).
 
+> **UNBLOCKED 2026-08-06 (product owner) — the upstream dependency was the wrong
+> design.** "Orgs are strictly Vox Pop, not Antiphony, and they're an **access
+> function**, particularly for aggregating relationship info." That settles the
+> question this entry had been waiting on: an org is an app-layer permission and
+> aggregation construct, so the platform should have **no** organizations
+> surface — including no `?orgId=` filter on `GET /posts`. Asking Antiphony to
+> index a Vox Pop access concept was pushing an app concern down a tier. Read the
+> analysis below with that correction in mind: the *facts* about what each tier
+> supports still hold; the conclusion about who has to change does not.
+
 > **Re-checked 2026-08-05 (asked whether this had already been done): it has
 > not — both blockers stand, unchanged.** `CreateAudioPostRequestSchema`
 > (`packages/shared/api-codecs.ts:12`) still has exactly six fields — `text`,
@@ -279,18 +258,50 @@ documented as *"Optional org context (facet)"* — a storage-indexed field that 
 deliberately **not** part of the public lexicon, alongside `originAppId` and
 `authorId`.
 
-**Two things block it, and neither is in this repo's app tier:**
+**What used to be filed as two blockers, re-read:**
 
 1. **Nothing writes the facet.** `CreateAudioPostRequestSchema` has no `orgId`
    field, and no BFF write path sets one. Every post in existence has an empty
-   facet, so even a perfect read would return nothing.
+   facet, so even a perfect read would return nothing. *Still true, still the
+   first thing to do — but the write now lands in the app tier's own index
+   rather than on the platform record.*
 2. **Nothing can query it.** Antiphony's `GET /api/v1/posts` accepts only
    `kind` / `rootAuthor` / `limit` / `cursor` (verified 2026-07-17; the same
    constraint is documented in `replies.ts` for the app-layer reply filters).
-   There is no `?orgId=` filter to call, so the read cannot be expressed.
+   *Still true, and now correctly none of Antiphony's business.*
 
-(2) is a change in **`bbthorson/antiphony`** and gates the whole feature. (1) is
-a small BFF + codec change that is pointless before (2) lands.
+**The shape that follows from the decision.** The BFF already accepts `orgId` on
+`CreatePromptRequestSchema` (`api-codecs.ts:107`) and today drops it on the floor.
+Instead of translating it into a platform field, persist it app-side as an
+org→post index in Firebase at prompt-create, gated by the same
+`assertOwnedPrompt`-style ownership check the other write paths use. The org
+read then becomes: membership gate (already correct on both routes) → read the
+index → hydrate those posts by id. `GET /api/v1/posts/{id}` is an existing
+upstream read the BFF already calls (`prompts.ts`, `audio-upload-pending.ts`),
+so no new platform surface is needed at either end.
+
+**Cost of doing it this way, stated plainly:** N point reads instead of one
+filtered query, and an index the app tier has to keep consistent (a post
+deleted upstream leaves a dangling entry — treat a 404 on hydrate as "drop the
+row", the same way the composed views already tolerate missing enrichment). For
+an org's prompt list — tens of items, not thousands — that's the right trade
+against owning a permission concept in a protocol that shouldn't know about it.
+The `orgId` facet on `AudioPostRecordSchema` can stay as storage-level
+denormalization if it's useful, but nothing should *depend* on the platform
+being able to filter by it.
+
+**What this doesn't change:** both org routes still degrade honestly today (see
+below), and the membership gate is already the correct gate for the wider
+result, so widening the read is a query change, not an auth change.
+
+**Now specified in full: [`specs/organizations.md`](../specs/organizations.md)**
+(2026-08-06). This row is phases 1–2 of that spec — write the org→post index on
+prompt-create, then serve both org routes from it. The spec also records the
+access model the whole feature hangs on (**shared audience, private replies**;
+org-shared notes in org context), the `org_people` rollup dimension that makes
+orgs aggregate relationship info rather than just contain prompts, and the audit
+finding that matters most for scheduling: **there is no org create/manage UI at
+all**, so any rollout needs that too.
 
 **What ships in the meantime.** Both org routes are served natively and degrade
 honestly rather than failing:
@@ -452,12 +463,31 @@ the circle — and belongs in `packages/embed-ui` beside `ListenDot` /
 `HairlineRipple` / `CaptureSweep`, whose conic-gradient progress sweep is the
 thing being dragged.
 
+**The drag mapping is decided (Brad, 2026-08-06): absolute angle.** Pointer angle
+around the dot *is* the position — 12 o'clock is 0:00 and one full revolution is
+the whole clip — so the conic progress sweep and the finger always agree, and
+what you see is literally what you grab. The alternative (a relative turntable,
+where each degree scrubs a fixed number of seconds regardless of clip length) was
+considered and rejected for breaking that correspondence. Known cost, accepted:
+angular precision falls as clips get longer (~0.5s per degree on a 3-minute
+voicemail). If that bites, the escape hatch is the iOS-scrubber trick — dragging
+outward from the dot's edge stretches the arc so the same angular motion scrubs
+less time — added on top of the absolute mapping rather than replacing it.
+
 **Carry the a11y contract forward, since it's the part that doesn't rebuild
 itself.** `role="slider"` is value-based, not geometry-based, so a knob is still a
 slider to a screen reader. Reproduce: `aria-valuemin`/`valuemax`/`valuenow`, an
 `aria-valuetext` reading `"1:04 of 3:20"`, and a keyboard map (arrows nudge ±5s,
 Home/End jump to start/end) so the pad isn't pointer-only. Speed control and the
 elapsed/total readout are separate decisions and need no rotary work.
+
+**One less thing in the way (2026-08-06).** The convergence pass closed, so the
+pad only has to be built **once**: `ListenDot` is now the single playback
+component (ReplyDot's review phase renders it too), `packages/embed-ui` has a
+vitest setup to write the rotary math's tests into, and control geometry is
+centralized in `dot-metrics.ts` — a knob's hit area belongs there rather than as
+a fourth set of hardcoded numbers. See
+[§ Closed 2026-08-06](archive/tech-debt-resolved-2026H1.md#-closed-2026-08-06).
 
 **Small live bug on the same file — fixed 2026-08-05.** `togglePlayback` did
 `await audio.play()` with no `.catch()`, called directly from `onClick`, so a
@@ -470,69 +500,12 @@ MediaSession `play` handler had the same `void current.play()` hazard and now
 only claims `playbackState = 'playing'` once the promise resolves, so the
 lockscreen can't advertise a track that never started.
 
-Not the old player's full error state: there's no distinct retry *control*, and
-`packages/embed-ui` has no test runner, so this is unit-untested. Both fold into
-§ Dot convergence, which is where that package earns a test setup.
-
-### `ListenDot` / `ReplyDot` convergence — `[issue]`
-
-Raised by Brad 2026-07-28 ("they should be extremely similar — they share
-components"). Confirmed: the *primitives* are shared correctly, but three real
-duplications sit on top.
-
-> **Re-checked 2026-08-05 (asked whether this had already been done): it has
-> not — all three duplications are still in the source.** Line-for-line:
-> `ReplyDot.tsx` still owns `isPlayingBack` / `audioPlaybackRef` (:175–176) and
-> `handlePlayback` (:271–287); `ListenDot` still renders **zero** `DotMark` while
-> `ReplyDot` renders its own, so all three of `ListenDot`'s real call sites still
-> wrap it by hand (`panels/ReplyDetailPanel.tsx:181`,
-> `panels/PerformanceDetailPanel.tsx:223`, `EmbedPrompt.tsx:106`); and
-> `packages/embed-ui/package.json` still has **no `test` script**, so the package
-> still has nowhere to put the tests items 1–3 and the 2026-08-05 `ListenDot`
-> error-path fix all want. What *did* land 2026-08-05 was the unhandled-rejection
-> fix on `ListenDot.togglePlayback` (§ Dot playback) — a different file's bug on
-> the same component, which is the likely source of the confusion. Note
-> `ReplyDot`'s copy of playback has its own version of that same hazard, softer:
-> `handlePlayback` does `play().catch(console.error)` (:285), so a failed preview
-> logs to the console and silently leaves the button dead rather than throwing.
-> Folding it into `ListenDot` fixes it for free; that's item 1's real payoff.
-
-**What's already shared, and working:** both pull `HairlineRipple`,
-`useContainerSize`, the `../motion` presets, and `useReducedMotion`.
-`HairlineRipple` has a clean dual interface — `ListenDot` drives it with
-pre-computed `peaks` + `progress` (playback), `ReplyDot` with a live `analyser`
-node (recording). That seam is the pattern working; don't disturb it.
-
-**1. `ReplyDot`'s review phase re-implements `ListenDot`.** It carries its own
-`audioPlaybackRef` / `isPlayingBack` / `handlePlayback`
-(`ReplyDot.tsx:175–176, 271–287`) — a second play/pause-a-blob-in-a-circle with
-no progress indication and no ripple, plus teardown duplicated across
-`handleDiscard` and the unmount effect. Counting the now-deleted `AudioPlayer`,
-audio playback was implemented **three times** in this repo. The review-phase
-control is exactly what `ListenDot` does minus `peaks`; the likely fix is
-`ListenDot` growing an optional blob/`audioUrl`-without-peaks mode and `ReplyDot`
-rendering it.
-
-**2. Asymmetric `DotMark` ownership.** `ReplyDot` renders its own `DotMark` (14
-references); `ListenDot` renders none (0), so callers wrap it manually — 3 of its
-4 call sites repeat `<DotMark variant="filled" tone="primary" className="w-40 h-40">`
-(`ReplyDetailPanel.tsx:180`, `PerformanceDetailPanel.tsx:222`,
-`EmbedPrompt.tsx:92`). `ReplyDot` has a good reason (its review flank buttons must
-escape `DotMark`'s `overflow-hidden`), but the result is two sibling components
-with opposite contracts and duplicated sizing config at every call site.
-
-**3. Sizing drift.** Both carry "Bug 4" comments from the same sizing pass and
-landed on different numbers: `ListenDot` uses 64px icons with an `ml-2`
-optical-centering hack for Lucide's `Play` centroid; `ReplyDot` uses 80px buttons
-with 36px icons, and its review play button is 64px with `ml-0.5`.
-
-**Prerequisite for any of this:** `w-full` is not a safe way to size these
-components — they own their own `DotMark` behind auto-width wrappers, which is
-what caused the #4b `CaptureSweep` occlusion. Size with explicit lengths.
-
-**Note on tooling:** none of this is findable by `knip` (see `npm run deadcode`) —
-both components are live and imported. Dead-code detection finds *unreachable*
-files, not *duplicated logic*.
+Not the old player's full error state: there's still no distinct retry
+*control* — pressing the dot again is the retry. It **is** unit-tested now
+(`ListenDot.test.tsx` covers all three rejection classes), and the convergence
+pass found that the notice itself was invisible in production: it renders below
+the dot, and `DotMark` clips it. Consumers now take it through an `onError` sink
+and render it outside the circle.
 
 ### Org tier billing reconciliation — `[doc-only]`
 

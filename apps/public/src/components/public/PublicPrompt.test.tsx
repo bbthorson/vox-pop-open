@@ -93,7 +93,7 @@ vi.mock('./AuthGateSheet', () => ({
 // All the embed-ui components are mocked together via a single module
 // mock (post PR 3 — they used to be separate apps/web modules with
 // individual `vi.mock` calls). DotMark passes children through so the
-// inner ReplyDot/ListenDot mocks are discoverable; ReplyDot captures
+// inner ReplyDot mock is discoverable; ReplyDot captures
 // the full prop set on data-* attributes so tests can assert on the
 // adapter wiring (embed mode → no adapters; editorial → all three).
 vi.mock('@vox-pop/embed-ui', () => ({
@@ -114,9 +114,12 @@ vi.mock('@vox-pop/embed-ui', () => ({
     </div>
   ),
   MergedDotSuccess: () => null,
-  ListenDot: ({ audioUrl }: { audioUrl: string }) => (
-    <div data-testid="listen-dot" data-audio-url={audioUrl} />
-  ),
+  // AudioDot = DotMark + ListenDot. Renders the fallback when there's no
+  // audio, exactly as the real one does, so the text-only assertions below
+  // still exercise that branch.
+  AudioDot: ({ audioUrl, fallback }: { audioUrl?: string | null; fallback?: React.ReactNode }) =>
+    audioUrl ? <div data-testid="listen-dot" data-audio-url={audioUrl} /> : <>{fallback}</>,
+  DOT_SIZE: { panel: '', editorial: '', editorialWide: '' },
   ReplyDot: ({
     promptId,
     hostName,
