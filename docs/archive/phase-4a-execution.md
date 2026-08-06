@@ -1,6 +1,6 @@
 # Phase 4a Execution Log — apps/web Firebase Purge & Service Decoupling
 
-> **Execution history, extracted from [`specs/decoupling-migration.md`](../specs/decoupling-migration.md) on 2026-06-17** to keep that spec directional. This is the operational record: the per-PR sequence of the `firebase-admin` purge out of `apps/web`, and the task-by-task resumption playbook for the DI/`packages/core` moves. **All of it is complete.** Preserved for operators and self-hosters who want to understand how the migration was sequenced — and for the hard-won "Module-load pitfall" lesson at the end, which is still live guidance for anyone touching the service layer.
+> **Execution history, extracted from [`specs/decoupling-migration.md`](../../specs/archive/decoupling-migration.md) on 2026-06-17** to keep that spec directional. This is the operational record: the per-PR sequence of the `firebase-admin` purge out of `apps/web`, and the task-by-task resumption playbook for the DI/`packages/core` moves. **All of it is complete.** Preserved for operators and self-hosters who want to understand how the migration was sequenced — and for the hard-won "Module-load pitfall" lesson at the end, which is still live guidance for anyone touching the service layer.
 
 ## Apps/web Firebase Purge Roadmap (Complete)
 

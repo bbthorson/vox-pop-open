@@ -13,7 +13,7 @@
 
 > One-shot operational runbook for cutting `apps/core-api/`, `packages/core/`, and `packages/shared/` into the public repo at [github.com/bbthorson/vox-pop-core](https://github.com/bbthorson/vox-pop-core).
 >
-> Read [`specs/decoupling-migration.md`](../specs/decoupling-migration.md) § Phase 4b for the strategic context. This file is purely the commands.
+> Read [`specs/decoupling-migration.md`](../../specs/archive/decoupling-migration.md) § Phase 4b for the strategic context. This file is purely the commands.
 
 ## Pre-flight
 

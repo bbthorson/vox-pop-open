@@ -11,10 +11,11 @@ when items are resolved or newly discovered.
 
 **Resolved items live in
 [`docs/archive/tech-debt-resolved-2026H1.md`](archive/tech-debt-resolved-2026H1.md)**,
-which carries an item-number index (#1, #3–#7, #9–#15, Drift #2/#4/#5/#6) so
-code comments citing them still land somewhere useful. This file holds **only
-open work**. Move things out when they close — the registry stopped being
-readable once it hit 1,650 lines, 85% of which was archaeology.
+which carries an item-number index (#1, #3–#15, Drift #2/#4/#5/#6) so code
+comments citing them still land somewhere useful. This file holds **only open
+work**. Move things out when they close — the registry stopped being readable
+once it hit 1,650 lines, 85% of which was archaeology, and drifted back toward
+that the moment a batch of closes was left in place.
 
 ## Triage tags
 
@@ -28,460 +29,92 @@ readable once it hit 1,650 lines, 85% of which was archaeology.
 
 ## What's open
 
+Eight rows, all verified against prod or source on 2026-08-05. The closed items
+that used to sit alongside them were moved to the archive in the same pass — see
+[§ Moved out 2026-08-05](archive/tech-debt-resolved-2026H1.md#-moved-out-2026-08-05)
+if you're looking for one that used to be here.
+
 | # | Item | State | What it actually needs |
 |---|------|-------|------------------------|
-| — | Relationships tab surfaces nothing | Explained — expected; latent bug fixed | Nothing; Cause 1 self-resolves on first real reply, Cause 2 fixed 2026-07-22 |
-| — | Telephony deploy | ✅ Closed 2026-08-05 | Verified by real traffic: 5× `voicemail written as a reply post` + 5× SMS invite in the service log; webhook is pointed |
-| — | CRM notes/tags silently 404'd | ✅ Fixed 2026-07-25 | `apps/relationships` folded into the BFF at `/api/v1/people/*`; service deleted |
-| — | XFF trusted-proxy hop count | ✅ Confirmed in prod 2026-08-05 | Real sign-in emitted a 3-entry chain; 2 hops lands on the client. Diagnostic downgraded to `debug` |
-| **#8b** waveform | Dead trigger cluster deleted | ✅ Done 2026-07-21 | Deleted (1,843 lines) + 6 fns undeployed; liveness confirmed dead |
-| **#8b** video | Video stays app-tier | ✅ Decided 2026-07-21 | Antiphony is waveform-only forever; keep `videoService`; optional `embed.waveform`-consume rewire |
-| — | Per-prompt/profile **OG images** are gone | Regression, found 2026-08-02 auditing the Astro migration | Both `opengraph-image.tsx` routes were Next `ImageResponse` handlers, deleted in the migration with no replacement — shared prompt links now unfurl with no image, and oEmbed's `thumbnail_url` (which pointed at them) had to be dropped rather than advertise a 404. Restoring needs a Workers-compatible renderer (satori + resvg-wasm) since `next/og` cannot run here |
-| — | `videoService` ffmpeg fallback is wired to nothing | ✅ Fixed 2026-08-05 | Retry wired: `renderWithTextFallback` runs the branded args, and on a drawtext/font failure re-renders waveform-only rather than losing the video; unrelated ffmpeg failures still fail fast. 6 new tests |
-| **Drift #1** | `functions/` outside the adapter layer | ◑ Mostly resolved | Dead reply/prompt triggers deleted; only live video/org tier-2 code remains as low-pri adapter drift |
-| **#4b** | New-prompt creation redesign | ✅ Done 2026-07-26 | Dot recorder (steps 1–2) shipped with `embed-ui`; distribute step + shared `SharePromptDialog` landed 2026-07-26 |
-| — | AT Proto profile import at signup | Optional | One-time seed from Bluesky profile (3c publish dropped) |
-| — | BFF can't mark a reply **unread** | ✅ Fixed 2026-08-05 | Enrichment port clears a field on `null` (→ `FieldValue.delete()`), `DELETE /replies/{postId}/read`, and a **Mark unread** row action; see § Reply read-state |
-| — | No **delete** path for a reply at any tier | Web action removed 2026-07-25 (it always 400'd) | Platform-tier post deletion in `bbthorson/antiphony`; see § Reply deletion |
-| — | **Data export** promised in the privacy policy, doesn't exist | Bulk export in progress; download serves raw WebM/Opus | Transcode+name on download, then bulk export, then restore the copy; see § Data export |
-| — | Org-scoped prompts return viewer-scoped/empty content | ◑ Routes repaired 2026-07-26; feature still gated | `?orgId=` filter on `GET /posts` in `bbthorson/antiphony`, then write the facet; see § Org-scoped prompts |
-| — | Dot playback has no seek, speed, or elapsed time | Regression, unnoticed since the dot migration | Decide whether `ListenDot` grows a scrub affordance; see § Dot playback |
-| — | `ListenDot` / `ReplyDot` duplicate playback + disagree on `DotMark` | Found 2026-07-28 | Fold `ReplyDot`'s review preview into `ListenDot`; see § Dot convergence |
-| — | `[doc-only]` tail | Parked | Named triggers; see § Deferred |
+| — | Per-prompt/profile **OG images** are gone | Regression, found 2026-08-02 | A Workers-compatible renderer (satori + resvg-wasm); `next/og` cannot run here. See § OG images |
+| — | **Data export** promised in the privacy policy, doesn't exist | Compliance-shaped; bulk export in progress | Transcode+name on download, then bulk export (audio-only, decided), then restore the copy; see § Data export |
+| — | `ListenDot` / `ReplyDot` duplicate playback + disagree on `DotMark` | Found 2026-07-28; **re-verified still open 2026-08-05** | Fold `ReplyDot`'s review preview into `ListenDot`; see § Dot convergence |
+| — | Dot playback has no seek, speed, or elapsed time | Direction decided, not scheduled | The rotary "DJ pad"; 1–2 days on its own. See § Dot playback |
+| — | Org-scoped prompts return viewer-scoped/empty content | Blocked upstream; **re-verified still blocked 2026-08-05** | `?orgId=` filter on `GET /posts` in `bbthorson/antiphony`, then write the facet; see § Org-scoped prompts |
+| **Drift #1** | `functions/` outside the adapter layer | ◑ Mostly resolved | Only the live video/org tier-2 code remains as low-pri adapter drift |
+| — | AT Proto profile import at signup | Optional | One-time seed from the Bluesky profile (3c publish dropped) |
+| — | `[doc-only]` tail | Parked | Named triggers; see § Deferred Migrations / § Deferred Features / § Open Design Questions |
 
-### CRM notes/tags 404'd silently — fixed 2026-07-25
+### Where to start
 
-`apps/relationships` (per-viewer CRM notes/tags + identity-merge) was a tier-2
-deployable that **was never deployed**, and the dashboard's
-`NEXT_PUBLIC_RELATIONSHIPS_BASE_URL` was set in no config — not
-`apphosting.web.yaml`, not anywhere. `resolveRelationshipsBase()` therefore fell
-through to its same-origin dev fallback, so `PersonDetailPanel`'s
-`/people/{uid}/notes` calls landed on apps/web, which has no such route.
+The remainder splits by **what unblocks it**. There are **no open product-owner
+decisions** as of 2026-08-05 — the last one (bulk-export scope) was answered
+2026-07-28, and reply deletion was dropped 2026-08-05 (see § Recorded decisions).
 
-The failure was invisible: the GET 404 surfaced as `{ notes: '', tags: [] }` via
-React Query's `undefined`, an added tag appeared optimistically and then rolled
-back, and the only trace was a `console.error` in the user's browser. Not yet
-user-visible only because the Relationships tab is still empty (the `people`
-projection has no documents), so the panel was unreachable — it would have
-broken on the first real audience reply, i.e. the same event that fills the tab.
+1. **Unblocked engineering — just do them.** § OG images · § Data export ·
+   § Dot convergence. Data export is the one carrying a *published promise the
+   product cannot honor*, and its first step (transcode + filename) shares a root
+   cause with the telephony rendition dependency — one transcode path serves both.
+   OG images is the one where the *stack* is the risk rather than the logic;
+   time-box it.
+2. **Blocked outside this repo.** § Org-scoped prompts needs an Antiphony change
+   first. Nothing to do here until it lands.
+3. **Parked by decision — don't start without reopening.** § Dot playback (the
+   rotary pad), Drift #1, and everything under *Deferred Migrations* /
+   *Deferred Features* / *Open Design Questions*. They're correctly deferred.
 
-**Fixed by folding the four routes into the BFF** under `/api/v1/people/*`,
-next to the audience list they annotate. Storage
-(`enrichments/people/items/{viewerUid}_{targetUid}`) is unchanged, the
-relationships service and its `apphosting.yaml` are deleted, and
-`relationshipsApi` / the `.relationships` authenticated wrapper are gone. The
-CRM extraction never met the § 5 tier-2 heuristics: no external dependency, no
-independent latency budget or scaling profile, four routes.
-
-**Guardrail:** the same-origin fallback now logs an actionable error naming the
-missing variable when it engages in a production build. This still applies to
-`NEXT_PUBLIC_TELEPHONY_BASE_URL`, which IS set — but that one already cost a
-debugging cycle (da723de), and it was the last resolver of this shape.
-
-**#8 (reply AI scoring) closed 2026-07-21** — pipeline live and verified in prod,
-moved to the archive. Everything now open is blocked on a decision, waiting on an
-observation, or deliberately deferred. The one latent code bug — the
-silent-drop in the Relationships tab — was **fixed 2026-07-22** (§ Cause 2 below);
-what remained of its premise turned out to be already handled by `ensureUserForPhone`.
-
-### Recommended order for a fresh session
-
-The remainder splits by **what unblocks it** — most is waiting on a product
-decision, not on engineering time. A cold session should work these in order:
-
-1. **Decisions only the product owner can make.** — **None open as of 2026-08-05.**
-   The bulk-export scope question (added 2026-07-28) was answered that day:
-   **audio only, with listener-CRM export noted as a later addition** — see § Data
-   export. Everything older is decided: video-vs-Antiphony resolved 2026-07-21
-   (Antiphony is waveform-only forever, video stays app-tier — see § #8b), and AT
-   Protocol publishing (prompts *and* profile/3c) is all dropped.
-2. **Small, unblocked tasks (just do them, no decision needed).**
-   - ✅ **Dead reply/prompt trigger cluster — DELETED 2026-07-21.** 1,843 lines removed
-     (`triggers/replies.ts` + `prompts.ts` + `waveformService.ts` +
-     `voiceIsolationService.ts` + `aiService.ts` + `backfill-ai.ts`) and 6 Cloud
-     Functions undeployed. Liveness was confirmed dead first (no live writer, zero
-     invocations in 30 days, newest doc 2026-06-02); the BFF `runReplyEnrichment` pull
-     pipeline already enriches new replies. *(The once-mooted follow-on — persist
-     `embed.durationMs`/`embed.waveform` onto `runReplyEnrichment` — is **decided
-     SKIP 2026-07-21**; see § #8b for why: no gap, no consumer, cuts against the
-     no-stale-copy rule.)*
-   - ✅ **XFF hop count — 2-hop logic ported to apps/web 2026-07-21.** Prod App
-     Hosting logs for the `vox-pop` backend showed `remoteIp` uniformly in the GFE
-     range `192.178.13.x` (14/14), matching H5's measured chain — so the rightmost
-     read *was* bucketing on Google infra. Fixed by porting the BFF's hardened 2-hop
-     `extractClientIp` (+ `TRUSTED_PROXY_HOPS` env override) into
-     `packages/web-api/rate-limit.ts`, carrying a self-verifying `xff diagnostic`
-     log. **✅ Confirmed in prod 2026-08-05** — a real sign-in emitted a 3-entry
-     chain (`client, GCLB, GFE`), so 2 hops lands exactly on the client and every
-     sample extracted a real public IP. Diagnostic downgraded to `debug`. Full
-     capture in § apps/web and the BFF disagreed on the trusted-proxy hop count.
-   - ✅ **`videoService` ffmpeg fallback wired 2026-08-05** — the promised
-     retry now exists (`renderWithTextFallback`), so a font-less environment
-     degrades to waveform-only instead of losing the video.
-   - ✅ **`ListenDot.togglePlayback` error path 2026-08-05** — a rejected
-     `play()` was an unhandled rejection and a dead button; now caught, surfaced,
-     and retryable.
-3. **Launch track — ✅ complete 2026-08-05.** Telephony is deployed, wired, and
-   verified by real calls landing as reply posts; see § Telephony. *(The
-   Relationships-tab Cause 2 that used to ride here is **fixed** — see § Cause 2.)*
-4. **Parked — no action until a named trigger fires.** Everything under *Deferred
-   by design / Migrations / Features* and the *Open Design Questions* table. Leave
-   them; they're correctly deferred.
-
-> Context for a cold start: the 2026-07-21 session also simplified the settings
-> page (Bluesky-login / phone-2FA / Call-routing, PR #749) and recorded the
-> channels model in `specs/channels.md` + the `settings-channels-simplification`
-> memory. The **outbound = share button** decision there is what tips Prompts →
-> Bluesky toward "drop."
+> Context for a cold start: the 2026-07-21 session simplified the settings page
+> (Bluesky-login / phone-2FA / Call-routing, PR #749) and recorded the channels
+> model in `specs/channels.md` + the `settings-channels-simplification` memory.
+> The **outbound = share button** decision there is what tipped Prompts → Bluesky
+> toward "drop" (§ Recorded decisions).
 
 ---
+## Per-prompt / profile OG images are gone — `[issue]`
 
-## Relationships tab surfaces nothing — mostly expected; latent bug fixed — `[doc-only]`
+Found 2026-08-02 auditing the Astro migration; **re-verified 2026-08-05** —
+`find apps -name 'opengraph-image*'` returns nothing, and no page passes an
+`ogImage`, so **no prompt or profile page emits an `og:image` at all.**
 
-Recorded 2026-07-21 after the tab was observed empty. **Two causes; the first is
-not a bug (self-resolves), the second was and is now fixed (2026-07-22).** Don't
-chase the whole thing as one.
+**What was lost.** Both surfaces had an `opengraph-image.tsx` — Next
+`ImageResponse` (Satori under the hood) handlers rendering a per-prompt /
+per-profile card. They were deleted in the Astro migration with no replacement,
+because `next/og` cannot run on Cloudflare Workers.
 
-**Confirmed empty in prod:** the `people` collection has zero documents
-(`firestore list people` → `{}`, 2026-07-21).
+**Two visible consequences:**
 
-### Cause 1 — the projection is write-time-only with no backfill (expected)
+- **Shared prompt links unfurl bare.** Every share path — `SharePromptDialog`'s
+  canonical link, an SMS invite, a Bluesky post — produces a link card with no
+  image. This is the primary distribution surface for a prompt, so it's the
+  regression that costs the most per occurrence.
+- **oEmbed had to drop `thumbnail_url`.** The field pointed at the deleted route
+  and was advertising a URL that 404s to every consumer; `apps/public/src/pages/
+  api/oembed.ts:84` now omits it, with the rationale inline. Omitting an optional
+  field beats handing out a broken image, but it means embed consumers get no
+  preview either.
 
-The tab reads `GET /api/v1/people` (`people.ts`), which lists a **write-time
-rollup** at `people/{ownerUid}/items/{personUid}` maintained by
-`recordPersonReply` in `people-projection.ts`. That file documents "No backfill"
-by design: the legacy content was nuked (F6), so the projection **starts empty
-and only fills from replies written through the BFF after it deployed.**
+**The plumbing survived — only the renderer is missing.** `RootLayout.astro`
+already accepts an `ogImage` prop and emits the meta tag when set
+(`RootLayout.astro:33`, threaded through `PublicShellLayout.astro`). So this is
+one new route plus wiring two call sites, not a layout change.
 
-Two things keep it empty today (both per the archived #8 backfill notes in
-[`archive/tech-debt-resolved-2026H1.md`](archive/tech-debt-resolved-2026H1.md)):
-- **All existing replies predate the projection.** The #8 backfill counted
-  exactly **3 replies in the whole corpus**, all pre-cutover (that's why the
-  transcription backfill had to reach for them). None flowed through
-  `createReplyOrchestrated` after F5, so none were ever recorded.
-- **Self-replies never count.** `recordAudienceReplyBestEffort` skips
-  `ownerUid === authorUid` (answering your own prompt doesn't add you to your own
-  audience). Of those 3 replies, **2 are self-replies**, so even a hypothetical
-  backfill would yield at most one row.
+**What it needs.** A Workers-compatible renderer: **satori** (JSX → SVG, the same
+engine `next/og` wraps, and it runs anywhere) plus **resvg-wasm** (SVG → PNG,
+since Workers has no native rasterizer). Both are WASM-friendly and this is the
+standard Astro-on-Workers recipe. Two things to watch, because they're where this
+kind of work actually goes wrong:
 
-**This resolves itself:** the tab fills from the first genuine (non-self) reply
-created through the BFF. No action — it's the nuke-and-reseed posture working as
-designed. If a backfill is ever wanted, it can't read Firestore (the reply docs
-are gone — same lesson the #8 backfill learned); it would have to walk Antiphony
-replies per creator and call `recordPersonReply`.
+- **Font loading.** Satori needs the font as an `ArrayBuffer` — no system fonts,
+  no `fontconfig`. Subset and embed the display face rather than fetching it at
+  request time.
+- **Worker bundle size and cold start.** `resvg-wasm` is a real WASM payload
+  against the Workers size limit; check it fits *before* building the card
+  design. Cache aggressively — a prompt card changes only when its title does.
 
-### Cause 2 — anonymous-caller replies got silently dropped — FIXED 2026-07-22 (`[issue]`)
-
-`people.ts` drops any replier without a hydratable `users/{uid}` profile
-(`if (!profile) return []`). The original framing here — "phone/lite repliers get
-dropped, gated on the unbuilt phone→authorId hydration" — turned out to be
-**mostly stale**: that hydration shipped as `ensureUserForPhone`
-(`user-identity-write.ts`, Stream 4 F7 C), which seeds a real `users/{uid}` doc
-(`handle: ''` + `phoneNumber`) for **every caller-ID'd caller**, precisely so the
-People join hydrates. A phone reply with caller ID already surfaces correctly and
-renders its number via `PersonListItem`'s `isLiteUser` branch.
-
-The genuine residual was **narrower**: a caller who *withholds* caller ID.
-`resolveCallerUid` (`ivr-service.ts`) attributes those to the shared
-`ANONYMOUS_REPLIER_UID` sentinel (`'guest_sip'`), which has **no `users/` doc by
-design** — an unknown number can't be a person. That reply still got recorded in
-the rollup (`recordPersonReply({ personUid: 'guest_sip' })`) and then dropped at
-hydration: correct count written, zero rows shown, no error — the same silent-drop
-shape as the config-absent bugs elsewhere in this doc.
-
-**Fix (2026-07-22):** the sentinel moved to `packages/shared`
-(`ANONYMOUS_REPLIER_UID` in `types/records.ts`) so telephony and the BFF agree on
-the exact string; `people.ts` now synthesizes a minimal **"Anonymous"**
-`ProfileView` for that sentinel only (no handle, no phone → the UI's
-`handle || 'Anonymous'` fallback applies), while **every other** missing profile
-(a deactivated/deleted real user) still drops as before. Product decision (Brad,
-2026-07-22): an anonymous caller *does* appear as a single "Anonymous · N replies"
-row rather than being invisible. No live impact was ever reachable — telephony is
-undeployed and the `people` collection is empty — so this was latent hardening for
-launch.
-
----
-
-## Telephony — deployed, wired, and verified by real calls — ✅ closed 2026-08-05
-
-`apps/telephony/` is a complete hexagonal Hono deployable (adapters, middleware,
-its own `system-auth`, tests) whose only upstream is the BFF.
-
-**Correction (2026-07-24): it IS deployed.** The Cloud Run service
-`vox-pop-telephony` (us-east4) was hand-deployed 2026-07-22
-(`COMMIT_SHA=manual-428b27a2`); `/health` and `/` both answer as
-`vox-pop-telephony`. What was still missing on 2026-07-24 was the *deploy
-automation* and the *Twilio wiring* — both now partly closed (see checklist).
-Twilio number acquired 2026-07-24 (`+12628103616`, `TWILIO_PHONE_NUMBER` secret
-v1).
-
-**Own backend confirmed correct (2026-07-20).** Three reasons, not just tidiness:
-`/webhooks/sip` is a public unauthenticated Twilio-facing route and shouldn't
-share a service with the authenticated app API; its latency profile is different
-("the user is on the phone"); and it needs Twilio credentials the BFF shouldn't
-hold.
-
-**Deploy to Cloud Run, not App Hosting.** `apps/telephony/apphosting.yaml`
-self-describes as a "mirror of `apps/core-api/apphosting.yaml`" — and core-api was
-deleted in Stream 4 E2. The BFF already migrated App Hosting → Cloud Run.
-Following the dead service's pattern would also re-adopt App Hosting's
-base/override merge, which depends on an out-of-repo "Environment name" setting.
-Telephony is the same shape as the BFF (Hono + esbuild), so `deploy-telephony.yml`
-is close to a copy of `deploy-bff.yml`.
-
-### Launch checklist
-
-- [x] **`deploy-telephony.yml` → Cloud Run (2026-07-24)** — near-copy of
-      `deploy-bff.yml`; builds `./Dockerfile.telephony` via the `--source .`
-      Cloud Build path (the workflow copies it over `./Dockerfile` in its
-      ephemeral checkout, since `--source` only builds a root file literally
-      named `Dockerfile` and that one is the BFF's). `apps/telephony/apphosting.yaml`
-      retired in the same change.
-- [x] **Twilio secrets in Secret Manager (2026-07-24)** — all three
-      (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`) exist
-      with enabled v1 values, automatic replication.
-- [x] **Bind the Twilio secrets onto the `vox-pop-telephony` service (2026-07-24).**
-      Granted `roles/secretmanager.secretAccessor` on each Twilio secret to
-      `firebase-app-hosting-compute@vox-pop-simple.iam.gserviceaccount.com` (their
-      IAM policies were empty), then `gcloud run services update
-      vox-pop-telephony --update-secrets=…` (merge — `SYSTEM_AUTH_TOKEN` preserved).
-      Revision `vox-pop-telephony-00002-vnd` serves 100%; all four secrets mount and
-      `/health` is green (the clean start proves the compute SA can read them).
-- [x] **`NEXT_PUBLIC_TELEPHONY_BASE_URL` into `apphosting.web.yaml` (2026-07-24)** —
-      set to `https://vox-pop-telephony-sfvude7xuq-uk.a.run.app` (`BUILD` + `RUNTIME`,
-      beside `NEXT_PUBLIC_VOXPOP_API_BASE_URL`). **Effective on the next inbox App
-      Hosting build** — it's a `NEXT_PUBLIC_*` var inlined into the client bundle, not
-      a live toggle. Was the silent-404 landmine: unset, `client.ts` falls back to
-      same-origin and `CallForwardingSetup` would 404 against `inbox.voxpop.audio`,
-      which serves no such route.
-- [x] **PR-E4: Twilio-facing webhook ingress (2026-07-24).** Twilio now calls
-      telephony directly, authenticated by request signature. Added
-      `middleware/twilio-signature.ts` (`requireTwilioSignature` — validates
-      `X-Twilio-Signature` with the bound `TWILIO_AUTH_TOKEN`, stashes the parsed
-      form on `c.var.twilioForm`), swapped it for `requireSystemAuth` on all four
-      `/webhooks/sip` routes, deleted the now-dead inbound `system-auth.ts`, fixed
-      the IVR callback URLs (`/api/v1/webhooks/sip/*` → root `/webhooks/sip/*`),
-      and pointed the out-of-band webhook URLs (dedicated-number voice URL,
-      verify-callback) at the new `getTelephonyBaseUrl()` instead of apps/web.
-- [x] **`TELEPHONY_PUBLIC_BASE_URL` set (verified 2026-08-05)** — reads
-      `https://vox-pop-telephony-sfvude7xuq-uk.a.run.app` on the live service,
-      alongside `TELEPHONY_AUDIO_FUNCTION_URL`.
-- [x] **`ALLOWED_ORIGINS` set (verified 2026-08-05)** — the CORS allowlist for
-      browser-direct dashboard calls is present on the service and includes
-      `https://inbox.voxpop.audio`, so the Settings → call-forwarding preflight
-      passes. Note the value still lives **only** on the Cloud Run service —
-      telephony deploys via `gcloud run deploy` (App Hosting retired), so there is
-      no committed source of truth and no sibling carries a copy (the
-      relationships service, which used to commit its list in an `apphosting.yaml`,
-      folded into the BFF 2026-07-25). Canonical value in
-      [`docs/telephony-setup.md`](telephony-setup.md) § Deploy prerequisites
-      (item 3).
-- [x] **Point the Twilio console webhook at `…/webhooks/sip` (confirmed 2026-08-05)**
-      — not verifiable from the repo or from `gcloud` (it lives in the Twilio
-      console), but the service logs prove it: Twilio would never have reached
-      `/webhooks/sip` otherwise. See [`docs/telephony-setup.md`](telephony-setup.md)
-      § Deploy prerequisites.
-- [x] **End-to-end verified (confirmed by Brad 2026-08-05; logs date it earlier).**
-      The `vox-pop-telephony` service log carries the whole loop, five times over:
-      `[IVR] voicemail written as a reply post` ×5 and `[IVR SMS] Invite sent` ×5,
-      plus one `[Twilio] Placed verification call`. Real calls arrive, get routed
-      by the IVR, land as reply posts in the inbox, and the caller gets the
-      follow-up SMS.
-
-**✅ Closed 2026-08-05.** The service is deployed, *current* (revision built from
-`7ca4d867`, 2026-08-05T02:33Z), all four secrets bound (`SYSTEM_AUTH_TOKEN` + the
-three Twilio values), `TWILIO_PHONE_NUMBER` = `+12628103616`, and verified by real
-traffic. The earlier Twilio error-22300 blocker (account couldn't provision
-long-code numbers) is resolved.
-
-**One behaviour worth knowing, working as designed.** Over the same log window,
-`[audio] prompt audio is not a Twilio-playable type` fired 10×, but
-`[IVR] rendition not ready; warming cache and speaking title this call` only 2×.
-Read together that says: the creator's raw prompt audio is **never** directly
-playable by Twilio (it's WebM/Opus), so *every* call depends on the rendition
-service — and it's working, hitting cache 8 times out of 10. The 2 misses are the
-documented first-call-after-a-prompt-changes degradation (`ivr-service.ts:289`),
-where the caller hears the title spoken rather than the recording. Not a bug, but
-it means the rendition service is load-bearing for telephony, not a fallback. It's
-the same raw-WebM/Opus root cause as § Data export's "transcode on download".
-
-Note `ConnectorTypeSchema` is `z.ZodEnum<["telephony"]>` — telephony is still the
-*only* connector type, so the BFF's connector control plane serves exactly one
-connector. That's now a shape observation rather than a risk: the one connector
-works end to end.
-
----
-
-## Needs observation before it can be sized
-
-### apps/web and the BFF disagreed on the trusted-proxy hop count — FIX SHIPPED 2026-07-21
-
-Found during the #5 review (2026-07-16); **fixed 2026-07-21**, one post-deploy
-read left to confirm.
-
-`apps/vox-pop-api/src/lib/client-ip.ts` reads the entry **2** hops in from the
-right (`TRUSTED_PROXY_HOPS`), because the June 2026 H5 investigation measured the
-App Hosting chain as `<client>, <GCLB>, <GFE>` and found a 1-hop read bucketed
-every request on the stable GCLB IP. `packages/web-api/rate-limit.ts` used to take
-the **rightmost** entry — the 1-hop read H5 identified as wrong.
-
-**Prod data confirmed the bug (2026-07-21).** The `vox-pop` App Hosting service
-logs show `httpRequest.remoteIp` uniformly in the GFE range `192.178.13.x` (14/14
-sampled request entries; zero real client IPs, zero `35.219.x`) — byte-for-byte
-H5's documented `<GFE-ip 192.178.13.x>` hop. apps/web runs on the same App Hosting
-ingress, so the rightmost read *was* returning a Google infra IP and its same-origin
-routes (`auth/session`, `atproto/*`) shared **one** bucket per preset — `auth`
-(5/min) and `burst` (20/min) effectively global. Low pre-beta volume is why it was
-never reported.
-
-**Fix:** ported the BFF's hardened `extractClientIp` into
-`packages/web-api/rate-limit.ts` — take the entry `TRUSTED_PROXY_HOPS` (default 2)
-in from the right, plus the IPv4-mapped-IPv6 unwrap, with a `TRUSTED_PROXY_HOPS`
-env override so a topology change is a config flip. The two implementations now
-mirror each other (comments cross-reference).
-
-**The one thing the `remoteIp` sample couldn't settle** was whether apps/web's XFF
-*header* carries 2 entries (`client, GCLB`) or 3 (`client, GCLB, GFE`) — which
-decides whether 2 hops lands exactly on the client. The fix shipped a
-self-verifying `[rate-limit] xff diagnostic` log (mirroring the BFF's H5 probe) to
-answer it. **Answered 2026-08-05: 3 entries, and 2 hops is correct** — see the
-Executive summary's XFF entry for the captured chain. Diagnostic downgraded to
-`debug`; flipping `TRUSTED_PROXY_HOPS` in `apphosting.web.yaml` remains a config
-change with no redeploy if the topology ever moves.
-
----
-
-## #8b — Enhancement rewiring: video + waveform — RESOLVED 2026-07-21
-
-Split out of #8 on 2026-07-20. Covered the `functions/`-hosted enhancements that
-are **not** part of the scoring pipeline. **Both halves are now closed:** waveform →
-dead-code deletion (done); video → decided app-tier (no code change needed). Kept
-here (not archived) for the pipeline documentation below, which the follow-on work
-references. **2026-07-21 the two halves diverged:**
-
-**Waveform → NOT a clean delete (re-checked 2026-07-21).** The earlier "just
-delete it" call was wrong — it looked only at the display peaks and missed the
-duration coupling. The nuance:
-
-- **Display peaks ARE redundant.** Antiphony's hydrated view returns
-  `embed.waveform` as a `number[]` (verified 2026-07-21 against the live contract:
-  `embed.waveform: [ … ]` + `embed.processing.waveform`), and our own shared schema
-  already carries it — `packages/shared/types/audio.ts:65` models
-  `waveform: z.array(z.number().int().min(0).max(100))` on the view. For *rendering*,
-  the local peaks are dead; anything that needs them (e.g. a future waveform→video
-  renderer for Bluesky sharing) can read `embed.waveform` off the composed view.
-- **But `computePeaks` is not a pure peaks function.** It returns
-  `{ peaks, durationSec }`, and `durationSec` is load-bearing: `triggers/replies.ts:413`
-  gates the (paid) Gemini transcription on `durationSec < MIN_TRANSCRIBE_DURATION_SEC`
-  before spending the call. It's also imported live by `triggers/prompts.ts:91` and
-  `functions/scripts/backfill-ai.ts:27` (and mocked in `triggers.test.ts`).
-
-**The persist-on-our-side pipeline already exists and is live — this is just a
-second stage on it.** The "post to Antiphony → it processes async → we get updated
-→ we persist on our side" loop is exactly what shipped as #8 (closed 2026-07-21) for
-transcription/scoring. The retirement rides that, it does not build anything new:
-
-- **The pattern.** `runReplyEnrichment(postId)` (`apps/vox-pop-api/src/lib/reply-enrichment.ts`)
-  is the whole job as a function of a post id: read the post from Antiphony, look at
-  `embed.processing.<stage>`, and when `ready`, persist to
-  `enrichments/replies/items/{postId}` (our side). It reads `post.embed` already.
-- **How it gets triggered today (pull).** Two triggers, one logic: a fire-and-forget
-  kick at the create seam (`enqueueReplyEnrichment`, `reply-creation.ts:140`), plus the
-  reconciliation **sweep** (`Cloud Scheduler → POST /api/v1/system/enrichment/sweep`,
-  `enrichment-sweep.ts`) that re-runs every still-`pending` record. The sweep is the
-  *guarantee* — at create time the stage is essentially always `pending` because
-  Antiphony returns the id before processing finishes.
-- **The webhook is the third trigger, and it's the only missing piece.** Antiphony's
-  stage-settled webhook is spec'd (`specs/enrichment-webhooks.md` **in the
-  `bbthorson/antiphony` repo**, not here) but built on neither side. When it lands it
-  **swaps the trigger, not the logic**: its handler verifies the HMAC, then calls
-  `runReplyEnrichment(postId)` — the same function the sweep calls. Two load-bearing
-  constraints from the spec, already honored in the code: the webhook is a **latency
-  optimization, never a second source of truth** (the handler re-reads the post; it
-  must not consume the payload's `status` as data), and it is **not a replacement for
-  the sweep** (best-effort delivery — trusting it alone silently drops enrichments).
-
-So retiring `waveformService.ts` = extend `runReplyEnrichment` to also read
-`embed.durationMs` + `embed.waveform` (gated on `embed.processing.waveform === 'ready'`)
-and persist them into the same enrichment record — then delete the local ffmpeg path.
-No new pipeline, no webhook prerequisite. Watch the **unit**: Antiphony is `durationMs`
-(ms), the legacy gate constant is `MIN_TRANSCRIBE_DURATION_SEC` (s).
-
-**The old duration-gate does NOT need rewiring — it's already superseded.** In the
-`functions/` path, `durationSec` gated *whether to transcribe*. In the live pipeline
-that decision belongs to **Antiphony** (it owns the `transcribe` stage and can
-`skip` it → `processing.transcribe === 'skipped'`, which `runReplyEnrichment` already
-handles). So there is no app-side transcription gate left to preserve; duration
-becomes plain persisted metadata, not control flow.
-
-**The `functions/` waveform path is vestigial — CONFIRMED DEAD 2026-07-21, and
-that's the real cleanup.** `triggers/replies.ts` / `prompts.ts` fire on
-`replies/{replyId}` / `prompts/{promptId}` **Firestore** docs, but nothing writes
-those collections anymore. Verified three ways:
-- **No live writers (static).** `createReplyOrchestrated` only POSTs to Antiphony;
-  neither the BFF nor telephony writes any `prompts/`/`replies/` Firestore doc. The
-  last writer — the `inbox_<uid>` voicemail seed — is explicitly removed
-  (`system-atproto-signin.ts:166`, `voicemail-routing.ts:14`, `ivr-service.ts:41` all
-  document it as dead). Only the dev seed route + manual backfill scripts write these
-  collections now.
-- **Zero invocations (runtime).** `onReplyCreated`, `transcribeAndScore`,
-  `onPromptCreatedTranscription`, `trackNewReplier` logged **zero invocations across
-  the full ~30-day Cloud Logging retention window**.
-- **Stale data (Firestore).** Newest `replies/` doc is 2026-06-02; newest real
-  `prompts/` doc is the 2026-06-15 inbox seed from the now-removed path. All predate
-  the greenfield cutover, and the recent ones failed with the ffmpeg *"Could not parse
-  audio URL to storage path"* error — the path was already broken before it went
-  dormant.
-
-So this is a **dead-code deletion, not a rewire**: delete `triggers/replies.ts` +
-`triggers/prompts.ts` + `waveformService.ts` and **undeploy** the corresponding
-functions (`onReplyCreated`, `transcribeAndScore`, `onPromptCreatedTranscription`,
-`trackNewReplier`, and the reply/prompt `*Updated` handlers on the same dead
-collections). There is no live behavior to preserve — the BFF pull pipeline already
-enriches new replies. This *is* the bulk of Drift #1; do it there.
-(`triggers/organizations.ts` → `onOrgMembershipChanged` is separate — orgs may still
-be written — so scope the delete to the reply/prompt triggers.)
-
-**Persisting waveform/duration onto `runReplyEnrichment` → DECIDED SKIP (2026-07-21).**
-Once mooted as an optional follow-on ("if we want them queryable app-side"). Audited
-2026-07-22 and dropped — three reasons, none of which a future session should
-re-litigate without a *concrete* query need:
-- **No rendering gap.** `packages/web-api/antiphony-view-adapter.ts` already maps
-  `embed.waveform → waveformPeaks` and `embed.durationMs → duration/audioDurationSec`
-  off the Antiphony view, for **both** prompt and reply views (lines ~145/169/194).
-  Display is fully served, Antiphony-first.
-- **No query consumer.** Nothing in the app-data layer does a `where`/`orderBy` on
-  duration or waveform, and the enrichment record doesn't carry the fields. Persisting
-  them adds queryability that zero code uses.
-- **It fights an explicit pattern.** `reply-enrichment.ts` deliberately does **not**
-  persist the transcript locally (see its `NOTE:` at the final `update()` — "copying
-  the transcript here would create a second copy that silently goes stale if the stage
-  is ever re-run"). Waveform/duration are the identical case: Antiphony-delivered,
-  re-runnable stages. Persisting them re-introduces exactly the staleness that note
-  avoids.
-- **Reopen only** when a real app-side query lands (e.g. "sort replies by length",
-  "filter clips > N seconds") — then persist *that* field with a re-read on stage
-  re-run, not a blind copy.
-
-**Video → DECIDED 2026-07-21 (product owner): app-tier, permanently. No block.**
-Antiphony will **never** produce video — it only ever computes the waveform, and
-turning that waveform into a visualization is an **app-tier** concern. There is no
-split-service question: video stays in the app tier, which is already where it lives.
-- **The current implementation already matches the decision and is wired live.**
-  `functions/src/services/videoService.ts` + `callable/generateVideo.ts`
-  (`generateSocialVideo`) is app-tier tier-2 code, and unlike the deleted triggers it
-  has a real caller path — `apps/web/src/lib/video/generate-video.ts` →
-  `use-video-generation.ts`. So it is **not** dead code; it stays.
-- **Optional follow-on (implementation, not blocked): render from `embed.waveform`.**
-  `videoService` today re-analyzes the raw audio with FFmpeg `showwaves` (`[0:a]`) to
-  draw the wave. Since Antiphony now delivers the peaks as `embed.waveform`, the app
-  could instead render the visualization from that array — dropping the audio
-  re-analysis. Worth it only if we want to shed the FFmpeg audio dependency or keep the
-  shared video visually identical to the displayed waveform. Not required, not
-  launch-blocking.
-
-With this decided, the "gated on a product owner" tier was empty as of 2026-07-21.
-(One new decision landed 2026-07-28 — bulk-export scope; see § Data export.)
+**Time-box it.** Unlike the rest of the open list, the risk here is the stack, not
+the logic. If satori + resvg doesn't come up inside the box, a static branded
+fallback card (one image for every prompt) restores unfurling at a fraction of the
+cost and can ship while the dynamic version is figured out.
 
 ---
 
@@ -508,88 +141,16 @@ written), `functions/src/services/replyEnrichmentDualWrite.ts` + `videoService.t
 outbound adapter interfaces. **Blocked** on service-to-service DI; `functions/`
 was never adapter-ized. Lowest priority of the open drift items — closed-source
 tier-2 surface, not on the open-core boundary. Now mostly the video path, which is
-**decided app-tier** (see § #8b) and staying — so this is ordinary low-priority
+**decided app-tier** (see [§ #8b in the archive](archive/tech-debt-resolved-2026H1.md#8b--enhancement-rewiring-video--waveform--resolved-2026-07-21)) and staying — so this is ordinary low-priority
 adapter cleanup, no longer entangled with any product decision.
 
 > **The dead-code half is done (2026-07-21).** The reply/prompt trigger cluster that
 > fired on the now-unwritten `replies/`/`prompts/` collections was deleted +
-> undeployed (evidence in § #8b). What legitimately remains as *drift to refactor*
+> undeployed (evidence in [§ #8b in the archive](archive/tech-debt-resolved-2026H1.md#8b--enhancement-rewiring-video--waveform--resolved-2026-07-21)). What legitimately remains as *drift to refactor*
 > (vs. delete) is only the still-live surface: `utils/storage.ts`, the video path
-> (`videoService.ts` + `generateVideo.ts` — decided app-tier and staying, § #8b), and
+> (`videoService.ts` + `generateVideo.ts` — decided app-tier and staying, [§ #8b in the archive](archive/tech-debt-resolved-2026H1.md#8b--enhancement-rewiring-video--waveform--resolved-2026-07-21)), and
 > `triggers/organizations.ts` (orgs still written). All low-priority adapter cleanup,
 > none of it blocked on anything.
-
----
-
-## #4b — New-prompt creation redesign — RESOLVED 2026-07-26
-
-(Was the sole entry under "Deferred by design"; that tier is now empty.)
-
-**The original entry:** Replace the pulsating rectangular card with the same dot-recorder UX the replier
-sees on the prompt page (record dot up top, then title + description), so creating
-a prompt feels like building the prompt page. Single-button (no two-button reply
-split). Then a **third step: distribute** — surface the shareable URL after
-creation. That distribute view is wanted in **two** places (post-creation and the
-dashboard prompt share action), so build it **once** as a shared component.
-
-**Steps 1–2 landed with the `embed-ui` carve-out.** `CreatePromptForm` renders
-`RecordingContent` from `@vox-pop/embed-ui` — the same component family (and the
-same `DotMark` / `HairlineRipple` / `CaptureSweep` / `useAudioRecorder` graph)
-that backs `ReplyDot` on the public page, single-button, with the detail form
-gated behind an explicit accept.
-
-**The #3 `CaptureSweep` occlusion was NOT fixed by that, and is fixed now
-(2026-07-26).** This entry carried it as a blocker — "the `DotMark` is only 80px,
-exactly the size of the opaque record button covering it" — and the source *looked*
-like it had been resolved, because `CreatePromptForm` wrapped the recorder in a
-`w-[min(78vw,22rem)]` div. Measured in a real browser, the `DotMark` was still
-**84px**: `dotClassName="w-full h-full"` resolved against `RecordingContent`'s own
-flank-cluster and `motion.div`, both auto-width, and a percentage against an
-auto-sized parent collapses to the *content* size — the 80px button plus its
-border. So the 352px wrapper held an 84px dot and both `CaptureSweep` and
-`HairlineRipple` painted underneath it, invisible.
-
-Fixed by sizing the dot with **explicit lengths on `dotClassName`**
-(`size-[min(78vw,22rem)]` ↔ `size-40`), which is how `PublicPrompt` has always
-sized `ReplyDot`. Verified visually: the sweep now renders inside the ring during
-capture. **Lesson for the next reuse pass — `w-full` is not a safe way to size any
-of the dot components; they own their own `DotMark` behind auto-width wrappers.**
-
-**Step 3 (distribute) landed 2026-07-26.** `SharePromptDialog`
-(`features/dashboard/`) is the one share surface — public link (OS share sheet
-with clipboard fallback), embed snippet, and a hand-off to `ShareVideoDialog` —
-built over the shared URL/snippet helpers in `lib/prompt-share.ts`. Both callers
-open it: the header/row share action (`PromptActionMenu`, now just a trigger —
-it used to be a dropdown of three disconnected actions) and the post-publish
-callout in `PerformanceDetailPanel`. Publishing now routes to
-`/?tab=prompts&promptId=<id>&share=1` — the new prompt's own detail pane, leading
-with "Share this prompt" — instead of `/dashboard`, which redirected to `/` and
-landed on the Replies tab. `share` is one-shot: `PerformanceTab` strips it from
-the URL on mount so a refresh doesn't re-suggest sharing.
-
-The callout is **inline, not an auto-opened modal**: on mobile the detail pane is
-itself sliding in over the list, and a dialog landing on top of that transition
-reads as an interruption.
-
-**Latent bug found and fixed on the same path.** `PerformanceTab` derived its
-selection from the prompts *list* alone, so a deep-linked prompt missing from that
-read left the pane on "Select a prompt" — even though `useDashboardData` had
-already fetched it (`['prompt', id]`, `enabled` precisely when the id isn't in the
-list). The request went out and the result was discarded. Pre-existing for any
-`?promptId=` deep link; load-bearing now, because a just-created prompt can miss
-the list read it races and that's exactly when the pane carries the callout.
-
-Editorial typography (`EditorialDisplay` / `EditorialLede` / `EditorialMeta`) is
-reused from `embed-ui` on `/prompts/new`. These are register-agnostic components,
-so they resolve to the workspace register — apps/web still never adopts
-`.theme-editorial` (`specs/design-system-public.md` § 1).
-
-An in-dot `RECORD` label (echoing the public page's `LISTEN` / `REPLY`) was built
-and **removed after looking at it**: those labels disambiguate *two* dots, and this
-screen has one whose caption already carries live state. In place it duplicated the
-caption at rest, went stale during the recording phase, and sat exactly where
-`CaptureSweep` animates. Re-add via `DotMark`'s existing `label` prop if the brand
-echo is ever wanted.
 
 ---
 
@@ -621,87 +182,6 @@ realistically shareable auth piece.
 ---
 
 ## Deferred Features
-
-### Reply read-state — mark-unread — ✅ fixed 2026-08-05
-
-Raised 2026-07-25 while wiring the web mark-read path (finding **R2** in
-`docs/ux-audit-2026-07.md`); closed 2026-08-05.
-
-**What was wrong.** `POST /api/v1/replies/{postId}/read` set `readAt` on the
-reply's enrichment doc and the composed view derived `isRead` from it
-(`composed-reply-view.ts:81`), but nothing could clear it. Since the inbox marks
-a reply read *on selection*, read-state was a real user-visible property and a
-one-way one: a misclick permanently cleared the unread flag, the **Unread** view
-filter could only ever shrink, and the web side deliberately shipped no undo
-rather than a control that couldn't work.
-
-**How it was fixed.** Three pieces:
-
-1. **The port learned to clear a field.** `ReplyAppEnrichmentUpdate` is now
-   three-state — omit (leave alone), set, or `null` (clear). The Firebase
-   binding maps `null` to `FieldValue.delete()`. Storing a literal null would
-   have read back correctly (the record schema declares `readAt` nullable) but
-   leaves docs carrying dead keys and makes `readAt` present-but-null, which any
-   future `orderBy('readAt')` would then match. Deleting the key keeps "never
-   read" and "marked unread" the same stored state, which is what the composed
-   view already assumed. Only schema-nullable fields are clearable — today
-   `readAt` and `status`.
-2. **`DELETE /api/v1/replies/{postId}/read`**, same author-tier guard as the
-   POST it reverses (the replier authored the reply, but the *recipient* owns
-   read-state). Idempotent.
-3. **Web: "Mark unread"** in the row action menu, shown only on a read reply.
-   `applyReplyReadToCaches` took an `isRead` parameter rather than growing a
-   twin. The two directions are deliberately asymmetric: mark-read is implicit
-   and fire-and-forget (no toast — the user didn't ask for it), mark-unread is
-   explicit, so it rolls the row back and toasts on failure.
-
-One trap worth remembering: `markUnread` keeps the reply in `useReplyRead`'s
-session guard. The reply is usually still selected, and `RepliesTab` re-runs its
-mark-on-select effect the moment the optimistic patch produces a new cached
-object — without the guard the auto-mark would immediately undo the user's undo.
-Pinned by a test.
-
-### Reply deletion — no delete path exists at any tier — `[issue]`
-
-Raised 2026-07-25 while fixing finding **R6** in `docs/ux-audit-2026-07.md`.
-**Flag this for the BFF audit** alongside the read-state gap above.
-
-`apps/web` shipped a Delete action on replies in two places (the row action menu
-and the detail-panel header) that **could never have worked**. Both fired
-`PATCH /api/v1/replies/{postId}/status` with `{ status: 'deleted' }`, but the
-route's request schema is `z.enum(['live', 'archived'])`
-(`apps/vox-pop-api/src/adapters/inbound/rest/replies.ts`) — so every attempt was
-rejected at validation with a 400. There is an existing BFF test,
-`'400s an invalid status without checking ownership'`, that pins exactly this.
-
-The user-visible result: the row vanished optimistically, the request 400'd, the
-rollback put it back, and a generic "Failed to update reply status" toast
-appeared. Nothing was ever deleted.
-
-**Resolved on the web side by removing the action**, not by adding a confirm
-dialog or an undo toast — both would have been guarding a no-op. Archive is the
-real triage action: it hides the reply from the default inbox and is reversible.
-The client-side status union is now `'live' | 'archived'` end to end
-(`use-reply-status.ts`, `reply-cache.ts`, and the `onStatusChange` prop chain).
-
-**What real deletion would need.** Note that `ReplyRecord.status` in
-`packages/shared/types/records.ts` still admits `'deleted'` — the schema has
-always had room for it; nothing writes it. Two separate decisions:
-
-1. **Soft delete (app tier, cheap).** Widen the status route's enum, and make
-   the list/search filters exclude `'deleted'` *including* under `status=all`,
-   which would otherwise leak deleted replies into the All view. Worth noting
-   the outcome is behaviourally identical to Archive, which is why this wasn't
-   done — it would be a second name for an existing feature.
-2. **Real deletion (platform tier).** Actually destroying the audio means
-   deleting the Antiphony post, which lives in the `bbthorson/antiphony` repo
-   and has no app-tier equivalent. If creators need "purge this recording from
-   my account" — a plausible ask for spam or abusive voicemail — that's a
-   platform lexicon/API change first, and the app-tier UI (with the confirm or
-   undo affordance R6 originally asked for) second.
-
-The dead `BulkActionBar.tsx` also carries an `onDelete` prop wired to nothing;
-it is unreferenced entirely and tracked separately as dead code in the UX audit.
 
 ### Data export — promised in the privacy policy, doesn't exist — `[issue]`
 
@@ -774,6 +254,19 @@ portability from a nice-to-have into the load-bearing no-lock-in story.
 
 Raised 2026-07-26 during the BFF audit, while repairing the two org routes that
 had been proxying to Antiphony (see below for why they were broken).
+
+> **Re-checked 2026-08-05 (asked whether this had already been done): it has
+> not — both blockers stand, unchanged.** `CreateAudioPostRequestSchema`
+> (`packages/shared/api-codecs.ts:12`) still has exactly six fields — `text`,
+> `title`, `embed`, `reply`, `langs`, `selfLabels` — and no `orgId`; the BFF's
+> create-prompt route still documents org attribution as out of scope
+> (`prompts.ts:52`); and both org routes still carry their "pending the `orgId`
+> post facet" notes (`organizations.ts:87`, `:105`). **One thing that looks like
+> progress and isn't:** `CreatePromptRequestSchema` *does* carry
+> `orgId: z.string().nullable().optional()` (`api-codecs.ts:107`, "explicit org
+> context override"). That's the **app-layer** prompt-create codec — the field is
+> accepted at the BFF edge and then goes nowhere, because the platform request it
+> is translated into has no slot for it. Don't read it as the facet being wired.
 
 **The intended model** (confirmed with Brad, 2026-07-26): a post is always
 authored **by** the individual who recorded it, but may be created **under** an
@@ -871,9 +364,12 @@ doc is simplest and testable now; the coherent long-term home is the **People**
 model (`people/{ownerUid}/items/{personUid}` already resolves phone→person) as a
 CRM-tag concept, which ties into the people-enrichment work now on the BFF.
 
-**Trigger:** telephony live end-to-end first (see § Telephony launch checklist) —
-this is a routing refinement on top of a working voicemail path, not part of the
-launch itself.
+**Trigger: FIRED 2026-08-05** — telephony is live end-to-end, verified by real
+calls landing as reply posts
+([§ Telephony in the archive](archive/tech-debt-resolved-2026H1.md#telephony--deployed-wired-and-verified-by-real-calls---closed-2026-08-05)),
+so the "working voicemail path" this refinement sits on top of now exists. It is
+still **unscheduled** — floated by Brad 2026-07-24 and never picked up — but it is
+no longer *blocked*. Promote it out of `[doc-only]` when it's wanted.
 
 ### AT Protocol profile — DROPPED publish-out; optional import-in — `[doc-only]`
 
@@ -983,6 +479,23 @@ Not the old player's full error state: there's no distinct retry *control*, and
 Raised by Brad 2026-07-28 ("they should be extremely similar — they share
 components"). Confirmed: the *primitives* are shared correctly, but three real
 duplications sit on top.
+
+> **Re-checked 2026-08-05 (asked whether this had already been done): it has
+> not — all three duplications are still in the source.** Line-for-line:
+> `ReplyDot.tsx` still owns `isPlayingBack` / `audioPlaybackRef` (:175–176) and
+> `handlePlayback` (:271–287); `ListenDot` still renders **zero** `DotMark` while
+> `ReplyDot` renders its own, so all three of `ListenDot`'s real call sites still
+> wrap it by hand (`panels/ReplyDetailPanel.tsx:181`,
+> `panels/PerformanceDetailPanel.tsx:223`, `EmbedPrompt.tsx:106`); and
+> `packages/embed-ui/package.json` still has **no `test` script**, so the package
+> still has nowhere to put the tests items 1–3 and the 2026-08-05 `ListenDot`
+> error-path fix all want. What *did* land 2026-08-05 was the unhandled-rejection
+> fix on `ListenDot.togglePlayback` (§ Dot playback) — a different file's bug on
+> the same component, which is the likely source of the confusion. Note
+> `ReplyDot`'s copy of playback has its own version of that same hazard, softer:
+> `handlePlayback` does `play().catch(console.error)` (:285), so a failed preview
+> logs to the console and silently leaves the button dead rather than throwing.
+> Folding it into `ListenDot` fixes it for free; that's item 1's real payoff.
 
 **What's already shared, and working:** both pull `HairlineRipple`,
 `useContainerSize`, the `../motion` presets, and `useReducedMotion`.
@@ -1112,6 +625,27 @@ made; don't open an issue.
 
 ### Recorded decisions
 
+- **Reply deletion: DROPPED — archiving is the triage action (2026-08-05, product
+  owner).** "We only want to allow for reply archiving for now." The tracked item
+  is closed, not deferred: don't re-open it as tech debt, and don't add a Delete
+  action to any reply surface. This settles a question the old entry left hanging
+  in two halves, and **both halves are now closed the same way**:
+  - *Soft delete (app tier)* — widening the status enum past
+    `'live' | 'archived'` — is **not** wanted. It was always behaviourally
+    identical to Archive, i.e. a second name for a shipped feature.
+  - *Real deletion (platform tier)* — destroying the Antiphony post — is **not**
+    scheduled. If "purge this recording from my account" is ever asked for (spam
+    or abusive voicemail is the plausible trigger), it starts as a lexicon/API
+    change in `bbthorson/antiphony`, not here.
+
+  State of the code, which already matches: `apps/web` has no delete action (the
+  one that shipped always 400'd and was removed 2026-07-25), and the client status
+  union is `'live' | 'archived'` end to end. Two loose threads left deliberately
+  untouched — `ReplyRecord.status` in `packages/shared/types/records.ts` still
+  *admits* `'deleted'` (nothing writes it), and the unreferenced
+  `BulkActionBar.tsx` still carries a dead `onDelete` prop, tracked as dead code
+  in the UX audit. Full narrative in the archive.
+
 - **Video: app-tier, permanently — Antiphony is waveform-only (2026-07-21, product
   owner).** Antiphony will **never** produce video; it only ever computes the
   waveform, and turning that waveform into a visualization is an app-tier concern.
@@ -1121,7 +655,7 @@ made; don't open an issue.
   matches this and stays. Optional, non-blocking follow-on: render the visualization
   from `embed.waveform` instead of re-analyzing raw audio with FFmpeg `showwaves`.
   This was the **last open product decision** in the registry; the product-gated tier
-  is now empty. See § #8b.
+  is now empty. See [§ #8b in the archive](archive/tech-debt-resolved-2026H1.md#8b--enhancement-rewiring-video--waveform--resolved-2026-07-21).
 
 - **Prompts → Bluesky publishing: DROPPED (2026-07-21, product owner).** Posting
   prompts to a PDS shipped as the Phase 4c MVP (PR #509) and was deleted in
@@ -1132,7 +666,7 @@ made; don't open an issue.
   PDS *prompt* record adds nothing over sharing the canonical link. Confirmed no
   residual code (`grep publish-prompt` → nothing).
   **The share button this decision leans on now exists** as of 2026-07-26 —
-  `SharePromptDialog` (§ #4b): canonical link, embed snippet, share video, opened
+  `SharePromptDialog` ([§ #4b in the archive](archive/tech-debt-resolved-2026H1.md#4b--new-prompt-creation-redesign--resolved-2026-07-26)): canonical link, embed snippet, share video, opened
   from every prompt surface and from the post-publish landing. Outbound
   distribution is done; nothing here is waiting on it.
   **No AT Protocol publishing of any kind is planned** — profile publishing (3c) was dropped the same day (the

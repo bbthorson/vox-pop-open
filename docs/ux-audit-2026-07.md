@@ -196,10 +196,15 @@ while the two secondary tabs are covered.
   becomes unreachable.
 
   Real deletion — actually destroying the audio — means deleting the Antiphony
-  post, which is platform-tier work in the `bbthorson/antiphony` repo. Recorded
-  in `docs/tech-debt.md` § Reply deletion, together with the cheaper
-  soft-delete option and why it wasn't taken (it would be a second name for
-  Archive). **Flag for the BFF audit** alongside R2's mark-unread gap.
+  post, which is platform-tier work in the `bbthorson/antiphony` repo.
+  **DROPPED 2026-08-05 (product owner): archiving is the triage action, and
+  reply deletion is closed rather than deferred** — don't re-add a Delete
+  action to any reply surface. The soft-delete alternative is dropped on the
+  same call (it would be a second name for Archive). Decision recorded in
+  [`docs/tech-debt.md` § Recorded decisions](tech-debt.md#recorded-decisions);
+  full narrative in
+  [the archive](archive/tech-debt-resolved-2026H1.md#reply-deletion---closed-2026-08-05-as-dropped-archive-only).
+  R2's mark-unread gap, flagged here alongside it, **shipped 2026-08-05 (#806)**.
 
   Related, not fixed here: the unreferenced `BulkActionBar.tsx` carries an
   `onDelete` prop wired to nothing — see the dead-code section below.
