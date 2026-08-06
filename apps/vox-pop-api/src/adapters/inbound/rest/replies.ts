@@ -7,7 +7,10 @@ import { requireAuth } from '../../../middleware/auth.js';
 import { callAntiphonyJson } from '../../../lib/antiphony-client.js';
 import { createReplyOrchestrated } from '../../../lib/reply-creation.js';
 import { resolvePendingEmbed, consumePendingUpload } from '../../../lib/pending-uploads.js';
-import { assertViewerOwnsThreadRoot, type OwnershipResult } from '../../../lib/reply-ownership.js';
+import { assertViewerOwnsThreadRoot, loadOwnedThreadContext, type OwnershipResult } from '../../../lib/reply-ownership.js';
+import { resolveReplierIdentities } from '../../../lib/reply-identity.js';
+import { buildRenditionDownloadUrl, isRenditionReady } from '../../../lib/audio-rendition.js';
+import { buildAudioDownloadFilename } from 'shared/utils';
 import { replyAppEnrichmentService } from '../../outbound/firebase/reply-app-enrichment-service.js';
 import type { ReplyAppEnrichmentUpdate } from '@vox-pop/hosted/ports/reply-app-enrichment-dependencies';
 import type { Context } from 'hono';
@@ -720,6 +723,94 @@ app.openapi(unreadRoute, async (c) => {
         return c.json(result.errorBody, narrowUpstreamStatus(result.status, [400, 401, 403, 404, 503] as const));
     }
     return c.json({ success: true as const, data: { postId } }, 200);
+});
+
+// ---------------------------------------------------------------------------
+// GET /{postId}/download — a named, editor-importable copy of a reply
+// ---------------------------------------------------------------------------
+
+const DownloadResponseSchema = z.object({
+    /** Where the browser should fetch the audio from. */
+    url: z.string().url(),
+    /** The name the download should land under, e.g. `my-show-best-take-alice.mp3`. */
+    filename: z.string(),
+    /** `mp3` when a rendition was served; `original` when falling back to the stored blob. */
+    format: z.enum(['mp3', 'original']),
+});
+
+const downloadRoute = createAppRoute({
+    method: 'get',
+    path: '/{postId}/download',
+    tags: ['Replies'],
+    operationId: 'getReplyDownload',
+    summary: 'Resolve a named, editor-importable download for a reply',
+    description:
+        'Returns the URL and filename the dashboard should download a reply under. Replies are recorded by ' +
+        "`MediaRecorder`, so the stored blob is webm/opus named after its content address — a format Premiere, " +
+        'Pro Tools, and Logic cannot import, under a name no creator can find again. This resolves an mp3 ' +
+        'rendition (transcoded and cached by the `audioRendition` Cloud Function; the canonical blob is never ' +
+        're-encoded, because its CID is the atproto blob ref) served as an attachment named ' +
+        '`show-prompt-replier.mp3`.\n\n' +
+        'Author-tier: only the PROMPT owner may download, same actor as the notes/status/read writers. Degrades ' +
+        'rather than fails — if no rendition service is configured, or the transcode fails, the response carries ' +
+        "the raw stored URL with `format: 'original'` (the browser then names it from the URL, since `download` " +
+        'is ignored cross-origin).',
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
+    request: { params: PostIdParamSchema },
+    responses: {
+        200: jsonResponse(DownloadResponseSchema, 'The resolved download'),
+        400: errorResponse('Validation failed'),
+        401: errorResponse('Not authenticated'),
+        403: errorResponse('Not the prompt owner'),
+        404: errorResponse('Reply not found, or it carries no audio'),
+        502: errorResponse('Antiphony upstream error'),
+        503: errorResponse('Antiphony client not configured'),
+    },
+});
+
+app.openapi(downloadRoute, async (c) => {
+    const uid = c.get('viewerUid')!;
+    const { postId } = c.req.valid('param');
+
+    // Same author-tier gate as the app-action writers, but keeping the posts it
+    // fetched: the reply carries the audio, the root carries the prompt title.
+    const ctx = await loadOwnedThreadContext(c, postId, uid);
+    if (!ctx.ok) {
+        return c.json(ctx.errorBody, narrowUpstreamStatus(ctx.status, [400, 401, 403, 404, 503] as const));
+    }
+
+    const sourceUrl = ctx.target.embed?.url;
+    if (!sourceUrl) {
+        // A reply with no audio embed is a real state (text-only, or an embed
+        // that failed to hydrate), not an upstream error — 404 the download.
+        return c.json(errorEnvelope(c, 'This reply has no audio to download'), 404);
+    }
+
+    // The filename's three parts. `show` and `replier` are two profile reads
+    // batched into one call; the prompt title comes free off the root.
+    const identities = await resolveReplierIdentities([ctx.root.authorId, ctx.target.authorId]);
+    const owner = identities.get(ctx.root.authorId);
+    const replier = identities.get(ctx.target.authorId);
+    const filename = buildAudioDownloadFilename({
+        show: owner?.handle ?? owner?.displayName,
+        prompt: ctx.root.record.title ?? ctx.root.record.text,
+        // Phone repliers have no handle; their number is the only thing that
+        // distinguishes two voicemails on one prompt, and the slug strips the
+        // `+` and spaces down to digits.
+        replier: replier?.handle ?? replier?.displayName ?? replier?.phoneNumber,
+    });
+
+    const renditionUrl = buildRenditionDownloadUrl(sourceUrl, filename);
+    // Probing (rather than optimistically returning the URL) is what lets the
+    // fallback exist at all: the rendition function rejects sources outside the
+    // pinned Antiphony bucket, and a link that 400s after the click has no
+    // recovery path in the UI. The HEAD also warms the cache, so the browser's
+    // GET is a cache hit rather than a second transcode.
+    if (renditionUrl && (await isRenditionReady(renditionUrl))) {
+        return c.json({ success: true as const, data: { url: renditionUrl, filename, format: 'mp3' as const } }, 200);
+    }
+
+    return c.json({ success: true as const, data: { url: sourceUrl, filename, format: 'original' as const } }, 200);
 });
 
 export { app as repliesRoute };

@@ -29,8 +29,10 @@ that the moment a batch of closes was left in place.
 
 ## What's open
 
-Six rows, verified against prod or source on 2026-08-05. Two closed 2026-08-06
-(dot convergence, OG images) and moved to
+Six rows, verified against prod or source on 2026-08-05, with § Data export
+re-verified 2026-08-06 (step 1 shipped; its copy-severity claims turned out to be
+stale — see that section). Two closed 2026-08-06 (dot convergence, OG images) and
+moved to
 [§ Closed 2026-08-06](archive/tech-debt-resolved-2026H1.md#-closed-2026-08-06).
 The closed items that used to sit alongside these went to the archive in the
 2026-08-05 pass — see
@@ -39,7 +41,7 @@ if you're looking for one that used to be here.
 
 | # | Item | State | What it actually needs |
 |---|------|-------|------------------------|
-| — | **Data export** promised in the privacy policy, doesn't exist | Compliance-shaped; bulk export in progress | Transcode+name on download, then bulk export (audio-only, decided), then restore the copy; see § Data export |
+| — | **Bulk data export** doesn't exist (per-reply download does) | Step 1 **shipped 2026-08-06**; the privacy-policy risk is closed | Bulk export (audio-only, decided) — status of the "in progress" work unconfirmed — plus two copy edits; see § Data export |
 | — | Dot playback has no seek, speed, or elapsed time | Direction decided (incl. the rotary mapping), not scheduled | The rotary "DJ pad"; 1–2 days on its own. See § Dot playback |
 | — | Org-scoped prompts return viewer-scoped/empty content | **Unblocked 2026-08-06**; designed in `specs/organizations.md` | Phases 1–2 of that spec: write the org→post index, then read it; see § Org-scoped prompts |
 | **Drift #1** | `functions/` outside the adapter layer | ◑ Mostly resolved | Only the live video/org tier-2 code remains as low-pri adapter drift |
@@ -52,14 +54,17 @@ The remainder splits by **what unblocks it**. There are **no open product-owner
 decisions** as of 2026-08-05 — the last one (bulk-export scope) was answered
 2026-07-28, and reply deletion was dropped 2026-08-05 (see § Recorded decisions).
 
-1. **Unblocked engineering — just do it.** § Data export is the only one left,
-   and it's the one carrying a *published promise the product cannot honor*. Its
-   first step (transcode + filename) is much cheaper than this entry long
-   implied: the telephony rendition service it predicted would "share a root
-   cause" **shipped** (`functions/src/services/audioRendition.ts` +
-   `http/telephonyAudio.ts`) — a CID-cached, SSRF-hardened webm→mp3 path that
-   already returns the right bytes. What's missing is a `Content-Disposition`
-   filename and pointing the reply download at it.
+1. **Unblocked engineering — just do it.** § Data export is the only one left.
+   **Step 1 (transcode + filename) shipped 2026-08-06** — the prediction that it
+   would be cheap held up: the rendition service was already there and the work
+   was plumbing. Two corrections to how this row used to read, both verified
+   2026-08-06: it is **no longer** "a published promise the product cannot
+   honor" (the copy pass already scoped every claim down to what's true), and
+   **no bulk-export code exists in this repo** despite the "in progress" note of
+   2026-07-28 — no route on the BFF, no export UI in settings. So confirm where
+   that work lives before starting **step 2, bulk export**. Step 3 is now two
+   small copy edits with different gates, one of which needs only the
+   `AUDIO_RENDITION_FUNCTION_URL` deploy step.
 2. **Nothing is blocked outside this repo any more.** § Org-scoped prompts was
    the last such row; the 2026-08-06 decision that orgs are strictly a Vox Pop
    access construct moves it back into the app tier — see that section.
@@ -142,63 +147,134 @@ realistically shareable auth piece.
 
 ### Data export — promised in the privacy policy, doesn't exist — `[issue]`
 
-Raised 2026-07-28 during the `apps/marketing` copy audit. **Two separable
-problems: a compliance-shaped gap (no bulk export) and a workflow-shaped one
-(the per-reply download is raw browser output).** The marketing copy is being
-scoped down to what's true in that same pass — this entry tracks the *product*
-work, not the copy.
+Raised 2026-07-28 during the `apps/marketing` copy audit. It had **three**
+strands, and as of 2026-08-06 two are done:
 
-**Nothing exports.** There is no export UI in `SettingsForm.tsx` (it has account
-deletion at :856 and nothing else of this shape) and no export route on the BFF.
-Bulk export is reportedly in progress (Brad, 2026-07-28); this entry is here so
-the promise/implementation gap is recorded rather than rediscovered.
+| Strand | State |
+|--------|-------|
+| The per-reply download was raw browser output | **Fixed 2026-08-06** (see below) |
+| The copy promised data access the product couldn't honor | **Fixed by the copy pass** — no live false claim remains |
+| No bulk export exists | **Open.** The only remaining work |
 
-Four surfaces currently claim it, and they are not equally severe:
+The title above is now half-wrong and kept only because the archive links to its
+anchor: *export* does not exist, but *download* does, and the privacy policy no
+longer claims otherwise.
 
-- **`apps/marketing/src/app/privacy/page.tsx`** — *"You can download your data
-  through the dashboard."* This is the one that matters: a data-access promise in
-  a published privacy policy that the product cannot honor. Being rewritten in
-  the copy pass to describe deletion + per-reply download; it should be restored
-  to the stronger claim once export ships.
-- `landingCopy.ts` FAQ — "download all your audio files and listener data anytime"
-- `helpCopy.ts` listener-crm — "export your audio and listener data any time"
-- `helpCopy.ts` account-and-billing — "export your data … from Settings"
+> **The per-reply download is FIXED (2026-08-06).** It used to be a plain
+> `<a download>` in `ReplyDetailPanel.tsx` pointed at the stored object —
+> whatever the browser produced (`packages/embed-ui/src/hooks/use-audio-recorder.ts:41-45`
+> records `audio/webm`, falling back to `audio/mp4` on Safari) — under a filename
+> that resolved to a raw content address. It now goes through
+> `GET /api/v1/replies/{postId}/download`, which authorizes the prompt owner,
+> resolves an mp3 rendition, and returns `{ url, filename, format }`. What
+> shipped, and the four decisions inside it:
+>
+> - **The rendition service was already there**, exactly as this entry predicted:
+>   `functions/src/services/audioRendition.ts` is a CID-cached, SSRF-hardened
+>   webm/opus → mp3 renderer that deliberately leaves the canonical blob alone
+>   (Antiphony content-addresses audio; re-encoding would change the CID). Step 1
+>   was plumbing, not building.
+> - **`telephonyAudio` → `audioRendition`.** The handler moved to
+>   `functions/src/http/audioRendition.ts` and is exported under **both** names.
+>   The old one is a live deployed alias, not a deprecation stub: a function's
+>   deployed name *is* its URL and Twilio holds that URL via
+>   `TELEPHONY_AUDIO_FUNCTION_URL`, so dropping it would break every inbound call
+>   at deploy time. Safe to delete once that env var points at the new name in
+>   every environment.
+> - **`Content-Disposition` is a trust boundary, treated as one.** The name
+>   carries user-authored title/handle text and arrives as a query param on a
+>   *public* endpoint. `buildContentDisposition` allowlists the quoted token to
+>   `[A-Za-z0-9._-]` (so CRLF/quote injection is impossible by construction, not
+>   by escaping) and RFC 5987-encodes the `filename*` token, including the `'()*`
+>   that `encodeURIComponent` leaves behind. Tested against injection directly.
+> - **It degrades instead of breaking.** The BFF `HEAD`-probes the rendition
+>   before handing over the URL — which doubles as a cache warm, so the browser's
+>   `GET` is a hit rather than a second ffmpeg run. Probe fails, or
+>   `AUDIO_RENDITION_FUNCTION_URL` is unset? The response carries the raw blob URL
+>   with `format: 'original'` — the old behaviour, never a link that 400s after
+>   the click.
+>
+> **One deploy step this needs:** set `AUDIO_RENDITION_FUNCTION_URL` on the BFF's
+> Cloud Run service. Until it is set, downloads keep serving raw webm (working,
+> not improved). See `docs/local-dev.md` § Optional BFF vars.
+>
+> **Not covered:** the `original` fallback can't apply a filename at all — the
+> `download` attribute is ignored cross-origin and a pre-signed GCS URL can't
+> have `response-content-disposition` added after the fact. That path is
+> unchanged from before, by necessity.
 
-**The per-reply download works but hands back raw recorder output.**
-`ReplyDetailPanel.tsx` is a plain `<a download>` pointed at
-`enhancedAudioUrl || record.audioUrl` — the stored object, whatever the browser
-produced. `use-audio-recorder.ts:40-43` records `audio/webm` and falls back to
-`audio/mp4` on Safari, and nothing transcodes **on this path**.
+Why that was load-bearing rather than cosmetic, and why it still governs the
+bulk-export design: WebM/Opus does not import natively into Premiere, Pro Tools,
+or Logic. It's fine in Descript, Audacity, and Reaper. So "download the reply and
+drop it into your edit" — which is the *primary* portability story now that the
+open-source framing is dropped (Vox Pop is not open source; see § Positioning
+below) — was true for roughly half the market and a conversion chore for the half
+with pro-podcast budgets. **A bulk export that ships webm would reintroduce
+exactly this problem at scale**, so it should reuse the same rendition service
+rather than zipping stored blobs. The live help copy still tells creators to
+"convert it if your editor needs something else" — that sentence is the friction,
+and it comes out once the deploy step lands.
 
-> **Correction, 2026-08-06:** this entry used to say "nothing transcodes on the
-> serving path (the only ffmpeg in the tree is `videoService.ts`)". That stopped
-> being true when telephony shipped. `functions/src/services/audioRendition.ts`
-> + `functions/src/http/telephonyAudio.ts` are a **working webm/opus → mp3
-> renderer**: cached by content address (so a blob transcodes once, ever),
-> SSRF-hardened with a host+bucket allowlist, and deliberately leaving the
-> canonical blob alone because Antiphony content-addresses audio and re-encoding
-> would change the CID. Step 1 below is therefore mostly *plumbing an existing
-> service*, not building one — add a `Content-Disposition` filename (watching the
-> CRLF/quote injection risk, since it carries user-controlled title text), give
-> it a name that isn't `telephonyAudio` (keeping the old one as an alias, since
-> Twilio builds `<Play>` URLs from the deployed name), and point the reply
-> download at it with a raw-URL fallback for sources outside the pinned bucket.
+> **Re-checked 2026-08-06: the copy half of this entry was stale and is
+> corrected below.** It listed four surfaces making promises the product could
+> not honor, headed by a privacy-policy claim called "the one that matters".
+> **All four were already rewritten** in the copy pass this entry anticipated,
+> and the files moved in the Astro migration (`apps/marketing/src/app/privacy/page.tsx`
+> → `apps/public/src/pages/privacy.astro`; the copy modules → `apps/public/src/content/`).
+> **There is no live false claim about data access.** Do not go looking for the
+> old strings — they are gone.
 
-Why that's load-bearing rather than cosmetic: WebM/Opus does not import natively
-into Premiere, Pro Tools, or Logic. It's fine in Descript, Audacity, and Reaper.
-So "download the reply and drop it into your edit" — which is becoming the
-*primary* portability story now that the open-source framing is dropped (Vox Pop
-is not open source; see § Positioning below) — is true for roughly half the
-market and a conversion chore for the half with pro-podcast budgets. The download
-also carries no meaningful filename, since it resolves to a raw storage URL.
+**Where the copy actually stands.** Two different jobs, only one of which is
+gated on bulk export:
+
+- **Honest today, restorable after step 2** — both describe bulk export as
+  unshipped, which is true:
+  - `apps/public/src/content/landingCopy.ts:107` — *"You can download any
+    reply's audio straight from your inbox … Bulk export of your full listener
+    database is in the works."*
+  - `apps/public/src/content/helpCopy.ts:156` — *"… Bulk export of your whole
+    contact list is in the works."*
+  - `apps/public/src/pages/privacy.astro:46` — *"Creators can download the audio
+    for any individual reply from their dashboard, and you can request a copy of
+    the data we hold about you by contacting us."* Scoped-down and accurate; step
+    1 makes it *more* true, not less. The compliance-shaped risk this entry was
+    opened for is **already closed by the copy**, independent of bulk export.
+- **Now understated, and blocked only on the deploy step** — two surfaces state
+  the download format, and step 1 changed it:
+  - `apps/public/src/content/landingCopy.ts:95` — *"Replies are captured as WebM
+    in most browsers and MP4 in Safari … download any reply from your inbox and
+    convert it if your editor needs something else."*
+  - `apps/public/src/content/helpCopy.ts:122` — *"Download the audio and drag it
+    straight into your edit (WebM in most browsers, MP4 from Safari)."*
+
+  Both describe the *capture* format as the *download* format, which stopped
+  being true when step 1 shipped — downloads are mp3 now. **Deliberately not
+  updated in that PR**, because the mp3 path only activates once
+  `AUDIO_RENDITION_FUNCTION_URL` is set on the BFF's Cloud Run service; until
+  then the fallback really does serve WebM and the current copy is the accurate
+  one. Update these two strings *after* that env var lands — the "convert it if
+  your editor needs something else" hedge is the whole friction step 1 removed,
+  and it's the sentence a pro-podcast buyer reads.
+
+**Nothing exports in bulk.** There is no export UI in
+`apps/web/src/components/features/user/SettingsForm.tsx` (it has account deletion
+at :856 and nothing else of this shape) and no bulk-export route on the BFF.
+Bulk export was reported in progress (Brad, 2026-07-28), but a re-check on
+2026-08-06 found **no code for it anywhere in this repo** — so it is either being
+done outside this workspace or the note is stale. Confirm before starting; this
+entry is here so the promise/implementation gap is recorded rather than
+rediscovered.
 
 **What it needs, in dependency order:**
 
-1. **Transcode + name on download** — serve mp3 or wav with a real filename
-   (`show-prompt-replier.mp3`). Contained: it's a new path on a codebase that
-   already runs ffmpeg in `functions/`, and it unlocks the strong version of the
-   editor hand-off claim. Cheaper than bulk export and worth more to a creator.
-2. **Bulk export — DECIDED 2026-08-05 (product owner): audio only.** The scope
+1. ~~**Transcode + name on download**~~ — **DONE 2026-08-06.** Serves mp3 as
+   `show-prompt-replier.mp3`; see the block above for what shipped and the one
+   deploy step it needs.
+2. **Bulk export — DECIDED 2026-07-28 (product owner): audio only.** *(This
+   entry read "2026-08-05" until 2026-08-06; corrected to match § Where to start
+   and the archive's "one new decision landed 2026-07-28 — bulk-export scope",
+   which agree against it. Both spellings entered the doc in the same commit,
+   #805, so one was always a typo.)* The scope
    question ("audio only, or audio + the listener CRM — contacts, notes, tags,
    reply history?") is settled in favor of the workflow story: ship the
    recordings, properly named and transcoded. **Listener-CRM export is a
@@ -206,8 +282,20 @@ also carries no meaningful filename, since it resolves to a raw storage URL.
    Consequence for (3): the privacy policy can only be restored to a claim about
    *audio* download; the CRM half of "download your data" stays out of the copy
    until the CRM export lands.
-3. **Restore the copy** on the four surfaces above once (2) ships — scoped to
-   audio, per the decision in (2).
+   *Two pieces of (1) are directly reusable:* `buildAudioDownloadFilename`
+   (`packages/shared/utils/audio-filename.ts`) already produces per-reply names —
+   note that it deliberately does **not** disambiguate collisions, which a zip
+   must — and `lib/audio-rendition.ts` already resolves and warms renditions from
+   the BFF. The open question a bulk export adds is *where the work runs*: N
+   transcodes and a zip do not belong in a request handler.
+3. **Update the copy**, in two independent moves — see § Where the copy actually
+   stands for the exact strings:
+   - *After the `AUDIO_RENDITION_FUNCTION_URL` deploy step* (not after (2)):
+     correct the two format claims that still say a download is WebM/MP4.
+   - *After (2) ships*: strengthen the two "bulk export … is in the works"
+     claims, scoped to **audio** per the decision in (2) — the listener-CRM half
+     stays out of the copy until a CRM export exists.
+   The privacy policy needs neither: it was already scoped down to what's true.
 
 **Positioning context (2026-07-28, product owner):** Vox Pop is **not** open
 source — the audio-storage layer was spun out as Antiphony (open source,

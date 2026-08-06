@@ -15,6 +15,11 @@ import { errorEnvelope } from './error-envelope.js';
  * target is a reply (the common case) — writes are rare, so the extra hop is
  * cheap and keeps actor↔author mapping Antiphony's concern (we never compare
  * ids ourselves). Any upstream failure is relayed; a non-owner gets 403.
+ *
+ * Two entry points over one implementation: `assertViewerOwnsThreadRoot` for
+ * callers that only need the yes/no, and `loadOwnedThreadContext` for callers
+ * that also want the posts the check already fetched (the reply-download route
+ * needs the reply's audio URL and the prompt's title).
  */
 
 /** The project error-envelope shape (what `errorEnvelope` and Antiphony relays
@@ -23,6 +28,19 @@ import { errorEnvelope } from './error-envelope.js';
 type ErrorEnvelope = ReturnType<typeof errorEnvelope>;
 
 export type OwnershipResult = { ok: true } | { ok: false; status: number; errorBody: ErrorEnvelope };
+
+/**
+ * The same guard, but handing back the posts it had to read anyway.
+ *
+ * `assertViewerOwnsThreadRoot` throws away two hydrated views on every call.
+ * That is fine for the app-action writers (they only need a yes/no), but a
+ * caller that then wants the reply's audio or the prompt's title would have to
+ * fetch both a second time. This returns them instead; the boolean-only guard
+ * below is a thin wrapper so neither behaviour drifts from the other.
+ */
+export type ThreadContextResult =
+    | { ok: true; target: AntiphonyPostView; root: AntiphonyPostView }
+    | { ok: false; status: number; errorBody: ErrorEnvelope };
 
 function postIdFromUri(uri: string): string {
     return uri.slice(uri.lastIndexOf('/') + 1);
@@ -33,6 +51,15 @@ export async function assertViewerOwnsThreadRoot(
     postId: string,
     viewerUid: string,
 ): Promise<OwnershipResult> {
+    const ctx = await loadOwnedThreadContext(c, postId, viewerUid);
+    return ctx.ok ? { ok: true } : ctx;
+}
+
+export async function loadOwnedThreadContext(
+    c: Context,
+    postId: string,
+    viewerUid: string,
+): Promise<ThreadContextResult> {
     const target = await callAntiphonyJson<AntiphonyPostView>(
         c,
         'GET',
@@ -82,5 +109,5 @@ export async function assertViewerOwnsThreadRoot(
     if (rootView.viewer?.isAuthor !== true) {
         return { ok: false, status: 403, errorBody: errorEnvelope(c, 'Only the prompt owner can modify this reply') };
     }
-    return { ok: true };
+    return { ok: true, target: target.data, root: rootView };
 }

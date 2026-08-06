@@ -56,8 +56,11 @@ export function getTelephonyBaseUrl(): string {
 }
 
 /**
- * The `telephonyAudio` Cloud Function that transcodes prompt audio to mp3 —
- * see `functions/src/http/telephonyAudio.ts`.
+ * The Cloud Function that transcodes prompt audio to mp3 — see
+ * `functions/src/http/audioRendition.ts`. It deploys under two names:
+ * `audioRendition` (canonical, also used by the BFF's reply-download route) and
+ * `telephonyAudio` (the original, kept live because this env var may still hold
+ * that URL). Either value works here.
  *
  * Returns null when unset rather than throwing: without a rendition service the
  * IVR speaks the prompt title instead of playing its audio, which is a degraded

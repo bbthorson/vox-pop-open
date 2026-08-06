@@ -11,7 +11,7 @@ vi.mock('./antiphony-client.js', () => ({ callAntiphonyJson: vi.fn() }));
 
 process.env.LOG_LEVEL = 'silent';
 
-const { assertViewerOwnsThreadRoot } = await import('./reply-ownership.js');
+const { assertViewerOwnsThreadRoot, loadOwnedThreadContext } = await import('./reply-ownership.js');
 const { callAntiphonyJson } = await import('./antiphony-client.js');
 
 // Minimal Context stub — only `get('requestId')` is used (by errorEnvelope).
@@ -110,5 +110,52 @@ describe('assertViewerOwnsThreadRoot', () => {
 
         expect(result).toEqual({ ok: true });
         expect(callAntiphonyJson).toHaveBeenCalledTimes(1);
+    });
+});
+
+/**
+ * The variant that keeps the posts the guard already read. Same authorization,
+ * so these only cover the difference: what comes back, and that a rejection
+ * still carries nothing.
+ */
+describe('loadOwnedThreadContext', () => {
+    it('returns both the target and the resolved root on success', async () => {
+        const reply = replyPost('p1');
+        const root = rootPost({ isAuthor: true, canReply: true });
+        vi.mocked(callAntiphonyJson)
+            .mockResolvedValueOnce({ ok: true, status: 200, data: reply })
+            .mockResolvedValueOnce({ ok: true, status: 200, data: root });
+
+        const result = await loadOwnedThreadContext(c, 'r1', 'owner');
+
+        expect(result.ok).toBe(true);
+        if (result.ok) {
+            expect(result.target).toEqual(reply);
+            expect(result.root).toEqual(root);
+        }
+        // Still two reads, not four — the whole point of the variant.
+        expect(callAntiphonyJson).toHaveBeenCalledTimes(2);
+    });
+
+    it('returns the target as its own root when the id IS the prompt', async () => {
+        const root = rootPost({ isAuthor: true, canReply: true });
+        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: true, status: 200, data: root });
+
+        const result = await loadOwnedThreadContext(c, 'p1', 'owner');
+
+        expect(result.ok).toBe(true);
+        if (result.ok) expect(result.target).toEqual(result.root);
+    });
+
+    it('carries no posts when the viewer is not the owner', async () => {
+        vi.mocked(callAntiphonyJson)
+            .mockResolvedValueOnce({ ok: true, status: 200, data: replyPost('p1') })
+            .mockResolvedValueOnce({ ok: true, status: 200, data: rootPost({ isAuthor: false, canReply: true }) });
+
+        const result = await loadOwnedThreadContext(c, 'r1', 'replier');
+
+        expect(result.ok).toBe(false);
+        if (!result.ok) expect(result.status).toBe(403);
+        expect(result).not.toHaveProperty('target');
     });
 });

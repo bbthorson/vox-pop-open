@@ -6,4 +6,7 @@ import "./admin";
 // pipeline). See docs/tech-debt.md § #8b / Drift #1.
 export * from "./triggers/organizations";
 export * from "./callable/generateVideo";
-export * from "./http/telephonyAudio";
+// Exports BOTH `audioRendition` (canonical) and `telephonyAudio` (the alias
+// Twilio's `<Play>` URLs still point at). See that file for why the old name
+// has to survive the rename.
+export * from "./http/audioRendition";

@@ -65,6 +65,18 @@ To run against a **real** Firebase project instead, create a gitignored `apps/we
 
 Everything aligns on project ID **`vox-pop-simple`** (the `.firebaserc` default and every admin-SDK fallback). The project ID must match across emulators, seed, BFF, and web or session-cookie verification fails.
 
+### Optional BFF vars
+
+- **`AUDIO_RENDITION_FUNCTION_URL`** — the deployed `audioRendition` Cloud Function
+  (`functions/src/http/audioRendition.ts`). Powers `GET /api/v1/replies/{id}/download`,
+  which serves a named mp3 instead of the raw webm blob. **Unset is a supported
+  state:** the route falls back to the stored blob URL (`format: 'original'`), so
+  reply downloads still work locally without deploying a function — they just
+  arrive as webm named after the content address. On Cloud Run this is set on the
+  service alongside the other env vars (see `.github/workflows/deploy-bff.yml`).
+  Telephony's own copy of the same URL is `TELEPHONY_AUDIO_FUNCTION_URL`; both may
+  point at either the `audioRendition` endpoint or its `telephonyAudio` alias.
+
 ---
 
 ## Seed Data

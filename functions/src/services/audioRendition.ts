@@ -7,23 +7,37 @@ import * as os from "os";
 import * as path from "path";
 
 /**
- * Telephony audio renditions — webm/opus → mp3.
+ * Audio renditions — webm/opus → mp3.
  *
- * Why: prompt audio is recorded in the browser with `MediaRecorder`, which
- * emits webm/opus. Twilio's `<Play>` cannot decode that, and does not say so —
- * it plays static (see `apps/telephony/src/lib/playable-audio.ts`). The canonical
- * blob must NOT be re-encoded: Antiphony content-addresses audio, so changing
- * the bytes changes the CID and breaks the atproto blob ref plus the dedup and
- * idempotency that ride on it. So we derive a rendition instead and leave the
- * original alone.
+ * Why: audio is recorded in the browser with `MediaRecorder`, which emits
+ * webm/opus. The canonical blob must NOT be re-encoded: Antiphony
+ * content-addresses audio, so changing the bytes changes the CID and breaks the
+ * atproto blob ref plus the dedup and idempotency that ride on it. So we derive
+ * a rendition instead and leave the original alone.
  *
- * Cached in the default bucket at `renditions/telephony/{cid}.mp3`. The CID is
- * a content address, so the cache key is exact by construction — a given blob
- * transcodes once, ever, and a changed prompt is simply a different CID.
+ * **Two consumers, one transcode.**
+ *
+ *  1. **Telephony** — Twilio's `<Play>` cannot decode webm/opus, and does not
+ *     say so: it plays static (see `apps/telephony/src/lib/playable-audio.ts`).
+ *     This is the original reason the service exists.
+ *  2. **Creator downloads** — webm/opus does not import natively into Premiere,
+ *     Pro Tools, or Logic, so "download the reply and drop it into your edit"
+ *     only worked for half the market. The BFF's reply-download route hands the
+ *     browser a rendition URL carrying a `filename`, so the download arrives as
+ *     a named mp3 instead of a bare CID.
+ *
+ * Cached in the default bucket at `renditions/telephony/{cid}.mp3` — the prefix
+ * keeps its original spelling so the objects already built for telephony stay
+ * hits rather than being orphaned by a rename. The CID is a content address, so
+ * the cache key is exact by construction: a given blob transcodes once, ever,
+ * and a changed prompt is simply a different CID.
  */
 
 /** Where renditions live. Not user-writable; only this service produces them. */
 const RENDITION_PREFIX = "renditions/telephony";
+
+/** Filename cap for the `Content-Disposition` header, extension included. */
+const MAX_DISPOSITION_LENGTH = 120;
 
 /**
  * Hosts we will fetch source audio from.
@@ -92,6 +106,47 @@ export function parseSourceUrl(raw: string): { url: URL; cid: string } {
     }
 
     return { url, cid };
+}
+
+/**
+ * Build a `Content-Disposition: attachment` header for a caller-supplied name.
+ *
+ * **This is a header-injection boundary.** The name originates in a prompt
+ * title and a replier handle — user-authored text — and arrives here as a query
+ * parameter on a *public, unauthenticated* endpoint, so it must be treated as
+ * hostile regardless of who the BFF meant to send. Two independent defences:
+ *
+ *  - The `filename=` token is reduced to an **allowlist** of `[A-Za-z0-9._-]`.
+ *    A CR, an LF, a `"`, or a `\` cannot survive that, so the quoted-string
+ *    cannot be broken out of and a second header cannot be spliced in.
+ *  - The `filename*=` token is RFC 5987 percent-encoded. `encodeURIComponent`
+ *    leaves `'()*` alone and those are **not** `attr-char` — `'` in particular
+ *    is the parameter's own delimiter — so they get escaped explicitly.
+ *
+ * Both are emitted: `filename*` gives non-Latin names a faithful rendering in
+ * every current browser, and `filename` is the fallback for anything that
+ * doesn't implement RFC 5987.
+ */
+export function buildContentDisposition(requested: string): string {
+    const trimmed = requested
+        // Control characters first — everything downstream assumes they're gone.
+        // eslint-disable-next-line no-control-regex
+        .replace(/[\u0000-\u001f\u007f]/g, "")
+        // Path separators would let a name imply a directory to some clients.
+        .replace(/[\\/]/g, "-")
+        .trim()
+        .slice(0, MAX_DISPOSITION_LENGTH);
+
+    const named = trimmed.length > 0 ? trimmed : "audio";
+    const withExtension = /\.mp3$/i.test(named) ? named : `${named}.mp3`;
+
+    const asciiFallback = withExtension.replace(/[^A-Za-z0-9._-]/g, "_");
+    const encoded = encodeURIComponent(withExtension).replace(
+        /['()*]/g,
+        (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`,
+    );
+
+    return `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encoded}`;
 }
 
 /** The cached rendition for a CID, or null when it hasn't been built yet. */

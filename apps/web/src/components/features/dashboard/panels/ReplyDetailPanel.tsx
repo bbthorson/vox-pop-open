@@ -1,6 +1,6 @@
 'use client';
 
-import React, { memo, useCallback } from 'react';
+import React, { memo, useCallback, useState } from 'react';
 import Link from 'next/link';
 import type { ReplyView } from 'shared/types/views';
 import { MessageSquare, ArrowLeft, ArrowRight, Archive, RotateCcw, Download } from 'lucide-react';
@@ -28,9 +28,56 @@ interface ReplyDetailPanelProps {
     promptTitle?: string;
 }
 
+/** What `GET /replies/{id}/download` resolves to. See that route for the fallback. */
+interface ReplyDownload {
+    url: string;
+    filename: string;
+    format: 'mp3' | 'original';
+}
+
 export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, onStatusChange, promptTitle }: ReplyDetailPanelProps) {
     const replyId = reply?.record.id;
     const authenticatedApi = useAuthenticatedApi();
+    const [isPreparingDownload, setIsPreparingDownload] = useState(false);
+    const [downloadError, setDownloadError] = useState<string | null>(null);
+
+    /**
+     * Downloads go through the BFF rather than linking straight at the stored
+     * blob, because the stored blob is the wrong answer twice over: it's
+     * webm/opus (which Premiere, Pro Tools, and Logic won't import) named after
+     * its content address. The route authorizes the request, resolves an mp3
+     * rendition, and hands back the URL plus the filename it should land under.
+     *
+     * It has to be a fetch-then-navigate rather than an `<a href>` because the
+     * link needs the session bearer, which an anchor cannot carry. The first
+     * download of a given recording may transcode, hence the pending state.
+     */
+    const handleDownload = useCallback(async () => {
+        if (!replyId) return;
+        setIsPreparingDownload(true);
+        setDownloadError(null);
+
+        try {
+            const download = await authenticatedApi.getData<ReplyDownload>(`/replies/${replyId}/download`);
+
+            // `download` on the anchor is ignored cross-origin, which is fine:
+            // the rendition sets `Content-Disposition` and wins. On the
+            // `original` fallback neither applies and the browser names the
+            // file from the URL — the pre-rendition behaviour.
+            const a = document.createElement('a');
+            a.href = download.url;
+            a.download = download.filename;
+            a.rel = 'noopener noreferrer';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+        } catch (error) {
+            console.error('[ReplyDetailPanel] Error preparing download:', error);
+            setDownloadError('Could not prepare the download. Try again.');
+        } finally {
+            setIsPreparingDownload(false);
+        }
+    }, [replyId, authenticatedApi]);
 
     const handleSaveNotes = useCallback(async (notes: string) => {
         if (!replyId) return;
@@ -174,7 +221,7 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                         dashboard never carries the editorial overlay. `audioUrl`
                         is required by ReplyRecordSchema, so the truthy guard is
                         defense-in-depth — it pairs the player with the same gate
-                        protecting the download link below. */}
+                        protecting the download button below. */}
                     {reply.record.audioUrl && (
                         <div className="flex flex-col items-center gap-4 py-2">
                             <AudioDot
@@ -187,19 +234,25 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                                     artist: 'Vox Pop reply',
                                 }}
                             />
-                            <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                                <span className="tabular-nums">{formatDuration(reply.duration ?? 0)}</span>
-                                <span aria-hidden>·</span>
-                                <a
-                                    href={reply.enhancedAudioUrl || reply.record.audioUrl}
-                                    download
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1.5 hover:text-foreground transition-colors"
-                                >
-                                    <Download className="h-3.5 w-3.5" />
-                                    Download
-                                </a>
+                            <div className="flex flex-col items-center gap-1">
+                                <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                                    <span className="tabular-nums">{formatDuration(reply.duration ?? 0)}</span>
+                                    <span aria-hidden>·</span>
+                                    <button
+                                        type="button"
+                                        onClick={handleDownload}
+                                        disabled={isPreparingDownload}
+                                        className="inline-flex items-center gap-1.5 hover:text-foreground transition-colors cursor-pointer disabled:cursor-wait disabled:opacity-60"
+                                    >
+                                        <Download className="h-3.5 w-3.5" />
+                                        {isPreparingDownload ? 'Preparing…' : 'Download'}
+                                    </button>
+                                </div>
+                                {downloadError && (
+                                    <p role="status" className="text-xs text-destructive">
+                                        {downloadError}
+                                    </p>
+                                )}
                             </div>
                         </div>
                     )}
