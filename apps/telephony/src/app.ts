@@ -82,7 +82,19 @@ export function app(): Hono {
             requestId: c.get('requestId'),
         }),
     );
-    a.get('/health', (c) => c.json({ ok: true }));
+    // `sha`/`deployedAt` come from env vars stamped by the deploy workflow, and
+    // the deploy asserts /health echoes the commit it just built — a green
+    // deploy that shipped stale code is the failure mode that check exists for.
+    // These MUST stay runtime `process.env` reads: esbuild's `define` is a
+    // textual substitution done at BUILD time, which would freeze the fallback
+    // into the bundle (the bug fixed for the BFF — see its esbuild.config.mjs).
+    a.get('/health', (c) =>
+        c.json({
+            ok: true,
+            sha: process.env.COMMIT_SHA ?? 'dev',
+            deployedAt: process.env.BUILD_TIME ?? null,
+        }),
+    );
 
     a.route('/users/me/call-forwarding', callForwardingRoute);
     a.route('/users/me/phone-lookup', phoneLookupRoute);

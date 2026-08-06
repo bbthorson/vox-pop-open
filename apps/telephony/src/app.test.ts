@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { app, parseAllowedOrigins } from './app.js';
 
 /**
@@ -21,7 +21,24 @@ describe('telephony app scaffold', () => {
     it('GET /health returns ok', async () => {
         const res = await app().request('/health');
         expect(res.status).toBe(200);
-        expect(await res.json()).toEqual({ ok: true });
+        expect(await res.json()).toEqual({
+            ok: true,
+            sha: 'dev',
+            deployedAt: null,
+        });
+    });
+
+    it('GET /health reports the deployed commit the workflow stamped', async () => {
+        // The deploy workflow greps this response for GITHUB_SHA; if the sha
+        // stops being reported at runtime, every telephony deploy fails.
+        vi.stubEnv('COMMIT_SHA', 'deadbeef');
+        vi.stubEnv('BUILD_TIME', '2026-08-06T00:00:00Z');
+        const res = await app().request('/health');
+        expect(await res.json()).toMatchObject({
+            sha: 'deadbeef',
+            deployedAt: '2026-08-06T00:00:00Z',
+        });
+        vi.unstubAllEnvs();
     });
 
     it('stamps and propagates X-Request-ID', async () => {
