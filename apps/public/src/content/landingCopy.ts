@@ -87,28 +87,28 @@ export const marketingCopy = {
 
     faq: [
         {
-            question: 'How does SMS verification work?',
-            answer: 'When a listener submits a reply, they verify their phone number via a one-time SMS code. This prevents spam and gives you a verified contact for each person who responds.',
-        },
-        {
-            question: 'What audio formats are supported?',
-            answer: 'Replies are captured as WebM in most browsers and MP4 in Safari — both standard formats. You can download any reply from your inbox and convert it if your editor needs something else.',
-        },
-        {
-            question: 'Can I customize the widget?',
-            answer: 'The widget automatically adapts to your site\'s color scheme. Full theme customization is on the Creator Pro roadmap.',
-        },
-        {
             question: 'Is there a free plan?',
-            answer: 'Yes. The free tier includes unlimited prompts and replies, the embeddable widget, SMS verification, and a basic listener CRM. Creator Pro and Business tiers will add AI features, advanced analytics, and team collaboration.',
+            answer: 'Yes! Free includes unlimited web prompts and replies, the embeddable website widget, SMS phone OTP verification, automatic speech-to-text transcriptions, and raw audio downloads. You can create as many prompts as you want without paying a cent.',
+        },
+        {
+            question: 'What is planned for Creator Pro?',
+            answer: 'Creator Pro is still in development — it is not available to buy yet, and pricing has not been announced. It is being built for serious podcasters and creators who need a dedicated phone hotline number, SMS reply-back straight from the dashboard, Antiphony studio audio denoising, AI summaries and key quote extraction, custom widget branding, and CSV contact exports. Everything on the Free plan stays free.',
+        },
+        {
+            question: 'How does SMS verification work?',
+            answer: 'When a listener submits a reply via the web widget, they verify their phone number via a one-time SMS code. This eliminates spam and builds a verified list of your most passionate listeners.',
+        },
+        {
+            question: 'Are transcriptions included on the free tier?',
+            answer: 'Yes! Every voice reply gets automatic speech-to-text transcription on the Free plan, so you can quickly skim replies. Higher-level AI summaries, sentiment insights, and key quote extraction across prompt feeds are planned for Creator Pro.',
+        },
+        {
+            question: 'How will studio audio denoising work?',
+            answer: 'Creator Pro will route listener audio through our Antiphony audio pipeline to clean up background noise, hum, and room echo, giving you broadcast-ready audio to drop straight into your edit. This ships with Creator Pro.',
         },
         {
             question: 'What happens to my data if I leave?',
-            answer: 'You can download any reply\'s audio straight from your inbox, and you can delete your account and its data at any time from Settings. Bulk export of your full listener database is in the works.',
-        },
-        {
-            question: 'Do I need to install an app?',
-            answer: 'No. Your listeners record directly on your website through the embedded widget. No app download, no account creation —just tap and talk.',
+            answer: 'You can download raw audio recordings directly from your inbox anytime, on any plan. CSV export of your full listener database is planned for Creator Pro.',
         },
     ],
 

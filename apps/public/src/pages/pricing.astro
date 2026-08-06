@@ -5,23 +5,26 @@ import MarketingLayout from '@/layouts/MarketingLayout.astro';
 import { Section } from '@/components/layout/Section';
 import { Container } from '@/components/layout/Container';
 import PricingPreview from '@/components/features/landing/PricingPreview';
+import PricingTable from '@/components/features/landing/PricingTable';
 import { marketingCopy } from '@/content/landingCopy';
 import { ChevronDown } from 'lucide-react';
 
 const { faq } = marketingCopy;
 ---
 
-<MarketingLayout title="Pricing | Vox Pop" description="Start free with unlimited prompts, replies, and the embeddable widget. Creator Pro and team plans are on the way.">
+<MarketingLayout title="Pricing | Vox Pop" description="Start free with unlimited web prompts, replies, automatic transcriptions, and embeddable widgets. Upgrade to Creator Pro for phone hotlines, AI summaries, and studio audio denoising.">
   <Section className="pt-12 md:pt-20 pb-16 md:pb-24">
     <Container size="lg">
       <h1 class="text-4xl md:text-5xl font-bold text-center mb-4 text-foreground tracking-tight font-heading">
         Simple, transparent pricing
       </h1>
       <p class="text-center text-xl text-muted-foreground mb-16 max-w-2xl mx-auto">
-        Start free and upgrade as you grow. No hidden fees, no surprises.
+        Start free with unlimited web prompts & replies. Upgrade to Creator Pro for phone hotlines, studio audio, and AI curation.
       </p>
 
       <PricingPreview client:load />
+
+      <PricingTable client:load />
     </Container>
   </Section>
 
