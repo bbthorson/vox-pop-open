@@ -1084,6 +1084,166 @@ verified to rebuild on a real source change.
 
 ## ✅ Closed 2026-08-06
 
+### Auth-SDK ownership: one module owns the Firebase Auth SDK — ✅ closed 2026-08-06
+
+The last piece of the Drift #7 thread. Recorded as an optional tidy-up and done
+the same day, because the payoff turned out to be enforceability rather than
+tidiness.
+
+**The question behind it was whether to merge `user-auth.ts` into
+`user-identity-write.ts`. The answer was no.** The two split by *system of
+record* — the Firebase Auth record vs. the `users`/`handles` Firestore
+documents — and that seam is worth keeping: they have different consistency
+semantics, and Open Design Question #6 (auth adapter swap) would move only the
+Auth half. A ~500-line module spanning two backends is harder to reason about
+than two focused ones.
+
+**What was actually wrong was that the seam leaked.**
+`user-identity-write.ts` reached for `getAdminAuth()` in two places, so "which
+module owns the Auth SDK?" had no answer — which is what made merging them look
+attractive in the first place. Both now delegate:
+
+- `ensureUserForPhone` → `findOrCreateAuthUserByPhone(phoneNumber)`. The whole
+  auth-record dance moved, not just the SDK calls: the `auth/user-not-found`
+  narrowing and the `auth/phone-number-already-exists` race recovery are
+  auth-record concerns and now live with the auth record. What stays behind is
+  the Firestore transaction, which is all that function should ever have been
+  about.
+- `deactivateUser` → `revokeUserSessions(uid)`.
+
+The dependency now runs one way — Firestore stores → auth store, never back —
+and an auth-adapter swap has a single blast radius.
+
+**Enforced, not just documented.** `vox-pop/no-firebase-data-access` is now
+applied to `src/adapters/outbound/**` as well, configured differently from the
+inbound case: Firestore access is the entire point of that layer, so
+`getAdminDb` and the SDK packages are unrestricted (`allowPackageImports: true`),
+and only `getAdminAuth` is fenced, with `user-auth.ts` itself ignored. Adding
+that needed two things from the rule — the `allowPackageImports` option, and a
+configurable `guidance` string, because the default message tells you to move
+code *into* the outbound layer, which is unhelpful advice when you are already
+in it. Verified by reintroducing a violation: it errors, with the right message.
+
+`lib/` stays out of scope deliberately. `lib/auth/session-verifier.ts` verifies
+tokens as auth infrastructure — the same category as `lib/firebase-admin.ts`
+itself, and the same reasoning that left `lib/idempotency.ts` and
+`middleware/rate-limit.ts` alone in the original cleanup.
+
+### Phone-OTP user provisioning implemented twice — ✅ closed 2026-08-06
+
+Created and closed the same day, as the one follow-up the Drift #7 cleanup left
+behind. That pass was code motion, so it moved `auth-otp.ts`'s inline user
+provisioning into `user-identity-write.ts` verbatim rather than folding it into
+the `ensureUserForPhone` already sitting there — unifying two divergent
+provisioning paths on a live login route is a behaviour change and wanted its
+own decision.
+
+**Resolved by deleting the duplicate.** `auth-otp.ts` now calls
+`ensureUserForPhone`, the same function telephony uses. That equivalence was
+always the intent — the function's own docblock argued that a voicemail and a
+web OTP sign-in from one number must resolve to one uid — but the OTP route had
+been quietly reaching that outcome by a different route with different bugs.
+
+**What the OTP copy got wrong**, all fixed by the switch:
+
+- **A bare `catch` around `getUserByPhoneNumber`** treated *any* lookup failure
+  as "no such user, create one". A transient Firebase error would therefore mint
+  a duplicate account for an existing user. `ensureUserForPhone` narrows the
+  catch to `auth/user-not-found`. This was the one with teeth.
+- **No handling for `auth/phone-number-already-exists`**, so two concurrent
+  sign-ins from one number surfaced an error instead of both resolving to the
+  winner's uid.
+- **An incomplete seeded document** — it omitted `id` and `handle`, which
+  `UserRecordSchema` requires, and wrote `status: 'active'` + `updatedAt`
+  instead.
+
+**Why the document-shape change is safe**, checked before making it: the only
+read of `status` anywhere is `userData.status === 'deactivated'`
+(`user-profile-read.ts:51`), and `UserRecordSchema` defaults `status` to
+`'active'`, so an absent field parses as active. The fields gained (`id`,
+`handle`) are required by the schema; the fields lost are defaulted or unread.
+The new shape is strictly more valid than the old one.
+
+`auth-otp.test.ts`'s Firestore mock gained a `runTransaction` stub, since
+`ensureUserForPhone` seeds transactionally. 660/660 BFF tests pass.
+
+### Architecture Drift #7 — Firestore access in the BFF's inbound REST layer — ✅ closed 2026-08-06
+
+Found and fixed the same day, while checking Drift #1's claim that "the BFF keeps
+all Firebase wiring in `adapters/outbound/firebase/`." **That claim was false.**
+Eight inbound route handlers under `adapters/inbound/rest/` were calling
+`getAdminDb()` / `getAdminAuth()` and running Firestore reads and writes inline,
+with `admin.firestore.FieldValue.serverTimestamp()` written straight into the
+handler body. The hexagonal boundary the BFF is organized around had eight holes
+in it and the registry asserted the opposite.
+
+**All eight are closed.** `adapters/inbound/rest/` now contains no
+`firebase-admin` import and no `getAdminDb`/`getAdminAuth` call. The one
+remaining reference is `auth-otp.ts`'s `isUsingEmulator` — an environment
+predicate, not a data handle, and correctly left where it is.
+
+**Why it was cheap, which is the part worth remembering.** There is no DI
+container in the BFF and none was needed: the existing outbound adapters call
+`getAdminDb()` themselves (`fcm-token-store.ts`,
+`connector-config-dependencies.ts:1`). "Move it behind an adapter" was code
+motion into a named module, not dependency inversion. The old entry's framing —
+"blocked on service-to-service DI" — had never been checked against the code.
+
+The route-level tests mock `lib/firebase-admin.js`, so the new stores are
+exercised *through* those same mocks and the suites kept passing across the move.
+**660/660 BFF tests pass**; the only test edited was
+`system-atproto-signin.test.ts`, and only because the route now delegates its
+orphan cleanup (the assertion moved from the Firestore batch to
+`purgeOrphanedUser`, which is the right level for a route test anyway).
+
+**What moved where:**
+
+| New / extended | Owns |
+|---|---|
+| `atproto-oauth-store.ts` *(new)* | The three AT Proto OAuth collections — state, session, mobile handoff: document shapes, both TTLs, timestamp normalization, every eviction, the single-use `runTransaction` and the constant-time verifier check |
+| `user-auth.ts` *(new)* | Firebase **Auth-record** operations — custom tokens, auth-user create/delete, session-cookie minting, and the active-org custom-claim read-modify-write |
+| `user-badge-counters.ts` *(new)* | The two notification-badge counters on `users/{uid}` |
+| `user-sip-enrichment.ts` *(new)* | The `users/{uid}/enrichment/sip` existence read |
+| `user-identity-write.ts` *(extended)* | Gained `purgeOrphanedUser` (failed-signup rollback) and `ensureUserForPhoneOtp` |
+
+**Three judgment calls, recorded so they aren't re-litigated:**
+
+- **`createSessionCookie` was extracted too, reversing an earlier call to leave
+  it.** The argument for leaving it was that `system-auth-mint.ts` does nothing
+  else, so an adapter would be one line of indirection. The argument that won:
+  "no Firebase SDK in the inbound layer" is a bright line an ESLint rule can
+  hold, and one sanctioned exception costs more than the line saves. Error
+  *interpretation* (mapping `auth/*` → 400 `INVALID_ID_TOKEN`) stayed in the
+  route, where it belongs.
+- **`lib/idempotency.ts` and `middleware/rate-limit.ts` were left alone,
+  deliberately.** They touch Firestore directly and should: they're
+  infrastructure, the same category as `lib/firebase-admin.ts`, not domain logic
+  leaking into a route.
+- **The phone-OTP duplication was preserved rather than unified** at the time,
+  because this was a code-motion pass and unifying two divergent
+  user-provisioning paths is a behaviour change on a live login route. It was
+  taken as its own decision immediately after and **is now closed** — see the
+  entry directly above.
+
+**The boundary is now lint-enforced (added 2026-08-06).**
+`vox-pop/no-firebase-data-access` (`eslint-rules/no-firebase-data-access.mjs`)
+errors on `firebase-admin` imports and on the `getAdminDb` / `getAdminAuth` /
+`getAdmin` handle accessors, scoped by the BFF config to
+`src/adapters/inbound/**` (tests excluded — they mock `lib/firebase-admin.js`
+by design, and that mock is what made this refactor verifiable). Verified both
+ways: clean on the current tree, and it fires on a reintroduced violation.
+
+Two things it deliberately permits, both configurable: type-only imports (no
+runtime coupling, and banning them pushes people toward `any`) and
+`isUsingEmulator` (an environment predicate, not a database handle — `auth-otp.ts`
+legitimately branches on it).
+
+**Also fixed while adding it:** the `eslint-rules/*.test.mjs` suites were never
+running in CI — `eslint-rules/` isn't a workspace, and `npm test` is
+`--workspaces --if-present`, so the three pre-existing rule tests had been
+silently unexecuted. Root `test` now runs `test:eslint-rules` first; all four
+pass.
+
 ### `ListenDot` / `ReplyDot` convergence — ✅ closed 2026-08-06
 
 Raised by Brad 2026-07-28 ("they should be extremely similar — they share

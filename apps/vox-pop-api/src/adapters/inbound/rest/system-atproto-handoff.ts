@@ -1,11 +1,11 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import admin from 'firebase-admin';
-import { timingSafeEqual } from 'node:crypto';
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
-import { getAdminDb } from '../../../lib/firebase-admin.js';
+import {
+    writeHandoffCode,
+    consumeHandoffCode,
+} from '../../outbound/firebase/atproto-oauth-store.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
-import { logger } from '../../../lib/logger.js';
 
 /**
  * System-auth one-time-code store for the **mobile** AT Proto login handoff,
@@ -44,18 +44,11 @@ import { logger } from '../../../lib/logger.js';
  *
  * ## Storage
  *
- * Firestore collection `atproto_handoff_codes`, doc id = the code (32 random
- * bytes, base64url, minted by apps/web). Stored shape:
- *
- *   { customToken: <string>, verifier: <string>, createdAt: <Timestamp> }
- *
- * TTL is enforced on read, as in `system-atproto-state.ts` — no background
- * sweep. 2 minutes, matching the `maxAge: 120` on the web flow's equivalent
- * cookie: the window only has to cover a redirect and one app round trip.
+ * Firestore lives in `adapters/outbound/firebase/atproto-oauth-store.ts`,
+ * which owns the collection, the document shape, the 2-minute TTL, the
+ * constant-time verifier check and the single-use transaction. This route owns
+ * validation and status codes only.
  */
-
-const HANDOFF_COLLECTION = 'atproto_handoff_codes';
-const HANDOFF_TTL_MS = 120_000;
 
 // Firestore doc-id legality — same guard as the state store. apps/web mints
 // these from `randomBytes(32).toString('base64url')`, so this is
@@ -87,35 +80,6 @@ const ConsumeBodySchema = z.object({
     verifier: z.string().min(VERIFIER_MIN_LENGTH).max(512),
 });
 
-/**
- * Constant-time string comparison. The window is short and the entropy high
- * enough that a timing oracle is not a realistic attack here, but the correct
- * primitive costs one function and removes the question.
- *
- * `timingSafeEqual` throws on length mismatch, so compare lengths first — that
- * check is itself non-constant-time, which is fine: the verifier's length is
- * not the secret.
- */
-function verifierMatches(stored: unknown, presented: string): boolean {
-    if (typeof stored !== 'string') return false;
-    const a = Buffer.from(stored, 'utf8');
-    const b = Buffer.from(presented, 'utf8');
-    if (a.length !== b.length) return false;
-    return timingSafeEqual(a, b);
-}
-
-/**
- * Read `createdAt` as epoch millis, accepting both a Firestore Timestamp and a
- * raw number. Returns null when absent or malformed — callers treat that as
- * expired (fail closed), since this store holds a credential.
- */
-function createdAtMillis(data: FirebaseFirestore.DocumentData): number | null {
-    const raw = data.createdAt;
-    if (typeof raw?.toMillis === 'function') return raw.toMillis();
-    if (typeof raw === 'number') return raw;
-    return null;
-}
-
 const app = new Hono();
 
 app.put('/:code', requireSystemAuth(), async (c) => {
@@ -139,10 +103,9 @@ app.put('/:code', requireSystemAuth(), async (c) => {
         );
     }
 
-    await getAdminDb().collection(HANDOFF_COLLECTION).doc(codeResult.data).set({
+    await writeHandoffCode(codeResult.data, {
         customToken: validation.data.customToken,
         verifier: validation.data.verifier,
-        createdAt: admin.firestore.FieldValue.serverTimestamp(),
     });
 
     return c.json({ success: true, data: null });
@@ -170,38 +133,7 @@ app.post('/:code/consume', requireSystemAuth(), async (c) => {
         );
     }
 
-    const db = getAdminDb();
-    const ref = db.collection(HANDOFF_COLLECTION).doc(code);
-
-    // A transaction, not a read-then-delete: single-use is the whole security
-    // property of this endpoint, and two concurrent redemptions of the same
-    // code would otherwise both observe the doc and both return the token.
-    const customToken = await db.runTransaction(async (tx) => {
-        const snap = await tx.get(ref);
-        if (!snap.exists) return null;
-
-        const data = snap.data();
-        if (!data) return null;
-
-        const createdAt = createdAtMillis(data);
-        if (createdAt === null || Date.now() - createdAt > HANDOFF_TTL_MS) {
-            tx.delete(ref);
-            return null;
-        }
-
-        if (!verifierMatches(data.verifier, validation.data.verifier)) {
-            // Deliberately NOT deleted. A mismatched verifier is the scheme-
-            // hijack case — some other app intercepted the deep link and is
-            // presenting the code without the secret. Burning the doc here
-            // would let it deny the legitimate app its sign-in; leaving it
-            // lets the real exchange still land inside the TTL.
-            logger.warn({ code }, '[atproto-handoff] verifier mismatch on consume');
-            return null;
-        }
-
-        tx.delete(ref);
-        return typeof data.customToken === 'string' ? data.customToken : null;
-    });
+    const customToken = await consumeHandoffCode(code, validation.data.verifier);
 
     if (!customToken) {
         // One response for missing / expired / already-consumed / wrong

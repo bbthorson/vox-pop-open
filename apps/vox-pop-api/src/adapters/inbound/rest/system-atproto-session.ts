@@ -1,10 +1,12 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import admin from 'firebase-admin';
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
-import { getAdminDb } from '../../../lib/firebase-admin.js';
+import {
+    readOAuthSession,
+    writeOAuthSession,
+    deleteOAuthSession,
+} from '../../outbound/firebase/atproto-oauth-store.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
-import { logger } from '../../../lib/logger.js';
 
 /**
  * System-auth AT Proto session store mounted at
@@ -26,11 +28,9 @@ import { logger } from '../../../lib/logger.js';
  *
  * ## Storage
  *
- * Firestore collection `atproto_oauth_sessions`, doc id = `key` (the
- * user's AT Protocol DID). One document per linked identity. Stored
- * shape:
- *
- *   { ciphertext: <string>, updatedAt: <Firestore timestamp> }
+ * Firestore lives in `adapters/outbound/firebase/atproto-oauth-store.ts`,
+ * which owns the collection, the document shape and the corrupt-doc
+ * eviction. This route owns validation and status codes only.
  *
  * **No TTL.** Unlike the state store (10-minute crypto material), DPoP
  * sessions are long-lived — the OAuth client refreshes them on demand
@@ -52,8 +52,6 @@ import { logger } from '../../../lib/logger.js';
  * the field is present and a string — the format is opaque (the
  * apps/web encryption helper owns the encoding).
  */
-
-const SESSIONS_COLLECTION = 'atproto_oauth_sessions';
 
 // Firestore doc-id legality — same constraints as the state store.
 const KeySchema = z
@@ -87,32 +85,14 @@ app.get('/:key', requireSystemAuth(), async (c) => {
     }
     const key = keyResult.data;
 
-    const db = getAdminDb();
-    const ref = db.collection(SESSIONS_COLLECTION).doc(key);
-    const doc = await ref.get();
-    if (!doc.exists) {
+    // Null covers both a missing doc and a corrupt one; the store evicts
+    // the latter. Either way the client sees "not found".
+    const ciphertext = await readOAuthSession(key);
+    if (ciphertext === null) {
         return c.json(errorEnvelope(c, 'Session not found'), 404);
     }
 
-    const data = doc.data();
-    if (!data || typeof data.ciphertext !== 'string') {
-        // The doc exists but has no usable ciphertext — corrupt or
-        // partially written. The client treats 404 as "not found" and
-        // never issues a DELETE, so evict it best-effort here (mirrors
-        // the state store's unusable-doc cleanup) rather than leaving an
-        // orphan. Delete failure is non-fatal — still return 404.
-        try {
-            await ref.delete();
-        } catch (err) {
-            logger.warn(
-                { key, err: err instanceof Error ? err.message : String(err) },
-                'atproto-session corrupt-doc cleanup delete failed',
-            );
-        }
-        return c.json(errorEnvelope(c, 'Session not found'), 404);
-    }
-
-    return c.json({ success: true, data: { ciphertext: data.ciphertext } });
+    return c.json({ success: true, data: { ciphertext } });
 });
 
 app.put('/:key', requireSystemAuth(), async (c) => {
@@ -137,11 +117,7 @@ app.put('/:key', requireSystemAuth(), async (c) => {
         );
     }
 
-    const db = getAdminDb();
-    await db.collection(SESSIONS_COLLECTION).doc(key).set({
-        ciphertext: validation.data.ciphertext,
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-    });
+    await writeOAuthSession(key, validation.data.ciphertext);
 
     return c.json({ success: true, data: null });
 });
@@ -153,8 +129,7 @@ app.delete('/:key', requireSystemAuth(), async (c) => {
     }
     const key = keyResult.data;
 
-    const db = getAdminDb();
-    await db.collection(SESSIONS_COLLECTION).doc(key).delete();
+    await deleteOAuthSession(key);
     return c.json({ success: true, data: null });
 });
 

@@ -1,10 +1,12 @@
 import { OpenAPIHono, z } from '@hono/zod-openapi';
 import twilio from 'twilio';
-import { getAdminAuth, getAdminDb, isUsingEmulator } from '../../../lib/firebase-admin.js';
+import { isUsingEmulator } from '../../../lib/firebase-admin.js';
 import { rateLimit, RATE_LIMITS, checkRateLimit } from '../../../middleware/rate-limit.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { logger } from '../../../lib/logger.js';
 import { loadUserProfile } from '../../outbound/firebase/user-profile-read.js';
+import { ensureUserForPhone } from '../../outbound/firebase/user-identity-write.js';
+import { mintCustomToken } from '../../outbound/firebase/user-auth.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 
@@ -235,37 +237,15 @@ authOtpRouter.openapi(
             }
         }
 
-        // 2. Fetch or create user record via Firebase Admin Auth
-        const auth = getAdminAuth();
-        const db = getAdminDb();
-        let userRecord;
-
-        try {
-            userRecord = await auth.getUserByPhoneNumber(body.phoneNumber);
-        } catch {
-            userRecord = await auth.createUser({
-                phoneNumber: body.phoneNumber,
-            });
-        }
-
-        // Ensure user document exists in Firestore
-        const userDocRef = db.collection('users').doc(userRecord.uid);
-        const userDoc = await userDocRef.get();
-
-        if (!userDoc.exists) {
-            await userDocRef.set({
-                phoneNumber: body.phoneNumber,
-                status: 'active',
-                createdAt: new Date(),
-                updatedAt: new Date(),
-                stats: { followers: 0, following: 0, prompts: 0 },
-            });
-        }
+        // 2. Fetch or create the auth record + `users/` doc behind this number.
+        // Shared with telephony on purpose: a number that left a voicemail and
+        // then signs in here must resolve to the one uid.
+        const uid = await ensureUserForPhone(body.phoneNumber);
 
         // 3. Hydrate user self-profile
-        const profile = await loadUserProfile(userRecord.uid);
+        const profile = await loadUserProfile(uid);
         const userSelfProfile = {
-            id: userRecord.uid,
+            id: uid,
             phoneNumber: body.phoneNumber,
             displayName: profile?.displayName || null,
             handle: profile?.handle || null,
@@ -279,7 +259,7 @@ authOtpRouter.openapi(
         };
 
         // 4. Mint custom session token
-        const sessionToken = await auth.createCustomToken(userRecord.uid);
+        const sessionToken = await mintCustomToken(uid);
 
         return c.json(
             {

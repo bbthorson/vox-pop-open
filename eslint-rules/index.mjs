@@ -14,6 +14,9 @@
  *     `createAppRoute` over bare `createRoute`, so the error responses a
  *     route's middleware can produce (401/429/500) are documented. The
  *     handler type-check can't see those — see the rule file.
+ *   - `no-firebase-data-access`: keeps `firebase-admin` imports and the
+ *     `getAdminDb`/`getAdminAuth` handle accessors out of whichever layer
+ *     the config scopes it to — the BFF's inbound REST adapters, today.
  *
  * Add new rules by importing them here and registering them in the
  * `rules` map below — the import path stays stable (`../../eslint-rules/`)
@@ -24,6 +27,7 @@ import noSuccessEnvelopeExtras from "./no-success-envelope-extras.mjs";
 import requireSuccessEnvelope from "./require-success-envelope.mjs";
 import useCreateAppRoute from "./use-create-app-route.mjs";
 import preferHttpsUrl from "./prefer-https-url.mjs";
+import noFirebaseDataAccess from "./no-firebase-data-access.mjs";
 
 /** @type {import("eslint").ESLint.Plugin} */
 const plugin = {
@@ -33,6 +37,7 @@ const plugin = {
         "require-success-envelope": requireSuccessEnvelope,
         "use-create-app-route": useCreateAppRoute,
         "prefer-https-url": preferHttpsUrl,
+        "no-firebase-data-access": noFirebaseDataAccess,
     },
 };
 

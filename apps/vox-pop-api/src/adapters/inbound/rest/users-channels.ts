@@ -6,12 +6,12 @@ import {
     type ChannelState,
     type ChannelView,
 } from 'shared/types/channels';
-import { SipEnrichmentSchema, type ConnectorConfigRecord } from 'shared/types/records';
+import { type ConnectorConfigRecord } from 'shared/types/records';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
 import { connectorConfigService } from '../../outbound/firebase/connector-config-service.js';
 import { loadUserProfile } from '../../outbound/firebase/user-profile-read.js';
-import { getAdminDb } from '../../../lib/firebase-admin.js';
+import { hasSipEnrichment } from '../../outbound/firebase/user-sip-enrichment.js';
 import { logger } from '../../../lib/logger.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
@@ -137,25 +137,6 @@ async function readTelephony(uid: string): Promise<ConnectorConfigRecord | null>
     }
 }
 
-/** Read `users/{uid}/enrichment/sip`; true when a valid SIP enrichment exists. */
-async function readHasSip(uid: string): Promise<boolean> {
-    try {
-        const snap = await getAdminDb()
-            .collection('users')
-            .doc(uid)
-            .collection('enrichment')
-            .doc('sip')
-            .get();
-        if (!snap.exists) return false;
-        return SipEnrichmentSchema.safeParse(snap.data()).success;
-    } catch (err) {
-        // A read failure on one source must not sink the whole aggregate —
-        // degrade that channel to "unconfigured" rather than 500.
-        logger.warn({ err, uid }, '[users/me/channels] SIP enrichment read failed');
-        return false;
-    }
-}
-
 const app = new OpenAPIHono({ defaultHook: envelopeValidationHook });
 
 const getChannelsRoute = createAppRoute({
@@ -186,7 +167,8 @@ app.openapi(getChannelsRoute, async (c) => {
         // are used here. The full /users surface lands on the BFF later (Stance A).
         loadUserProfile(uid),
         readTelephony(uid),
-        readHasSip(uid),
+        // Degrades to false on a read failure rather than sinking the aggregate.
+        hasSipEnrichment(uid),
     ]);
 
     if (!profile) {

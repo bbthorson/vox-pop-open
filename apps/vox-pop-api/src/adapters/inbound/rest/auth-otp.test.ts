@@ -10,6 +10,11 @@ vi.mock('../../../middleware/rate-limit.js', async () => {
     };
 });
 
+// The verify route provisions the caller through `ensureUserForPhone`, shared
+// with telephony — so this mock has to cover `runTransaction` (that function
+// seeds / back-fills the `users/` doc transactionally) as well as the plain
+// doc reads. The transaction stub runs the callback against a doc that already
+// exists, i.e. the returning-user path.
 vi.mock('../../../lib/firebase-admin.js', () => ({
     getAdminDb: () => ({
         collection: () => ({
@@ -21,6 +26,14 @@ vi.mock('../../../lib/firebase-admin.js', () => ({
                 set: vi.fn().mockResolvedValue({}),
             }),
         }),
+        runTransaction: async (fn: (t: unknown) => Promise<void>) =>
+            fn({
+                get: async () => ({
+                    exists: true,
+                    data: () => ({ status: 'active', phoneNumber: '+15551234567' }),
+                }),
+                set: () => undefined,
+            }),
     }),
     getAdminAuth: () => ({
         getUserByPhoneNumber: vi.fn().mockResolvedValue({ uid: 'mock-user-123' }),

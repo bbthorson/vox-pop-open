@@ -85,4 +85,47 @@ export default [
             "vox-pop/use-create-app-route": "error",
         },
     },
+    {
+        // Inbound adapters translate HTTP ↔ domain; the Firebase SDK belongs in
+        // `adapters/outbound/firebase/`. This was a convention until eight route
+        // handlers were found violating it while the tech-debt registry asserted
+        // the opposite (Architecture Drift #7, closed 2026-08-06) — hence a rule.
+        //
+        // `isUsingEmulator` stays allowed by default: it's an environment
+        // predicate, not a database handle. Type-only imports are allowed too.
+        //
+        // Tests are excluded — they mock `lib/firebase-admin.js` by design, and
+        // that mock is what lets a store extraction be verified without
+        // rewriting the suite.
+        files: ["src/adapters/inbound/**/*.ts"],
+        ignores: ["src/adapters/inbound/**/*.test.ts"],
+        rules: {
+            "vox-pop/no-firebase-data-access": "error",
+        },
+    },
+    {
+        // The outbound layer's job IS Firestore, so `getAdminDb` and the SDK
+        // packages are unrestricted here. The Firebase **Auth** SDK is the
+        // exception: it lives in exactly one module, `user-auth.ts`, so the
+        // dependency runs one way (Firestore stores → auth store, never back)
+        // and an auth-adapter swap has a single blast radius — see
+        // docs/tech-debt.md § Auth-SDK ownership and Open Design Question #6.
+        //
+        // `lib/` is intentionally out of scope: `session-verifier.ts` verifies
+        // tokens as auth infrastructure, the same category as
+        // `lib/firebase-admin.ts` itself.
+        files: ["src/adapters/outbound/**/*.ts"],
+        ignores: [
+            "src/adapters/outbound/**/*.test.ts",
+            "src/adapters/outbound/firebase/user-auth.ts",
+        ],
+        rules: {
+            "vox-pop/no-firebase-data-access": ["error", {
+                handleAccessors: ["getAdminAuth"],
+                allowPackageImports: true,
+                guidance:
+                    "The Firebase Auth SDK lives in exactly one module — `adapters/outbound/firebase/user-auth.ts`. Add a function there and call it from here. See docs/tech-debt.md § Auth-SDK ownership.",
+            }],
+        },
+    },
 ];

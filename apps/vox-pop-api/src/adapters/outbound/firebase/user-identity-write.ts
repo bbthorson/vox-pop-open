@@ -1,5 +1,6 @@
 import admin from 'firebase-admin';
-import { getAdminDb, getAdminAuth } from '../../../lib/firebase-admin.js';
+import { getAdminDb } from '../../../lib/firebase-admin.js';
+import { findOrCreateAuthUserByPhone, revokeUserSessions } from './user-auth.js';
 import { ConflictError } from 'shared/errors';
 
 /**
@@ -94,6 +95,12 @@ export async function ensureUserStub(uid: string): Promise<boolean> {
  * gate would mint for that number**: leave a voicemail today and reply through
  * the embed tomorrow, and both land under one identity, in one People row.
  *
+ * That is now literal rather than aspirational: **both callers share this
+ * function** — telephony and the web OTP gate (`auth-otp.ts`). Until
+ * 2026-08-06 the OTP route had its own copy that seeded a different document
+ * shape and mis-handled two error cases; if you are about to add a third
+ * provisioning path for phone numbers, add it here instead.
+ *
  * That equivalence is the whole reason this lives here rather than telephony
  * synthesizing an id of its own — the pre-F7 code wrote every anonymous caller
  * as the literal string `guest_sip`, which has no `users/` doc, hydrates to
@@ -111,24 +118,9 @@ export async function ensureUserStub(uid: string): Promise<boolean> {
  * definition the right answer.
  */
 export async function ensureUserForPhone(phoneNumber: string): Promise<string> {
-    const auth = getAdminAuth();
-
-    let uid: string;
-    try {
-        uid = (await auth.getUserByPhoneNumber(phoneNumber)).uid;
-    } catch (err) {
-        if ((err as { code?: string })?.code !== 'auth/user-not-found') throw err;
-        try {
-            uid = (await auth.createUser({ phoneNumber })).uid;
-        } catch (createErr) {
-            // Lost a race with a concurrent call from the same number — the
-            // record now exists, so read it back instead of surfacing a conflict.
-            if ((createErr as { code?: string })?.code !== 'auth/phone-number-already-exists') {
-                throw createErr;
-            }
-            uid = (await auth.getUserByPhoneNumber(phoneNumber)).uid;
-        }
-    }
+    // Auth record first — `user-auth.ts` owns the lookup-miss and create-race
+    // handling that makes this resolve to one uid per number.
+    const uid = await findOrCreateAuthUserByPhone(phoneNumber);
 
     // The doc write runs on EVERY inbound call, so it has to be safe against a
     // caller who has since become a full user: seed the stub on first sight,
@@ -153,6 +145,30 @@ export async function ensureUserForPhone(phoneNumber: string): Promise<string> {
     });
 
     return uid;
+}
+
+/**
+ * Delete the `users/` doc and any handle it claimed, for a signup that failed
+ * partway through provisioning.
+ *
+ * Best-effort cleanup so the DID or phone number can be retried: callers log
+ * a failure here and still report the original error, because a leftover
+ * orphan is a smaller problem than masking why the signup broke.
+ *
+ * Batched rather than transactional — nothing else can be racing a uid that
+ * was created seconds ago and never returned to a client.
+ */
+export async function purgeOrphanedUser(uid: string): Promise<void> {
+    const db = getAdminDb();
+    const userDoc = await usersCollection().doc(uid).get();
+    const handle = userDoc.data()?.handle as string | undefined;
+
+    const batch = db.batch();
+    if (handle) {
+        batch.delete(handlesCollection().doc(handle));
+    }
+    batch.delete(usersCollection().doc(uid));
+    await batch.commit();
 }
 
 /**
@@ -269,7 +285,7 @@ export async function deactivateUser(uid: string): Promise<void> {
         }
     });
 
-    await getAdminAuth().revokeRefreshTokens(uid);
+    await revokeUserSessions(uid);
 }
 
 /**

@@ -31,8 +31,19 @@ that the moment a batch of closes was left in place.
 
 Six rows, verified against prod or source on 2026-08-05, with § Data export
 re-verified 2026-08-06 (step 1 shipped; its copy-severity claims turned out to be
-stale — see that section). Two closed 2026-08-06 (dot convergence, OG images) and
-moved to
+stale — see that section).
+
+**Drift #7 was opened and closed on 2026-08-06**, along with both items it spun
+off. It came from checking Drift #1's assertion that the BFF was clean — which
+was false, and had been for months: eight inbound REST handlers held direct
+Firestore access. All eight are fixed, the boundary is now ESLint-enforced, and
+the two follow-ups (a duplicated phone-OTP provisioning path, and Auth-SDK
+ownership) closed the same day. Worth reading as a pattern, not just a fix: the
+registry asserted a boundary nobody was checking, so the close added a rule that
+checks it.
+
+Five closed 2026-08-06 (Drift #7, phone-OTP dedup, Auth-SDK ownership, dot
+convergence, OG images) and moved to
 [§ Closed 2026-08-06](archive/tech-debt-resolved-2026H1.md#-closed-2026-08-06).
 The closed items that used to sit alongside these went to the archive in the
 2026-08-05 pass — see
@@ -44,7 +55,7 @@ if you're looking for one that used to be here.
 | — | **Bulk data export** doesn't exist (per-reply download does) | Step 1 **shipped 2026-08-06**; the privacy-policy risk is closed | Bulk export (audio-only, decided) — status of the "in progress" work unconfirmed — plus two copy edits; see § Data export |
 | — | Dot playback has no seek, speed, or elapsed time | Direction decided (incl. the rotary mapping), not scheduled | The rotary "DJ pad"; 1–2 days on its own. See § Dot playback |
 | — | Org-scoped prompts return viewer-scoped/empty content | **Unblocked 2026-08-06**; designed in `specs/organizations.md` | Phases 1–2 of that spec: write the org→post index, then read it; see § Org-scoped prompts |
-| **Drift #1** | `functions/` outside the adapter layer | ◑ Mostly resolved | Only the live video/org tier-2 code remains as low-pri adapter drift; narrowed by one file 2026-08-06 |
+| **Drift #1** | `functions/` outside the adapter layer | Parked | Narrowed by one file 2026-08-06; recommendation on record is *don't*. See § Drift #1 |
 | — | AT Proto profile import at signup | Optional | One-time seed from the Bluesky profile (3c publish dropped) |
 | — | `[doc-only]` tail | Parked | Named triggers; see § Deferred Migrations / § Deferred Features / § Open Design Questions |
 
@@ -54,7 +65,8 @@ The remainder splits by **what unblocks it**. There are **no open product-owner
 decisions** as of 2026-08-05 — the last one (bulk-export scope) was answered
 2026-07-28, and reply deletion was dropped 2026-08-05 (see § Recorded decisions).
 
-1. **Unblocked engineering — just do it.** § Data export is the only one left.
+1. **Unblocked engineering — just do it.** § Data export is the only one left
+   again — all three items the Drift #7 thread spun off closed 2026-08-06.
    **Step 1 (transcode + filename) shipped 2026-08-06** — the prediction that it
    would be cheap held up: the rendition service was already there and the work
    was plumbing. Two corrections to how this row used to read, both verified
@@ -82,22 +94,32 @@ decisions** as of 2026-08-05 — the last one (bulk-export scope) was answered
 
 ## Architecture Drift (Code ≠ Theory)
 
-### 1. Direct Firebase imports in `functions/` outside the adapter layer (blocked) — `[issue]`
+### 1. Direct Firebase imports in `functions/` outside the adapter layer — parked — `[issue]`
 
-**Scope:** `functions/`-only. The architecturally load-bearing layers are clean
-and stay clean — `packages/shared` is Firebase-free, and the BFF keeps all
-Firebase wiring in `adapters/outbound/firebase/`.
+**Scope:** `functions/`-only. `packages/shared` is Firebase-free — re-verified
+2026-08-06, the only hits are comments citing adapter paths — and that is the
+claim that actually matters for the open-core boundary.
+
+> **Correction 2026-08-06.** This entry used to also assert that "the BFF keeps
+> all Firebase wiring in `adapters/outbound/firebase/`." That was false when
+> written — eight inbound REST handlers held direct Firestore access. It is true
+> now: all eight were fixed the same day as **Drift #7** (closed, see below).
 
 **The dead half was DELETED 2026-07-21** — the reply/prompt trigger cluster +
 `waveformService.ts` + `voiceIsolationService.ts` + `aiService.ts` are gone (1,843
 lines, 6 fns undeployed). What remains as genuine adapter-drift is only the **live**
 `functions/` surface:
 
-**Files (remaining after the deletion):** `functions/src/utils/storage.ts`,
+**Files (re-verified 2026-08-06):** `functions/src/utils/storage.ts`,
 `functions/src/triggers/organizations.ts` (`onOrgMembershipChanged` — orgs still
 written), `functions/src/services/videoService.ts`,
-`functions/src/callable/generateVideo.ts` (the last two the live app-tier video path).
-(`functions/src/admin.ts` is the legitimate Admin SDK init — expected, not drift.)
+`functions/src/callable/generateVideo.ts` (the last two the live app-tier video path),
+and `functions/src/services/audioRendition.ts` + `functions/src/http/audioRendition.ts`
+— **added to this list 2026-08-06**; they shipped with the per-reply download
+(§ Data export) and were missed here. `audioRendition.ts` imports `firebase-admin`
+directly *and* shells out to ffmpeg via `child_process`, so it's both halves of
+what this entry describes. (`functions/src/admin.ts` is the legitimate Admin SDK
+init — expected, not drift.)
 
 > **Narrowed 2026-08-06, not resolved.** `replyEnrichmentDualWrite.ts` came off
 > this list — its field-routing existed to split an update map across the
@@ -109,7 +131,9 @@ written), `functions/src/services/videoService.ts`,
 > want. **The drift itself is unchanged:** `generateVideo.ts` still imports `db`
 > from `../admin`, `utils/storage.ts` and `videoService.ts` still call
 > `admin.storage()` directly, `triggers/organizations.ts` is untouched, and no
-> adapter interface was introduced. Still blocked on service-to-service DI.
+> adapter interface was introduced. (This blockquote originally closed "still
+> blocked on service-to-service DI"; that framing was retired later the same day
+> — see **State: parked, not blocked** below.)
 
 > **Worth knowing before anyone invests in this path:** `generateSocialVideo`
 > reads `prompts/{id}` and `replies/{id}`, and as of 2026-08-06 the only writers
@@ -125,11 +149,28 @@ written), `functions/src/services/videoService.ts`,
 > lands is guessing at where the artifacts live.
 
 **Drift:** direct Firebase imports / external-API coupling that should sit behind
-outbound adapter interfaces. **Blocked** on service-to-service DI; `functions/`
-was never adapter-ized. Lowest priority of the open drift items — closed-source
-tier-2 surface, not on the open-core boundary. Now mostly the video path, which is
-**decided app-tier** (see [§ #8b in the archive](archive/tech-debt-resolved-2026H1.md#8b--enhancement-rewiring-video--waveform--resolved-2026-07-21)) and staying — so this is ordinary low-priority
-adapter cleanup, no longer entangled with any product decision.
+outbound adapter interfaces. `functions/` was never adapter-ized. Lowest priority
+of the open drift items — closed-source tier-2 surface, not on the open-core
+boundary. Mostly the video path, which is **decided app-tier**
+(see [§ #8b in the archive](archive/tech-debt-resolved-2026H1.md#8b--enhancement-rewiring-video--waveform--resolved-2026-07-21))
+and staying.
+
+**State: parked, not blocked (clarified 2026-08-06).** This entry carried four
+different labels — `(blocked)` in its heading, "**Blocked** on service-to-service
+DI" in this paragraph, "◑ Mostly resolved" in the summary table, and "parked by
+decision" in § Where to start. **Parked is the correct one.** The old
+service-to-service-DI framing doesn't survive contact with the code: the BFF's
+own outbound adapters call `getAdminDb()` directly (`fcm-token-store.ts`,
+`connector-config-dependencies.ts:1`), so there is no DI mechanism to be blocked
+on at either tier — adapter-izing is a code-motion job, not a dependency-inversion
+one.
+
+**Recommendation on record (2026-08-06): don't do this one.** These are Cloud
+Functions, where the Firebase SDK *is* the runtime; an adapter interface over it
+buys testability that the existing per-file mocks already provide, and buys no
+portability anyone wants. Left open rather than closed because the entry is cited
+from the archive, but treat it as "won't do unless `functions/` grows a second
+storage backend" rather than as pending work.
 
 > **The dead-code half is done (2026-07-21).** The reply/prompt trigger cluster that
 > fired on the now-unwritten `replies/`/`prompts/` collections was deleted +
@@ -138,6 +179,30 @@ adapter cleanup, no longer entangled with any product decision.
 > (`videoService.ts` + `generateVideo.ts` — decided app-tier and staying, [§ #8b in the archive](archive/tech-debt-resolved-2026H1.md#8b--enhancement-rewiring-video--waveform--resolved-2026-07-21)), and
 > `triggers/organizations.ts` (orgs still written). All low-priority adapter cleanup,
 > none of it blocked on anything.
+
+### 7. Firestore access in the BFF's inbound REST layer — ✅ closed 2026-08-06
+
+Found and fixed the same day; all eight files done. `adapters/inbound/rest/` now
+holds no `firebase-admin` import and no `getAdminDb`/`getAdminAuth` call. Full
+write-up, including the three judgment calls and the ESLint rule that would keep
+it clean, in
+[§ Closed 2026-08-06](archive/tech-debt-resolved-2026H1.md#architecture-drift-7--firestore-access-in-the-bffs-inbound-rest-layer--closed-2026-08-06).
+One follow-up outlived it — see directly below.
+
+### Phone-OTP user provisioning implemented twice — ✅ closed 2026-08-06
+
+Opened and closed the same day it was created by the Drift #7 cleanup.
+`ensureUserForPhoneOtp` is deleted; `auth-otp.ts` calls `ensureUserForPhone`,
+so telephony and the web OTP gate now provision phone identities through one
+function. Write-up in
+[§ Closed 2026-08-06](archive/tech-debt-resolved-2026H1.md#phone-otp-user-provisioning-implemented-twice--closed-2026-08-06).
+
+### Auth-SDK ownership — ✅ closed 2026-08-06
+
+`user-auth.ts` is now the only module in `apps/vox-pop-api/src/adapters/` that
+imports `getAdminAuth`, and the BFF's ESLint config enforces it. Recorded as an
+optional tidy-up earlier the same day and done immediately after; write-up in
+[§ Closed 2026-08-06](archive/tech-debt-resolved-2026H1.md#auth-sdk-ownership-one-module-owns-the-firebase-auth-sdk--closed-2026-08-06).
 
 ---
 

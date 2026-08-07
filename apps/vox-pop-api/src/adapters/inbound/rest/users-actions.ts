@@ -1,10 +1,10 @@
-import admin from 'firebase-admin';
 import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { SwitchOrgRequestSchema, BadgeResetRequestSchema } from 'shared/api-codecs';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
 import { organizationService } from '../../outbound/firebase/organization-service.js';
-import { getAdminDb, getAdminAuth } from '../../../lib/firebase-admin.js';
+import { setActiveOrgClaims } from '../../outbound/firebase/user-auth.js';
+import { resetBadgeCounter } from '../../outbound/firebase/user-badge-counters.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
@@ -72,7 +72,6 @@ app.openapi(switchOrgRoute, async (c) => {
     }
 
     const { orgId } = validation.data;
-    const adminAuth = getAdminAuth();
 
     if (orgId) {
         // Verify membership before granting the active-org claim.
@@ -91,16 +90,8 @@ app.openapi(switchOrgRoute, async (c) => {
         if (org.currentUserRole) orgsMap[org.record.id] = org.currentUserRole;
     }
 
-    // Preserve non-org claims — the user may have admin flags or other
-    // project-specific custom claims set outside this endpoint.
-    const existingUser = await adminAuth.getUser(uid);
-    const existingClaims = existingUser.customClaims || {};
-
-    await adminAuth.setCustomUserClaims(uid, {
-        ...existingClaims,
-        currentOrg: orgId,
-        orgs: orgsMap,
-    });
+    // Non-org claims are preserved by the store — see `setActiveOrgClaims`.
+    await setActiveOrgClaims(uid, orgId, orgsMap);
 
     return c.json({
         success: true as const,
@@ -145,22 +136,7 @@ app.openapi(badgesReadRoute, async (c) => {
         return c.json(errorEnvelope(c, 'Invalid type'), 400);
     }
 
-    const { type } = validation.data;
-    const userRef = getAdminDb().collection('users').doc(uid);
-
-    // Raw Firestore write — mirrors apps/web. No service-layer method for
-    // badge resets yet; fine to keep as a route-local pattern for now.
-    if (type === 'new_replier') {
-        await userRef.update({
-            newReplierCount: 0,
-            lastSeenAt: admin.firestore.Timestamp.now(),
-        });
-    } else if (type === 'unread_reply') {
-        await userRef.update({
-            unreadReplyCount: 0,
-            lastSeenAt: admin.firestore.Timestamp.now(),
-        });
-    }
+    await resetBadgeCounter(uid, validation.data.type);
 
     // Fire-and-forget reset; `data: null` for the standard envelope.
     return c.json({ success: true as const, data: null }, 200);

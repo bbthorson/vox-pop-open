@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
-import { getAdminAuth } from '../../../lib/firebase-admin.js';
+import { mintSessionCookie } from '../../outbound/firebase/user-auth.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { logger } from '../../../lib/logger.js';
 
@@ -95,9 +95,7 @@ app.post('/mint-session-cookie', requireSystemAuth(), async (c) => {
     const { idToken, expiresInMs } = validation.data;
 
     try {
-        const sessionCookie = await getAdminAuth().createSessionCookie(idToken, {
-            expiresIn: expiresInMs,
-        });
+        const sessionCookie = await mintSessionCookie(idToken, expiresInMs);
         return c.json({ success: true, data: { sessionCookie } });
     } catch (err) {
         // Firebase rejects the ID token: expired, revoked, malformed,

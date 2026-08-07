@@ -16,7 +16,9 @@ brought current on 2026-07-28, including `CORE_API_BASE_URL` →
 > this as `/api/internal/*`. That path was never built; the surface landed as
 > `/api/v1/system/*` instead. The same spec's `POST /api/internal/enrichments/:replyId`
 > enrichment write-back was also never built — hosted-tier enrichment still
-> writes direct-to-Firestore via `functions/src/services/replyEnrichmentDualWrite.ts`
+> writes direct-to-Firestore, via `replyEnrichmentRef` in
+> `functions/src/services/enrichmentStorage.ts` (which replaced the deleted
+> `replyEnrichmentDualWrite.ts` on 2026-08-06; the write path is unchanged)
 > (tracked as architecture drift in [#650](https://github.com/bbthorson/vox-pop/issues/650)).
 
 ## Relationship to `/openapi.json`

@@ -1,10 +1,12 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import admin from 'firebase-admin';
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
-import { getAdminDb } from '../../../lib/firebase-admin.js';
+import {
+    readOAuthState,
+    writeOAuthState,
+    deleteOAuthState,
+} from '../../outbound/firebase/atproto-oauth-store.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
-import { logger } from '../../../lib/logger.js';
 
 /**
  * System-auth AT Proto OAuth state store mounted at
@@ -30,16 +32,9 @@ import { logger } from '../../../lib/logger.js';
  *
  * ## Storage
  *
- * Firestore collection `atproto_oauth_states`, doc id = `key` (the
- * OAuth state token). One document per in-flight OAuth flow. Stored
- * shape:
- *
- *   { state: <NodeSavedState JSON>, createdAt: <Firestore timestamp> }
- *
- * The TTL is enforced on read: if `Date.now() - createdAt > TTL`, the
- * doc is deleted and the response is 404. No background TTL cleanup —
- * relies on the natural read-side eviction plus the fact that expired
- * entries never resolve a real OAuth flow.
+ * Firestore lives in `adapters/outbound/firebase/atproto-oauth-store.ts`,
+ * which owns the collection, the document shape, the 10-minute TTL and
+ * every eviction. This route owns validation and status codes only.
  *
  * ## Body shape
  *
@@ -47,9 +42,6 @@ import { logger } from '../../../lib/logger.js';
  * `@atproto/oauth-client-node` and may evolve; we treat it as an opaque
  * record server-side so a library upgrade doesn't require schema changes.
  */
-
-const STATES_COLLECTION = 'atproto_oauth_states';
-const STATE_TTL_MS = 10 * 60 * 1000; // 10 minutes — matches pre-port behavior.
 
 // Firestore doc-id legality: no slashes, no `.` / `..`, length cap. The
 // OAuth library generates URL-safe random keys, so this is belt-and-
@@ -93,53 +85,19 @@ app.get('/:key', requireSystemAuth(), async (c) => {
     }
     const key = keyResult.data;
 
-    const db = getAdminDb();
-    const ref = db.collection(STATES_COLLECTION).doc(key);
-    const doc = await ref.get();
-    if (!doc.exists) {
-        return c.json(errorEnvelope(c, 'State not found'), 404);
+    // Expired and unusable states are evicted by the store and reported
+    // distinctly here; all three misses are a 404 to the OAuth library.
+    const lookup = await readOAuthState(key);
+    switch (lookup.status) {
+        case 'missing':
+            return c.json(errorEnvelope(c, 'State not found'), 404);
+        case 'expired':
+            return c.json(errorEnvelope(c, 'State expired'), 404);
+        case 'invalid':
+            return c.json(errorEnvelope(c, 'State invalid'), 404);
     }
 
-    const data = doc.data();
-    if (!data) {
-        return c.json(errorEnvelope(c, 'State not found'), 404);
-    }
-
-    // TTL check — mirrors the previous in-process implementation. Both
-    // Firestore Timestamp (`toMillis()`) and raw-number storage are
-    // accepted to keep backward-compat with any docs that may have been
-    // written by the old code path while the migration was in flight.
-    const createdAt =
-        typeof data.createdAt?.toMillis === 'function'
-            ? data.createdAt.toMillis()
-            : typeof data.createdAt === 'number'
-              ? data.createdAt
-              : null;
-
-    // Fail closed on missing/malformed `createdAt`: this store holds
-    // OAuth crypto material (DPoP keypair + PKCE verifier), so
-    // "indeterminate age" must be treated as expired rather than
-    // returned. Both the unknown-age and over-TTL branches delete the
-    // doc; the cleanup is best-effort — if delete throws, log + still
-    // return 404 so a transient Firestore error doesn't surface a 500
-    // to the OAuth library for a state we've already decided is
-    // unusable.
-    if (createdAt === null || Date.now() - createdAt > STATE_TTL_MS) {
-        try {
-            await ref.delete();
-        } catch (err) {
-            logger.warn(
-                { key, err: err instanceof Error ? err.message : String(err) },
-                'atproto-state TTL-cleanup delete failed',
-            );
-        }
-        return c.json(
-            errorEnvelope(c, createdAt === null ? 'State invalid' : 'State expired'),
-            404,
-        );
-    }
-
-    return c.json({ success: true, data: { state: data.state } });
+    return c.json({ success: true, data: { state: lookup.state } });
 });
 
 app.put('/:key', requireSystemAuth(), async (c) => {
@@ -164,11 +122,7 @@ app.put('/:key', requireSystemAuth(), async (c) => {
         );
     }
 
-    const db = getAdminDb();
-    await db.collection(STATES_COLLECTION).doc(key).set({
-        state: validation.data.state,
-        createdAt: admin.firestore.FieldValue.serverTimestamp(),
-    });
+    await writeOAuthState(key, validation.data.state);
 
     return c.json({ success: true, data: null });
 });
@@ -180,8 +134,7 @@ app.delete('/:key', requireSystemAuth(), async (c) => {
     }
     const key = keyResult.data;
 
-    const db = getAdminDb();
-    await db.collection(STATES_COLLECTION).doc(key).delete();
+    await deleteOAuthState(key);
     return c.json({ success: true, data: null });
 });
 

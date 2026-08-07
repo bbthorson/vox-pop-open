@@ -19,26 +19,26 @@ import { ConflictError } from 'shared/errors';
 const findUserByDid = vi.fn();
 const ensureUserStub = vi.fn();
 const updateUserProfile = vi.fn();
+// `purgeOrphanedUser` owns the Firestore half of the failed-signup rollback
+// (the `users` + `handles` batch delete). This test asserts the route
+// delegates to it; the batching itself belongs to `user-identity-write.ts`.
+const purgeOrphanedUser = vi.fn();
 vi.mock('../../outbound/firebase/user-identity-write.js', () => ({
     findUserByDid,
     ensureUserStub,
     updateUserProfile,
+    purgeOrphanedUser,
 }));
 
+// The Firebase Auth calls reach `getAdminAuth()` through the real
+// `user-auth.js` store, which is deliberately left unmocked so these three
+// still assert the SDK-level calls the route ultimately makes.
 const createUser = vi.fn();
 const createCustomToken = vi.fn();
 const deleteUser = vi.fn();
 
-// Firestore mock — only exercised by the cleanup path. `batchDelete` /
-// `batchCommit` are asserted in the cleanup test.
-const batchDelete = vi.fn();
-const batchCommit = vi.fn();
-const cleanupUserData = vi.fn(() => ({ handle: 'brad' }));
 vi.mock('../../../lib/firebase-admin.js', () => ({
-    getAdminDb: () => ({
-        collection: () => ({ doc: () => ({ get: async () => ({ data: cleanupUserData }) }) }),
-        batch: () => ({ delete: batchDelete, commit: batchCommit }),
-    }),
+    getAdminDb: () => ({}),
     getAdmin: () => ({}),
     getAdminAuth: () => ({ createUser, createCustomToken, deleteUser }),
     isUsingEmulator: () => false,
@@ -68,7 +68,6 @@ function post(body: string, headers = withSystemAuth()) {
 describe('POST /api/v1/system/atproto/signin', () => {
     beforeEach(() => {
         vi.resetAllMocks();
-        cleanupUserData.mockReturnValue({ handle: 'brad' });
     });
 
     it('401s without system-auth', async () => {
@@ -189,14 +188,14 @@ describe('POST /api/v1/system/atproto/signin', () => {
         createUser.mockResolvedValueOnce({ uid: 'orphan-uid' });
         ensureUserStub.mockRejectedValueOnce(new Error('firestore offline'));
         deleteUser.mockResolvedValueOnce(undefined);
-        batchCommit.mockResolvedValueOnce(undefined);
+        purgeOrphanedUser.mockResolvedValueOnce(undefined);
 
         const res = await post(validBody);
 
         expect(res.status).toBe(500);
-        // Auth user is deleted, and the Firestore cleanup batch commits.
+        // Auth user is deleted, and the Firestore orphan is purged.
         expect(deleteUser).toHaveBeenCalledWith('orphan-uid');
-        expect(batchCommit).toHaveBeenCalledTimes(1);
+        expect(purgeOrphanedUser).toHaveBeenCalledWith('orphan-uid');
         // No token minted on the failure path.
         expect(createCustomToken).not.toHaveBeenCalled();
     });

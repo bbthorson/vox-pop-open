@@ -1,12 +1,17 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
-import { getAdminAuth, getAdminDb } from '../../../lib/firebase-admin.js';
 import {
     findUserByDid,
     ensureUserStub,
     updateUserProfile,
+    purgeOrphanedUser,
 } from '../../outbound/firebase/user-identity-write.js';
+import {
+    mintCustomToken,
+    createAuthUser,
+    deleteAuthUser,
+} from '../../outbound/firebase/user-auth.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { isValidHandle } from '../../../lib/handle-validation.js';
 import { logger } from '../../../lib/logger.js';
@@ -127,7 +132,7 @@ app.post('/signin', requireSystemAuth(), async (c) => {
     // 1. Existing user: find by DID → mint custom token and return
     const existingUid = await findUserByDid(did);
     if (existingUid) {
-        const customToken = await getAdminAuth().createCustomToken(existingUid);
+        const customToken = await mintCustomToken(existingUid);
         logger.info({ uid: existingUid }, '[atproto-signin] existing user signed in via Bluesky');
         return c.json({ success: true, data: { customToken, uid: existingUid, isNewUser: false } });
     }
@@ -135,8 +140,7 @@ app.post('/signin', requireSystemAuth(), async (c) => {
     // 2. New user: create Firebase Auth user, set up profile, mint token
     let uid: string;
     try {
-        const userRecord = await getAdminAuth().createUser({});
-        uid = userRecord.uid;
+        uid = await createAuthUser();
     } catch (err) {
         logger.error({ err, did }, '[atproto-signin] failed to create Firebase Auth user');
         return c.json(errorEnvelope(c, 'Failed to create user account'), 500);
@@ -147,7 +151,7 @@ app.post('/signin', requireSystemAuth(), async (c) => {
         await ensureUserStub(uid);
         // Claims the derived handle atomically and links the Bluesky identity
         const claimedHandle = await claimHandleForNewUser(uid, handle, did);
-        const customToken = await getAdminAuth().createCustomToken(uid);
+        const customToken = await mintCustomToken(uid);
         logger.info(
             { uid, handle: claimedHandle },
             '[atproto-signin] new user created via Bluesky',
@@ -157,21 +161,13 @@ app.post('/signin', requireSystemAuth(), async (c) => {
         // Clean up all orphaned data so the DID can be safely retried.
         // Best-effort — log failures but don't surface them to the caller.
         try {
-            await getAdminAuth().deleteUser(uid);
+            await deleteAuthUser(uid);
         } catch {
             logger.error({ uid }, '[atproto-signin] failed to delete orphan Firebase Auth user');
         }
         try {
-            const db = getAdminDb();
-            const userDoc = await db.collection('users').doc(uid).get();
-            const userData = userDoc.data();
-            const batch = db.batch();
-            if (userData?.handle) {
-                batch.delete(db.collection('handles').doc(userData.handle));
-            }
-            batch.delete(db.collection('users').doc(uid));
             // No `prompts/inbox_<uid>` delete — this route no longer seeds it.
-            await batch.commit();
+            await purgeOrphanedUser(uid);
         } catch (cleanupErr) {
             logger.error({ cleanupErr, uid }, '[atproto-signin] failed to clean up orphan Firestore documents');
         }
