@@ -1,0 +1,392 @@
+import { z } from 'zod';
+import { httpsUrl } from './records';
+
+/**
+ * Settings — the platform-agnostic half of the settings surface.
+ *
+ * The settings page used to be one 900-line component in `apps/web` holding
+ * every group, every schema, and every string. `apps/mobile` grew its own
+ * hand-written row list against the same product concepts, so the two drifted
+ * on wording, ordering, and validation with nothing tying them together.
+ *
+ * This module is the tie: a **descriptor registry** plus the **profile form
+ * schema**, both free of any rendering concern. Web renders these with
+ * shadcn/Tailwind, mobile with NativeWind/RN primitives, but the sections that
+ * exist, the order they appear in, what they're called, what's built yet, and
+ * what counts as a valid handle are decided exactly once — here.
+ *
+ * Modelled on `types/channels.ts`, which already proved the pattern: a static
+ * descriptor list the API and every client agree on.
+ *
+ * **What does NOT belong here:** components, icons-as-components, navigation
+ * primitives, or anything importing React. Descriptors name an icon by *key*
+ * and each app maps that key onto its own lucide package (`lucide-react` vs
+ * `lucide-react-native`), because those export the same names but different
+ * component types.
+ */
+
+// ---------------------------------------------------------------------------
+// Platforms & icons
+// ---------------------------------------------------------------------------
+
+export const SettingsPlatformSchema = z.enum(['web', 'mobile']);
+export type SettingsPlatform = z.infer<typeof SettingsPlatformSchema>;
+
+/**
+ * Icon keys, deliberately a closed set of names that exist in BOTH
+ * `lucide-react` and `lucide-react-native`. Each app keeps a
+ * `Record<SettingsIconKey, IconComponent>` map; adding a key here without
+ * extending both maps is a type error on both sides, which is the point.
+ */
+export const SettingsIconKeySchema = z.enum([
+    'user',
+    'phone-forwarded',
+    'shield-check',
+    'voicemail',
+    'bell',
+    'building',
+    'globe',
+    'link',
+    'mail',
+    'trash',
+]);
+export type SettingsIconKey = z.infer<typeof SettingsIconKeySchema>;
+
+// ---------------------------------------------------------------------------
+// Descriptors
+// ---------------------------------------------------------------------------
+
+export const SettingsSectionIdSchema = z.enum(['profile', 'calls', 'account']);
+export type SettingsSectionId = z.infer<typeof SettingsSectionIdSchema>;
+
+/**
+ * One row inside a section — a concrete control or sub-screen.
+ *
+ * Both platforms read the same item list but land it differently: web renders
+ * the real control inline on the section page, mobile pushes a sub-screen per
+ * item. `comingSoon` is what keeps unbuilt capabilities visible as roadmap
+ * without either app special-casing them.
+ */
+export interface SettingsItemDescriptor {
+    id: string;
+    label: string;
+    /** One-line explanation rendered under the label. */
+    blurb: string;
+    icon: SettingsIconKey;
+    /** Registered but not built — render greyed, non-interactive, "Soon". */
+    comingSoon: boolean;
+    /** Which apps surface this item at all. */
+    platforms: readonly SettingsPlatform[];
+}
+
+export interface SettingsSectionDescriptor {
+    id: SettingsSectionId;
+    label: string;
+    /** Subtitle on the hub row, and the section page's own description. */
+    blurb: string;
+    icon: SettingsIconKey;
+    /**
+     * Path segment under the settings root — `/settings/{segment}` on web,
+     * `/settings/{segment}` on the Expo router too. Shared so deep links written
+     * for one platform resolve on the other.
+     */
+    segment: string;
+    platforms: readonly SettingsPlatform[];
+    items: readonly SettingsItemDescriptor[];
+}
+
+/**
+ * The settings information architecture. Order here is display order.
+ *
+ * Three sections, matching the IA `specs/channels.md` § Settings IA settled on
+ * (*Profile / Call routing / Account & security*) once Bluesky became the
+ * required login and outbound distribution became a per-prompt share button.
+ *
+ * Account actions (sign out, delete) are deliberately NOT sections: sign-out
+ * lives on the hub footer where it's one tap from anywhere, and deletion sits
+ * in a danger block at the bottom of Account, behind a confirm dialog.
+ */
+export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
+    {
+        id: 'profile',
+        label: 'Public profile',
+        blurb: 'Your name, handle, bio, and links — everything visitors see.',
+        icon: 'user',
+        segment: 'profile',
+        platforms: ['web', 'mobile'],
+        items: [
+            {
+                id: 'identity',
+                label: 'Name & handle',
+                blurb: 'How you appear at the top of your public page.',
+                icon: 'user',
+                comingSoon: false,
+                platforms: ['web', 'mobile'],
+            },
+            {
+                id: 'links',
+                label: 'Bio & links',
+                blurb: 'A short blurb plus up to five labelled links.',
+                icon: 'link',
+                comingSoon: false,
+                platforms: ['web', 'mobile'],
+            },
+        ],
+    },
+    {
+        id: 'calls',
+        label: 'Call routing',
+        blurb: 'How phone calls reach your inbox, and what callers hear.',
+        icon: 'phone-forwarded',
+        segment: 'calls',
+        platforms: ['web', 'mobile'],
+        items: [
+            {
+                id: 'voicemail-prompt',
+                label: 'Voicemail prompt',
+                // The default needs no configuring: the telephony service
+                // resolves the creator's LATEST prompt at call time, so there is
+                // no stored binding. Only picking a specific prompt is unbuilt.
+                blurb: 'What callers respond to when they reach your inbox by phone.',
+                icon: 'voicemail',
+                comingSoon: false,
+                platforms: ['web', 'mobile'],
+            },
+            {
+                id: 'voicemail-pick-prompt',
+                label: 'Pick a specific prompt instead',
+                blurb: 'Pin one prompt as the greeting rather than following your latest.',
+                icon: 'voicemail',
+                comingSoon: true,
+                platforms: ['web', 'mobile'],
+            },
+            {
+                id: 'call-forwarding',
+                label: 'Call forwarding',
+                blurb: 'Send missed personal calls to your Vox Pop inbox.',
+                icon: 'phone-forwarded',
+                comingSoon: false,
+                platforms: ['web', 'mobile'],
+            },
+            {
+                id: 'screening',
+                label: 'Screening allowlist',
+                blurb: 'Decide which callers ring through and which get screened.',
+                icon: 'shield-check',
+                // Mobile-only for now: screening is a call-killer feature of the
+                // consumer app (specs/future/mobile-app.md § 6), not a creator
+                // dashboard concern.
+                comingSoon: true,
+                platforms: ['mobile'],
+            },
+            {
+                id: 'sip',
+                label: 'SIP address',
+                blurb: 'Point a VoIP softphone at your Vox Pop inbox.',
+                icon: 'globe',
+                comingSoon: false,
+                // Advanced, desktop-shaped: a copyable address you paste into a
+                // softphone config. Nothing to do with it on a handset.
+                platforms: ['web'],
+            },
+            {
+                id: 'ivr',
+                label: 'Route callers to different prompts',
+                blurb: 'A keypad menu that sends callers to the prompt they pick.',
+                icon: 'phone-forwarded',
+                comingSoon: true,
+                platforms: ['web', 'mobile'],
+            },
+        ],
+    },
+    {
+        id: 'account',
+        label: 'Account & security',
+        blurb: 'Sign-in identity, two-factor, notifications, and your teams.',
+        icon: 'shield-check',
+        segment: 'account',
+        platforms: ['web', 'mobile'],
+        items: [
+            {
+                id: 'email',
+                label: 'Email',
+                blurb: 'Private. Used for account recovery and org invites only.',
+                icon: 'mail',
+                comingSoon: false,
+                platforms: ['web', 'mobile'],
+            },
+            {
+                id: 'notifications',
+                label: 'Notifications',
+                blurb: 'Alerts when someone replies to one of your prompts.',
+                icon: 'bell',
+                comingSoon: false,
+                platforms: ['web', 'mobile'],
+            },
+            {
+                id: 'two-factor',
+                label: 'Two-factor authentication',
+                blurb: 'Add a phone number as a second factor when you sign in.',
+                icon: 'shield-check',
+                comingSoon: false,
+                platforms: ['web', 'mobile'],
+            },
+            {
+                id: 'identity',
+                label: 'Bluesky identity',
+                blurb: 'The account you sign in with.',
+                icon: 'globe',
+                comingSoon: false,
+                platforms: ['web', 'mobile'],
+            },
+            {
+                id: 'organizations',
+                label: 'Organizations',
+                blurb: 'Teams and communities you belong to.',
+                icon: 'building',
+                comingSoon: false,
+                platforms: ['web', 'mobile'],
+            },
+            {
+                id: 'delete-account',
+                label: 'Delete account',
+                blurb: 'Deactivate your account and release your handle.',
+                icon: 'trash',
+                comingSoon: false,
+                platforms: ['web', 'mobile'],
+            },
+        ],
+    },
+] as const;
+
+/** Lookup a section by id. Throws on an unregistered id (exhaustive by construction). */
+export function getSettingsSection(id: SettingsSectionId): SettingsSectionDescriptor {
+    const section = SETTINGS_SECTIONS.find((s) => s.id === id);
+    if (!section) throw new Error(`No settings section descriptor for id: ${id}`);
+    return section;
+}
+
+/** The sections one platform surfaces, in display order. */
+export function settingsSectionsFor(platform: SettingsPlatform): SettingsSectionDescriptor[] {
+    return SETTINGS_SECTIONS.filter((s) => s.platforms.includes(platform));
+}
+
+/** The items of one section that a platform surfaces, in display order. */
+export function settingsItemsFor(
+    section: SettingsSectionDescriptor,
+    platform: SettingsPlatform,
+): SettingsItemDescriptor[] {
+    return section.items.filter((i) => i.platforms.includes(platform));
+}
+
+// ---------------------------------------------------------------------------
+// Profile form — shared validation
+// ---------------------------------------------------------------------------
+
+/**
+ * Field limits, exported so UI can render counters without re-deriving them.
+ *
+ * **These mirror `UpdateProfileRequestSchema` in `api-codecs.ts`** — the schema
+ * the BFF actually validates `PATCH /users/me` against. Keep them in step: a
+ * client limit looser than the server's is a form that passes validation and
+ * then 400s on save.
+ *
+ * That is not hypothetical. The apps/web-local copy this replaced allowed a
+ * 500-character bio and an unbounded handle while the server enforced 160 and
+ * 20 — so a long bio was accepted by the form and rejected on submit with a
+ * generic failure toast. Consolidating the two copies into one is what made the
+ * drift visible.
+ */
+export const PROFILE_LIMITS = {
+    handleMinLength: 3,
+    handleMaxLength: 20,
+    displayNameMaxLength: 50,
+    bioMaxLength: 160,
+    linkLabelMaxLength: 40,
+    maxLinks: 5,
+    /** Avatar upload ceiling, in bytes. */
+    avatarMaxBytes: 5 * 1024 * 1024,
+} as const;
+
+/** Handles are lowercase alphanumerics plus underscore — no dots, no dashes. */
+export const HANDLE_PATTERN = /^[a-z0-9_]+$/;
+
+/**
+ * Coerce raw keystrokes into a legal handle: lowercase, drop everything outside
+ * the pattern. Both platforms run this on every change so the field can never
+ * hold a value the schema would reject — the visible input IS the normalized
+ * value, rather than a field that silently rewrites itself on submit.
+ */
+export function normalizeHandle(raw: string): string {
+    return raw.toLowerCase().replace(/[^a-z0-9_]/g, '');
+}
+
+/**
+ * Profile links render as `<a href>` on the public page, so the URL goes
+ * through `httpsUrl()` rather than a bare `.url()` — plain `z.string().url()`
+ * happily accepts `javascript:` and `data:`, which is a stored-XSS vector
+ * (audit ref M7). The old apps/web-local copy of this schema used the bare
+ * form; moving it into `@vox-pop/shared` is what surfaced that.
+ */
+export const ProfileLinkSchema = z.object({
+    label: z.string().min(1, 'Label required').max(PROFILE_LIMITS.linkLabelMaxLength, 'Label too long'),
+    url: httpsUrl(),
+});
+export type ProfileLink = z.infer<typeof ProfileLinkSchema>;
+
+/**
+ * Exactly the fields that appear on the public profile — the "Save public
+ * profile" submit writes these and nothing else.
+ *
+ * Operational fields (`email`) are deliberately absent: they auto-save from
+ * their own input under Account & security, and folding them in here would let
+ * a stale `defaultValues` snapshot overwrite a value the user just changed on
+ * another screen.
+ */
+export const ProfileFormSchema = z.object({
+    handle: z
+        .string()
+        .min(PROFILE_LIMITS.handleMinLength, `Handle must be at least ${PROFILE_LIMITS.handleMinLength} characters`)
+        .max(PROFILE_LIMITS.handleMaxLength, `Handle must be under ${PROFILE_LIMITS.handleMaxLength} characters`)
+        // Stricter than the server's `/^[a-zA-Z0-9_]+$/` on purpose: handles are
+        // rendered lowercase everywhere, so `normalizeHandle` lowercases on input
+        // and this rejects anything that slipped past it.
+        .regex(HANDLE_PATTERN, 'Only lowercase letters, numbers, and underscores'),
+    displayName: z
+        .string()
+        .max(PROFILE_LIMITS.displayNameMaxLength, `Display name must be under ${PROFILE_LIMITS.displayNameMaxLength} characters`)
+        .optional()
+        .default(''),
+    bio: z
+        .string()
+        .max(PROFILE_LIMITS.bioMaxLength, `Bio must be under ${PROFILE_LIMITS.bioMaxLength} characters`)
+        .optional()
+        .default(''),
+    // Empty string is the "no website" value the form round-trips, so the union
+    // keeps the field clearable without making it nullable on the wire.
+    website: z.union([httpsUrl(), z.literal('')]).optional().default(''),
+    links: z.array(ProfileLinkSchema).max(PROFILE_LIMITS.maxLinks, `Up to ${PROFILE_LIMITS.maxLinks} links`).default([]),
+    showBlueskyPublicly: z.boolean().optional().default(false),
+});
+export type ProfileFormValues = z.infer<typeof ProfileFormSchema>;
+
+/**
+ * Availability of a candidate handle, as driven by
+ * `GET /users/me/handle/available`. `idle` covers "too short", "unchanged", and
+ * "the check failed" — all three mean *say nothing*, so they share a state.
+ */
+export const HandleAvailabilitySchema = z.enum(['idle', 'checking', 'available', 'taken']);
+export type HandleAvailability = z.infer<typeof HandleAvailabilitySchema>;
+
+/** Debounce before spending a request on an availability check, in ms. */
+export const HANDLE_CHECK_DEBOUNCE_MS = 500;
+
+/**
+ * Whether a candidate handle is worth checking against the server at all.
+ * Shared so both platforms burn the same (zero) requests on short or unchanged
+ * input rather than each inventing its own threshold.
+ */
+export function shouldCheckHandle(candidate: string, currentHandle: string | null | undefined): boolean {
+    if (!candidate || candidate.length < PROFILE_LIMITS.handleMinLength) return false;
+    return candidate !== currentHandle;
+}

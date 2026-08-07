@@ -1,9 +1,15 @@
 import { serverProxy } from '@vox-pop/web-api/server-proxy';
 import { requireSession } from '@/lib/auth/require-session';
 import { requireProfile } from '@/lib/auth/require-profile';
-import SettingsForm from '@/components/features/user/SettingsForm';
+import SettingsHub from '@/components/features/user/settings/SettingsHub';
 import FocusCard from '@/components/layout/FocusCard';
 
+/**
+ * Settings hub — the list of sections, replacing the single stacked scroll that
+ * held every group at once. Each section is its own route under
+ * `/settings/{segment}`, with segments declared in `shared/types/settings` so
+ * `apps/mobile` routes to the same paths.
+ */
 export default async function SettingsPage() {
   // Settings needs a fully provisioned user, so it shares the session+profile
   // guard with the (dashboard) layout via `requireProfile` (verifies the
@@ -15,26 +21,14 @@ export default async function SettingsPage() {
   // session is verified exactly once despite the two calls.
   const { uid: currentUserId } = await requireSession();
 
-  const [{ profile: profileUser }, userOrgs] = await Promise.all([
+  const [{ profile }, userOrgs] = await Promise.all([
     requireProfile(),
     serverProxy.organizations.getUserOrganizations(currentUserId).catch(() => []),
   ]);
 
-  const orgOptions = userOrgs.map((o) => ({
-    id: o.record.id,
-    name: o.record.name,
-    slug: o.record.slug,
-    role: o.currentUserRole || 'member',
-    avatarUrl: o.record.avatarUrl,
-  }));
-
   return (
-    <FocusCard
-      title="Settings"
-      description="Manage your profile and preferences."
-      size="compact"
-    >
-      <SettingsForm initialData={profileUser} organizations={orgOptions} />
+    <FocusCard title="Settings" description="Manage your profile and preferences." size="compact">
+      <SettingsHub handle={profile.handle || null} organizationCount={userOrgs.length} />
     </FocusCard>
   );
 }

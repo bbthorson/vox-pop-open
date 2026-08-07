@@ -456,7 +456,10 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
                             // Absolute: the profile editor lives on the inbox
                             // origin, not this one. A relative `/settings`
                             // 404s here (see APP_CONFIG.INBOX_BASE_URL).
-                            createProfileHref={`${APP_CONFIG.INBOX_BASE_URL}/settings`}
+                            // Deep-links past the settings hub straight to the
+                            // profile section — the CTA is "create your
+                            // profile", so landing on a section menu adds a hop.
+                            createProfileHref={`${APP_CONFIG.INBOX_BASE_URL}/settings/profile`}
                             LinkComponent={({ href, children, className }: { href: string; children?: React.ReactNode; className?: string }) => <a href={href} className={className}>{children}</a>}
                         />
                     </motion.div>

@@ -1,0 +1,143 @@
+import { describe, it, expect } from 'vitest';
+import {
+    HANDLE_PATTERN,
+    PROFILE_LIMITS,
+    ProfileFormSchema,
+    SETTINGS_SECTIONS,
+    getSettingsSection,
+    normalizeHandle,
+    settingsItemsFor,
+    settingsSectionsFor,
+    shouldCheckHandle,
+} from './settings';
+
+describe('settings descriptors', () => {
+    it('has a unique id and segment per section', () => {
+        const ids = SETTINGS_SECTIONS.map((s) => s.id);
+        const segments = SETTINGS_SECTIONS.map((s) => s.segment);
+        expect(new Set(ids).size).toBe(ids.length);
+        expect(new Set(segments).size).toBe(segments.length);
+    });
+
+    it('has unique item ids within each section', () => {
+        for (const section of SETTINGS_SECTIONS) {
+            const itemIds = section.items.map((i) => i.id);
+            expect(new Set(itemIds).size).toBe(itemIds.length);
+        }
+    });
+
+    it('gives every section and item at least one platform', () => {
+        for (const section of SETTINGS_SECTIONS) {
+            expect(section.platforms.length).toBeGreaterThan(0);
+            for (const item of section.items) {
+                expect(item.platforms.length).toBeGreaterThan(0);
+            }
+        }
+    });
+
+    it('looks a section up by id', () => {
+        expect(getSettingsSection('calls').segment).toBe('calls');
+    });
+
+    it('filters sections and items by platform', () => {
+        // Both apps surface all three sections; the divergence is at item level
+        // (SIP is web-only, screening is mobile-only).
+        expect(settingsSectionsFor('web').map((s) => s.id)).toEqual(['profile', 'calls', 'account']);
+        expect(settingsSectionsFor('mobile').map((s) => s.id)).toEqual(['profile', 'calls', 'account']);
+
+        const calls = getSettingsSection('calls');
+        expect(settingsItemsFor(calls, 'web').map((i) => i.id)).toContain('sip');
+        expect(settingsItemsFor(calls, 'web').map((i) => i.id)).not.toContain('screening');
+        expect(settingsItemsFor(calls, 'mobile').map((i) => i.id)).toContain('screening');
+        expect(settingsItemsFor(calls, 'mobile').map((i) => i.id)).not.toContain('sip');
+    });
+});
+
+describe('normalizeHandle', () => {
+    it('lowercases and strips illegal characters', () => {
+        expect(normalizeHandle('Bob.Thorson-99!')).toBe('bobthorson99');
+        expect(normalizeHandle('  spaced out ')).toBe('spacedout');
+        expect(normalizeHandle('snake_case_1')).toBe('snake_case_1');
+    });
+
+    it('always produces a value the pattern accepts', () => {
+        for (const raw of ['ABC', 'a b c', '@@@', 'Ünïcödé']) {
+            const normalized = normalizeHandle(raw);
+            // Empty is legal output (the schema's min-length catches it later).
+            if (normalized) expect(HANDLE_PATTERN.test(normalized)).toBe(true);
+        }
+    });
+});
+
+describe('shouldCheckHandle', () => {
+    it('skips short, empty, and unchanged candidates', () => {
+        expect(shouldCheckHandle('', 'bob')).toBe(false);
+        expect(shouldCheckHandle('ab', 'bob')).toBe(false);
+        expect(shouldCheckHandle('bob', 'bob')).toBe(false);
+    });
+
+    it('checks a changed candidate at or above the minimum length', () => {
+        expect(shouldCheckHandle('bo1', 'bob')).toBe(true);
+        expect(shouldCheckHandle('newhandle', null)).toBe(true);
+    });
+});
+
+describe('ProfileFormSchema', () => {
+    const valid = {
+        handle: 'testuser',
+        displayName: 'Test User',
+        bio: 'hello',
+        website: 'https://example.com',
+        links: [{ label: 'Podcast', url: 'https://pod.example.com' }],
+        showBlueskyPublicly: true,
+    };
+
+    it('accepts a complete profile', () => {
+        expect(ProfileFormSchema.safeParse(valid).success).toBe(true);
+    });
+
+    it('accepts an empty website (the field is optional, not a URL-or-nothing trap)', () => {
+        expect(ProfileFormSchema.safeParse({ ...valid, website: '' }).success).toBe(true);
+    });
+
+    it('rejects handles the normalizer would have stripped', () => {
+        expect(ProfileFormSchema.safeParse({ ...valid, handle: 'Bad.Handle' }).success).toBe(false);
+        expect(ProfileFormSchema.safeParse({ ...valid, handle: 'ab' }).success).toBe(false);
+    });
+
+    it('matches the server contract on the fields the BFF also bounds', () => {
+        // Regression guard for the drift this schema consolidated: a client
+        // limit looser than `UpdateProfileRequestSchema` means the form accepts
+        // input that PATCH /users/me then 400s on.
+        const overLongHandle = 'a'.repeat(PROFILE_LIMITS.handleMaxLength + 1);
+        expect(ProfileFormSchema.safeParse({ ...valid, handle: overLongHandle }).success).toBe(false);
+        expect(PROFILE_LIMITS.handleMaxLength).toBe(20);
+        expect(PROFILE_LIMITS.bioMaxLength).toBe(160);
+        expect(PROFILE_LIMITS.displayNameMaxLength).toBe(50);
+        expect(PROFILE_LIMITS.maxLinks).toBe(5);
+    });
+
+    it('rejects dangerous URL schemes on both URL fields (audit ref M7)', () => {
+        // Bare `z.string().url()` accepts these; `httpsUrl()` is what does not.
+        expect(ProfileFormSchema.safeParse({ ...valid, website: 'javascript:alert(1)' }).success).toBe(false);
+        expect(
+            ProfileFormSchema.safeParse({
+                ...valid,
+                links: [{ label: 'x', url: 'javascript:alert(1)' }],
+            }).success,
+        ).toBe(false);
+    });
+
+    it('enforces the link ceiling', () => {
+        const links = Array.from({ length: PROFILE_LIMITS.maxLinks + 1 }, (_, i) => ({
+            label: `L${i}`,
+            url: 'https://example.com',
+        }));
+        expect(ProfileFormSchema.safeParse({ ...valid, links }).success).toBe(false);
+    });
+
+    it('enforces the bio ceiling', () => {
+        const bio = 'x'.repeat(PROFILE_LIMITS.bioMaxLength + 1);
+        expect(ProfileFormSchema.safeParse({ ...valid, bio }).success).toBe(false);
+    });
+});

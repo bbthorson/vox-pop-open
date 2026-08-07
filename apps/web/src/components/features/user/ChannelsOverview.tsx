@@ -17,11 +17,15 @@ import { Loader2, ArrowRight, Lock } from 'lucide-react';
  * specs/channels.md. Phase 2 folds the real config screens into these rows.
  */
 
-// Channels that have an existing inline control elsewhere on the settings page.
-// Configure scrolls to that anchor until Phase 2 inlines the config here.
-const CONFIGURE_ANCHORS: Partial<Record<ChannelView['type'], string>> = {
-    phone: 'channel-phone',
-    'bluesky-publishing': 'channel-bluesky',
+// Channels that have an existing inline control somewhere in settings.
+// Configure links to that control until Phase 2 inlines the config here.
+//
+// These are full paths, not bare fragments: settings is a hub with a route per
+// section now, so the Bluesky control lives on a *different page* than the strip
+// that links to it. A bare `#channel-bluesky` would silently no-op there.
+const CONFIGURE_HREFS: Partial<Record<ChannelView['type'], string>> = {
+    phone: '/settings/calls#channel-phone',
+    'bluesky-publishing': '/settings/account#channel-bluesky',
 };
 
 // Generic state → pill colour + label. `error`/`active` may carry a
@@ -47,7 +51,7 @@ function StatusPill({ channel }: { channel: ChannelView }) {
 }
 
 function ChannelRow({ channel }: { channel: ChannelView }) {
-    const anchor = CONFIGURE_ANCHORS[channel.type];
+    const href = CONFIGURE_HREFS[channel.type];
 
     // Right-hand affordance, in priority order.
     let action: React.ReactNode = null;
@@ -59,10 +63,10 @@ function ChannelRow({ channel }: { channel: ChannelView }) {
                 <Lock className="h-3 w-3" /> Creator Pro
             </span>
         );
-    } else if (channel.configurable && anchor) {
+    } else if (channel.configurable && href) {
         action = (
             <a
-                href={`#${anchor}`}
+                href={href}
                 className="inline-flex items-center gap-0.5 text-xs font-medium text-primary hover:underline"
             >
                 Configure <ArrowRight className="h-3 w-3" />
@@ -80,7 +84,7 @@ function ChannelRow({ channel }: { channel: ChannelView }) {
                 <p className="text-xs text-muted-foreground mt-0.5">{channel.description}</p>
                 {channel.dependsOn === 'bluesky-identity' && !channel.enabled && (
                     <p className="text-[11px] text-muted-foreground mt-0.5">
-                        Needs a linked Bluesky identity (see Account below).
+                        Needs a linked Bluesky identity (see Account &amp; security).
                     </p>
                 )}
             </div>
@@ -146,11 +150,15 @@ export default function ChannelsOverview() {
     // outbound channel needs setup yet. The full inbound/outbound model stays the
     // documented target — see specs/channels.md § Settings IA. Today the only
     // inbound channel with config is telephony, so this reads as "Call routing".
+    //
+    // The heading is "Status" rather than "Call routing" since the redesign:
+    // this strip now sits *inside* the Call routing page, so repeating the page
+    // title as the first heading on it just wasted a line.
     return (
         <div className="space-y-6">
             <ChannelSection
-                title="Call routing"
-                description="How responses reach your inbox."
+                title="Status"
+                description="Where replies can reach your inbox right now."
                 channels={data.inbound}
             />
         </div>

@@ -1,35 +1,44 @@
+import { settingsSectionsFor, type SettingsSectionDescriptor } from '@vox-pop/shared/types/settings';
 import { Stack } from 'expo-router';
-import { ChevronRight, LogOut, PhoneForwarded, ShieldCheck, Voicemail } from 'lucide-react-native';
+import { ChevronRight, LogOut } from 'lucide-react-native';
 import { useAuth } from '@/auth/AuthContext';
 import { LinkPhoneCard } from '@/components/LinkPhoneCard';
+import { SETTINGS_ICONS } from '@/components/settings-icons';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { Pressable, ScrollView, Text, View } from '@/tw';
 
 /**
- * Settings — the control surface for the call-killer (spec § 10, Phase 1).
+ * Settings hub — the control surface for the call-killer (spec § 10, Phase 1).
  *
  * Reached from the gear in the tab header rather than from a tab of its own:
  * the tab bar is for the three content surfaces the app is *about* (Inbox,
  * Prompts, Relationships), matching the web dashboard, and settings is a place
- * you visit and leave. apps/web makes the same split — its settings live in the
- * `(focus)` route group, outside the workspace chrome.
+ * you visit and leave.
+ *
+ * The rows are no longer hand-written here. Both apps render
+ * `SETTINGS_SECTIONS` from `@vox-pop/shared/types/settings`, so section labels,
+ * blurbs, order, and route segments are decided once. apps/web renders the same
+ * list as its `/settings` hub — the shapes converged deliberately, because this
+ * rows-list hub is the pattern web adopted when its 900-line single-scroll
+ * settings page was split up.
  *
  * `LinkPhoneCard` is the one *wired* thing here, and it sits above the rest on
  * purpose: with AT Protocol as the primary sign-in an account can have no phone
- * number, and every row below it is inert until one exists (§ 2, § 7).
+ * number, and every section below it is inert until one exists (§ 2, § 7).
  *
- * The rows themselves are Phase-1 build targets, stubbed now as navigation
- * landmarks (stub-UI-defer-wiring): each opens a screen wired against a shipped
- * backend.
- *   - Call forwarding → apps/telephony forwarding setup/verify (§ 2.1).
- *   - Screening allowlist → BFF /users/me/screening (§ 6).
- *   - Voicemail routing → BFF /users/me/voicemail default+extensions (§ 2.0);
- *     the extension menu is effectively paid-tier (free = one live prompt).
+ * The section screens themselves are Phase-1 build targets, stubbed now as
+ * navigation landmarks (stub-UI-defer-wiring). Each will open a screen wired
+ * against a shipped backend:
+ *   - Public profile → BFF PATCH /users/me (shares `ProfileFormSchema`).
+ *   - Call routing → apps/telephony forwarding setup/verify (§ 2.1),
+ *     BFF /users/me/screening (§ 6), voicemail default+extensions (§ 2.0).
+ *   - Account & security → BFF /users/me.
  */
 export default function SettingsScreen() {
     const { signOut } = useAuth();
     // lucide takes a `color` string, so icons read the generated palette.
     const colors = useThemeColors();
+    const sections = settingsSectionsFor('mobile');
 
     return (
         <ScrollView className="flex-1 bg-background" contentContainerClassName="gap-6 p-4">
@@ -51,21 +60,9 @@ export default function SettingsScreen() {
             <LinkPhoneCard />
 
             <View className="overflow-hidden rounded-xl border border-border">
-                <SettingsRow
-                    icon={<PhoneForwarded color={colors.foreground} size={20} />}
-                    label="Call forwarding"
-                    chevronColor={colors.mutedForeground}
-                />
-                <SettingsRow
-                    icon={<ShieldCheck color={colors.foreground} size={20} />}
-                    label="Screening allowlist"
-                    chevronColor={colors.mutedForeground}
-                />
-                <SettingsRow
-                    icon={<Voicemail color={colors.foreground} size={20} />}
-                    label="Voicemail routing"
-                    chevronColor={colors.mutedForeground}
-                />
+                {sections.map((section) => (
+                    <SettingsSectionRow key={section.id} section={section} />
+                ))}
             </View>
 
             <Pressable
@@ -80,21 +77,24 @@ export default function SettingsScreen() {
     );
 }
 
-function SettingsRow({
-    icon,
-    label,
-    chevronColor,
-}: {
-    icon: React.ReactNode;
-    label: string;
-    chevronColor: string;
-}) {
+function SettingsSectionRow({ section }: { section: SettingsSectionDescriptor }) {
+    const colors = useThemeColors();
+    const Icon = SETTINGS_ICONS[section.icon];
+
     return (
-        // TODO(phase-6): onPress → router.push to the corresponding setup screen.
+        // TODO(phase-6): onPress → `router.push('/settings/' + section.segment)`.
+        // Deliberately inert until those screens exist — pushing at a route with
+        // no file behind it lands on expo-router's "Unmatched Route" screen,
+        // which is worse than a row that visibly does nothing. The segment is
+        // already shared with apps/web, so `/settings/calls` will resolve to the
+        // same section on both platforms once the screens land.
         <Pressable accessibilityRole="button" className="flex-row items-center gap-4 p-4">
-            {icon}
-            <Text className="flex-1 text-base text-foreground">{label}</Text>
-            <ChevronRight color={chevronColor} size={20} />
+            <Icon color={colors.foreground} size={20} />
+            <View className="flex-1">
+                <Text className="text-base text-foreground">{section.label}</Text>
+                <Text className="mt-0.5 text-xs text-muted-foreground">{section.blurb}</Text>
+            </View>
+            <ChevronRight color={colors.mutedForeground} size={20} />
         </Pressable>
     );
 }

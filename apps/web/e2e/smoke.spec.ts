@@ -41,17 +41,28 @@ test.describe('Dashboard Smoke Test (via data-testid)', () => {
     await expect(page.getByTestId('layout-main')).toBeVisible();
   });
 
-  test('should navigate to settings and back', async ({ page }) => {
+  test('should navigate settings hub → profile section and back', async ({ page }) => {
     // Click settings button in header
     await page.getByTestId('header-settings-button').click();
     await expect(page).toHaveURL(/\/settings/);
-    
-    // Check settings inputs
+
+    // The hub is a list of section rows, not a single stacked form. Sign-out
+    // lives here so it's one tap from anywhere.
+    await expect(page.getByTestId('settings-section-profile')).toBeVisible();
+    await expect(page.getByTestId('settings-section-calls')).toBeVisible();
+    await expect(page.getByTestId('settings-section-account')).toBeVisible();
+    await expect(page.getByTestId('settings-logout-button')).toBeVisible();
+
+    // Drill into the public-profile section — the fields moved here.
+    await page.getByTestId('settings-section-profile').click();
+    await expect(page).toHaveURL(/\/settings\/profile/);
     await expect(page.getByTestId('settings-handle-input')).toBeVisible();
     await expect(page.getByTestId('settings-bio-input')).toBeVisible();
-    
-    // Click logout (just to verify identifier, don't necessarily need to complete it if it breaks session)
-    await expect(page.getByTestId('settings-logout-button')).toBeVisible();
+    await expect(page.getByTestId('settings-save-button')).toBeVisible();
+
+    // …and back up to the hub.
+    await page.getByTestId('settings-back-link').click();
+    await expect(page).toHaveURL(/\/settings$/);
   });
 
   test('should navigate to new prompt flow', async ({ page }) => {
