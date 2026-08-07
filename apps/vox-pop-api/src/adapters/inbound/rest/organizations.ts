@@ -10,6 +10,7 @@ import {
     OrganizationMemberViewSchema,
     OrgInviteViewSchema,
 } from 'shared/types/views';
+import { ConflictError } from 'shared/errors';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { optionalAuth, requireAuth } from '../../../middleware/auth.js';
 import { organizationService } from '../../outbound/firebase/organization-service.js';
@@ -397,7 +398,20 @@ app.openapi(createOrgRoute, async (c) => {
         return c.json(errorEnvelope(c, 'Handle already taken'), 409);
     }
 
-    const record = await organizationService.createOrganization(uid, input);
+    // The pre-check above only sees other ORGS. `handles` is shared with user
+    // handles, so the transactional reservation inside the binding is the
+    // authoritative check — a slug already held by a USER lands here, and it is
+    // a 409 like any other collision, not an unhandled 500.
+    let record: Awaited<ReturnType<typeof organizationService.createOrganization>>;
+    try {
+        record = await organizationService.createOrganization(uid, input);
+    } catch (err) {
+        if (err instanceof ConflictError) {
+            return c.json(errorEnvelope(c, 'Handle already taken'), 409);
+        }
+        throw err;
+    }
+
     const view = await organizationService.hydrateOrganization(record, 'owner');
     return c.json({ success: true as const, data: view }, 200);
 });
@@ -441,7 +455,18 @@ app.openapi(updateOrgRoute, async (c) => {
         }
     }
 
-    const updated = await organizationService.updateOrganization(orgId, input);
+    // As on create, the pre-check sees only orgs — a rename colliding with a
+    // USER handle is caught by the binding's transactional claim-and-release.
+    let updated: Awaited<ReturnType<typeof organizationService.updateOrganization>>;
+    try {
+        updated = await organizationService.updateOrganization(orgId, input);
+    } catch (err) {
+        if (err instanceof ConflictError) {
+            return c.json(errorEnvelope(c, 'Slug already taken'), 409);
+        }
+        throw err;
+    }
+
     const view = await organizationService.hydrateOrganization(updated, role);
     return c.json({ success: true as const, data: view }, 200);
 });

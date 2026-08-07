@@ -10,6 +10,7 @@ import type {
     OrgInviteRecord,
 } from 'shared/types/records';
 import type { OrganizationDependencies } from '@vox-pop/hosted';
+import { ConflictError } from 'shared/errors';
 import { loadUserProfile } from './user-profile-read.js';
 
 /**
@@ -39,6 +40,20 @@ function membersCollection(orgId: string) {
 
 function invitesCollection(orgId: string) {
     return orgsCollection().doc(orgId).collection('invites');
+}
+
+function handlesCollection() {
+    return getAdminDb().collection('handles');
+}
+
+/**
+ * The `handles` reservation an organization holds for its slug. `uid: 'system'`
+ * distinguishes an org reservation from a user's handle claim (which stores the
+ * owning uid) in the namespace both share — see `claimHandle` in
+ * `user-identity-write.ts`, which cross-checks org slugs going the other way.
+ */
+function orgHandleReservation(orgId: string, createdAt: Date) {
+    return { uid: 'system', orgId, createdAt };
 }
 
 export const firebaseOrganizationDependencies: OrganizationDependencies = {
@@ -83,19 +98,18 @@ export const firebaseOrganizationDependencies: OrganizationDependencies = {
         // and the create. The reservation uses `system` as the uid so it can't
         // be confused with a user handle.
         await db.runTransaction(async (t) => {
-            const handleRef = db.collection('handles').doc(org.slug);
+            const handleRef = handlesCollection().doc(org.slug);
             const existingHandle = await t.get(handleRef);
             if (existingHandle.exists) {
-                throw new Error('Handle already taken');
+                // `ConflictError`, not a bare Error: the route's pre-check only
+                // sees other ORGS, so a slug already held by a USER handle can
+                // only be caught here — and it must surface as a 409, not a 500.
+                throw new ConflictError('Handle already taken');
             }
 
             t.set(orgsCollection().doc(org.id), org);
             t.set(membersCollection(org.id).doc(owner.userId), owner);
-            t.set(handleRef, {
-                uid: 'system',
-                orgId: org.id,
-                createdAt: org.createdAt,
-            });
+            t.set(handleRef, orgHandleReservation(org.id, org.createdAt));
         });
     },
 
@@ -138,7 +152,56 @@ export const firebaseOrganizationDependencies: OrganizationDependencies = {
     },
 
     async updateOrganization(orgId: string, updates: Partial<OrganizationRecord>) {
-        await orgsCollection().doc(orgId).update(updates);
+        // Fast path — nothing here touches the shared handle namespace.
+        if (updates.slug === undefined) {
+            await orgsCollection().doc(orgId).update(updates);
+            return;
+        }
+
+        const nextSlug = updates.slug;
+        const db = getAdminDb();
+
+        // A rename MOVES the org's reservation within `handles`. Creation
+        // reserves the slug transactionally, but this path used to be a bare
+        // `update()` of the org doc — so a rename left the old slug reserved
+        // forever and never claimed the new one. Two consequences, both live
+        // bugs: the org's real slug sat unreserved, so a user could claim it as
+        // their personal handle and make `GET /resolve/:handle` ambiguous; and
+        // the abandoned slug stayed permanently unclaimable by anyone.
+        //
+        // Claim-and-release in one transaction, mirroring `updateUserProfile`,
+        // so the org doc and its reservation can never disagree.
+        await db.runTransaction(async (t) => {
+            const orgRef = orgsCollection().doc(orgId);
+            const nextHandleRef = handlesCollection().doc(nextSlug);
+
+            // Every read before every write — a Firestore transaction requirement.
+            const [orgDoc, nextHandleDoc] = await Promise.all([
+                t.get(orgRef),
+                t.get(nextHandleRef),
+            ]);
+            const currentSlug = orgDoc.data()?.slug as string | undefined;
+
+            // A no-op rename (same slug) must not release its own reservation.
+            if (nextSlug !== currentSlug) {
+                // Held by a user handle, or by another org. The route pre-checks
+                // orgs only; this is the authoritative check for both.
+                if (nextHandleDoc.exists && nextHandleDoc.data()?.orgId !== orgId) {
+                    throw new ConflictError('Handle already taken');
+                }
+
+                t.set(nextHandleRef, orgHandleReservation(orgId, new Date()));
+
+                // Release the old slug back into circulation. Deleting a missing
+                // doc is a Firestore no-op, which covers orgs created before the
+                // reservation existed.
+                if (currentSlug) {
+                    t.delete(handlesCollection().doc(currentSlug));
+                }
+            }
+
+            t.update(orgRef, updates);
+        });
     },
 
     async listMembers(orgId: string) {

@@ -64,6 +64,7 @@ const { organizationService } = await import('../../outbound/firebase/organizati
 const { proxyGetToAntiphony, callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
 const { getPromptAppStates } = await import('../../outbound/firebase/prompt-app-state.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
+const { ConflictError } = await import('shared/errors');
 
 const jsonInit = (body: unknown, extra: Record<string, string> = {}) => ({
     method: 'POST' as const,
@@ -465,6 +466,33 @@ describe('POST /api/v1/organizations', () => {
         const res = await app().request('/api/v1/organizations', jsonInit({ slug: 'acme-org' }));
         expect(res.status).toBe(400);
     });
+
+    // The slug pre-check queries ORGS only, but `handles` is shared with user
+    // handles — so a slug held by a USER passes the pre-check and is caught by
+    // the binding's transactional reservation. That used to be a bare Error and
+    // surfaced as a 500; it is a collision like any other.
+    it('409 (not 500) when the slug is held by a user handle', async () => {
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-creator' });
+        vi.mocked(organizationService.getOrganizationBySlug).mockResolvedValue(null);
+        vi.mocked(organizationService.createOrganization).mockRejectedValue(
+            new ConflictError('Handle already taken'),
+        );
+
+        const res = await app().request('/api/v1/organizations', jsonInit(validBody));
+
+        expect(res.status).toBe(409);
+        expect(organizationService.hydrateOrganization).not.toHaveBeenCalled();
+    });
+
+    it('still surfaces a non-conflict failure rather than masking it as 409', async () => {
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-creator' });
+        vi.mocked(organizationService.getOrganizationBySlug).mockResolvedValue(null);
+        vi.mocked(organizationService.createOrganization).mockRejectedValue(new Error('firestore down'));
+
+        const res = await app().request('/api/v1/organizations', jsonInit(validBody));
+
+        expect(res.status).toBe(500);
+    });
 });
 
 describe('PATCH /api/v1/organizations/:orgId', () => {
@@ -521,6 +549,22 @@ describe('PATCH /api/v1/organizations/:orgId', () => {
         const res = await app().request('/api/v1/organizations/org-1', patchInit({ slug: 'taken-slug' }));
         expect(res.status).toBe(409);
         expect(organizationService.updateOrganization).not.toHaveBeenCalled();
+    });
+
+    // Same shared-namespace case as on create: the pre-check sees only orgs, so
+    // a rename onto a USER's handle is caught by the binding's claim-and-release.
+    it('409 when the rename target is held by a user handle', async () => {
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-admin' });
+        vi.mocked(organizationService.getMemberRole).mockResolvedValue('admin');
+        vi.mocked(organizationService.getOrganizationBySlug).mockResolvedValue(null);
+        vi.mocked(organizationService.updateOrganization).mockRejectedValue(
+            new ConflictError('Handle already taken'),
+        );
+
+        const res = await app().request('/api/v1/organizations/org-1', patchInit({ slug: 'brad' }));
+
+        expect(res.status).toBe(409);
+        expect(organizationService.hydrateOrganization).not.toHaveBeenCalled();
     });
 });
 

@@ -1,6 +1,6 @@
 ---
 status: draft
-last_validated: 2026-08-06
+last_validated: 2026-08-07
 ---
 
 # Organizations — the access tier
@@ -9,6 +9,8 @@ last_validated: 2026-08-06
 > invites, context switching) has shipped and works; nothing it contains is
 > scoped by it. This spec covers the part that makes an org mean something.
 > **Owner:** Brad. **Decisions recorded 2026-08-06** — see § 3.
+> **Backend re-audited 2026-08-07**; § 2 still holds. Why orgs are *not* AT Proto
+> private communities is recorded in § 11.
 > **Companions:** [`data-separation.md`](data-separation.md) (which tier owns
 > what), [`archive/people-enrichment-split.md`](archive/people-enrichment-split.md)
 > (the CRM storage this builds on),
@@ -370,11 +372,95 @@ phase 2 closes it entirely.
 
 ---
 
-## 11. Implementation Blueprints (Phases 1 & 2)
+## 11. Prior art: atproto permissioned data ("spaces")
+
+> **Researched 2026-08-07.** Recorded because "shouldn't orgs just be AT Proto
+> private communities?" is a reasonable question that will keep coming up, and
+> because the answer moved recently. **Conclusion: no, and nothing here blocks
+> on it.** Read § 10 first — this section qualifies it rather than reversing it.
+
+### What exists
+
+The spec is **Proposal 0016, "Permissioned Data"**, in
+[`bluesky-social/proposals`](https://github.com/bluesky-social/proposals/tree/main/0016-permissioned-data)
+([PR #94](https://github.com/bluesky-social/proposals/pull/94), opened
+2026-06-23, merged 2026-07-03). It postdates the June press coverage of
+Bluesky's Communities feature, which is why searching from those articles
+doesn't find it.
+
+"Merged" overstates its authority. That repo is self-described as *"an informal
+collection of proposals which we have published for feedback"* with *"no
+official process,"* and the proposal text still calls itself *"a proposal, not
+the final specification."* Implementation is *"rough sketches on a public
+branch"* that *"should not be over-indexed upon."*
+
+The primitive is a **space**, not a "community":
+
+- A space = space authority (the DID controlling it) + space type (an NSID) +
+  space key.
+- Each participant hosts **one permissioned repo per space, on their own PDS**.
+  Data is partitioned across many PDSes; authority is centralized in the space
+  authority.
+- Record URIs: `at://{spaceDid}/space/{spaceType}/{skey}/{authorDid}/{collection}/{rkey}`
+- XRPC namespace `com.atproto.space`; group management under
+  `com.atproto.simplespace` — member lists, `addMember`/`removeMember`, policies
+  (`member-list` / `public` / `managing-app`), app allowlists.
+- OAuth scopes `space:<spaceType>[?authority=<did>][&skey=<skey>]`, actions
+  `read` / `read_self` / `create` / `update` / `delete` plus management.
+- Currently: a **single** space owner, **no delegation**, and permission
+  granularity of only read/write.
+
+Bluesky's Communities product (public / invite-only / private tiers) was
+announced June 2026 for "sometime in 2026" and has not shipped as of this
+writing. Group chats shipped 2026-06-11.
+
+### Why orgs are not spaces
+
+**1. Spaces are access control, not confidentiality.** The proposal says so
+explicitly — servers can read the data, deliberately, so search and moderation
+keep working. It is not E2EE. That collides with § 3: our model is *facts about
+relationships are shared; the recordings are not*. A space would scope who may
+*read* a record, but the hosting server still can. If our promise to creators is
+stronger than "the host can see it," spaces do not deliver it on their own.
+
+**2. Different layers.** An org here is a **billing and access** construct —
+seats, roles, who may see which relationship facts. A space is a **data
+distribution** construct — where records live and who may sync them. Adopting
+spaces would not answer a single question in § 3–§ 7; it would answer "where
+does the data sit," which § 10 has already decided (with us, in the app tier).
+
+**3. It is a trade *down* on our own model, today.** Single owner, no
+delegation, read/write-only granularity is strictly thinner than the
+`owner`/`admin`/`member` roles in § 2, and thinner than the role capabilities
+table in § 3. We would lose expressiveness and gain a moving dependency.
+
+### What we would reuse, if we ever do
+
+Keep the **membership list as the single source of truth**
+(`organizations/{orgId}/members/{userId}`, § 4). It projects cleanly onto
+`com.atproto.simplespace`'s `addMember`/`removeMember` if we ever want the
+shared-audience data plane (§ 4.2) to live in a space. Nothing in the current
+design forecloses that, and no work is needed now to keep the door open.
+
+The natural mapping, recorded so it need not be re-derived: org → space,
+authority = an org DID we would have to mint (we do not have one — see § 10),
+space type = an NSID we would define, members = `simplespace` member list,
+invites = member-list operations rather than the `invites` subcollection.
+
+### Consequence for invites
+
+**Invite design does not block on this.** Design invites for seats and billing
+now. The one thing to preserve is the membership list as source of truth, which
+we already do. Revisit only when the spec has a stable implementation *and* a
+concrete product need pulls the data plane onto the protocol.
+
+---
+
+## 12. Implementation Blueprints (Phases 1 & 2)
 
 Ready-to-use TypeScript and Zod definitions to simplify building Phase 1 & 2.
 
-### 11.1 Schemas & Types (`packages/shared/types/records.ts`)
+### 12.1 Schemas & Types (`packages/shared/types/records.ts`)
 
 ```typescript
 // Index entry under organizations/{orgId}/prompts/{postId}
@@ -394,7 +480,7 @@ export const PromptOrgRecordSchema = z.object({
 export type PromptOrgRecord = z.infer<typeof PromptOrgRecordSchema>;
 ```
 
-### 11.2 Indexing Helpers (`packages/hosted/services/organizations.ts`)
+### 12.2 Indexing Helpers (`packages/hosted/services/organizations.ts`)
 
 ```typescript
 /**
@@ -449,7 +535,7 @@ export async function getOrgPromptIds(
 }
 ```
 
-### 11.3 Firestore Security Rules (`firestore.rules`)
+### 12.3 Firestore Security Rules (`firestore.rules`)
 
 ```declarative
 // Org prompt index rules
