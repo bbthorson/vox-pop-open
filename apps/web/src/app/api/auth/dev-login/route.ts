@@ -1,38 +1,5 @@
-import { NextResponse } from 'next/server';
-import { SESSION_COOKIE_NAME, SESSION_DURATION_SECONDS } from '@vox-pop/web-api/constants';
-import { BROWSER_TOKEN_COOKIE_NAME } from '@/lib/auth/server-login';
-
-/**
- * Ask the BFF for an opaque browser session. Best-effort: dev-login predates
- * the BFF and must still work when it isn't running (the emulators-only path),
- * so a failure here logs and returns null rather than breaking local sign-in.
- */
-async function mintDevBrowserToken(uid: string): Promise<string | null> {
-    const base = process.env.VOXPOP_API_BASE_URL;
-    const systemToken = process.env.SYSTEM_AUTH_TOKEN;
-    if (!base || !systemToken) return null;
-
-    try {
-        const res = await fetch(`${base.replace(/\/$/, '')}/api/v1/system/auth/browser-session`, {
-            method: 'POST',
-            headers: {
-                Authorization: `Bearer ${systemToken}`,
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({ uid }),
-            signal: AbortSignal.timeout(5_000),
-        });
-        if (!res.ok) {
-            console.warn('[dev-login] browser-session mint returned', res.status);
-            return null;
-        }
-        const body = await res.json();
-        return body?.data?.token ?? null;
-    } catch (err) {
-        console.warn('[dev-login] browser-session mint failed', err);
-        return null;
-    }
-}
+import { NextRequest, NextResponse } from 'next/server';
+import { attachLoginCookies, completeServerLogin } from '@/lib/auth/server-login';
 
 // Test user configuration
 const TEST_USER = {
@@ -45,18 +12,25 @@ const TEST_USER = {
 /**
  * Dev Login Endpoint
  *
- * Creates a session cookie for a test user WITHOUT requiring Firebase client auth.
- * This enables AI browser testing and local development without SMS/email verification.
+ * Signs in as a fixed test user without SMS/email verification, so local
+ * development and AI browser testing don't need a real Bluesky round trip.
  *
- * SECURITY: Only works when Firebase Auth Emulator is active.
+ * SECURITY: only responds when the Firebase Auth Emulator is active AND
+ * NODE_ENV is development/test. Production early-returns 404 before the
+ * firebase-admin dynamic import, so the prod bundle never loads the SDK.
  *
- * PR-F3b stage 5: replaced static `firebase-admin` imports with dynamic
- * imports gated by the NODE_ENV check. Combined with the
- * `firebase-admin` move to `devDependencies` in apps/web/package.json,
- * production runtime no longer ships firebase-admin at all.
+ * ## It now requires the BFF to be running
+ *
+ * It used to mint credentials itself: custom token → emulator token exchange →
+ * `adminAuth.createSessionCookie`, with the BFF call for the browser token
+ * treated as optional so dev-login still worked on an emulators-only stack.
+ *
+ * Identity phase 2 ended that. The BFF is the *issuer* of session JWTs — it
+ * holds the signing key — so there is no local shortcut to fabricate one, and
+ * pretending otherwise would mean dev-login exercising a different auth path
+ * than production. `npm run dev:stack` brings the BFF up anyway.
  */
-export async function POST() {
-    // Security check: Only allow in development with emulator flag enabled
+export async function POST(request: NextRequest) {
     // We check NEXT_PUBLIC_USE_FIREBASE_EMULATOR because FIREBASE_AUTH_EMULATOR_HOST
     // is set dynamically by admin.ts only when getAdminApp() is called.
     const useEmulators = process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR === 'true';
@@ -76,18 +50,21 @@ export async function POST() {
         const adminAuth = getAdminAuth();
         const db = getAdminDb();
 
-        // Step 1: Create or get the test user in Firebase Auth
-        let user;
+        // Step 1: Create or get the test user in Firebase Auth.
+        //
+        // Still a Firebase Auth record even though nothing verifies against
+        // Firebase any more: `users/{uid}` documents are keyed by Auth uid
+        // across the whole system, and the BFF's own signin path creates one.
+        // Diverging here would make dev-login's user shaped unlike a real one.
         try {
-            user = await adminAuth.getUser(TEST_USER.uid);
+            await adminAuth.getUser(TEST_USER.uid);
         } catch {
-            // User doesn't exist, create them
-            user = await adminAuth.createUser({
+            const created = await adminAuth.createUser({
                 uid: TEST_USER.uid,
                 phoneNumber: TEST_USER.phoneNumber,
                 displayName: TEST_USER.displayName,
             });
-            console.log('[dev-login] Created test user:', user.uid);
+            console.log('[dev-login] Created test user:', created.uid);
         }
 
         // Step 2: Create user profile in Firestore if it doesn't exist
@@ -107,79 +84,23 @@ export async function POST() {
             console.log('[dev-login] Created user profile in Firestore');
         }
 
-        // Step 3: Create a custom token
-        const customToken = await adminAuth.createCustomToken(TEST_USER.uid);
+        // Step 3: Issue the exact credential set a real login produces —
+        // session JWT, refresh token, opaque browser token — through the exact
+        // same code path the AT Protocol callback uses. That sameness is the
+        // point: a dev-login-only shortcut is how auth bugs stay invisible
+        // until they reach production.
+        const credentials = await completeServerLogin(TEST_USER.uid);
 
-        // Step 4: Exchange custom token for ID token via emulator REST API
-        // The emulator provides a REST endpoint for this
-        const emulatorHost = process.env.FIREBASE_AUTH_EMULATOR_HOST;
-
-        const signInResponse = await fetch(
-            `http://${emulatorHost}/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=fake-api-key`,
-            {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    token: customToken,
-                    returnSecureToken: true,
-                }),
-            }
-        );
-
-        if (!signInResponse.ok) {
-            const errorText = await signInResponse.text();
-            console.error('[dev-login] Failed to exchange token:', errorText);
-            throw new Error('Failed to exchange custom token for ID token');
-        }
-
-        const signInData = await signInResponse.json();
-        const idToken = signInData.idToken;
-
-        // Step 5: Create session cookie
-        const sessionCookie = await adminAuth.createSessionCookie(idToken, {
-            expiresIn: SESSION_DURATION_SECONDS * 1000,
-        });
-
-        // Step 6: Mint the opaque browser token, so dev-login produces the same
-        // pair of credentials as the real AT Protocol login (identity phase 1):
-        // an HttpOnly session cookie for RSC, plus a readable bearer for
-        // `authenticatedApi`. Without this, local dev would be the only
-        // environment still depending on the browser's Firebase SDK.
-        const browserToken = await mintDevBrowserToken(TEST_USER.uid);
-
-        // Step 7: Set cookies and return success. `customToken` is still
-        // returned for the moment because the dev-login *page* signs in with it;
-        // that call goes away with the rest of the browser Firebase SDK.
         const response = NextResponse.json({
             status: 'success',
-            customToken,
             user: {
                 uid: TEST_USER.uid,
                 handle: TEST_USER.handle,
             },
         });
 
-        response.cookies.set(SESSION_COOKIE_NAME, sessionCookie, {
-            maxAge: SESSION_DURATION_SECONDS,
-            httpOnly: true,
-            secure: false, // Dev mode, no HTTPS required
-            path: '/',
-            sameSite: 'lax',
-        });
-
-        if (browserToken) {
-            response.cookies.set(BROWSER_TOKEN_COOKIE_NAME, browserToken, {
-                maxAge: SESSION_DURATION_SECONDS,
-                httpOnly: false, // Readable — sent as a Bearer header.
-                secure: false,
-                path: '/',
-                sameSite: 'lax',
-            });
-        }
-
         console.log('[dev-login] Successfully logged in as test user');
-        return response;
-
+        return attachLoginCookies(response, credentials, request.nextUrl.protocol === 'https:');
     } catch (error) {
         console.error('[dev-login] Error:', error);
         return new NextResponse('Internal Server Error', { status: 500 });

@@ -11,9 +11,9 @@ import { stubAuthAdapter } from '@vox-pop/web-auth/lib/auth/stub-adapter';
  * (`specs/drafts/auth-finalization-plan.md` § Phase A, Step 6).
  *
  * The scope is a thin context: it injects an `AuthPort` into a subtree and
- * defaults to the Firebase-free stub when none is provided. (The real
- * Firebase adapter wiring + SSR fallback lives in
- * `lib/auth/firebase-adapter-instance.ts` and isn't exercised here.)
+ * defaults to the stub when none is provided. (The real adapter wiring + SSR
+ * fallback lives in `lib/auth/session-token-adapter.ts` and isn't exercised
+ * here.)
  */
 
 // A minimal identifiable fake adapter — only the methods these tests touch

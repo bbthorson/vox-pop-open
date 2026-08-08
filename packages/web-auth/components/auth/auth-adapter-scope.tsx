@@ -10,29 +10,27 @@
  *
  * ## Why this exists / the remount-race fix
  *
- * Today each route group mounts its own `<AuthenticatedProviders>` (and
- * thus its own `FirebaseAuthProvider`). Navigating between groups
- * (`(dashboard)` → `(focus)` → `(public)`) unmounts one and mounts
- * another — the cross-route-group remount race that amplified Bug 3.
+ * Each route group mounts its own `<AuthenticatedProviders>`. Navigating
+ * between groups (`(dashboard)` → `(focus)` → `(public)`) unmounts one and
+ * mounts another — the cross-route-group remount race that amplified Bug 3.
  *
  * The fix has two halves:
  *   1. The adapter context is mounted at the **root** (`app/layout.tsx`),
- *      defaulting to the Firebase-free `stubAuthAdapter`. The root mount
- *      survives all navigation.
- *   2. Authenticated layouts inject the `FirebaseAuthAdapter` — but that
- *      adapter is a **module singleton** (see
- *      `lib/auth/firebase-adapter-instance.ts`), so even when the
- *      injecting `<AuthAdapterScope>` remounts on navigation, the
- *      adapter instance — and its `onAuthStateChanged` subscription +
- *      state — persists. Auth state no longer resets on cross-group nav.
+ *      defaulting to the `stubAuthAdapter`. The root mount survives all
+ *      navigation.
+ *   2. Authenticated layouts inject the real adapter — but that adapter is
+ *      a **module singleton** (see `lib/auth/session-token-adapter.ts`), so
+ *      even when the injecting `<AuthAdapterScope>` remounts on
+ *      navigation, the adapter instance — and its resolved identity —
+ *      persists. Auth state no longer resets on cross-group nav.
  *
  * ## SDK-chunk boundary (do not break)
  *
- * This file imports ONLY the stub adapter + the port type — never
- * `firebase-adapter.ts` or `@/lib/firebase/client`. That keeps it
- * Firebase-free so the root mount doesn't drag the ~200kB Firebase SDK
- * onto anonymous routes (PR #397). The Firebase adapter is imported
- * exclusively by `AuthenticatedProviders` (an authenticated-only path).
+ * This file imports ONLY the stub adapter + the port type. It was written to
+ * keep the ~200kB Firebase SDK off anonymous routes (PR #397); identity
+ * phase 2 removed that SDK from the browser altogether, so the constraint now
+ * has a smaller prize and the same rule. Adapters get injected by
+ * `AuthenticatedProviders` (an authenticated-only path), never imported here.
  *
  * ## Scope of this step
  *

@@ -5,12 +5,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ProfileView, PromptView, ReplyView } from 'shared/types/views';
 import { PerformanceDetailPanel } from './PerformanceDetailPanel';
 
-vi.mock('@vox-pop/web-auth/lib/firebase/client', () => ({
-    app: undefined,
-    auth: { onAuthStateChanged: vi.fn(), currentUser: null },
-    db: {},
-}));
-
 vi.mock('@vox-pop/web-auth/components/auth/use-authenticated-api', () => ({
     useAuthenticatedApi: () => ({ patchData: vi.fn(), getData: vi.fn() }),
 }));

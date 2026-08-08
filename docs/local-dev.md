@@ -65,35 +65,52 @@ To run against a **real** Firebase project instead, create a gitignored `apps/we
 
 Everything aligns on project ID **`vox-pop-simple`** (the `.firebaserc` default and every admin-SDK fallback). The project ID must match across emulators, seed, BFF, and web or session-cookie verification fails.
 
-### `FIREBASE_SERVER_API_KEY` (production only)
+### `SESSION_JWT_PRIVATE_KEY` (production only)
 
-The AT Protocol login callback exchanges a Firebase custom token for an ID token
-**server-side** (`apps/web/src/lib/auth/custom-token-exchange.ts`) so the browser
-never needs the Firebase client SDK. That exchange hits Identity Toolkit's REST
-API, which requires an API key.
+The BFF signs the session JWT apps/web verifies on every gated page render
+(`apps/vox-pop-api/src/lib/auth/session-jwt.ts`). This secret holds the Ed25519
+**private** JWK it signs with; the public half is served, unauthenticated, at
+`/.well-known/jwks.json`.
 
-**Locally you need nothing** — the Auth emulator ignores API keys, and the module
-detects emulator mode from `NEXT_PUBLIC_USE_FIREBASE_EMULATOR`.
+**Locally you need nothing.** With the variable unset the BFF generates an
+ephemeral keypair at boot and publishes it, so `npm run dev:stack` just works.
+Sessions do not survive a BFF restart, which is the correct trade locally and
+unacceptable in production — so the server **refuses to boot** in production
+without it (`assertProductionKeyConfigured`). Without that guard, each Cloud Run
+instance would sign with its own key and users would be logged out at random
+depending on which instance served the request.
 
-**In production it needs its own key.** `NEXT_PUBLIC_FIREBASE_API_KEY` will not
-work: it is HTTP-referrer-restricted (it ships to browsers), and a server-side
-call sends no referer, so Identity Toolkit rejects it with
-`403 API_KEY_HTTP_REFERRER_BLOCKED`. Provision a second key restricted by *API*
-rather than referrer:
+Generate and store one:
 
 ```bash
-gcloud services api-keys create \
-  --project=vox-pop-simple \
-  --display-name="Vox Pop server — Identity Toolkit" \
-  --api-target=service=identitytoolkit.googleapis.com
+# Ed25519 private JWK, printed as a single line
+node -e "import('jose').then(async j => {
+  const { privateKey } = await j.generateKeyPair('EdDSA', { extractable: true });
+  process.stdout.write(JSON.stringify(await j.exportJWK(privateKey)));
+})"
 
-# then store the returned keyString as the App Hosting secret
-firebase apphosting:secrets:set FIREBASE_SERVER_API_KEY --project vox-pop-simple
+# store it (printf, NOT echo — a trailing newline corrupts the JSON)
+printf '%s' '<the JWK JSON>' | gcloud secrets versions add SESSION_JWT_PRIVATE_KEY \
+  --project=vox-pop-simple --data-file=-
 ```
 
-Do **not** add an `--allowed-referrers` restriction — that is the exact setting
-that blocks server-side use. Keep the key out of any `NEXT_PUBLIC_*` variable;
-`apphosting.yaml` binds it `RUNTIME`-only for that reason.
+Then bind it on the BFF's Cloud Run service (see
+`.github/workflows/deploy-bff.yml`), not on App Hosting: apps/web verifies with
+the *public* key it fetches over HTTP and must never hold the private one.
+
+**Rotating.** Set the secret to a JSON **array** of JWKs. Index 0 signs; every
+entry is published, so tokens minted by the outgoing key stay valid for their
+remaining 15 minutes. Drop the old entry on the next deploy:
+
+```json
+[ { "…new key…" }, { "…outgoing key…" } ]
+```
+
+`FIREBASE_SERVER_API_KEY` used to be documented here — a dedicated
+Identity-Toolkit-scoped key for the server-side custom-token → ID-token
+exchange. Identity phase 2 deleted that exchange along with the Firebase session
+cookie, so the key and its Secret Manager entry are unused and should be
+removed.
 
 ### Optional BFF vars
 

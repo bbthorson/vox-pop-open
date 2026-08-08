@@ -171,6 +171,19 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Refresh tokens for apps/web creator sessions (identity phase 2).
+    // Path: web_refresh_tokens/{sha256(token)}.
+    //
+    // CLIENT ACCESS BLOCKED, explicitly — read access would let anyone
+    // enumerate live session families, and write access would let them forge
+    // one. Only the BFF touches this, via the Admin SDK, which bypasses rules
+    // entirely. Spelled out rather than left to Firestore's implicit
+    // default-deny for the reason the /people block above gives: a silent
+    // guarantee has no diff line to notice when someone breaks it.
+    match /web_refresh_tokens/{tokenDigest} {
+      allow read, write: if false;
+    }
+
     // Deployment manifests — written by the deploy script via Admin SDK.
     // Not meaningful to end users; block all client access.
     match /_deployments/{docId} {

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { Button } from '@vox-pop/ui/components/ui/button';
 import { Loader2, AtSign } from 'lucide-react';
 import { toast } from 'sonner';
@@ -57,7 +57,6 @@ const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, cla
   const [isCheckingAuth, setIsCheckingAuth] = useState(false);
   const isRedirectingRef = useRef(false);
 
-  const router = useRouter();
   const searchParams = useSearchParams();
   const paramRedirect = searchParams.get('redirect');
   const paramError = searchParams.get('error');
@@ -78,9 +77,9 @@ const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, cla
     setGlobalError(messages[paramError] ?? 'Sign-in error. Please try again.');
   }, [paramError]);
 
-  // If a signed-in creator lands on /login, sync the session cookie and bounce
-  // them onward. Mirrors LoginWidget — uses window.location.href (full
-  // navigation) so the fresh __session cookie is attached to the request.
+  // If a signed-in creator lands on /login, work out where they belong and
+  // bounce them onward. Uses window.location.href (full navigation) so the
+  // session cookie is attached to the request.
   useEffect(() => {
     if (redirectPath && user) {
       if (isRedirectingRef.current) return;
@@ -92,7 +91,13 @@ const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, cla
       setIsCheckingAuth(true);
       const syncSessionAndRedirect = async () => {
         try {
-          await authenticatedApi.post('/auth/session');
+          // No `POST /auth/session` here any more. That call existed to trade a
+          // Firebase ID token for a session cookie; since identity phase 2 the
+          // cookies are issued by the login callback and renewed by middleware,
+          // and the route only answers DELETE. Left in, it would 405 on every
+          // visit to /login by an already-signed-in creator — and the catch
+          // below would sign them out.
+          //
           // `GET /users/me` derives the uid from the verified token and returns
           // a Zod-validated ProfileView, or null when the account exists but
           // isn't onboarded yet (200, not 404 — see the BFF's users-me route).
@@ -146,7 +151,10 @@ const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, cla
     try {
       await api.internal.post('/auth/dev-login');
       toast.success('Dev login successful!');
-      router.push('/');
+      // Hard navigation, not router.push: the auth adapter reads the browser
+      // token cookie once at construction, so the app has to boot fresh for the
+      // new session to be picked up. A soft push leaves it signed out.
+      window.location.href = '/';
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) {
         setGlobalError('Dev login requires Firebase emulators. Run: npm run dev:emulators');
@@ -158,7 +166,7 @@ const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, cla
     } finally {
       setIsDevLoading(false);
     }
-  }, [router]);
+  }, []);
 
   if (isCheckingAuth) {
     return (

@@ -29,6 +29,8 @@ import { systemBlueskyIdentityRoute } from './adapters/inbound/rest/system-blues
 import { systemAtprotoSigninRoute } from './adapters/inbound/rest/system-atproto-signin.js';
 import { systemAtprotoHandoffRoute } from './adapters/inbound/rest/system-atproto-handoff.js';
 import { systemAuthMintRoute } from './adapters/inbound/rest/system-auth-mint.js';
+import { SESSION_JWKS_PATH } from '@vox-pop/shared';
+import { publicJwks } from './lib/auth/session-jwt.js';
 import { systemUsersRoute } from './adapters/inbound/rest/system-users.js';
 import { systemVoicemailRoute } from './adapters/inbound/rest/system-voicemail.js';
 import { systemAudioUploadRoute } from './adapters/inbound/rest/system-audio-upload.js';
@@ -165,6 +167,21 @@ export function app(): OpenAPIHono {
             deployedAt: process.env.BUILD_TIME ?? null,
         }),
     );
+
+    // 3a. JWKS — the public half of the session-JWT signing key(s).
+    //
+    //     Unauthenticated and cacheable by design: this is public key material,
+    //     and apps/web has to be able to fetch it before it can verify anyone.
+    //     `createRemoteJWKSet` on the other side does its own in-process
+    //     caching, so `max-age` here mostly matters for a cold instance.
+    //
+    //     NOT under /api/v1: it is not part of the app surface, and the
+    //     well-known path is what makes the endpoint discoverable by anything
+    //     that speaks OIDC-shaped JWKS.
+    a.get(SESSION_JWKS_PATH, async (c) => {
+        c.header('Cache-Control', 'public, max-age=3600, must-revalidate');
+        return c.json(await publicJwks());
+    });
 
     // 3b. The OpenAPI document, assembled from every `createRoute` definition
     //     on the mounted OpenAPIHono sub-apps. Unauthenticated on purpose: it

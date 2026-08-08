@@ -296,16 +296,17 @@ describe('GET /api/v1/atproto/callback', () => {
                 JSON.stringify({ mode: 'login', handle: 'brad.bsky.social' }),
             ).toString('base64url');
 
-        /** A 200 from Identity Toolkit's `accounts:signInWithCustomToken`. */
-        const exchangeOk = () =>
-            new Response(JSON.stringify({ idToken: 'id-token-xyz' }), {
-                status: 200,
-                headers: { 'Content-Type': 'application/json' },
-            });
-
-        const mintOk = () =>
+        const sessionOk = () =>
             new Response(
-                JSON.stringify({ success: true, data: { sessionCookie: 'session-cookie-val' } }),
+                JSON.stringify({
+                    success: true,
+                    data: {
+                        sessionJwt: 'session-jwt-val',
+                        sessionExpiresAt: new Date(Date.now() + 900_000).toISOString(),
+                        refreshToken: 'vpr_refresh123',
+                        refreshExpiresAt: new Date(Date.now() + 432_000_000).toISOString(),
+                    },
+                }),
                 { status: 200, headers: { 'Content-Type': 'application/json' } },
             );
 
@@ -318,18 +319,13 @@ describe('GET /api/v1/atproto/callback', () => {
                 { status: 200, headers: { 'Content-Type': 'application/json' } },
             );
 
-        beforeEach(() => {
-            process.env.FIREBASE_SERVER_API_KEY = 'server-key';
-        });
-        afterEach(() => {
-            delete process.env.FIREBASE_SERVER_API_KEY;
-        });
-
+        // Three calls, down from four: identity phase 2 removed the Identity
+        // Toolkit custom-token exchange that used to sit between sign-in and
+        // the session mint.
         const happyPath = () =>
             fetchMock
                 .mockResolvedValueOnce(signinOk())
-                .mockResolvedValueOnce(exchangeOk())
-                .mockResolvedValueOnce(mintOk())
+                .mockResolvedValueOnce(sessionOk())
                 .mockResolvedValueOnce(browserSessionOk());
 
         it('completes the login server-side and lands the user on /', async () => {
@@ -344,14 +340,20 @@ describe('GET /api/v1/atproto/callback', () => {
             expect(res.headers.get('location')).not.toContain('complete-atproto-login');
         });
 
-        it('sets the HttpOnly session cookie and the readable browser token', async () => {
+        it('sets all three credentials, with only the browser token readable', async () => {
             happyPath();
 
             const res = await callWithState(loginState());
 
             const session = res.cookies.get('__session');
-            expect(session?.value).toBe('session-cookie-val');
+            expect(session?.value).toBe('session-jwt-val');
             expect(session?.httpOnly).toBe(true);
+
+            // The refresh token buys credentials; it is never presented to an
+            // API, so JS has no business reading it.
+            const refresh = res.cookies.get('vp_refresh');
+            expect(refresh?.value).toBe('vpr_refresh123');
+            expect(refresh?.httpOnly).toBe(true);
 
             // Readable by design: the browser attaches it as a Bearer header,
             // which is the whole point of replacing the Firebase ID token.
@@ -360,17 +362,24 @@ describe('GET /api/v1/atproto/callback', () => {
             expect(browserToken?.httpOnly).toBe(false);
         });
 
-        it('exchanges the custom token against Identity Toolkit with the server key', async () => {
+        it('asks the BFF for a session from the uid, with no custom token anywhere', async () => {
             happyPath();
 
             await callWithState(loginState());
 
-            const exchangeCall = fetchMock.mock.calls[1];
-            expect(exchangeCall[0]).toContain('identitytoolkit.googleapis.com');
-            // The public NEXT_PUBLIC_FIREBASE_API_KEY is referrer-restricted and
-            // 403s from a server — this must use the dedicated server key.
-            expect(exchangeCall[0]).toContain('key=server-key');
-            expect(JSON.parse(exchangeCall[1].body).token).toBe('custom-token-abc');
+            // The BFF sign-in is told NOT to mint a custom token: apps/web has
+            // nothing to exchange one for since phase 2.
+            const signinCall = fetchMock.mock.calls[0];
+            expect(JSON.parse(signinCall[1].body).mintCustomToken).toBe(false);
+
+            const sessionCall = fetchMock.mock.calls[1];
+            expect(sessionCall[0]).toContain('/api/v1/system/auth/session');
+            expect(JSON.parse(sessionCall[1].body)).toEqual({ uid: 'u1' });
+
+            // Identity Toolkit is not involved at all any more.
+            for (const call of fetchMock.mock.calls) {
+                expect(String(call[0])).not.toContain('identitytoolkit.googleapis.com');
+            }
         });
 
         it('mints the browser session for the uid the BFF returned', async () => {
@@ -378,25 +387,27 @@ describe('GET /api/v1/atproto/callback', () => {
 
             await callWithState(loginState());
 
-            const browserSessionCall = fetchMock.mock.calls[3];
+            const browserSessionCall = fetchMock.mock.calls[2];
             expect(browserSessionCall[0]).toContain('/api/v1/system/auth/browser-session');
             expect(JSON.parse(browserSessionCall[1].body)).toEqual({ uid: 'u1' });
         });
 
-        it('redirects to /login without cookies when the exchange fails', async () => {
+        it('redirects to /login without cookies when the session mint fails', async () => {
             fetchMock
                 .mockResolvedValueOnce(signinOk())
-                .mockResolvedValueOnce(new Response('nope', { status: 403 }));
+                .mockResolvedValueOnce(new Response('nope', { status: 500 }));
 
             const res = await callWithState(loginState());
 
             expect(res.status).toBe(307);
             expect(res.headers.get('location')).toContain('/login?error=atproto_');
+            // A half-completed login must leave no usable credential behind.
             expect(res.cookies.get('__session')).toBeUndefined();
+            expect(res.cookies.get('vp_refresh')).toBeUndefined();
             expect(res.cookies.get('vp_browser_token')).toBeUndefined();
         });
 
-        it('redirects to /login when the BFF sign-in fails, without exchanging', async () => {
+        it('redirects to /login when the BFF sign-in fails, without minting', async () => {
             fetchMock.mockResolvedValueOnce(
                 new Response(JSON.stringify({ success: false }), { status: 500 }),
             );

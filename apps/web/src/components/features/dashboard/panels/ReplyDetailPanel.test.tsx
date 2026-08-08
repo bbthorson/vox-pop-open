@@ -5,12 +5,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ReplyView } from 'shared/types/views';
 import { ReplyDetailPanel } from './ReplyDetailPanel';
 
-vi.mock('@vox-pop/web-auth/lib/firebase/client', () => ({
-    app: undefined,
-    auth: { onAuthStateChanged: vi.fn(), currentUser: null },
-    db: {},
-}));
-
 const getData = vi.fn();
 vi.mock('@vox-pop/web-auth/components/auth/use-authenticated-api', () => ({
     useAuthenticatedApi: () => ({ patchData: vi.fn(), getData }),

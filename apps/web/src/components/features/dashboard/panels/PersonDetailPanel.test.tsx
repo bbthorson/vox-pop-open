@@ -5,12 +5,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { EnrichedReplier, ProfileView } from 'shared/types/views';
 import { PersonDetailPanel } from './PersonDetailPanel';
 
-vi.mock('@vox-pop/web-auth/lib/firebase/client', () => ({
-    app: undefined,
-    auth: { onAuthStateChanged: vi.fn(), currentUser: null },
-    db: {},
-}));
-
 const mockGet = vi.fn();
 const mockPost = vi.fn();
 // PersonDetailPanel reads its client from `useAuthenticatedApi()` (Phase C).

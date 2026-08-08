@@ -14,10 +14,17 @@ name: Deploy BFF (Cloud Run)
 #
 # Env vars and secrets (ANTIPHONY_SERVICE_TOKEN, SYSTEM_AUTH_TOKEN,
 # ADMIN_SERVICE_ACCOUNT_JSON, ANTIPHONY_API_BASE_URL, ALLOWED_ORIGINS,
-# FIREBASE_PROJECT_ID) are configured ON THE SERVICE and are deliberately NOT
-# re-specified here: `gcloud run deploy` preserves existing config for any flag
-# it isn't given, so this deploy cannot clobber them. Only COMMIT_SHA/BUILD_TIME
-# are stamped, so /health tells you exactly what is live.
+# FIREBASE_PROJECT_ID, SESSION_JWT_PRIVATE_KEY) are configured ON THE SERVICE
+# and are deliberately NOT re-specified here: `gcloud run deploy` preserves
+# existing config for any flag it isn't given, so this deploy cannot clobber
+# them. Only COMMIT_SHA/BUILD_TIME are stamped, so /health tells you exactly
+# what is live.
+#
+# SESSION_JWT_PRIVATE_KEY is required for the service to start at all (see
+# `assertProductionKeyConfigured`) — the BFF signs every apps/web session with
+# it. A deploy without it bound will fail its startup probe rather than come up
+# signing with a per-instance ephemeral key. Provisioning steps are in
+# `docs/local-dev.md`.
 #
 # `--min-instances=1` is the one deliberate exception to that "configure it on
 # the service" rule. It had never been set, so the service inherited Cloud Run's

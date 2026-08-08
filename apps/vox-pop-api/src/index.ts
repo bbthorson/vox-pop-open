@@ -9,6 +9,18 @@
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import { app as createApp } from './app.js';
+import { assertProductionKeyConfigured } from './lib/auth/session-jwt.js';
+
+/**
+ * Refuse to boot in production without a session signing key.
+ *
+ * Checked here rather than lazily at first mint because the fallback's failure
+ * mode is quiet: with an ephemeral per-instance key everything works until
+ * Cloud Run starts a second instance, and then sessions break for whichever
+ * share of traffic lands on the wrong one — an intermittent, load-dependent
+ * logout that is miserable to diagnose. A failed deploy is far cheaper.
+ */
+assertProductionKeyConfigured();
 
 const app = createApp();
 

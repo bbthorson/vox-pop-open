@@ -37,17 +37,18 @@ import { z } from 'zod';
  * endpoints on every surface, so nothing renders a reCAPTCHA and the method
  * was removed rather than left as a hook every adapter had to refuse.
  *
- * ## Concrete bindings (future)
+ * ## Concrete bindings
  *
- * Implementations live in `apps/web/src/lib/auth/`:
- *   - `firebase-adapter.ts` (Step 2)
- *   - `stub-adapter.ts` (Step 3 — anonymous routes, no Firebase import)
- *   - `did-adapter.ts` (Step 8 — AT Proto OAuth)
+ * Implementations live in `lib/auth/`:
+ *   - `session-token-adapter.ts` — apps/web creators, on the opaque `vps_`
+ *     bearer the BFF issues at login (identity phase 1). Replaced
+ *     `firebase-adapter.ts`, which is gone.
+ *   - `http-otp-adapter.ts` — apps/public responders, phone OTP over the BFF.
+ *   - `stub-adapter.ts` — anonymous routes; signed-out, no network.
  *
  * Each implements `AuthPort`. Layouts inject the right adapter via a
  * thin `<AuthAdapterScope>` wrapper into a single root-mounted provider
- * (Step 6) — preserves the ~200kB SDK-chunk savings from PR #397
- * without the per-layout remount race.
+ * — the shape that removed the per-layout remount race in PR #397.
  *
  * ## Embed portability
  *

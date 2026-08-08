@@ -26,6 +26,7 @@ import { defineConfig, type Options } from 'tsup';
 const entry = [
   'index.ts',
   'api-codecs.ts',
+  'auth-tokens.ts',
   'nsid.ts',
   'errors/index.ts',
   'utils/index.ts',

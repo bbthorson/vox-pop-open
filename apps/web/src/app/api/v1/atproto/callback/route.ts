@@ -29,12 +29,14 @@ export const dynamic = 'force-dynamic';
  *
  *   - **`'login'`:** AT Proto login flow — the user authenticated via Bluesky as
  *     their primary sign-in. Calls `POST /api/v1/system/atproto/signin` on the
- *     BFF to find or create the Firebase user for this DID, then completes the
- *     login **on this request** (`lib/auth/server-login.ts`): custom token →
- *     ID token → session cookie + opaque browser token, and redirects to `/`
- *     already signed in. The old `__atproto_pending_token` /
- *     `/complete-atproto-login` handshake is gone — it existed only to borrow
- *     the browser's Firebase SDK for the token exchange.
+ *     BFF to find or create the user for this DID, then completes the login
+ *     **on this request** (`lib/auth/server-login.ts`): uid → session JWT +
+ *     refresh token + opaque browser token, and redirects to `/` already
+ *     signed in. The old `__atproto_pending_token` / `/complete-atproto-login`
+ *     handshake is gone (it existed only to borrow the browser's Firebase SDK
+ *     for a token exchange), and so is the exchange itself — identity phase 2
+ *     made the BFF the issuer, so there is nothing left to trade a custom token
+ *     for.
  *
  *   - **`'login-mobile'`:** a **fallback only.** apps/mobile authorizes against
  *     its own redirect URI (`./mobile`), so its callbacks land there and never
@@ -119,7 +121,10 @@ export async function GET(req: NextRequest) {
                     return deepLinkRedirect({ error: 'missing_verifier' });
                 }
 
-                const result = await signInWithAtprotoDid(did, handle);
+                // `true`: apps/mobile runs the Firebase client SDK and redeems
+                // the custom token with `signInWithCustomToken`. The browser
+                // branch below asks for no such token — see `signInWithAtprotoDid`.
+                const result = await signInWithAtprotoDid(did, handle, true);
                 if (!result.ok || !result.customToken) {
                     return deepLinkRedirect({ error: result.reason ?? 'signin_failed' });
                 }
@@ -141,20 +146,18 @@ export async function GET(req: NextRequest) {
         if (mode === 'login') {
             try {
                 const result = await signInWithAtprotoDid(did, handle);
-                if (!result.ok || !result.customToken || !result.uid) {
+                if (!result.ok || !result.uid) {
                     const reason = encodeURIComponent(result.reason ?? 'signin_failed');
                     return NextResponse.redirect(
                         new URL(`/login?error=atproto_${reason}`, APP_CONFIG.BASE_URL),
                     );
                 }
 
-                // Finish the login here rather than parking the custom token in
-                // a cookie for `/complete-atproto-login` to redeem. That page
-                // existed only because the Firebase client SDK was the sole
-                // thing able to turn a custom token into an ID token; the
-                // server does that over REST now, so the user goes straight to
-                // the dashboard already signed in (identity phase 1).
-                const credentials = await completeServerLogin(result.customToken, result.uid);
+                // Finish the login here. The user goes straight to the dashboard
+                // already signed in — no `/complete-atproto-login` bounce
+                // (identity phase 1), and since phase 2 no Firebase custom
+                // token either: the BFF issues a session JWT from the uid.
+                const credentials = await completeServerLogin(result.uid);
 
                 const response = NextResponse.redirect(new URL('/', APP_CONFIG.BASE_URL));
                 attachLoginCookies(response, credentials, req.nextUrl.protocol === 'https:');

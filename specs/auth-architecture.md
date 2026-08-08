@@ -166,27 +166,122 @@ The on-site flow uses `confirmationResult.confirm(code)` as a single atomic oper
 
 ## Session Management
 
-### Server-side session management
-- `ensureSessionCookie()` creates an `httpOnly` session cookie from a Firebase ID token. The actual `adminAuth.createSessionCookie(...)` work runs in-process in the BFF (`apps/vox-pop-api`), which owns the `firebase-admin` credentials. The cookie is Set-Cookie'd on the web domain.
-- Cookie name: `__session` (required by Firebase Hosting)
-- Duration: 5 days (`SESSION_DURATION_SECONDS` in `lib/constants.ts`)
-- `Secure` flag set only for HTTPS (allows HTTP on localhost/local network)
-- `SameSite: lax` prevents cross-site cookie leakage
-- Session creation (`POST /auth/session`) and deletion (`DELETE /auth/session`) both enforce CSRF via `verifyOrigin()`
+Identity phase 2 (2026-08-08) replaced the Firebase session cookie with a JWT
+the BFF signs itself. Firebase is no longer an issuer for apps/web creators; it
+survives as a *user directory* (the `users/{uid}` records are still keyed by
+Firebase Auth uid) and as the identity provider for apps/mobile and apps/embed,
+which still run the client SDK.
 
-### Client-side session sync (`FirebaseAuthAdapter`)
-- An `onIdTokenChanged` listener (in `lib/auth/firebase-adapter.ts`, via `services/auth-service.ts`) calls `POST /auth/session` whenever Firebase refreshes the ID token, keeping the `__session` cookie alive
-- LoginWidget also calls `POST /auth/session` explicitly during the phone-OTP flow — both calls are idempotent
+### Three credentials, split by where each is presented
+
+| Credential | Cookie | Issued by | Verified by | Lifetime |
+| :-- | :-- | :-- | :-- | :-- |
+| **Session JWT** (Ed25519) | `__session`, HttpOnly | BFF `POST /api/v1/system/auth/session` | apps/web RSC, offline via JWKS; BFF in-process | 15 min |
+| **Refresh token** (opaque `vpr_`) | `vp_refresh`, HttpOnly | same endpoint | BFF, by Firestore record | 5 days, sliding |
+| **Browser token** (opaque `vps_`) | `vp_browser_token`, readable | BFF `POST /api/v1/system/auth/browser-session` | BFF, by Firestore record | 30 days |
+
+The split is the whole design. The RSC gate runs on every protected page render
+and cannot afford a lookup, so its credential must be **signed and verifiable
+offline** — that is why the opaque `vps_` token the browser carries was never a
+candidate for the cookie. But offline verification consults no revocation list,
+so the JWT's **TTL is its revocation window**, which is why it is 15 minutes and
+why a separate, revocable credential exists to renew it.
+
+### Signing keys
+
+The BFF holds an Ed25519 private JWK in `SESSION_JWT_PRIVATE_KEY` and publishes
+the public half at `GET /.well-known/jwks.json`. apps/web verifies with
+`jose`'s `createRemoteJWKSet`, which caches in-process — steady state is zero
+network I/O.
+
+Asymmetric rather than a shared HMAC secret so **rotation is a BFF-only
+operation**: set the secret to a JSON array of JWKs, index 0 signs, every entry
+is published, and apps/web follows by `kid` with no redeploy. Provisioning and
+rotation steps: `docs/local-dev.md`.
+
+With no key configured the BFF generates an ephemeral one at boot (so local dev
+needs no config) — and **refuses to boot in production**, because a
+per-instance key means users are logged out at random depending on which Cloud
+Run instance serves them.
+
+### Where sessions are created and renewed
+
+- **Created** in the AT Protocol callback (`app/api/v1/atproto/callback/route.ts`
+  → `lib/auth/server-login.ts`), entirely server-side. A uid goes in; three
+  cookies come out. There is no browser step and no `POST /auth/session`.
+- **Renewed** in `middleware.ts`, which is the only place in a Next.js request
+  that can both read the incoming credential and set the outgoing one — Server
+  Components cannot write cookies. It refreshes when the JWT is within 5 minutes
+  of expiry, and **only on top-level document navigations**: Next fires several
+  requests per navigation, and refreshing on all of them would spend several
+  refresh tokens at once and trip reuse detection.
+- **Ended** by `DELETE /api/v1/auth/session`, which revokes the refresh token's
+  whole family server-side and then clears all three cookies.
+
+All three cookies carry the same 5-day `maxAge`, and **all three are re-set on
+every refresh** — including the browser token, whose value is simply carried
+forward (same token, new expiry). The first cut re-set only the two HttpOnly
+cookies, on the reasoning that the opaque token never goes stale. True of the
+token, false of the *cookie*: a creator using the app daily slid `__session` and
+`vp_refresh` forward indefinitely while `vp_browser_token` kept its original
+login+5d expiry and vanished, leaving RSC fully authenticated and every browser
+`authenticatedApi` call anonymous. Half-signed-in is worse than signed-out
+because nothing in the UI announces it.
+
+A *missing* browser token is itself a refresh trigger, regardless of how much
+life the JWT has left — otherwise nothing would ever recover the case where the
+30-day `vps_` record expires under a session the sliding refresh chain keeps
+alive, or where the client dropped the cookie after a 401. Middleware then sets
+`mintBrowserSession` on the refresh call and the BFF returns a replacement.
+That flag is opt-in precisely because minting on every refresh would write a
+session record every 15 minutes per active user and orphan the previous one for
+its full 30 days.
+
+Cookie name stays `__session` (Firebase Hosting strips every other cookie from
+CDN-cached requests). `Secure` follows the request protocol, not `NODE_ENV`, so
+local HTTP dev works. `SameSite=lax` is required, not merely chosen — the OAuth
+callback is a top-level cross-site redirect, and `strict` would withhold the
+cookies on exactly that navigation.
+
+### Refresh-token rotation and reuse detection
+
+Each redemption spends the presented token and issues a successor in the same
+**family** (one family = one login). Presenting an already-spent token means
+either an attacker is replaying a copy or the client is replaying one the
+attacker spent — indistinguishable, and compromising either way — so the whole
+family is revoked and both parties must re-authenticate.
+
+The exception is a **30-second grace window**, within which a spent token mints
+another sibling instead. Honest clients race (prefetch alongside navigation,
+double-clicks, retries), and logging those users out is the self-inflicted
+denial of service that pushes teams to abandon rotation altogether.
+
+Storage: `web_refresh_tokens/{sha256(token)}` — the digest, never the token, so
+a Firestore export leaks nothing usable. Client access is denied explicitly in
+`firestore.rules`; only the Admin SDK touches it.
 
 ### Protection chain
-1. **Middleware** (`middleware.ts`) — fast short-circuit: redirects to `/login` if `__session` cookie is missing on protected routes (`/dashboard`, `/onboard`)
-2. **Dashboard layout** (`app/(dashboard)/layout.tsx`) — verifies cookie signature via `sessionVerifier` (jose-based, Firebase JWKS — see `lib/auth/session-verifier.ts`); checks user profile exists and has a handle
-3. **Focus layout** (`app/(focus)/layout.tsx`) — same cookie verification for `/onboard`, `/prompts/new`
-4. **API routes** — `getAuthenticatedUid()` checks Bearer header first, then `__session` cookie
+1. **Middleware** (`middleware.ts`) — refreshes if needed, then a fast
+   short-circuit: redirects to `/login` if neither `__session` nor `vp_refresh`
+   is present on a protected route. The refresh cookie counts, so a lapsed
+   15-minute JWT does not bounce a soft navigation.
+2. **Dashboard layout** (`app/(dashboard)/layout.tsx`) — verifies the JWT via
+   `sessionVerifier` (`packages/web-api/session-verifier.ts`); checks the user
+   profile exists and has a handle
+3. **Focus layout** (`app/(focus)/layout.tsx`) — same verification for
+   `/onboard`, `/prompts/new`
+4. **API routes** — `getAuthenticatedUid()` checks the Bearer header first, then
+   the `__session` cookie
 
-### Server-side Auth (`lib/api/auth-helper.ts`)
-- `getAuthenticatedUid()` checks `Authorization: Bearer` header first, then `__session` cookie. Both paths route through `sessionVerifier.verifyToken()` / `sessionVerifier.verifySessionCookie()` (PR-F3b stage 3) — no direct `firebase-admin` dependency.
-- Used by all protected API routes
+### Server-side Auth (`packages/web-api/auth-helper.ts`)
+- `getAuthenticatedUid()` tries `Authorization: Bearer`, then falls through to
+  the `__session` cookie. The fall-through matters: the browser attaches the
+  **opaque** `vps_` token, which only the BFF can resolve, so a failed bearer
+  check must not reject a request the cookie authenticates perfectly well.
+- There is deliberately **no emulator branch** in the verifier. The old Firebase
+  implementation skipped signature validation locally because the Auth emulator
+  signs with a dummy key; we sign our own tokens even in dev, so dev and prod
+  run identical code and a signature bug cannot hide until deploy.
 
 ## Cross-Origin Topology
 
@@ -196,15 +291,16 @@ The frontend surfaces (`inbox.voxpop.audio`, `prompts.voxpop.audio`) route their
 
 | Mechanism | Issued by | Used by | Lifetime |
 | :-- | :-- | :-- | :-- |
-| Firebase ID token (bearer) | Firebase Auth client SDK | Client calls to BFF (`api.voxpop.audio/api/v1/*`) | 1h, auto-refreshed by Firebase |
-| `__session` cookie | `POST /api/v1/auth/session` (host-only on `inbox.voxpop.audio`, `SameSite=lax`) | Dashboard RSC session checks; accepted by BFF as a bearer-credential | 5d (Firebase session-cookie default) |
+| Session JWT (`__session`) | BFF, Ed25519-signed (host-only on `inbox.voxpop.audio`, `SameSite=lax`) | Dashboard RSC session checks; forwarded by `serverProxy` and accepted by the BFF as a bearer | 15 min, refreshed by middleware |
+| Browser token (`vps_`, bearer) | BFF `POST /system/auth/browser-session` | apps/web + apps/public browser calls to the BFF | 30d, revocable |
+| Firebase ID token (bearer) | Firebase Auth client SDK | apps/mobile + apps/embed calls to the BFF | 1h, auto-refreshed by Firebase |
 | `ANTIPHONY_SERVICE_TOKEN` | Stored in Secret Manager (shared secret) | BFF-to-Antiphony HTTP request auth (`Authorization: Bearer <token>`) | Permanent (static credential pair) |
 
 ### The BFF ↔ Antiphony Bridge
 
 The BFF acts as an identity seam that prevents user PII from crossing over to the Antiphony core platform:
 
-1. **Client to BFF**: The client hits `api.voxpop.audio` with either the Firebase ID token or the `__session` cookie. The BFF verifies the token and resolves the caller's Firebase User ID (`uid`).
+1. **Client to BFF**: The client hits `api.voxpop.audio` with one of three credential flavors — the Vox Pop session JWT, an opaque `vps_` token, or a Firebase ID token. `sessionVerifier` routes on shape (prefix or JWT `alg`) rather than trying each in turn, and resolves the caller's Firebase User ID (`uid`).
 2. **BFF to Antiphony**: The BFF calls `api.antiphony.dev` over HTTP. It authorizes the request using a static service token:
    - `Authorization: Bearer <ANTIPHONY_SERVICE_TOKEN>`
    It passes the user's PII-free identity via custom headers:
@@ -216,7 +312,7 @@ The BFF acts as an identity seam that prevents user PII from crossing over to th
 
 | Surface | Auth | Notes |
 | :-- | :-- | :-- |
-| **Dashboard RSC** (server-side) | `__session` cookie via `verifySessionCookie()` | Cookie is host-only on `inbox.voxpop.audio`. RSC reads it directly; cross-origin fetches to `api.voxpop.audio` forward it as Bearer. |
+| **Dashboard RSC** (server-side) | `__session` session JWT via `verifySessionCookie()` | Cookie is host-only on `inbox.voxpop.audio`. RSC reads it directly and verifies it offline against the BFF's JWKS; cross-origin fetches to `api.voxpop.audio` forward it as Bearer. |
 | **Web client** (browser) | `Authorization: Bearer <firebase-id-token>` to BFF | Standard Firebase Auth flow; bearer is the client interface. |
 | **Mobile** (Expo native) | `Authorization: Bearer <firebase-id-token>` to BFF | Bearer-only; no cookies. CORS does not apply to native fetches. |
 | **Embed** (third-party iframe) | Anonymous upload, then redirect to public capture | Capture runs on `prompts.voxpop.audio` where the user authenticates top-frame. |
@@ -336,7 +432,7 @@ Phone inputs use the `CountryCodeSelect` component with support for multiple int
 
 ## Dev/Test Authentication
 
-- **Dev login:** `POST /api/auth/dev-login` — Creates a test user and sets session cookie (emulators only)
+- **Dev login:** `POST /api/auth/dev-login` — creates a test user and issues the full credential set through the same `completeServerLogin` path as a real login (emulators only; requires the BFF to be running, since it is the issuer)
 - **E2E login:** `POST /api/auth/e2e-login` — Auth bypass for Playwright tests (NODE_ENV=test only)
 
 ## Organizations & Auth Tiers
@@ -449,9 +545,17 @@ coexists with `FirebaseAuthAdapter`. It reuses the **existing OAuth
 handshake** (`authorize`/`callback`/`client-metadata.json`,
 `@atproto/oauth-client-node`, DPoP) that
 [`specs/archive/4c-atproto-prompts.md`](archive/4c-atproto-prompts.md) built for *publishing*,
-then bridges **DID → a Firebase custom token** so the existing session-cookie
-+ UID machinery is untouched. (That custom-token `signIn` variant — deliberately
-omitted from the port until it had a consumer — was added with this bridge.)
+then bridges **DID → a Firebase uid** so the existing session + UID machinery
+is untouched.
+
+> **Updated by identity phase 2 (2026-08-08).** The bridge originally went
+> DID → Firebase **custom token**, which the browser redeemed via
+> `signInWithCustomToken`. Phase 1 moved that exchange server-side over
+> Identity Toolkit's REST API; phase 2 removed the exchange entirely, because
+> the BFF now signs its own session JWT and never needs a Firebase ID token.
+> The custom-token mint survives for **apps/mobile only** — it still runs the
+> Firebase client SDK and has something to redeem one with — and is opt-in via
+> `mintCustomToken` on `POST /system/atproto/signin`.
 
 ### Embed port as a `Pick<>` of the canonical port
 

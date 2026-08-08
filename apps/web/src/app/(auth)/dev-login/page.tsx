@@ -17,10 +17,10 @@ export default function DevLoginPage() {
         setError(null);
 
         try {
-            // The route sets both credentials itself — the HttpOnly `__session`
-            // cookie and the readable `vp_browser_token` — exactly as the real
-            // AT Protocol callback does. There is no client-side sign-in step
-            // left: the custom token it still returns is now unused here.
+            // The route sets every credential itself — the HttpOnly `__session`
+            // and `vp_refresh` cookies plus the readable `vp_browser_token` —
+            // through the same code path as the real AT Protocol callback.
+            // There is no client-side sign-in step left.
             await api.internal.post('/auth/dev-login');
 
             // Hard navigation, not router.push: the adapter reads the browser

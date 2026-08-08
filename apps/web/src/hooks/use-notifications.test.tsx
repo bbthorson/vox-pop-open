@@ -24,15 +24,18 @@ vi.mock('sonner', () => ({
 
 // FCM client surface: report supported so the signed-out gate (not the
 // unsupported gate) is the one under test.
-vi.mock('@vox-pop/web-auth/lib/firebase/client', () => ({
-    db: { __db: true },
+//
+// Targets `messaging-client`, which is the only Firebase module the hook
+// imports. It used to mock the `client` barrel instead — a leftover from before
+// FCM was split onto its own `firebase/app` + `firebase/messaging` entry point,
+// which made the `getToken` assertion below vacuous: it was watching a module
+// nothing under test had loaded.
+vi.mock('@vox-pop/web-auth/lib/firebase/messaging-client', () => ({
     app: { __app: true },
     getMessaging: vi.fn(() => ({})),
     getToken: vi.fn(() => Promise.resolve('fcm-token')),
+    onMessage: vi.fn(),
     isFcmSupported: vi.fn(() => Promise.resolve(true)),
-    doc: vi.fn(),
-    getDoc: vi.fn(),
-    firebaseConfig: { projectId: 'demo' },
 }));
 
 function fakeAdapter(state: AuthState): AuthPort {
@@ -85,7 +88,7 @@ describe('useNotifications', () => {
         });
 
         // No token lookup or HTTP — the guard returns before touching FCM.
-        const { getToken } = await import('@vox-pop/web-auth/lib/firebase/client');
+        const { getToken } = await import('@vox-pop/web-auth/lib/firebase/messaging-client');
         expect(getToken).not.toHaveBeenCalled();
     });
 });

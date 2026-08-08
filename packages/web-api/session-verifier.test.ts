@@ -1,235 +1,253 @@
+// @vitest-environment node
+//
+// Overrides the package-wide jsdom default. These tests sign real JWTs, and
+// jsdom installs its own `Uint8Array`, so jose's `payload instanceof Uint8Array`
+// check fails against the output of Node's TextEncoder — "payload must be an
+// instance of Uint8Array" on every signature. The previous suite never hit this
+// because it mocked jose outright and signed nothing. Verifying a signature is
+// the point here, so the environment gives way instead.
+
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { SignJWT, exportJWK, generateKeyPair, importJWK, type KeyLike } from 'jose';
 
 /**
- * Tests for the jose-based session verifier (PR-F3b stage 3).
+ * Tests for apps/web's `SessionVerifier` — the **second** implementation.
  *
- * These tests mock the `jose` module rather than signing real JWTs —
- * we are testing the orchestration around jose, not jose itself:
+ * The first verified Firebase session cookies against Google's x509 cert
+ * dictionary, and this file tested that: `user_id` fallbacks, `phone_number`
+ * hoisting out of `firebase.identities`, the ID-token/session-cookie
+ * two-attempt fallback, and an emulator branch that skipped signature checks
+ * entirely. None of those concepts survive — identity phase 2 made the BFF the
+ * issuer, so the questions worth asking changed with the answers.
  *
- *   - claim normalization (uid from sub OR user_id; phone hoist from
- *     firebase.identities.phone[0]),
- *   - the ID-token-first → session-cookie fallback in `verifyToken`,
- *   - the emulator code path (decodeJwt + manual claim validation),
- *   - missing-projectId guard.
- *
- * Real-token e2e validation happens at the route-handler level (existing
- * apps/web tests already mock sessionVerifier or getAuthenticatedUid;
- * those continue to pass against this new implementation).
+ * What is pinned here instead:
+ *   - a token signed by the wrong key is rejected (the security property);
+ *   - `iss`, `aud` and `alg` are all enforced, not just the signature;
+ *   - the JWKS URL is derived from `VOXPOP_API_BASE_URL`, with no fallback;
+ *   - there is no emulator escape hatch, because we sign locally too.
  */
 
 vi.mock('server-only', () => ({}));
 
-// Mock jose so we control verification outcomes deterministically.
-// `createRemoteJWKSet` and `importX509` are called at module-load time
-// (createRemoteJWKSet) and during session-cookie verification (importX509),
-// so they need to be present but their return values only matter as opaque
-// "key" references that `jwtVerify` would consume.
-const jwtVerifyMock = vi.fn();
-const decodeJwtMock = vi.fn();
+/**
+ * `createRemoteJWKSet` is mocked to resolve a locally-held public key.
+ *
+ * The alternative — standing up an HTTP server so jose can really fetch —
+ * would mostly be testing jose's cache and cooldown logic, which is jose's to
+ * test. What is ours is the URL we ask for and the claims we insist on, and
+ * both are visible through the mock.
+ */
+const jwksCalls: URL[] = [];
+let activePublicKey: KeyLike | Uint8Array | null = null;
 
-vi.mock('jose', async () => {
+vi.mock('jose', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('jose')>();
     return {
-        jwtVerify: (...args: unknown[]) => jwtVerifyMock(...args),
-        decodeJwt: (...args: unknown[]) => decodeJwtMock(...args),
-        createRemoteJWKSet: () => 'id-token-jwks-ref',
-        importX509: async () => 'imported-key-ref',
+        ...actual,
+        createRemoteJWKSet: (url: URL) => {
+            jwksCalls.push(url);
+            return async () => {
+                if (!activePublicKey) throw new Error('no key configured for this test');
+                return activePublicKey;
+            };
+        },
     };
 });
 
-// Stub fetch for the session-cookie cert dict so importing the module
-// (which doesn't actually call fetch until first verify) is safe; tests
-// that exercise the session-cookie path override this.
-const originalFetch = global.fetch;
-beforeEach(() => {
-    global.fetch = vi.fn().mockResolvedValue({
-        ok: true,
-        status: 200,
-        headers: new Headers({ 'cache-control': 'public, max-age=3600' }),
-        json: async () => ({ 'kid-1': '-----BEGIN CERTIFICATE-----\nfake\n-----END CERTIFICATE-----' }),
-    }) as unknown as typeof fetch;
+const ORIGINAL_ENV = { ...process.env };
+
+const { sessionVerifier, verifySessionCookie, resetJwksCacheForTests } = await import(
+    './session-verifier'
+);
+
+const ISSUER = 'https://voxpop.audio';
+const AUDIENCE = 'vox-pop-web';
+
+let signingKey: KeyLike | Uint8Array;
+
+async function useFreshKeypair(): Promise<void> {
+    const { privateKey, publicKey } = await generateKeyPair('EdDSA', { extractable: true });
+    signingKey = privateKey;
+    activePublicKey = publicKey;
+}
+
+interface TokenOverrides {
+    sub?: string | null;
+    iss?: string;
+    aud?: string;
+    /** Absolute epoch seconds, or a jose duration string. */
+    expiresAt?: number | string;
+    claims?: Record<string, unknown>;
+    signWith?: KeyLike | Uint8Array;
+}
+
+async function makeToken(overrides: TokenOverrides = {}): Promise<string> {
+    let jwt = new SignJWT(overrides.claims ?? {})
+        .setProtectedHeader({ alg: 'EdDSA', kid: 'test-kid', typ: 'JWT' })
+        .setIssuer(overrides.iss ?? ISSUER)
+        .setAudience(overrides.aud ?? AUDIENCE)
+        .setIssuedAt()
+        .setExpirationTime(overrides.expiresAt ?? '15m');
+
+    if (overrides.sub !== null) jwt = jwt.setSubject(overrides.sub ?? 'uid-1');
+
+    return jwt.sign(overrides.signWith ?? signingKey);
+}
+
+beforeEach(async () => {
+    process.env = { ...ORIGINAL_ENV, VOXPOP_API_BASE_URL: 'https://api.example.test' };
+    jwksCalls.length = 0;
+    resetJwksCacheForTests();
+    await useFreshKeypair();
 });
+
 afterEach(() => {
-    global.fetch = originalFetch;
-    vi.resetAllMocks();
+    process.env = { ...ORIGINAL_ENV };
+    resetJwksCacheForTests();
 });
 
-process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = 'vox-pop-test';
-delete process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR;
-
-// Import AFTER mocks are set up — the verifier captures `createRemoteJWKSet`
-// at module-load time, so the mock must be in place first.
-const { sessionVerifier } = await import('./session-verifier');
-
-describe('sessionVerifier (jose)', () => {
-    describe('verifyToken — claim normalization', () => {
-        it('reads uid from `sub` when present', async () => {
-            jwtVerifyMock.mockResolvedValueOnce({
-                payload: { sub: 'user-from-sub', iss: 'https://securetoken.google.com/vox-pop-test' },
-            });
-            const session = await sessionVerifier.verifyToken('any-token');
-            expect(session.uid).toBe('user-from-sub');
-        });
-
-        it('falls back to `user_id` when `sub` is missing (Firebase legacy field)', async () => {
-            jwtVerifyMock.mockResolvedValueOnce({
-                payload: { user_id: 'user-from-user_id', iss: 'https://securetoken.google.com/vox-pop-test' },
-            });
-            const session = await sessionVerifier.verifyToken('any-token');
-            expect(session.uid).toBe('user-from-user_id');
-        });
-
-        it('throws when neither sub nor user_id is present', async () => {
-            // Both jwtVerify attempts will return the same payload because
-            // verifyToken's fallback path tries session-cookie after
-            // ID-token. With no uid, toVerifiedSession throws either way.
-            jwtVerifyMock.mockResolvedValue({ payload: { iss: 'whatever' } });
-            await expect(sessionVerifier.verifyToken('any-token')).rejects.toThrow(/missing uid/);
-        });
-
-        it('hoists phone_number from firebase.identities.phone[0]', async () => {
-            jwtVerifyMock.mockResolvedValueOnce({
-                payload: {
-                    sub: 'user-1',
-                    firebase: { identities: { phone: ['+15555550000'] } },
-                },
-            });
-            const session = await sessionVerifier.verifyToken('any-token');
-            expect(session.phone_number).toBe('+15555550000');
-        });
-
-        it('keeps top-level phone_number when both representations are present', async () => {
-            jwtVerifyMock.mockResolvedValueOnce({
-                payload: {
-                    sub: 'user-1',
-                    phone_number: '+15555550001',
-                    firebase: { identities: { phone: ['+15555550999'] } },
-                },
-            });
-            const session = await sessionVerifier.verifyToken('any-token');
-            // Top-level wins — the firebase nested location is the fallback.
-            expect(session.phone_number).toBe('+15555550001');
-        });
-
-        it('passes custom claims through verbatim', async () => {
-            jwtVerifyMock.mockResolvedValueOnce({
-                payload: {
-                    sub: 'user-1',
-                    currentOrg: 'org_acme',
-                    orgs: { org_acme: 'admin', org_beta: 'member' },
-                },
-            });
-            const session = await sessionVerifier.verifyToken('any-token');
-            expect(session.currentOrg).toBe('org_acme');
-            expect(session.orgs).toEqual({ org_acme: 'admin', org_beta: 'member' });
+describe('verifySessionCookie', () => {
+    it('returns uid from sub', async () => {
+        await expect(verifySessionCookie(await makeToken())).resolves.toMatchObject({
+            uid: 'uid-1',
+            sub: 'uid-1',
         });
     });
 
-    describe('verifyToken — ID-token-first then session-cookie fallback', () => {
-        it('returns the ID-token result when ID-token verification succeeds', async () => {
-            jwtVerifyMock.mockResolvedValueOnce({ payload: { sub: 'id-token-user' } });
-            const session = await sessionVerifier.verifyToken('any-token');
-            expect(session.uid).toBe('id-token-user');
-            expect(jwtVerifyMock).toHaveBeenCalledTimes(1);
-        });
+    it('passes custom claims through verbatim', async () => {
+        const token = await makeToken({ claims: { currentOrg: 'org-9' } });
 
-        it('falls back to session-cookie verification when ID-token verification fails', async () => {
-            jwtVerifyMock
-                .mockRejectedValueOnce(new Error('not an id token'))
-                .mockResolvedValueOnce({ payload: { sub: 'session-cookie-user' } });
-
-            const session = await sessionVerifier.verifyToken('any-token');
-            expect(session.uid).toBe('session-cookie-user');
-            expect(jwtVerifyMock).toHaveBeenCalledTimes(2);
-        });
-
-        it('throws when both ID-token and session-cookie verification fail', async () => {
-            jwtVerifyMock
-                .mockRejectedValueOnce(new Error('bad id token'))
-                .mockRejectedValueOnce(new Error('bad session cookie'));
-
-            await expect(sessionVerifier.verifyToken('any-token')).rejects.toThrow(/bad session cookie/);
+        await expect(verifySessionCookie(token)).resolves.toMatchObject({
+            uid: 'uid-1',
+            currentOrg: 'org-9',
         });
     });
 
-    describe('verifySessionCookie', () => {
-        it('uses the session-cookie issuer + cert resolver (not the ID-token JWKS)', async () => {
-            jwtVerifyMock.mockResolvedValueOnce({ payload: { sub: 'cookie-user' } });
+    it('throws when sub is missing', async () => {
+        await expect(verifySessionCookie(await makeToken({ sub: null }))).rejects.toThrow();
+    });
 
-            const session = await sessionVerifier.verifySessionCookie('any-cookie');
-            expect(session.uid).toBe('cookie-user');
+    it('REJECTS a token signed by a different key', async () => {
+        // Everything else about this token is correct. This is the property the
+        // whole scheme rests on.
+        const { privateKey } = await generateKeyPair('EdDSA', { extractable: true });
 
-            // Check that the issuer passed to jwtVerify is the session-cookie
-            // issuer, not the ID-token issuer.
-            const callArgs = jwtVerifyMock.mock.calls[0];
-            const options = callArgs[2] as { issuer: string };
-            expect(options.issuer).toBe('https://session.firebase.google.com/vox-pop-test');
+        await expect(verifySessionCookie(await makeToken({ signWith: privateKey }))).rejects.toThrow();
+    });
+
+    it('REJECTS a token from a foreign issuer', async () => {
+        await expect(
+            verifySessionCookie(await makeToken({ iss: 'https://evil.example' })),
+        ).rejects.toThrow();
+    });
+
+    it('REJECTS a token minted for a different audience', async () => {
+        // Stops a credential issued to another surface being replayed here.
+        await expect(
+            verifySessionCookie(await makeToken({ aud: 'some-other-app' })),
+        ).rejects.toThrow();
+    });
+
+    it('REJECTS an expired token', async () => {
+        const expiredAt = Math.floor(Date.now() / 1000) - 60;
+
+        await expect(verifySessionCookie(await makeToken({ expiresAt: expiredAt }))).rejects.toThrow();
+    });
+
+    it('REJECTS an unsigned "alg: none" token carrying a uid', async () => {
+        const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
+        const unsigned = `${b64({ alg: 'none', typ: 'JWT' })}.${b64({
+            sub: 'victim',
+            iss: ISSUER,
+            aud: AUDIENCE,
+            exp: Math.floor(Date.now() / 1000) + 900,
+        })}.`;
+
+        await expect(verifySessionCookie(unsigned)).rejects.toThrow();
+    });
+
+    it('REJECTS an opaque browser token', async () => {
+        // `vps_` credentials are resolved by the BFF against a record; nothing
+        // here can or should verify one.
+        await expect(verifySessionCookie('vps_opaque_browser_token')).rejects.toThrow();
+    });
+});
+
+describe('verifyToken', () => {
+    it('accepts the same credential class as the cookie', async () => {
+        // Both methods verify a session JWT — the difference is only where the
+        // caller found it (cookie vs Authorization header).
+        await expect(sessionVerifier.verifyToken(await makeToken())).resolves.toMatchObject({
+            uid: 'uid-1',
         });
     });
 
-    describe('emulator mode', () => {
-        beforeEach(() => {
-            process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR = 'true';
-        });
-        afterEach(() => {
-            delete process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR;
-        });
+    it('REJECTS a foreign-key token presented as a bearer', async () => {
+        const { privateKey } = await generateKeyPair('EdDSA', { extractable: true });
 
-        it('uses decodeJwt instead of jwtVerify (skips signature check)', async () => {
-            decodeJwtMock.mockReturnValueOnce({
-                sub: 'emu-user',
-                iss: 'https://securetoken.google.com/vox-pop-test',
-                aud: 'vox-pop-test',
-                exp: Math.floor(Date.now() / 1000) + 3600,
-            });
+        await expect(
+            sessionVerifier.verifyToken(await makeToken({ signWith: privateKey })),
+        ).rejects.toThrow();
+    });
+});
 
-            const session = await sessionVerifier.verifyToken('emu-token');
-            expect(session.uid).toBe('emu-user');
-            expect(jwtVerifyMock).not.toHaveBeenCalled();
-        });
+describe('JWKS configuration', () => {
+    it('derives the key-set URL from VOXPOP_API_BASE_URL', async () => {
+        await verifySessionCookie(await makeToken());
 
-        it('rejects expired emulator tokens', async () => {
-            decodeJwtMock.mockReturnValueOnce({
-                sub: 'emu-user',
-                iss: 'https://securetoken.google.com/vox-pop-test',
-                aud: 'vox-pop-test',
-                exp: Math.floor(Date.now() / 1000) - 60,
-            });
+        expect(jwksCalls).toHaveLength(1);
+        expect(jwksCalls[0].toString()).toBe('https://api.example.test/.well-known/jwks.json');
+    });
 
-            await expect(sessionVerifier.verifyToken('emu-token')).rejects.toThrow(/expired/);
-        });
+    it('builds the key set once and reuses it', async () => {
+        // Steady state must be zero network I/O — this runs on every gated render.
+        await verifySessionCookie(await makeToken());
+        await verifySessionCookie(await makeToken());
+        await verifySessionCookie(await makeToken());
 
-        it('rejects emulator tokens with wrong audience', async () => {
-            decodeJwtMock.mockReturnValueOnce({
-                sub: 'emu-user',
-                iss: 'https://securetoken.google.com/vox-pop-test',
-                aud: 'some-other-project',
-                exp: Math.floor(Date.now() / 1000) + 3600,
-            });
+        expect(jwksCalls).toHaveLength(1);
+    });
 
-            await expect(sessionVerifier.verifyToken('emu-token')).rejects.toThrow(/audience mismatch/);
-        });
+    it('throws a named error when VOXPOP_API_BASE_URL is unset', async () => {
+        delete process.env.VOXPOP_API_BASE_URL;
+        resetJwksCacheForTests();
 
-        it('rejects emulator tokens with unrecognized issuer', async () => {
-            decodeJwtMock.mockReturnValueOnce({
-                sub: 'emu-user',
-                iss: 'https://malicious.example.com/vox-pop-test',
-                aud: 'vox-pop-test',
-                exp: Math.floor(Date.now() / 1000) + 3600,
-            });
+        await expect(verifySessionCookie(await makeToken())).rejects.toThrow(
+            /VOXPOP_API_BASE_URL must be set/,
+        );
+    });
 
-            await expect(sessionVerifier.verifyToken('emu-token')).rejects.toThrow(/issuer mismatch/);
-        });
+    it('has no emulator escape hatch', async () => {
+        // The old implementation skipped signature validation under the
+        // emulator, because the Firebase emulator signs with a dummy key. We
+        // sign our own tokens locally, so dev and prod run identical code — and
+        // a forged token must not become acceptable just because a flag is set.
+        process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR = 'true';
+        resetJwksCacheForTests();
 
-        it('accepts session-cookie-issuer tokens (both ID-token and session-cookie issuers are valid in emulator)', async () => {
-            decodeJwtMock.mockReturnValueOnce({
-                sub: 'emu-user',
-                iss: 'https://session.firebase.google.com/vox-pop-test',
-                aud: 'vox-pop-test',
-                exp: Math.floor(Date.now() / 1000) + 3600,
-            });
+        const { privateKey } = await generateKeyPair('EdDSA', { extractable: true });
+        await expect(verifySessionCookie(await makeToken({ signWith: privateKey }))).rejects.toThrow();
+    });
+});
 
-            const session = await sessionVerifier.verifySessionCookie('emu-cookie');
-            expect(session.uid).toBe('emu-user');
-        });
+describe('key rotation', () => {
+    it('verifies against whichever key the JWKS currently resolves', async () => {
+        const first = await makeToken();
+        await expect(verifySessionCookie(first)).resolves.toMatchObject({ uid: 'uid-1' });
+
+        // Rotate: the BFF starts signing with a new key and publishes it.
+        await useFreshKeypair();
+        const second = await makeToken({ sub: 'uid-2' });
+
+        await expect(verifySessionCookie(second)).resolves.toMatchObject({ uid: 'uid-2' });
+    });
+
+    it('exports a JWK shape jose can import (sanity on the OKP round trip)', async () => {
+        const { publicKey } = await generateKeyPair('EdDSA', { extractable: true });
+        const jwk = await exportJWK(publicKey);
+
+        expect(jwk.kty).toBe('OKP');
+        expect(jwk.crv).toBe('Ed25519');
+        await expect(importJWK(jwk, 'EdDSA')).resolves.toBeDefined();
     });
 });

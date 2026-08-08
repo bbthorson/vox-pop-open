@@ -6,12 +6,6 @@ import type { PromptView } from 'shared/types/views';
 import { DashboardTabProvider } from '@/contexts/DashboardTabContext';
 import { RepliesTab } from './RepliesTab';
 
-// Firebase client init runs at module load through the auth import chain.
-vi.mock('@vox-pop/web-auth/lib/firebase/client', () => ({
-    app: undefined,
-    auth: { onAuthStateChanged: vi.fn(), currentUser: null },
-    db: {},
-}));
 vi.mock('@vox-pop/web-auth/components/auth/use-authenticated-api', () => ({
     useAuthenticatedApi: () => ({ getData: vi.fn(), patchData: vi.fn(), postData: vi.fn() }),
 }));

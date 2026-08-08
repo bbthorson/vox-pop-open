@@ -1,29 +1,23 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 /**
- * Tests for `POST /api/v1/system/auth/mint-session-cookie` on the BFF.
+ * Tests for the credential-issuing endpoints at `/api/v1/system/auth/*`.
  *
- * System-auth-gated: missing/invalid bearer → 401. With valid bearer:
- *   - 200 + sessionCookie when adminAuth.createSessionCookie succeeds.
- *   - 400 INVALID_ID_TOKEN when Firebase rejects the ID token (any
- *     `code` starting with `auth/`).
- *   - 500 (via the error handler) on unexpected exceptions.
+ * All of them are system-auth-gated and take a uid or a bare token outright,
+ * so the 401 cases are load-bearing: any of these reachable by an end user is
+ * a sign-in-as-anyone hole.
  *
- * Ported verbatim off core-api (Stream 4 F7 G1); the only diff is the
- * firebase-admin mock shape (the BFF's module has no getAdminStorage).
+ * `POST /mint-session-cookie` used to be tested here. It is gone — identity
+ * phase 2 replaced the Firebase session cookie with a JWT the BFF signs
+ * itself, so there is no `createSessionCookie` call left to cover.
  */
-
-const createSessionCookie = vi.fn();
 
 vi.mock('../../../lib/firebase-admin.js', () => ({
     getAdminDb: () => ({
         collection: () => ({ doc: () => ({}) }),
     }),
     getAdmin: () => ({}),
-    getAdminAuth: () => ({
-        createSessionCookie: (idToken: string, opts: { expiresIn: number }) =>
-            createSessionCookie(idToken, opts),
-    }),
+    getAdminAuth: () => ({}),
     isUsingEmulator: () => false,
 }));
 
@@ -31,6 +25,13 @@ vi.mock('../../outbound/firebase/otp-sessions.js', () => ({
     createOtpSession: vi.fn(),
     isOtpSessionToken: () => false,
     resolveOtpSession: vi.fn(),
+}));
+
+vi.mock('../../outbound/firebase/refresh-tokens.js', () => ({
+    createRefreshToken: vi.fn(),
+    rotateRefreshToken: vi.fn(),
+    revokeRefreshTokenFamily: vi.fn(),
+    isRefreshToken: (t: string) => t.startsWith('vpr_'),
 }));
 
 process.env.LOG_LEVEL = 'silent';
@@ -41,6 +42,10 @@ process.env.SYSTEM_AUTH_TOKEN = 'test-system-token-abcdef-1234567'; // 32 chars
 
 const { app } = await import('../../../app.js');
 const { createOtpSession } = await import('../../outbound/firebase/otp-sessions.js');
+const { createRefreshToken, rotateRefreshToken, revokeRefreshTokenFamily } = await import(
+    '../../outbound/firebase/refresh-tokens.js'
+);
+const { verifySessionJwt } = await import('../../../lib/auth/session-jwt.js');
 
 const withSystemAuth = (extra: Record<string, string> = {}) => ({
     authorization: 'Bearer test-system-token-abcdef-1234567',
@@ -48,141 +53,10 @@ const withSystemAuth = (extra: Record<string, string> = {}) => ({
     ...extra,
 });
 
-const validBody = JSON.stringify({
-    idToken: 'fake-id-token',
-    expiresInMs: 5 * 24 * 60 * 60 * 1000, // 5 days, matches apps/web default
-});
-
-describe('POST /api/v1/system/auth/mint-session-cookie', () => {
-    beforeEach(() => {
-        vi.resetAllMocks();
-    });
-
-    it('401s without system-auth', async () => {
-        const res = await app().request('/api/v1/system/auth/mint-session-cookie', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: validBody,
-        });
-        expect(res.status).toBe(401);
-    });
-
-    it('401s with wrong bearer', async () => {
-        const res = await app().request('/api/v1/system/auth/mint-session-cookie', {
-            method: 'POST',
-            headers: { authorization: 'Bearer wrong', 'content-type': 'application/json' },
-            body: validBody,
-        });
-        expect(res.status).toBe(401);
-    });
-
-    it('400s on invalid JSON body', async () => {
-        const res = await app().request('/api/v1/system/auth/mint-session-cookie', {
-            method: 'POST',
-            headers: withSystemAuth(),
-            body: 'not json',
-        });
-        expect(res.status).toBe(400);
-    });
-
-    it('400s when idToken is missing', async () => {
-        const res = await app().request('/api/v1/system/auth/mint-session-cookie', {
-            method: 'POST',
-            headers: withSystemAuth(),
-            body: JSON.stringify({ expiresInMs: 60 * 60 * 1000 }),
-        });
-        expect(res.status).toBe(400);
-    });
-
-    it('400s when expiresInMs is below Firebase minimum (5 minutes)', async () => {
-        const res = await app().request('/api/v1/system/auth/mint-session-cookie', {
-            method: 'POST',
-            headers: withSystemAuth(),
-            body: JSON.stringify({ idToken: 'tok', expiresInMs: 60 * 1000 }),
-        });
-        expect(res.status).toBe(400);
-    });
-
-    it('400s when expiresInMs exceeds Firebase maximum (14 days)', async () => {
-        const res = await app().request('/api/v1/system/auth/mint-session-cookie', {
-            method: 'POST',
-            headers: withSystemAuth(),
-            body: JSON.stringify({ idToken: 'tok', expiresInMs: 15 * 24 * 60 * 60 * 1000 }),
-        });
-        expect(res.status).toBe(400);
-    });
-
-    it('returns the minted sessionCookie on success', async () => {
-        createSessionCookie.mockResolvedValueOnce('signed-session-cookie-value');
-
-        const res = await app().request('/api/v1/system/auth/mint-session-cookie', {
-            method: 'POST',
-            headers: withSystemAuth(),
-            body: validBody,
-        });
-
-        expect(res.status).toBe(200);
-        const body = await res.json();
-        expect(body.success).toBe(true);
-        expect(body.data.sessionCookie).toBe('signed-session-cookie-value');
-        expect(createSessionCookie).toHaveBeenCalledWith('fake-id-token', {
-            expiresIn: 5 * 24 * 60 * 60 * 1000,
-        });
-    });
-
-    it('maps Firebase auth/* errors to 400 INVALID_ID_TOKEN', async () => {
-        const fbErr = Object.assign(new Error('Firebase ID token has expired.'), {
-            code: 'auth/id-token-expired',
-        });
-        createSessionCookie.mockRejectedValueOnce(fbErr);
-
-        const res = await app().request('/api/v1/system/auth/mint-session-cookie', {
-            method: 'POST',
-            headers: withSystemAuth(),
-            body: validBody,
-        });
-
-        expect(res.status).toBe(400);
-        const body = await res.json();
-        expect(body.success).toBe(false);
-        expect(body.error.code).toBe('INVALID_ID_TOKEN');
-    });
-
-    it('passes unexpected errors through to the error handler as 500', async () => {
-        // Non-`auth/*` code → not a Firebase rejection of the token; the
-        // route handler rethrows and the error handler maps to 500.
-        createSessionCookie.mockRejectedValueOnce(new Error('admin SDK offline'));
-
-        const res = await app().request('/api/v1/system/auth/mint-session-cookie', {
-            method: 'POST',
-            headers: withSystemAuth(),
-            body: validBody,
-        });
-
-        expect(res.status).toBe(500);
-        const body = await res.json();
-        expect(body.success).toBe(false);
-        expect(body.requestId).toMatch(/^[0-9a-f-]{36}$/);
-    });
-
-    it('propagates the inbound X-Request-ID header', async () => {
-        createSessionCookie.mockResolvedValueOnce('cookie-value');
-
-        const res = await app().request('/api/v1/system/auth/mint-session-cookie', {
-            method: 'POST',
-            headers: withSystemAuth({ 'x-request-id': 'trace-me' }),
-            body: validBody,
-        });
-
-        expect(res.headers.get('x-request-id')).toBe('trace-me');
-    });
-});
-
 /**
  * `POST /browser-session` — the opaque bearer apps/web's browser carries in
- * place of a Firebase ID token (identity phase 1). Same system-auth posture as
- * the mint endpoint above: it takes a uid outright, so an end user reaching it
- * could mint a session for anyone.
+ * place of a Firebase ID token (identity phase 1). It takes a uid outright, so
+ * an end user reaching it could mint a session for anyone.
  */
 describe('POST /api/v1/system/auth/browser-session', () => {
     beforeEach(() => {
@@ -232,5 +106,251 @@ describe('POST /api/v1/system/auth/browser-session', () => {
 
         expect(res.status).toBe(400);
         expect(createOtpSession).not.toHaveBeenCalled();
+    });
+});
+
+/**
+ * `POST /session` — the credential pair that replaced the Firebase session
+ * cookie (identity phase 2).
+ */
+describe('POST /api/v1/system/auth/session', () => {
+    const refreshExpiry = new Date('2026-08-13T00:00:00.000Z');
+
+    beforeEach(() => {
+        vi.mocked(createRefreshToken).mockReset();
+        vi.mocked(createRefreshToken).mockResolvedValue({
+            token: 'vpr_fresh',
+            expiresAt: refreshExpiry,
+            familyId: 'fam-1',
+        });
+    });
+
+    const call = (body: unknown, headers: Record<string, string> = withSystemAuth()) =>
+        app().request('/api/v1/system/auth/session', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(body),
+        });
+
+    it('401s without system auth, without minting anything', async () => {
+        const res = await call({ uid: 'u-1' }, { 'content-type': 'application/json' });
+
+        expect(res.status).toBe(401);
+        expect(createRefreshToken).not.toHaveBeenCalled();
+    });
+
+    it('401s with a user bearer rather than the system token', async () => {
+        const res = await call(
+            { uid: 'u-1' },
+            { authorization: 'Bearer some-user-token', 'content-type': 'application/json' },
+        );
+
+        expect(res.status).toBe(401);
+        expect(createRefreshToken).not.toHaveBeenCalled();
+    });
+
+    it('400s on a missing uid', async () => {
+        const res = await call({});
+
+        expect(res.status).toBe(400);
+        expect(createRefreshToken).not.toHaveBeenCalled();
+    });
+
+    it('issues a verifiable session JWT plus a refresh token', async () => {
+        const res = await call({ uid: 'u-1' });
+
+        expect(res.status).toBe(200);
+        const { data } = await res.json();
+
+        expect(data.refreshToken).toBe('vpr_fresh');
+        expect(data.refreshExpiresAt).toBe(refreshExpiry.toISOString());
+        expect(createRefreshToken).toHaveBeenCalledWith('u-1');
+
+        // The JWT is not just a string — it round-trips through the verifier
+        // this service's own auth middleware uses.
+        await expect(verifySessionJwt(data.sessionJwt)).resolves.toMatchObject({ uid: 'u-1' });
+    });
+
+    it('carries currentOrg into the JWT as a claim when given', async () => {
+        const res = await call({ uid: 'u-1', currentOrg: 'org-7' });
+        const { data } = await res.json();
+
+        await expect(verifySessionJwt(data.sessionJwt)).resolves.toMatchObject({
+            uid: 'u-1',
+            currentOrg: 'org-7',
+        });
+    });
+
+    it('mints a short-lived JWT — 15 minutes, not the refresh token lifetime', async () => {
+        // The TTL is the revocation window: nothing checks a revocation list
+        // when the JWT is verified offline. A long-lived one would be
+        // un-revokable for its whole life.
+        const res = await call({ uid: 'u-1' });
+        const { data } = await res.json();
+
+        const ttlSeconds = (Date.parse(data.sessionExpiresAt) - Date.now()) / 1000;
+        expect(ttlSeconds).toBeGreaterThan(13 * 60);
+        expect(ttlSeconds).toBeLessThanOrEqual(15 * 60);
+    });
+});
+
+/**
+ * `POST /session/refresh` — rotation, and the reuse detection that makes
+ * rotation worth doing.
+ */
+describe('POST /api/v1/system/auth/session/refresh', () => {
+    beforeEach(() => {
+        vi.mocked(rotateRefreshToken).mockReset();
+        vi.mocked(createOtpSession).mockReset();
+    });
+
+    const call = (body: unknown, headers: Record<string, string> = withSystemAuth()) =>
+        app().request('/api/v1/system/auth/session/refresh', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(body),
+        });
+
+    it('401s without system auth, without spending the token', async () => {
+        const res = await call({ refreshToken: 'vpr_x' }, { 'content-type': 'application/json' });
+
+        expect(res.status).toBe(401);
+        expect(rotateRefreshToken).not.toHaveBeenCalled();
+    });
+
+    it('400s on a missing refreshToken', async () => {
+        const res = await call({});
+
+        expect(res.status).toBe(400);
+        expect(rotateRefreshToken).not.toHaveBeenCalled();
+    });
+
+    it('returns a fresh pair on a successful rotation', async () => {
+        const nextExpiry = new Date('2026-08-13T00:00:00.000Z');
+        vi.mocked(rotateRefreshToken).mockResolvedValueOnce({
+            ok: true,
+            uid: 'u-9',
+            next: { token: 'vpr_next', expiresAt: nextExpiry, familyId: 'fam-1' },
+        });
+
+        const res = await call({ refreshToken: 'vpr_old' });
+
+        expect(res.status).toBe(200);
+        const { data } = await res.json();
+        expect(data.refreshToken).toBe('vpr_next');
+        expect(data.refreshExpiresAt).toBe(nextExpiry.toISOString());
+        await expect(verifySessionJwt(data.sessionJwt)).resolves.toMatchObject({ uid: 'u-9' });
+    });
+
+    describe('optional browser-session re-mint', () => {
+        const rotates = () =>
+            vi.mocked(rotateRefreshToken).mockResolvedValueOnce({
+                ok: true,
+                uid: 'u-9',
+                next: {
+                    token: 'vpr_next',
+                    expiresAt: new Date('2026-08-13T00:00:00.000Z'),
+                    familyId: 'fam-1',
+                },
+            });
+
+        it('mints no browser session unless asked', async () => {
+            // Minting on every refresh would write a session record every 15
+            // minutes per active user and orphan the previous one for 30 days.
+            rotates();
+
+            const res = await call({ refreshToken: 'vpr_old' });
+            const { data } = await res.json();
+
+            expect(createOtpSession).not.toHaveBeenCalled();
+            expect(data.browserToken).toBeUndefined();
+        });
+
+        it('returns a fresh browser token when the caller asks for one', async () => {
+            // apps/web sets the flag only when that cookie is already gone —
+            // the browser is otherwise stuck rendering pages it cannot make a
+            // single API call from.
+            rotates();
+            const expiresAt = new Date('2026-09-07T00:00:00.000Z');
+            vi.mocked(createOtpSession).mockResolvedValueOnce({ token: 'vps_new', expiresAt });
+
+            const res = await call({ refreshToken: 'vpr_old', mintBrowserSession: true });
+            const { data } = await res.json();
+
+            expect(createOtpSession).toHaveBeenCalledWith('u-9');
+            expect(data.browserToken).toBe('vps_new');
+            expect(data.browserExpiresAt).toBe(expiresAt.toISOString());
+        });
+
+        it('mints nothing when the rotation itself is rejected', async () => {
+            vi.mocked(rotateRefreshToken).mockResolvedValueOnce({ ok: false, reason: 'reused' });
+
+            const res = await call({ refreshToken: 'vpr_replayed', mintBrowserSession: true });
+
+            expect(res.status).toBe(401);
+            expect(createOtpSession).not.toHaveBeenCalled();
+        });
+    });
+
+    it.each([
+        ['unknown', 'REFRESH_UNKNOWN'],
+        ['expired', 'REFRESH_EXPIRED'],
+        ['reused', 'REFRESH_REUSED'],
+    ] as const)('401s with a distinct code when rotation fails: %s', async (reason, code) => {
+        vi.mocked(rotateRefreshToken).mockResolvedValueOnce({ ok: false, reason });
+
+        const res = await call({ refreshToken: 'vpr_bad' });
+
+        expect(res.status).toBe(401);
+        const body = await res.json();
+        expect(body.success).toBe(false);
+        expect(body.error.code).toBe(code);
+    });
+
+    it('issues no session JWT when the refresh is rejected', async () => {
+        vi.mocked(rotateRefreshToken).mockResolvedValueOnce({ ok: false, reason: 'reused' });
+
+        const res = await call({ refreshToken: 'vpr_replayed' });
+        const body = await res.json();
+
+        expect(body.data).toBeUndefined();
+    });
+});
+
+/** `POST /session/revoke` — sign-out. */
+describe('POST /api/v1/system/auth/session/revoke', () => {
+    beforeEach(() => {
+        vi.mocked(revokeRefreshTokenFamily).mockReset();
+        vi.mocked(revokeRefreshTokenFamily).mockResolvedValue(undefined);
+    });
+
+    const call = (body: unknown, headers: Record<string, string> = withSystemAuth()) =>
+        app().request('/api/v1/system/auth/session/revoke', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(body),
+        });
+
+    it('401s without system auth, without revoking', async () => {
+        const res = await call({ refreshToken: 'vpr_x' }, { 'content-type': 'application/json' });
+
+        expect(res.status).toBe(401);
+        expect(revokeRefreshTokenFamily).not.toHaveBeenCalled();
+    });
+
+    it('revokes the family and returns 200', async () => {
+        const res = await call({ refreshToken: 'vpr_x' });
+
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ success: true, data: null });
+        expect(revokeRefreshTokenFamily).toHaveBeenCalledWith('vpr_x');
+    });
+
+    it('still returns 200 for a token that was never issued', async () => {
+        // Sign-out must not fail, and a distinguishable 404 would let a caller
+        // probe which tokens exist.
+        const res = await call({ refreshToken: 'vpr_never_existed' });
+
+        expect(res.status).toBe(200);
     });
 });

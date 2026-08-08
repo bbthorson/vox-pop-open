@@ -1,4 +1,5 @@
 export * from './api-codecs';
+export * from './auth-tokens';
 export * from './types/records';
 export * from './types/views';
 export * from './types/audio';

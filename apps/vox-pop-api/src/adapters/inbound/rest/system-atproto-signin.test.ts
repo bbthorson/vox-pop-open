@@ -90,9 +90,8 @@ describe('POST /api/v1/system/atproto/signin', () => {
         expect(res.status).toBe(400);
     });
 
-    it('existing user: mints a token, isNewUser false, no writes', async () => {
+    it('existing user: returns the uid, isNewUser false, no writes, NO custom token', async () => {
         findUserByDid.mockResolvedValueOnce('existing-uid');
-        createCustomToken.mockResolvedValueOnce('custom-token-existing');
 
         const res = await post(validBody);
 
@@ -100,19 +99,36 @@ describe('POST /api/v1/system/atproto/signin', () => {
         const body = await res.json();
         expect(body).toEqual({
             success: true,
-            data: { customToken: 'custom-token-existing', uid: 'existing-uid', isNewUser: false },
+            data: { uid: 'existing-uid', isNewUser: false },
         });
-        expect(createCustomToken).toHaveBeenCalledWith('existing-uid');
+        // Identity phase 2: apps/web has nothing to exchange a custom token
+        // for, so minting one is pure risk. Off unless asked for.
+        expect(createCustomToken).not.toHaveBeenCalled();
         expect(createUser).not.toHaveBeenCalled();
         expect(ensureUserStub).not.toHaveBeenCalled();
     });
 
-    it('new user: creates auth user, claims handle, links identity, mints token', async () => {
+    it('existing user: mints a custom token when mintCustomToken is set (apps/mobile)', async () => {
+        findUserByDid.mockResolvedValueOnce('existing-uid');
+        createCustomToken.mockResolvedValueOnce('custom-token-existing');
+
+        const res = await post(
+            JSON.stringify({ did: 'did:plc:abc', handle: 'brad.bsky.social', mintCustomToken: true }),
+        );
+
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({
+            success: true,
+            data: { uid: 'existing-uid', isNewUser: false, customToken: 'custom-token-existing' },
+        });
+        expect(createCustomToken).toHaveBeenCalledWith('existing-uid');
+    });
+
+    it('new user: creates auth user, claims handle, links identity', async () => {
         findUserByDid.mockResolvedValueOnce(null);
         createUser.mockResolvedValueOnce({ uid: 'new-uid' });
         ensureUserStub.mockResolvedValueOnce(true);
         updateUserProfile.mockResolvedValueOnce(undefined);
-        createCustomToken.mockResolvedValueOnce('custom-token-new');
 
         const res = await post(validBody);
 
@@ -120,8 +136,9 @@ describe('POST /api/v1/system/atproto/signin', () => {
         const body = await res.json();
         expect(body).toEqual({
             success: true,
-            data: { customToken: 'custom-token-new', uid: 'new-uid', isNewUser: true },
+            data: { uid: 'new-uid', isNewUser: true },
         });
+        expect(createCustomToken).not.toHaveBeenCalled();
         // Derived from 'brad.bsky.social' → base handle 'brad'. The handle
         // claim and identity link are written in the same transaction.
         expect(updateUserProfile).toHaveBeenCalledWith('new-uid', {
@@ -129,7 +146,6 @@ describe('POST /api/v1/system/atproto/signin', () => {
             displayName: 'brad',
             bluesky: { handle: 'brad.bsky.social', did: 'did:plc:abc' },
         });
-        expect(createCustomToken).toHaveBeenCalledWith('new-uid');
     });
 
     it('new user: falls through to the next candidate on a handle collision', async () => {

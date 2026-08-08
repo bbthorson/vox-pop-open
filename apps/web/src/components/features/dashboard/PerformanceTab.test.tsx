@@ -1,16 +1,9 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { PromptView, ProfileView } from 'shared/types/views';
 import { PerformanceTab } from './PerformanceTab';
-
-// Firebase client init runs at module load on some imports below; stub it.
-vi.mock('@vox-pop/web-auth/lib/firebase/client', () => ({
-    app: undefined,
-    auth: { onAuthStateChanged: vi.fn(), currentUser: null },
-    db: {},
-}));
 
 function makePrompts(): PromptView[] {
     return [{

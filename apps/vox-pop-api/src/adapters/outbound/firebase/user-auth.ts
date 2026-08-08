@@ -10,11 +10,14 @@ import { getAdminAuth } from '../../../lib/firebase-admin.js';
  * Auth only where a write spans both, as `ensureUserForPhone` does). This one
  * owns the Firebase Auth record on its own.
  *
- * `mintSessionCookie` is here rather than inline in its route even though that
- * route does nothing else: the value of "no Firebase SDK in the inbound layer"
- * is that it's a bright line a lint rule can hold, and one sanctioned
- * exception costs more than the one line of indirection saves. Error
- * *interpretation* still belongs to the route — see that function's note.
+ * `mintSessionCookie` used to live here — the `adminAuth.createSessionCookie`
+ * call behind apps/web's login. Identity phase 2 replaced the Firebase session
+ * cookie with a JWT the BFF signs itself (`lib/auth/session-jwt.ts`), so it is
+ * gone along with the route that called it.
+ *
+ * `mintCustomToken` survives it, but only for apps/mobile: that app still runs
+ * the Firebase client SDK and has something to exchange a custom token for.
+ * See `system-atproto-signin.ts`.
  */
 
 /**
@@ -138,19 +141,6 @@ export async function revokeUserSessions(uid: string): Promise<void> {
  */
 export async function deleteAuthUser(uid: string): Promise<void> {
     await getAdminAuth().deleteUser(uid);
-}
-
-/**
- * Exchange a Firebase ID token for a session-cookie value.
- *
- * Throws whatever the SDK throws, deliberately unwrapped: a rejected token
- * surfaces as an `auth/*` error code, and the calling route maps that to a 400
- * with an `INVALID_ID_TOKEN` discriminator while letting anything else (an
- * outage, a network fault) escape as a 500. Deciding which failures are the
- * client's fault is an HTTP concern, so it stays with the route.
- */
-export async function mintSessionCookie(idToken: string, expiresInMs: number): Promise<string> {
-    return getAdminAuth().createSessionCookie(idToken, { expiresIn: expiresInMs });
 }
 
 /**

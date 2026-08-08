@@ -22,12 +22,24 @@ import { ConflictError } from 'shared/errors';
  * Called by apps/web's `/api/v1/atproto/callback` when `state.mode === 'login'`.
  *
  * POST /api/v1/system/atproto/signin
- *   { did: string, handle: string }
- *   → { customToken: string, uid: string, isNewUser: boolean }
+ *   { did: string, handle: string, mintCustomToken?: boolean }
+ *   → { uid: string, isNewUser: boolean, customToken?: string }
  *
  * Finds an existing user by DID, or creates a new Firebase Auth user +
- * Firestore profile with an auto-derived handle, then mints a custom token
- * so the client can complete sign-in via `signInWithCustomToken`.
+ * Firestore profile with an auto-derived handle, and answers with the uid.
+ *
+ * ## `mintCustomToken` is for apps/mobile only
+ *
+ * A Firebase custom token exists to be exchanged for an ID token by the
+ * Firebase **client** SDK, which apps/mobile still runs. apps/web does not:
+ * identity phase 2 gave it a session JWT this service signs directly
+ * (`/system/auth/session`), so the browser login path asks for no custom token
+ * and the flag defaults off.
+ *
+ * Defaulting off rather than on matters — minting is not free. It costs a
+ * `signBlob` round trip, and it produces a bearer-shaped credential that, if it
+ * leaked, is a full sign-in for that uid. Issuing one on a path with nothing to
+ * exchange it is pure risk.
  *
  * Ported off the retiring core-api (Stream 4 F7 A2). One behavioral change
  * from the verbatim source: new users are NOT seeded a General Inbox prompt
@@ -36,12 +48,13 @@ import { ConflictError } from 'shared/errors';
  * inbox creation is deferred to first telephony use (Stream C). See
  * `user-identity-write.ts`.
  *
- * ## Ops precondition
+ * ## Ops precondition (mobile path only)
  *
  * `createCustomToken` requires the runtime service account to have
  * `iam.serviceAccounts.signBlob` (role: Service Account Token Creator).
- * The BFF runs on Cloud Run under `firebase-app-hosting-compute@…`; that
- * SA must carry the role before this route can mint tokens in prod.
+ * The BFF runs on Cloud Run under `firebase-app-hosting-compute@…`. Since
+ * phase 2 the browser login path no longer touches it, so a missing role now
+ * breaks only apps/mobile sign-in rather than all of them.
  */
 
 const DID_REGEX = /^did:[a-z0-9]+:[a-zA-Z0-9._:%-]+$/;
@@ -49,6 +62,11 @@ const DID_REGEX = /^did:[a-z0-9]+:[a-zA-Z0-9._:%-]+$/;
 const BodySchema = z.object({
     did: z.string().min(1).max(512).regex(DID_REGEX, 'did must be a valid DID'),
     handle: z.string().min(1).max(256),
+    /**
+     * Mint a Firebase custom token alongside the uid. apps/mobile sets this;
+     * apps/web does not. See the module note.
+     */
+    mintCustomToken: z.boolean().optional().default(false),
 });
 
 /**
@@ -127,17 +145,20 @@ app.post('/signin', requireSystemAuth(), async (c) => {
         );
     }
 
-    const { did, handle } = validation.data;
+    const { did, handle, mintCustomToken: wantsCustomToken } = validation.data;
 
-    // 1. Existing user: find by DID → mint custom token and return
+    // 1. Existing user: find by DID and return
     const existingUid = await findUserByDid(did);
     if (existingUid) {
-        const customToken = await mintCustomToken(existingUid);
+        const customToken = wantsCustomToken ? await mintCustomToken(existingUid) : undefined;
         logger.info({ uid: existingUid }, '[atproto-signin] existing user signed in via Bluesky');
-        return c.json({ success: true, data: { customToken, uid: existingUid, isNewUser: false } });
+        return c.json({
+            success: true,
+            data: { uid: existingUid, isNewUser: false, ...(customToken ? { customToken } : {}) },
+        });
     }
 
-    // 2. New user: create Firebase Auth user, set up profile, mint token
+    // 2. New user: create Firebase Auth user, set up profile
     let uid: string;
     try {
         uid = await createAuthUser();
@@ -151,12 +172,15 @@ app.post('/signin', requireSystemAuth(), async (c) => {
         await ensureUserStub(uid);
         // Claims the derived handle atomically and links the Bluesky identity
         const claimedHandle = await claimHandleForNewUser(uid, handle, did);
-        const customToken = await mintCustomToken(uid);
+        const customToken = wantsCustomToken ? await mintCustomToken(uid) : undefined;
         logger.info(
             { uid, handle: claimedHandle },
             '[atproto-signin] new user created via Bluesky',
         );
-        return c.json({ success: true, data: { customToken, uid, isNewUser: true } });
+        return c.json({
+            success: true,
+            data: { uid, isNewUser: true, ...(customToken ? { customToken } : {}) },
+        });
     } catch (err) {
         // Clean up all orphaned data so the DID can be safely retried.
         // Best-effort — log failures but don't surface them to the caller.

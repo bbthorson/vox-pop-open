@@ -56,15 +56,20 @@ export function atprotoSystemBase(): string | undefined {
 /**
  * Call the BFF to find/create a Firebase user for this DID (login flow).
  *
- * Returns `uid` alongside the token: the browser path now completes the login
- * server-side (`lib/auth/server-login.ts`) and needs the uid to mint the
- * opaque browser session. Taking it from the BFF's response is deliberate —
- * the alternative is decoding the custom token's payload locally, which is the
- * unverified-JWT-parsing habit `otp-sessions.ts` exists to document away.
+ * `uid` is the answer both callers actually want. The browser path completes
+ * the login server-side from the uid alone (`lib/auth/server-login.ts`) — since
+ * identity phase 2 the BFF signs its own session JWT, so there is no token to
+ * exchange and no reason to mint one.
+ *
+ * `wantsCustomToken` is therefore **mobile-only**: apps/mobile still runs the
+ * Firebase client SDK and redeems a custom token via `signInWithCustomToken`.
+ * Leaving it off elsewhere avoids minting a full sign-in credential on a path
+ * that has nothing to do with it.
  */
 export async function signInWithAtprotoDid(
     did: string,
     handle: string,
+    wantsCustomToken = false,
 ): Promise<{ ok: boolean; customToken?: string; uid?: string; reason?: string }> {
     const base = atprotoSystemBase();
     const systemToken = process.env.SYSTEM_AUTH_TOKEN;
@@ -76,7 +81,7 @@ export async function signInWithAtprotoDid(
         res = await fetch(url, {
             method: 'POST',
             headers: { Authorization: `Bearer ${systemToken}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ did, handle }),
+            body: JSON.stringify({ did, handle, mintCustomToken: wantsCustomToken }),
             signal: AbortSignal.timeout(SYSTEM_CALL_TIMEOUT_MS),
         });
     } catch (err) {
