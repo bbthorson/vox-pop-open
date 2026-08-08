@@ -17,6 +17,11 @@
  *   - `no-firebase-data-access`: keeps `firebase-admin` imports and the
  *     `getAdminDb`/`getAdminAuth` handle accessors out of whichever layer
  *     the config scopes it to — the BFF's inbound REST adapters, today.
+ *   - `no-hardcoded-colors`: keeps every color coming from the design
+ *     tokens — no stock Tailwind palette, no absolute black/white, no
+ *     arbitrary `bg-[hsl(…)]`, no bare hex. See specs/design-system.md § 6.
+ *   - `no-arbitrary-font-size`: keeps type on the standard scale rather
+ *     than one-off `text-[Npx]` values. Same spec section.
  *
  * Add new rules by importing them here and registering them in the
  * `rules` map below — the import path stays stable (`../../eslint-rules/`)
@@ -28,6 +33,8 @@ import requireSuccessEnvelope from "./require-success-envelope.mjs";
 import useCreateAppRoute from "./use-create-app-route.mjs";
 import preferHttpsUrl from "./prefer-https-url.mjs";
 import noFirebaseDataAccess from "./no-firebase-data-access.mjs";
+import noHardcodedColors from "./no-hardcoded-colors.mjs";
+import noArbitraryFontSize from "./no-arbitrary-font-size.mjs";
 
 /** @type {import("eslint").ESLint.Plugin} */
 const plugin = {
@@ -38,6 +45,8 @@ const plugin = {
         "use-create-app-route": useCreateAppRoute,
         "prefer-https-url": preferHttpsUrl,
         "no-firebase-data-access": noFirebaseDataAccess,
+        "no-hardcoded-colors": noHardcodedColors,
+        "no-arbitrary-font-size": noArbitraryFontSize,
     },
 };
 

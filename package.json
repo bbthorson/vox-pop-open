@@ -21,6 +21,8 @@
     "pretest": "npm run build:packages",
     "test": "npm run test:eslint-rules && npm run test --workspaces --if-present",
     "test:eslint-rules": "node --test eslint-rules/*.test.mjs",
+    "icons": "node scripts/generate-icons.mjs",
+    "icons:check": "node scripts/generate-icons.mjs && git diff --exit-code -- apps/web/public/favicon.svg apps/web/public/favicon.ico apps/web/public/icons apps/public/public/favicon.svg apps/public/public/favicon.ico apps/public/public/icons",
     "test:rules": "firebase emulators:exec --only firestore --project demo-rules-test 'node firestore.rules.test.mjs'",
     "lint": "npm run lint:docs && npm run lint --workspaces --if-present",
     "lint:docs": "node scripts/check-markdown-links.mjs",

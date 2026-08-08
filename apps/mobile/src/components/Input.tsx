@@ -56,7 +56,7 @@ export function Input({
     return (
         <View
             className={cn(
-                'w-full flex-row items-center gap-2 border border-border bg-background',
+                'w-full flex-row items-center gap-2 border border-input bg-background',
                 sizeVariants[inputSize],
                 editable === false && 'opacity-50',
                 className,

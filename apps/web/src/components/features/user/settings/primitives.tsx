@@ -82,7 +82,7 @@ export function HelpText({ children }: { children: React.ReactNode }) {
 /** Roadmap marker for a descriptor with `comingSoon: true`. */
 export function ComingSoon() {
   return (
-    <span className="inline-flex flex-shrink-0 items-center rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+    <span className="inline-flex flex-shrink-0 items-center rounded-full bg-muted px-2 py-0.5 text-2xs font-medium text-muted-foreground">
       Coming soon
     </span>
   );

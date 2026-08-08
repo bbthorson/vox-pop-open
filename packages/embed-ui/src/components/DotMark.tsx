@@ -114,7 +114,7 @@ export function DotMark({
                 <span
                     className={cn(
                         'absolute left-0 right-0 text-center pointer-events-none select-none',
-                        'font-heading font-bold uppercase text-[0.65rem] tracking-[0.18em]',
+                        'font-heading font-bold uppercase text-2xs tracking-[0.18em]',
                         tone === 'accent-warm' ? 'text-accent-warm/70' : 'text-ink-subtle',
                         labelPosClass
                     )}

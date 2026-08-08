@@ -1,6 +1,7 @@
 import js from '@eslint/js';
 import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
+import voxPop from '../../eslint-rules/index.mjs';
 
 /**
  * ESLint config for `@vox-pop/mobile`.
@@ -233,6 +234,39 @@ export default [
                     patterns: bannedPatterns,
                 },
             ],
+        },
+    },
+    /*
+     * Design-token discipline (specs/design-system.md § 6). The same class
+     * names work here — that's the point of the generated `@theme` block, so a
+     * class lifted from apps/web resolves unchanged — which means the same rule
+     * applies to the same strings.
+     *
+     * `src/theme.generated.ts` and `src/styles/tokens.css` are exempt: they ARE
+     * the hex, emitted from tokens.ts by `npm run theme`. Hand-editing them is
+     * already the thing the spec forbids, and `theme:check` is what enforces it.
+     *
+     * See the apps/web config for the token gaps these waited on.
+     */
+    {
+        files: ['app/**/*.{ts,tsx}', 'src/**/*.{ts,tsx}'],
+        // Tests use these class strings as fixtures — `cn.test.ts` asserts that
+        // tailwind-merge collapses `text-[13px]` against `text-sm`, which it
+        // can only do by naming the arbitrary value.
+        ignores: ['src/theme.generated.ts', '**/*.test.{ts,tsx}'],
+        plugins: { 'vox-pop': voxPop },
+        rules: {
+            'vox-pop/no-hardcoded-colors': 'error',
+            'vox-pop/no-arbitrary-font-size': 'error',
+        },
+    },
+    {
+        // Sanctioned exceptions, mirroring the web primitives they port:
+        // PanelHeader's Arvo small-caps title (§ 7) and StatusBadge's status
+        // treatment (§ 8). Both tokenize the size inside the component.
+        files: ['src/components/PanelHeader.tsx', 'src/components/StatusBadge.tsx'],
+        rules: {
+            'vox-pop/no-arbitrary-font-size': 'off',
         },
     },
     {

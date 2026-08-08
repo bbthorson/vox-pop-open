@@ -40,7 +40,7 @@ export function Segment<T extends string>({
             role="radiogroup"
             aria-label={ariaLabel}
             className={cn(
-                'inline-flex rounded-md border border-border p-0.5 bg-muted/30',
+                'inline-flex rounded-md border border-input p-0.5 bg-muted/30',
                 className,
             )}
         >

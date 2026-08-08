@@ -547,7 +547,7 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
                                                     src={user.avatarUrl || undefined}
                                                     alt=""
                                                 />
-                                                <AvatarFallback className="text-[10px] font-heading font-bold bg-surface-sunken text-ink-strong">
+                                                <AvatarFallback className="text-2xs font-heading font-bold bg-surface-sunken text-ink-strong">
                                                     {getInitials(user.displayName || user.handle)}
                                                 </AvatarFallback>
                                             </Avatar>

@@ -206,7 +206,7 @@ const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, cla
         </Button>
       )}
 
-      <p className="text-[11px] text-muted-foreground text-center">
+      <p className="text-2xs text-muted-foreground text-center">
         Don&apos;t have a Bluesky account?{' '}
         <a href="https://bsky.app" target="_blank" rel="noopener noreferrer" className="underline">
           Create one

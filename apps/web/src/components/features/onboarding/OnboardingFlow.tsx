@@ -54,7 +54,7 @@ export default function OnboardingFlow() {
             title={title}
             description={description}
         >
-            <Card className="shadow-xl bg-background/80 backdrop-blur-xl border-white/20 overflow-hidden relative">
+            <Card className="shadow-xl bg-background/80 backdrop-blur-xl border-border/50 overflow-hidden relative">
                 <StepProgressBar value={progressValue} aria-label="Onboarding progress" />
 
                 <CardContent className="pt-8 min-h-[300px] flex flex-col justify-center">

@@ -63,7 +63,7 @@ export function ActionSheet({ visible, onClose, title, items }: ActionSheetProps
                 accessibilityRole="button"
                 accessibilityLabel="Dismiss"
                 onPress={onClose}
-                className="flex-1 justify-end bg-black/50"
+                className="flex-1 justify-end bg-overlay/50"
             >
                 {/* An inner Pressable with no handler swallows taps that land
                     on the sheet itself, so pressing an item's padding does not

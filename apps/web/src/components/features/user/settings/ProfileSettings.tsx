@@ -216,8 +216,8 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
                     <User className="h-7 w-7 text-muted-foreground" />
                   </div>
                 )}
-                <div className="absolute inset-0 flex items-center justify-center rounded-full bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
-                  <Camera className="h-4 w-4 text-white" />
+                <div className="absolute inset-0 flex items-center justify-center rounded-full bg-overlay/40 opacity-0 transition-opacity group-hover:opacity-100">
+                  <Camera className="h-4 w-4 text-overlay-foreground" />
                 </div>
                 <input
                   type="file"

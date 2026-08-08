@@ -122,7 +122,7 @@ export function OtpInput({
                         onChange={e => handleChange(i, e.target.value)}
                         onKeyDown={e => handleKeyDown(i, e)}
                         disabled={isVerifying}
-                        className="w-11 h-13 rounded-xl border border-border bg-card text-center text-xl font-bold focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-colors disabled:opacity-50"
+                        className="w-11 h-13 rounded-xl border border-input bg-card text-center text-xl font-bold focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-colors disabled:opacity-50"
                         aria-label={`Digit ${i + 1}`}
                     />
                 ))}

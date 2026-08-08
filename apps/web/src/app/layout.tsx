@@ -23,8 +23,13 @@ const fontHeading = Arvo({
 // Sources of truth: brand.ts (hex) and manifest.json. Keep the three aligned.
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#F65831' },
-    { media: '(prefers-color-scheme: dark)', color: '#0A0F1A' },
+    // `theme-color` is read by the browser chrome before any stylesheet loads,
+    // so a CSS variable cannot resolve here. Mirrors BRAND_COLORS.primary /
+    // .bgDark, which brand.test.ts holds to the tokens.
+    // eslint-disable-next-line vox-pop/no-hardcoded-colors
+    { media: '(prefers-color-scheme: light)', color: '#d13610' },
+    // eslint-disable-next-line vox-pop/no-hardcoded-colors
+    { media: '(prefers-color-scheme: dark)', color: '#14110f' },
   ],
 };
 

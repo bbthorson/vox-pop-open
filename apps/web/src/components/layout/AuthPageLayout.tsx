@@ -19,7 +19,7 @@ export default function AuthPageLayout({ children, size = 'compact' }: AuthPageL
     <>
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only absolute left-2 top-2 z-50 bg-white text-black p-2 rounded shadow"
+        className="sr-only focus:not-sr-only absolute left-2 top-2 z-50 bg-background text-foreground p-2 rounded shadow"
       >
         Skip to main content
       </a>

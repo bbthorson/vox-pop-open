@@ -42,4 +42,16 @@ export default [
             }],
         },
     },
+    {
+        // The lockstep test runs under `node --test`, not in a browser — it
+        // reads tokens.css off disk and diffs it against the compiled TS.
+        files: ["*.test.mjs"],
+        languageOptions: {
+            globals: {
+                URL: "readonly",
+                console: "readonly",
+                process: "readonly",
+            },
+        },
+    },
 ];

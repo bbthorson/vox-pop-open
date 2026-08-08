@@ -164,7 +164,7 @@ export function promptCard({ title, description, handle, initials }: PromptCardI
             <div
                 style={{
                     fontSize: '22px',
-                    color: BRAND_COLORS.primary,
+                    color: BRAND_COLORS.primaryOnDark,
                     fontWeight: 600,
                     marginBottom: '8px',
                 }}
@@ -251,7 +251,7 @@ export function profileCard({
             <div
                 style={{
                     fontSize: '24px',
-                    color: BRAND_COLORS.primary,
+                    color: BRAND_COLORS.primaryOnDark,
                     fontWeight: 600,
                     marginBottom: shownBio ? '16px' : '8px',
                 }}

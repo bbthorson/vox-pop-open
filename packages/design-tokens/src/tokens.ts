@@ -52,6 +52,16 @@ export interface TokenSet {
     info: string;
     infoForeground: string;
 
+    /**
+     * Modal/sheet scrim. Deliberately near-black in BOTH schemes — a scrim's
+     * job is to suppress what's behind it, so it does not invert with the
+     * theme the way a surface does. Consumed with an alpha modifier
+     * (`bg-overlay/80`), never solid.
+     */
+    overlay: string;
+    /** Text/icons drawn directly on a scrim (e.g. an avatar hover affordance). */
+    overlayForeground: string;
+
     surfaceRaised: string;
     surfaceSunken: string;
     inkStrong: string;
@@ -62,27 +72,54 @@ export interface TokenSet {
     shadowEditorial: string;
 }
 
-/** Light, workspace register (`:root`). */
+/**
+ * Light, workspace register (`:root`).
+ *
+ * Shares the editorial register's hue family and ink ramp — the neutrals are
+ * warm (hue 20–36) rather than the cool navy/slate they used to be, and the
+ * accent is editorial's calmer gold. What stays workspace-specific is *density
+ * character*, not color: a brighter working surface than editorial's paper
+ * (99% vs 97%), a lighter `muted`, and the tighter 0.75rem radius.
+ *
+ * The warm ink ramp is also what closed audit finding D7. `mutedForeground` at
+ * 46.9% cool grey measured 4.75 on white — under AA before any row tint was
+ * applied, which is why the selected-row tint had nowhere to go. At 38% warm it
+ * measures 6.16 on the list pane, so the `/10` hover and `/15` selection tints
+ * now land at 5.73 and 5.52. See § 7 of specs/design-system.md.
+ */
 export const lightTokens: TokenSet = {
-    background: '0 0% 100%',
-    foreground: '222 47% 11%',
+    background: '36 30% 99%',
+    foreground: '20 20% 14%',
     card: '0 0% 100%',
-    cardForeground: '222 47% 11%',
+    cardForeground: '20 20% 14%',
     popover: '0 0% 100%',
-    popoverForeground: '222 47% 11%',
-    primary: '12 92% 58%',
+    popoverForeground: '20 20% 14%',
+    // 44% is the lightest coral that clears AA on all three grounds it has to
+    // sit on: white text over it (4.95), and the coral itself as link/icon text
+    // over the workspace page (4.85) and editorial paper (4.66). At the old 55%
+    // those were 3.57 / 3.50 / 3.36 — every one of them short.
+    primary: '12 86% 44%',
     primaryForeground: '0 0% 100%',
-    secondary: '30 20% 96%',
-    secondaryForeground: '222 47% 11.2%',
-    muted: '30 15% 96%',
-    mutedForeground: '215.4 16.3% 46.9%',
-    accent: '35 100% 50%',
-    accentForeground: '0 0% 100%',
+    secondary: '30 25% 96%',
+    secondaryForeground: '20 20% 14%',
+    muted: '30 25% 96%',
+    mutedForeground: '25 12% 38%',
+    accent: '32 70% 62%',
+    // Dark ink, not white. White on this accent measures 2.20 — the trap
+    // documented in D7. Warm near-black measures 7.60, which is what makes a
+    // solid `bg-accent` fill safe to use at all.
+    accentForeground: '20 25% 12%',
     destructive: '0 84.2% 60.2%',
     destructiveForeground: '0 0% 100%',
-    border: '30 20% 90%',
-    input: '30 20% 90%',
-    ring: '12 92% 58%',
+    border: '28 22% 88%',
+    // Control boundaries only. Held apart from `border` on purpose: `border`
+    // draws the decorative hairlines the dense lists are built on
+    // (`border-b border-border/50`), which want to stay quiet, while a control
+    // edge has to clear WCAG 1.4.11's 3:1 to identify the control at all.
+    // 52% is the lightest value doing that on every ground — the tightest is
+    // editorial's sunken surface, at 3.12.
+    input: '28 22% 52%',
+    ring: '12 86% 44%',
     radius: '0.75rem',
 
     success: '158 64% 42%',
@@ -92,38 +129,52 @@ export const lightTokens: TokenSet = {
     info: '199 89% 48%',
     infoForeground: '204 94% 94%',
 
+    overlay: '20 25% 8%',
+    overlayForeground: '0 0% 100%',
+
     surfaceRaised: '0 0% 100%',
-    surfaceSunken: '30 15% 96%',
-    inkStrong: '222 47% 11%',
-    inkMuted: '215 16% 47%',
-    inkSubtle: '215 16% 65%',
+    surfaceSunken: '30 25% 94%',
+    inkStrong: '20 25% 12%',
+    inkMuted: '25 14% 32%',
+    inkSubtle: '25 14% 42%',
     accentWarm: '20 75% 55%',
-    rule: '30 20% 82%',
+    rule: '28 18% 78%',
     shadowEditorial:
         '0 6px 24px -8px hsl(20 15% 15% / 0.08), 0 2px 6px -2px hsl(20 15% 15% / 0.04)',
 };
 
-/** Dark, workspace register (`.dark`). */
+/**
+ * Dark, workspace register (`.dark`).
+ *
+ * Warm espresso rather than the deep navy it used to be, matching the editorial
+ * dark register's family. It stays a step deeper than editorial throughout
+ * (7% page vs 9%, 12% raised vs 14%) — a dense two-pane dashboard needs more
+ * separation between the ground and the panels floating on it than a single
+ * column of prose does.
+ */
 export const darkTokens: TokenSet = {
-    background: '224 71% 4%',
-    foreground: '210 40% 98%',
-    card: '224 71% 4%',
-    cardForeground: '210 40% 98%',
-    popover: '224 71% 4%',
-    popoverForeground: '210 40% 98%',
-    primary: '14 90% 62%',
+    background: '24 14% 7%',
+    foreground: '32 28% 92%',
+    card: '24 14% 10%',
+    cardForeground: '32 28% 92%',
+    popover: '24 14% 10%',
+    popoverForeground: '32 28% 92%',
+    primary: '14 88% 62%',
     primaryForeground: '0 0% 10%',
-    secondary: '220 25% 14%',
-    secondaryForeground: '210 40% 98%',
-    muted: '220 25% 14%',
-    mutedForeground: '215 20.2% 65.1%',
-    accent: '38 100% 55%',
-    accentForeground: '0 0% 100%',
+    secondary: '24 14% 14%',
+    secondaryForeground: '32 28% 92%',
+    muted: '24 14% 14%',
+    mutedForeground: '32 14% 65%',
+    accent: '20 55% 55%',
+    // Same reasoning as the light register: dark ink on the accent (5.00)
+    // rather than white (1.90).
+    accentForeground: '20 25% 12%',
     destructive: '0 62.8% 45%',
     destructiveForeground: '210 40% 98%',
-    border: '220 25% 18%',
-    input: '220 25% 18%',
-    ring: '14 90% 62%',
+    border: '24 14% 20%',
+    // 44% — tightest ground is editorial dark's raised surface, at 3.17.
+    input: '24 14% 44%',
+    ring: '14 88% 62%',
     radius: '0.75rem',
 
     success: '158 60% 50%',
@@ -133,13 +184,16 @@ export const darkTokens: TokenSet = {
     info: '199 89% 56%',
     infoForeground: '204 94% 12%',
 
-    surfaceRaised: '220 25% 10%',
-    surfaceSunken: '224 71% 4%',
-    inkStrong: '210 40% 98%',
-    inkMuted: '215 20% 65%',
-    inkSubtle: '215 20% 45%',
-    accentWarm: '18 70% 60%',
-    rule: '220 25% 22%',
+    overlay: '20 25% 4%',
+    overlayForeground: '0 0% 100%',
+
+    surfaceRaised: '24 14% 12%',
+    surfaceSunken: '24 14% 5%',
+    inkStrong: '32 28% 94%',
+    inkMuted: '32 16% 72%',
+    inkSubtle: '32 12% 52%',
+    accentWarm: '20 70% 60%',
+    rule: '24 14% 24%',
     shadowEditorial:
         '0 6px 24px -8px hsl(0 0% 0% / 0.4), 0 2px 6px -2px hsl(0 0% 0% / 0.3)',
 };
@@ -160,19 +214,25 @@ export const editorialTokens: TokenSet = {
     cardForeground: '20 20% 14%',
     popover: '0 0% 100%',
     popoverForeground: '20 20% 14%',
-    primary: '12 86% 55%',
+    primary: '12 86% 44%',
     primaryForeground: '0 0% 100%',
     secondary: '30 30% 94%',
     secondaryForeground: '20 20% 14%',
     muted: '30 25% 94%',
     mutedForeground: '25 12% 38%',
     accent: '32 70% 62%',
-    accentForeground: '0 0% 100%',
+    accentForeground: '20 25% 12%',
     destructive: lightTokens.destructive, // inherited from :root — editorial doesn't redefine
     destructiveForeground: lightTokens.destructiveForeground,
     border: '28 22% 88%',
-    input: '28 22% 88%',
-    ring: '12 86% 55%',
+    // Control boundaries only. Held apart from `border` on purpose: `border`
+    // draws the decorative hairlines the dense lists are built on
+    // (`border-b border-border/50`), which want to stay quiet, while a control
+    // edge has to clear WCAG 1.4.11's 3:1 to identify the control at all.
+    // 52% is the lightest value doing that on every ground — the tightest is
+    // editorial's sunken surface, at 3.12.
+    input: '28 22% 52%',
+    ring: '12 86% 44%',
     radius: '1rem',
 
     success: lightTokens.success, // inherited from :root
@@ -182,11 +242,17 @@ export const editorialTokens: TokenSet = {
     info: lightTokens.info,
     infoForeground: lightTokens.infoForeground,
 
+    overlay: lightTokens.overlay, // inherited from :root — scrims are register-agnostic
+    overlayForeground: lightTokens.overlayForeground,
+
     surfaceRaised: '0 0% 100%',
     surfaceSunken: '30 25% 94%',
     inkStrong: '20 25% 12%',
     inkMuted: '25 14% 32%',
-    inkSubtle: '25 14% 55%',
+    // Darkened from 55% (3.13:1 on the warm-paper background — failed AA for
+    // the 12px EditorialMeta labels) to 42% (4.96:1). tokens.css carried this
+    // fix; this twin was left behind until the lockstep test caught it.
+    inkSubtle: '25 14% 42%',
     accentWarm: '20 75% 55%',
     rule: '28 18% 78%',
     shadowEditorial:
@@ -217,11 +283,12 @@ export const darkEditorialTokens: TokenSet = {
     muted: '24 14% 14%',
     mutedForeground: '32 14% 65%',
     accent: '20 55% 55%',
-    accentForeground: '0 0% 100%',
+    accentForeground: '20 25% 12%',
     destructive: darkTokens.destructive, // inherited from .dark
     destructiveForeground: darkTokens.destructiveForeground,
     border: '24 14% 20%',
-    input: '24 14% 20%',
+    // 44% — tightest ground is editorial dark's raised surface, at 3.17.
+    input: '24 14% 44%',
     ring: '14 88% 62%',
     radius: editorialTokens.radius, // inherited from .theme-editorial
 
@@ -231,6 +298,9 @@ export const darkEditorialTokens: TokenSet = {
     warningForeground: darkTokens.warningForeground,
     info: darkTokens.info,
     infoForeground: darkTokens.infoForeground,
+
+    overlay: darkTokens.overlay, // inherited from .dark
+    overlayForeground: darkTokens.overlayForeground,
 
     surfaceRaised: '24 14% 14%',
     surfaceSunken: '24 14% 7%',

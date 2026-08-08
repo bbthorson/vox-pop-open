@@ -22,23 +22,35 @@
 // =============================================================================
 
 /**
- * Light-mode hex colors derived from globals.css HSL variables.
+ * Hex conversions of the design tokens, for the surfaces that have no cascade
+ * to read: OG images (rendered server-side by satori), the web manifest, and
+ * browser `theme-color`.
  *
- * These are used for OG images, which always render in dark mode
- * (dark background + light text) regardless of user preference.
+ * OG cards always render dark regardless of user preference, so they draw from
+ * the DARK token set for anything sitting on the card ground — but a coral
+ * *fill* under white text still needs the light-register coral, because white
+ * on the dark-register coral is only 2.89. Hence the two coral entries: they
+ * are one brand color in its two register expressions, not two brands.
+ *
+ * `brand.test.ts` asserts every derived value against `tokens.ts`, so these
+ * cannot drift the way they did before (primary was one rounding step off, and
+ * bgDark was left behind entirely when the dark background changed).
  */
 export const BRAND_COLORS = {
     /**
-     * Primary coral — hsl(12 92% 58%).
-     * This is the canonical brand coral used for OG images, mobile, and
-     * cross-platform contexts. The `.theme-editorial` register on public
-     * web pages uses a slightly deeper expression (hsl(12 86% 55%)) that
-     * reads better against warm paper; it is the same brand color in a
-     * different context, not a second brand.
+     * Brand coral, light register — hsl(12 86% 44%).
+     * Use as a FILL with `textLight` on it (4.95:1). This is the canonical
+     * brand coral: the app icon tile, primary buttons, the manifest color.
      */
-    primary: '#F65831',
-    /** Dark background — hsl(224 71% 4%) */
-    bgDark: '#0A0F1A',
+    primary: '#d13610',
+    /**
+     * Brand coral, dark register — hsl(14 88% 62%).
+     * Use as TEXT on `bgDark` (6.49:1). The light coral as text on the dark
+     * card measures 3.79 and fails AA, which is what this exists to avoid.
+     */
+    primaryOnDark: '#f37149',
+    /** Dark background — hsl(24 14% 7%) */
+    bgDark: '#14110f',
     /** Light text — white */
     textLight: '#FFFFFF',
     /** Muted text — used for descriptions, secondary info */

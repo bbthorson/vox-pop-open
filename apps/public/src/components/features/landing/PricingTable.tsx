@@ -207,7 +207,7 @@ export default function PricingTable() {
                                 Creator Pro
                             </span>
                             {/* This tier isn't purchasable yet — see `comingSoon` in content/plans.ts. */}
-                            <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mt-0.5">
+                            <span className="block text-2xs font-semibold uppercase tracking-wider text-muted-foreground mt-0.5">
                                 Coming soon
                             </span>
                         </th>

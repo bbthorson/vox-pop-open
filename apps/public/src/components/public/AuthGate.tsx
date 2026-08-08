@@ -264,7 +264,7 @@ export function AuthGate({
                             is restored from the retired DialPad, which held the
                             only version of it and stopped rendering when this
                             gate moved to the shared PhoneInput. */}
-                        <p className="text-[11px] text-ink-subtle text-center leading-snug">
+                        <p className="text-2xs text-ink-subtle text-center leading-snug">
                             By verifying, you agree the creator may contact you
                             about their content, per our{' '}
                             <a
@@ -286,13 +286,13 @@ export function AuthGate({
                             </a>
                             .
                         </p>
-                        <p className="text-[11px] text-ink-subtle text-center">
+                        <p className="text-2xs text-ink-subtle text-center">
                             Protected by reCAPTCHA{' '}
                             <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Privacy</a>
                             {' · '}
                             <a href="https://policies.google.com/terms" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Terms</a>
                         </p>
-                        <p className="text-[11px] text-ink-subtle text-center">
+                        <p className="text-2xs text-ink-subtle text-center">
                             VoIP numbers (e.g. Google Voice) are not supported.
                         </p>
                     </motion.div>

@@ -47,16 +47,21 @@ const DIMENSIONS: Record<AspectRatio, { width: number; height: number }> = {
 // Keep in sync with packages/ui/src/config/brand.ts (canonical reference).
 // FFmpeg uses 0x prefix format instead of # prefix.
 const BRAND = {
-    /** Primary coral — hsl(12 92% 58%) = #F65831 */
-    primaryHex: "0xF65831",
-    /** Dark background — hsl(224 71% 4%) = #0A0F1A */
-    bgHex: "0x0A0F1A",
+    /** Primary coral, light register — hsl(12 86% 44%) = #d13610. Fills only. */
+    primaryHex: "0xD13610",
+    /** Dark background — hsl(24 14% 7%) = #14110f */
+    bgHex: "0x14110F",
     /** Light text */
     textLight: "0xFFFFFF",
     /** Muted text */
     textMuted: "0x999999",
-    /** CTA text — primary color */
-    textCta: "0xF65831",
+    /**
+     * CTA text — the DARK-register coral (hsl(14 88% 62%) = #f37149), because
+     * this is coral drawn as text on `bgHex`. The light-register coral there
+     * measures 3.79 and fails AA; this measures 6.49. Mirrors
+     * BRAND_COLORS.primaryOnDark.
+     */
+    textCta: "0xF37149",
     /** Domain for video CTA overlay */
     domain: process.env.APP_DOMAIN || "voxpop.audio",
 };

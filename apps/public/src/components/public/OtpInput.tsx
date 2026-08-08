@@ -159,7 +159,7 @@ export function OtpInput({
                         // the boxes collapsed to line-height (~30px, squashed
                         // against the rounded-xl radius and under a comfortable
                         // touch target).
-                        className="w-11 h-14 rounded-xl border border-border bg-card text-center text-xl font-bold focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-colors disabled:opacity-50"
+                        className="w-11 h-14 rounded-xl border border-input bg-card text-center text-xl font-bold focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-colors disabled:opacity-50"
                         aria-label={`Digit ${i + 1}`}
                     />
                 ))}

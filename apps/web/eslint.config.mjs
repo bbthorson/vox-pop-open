@@ -31,6 +31,37 @@ const config = [
             "@typescript-eslint/no-empty-object-type": "warn"
         }
     },
+    // Design-token discipline (specs/design-system.md § 6). Colors come from
+    // packages/design-tokens; type comes from the standard Tailwind scale.
+    //
+    // These shipped at `warn` for exactly one commit, while the two token gaps
+    // behind the backlog got filled: `--overlay`/`--overlay-foreground` for the
+    // modal and sheet scrims that had been reaching for `bg-black/40`, and a
+    // `text-2xs` step for the fine print that had been split between
+    // `text-[10px]` and `text-[11px]`. Both exist now and the backlog is at
+    // zero, so they're errors — a new violation is a build failure, not a line
+    // of scrollback.
+    {
+        files: ["src/**/*.{ts,tsx}"],
+        // Tests legitimately name class strings as fixtures (asserting a
+        // tailwind-merge collapse, or that a component rendered a given class).
+        ignores: ["src/**/*.test.{ts,tsx}"],
+        plugins: { "vox-pop": voxPop },
+        rules: {
+            "vox-pop/no-hardcoded-colors": "error",
+            "vox-pop/no-arbitrary-font-size": "error",
+        },
+    },
+    {
+        // Sanctioned exception (§ 7): PanelHeader's Arvo small-caps title is
+        // `text-[0.8125rem]`/`tracking-[0.08em]`, tokenized in the primitive so
+        // no caller ever restates it. The spec names this as the one allowed
+        // arbitrary type size in the workspace register.
+        files: ["src/components/layout/PanelHeader.tsx"],
+        rules: {
+            "vox-pop/no-arbitrary-font-size": "off",
+        },
+    },
     // Response-envelope contract on apps/web's surviving same-origin routes
     // (auth + AT Protocol OAuth). Both rules together enforce the same
     // `{ success, data }` / `{ success: false, error }` shape core-api uses, so

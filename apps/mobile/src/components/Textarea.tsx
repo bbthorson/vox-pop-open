@@ -29,7 +29,7 @@ export function Textarea({ className, editable, ...props }: TextareaProps) {
             editable={editable}
             placeholderTextColor={colors.mutedForeground}
             className={cn(
-                'min-h-[80px] w-full rounded-md border border-border bg-background px-4 py-3 text-base text-foreground',
+                'min-h-[80px] w-full rounded-md border border-input bg-background px-4 py-3 text-base text-foreground',
                 editable === false && 'opacity-50',
                 className,
             )}

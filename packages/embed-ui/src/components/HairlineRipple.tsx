@@ -8,6 +8,9 @@ import React, { useEffect, useRef } from 'react';
  * where design-tokens CSS hasn't loaded). Hex matches the brand `primary`;
  * keep aligned if the brand color shifts.
  */
+// This IS the getComputedStyle fallback; resolving the variable is the very
+// thing it stands in for, so it cannot itself read a token.
+// eslint-disable-next-line vox-pop/no-hardcoded-colors
 const FALLBACK_PRIMARY = '#F65831';
 
 // Animation tuning constants

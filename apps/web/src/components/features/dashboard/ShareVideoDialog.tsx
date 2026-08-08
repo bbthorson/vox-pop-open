@@ -159,7 +159,7 @@ function CompleteDisplay({
       <video
         src={videoUrl}
         controls
-        className="w-full max-h-[300px] rounded-lg bg-black"
+        className="w-full max-h-[300px] rounded-lg bg-overlay"
         preload="metadata"
       />
       {cached && (

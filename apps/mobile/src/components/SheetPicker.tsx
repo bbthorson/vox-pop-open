@@ -59,7 +59,7 @@ export function SheetPicker({
                 testID={testID}
                 onPress={() => setIsOpen(true)}
                 className={cn(
-                    'h-9 flex-row items-center gap-1.5 rounded-xl border border-border bg-background px-3 active:bg-accent/10',
+                    'h-9 flex-row items-center gap-1.5 rounded-xl border border-input bg-background px-3 active:bg-accent/10',
                     className,
                 )}
             >

@@ -1,5 +1,6 @@
 import js from "@eslint/js";
 import tseslint from "typescript-eslint";
+import voxPop from "../../eslint-rules/index.mjs";
 
 /**
  * ESLint config for `@vox-pop/embed-ui`.
@@ -98,6 +99,22 @@ export default [
                     caughtErrorsIgnorePattern: "^_",
                 },
             ],
+        },
+    },
+    // Design-token discipline (specs/design-system.md § 6). This package is
+    // register-agnostic on purpose — DotMark/ListenDot/HairlineRipple read
+    // whatever `--primary`/`--surface-raised` is in scope — which makes
+    // hardcoding a color here worse than elsewhere: it would pin one register's
+    // value into a component both registers render. See the apps/web config for
+    // the token gaps these waited on.
+    {
+        files: ["src/**/*.{ts,tsx}"],
+        // Tests name class strings as fixtures; exempt them.
+        ignores: ["src/**/*.test.{ts,tsx}"],
+        plugins: { "vox-pop": voxPop },
+        rules: {
+            "vox-pop/no-hardcoded-colors": "error",
+            "vox-pop/no-arbitrary-font-size": "error",
         },
     },
 ];

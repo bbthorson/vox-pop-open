@@ -83,7 +83,7 @@ function ChannelRow({ channel }: { channel: ChannelView }) {
                 </div>
                 <p className="text-xs text-muted-foreground mt-0.5">{channel.description}</p>
                 {channel.dependsOn === 'bluesky-identity' && !channel.enabled && (
-                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                    <p className="text-2xs text-muted-foreground mt-0.5">
                         Needs a linked Bluesky identity (see Account &amp; security).
                     </p>
                 )}

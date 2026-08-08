@@ -85,11 +85,28 @@ export const preset: Partial<Config> = {
                     raised: 'hsl(var(--surface-raised))',
                     sunken: 'hsl(var(--surface-sunken))',
                 },
+                overlay: {
+                    DEFAULT: 'hsl(var(--overlay))',
+                    foreground: 'hsl(var(--overlay-foreground))',
+                },
                 rule: 'hsl(var(--rule))',
                 'accent-warm': 'hsl(var(--accent-warm))',
                 border: 'hsl(var(--border))',
                 input: 'hsl(var(--input))',
                 ring: 'hsl(var(--ring))',
+            },
+            fontSize: {
+                /**
+                 * Fine print — the step below `text-xs` (12px) that the scale
+                 * was missing. Its absence is why a dozen call sites had
+                 * reached for `text-[10px]` and `text-[11px]`: two
+                 * indistinguishable one-offs for the same role. One token
+                 * replaces both.
+                 *
+                 * For legal/meta text only. Anything a user has to read
+                 * comfortably starts at `text-xs`.
+                 */
+                '2xs': ['0.6875rem', { lineHeight: '1rem' }],
             },
             borderRadius: {
                 xl: '0.75rem',

@@ -1,5 +1,6 @@
 import js from "@eslint/js";
 import tseslint from "typescript-eslint";
+import voxPop from "../../eslint-rules/index.mjs";
 
 const config = [
     {
@@ -22,6 +23,20 @@ const config = [
         files: ["*.mjs", "*.ts"],
         languageOptions: {
             globals: { process: "readonly", console: "readonly" },
+        },
+    },
+    // Design-token discipline (specs/design-system.md § 6). apps/public is the
+    // editorial register, so its colors come from the `.theme-editorial`
+    // overlay's ink/rule/surface ramp — same rule, different token names.
+    // See the apps/web config for the token gaps these waited on.
+    {
+        files: ["src/**/*.{ts,tsx}"],
+        // Tests name class strings as fixtures; exempt them.
+        ignores: ["src/**/*.test.{ts,tsx}"],
+        plugins: { "vox-pop": voxPop },
+        rules: {
+            "vox-pop/no-hardcoded-colors": "error",
+            "vox-pop/no-arbitrary-font-size": "error",
         },
     },
     {

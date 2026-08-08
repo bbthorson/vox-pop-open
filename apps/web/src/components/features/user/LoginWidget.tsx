@@ -583,13 +583,13 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
                 Dev Login (555-555-5555)
               </Button>
             )}
-            <p className="text-[10px] text-muted-foreground text-center">
+            <p className="text-2xs text-muted-foreground text-center">
               Protected by reCAPTCHA{' '}
               <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" className="underline">Privacy</a>
               {' · '}
               <a href="https://policies.google.com/terms" target="_blank" rel="noopener noreferrer" className="underline">Terms</a>
             </p>
-            <p className="text-[10px] text-muted-foreground text-center">
+            <p className="text-2xs text-muted-foreground text-center">
               VoIP numbers (e.g. Google Voice) are not supported.
             </p>
           </motion.div>
@@ -663,7 +663,7 @@ const LoginWidget: React.FC<LoginWidgetProps> = ({
                 {isLoading ? <Loader2 className="animate-spin h-5 w-5" /> : 'Continue'}
               </Button>
             </div>
-            <p className="text-[11px] text-muted-foreground text-center">
+            <p className="text-2xs text-muted-foreground text-center">
               Skipping will show you as &quot;Anonymous&quot;
             </p>
           </form>

@@ -12,10 +12,10 @@ last_validated: 2026-07-16
 register: workspace
 foundation: packages/design-tokens/src/tokens.css
 colors:
-  primary: "12 92% 58%"         # Warm coral
-  accent: "35 100% 50%"         # Golden orange
-  background: "0 0% 100%"
-  foreground: "222 47% 11%"
+  primary: "12 86% 55%"         # Warm coral
+  accent: "32 70% 62%"          # Warm gold
+  background: "36 30% 99%"
+  foreground: "20 20% 14%"
   destructive: "0 84.2% 60.2%"
   success: "158 64% 42%"
   warning: "38 92% 50%"
@@ -66,10 +66,19 @@ Establish a professional, high-density "Dashboard" architecture inspired by mode
 **Source of truth:** `packages/design-tokens/src/tokens.ts` and its CSS twin
 `packages/design-tokens/src/tokens.css`. Nothing else defines a palette value.
 
-- **Light mode:** clean white/warm-gray scale.
-- **Dark mode:** deep navy/zinc (not pure black).
-- **Primary:** warm coral `12 92% 58%` — *not* blue. Accent is golden orange
-  `35 100% 50%`.
+- **Light mode:** warm near-white paper (`36 30% 99%`) over a warm ink ramp.
+- **Dark mode:** warm espresso (`24 14% 7%`) — not navy, not pure black.
+- **Primary:** warm coral `12 86% 55%` — *not* blue. Accent is warm gold
+  `32 70% 62%`.
+
+**The two registers share a palette family.** As of the workspace recolor, the
+workspace register uses editorial's hue family (warm, hue 20–36), its ink ramp,
+and its primary/accent values. What still separates them is *density character*,
+not color: a brighter working surface in light (99% vs editorial's 97% paper), a
+deeper ground in dark (7% vs 9%), a lighter `muted`, and the tighter `0.75rem`
+radius against editorial's `1rem`. The registers remain separate scopes — the
+rule about never applying `.theme-editorial` inside dashboard routes still
+holds — they simply no longer disagree about what color things are.
 
 Values are stored as bare HSL fragments (`12 92% 58%`) so they can be consumed
 as `hsl(var(--primary))`. Each consumer reads that one source differently:
@@ -143,6 +152,42 @@ To maintain a consistent and high-density view across both mobile and desktop en
 
 The Vox Pop brand identity is built around **two dots** — representing two people in async conversation. The dots are disconnected (async, not real-time) but paired, like the circles of a phone handset or tin cans on a string.
 
+### The mark
+
+The app icon **is** the two dots, using `DotMark`'s own vocabulary so the logo
+and the product speak one language:
+
+| position | variant | meaning |
+|---|---|---|
+| top | `filled` | "content lives here" — the prompt, already recorded |
+| bottom | `ring` | "awaiting content" — your reply, not yet given |
+
+That asymmetry states the whole product in one glyph: someone spoke, your turn.
+The dots do not touch and there is no connector — they are "disconnected but
+paired", so the gap is generous on purpose. At small sizes the silhouette
+resolves to a colon, the delimiter this section already calls brandable.
+
+It replaced a generic audio waveform, which said nothing about the product —
+every podcast app has a waveform and none of them mean async conversation by it.
+
+**Generated, never hand-drawn:** `scripts/generate-icons.mjs` emits the SVG from
+`BRAND_COLORS.primary` and renders every PNG/ICO from it.
+
+```bash
+npm run icons          # rewrite the SVG + PNG + ICO set
+npm run icons:check    # CI: fails if the committed set is stale
+```
+
+Hand-editing `favicon.svg` or the `icons/` PNGs is how the old mark ended up
+carrying `#F65831` two token changes after that value stopped existing. The one
+sanctioned divergence is the 16px ICO entry, which uses a solid reply dot: at
+that size the ring's counter falls under a device pixel and fills in, so the
+mark reads as a smudge. Optical correction, documented in the generator.
+
+`apps/mobile/assets/*` is **not** covered — that is different artwork (cream/
+light-orange, plus a separately padded Android adaptive icon) and still carries
+the pre-recolor coral. It wants its own pass.
+
 ### Visual Metaphor
 
 The two dots are the UI. On the public prompt page (`/@handle/promptId`), the page **is** the brand:
@@ -201,6 +246,26 @@ variable out of the react-native-css store.
 - **Text sizes**: Use standard Tailwind only (`text-xs`, `text-sm`, `text-base`, `text-lg`). Never use `text-[Npx]`.
 - **Colors**: Use CSS variables via Tailwind (`text-primary`, `bg-success`, `text-destructive`, `bg-warning`). Never hardcode colors like `text-green-600` or `bg-red-500`, and never write a raw hex literal in a component.
   - **On mobile** the same class names work — that is the point of the generated `@theme` block, so a class lifted from `apps/web` resolves unchanged. Import the wrapped primitives from `@/tw` (plain `react-native` exports ignore `className`). When an API demands a JS color string rather than a class — `tabBarActiveTintColor`, a lucide icon `color` — use `themeFor(useColorScheme())` from `@/theme.generated`, not a literal.
+- **`--border` vs `--input`**: these are two different jobs and hold two
+  different values. Do not use one for the other.
+  - `border-border` — **decoration**: card edges, panel chrome, the
+    `border-b border-border/50` hairlines the dense lists are built on. Quiet
+    on purpose (1.28 against the page); it is separating regions, not
+    identifying anything.
+  - `border-input` — **control boundaries**: inputs, textareas, selects,
+    outline buttons, OTP cells, segmented controls. WCAG 1.4.11 asks 3:1 of the
+    visual information that identifies a UI component, and our controls use
+    `bg-background` — the same fill as the page behind them — so the border is
+    the *only* thing saying "this is a field". Values are chosen as the lightest
+    that clear 3:1 on every ground a control can sit on, editorial's sunken
+    surface being the tightest at 3.12 (light) / 3.17 (dark).
+
+  They were the same value until the split, which is exactly why call sites
+  drifted across the line invisibly — `input.tsx` was on `border-border` while
+  `select.tsx` was on `border-input`, and nothing looked wrong because the two
+  resolved identically. If you add a control, use `border-input`; if you find
+  yourself softening a control's edge or focus ring with an alpha modifier,
+  that's the same bug in a new place.
 - **Z-index layers**: 10 (panels), 20 (side overlays), 30 (sticky headers, mobile panes), 40 (sidebars), 50 (modals/dialogs/dropdowns).
 - **Panel headers**: Always `h-12` with `PanelHeader` component.
 
@@ -261,25 +326,31 @@ interface DashboardListRowProps {
 - Selection treatment: `bg-accent/15` + `border-l-primary` on a 2px left rail. A `border-l-2 border-l-transparent` baseline always reserves the 2px so layout doesn't shift when state flips.
 - Hover (interactive rows only): `bg-accent/10` — deliberately lighter than the selected tint, so a hovered row never outweighs the selected one.
 
-> **Tints, never the raw `--accent`.** In this system `--accent` is the brand
-> golden orange (`35 100% 50%`), not the muted highlight shadcn's `bg-accent`
-> normally denotes. Filling a row with it puts `text-muted-foreground` metadata
-> at **2.16:1** — selecting a row made it *less* legible than leaving it alone
-> (audit finding **D7**). Pairing `text-accent-foreground` is not the escape
-> hatch: white on this accent measures **2.20:1**. Measured against
-> `--surface-raised` (the list-pane background), `muted-foreground` contrast:
+> **Tints, never the raw `--accent`.** In this system `--accent` is a brand
+> warm gold, not the muted highlight shadcn's `bg-accent` normally denotes.
+> Filling a row with it puts `text-muted-foreground` metadata far below AA —
+> selecting a row made it *less* legible than leaving it alone (audit finding
+> **D7**). Measured against `--surface-raised` (the list-pane background),
+> `muted-foreground` contrast, before and after the workspace recolor:
 >
-> | background | light | dark |
+> | background | light (was → now) | dark (was → now) |
 > |---|---|---|
-> | unselected baseline | 4.76 | 6.99 |
-> | `bg-accent/10` (hover) | 4.38 | 5.85 |
-> | `bg-accent/15` (selected) | 4.22 | 5.28 |
-> | `bg-accent` (before) | **2.16** | **1.35** |
+> | unselected baseline | 4.75 → **6.16** | 6.98 → **6.98** |
+> | `bg-accent/10` (hover) | 4.38 → **5.73** | 5.85 → **6.10** |
+> | `bg-accent/15` (selected) | 4.21 → **5.52** | 5.24 → **5.66** |
+> | `bg-accent` (solid fill) | 2.16 → 2.81 | 1.35 → 1.40 |
 >
-> Dark mode was the worse offender at 1.35:1 — effectively unreadable.
-> Selection still sits a little under the 4.5 AA line in light mode, because
-> `--muted-foreground` on plain white is only 4.76 to begin with; closing that
-> last gap means darkening the token, which is a separate, app-wide change.
+> Two things changed. `--muted-foreground` moved from a cool `215 16% 47%` to a
+> warm `25 12% 38%`, which is the app-wide token darkening this note used to
+> defer; and `--accent` dropped from a saturated `35 100% 50%` to `32 70% 62%`.
+> Together those put both tints comfortably over AA in both schemes — the hover
+> and selected states are no longer a contrast compromise.
+>
+> **A solid `bg-accent` fill is still not for metadata** (2.81 / 1.40). What
+> changed is that it now has a safe pairing: `--accent-foreground` is warm
+> near-black rather than white, measuring **7.60** light and **5.00** dark
+> against the accent. So a filled accent surface is legible if — and only if —
+> its text uses `text-accent-foreground`. Rows use tints regardless.
 >
 > The 2px `border-l-primary` rail — not the fill — is what actually signals
 > selection, which is why a light tint is sufficient.
