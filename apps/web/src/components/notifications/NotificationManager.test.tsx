@@ -27,7 +27,7 @@ const { isFcmSupported, onMessage, getMessaging } = vi.hoisted(() => ({
     getMessaging: vi.fn(() => ({})),
 }));
 
-vi.mock('@vox-pop/web-auth/lib/firebase/client', () => ({
+vi.mock('@vox-pop/web-auth/lib/firebase/messaging-client', () => ({
     isFcmSupported,
     onMessage,
     getMessaging,

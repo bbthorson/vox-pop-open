@@ -1,5 +1,38 @@
 import { NextResponse } from 'next/server';
 import { SESSION_COOKIE_NAME, SESSION_DURATION_SECONDS } from '@vox-pop/web-api/constants';
+import { BROWSER_TOKEN_COOKIE_NAME } from '@/lib/auth/server-login';
+
+/**
+ * Ask the BFF for an opaque browser session. Best-effort: dev-login predates
+ * the BFF and must still work when it isn't running (the emulators-only path),
+ * so a failure here logs and returns null rather than breaking local sign-in.
+ */
+async function mintDevBrowserToken(uid: string): Promise<string | null> {
+    const base = process.env.VOXPOP_API_BASE_URL;
+    const systemToken = process.env.SYSTEM_AUTH_TOKEN;
+    if (!base || !systemToken) return null;
+
+    try {
+        const res = await fetch(`${base.replace(/\/$/, '')}/api/v1/system/auth/browser-session`, {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${systemToken}`,
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ uid }),
+            signal: AbortSignal.timeout(5_000),
+        });
+        if (!res.ok) {
+            console.warn('[dev-login] browser-session mint returned', res.status);
+            return null;
+        }
+        const body = await res.json();
+        return body?.data?.token ?? null;
+    } catch (err) {
+        console.warn('[dev-login] browser-session mint failed', err);
+        return null;
+    }
+}
 
 // Test user configuration
 const TEST_USER = {
@@ -107,7 +140,16 @@ export async function POST() {
             expiresIn: SESSION_DURATION_SECONDS * 1000,
         });
 
-        // Step 6: Set cookie and return success with custom token for client-side auth
+        // Step 6: Mint the opaque browser token, so dev-login produces the same
+        // pair of credentials as the real AT Protocol login (identity phase 1):
+        // an HttpOnly session cookie for RSC, plus a readable bearer for
+        // `authenticatedApi`. Without this, local dev would be the only
+        // environment still depending on the browser's Firebase SDK.
+        const browserToken = await mintDevBrowserToken(TEST_USER.uid);
+
+        // Step 7: Set cookies and return success. `customToken` is still
+        // returned for the moment because the dev-login *page* signs in with it;
+        // that call goes away with the rest of the browser Firebase SDK.
         const response = NextResponse.json({
             status: 'success',
             customToken,
@@ -124,6 +166,16 @@ export async function POST() {
             path: '/',
             sameSite: 'lax',
         });
+
+        if (browserToken) {
+            response.cookies.set(BROWSER_TOKEN_COOKIE_NAME, browserToken, {
+                maxAge: SESSION_DURATION_SECONDS,
+                httpOnly: false, // Readable — sent as a Bearer header.
+                secure: false,
+                path: '/',
+                sameSite: 'lax',
+            });
+        }
 
         console.log('[dev-login] Successfully logged in as test user');
         return response;

@@ -27,6 +27,12 @@ vi.mock('../../../lib/firebase-admin.js', () => ({
     isUsingEmulator: () => false,
 }));
 
+vi.mock('../../outbound/firebase/otp-sessions.js', () => ({
+    createOtpSession: vi.fn(),
+    isOtpSessionToken: () => false,
+    resolveOtpSession: vi.fn(),
+}));
+
 process.env.LOG_LEVEL = 'silent';
 // 32-char token — meets the minimum length requirement enforced by system-auth
 // middleware (L1 security hardening). Tests that verify auth rejection use a
@@ -34,6 +40,7 @@ process.env.LOG_LEVEL = 'silent';
 process.env.SYSTEM_AUTH_TOKEN = 'test-system-token-abcdef-1234567'; // 32 chars
 
 const { app } = await import('../../../app.js');
+const { createOtpSession } = await import('../../outbound/firebase/otp-sessions.js');
 
 const withSystemAuth = (extra: Record<string, string> = {}) => ({
     authorization: 'Bearer test-system-token-abcdef-1234567',
@@ -168,5 +175,62 @@ describe('POST /api/v1/system/auth/mint-session-cookie', () => {
         });
 
         expect(res.headers.get('x-request-id')).toBe('trace-me');
+    });
+});
+
+/**
+ * `POST /browser-session` — the opaque bearer apps/web's browser carries in
+ * place of a Firebase ID token (identity phase 1). Same system-auth posture as
+ * the mint endpoint above: it takes a uid outright, so an end user reaching it
+ * could mint a session for anyone.
+ */
+describe('POST /api/v1/system/auth/browser-session', () => {
+    beforeEach(() => {
+        vi.mocked(createOtpSession).mockReset();
+    });
+
+    const call = (body: unknown, headers: Record<string, string> = withSystemAuth()) =>
+        app().request('/api/v1/system/auth/browser-session', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(body),
+        });
+
+    it('401s without system auth, without minting a session', async () => {
+        const res = await call({ uid: 'u-1' }, { 'content-type': 'application/json' });
+
+        expect(res.status).toBe(401);
+        expect(createOtpSession).not.toHaveBeenCalled();
+    });
+
+    it('401s with a user bearer rather than the system token', async () => {
+        const res = await call(
+            { uid: 'u-1' },
+            { authorization: 'Bearer some-user-token', 'content-type': 'application/json' },
+        );
+
+        expect(res.status).toBe(401);
+        expect(createOtpSession).not.toHaveBeenCalled();
+    });
+
+    it('mints an opaque session for the requested uid', async () => {
+        const expiresAt = new Date('2026-09-07T00:00:00.000Z');
+        vi.mocked(createOtpSession).mockResolvedValueOnce({ token: 'vps_tok', expiresAt });
+
+        const res = await call({ uid: 'u-1' });
+
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({
+            success: true,
+            data: { token: 'vps_tok', expiresAt: expiresAt.toISOString() },
+        });
+        expect(createOtpSession).toHaveBeenCalledWith('u-1');
+    });
+
+    it('400s on a missing uid', async () => {
+        const res = await call({});
+
+        expect(res.status).toBe(400);
+        expect(createOtpSession).not.toHaveBeenCalled();
     });
 });

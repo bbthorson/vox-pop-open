@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
 import { mintSessionCookie } from '../../outbound/firebase/user-auth.js';
+import { createOtpSession } from '../../outbound/firebase/otp-sessions.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { logger } from '../../../lib/logger.js';
 
@@ -118,6 +119,57 @@ app.post('/mint-session-cookie', requireSystemAuth(), async (c) => {
         }
         throw err;
     }
+});
+
+const BrowserSessionRequestSchema = z.object({
+    uid: z.string().min(1),
+});
+
+/**
+ * `POST /api/v1/system/auth/browser-session` — issue the opaque bearer token
+ * that apps/web's browser code carries as `Authorization: Bearer`.
+ *
+ * The other half of taking the Firebase client SDK out of apps/web (identity
+ * phase 1). Two credentials come out of one login, split by where each is
+ * presented:
+ *
+ *   - the **session cookie** (minted above) is what RSC verifies offline on
+ *     every gated render, and stays HttpOnly;
+ *   - this **opaque token** is what the browser sends to the BFF, replacing the
+ *     Firebase ID token that only the client SDK could mint or refresh.
+ *
+ * It is deliberately the *same* credential apps/public responders already
+ * carry: `sessionVerifier` resolves any `vps_` token by server-side record
+ * lookup, so every `requireAuth` route accepts this with no change. The storage
+ * module is still named for OTP because the Firestore collection is — the
+ * mechanism was never phone-specific, only its first caller was.
+ *
+ * **System-auth, not user-auth, and it takes a `uid` outright** — so it must
+ * never be reachable by an end user, exactly like `mint-session-cookie` above.
+ * The only caller is apps/web's AT Protocol callback, which has just verified
+ * the OAuth exchange with the user's PDS.
+ */
+app.post('/browser-session', requireSystemAuth(), async (c) => {
+    let body: unknown;
+    try {
+        body = await c.req.json();
+    } catch {
+        return c.json(errorEnvelope(c, 'Invalid JSON body'), 400);
+    }
+
+    const validation = BrowserSessionRequestSchema.safeParse(body);
+    if (!validation.success) {
+        return c.json(
+            errorEnvelope(c, 'Invalid request body', { issues: validation.error.issues }),
+            400,
+        );
+    }
+
+    const session = await createOtpSession(validation.data.uid);
+    return c.json({
+        success: true,
+        data: { token: session.token, expiresAt: session.expiresAt.toISOString() },
+    });
 });
 
 export { app as systemAuthMintRoute };

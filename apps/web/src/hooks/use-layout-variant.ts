@@ -14,7 +14,7 @@ type LayoutVariant = 'dashboard' | 'focus';
  * Post apps/public split (specs/apps-public-split.md): apps/web is the inbox
  * only. The `(public)` creator profile/prompt surface moved to apps/public, so
  * the variants here collapse to dashboard + focus. `(auth)` (login/dev-login/
- * complete-atproto-login) is a minimal-chrome focus group pinned to one
+ * dev-login) is a minimal-chrome focus group pinned to one
  * viewport.
  */
 const GROUP = {
@@ -44,7 +44,7 @@ export function useLayoutVariant(): LayoutVariantValue {
 
     const isDashboard = group === GROUP.dashboard;
 
-    // The auth entry pages (`/login`, `/dev-login`, `/complete-atproto-login`)
+    // The auth entry pages (`/login`, `/dev-login`)
     // live in their own `(auth)` group — they must NOT require a session — but
     // wear the minimal-chrome focus look and pin to one viewport (`isLogin` →
     // h-dvh in AppLayout). The whole group is login-like, so membership is all

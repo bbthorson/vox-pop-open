@@ -43,8 +43,8 @@ describe('useLayoutVariant', () => {
     });
 
     it('flags the (auth) group as login (dvh-pinned focus chrome)', () => {
-        // login / dev-login / complete-atproto-login all live in (auth).
-        for (const sub of ['login', 'dev-login', 'complete-atproto-login']) {
+        // login / dev-login both live in (auth).
+        for (const sub of ['login', 'dev-login']) {
             mockedSegments.mockReturnValue(['(auth)', sub]);
             const { result } = renderHook(() => useLayoutVariant());
             expect(result.current.isLogin).toBe(true);

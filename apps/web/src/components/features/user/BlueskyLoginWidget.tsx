@@ -34,7 +34,7 @@ interface BlueskyLoginWidgetProps {
  * The inbox authenticates creators exclusively via Bluesky OAuth. The user
  * enters their handle; we hand off to the AT Proto OAuth redirect flow
  * (`authAdapter.signIn({ method: 'did-oauth' })` → `/api/v1/atproto/authorize-login`
- * → PDS → `/api/v1/atproto/callback` → `/complete-atproto-login`).
+ * → PDS → `/api/v1/atproto/callback`, which completes the login server-side).
  *
  * Phone/SMS is not a sign-in method — anywhere. The phone-first `LoginWidget`
  * this replaced sat unrendered for a while as "the reference implementation for
@@ -128,7 +128,7 @@ const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, cla
         setGlobalError('Could not start Bluesky sign-in. Please try again.');
         return;
       }
-      // Leaves the app for the PDS; the callback returns to /complete-atproto-login.
+      // Leaves the app for the PDS; the callback signs the user in and returns to /.
       if (result.value.method !== 'did-oauth') return;
       window.location.href = result.value.redirectUrl;
     } catch {

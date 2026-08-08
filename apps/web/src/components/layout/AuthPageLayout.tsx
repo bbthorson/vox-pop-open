@@ -8,7 +8,7 @@ interface AuthPageLayoutProps {
 
 /**
  * Shared minimalist shell for the public auth entry pages — `/login`,
- * `/dev-login`, and `/complete-atproto-login`. All three are classified
+ * and `/dev-login`. Both are classified
  * `isLogin` by `useLayoutVariant`, so `AppLayout` pins them to a single
  * viewport (h-dvh, no footer). This wrapper supplies the centered `FocusCard`
  * + skip link so the pages stop hand-rolling their own `min-h-dvh` centered

@@ -6,6 +6,11 @@ import {
     signInWithAtprotoDid,
     storeHandoffCode,
 } from '@/lib/atproto/mobile-handoff';
+import {
+    attachLoginCookies,
+    completeServerLogin,
+    ServerLoginError,
+} from '@/lib/auth/server-login';
 import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 import logger from '@vox-pop/web-api/logger';
 
@@ -22,13 +27,14 @@ export const dynamic = 'force-dynamic';
  *     to their profile via the BFF's system endpoint and redirects to
  *     `/settings?atproto=connected`.
  *
- *   - **`'login'`:** new AT Proto login flow — the user authenticated via
- *     Bluesky as their primary sign-in. Calls
- *     `POST /api/v1/system/atproto/signin` on the BFF to find or create the
- *     Firebase user for this DID, then sets a short-lived HttpOnly
- *     `__atproto_pending_token` cookie and redirects to
- *     `/complete-atproto-login`, where the client exchanges it for a full
- *     Firebase session.
+ *   - **`'login'`:** AT Proto login flow — the user authenticated via Bluesky as
+ *     their primary sign-in. Calls `POST /api/v1/system/atproto/signin` on the
+ *     BFF to find or create the Firebase user for this DID, then completes the
+ *     login **on this request** (`lib/auth/server-login.ts`): custom token →
+ *     ID token → session cookie + opaque browser token, and redirects to `/`
+ *     already signed in. The old `__atproto_pending_token` /
+ *     `/complete-atproto-login` handshake is gone — it existed only to borrow
+ *     the browser's Firebase SDK for the token exchange.
  *
  *   - **`'login-mobile'`:** a **fallback only.** apps/mobile authorizes against
  *     its own redirect URI (`./mobile`), so its callbacks land there and never
@@ -135,32 +141,32 @@ export async function GET(req: NextRequest) {
         if (mode === 'login') {
             try {
                 const result = await signInWithAtprotoDid(did, handle);
-                if (!result.ok || !result.customToken) {
+                if (!result.ok || !result.customToken || !result.uid) {
                     const reason = encodeURIComponent(result.reason ?? 'signin_failed');
                     return NextResponse.redirect(
                         new URL(`/login?error=atproto_${reason}`, APP_CONFIG.BASE_URL),
                     );
                 }
 
-                // Store the custom token in a short-lived HttpOnly cookie.
-                // The completion page reads it via GET /api/v1/atproto/consume-token,
-                // exchanges it for a Firebase session, then navigates to /dashboard.
-                const response = NextResponse.redirect(
-                    new URL('/complete-atproto-login', APP_CONFIG.BASE_URL),
-                );
-                response.cookies.set('__atproto_pending_token', result.customToken, {
-                    httpOnly: true,
-                    secure: process.env.NODE_ENV === 'production',
-                    sameSite: 'lax',
-                    maxAge: 120, // 2-minute window to consume
-                    path: '/',
-                });
-                logger.info({ did }, '[AT Proto] login flow: pending token set, redirecting to completion page');
+                // Finish the login here rather than parking the custom token in
+                // a cookie for `/complete-atproto-login` to redeem. That page
+                // existed only because the Firebase client SDK was the sole
+                // thing able to turn a custom token into an ID token; the
+                // server does that over REST now, so the user goes straight to
+                // the dashboard already signed in (identity phase 1).
+                const credentials = await completeServerLogin(result.customToken, result.uid);
+
+                const response = NextResponse.redirect(new URL('/', APP_CONFIG.BASE_URL));
+                attachLoginCookies(response, credentials, req.nextUrl.protocol === 'https:');
+
+                logger.info({ did, uid: result.uid }, '[AT Proto] login completed server-side');
                 return response;
             } catch (loginErr) {
-                logger.error({ err: loginErr }, '[AT Proto] Login flow failed unexpectedly');
+                const reason =
+                    loginErr instanceof ServerLoginError ? loginErr.reason : 'signin_failed';
+                logger.error({ err: loginErr, reason }, '[AT Proto] Login flow failed unexpectedly');
                 return NextResponse.redirect(
-                    new URL('/login?error=atproto_signin_failed', APP_CONFIG.BASE_URL),
+                    new URL(`/login?error=atproto_${encodeURIComponent(reason)}`, APP_CONFIG.BASE_URL),
                 );
             }
         }

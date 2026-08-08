@@ -4,7 +4,11 @@ import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
-import { registerFcmToken, disableFcmToken } from '../../outbound/firebase/fcm-token-store.js';
+import {
+    registerFcmToken,
+    disableFcmToken,
+    isFcmTokenRegistered,
+} from '../../outbound/firebase/fcm-token-store.js';
 
 /**
  * Notification endpoints mounted at `/api/v1/notifications`.
@@ -81,6 +85,36 @@ app.openapi(disableTokenRoute, async (c) => {
     const { token } = c.req.valid('json');
     await disableFcmToken(uid, token);
     return c.json({ success: true as const, data: null }, 200);
+});
+
+const tokenStatusRoute = createAppRoute({
+    method: 'post',
+    path: '/token-status',
+    tags: ['Notifications'],
+    operationId: 'fcmTokenStatus',
+    summary: 'Is this device registered for push?',
+    description:
+        "Reports whether an FCM device token is on the viewer's token list. Lets a client show an " +
+        'accurate notifications toggle without reading the private token document directly.',
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
+    request: { body: tokenRequestBody },
+    responses: {
+        200: jsonResponse(z.object({ registered: z.boolean() }), 'Token registration status'),
+        400: errorResponse('Malformed body or missing token'),
+    },
+});
+
+/**
+ * POST rather than GET despite being a read: the FCM token is a ~160-char
+ * device credential, and a GET would put it in the query string, where it lands
+ * in access logs and `Referer` headers. Same reason the two routes above take
+ * it in a body.
+ */
+app.openapi(tokenStatusRoute, async (c) => {
+    const uid = c.get('viewerUid')!;
+    const { token } = c.req.valid('json');
+    const registered = await isFcmTokenRegistered(uid, token);
+    return c.json({ success: true as const, data: { registered } }, 200);
 });
 
 export { app as notificationsRoute };

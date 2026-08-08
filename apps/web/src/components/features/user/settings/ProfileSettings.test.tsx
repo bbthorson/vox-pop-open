@@ -26,15 +26,14 @@ vi.mock('@vox-pop/web-auth/components/auth/use-authenticated-api', () => ({
   useAuthenticatedApi: () => ({
     getData: vi.fn().mockResolvedValue({ available: true }),
     patchData: vi.fn().mockResolvedValue(undefined),
+    raw: vi.fn(),
   }),
 }));
 
-vi.mock('@vox-pop/web-auth/lib/firebase/client', () => ({ storage: {} }));
-
-vi.mock('firebase/storage', () => ({
-  ref: vi.fn(),
-  uploadBytes: vi.fn(),
-  getDownloadURL: vi.fn(),
+// Avatar upload goes through the BFF now; the firebase/storage mocks this file
+// used to carry went with it (identity phase 1).
+vi.mock('@vox-pop/web-api/upload-avatar', () => ({
+  uploadAvatarViaBff: vi.fn().mockResolvedValue('https://cdn.test/avatar.png'),
 }));
 
 const mockProfile: ProfileView = {

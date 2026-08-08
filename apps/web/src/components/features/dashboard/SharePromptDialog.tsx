@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import type { PromptView } from 'shared/types/views';
-import { Check, Copy, Share2, Video } from 'lucide-react';
+import { Check, Copy, Share2 } from 'lucide-react';
 import { Button } from '@vox-pop/ui/components/ui/button';
 import {
     Dialog,
@@ -14,7 +14,6 @@ import {
 import { Input } from '@vox-pop/ui/components/ui/input';
 import { Label } from '@vox-pop/ui/components/ui/label';
 import { toast } from 'sonner';
-import { ShareVideoDialog } from './ShareVideoDialog';
 import { TIMING } from '@/config/timing';
 import {
     copyText,
@@ -44,13 +43,10 @@ type FlashState = 'idle' | ShareOutcome;
  * component") — before this, the only share UI was a dropdown of three
  * disconnected actions, so the post-publish moment had nothing to reuse.
  *
- * Video generation keeps its own dialog (`ShareVideoDialog`): it's a
- * long-running async job with its own status machine, not a copyable string.
  */
 export function SharePromptDialog({ prompt, open, onOpenChange }: SharePromptDialogProps) {
     const [linkState, setLinkState] = useState<FlashState>('idle');
     const [embedState, setEmbedState] = useState<FlashState>('idle');
-    const [videoDialogOpen, setVideoDialogOpen] = useState(false);
     // One pending reset per control, keyed by the setter. A plain array would
     // grow for the whole life of the dialog (every tap appends, nothing prunes)
     // and re-tapping one control would leave its earlier timer to fire late.
@@ -92,125 +88,99 @@ export function SharePromptDialog({ prompt, open, onOpenChange }: SharePromptDia
         flash(setEmbedState, await copyText(embedCode));
     };
 
-    // Hand off to the video dialog rather than stacking it on top: two open
-    // Radix dialogs fight over the focus trap and the Escape handler.
-    const handleOpenVideo = () => {
-        onOpenChange(false);
-        setVideoDialogOpen(true);
-    };
-
     return (
-        <>
-            <Dialog open={open} onOpenChange={onOpenChange}>
-                {/* `lg`, not `md`: the public link sits on one row with the Share
-                    button, and at `md` the readonly input clipped the URL around
-                    the handle — the one string the creator most wants to eyeball
-                    before sending it. */}
-                <DialogContent className="sm:max-w-lg">
-                    <DialogHeader>
-                        <DialogTitle>Share this prompt</DialogTitle>
-                        <DialogDescription>
-                            Anyone with the link can listen and record a reply — no account needed
-                            until they send it.
-                        </DialogDescription>
-                    </DialogHeader>
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            {/* `lg`, not `md`: the public link sits on one row with the Share
+                button, and at `md` the readonly input clipped the URL around
+                the handle — the one string the creator most wants to eyeball
+                before sending it. */}
+            <DialogContent className="sm:max-w-lg">
+                <DialogHeader>
+                    <DialogTitle>Share this prompt</DialogTitle>
+                    <DialogDescription>
+                        Anyone with the link can listen and record a reply — no account needed
+                        until they send it.
+                    </DialogDescription>
+                </DialogHeader>
 
-                    <div className="space-y-5">
-                        {/* Link — the primary action. A readonly input rather than
-                            plain text so the URL stays selectable on platforms
-                            where the clipboard API is unavailable. */}
-                        <div className="space-y-2">
-                            <Label htmlFor="share-prompt-url">Public link</Label>
-                            <div className="flex gap-2">
-                                <Input
-                                    id="share-prompt-url"
-                                    readOnly
-                                    value={url}
-                                    onFocus={(e) => e.currentTarget.select()}
-                                    className="font-mono text-xs"
-                                    data-testid="share-prompt-url"
-                                />
-                                <Button
-                                    type="button"
-                                    onClick={handleShareLink}
-                                    className="shrink-0"
-                                    data-testid="share-prompt-link-button"
-                                >
-                                    {linkState === 'copied' ? (
-                                        <>
-                                            <Check className="h-4 w-4 mr-2" />
-                                            Copied
-                                        </>
-                                    ) : (
-                                        <>
-                                            <Share2 className="h-4 w-4 mr-2" />
-                                            Share
-                                        </>
-                                    )}
-                                </Button>
-                            </div>
+                <div className="space-y-5">
+                    {/* Link — the primary action. A readonly input rather than
+                        plain text so the URL stays selectable on platforms
+                        where the clipboard API is unavailable. */}
+                    <div className="space-y-2">
+                        <Label htmlFor="share-prompt-url">Public link</Label>
+                        <div className="flex gap-2">
+                            <Input
+                                id="share-prompt-url"
+                                readOnly
+                                value={url}
+                                onFocus={(e) => e.currentTarget.select()}
+                                className="font-mono text-xs"
+                                data-testid="share-prompt-url"
+                            />
+                            <Button
+                                type="button"
+                                onClick={handleShareLink}
+                                className="shrink-0"
+                                data-testid="share-prompt-link-button"
+                            >
+                                {linkState === 'copied' ? (
+                                    <>
+                                        <Check className="h-4 w-4 mr-2" />
+                                        Copied
+                                    </>
+                                ) : (
+                                    <>
+                                        <Share2 className="h-4 w-4 mr-2" />
+                                        Share
+                                    </>
+                                )}
+                            </Button>
                         </div>
-
-                        {/* Embed */}
-                        <div className="space-y-2">
-                            <p className="text-sm font-medium leading-none">Embed on a website</p>
-                            <div className="relative">
-                                <pre className="p-4 pr-12 rounded-lg bg-secondary text-xs overflow-x-auto whitespace-pre-wrap break-all max-h-40 overflow-y-auto">
-                                    {embedCode}
-                                </pre>
-                                <Button
-                                    size="sm"
-                                    variant="secondary"
-                                    className="absolute top-2 right-2 h-8 w-8 p-0"
-                                    onClick={handleCopyEmbed}
-                                    aria-label="Copy embed code"
-                                >
-                                    {embedState === 'copied' ? (
-                                        <Check className="h-4 w-4" />
-                                    ) : (
-                                        <Copy className="h-4 w-4" />
-                                    )}
-                                </Button>
-                            </div>
-                        </div>
-
-                        {/* Video — the AI-generated waveform artifact. It can't
-                            exist without source audio, so it's hidden entirely for
-                            text-only prompts. */}
-                        {prompt.record.audioUrl && (
-                            <div className="space-y-2">
-                                <p className="text-sm font-medium leading-none">Share to social</p>
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    className="w-full"
-                                    onClick={handleOpenVideo}
-                                >
-                                    <Video className="h-4 w-4 mr-2" />
-                                    Generate share video
-                                </Button>
-                            </div>
-                        )}
                     </div>
 
-                    {/* Copy outcomes, announced. The inline check marks are visual
-                        only; screen-reader users get the same confirmation here. */}
-                    <p className="sr-only" role="status" aria-live="polite">
-                        {linkState === 'copied' || embedState === 'copied'
-                            ? 'Copied to clipboard.'
-                            : linkState === 'error' || embedState === 'error'
-                              ? 'Could not copy. Select the text and copy it manually.'
-                              : ''}
-                    </p>
-                </DialogContent>
-            </Dialog>
+                    {/* Embed */}
+                    <div className="space-y-2">
+                        <p className="text-sm font-medium leading-none">Embed on a website</p>
+                        <div className="relative">
+                            <pre className="p-4 pr-12 rounded-lg bg-secondary text-xs overflow-x-auto whitespace-pre-wrap break-all max-h-40 overflow-y-auto">
+                                {embedCode}
+                            </pre>
+                            <Button
+                                size="sm"
+                                variant="secondary"
+                                className="absolute top-2 right-2 h-8 w-8 p-0"
+                                onClick={handleCopyEmbed}
+                                aria-label="Copy embed code"
+                            >
+                                {embedState === 'copied' ? (
+                                    <Check className="h-4 w-4" />
+                                ) : (
+                                    <Copy className="h-4 w-4" />
+                                )}
+                            </Button>
+                        </div>
+                    </div>
 
-            <ShareVideoDialog
-                entityType="prompt"
-                entityId={prompt.record.id}
-                open={videoDialogOpen}
-                onOpenChange={setVideoDialogOpen}
-            />
-        </>
+                    {/* The "Generate share video" entry point was removed with
+                        the browser's Firebase Functions dependency (identity
+                        phase 1). The underlying callable had already stopped
+                        working: it reads `prompts`/`replies` Firestore docs
+                        that nothing has written since prompts became Antiphony
+                        posts. Rebuilding it on the Antiphony data model is
+                        tracked in docs/tech-debt.md. */}
+                </div>
+
+                {/* Copy outcomes, announced. The inline check marks are visual
+                    only; screen-reader users get the same confirmation here. */}
+                <p className="sr-only" role="status" aria-live="polite">
+                    {linkState === 'copied' || embedState === 'copied'
+                        ? 'Copied to clipboard.'
+                        : linkState === 'error' || embedState === 'error'
+                          ? 'Could not copy. Select the text and copy it manually.'
+                          : ''}
+                </p>
+            </DialogContent>
+        </Dialog>
     );
 }

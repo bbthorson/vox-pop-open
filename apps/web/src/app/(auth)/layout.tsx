@@ -1,5 +1,5 @@
 /**
- * Layout for the auth surface (login, dev-login, complete-atproto-login).
+ * Layout for the auth surface (login, dev-login).
  *
  * Plan D pre-staging (P3): the auth pages were split out of `(public)` into
  * their own route group so the public viewer stays a pure, auth-free,

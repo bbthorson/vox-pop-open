@@ -267,16 +267,145 @@ describe('GET /api/v1/atproto/callback', () => {
             expect(res.headers.get('location')).toContain('error=upstream_400');
         });
 
-        it('does not set the web flow\'s pending-token cookie', async () => {
+        it('sets no web session cookies', async () => {
             fetchMock.mockResolvedValueOnce(signinOk()).mockResolvedValueOnce(handoffOk());
 
             const res = await callWithState(
                 makeMobileState({ handle: 'brad.bsky.social', verifier: VERIFIER }),
             );
 
-            // The cookie is unreachable from a native app; leaving one set would
-            // park a live custom token in the in-app browser for its lifetime.
-            expect(res.cookies.get('__atproto_pending_token')).toBeUndefined();
+            // Cookies are unreachable from a native app; the mobile path hands
+            // its credential over the deep link and must leave none behind.
+            expect(res.cookies.get('__session')).toBeUndefined();
+            expect(res.cookies.get('vp_browser_token')).toBeUndefined();
+        });
+    });
+
+    describe("mode: 'login' (browser)", () => {
+        async function callWithState(state: string) {
+            mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
+            const req = new NextRequest(
+                `http://localhost/api/v1/atproto/callback?code=abc&state=${state}`,
+            );
+            return GET(req);
+        }
+
+        /** State for the browser login flow. */
+        const loginState = () =>
+            Buffer.from(
+                JSON.stringify({ mode: 'login', handle: 'brad.bsky.social' }),
+            ).toString('base64url');
+
+        /** A 200 from Identity Toolkit's `accounts:signInWithCustomToken`. */
+        const exchangeOk = () =>
+            new Response(JSON.stringify({ idToken: 'id-token-xyz' }), {
+                status: 200,
+                headers: { 'Content-Type': 'application/json' },
+            });
+
+        const mintOk = () =>
+            new Response(
+                JSON.stringify({ success: true, data: { sessionCookie: 'session-cookie-val' } }),
+                { status: 200, headers: { 'Content-Type': 'application/json' } },
+            );
+
+        const browserSessionOk = () =>
+            new Response(
+                JSON.stringify({
+                    success: true,
+                    data: { token: 'vps_abc123', expiresAt: new Date().toISOString() },
+                }),
+                { status: 200, headers: { 'Content-Type': 'application/json' } },
+            );
+
+        beforeEach(() => {
+            process.env.FIREBASE_SERVER_API_KEY = 'server-key';
+        });
+        afterEach(() => {
+            delete process.env.FIREBASE_SERVER_API_KEY;
+        });
+
+        const happyPath = () =>
+            fetchMock
+                .mockResolvedValueOnce(signinOk())
+                .mockResolvedValueOnce(exchangeOk())
+                .mockResolvedValueOnce(mintOk())
+                .mockResolvedValueOnce(browserSessionOk());
+
+        it('completes the login server-side and lands the user on /', async () => {
+            happyPath();
+
+            const res = await callWithState(loginState());
+
+            expect(res.status).toBe(307);
+            expect(res.headers.get('location')).toBe('https://voxpop.app/');
+            // No detour through a completion page — that round trip existed only
+            // to borrow the browser's Firebase SDK for the token exchange.
+            expect(res.headers.get('location')).not.toContain('complete-atproto-login');
+        });
+
+        it('sets the HttpOnly session cookie and the readable browser token', async () => {
+            happyPath();
+
+            const res = await callWithState(loginState());
+
+            const session = res.cookies.get('__session');
+            expect(session?.value).toBe('session-cookie-val');
+            expect(session?.httpOnly).toBe(true);
+
+            // Readable by design: the browser attaches it as a Bearer header,
+            // which is the whole point of replacing the Firebase ID token.
+            const browserToken = res.cookies.get('vp_browser_token');
+            expect(browserToken?.value).toBe('vps_abc123');
+            expect(browserToken?.httpOnly).toBe(false);
+        });
+
+        it('exchanges the custom token against Identity Toolkit with the server key', async () => {
+            happyPath();
+
+            await callWithState(loginState());
+
+            const exchangeCall = fetchMock.mock.calls[1];
+            expect(exchangeCall[0]).toContain('identitytoolkit.googleapis.com');
+            // The public NEXT_PUBLIC_FIREBASE_API_KEY is referrer-restricted and
+            // 403s from a server — this must use the dedicated server key.
+            expect(exchangeCall[0]).toContain('key=server-key');
+            expect(JSON.parse(exchangeCall[1].body).token).toBe('custom-token-abc');
+        });
+
+        it('mints the browser session for the uid the BFF returned', async () => {
+            happyPath();
+
+            await callWithState(loginState());
+
+            const browserSessionCall = fetchMock.mock.calls[3];
+            expect(browserSessionCall[0]).toContain('/api/v1/system/auth/browser-session');
+            expect(JSON.parse(browserSessionCall[1].body)).toEqual({ uid: 'u1' });
+        });
+
+        it('redirects to /login without cookies when the exchange fails', async () => {
+            fetchMock
+                .mockResolvedValueOnce(signinOk())
+                .mockResolvedValueOnce(new Response('nope', { status: 403 }));
+
+            const res = await callWithState(loginState());
+
+            expect(res.status).toBe(307);
+            expect(res.headers.get('location')).toContain('/login?error=atproto_');
+            expect(res.cookies.get('__session')).toBeUndefined();
+            expect(res.cookies.get('vp_browser_token')).toBeUndefined();
+        });
+
+        it('redirects to /login when the BFF sign-in fails, without exchanging', async () => {
+            fetchMock.mockResolvedValueOnce(
+                new Response(JSON.stringify({ success: false }), { status: 500 }),
+            );
+
+            const res = await callWithState(loginState());
+
+            expect(res.status).toBe(307);
+            expect(res.headers.get('location')).toContain('/login?error=atproto_upstream_500');
+            expect(fetchMock).toHaveBeenCalledTimes(1);
         });
     });
 });

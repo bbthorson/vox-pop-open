@@ -2,15 +2,11 @@ import { useState, useEffect, useCallback } from 'react';
 import { useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import {
-    db,
     app,
     getMessaging,
     getToken,
     isFcmSupported as isSupported,
-    doc,
-    getDoc,
-    firebaseConfig,
-} from '@vox-pop/web-auth/lib/firebase/client';
+} from '@vox-pop/web-auth/lib/firebase/messaging-client';
 import { toast } from 'sonner';
 
 // VAPID key from Firebase Project Settings > Cloud Messaging > Web configuration
@@ -63,38 +59,25 @@ export function useNotifications() {
             });
 
             if (currentToken) {
-                // Use private subcollection for security
-                const fcmDocRef = doc(db, 'users', user.uid, 'private_data', 'fcm');
-                const fcmDocSnap = await getDoc(fcmDocRef);
-                if (fcmDocSnap.exists()) {
-                    const tokens = fcmDocSnap.data().tokens || [];
-                    setIsTokenStored(tokens.includes(currentToken));
-                } else {
-                    setIsTokenStored(false);
-                }
+                // Asks the BFF rather than reading `users/{uid}/private_data/fcm`
+                // through the Firestore client SDK. That read was the last thing
+                // here that needed Firebase *Auth* in the browser — its rules gate
+                // on `request.auth.uid` — and it is what blocked identity phase 1.
+                // FCM's own `getMessaging`/`getToken` above need only
+                // `firebase/app` + `firebase/messaging`, so they stay.
+                const { registered } = await authenticatedApi.postData<{ registered: boolean }>(
+                    '/notifications/token-status',
+                    { token: currentToken },
+                );
+                setIsTokenStored(registered);
             } else {
                 setIsTokenStored(false);
             }
         } catch (error: unknown) {
             console.error("Error checking token status:", error);
-
-            // Detailed diagnostic for missing permissions
-            const err = error as { code?: string; message?: string };
-            if (err?.code === 'permission-denied' || err?.message?.includes('Missing or insufficient permissions')) {
-                // The AuthPort collapses the previously-racing identity signals
-                // (`user` / `authService.currentUser`) into one canonical state,
-                // so the old hook-uid-vs-Firebase-uid comparison is obsolete.
-                console.error("[useNotifications] Permission Denied Diagnostic:", {
-                    hookUserUid: user?.uid,
-                    configProjectId: firebaseConfig?.projectId,
-                    envProjectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
-                    isEmulators: window.EMULATORS_STARTED
-                });
-            }
-
             setIsTokenStored(false);
         }
-    }, [user, fcmSupported]);
+    }, [user, fcmSupported, authenticatedApi]);
 
     // Re-check token status whenever the auth identity changes. Called
     // unconditionally (not gated on `user`) so a sign-out transition resets

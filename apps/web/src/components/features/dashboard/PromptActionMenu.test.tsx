@@ -5,9 +5,9 @@ import { describe, it, expect, vi } from 'vitest';
 import type { PromptView, ProfileView } from 'shared/types/views';
 import { PromptActionMenu } from './PromptActionMenu';
 
-// PromptActionMenu doesn't call useAuth itself, but the imported
-// ShareVideoDialog graph reaches authenticatedApi at module load on some
-// branches. Mock defensively so tests don't try to hit Firebase.
+// PromptActionMenu doesn't call useAuth itself, but its share-dialog graph has
+// historically reached authenticatedApi at module load. Mock defensively so
+// tests don't try to hit Firebase.
 vi.mock('@vox-pop/web-auth/lib/firebase/client', () => ({
     app: undefined,
     auth: { onAuthStateChanged: vi.fn(), currentUser: null },
@@ -43,17 +43,18 @@ describe('PromptActionMenu', () => {
         const url = screen.getByTestId('share-prompt-url');
         expect(url.getAttribute('value')).toContain('/@alice/p-1');
         expect(screen.getByText(/Embed on a website/)).toBeDefined();
-        expect(screen.getByText(/Generate share video/)).toBeDefined();
     });
 
-    it('hides the video option when audioUrl is empty', async () => {
+    // The share-video entry point was removed with the browser's Firebase
+    // Functions dependency; the callable behind it had already stopped working
+    // against the Antiphony data model (see docs/tech-debt.md).
+    it('offers no share-video option, with or without source audio', async () => {
         const user = userEvent.setup();
         render(<PromptActionMenu prompt={makePrompt({ audioUrl: '' })} />);
         await user.click(screen.getByLabelText('Share prompt'));
 
         expect(await screen.findByRole('dialog')).toBeDefined();
         expect(screen.getByText(/Embed on a website/)).toBeDefined();
-        // Video share is the AI-generated artifact and can't exist without source audio.
         expect(screen.queryByText(/Generate share video/)).toBeNull();
     });
 });

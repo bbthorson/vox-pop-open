@@ -47,10 +47,14 @@ service firebase.storage {
       // URL (`<img src={avatarUrl}>`), not through the audio proxy, so
       // their read access + download tokens are intentionally left intact.
       allow read: if true;
-      allow write: if request.auth != null
-                      && fileName.matches(request.auth.uid + '_.*')
-                      && request.resource.size < 5 * 1024 * 1024 // Max 5MB
-                      && request.resource.contentType.matches('image/.*');
+      // Closed to clients (identity phase 1). Avatar uploads go through the
+      // BFF's `POST /api/v1/users/me/avatar`, which writes with Admin
+      // credentials — those bypass these rules entirely, so the equivalent
+      // checks (uid-derived object key, 5MB cap, image-only MIME) are enforced
+      // in `users-avatar.ts` instead. The old client-side rule required a live
+      // Firebase auth session in the browser, which is exactly what phase 1
+      // removes; leaving it open would keep a write path nothing uses.
+      allow write: if false;
     }
   }
 }

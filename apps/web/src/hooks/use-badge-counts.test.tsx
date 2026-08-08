@@ -1,30 +1,26 @@
 import React from 'react';
-import { renderHook, act } from '@testing-library/react';
+import { renderHook, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { AuthPort, AuthState } from '@vox-pop/web-auth/ports/auth-port';
 import { ok, err } from '@vox-pop/web-auth/ports/auth-port';
 import { AuthAdapterScope } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { useBadgeCounts } from './use-badge-counts';
 
 /**
- * Regression test added with the Phase C read-state migration of
- * `useBadgeCounts` from legacy `useAuth()` (`user`) to `useAuthState()`.
- * The hook gates its Firestore `onSnapshot` subscription on the signed-in
- * uid, so we mock the firebase client and assert: signed-out never
- * subscribes (and reports zeroed counts), signed-in subscribes against the
- * uid's user doc and surfaces the snapshot counts. Exercises the real
- * `useAuthState` seam under an `AuthAdapterScope`, not a mock of it.
+ * `useBadgeCounts` polls `GET /users/me` through the auth-gated query wrapper.
+ *
+ * It used to hold a Firestore `onSnapshot` on `users/{uid}` — the last realtime
+ * subscription in the dashboard, dropped in identity phase 1 along with the
+ * Firebase client SDK. What's asserted here is the gate contract that replaced
+ * it: signed-out never fetches and resolves to zeros (not a stuck spinner),
+ * signed-in fetches and surfaces the counts off the profile.
  */
 
-const { doc, onSnapshot } = vi.hoisted(() => ({
-    doc: vi.fn((...args: unknown[]) => ({ __ref: args })),
-    onSnapshot: vi.fn(),
-}));
+const getData = vi.fn();
 
-vi.mock('@vox-pop/web-auth/lib/firebase/client', () => ({
-    db: { __db: true },
-    doc,
-    onSnapshot,
+vi.mock('@vox-pop/web-auth/components/auth/use-authenticated-api', () => ({
+    useAuthenticatedApi: () => ({ getData }),
 }));
 
 function fakeAdapter(state: AuthState): AuthPort {
@@ -42,8 +38,11 @@ function fakeAdapter(state: AuthState): AuthPort {
 }
 
 function makeWrapper(state: AuthState) {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const Wrapper = ({ children }: { children: React.ReactNode }) => (
-        <AuthAdapterScope adapter={fakeAdapter(state)}>{children}</AuthAdapterScope>
+        <QueryClientProvider client={queryClient}>
+            <AuthAdapterScope adapter={fakeAdapter(state)}>{children}</AuthAdapterScope>
+        </QueryClientProvider>
     );
     return Wrapper;
 }
@@ -51,39 +50,57 @@ function makeWrapper(state: AuthState) {
 describe('useBadgeCounts', () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        onSnapshot.mockReturnValue(() => {});
     });
 
-    it('signed-out → no subscription, zeroed counts, not loading', () => {
+    it('signed-out → never fetches, zeroed counts, not loading', () => {
         const { result } = renderHook(() => useBadgeCounts(), {
             wrapper: makeWrapper({ status: 'signed-out' }),
         });
 
-        expect(onSnapshot).not.toHaveBeenCalled();
+        expect(getData).not.toHaveBeenCalled();
         expect(result.current.counts).toEqual({ unreadCount: 0, newReplierCount: 0 });
+        // Signed-out is a settled answer, not a pending one — gating loading on
+        // `isPending` alone would spin forever here.
         expect(result.current.loading).toBe(false);
     });
 
-    it('signed-in → subscribes to the user doc and surfaces snapshot counts', () => {
+    it('signed-in → fetches the profile and surfaces its counts', async () => {
+        getData.mockResolvedValueOnce({
+            id: 'u-1',
+            unreadReplyCount: 3,
+            newReplierCount: 2,
+        });
+
         const { result } = renderHook(() => useBadgeCounts(), {
             wrapper: makeWrapper({ status: 'signed-in', user: { uid: 'u-1', phoneNumber: null } }),
         });
 
-        expect(doc).toHaveBeenCalledWith({ __db: true }, 'users', 'u-1');
-        expect(onSnapshot).toHaveBeenCalledTimes(1);
-        // Loading stays true until the first snapshot resolves.
-        expect(result.current.loading).toBe(true);
+        await waitFor(() => {
+            expect(result.current.counts).toEqual({ unreadCount: 3, newReplierCount: 2 });
+        });
+        expect(getData).toHaveBeenCalledWith('/users/me');
+        expect(result.current.loading).toBe(false);
+    });
 
-        // Drive the success callback like a Firestore snapshot would.
-        const onNext = onSnapshot.mock.calls[0][1] as (snap: unknown) => void;
-        act(() => {
-            onNext({
-                exists: () => true,
-                data: () => ({ unreadReplyCount: 3, newReplierCount: 2 }),
-            });
+    it('hydrating → reports loading without fetching', () => {
+        const { result } = renderHook(() => useBadgeCounts(), {
+            wrapper: makeWrapper({ status: 'hydrating' }),
         });
 
-        expect(result.current.counts).toEqual({ unreadCount: 3, newReplierCount: 2 });
-        expect(result.current.loading).toBe(false);
+        expect(getData).not.toHaveBeenCalled();
+        expect(result.current.loading).toBe(true);
+    });
+
+    it('treats missing counts on the profile as zero', async () => {
+        getData.mockResolvedValueOnce({ id: 'u-1' });
+
+        const { result } = renderHook(() => useBadgeCounts(), {
+            wrapper: makeWrapper({ status: 'signed-in', user: { uid: 'u-1', phoneNumber: null } }),
+        });
+
+        await waitFor(() => {
+            expect(result.current.loading).toBe(false);
+        });
+        expect(result.current.counts).toEqual({ unreadCount: 0, newReplierCount: 0 });
     });
 });

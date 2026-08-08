@@ -40,3 +40,20 @@ export async function disableFcmToken(uid: string, token: string): Promise<void>
         { merge: true },
     );
 }
+
+/**
+ * Is `token` currently registered for `uid`?
+ *
+ * Added for identity phase 1. The browser used to answer this by reading
+ * `users/{uid}/private_data/fcm` directly through the Firestore client SDK,
+ * which was the last thing in `use-notifications.ts` needing Firebase *Auth*
+ * in the browser (the rules on that path gate on `request.auth.uid`). FCM
+ * itself needs only `firebase/app` + `firebase/messaging`, so moving this one
+ * read server-side is what lets the auth SDK go.
+ */
+export async function isFcmTokenRegistered(uid: string, token: string): Promise<boolean> {
+    const snap = await fcmDocRef(uid).get();
+    if (!snap.exists) return false;
+    const tokens = snap.data()?.tokens;
+    return Array.isArray(tokens) && tokens.includes(token);
+}

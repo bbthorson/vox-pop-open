@@ -7,10 +7,9 @@ import { useForm, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertCircle, Camera, CheckCircle, Link as LinkIcon, Loader2, User, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
-import { storage } from '@vox-pop/web-auth/lib/firebase/client';
+import { uploadAvatarViaBff } from '@vox-pop/web-api/upload-avatar';
 import { Button } from '@vox-pop/ui/components/ui/button';
 import { Input } from '@vox-pop/ui/components/ui/input';
 import { Textarea } from '@vox-pop/ui/components/ui/textarea';
@@ -142,10 +141,9 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
       let newAvatarUrl: string | undefined = undefined;
 
       if (avatarFile) {
-        const fileExt = avatarFile.name.split('.').pop() || 'png';
-        const storageRef = ref(storage, `avatars/${authUser.uid}_${Date.now()}.${fileExt}`);
-        await uploadBytes(storageRef, avatarFile, { contentType: avatarFile.type });
-        newAvatarUrl = await getDownloadURL(storageRef);
+        // The BFF derives the object key from the authenticated viewer, so the
+        // client no longer names the storage path (or touches firebase/storage).
+        newAvatarUrl = await uploadAvatarViaBff(avatarFile, authenticatedApi.raw);
       }
 
       await authenticatedApi.patchData('/users/me', {

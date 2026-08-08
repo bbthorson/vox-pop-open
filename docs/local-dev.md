@@ -65,6 +65,36 @@ To run against a **real** Firebase project instead, create a gitignored `apps/we
 
 Everything aligns on project ID **`vox-pop-simple`** (the `.firebaserc` default and every admin-SDK fallback). The project ID must match across emulators, seed, BFF, and web or session-cookie verification fails.
 
+### `FIREBASE_SERVER_API_KEY` (production only)
+
+The AT Protocol login callback exchanges a Firebase custom token for an ID token
+**server-side** (`apps/web/src/lib/auth/custom-token-exchange.ts`) so the browser
+never needs the Firebase client SDK. That exchange hits Identity Toolkit's REST
+API, which requires an API key.
+
+**Locally you need nothing** — the Auth emulator ignores API keys, and the module
+detects emulator mode from `NEXT_PUBLIC_USE_FIREBASE_EMULATOR`.
+
+**In production it needs its own key.** `NEXT_PUBLIC_FIREBASE_API_KEY` will not
+work: it is HTTP-referrer-restricted (it ships to browsers), and a server-side
+call sends no referer, so Identity Toolkit rejects it with
+`403 API_KEY_HTTP_REFERRER_BLOCKED`. Provision a second key restricted by *API*
+rather than referrer:
+
+```bash
+gcloud services api-keys create \
+  --project=vox-pop-simple \
+  --display-name="Vox Pop server — Identity Toolkit" \
+  --api-target=service=identitytoolkit.googleapis.com
+
+# then store the returned keyString as the App Hosting secret
+firebase apphosting:secrets:set FIREBASE_SERVER_API_KEY --project vox-pop-simple
+```
+
+Do **not** add an `--allowed-referrers` restriction — that is the exact setting
+that blocks server-side use. Keep the key out of any `NEXT_PUBLIC_*` variable;
+`apphosting.yaml` binds it `RUNTIME`-only for that reason.
+
 ### Optional BFF vars
 
 - **`AUDIO_RENDITION_FUNCTION_URL`** — the deployed `audioRendition` Cloud Function

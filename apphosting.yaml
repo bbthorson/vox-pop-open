@@ -112,3 +112,15 @@ env:
     secret: SYSTEM_AUTH_TOKEN
     availability:
       - RUNTIME
+  # Identity Toolkit key for the SERVER-SIDE custom-token → ID-token exchange
+  # in the AT Protocol login callback (see src/lib/auth/custom-token-exchange.ts).
+  #
+  # Deliberately NOT the public NEXT_PUBLIC_FIREBASE_API_KEY: that key is
+  # HTTP-referrer-restricted, and a server call sends no referer, so Identity
+  # Toolkit answers 403 API_KEY_HTTP_REFERRER_BLOCKED. This one must be
+  # restricted by API (identitytoolkit.googleapis.com only) and left
+  # unrestricted by referrer. RUNTIME only — it must never reach a browser.
+  - variable: FIREBASE_SERVER_API_KEY
+    secret: FIREBASE_SERVER_API_KEY
+    availability:
+      - RUNTIME

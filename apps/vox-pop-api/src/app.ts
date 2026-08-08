@@ -12,6 +12,7 @@ import { screeningRoute } from './adapters/inbound/rest/screening.js';
 import { usersChannelsRoute } from './adapters/inbound/rest/users-channels.js';
 import { usersActionsRoute } from './adapters/inbound/rest/users-actions.js';
 import { usersMeRoute } from './adapters/inbound/rest/users-me.js';
+import { usersAvatarRoute } from './adapters/inbound/rest/users-avatar.js';
 import { usersPublicRoute } from './adapters/inbound/rest/users-public.js';
 import { resolveRoute } from './adapters/inbound/rest/resolve.js';
 import { callForwardingLookupRoute } from './adapters/inbound/rest/call-forwarding-lookup.js';
@@ -206,6 +207,10 @@ export function app(): OpenAPIHono {
     // extensions. The owner-facing half of what `system-voicemail.ts` serves to
     // an inbound channel. No settings UI yet; the API is the contract.
     a.route('/api/v1/users/me/voicemail', voicemailConfigRoute);
+    // Avatar upload (`users/me/avatar`) — the server-side replacement for the
+    // browser's `firebase/storage` write, whose `storage.rules` clause required a
+    // live Firebase auth session and so blocked identity phase 1.
+    a.route('/api/v1/users/me/avatar', usersAvatarRoute);
     // Viewer actions (`users/switch-org`, `users/badges/read`) — active-org custom
     // claim + notification badge resets. Uses the (hosted) OrganizationService for
     // the membership check + org-claim denormalization. Mounted after the `/me/*`

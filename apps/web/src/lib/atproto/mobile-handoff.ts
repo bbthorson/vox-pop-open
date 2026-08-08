@@ -53,11 +53,19 @@ export function atprotoSystemBase(): string | undefined {
     return process.env.VOXPOP_API_BASE_URL;
 }
 
-/** Call the BFF to find/create a Firebase user for this DID (login flow). */
+/**
+ * Call the BFF to find/create a Firebase user for this DID (login flow).
+ *
+ * Returns `uid` alongside the token: the browser path now completes the login
+ * server-side (`lib/auth/server-login.ts`) and needs the uid to mint the
+ * opaque browser session. Taking it from the BFF's response is deliberate —
+ * the alternative is decoding the custom token's payload locally, which is the
+ * unverified-JWT-parsing habit `otp-sessions.ts` exists to document away.
+ */
 export async function signInWithAtprotoDid(
     did: string,
     handle: string,
-): Promise<{ ok: boolean; customToken?: string; reason?: string }> {
+): Promise<{ ok: boolean; customToken?: string; uid?: string; reason?: string }> {
     const base = atprotoSystemBase();
     const systemToken = process.env.SYSTEM_AUTH_TOKEN;
     if (!base || !systemToken) return { ok: false, reason: 'misconfig' };
@@ -83,7 +91,7 @@ export async function signInWithAtprotoDid(
     }
 
     const json = await res.json();
-    return { ok: true, customToken: json.data?.customToken };
+    return { ok: true, customToken: json.data?.customToken, uid: json.data?.uid };
 }
 
 /**

@@ -235,6 +235,32 @@ realistically shareable auth piece.
 
 ## Deferred Features
 
+### Social share video — silently dead since the Antiphony migration — `[issue]`
+
+Found 2026-08-08 while removing the browser's Firebase SDK (identity phase 1).
+`functions/src/callable/generateVideo.ts` reads `prompts/{entityId}` and
+`replies/{entityId}` from Vox Pop Firestore and 404s when the doc is missing.
+**Nothing has written those collections since prompts and replies became
+Antiphony posts** — the only remaining writers in the tree are
+`apps/web/src/app/api/seed/route.ts` (dev seed) and
+`functions/scripts/backfill-prompt-aggregates.ts`. So every real prompt created
+post-migration throws `not-found`, and the failure was invisible because the
+entry point sat behind a dialog that reported it as a generic generation error.
+
+The browser half is **gone** as of the same change: `ShareVideoDialog`,
+`use-video-generation.ts`, and `lib/video/generate-video.ts` were deleted and
+the "Generate share video" button removed from `SharePromptDialog`, which is
+what took `firebase/functions` out of apps/web. The callable itself is left in
+place — it is harmless and holds the only working `generateWaveformVideo`
+implementation.
+
+**To rebuild:** re-point the callable at Antiphony posts (the entity id becomes
+an AT URI, and `audioUrl`/`storagePath` come from the post's audio embed rather
+than a Firestore field), front it with a BFF route so the browser never needs a
+Firebase auth session again, then restore the entry point. Note that the ffmpeg
+work needs the function's 2GiB/120s envelope — it cannot simply move onto the
+BFF's Cloud Run service.
+
 ### Data export — promised in the privacy policy, doesn't exist — `[issue]`
 
 Raised 2026-07-28 during the `apps/marketing` copy audit. It had **three**

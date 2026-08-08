@@ -6,7 +6,7 @@ import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { logger } from '../../../lib/logger.js';
 import { loadUserProfile } from '../../outbound/firebase/user-profile-read.js';
 import { ensureUserForPhone, linkPhoneToUser } from '../../outbound/firebase/user-identity-write.js';
-import { createOtpSession } from '../../outbound/firebase/otp-sessions.js';
+import { createOtpSession, revokeOtpSession } from '../../outbound/firebase/otp-sessions.js';
 import { requireAuth } from '../../../middleware/auth.js';
 import { ConflictError } from 'shared/errors';
 import { createAppRoute } from '../../../lib/openapi-route.js';
@@ -365,5 +365,51 @@ authOtpRouter.openapi(
             { success: true as const, data: { phoneNumber: body.phoneNumber } },
             200,
         );
+    },
+);
+
+/**
+ * `POST /api/v1/auth/otp/revoke` — destroy the opaque session token the caller
+ * presented.
+ *
+ * Until identity phase 1 nothing called `revokeOtpSession`: sign-out cleared
+ * `localStorage` and left the server-side record alive for its full 30 days. A
+ * token copied off a shared device therefore kept working long after the user
+ * believed they had signed out — the exact property the opaque design exists to
+ * provide, left unused.
+ *
+ * It matters more now that apps/web creators carry one of these too, since
+ * theirs is handed over in a cookie. Signing out has to actually end the
+ * session, not just forget it locally.
+ *
+ * Idempotent and safe for any token flavor: `revokeOtpSession` no-ops on
+ * anything without the `vps_` prefix, so a Firebase-token caller gets a 200 and
+ * nothing happens. Deleting an already-deleted record is also a no-op, so a
+ * double sign-out is not an error.
+ */
+authOtpRouter.openapi(
+    createAppRoute({
+        method: 'post',
+        path: '/revoke',
+        operationId: 'revokeOtpSession',
+        summary: 'Revoke the presented session token',
+        description:
+            'Deletes the server-side record for the opaque session token in the Authorization header, ending the session immediately. Idempotent.',
+        tags: ['auth'],
+        middleware: [requireAuth(), rateLimit(RATE_LIMITS.burst)] as const,
+        responses: {
+            200: jsonResponse(z.object({ revoked: z.boolean() }), 'Session revoked'),
+        },
+    }),
+    async (c) => {
+        // Re-read the header rather than taking a token off the context: the
+        // context carries the *decoded* session, not the credential, and this
+        // route's whole job is to destroy the exact string presented.
+        const header = c.req.header('authorization') ?? '';
+        const token = header.startsWith('Bearer ') ? header.slice('Bearer '.length).trim() : '';
+
+        await revokeOtpSession(token);
+
+        return c.json({ success: true as const, data: { revoked: true } }, 200);
     },
 );

@@ -1,5 +1,5 @@
 import { toast } from 'sonner';
-import { app, getMessaging, isFcmSupported, onMessage } from '@vox-pop/web-auth/lib/firebase/client';
+import { app, getMessaging, isFcmSupported, onMessage } from '@vox-pop/web-auth/lib/firebase/messaging-client';
 
 /**
  * Cache the async FCM support probe so cross-group remounts of

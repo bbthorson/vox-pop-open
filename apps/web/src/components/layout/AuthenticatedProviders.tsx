@@ -1,36 +1,39 @@
 'use client';
 
 import { AuthAdapterScope } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
-import { getFirebaseAuthAdapter } from '@vox-pop/web-auth/lib/auth/firebase-adapter-instance';
+import { getSessionTokenAdapter } from '@vox-pop/web-auth/lib/auth/session-token-adapter';
 import NotificationManager from '../notifications/NotificationManager';
 
 /**
- * Provider wrapper for routes that require Firebase auth — the dashboard,
- * focus pages (login, settings, onboarding), public prompt pages (recording
- * flow), and the login/dev-login surfaces under `(public)`.
+ * Provider wrapper for routes that require an authenticated viewer — the
+ * dashboard, focus pages (settings, onboarding), and the login surfaces.
  *
- * Lives separately from `ClientProviders` so the heavy Firebase SDK chain
- * (auth + firestore + storage + functions + messaging + analytics —
- * ~200kB gzipped) is NOT loaded on anonymous routes like `/@handle` and the
- * marketing pages. See `specs/data-separation.md` for the role/auth axis
- * this split codifies.
+ * Injects the opaque-session `AuthPort` adapter via `AuthAdapterScope`.
  *
- * Injects the Firebase-backed `AuthPort` adapter via `AuthAdapterScope`.
- * The adapter is a module singleton (`getFirebaseAuthAdapter`), so its
- * `onAuthStateChanged` subscription + state survive this component
- * remounting on cross-route-group navigation — which is what closes the
- * remount race the old per-layout `FirebaseAuthProvider` suffered. (That
- * legacy provider was retired at the end of the auth finalization; every
- * consumer now reads the port via `useAuthState`/`useAuthAdapter`/
- * `useAuthenticatedApi`.)
+ * ## No Firebase here any more (identity phase 1)
+ *
+ * This used to inject `getFirebaseAuthAdapter()`, which pulled the Firebase
+ * client SDK into every authenticated route. Sign-in is now completed
+ * server-side by the AT Protocol callback, which hands the browser an opaque
+ * `vps_` bearer; `SessionTokenAuthAdapter` reads it from a cookie and needs no
+ * SDK at all. The `firebase/auth` chunk is simply gone from this path.
+ *
+ * `firebase/app` + `firebase/messaging` remain reachable via
+ * `NotificationManager` — FCM's `getToken`/`onMessage` genuinely require them,
+ * and they never depended on Firebase *Auth*.
+ *
+ * The adapter is still a module singleton (`getSessionTokenAdapter`), so its
+ * state and its one boot-time `/users/me` identity fetch survive this component
+ * remounting on cross-route-group navigation — the remount race the old
+ * per-layout `FirebaseAuthProvider` suffered.
  */
 export default function AuthenticatedProviders({ children }: { children: React.ReactNode }) {
     return (
-        <AuthAdapterScope adapter={getFirebaseAuthAdapter()}>
+        <AuthAdapterScope adapter={getSessionTokenAdapter()}>
             {/* NotificationManager registers FCM tokens and reacts to auth
                 state — strictly auth-dependent, so it lives INSIDE the scope
-                where `useAuthState()` resolves to the Firebase adapter, not
-                the root stub. */}
+                where `useAuthState()` resolves to the real adapter, not the
+                root stub. */}
             <NotificationManager />
             {children}
         </AuthAdapterScope>
