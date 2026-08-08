@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { db, doc, getDoc } from '@vox-pop/web-auth/lib/firebase/client';
 import { Button } from '@vox-pop/ui/components/ui/button';
 import { Loader2, AtSign } from 'lucide-react';
 import { toast } from 'sonner';
@@ -94,9 +93,11 @@ const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, cla
       const syncSessionAndRedirect = async () => {
         try {
           await authenticatedApi.post('/auth/session');
-          const userDocSnap = await getDoc(doc(db, 'users', user.uid));
-          if (userDocSnap.exists()) {
-            const userProfile = userDocSnap.data() as ProfileView;
+          // `GET /users/me` derives the uid from the verified token and returns
+          // a Zod-validated ProfileView, or null when the account exists but
+          // isn't onboarded yet (200, not 404 — see the BFF's users-me route).
+          const userProfile = await authenticatedApi.getData<ProfileView | null>('/users/me');
+          if (userProfile) {
             const returnUrl = paramRedirect;
             setRedirectPath(isValidRedirect(returnUrl) ? returnUrl : getRedirectPath(userProfile));
           } else {

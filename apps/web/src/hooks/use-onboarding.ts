@@ -3,7 +3,6 @@ import { useState, useEffect, useCallback } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
-import { db, doc, getDoc } from '@vox-pop/web-auth/lib/firebase/client';
 import { toast } from 'sonner';
 import { getRedirectPath } from '@/lib/navigation';
 import type { ProfileView } from 'shared/types/views';
@@ -38,11 +37,13 @@ export function useOnboarding() {
       }
 
       try {
-        const userDocRef = doc(db, 'users', user.uid);
-        const userDoc = await getDoc(userDocRef);
+        // `GET /users/me` derives the uid from the verified token and returns a
+        // Zod-validated ProfileView, or null when the account exists but isn't
+        // onboarded yet — which is the normal state on this page, so a null
+        // here simply means "stay on the wizard".
+        const userData = await authenticatedApi.getData<ProfileView | null>('/users/me');
 
-        if (userDoc.exists()) {
-          const userData = userDoc.data() as ProfileView;
+        if (userData) {
           const path = getRedirectPath(userData);
           if (path !== '/onboard') {
             router.push(path);
@@ -53,7 +54,7 @@ export function useOnboarding() {
       }
     };
     checkUserHandle();
-  }, [user, router, searchParams]);
+  }, [user, router, searchParams, authenticatedApi]);
 
   const handleIdentitySubmit = useCallback(async (e: React.FormEvent) => {
     e.preventDefault();
