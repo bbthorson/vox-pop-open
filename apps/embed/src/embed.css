@@ -11,6 +11,7 @@
    which is why the dots rendered as bare outlines on white instead of coral on
    warm paper. */
 @import '@vox-pop/design-tokens/tokens.css';
+@import '@vox-pop/design-tokens/motion.css';
 
 @tailwind base;
 @tailwind components;

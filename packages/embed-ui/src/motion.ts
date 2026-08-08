@@ -52,6 +52,36 @@ export const iconSwap = {
 } as const;
 
 /**
+ * The product's standard easing, as a Framer Motion bezier array.
+ *
+ * Same curve as the `--ease-standard` token in
+ * `@vox-pop/design-tokens/motion.css` — CSS animations read the token, JS
+ * animations read this. Keep the two in step.
+ */
+export const EASE_STANDARD: [number, number, number, number] = [0.4, 0, 0.2, 1];
+
+/**
+ * DotString settle-in — the one-shot wiggle the connector plays when a
+ * conversation actually connects (a reply is sent).
+ *
+ * `scaleY` keyframes with a `transform-origin` at the top edge, so the string
+ * drops and swings rather than growing from its centre. It overshoots (1.15)
+ * and undershoots (0.92) before resting, which is what makes it read as a
+ * physical string with slack rather than a progress bar filling.
+ *
+ * One-shot on purpose — no `repeat`. See the `animate` prop docs on DotString.
+ *
+ * No `as const` here (unlike the static presets above): Framer's keyframe types
+ * are mutable arrays, and a readonly tuple is not assignable to them. Matches
+ * how `micBreathing` and `captureSweep` are written.
+ */
+export const dotStringSettle = {
+    initial: { scaleY: 0.4, opacity: 0 },
+    animate: { scaleY: [0.4, 1.15, 0.92, 1] as number[], opacity: [0, 1, 1, 1] as number[] },
+    transition: { duration: 0.7, times: [0, 0.55, 0.75, 1], ease: EASE_STANDARD },
+};
+
+/**
  * Capture sweep — the live-recording counterpart to ListenDot's playback sweep,
  * spread onto `CaptureSweep`'s rotating wedge.
  *

@@ -23,7 +23,9 @@ export type { AudioDotProps } from './components/AudioDot';
 export { RecordingContent } from './components/RecordingContent';
 export type { RecordPhase } from './components/RecordingContent';
 export { DotMark } from './components/DotMark';
+export type { DotMarkVariant, DotMarkTone } from './components/DotMark';
 export { DotPair } from './components/DotPair';
+export { DotString } from './components/DotString';
 export { EmbedPrompt } from './components/EmbedPrompt';
 export type { EmbedPromptProps } from './components/EmbedPrompt';
 export { HairlineRipple } from './components/HairlineRipple';
@@ -76,6 +78,8 @@ export {
     buttonScalePrimary,
     buttonScaleSecondary,
     iconSwap,
+    dotStringSettle,
+    EASE_STANDARD,
 } from './motion';
 
 // Ports (interfaces apps fulfill with adapters)

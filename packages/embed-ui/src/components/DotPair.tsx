@@ -2,6 +2,8 @@
 
 import React from 'react';
 import { cn } from '../utils/cn';
+import { DotString } from './DotString';
+import type { DotMarkTone } from './DotMark';
 
 interface DotPairProps {
     /** Top dot — the listen surface. */
@@ -22,8 +24,39 @@ interface DotPairProps {
      *   for larger dots on short desktop windows.
      */
     orientation?: 'vertical' | 'responsive';
+    /**
+     * Which connector is drawn above and below the `between` slot.
+     *
+     * - `line` (default): the 1px `bg-rule/60` hairline. Quiet and dense —
+     *   right for dashboard/workspace surfaces.
+     * - `string`: a sagging `DotString`, the tin-can-telephone reading of the
+     *   brand. For the editorial surfaces where the mark should be expressive:
+     *   the public prompt hero, empty and onboarding states.
+     *
+     * Defaults to `line` so every existing call site is untouched.
+     */
+    connector?: 'line' | 'string';
+    /** Tone for `connector="string"`. Ignored by the plain rule. */
+    connectorTone?: DotMarkTone;
+    /**
+     * Draw the string dashed — "awaiting", i.e. no reply yet. Solid reads as
+     * "connected". Ignored by the plain rule.
+     */
+    connectorDashed?: boolean;
+    /**
+     * Fire `DotString`'s one-shot settle wiggle. Ignored by the plain rule.
+     * Flip at a real state change — see the `animate` prop on DotString.
+     */
+    connectorAnimate?: boolean;
     className?: string;
 }
+
+/**
+ * Geometry for the string connector. Shorter and shallower than DotString's
+ * own defaults: here it spans the gap between two dots rather than standing
+ * alone as an illustration, so it has to stay visually subordinate to them.
+ */
+const STRING_CONNECTOR = { width: 64, height: 28, sag: 10 } as const;
 
 /**
  * DotPair — the spatial arrangement primitive for Vox Pop's listen/reply
@@ -45,9 +78,33 @@ export function DotPair({
     reply,
     between,
     orientation = 'vertical',
+    connector = 'line',
+    connectorTone = 'muted',
+    connectorDashed = false,
+    connectorAnimate = false,
     className,
 }: DotPairProps) {
     const isResponsive = orientation === 'responsive';
+
+    // One element, rendered twice (above and below `between`). Built here
+    // rather than inlined so the two copies can't drift apart.
+    const connectorEl =
+        connector === 'string' ? (
+            <DotString
+                {...STRING_CONNECTOR}
+                tone={connectorTone}
+                dashed={connectorDashed}
+                animate={connectorAnimate}
+                className="shrink-0"
+            />
+        ) : (
+            <div
+                className={cn(
+                    'w-px h-4 bg-rule/60 shrink-0',
+                    isResponsive && 'md:h-px md:w-4'
+                )}
+            />
+        );
     return (
         <div
             className={cn(
@@ -64,12 +121,7 @@ export function DotPair({
                         isResponsive && 'md:flex-row md:py-0 md:w-auto md:flex-1 md:max-w-md'
                     )}
                 >
-                    <div
-                        className={cn(
-                            'w-px h-4 bg-rule/60 shrink-0',
-                            isResponsive && 'md:h-px md:w-4'
-                        )}
-                    />
+                    {connectorEl}
                     <div
                         className={cn(
                             'text-center py-2 px-2 max-w-prose',
@@ -78,12 +130,7 @@ export function DotPair({
                     >
                         {between}
                     </div>
-                    <div
-                        className={cn(
-                            'w-px h-4 bg-rule/60 shrink-0',
-                            isResponsive && 'md:h-px md:w-4'
-                        )}
-                    />
+                    {connectorEl}
                 </div>
             )}
             <div className="shrink-0">{reply}</div>

@@ -81,7 +81,21 @@ export default function RootLayout({
               - Toaster (Toast notifications)
           */}
           <ClientProviders>
-            <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
+            {/* Pinned to light rather than following the OS.
+
+                apps/public cannot follow `prefers-color-scheme` at all — it is
+                Astro with no theme script, and its body hardcodes
+                `theme-editorial` — so `enableSystem` here meant the dashboard
+                went dark on a dark-mode machine while every public page stayed
+                on warm paper. That is a product inconsistency, not a feature:
+                the two surfaces are meant to differ by REGISTER (workspace vs
+                editorial density and character), not by light vs dark.
+
+                The `.dark` and `.dark .theme-editorial` registers in
+                tokens.css stay defined and correct — this is a default, not a
+                removal. Flip both props back when a real user-facing theme
+                toggle ships and apps/public grows the matching script. */}
+            <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false} disableTransitionOnChange>
               {/* Root AuthPort scope — defaults to the Firebase-free stub
                   adapter, so anonymous routes stay SDK-free. Authenticated
                   layouts override it with the Firebase adapter via

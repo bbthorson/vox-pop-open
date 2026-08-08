@@ -8,6 +8,7 @@
    same values. The non-token rules below (resets, fonts, focus,
    scrollbar, recaptcha hide, animations) stay apps/web-specific. */
 @import "@vox-pop/design-tokens/tokens.css";
+@import "@vox-pop/design-tokens/motion.css";
 
 /* Hide the floating reCAPTCHA badge — required text attribution is shown inline instead.
    See: https://developers.google.com/recaptcha/docs/faq#id-like-to-hide-the-recaptcha-badge.-what-is-allowed */

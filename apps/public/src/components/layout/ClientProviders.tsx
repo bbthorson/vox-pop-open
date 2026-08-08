@@ -11,9 +11,10 @@ import { MotionProviderMax } from '@vox-pop/embed-ui';
  * ClientProviders, which pulls dashboard-only plumbing (MobileMenuProvider,
  * ServiceWorkerRegister, NotificationManager).
  *
- * Anything Firebase-dependent (the responder phone-OTP flow) lives in
- * AuthenticatedProviders, wrapped ONLY by the prompt route — so anonymous
- * profile views never pay the Firebase SDK cost.
+ * Auth is deliberately absent here. The responder phone-OTP flow gets its
+ * `AuthPort` from AuthenticatedProviders, which `PublicPrompt` mounts inside
+ * its own island — a provider added here would NOT reach it (see the island
+ * note below), and anonymous profile views would pay for auth they never use.
  */
 export default function ClientProviders({ children }: { children: React.ReactNode }) {
     return (

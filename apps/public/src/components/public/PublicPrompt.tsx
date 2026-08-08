@@ -13,6 +13,7 @@ import { uploadAudioViaBff } from '@vox-pop/web-api/upload-audio';
 import type { AudioEmbed } from 'shared/types/audio';
 import { BlobRefSchema } from 'shared/types/blob';
 
+import AuthenticatedProviders from '@/components/layout/AuthenticatedProviders';
 import { TwoDotsAuthProvider, useTwoDotsAuth } from './TwoDotsAuthContext';
 import { AuthGateSheet } from './AuthGateSheet';
 import {
@@ -92,9 +93,18 @@ export function PublicPrompt({ user, prompt }: PublicPromptProps) {
         <MotionProviderMax>
             <MotionConfig reducedMotion="user">
                 {ldJson}
-                <TwoDotsAuthProvider>
-                    <EditorialPublicPrompt user={user} prompt={prompt} />
-                </TwoDotsAuthProvider>
+                {/* AuthenticatedProviders belongs HERE for the same island
+                 * reason MotionProviderMax does — see the note above and the
+                 * one in AuthenticatedProviders itself. It supplies the HTTP
+                 * OTP `AuthPort` that `useAuthAdapter()` (the AuthGate's phone
+                 * send/verify) and `useAuthenticatedApi()` (the reply upload)
+                 * both read. Without it both silently fall back to the
+                 * signed-out stub. */}
+                <AuthenticatedProviders>
+                    <TwoDotsAuthProvider>
+                        <EditorialPublicPrompt user={user} prompt={prompt} />
+                    </TwoDotsAuthProvider>
+                </AuthenticatedProviders>
             </MotionConfig>
         </MotionProviderMax>
     );
@@ -495,8 +505,18 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
                             keeps `dvmin` — there the layout is horizontal and the
                             short axis IS height. */}
                         <div className="w-full max-w-xl md:max-w-none">
+                            {/* The editorial hero is the one surface that gets the
+                                string connector — dashboard density keeps the plain
+                                rule (see the `connector` prop docs). Dashed until
+                                this prompt has a reply, because dashed reads as
+                                "awaiting"; it goes solid, and wiggles once, the
+                                moment the reply lands. */}
                             <DotPair
                                 orientation="responsive"
+                                connector="string"
+                                connectorTone="accent-warm"
+                                connectorDashed={!isMerged && prompt.replyCount === 0}
+                                connectorAnimate={isMerged}
                                 listen={
                                     <AudioDot
                                         className={DOT_SIZE.editorialWide}

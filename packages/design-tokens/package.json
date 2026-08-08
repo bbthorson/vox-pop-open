@@ -26,6 +26,7 @@
       "default": "./dist/index.js"
     },
     "./tokens.css": "./src/tokens.css",
+    "./motion.css": "./src/motion.css",
     "./tokens": {
       "types": "./dist/tokens.d.ts",
       "default": "./dist/tokens.js"
@@ -41,7 +42,8 @@
   },
   "files": [
     "dist",
-    "src/tokens.css"
+    "src/tokens.css",
+    "src/motion.css"
   ],
   "scripts": {
     "build": "tsc",

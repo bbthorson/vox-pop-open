@@ -28,10 +28,31 @@ vi.mock('next/navigation', () => ({
 }));
 
 // Auth: post-Phase-C, EditorialPublicPrompt reads the AuthPort hooks
-// (useAuthAdapter / useAuthState / useAuthenticatedApi), not legacy
-// useAuth(). With no <AuthAdapterScope> wrapper here they fall back to the
-// signed-out stub adapter — exactly the anonymous-visitor state these
-// composition tests want, so no auth mock is needed.
+// (useAuthAdapter / useAuthState / useAuthenticatedApi), not legacy useAuth().
+//
+// PublicPrompt mounts its own <AuthenticatedProviders> (the HTTP OTP adapter)
+// because Astro islands don't inherit context from the page — so the adapter
+// is stubbed here rather than left to the real one. It reports `signed-out`,
+// keeping the anonymous-visitor state these composition tests want, and the
+// spy lets the regression test below assert the provider is actually mounted.
+const httpOtpMocks = vi.hoisted(() => {
+  // ONE frozen snapshot, handed back by reference. `useAuthState` reads this
+  // through `useSyncExternalStore`, which compares snapshots with `Object.is`
+  // — a fresh `{ status: 'signed-out' }` per call is a new identity every
+  // render and spins into "Maximum update depth exceeded".
+  const SIGNED_OUT = Object.freeze({ status: 'signed-out' as const });
+  const adapter = {
+    subscribe: (cb: (s: typeof SIGNED_OUT) => void) => {
+      cb(SIGNED_OUT);
+      return () => {};
+    },
+    getState: () => SIGNED_OUT,
+  };
+  return { adapter, getHttpOtpAdapter: vi.fn(() => adapter) };
+});
+vi.mock('@vox-pop/web-auth/lib/auth/http-otp-adapter', () => ({
+  getHttpOtpAdapter: httpOtpMocks.getHttpOtpAdapter,
+}));
 
 // Auth client. Since F7 H `authenticatedApi` IS the BFF client — there is no
 // `.voxPop` namespace and no second backend to pick between.
@@ -230,6 +251,23 @@ describe('PublicPrompt', () => {
     const replyDot = screen.getByTestId('reply-dot');
     expect(replyDot.getAttribute('data-prompt-id')).toBe('prompt-1');
     expect(replyDot.getAttribute('data-host-name')).toBe('Test User');
+  });
+
+  it('mounts the HTTP OTP auth adapter inside its own island', () => {
+    // Regression guard. AuthenticatedProviders was orphaned by the Astro
+    // migration (#791): the Next route group whose layout.tsx wrapped it was
+    // replaced by [promptId].astro, which renders <PublicPrompt client:load />
+    // bare. Nothing threw — `useAuthAdapter()` just fell through to the
+    // signed-out stub, whose `signIn()` returns `not-signed-in` WITHOUT
+    // issuing a request, so the OTP send path was dead for months with no
+    // network call to show for it.
+    //
+    // Wrapping the .astro page or ClientProviders would NOT fix that: each
+    // `client:*` directive is its own React root, so the provider has to be
+    // mounted inside this component. Asserting the factory ran is what pins
+    // that down.
+    render(<PublicPrompt user={mockUser} prompt={mockPrompt} />);
+    expect(httpOtpMocks.getHttpOtpAdapter).toHaveBeenCalled();
   });
 
   it('editorial (on-domain) mode: ReplyDot receives auth + uploader + authGate adapters', () => {

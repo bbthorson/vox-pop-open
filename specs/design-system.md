@@ -152,6 +152,15 @@ To maintain a consistent and high-density view across both mobile and desktop en
 
 The Vox Pop brand identity is built around **two dots** — representing two people in async conversation. The dots are disconnected (async, not real-time) but paired, like the circles of a phone handset or tin cans on a string.
 
+**A third reading, and a useful one:** stacked vertically at the sizes the app
+icon and `DotPair` actually use, the two dots also read as a **classic speaker
+cabinet** — woofer and tweeter. That reading is a feature, not a coincidence to
+design away. All three metaphors (handset, tin cans, speaker) say *audio between
+two people*, and the asymmetric `filled`/`ring` pairing survives each of them.
+Keep it in mind when tuning dot sizes and the gap: making the two dots equal in
+size, or closing the gap, collapses the speaker reading and the handset reading
+at once.
+
 ### The mark
 
 The app icon **is** the two dots, using `DotMark`'s own vocabulary so the logo
