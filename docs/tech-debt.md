@@ -732,7 +732,35 @@ every save. Three improvements, deferred — bigger than one PR:
   server-passed initial hydration value.
 - Optimistic updates on form saves with rollback on failure.
 
-**Only worth doing if cold-load latency becomes a measured pain.**
+**Trigger fired 2026-08-08** — the `(focus)` pages were reported as very slow.
+The cause turned out **not** to be this paradigm. Two measurements:
+
+1. **Both tiers were scaled to zero.** `apphosting.yaml` had `minInstances: 0`,
+   and the Cloud Run BFF had no `minScale` annotation at all (the deploy
+   workflow never passed `--min-instances`, so it inherited the default of 0).
+   For a single-creator product the stack is idle almost always, so a resumed
+   session paid **two cold starts in series** before first byte. Fixed by
+   pinning both to 1. Warm, the BFF answers `/health` in 80–170 ms.
+2. **Collapsing `(focus)` into `(dashboard)` would not have helped.** The BFF
+   call count is identical either way — 2 — because `requireProfile` is React
+   `cache()`-wrapped and already dedups across layout + page within one request.
+   The group boundary costs a client-side layout remount, which is cheap
+   (the Firebase adapter is a module singleton that survives it). Chrome is
+   derived from group membership in `use-layout-variant.ts`, so moving pages
+   between groups is a **UX** change, not a perf one.
+
+**One hazard, for whoever picks this up:** the obvious next step — caching the
+`getCachedUserByUid` read, which is `cache: 'no-store'` today — **breaks
+onboarding** if done with a plain TTL. `(dashboard)/layout.tsx` redirects to
+`/onboard` when `profile.handle` is missing, and that un-onboarded profile is
+what gets cached. Claiming a handle then lands back on `/`, reads the stale
+cached profile, sees no handle, and bounces to `/onboard` again — a redirect
+loop lasting the whole TTL. A tag-based bust is the correct shape, but note
+apps/web has **no server-side profile-write path** to bust from: profile writes
+go browser → BFF directly (`authenticatedApi.patchData('/users/me')`), and the
+"No Server Actions" rule stands. Busting the tag needs a new same-origin route
+the browser pings post-write — auth'd and rate-limited, since it is a
+cache-invalidation endpoint.
 
 ---
 

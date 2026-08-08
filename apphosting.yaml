@@ -27,10 +27,23 @@
 # here: every backend must select its app via its env file.
 
 runConfig:
-  minInstances: 0
+  # One instance stays warm. At zero, the backend scales all the way down when
+  # idle and the next visitor pays a full Next.js + Firebase cold start — the
+  # window the startupProbe below budgets five minutes for. That is the right
+  # default for a backend with steady traffic and the wrong one here: this is a
+  # single-creator inbox, so it is idle nearly all the time and *almost every
+  # session's first page* landed on a cold container. Worse, the BFF it calls
+  # (Cloud Run `vox-pop-api`, see .github/workflows/deploy-bff.yml) was also at
+  # zero, so a resumed session paid two cold starts in series before first byte.
+  #
+  # Keep the two in step: warming only one tier still leaves the other's cold
+  # start on the critical path.
+  minInstances: 1
   # Cloud Run requires startupProbe.timeoutSeconds <= periodSeconds. Total
   # startup window = failureThreshold × periodSeconds = 300s (5 min), plenty
-  # for a Next.js + Firebase cold start.
+  # for a Next.js + Firebase cold start. Still worth keeping generous:
+  # `minInstances: 1` makes cold starts rare, not impossible (deploys,
+  # scale-out past the warm instance, zonal moves).
   startupProbe:
     timeoutSeconds: 10
     periodSeconds: 30

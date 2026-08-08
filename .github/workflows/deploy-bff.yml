@@ -18,6 +18,18 @@ name: Deploy BFF (Cloud Run)
 # re-specified here: `gcloud run deploy` preserves existing config for any flag
 # it isn't given, so this deploy cannot clobber them. Only COMMIT_SHA/BUILD_TIME
 # are stamped, so /health tells you exactly what is live.
+#
+# `--min-instances=1` is the one deliberate exception to that "configure it on
+# the service" rule. It had never been set, so the service inherited Cloud Run's
+# default of zero and scaled to nothing whenever idle — which, for a
+# single-creator product, is nearly always. Every resumed session paid a cold
+# container before the BFF answered its first byte, and apps/web's own backend
+# was at zero too, so the two cold starts ran in series. Pinned in the workflow
+# rather than left to the console precisely because it was invisible there:
+# nothing in the repo recorded the scaling posture, so nothing revealed that the
+# whole read path began with a cold start. Its counterpart lives in
+# `apphosting.yaml` — keep the two in step, since warming one tier still leaves
+# the other's cold start on the critical path.
 
 on:
     push:
@@ -56,6 +68,7 @@ jobs:
                     --region us-east4 \
                     --service-account firebase-app-hosting-compute@vox-pop-simple.iam.gserviceaccount.com \
                     --allow-unauthenticated \
+                    --min-instances=1 \
                     --update-env-vars "COMMIT_SHA=${GITHUB_SHA},BUILD_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
                     --quiet
 
