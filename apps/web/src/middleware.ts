@@ -61,7 +61,7 @@ export function middleware(request: NextRequest) {
   const sessionCookie = request.cookies.get(SESSION_COOKIE_NAME)?.value;
   if (!sessionCookie) {
     const loginUrl = new URL('/login', request.url);
-    // Preserve the original URL so LoginWidget can redirect back after auth
+    // Preserve the original URL so the sign-in widget can redirect back after auth
     if (pathname !== '/') {
       loginUrl.searchParams.set('redirect', pathname);
     }

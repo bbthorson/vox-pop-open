@@ -3,16 +3,22 @@
  *
  * Implements AuthPort without importing the Firebase Web SDK (~200kB saving).
  * Communicates directly with the Vox Pop BFF (/api/v1/auth/otp/send and /verify).
+ *
+ * Bot mitigation is the BFF's job here: per-IP and per-phone-number rate limits
+ * plus an optional Cloudflare Turnstile check, all server-side. There is no
+ * reCAPTCHA challenge on any surface any more — the port dropped
+ * `getRecaptchaVerifier()` when Firebase phone auth was removed from apps/web
+ * and apps/mobile.
  */
 
-import { api } from '@vox-pop/web-api/client';
+import { api, ApiError } from '@vox-pop/web-api/client';
 import {
     ok,
     err,
+    AuthStateSchema,
     type AuthPort,
     type AuthState,
     type AuthError,
-    type RecaptchaVerifierLike,
     type SignInOptions,
     type SignInResult,
     type ConfirmSignInOptions,
@@ -23,6 +29,52 @@ import type { SendOtpResponse, VerifyOtpResponse } from '@vox-pop/shared';
 const SIGNED_OUT: AuthState = { status: 'signed-out' };
 const STORAGE_KEY_TOKEN = 'voxpop_http_session_token';
 const STORAGE_KEY_USER = 'voxpop_http_session_user';
+
+/** The signed-in half of `AuthState`, i.e. what the port calls a "user". */
+type PortUser = Extract<AuthState, { status: 'signed-in' }>['user'];
+
+/**
+ * Map the BFF's self-profile onto the port's canonical user shape.
+ *
+ * The BFF names the id field `id`; the port names it `uid`. Storing the profile
+ * verbatim (as this adapter used to) left `user.uid === undefined` everywhere
+ * downstream — `PublicPrompt`'s `AuthProvider`, `ReplyDot`'s live
+ * `authService.currentUser`, the reply storage path. Nothing threw, because the
+ * old code cast its way past the type error; it just carried `undefined` around
+ * as an identity.
+ */
+function toPortUser(profile: VerifyOtpResponse['user']): PortUser {
+    return {
+        uid: profile.id,
+        phoneNumber: profile.phoneNumber ?? null,
+    };
+}
+
+/**
+ * Classify a failed BFF call into a typed `AuthError`.
+ *
+ * Every failure used to collapse into `invalid-credential`, so a rate-limited
+ * send ("try again in an hour") and a genuinely malformed number rendered the
+ * same "that phone number doesn't look right" copy — advice that cannot resolve
+ * either. `ApiError.status` is the only signal available (the client throws away
+ * the error body's `code`), and it's enough for the distinction that matters.
+ */
+function classifyOtpError(error: unknown, which: 'phone' | 'code'): AuthError {
+    if (error instanceof ApiError) {
+        if (error.status === 429) return { code: 'rate-limited' };
+        // 400 is the BFF's answer for a bad number, a failed captcha, a wrong or
+        // expired code, and an upstream Twilio rejection. Treat it as "the
+        // credential the user just typed didn't work" — the only one of those
+        // they can act on.
+        if (error.status === 400) return { code: 'invalid-credential', which };
+        return { code: 'internal-error', cause: `${error.status}: ${error.message}` };
+    }
+    // Network failure, CORS, JSON parse — not the user's credential.
+    return {
+        code: 'internal-error',
+        cause: error instanceof Error ? error.message : String(error),
+    };
+}
 
 export class HttpOtpAuthAdapter implements AuthPort {
     private state: AuthState = SIGNED_OUT;
@@ -35,15 +87,37 @@ export class HttpOtpAuthAdapter implements AuthPort {
                 const savedToken = localStorage.getItem(STORAGE_KEY_TOKEN);
                 const savedUser = localStorage.getItem(STORAGE_KEY_USER);
                 if (savedToken && savedUser) {
-                    this.sessionToken = savedToken;
-                    this.state = {
+                    // Validate rather than trust: localStorage is user-writable,
+                    // and sessions persisted by the pre-fix build hold the BFF's
+                    // `{ id, ... }` profile rather than the port's
+                    // `{ uid, phoneNumber }`. A bad blob signs the user out
+                    // (they re-OTP) instead of poisoning every consumer with a
+                    // user whose `uid` is `undefined`.
+                    const parsed = AuthStateSchema.safeParse({
                         status: 'signed-in',
                         user: JSON.parse(savedUser),
-                    };
+                    });
+                    if (parsed.success) {
+                        this.sessionToken = savedToken;
+                        this.state = parsed.data;
+                    } else {
+                        this.clearPersistedSession();
+                    }
                 }
             } catch {
-                // ignore parsing errors
+                // Unparseable JSON / storage disabled — start signed out.
+                this.clearPersistedSession();
             }
+        }
+    }
+
+    private clearPersistedSession() {
+        if (typeof window === 'undefined') return;
+        try {
+            localStorage.removeItem(STORAGE_KEY_TOKEN);
+            localStorage.removeItem(STORAGE_KEY_USER);
+        } catch {
+            // ignore
         }
     }
 
@@ -75,12 +149,8 @@ export class HttpOtpAuthAdapter implements AuthPort {
         return err({ code: 'not-signed-in' });
     }
 
-    async getRecaptchaVerifier(): Promise<Result<RecaptchaVerifierLike, AuthError>> {
-        return err({ code: 'internal-error', cause: 'Recaptcha enterprise verifier not required for HTTP OTP' });
-    }
-
     async signIn(opts: SignInOptions): Promise<Result<SignInResult, AuthError>> {
-        if (opts.method !== 'firebase-phone') {
+        if (opts.method !== 'phone-otp') {
             return err({ code: 'internal-error', cause: 'Only phone OTP is supported' });
         }
 
@@ -90,9 +160,11 @@ export class HttpOtpAuthAdapter implements AuthPort {
                 captchaToken: opts.captchaToken,
             });
 
-            return ok({ method: 'firebase-phone', confirmationId: data.phoneNumber });
-        } catch {
-            return err({ code: 'invalid-credential', which: 'phone' });
+            // The BFF echoes the number back; it doubles as the handle
+            // `confirmSignIn` posts to `/auth/otp/verify`.
+            return ok({ method: 'phone-otp', confirmationId: data.phoneNumber });
+        } catch (error) {
+            return err(classifyOtpError(error, 'phone'));
         }
     }
 
@@ -103,25 +175,22 @@ export class HttpOtpAuthAdapter implements AuthPort {
                 code: opts.code,
             });
 
+            const user = toPortUser(data.user);
             this.sessionToken = data.sessionToken;
-            const userProfile = data.user;
 
-            if (typeof window !== 'undefined' && this.sessionToken) {
+            if (typeof window !== 'undefined') {
                 try {
-                    localStorage.setItem(STORAGE_KEY_TOKEN, this.sessionToken);
-                    localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(userProfile));
+                    localStorage.setItem(STORAGE_KEY_TOKEN, data.sessionToken);
+                    localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(user));
                 } catch {
                     // ignore storage quota issues
                 }
             }
 
-            this.setState({
-                status: 'signed-in',
-                user: userProfile as unknown as AuthState extends { status: 'signed-in'; user: infer U } ? U : never,
-            });
+            this.setState({ status: 'signed-in', user });
             return ok(undefined);
-        } catch {
-            return err({ code: 'invalid-credential', which: 'code' });
+        } catch (error) {
+            return err(classifyOtpError(error, 'code'));
         }
     }
 
@@ -135,14 +204,7 @@ export class HttpOtpAuthAdapter implements AuthPort {
 
     async signOut(): Promise<Result<void, AuthError>> {
         this.sessionToken = null;
-        if (typeof window !== 'undefined') {
-            try {
-                localStorage.removeItem(STORAGE_KEY_TOKEN);
-                localStorage.removeItem(STORAGE_KEY_USER);
-            } catch {
-                // ignore
-            }
-        }
+        this.clearPersistedSession();
         this.setState(SIGNED_OUT);
         return ok(undefined);
     }

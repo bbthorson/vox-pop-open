@@ -2,19 +2,29 @@
  * FirebaseAuthAdapter — the Firebase-backed implementation of `AuthPort`.
  *
  * Step 2 of `specs/drafts/auth-finalization-plan.md` (§ Phase A). It wraps
- * the Firebase SDK plumbing that today lives inline in
+ * the Firebase SDK plumbing that used to live inline in
  * `components/auth/FirebaseAuthProvider.tsx` — the `onAuthStateChanged`
- * listener, the `getIdToken` call, the `signInWithPhoneNumber` flow, and
- * the lazy reCAPTCHA init — behind the canonical port contract.
+ * listener and the `getIdToken` call — behind the canonical port contract.
+ *
+ * ## Firebase is the SESSION, not the sign-in
+ *
+ * **AT Protocol OAuth is the only sign-in method on apps/web.** Firebase phone
+ * auth (`signInWithPhoneNumber`, `linkWithPhoneNumber`, and the reCAPTCHA
+ * challenge each requires) is gone from this adapter. What Firebase still
+ * provides is the session: the OAuth callback mints a custom token, the client
+ * exchanges it, and the resulting ID token is what the BFF authenticates.
+ *
+ * `linkPhone`/`confirmLinkPhone` survive, because a phone number is still what
+ * missed-call forwarding keys on — but they are now HTTP calls to the BFF's
+ * Twilio Verify endpoints, not Firebase credential linking. Nothing about
+ * adding a number to an account requires the phone-auth SDK.
  *
  * ## Design: dependency injection, not direct SDK imports
  *
  * The adapter never imports the heavy Firebase client module at runtime.
  * It takes its Firebase surface via {@link FirebaseAuthAdapterDeps}:
  *   - an {@link AuthService} (the existing injectable wrapper around the
- *     `Auth` instance — `currentUser`, `onAuthStateChanged`,
- *     `signInWithPhoneNumber`, `signOut`)
- *   - a `createRecaptchaVerifier` factory (wraps `initRecaptchaVerifier`)
+ *     `Auth` instance — `currentUser`, `onAuthStateChanged`, `signOut`)
  *
  * Two payoffs:
  *   1. Tests inject lightweight fakes — no `firebase/auth` mock, no jsdom
@@ -23,9 +33,8 @@
  *      reach into `firebase/auth`, and those erase at compile time, so the
  *      ~200kB savings on anonymous routes (PR #397) survive the migration.
  *
- * The concrete wiring (real `FirebaseAuthService` + a factory that calls
- * `initRecaptchaVerifier(firebaseAuth)`) is assembled by the provider in
- * Step 6's hoist; for Step 2 the adapter exists and is unit-tested, and
+ * The concrete wiring (a real `FirebaseAuthService`) is assembled by the
+ * provider in Step 6's hoist; the adapter is unit-tested against fakes, and
  * the provider delegates its token retrieval through it.
  *
  * State is driven solely by the auth-state listener (mirroring today's
@@ -35,15 +44,14 @@
  * later concern once a real refresh-failure signal exists to drive it.
  */
 
-import type { ConfirmationResult, RecaptchaVerifier } from 'firebase/auth';
 import type { AuthService } from '@vox-pop/web-auth/services/auth-service';
+import { api, ApiError } from '@vox-pop/web-api/client';
 import {
     ok,
     err,
     type AuthPort,
     type AuthState,
     type AuthError,
-    type RecaptchaVerifierLike,
     type SignInOptions,
     type SignInResult,
     type ConfirmSignInOptions,
@@ -79,24 +87,6 @@ export interface FirebaseAuthAdapterDeps {
     /** Wraps the live `Auth` instance — sign-in/out, state listener, current user. */
     authService: AuthService;
     /**
-     * Lazily construct + render a reCAPTCHA verifier. The real wiring
-     * passes `() => initRecaptchaVerifier(firebaseAuth)` from
-     * `lib/auth/recaptcha-init.ts`. Rejects on misconfiguration (bad
-     * site key, unallowlisted domain) — the adapter maps that to
-     * `verification-misconfigured`.
-     */
-    createRecaptchaVerifier: () => Promise<RecaptchaVerifierLike>;
-    /**
-     * Optional probe for whether reCAPTCHA Enterprise activation succeeded
-     * (`true`/`false`) or hasn't resolved / isn't applicable (`null`). Read
-     * lazily at send time — not captured at construction — so it reflects the
-     * async `initializeRecaptchaConfig` outcome. Logged alongside phone-OTP
-     * sends so a "Send code succeeds but no SMS" report can distinguish a
-     * misconfigured Enterprise key (`false`) from a delivery/quota issue
-     * (`true`). Omitted in SSR / unit tests.
-     */
-    getRecaptchaEnterpriseReady?: () => boolean | null;
-    /**
      * Optional server-session-cookie lifecycle. When provided, the adapter
      * keeps the `__session` cookie alive on every ID-token rotation and
      * clears it on `signOut`. This is the behaviour that used to live in
@@ -115,46 +105,29 @@ function messageOf(error: unknown): string {
     return String(error);
 }
 
-/** Read a Firebase `auth/*` error code off an unknown thrown value. */
-function firebaseCode(error: unknown): string | undefined {
-    if (error && typeof error === 'object' && 'code' in error) {
-        const code = (error as { code: unknown }).code;
-        if (typeof code === 'string') return code;
-    }
-    return undefined;
-}
-
 /**
- * Map a thrown Firebase Auth error onto the typed {@link AuthError}
- * catalog. Credential rejections are flagged by `which` ('phone' for the
- * `signIn` step, 'code' for the OTP `confirmSignIn` step) so the Step 5
- * message catalog can pick the right copy. Anything unrecognized — and
- * anything without a Firebase `auth/*` code at all (network failures,
- * programming errors) — lands as `internal-error` carrying the original
- * message for logs, rather than masquerading as a bad credential.
+ * Map a failed BFF phone-link call onto the typed {@link AuthError} catalog.
+ *
+ * Linking is an HTTP call now, so failures classify by status rather than by
+ * Firebase `auth/*` code — the classifier that did the latter was deleted along
+ * with the phone-auth paths that were its only callers. `ApiError.status` is the
+ * only signal the client keeps (the envelope's `error.code` is discarded in
+ * transit), which is enough for the outcomes a user can act on differently:
+ *
+ *   - **409** — the number is on someone else's account. This is the one that
+ *     most needs its own copy: it is not a typo, and retrying cannot fix it.
+ *   - **429** — rate limited, by IP or by that number's hourly SMS budget.
+ *   - **400** — the code or the number itself was rejected.
  */
-function classifySignInError(error: unknown): AuthError {
-    const code = firebaseCode(error);
-    switch (code) {
-        case 'auth/invalid-phone-number':
-        case 'auth/missing-phone-number':
-            return { code: 'invalid-credential', which: 'phone' };
-        case 'auth/invalid-verification-code':
-        case 'auth/missing-verification-code':
-        case 'auth/code-expired':
-            return { code: 'invalid-credential', which: 'code' };
-        case 'auth/credential-already-in-use':
-        case 'auth/provider-already-linked':
-            return { code: 'credential-in-use' };
-        case 'auth/too-many-requests':
-            return { code: 'rate-limited' };
-        case 'auth/captcha-check-failed':
-        case 'auth/invalid-app-credential':
-        case 'auth/missing-app-credential':
-            return { code: 'verification-misconfigured', cause: messageOf(error) };
-        default:
-            return { code: 'internal-error', cause: messageOf(error) };
+function classifyLinkError(error: unknown, which: 'phone' | 'code'): AuthError {
+    if (error instanceof ApiError) {
+        if (error.status === 409) return { code: 'credential-in-use' };
+        if (error.status === 429) return { code: 'rate-limited' };
+        if (error.status === 400) return { code: 'invalid-credential', which };
+        if (error.status === 401) return { code: 'session-lost' };
+        return { code: 'internal-error', cause: `${error.status}: ${error.message}` };
     }
+    return { code: 'internal-error', cause: messageOf(error) };
 }
 
 export class FirebaseAuthAdapter implements AuthPort {
@@ -163,20 +136,6 @@ export class FirebaseAuthAdapter implements AuthPort {
 
     /** Resolvers parked by `whenReady` while the adapter is still hydrating. */
     private readonly readyWaiters = new Set<(state: AuthState) => void>();
-
-    /** Cached verifier — `getRecaptchaVerifier` is idempotent. */
-    private recaptchaVerifier: RecaptchaVerifierLike | null = null;
-    /** De-dupes concurrent `getRecaptchaVerifier` calls before the cache fills. */
-    private recaptchaInflight: Promise<Result<RecaptchaVerifierLike, AuthError>> | null = null;
-
-    /** Pending phone confirmations keyed by `confirmationId` (Firebase `verificationId`). */
-    private readonly pendingConfirmations = new Map<string, ConfirmationResult>();
-
-    /** Pending link-phone confirmations — separate from sign-in confirmations because
-     *  their `.confirm()` links (not signs in), and we need to keep them alive through
-     *  the two-step linkPhone → confirmLinkPhone flow. The uid of the initiating user
-     *  is stored alongside so confirmLinkPhone can reject a session switch mid-flow. */
-    private readonly pendingLinkConfirmations = new Map<string, { confirmation: ConfirmationResult; uid: string }>();
 
     constructor(private readonly deps: FirebaseAuthAdapterDeps) {
         // Single source of truth for state — collapses the racing
@@ -281,58 +240,6 @@ export class FirebaseAuthAdapter implements AuthPort {
         }
     }
 
-    // -- reCAPTCHA -------------------------------------------------------------
-
-    getRecaptchaVerifier(): Promise<Result<RecaptchaVerifierLike, AuthError>> {
-        if (this.recaptchaVerifier) {
-            return Promise.resolve(ok(this.recaptchaVerifier));
-        }
-        if (this.recaptchaInflight) {
-            return this.recaptchaInflight;
-        }
-        this.recaptchaInflight = (async () => {
-            try {
-                const verifier = await this.deps.createRecaptchaVerifier();
-                // Wrap via Proxy rather than a bare `{ verify, clear }` object.
-                // The returned verifier is handed to `signInWithPhoneNumber`,
-                // which requires a full Firebase `ApplicationVerifier` — most
-                // importantly `type === 'recaptcha'`. A hand-built object drops
-                // `type` (and any other field the SDK reads) and fails with
-                // `auth/argument-error`. The Proxy forwards every property of
-                // the real verifier (and even passes `instanceof
-                // RecaptchaVerifier`), intercepting ONLY `clear()` to invalidate
-                // this adapter's cache so the next call re-renders a fresh
-                // verifier (the port's "freshly-rendered after clear" promise).
-                // The identity guard stops a stale wrapper's late `clear()` from
-                // evicting a newer cached verifier.
-                // Arrow `get` trap keeps `this` lexically bound to the adapter
-                // (the engine's would-be `this` = the handler is ignored), so
-                // no `this`-aliasing is needed.
-                const wrapped: RecaptchaVerifierLike = new Proxy(verifier, {
-                    get: (target, prop) => {
-                        if (prop === 'clear') {
-                            return () => {
-                                target.clear();
-                                if (this.recaptchaVerifier === wrapped) {
-                                    this.recaptchaVerifier = null;
-                                }
-                            };
-                        }
-                        const value = Reflect.get(target, prop);
-                        return typeof value === 'function' ? value.bind(target) : value;
-                    },
-                });
-                this.recaptchaVerifier = wrapped;
-                return ok(wrapped);
-            } catch (error) {
-                return err({ code: 'verification-misconfigured', cause: messageOf(error) });
-            } finally {
-                this.recaptchaInflight = null;
-            }
-        })();
-        return this.recaptchaInflight;
-    }
-
     // -- Sign-in lifecycle -----------------------------------------------------
 
     async signIn(opts: SignInOptions): Promise<Result<SignInResult, AuthError>> {
@@ -364,109 +271,103 @@ export class FirebaseAuthAdapter implements AuthPort {
             }
         }
 
-        try {
-            // The port's `RecaptchaVerifierLike` is a structural subset of
-            // Firebase's `RecaptchaVerifier` (both expose `verify`/`clear`),
-            // so the real verifier passes through unchanged; the cast just
-            // satisfies the SDK signature.
-            const confirmation = await this.deps.authService.signInWithPhoneNumber(
-                opts.phoneNumber,
-                opts.verifier as unknown as RecaptchaVerifier,
-            );
-            this.pendingConfirmations.set(confirmation.verificationId, confirmation);
-            // Firebase ACCEPTED the request and returned a verificationId — the
-            // SMS is now Firebase's responsibility. If a user reports the code
-            // screen appearing but no SMS arriving, this success log (paired
-            // with the Enterprise-readiness probe) is the discriminator: the
-            // resolve happened, so the cause is delivery/config (test numbers,
-            // SMS region policy, quota, or a misconfigured Enterprise key) and
-            // not the app's send path. See the OTP delivery checklist.
-            console.info('[auth] phone-OTP send resolved', {
-                hasConfirmationId: Boolean(confirmation.verificationId),
-                recaptchaEnterpriseReady: this.deps.getRecaptchaEnterpriseReady?.() ?? null,
-            });
-            return ok({ method: 'firebase-phone', confirmationId: confirmation.verificationId });
-        } catch (error) {
-            const authError = classifySignInError(error);
-            console.warn('[auth] phone-OTP send failed', {
-                code: authError.code,
-                firebaseCode: firebaseCode(error),
-                recaptchaEnterpriseReady: this.deps.getRecaptchaEnterpriseReady?.() ?? null,
-            });
-            return err(authError);
-        }
+        // Phone is NOT a sign-in method on apps/web.
+        //
+        // AT Protocol OAuth is the only door in. The phone-auth branch that
+        // used to live here (`signInWithPhoneNumber` + reCAPTCHA) is gone with
+        // the rest of Firebase phone auth; a number is something you ADD to an
+        // account from Settings, via `linkPhone` below.
+        return err({
+            code: 'internal-error',
+            cause: 'Phone sign-in is not supported — apps/web signs in with AT Protocol OAuth',
+        });
     }
 
-    async confirmSignIn(opts: ConfirmSignInOptions): Promise<Result<void, AuthError>> {
-        const confirmation = this.pendingConfirmations.get(opts.confirmationId);
-        if (!confirmation) {
-            // No live confirmation for this handle — the OTP can't be checked.
-            return err({ code: 'invalid-credential', which: 'token' });
-        }
-        try {
-            await confirmation.confirm(opts.code);
-            this.pendingConfirmations.delete(opts.confirmationId);
-            // State flips to `signed-in` via the auth-state listener.
-            return ok(undefined);
-        } catch (error) {
-            return err(classifySignInError(error));
-        }
+    async confirmSignIn(_opts: ConfirmSignInOptions): Promise<Result<void, AuthError>> {
+        // Nothing to confirm: `signIn` never hands out a phone confirmation
+        // handle on this adapter, and the `did-oauth` flow completes through
+        // the callback route rather than a second client call.
+        return err({
+            code: 'internal-error',
+            cause: 'Phone sign-in is not supported — apps/web signs in with AT Protocol OAuth',
+        });
     }
 
     // -- Credential linking (state-preserving) ---------------------------------
 
+    /**
+     * Step 1 of adding a number to the CURRENT account: ask the BFF to text a
+     * code. No Firebase involvement — `POST /auth/otp/send` hands off to Twilio
+     * Verify, the same endpoint the public reply gate uses.
+     *
+     * The returned `confirmationId` is just the E.164 number. Firebase's
+     * `linkWithPhoneNumber` returned an opaque `verificationId` that had to be
+     * held in a client-side map (and kept alive across the two steps); Twilio
+     * Verify keys its check on the number itself, so there is no session to
+     * carry and no map to leak.
+     */
     async linkPhone(opts: LinkPhoneOptions): Promise<Result<{ confirmationId: string }, AuthError>> {
         const user = this.deps.authService.currentUser;
         if (!user) {
             return err({ code: 'not-signed-in' });
         }
+        const auth = await this.authHeader();
+        if (!auth.ok) return auth;
+
         try {
-            // `linkWithPhoneNumber` (not `signInWithPhoneNumber`) sends the OTP
-            // and returns a ConfirmationResult whose `.confirm()` LINKS the
-            // phone credential to the current user instead of signing in as the
-            // phone user. This preserves the reCAPTCHA Enterprise token context
-            // through to the confirm step — using `signInWithPhoneNumber` here
-            // and then calling `linkWithCredential` with raw parts caused a 400
-            // in ENFORCE mode because the Enterprise token was lost between the
-            // two calls.
-            const confirmation = await this.deps.authService.linkWithPhoneNumber(
-                user,
-                opts.phoneNumber,
-                opts.verifier as unknown as RecaptchaVerifier,
-            );
-            this.pendingLinkConfirmations.set(confirmation.verificationId, { confirmation, uid: user.uid });
-            return ok({ confirmationId: confirmation.verificationId });
+            await api.postData('/auth/otp/send', { phoneNumber: opts.phoneNumber }, { headers: auth.value });
+            return ok({ confirmationId: opts.phoneNumber });
         } catch (error) {
-            return err(classifySignInError(error));
+            return err(classifyLinkError(error, 'phone'));
         }
     }
 
+    /**
+     * Step 2: check the code and bind the number to the caller's account.
+     *
+     * `POST /auth/otp/link` is deliberately not `/auth/otp/verify` — verify
+     * signs you in AS the number, which for a signed-in user adding a second
+     * credential is precisely the wrong outcome.
+     */
     async confirmLinkPhone(opts: ConfirmLinkPhoneOptions): Promise<Result<void, AuthError>> {
-        const pending = this.pendingLinkConfirmations.get(opts.confirmationId);
-        if (!pending) {
-            return err({ code: 'invalid-credential', which: 'token' });
-        }
         const currentUser = this.deps.authService.currentUser;
-        if (!currentUser || currentUser.uid !== pending.uid) {
+        if (!currentUser) {
             return err({ code: 'session-lost' });
         }
+        const auth = await this.authHeader();
+        if (!auth.ok) return auth;
+
         try {
-            const userCredential = await pending.confirmation.confirm(opts.code);
-            this.pendingLinkConfirmations.delete(opts.confirmationId);
-            // Firebase does NOT fire onAuthStateChanged on a credential link
-            // (same user, just updated providerData/phoneNumber) — so the
-            // listener won't refresh our state machine. Emit the transition
-            // ourselves with the post-link profile, or subscribers
-            // (useAuthState) keep seeing the stale `phoneNumber: null` until
-            // a reload.
-            this.transition({
-                status: 'signed-in',
-                user: { uid: userCredential.user.uid, phoneNumber: userCredential.user.phoneNumber ?? null },
-            });
-            return ok(undefined);
+            await api.postData(
+                '/auth/otp/link',
+                { phoneNumber: opts.confirmationId, code: opts.code },
+                { headers: auth.value },
+            );
         } catch (error) {
-            return err(classifySignInError(error));
+            return err(classifyLinkError(error, 'code'));
         }
+
+        // The link happened server-side, so the client's Firebase `User` still
+        // reports the old `phoneNumber` and no listener will fire (this was
+        // true of Firebase credential linking too — same user, updated
+        // profile). Emit the transition ourselves or `useAuthState` consumers
+        // show a stale "no phone" until a reload.
+        this.transition({
+            status: 'signed-in',
+            user: { uid: currentUser.uid, phoneNumber: opts.confirmationId },
+        });
+        return ok(undefined);
+    }
+
+    /**
+     * Bearer header for the BFF calls above. The adapter is its own token
+     * source, so this reuses `getToken()` rather than reaching for
+     * `authenticatedApi` (which would need a token provider that is... this).
+     */
+    private async authHeader(): Promise<Result<Record<string, string>, AuthError>> {
+        const token = await this.getToken();
+        if (!token.ok) return token;
+        return ok({ Authorization: `Bearer ${token.value}` });
     }
 
     async signOut(): Promise<Result<void, AuthError>> {

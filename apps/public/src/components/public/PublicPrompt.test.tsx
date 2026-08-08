@@ -33,13 +33,6 @@ vi.mock('next/navigation', () => ({
 // signed-out stub adapter — exactly the anonymous-visitor state these
 // composition tests want, so no auth mock is needed.
 
-// Mock Firebase client — PublicPrompt imports RecaptchaVerifier directly;
-// without this mock the firebase SDK tries to initialize and throws
-// "Missing App configuration value: projectId".
-vi.mock('@vox-pop/web-auth/lib/firebase/client', () => ({
-  RecaptchaVerifier: vi.fn(),
-}));
-
 // Auth client. Since F7 H `authenticatedApi` IS the BFF client — there is no
 // `.voxPop` namespace and no second backend to pick between.
 const mockPostData = vi.fn().mockResolvedValue({ postId: 'antiphony-reply-1' });

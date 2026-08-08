@@ -105,26 +105,23 @@ export function usePhoneOtpFlow(options: UsePhoneOtpFlowOptions = {}): UsePhoneO
 
       setIsProcessing(true);
       try {
-        // The adapter owns lazy reCAPTCHA init + caching and classifies
-        // Firebase failures (invalid phone, too-many-requests, captcha
-        // misconfig) into typed AuthError codes.
-        const verifierResult = await authAdapter.getRecaptchaVerifier();
-        if (!verifierResult.ok) {
-          setError(verifierResult.error);
-          return { ok: false, error: verifierResult.error };
-        }
-
+        // Straight to `signIn` — no reCAPTCHA step.
+        //
+        // This used to acquire a verifier first, because Firebase phone auth
+        // required one. Every surface now verifies through the BFF's Twilio
+        // Verify endpoints, which run their own rate limiting (per IP and per
+        // number) and an optional Turnstile check server-side. The adapter
+        // classifies whatever the backend rejects into a typed AuthError.
         const fullPhoneNumber = `${countryCode}${digits}`;
         const signInResult = await authAdapter.signIn({
-          method: 'firebase-phone',
+          method: 'phone-otp',
           phoneNumber: fullPhoneNumber,
-          verifier: verifierResult.value,
         });
         if (!signInResult.ok) {
           setError(signInResult.error);
           return { ok: false, error: signInResult.error };
         }
-        if (signInResult.value.method !== 'firebase-phone') {
+        if (signInResult.value.method !== 'phone-otp') {
           const internal: AuthError = { code: 'internal-error', cause: 'Unexpected sign-in method' };
           setError(internal);
           return { ok: false, error: internal };
@@ -153,7 +150,7 @@ export function usePhoneOtpFlow(options: UsePhoneOtpFlowOptions = {}): UsePhoneO
       setIsProcessing(true);
       try {
         const result = await authAdapter.confirmSignIn({
-          method: 'firebase-phone',
+          method: 'phone-otp',
           confirmationId,
           code,
         });

@@ -35,7 +35,7 @@ function makeAdapter(getToken: AuthPort['getToken']): AuthPort {
         getState: () => ({ status: 'signed-out' }),
         whenReady: () => Promise.resolve(ok({ status: 'signed-out' })),
         getToken,
-        getRecaptchaVerifier: () => Promise.resolve(err({ code: 'not-signed-in' })),
+
         signIn: () => Promise.resolve(err({ code: 'not-signed-in' })),
         confirmSignIn: () => Promise.resolve(err({ code: 'not-signed-in' })),
         linkPhone: () => Promise.resolve(err({ code: 'not-signed-in' })),

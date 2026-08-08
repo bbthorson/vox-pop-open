@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+const { getUserByPhoneNumber, updateUser } = vi.hoisted(() => ({
+    getUserByPhoneNumber: vi.fn(),
+    updateUser: vi.fn(),
+}));
+
 vi.mock('../../../middleware/rate-limit.js', async () => {
     return {
         checkRateLimit: vi.fn().mockResolvedValue({ allowed: true }),
@@ -36,11 +41,16 @@ vi.mock('../../../lib/firebase-admin.js', () => ({
             }),
     }),
     getAdminAuth: () => ({
-        getUserByPhoneNumber: vi.fn().mockResolvedValue({ uid: 'mock-user-123' }),
+        getUserByPhoneNumber: getUserByPhoneNumber,
         createUser: vi.fn().mockResolvedValue({ uid: 'mock-user-123' }),
-        createCustomToken: vi.fn().mockResolvedValue('mock-custom-session-token'),
+        updateUser: updateUser,
     }),
     isUsingEmulator: () => true,
+}));
+
+// `/link` runs behind `requireAuth`, so the bearer has to resolve to a uid.
+vi.mock('../../../lib/auth/session-verifier.js', () => ({
+    sessionVerifier: { verifyToken: async () => ({ uid: 'signed-in-uid' }) },
 }));
 
 vi.mock('../../outbound/firebase/user-profile-read.js', () => ({
@@ -93,6 +103,9 @@ describe('POST /api/v1/auth/otp/verify', () => {
 
     beforeEach(() => {
         instance = app();
+        // `/verify` resolves the number to whatever identity owns it, minting
+        // one if needed — the returning-user path.
+        getUserByPhoneNumber.mockResolvedValue({ uid: 'mock-user-123' });
     });
 
     it('rejects invalid 6-digit verification code shapes with 400', async () => {
@@ -117,8 +130,98 @@ describe('POST /api/v1/auth/otp/verify', () => {
         expect(res.status).toBe(200);
         const json = await res.json();
         expect(json.success).toBe(true);
-        expect(json.data.sessionToken).toBe('mock-custom-session-token');
         expect(json.data.user.id).toBe('mock-user-123');
         expect(json.data.user.phoneNumber).toBe('+15551234567');
+
+        // An opaque, prefixed, server-side session — NOT a Firebase custom
+        // token. The route used to return `createCustomToken(uid)`, which the
+        // browser then presented as a bearer; the only thing that accepted it
+        // was a session-verifier fallback that read the JWT payload without
+        // checking its signature. See `outbound/firebase/otp-sessions.ts`.
+        expect(json.data.sessionToken).toMatch(/^vps_[A-Za-z0-9_-]{43}$/);
+        expect(json.data.sessionToken.split('.')).toHaveLength(1);
+    });
+});
+
+/**
+ * `/link` is the sibling of `/verify` and the difference is the whole reason it
+ * exists: `/verify` signs you in AS a number, resolving it to whatever identity
+ * owns it. `/link` binds a number to the account you are already in. It is what
+ * apps/web Settings and apps/mobile's LinkPhoneCard call now that AT Protocol
+ * OAuth is the only sign-in on those surfaces and Firebase's
+ * `linkWithPhoneNumber` is gone.
+ */
+describe('POST /api/v1/auth/otp/link', () => {
+    let instance: ReturnType<typeof app>;
+
+    const link = (body: unknown, auth = true) =>
+        instance.request('/api/v1/auth/otp/link', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                ...(auth ? { Authorization: 'Bearer session-token' } : {}),
+            },
+            body: JSON.stringify(body),
+        });
+
+    beforeEach(() => {
+        instance = app();
+        vi.clearAllMocks();
+        // Default: nobody owns the number yet.
+        getUserByPhoneNumber.mockRejectedValue({ code: 'auth/user-not-found' });
+        updateUser.mockResolvedValue({});
+    });
+
+    it('requires a session — this links, it does not sign in', async () => {
+        const res = await link({ phoneNumber: '+15551234567', code: '123456' }, false);
+        expect(res.status).toBe(401);
+    });
+
+    it('binds an unclaimed number to the caller', async () => {
+        const res = await link({ phoneNumber: '+15551234567', code: '123456' });
+
+        expect(res.status).toBe(200);
+        expect(await res.json()).toMatchObject({
+            success: true,
+            data: { phoneNumber: '+15551234567' },
+        });
+        // Bound to the SESSION's uid, not to whatever the number resolves to.
+        expect(updateUser).toHaveBeenCalledWith('signed-in-uid', { phoneNumber: '+15551234567' });
+    });
+
+    it('409s when the number belongs to a different account', async () => {
+        // Merging two identities is a real operation with real consequences;
+        // it must not happen as a side effect of a settings form.
+        getUserByPhoneNumber.mockResolvedValue({ uid: 'somebody-else' });
+
+        const res = await link({ phoneNumber: '+15551234567', code: '123456' });
+
+        expect(res.status).toBe(409);
+        expect(updateUser).not.toHaveBeenCalled();
+    });
+
+    it('is idempotent when the caller already holds the number', async () => {
+        getUserByPhoneNumber.mockResolvedValue({ uid: 'signed-in-uid' });
+
+        const res = await link({ phoneNumber: '+15551234567', code: '123456' });
+
+        expect(res.status).toBe(200);
+        // Already on the auth record — no redundant write.
+        expect(updateUser).not.toHaveBeenCalled();
+    });
+
+    it('409s when another request claims the number mid-flight', async () => {
+        updateUser.mockRejectedValue({ code: 'auth/phone-number-already-exists' });
+
+        const res = await link({ phoneNumber: '+15551234567', code: '123456' });
+
+        expect(res.status).toBe(409);
+    });
+
+    it('rejects a malformed code before touching the auth record', async () => {
+        const res = await link({ phoneNumber: '+15551234567', code: 'abc' });
+
+        expect(res.status).toBe(400);
+        expect(updateUser).not.toHaveBeenCalled();
     });
 });

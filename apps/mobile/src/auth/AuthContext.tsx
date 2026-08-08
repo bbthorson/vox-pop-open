@@ -1,5 +1,6 @@
-import auth, { linkWithPhoneNumber, type FirebaseAuthTypes } from '@react-native-firebase/auth';
+import auth, { type FirebaseAuthTypes } from '@react-native-firebase/auth';
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { apiClient } from '@/lib/api-client';
 import { connectDevAuthEmulator } from './dev-login';
 
 /*
@@ -13,48 +14,42 @@ connectDevAuthEmulator();
 /**
  * Firebase auth lifecycle for the app.
  *
- * **AT Protocol is the primary sign-in** (`atproto-login.ts`, web-brokered);
- * phone is the linked secondary. Whichever door the user came through, the
- * session is a Firebase one — the BFF authenticates Firebase ID tokens — so
- * this context owns the same lifecycle either way. The api-client /
- * telephony-client read `auth().currentUser` directly for the bearer token
- * (token handling is a transport concern — never build bearer headers in
- * components).
+ * **AT Protocol OAuth is the ONLY sign-in method** (`atproto-login.ts`,
+ * web-brokered). Firebase here is the *session*, not the door: the OAuth
+ * handoff ends in `signInWithCustomToken`, and the resulting ID token is what
+ * the BFF authenticates. The api-client / telephony-client read
+ * `auth().currentUser` directly for the bearer token (token handling is a
+ * transport concern — never build bearer headers in components).
  *
- * **Phone is not optional to the product, only to the entry point.** A number
- * is what missed-call forwarding is keyed on (spec § 2), what the discovery
- * directory hashes (§ 7), and what makes a voicemail and a later on-domain reply
- * one identity. So two phone paths exist and both matter:
+ * **Firebase phone auth is gone.** `startPhoneSignIn` / `confirmCode` used to
+ * sit behind a `__DEV__` disclosure on the login screen so a phone-first user
+ * could sign in as a number; that is no longer a supported way in, and the
+ * methods were removed rather than left dark.
  *
- *   - `startPhoneSignIn` / `confirmCode` — sign in *as* a phone number. Behind a
- *     `__DEV__` disclosure on the login screen; still the flow a phone-first
- *     user would take if that decision is ever revisited.
- *   - `linkPhone` / `confirmLinkPhone` — attach a number to the account you are
- *     already signed into. This is the path an AT-Proto-first user takes, from
- *     Settings, and it is what keeps forwarding reachable for them.
- *
- * Both are two steps: the start call returns a confirmation handle, the user
- * enters the SMS code, and we `confirm` it. The naming mirrors apps/web's
- * AuthPort (`specs/auth-architecture.md` § Auth Methods).
+ * **Phone itself is not optional to the product, only as an entry point.** A
+ * number is what missed-call forwarding is keyed on (spec § 2), what the
+ * discovery directory hashes (§ 7), and what makes a voicemail and a later
+ * on-domain reply one identity. So `linkPhone` / `confirmLinkPhone` remain —
+ * attaching a number to the account you are already in, from Settings — but
+ * they now call the BFF's Twilio Verify endpoints instead of Firebase's
+ * `linkWithPhoneNumber`, which needed the phone-auth SDK and a reCAPTCHA
+ * challenge. Same two steps, same naming as apps/web's AuthPort
+ * (`specs/auth-architecture.md` § Auth Methods); the confirmation "handle" is
+ * now just the E.164 number, because Twilio Verify keys its check on that.
  */
-
-type ConfirmationResult = FirebaseAuthTypes.ConfirmationResult;
 
 interface AuthContextValue {
     user: FirebaseAuthTypes.User | null;
     /** True until the first onAuthStateChanged fires — gates the initial route. */
     initializing: boolean;
-    /** Step 1: send the SMS code, returns a confirmation handle for step 2. */
-    startPhoneSignIn: (e164: string) => Promise<ConfirmationResult>;
-    /** Step 2: confirm the SMS code against the handle from step 1. */
-    confirmCode: (confirmation: ConfirmationResult, code: string) => Promise<void>;
     /**
-     * Step 1 of attaching a number to the *current* account. Throws if nobody is
-     * signed in — this links, it does not sign in.
+     * Step 1 of attaching a number to the *current* account: ask the BFF to
+     * text a code. Returns the confirmation handle for step 2. Throws if nobody
+     * is signed in — this links, it does not sign in.
      */
-    linkPhone: (e164: string) => Promise<ConfirmationResult>;
+    linkPhone: (e164: string) => Promise<string>;
     /** Step 2: confirm the SMS code and complete the link. */
-    confirmLinkPhone: (confirmation: ConfirmationResult, code: string) => Promise<void>;
+    confirmLinkPhone: (confirmationId: string, code: string) => Promise<void>;
     signOut: () => Promise<void>;
 }
 
@@ -76,25 +71,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         () => ({
             user,
             initializing,
-            startPhoneSignIn: (e164) => auth().signInWithPhoneNumber(e164),
-            confirmCode: async (confirmation, code) => {
-                await confirmation.confirm(code);
-            },
-            linkPhone: (e164) => {
-                const current = auth().currentUser;
-                if (!current) {
-                    // Calling this signed-out would silently fall through to a
-                    // phone *sign-in* on some SDK paths, quietly creating a
-                    // second account instead of enriching the current one.
+            linkPhone: async (e164) => {
+                if (!auth().currentUser) {
+                    // The old Firebase path would silently fall through to a
+                    // phone *sign-in* on some SDK routes, quietly creating a
+                    // second account instead of enriching the current one. The
+                    // BFF endpoint is `requireAuth`-gated so it cannot, but
+                    // failing here gives a better message than a bare 401.
                     throw new Error('You must be signed in to add a phone number.');
                 }
-                // The modular free function, not a `User` method — RNFirebase v23
-                // moved linking off the class (`lib/modular/index.d.ts`), and the
-                // package re-exports the modular surface from its root entry.
-                return linkWithPhoneNumber(current, e164);
+                await apiClient.post('/auth/otp/send', { phoneNumber: e164 });
+                // Twilio Verify keys its check on the number itself, so the
+                // number IS the handle — no opaque verificationId to carry.
+                return e164;
             },
-            confirmLinkPhone: async (confirmation, code) => {
-                await confirmation.confirm(code);
+            confirmLinkPhone: async (confirmationId, code) => {
+                // `/link`, never `/verify`: verify signs you in AS the number,
+                // which for a signed-in user adding a second credential would
+                // replace the session they are trying to enrich.
+                await apiClient.post('/auth/otp/link', { phoneNumber: confirmationId, code });
+                // The bind happened server-side on the Firebase Auth record, so
+                // the local `User` still reports the old number. Reload pulls
+                // the updated profile and fires the state listener above.
+                await auth().currentUser?.reload();
+                setUser(auth().currentUser);
             },
             signOut: () => auth().signOut(),
         }),

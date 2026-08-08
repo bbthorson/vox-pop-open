@@ -4,7 +4,7 @@
  * Step 6 of `specs/drafts/auth-finalization-plan.md` — the "assembled by
  * the provider" piece the Step 2 adapter header deferred. It pairs the
  * pure adapter with its real Firebase dependencies (the live
- * `FirebaseAuthService` + the `initRecaptchaVerifier` factory).
+ * `FirebaseAuthService`).
  *
  * ## Singleton, by design
  *
@@ -32,9 +32,8 @@
  * this module from any anonymous-route-reachable code.
  */
 
-import { auth as firebaseAuth, getRecaptchaEnterpriseReady } from '@vox-pop/web-auth/lib/firebase/client';
+import { auth as firebaseAuth } from '@vox-pop/web-auth/lib/firebase/client';
 import { FirebaseAuthService } from '@vox-pop/web-auth/services/auth-service';
-import { initRecaptchaVerifier } from '@vox-pop/web-auth/lib/auth/recaptcha-init';
 import { FirebaseAuthAdapter, type SessionSync } from '@vox-pop/web-auth/lib/auth/firebase-adapter';
 import { stubAuthAdapter } from '@vox-pop/web-auth/lib/auth/stub-adapter';
 import { createAuthenticatedApi } from '@vox-pop/web-api/authenticated-client';
@@ -85,8 +84,6 @@ export function getFirebaseAuthAdapter(): AuthPort {
         const auth = firebaseAuth;
         instance = new FirebaseAuthAdapter({
             authService: new FirebaseAuthService(auth),
-            createRecaptchaVerifier: () => initRecaptchaVerifier(auth),
-            getRecaptchaEnterpriseReady,
             sessionSync: createSessionSync(auth),
         });
     }

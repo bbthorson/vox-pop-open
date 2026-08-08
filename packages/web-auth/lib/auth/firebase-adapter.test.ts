@@ -1,8 +1,18 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import type { ConfirmationResult, User } from 'firebase/auth';
+import type { User } from 'firebase/auth';
+import { ApiError } from '@vox-pop/web-api/client';
 import type { AuthService } from '@vox-pop/web-auth/services/auth-service';
-import type { AuthState, RecaptchaVerifierLike } from '@vox-pop/web-auth/ports/auth-port';
+import type { AuthState } from '@vox-pop/web-auth/ports/auth-port';
 import { FirebaseAuthAdapter, type FirebaseAuthAdapterDeps } from './firebase-adapter';
+
+const { postData } = vi.hoisted(() => ({ postData: vi.fn() }));
+
+vi.mock('@vox-pop/web-api/client', async () => {
+    const actual = await vi.importActual<typeof import('@vox-pop/web-api/client')>(
+        '@vox-pop/web-api/client',
+    );
+    return { ...actual, api: { ...actual.api, postData } };
+});
 
 /**
  * Unit tests for the Step 2 `FirebaseAuthAdapter`
@@ -53,12 +63,8 @@ function makeFakeAuthService(): FakeAuthService {
                 idTokenListener = null;
             };
         }),
-        signInWithPhoneNumber: vi.fn(),
-        linkWithPhoneNumber: vi.fn(),
         signOut: vi.fn().mockResolvedValue(undefined),
-        linkWithCredential: vi.fn(),
         signInWithCustomToken: vi.fn(),
-        createPhoneCredential: vi.fn(),
         emit(user: User | null) {
             svc.currentUser = user;
             listener?.(user);
@@ -71,28 +77,15 @@ function makeFakeAuthService(): FakeAuthService {
     return svc as unknown as FakeAuthService;
 }
 
-function makeFakeVerifier(): RecaptchaVerifierLike {
-    return {
-        verify: vi.fn().mockResolvedValue('recaptcha-token'),
-        clear: vi.fn(),
-    };
-}
-
 interface Harness {
     adapter: FirebaseAuthAdapter;
     authService: FakeAuthService;
-    createRecaptchaVerifier: ReturnType<typeof vi.fn>;
 }
 
 function makeHarness(overrides: Partial<FirebaseAuthAdapterDeps> = {}): Harness {
     const authService = makeFakeAuthService();
-    const createRecaptchaVerifier = vi.fn(async () => makeFakeVerifier());
-    const adapter = new FirebaseAuthAdapter({
-        authService,
-        createRecaptchaVerifier: createRecaptchaVerifier as unknown as () => Promise<RecaptchaVerifierLike>,
-        ...overrides,
-    });
-    return { adapter, authService, createRecaptchaVerifier };
+    const adapter = new FirebaseAuthAdapter({ authService, ...overrides });
+    return { adapter, authService };
 }
 
 // --- Session cookie sync -----------------------------------------------------
@@ -313,434 +306,162 @@ describe('FirebaseAuthAdapter — getToken', () => {
     });
 });
 
-// --- getRecaptchaVerifier ----------------------------------------------------
 
-describe('FirebaseAuthAdapter — getRecaptchaVerifier', () => {
-    it('returns ok with a verifier and is idempotent across calls', async () => {
-        const { adapter, createRecaptchaVerifier } = makeHarness();
-        const first = await adapter.getRecaptchaVerifier();
-        const second = await adapter.getRecaptchaVerifier();
-        expect(first.ok).toBe(true);
-        expect(second.ok).toBe(true);
-        if (first.ok && second.ok) {
-            // Same cached instance, factory invoked exactly once.
-            expect(second.value).toBe(first.value);
-        }
-        expect(createRecaptchaVerifier).toHaveBeenCalledTimes(1);
-    });
-
-    it('forwards the underlying verifier properties (Firebase `type`, other methods) through the wrapper', async () => {
-        // The returned verifier is handed to signInWithPhoneNumber, which
-        // requires a full ApplicationVerifier — most critically
-        // `type === 'recaptcha'`. The wrapper must forward it (and any other
-        // SDK field), not drop it to a bare { verify, clear } object.
-        const underlying = {
-            type: 'recaptcha',
-            verify: vi.fn().mockResolvedValue('tok'),
-            clear: vi.fn(),
-            render: vi.fn().mockResolvedValue(undefined),
-        };
-        const createRecaptchaVerifier = vi.fn(async () => underlying);
-        const { adapter } = makeHarness({
-            createRecaptchaVerifier: createRecaptchaVerifier as unknown as () => Promise<RecaptchaVerifierLike>,
-        });
-        const result = await adapter.getRecaptchaVerifier();
-        expect(result.ok).toBe(true);
-        if (result.ok) {
-            const v = result.value as RecaptchaVerifierLike & { type?: string; render?: () => unknown };
-            expect(v.type).toBe('recaptcha'); // forwarded — the Step 7 fix
-            expect(typeof v.render).toBe('function'); // arbitrary methods forwarded too
-            await expect(v.verify()).resolves.toBe('tok');
-            expect(underlying.verify).toHaveBeenCalledTimes(1);
-        }
-    });
-
-    it('de-dupes concurrent calls into one factory invocation', async () => {
-        const { adapter, createRecaptchaVerifier } = makeHarness();
-        const [a, b] = await Promise.all([
-            adapter.getRecaptchaVerifier(),
-            adapter.getRecaptchaVerifier(),
-        ]);
-        expect(a.ok && b.ok).toBe(true);
-        expect(createRecaptchaVerifier).toHaveBeenCalledTimes(1);
-    });
-
-    it('returns err(verification-misconfigured) when the factory rejects', async () => {
-        const createRecaptchaVerifier = vi.fn().mockRejectedValue(
-            new Error('Invalid domain for site key'),
-        );
-        const { adapter } = makeHarness({
-            createRecaptchaVerifier: createRecaptchaVerifier as unknown as () => Promise<RecaptchaVerifierLike>,
-        });
-        const result = await adapter.getRecaptchaVerifier();
-        expect(result).toEqual({
-            ok: false,
-            error: { code: 'verification-misconfigured', cause: 'Invalid domain for site key' },
-        });
-    });
-
-    it('retries the factory on a later call after a failure', async () => {
-        const createRecaptchaVerifier = vi
-            .fn()
-            .mockRejectedValueOnce(new Error('transient'))
-            .mockResolvedValueOnce(makeFakeVerifier());
-        const { adapter } = makeHarness({
-            createRecaptchaVerifier: createRecaptchaVerifier as unknown as () => Promise<RecaptchaVerifierLike>,
-        });
-        const first = await adapter.getRecaptchaVerifier();
-        expect(first.ok).toBe(false);
-        const second = await adapter.getRecaptchaVerifier();
-        expect(second.ok).toBe(true);
-        expect(createRecaptchaVerifier).toHaveBeenCalledTimes(2);
-    });
-
-    it('renders a fresh verifier after the previous one was cleared', async () => {
-        // The port contract promises a freshly-rendered verifier once a
-        // prior one is cleared — the cache must not hand back the dead one.
-        const verifiers = [makeFakeVerifier(), makeFakeVerifier()];
-        const createRecaptchaVerifier = vi
-            .fn()
-            .mockResolvedValueOnce(verifiers[0])
-            .mockResolvedValueOnce(verifiers[1]);
-        const { adapter } = makeHarness({
-            createRecaptchaVerifier: createRecaptchaVerifier as unknown as () => Promise<RecaptchaVerifierLike>,
-        });
-        const first = await adapter.getRecaptchaVerifier();
-        expect(first.ok).toBe(true);
-        if (first.ok) {
-            first.value.clear();
-            // The wrapper delegates clear() to the underlying verifier.
-            expect(verifiers[0].clear).toHaveBeenCalledTimes(1);
-        }
-        const second = await adapter.getRecaptchaVerifier();
-        expect(second.ok).toBe(true);
-        expect(createRecaptchaVerifier).toHaveBeenCalledTimes(2);
-        // The replacement is a distinct instance from the cleared one.
-        if (first.ok && second.ok) expect(second.value).not.toBe(first.value);
-    });
-
-    it('a stale wrapper clear() does not evict a newer cached verifier', async () => {
-        const { adapter } = makeHarness();
-        const first = await adapter.getRecaptchaVerifier();
-        expect(first.ok).toBe(true);
-        if (!first.ok) return;
-        first.value.clear(); // evicts v1
-        const second = await adapter.getRecaptchaVerifier(); // creates v2, now cached
-        expect(second.ok).toBe(true);
-        // A late clear() on the stale v1 wrapper must NOT null out v2.
-        first.value.clear();
-        const third = await adapter.getRecaptchaVerifier();
-        expect(third.ok && second.ok && third.value === second.value).toBe(true);
-    });
-});
-
-// --- signIn / confirmSignIn / signOut ----------------------------------------
+// --- sign-in: AT Protocol OAuth only -----------------------------------------
 
 describe('FirebaseAuthAdapter — sign-in lifecycle', () => {
-    function fakeConfirmation(verificationId: string, confirm = vi.fn().mockResolvedValue({})): ConfirmationResult {
-        return { verificationId, confirm } as unknown as ConfirmationResult;
-    }
-
-    it('signIn (happy path) returns a confirmation handle', async () => {
+    /**
+     * Phone is no longer a way IN to apps/web. The adapter used to carry a
+     * whole `signInWithPhoneNumber` + reCAPTCHA flow; AT Protocol OAuth is now
+     * the only sign-in method, and a number is something you ADD to an account
+     * (see the link tests below).
+     */
+    it('refuses phone sign-in', async () => {
         const { adapter, authService } = makeHarness();
-        vi.mocked(authService.signInWithPhoneNumber).mockResolvedValue(
-            fakeConfirmation('vid-123'),
-        );
-        const verifier = makeFakeVerifier();
-        const result = await adapter.signIn({
-            method: 'firebase-phone',
-            phoneNumber: '+15555550100',
-            verifier,
+
+        const result = await adapter.signIn({ method: 'phone-otp', phoneNumber: '+15555550100' });
+
+        expect(result.ok).toBe(false);
+        expect(result.ok === false && result.error.code).toBe('internal-error');
+        // Nothing was sent — no SMS, no Firebase call.
+        expect(postData).not.toHaveBeenCalled();
+        expect(authService.currentUser).toBeNull();
+    });
+
+    it('refuses confirmSignIn — there is no phone handle to confirm', async () => {
+        const { adapter } = makeHarness();
+
+        const result = await adapter.confirmSignIn({
+            method: 'phone-otp',
+            confirmationId: '+15555550100',
+            code: '123456',
         });
+
+        expect(result.ok).toBe(false);
+    });
+
+    it('did-oauth returns the PDS redirect URL from authorize-login', async () => {
+        const fetchMock = vi.fn().mockResolvedValue(
+            new Response(JSON.stringify({ success: true, data: { url: 'https://pds.example/authorize' } }), {
+                status: 200,
+            }),
+        );
+        vi.stubGlobal('fetch', fetchMock);
+
+        const { adapter } = makeHarness();
+        const result = await adapter.signIn({ method: 'did-oauth', handle: 'alice.bsky.social' });
+
         expect(result).toEqual({
             ok: true,
-            value: { method: 'firebase-phone', confirmationId: 'vid-123' },
+            value: { method: 'did-oauth', redirectUrl: 'https://pds.example/authorize' },
         });
-        expect(authService.signInWithPhoneNumber).toHaveBeenCalledWith('+15555550100', verifier);
-    });
-
-    it('signIn reads the reCAPTCHA-Enterprise-readiness probe on both resolve and reject', async () => {
-        const getRecaptchaEnterpriseReady = vi.fn(() => false as boolean | null);
-        const { adapter, authService } = makeHarness({ getRecaptchaEnterpriseReady });
-
-        // Resolve path — probe read for the success diagnostic.
-        vi.mocked(authService.signInWithPhoneNumber).mockResolvedValueOnce(
-            fakeConfirmation('vid-ok'),
-        );
-        await adapter.signIn({
-            method: 'firebase-phone',
-            phoneNumber: '+15555550100',
-            verifier: makeFakeVerifier(),
-        });
-        expect(getRecaptchaEnterpriseReady).toHaveBeenCalled();
-
-        // Reject path — probe read again for the failure diagnostic.
-        getRecaptchaEnterpriseReady.mockClear();
-        vi.mocked(authService.signInWithPhoneNumber).mockRejectedValueOnce(
-            Object.assign(new Error('captcha'), { code: 'auth/captcha-check-failed' }),
-        );
-        await adapter.signIn({
-            method: 'firebase-phone',
-            phoneNumber: '+15555550100',
-            verifier: makeFakeVerifier(),
-        });
-        expect(getRecaptchaEnterpriseReady).toHaveBeenCalled();
-    });
-
-    it('signIn maps an invalid phone number to invalid-credential(phone)', async () => {
-        const { adapter, authService } = makeHarness();
-        vi.mocked(authService.signInWithPhoneNumber).mockRejectedValue(
-            Object.assign(new Error('bad number'), { code: 'auth/invalid-phone-number' }),
-        );
-        const result = await adapter.signIn({
-            method: 'firebase-phone',
-            phoneNumber: 'nope',
-            verifier: makeFakeVerifier(),
-        });
-        expect(result).toEqual({
-            ok: false,
-            error: { code: 'invalid-credential', which: 'phone' },
-        });
-    });
-
-    it('signIn maps too-many-requests to rate-limited', async () => {
-        const { adapter, authService } = makeHarness();
-        vi.mocked(authService.signInWithPhoneNumber).mockRejectedValue(
-            Object.assign(new Error('slow down'), { code: 'auth/too-many-requests' }),
-        );
-        const result = await adapter.signIn({
-            method: 'firebase-phone',
-            phoneNumber: '+15555550100',
-            verifier: makeFakeVerifier(),
-        });
-        expect(result).toEqual({ ok: false, error: { code: 'rate-limited' } });
-    });
-
-    it('signIn maps a captcha failure to verification-misconfigured', async () => {
-        const { adapter, authService } = makeHarness();
-        vi.mocked(authService.signInWithPhoneNumber).mockRejectedValue(
-            Object.assign(new Error('captcha'), { code: 'auth/captcha-check-failed' }),
-        );
-        const result = await adapter.signIn({
-            method: 'firebase-phone',
-            phoneNumber: '+15555550100',
-            verifier: makeFakeVerifier(),
-        });
-        expect(result.ok).toBe(false);
-        if (!result.ok) expect(result.error.code).toBe('verification-misconfigured');
-    });
-
-    it('signIn maps a codeless error (network failure) to internal-error, not a bad credential', async () => {
-        const { adapter, authService } = makeHarness();
-        // No `auth/*` code — e.g. a fetch/network failure. Reporting this as
-        // an invalid phone number would be misleading.
-        vi.mocked(authService.signInWithPhoneNumber).mockRejectedValue(
-            new Error('Failed to fetch'),
-        );
-        const result = await adapter.signIn({
-            method: 'firebase-phone',
-            phoneNumber: '+15555550100',
-            verifier: makeFakeVerifier(),
-        });
-        expect(result).toEqual({
-            ok: false,
-            error: { code: 'internal-error', cause: 'Failed to fetch' },
-        });
-    });
-
-    it('confirmSignIn (happy path) confirms the OTP and clears the pending handle', async () => {
-        const { adapter, authService } = makeHarness();
-        const confirm = vi.fn().mockResolvedValue({});
-        vi.mocked(authService.signInWithPhoneNumber).mockResolvedValue(
-            fakeConfirmation('vid-xyz', confirm),
-        );
-        const signInResult = await adapter.signIn({
-            method: 'firebase-phone',
-            phoneNumber: '+15555550100',
-            verifier: makeFakeVerifier(),
-        });
-        expect(signInResult.ok).toBe(true);
-
-        const result = await adapter.confirmSignIn({
-            method: 'firebase-phone',
-            confirmationId: 'vid-xyz',
-            code: '123456',
-        });
-        expect(result).toEqual({ ok: true, value: undefined });
-        expect(confirm).toHaveBeenCalledWith('123456');
-
-        // The handle is consumed — a replay can't be confirmed again.
-        const replay = await adapter.confirmSignIn({
-            method: 'firebase-phone',
-            confirmationId: 'vid-xyz',
-            code: '123456',
-        });
-        expect(replay).toEqual({ ok: false, error: { code: 'invalid-credential', which: 'token' } });
-    });
-
-    it('confirmSignIn returns invalid-credential(token) for an unknown handle', async () => {
-        const { adapter } = makeHarness();
-        const result = await adapter.confirmSignIn({
-            method: 'firebase-phone',
-            confirmationId: 'never-issued',
-            code: '000000',
-        });
-        expect(result).toEqual({ ok: false, error: { code: 'invalid-credential', which: 'token' } });
-    });
-
-    it('confirmSignIn maps a wrong OTP to invalid-credential(code)', async () => {
-        const { adapter, authService } = makeHarness();
-        const confirm = vi.fn().mockRejectedValue(
-            Object.assign(new Error('wrong code'), { code: 'auth/invalid-verification-code' }),
-        );
-        vi.mocked(authService.signInWithPhoneNumber).mockResolvedValue(
-            fakeConfirmation('vid-otp', confirm),
-        );
-        await adapter.signIn({
-            method: 'firebase-phone',
-            phoneNumber: '+15555550100',
-            verifier: makeFakeVerifier(),
-        });
-        const result = await adapter.confirmSignIn({
-            method: 'firebase-phone',
-            confirmationId: 'vid-otp',
-            code: '999999',
-        });
-        expect(result).toEqual({ ok: false, error: { code: 'invalid-credential', which: 'code' } });
-    });
-
-    it('signOut returns ok and delegates to the auth service', async () => {
-        const { adapter, authService } = makeHarness();
-        const result = await adapter.signOut();
-        expect(result).toEqual({ ok: true, value: undefined });
-        expect(authService.signOut).toHaveBeenCalled();
-    });
-
-    it('signOut maps a thrown error to internal-error', async () => {
-        const { adapter, authService } = makeHarness();
-        vi.mocked(authService.signOut).mockRejectedValue(new Error('network down'));
-        const result = await adapter.signOut();
-        expect(result).toEqual({
-            ok: false,
-            error: { code: 'internal-error', cause: 'network down' },
-        });
+        vi.unstubAllGlobals();
     });
 });
 
-// --- link phone to current account -------------------------------------------
+// --- link phone to current account (BFF / Twilio Verify) ---------------------
 
 describe('FirebaseAuthAdapter — linkPhone / confirmLinkPhone', () => {
-    /**
-     * A fake `ConfirmationResult` whose `confirm()` resolves with a
-     * `UserCredential`-shaped `{ user }` — matching the real
-     * `linkWithPhoneNumber` flow, where `.confirm()` LINKS the phone and
-     * returns the (same) user with its now-populated `phoneNumber`.
-     */
-    function fakeConfirmation(verificationId: string, linkedUser?: User): ConfirmationResult {
-        return {
-            verificationId,
-            confirm: vi.fn().mockResolvedValue({ user: linkedUser ?? makeFakeUser() }),
-        } as unknown as ConfirmationResult;
+    const SIGNED_IN = {
+        uid: 'u1',
+        phoneNumber: null,
+        getIdToken: vi.fn().mockResolvedValue('id-token'),
+    } as unknown as User;
+
+    function signedInHarness() {
+        const h = makeHarness();
+        h.authService.emit(SIGNED_IN);
+        return h;
     }
 
-    it('linkPhone returns not-signed-in when there is no current user', async () => {
-        const { adapter } = makeHarness();
-        const result = await adapter.linkPhone({ phoneNumber: '+15555550100', verifier: makeFakeVerifier() });
-        expect(result).toEqual({ ok: false, error: { code: 'not-signed-in' } });
-    });
+    it('linkPhone sends the code through the BFF, not Firebase', async () => {
+        postData.mockResolvedValueOnce({ status: 'pending', phoneNumber: '+15555550100' });
+        const { adapter } = signedInHarness();
 
-    it('linkPhone sends the OTP (without signing in) and returns the confirmationId', async () => {
-        const { adapter, authService } = makeHarness();
-        authService.emit(makeFakeUser()); // a current user exists
-        vi.mocked(authService.linkWithPhoneNumber).mockResolvedValue(fakeConfirmation('vid-link'));
-        const result = await adapter.linkPhone({ phoneNumber: '+15555550199', verifier: makeFakeVerifier() });
-        expect(result).toEqual({ ok: true, value: { confirmationId: 'vid-link' } });
-        // Uses the state-preserving link API — NOT signInWithPhoneNumber, which
-        // would re-call the API without the Enterprise reCAPTCHA token (400 in
-        // ENFORCE mode). No confirm() is called here either.
-        expect(authService.linkWithPhoneNumber).toHaveBeenCalled();
-        expect(authService.signInWithPhoneNumber).not.toHaveBeenCalled();
-    });
+        const result = await adapter.linkPhone({ phoneNumber: '+15555550100' });
 
-    it('confirmLinkPhone confirms the OTP + emits the updated state', async () => {
-        const { adapter, authService } = makeHarness();
-        // Signed in with no phone yet.
-        const user = makeFakeUser({ phoneNumber: null });
-        authService.emit(user);
-        // confirm() resolves with the post-link user (now with a phone).
-        const linkedUser = makeFakeUser({ phoneNumber: '+15555550199' });
-        const confirmation = fakeConfirmation('vid-link', linkedUser);
-        vi.mocked(authService.linkWithPhoneNumber).mockResolvedValue(confirmation);
-        // Seed the pending confirmation through linkPhone (the only way in).
-        await adapter.linkPhone({ phoneNumber: '+15555550199', verifier: makeFakeVerifier() });
-
-        const seen: AuthState[] = [];
-        adapter.subscribe((s) => seen.push(s));
-
-        const result = await adapter.confirmLinkPhone({ confirmationId: 'vid-link', code: '123456' });
-        expect(result).toEqual({ ok: true, value: undefined });
-        expect(confirmation.confirm).toHaveBeenCalledWith('123456');
-        // Firebase doesn't fire onAuthStateChanged on a link — the adapter
-        // emits the transition itself so subscribers see the new phone.
-        expect(adapter.getState()).toEqual({
-            status: 'signed-in',
-            user: { uid: 'user-1', phoneNumber: '+15555550199' },
-        });
-        expect(seen.at(-1)).toEqual({
-            status: 'signed-in',
-            user: { uid: 'user-1', phoneNumber: '+15555550199' },
-        });
-    });
-
-    it('confirmLinkPhone returns invalid-credential(token) for an unknown confirmationId', async () => {
-        const { adapter, authService } = makeHarness();
-        authService.emit(makeFakeUser());
-        const result = await adapter.confirmLinkPhone({ confirmationId: 'no-such-handle', code: '123456' });
-        expect(result).toEqual({ ok: false, error: { code: 'invalid-credential', which: 'token' } });
-    });
-
-    it('confirmLinkPhone returns session-lost when the user vanished after linkPhone', async () => {
-        const { adapter, authService } = makeHarness();
-        authService.emit(makeFakeUser());
-        const confirmation = fakeConfirmation('vid-link');
-        vi.mocked(authService.linkWithPhoneNumber).mockResolvedValue(confirmation);
-        await adapter.linkPhone({ phoneNumber: '+15555550199', verifier: makeFakeVerifier() });
-
-        // Session vanishes between linkPhone and confirm.
-        authService.emit(null);
-
-        const result = await adapter.confirmLinkPhone({ confirmationId: 'vid-link', code: '123456' });
-        expect(result).toEqual({ ok: false, error: { code: 'session-lost' } });
-        expect(confirmation.confirm).not.toHaveBeenCalled();
-    });
-
-    it('confirmLinkPhone returns session-lost when the active user changed after linkPhone', async () => {
-        const { adapter, authService } = makeHarness();
-        authService.emit(makeFakeUser({ uid: 'user-1' }));
-        const confirmation = fakeConfirmation('vid-link');
-        vi.mocked(authService.linkWithPhoneNumber).mockResolvedValue(confirmation);
-        await adapter.linkPhone({ phoneNumber: '+15555550199', verifier: makeFakeVerifier() });
-
-        // A DIFFERENT user is now active (e.g. account switch in another tab) —
-        // linking must not bind the phone to the wrong account.
-        authService.emit(makeFakeUser({ uid: 'user-2' }));
-
-        const result = await adapter.confirmLinkPhone({ confirmationId: 'vid-link', code: '123456' });
-        expect(result).toEqual({ ok: false, error: { code: 'session-lost' } });
-        expect(confirmation.confirm).not.toHaveBeenCalled();
-    });
-
-    it('confirmLinkPhone maps a wrong OTP to invalid-credential(code)', async () => {
-        const { adapter, authService } = makeHarness();
-        authService.emit(makeFakeUser());
-        const confirmation = fakeConfirmation('vid-link');
-        vi.mocked(confirmation.confirm).mockRejectedValue(
-            Object.assign(new Error('bad code'), { code: 'auth/invalid-verification-code' }),
+        expect(postData).toHaveBeenCalledWith(
+            '/auth/otp/send',
+            { phoneNumber: '+15555550100' },
+            { headers: { Authorization: 'Bearer id-token' } },
         );
-        vi.mocked(authService.linkWithPhoneNumber).mockResolvedValue(confirmation);
-        await adapter.linkPhone({ phoneNumber: '+15555550199', verifier: makeFakeVerifier() });
+        // The handle is just the number — Twilio Verify keys its check on it,
+        // so there is no opaque verificationId to hold across the two steps.
+        expect(result).toEqual({ ok: true, value: { confirmationId: '+15555550100' } });
+    });
 
-        const result = await adapter.confirmLinkPhone({ confirmationId: 'vid-link', code: '000000' });
-        expect(result).toEqual({ ok: false, error: { code: 'invalid-credential', which: 'code' } });
+    it('linkPhone requires a session — it links, it does not sign in', async () => {
+        const { adapter } = makeHarness();
+
+        const result = await adapter.linkPhone({ phoneNumber: '+15555550100' });
+
+        expect(result).toEqual({ ok: false, error: { code: 'not-signed-in' } });
+        expect(postData).not.toHaveBeenCalled();
+    });
+
+    it('confirmLinkPhone binds via /auth/otp/link — never /verify', async () => {
+        // `/verify` would sign the user in AS the number, replacing the
+        // session they are trying to enrich.
+        postData.mockResolvedValueOnce({ phoneNumber: '+15555550100' });
+        const { adapter } = signedInHarness();
+
+        const result = await adapter.confirmLinkPhone({
+            confirmationId: '+15555550100',
+            code: '123456',
+        });
+
+        expect(result).toEqual({ ok: true, value: undefined });
+        expect(postData).toHaveBeenCalledWith(
+            '/auth/otp/link',
+            { phoneNumber: '+15555550100', code: '123456' },
+            { headers: { Authorization: 'Bearer id-token' } },
+        );
+    });
+
+    it('confirmLinkPhone emits the new phone number to subscribers', async () => {
+        // The link happens server-side, so no Firebase listener fires and the
+        // client `User` still reports the old number. Without this transition
+        // `useAuthState` shows "no phone" until a reload.
+        postData.mockResolvedValueOnce({ phoneNumber: '+15555550100' });
+        const { adapter } = signedInHarness();
+
+        const states: AuthState[] = [];
+        adapter.subscribe((s) => states.push(s));
+
+        await adapter.confirmLinkPhone({ confirmationId: '+15555550100', code: '123456' });
+
+        expect(states.at(-1)).toEqual({
+            status: 'signed-in',
+            user: { uid: 'u1', phoneNumber: '+15555550100' },
+        });
+    });
+
+    it('maps a 409 to credential-in-use — the number is on another account', async () => {
+        // The one link failure a user cannot fix by retrying, so it must not
+        // render as "check the number you typed".
+        postData.mockRejectedValueOnce(new ApiError(409, 'already linked'));
+        const { adapter } = signedInHarness();
+
+        const result = await adapter.confirmLinkPhone({
+            confirmationId: '+15555550100',
+            code: '123456',
+        });
+
+        expect(result).toEqual({ ok: false, error: { code: 'credential-in-use' } });
+    });
+
+    it('maps a 400 on confirm to a bad code, and a 429 to rate-limited', async () => {
+        const { adapter } = signedInHarness();
+
+        postData.mockRejectedValueOnce(new ApiError(400, 'bad code'));
+        expect(
+            await adapter.confirmLinkPhone({ confirmationId: '+15555550100', code: '000000' }),
+        ).toEqual({ ok: false, error: { code: 'invalid-credential', which: 'code' } });
+
+        postData.mockRejectedValueOnce(new ApiError(429, 'slow down'));
+        expect(await adapter.linkPhone({ phoneNumber: '+15555550100' })).toEqual({
+            ok: false,
+            error: { code: 'rate-limited' },
+        });
     });
 });

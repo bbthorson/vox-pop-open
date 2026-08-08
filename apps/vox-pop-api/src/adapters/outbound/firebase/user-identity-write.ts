@@ -1,6 +1,6 @@
 import admin from 'firebase-admin';
 import { getAdminDb } from '../../../lib/firebase-admin.js';
-import { findOrCreateAuthUserByPhone, revokeUserSessions } from './user-auth.js';
+import { bindPhoneToAuthUser, findOrCreateAuthUserByPhone, revokeUserSessions } from './user-auth.js';
 import { ConflictError } from 'shared/errors';
 
 /**
@@ -145,6 +145,37 @@ export async function ensureUserForPhone(phoneNumber: string): Promise<string> {
     });
 
     return uid;
+}
+
+/**
+ * Bind `phoneNumber` (E.164) to an EXISTING account.
+ *
+ * The counterpart to `ensureUserForPhone`, and the difference is the whole
+ * point: that function asks "who owns this number?" and mints an identity if
+ * nobody does. This one says "this number belongs to *this* uid" — the caller
+ * already has a session (AT Protocol OAuth) and is adding a number to it.
+ *
+ * Mixing the two is how you silently fork an account in half, so the conflict
+ * is checked rather than resolved: if the number is already on a DIFFERENT
+ * Firebase Auth record, this throws `ConflictError`. Merging two identities is
+ * a real operation with real consequences (whose replies, whose voicemails,
+ * whose handle) and is not something to do as a side effect of a settings
+ * form. Re-linking a number the caller already holds is a no-op success, so a
+ * double-submit doesn't error.
+ *
+ * Writes both halves for the same reason `ensureUserForPhone` does: the read
+ * path hydrates out of Firestore, and telephony resolves callers through the
+ * Auth record, so a number on only one of them is invisible to the other.
+ */
+export async function linkPhoneToUser(uid: string, phoneNumber: string): Promise<void> {
+    // The Auth-record half lives in `user-auth.ts` — the single module allowed
+    // to hold the Firebase Auth SDK.
+    const bound = await bindPhoneToAuthUser(uid, phoneNumber);
+    if (!bound.ok) {
+        throw new ConflictError('That phone number is already linked to a different account');
+    }
+
+    await usersCollection().doc(uid).set({ phoneNumber }, { merge: true });
 }
 
 /**

@@ -75,6 +75,52 @@ export async function findOrCreateAuthUserByPhone(phoneNumber: string): Promise<
 }
 
 /**
+ * Bind `phoneNumber` to the auth record for `uid`.
+ *
+ * The Auth-record half of `linkPhoneToUser` (`user-identity-write.ts`), which
+ * owns the matching `users/` doc write. It lives here because this module is
+ * the one place allowed to touch the Firebase Auth SDK — a lint rule holds that
+ * line, and it is the reason this isn't just three inline calls at the caller.
+ *
+ * Returns a discriminated result rather than throwing, because "somebody else
+ * already has this number" is an expected outcome the route answers with a 409,
+ * not an exception. Two ways to reach it:
+ *
+ *   - the lookup finds the number on a different uid;
+ *   - the lookup finds nothing, but another request claims it before our write
+ *     lands (`auth/phone-number-already-exists`).
+ *
+ * Both mean the same thing to the caller, so they collapse to one reason.
+ * A number the caller already holds is a no-op success — a double-submit must
+ * not error.
+ */
+export async function bindPhoneToAuthUser(
+    uid: string,
+    phoneNumber: string,
+): Promise<{ ok: true } | { ok: false; reason: 'in-use' }> {
+    const auth = getAdminAuth();
+
+    const existing = await auth.getUserByPhoneNumber(phoneNumber).catch((err: { code?: string }) => {
+        if (err?.code === 'auth/user-not-found') return null;
+        throw err;
+    });
+
+    if (existing) {
+        return existing.uid === uid ? { ok: true } : { ok: false, reason: 'in-use' };
+    }
+
+    try {
+        await auth.updateUser(uid, { phoneNumber });
+        return { ok: true };
+    } catch (err) {
+        if ((err as { code?: string })?.code === 'auth/phone-number-already-exists') {
+            return { ok: false, reason: 'in-use' };
+        }
+        throw err;
+    }
+}
+
+/**
  * Invalidate every live session for a uid.
  *
  * Called after a deactivation commits, never inside the transaction: it isn't a

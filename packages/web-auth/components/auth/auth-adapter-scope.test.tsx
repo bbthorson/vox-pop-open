@@ -27,7 +27,7 @@ function makeFakeAdapter(state: AuthState): AuthPort {
         getState: () => state,
         whenReady: () => Promise.resolve(ok(state)),
         getToken: () => Promise.resolve(err({ code: 'not-signed-in' })),
-        getRecaptchaVerifier: () => Promise.resolve(err({ code: 'not-signed-in' })),
+
         signIn: () => Promise.resolve(err({ code: 'not-signed-in' })),
         confirmSignIn: () => Promise.resolve(err({ code: 'not-signed-in' })),
         linkPhone: () => Promise.resolve(err({ code: 'not-signed-in' })),
@@ -97,7 +97,7 @@ function makeMutableAdapter(initial: AuthState) {
         getState: () => state,
         whenReady: () => Promise.resolve(ok(state)),
         getToken: () => Promise.resolve(err({ code: 'not-signed-in' })),
-        getRecaptchaVerifier: () => Promise.resolve(err({ code: 'not-signed-in' })),
+
         signIn: () => Promise.resolve(err({ code: 'not-signed-in' })),
         confirmSignIn: () => Promise.resolve(err({ code: 'not-signed-in' })),
         linkPhone: () => Promise.resolve(err({ code: 'not-signed-in' })),

@@ -1,8 +1,6 @@
-import type { FirebaseAuthTypes } from '@react-native-firebase/auth';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator } from 'react-native';
-import { useAuth } from '@/auth/AuthContext';
 import { signInWithAtproto } from '@/auth/atproto-login';
 import { devLogin } from '@/auth/dev-login';
 import { Button } from '@/components/Button';
@@ -14,33 +12,27 @@ import { Pressable, Text, TextInput, View } from '@/tw';
 /**
  * Sign-in screen.
  *
- * **AT Protocol is the primary path**; phone OTP sits behind a `__DEV__`
- * disclosure. That inverts what the Phase-0 scaffold shipped, and it is a
- * decision rather than a code detail — see the 2026-07-31 entry in
- * `specs/future/mobile-app.md` § 12.
+ * **AT Protocol OAuth is the only sign-in method.** The Phase-0 scaffold
+ * shipped phone-first, then inverted to AT-Proto-primary with phone OTP behind
+ * a `__DEV__` disclosure (the 2026-07-31 entry in
+ * `specs/future/mobile-app.md` § 12); phone sign-in has now been removed
+ * entirely, along with Firebase phone auth on web and mobile.
  *
- * Phone auth is *not* gone, and must not be deleted: a number is still what
- * missed-call forwarding is keyed on, what the discovery directory hashes, and
- * what ties a voicemail to a later reply. An AT-Proto-first account acquires one
- * afterwards, from Settings (`linkPhone` on AuthContext) — which is why the flow
- * below stays wired rather than being replaced outright.
+ * A number is still what missed-call forwarding is keyed on, what the discovery
+ * directory hashes, and what ties a voicemail to a later reply — an account
+ * acquires one afterwards, from Settings (`LinkPhoneCard` → `linkPhone` on
+ * AuthContext), which now runs on the BFF's Twilio Verify endpoints.
  *
- * TODO: E.164 formatting/validation on the number field and a resend cooldown
- * (apps/web has both in `usePhoneOtpFlow`). The discovery-directory opt-in is a
- * SEPARATE consent surfaced at verification (spec § 7) — do not enrol silently.
+ * The discovery-directory opt-in is a SEPARATE consent surfaced at
+ * verification (spec § 7) — do not enrol silently.
  */
 export default function Login() {
-    const { startPhoneSignIn, confirmCode } = useAuth();
     const router = useRouter();
     // `placeholderTextColor` and ActivityIndicator's `color` take color strings,
     // not classNames — the two props on this screen that read the palette in JS.
     const colors = useThemeColors();
 
     const [handle, setHandle] = useState('');
-    const [phone, setPhone] = useState('');
-    const [code, setCode] = useState('');
-    const [confirmation, setConfirmation] = useState<FirebaseAuthTypes.ConfirmationResult | null>(null);
-    const [showPhone, setShowPhone] = useState(false);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -77,18 +69,6 @@ export default function Login() {
     const onDevLogin = () =>
         run(async () => {
             await devLogin();
-            onSignedIn();
-        });
-
-    const onSendCode = () =>
-        run(async () => {
-            setConfirmation(await startPhoneSignIn(phone.trim()));
-        });
-
-    const onConfirm = () =>
-        run(async () => {
-            if (!confirmation) return;
-            await confirmCode(confirmation, code.trim());
             onSignedIn();
         });
 
@@ -140,77 +120,24 @@ export default function Login() {
               * branch — and the transitive `devLogin` import — is eliminated from
               * a production bundle.
               *
-              * Phone OTP lives here for now rather than on the primary path. It
-              * is still the mechanism behind Settings' link-phone flow; this is
-              * only about which door the user comes through.
+              * The phone-OTP disclosure that used to live here is gone with
+              * Firebase phone auth. Adding a number is a Settings action now
+              * (`LinkPhoneCard`), not an alternative way to sign in.
               */}
-            {__DEV__ ? (
+            {__DEV__ && DEV_LOGIN_CONFIGURED ? (
                 <View className="mt-2 gap-3">
                     <Separator />
-
-                    {DEV_LOGIN_CONFIGURED ? (
-                        <>
-                            <Button
-                                variant="outline"
-                                onPress={onDevLogin}
-                                disabled={busy}
-                                testID="dev-login-button"
-                            >
-                                Dev login (devtester)
-                            </Button>
-                            <Text className="text-center text-xs text-muted-foreground">
-                                Signs in as the seeded dev user against the local emulator.
-                            </Text>
-                        </>
-                    ) : null}
-
-                    {!showPhone ? (
-                        <Button
-                            variant="outline"
-                            onPress={() => setShowPhone(true)}
-                            disabled={busy}
-                            testID="show-phone-login-button"
-                        >
-                            Use a phone number instead
-                        </Button>
-                    ) : (
-                        <View className="gap-3">
-                            <Text className="text-sm text-muted-foreground">
-                                {confirmation
-                                    ? 'Enter the code we texted you'
-                                    : 'Sign in with your phone number'}
-                            </Text>
-
-                            {!confirmation ? (
-                                <TextInput
-                                    className={inputClassName}
-                                    value={phone}
-                                    onChangeText={setPhone}
-                                    placeholder="+1 555 000 1234"
-                                    placeholderTextColor={colors.mutedForeground}
-                                    keyboardType="phone-pad"
-                                />
-                            ) : (
-                                <TextInput
-                                    className={inputClassName}
-                                    value={code}
-                                    onChangeText={setCode}
-                                    placeholder="123456"
-                                    placeholderTextColor={colors.mutedForeground}
-                                    keyboardType="number-pad"
-                                />
-                            )}
-
-                            <Button
-                                variant="outline"
-                                onPress={confirmation ? onConfirm : onSendCode}
-                                disabled={busy}
-                                testID="phone-login-button"
-                            >
-                                {confirmation ? 'Verify' : 'Send code'}
-                            </Button>
-                        </View>
-                    )}
+                    <Button
+                        variant="outline"
+                        onPress={onDevLogin}
+                        disabled={busy}
+                        testID="dev-login-button"
+                    >
+                        Dev login (devtester)
+                    </Button>
+                    <Text className="text-center text-xs text-muted-foreground">
+                        Signs in as the seeded dev user against the local emulator.
+                    </Text>
                 </View>
             ) : null}
         </View>

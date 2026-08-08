@@ -15,7 +15,7 @@ import AuthPageLayout from '@/components/layout/AuthPageLayout';
  *   2. Call signInWithCustomToken — Firebase onIdTokenChanged fires in the
  *      adapter and syncs the __session cookie via SessionSync
  *   3. Explicitly POST /api/v1/auth/session to guarantee the cookie is set
- *      before the hard redirect (same pattern as LoginWidget)
+ *      before the hard redirect (same pattern as BlueskyLoginWidget)
  *   4. window.location.href = '/dashboard'
  */
 export default function CompleteAtprotoLoginPage() {
@@ -60,7 +60,7 @@ export default function CompleteAtprotoLoginPage() {
 
                 if (!cancelled) {
                     // 4. Hard redirect — guarantees the __session cookie is
-                    //    picked up by the server, same as LoginWidget.
+                    //    picked up by the server, same as BlueskyLoginWidget.
                     window.location.href = '/';
                 }
             } catch (err) {

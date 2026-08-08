@@ -5,8 +5,10 @@ import { rateLimit, RATE_LIMITS, checkRateLimit } from '../../../middleware/rate
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { logger } from '../../../lib/logger.js';
 import { loadUserProfile } from '../../outbound/firebase/user-profile-read.js';
-import { ensureUserForPhone } from '../../outbound/firebase/user-identity-write.js';
-import { mintCustomToken } from '../../outbound/firebase/user-auth.js';
+import { ensureUserForPhone, linkPhoneToUser } from '../../outbound/firebase/user-identity-write.js';
+import { createOtpSession } from '../../outbound/firebase/otp-sessions.js';
+import { requireAuth } from '../../../middleware/auth.js';
+import { ConflictError } from 'shared/errors';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 
@@ -51,6 +53,10 @@ export const VerifyOtpDataSchema = z.object({
     }),
 });
 
+export const LinkOtpDataSchema = z.object({
+    phoneNumber: z.string(),
+});
+
 export const authOtpRouter = new OpenAPIHono({
     defaultHook: envelopeValidationHook,
 });
@@ -67,6 +73,37 @@ function getTwilioVerifyClient() {
         client: twilio(accountSid, authToken),
         serviceSid,
     };
+}
+
+/**
+ * Check a 6-digit code against Twilio Verify.
+ *
+ * Extracted so `/verify` (sign in as this number) and `/link` (attach this
+ * number to the account I'm already in) cannot drift on what counts as a valid
+ * code — the two routes differ in what they do AFTERWARDS, and nowhere else.
+ *
+ * Returns a boolean rather than throwing: both call sites answer a rejected
+ * code with the same 400, and an exception would make the dev/emulator branch
+ * read as an error path when it is the normal local flow.
+ */
+async function isOtpCodeValid(phoneNumber: string, code: string): Promise<boolean> {
+    const twilioContext = getTwilioVerifyClient();
+
+    if (!twilioContext || isUsingEmulator()) {
+        // Dev/emulator: the magic code. `NODE_ENV === 'test'` accepts anything
+        // so route tests don't have to know it.
+        return code === '123456' || process.env.NODE_ENV === 'test';
+    }
+
+    try {
+        const check = await twilioContext.client.verify.v2
+            .services(twilioContext.serviceSid)
+            .verificationChecks.create({ to: phoneNumber, code });
+        return check.status === 'approved';
+    } catch (err) {
+        logger.error({ err, phoneNumber }, '[auth-otp] Verification check failed');
+        return false;
+    }
 }
 
 async function verifyTurnstileToken(token: string | undefined): Promise<boolean> {
@@ -214,27 +251,10 @@ authOtpRouter.openapi(
     }),
     async (c) => {
         const body = c.req.valid('json');
-        const twilioContext = getTwilioVerifyClient();
 
         // 1. Verify 6-digit OTP code
-        if (!twilioContext || isUsingEmulator()) {
-            // In dev/emulator mode, allow magic code '123456'
-            if (body.code !== '123456' && process.env.NODE_ENV !== 'test') {
-                return c.json(errorEnvelope(c, 'Invalid verification code', { code: 'INVALID_OTP' }), 400);
-            }
-        } else {
-            try {
-                const check = await twilioContext.client.verify.v2
-                    .services(twilioContext.serviceSid)
-                    .verificationChecks.create({ to: body.phoneNumber, code: body.code });
-
-                if (check.status !== 'approved') {
-                    return c.json(errorEnvelope(c, 'Invalid or expired verification code', { code: 'INVALID_OTP' }), 400);
-                }
-            } catch (err) {
-                logger.error({ err, phoneNumber: body.phoneNumber }, '[auth-otp] Verification check failed');
-                return c.json(errorEnvelope(c, 'Failed to verify code', { code: 'INVALID_OTP' }), 400);
-            }
+        if (!(await isOtpCodeValid(body.phoneNumber, body.code))) {
+            return c.json(errorEnvelope(c, 'Invalid or expired verification code', { code: 'INVALID_OTP' }), 400);
         }
 
         // 2. Fetch or create the auth record + `users/` doc behind this number.
@@ -258,8 +278,14 @@ authOtpRouter.openapi(
             newReplierCount: 0,
         };
 
-        // 4. Mint custom session token
-        const sessionToken = await mintCustomToken(uid);
+        // 4. Mint an opaque bearer session.
+        //
+        // NOT a Firebase custom token (what this returned until now): apps/public
+        // ships no Firebase SDK, so it has nothing to exchange one with and sent
+        // it back verbatim as a bearer — which only "worked" because
+        // `session-verifier` had a fallback that trusted the unsigned JWT
+        // payload. See `otp-sessions.ts` for the full story.
+        const { token: sessionToken } = await createOtpSession(uid);
 
         return c.json(
             {
@@ -269,6 +295,74 @@ authOtpRouter.openapi(
                     user: userSelfProfile,
                 },
             },
+            200,
+        );
+    },
+);
+
+/**
+ * POST /api/v1/auth/otp/link
+ * Verify an SMS code and attach the phone number to the CALLER's account.
+ *
+ * The sibling of `/verify`, and the distinction is the reason it exists as its
+ * own route rather than a flag on that one. `/verify` is a sign-in: it resolves
+ * the number to whatever identity owns it, minting one if needed. This is not a
+ * sign-in — it requires an existing session and binds the number to *that*
+ * account.
+ *
+ * Both surfaces that call it (apps/web Settings, apps/mobile's LinkPhoneCard)
+ * reach it because AT Protocol OAuth is now the only sign-in method on web and
+ * mobile, so an account can exist with no number at all — while a number is
+ * still what missed-call forwarding keys on and what ties a voicemail to a
+ * later reply. This replaces Firebase's `linkWithPhoneNumber`, which needed the
+ * client-side Firebase phone-auth SDK and a reCAPTCHA challenge to work.
+ */
+authOtpRouter.openapi(
+    createAppRoute({
+        method: 'post',
+        path: '/link',
+        operationId: 'linkPhoneOtp',
+        summary: 'Link a verified phone number to the current account',
+        description:
+            'Verifies the 6-digit code and binds the phone number to the authenticated user. Does NOT sign in — requires an existing session.',
+        tags: ['auth'],
+        middleware: [requireAuth(), rateLimit(RATE_LIMITS.auth)] as const,
+        request: {
+            body: {
+                content: {
+                    'application/json': {
+                        schema: VerifyOtpBodySchema,
+                    },
+                },
+            },
+        },
+        responses: {
+            200: jsonResponse(LinkOtpDataSchema, 'Phone number linked to the current account'),
+            400: errorResponse('Invalid or expired verification code'),
+            409: errorResponse('Phone number already linked to a different account'),
+        },
+    }),
+    async (c) => {
+        const body = c.req.valid('json');
+        // Non-null because `requireAuth()` has already 401'd a missing or
+        // invalid token — same assertion every other authed route here makes.
+        const uid = c.get('viewerUid')!;
+
+        if (!(await isOtpCodeValid(body.phoneNumber, body.code))) {
+            return c.json(errorEnvelope(c, 'Invalid or expired verification code', { code: 'INVALID_OTP' }), 400);
+        }
+
+        try {
+            await linkPhoneToUser(uid, body.phoneNumber);
+        } catch (err) {
+            if (err instanceof ConflictError) {
+                return c.json(errorEnvelope(c, err.message, { code: 'PHONE_IN_USE' }), 409);
+            }
+            throw err;
+        }
+
+        return c.json(
+            { success: true as const, data: { phoneNumber: body.phoneNumber } },
             200,
         );
     },

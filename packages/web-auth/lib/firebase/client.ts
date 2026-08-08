@@ -7,15 +7,8 @@ import {
   onIdTokenChanged,
   signOut,
   type User,
-  signInWithPhoneNumber,
-  linkWithPhoneNumber,
-  RecaptchaVerifier,
-  linkWithCredential,
-  PhoneAuthProvider,
-  type ConfirmationResult,
   signInWithCustomToken,
-  connectAuthEmulator,
-  initializeRecaptchaConfig
+  connectAuthEmulator
 } from 'firebase/auth';
 import {
   getFirestore,
@@ -51,28 +44,6 @@ let auth: Auth = undefined as unknown as Auth;
 let db: Firestore = undefined as unknown as Firestore;
 let storage: FirebaseStorage = undefined as unknown as FirebaseStorage;
 let functions: Functions = undefined as unknown as Functions;
-
-/**
- * Outcome of `initializeRecaptchaConfig` (reCAPTCHA Enterprise activation for
- * phone auth). `null` while pending / not attempted (e.g. emulator or SSR),
- * `true` once Enterprise is active, `false` if activation FAILED — in which
- * case the SDK silently falls back to legacy reCAPTCHA v2 and the Enterprise
- * key configured in the console never generates assessments.
- *
- * Exposed via the `getRecaptchaEnterpriseReady` getter (NOT a bare exported
- * `let`): the flag flips asynchronously after module load, and Next.js
- * bundling can snapshot a re-exported primitive at import time — so importers
- * would be stuck on the initial `null`. A getter closes over the module-local
- * binding and always returns the live value.
- *
- * Read by the phone-OTP send path so a "Send code resolves but no SMS arrives"
- * report can be triaged: a `false` here means the Enterprise key is
- * misconfigured for this origin (see specs/auth-architecture.md + the OTP
- * delivery checklist), which is a leading cause of silent non-delivery.
- */
-let recaptchaEnterpriseReady: boolean | null = null;
-export const getRecaptchaEnterpriseReady = (): boolean | null =>
-  recaptchaEnterpriseReady;
 
 declare global {
   interface Window {
@@ -135,34 +106,14 @@ if (typeof window !== 'undefined') {
       }
     }
 
-    // Activate reCAPTCHA Enterprise for phone auth. Without this, SDK v12 falls
-    // back to legacy reCAPTCHA v2 and the Enterprise key configured in the
-    // Firebase console never generates assessments. Skipped under the emulator:
-    // it doesn't validate reCAPTCHA, and initializing it would trip the
-    // connectAuthEmulator guard above.
-    if (auth && !useEmulators) {
-      initializeRecaptchaConfig(auth)
-        .then(() => {
-          recaptchaEnterpriseReady = true;
-        })
-        .catch((err) => {
-          // Non-fatal for app boot, but NOT silent: a failed Enterprise
-          // activation degrades phone auth to legacy v2 (or breaks SMS
-          // delivery if the project enforces Enterprise), and that has read
-          // as "Send code succeeds but no SMS arrives" in prod. Record the
-          // outcome + log the Firebase error code so the send path and
-          // browser logs can attribute the failure instead of swallowing it.
-          recaptchaEnterpriseReady = false;
-          const code =
-            err && typeof err === 'object' && 'code' in err
-              ? (err as { code?: string }).code
-              : undefined;
-          console.error(
-            '[firebase] reCAPTCHA Enterprise activation failed — phone-OTP may not deliver SMS.',
-            { code, error: err },
-          );
-        });
-    } else if (auth && process.env.NODE_ENV === 'development') {
+    // NOTE: no `initializeRecaptchaConfig` here.
+    //
+    // reCAPTCHA Enterprise activation existed solely for Firebase phone auth,
+    // which apps/web no longer uses — AT Protocol OAuth is the only sign-in
+    // method, and phone verification goes through the BFF's Twilio Verify
+    // endpoints. Its failure mode ("Send code succeeds but no SMS arrives")
+    // belongs to Twilio now, and is diagnosed from the BFF's logs.
+    if (auth && process.env.NODE_ENV === 'development') {
       console.log('📡 Using production Firebase (emulators not enabled)');
     }
   }
@@ -201,11 +152,6 @@ export {
   onAuthStateChanged,
   onIdTokenChanged,
   signOut,
-  signInWithPhoneNumber,
-  linkWithPhoneNumber,
-  RecaptchaVerifier,
-  linkWithCredential,
-  PhoneAuthProvider,
   signInWithCustomToken,
   // messaging
   getMessaging,
@@ -213,4 +159,4 @@ export {
   onMessage,
   isFcmSupported
 };
-export type { User, Auth, AuthCredential, ConfirmationResult, DocumentSnapshot, FirestoreError };
+export type { User, Auth, AuthCredential, DocumentSnapshot, FirestoreError };

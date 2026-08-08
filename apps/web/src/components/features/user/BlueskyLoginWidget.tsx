@@ -37,10 +37,13 @@ interface BlueskyLoginWidgetProps {
  * (`authAdapter.signIn({ method: 'did-oauth' })` → `/api/v1/atproto/authorize-login`
  * → PDS → `/api/v1/atproto/callback` → `/complete-atproto-login`).
  *
- * Phone/SMS is intentionally NOT a sign-in method here; the phone-OTP
- * primitives in `packages/web-auth` remain available for a future MFA
- * (step-up) flow. The legacy phone-first `LoginWidget` is kept as the
- * reference implementation for that work.
+ * Phone/SMS is not a sign-in method — anywhere. The phone-first `LoginWidget`
+ * this replaced sat unrendered for a while as "the reference implementation for
+ * a future MFA step-up"; it has been deleted along with Firebase phone auth,
+ * which is what it was built on. The surviving phone primitives
+ * (`usePhoneOtpFlow`, `HttpOtpAuthAdapter`) run on the BFF's Twilio Verify
+ * endpoints and serve two live flows: the public reply gate in apps/public, and
+ * adding a number to an existing account from Settings.
  */
 const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, className }) => {
   useEffect(() => {

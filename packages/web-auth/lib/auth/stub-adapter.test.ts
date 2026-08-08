@@ -9,12 +9,11 @@ import { StubAuthAdapter, stubAuthAdapter } from './stub-adapter';
 // Properly-typed sample arguments — the stub ignores them, but passing
 // real values keeps the calls type-safe without any `as any` casts.
 const SAMPLE_SIGN_IN: SignInOptions = {
-    method: 'firebase-phone',
+    method: 'phone-otp',
     phoneNumber: '+15555550100',
-    verifier: { verify: async () => 'token', clear: () => {} },
 };
 const SAMPLE_CONFIRM: ConfirmSignInOptions = {
-    method: 'firebase-phone',
+    method: 'phone-otp',
     confirmationId: 'vid-stub',
     code: '123456',
 };
@@ -56,13 +55,6 @@ describe('StubAuthAdapter — fallible calls reject with not-signed-in', () => {
         });
     });
 
-    it('getRecaptchaVerifier returns err(not-signed-in)', async () => {
-        expect(await stubAuthAdapter.getRecaptchaVerifier()).toEqual({
-            ok: false,
-            error: { code: 'not-signed-in' },
-        });
-    });
-
     it('signIn returns err(not-signed-in)', async () => {
         expect(await stubAuthAdapter.signIn(SAMPLE_SIGN_IN)).toEqual({
             ok: false,
@@ -86,10 +78,7 @@ describe('StubAuthAdapter — fallible calls reject with not-signed-in', () => {
 
     it('linkPhone returns err(not-signed-in)', async () => {
         expect(
-            await stubAuthAdapter.linkPhone({
-                phoneNumber: '+15555550100',
-                verifier: { verify: async () => 't', clear: () => {} },
-            }),
+            await stubAuthAdapter.linkPhone({ phoneNumber: '+15555550100' }),
         ).toEqual({ ok: false, error: { code: 'not-signed-in' } });
     });
 
@@ -112,7 +101,6 @@ describe('StubAuthAdapter — singleton', () => {
         // Every fallible method resolves rather than rejecting/throwing.
         await expect(adapter.whenReady()).resolves.toBeDefined();
         await expect(adapter.getToken()).resolves.toBeDefined();
-        await expect(adapter.getRecaptchaVerifier()).resolves.toBeDefined();
         await expect(adapter.signIn(SAMPLE_SIGN_IN)).resolves.toBeDefined();
         await expect(adapter.confirmSignIn(SAMPLE_CONFIRM)).resolves.toBeDefined();
         await expect(adapter.signOut()).resolves.toBeDefined();

@@ -1,4 +1,3 @@
-import type { FirebaseAuthTypes } from '@react-native-firebase/auth';
 import { Check, Phone } from 'lucide-react-native';
 import { useState } from 'react';
 import { useAuth } from '@/auth/AuthContext';
@@ -17,9 +16,11 @@ import { Text, View } from '@/tw';
  * on-domain reply resolve to one identity. Without this card an AT-Proto-first
  * user cannot set up the product's core feature.
  *
- * Two steps, like every other phone flow here: send the code, then confirm it.
- * Uses `linkPhone`/`confirmLinkPhone` — *not* `startPhoneSignIn` — so the number
- * joins the current account instead of signing into a separate one.
+ * Two steps: send the code, then confirm it. Both go to the BFF's Twilio Verify
+ * endpoints via `linkPhone`/`confirmLinkPhone` on AuthContext — `/auth/otp/link`
+ * on the confirm step, never `/auth/otp/verify`, so the number joins the current
+ * account instead of signing into a separate one. There is no phone *sign-in*
+ * to confuse this with any more.
  *
  * TODO: E.164 formatting/validation and a resend cooldown, matching apps/web's
  * `usePhoneOtpFlow`. The discovery-directory opt-in is a SEPARATE consent
@@ -31,7 +32,9 @@ export function LinkPhoneCard() {
 
     const [phone, setPhone] = useState('');
     const [code, setCode] = useState('');
-    const [confirmation, setConfirmation] = useState<FirebaseAuthTypes.ConfirmationResult | null>(null);
+    // The confirmation handle is the E.164 number itself (Twilio Verify keys
+    // its check on it), so this doubles as "have we sent a code yet".
+    const [confirmation, setConfirmation] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
 

@@ -1,24 +1,23 @@
 import {
     type Auth,
     type User,
-    type ConfirmationResult,
-    type RecaptchaVerifier,
-    type AuthCredential,
-    signInWithPhoneNumber,
-    linkWithPhoneNumber,
     signOut,
     onAuthStateChanged,
     onIdTokenChanged,
-    linkWithCredential,
-    PhoneAuthProvider,
     signInWithCustomToken,
 } from '@vox-pop/web-auth/lib/firebase/client';
 
+/**
+ * The Firebase surface the adapter needs.
+ *
+ * **No phone auth here.** `signInWithPhoneNumber` / `linkWithPhoneNumber` were
+ * removed when AT Protocol OAuth became the only sign-in method on apps/web;
+ * phone verification runs through the BFF's Twilio Verify endpoints and needs
+ * no Firebase SDK at all. What remains is session plumbing: the custom-token
+ * exchange that completes OAuth, the state listeners, and sign-out.
+ */
 export interface AuthService {
     currentUser: User | null;
-    signInWithPhoneNumber(phoneNumber: string, appVerifier: RecaptchaVerifier): Promise<ConfirmationResult>;
-    /** Send OTP and return a ConfirmationResult whose `.confirm()` LINKS (not signs in) the phone to `user`. */
-    linkWithPhoneNumber(user: User, phoneNumber: string, appVerifier: RecaptchaVerifier): Promise<ConfirmationResult>;
     signOut(): Promise<void>;
     onAuthStateChanged(callback: (user: User | null) => void): () => void;
     /**
@@ -27,10 +26,7 @@ export interface AuthService {
      * sync with the rotating Firebase ID token.
      */
     onIdTokenChanged(callback: (user: User | null) => void): () => void;
-    /** Link a phone credential to an existing account (used by settings/link-phone, NOT by public prompt auth) */
-    linkWithCredential(user: User, credential: AuthCredential): Promise<User>;
     signInWithCustomToken(token: string): Promise<User>;
-    createPhoneCredential(verificationId: string, verificationCode: string): AuthCredential;
 }
 
 export class FirebaseAuthService implements AuthService {
@@ -42,14 +38,6 @@ export class FirebaseAuthService implements AuthService {
 
     get currentUser(): User | null {
         return this.auth.currentUser;
-    }
-
-    async signInWithPhoneNumber(phoneNumber: string, appVerifier: RecaptchaVerifier): Promise<ConfirmationResult> {
-        return signInWithPhoneNumber(this.auth, phoneNumber, appVerifier);
-    }
-
-    async linkWithPhoneNumber(user: User, phoneNumber: string, appVerifier: RecaptchaVerifier): Promise<ConfirmationResult> {
-        return linkWithPhoneNumber(user, phoneNumber, appVerifier);
     }
 
     async signOut(): Promise<void> {
@@ -64,17 +52,10 @@ export class FirebaseAuthService implements AuthService {
         return onIdTokenChanged(this.auth, callback);
     }
 
-    async linkWithCredential(user: User, credential: AuthCredential): Promise<User> {
-        const result = await linkWithCredential(user, credential);
-        return result.user;
-    }
 
     async signInWithCustomToken(token: string): Promise<User> {
         const result = await signInWithCustomToken(this.auth, token);
         return result.user;
     }
 
-    createPhoneCredential(verificationId: string, verificationCode: string): AuthCredential {
-        return PhoneAuthProvider.credential(verificationId, verificationCode);
-    }
 }

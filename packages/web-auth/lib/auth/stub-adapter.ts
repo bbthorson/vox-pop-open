@@ -35,7 +35,6 @@ import {
     type AuthPort,
     type AuthState,
     type AuthError,
-    type RecaptchaVerifierLike,
     type SignInOptions,
     type SignInResult,
     type ConfirmSignInOptions,
@@ -84,10 +83,6 @@ export class StubAuthAdapter implements AuthPort {
     }
 
     getToken(_opts?: { forceRefresh?: boolean }): Promise<Result<string, AuthError>> {
-        return Promise.resolve(err(NOT_SIGNED_IN));
-    }
-
-    getRecaptchaVerifier(): Promise<Result<RecaptchaVerifierLike, AuthError>> {
         return Promise.resolve(err(NOT_SIGNED_IN));
     }
 

@@ -1,16 +1,10 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import type { AuthPort, AuthState, RecaptchaVerifierLike } from '@vox-pop/web-auth/ports/auth-port';
+import type { AuthPort, AuthState } from '@vox-pop/web-auth/ports/auth-port';
 import { ok, err } from '@vox-pop/web-auth/ports/auth-port';
 import { AuthAdapterScope } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { usePhoneOtpFlow } from './use-phone-otp-flow';
-
-// A reCAPTCHA verifier stub — the hook only forwards it to `signIn`.
-const fakeVerifier: RecaptchaVerifierLike = {
-    verify: () => Promise.resolve('recaptcha-token'),
-    clear: () => {},
-};
 
 const SIGNED_IN: AuthState = {
     status: 'signed-in',
@@ -27,9 +21,8 @@ function fakeAdapter(overrides: Partial<AuthPort> = {}): AuthPort {
         getState: () => SIGNED_IN,
         whenReady: () => Promise.resolve(ok(SIGNED_IN)),
         getToken: () => Promise.resolve(err({ code: 'not-signed-in' })),
-        getRecaptchaVerifier: vi.fn(() => Promise.resolve(ok(fakeVerifier))),
         signIn: vi.fn(() =>
-            Promise.resolve(ok({ method: 'firebase-phone' as const, confirmationId: 'cid-1' })),
+            Promise.resolve(ok({ method: 'phone-otp' as const, confirmationId: 'cid-1' })),
         ),
         confirmSignIn: vi.fn(() => Promise.resolve(ok(undefined))),
         linkPhone: () => Promise.resolve(err({ code: 'not-signed-in' })),
@@ -49,7 +42,7 @@ function renderFlow(adapter: AuthPort, options?: Parameters<typeof usePhoneOtpFl
 describe('usePhoneOtpFlow', () => {
     beforeEach(() => vi.clearAllMocks());
 
-    it('sendOtp happy path: verifier → signIn → stores handle + starts cooldown', async () => {
+    it('sendOtp happy path: signIn → stores handle + starts cooldown', async () => {
         const adapter = fakeAdapter();
         const { result } = renderFlow(adapter);
 
@@ -59,11 +52,11 @@ describe('usePhoneOtpFlow', () => {
         });
 
         expect(res).toEqual({ ok: true });
-        expect(adapter.getRecaptchaVerifier).toHaveBeenCalledTimes(1);
+        // No reCAPTCHA step: every surface verifies through the BFF's Twilio
+        // Verify endpoints, which gate abuse server-side.
         expect(adapter.signIn).toHaveBeenCalledWith({
-            method: 'firebase-phone',
+            method: 'phone-otp',
             phoneNumber: '+15558675309',
-            verifier: fakeVerifier,
         });
         expect(result.current.confirmationId).toBe('cid-1');
         expect(result.current.sentPhoneNumber).toBe('+15558675309');
@@ -84,24 +77,6 @@ describe('usePhoneOtpFlow', () => {
         expect(adapter.signIn).not.toHaveBeenCalled();
         expect(result.current.error).toEqual({ code: 'invalid-credential', which: 'phone' });
         expect(result.current.confirmationId).toBeNull();
-    });
-
-    it('sendOtp surfaces a reCAPTCHA failure', async () => {
-        const adapter = fakeAdapter({
-            getRecaptchaVerifier: vi.fn(() =>
-                Promise.resolve(err({ code: 'verification-misconfigured' as const, cause: 'bad key' })),
-            ),
-        });
-        const { result } = renderFlow(adapter);
-
-        let res: { ok: boolean; error?: { code: string } } | undefined;
-        await act(async () => {
-            res = await result.current.sendOtp({ digits: '5558675309' });
-        });
-
-        expect(res?.ok).toBe(false);
-        expect(res?.error?.code).toBe('verification-misconfigured');
-        expect(adapter.signIn).not.toHaveBeenCalled();
     });
 
     it('sendOtp surfaces a signIn failure', async () => {
@@ -134,7 +109,7 @@ describe('usePhoneOtpFlow', () => {
         });
 
         expect(adapter.confirmSignIn).toHaveBeenCalledWith({
-            method: 'firebase-phone',
+            method: 'phone-otp',
             confirmationId: 'cid-1',
             code: '123456',
         });

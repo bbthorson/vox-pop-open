@@ -27,10 +27,15 @@ import { z } from 'zod';
  *   - Five fragmented user-facing error strings for 3 underlying causes
  *
  * The port collapses the auth state into one Zod-validated discriminated
- * union, makes token retrieval return `Result<T, AuthError>` (TypeScript
- * exhaustiveness enforces both-branches handling at every call site),
- * and absorbs reCAPTCHA as auth infrastructure rather than treating it
- * as a public-page UX concern.
+ * union, and makes token retrieval return `Result<T, AuthError>` (TypeScript
+ * exhaustiveness enforces both-branches handling at every call site).
+ *
+ * It used to carry a `getRecaptchaVerifier()` too, on the reasoning that
+ * reCAPTCHA is auth infrastructure rather than a public-page UX concern. That
+ * was right while Firebase phone auth existed, since Firebase requires the
+ * challenge. Phone verification now runs through the BFF's Twilio Verify
+ * endpoints on every surface, so nothing renders a reCAPTCHA and the method
+ * was removed rather than left as a hook every adapter had to refuse.
  *
  * ## Concrete bindings (future)
  *
@@ -99,8 +104,9 @@ export const err = <E>(error: E): Result<never, E> => ({ ok: false, error });
  *     phone), `rate-limited` (Firebase too-many-attempts), and the
  *     catch-all `internal-error` (everything else the adapter can't
  *     classify into a known code).
- *   - **Configuration errors**: `verification-misconfigured` (bad
- *     reCAPTCHA site key, domain not allowlisted, etc.).
+ *   - **Configuration errors**: `verification-misconfigured` — the
+ *     verification backend is not usable (missing Twilio Verify service,
+ *     unallowlisted domain, etc.).
  *
  * Adapters round-trip their errors through this schema (Step 2 of the
  * migration), so any error path an adapter can produce MUST map to
@@ -235,37 +241,21 @@ export const AuthStateSchema = z.discriminatedUnion('status', [
 export type AuthState = z.infer<typeof AuthStateSchema>;
 
 // =============================================================================
-// RecaptchaVerifierLike — SDK-agnostic shim for reCAPTCHA
-// =============================================================================
-
-/**
- * Minimal shape that adapters present to consumers. Today Firebase's
- * `RecaptchaVerifier` satisfies this surface; a future identity backend
- * that needs CAPTCHA could provide an equivalent wrapper without leaking
- * Firebase types through the port.
- *
- * Test fakes can implement this directly without pulling in the heavy
- * Firebase SDK.
- */
-export interface RecaptchaVerifierLike {
-    /**
-     * Run the verifier and return a token suitable for the adapter's
-     * sign-in flow. For Firebase phone auth this is the reCAPTCHA
-     * response token; the adapter consumes it inside `signInWithPhone`.
-     */
-    verify(): Promise<string>;
-    /** Tear down the verifier. Safe to call multiple times. */
-    clear(): void;
-}
-
-// =============================================================================
 // AuthPort — the canonical interface adapters implement
 // =============================================================================
 
 /**
- * Options for the sign-in surface. Today only Firebase phone is
- * supported; future variants discriminate via the `method` field so
- * adapters can refuse methods they don't implement at the type level.
+ * Options for the sign-in surface. Variants discriminate via the `method`
+ * field so adapters can refuse methods they don't implement at the type level.
+ *
+ * `phone-otp` names the USER-FACING method — "we text you a six-digit code" —
+ * not the service that delivers it. It was called `firebase-phone` until the
+ * provider stopped being a single thing: apps/web and apps/mobile sign in
+ * through Firebase phone auth, while apps/public goes to the BFF's Twilio
+ * Verify endpoints. Adapters, not the port, know which. Keep new variants
+ * named after what the user does (`did-oauth`, `passkey`), because a vendor in
+ * a discriminant becomes a lie the moment the vendor changes and every call
+ * site has to keep asserting it.
  *
  * The `method`-discriminated shape was chosen over per-adapter `signIn`
  * methods because it keeps the port singular (one `signIn`, one
@@ -276,9 +266,13 @@ export interface RecaptchaVerifierLike {
  */
 export type SignInOptions =
     | {
-          method: 'firebase-phone';
+          method: 'phone-otp';
           phoneNumber: string;
-          verifier: RecaptchaVerifierLike;
+          /**
+           * Bot-mitigation token, when the adapter's backend asks for one
+           * (the BFF checks Cloudflare Turnstile if it is configured).
+           * Optional because no surface renders a challenge widget today.
+           */
           captchaToken?: string;
       }
     | {
@@ -293,25 +287,24 @@ export type SignInOptions =
  * redirect URL the caller navigates to.
  */
 export type SignInResult =
-    | { method: 'firebase-phone'; confirmationId: string }
+    | { method: 'phone-otp'; confirmationId: string }
     | { method: 'did-oauth'; redirectUrl: string };
 
 /**
  * Options for `confirmSignIn`. Discriminated to match `SignInResult`.
  */
 export type ConfirmSignInOptions =
-    | { method: 'firebase-phone'; confirmationId: string; code: string }
+    | { method: 'phone-otp'; confirmationId: string; code: string }
     // Future: { method: 'did-oauth'; ... }
     ;
 
 /**
  * Options for `linkPhone` — sends an OTP to a phone number to bind it to
  * the *currently signed-in* account. Distinct from `signIn({ method:
- * 'firebase-phone' })`, which authenticates a (possibly new) user.
+ * 'phone-otp' })`, which authenticates a (possibly new) user.
  */
 export interface LinkPhoneOptions {
     phoneNumber: string;
-    verifier: RecaptchaVerifierLike;
 }
 
 /** Options for `confirmLinkPhone` — the OTP plus the handle from `linkPhone`. */
@@ -395,28 +388,12 @@ export interface AuthPort {
     getToken(opts?: { forceRefresh?: boolean }): Promise<Result<string, AuthError>>;
 
     // -------------------------------------------------------------------------
-    // Phone OTP / reCAPTCHA — auth infrastructure, lives on the port
-    // -------------------------------------------------------------------------
-
-    /**
-     * Acquire a reCAPTCHA verifier ready for use in `signIn`. Idempotent:
-     * repeated calls return the same verifier (or a freshly-rendered one
-     * if a prior verifier was cleared).
-     *
-     * Adapters that don't need CAPTCHA (a future DID OAuth flow) can
-     * return `err({ code: 'verification-misconfigured', cause: '...' })`
-     * — but typically those adapters won't be paired with `signIn`
-     * options that need the verifier in the first place.
-     */
-    getRecaptchaVerifier(): Promise<Result<RecaptchaVerifierLike, AuthError>>;
-
-    // -------------------------------------------------------------------------
     // Lifecycle — sign-in / confirm / sign-out
     // -------------------------------------------------------------------------
 
     /**
-     * Begin a sign-in. For Firebase phone auth, this sends the OTP and
-     * returns a confirmation handle. The caller then prompts the user
+     * Begin a sign-in. For `phone-otp`, this sends the code (via whichever
+     * provider the adapter is wired to) and returns a confirmation handle. The caller then prompts the user
      * for the code and calls `confirmSignIn`.
      */
     signIn(opts: SignInOptions): Promise<Result<SignInResult, AuthError>>;
@@ -442,7 +419,7 @@ export interface AuthPort {
     /**
      * Send an OTP to bind `phoneNumber` to the currently signed-in
      * account (e.g. a creator adding a phone in Settings). Distinct from
-     * `signIn({ method: 'firebase-phone' })`, which authenticates a user —
+     * `signIn({ method: 'phone-otp' })`, which authenticates a user —
      * this links and leaves the existing session intact. Returns a
      * confirmation handle for `confirmLinkPhone`. `err({ code:
      * 'not-signed-in' })` if there's no current user to link to.

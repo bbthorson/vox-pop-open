@@ -4,7 +4,6 @@ import { useState, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Check, Loader2, Phone } from 'lucide-react';
 import { useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
-import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { describeAuthError } from '@vox-pop/web-auth/lib/auth/auth-error-messages';
 import { usePhoneOtpFlow } from '@vox-pop/web-auth/components/auth/use-phone-otp-flow';
 import { PhoneInput } from '@vox-pop/web-auth/components/auth/PhoneInput';
@@ -36,14 +35,13 @@ interface AuthGateProps {
  * AuthGate — on-site phone-OTP auth for the public prompt page.
  *
  * Rendered inside `AuthGateSheet` (a bottom sheet) when the user wants to
- * submit a reply. Handles returning users (confirm), new users (dialpad →
- * OTP), and session creation. The phases slide up/down via Framer Motion.
+ * submit a reply. Handles returning users (confirm) and new users (dialpad →
+ * OTP). The phases slide up/down via Framer Motion.
  *
  * The phone-OTP mechanics (dialpad input + send + verify + resend +
  * confirmation handle) are shared with `LoginWidget` via `usePhoneOtpFlow` +
  * `<PhoneInput>`; this component owns only its bottom-sheet specifics: the
- * returning-user `confirm` phase, session creation, and the
- * `onAuthenticated`/`onCancel` callbacks.
+ * returning-user `confirm` phase and the `onAuthenticated` callback.
  *
  * Off-domain embed auth used to happen here too (via a popup flow) — that
  * was replaced by the embed-redirect flow (see `ReplyDot` embed path +
@@ -52,7 +50,6 @@ interface AuthGateProps {
 export function AuthGate({
     onAuthenticated,
 }: AuthGateProps) {
-    const authenticatedApi = useAuthenticatedApi();
     // Read auth state via the port; `user` here is the canonical
     // `{ uid, phoneNumber }` (this gate only reads `user.phoneNumber`).
     const authState = useAuthState();
@@ -108,36 +105,31 @@ export function AuthGate({
     const [isConfirming, setIsConfirming] = useState(false);
     const [confirmError, setConfirmError] = useState<string | null>(null);
 
-    // Create session cookie after successful auth.
-    // authenticatedApi uses authService.currentUser internally, so it always
-    // gets the live user — not stale React state.
-    const createSession = useCallback(async () => {
-        try {
-            await authenticatedApi.post('/auth/session');
-        } catch (err) {
-            console.error('Session creation failed:', err);
-            // Non-fatal — the reply can still be submitted with Bearer token
-        }
-    }, [authenticatedApi]);
+    // No session-cookie step here.
+    //
+    // This used to `POST /auth/session` after every successful verify. That
+    // path is in `SAME_ORIGIN_PATHS`, so it resolved to apps/public's OWN
+    // origin — an Astro app with no `/api/v1/*` routes at all — and 404'd every
+    // time, logging an error on the happy path. It could not have worked even
+    // if the route existed: `/auth/session` exchanges a Firebase **ID token**
+    // for a session cookie, and this surface's adapter holds an opaque BFF OTP
+    // session instead. The reply is submitted with that bearer token, which is
+    // what the `Non-fatal` comment here always relied on in practice.
 
     // Handle returning user confirmation
     const handleConfirm = useCallback(async () => {
         setIsConfirming(true);
         setConfirmError(null);
         try {
-            await createSession();
             setPhase('ready');
-            try {
-                onAuthenticated();
-            } catch (submitErr) {
-                console.error('Post-auth action failed:', submitErr);
-            }
-        } catch {
+            onAuthenticated();
+        } catch (submitErr) {
+            console.error('Post-auth action failed:', submitErr);
             setConfirmError('Something went wrong. Please try again.');
         } finally {
             setIsConfirming(false);
         }
-    }, [createSession, onAuthenticated]);
+    }, [onAuthenticated]);
 
     // Handle dial pad submission — send the OTP via the shared hook.
     const handleDial = useCallback(async () => {
@@ -149,13 +141,11 @@ export function AuthGate({
     }, [sendOtp, phoneDigits]);
 
     // Handle OTP verification. The hook confirms the code (atomically signing
-    // in / creating the account); we then create the session and proceed.
+    // in / creating the account and storing the bearer session), then we
+    // proceed to the caller's post-auth action.
     const handleVerifyOtp = useCallback(async (code: string) => {
         const res = await verifyOtp(code);
         if (!res.ok) return; // `otpError` is set by the hook.
-
-        // Create session cookie from the now-authenticated user
-        await createSession();
 
         setPhase('ready');
         // onAuthenticated triggers reply submission — run in its own
@@ -165,7 +155,7 @@ export function AuthGate({
         } catch (submitErr) {
             console.error('Post-auth action failed:', submitErr);
         }
-    }, [verifyOtp, createSession, onAuthenticated]);
+    }, [verifyOtp, onAuthenticated]);
 
     return (
         <div className="w-full h-full flex-grow flex flex-col items-center justify-center">
@@ -286,15 +276,27 @@ export function AuthGate({
                             </a>
                             .
                         </p>
-                        <p className="text-2xs text-ink-subtle text-center">
-                            Protected by reCAPTCHA{' '}
-                            <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Privacy</a>
-                            {' · '}
-                            <a href="https://policies.google.com/terms" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Terms</a>
-                        </p>
-                        <p className="text-2xs text-ink-subtle text-center">
-                            VoIP numbers (e.g. Google Voice) are not supported.
-                        </p>
+                        {/* NO reCAPTCHA notice here.
+                            This used to read "Protected by reCAPTCHA" and link
+                            to Google's privacy policy and terms. Both claims
+                            died with #797: this surface sends its OTP through
+                            the BFF (Twilio Verify) and loads no Firebase SDK,
+                            no reCAPTCHA script, and no Google origin at all —
+                            so the notice told users their data was going
+                            somewhere it wasn't, and Google's terms are not the
+                            terms that govern this step. Google requires that
+                            branding *when* reCAPTCHA runs; showing it when it
+                            doesn't is a misstatement, not a safe default.
+
+                            If Turnstile is ever switched on (the BFF already
+                            reads `TURNSTILE_SECRET_KEY`), the notice that
+                            belongs here is Cloudflare's, not Google's. */}
+                        {/* No VoIP caveat either. "VoIP numbers (e.g. Google
+                            Voice) are not supported" described Firebase phone
+                            auth, which this surface stopped using in #797.
+                            Twilio Verify does not carry that restriction by
+                            default, so the line turned away responders whose
+                            numbers work fine. */}
                     </motion.div>
                 )}
 
