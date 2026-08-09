@@ -7,6 +7,17 @@ import { usePathname } from 'next/navigation';
 import { Settings, X } from 'lucide-react';
 import { Button } from '@vox-pop/ui/components/ui/button';
 import { cn } from '@vox-pop/ui/lib/utils';
+import {
+    APP_HEADER_BAR,
+    APP_HEADER_BRAND,
+    APP_HEADER_BRAND_MARK,
+    APP_HEADER_BRAND_WORDMARK,
+    APP_HEADER_HEIGHT,
+    APP_HEADER_LEFT,
+    APP_HEADER_MEASURE,
+    APP_HEADER_RIGHT,
+    APP_HEADER_ROW,
+} from '@vox-pop/ui/config/app-header';
 import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 
 interface AppHeaderProps {
@@ -28,11 +39,18 @@ interface AppHeaderProps {
 
 /**
  * Unified header component used across all layouts.
- * 
+ *
  * Variants:
  * - `public`: Simple header with logo, links to dashboard if authenticated
  * - `dashboard`: Full header with logo, title, actions, and settings
  * - `focus`: Minimal header with logo and title for distraction-free pages
+ *
+ * Geometry (bar, row, measure, clusters, brand lockup) comes from
+ * `@vox-pop/ui/config/app-header`, shared with apps/public's `SiteHeader` —
+ * the two bars are deliberate twins and the module explains why they can't be
+ * one component. Anything structural belongs there, not inline here; what
+ * stays local is this app's own content: the title, the centred slot, and the
+ * settings/close affordances.
  */
 export function AppHeader({
     variant = 'public',
@@ -57,86 +75,107 @@ export function AppHeader({
         <header
             data-testid="header-container"
             className={cn(
-                "h-14 md:h-16 border-b border-border bg-background flex items-center justify-between px-4 md:px-6 relative",
+                APP_HEADER_BAR,
+                APP_HEADER_HEIGHT,
                 isDashboard && "sticky top-0 z-30",
                 isFocus && "bg-transparent border-transparent",
                 className
             )}
         >
-            {/* Left: Logo + Title */}
-            <div className="flex items-center gap-4">
-                {/* Logo - Hidden on Dashboard Desktop (Sidebar handles it) */}
-                <Link
-                    href={logoHref}
-                    data-testid="header-logo"
-                    className={cn(
-                        "flex items-center gap-2",
-                        // Hide logo completely on dashboard desktop (Sidebar handles it)
-                        // Show on mobile since sidebar is hidden and we use bottom nav
-                        isDashboard ? "flex md:hidden" : "flex"
+            {/* The row. Dashboard spans its column edge to edge (the sidebar is
+                the left gutter); focus pages cap to the same 80rem measure the
+                marketing bar uses, so the lockup sits over the centred card
+                rather than out at the viewport edge. */}
+            <div className={cn(APP_HEADER_ROW, isDashboard ? APP_HEADER_MEASURE.full : APP_HEADER_MEASURE.wide)}>
+                {/* Left: Logo + Title */}
+                <div className={APP_HEADER_LEFT}>
+                    {/* Logo - Hidden on Dashboard Desktop (Sidebar handles it) */}
+                    <Link
+                        href={logoHref}
+                        data-testid="header-logo"
+                        className={cn(
+                            APP_HEADER_BRAND,
+                            // Hide logo completely on dashboard desktop (Sidebar handles it)
+                            // Show on mobile since sidebar is hidden and we use bottom nav
+                            isDashboard && "md:hidden"
+                        )}
+                    >
+                        <Image
+                            src="/favicon.svg"
+                            alt={`${APP_CONFIG.NAME} Logo`}
+                            width={32}
+                            height={32}
+                            className={APP_HEADER_BRAND_MARK}
+                        />
+                        {/* Shown at every width, as on apps/public. It used to be
+                            `hidden md:block`, which meant the only breakpoint that
+                            rendered the wordmark here was the one where the
+                            dashboard hides the whole lockup — so on the dashboard
+                            the wordmark was unreachable, and elsewhere mobile got a
+                            bare mark while the capture surface got a bare wordmark. */}
+                        <span className={APP_HEADER_BRAND_WORDMARK}>
+                            {APP_CONFIG.NAME}
+                        </span>
+                    </Link>
+
+                    {/* Title (dashboard and focus) */}
+                    {title && (isDashboard || isFocus) && (
+                        <>
+                            <div className={cn("h-4 w-px bg-border mx-2 shrink-0", isDashboard && "hidden")} />
+                            <h1 className="text-lg font-semibold truncate">{title}</h1>
+                        </>
                     )}
-                >
-                    <Image src="/favicon.svg" alt={`${APP_CONFIG.NAME} Logo`} width={32} height={32} className="h-8 w-8" />
-                    <span className="font-bold text-lg hidden md:block">
-                        {APP_CONFIG.NAME}
-                    </span>
-                </Link>
-
-                {/* Title (dashboard and focus) */}
-                {title && (isDashboard || isFocus) && (
-                    <>
-                        <div className={cn("h-4 w-px bg-border mx-2", isDashboard && "hidden")} />
-                        <h1 className="text-lg font-semibold">{title}</h1>
-                    </>
-                )}
-            </div>
-
-            {/* Center: custom center content (public prompt) */}
-            {center && !isDashboard && (
-                <div className="absolute left-1/2 -translate-x-1/2">
-                    {center}
                 </div>
-            )}
 
-            {/* Right: Actions + Settings */}
-            {(isDashboard || isFocus || actions) && (
-                <div className="flex items-center gap-2 flex-shrink-0">
-                    {/* Injected Actions (e.g. New Prompt button) */}
-                    {actions}
+                {/* Center: custom center content (public prompt).
+                    Absolute against the bar, not the row, so it centres on the
+                    viewport regardless of the row's measure. */}
+                {center && !isDashboard && (
+                    <div className="absolute left-1/2 -translate-x-1/2">
+                        {center}
+                    </div>
+                )}
 
-                    {/* Settings (dashboard only) */}
-                    {isDashboard && showSettings && (
-                        onSettingsClick ? (
-                            <Button
-                                variant="ghost"
-                                size="icon"
-                                className="text-muted-foreground"
-                                onClick={onSettingsClick}
-                                title="Settings"
-                                aria-label="Settings"
-                                data-testid="header-settings-button"
-                            >
-                                <Settings className="h-5 w-5" />
-                            </Button>
-                        ) : (
-                            <Button variant="ghost" size="icon" className="text-muted-foreground" asChild>
-                                <Link href="/settings" title="Settings" aria-label="Settings" data-testid="header-settings-button">
+                {/* Right: Actions + Settings */}
+                {(isDashboard || isFocus || actions) && (
+                    <div className={APP_HEADER_RIGHT}>
+                        {/* Injected Actions (e.g. New Prompt button) */}
+                        {actions}
+
+                        {/* Settings (dashboard only) */}
+                        {isDashboard && showSettings && (
+                            onSettingsClick ? (
+                                <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="text-muted-foreground"
+                                    onClick={onSettingsClick}
+                                    title="Settings"
+                                    aria-label="Settings"
+                                    data-testid="header-settings-button"
+                                >
                                     <Settings className="h-5 w-5" />
+                                </Button>
+                            ) : (
+                                <Button variant="ghost" size="icon" className="text-muted-foreground" asChild>
+                                    <Link href="/settings" title="Settings" aria-label="Settings" data-testid="header-settings-button">
+                                        <Settings className="h-5 w-5" />
+                                    </Link>
+                                </Button>
+                            )
+                        )}
+
+                        {/* Close Button (Focus Mode) */}
+                        {showCloseButton && (
+                            <Button variant="ghost" size="icon" className="text-muted-foreground" asChild>
+                                <Link href="/" title="Close" aria-label="Close">
+                                    <X className="h-6 w-6" />
                                 </Link>
                             </Button>
-                        )
-                    )}
-
-                    {/* Close Button (Focus Mode) */}
-                    {showCloseButton && (
-                        <Button variant="ghost" size="icon" className="text-muted-foreground" asChild>
-                            <Link href="/" title="Close" aria-label="Close">
-                                <X className="h-6 w-6" />
-                            </Link>
-                        </Button>
-                    )}
-                </div>
-            )}
+                        )}
+                    </div>
+                )}
+            </div>
         </header>
     );
 }

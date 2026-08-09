@@ -9,6 +9,13 @@
       "autoPort": true
     },
     {
+      "name": "public",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev", "-w", "@vox-pop/public"],
+      "port": 3002,
+      "autoPort": true
+    },
+    {
       "name": "core-api",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev", "-w", "@antiphony/core-api"],

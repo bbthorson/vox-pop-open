@@ -2,6 +2,18 @@ import { useState } from 'react';
 import { Menu, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import {
+  APP_HEADER_BAR,
+  APP_HEADER_BRAND,
+  APP_HEADER_BRAND_MARK,
+  APP_HEADER_BRAND_WORDMARK,
+  APP_HEADER_HEIGHT,
+  APP_HEADER_HEIGHT_COMPACT,
+  APP_HEADER_LEFT,
+  APP_HEADER_MEASURE,
+  APP_HEADER_RIGHT,
+  APP_HEADER_ROW,
+} from '@vox-pop/ui/config/app-header';
 import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 import { PublicPageHeaderAction } from '@/components/public/PublicPromptHeaderActions';
 
@@ -29,6 +41,14 @@ import { PublicPageHeaderAction } from '@/components/public/PublicPromptHeaderAc
  *    `h-dvh` shell whose one-viewport budget was measured against a 56px
  *    header (see the dot-sizing note in PublicPrompt.tsx); marketing's
  *    `md:h-16` is not worth re-measuring that for.
+ *
+ * The third bar is apps/web's `AppHeader` (dashboard + focus chrome), which
+ * this file cannot import — it's a Next client component built on next/link,
+ * next/image and usePathname, and this one is rendered from Astro. What the
+ * two do share is `@vox-pop/ui/config/app-header`: the bar, row, measure,
+ * cluster and brand-lockup classes below all come from there, so the geometry
+ * is one decision even though the markup is two components. Read that module
+ * before changing any structural class here.
  */
 type SiteHeaderVariant = 'marketing' | 'public';
 
@@ -69,24 +89,36 @@ export default function SiteHeader({
   return (
     <header
       className={cn(
-        // shrink-0: on prompt pages this sits in a `h-dvh` flex column that
-        // must not squeeze the chrome to make room for the dots.
-        'relative shrink-0 w-full border-b border-border/50 bg-background',
-        isMarketing ? 'h-14 md:h-16' : 'h-14',
+        // APP_HEADER_BAR carries the shrink-0 that keeps this off the dots'
+        // budget inside the prompt page's `h-dvh` column.
+        APP_HEADER_BAR,
+        isMarketing ? APP_HEADER_HEIGHT : APP_HEADER_HEIGHT_COMPACT,
       )}
     >
       <div
         className={cn(
-          'mx-auto w-full h-full flex items-center justify-between gap-2',
-          isMarketing ? 'max-w-7xl px-4 md:px-6' : 'max-w-editorial px-6',
+          APP_HEADER_ROW,
+          isMarketing ? APP_HEADER_MEASURE.wide : APP_HEADER_MEASURE.editorial,
         )}
       >
-        <div className="flex items-center gap-4">
+        <div className={APP_HEADER_LEFT}>
           {/* Relative, deliberately: since the consolidation the marketing
               apex and this capture surface are the same origin, so `/` is the
               front door from both. */}
-          <a href="/" className="flex items-center gap-2">
-            <span className="font-heading font-bold text-lg">{APP_CONFIG.NAME}</span>
+          <a href="/" className={APP_HEADER_BRAND}>
+            {/* The mark was missing here — apps/web's bar has always been
+                mark + wordmark, this one was wordmark alone, so a visitor
+                crossing from the capture surface to the inbox met two
+                different brands. Plain <img>: this component renders under
+                Astro, which has no next/image. */}
+            <img
+              src="/favicon.svg"
+              alt={`${APP_CONFIG.NAME} Logo`}
+              width={32}
+              height={32}
+              className={APP_HEADER_BRAND_MARK}
+            />
+            <span className={APP_HEADER_BRAND_WORDMARK}>{APP_CONFIG.NAME}</span>
           </a>
 
           {isMarketing && (
@@ -107,34 +139,37 @@ export default function SiteHeader({
           )}
         </div>
 
-        {isMarketing ? (
-          <div className="hidden md:flex items-center gap-2 flex-shrink-0">
-            <Button variant="ghost" size="sm" asChild>
-              <a href={`${INBOX_URL}/login`}>Sign in</a>
-            </Button>
-            <Button size="sm" asChild>
-              <a href={`${INBOX_URL}/dashboard`}>Get started</a>
-            </Button>
-          </div>
-        ) : (
-          // Auth-aware: signed-in creators get the dashboard icon instead of a
-          // sign-in link. Firebase-free — it reads the AuthPort scope, which
-          // defaults to the stub adapter (`signed-out`) outside a provider.
-          <PublicPageHeaderAction />
-        )}
-
-        {isMarketing && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="md:hidden"
-            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
-            aria-expanded={menuOpen}
-            onClick={() => setMenuOpen((o) => !o)}
-          >
-            {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          </Button>
-        )}
+        {/* One right cluster, always — the hamburger used to be a third,
+            unwrapped child of the row, which is why the marketing bar's mobile
+            slot didn't line up with anything. Inside, the desktop CTAs and the
+            mobile menu toggle swap at `md`. */}
+        <div className={APP_HEADER_RIGHT}>
+          {isMarketing ? (
+            <>
+              <Button variant="ghost" size="sm" asChild className="hidden md:inline-flex">
+                <a href={`${INBOX_URL}/login`}>Sign in</a>
+              </Button>
+              <Button size="sm" asChild className="hidden md:inline-flex">
+                <a href={`${INBOX_URL}/dashboard`}>Get started</a>
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="md:hidden"
+                aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+                aria-expanded={menuOpen}
+                onClick={() => setMenuOpen((o) => !o)}
+              >
+                {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+              </Button>
+            </>
+          ) : (
+            // Auth-aware: signed-in creators get the dashboard icon instead of a
+            // sign-in link. Firebase-free — it reads the AuthPort scope, which
+            // defaults to the stub adapter (`signed-out`) outside a provider.
+            <PublicPageHeaderAction />
+          )}
+        </div>
       </div>
 
       {isMarketing && menuOpen && (

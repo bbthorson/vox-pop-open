@@ -1,7 +1,21 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import { APP_CONFIG } from '@vox-pop/web-api/config/app';
+import {
+    APP_HEADER_BAR,
+    APP_HEADER_BRAND_WORDMARK,
+    APP_HEADER_LEFT,
+    APP_HEADER_MEASURE,
+    APP_HEADER_RIGHT,
+    APP_HEADER_ROW,
+} from '@vox-pop/ui/config/app-header';
 import SiteHeader from './SiteHeader';
+
+/** Every class in a space-separated Tailwind string is present on the element. */
+function hasAllClasses(el: Element | null | undefined, classes: string) {
+    const actual = new Set((el?.className ?? '').split(/\s+/));
+    return classes.split(/\s+/).filter(Boolean).every((c) => actual.has(c));
+}
 
 /**
  * Guards the two things that went wrong when the marketing header and the
@@ -73,5 +87,57 @@ describe('SiteHeader', () => {
     it('public: stays shrink-0 so the h-dvh prompt shell cannot squeeze it', () => {
         const { container } = render(<SiteHeader variant="public" />);
         expect(container.querySelector('header')).toHaveClass('shrink-0');
+    });
+
+    /**
+     * Structural parity with apps/web's AppHeader. Neither component can import
+     * the other (this one renders under Astro; that one is a Next client
+     * component), so the shared thing is the geometry in
+     * `@vox-pop/ui/config/app-header` — and only a test keeps either from being
+     * restyled inline and drifting back apart.
+     *
+     * AppHeader.test.tsx asserts the mirror of this against the same constants.
+     */
+    describe('shares @vox-pop/ui/config/app-header geometry with apps/web', () => {
+        it.each(['marketing', 'public'] as const)(
+            '%s: bar → row → left/right clusters, all from the shared contract',
+            (variant) => {
+                const { container } = render(<SiteHeader variant={variant} />);
+                const bar = container.querySelector('header');
+                expect(hasAllClasses(bar, APP_HEADER_BAR)).toBe(true);
+
+                const row = bar?.firstElementChild;
+                expect(hasAllClasses(row, APP_HEADER_ROW)).toBe(true);
+                expect(
+                    hasAllClasses(
+                        row,
+                        variant === 'marketing'
+                            ? APP_HEADER_MEASURE.wide
+                            : APP_HEADER_MEASURE.editorial,
+                    ),
+                ).toBe(true);
+
+                // Exactly two clusters. The marketing mobile menu button used
+                // to be an unwrapped third child of the row, so on mobile the
+                // right-hand slot wasn't the right cluster at all.
+                expect(row?.children).toHaveLength(2);
+                expect(hasAllClasses(row?.firstElementChild, APP_HEADER_LEFT)).toBe(true);
+                expect(hasAllClasses(row?.lastElementChild, APP_HEADER_RIGHT)).toBe(true);
+            },
+        );
+
+        it.each(['marketing', 'public'] as const)(
+            '%s: brand lockup is the mark plus the wordmark, same as apps/web',
+            (variant) => {
+                // The mark was missing here entirely: a visitor crossing from
+                // this surface to the inbox met two different brands.
+                const { container } = render(<SiteHeader variant={variant} />);
+                const brand = container.querySelector('header a[href="/"]');
+                expect(brand?.querySelector('img')).toHaveAttribute('src', '/favicon.svg');
+                expect(hasAllClasses(brand?.querySelector('span'), APP_HEADER_BRAND_WORDMARK)).toBe(
+                    true,
+                );
+            },
+        );
     });
 });

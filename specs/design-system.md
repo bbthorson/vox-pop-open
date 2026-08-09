@@ -277,6 +277,18 @@ variable out of the react-native-css store.
   that's the same bug in a new place.
 - **Z-index layers**: 10 (panels), 20 (side overlays), 30 (sticky headers, mobile panes), 40 (sidebars), 50 (modals/dialogs/dropdowns).
 - **Panel headers**: Always `h-12` with `PanelHeader` component.
+- **App header (the top bar)**: geometry comes from
+  `@vox-pop/ui/config/app-header`, never from inline classes. The product ships
+  the bar from two components that cannot import each other — apps/web's
+  `AppHeader` (Next client component) and apps/public's `SiteHeader` (rendered
+  under Astro) — so the shared thing is the class contract: `APP_HEADER_BAR`
+  (`h-14 md:h-16`, `border-border/50`, `shrink-0`), one `APP_HEADER_ROW` capped
+  by an `APP_HEADER_MEASURE` (`full` on the dashboard, `wide`/80rem on
+  focus + marketing, `editorial`/72rem on the capture surface), and exactly two
+  clusters inside it (`APP_HEADER_LEFT`, `APP_HEADER_RIGHT`). The brand lockup
+  is mark + Arvo wordmark on every surface. Both apps have a test asserting
+  they render these; add a named token to the module rather than a one-off
+  class if a surface genuinely needs to differ.
 
 ## 7. Dashboard Panel Composition
 
