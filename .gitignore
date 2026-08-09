@@ -89,6 +89,7 @@ apps/web/public/sw.js
 !/scripts/backfill-reply-transcription.ts
 !/scripts/preflight.mjs
 !/scripts/check-markdown-links.mjs
+!/scripts/check-firestore-index-diff.mjs
 
 # log files
 *.log

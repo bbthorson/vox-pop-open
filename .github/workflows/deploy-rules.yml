@@ -8,6 +8,8 @@ on:
       - 'firestore.rules'
       - 'storage.rules'
       - 'firebase.json'
+      - 'firestore.indexes.json'
+      - 'scripts/check-firestore-index-diff.mjs'
       - '.github/workflows/deploy-rules.yml'
 
 jobs:
@@ -32,5 +34,21 @@ jobs:
       - name: Install Firebase Tools
         run: npm install -g firebase-tools
 
-      - name: Deploy Rules
-        run: firebase deploy --only firestore:rules,storage --project vox-pop-simple
+      # `firestore.indexes.json` was deployed by NOTHING until now —
+      # `--only firestore:rules,storage` skipped it — so index and TTL changes
+      # sat in the repo unapplied. #825 added the `web_refresh_tokens.expiresAt`
+      # TTL policy and it went un-deployed for a day; without it that collection
+      # grows forever, because the rotation path writes a row per refresh and
+      # relies on TTL to reclaim them.
+      #
+      # The guard runs FIRST because this deploy reconciles rather than appends:
+      # anything live but missing from the file gets DELETED. Dropping a
+      # composite index breaks the query that needs it, in production, with
+      # nothing upstream to catch it. The guard fails the job on any deletion
+      # (and fails closed if it cannot read the live config), so an out-of-band
+      # index has to be committed before this workflow will touch the project.
+      - name: Check the index deploy is additive
+        run: node scripts/check-firestore-index-diff.mjs --project vox-pop-simple
+
+      - name: Deploy Rules and Indexes
+        run: firebase deploy --only firestore:rules,firestore:indexes,storage --project vox-pop-simple
