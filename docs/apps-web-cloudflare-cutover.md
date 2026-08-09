@@ -155,6 +155,52 @@ install rather than a root one:
 cd apps/web && npm clean-install && ls -d ../../node_modules/wrangler
 ```
 
+### 1e. Workers Builds settings — the ones that live OUTSIDE git
+
+Workers Builds settings are dashboard state, not repository state. That is the
+one real cost of this deployment model, so — exactly as
+[`apps/public/README.md`](../apps/public/README.md) does for its Worker — they
+are written down here, so that a future failure can be checked against them
+rather than reconstructed from the dashboard.
+
+| Setting | Value |
+|---|---|
+| Root directory | `apps/web` |
+| Build command | `npm run build:cf` |
+| Deploy command | `npx wrangler deploy` |
+| Build watch paths | `apps/web/*`, `packages/design-tokens/*`, `packages/shared/*`, `packages/ui/*`, `packages/web-api/*`, `packages/web-auth/*`, `packages/embed-ui/*` |
+| Build variables | **none** — every `NEXT_PUBLIC_*` moved into the committed `.env.production` (#846) |
+
+**The build command is the one to get wrong.** Left at the default `npm run
+build`, Workers Builds would run `apps/web`'s *App Hosting* script — the one
+ending in the `.next/standalone` flattening dance — which never creates
+`.open-next/`; the deploy then fails on a missing `.open-next/worker.js`, naming
+a file rather than the setting. (That is a trap to avoid, not the cause of the
+2026-08 outage — see below.)
+
+> #### Why it failed for six commits, and what a green local build proved (2026-08-09)
+>
+> `Workers Builds: vox-pop-inbox` failed on every commit from #842 until #851
+> fixed it. The cause was in this repository after all: `@opennextjs/cloudflare`
+> imports `wrangler` as a module, `apps/web` never declared it, and the root
+> `node_modules/wrangler` slot belonged to `apps/public` (astro pins an exact,
+> older wrangler). See #851 for the full mechanism and the lockfile dedupe.
+>
+> **The part worth remembering is why it was hard to see.** Workers Builds runs a
+> clean-install SCOPED to `apps/web` — 1,642 packages against 2,587 for a full
+> install — which prunes `apps/public` and takes that hoisted `wrangler` with it.
+> A full local `npm ci` hoists the same copy and hides the bug completely:
+>
+> ```bash
+> npm ci                                              # 2587 pkgs → build:cf PASSES (misleading)
+> npm ci --workspace=apps/web --include-workspace-root # 1642 pkgs → build:cf FAILS as Cloudflare did
+> ```
+>
+> So "I reproduced it locally and it built fine" is not evidence about this
+> deploy, and neither is a green `build` job in CI. **Reproduce a Workers Builds
+> failure with the scoped install**, which is what the `cloudflare-web-build` job
+> in `.github/workflows/ci.yml` now uses for exactly this reason.
+
 ---
 
 ## Phase 2 — Environment and secrets

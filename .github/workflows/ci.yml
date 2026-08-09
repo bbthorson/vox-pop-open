@@ -107,3 +107,79 @@ jobs:
       run: npx --yes expo-doctor
       working-directory: apps/mobile
       continue-on-error: true
+
+  # The OpenNext/Cloudflare build for apps/web — the one production build path
+  # nothing else exercises.
+  #
+  # The `build` job above runs `npm run build`, which is the APP HOSTING build.
+  # `build:cf` is a different pipeline on the same source: it builds a scoped set
+  # of workspace packages, skips the `.next/standalone` flattening dance, and
+  # then runs the OpenNext adapter to emit `.open-next/`. None of that is covered
+  # by `npm run build`, so an OpenNext-only break — a route the adapter cannot
+  # bundle, a `node:` import that needs a compat flag, a size regression — lands
+  # on master green and fails in Workers Builds after merge. That is the same
+  # shape of gap the two steps at the top of `build` were added to close.
+  #
+  # A SEPARATE JOB, not a step, for two reasons: it runs in parallel instead of
+  # adding a second Next build to an already-long critical path, and a
+  # Cloudflare-specific failure shows up as its own red check rather than as
+  # "build" failing for the eighth possible reason.
+  #
+  # ⚠️ THE SCOPED INSTALL BELOW IS THE POINT OF THIS JOB. A plain `npm ci` here
+  # would make it near-worthless, and #851 is the proof: `@opennextjs/cloudflare`
+  # imports `wrangler` as a module, `apps/web` never declared it, and the root
+  # `node_modules/wrangler` slot belonged to `apps/public`. A FULL install hoists
+  # that copy where the adapter can see it and the build passes; Workers Builds
+  # clean-installs scoped to `apps/web`, which prunes `apps/public` and takes the
+  # hoisted copy with it. Measured on the failing commit:
+  #
+  #   npm ci                        2587 packages → build:cf PASSES (misleading)
+  #   npm ci --workspace=apps/web   1642 packages → build:cf FAILS, as Cloudflare did
+  #
+  # So the install shape, not just the build command, is what has to be mirrored.
+  # A green `build` job proved nothing about that deploy for six merges, and a
+  # full-install version of THIS job would have proved nothing either.
+  #
+  # (`--include-workspace-root` keeps the root devDependencies, which the root
+  # `build:packages:web` script needs. The four workspace packages it builds get
+  # their toolchains because apps/web depends on them.)
+  #
+  # A green check here still does NOT guarantee a deploy: it cannot see the
+  # Workers Builds project settings, which live in the Cloudflare dashboard.
+  # See docs/apps-web-cloudflare-cutover.md § 1e.
+  cloudflare-web-build:
+    name: Build apps/web for Cloudflare (mirrors Workers Builds)
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Use Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '22.x'
+        cache: 'npm'
+
+    - name: Install scoped to apps/web (what Workers Builds does)
+      run: npm ci --workspace=apps/web --include-workspace-root
+
+    # `build:cf` = build:packages:web → next build → opennextjs-cloudflare build.
+    # It rm -rf's `.next`/`.open-next` first; a stale App Hosting-shaped `.next`
+    # makes the adapter fail with a bare ENOENT that names the symptom, not the
+    # cause (runbook § 1c).
+    - name: Build apps/web for Cloudflare (build:cf)
+      run: npm run build:cf -w @vox-pop/web
+
+    # Bundles the Worker exactly as `wrangler deploy` would and stops before
+    # uploading, which is what catches the failures `build:cf` alone cannot: a
+    # bundle over the Workers size limit, an unresolvable binding, or a
+    # wrangler.jsonc that no longer parses.
+    #
+    # Needs NO Cloudflare credentials — `--dry-run` never contacts the API
+    # (verified against an empty HOME with no token). `wrangler` is a lockfile
+    # dependency, so `npx` resolves it locally rather than downloading.
+    - name: Validate the Worker bundle (wrangler deploy --dry-run)
+      run: npx wrangler deploy --dry-run
+      working-directory: apps/web
+      env:
+        WRANGLER_SEND_METRICS: 'false'
