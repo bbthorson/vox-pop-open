@@ -8,6 +8,7 @@ import { ListControls } from '@/components/layout/ListControls';
 import { PEOPLE_SORT_OPTIONS, type PeopleSortKey } from '@/config/dashboard-controls';
 import { DashboardListRow } from '@/components/layout/DashboardListRow';
 import { personLabel, personLabelOrEmpty } from '@/lib/person-label';
+import { comparePeopleBy, matchesPersonQuery } from 'shared/types/people';
 import type { EnrichedReplier } from 'shared/types/views';
 
 interface PeopleListPanelProps {
@@ -23,38 +24,28 @@ export function PeopleListPanel({ scrollRef, enrichedRepliers, selectedPersonId,
     const [query, setQuery] = useState('');
 
     const sorted = useMemo(() => {
-        const q = query.trim().toLowerCase();
         // Client-side filter against the in-memory list. Mirrors Performance's
-        // pattern — the list is already fully loaded (people/list returns
+        // pattern — the list is already fully loaded (`GET /people` returns
         // the whole roster), so there's no win from a server-side query and
-        // the filter is responsive even on slow networks. Searches the name
-        // as displayed (so a creator finds a phone contact by the label they
-        // gave it) and the phone number; both are sometimes blank.
-        const filtered = q
-            ? enrichedRepliers.filter((r) =>
-                  personLabelOrEmpty(r).toLowerCase().includes(q) ||
-                  (r.phoneNumber ?? '').toLowerCase().includes(q),
-              )
-            : enrichedRepliers;
-        return [...filtered].sort((a, b) => {
-            switch (sortBy) {
-                case 'replies':
-                    return b.totalReplies - a.totalReplies;
-                case 'name': {
-                    // Sorts by what's on screen. Unnamed people sort last
-                    // instead of clumping at the top on the empty string —
-                    // "Anonymous" isn't a name anyone chose, so it shouldn't
-                    // win the alphabet.
-                    const an = personLabelOrEmpty(a);
-                    const bn = personLabelOrEmpty(b);
-                    if (!an !== !bn) return an ? -1 : 1;
-                    return an.localeCompare(bn);
-                }
-                case 'recent':
-                default:
-                    return new Date(b.lastReplyDate).getTime() - new Date(a.lastReplyDate).getTime();
-            }
-        });
+        // the filter is responsive even on slow networks.
+        //
+        // The match rule and the comparator both live in
+        // `@vox-pop/shared/types/people`, alongside `personLabel`: they sort and
+        // search *by the rendered label*, so all three have to agree, and
+        // apps/mobile renders the same list from the same endpoint.
+        const filtered = enrichedRepliers.filter((r) =>
+            matchesPersonQuery(query, {
+                label: personLabelOrEmpty(r),
+                phoneNumber: r.phoneNumber,
+            }),
+        );
+        return [...filtered].sort((a, b) =>
+            comparePeopleBy(
+                sortBy,
+                { label: personLabelOrEmpty(a), totalReplies: a.totalReplies, lastReplyDate: a.lastReplyDate },
+                { label: personLabelOrEmpty(b), totalReplies: b.totalReplies, lastReplyDate: b.lastReplyDate },
+            ),
+        );
     }, [enrichedRepliers, sortBy, query]);
 
     if (enrichedRepliers.length === 0) {

@@ -6,7 +6,7 @@ import { AudioPlayer } from '@/components/AudioPlayer';
 import { Avatar } from '@/components/Avatar';
 import { PushPrimer } from '@/components/PushPrimer';
 import { ReplyActionSheet } from '@/components/ReplyActionSheet';
-import { ReplyNotesField } from '@/components/ReplyNotesField';
+import { NotesField } from '@/components/NotesField';
 import { Separator } from '@/components/Separator';
 import {
     useAdjacentReplies,
@@ -142,7 +142,7 @@ export default function ReplyDetail() {
     );
 
     // Bound to `reply.id`, not to `reply`: a new row object on every republish
-    // would otherwise hand `ReplyNotesField` a fresh `onSave` mid-edit.
+    // would otherwise hand `NotesField` a fresh `onSave` mid-edit.
     const replyId = reply?.id;
     const handleSaveNotes = useCallback(
         async (notes: string) => {
@@ -343,11 +343,12 @@ export default function ReplyDetail() {
                         voicemail, which is what triggers its unmount flush —
                         without it, `replace()` would reuse the instance and an
                         edit inside the debounce window would be lost. */}
-                    <ReplyNotesField
+                    <NotesField
                         key={reply.id}
                         initialValue={reply.notes ?? ''}
                         onSave={handleSaveNotes}
                         placeholder="Add private notes about this voicemail…"
+                        testID="reply-notes"
                     />
                 </View>
             </ScrollView>

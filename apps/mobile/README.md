@@ -24,9 +24,23 @@ the build plan in § 10.
 | Data | Canonical home | On device |
 |---|---|---|
 | Raw contacts (name/number/avatar) | **device** (`src/db`) | source of truth |
-| CRM enrichment (notes/tags/lifecycle/score/cadence) | relationships service | mirror + offline edits |
+| CRM enrichment (notes/tags/label/lifecycle/score/cadence) | **BFF** `/api/v1/people/*` | mirror + offline edits |
+| Audience rollup (who replied, how often, when) | **BFF** `/api/v1/people` | not mirrored — see below |
 | Screening rules / allowlist | **BFF** (`apps/vox-pop-api`) | cache |
 | Inbox / voicemails | **Antiphony** + BFF app-enrichment | cache |
+
+**The split is visible in the UI, on purpose.** The first two rows are two halves
+of one person, so the **Relationships** tab renders both: the audience rollup from
+the BFF, named by the device address book wherever the two resolve to the same
+human. The address book itself keeps its own surface (`app/contacts/`) with the
+lifecycle, the Attic and FTS search — a number you have never heard from is
+allowlist material, not a relationship. The full argument is the header comment in
+`src/services/people-wire.ts`.
+
+The audience rollup is the one category with **no local table**: `GET /people`
+recomputes the whole roster with no cursor and no `since`, so a mirror could only
+ever be replaced wholesale — which is what React Query's in-memory cache already
+does. It gets one when the bulk list/delta endpoint (spec § 7 item 2) lands.
 
 The device runs a unified **op-sqlite** DB (`src/db/schema.ts`) with an **outbox**
 (`src/sync/outbox.ts`) for offline writes and a **pull/reconcile** engine
@@ -40,15 +54,19 @@ app/                       # expo-router routes
   _layout.tsx              # provider stack + root navigator
   index.tsx                # auth gate → tabs | login
   login.tsx                # phone-verification (two-step SMS) + __DEV__ dev login
-  (tabs)/                  # Contacts · Inbox · Settings
+  (tabs)/                  # Inbox · Prompts · Relationships
+  people/[uid].tsx         # person detail — CRM notes/tags/label, activity, merge
+  contacts/index.tsx       # the device address book (pushed from Relationships)
   contacts/[id].tsx        # contact detail + lifecycle (Attic)
+  replies/[id].tsx         # voicemail detail — playback, transcript, actions
   settings.tsx             # settings hub — rows from the shared descriptor registry
   settings/[segment].tsx   # one section per segment (profile · calls · account)
 src/
   db/                      # op-sqlite schema, client, typed rows (§ 4)
   sync/                    # outbox + reconcile engine (§ 3)
-  services/                # contacts (device) · screening (BFF) · inbox (Antiphony)
-                           #   profile + voicemail (BFF) · call-forwarding (telephony)
+  services/                # contacts (device) · people + screening (BFF)
+                           #   inbox (Antiphony) · profile + voicemail + push (BFF)
+                           #   call-forwarding (telephony)
   lib/                     # api-client (BFF) · telephony-client · envelope · format
   config/                  # dev.ts (emulator + dev-login wiring)
   auth/                    # Firebase phone-auth context · dev-login
@@ -175,6 +193,7 @@ off an `apps/web` component lands on the same colours here.
 | `ActionSheet` | replaces `dropdown-menu` | A dropdown anchors a panel to the control that opened it — a pointer idiom that on a phone opens *underneath the thumb*. Same items, arriving from the bottom edge. No anchor or placement props. |
 | `SheetPicker` | replaces `select` | Trigger keeps its shape; the listbox becomes an `ActionSheet` with the selection checked. `value`/`onChange`/`options` unchanged, so `config/dashboard-controls.ts` copies across. |
 | `Toast` | replaces `sonner` | API is `toast.success`/`toast.error` so the web mutation hooks port verbatim. |
+| `NotesField` · `DisplayNameField` · `TagsField` | `apps/web/.../dashboard/` | The autosave contract ports intact (debounce, unmount flush, failed-save stays pending) because each part of it exists to stop an edit being lost — and on a phone the thing that unmounts a field is navigating away, mid-edit. `NotesField` serves both the voicemail and the person screen; `DisplayNameField` commits on blur/return rather than a timer, so a name is not written three times as it is typed. |
 
 **Skipped** per the plan: `sidebar`, `accordion`, `tabs`, `tooltip`, `form`,
 `slider`, `CountryCodeSelect`, `Illustrations`. `dialog`/`sheet` are Expo Router
@@ -228,12 +247,23 @@ FTS5 + migration runner, outbox + sync-engine skeleton, BFF/telephony HTTP
 clients, phone-auth context, the tab shell, and a working local-contacts service
 (list / search-including-Attic / lifecycle).
 
-**Not yet wired (Phase 0/1 — see spec § 10):** the sync engine's flush/pull
-bodies (landmarked with their backends), `expo-contacts` import + on-device
-normalize/hash, audio playback keepers recovered from git history (`AudioPlayer`,
-`PlaybackWaveform`, `useAudioPlayback`, `RecordingFlow`), and the screening
-allowlist UI. (Call forwarding and the voicemail readout landed with the
-settings screens below.)
+**Not yet wired (Phase 0/1 — see spec § 10):** the sync engine's **pull** body
+and its `screening` flush branch (both landmarked with their backends),
+`expo-contacts` import + on-device normalize/hash, the screening allowlist UI, and
+the recording half of the audio keepers (`PlaybackWaveform`, `AudioWaveform`,
+`RecordingFlow`, `useAudioRecorder`). (Call forwarding and the voicemail readout
+landed with the settings screens below; `AudioPlayer` landed with the inbox.)
+
+**Relationships.** The tab reads the BFF's audience rollup (`GET /people` +
+`/people/merge-map`), with per-person notes, tags, the viewer's own label, an
+activity timeline over `inbox_cache`, and identity merge — the first consumer of
+`/people/merge-map` and `/people/{uid}/merge` on either surface. Its three CRM
+writes are the **outbox's first real users**, which is what put the
+`crm_enrichment` flush branch in `src/sync/engine.ts`: writes land in
+`crm_enrichment_mirror` immediately, queue, and flush on the next write or
+foreground (`src/hooks/use-outbox-flush.ts`). So an edit made offline survives
+being backgrounded, and the save indicator saying "Saved" with no signal is
+telling the truth — the edit is durable, and delivery is the queue's problem.
 
 **Push notifications are wired** — permission, registration, foreground and tap
 handling, and the Account toggle. See [Push notifications](#push-notifications).

@@ -2,6 +2,7 @@ import { Link, Redirect, Tabs } from 'expo-router';
 import { MessageSquareQuote, Settings, Users, Voicemail } from 'lucide-react-native';
 import { useAuth } from '@/auth/AuthContext';
 import { useUnreadCount } from '@/hooks/use-inbox';
+import { useOutboxFlush } from '@/hooks/use-outbox-flush';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { Pressable } from '@/tw';
 
@@ -40,6 +41,10 @@ export default function TabsLayout() {
     // It shares a query key with the screen, so React Query dedupes it to one
     // request rather than fetching twice.
     const unread = useUnreadCount();
+    // Mounted here for the same reason: this is the tree every signed-in surface
+    // lives under, and offline CRM edits have to reach the server on the next
+    // foreground rather than waiting for the user to make another one.
+    useOutboxFlush();
 
     if (initializing) return null;
     if (!user) return <Redirect href="/login" />;
@@ -88,12 +93,13 @@ export default function TabsLayout() {
                     tabBarIcon: ({ color, size }) => <MessageSquareQuote color={color} size={size} />,
                 }}
             />
-            {/* Still reads the local SQLite contacts table — only the tab's
-                name changes here. The BFF `/people` rewire, and the device
-                contacts import that makes this surface richer than web's, are
-                separate slices. */}
+            {/* Reads the BFF's `/people` audience rollup, named by the device
+                address book where the two resolve to the same person. The
+                address book itself keeps its own surface at `app/contacts/` —
+                see `services/people-wire.ts` for why that split, and not a
+                replacement. */}
             <Tabs.Screen
-                name="contacts"
+                name="relationships"
                 options={{
                     title: 'Relationships',
                     tabBarIcon: ({ color, size }) => <Users color={color} size={size} />,

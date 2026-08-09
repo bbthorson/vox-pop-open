@@ -1,40 +1,13 @@
-import type { EnrichedReplier } from 'shared/types/views';
-
-/** Shown when a person has no label of any kind — see {@link personLabel}. */
-export const ANONYMOUS_PERSON_LABEL = 'Anonymous';
-
 /**
- * What to call a person in the CRM, in descending order of how much the
- * viewing creator meant it:
+ * Re-exported rather than declared: the label precedence moved to
+ * `@vox-pop/shared/types/people` when `apps/mobile` grew the same Relationships
+ * screen. apps/mobile cannot import from apps/web, and two copies of a product
+ * decision is two answers — the same reasoning that moved `REPLY_VIEW_OPTIONS`
+ * out of `config/dashboard-controls.ts`.
  *
- *   1. `viewerDisplayName` — the label this creator typed for this person.
- *   2. `profile.displayName` — the target's own chosen name.
- *   3. `profile.handle` — their address.
- *   4. "Anonymous".
- *
- * The viewer's label wins because a caller-ID voicemail mints a `users/` doc
- * with `handle: ''` (`ensureUserForPhone`), so before this every phone replier
- * fell straight through to "Anonymous" and a roster of them was
- * indistinguishable. See `specs/future/contact-creation.md` § 4.
- *
- * Every surface that names a person must go through here — list rows, the
- * detail header, avatar initials, sorting and search — or the same contact
- * appears under two different names on one screen.
+ * The re-export keeps every existing `@/lib/person-label` import site working.
+ * See the shared module for the precedence itself and why the viewer's own
+ * label wins.
  */
-export function personLabel(person: EnrichedReplier): string {
-    return (
-        person.viewerDisplayName ||
-        person.profile.displayName ||
-        person.profile.handle ||
-        ANONYMOUS_PERSON_LABEL
-    );
-}
-
-/**
- * The label, but empty rather than "Anonymous" when nothing is set — for
- * sorting and for search, where the placeholder is not something the user
- * typed and should not be matched against or ordered by.
- */
-export function personLabelOrEmpty(person: EnrichedReplier): string {
-    return person.viewerDisplayName || person.profile.displayName || person.profile.handle || '';
-}
+export { personLabel, personLabelOrEmpty, ANONYMOUS_PERSON_LABEL } from 'shared/types/people';
+export type { PersonLabelSource } from 'shared/types/people';

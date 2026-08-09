@@ -275,6 +275,32 @@ from the Kinship notes (and explicitly *not* the rest — see § 10 deferred lis
   `lastInteractionTs`) are **added to the relationships-service `PersonEnrichmentRecord`** (§ 7) so they
   sync across mobile ↔ web, mirrored locally for offline edits.
 
+### Two surfaces, because the canonical split has two halves (BUILT)
+
+The canonical split in § 3 is not just a storage decision — it decides what a screen can honestly
+show. Neither source can render a person alone: the backend is **not allowed** to know a caller's
+name (§ 7), and the device cannot know how often they have replied. So the app has two surfaces and
+one join, rather than one screen pretending to a single source of truth:
+
+| Surface | Question it answers | Canonical source |
+|---|---|---|
+| **Relationships** tab (`app/(tabs)/relationships.tsx`) | "who have I actually exchanged voice with?" | BFF `GET /people` (+ `/merge-map`), **named by the device address book** where the two resolve to the same person |
+| **Address book** (`app/contacts/`) | "every number I have" — incl. the ones that never called | device / local SQLite; owns lifecycle, the Attic, and FTS search |
+
+- The join is **display-time only** and keyed on E.164 (plus `contacts.target_uid` once the § 7
+  import writes it). It never writes a device name back to the server, which is what keeps raw PII
+  from becoming canonical server-side. A contact stored without its country code deliberately does
+  not match — a wrong match puts someone else's name on a voicemail, which is worse than no name.
+- **Precedence when both have a name:** the viewer's own CRM label (`PersonEnrichmentRecord
+  .displayName`, editable on either platform) → the device address-book name → the target's own
+  profile name → handle → "Anonymous". The CRM label wins because it is the field the person screen
+  edits; a device name that outranked it would make that field look broken.
+- Per-viewer notes, tags and the label are written **through the outbox**
+  (`entity: 'crm_enrichment'` → `POST /people/{uid}/notes`, a merge-write, which is what makes a
+  late flush safe). They are the outbox's first real users; the `screening` branch is still stubbed.
+- The activity timeline reads the local `inbox_cache` by author uid rather than re-fetching, so it is
+  instant and works offline. The authoritative all-time count stays the rollup's `totalReplies`.
+
 ---
 
 ## 6. Screening — allowlist with time-boxed exceptions
@@ -477,6 +503,13 @@ Design captured here; code is a later round.
   computation (§ 7).
 - Discovery directory: opt-in enrolment at phone verification, `importContacts` RPC, transient
   server-side HMAC matching → `tel:`/`uid:` aliases.
+- **The client half is BUILT ahead of this** (§ 5, "Two surfaces"): the Relationships tab reads
+  `GET /people` + `/merge-map`, writes notes/tags/label through the outbox, and surfaces identity
+  merge. It needs none of the endpoints above — which is the useful finding. What each one unlocks:
+  the **delta endpoint** turns the roster into a real offline mirror (today it is network-only); the
+  **schema extension** turns on score/cadence display; the **discovery directory** populates
+  `contacts.target_uid`, which is what extends the device-name join past phone callers to atproto
+  repliers (the join already prefers that column).
 
 **Deferred / design-only (documented, not built):** Pruning Mode (swipe grooming), paste-to-contact,
 calendar & call-history context-mining (wanted, but too much for MVP), capture-all (§ 2), scheduled

@@ -262,6 +262,38 @@ export function getCached(id: string): InboxRow | null {
     return ((rows ?? []) as unknown as InboxRow[])[0] ?? null;
 }
 
+/**
+ * Every cached voicemail from any of `callerUids`, newest first.
+ *
+ * The Relationships tab's activity timeline. It reads the cache rather than
+ * fetching, and that is a strict improvement on how web builds the same panel:
+ * `PersonDetailPanel` pulls a 100-reply page of the whole inbox and filters it
+ * down to one author, because the BFF's feed takes no `authorUid` (it answers
+ * exactly one question — "replies to MY prompts"). Here that filter is a `WHERE`
+ * over rows the device already has, so the panel is instant, works offline, and
+ * costs no request. `(tabs)/_layout` mounts the feed query for the unread badge,
+ * so the cache is warm whichever tab you opened first.
+ *
+ * The honest limit: it can only show what has been pulled. The authoritative
+ * all-time count is the rollup's `totalReplies`, which is why the panel shows
+ * both and labels this one "recent".
+ *
+ * Takes a SET of uids because a merged person is several authors — omitting the
+ * aliases would make a merge look like it lost the other identity's voicemails.
+ */
+export function listCachedByCallers(callerUids: readonly string[], limit = 50): InboxRow[] {
+    if (callerUids.length === 0) return [];
+    const placeholders = callerUids.map(() => '?').join(', ');
+    const { rows } = getDb().executeSync(
+        `SELECT * FROM inbox_cache
+         WHERE caller_uid IN (${placeholders})
+         ORDER BY created_at DESC, id DESC
+         LIMIT ?`,
+        [...callerUids, limit],
+    );
+    return (rows ?? []) as unknown as InboxRow[];
+}
+
 /** Cached rows for a set of ids, in whatever order SQLite returns them. */
 function listCachedByIds(ids: readonly string[]): InboxRow[] {
     if (ids.length === 0) return [];

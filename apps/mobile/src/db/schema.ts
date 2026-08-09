@@ -7,9 +7,11 @@
  *   - `contacts`             → device is SOURCE OF TRUTH for raw contact fields
  *                              (name/number/avatar). Raw PII never becomes
  *                              canonical server-side (privacy posture § 7).
- *   - `crm_enrichment_mirror`→ MIRROR of the relationships-service record
- *                              (notes/tags + server-owned lifecycle/score/
- *                              cadence). Offline edits queue in `outbox`.
+ *   - `crm_enrichment_mirror`→ MIRROR of `PersonEnrichmentRecord` (canonical:
+ *                              the BFF's `/api/v1/people/{uid}/notes`, which
+ *                              absorbed the standalone relationships service) —
+ *                              notes/tags/label + server-owned lifecycle/score/
+ *                              cadence. Offline edits queue in `outbox`.
  *   - `screening_cache`      → CACHE of `ScreeningRuleRecord` (canonical: BFF;
  *                              telephony evaluates it server-side at call time).
  *   - `inbox_cache`          → CACHE of voicemail/reply views + AI fields
@@ -172,6 +174,23 @@ export const MIGRATIONS: readonly Migration[] = [
             // what this column resolves — see `services/inbox-cache.ts` for the
             // rule and why it replaced the hard-coded carve-out.
             `ALTER TABLE inbox_cache ADD COLUMN local_dirty TEXT`,
+        ],
+    },
+    {
+        version: 4,
+        label: 'crm-mirror-display-name',
+        statements: [
+            // The viewer's own label for a person — `PersonEnrichmentRecord
+            // .displayName`, served by `GET /people/{uid}/notes` beside notes and
+            // tags. v1 modelled the mirror before that field existed, so the
+            // Relationships screen had nowhere to keep it and the name would
+            // have been the one piece of a person's CRM state that vanished
+            // offline (and, worse, reverted on screen while its outbox write was
+            // still queued).
+            //
+            // Empty string and NULL both mean "no label", matching the record's
+            // own contract — a cleared field arrives from the merge-write as ''.
+            `ALTER TABLE crm_enrichment_mirror ADD COLUMN display_name TEXT`,
         ],
     },
 ];

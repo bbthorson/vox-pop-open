@@ -9,12 +9,12 @@ import type { ListControlOption } from '@/components/layout/ListControls';
  */
 
 // ── People ───────────────────────────────────────────────────────────────────
-export type PeopleSortKey = 'recent' | 'replies' | 'name';
-export const PEOPLE_SORT_OPTIONS: readonly (ListControlOption & { value: PeopleSortKey })[] = [
-    { value: 'recent', label: 'Recent' },
-    { value: 'replies', label: 'Most Active' },
-    { value: 'name', label: 'Name' },
-];
+// Re-exported rather than declared, for the same reason as the replies view
+// options below: apps/mobile grew the same Relationships sort control, and the
+// option list travels with `personLabel` and the comparator in
+// `@vox-pop/shared/types/people`. Every existing import site keeps working.
+export type { PeopleSortKey } from 'shared/types/people';
+export { PEOPLE_SORT_OPTIONS } from 'shared/types/people';
 
 // ── Performance ──────────────────────────────────────────────────────────────
 export type PerformanceSortKey = 'lastReply' | 'created' | 'replies' | 'engagement';

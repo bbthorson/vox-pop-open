@@ -374,7 +374,7 @@ export function useReplyStatus() {
 /**
  * Save private notes on a voicemail.
  *
- * **A plain async function, not a `useMutation`.** `ReplyNotesField` flushes a
+ * **A plain async function, not a `useMutation`.** `NotesField` flushes a
  * pending edit from its unmount cleanup, and on mobile the thing that unmounts
  * it is navigating away — so the save has to outlive the component that started
  * it. A mutation observer is torn down at exactly that moment, and the field

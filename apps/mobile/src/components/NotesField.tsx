@@ -11,11 +11,13 @@ import { Textarea } from './Textarea';
  */
 const SAVE_DEBOUNCE_MS = 1000;
 
-interface ReplyNotesFieldProps {
+interface NotesFieldProps {
     initialValue?: string;
     /** Must reject on failure — that is what drives the error state below. */
     onSave: (notes: string) => Promise<void>;
     placeholder?: string;
+    /** Names the field for tests; defaults to a generic `notes`. */
+    testID?: string;
 }
 
 /**
@@ -25,7 +27,13 @@ interface ReplyNotesFieldProps {
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
 /**
- * Private notes on a voicemail — the port of `apps/web`'s `NotesField`.
+ * Private, autosaving notes — the port of `apps/web`'s `NotesField`.
+ *
+ * Two callers, and neither is more the owner than the other: notes on one
+ * voicemail (`/replies/[id]`, `POST /replies/{id}/notes`) and notes on a person
+ * (`/people/[uid]`, `POST /people/{uid}/notes`). Both are per-viewer CRM text
+ * with the same autosave contract, which is why this takes an `onSave` and knows
+ * nothing about either endpoint.
  *
  * The autosave behaviour is carried over intact, because every part of it is
  * there to stop an edit being silently lost:
@@ -44,11 +52,12 @@ type SaveState = 'idle' | 'saving' | 'saved' | 'error';
  * indicator's `role="status"` becomes `accessibilityLiveRegion="polite"` —
  * TalkBack's equivalent, and the announcement matters most in the error case.
  */
-export function ReplyNotesField({
+export function NotesField({
     initialValue = '',
     onSave,
     placeholder = 'Add private notes…',
-}: ReplyNotesFieldProps) {
+    testID = 'notes',
+}: NotesFieldProps) {
     const [value, setValue] = useState(initialValue);
     const [saveState, setSaveState] = useState<SaveState>('idle');
     const colors = useThemeColors();
@@ -78,7 +87,7 @@ export function ReplyNotesField({
             await onSaveRef.current(next);
             setSaveState('saved');
         } catch (error) {
-            console.error('[ReplyNotesField] failed to save notes:', error);
+            console.error('[NotesField] failed to save notes:', error);
             pendingRef.current = next;
             setSaveState('error');
         }
@@ -118,7 +127,7 @@ export function ReplyNotesField({
             if (pending === null) return;
             pendingRef.current = null;
             void onSaveRef.current(pending).catch((error: unknown) => {
-                console.error('[ReplyNotesField] failed to flush notes on unmount:', error);
+                console.error('[NotesField] failed to flush notes on unmount:', error);
             });
         };
     }, []);
@@ -168,7 +177,7 @@ export function ReplyNotesField({
                 placeholder={placeholder}
                 accessibilityLabel="Notes"
                 className="min-h-[100px]"
-                testID="reply-notes"
+                testID={testID}
             />
         </View>
     );

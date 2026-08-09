@@ -11,11 +11,23 @@ import { Pressable, ScrollView, Text, View } from '@/tw';
  * FTS-searchable. Blocking a caller is a SCREENING rule (§ 6), not a lifecycle
  * change — surfaced separately (TODO below), so the two never compete (§ 3).
  *
- * TODO(phase-5): superseded by `/relationships/[personUid]` on the BFF `/people`
- * endpoints; this screen and its local-table data source go away with it.
- * TODO(phase-0/1): editable notes/tags → crm_enrichment_mirror + outbox;
+ * **Not superseded by `/people/[uid]`** — the earlier TODO here expected this
+ * screen to be replaced by the BFF-backed person detail, and that turned out to
+ * be the wrong read of the canonical split. The two coexist:
+ *
+ *   - this screen edits DEVICE-canonical raw contact fields and lifecycle, and
+ *     is the only surface that can (raw PII is never canonical server-side, § 7);
+ *   - `/people/[uid]` edits the BACKEND-canonical CRM enrichment — notes, tags,
+ *     the viewer's label, identity merges — for someone who has actually replied.
+ *
+ * The name edited here is what the Relationships list renders for anyone it can
+ * resolve to this contact (see `services/people-wire.ts`), which is the join that
+ * keeps them from feeling like two apps.
+ *
+ * TODO(phase-0/1): editable raw fields (name/number) rather than a read view;
  * relationship-score + cadence display; a "screen this caller" action that
- * writes a ScreeningRule.
+ * writes a ScreeningRule. Notes/tags moved to `/people/[uid]`, where their
+ * canonical home is.
  */
 export default function ContactDetail() {
     const { id } = useLocalSearchParams<{ id: string }>();

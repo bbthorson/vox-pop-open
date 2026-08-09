@@ -68,6 +68,20 @@ export const queryKeys = {
         all: ['notifications'] as const,
         push: () => ['notifications', 'push'] as const,
     },
+    /**
+     * The viewer's audience — the Relationships tab.
+     *
+     * `list` holds the collapsed people roster (one network entry for the whole
+     * tab; the device-contact join happens on read, see `use-people.ts`).
+     * `notes` and `activity` are per-person and keyed by the target's immutable
+     * uid, never the mutable handle.
+     */
+    people: {
+        all: ['people'] as const,
+        list: () => ['people', 'list'] as const,
+        notes: (targetUid: string) => ['people', 'notes', targetUid] as const,
+        activity: (targetUid: string) => ['people', 'activity', targetUid] as const,
+    },
     prompts: {
         all: ['prompts'] as const,
         list: (filters?: Record<string, unknown>) =>

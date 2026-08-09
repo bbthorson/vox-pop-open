@@ -39,11 +39,22 @@ export interface ContactRow {
     updated_at: number;
 }
 
-/** `crm_enrichment_mirror` — mirror of the relationships-service record. */
+/**
+ * `crm_enrichment_mirror` — mirror of `PersonEnrichmentRecord` (canonical: the
+ * BFF's `/people/{uid}/notes`).
+ *
+ * `notes`, `tags` and `display_name` are the locally-editable third; the rest is
+ * server-owned and arrives on a pull. Nothing here is raw PII: a person's *name*
+ * as the device knows it lives on `contacts`, which is device-canonical
+ * (spec § 3, § 7) — `display_name` is the viewer's own CRM label, which the
+ * creator also sees on the web dashboard.
+ */
 export interface CrmEnrichmentRow {
     target_uid: string;
     notes: string | null;
     tags: string | null; // JSON array
+    /** The viewer's own label for this person. '' and NULL both mean "unset". */
+    display_name: string | null;
     lifecycle_status: LifecycleStatus | null;
     relationship_score: number | null;
     cadence_days: number | null;
