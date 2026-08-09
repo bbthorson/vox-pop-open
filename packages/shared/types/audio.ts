@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { BlobRefSchema } from './blob';
-import { FirestoreTimestampSchema, httpsUrl } from './records';
+import { TimestampSchema, httpsUrl } from './records';
 import { ProfileViewBasicSchema } from './views';
 
 /**
@@ -193,7 +193,7 @@ export const AudioPostRecordSchema = z.object({
     /** Author-applied self-label values (content warnings). Simplified from the
      *  lexicon's `com.atproto.label.defs#selfLabels` to the bare value strings. */
     selfLabels: z.array(z.string().max(64)).max(50).optional(),
-    createdAt: FirestoreTimestampSchema,
+    createdAt: TimestampSchema,
 }).refine(
     // `kind` is denormalized from `reply` presence at write time; enforce the
     // invariant so an inconsistent record can't be written or read silently.
@@ -220,7 +220,7 @@ export const TranscriptEnrichmentRecordSchema = z.object({
     lang: z.string().optional(),
     /** Model/provider provenance (the generator is a pluggable port). */
     model: z.string().optional(),
-    createdAt: FirestoreTimestampSchema,
+    createdAt: TimestampSchema,
 });
 export type TranscriptEnrichmentRecord = z.infer<typeof TranscriptEnrichmentRecordSchema>;
 
@@ -268,7 +268,7 @@ export const PostRecordPublicSchema = z.object({
     reply: ReplyRefSchema.optional(),
     langs: z.array(z.string()).optional(),
     selfLabels: z.array(z.string()).optional(),
-    createdAt: FirestoreTimestampSchema,
+    createdAt: TimestampSchema,
 });
 export type PostRecordPublic = z.infer<typeof PostRecordPublicSchema>;
 

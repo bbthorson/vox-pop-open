@@ -177,7 +177,7 @@ export const ReplyListItem = memo(function ReplyListItem({
     ) : undefined;
 
     // Coerce createdAt to a Date and guard against invalid values.
-    // FirestoreTimestampSchema's `z.string()` branch transforms via `new Date(str)`,
+    // TimestampSchema's `z.string()` branch transforms via `new Date(str)`,
     // which produces an Invalid Date for malformed strings. date-fns'
     // `formatDistanceToNow(invalid)` throws RangeError — that was the most
     // likely SSR crash culprit on the Replies tab (rendered eagerly only when

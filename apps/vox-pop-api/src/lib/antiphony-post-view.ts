@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { PostRecordPublicSchema, AudioEmbedViewSchema, ViewerStateSchema } from 'shared/types/audio';
-import { FirestoreTimestampSchema } from 'shared/types/records';
+import { TimestampSchema } from 'shared/types/records';
 
 /**
  * The REAL wire shape Antiphony (`api.antiphony.dev`) returns for a hydrated
@@ -51,6 +51,6 @@ export type AntiphonyPostView = z.infer<typeof AntiphonyPostViewSchema>;
  */
 export const AntiphonyPromptSummarySchema = AntiphonyPostViewSchema.extend({
     replyCount: z.number().int().min(0).default(0),
-    lastReplyAt: FirestoreTimestampSchema.optional(),
+    lastReplyAt: TimestampSchema.optional(),
     status: z.enum(['live', 'archived']).default('live'),
 });

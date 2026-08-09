@@ -29,7 +29,7 @@
  * The minimum a prompt must expose to take part in voicemail routing.
  *
  * `createdAt` is epoch milliseconds: mobile already carries it that way, and
- * web's `FirestoreTimestamp` is a `Date`, so the projection is `.getTime()`.
+ * web's `Timestamp` is a `Date`, so the projection is `.getTime()`.
  */
 export interface VoicemailPromptCandidate {
     id: string;

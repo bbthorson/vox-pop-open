@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ConnectorConfigRecordSchema, FirestoreTimestampSchema, httpsUrl } from './types/records';
+import { ConnectorConfigRecordSchema, TimestampSchema, httpsUrl } from './types/records';
 import { AudioEmbedSchema, ReplyRefSchema, AudioPostViewSchema } from './types/audio';
 import { ProfileViewSelfSchema } from './types/views';
 
@@ -89,7 +89,7 @@ export type CreateReplyRequest = z.infer<typeof CreateReplyRequestSchema>;
  */
 export const PromptSummaryViewSchema = AudioPostViewSchema.extend({
   replyCount: z.number().int().min(0).default(0),
-  lastReplyAt: FirestoreTimestampSchema.optional(),
+  lastReplyAt: TimestampSchema.optional(),
 });
 export type PromptSummaryView = z.infer<typeof PromptSummaryViewSchema>;
 
@@ -226,7 +226,7 @@ export const PersonMergeRequestSchema = z.object({
 // ISO string or epoch-ms; null/omitted = permanent. The `.refine` rejects
 // unparseable dates at the request boundary (a clean 400 with a clear
 // message) rather than letting them surface as a generic Validation Error
-// from deep in FirestoreTimestampSchema when the service re-parses.
+// from deep in TimestampSchema when the service re-parses.
 export const ScreeningRuleInputSchema = z.object({
   e164: z.string().regex(/^\+[1-9]\d{6,14}$/, 'Must be an E.164 phone number'),
   label: z.string().max(120).nullable().optional(),

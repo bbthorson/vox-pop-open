@@ -239,7 +239,7 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
     const label = personLabel({ ...person, viewerDisplayName: displayName || undefined });
     const initials = getInitials(label);
     // Defensive date coercion — see ReplyListItem.tsx for the rationale.
-    // Strict FirestoreTimestampSchema should reject malformed inputs at the
+    // Strict TimestampSchema should reject malformed inputs at the
     // boundary, but the consumer-level guard protects against future shape
     // changes and any non-schema-validated paths.
     const lastReplyDate = new Date(person.lastReplyDate);

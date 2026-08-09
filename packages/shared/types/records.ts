@@ -33,11 +33,13 @@ export function httpsUrl() {
 // =================================================================================================
 
 /**
- * Firestore Timestamp schema (strict).
+ * Timestamp schema (strict).
  *
- * Accepts the shapes Firestore-derived timestamps come back as across our
- * transports (admin SDK Timestamp object, ISO string, epoch number, native
- * Date), and produces a `Date`. **The Date is validated** — if the input
+ * Accepts every shape a timestamp reaches us as across our transports — an
+ * object with `toDate()` or `{seconds, nanoseconds}` (what the Firestore admin
+ * SDK hands back), an ISO string (what JSON gives us over HTTP), an epoch
+ * number, or a native Date — and produces a `Date`. **The Date is validated**
+ * — if the input
  * coerces to an Invalid Date (e.g. `new Date("")` or a malformed string),
  * the parse fails loudly via a `ZodIssue` rather than returning a
  * downstream-crashing value.
@@ -48,8 +50,16 @@ export function httpsUrl() {
  * `new Date(badString)` produces Invalid Date, which Zod returned
  * successfully. Rejecting at the schema boundary keeps downstream
  * `formatDistanceToNow` / `.toISOString()` callers safe by construction.
+ *
+ * Why not `FirestoreTimestampSchema` (its name until now): the behaviour is
+ * store-neutral — it coerces a timestamp from whatever the wire or the store
+ * hands over — but the old name dragged the vendor into layers that have no
+ * Firestore dependency and never will (`apps/mobile`'s wire parsers,
+ * `packages/web-api`, the dashboard components). Firestore access is confined
+ * to `apps/vox-pop-api/src/adapters/outbound/firebase/`; the shared type
+ * vocabulary should not be the thing that leaks it back out.
  */
-export const FirestoreTimestampSchema = z.union([
+export const TimestampSchema = z.union([
     z.custom<unknown>((data: unknown) => {
         return (
             data &&
@@ -77,13 +87,13 @@ export const FirestoreTimestampSchema = z.union([
     if (Number.isNaN(date.getTime())) {
         ctx.addIssue({
             code: z.ZodIssueCode.custom,
-            message: 'FirestoreTimestamp coerced to Invalid Date',
+            message: 'Timestamp coerced to Invalid Date',
         });
         return z.NEVER;
     }
     return date;
 });
-export type FirestoreTimestamp = Date;
+export type Timestamp = Date;
 
 // #endregion
 
@@ -131,13 +141,13 @@ export const UserRecordSchema = z.object({
     /** When true and a Bluesky identity is linked, surfaces it on the public profile. */
     showBlueskyPublicly: z.boolean().optional(),
     /** Server timestamp of creation */
-    createdAt: FirestoreTimestampSchema,
+    createdAt: TimestampSchema,
     /** Individual account tier — free or creator_pro */
     tier: z.enum(['free', 'creator_pro']).default('free'),
     /** Account status. Deactivated accounts retain data but are excluded from lookups. */
     status: z.enum(['active', 'deactivated']).default('active'),
     /** Timestamp when the account was deactivated (soft deleted) */
-    deactivatedAt: FirestoreTimestampSchema.optional(),
+    deactivatedAt: TimestampSchema.optional(),
     /**
      * Denormalized org memberships — { orgId: role } for fast lookup.
      * Source of truth is organizations/{orgId}/members/{userId}.
@@ -177,7 +187,7 @@ export const PromptRecordSchema = z.object({
      */
     atprotoUri: z.string().regex(/^at:\/\/.+/).optional(),
     /** Server timestamp of creation */
-    createdAt: FirestoreTimestampSchema,
+    createdAt: TimestampSchema,
     /**
      * Life-cycle status.
      * - `live`: Visible and accepting replies.
@@ -235,7 +245,7 @@ export const ReplyRecordSchema = z.object({
     /** AT Protocol blob reference (future replacement for audioUrl) */
     audio: BlobRefSchema.optional(),
     /** Server timestamp of creation */
-    createdAt: FirestoreTimestampSchema,
+    createdAt: TimestampSchema,
     /**
      * Life-cycle status.
      * - `live`: Visible and accepting replies.
@@ -373,7 +383,7 @@ export const ReplyAppEnrichmentRecordSchema = z.object({
      *  sweep would re-read the same first N `pending` docs every pass and never
      *  reach the rest — one permanently-stuck reply would starve everything
      *  behind it. Rotating on attempt makes the queue fair. */
-    aiAttemptedAt: FirestoreTimestampSchema.optional(),
+    aiAttemptedAt: TimestampSchema.optional(),
     aiSummary: z.string().optional(),
     aiLabels: z.array(z.string()).optional(),
     /** Fallback transcript, written by the (deferred) Vox Pop producer only
@@ -395,7 +405,7 @@ export const ReplyAppEnrichmentRecordSchema = z.object({
      *  single timestamp on the reply's own doc suffices — no per-viewer keying.
      *  Nullable+optional (like `displayName`): un-archiving / marking unread may
      *  merge-write `null` rather than omit, and Zod `.optional()` rejects null. */
-    readAt: FirestoreTimestampSchema.nullable().optional(),
+    readAt: TimestampSchema.nullable().optional(),
 });
 export type ReplyAppEnrichmentRecord = z.infer<typeof ReplyAppEnrichmentRecordSchema>;
 
@@ -455,7 +465,7 @@ export const PersonEnrichmentRecordSchema = z.object({
     // this primary entry. Empty until the merge feature is used.
     aliases: z.array(z.string().max(256)).max(50).optional(),
 
-    lastUpdated: FirestoreTimestampSchema.optional(),
+    lastUpdated: TimestampSchema.optional(),
 });
 export type PersonEnrichmentRecord = z.infer<typeof PersonEnrichmentRecordSchema>;
 
@@ -504,15 +514,15 @@ export const CallForwardingConfigSchema = z.object({
     /** Forwarding verification state */
     verificationStatus: z.enum(['pending', 'verifying', 'verified', 'failed']).default('pending'),
     /** Last verification attempt timestamp */
-    lastVerificationAt: FirestoreTimestampSchema.optional(),
+    lastVerificationAt: TimestampSchema.optional(),
     /** Number of verification attempts */
     verificationAttempts: z.number().default(0),
     /** Reason for verification failure */
     failureReason: z.string().nullable().optional(),
     /** Whether call forwarding is active */
     enabled: z.boolean().default(false),
-    createdAt: FirestoreTimestampSchema,
-    updatedAt: FirestoreTimestampSchema,
+    createdAt: TimestampSchema,
+    updatedAt: TimestampSchema,
 });
 export type CallForwardingConfig = z.infer<typeof CallForwardingConfigSchema>;
 
@@ -550,7 +560,7 @@ export const ConnectorStatusSchema = z.object({
      * owned like the rest of `status` — never user-writable. Nullable so a doc
      * that stored `data: null` round-trips without a parse error. */
     data: z.record(z.unknown()).nullable().optional(),
-    updatedAt: FirestoreTimestampSchema.optional(),
+    updatedAt: TimestampSchema.optional(),
 });
 export type ConnectorStatus = z.infer<typeof ConnectorStatusSchema>;
 
@@ -564,8 +574,8 @@ export const ConnectorConfigRecordSchema = z.object({
     secretRef: z.string().nullable().optional(),
     enabled: z.boolean().default(false),
     status: ConnectorStatusSchema.default({ state: 'unconfigured' }),
-    createdAt: FirestoreTimestampSchema,
-    updatedAt: FirestoreTimestampSchema,
+    createdAt: TimestampSchema,
+    updatedAt: TimestampSchema,
 });
 export type ConnectorConfigRecord = z.infer<typeof ConnectorConfigRecordSchema>;
 
@@ -595,8 +605,8 @@ export const ScreeningRuleRecordSchema = z.object({
     /** Provenance. `manual` = user-created; the others are future writers. */
     source: z.enum(['manual', 'contact-sync', 'callback']),
     /** null = permanent; a date = self-expiring exception. */
-    expiresAt: FirestoreTimestampSchema.nullable().optional(),
-    createdAt: FirestoreTimestampSchema,
+    expiresAt: TimestampSchema.nullable().optional(),
+    createdAt: TimestampSchema,
 });
 export type ScreeningRuleRecord = z.infer<typeof ScreeningRuleRecordSchema>;
 
@@ -626,7 +636,7 @@ export const OrganizationRecordSchema = z.object({
     /** Owner ID (User ID) */
     ownerId: z.string(),
     /** Server timestamp of creation */
-    createdAt: FirestoreTimestampSchema,
+    createdAt: TimestampSchema,
     /** Verified domain (e.g., "acme.com") — enables auto-join, enterprise features */
     domain: z.string().nullable().optional(),
     /** Whether the domain has been verified via DNS TXT record */
@@ -660,7 +670,7 @@ export const OrganizationMemberRecordSchema = z.object({
     /** Role in the organization */
     role: z.enum(['owner', 'admin', 'member']),
     /** Server timestamp of joining */
-    joinedAt: FirestoreTimestampSchema,
+    joinedAt: TimestampSchema,
     invitedBy: z.string().optional(),
 });
 export type OrganizationMemberRecord = z.infer<typeof OrganizationMemberRecordSchema>;
@@ -681,9 +691,9 @@ export const OrgInviteRecordSchema = z.object({
     /** Invite lifecycle status */
     status: z.enum(['pending', 'accepted', 'expired', 'revoked']).default('pending'),
     /** Server timestamp of creation */
-    createdAt: FirestoreTimestampSchema,
+    createdAt: TimestampSchema,
     /** When this invite expires */
-    expiresAt: FirestoreTimestampSchema,
+    expiresAt: TimestampSchema,
 });
 export type OrgInviteRecord = z.infer<typeof OrgInviteRecordSchema>;
 

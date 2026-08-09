@@ -1,11 +1,11 @@
 import { z } from 'zod';
-import { PromptRecordSchema, FirestoreTimestampSchema, ReplyRecordSchema } from './records';
+import { PromptRecordSchema, TimestampSchema, ReplyRecordSchema } from './records';
 
 // This is what actually sits in your Firestore 'prompts' collection
 // It acts as the "AppView" cache for the Prompt Record
 export const PromptDocumentSchema = PromptRecordSchema.extend({
     replyCount: z.number().default(0), // Computed field lives here
-    lastReplyAt: FirestoreTimestampSchema.optional(), // Good for sorting feeds
+    lastReplyAt: TimestampSchema.optional(), // Good for sorting feeds
     // Per-prompt aggregates over `status: 'live'` replies whose AI enrichment
     // landed (sentiment + engagementScore). Maintained by the AI-enrichment
     // trigger and the reply-status-flip path via FieldValue.increment deltas.

@@ -29,10 +29,12 @@ that the moment a batch of closes was left in place.
 
 ## What's open
 
-Seven rows, verified against prod or source on 2026-08-05, with § Data export
+Eight rows, verified against prod or source on 2026-08-05, with § Data export
 re-verified 2026-08-06 (step 1 shipped; its copy-severity claims turned out to be
-stale — see that section) and one row added 2026-08-08 by the dependency-audit
-triage.
+stale — see that section), one row added 2026-08-08 by the dependency-audit
+triage, and **Drift #8 added 2026-08-09** — the `apps/web` counterpart to the
+Drift #7 boundary, found while auditing whether an ORM would help database
+portability. It wouldn't; see § Recorded decisions → *No ORM*.
 
 **Drift #7 was opened and closed on 2026-08-06**, along with both items it spun
 off. It came from checking Drift #1's assertion that the BFF was clean — which
@@ -57,6 +59,7 @@ if you're looking for one that used to be here.
 | — | Dot playback has no seek, speed, or elapsed time | Direction decided (incl. the rotary mapping), not scheduled | The rotary "DJ pad"; 1–2 days on its own. See § Dot playback |
 | — | Org-scoped prompts return viewer-scoped/empty content | **Unblocked 2026-08-06**; designed in `specs/organizations.md` | Phases 1–2 of that spec: write the org→post index, then read it; see § Org-scoped prompts |
 | **Drift #1** | `functions/` outside the adapter layer | Parked, **off the beta milestone 2026-08-08** | Narrowed by one file 2026-08-06; recommendation on record is *don't*. See § Drift #1 |
+| **Drift #8** | `apps/web` reaches Firestore directly in 3 dev/test-only routes | Opened 2026-08-09, narrowed same day | Move `dev-login` / `seed` / `e2e-login` behind BFF system endpoints, then delete the admin module. Low priority — dev-gated, devDependency-only. See § Drift #8 |
 | — | AT Proto profile import at signup | Optional | One-time seed from the Bluesky profile (3c publish dropped) |
 | — | **Next 15 → 16** — `sharp` reaches deployed `apps/web` and libvips decodes user-uploaded avatars | Opened 2026-08-08; no in-range fix exists | A framework major, ~1 day. The only reachable finding left after the audit; see § Next 15 → 16 |
 | — | `[doc-only]` tail | Parked | Named triggers; see § Deferred Migrations / § Deferred Features / § Open Design Questions |
@@ -83,6 +86,10 @@ decisions** as of 2026-08-05 — the last one (bulk-export scope) was answered
    the time to do a framework major. It is the only *security*-motivated row
    here, and the only audit finding left that touches a deployed artifact
    through an attacker-reachable path.
+   § Drift #8 is unblocked too, but deliberately **low priority** — it is a
+   layering cleanup in dev-only routes with nothing deployed behind it. Take it
+   opportunistically (next time the seed route is touched, or as part of the
+   Cloudflare cutover), not on its own merits.
 2. **Nothing is blocked outside this repo any more.** § Org-scoped prompts was
    the last such row; the 2026-08-06 decision that orgs are strictly a Vox Pop
    access construct moves it back into the app tier — see that section.
@@ -192,6 +199,53 @@ That leaves "Road to Beta" with no open issues.
 > (`videoService.ts` + `generateVideo.ts` — decided app-tier and staying, [§ #8b in the archive](archive/tech-debt-resolved-2026H1.md#8b--enhancement-rewiring-video--waveform--resolved-2026-07-21)), and
 > `triggers/organizations.ts` (orgs still written). All low-priority adapter cleanup,
 > none of it blocked on anything.
+
+### 8. Firestore access in `apps/web` — three dev/test-only routes — `[issue]`
+
+**Opened 2026-08-09.** `apps/web` is specified as a pure HTTP client of the BFF
+(CLAUDE.md § apps/web → BFF Bridge; `specs/architecture.md`). Three routes bypass
+that and reach Firebase Admin directly through `apps/web/src/lib/firebase/admin.ts`:
+
+| Route | Uses | Writes |
+|-------|------|--------|
+| `app/api/auth/dev-login/route.ts` | `getAdminAuth` + `getAdminDb` | the Auth user, `users/{uid}`, `users/{uid}/private_data/profile` |
+| `app/api/seed/route.ts` | `getAdminDb` | `users/`, `prompts/`, `replies/`, `users/{uid}/crm/` |
+| `app/api/auth/e2e-login/route.ts` | `getAdminAuth` only | — |
+
+**This is a layering point, not a production risk — scope it accordingly.** All
+three early-return 404 unless `NODE_ENV` is development/test *and* the emulator
+flag is set; `firebase-admin` is behind a dynamic import evaluated only after that
+gate; and it is already a **devDependency**, not a dependency (PR-F3b stage 5). So
+the prod bundle never loads the SDK and the deployed dependency tree is clean. What
+remains is that `apps/web` still *has* a Firebase Admin module and still writes app
+data without going through the BFF.
+
+> **Narrowed 2026-08-09, not resolved.** The direct `firebase-admin` imports in
+> `dev-login` and `seed` are gone. Both existed solely to call
+> `firestore.Timestamp.now()` / `.fromDate()`, and a plain `Date` is converted to
+> a Timestamp identically by the Admin SDK on write — verified against the
+> emulator: `dev-login` stores `createdAt` as a real `timestampValue`, and
+> `seed` preserves its fixed dates exactly (`2026-03-20T10:00:00Z`, …). The
+> `getAdminDb()` / `getAdminAuth()` coupling and the admin module itself are
+> untouched.
+
+**What it needs:** move the three routes behind BFF endpoints — the `system-*`
+route family and `SYSTEM_AUTH_TOKEN` already exist for exactly this shape of
+internal call — then delete `apps/web/src/lib/firebase/admin.ts` and drop
+`firebase-admin` from `apps/web`'s devDependencies. That last step is the actual
+prize: with no Admin SDK reachable from `apps/web` at all, the boundary becomes
+ESLint-enforceable the way Drift #7's was, instead of resting on a `NODE_ENV`
+check nobody re-reads.
+
+**Priority: low**, and genuinely so — nothing is attacker-reachable and nothing is
+deployed. Best done opportunistically when the seed route is next touched, or
+folded into the `apps/web` → Cloudflare Workers cutover
+(`docs/apps-web-cloudflare-cutover.md`), which has to account for these routes
+regardless since `firebase-admin` does not run on workerd.
+
+**Cross-ref:** the seed route is one of only two remaining writers to `prompts/`
+and `replies/` — see the "worth knowing" note under Drift #1 for why that matters
+to the dead `generateSocialVideo` path.
 
 ### 7. Firestore access in the BFF's inbound REST layer — ✅ closed 2026-08-06
 
@@ -912,6 +966,53 @@ made; don't open an issue.
 > leaves the monorepo.
 
 ### Recorded decisions
+
+- **No ORM — the ports ARE the portability seam (2026-08-09, engineering).**
+  Asked whether an ORM would make a future database move less painful. Verdict:
+  **no**, and not for the usual anti-ORM reasons.
+
+  *Why an ORM can't do the job here.* There is no ORM for Firestore — Prisma,
+  Drizzle, TypeORM and Kysely all model relational tables. Adopting one is not
+  buying insurance against a future migration; it **is** the migration to
+  Postgres, executed now, paid in full, to hedge a move nobody has chosen. The
+  portability ORMs do offer is also weaker than advertised even within SQL: real
+  apps leak through them via index strategy, JSON columns, RLS, full-text search,
+  and migration semantics.
+
+  *What the seam actually is.* `apps/vox-pop-api/src/adapters/outbound/firebase/`
+  (25 non-test modules) plus 8 infra modules under `src/lib/`; `functions/`
+  funnels through `functions/src/admin.ts`. Six of those adapters already sit
+  behind explicit interfaces in `packages/hosted/ports`, whose own doc comments
+  state the intent ("an alternative store can implement it without touching the
+  service or routes"). That is a *better* abstraction than an ORM because it is
+  shaped by the domain (`findUidByPhoneNumber`) rather than by rows and joins —
+  an ORM would sit underneath these ports, not replace them.
+
+  *Why the real cost is untouched by an ORM.* A Firestore → Postgres port would
+  spend its budget on the **data model**, not query syntax: 3 collection-group
+  query sites that collapse into `WHERE` clauses; denormalized counters
+  (`user-badge-counters`, reply counts) that exist *only* because Firestore can't
+  join and should be deleted outright; the `enrichments/<resource>/items/{id}`
+  layout that wants to be a table with a foreign key; transactions; security
+  rules as an authz layer; and an emulator-based test strategy. An ORM addresses
+  none of it. Corollary worth keeping: because the move would *simplify* the
+  model, the port is more tractable than it feels — days of adapter rewrites, not
+  a quarter.
+
+  **Trigger to revisit:** only a decision to actually move to Postgres (Firebase
+  Data Connect is the low-friction door, being Postgres under a Firebase-shaped
+  API). At that point adopt Drizzle **as part of** the migration, behind the
+  existing ports — never speculatively, to "keep the option open."
+
+  *Done instead, same day:* hardened the seam rather than abstracting it —
+  renamed `FirestoreTimestampSchema` → `TimestampSchema` (59 sites, 14 files;
+  the behaviour was always store-neutral, only the name dragged the vendor into
+  `apps/mobile`, `packages/web-api`, and dashboard components that have no
+  Firestore dependency), and removed the direct `firebase-admin` imports from two
+  `apps/web` routes. The residue is **Drift #8**. One thing this audit did *not*
+  find: `adapters/inbound/rest/replies.ts` mentions `FieldValue` only in a
+  comment, and that comment documents the seam working correctly — the route
+  passes `null`, the binding translates it. Don't re-flag it.
 
 - **Reply deletion: DROPPED — archiving is the triage action (2026-08-05, product
   owner).** "We only want to allow for reply archiving for now." The tracked item

@@ -10,7 +10,7 @@ import { z } from 'zod';
  * fields and the `verificationStatus` enum in lockstep with it for free.
  *
  * The pick is also load-bearing in the other direction: it drops `createdAt`,
- * `updatedAt` and `lastVerificationAt`. Those are `FirestoreTimestampSchema`,
+ * `updatedAt` and `lastVerificationAt`. Those are `TimestampSchema`,
  * which is strict about the shapes it accepts, and this screen renders none of
  * them — parsing them would be taking on a failure mode for no display value.
  * Zod strips unknown keys, so they arrive and are quietly discarded.

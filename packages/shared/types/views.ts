@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { FirestoreTimestampSchema, OrganizationRecordSchema, OrganizationMemberRecordSchema, OrgInviteRecordSchema, PromptRecordSchema, ReplyRecordSchema, httpsUrl } from './records';
+import { TimestampSchema, OrganizationRecordSchema, OrganizationMemberRecordSchema, OrgInviteRecordSchema, PromptRecordSchema, ReplyRecordSchema, httpsUrl } from './records';
 
 /**
  * Layered Profile Views
@@ -43,7 +43,7 @@ export const ProfileViewBasicSchema = z.object({
     }).optional(),
     badges: z.array(z.string()).optional(),
     isVerified: z.boolean().optional(),
-    createdAt: FirestoreTimestampSchema.optional(),
+    createdAt: TimestampSchema.optional(),
 });
 export type ProfileViewBasic = z.infer<typeof ProfileViewBasicSchema>;
 
@@ -106,8 +106,8 @@ export type ProfileViewDetailed = z.infer<typeof ProfileViewDetailedSchema>;
 export const ProfileViewSelfSchema = ProfileViewDetailedSchema.extend({
     phoneNumber: z.string().nullable().optional(),
     email: z.string().optional(),
-    lastSeenAt: FirestoreTimestampSchema.optional(),
-    lastActiveAt: FirestoreTimestampSchema.optional(),
+    lastSeenAt: TimestampSchema.optional(),
+    lastActiveAt: TimestampSchema.optional(),
     unreadReplyCount: z.number().default(0),
     newReplierCount: z.number().default(0),
     /**
@@ -162,8 +162,8 @@ export const PromptViewSchema = z.object({
     /** Total number of replies */
     replyCount: z.number().default(0),
     likeCount: z.number().default(0),
-    updatedAt: FirestoreTimestampSchema.optional(),
-    lastReplyAt: FirestoreTimestampSchema.optional(),
+    updatedAt: TimestampSchema.optional(),
+    lastReplyAt: TimestampSchema.optional(),
     tags: z.array(z.string()).optional(),
     visibility: z.enum(["public", "private", "unlisted", "archived"]).default("public"),
     analytics: z.object({
@@ -260,7 +260,7 @@ export const ReplyViewSchema = z.object({
     /** GCS Storage Path for audio file */
     storagePath: z.string().optional(),
     duration: z.number().optional(),
-    updatedAt: FirestoreTimestampSchema.optional(),
+    updatedAt: TimestampSchema.optional(),
     isRead: z.boolean(),
     readBy: z.array(z.string()).default([]),
     isDeleted: z.boolean().default(false),
@@ -446,8 +446,8 @@ export interface VoxPopEmbedWidgetProps {
 export const PromptRepliersSchema = z.object({
     promptId: z.string(),
     repliers: z.record(z.string(), z.object({
-        firstReplyAt: FirestoreTimestampSchema,
-        lastReplyAt: FirestoreTimestampSchema,
+        firstReplyAt: TimestampSchema,
+        lastReplyAt: TimestampSchema,
         replyCount: z.number(),
     })),
 });

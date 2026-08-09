@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { FirestoreTimestampSchema, httpsUrl } from './records';
+import { TimestampSchema, httpsUrl } from './records';
 import { ProfileViewBasicSchema, ProfileViewSelfSchema } from './views';
 
 // #region DTOs (Public API Contracts)
@@ -25,7 +25,7 @@ export const PublicReplyDtoSchema = z.object({
     id: z.string(),
     audioUrl: httpsUrl(),
     duration: z.number().optional(),
-    createdAt: FirestoreTimestampSchema,
+    createdAt: TimestampSchema,
     transcription: z.string().optional(),
     sentiment: z.enum(['Positive', 'Negative', 'Neutral']).optional(),
     aiSummary: z.string().optional(),

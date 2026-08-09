@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { PostRecordPublicSchema, AudioEmbedViewSchema, ViewerStateSchema } from 'shared/types/audio';
-import { FirestoreTimestampSchema } from 'shared/types/records';
+import { TimestampSchema } from 'shared/types/records';
 import { ProfileViewSchema } from 'shared/types/views';
 import type { PromptView, ReplyView, ProfileView } from 'shared/types/views';
 
@@ -54,7 +54,7 @@ const AntiphonyPostViewSchema = z.object({
 /** The BFF composes prompts with its own `replyCount`/`lastReplyAt` app-state. */
 export const PromptSummaryWireSchema = AntiphonyPostViewSchema.extend({
     replyCount: z.number().int().min(0).default(0),
-    lastReplyAt: FirestoreTimestampSchema.optional(),
+    lastReplyAt: TimestampSchema.optional(),
 });
 type PromptSummaryWire = z.infer<typeof PromptSummaryWireSchema>;
 

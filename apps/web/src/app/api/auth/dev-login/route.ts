@@ -41,10 +41,9 @@ export async function POST(request: NextRequest) {
         return new NextResponse('Not Found', { status: 404 });
     }
 
-    // Dynamic imports keep the firebase-admin SDK out of the prod bundle.
-    // Both modules are evaluated only when isDev && useEmulators.
+    // Dynamic import keeps the firebase-admin SDK out of the prod bundle —
+    // evaluated only when isDev && useEmulators.
     const { getAdminAuth, getAdminDb } = await import('@/lib/firebase/admin');
-    const { firestore } = await import('firebase-admin');
 
     try {
         const adminAuth = getAdminAuth();
@@ -75,7 +74,10 @@ export async function POST(request: NextRequest) {
             await userDocRef.set({
                 id: TEST_USER.uid,
                 handle: TEST_USER.handle,
-                createdAt: firestore.Timestamp.now(),
+                // A plain Date, not `firestore.Timestamp.now()` — the admin SDK
+                // stores it as a Timestamp either way, and this keeps the route
+                // free of a direct firebase-admin import.
+                createdAt: new Date(),
             });
             // Store PII in private subcollection only
             await db.collection('users').doc(TEST_USER.uid)

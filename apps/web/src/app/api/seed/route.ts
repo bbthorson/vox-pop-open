@@ -21,9 +21,12 @@ export async function GET(request: NextRequest) {
     const rateLimitResult = await rateLimit(request, RATE_LIMITS.auth);
     if (rateLimitResult) return rateLimitResult;
 
-    // Dynamic imports — firebase-admin only loaded in dev/test.
+    // Dynamic import — firebase-admin only loaded in dev/test.
+    //
+    // Seed dates are plain `Date`s rather than `firestore.Timestamp`: the admin
+    // SDK stores either as a Timestamp, and this keeps the route from importing
+    // firebase-admin directly.
     const { getAdminDb } = await import('@/lib/firebase/admin');
-    const { firestore } = await import('firebase-admin');
 
     try {
         const adminDb = getAdminDb();
@@ -35,7 +38,7 @@ export async function GET(request: NextRequest) {
         await adminDb.collection('users').doc(userId).set({
             id: userId,
             handle: handle,
-            createdAt: firestore.Timestamp.fromDate(new Date('2026-01-01')),
+            createdAt: new Date('2026-01-01'),
         }, { merge: true });
         // Store PII in private subcollection only
         await adminDb.collection('users').doc(userId)
@@ -51,7 +54,7 @@ export async function GET(request: NextRequest) {
         ];
         for (const r of repliers) {
             await adminDb.collection('users').doc(r.id).set({
-                id: r.id, handle: r.handle, createdAt: firestore.Timestamp.fromDate(new Date('2026-01-15')),
+                id: r.id, handle: r.handle, createdAt: new Date('2026-01-15'),
             }, { merge: true });
             if (r.phone) {
                 await adminDb.collection('users').doc(r.id)
@@ -69,7 +72,7 @@ export async function GET(request: NextRequest) {
         for (const p of prompts) {
             await adminDb.collection('prompts').doc(p.id).set({
                 id: p.id, authorId: userId, title: p.title, description: p.desc,
-                audioUrl: testAudio, createdAt: firestore.Timestamp.fromDate(new Date(p.date)), status: p.status, replyCount: p.replyCount,
+                audioUrl: testAudio, createdAt: new Date(p.date), status: p.status, replyCount: p.replyCount,
                 waveformPeaks: Array.from({ length: 40 }, () => +(Math.random() * 0.7 + 0.15).toFixed(2)),
             });
         }
@@ -86,7 +89,7 @@ export async function GET(request: NextRequest) {
         for (const r of replies) {
             await adminDb.collection('replies').doc(r.id).set({
                 id: r.id, promptId: r.promptId, authorId: r.authorId,
-                audioUrl: testAudio, createdAt: firestore.Timestamp.fromDate(new Date(r.date)), status: 'live',
+                audioUrl: testAudio, createdAt: new Date(r.date), status: 'live',
                 transcription: r.text, isRead: r.read, notes: r.notes || '',
             });
         }
@@ -99,7 +102,7 @@ export async function GET(request: NextRequest) {
         ];
         for (const crm of crmData) {
             await adminDb.collection('users').doc(userId).collection('crm').doc(crm.handle).set({
-                notes: crm.notes, tags: crm.tags, lastUpdated: firestore.Timestamp.now(),
+                notes: crm.notes, tags: crm.tags, lastUpdated: new Date(),
             });
         }
 

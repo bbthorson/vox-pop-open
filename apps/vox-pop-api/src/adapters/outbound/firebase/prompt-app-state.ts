@@ -31,7 +31,7 @@ type PromptStatus = 'live' | 'archived';
 interface PromptAppState {
     replyCount: number;
     /** Converted to a plain `Date` at the read boundary — matches
-     *  `FirestoreTimestampSchema`'s output type, so callers can hand this
+     *  `TimestampSchema`'s output type, so callers can hand this
      *  straight to a Zod-validated response without a raw Firestore
      *  `Timestamp` leaking into the API contract. */
     lastReplyAt?: Date;
