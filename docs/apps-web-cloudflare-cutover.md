@@ -1,0 +1,364 @@
+# apps/web → Cloudflare Workers cutover
+
+Runbook for moving the inbox dashboard (`apps/web`, `inbox.voxpop.audio`) off
+Firebase App Hosting and onto Cloudflare Workers via the OpenNext adapter.
+
+**Status (2026-08-08): planned, not executed.** Feasibility was established by
+three spikes (§ Feasibility evidence). Nothing in this document has been run
+against production.
+
+**Why this move:** `apps/web` is the last App Hosting backend. `apps/public` and
+`apps/embed` are already Workers-with-static-assets deployed by Workers Builds.
+Completing the move retires a whole deploy system, a second secret store, and
+the always-warm `minInstances: 1` instance that App Hosting bills around the
+clock for a single-creator inbox.
+
+**The strategic frame:** this is a waypoint, not a destination. The BFF
+(`apps/vox-pop-api`, Cloud Run) and Antiphony are both intended for Cloudflare
+eventually, at which point the cross-cloud hop this cutover introduces closes
+again. Its measured cost in the meantime is ~10–17ms on a normal dashboard
+render (§ Feasibility evidence), which is why it is not worth an interim
+Cloud Run migration to avoid.
+
+---
+
+## The shape of the change
+
+**DNS is the switch. Everything before it is additive and invisible to
+production.** You can build, deploy, and fully validate a Worker on a
+`*.workers.dev` URL while `inbox.voxpop.audio` keeps serving from App Hosting,
+untouched. The cutover is one record; the rollback is that record restored.
+
+Do the phases in order. Phases 1–3 are safe at any time. Phase 4 is the only
+one users can see.
+
+---
+
+## Phase 0 — Record the rollback anchor
+
+Before touching anything, write these down. They are the undo button.
+
+| Fact | Value (verified 2026-08-08) |
+|---|---|
+| Current DNS | `inbox.voxpop.audio. 300 IN A 35.219.200.205` (DNS-only, not proxied) |
+| TTL | 300s — propagation each way is ≤5 min |
+| Zone nameservers | `neil.ns.cloudflare.com`, `nataly.ns.cloudflare.com` (already Cloudflare) |
+| App Hosting backend | `projects/vox-pop-simple/locations/us-east4/backends/vox-pop` |
+| Backing Cloud Run svc | `projects/606365996287/locations/us-east4/services/vox-pop` |
+| Rollout policy | auto-deploys from `master` |
+
+The zone already being on Cloudflare is what makes this cheap: adding a Custom
+Domain to the Worker rewrites the record and provisions the cert in one step,
+with no registrar involvement.
+
+---
+
+## Phase 1 — Build configuration (no production effect)
+
+Three in-repo changes. None of them alter what App Hosting builds or serves, so
+they can land on `master` well ahead of the cutover.
+
+### 1a. `apps/web/open-next.config.ts`
+
+```ts
+import { defineCloudflareConfig } from '@opennextjs/cloudflare';
+
+export default defineCloudflareConfig();
+```
+
+Defaults only — no incremental-cache, tag-cache, or queue bindings. The inbox is
+fully dynamic and session-scoped and uses no ISR, so there is nothing to cache
+in R2/KV. Add bindings only if that changes.
+
+### 1b. `apps/web/wrangler.jsonc`
+
+```jsonc
+{
+  "name": "vox-pop-web",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-01-14",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" }
+}
+```
+
+`nodejs_compat` is **required**, not optional: the AT Proto OAuth dependency
+tree imports `node:crypto`, `node:dns/promises`, and `node:net`. All three
+resolve under the flag (verified), but without it the Worker fails at startup.
+
+### 1c. Split the build script — the non-obvious one
+
+`apps/web`'s current `build` ends with the App Hosting flattening dance:
+
+```
+… && cp -r .next/standalone/apps/web/. .next/standalone/ && rm -rf .next/standalone/apps && …
+```
+
+OpenNext runs the package's **own** `build` script and then reads
+`.next/standalone/apps/web/.next/server/pages-manifest.json` — precisely the
+path that dance deletes. The failure is a bare `ENOENT` that names the symptom,
+not the cause. Leave `build` alone (App Hosting still needs it until Phase 6)
+and add:
+
+```jsonc
+"build:packages:web": "npm run build -w @vox-pop/design-tokens && npm run build -w @vox-pop/shared && npm run build -w @vox-pop/ui && npm run build -w @vox-pop/embed-ui",
+"build:cf": "npm --prefix ../.. run build:packages:web && next build && opennextjs-cloudflare build --skipNextBuild"
+```
+
+Two deliberate details, both mirroring [`apps/public/README.md`](../apps/public/README.md):
+
+- **A scoped package build, not the root `build:packages`.** Workers Builds runs
+  a *scoped* `npm clean-install` from the root directory, so `hosted` — which
+  `apps/web` does not depend on — may not have its dependencies installed at
+  all. Building it would fail the deploy.
+- **`--skipNextBuild`.** `next build` is run explicitly by `build:cf` so the
+  flattening dance never executes.
+
+> **Always clean-build.** A stale `.next` from a prior App Hosting-shaped build
+> produces the same `ENOENT` for a different reason and sends you chasing the
+> wrong thing. `rm -rf .next .open-next` first.
+
+### 1d. Add the adapter
+
+```bash
+npm install --save-dev --workspace @vox-pop/web @opennextjs/cloudflare
+```
+
+---
+
+## Phase 2 — Environment and secrets
+
+**The riskiest phase.** DNS is trivially reversible; a missed build-time
+variable bakes `undefined` into the bundle and looks fine until someone hits the
+feature that needs it.
+
+App Hosting's `availability` field maps to **two different places** on
+Cloudflare, and the distinction is load-bearing:
+
+| App Hosting `availability` | Cloudflare home | Why |
+|---|---|---|
+| `BUILD` | Workers Builds → **Build variables** (dashboard) | `NEXT_PUBLIC_*` are inlined into the client bundle at build time; a runtime var is too late |
+| `RUNTIME`, non-secret | `wrangler.jsonc` → `vars` | committed to git |
+| `RUNTIME`, secret | `npx wrangler secret put <NAME>` | never committed |
+| both | set in **both** places | |
+
+With `nodejs_compat` and a `compatibility_date` ≥ 2025-04-01, Workers
+auto-populates `process.env` from vars + secrets, so all the existing
+`process.env.X` reads in `packages/web-api` work unchanged. No adapter shim.
+
+### Full inventory
+
+Source: [`apphosting.yaml`](../apphosting.yaml) (base) +
+[`apphosting.web.yaml`](../apphosting.web.yaml) (web override).
+
+| Variable | Kind | App Hosting | → Cloudflare |
+|---|---|---|---|
+| `NEXT_PUBLIC_FIREBASE_API_KEY` | secret | BUILD, RUNTIME | Build var + `wrangler secret` |
+| `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` | secret | BUILD, RUNTIME | Build var + `wrangler secret` |
+| `NEXT_PUBLIC_FIREBASE_PROJECT_ID` | secret | BUILD, RUNTIME | Build var + `wrangler secret` |
+| `NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET` | secret | BUILD, RUNTIME | Build var + `wrangler secret` |
+| `NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID` | secret | BUILD, RUNTIME | Build var + `wrangler secret` |
+| `NEXT_PUBLIC_FIREBASE_APP_ID` | secret | BUILD, RUNTIME | Build var + `wrangler secret` |
+| `NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID` | secret | BUILD, RUNTIME | Build var + `wrangler secret` |
+| `NEXT_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN` | secret | *(none listed)* | Build var — debug only, safe to drop |
+| `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` | secret | BUILD, RUNTIME | Build var + `wrangler secret` |
+| `NEXT_PUBLIC_FCM_VAPID_KEY` | secret | BUILD, RUNTIME | Build var + `wrangler secret` |
+| `SESSION_ENCRYPTION_KEY` | secret | RUNTIME | `wrangler secret` — **⚠️ see below** |
+| `SYSTEM_AUTH_TOKEN` | secret | RUNTIME | `wrangler secret` |
+| `NEXT_PUBLIC_BASE_URL` | `https://inbox.voxpop.audio` | BUILD | Build var — **⚠️ see Phase 3** |
+| `NEXT_PUBLIC_PUBLIC_BASE_URL` | `https://voxpop.audio` | BUILD, RUNTIME | Build var + `vars` |
+| `NEXT_PUBLIC_APP_DOMAIN` | `voxpop.audio` | BUILD, RUNTIME | Build var + `vars` |
+| `NEXT_PUBLIC_VOXPOP_API_BASE_URL` | Cloud Run BFF URL | BUILD, RUNTIME | Build var + `vars` |
+| `VOXPOP_API_BASE_URL` | Cloud Run BFF URL | RUNTIME | `vars` — required, no fallback |
+| `NEXT_PUBLIC_TELEPHONY_BASE_URL` | Cloud Run telephony URL | BUILD, RUNTIME | Build var + `vars` |
+| `NEXT_PUBLIC_MASTER_PROMPT_ID` | `master-prompt-id` | BUILD, RUNTIME | Build var + `vars` |
+| `NEXT_PUBLIC_MASTER_USER_ID` | `master-user-id` | BUILD, RUNTIME | Build var + `vars` |
+| `NEXT_PUBLIC_DEMO_HANDLE` | `voxpop.audio` | BUILD, RUNTIME | Build var + `vars` |
+| `NEXT_PUBLIC_DEMO_PROMPT_ID` | `3mi5a5dynk2n3` | BUILD, RUNTIME | Build var + `vars` |
+| `TRUSTED_PROXY_HOPS` | *(unset — defaults to 2)* | — | **`vars: "0"` — ⚠️ see below** |
+| `APP_HOSTING_OPTIONS` | `{"env":"production"}` | BUILD, RUNTIME | **Drop** — App Hosting-only |
+| `GCLOUD_PROJECT` | `vox-pop-simple` | RUNTIME | **Drop** — nothing reads it post-`firebase-admin` |
+| `VOXPOP_BUILD_WORKSPACE` | `web` | BUILD | **Drop** — the build command selects the workspace |
+| `ADMIN_SERVICE_ACCOUNT_JSON` | secret | BUILD, RUNTIME | **Drop after verifying** — see below |
+
+### ⚠️ `TRUSTED_PROXY_HOPS` must change to `0`
+
+This is the item most likely to be silently wrong after cutover, and it is
+security-relevant.
+
+[`packages/web-api/rate-limit.ts`](../packages/web-api/rate-limit.ts) derives the
+client IP by taking the entry `TRUSTED_PROXY_HOPS` positions in from the right
+of `X-Forwarded-For`. It defaults to **2**, tuned to App Hosting's exact ingress
+chain (`<client>, <GCLB 35.219.x>, <GFE 192.178.13.x>`, confirmed 2026-07-21).
+
+Cloudflare's ingress has no such chain — the Worker sees a single-entry XFF, and
+`CF-Connecting-IP` is the canonical client-IP header. Leaving the default at 2
+on Workers will read past the start of the list and yield `unknown`, which
+buckets **every request together**. The file's own comments record what that
+costs: it makes `auth` (5/min) and `burst` (20/min) *effectively global*.
+
+Set `TRUSTED_PROXY_HOPS: "0"` in `vars`, then confirm against the
+`[rate-limit] xff diagnostic` log line before trusting it.
+
+Note also that `rate-limit.ts` says this value "must stay in step with
+`apps/vox-pop-api/src/lib/client-ip.ts` — both sides share the same ingress."
+**After this cutover that is no longer true.** apps/web is behind Cloudflare;
+the BFF stays behind GCLB+GFE on Cloud Run. Update that comment in the same PR
+or it will mislead the next person.
+
+### ⚠️ `SESSION_ENCRYPTION_KEY` must carry over byte-identical
+
+It is the AES-256-GCM key for AT Proto DPoP session blobs
+([`session-crypto.ts`](../apps/web/src/lib/atproto/session-crypto.ts)). A
+different value does not error — it silently fails to decrypt, and the session
+store treats that as corruption and deletes the record. Every creator's linked
+Bluesky account would need re-linking.
+
+### `ADMIN_SERVICE_ACCOUNT_JSON` — verify, then drop
+
+`firebase-admin` is unreachable from production: the three routes that import it
+(`auth/dev-login`, `auth/e2e-login`, `seed`) short-circuit on a `NODE_ENV` guard
+before their dynamic import, and `next.config.mjs` ignores the package entirely
+on production server builds. This is the most privileged credential in the set —
+do not copy it to a new platform on the assumption it might be needed. Confirm
+the guards still hold, then leave it behind.
+
+---
+
+## Phase 3 — Validate on `*.workers.dev`
+
+Deploy and exercise the app against the **real** BFF before any DNS change.
+
+### ⚠️ The OAuth `client_id` trap
+
+`buildAtprotoClientMetadata()` derives `client_id` from `NEXT_PUBLIC_BASE_URL`.
+With the production value, the metadata served from a `workers.dev` origin will
+claim `client_id: https://inbox.voxpop.audio/...` while being served from
+somewhere else — the PDS rejects that mismatch and login fails.
+
+To test the flow end-to-end pre-cutover, temporarily set `NEXT_PUBLIC_BASE_URL`
+to the `workers.dev` URL so the metadata is self-consistent, then **flip it back
+before Phase 4**. Sessions linked under the temporary `client_id` will not carry
+over; that is expected and fine for a test.
+
+### Checklist
+
+- [ ] `/login` renders (fonts, Tailwind, branding)
+- [ ] `/api/v1/atproto/client-metadata.json` returns correct `client_id` + both redirect URIs
+- [ ] **Full AT Proto login round trip** — authorize → callback → session. This is the least-proven path (§ Feasibility evidence).
+- [ ] Authenticated dashboard renders with real BFF data
+- [ ] Create-prompt and create-reply write paths
+- [ ] FCM push registration (the one live Firebase browser consumer)
+- [ ] Rate-limit diagnostic log shows a real client IP, not `unknown` or a Cloudflare range
+- [ ] Middleware redirects (`/dashboard/*` → `/*`, `/docs` → docs site)
+
+---
+
+## Phase 4 — Cutover
+
+1. Confirm `NEXT_PUBLIC_BASE_URL` is back to `https://inbox.voxpop.audio` and
+   the Worker has been rebuilt with it.
+2. Worker → Settings → Domains & Routes → **Add Custom Domain** →
+   `inbox.voxpop.audio`.
+3. Cloudflare replaces the A record and provisions the certificate. ≤5 min at
+   TTL 300.
+4. **Leave the App Hosting backend running.** It costs a little and it is the
+   rollback path.
+
+App Hosting will begin reporting its custom-domain checks as failing. Expected —
+it no longer owns the record.
+
+---
+
+## Phase 5 — Rollback
+
+If anything is wrong, in either order:
+
+1. Remove the Custom Domain from the Worker.
+2. Re-create `inbox.voxpop.audio A 35.219.200.205` as **DNS-only** (grey cloud,
+   not proxied — it points at Google infrastructure).
+
+≤5 min. Because the backend was never stopped, it resumes serving immediately.
+No data migrates in this cutover, so there is nothing to reconcile.
+
+---
+
+## Phase 6 — Decommission (only after a soak)
+
+Give it at least a full weekly traffic cycle. Then:
+
+- [ ] Delete the App Hosting backend `vox-pop`
+- [ ] Delete [`apphosting.yaml`](../apphosting.yaml) and [`apphosting.web.yaml`](../apphosting.web.yaml)
+- [ ] Remove the `apphosting` block from [`firebase.json`](../firebase.json)
+- [ ] Remove the standalone copy-dance from `apps/web`'s `build` script; `build:cf` becomes `build`
+- [ ] Remove `output: 'standalone'` from `next.config.mjs` if nothing else needs it
+- [ ] Delete orphaned Secret Manager entries (including `FIREBASE_SERVER_API_KEY`, already flagged unused in `apphosting.yaml`)
+- [ ] Remove the stale `inbox.voxpop.phonicfactory.com` custom domain — it sits in `HOST_UNHOSTED` / `CERT_EXPIRING_SOON` on the backend
+- [ ] Update [`CLAUDE.md`](../CLAUDE.md) and [`specs/architecture.md`](../specs/architecture.md)
+
+---
+
+## What does *not* change
+
+Worth stating plainly, because these are the things that sound risky and are
+not:
+
+- **The hostname.** `inbox.voxpop.audio` throughout — so the AT Proto
+  `client_id` is unchanged (no PDS re-registration), session cookies keep
+  working, and every share link and canonical URL still resolves.
+- **The BFF.** Still Cloud Run, still `us-east4`, unmodified.
+- **Linked Bluesky sessions**, provided `SESSION_ENCRYPTION_KEY` carries over.
+- **Firestore, Storage, Cloud Functions, telephony.** Untouched.
+
+---
+
+## Feasibility evidence
+
+Three spikes, 2026-08-08. All artifacts were throwaway; none of this is
+committed except the `session-crypto` rewrite.
+
+| Question | Result |
+|---|---|
+| Does the AT Proto cluster run on workerd? | **Yes, with one shim.** `node:crypto`, `node:dns/promises`, `node:net` all work under `nodejs_compat`; both handle resolvers (DNS *and* DoH) resolve; ES256 DPoP keypairs generate. |
+| Blocker | `redirect: 'error'`, which workerd rejects **at `new Request()` construction** — so `NodeOAuthClient`'s injectable `fetch` option cannot fix it. Needs a global `Request`/`fetch` shim (map `error`→`manual`, restore rejecting semantics at fetch time via a `WeakSet`). With it, `authorize()` completes against `bsky.social` on stock defaults. |
+| Does it build? | **Yes.** `output: 'standalone'` did not need removing; monorepo auto-detected. |
+| Bundle size | **1.78 MB gzipped** (9.0 MB raw) against a 10 MB compressed limit — ~18% of budget. |
+| Does it serve? | **Yes.** `/login` rendered correctly; `/api/v1/atproto/client-metadata.json` returned valid metadata. |
+| Latency cost | **~10–17ms** per render. Measured from Cloudflare PoP EWR: Worker→BFF 20–25ms median vs. intra-region App Hosting (est. 5–15ms). The dashboard is fan-out, not a waterfall — `/` is **1** sequential BFF round trip, deep links are 3. For scale, the BFF's own Antiphony hop is 44ms. |
+
+### Not yet proven
+
+- The OAuth **callback / token-exchange / refresh** paths — only `authorize()`
+  was exercised.
+- An **authenticated dashboard render** against the real BFF (the build was
+  validated against a placeholder API base).
+- `next/image` optimization — Next's optimizer does not run on Workers; expect
+  to need `unoptimized: true` or a custom loader. `remotePatterns` currently
+  lists only `picsum.photos` and `firebasestorage.googleapis.com`.
+- Behaviour on **deployed** Cloudflare rather than `wrangler dev`.
+- The **global `Request` shim** is a monkey-patch. It only alters requests that
+  explicitly asked for `redirect: 'error'`, but it wraps every `fetch` in the
+  isolate. In `apps/web` it should live in `instrumentation.ts` so it installs
+  before anything else runs.
+
+### Latency caveat for a global audience
+
+Workers run near the *viewer*. EWR is ~300km from `us-east4`, so the measured
+20ms is close to a best case and valid for a US-East user. A European viewer's
+Worker runs in Frankfurt, making every BFF call a ~90ms transatlantic hop — at
+depth 3 that is ~300ms, not 50ms. App Hosting, pinned to `us-east4`, makes a
+distant user pay the long haul *once* for the HTML and then serves BFF calls
+intra-region. Smart Placement resolves this by relocating the Worker next to the
+BFF, at the cost of the edge proximity. Irrelevant for a single-creator inbox;
+watch it if the audience globalises before the BFF moves.
+
+---
+
+## Related
+
+- [`apps/public/README.md`](../apps/public/README.md) — the Workers Builds
+  pattern this follows, including the scoped-clean-install gotcha
+- [`apps/embed/wrangler.jsonc`](../apps/embed/wrangler.jsonc) — assets-only
+  Worker, and why Workers over Pages
+- [`docs/local-dev.md`](./local-dev.md)
+- [`specs/architecture.md`](../specs/architecture.md)

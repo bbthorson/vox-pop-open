@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server';
-import { randomBytes } from 'node:crypto';
 import logger from '@vox-pop/web-api/logger';
 
 /**
@@ -15,6 +14,23 @@ import logger from '@vox-pop/web-api/logger';
  */
 
 const SYSTEM_CALL_TIMEOUT_MS = 5_000;
+
+/**
+ * 32 bytes of CSPRNG entropy, base64url-encoded.
+ *
+ * WebCrypto + `btoa` rather than `node:crypto`'s `randomBytes(…).toString(
+ * 'base64url')`, matching `session-crypto.ts`: these two modules were the only
+ * `node:crypto` importers left in apps/web's server path, and keeping the AT
+ * Proto OAuth cluster on web-standard primitives means it carries no runtime
+ * assumption beyond "has WebCrypto".
+ */
+function randomBase64Url(byteLength: number): string {
+    const bytes = crypto.getRandomValues(new Uint8Array(byteLength));
+    return btoa(String.fromCharCode(...bytes))
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_')
+        .replace(/=+$/, '');
+}
 
 /**
  * Deep-link target for the mobile handoff.
@@ -115,7 +131,7 @@ export async function storeHandoffCode(
     const systemToken = process.env.SYSTEM_AUTH_TOKEN;
     if (!base || !systemToken) return { ok: false, reason: 'misconfig' };
 
-    const code = randomBytes(32).toString('base64url');
+    const code = randomBase64Url(32);
     const url = `${base.replace(/\/$/, '')}/api/v1/system/atproto-handoff/${encodeURIComponent(code)}`;
 
     let res: Response;

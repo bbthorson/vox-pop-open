@@ -169,7 +169,7 @@ function createHttpSessionStore(): NodeSavedSessionStore {
             if (!envelope?.success || typeof ciphertext !== 'string') {
                 throw new Error('AT Proto session GET returned malformed envelope');
             }
-            const decrypted = decryptSession<NodeSavedSession>(ciphertext);
+            const decrypted = await decryptSession<NodeSavedSession>(ciphertext);
             if (!decrypted) {
                 // Tampered or wrong-key ciphertext. Surface as "no
                 // session" — the OAuth library will treat that the
@@ -185,7 +185,7 @@ function createHttpSessionStore(): NodeSavedSessionStore {
             return decrypted;
         },
         async set(key: string, value: NodeSavedSession) {
-            const ciphertext = encryptSession(value);
+            const ciphertext = await encryptSession(value);
             const res = await fetch(sessionUrl(key), {
                 method: 'PUT',
                 headers: { ...systemAuthHeader(), 'Content-Type': 'application/json' },
