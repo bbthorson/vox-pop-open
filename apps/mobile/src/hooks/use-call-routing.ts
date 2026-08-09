@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { applyExtensionChange } from '@vox-pop/shared/types/voicemail';
 import { useAuth } from '@/auth/AuthContext';
 import { queryKeys } from '@/lib/query-keys';
 import * as forwarding from '@/services/call-forwarding';
@@ -153,5 +154,63 @@ export function useVoicemailRouting() {
         queryKey: queryKeys.callRouting.voicemail(),
         queryFn: () => voicemail.fetchVoicemailRouting(),
         enabled: user != null,
+    });
+}
+
+/**
+ * Pin the prompt that greets callers — `null` follows the newest live prompt.
+ *
+ * The response is written straight into the routing cache rather than
+ * invalidated: the PUT echoes the new `defaultPromptId`, so a refetch would
+ * spend a request to learn what is already in hand, and the readout above it
+ * would flicker through a loading state on every change. `extensions` is
+ * carried over from the previous value — this route does not touch it, and
+ * dropping it would leave the cache asserting an empty extension map.
+ *
+ * Nothing is written optimistically. A rejected pin (403 on someone else's
+ * prompt) would otherwise show the wrong greeting until the error landed, and
+ * this is one tap on a screen whose entire job is reporting the truth.
+ */
+export function useSetDefaultVoicemailPrompt() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: (promptId: string | null) => voicemail.setDefaultVoicemailPrompt(promptId),
+        onSuccess: (defaultPromptId) => {
+            queryClient.setQueryData<VoicemailRouting>(
+                queryKeys.callRouting.voicemail(),
+                (previous) => ({ extensions: previous?.extensions ?? {}, defaultPromptId }),
+            );
+        },
+    });
+}
+
+/**
+ * Give a prompt a keypad code, or clear it.
+ *
+ * The cached map is rebuilt with `applyExtensionChange` — the shared mirror of
+ * the server's transaction — rather than merged. A merge would leave the
+ * prompt's OLD code in the local map after a reassignment, so the editor would
+ * show one prompt answering to two extensions until the next cold read.
+ */
+export function useSetPromptExtension() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: ({ promptId, extension }: { promptId: string; extension: string | null }) =>
+            voicemail.setPromptExtension(promptId, extension),
+        onSuccess: (result) => {
+            queryClient.setQueryData<VoicemailRouting>(
+                queryKeys.callRouting.voicemail(),
+                (previous) => ({
+                    defaultPromptId: previous?.defaultPromptId ?? null,
+                    extensions: applyExtensionChange(
+                        previous?.extensions ?? {},
+                        result.promptId,
+                        result.extension,
+                    ),
+                }),
+            );
+        },
     });
 }

@@ -132,6 +132,13 @@ export const apiClient = {
         });
     },
 
+    put<T>(path: string, body?: unknown): Promise<T> {
+        return request<T>(path, {
+            method: 'PUT',
+            body: body ? JSON.stringify(body) : undefined,
+        });
+    },
+
     delete<T>(path: string): Promise<T> {
         return request<T>(path, { method: 'DELETE' });
     },
@@ -160,6 +167,17 @@ export const apiClient = {
     async patchData<T>(path: string, body?: unknown): Promise<T> {
         const raw = await request<unknown>(path, {
             method: 'PATCH',
+            body: body != null ? JSON.stringify(body) : undefined,
+        });
+        return unwrapEnvelope<T>(raw);
+    },
+
+    async putData<T>(path: string, body?: unknown): Promise<T> {
+        const raw = await request<unknown>(path, {
+            method: 'PUT',
+            // `!= null` matters more here than on the other verbs: the voicemail
+            // default's body is `{ promptId: null }` to CLEAR a pin, and a
+            // truthiness check would drop it and send an empty PUT.
             body: body != null ? JSON.stringify(body) : undefined,
         });
         return unwrapEnvelope<T>(raw);

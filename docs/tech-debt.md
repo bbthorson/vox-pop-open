@@ -643,6 +643,15 @@ selection* feature, no new greeting media.
 (`ivr-service.ts:handleIncomingCall`) · write routes (`voicemail-config.ts`) ·
 shared schema · settings UI.
 
+The last two got a lot cheaper on 2026-08-09: the greeting + extension editors
+shipped on both clients, so "shared schema · settings UI" now means *extend*
+`packages/shared/types/voicemail.ts` (which already holds the resolution and
+eligibility rules both clients read) and add a third block to the Call-routing
+screen, rather than establishing either from scratch. An override map is the same
+shape of problem as `extensions` — a per-owner map, client-predicted validation,
+a cache rebuilt by a shared applier — so `applyExtensionChange` /
+`validateExtension` are the pattern to copy, not just the guard.
+
 **Open decisions before build:** precedence (caller-override > group > default);
 whether a personalized caller still sees the DTMF extension menu (probably yes —
 the override only changes the default they land on); E.164 normalization must

@@ -80,6 +80,11 @@ export function createAuthenticatedApi(tokenProvider: TokenProvider) {
                 api.patch<T>(path, body, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
             ),
 
+        put: <T = unknown>(path: string, body?: unknown, init?: RequestInit) =>
+            withAuth<T>((headers) =>
+                api.put<T>(path, body, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
+            ),
+
         delete: <T = unknown>(path: string, init?: RequestInit) =>
             withAuth<T>((headers) =>
                 api.delete<T>(path, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
@@ -110,6 +115,11 @@ export function createAuthenticatedApi(tokenProvider: TokenProvider) {
         patchData: <T = unknown>(path: string, body?: unknown, init?: RequestInit) =>
             withAuth<T>((headers) =>
                 api.patchData<T>(path, body, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
+            ),
+
+        putData: <T = unknown>(path: string, body?: unknown, init?: RequestInit) =>
+            withAuth<T>((headers) =>
+                api.putData<T>(path, body, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
             ),
 
         deleteData: <T = unknown>(path: string, init?: RequestInit) =>

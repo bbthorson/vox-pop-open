@@ -1,3 +1,4 @@
+import { MAX_EXTENSIONS } from '@vox-pop/shared/types/voicemail';
 import { getAdminDb, getAdmin } from '../../../lib/firebase-admin.js';
 
 /**
@@ -41,16 +42,14 @@ interface VoicemailRouting {
 }
 
 /**
- * Extensions are the caller's keypad input, so they're digits — nothing else
- * can be dialed. Bounded at 6 to keep the "enter it now followed by pound"
- * interaction humane, and to stop an owner minting an extension long enough to
- * be un-enterable.
+ * The extension format and cap now live in `@vox-pop/shared/types/voicemail`,
+ * because both settings clients need them to validate a code as it is typed.
+ *
+ * This module stays the ENFORCING half — a client check is a courtesy, and the
+ * transaction below is what actually holds the invariants — but there is one
+ * definition of what "a valid extension" means rather than three.
  */
-export const EXTENSION_PATTERN = /^[0-9]{1,6}$/;
-
-/** Hard cap on how many extensions one owner can mint — bounds both the doc
- *  size and the number of Antiphony hydration reads the IVR menu costs. */
-const MAX_EXTENSIONS = 20;
+export { EXTENSION_PATTERN } from '@vox-pop/shared/types/voicemail';
 
 function userAppStateCollection() {
     return getAdminDb().collection('user_app_state');

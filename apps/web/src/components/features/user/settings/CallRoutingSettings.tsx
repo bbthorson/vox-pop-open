@@ -1,12 +1,14 @@
 'use client';
 
 import React from 'react';
-import { CheckCircle } from 'lucide-react';
 import { APP_CONFIG } from '@vox-pop/web-api/config/app';
 import { getSettingsSection, settingsItemsFor } from 'shared/types/settings';
+import type { VoicemailPromptCandidate } from 'shared/types/voicemail';
 import CallForwardingSetup from '../CallForwardingSetup';
 import ChannelsOverview from '../ChannelsOverview';
-import { ComingSoon, HelpText, SettingsGroup, SettingsRow, SETTINGS_ICONS } from './primitives';
+import KeypadExtensions from './KeypadExtensions';
+import VoicemailPromptPicker from './VoicemailPromptPicker';
+import { ComingSoon, SettingsGroup, SettingsRow, SETTINGS_ICONS } from './primitives';
 
 /**
  * Call routing — the telephony inbound channel, at `/settings/calls`.
@@ -19,7 +21,14 @@ import { ComingSoon, HelpText, SettingsGroup, SettingsRow, SETTINGS_ICONS } from
  * address, and on a screen holding three things instead of sixteen there is no
  * density left to protect, so the toggle is gone.
  */
-export default function CallRoutingSettings({ handle }: { handle: string | null }) {
+export default function CallRoutingSettings({
+  handle,
+  prompts,
+}: {
+  handle: string | null;
+  /** The viewer's own prompts, fetched server-side — see VoicemailPromptPicker. */
+  prompts: readonly VoicemailPromptCandidate[];
+}) {
   const section = getSettingsSection('calls');
   const items = settingsItemsFor(section, 'web');
 
@@ -39,16 +48,15 @@ export default function CallRoutingSettings({ handle }: { handle: string | null 
         title="Voicemail prompt"
         description="What callers respond to when they reach your inbox by phone."
       >
-        {/* The default needs no configuring: the telephony service resolves the
-            creator's latest prompt at call time, so there is no stored binding
-            and no write path here. See specs/channels.md § Settings IA. */}
-        <div className="flex items-start gap-3 rounded-lg border border-border bg-muted/30 p-3">
-          <CheckCircle className="mt-0.5 h-4 w-4 flex-shrink-0 text-success" />
-          <div>
-            <p className="text-sm text-foreground">Callers respond to your latest prompt</p>
-            <HelpText>Automatically uses whichever prompt you published most recently — no setup needed.</HelpText>
-          </div>
-        </div>
+        <VoicemailPromptPicker prompts={prompts} />
+      </SettingsGroup>
+
+      <SettingsGroup
+        id="keypad-menu"
+        title="Keypad menu"
+        description="Give a prompt a code callers can dial to answer it directly."
+      >
+        <KeypadExtensions prompts={prompts} />
       </SettingsGroup>
 
       <SettingsGroup

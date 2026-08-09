@@ -5,13 +5,21 @@ import {
 import { AlertCircle, CheckCircle, Voicemail } from 'lucide-react-native';
 import React from 'react';
 import { SETTINGS_ICONS } from '@/components/settings-icons';
-import { useVoicemailRouting } from '@/hooks/use-call-routing';
+import { SheetPicker, type PickerOption } from '@/components/SheetPicker';
+import { useSetDefaultVoicemailPrompt, useVoicemailRouting } from '@/hooks/use-call-routing';
 import { useLivePrompt } from '@/hooks/use-prompts';
 import { useThemeColors } from '@/hooks/use-theme-colors';
-import { resolveVoicemailTarget, type VoicemailTarget } from '@/services/voicemail-wire';
+import {
+    FOLLOW_LATEST,
+    promptIdFromPickerValue,
+    resolveVoicemailTarget,
+    voicemailPromptChoices,
+    type VoicemailTarget,
+} from '@/services/voicemail-wire';
 import { ScrollView, Text, View } from '@/tw';
 import { CallForwardingSetup } from './CallForwardingSetup';
-import { ComingSoon, HelpText, SettingsGroup, SettingsRow } from './primitives';
+import { KeypadExtensions } from './KeypadExtensions';
+import { ComingSoon, Field, SettingsGroup, SettingsRow } from './primitives';
 
 /**
  * Call routing — the telephony inbound channel, at `/settings/calls`.
@@ -56,6 +64,13 @@ export function CallRoutingScreen({ section }: { section: SettingsSectionDescrip
             </SettingsGroup>
 
             <SettingsGroup
+                title="Keypad menu"
+                description="Give a prompt a code callers can dial to answer it directly."
+            >
+                <KeypadMenuSection />
+            </SettingsGroup>
+
+            <SettingsGroup
                 title="Call forwarding"
                 description="Send missed personal calls to your Vox Pop inbox. Private routing only — your number is never shown publicly."
             >
@@ -81,34 +96,95 @@ export function CallRoutingScreen({ section }: { section: SettingsSectionDescrip
 }
 
 /**
- * Which prompt a caller actually reaches.
+ * Which prompt a caller reaches, and the control that changes it.
  *
- * There is nothing to configure — pinning a prompt is the `comingSoon` item
- * below — so this is a status readout, and the whole value of it is that it
- * *reads* rather than assumes. `resolveVoicemailTarget` mirrors the server's
- * fallback so the prompt named here is the prompt telephony would play.
+ * Readout first, picker second, deliberately: the readout is true whether or
+ * not anything is pinned, and `resolveVoicemailTarget` mirrors the server's
+ * fallback so the prompt named is the prompt telephony would play. The picker
+ * is the override, and reads as one.
  */
 function VoicemailPromptStatus() {
     const { data: routing } = useVoicemailRouting();
     const { items, isLoading } = useLivePrompt();
+    const setDefault = useSetDefaultVoicemailPrompt();
 
     if (isLoading) {
         return <Text className="text-sm text-muted-foreground">Loading…</Text>;
     }
 
     const target = resolveVoicemailTarget(routing, items);
+    const defaultPromptId = routing?.defaultPromptId ?? null;
+    const choices = voicemailPromptChoices(items, defaultPromptId);
+
+    /**
+     * "Follow my latest" is always offered, even with nothing to follow: it is
+     * the state the account is already in, and hiding it would leave a picker
+     * that can be moved off the default but never back onto it.
+     */
+    const options: PickerOption[] = [
+        { value: FOLLOW_LATEST, label: 'Follow my latest prompt' },
+        ...choices.map((prompt) => ({
+            value: prompt.id,
+            label: prompt.status === 'archived' ? `${prompt.title} (archived)` : prompt.title,
+        })),
+    ];
 
     return (
         <View className="gap-3">
             <TargetCard target={target} />
-            {target.kind === 'latest' ? (
-                <HelpText>
-                    Automatically uses whichever prompt you published most recently — no setup
-                    needed.
-                </HelpText>
+
+            {/* Nothing to pin yet — the picker would offer one inert option. */}
+            {choices.length > 0 ? (
+                <Field
+                    label="Greeting"
+                    help={
+                        defaultPromptId
+                            ? 'Callers hear this prompt until you change it, even after you publish a newer one.'
+                            : 'Automatically uses whichever prompt you published most recently — no setup needed.'
+                    }
+                    error={setDefault.isError ? errorText(setDefault.error) : undefined}
+                >
+                    <SheetPicker
+                        accessibilityLabel="Voicemail greeting prompt"
+                        title="Greet callers with"
+                        value={defaultPromptId ?? FOLLOW_LATEST}
+                        options={options}
+                        // The sheet closes on select, so the pending write has
+                        // no spinner of its own; the readout above re-renders
+                        // from the cache the mutation seeds, which is the
+                        // confirmation that matters.
+                        onChange={(value) => setDefault.mutate(promptIdFromPickerValue(value))}
+                        testID="voicemail-default-picker"
+                    />
+                </Field>
             ) : null}
         </View>
     );
+}
+
+/**
+ * The keypad menu, once the prompt list has loaded.
+ *
+ * Split from the group so the editor never renders against an empty extension
+ * map it would read as "no codes assigned" — that would briefly offer to mint a
+ * code that is already taken.
+ */
+function KeypadMenuSection() {
+    const { data: routing, isLoading: routingLoading } = useVoicemailRouting();
+    const { items, isLoading } = useLivePrompt();
+
+    if (isLoading || routingLoading) {
+        return <Text className="text-sm text-muted-foreground">Loading…</Text>;
+    }
+
+    return <KeypadExtensions prompts={items} extensions={routing?.extensions ?? {}} />;
+}
+
+/** Prefer the server's message — a 403/404 says something specific. */
+function errorText(error: unknown): string {
+    return error instanceof Error && error.message
+        ? error.message
+        : 'Could not change your greeting.';
 }
 
 function TargetCard({ target }: { target: VoicemailTarget }) {

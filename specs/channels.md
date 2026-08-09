@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-07-21
+last_validated: 2026-08-09
 ---
 
 # Channels — inbound & outbound
@@ -64,7 +64,7 @@ Two facts make this a refactor, not a greenfield build:
 | :--- | :--- | :--- | :--- | :--- |
 | Web capture (public page + embed) | inbound | always-on; `apps/public` prompt page + `apps/embed` widget | n/a (no per-user config) | no |
 | Phone — responses (call forwarding + SIP) | inbound | `users/{uid}/private_data/call_forwarding` (`CallForwardingConfig`) **+** `users/{uid}/enrichment/sip` (`SipEnrichment`, derived) | `/users/me/call-forwarding`; SIP derived (`sip:handle@domain`) | one `telephony` connector. **SIP is an ingress *address* of this channel, not its own channel** (decided 2026-06-22) |
-| Phone voicemail (greeting → callers) | outbound | the IVR plays the user's inbox prompt + offers live prompts (`apps/telephony` `IvrService`) | telephony webhooks (`webhooks-sip`) | same `telephony` connector — **outbound face**; telephony is **bidirectional** (decided 2026-06-22) |
+| Phone voicemail (greeting → callers) | outbound | the IVR plays the user's default prompt + offers any prompt with a **keypad extension** (`apps/telephony` `IvrService`) | telephony webhooks (`webhooks-sip`) | same `telephony` connector — **outbound face**; telephony is **bidirectional** (decided 2026-06-22) |
 | Bluesky publishing | outbound | depends on linked identity (`profile.bluesky.{handle,did}`) | `/atproto/publish-prompt` (gated on `bluesky.did`, 409 if unlinked) | no |
 | Podcast feed (ingest) | inbound | `rssFeedUrl` on creator/org; parse primitive only | `POST /api/v1/rss/parse` (one-shot preview) | no — parse + URL storage exist; **continuous enrichment ingest not built** |
 | Prompts-as-feed (RSS) | outbound | always-on per handle | `apps/public/feeds/[handle]/rss` (built, **unsurfaced**) | no |
@@ -207,13 +207,20 @@ Both shipped into the registry + read-model.
 - **Telephony is *bidirectional*** — surfaced as **two rows sharing the connector**,
   the same "appears twice" pattern as Bluesky (identity vs. publishing):
   - **Inbound — "Phone":** voice responses reaching the inbox (forwarding + SIP).
-  - **Outbound — "Phone voicemail":** the IVR plays the user's **inbox prompt** as
-    the greeting and offers their live prompts as keypad options (`apps/telephony`
-    `IvrService`). That is the creator's prompt distributed by phone — a genuine
-    outbound surface, **not** `comingSoon`. Its state mirrors phone reachability;
-    a precise "is the inbox prompt set?" check is a Phase-2 refinement. Config (the
-    greeting *is* the inbox prompt) is managed via prompts, so there's no inline
-    Configure screen yet (`configurable: false`).
+  - **Outbound — "Phone voicemail":** the IVR plays the user's **default prompt**
+    as the greeting and offers any prompt the owner has given a **keypad
+    extension** (`apps/telephony` `IvrService`). That is the creator's prompt
+    distributed by phone — a genuine outbound surface, **not** `comingSoon`. Its
+    state mirrors phone reachability; a precise "is the greeting set?" check is a
+    Phase-2 refinement.
+
+    **Updated 2026-08-09:** the extensions are no longer positional (the old
+    1-2-3 menu over "their live prompts"); each prompt answers to an owner-chosen
+    1–6 digit code, `#`-terminated, and a prompt with no code is not offered.
+    Config is therefore no longer purely "managed via prompts" — the greeting and
+    the codes are edited on the Call-routing settings screen on both clients.
+    `configurable: false` on the descriptor is now stale and should flip when
+    Phase 2's control-plane writes land.
 
   Represented as two descriptors (one per direction) rather than one
   `direction: 'bidirectional'` entry, because the read-model buckets by direction
@@ -306,10 +313,23 @@ channels are **always-on, zero-config** (web capture) — they appear in the UI 
 > - **Inbound collapses to "Call routing"** (telephony): call forwarding + SIP
 >   *plus* a **voicemail prompt** section. Decided 2026-07-21: the default is the
 >   creator's **latest prompt**, resolved at call time by the telephony service —
->   **no stored binding, no write path** for the default case. Picking a specific
->   prompt and an **IVR tree** (menu → different prompts) are **"coming soon"**.
->   Only when those ship does a binding land on
->   `connector_configs/{uid}/items/telephony`.
+>   **no stored binding, no write path** for the default case.
+>
+>   **Updated 2026-08-09 — both follow-ons have shipped, on web *and* mobile.**
+>   Picking a specific prompt (`voicemail-pick-prompt`) and the keypad menu
+>   (`ivr`) are no longer `comingSoon`; the Call-routing screen now renders a
+>   greeting picker and a per-prompt extension editor over
+>   `PUT /api/v1/users/me/voicemail/{default,extension}`. The latest-prompt
+>   fallback is unchanged and still needs no binding — it is what an *unpinned*
+>   account resolves to.
+>
+>   The binding did **not** land on `connector_configs/{uid}/items/telephony` as
+>   this callout predicted. It lives on `user_app_state/{uid}.voicemail`
+>   (default prompt + `digits → postId` map), decided in Stream 4 F7 C so the
+>   IVR can fetch the whole menu in one point read and per-owner extension
+>   uniqueness falls out of the map key. See
+>   `specs/archive/stream4-f7-execution.md` and
+>   `apps/vox-pop-api/src/adapters/outbound/firebase/voicemail-routing.ts`.
 >
 > Near-term shipped IA is therefore **Profile / Account & security / Call
 > routing**. Everything below stays as the destination for when outbound

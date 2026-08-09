@@ -238,6 +238,9 @@ export const api = {
     patch: <T = unknown>(path: string, body?: unknown, init?: RequestInit) =>
         request<T>(path, { ...init, method: 'PATCH', body: body != null ? JSON.stringify(body) : undefined }),
 
+    put: <T = unknown>(path: string, body?: unknown, init?: RequestInit) =>
+        request<T>(path, { ...init, method: 'PUT', body: body != null ? JSON.stringify(body) : undefined }),
+
     delete: <T = unknown>(path: string, init?: RequestInit) =>
         request<T>(path, { ...init, method: 'DELETE' }),
 
@@ -270,6 +273,17 @@ export const api = {
         const raw = await request<unknown>(path, {
             ...init,
             method: 'PATCH',
+            body: body != null ? JSON.stringify(body) : undefined,
+        });
+        return unwrapEnvelope<T>(raw);
+    },
+
+    putData: async <T>(path: string, body?: unknown, init?: RequestInit): Promise<T> => {
+        const raw = await request<unknown>(path, {
+            ...init,
+            method: 'PUT',
+            // `!= null`, not truthiness: `{ promptId: null }` is a meaningful
+            // body (it CLEARS the voicemail pin) and must not be dropped.
             body: body != null ? JSON.stringify(body) : undefined,
         });
         return unwrapEnvelope<T>(raw);

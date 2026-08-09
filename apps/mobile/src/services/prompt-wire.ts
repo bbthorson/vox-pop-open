@@ -1,3 +1,4 @@
+import { newestLivePrompt } from '@vox-pop/shared/types/voicemail';
 import { z } from 'zod';
 import { postIdFromUri, toEpochMs } from './reply-wire';
 
@@ -98,12 +99,12 @@ export function toPromptItems(items: readonly PromptWire[]): PromptItem[] {
  * The free tier allows **one live prompt at a time**, shared between voicemail
  * greeting and the public prompt page (spec § 12, 2026-07-19; recorded in
  * `docs/feature-gates.md`). Mobile leans on that: the greeting a caller hears
- * is "your live prompt", so the app needs to name it. Newest wins if the
- * backend ever returns several, so a paid multi-prompt account degrades to a
- * sensible answer rather than an arbitrary one.
+ * is "your live prompt", so the app needs to name it.
+ *
+ * Delegates to `@vox-pop/shared` because voicemail's fallback resolution asks
+ * this same question, and web now asks it too — one implementation, or the
+ * greeting the picker reports and the greeting telephony plays drift apart.
  */
 export function findLivePrompt(items: readonly PromptItem[]): PromptItem | null {
-    const live = items.filter((p) => p.status === 'live');
-    if (live.length === 0) return null;
-    return live.reduce((newest, p) => (p.createdAt > newest.createdAt ? p : newest));
+    return newestLivePrompt(items);
 }

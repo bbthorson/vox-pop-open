@@ -1,6 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import type { PromptItem } from './prompt-wire';
-import { VoicemailRoutingSchema, resolveVoicemailTarget } from './voicemail-wire';
+import {
+    FOLLOW_LATEST,
+    VoicemailDefaultSchema,
+    VoicemailRoutingSchema,
+    promptIdFromPickerValue,
+    resolveVoicemailTarget,
+    voicemailPromptChoices,
+} from './voicemail-wire';
+
+/**
+ * The resolution and eligibility RULES are covered in
+ * `packages/shared/types/voicemail.test.ts`, where they now live. What is left
+ * for this file is mobile's side of the seam: the wire schemas, and that
+ * `PromptItem` actually satisfies the shared generic — a binding that would
+ * otherwise only be checked by tsc, and only until someone widened a type.
+ */
 
 function prompt(over: Partial<PromptItem> = {}): PromptItem {
     return {
@@ -31,63 +46,44 @@ describe('VoicemailRoutingSchema', () => {
     });
 });
 
-describe('resolveVoicemailTarget', () => {
+describe('VoicemailDefaultSchema', () => {
+    it('parses the PUT echo in both directions', () => {
+        expect(VoicemailDefaultSchema.parse({ defaultPromptId: 'p1' }).defaultPromptId).toBe('p1');
+        expect(VoicemailDefaultSchema.parse({ defaultPromptId: null }).defaultPromptId).toBeNull();
+    });
+
+    it('rejects a missing field rather than reading it as a cleared pin', () => {
+        // `undefined` and `null` mean opposite things here — "the server said
+        // something we don't understand" vs "there is no pin".
+        expect(() => VoicemailDefaultSchema.parse({})).toThrow();
+    });
+});
+
+describe('the shared rules, bound to PromptItem', () => {
     const older = prompt({ id: 'old', title: 'Older', createdAt: 1 });
     const newest = prompt({ id: 'new', title: 'Newest', createdAt: 2 });
 
-    it('names the newest live prompt when nothing is pinned', () => {
-        const target = resolveVoicemailTarget({ defaultPromptId: null, extensions: {} }, [
-            older,
-            newest,
-        ]);
-        expect(target).toEqual({ kind: 'latest', prompt: newest });
-    });
-
-    it('names the pinned prompt when one is set', () => {
-        const target = resolveVoicemailTarget({ defaultPromptId: 'old', extensions: {} }, [
-            older,
-            newest,
-        ]);
-        expect(target).toEqual({ kind: 'pinned', prompt: older });
-    });
-
-    it('resolves a pin to an archived prompt — archiving is not deleting', () => {
-        const archived = prompt({ id: 'arch', title: 'Archived', status: 'archived' });
-        const target = resolveVoicemailTarget({ defaultPromptId: 'arch', extensions: {} }, [
-            archived,
-            newest,
-        ]);
-        expect(target).toEqual({ kind: 'pinned', prompt: archived });
-    });
-
-    it('falls back to the newest live prompt when the pin no longer exists', () => {
-        // Mirrors the BFF's own rule: a deleted pin is not an error, it is a
-        // fallback — and the screen has to say so rather than name the ghost.
-        const target = resolveVoicemailTarget({ defaultPromptId: 'deleted', extensions: {} }, [
-            older,
-            newest,
-        ]);
-        expect(target).toEqual({ kind: 'stale-pin', prompt: newest });
-    });
-
-    it('reports nothing to answer with when there are no live prompts', () => {
-        expect(resolveVoicemailTarget({ defaultPromptId: null, extensions: {} }, [])).toEqual({
-            kind: 'none',
-        });
-        expect(
-            resolveVoicemailTarget({ defaultPromptId: 'deleted', extensions: {} }, [
-                prompt({ status: 'archived' }),
-            ]),
-        ).toEqual({ kind: 'none' });
-    });
-
-    it('treats an unreadable routing config as "nothing pinned"', () => {
-        // The read is allowed to fail — the fallback it would have described is
-        // what telephony does anyway.
-        expect(resolveVoicemailTarget(null, [newest])).toEqual({ kind: 'latest', prompt: newest });
-        expect(resolveVoicemailTarget(undefined, [newest])).toEqual({
+    it('resolves a target over mobile prompt items', () => {
+        expect(resolveVoicemailTarget({ defaultPromptId: null, extensions: {} }, [older, newest])).toEqual({
             kind: 'latest',
             prompt: newest,
         });
+        expect(resolveVoicemailTarget({ defaultPromptId: 'old', extensions: {} }, [older, newest])).toEqual({
+            kind: 'pinned',
+            prompt: older,
+        });
+    });
+
+    it('returns the items themselves as choices, not projections of them', () => {
+        // The screen reads `.title` and `.status` off what comes back, so the
+        // binding has to preserve identity rather than reshape.
+        expect(voicemailPromptChoices([older, newest], null)).toEqual([newest, older]);
+    });
+});
+
+describe('promptIdFromPickerValue', () => {
+    it('maps the sentinel to null and everything else through', () => {
+        expect(promptIdFromPickerValue(FOLLOW_LATEST)).toBeNull();
+        expect(promptIdFromPickerValue('p1')).toBe('p1');
     });
 });

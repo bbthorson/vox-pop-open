@@ -1,6 +1,6 @@
 ---
 status: design
-last_validated: 2026-07-19
+last_validated: 2026-08-09
 ---
 
 # Spec: Mobile App — the "phone + contacts replacement"
@@ -82,16 +82,25 @@ The entire call-to-inbox path this spec depends on exists today, end to end
 1. **Resolve the callee.** An incoming call reaches `apps/telephony` addressed by SIP handle,
    dedicated number (paid), or carrier `ForwardedFrom` (free).
 2. **Ask the BFF what a caller can reach.** `GET /api/v1/system/voicemail/routing` returns the
-   owner's default prompt + a keypad extension map over their other live prompts. Prompts are
+   owner's default prompt + a keypad extension map over their other prompts. Prompts are
    **Antiphony posts** (addressed by post id); which prompt an un-targeted call lands on is the
-   owner's configured choice via `PUT /api/v1/users/me/voicemail/{default,extension}` — routes the
-   mobile app is an explicitly anticipated client of.
+   owner's configured choice via `PUT /api/v1/users/me/voicemail/{default,extension}`.
 3. **The owner's prompt IS the greeting.** The default prompt's own audio (an Antiphony signed URL)
-   plays to the caller; extensions are offered for the owner's other prompts.
+   plays to the caller; a prompt the owner has assigned a **keypad extension** is additionally
+   offered ("For {title}, dial extension {digits}"), and a prompt with no code is not offered.
 4. **The voicemail becomes a reply post.** The recording is pulled from Twilio, uploaded through
    the BFF to Antiphony (content-addressed blob), and written as a reply post on the prompt —
    idempotent on `RecordingSid`. The caller's number resolves to the *same* uid Firebase phone-auth
    would mint on the web, so a voicemail and a later on-domain reply are one identity.
+
+> **Config UI shipped 2026-08-09 (both clients) — steps 2 and 3.** Those `PUT` routes had no caller
+> for months; the API was the whole contract. So routing had exactly one reachable state (the
+> newest-prompt fallback) and the extension map was permanently **empty**, which means the keypad
+> menu — fully implemented in `ivr-service.ts` this whole time — was never actually spoken to a
+> caller in production. `/settings/calls` on **apps/web and apps/mobile** now renders a greeting
+> picker and a per-prompt extension editor over them. The shared resolution and eligibility rules
+> live in `packages/shared/types/voicemail.ts`, so both clients describe the same caller experience
+> the server will actually deliver rather than each re-deriving the fallback.
 
 So the phases below stage only the remaining question: **how calls come to divert into that
 pipeline** from the user's device.
@@ -103,6 +112,12 @@ the default target; no extension menu), and makes **multiple simultaneous live p
 them the keypad extension menu — a paid affordance**. Enforced server-side in the BFF at prompt
 create (`POST /api/v1/prompts`) and un-archive (`PATCH /api/v1/prompts/{postId}/status`). Ships
 ungated per policy; recorded in [`docs/feature-gates.md`](../../docs/feature-gates.md).
+
+> The extension editor (2026-08-09) honours that policy literally: it is rendered for **every**
+> account rather than hidden behind tier, and states the limitation in its own copy — with a single
+> prompt the help text reads *"callers hear the menu once you have more than one prompt to choose
+> between"*. Nothing about the editor enforces the gate; the enforcement point is still prompt
+> create/un-archive, and that is still unbuilt.
 
 ### Phase 1 (build): rewrite *missed* calls
 

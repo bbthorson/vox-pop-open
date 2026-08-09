@@ -39,6 +39,7 @@ const entry = [
   'types/settings.ts',
   'types/storage.ts',
   'types/views.ts',
+  'types/voicemail.ts',
 ];
 
 const common: Options = {

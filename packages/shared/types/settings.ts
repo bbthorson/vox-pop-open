@@ -144,9 +144,10 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
             {
                 id: 'voicemail-prompt',
                 label: 'Voicemail prompt',
-                // The default needs no configuring: the telephony service
-                // resolves the creator's LATEST prompt at call time, so there is
-                // no stored binding. Only picking a specific prompt is unbuilt.
+                // Needs no configuring to work: with nothing pinned, telephony
+                // resolves the creator's newest live prompt at call time. This
+                // item is the readout of that resolution; the pin below is what
+                // overrides it.
                 blurb: 'What callers respond to when they reach your inbox by phone.',
                 icon: 'voicemail',
                 comingSoon: false,
@@ -157,7 +158,13 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
                 label: 'Pick a specific prompt instead',
                 blurb: 'Pin one prompt as the greeting rather than following your latest.',
                 icon: 'voicemail',
-                comingSoon: true,
+                // Both clients render this as a picker over
+                // `PUT /users/me/voicemail/default`; the shared resolution and
+                // eligibility rules are in ./voicemail.ts. Flipping this to
+                // false is what moved it out of both "On the roadmap" groups,
+                // so a client that keeps only the readout silently drops the
+                // row — the two must land together.
+                comingSoon: false,
                 platforms: ['web', 'mobile'],
             },
             {
@@ -194,7 +201,15 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
                 label: 'Route callers to different prompts',
                 blurb: 'A keypad menu that sends callers to the prompt they pick.',
                 icon: 'phone-forwarded',
-                comingSoon: true,
+                // The menu itself has been live in apps/telephony all along
+                // (`ivr-service.ts` reads the extension map, speaks the options
+                // and records against the dialed one) — what was missing was
+                // any way to PUT a code. Both clients now render that editor.
+                //
+                // Ships UNGATED per house policy, though it only does anything
+                // with ≥2 live prompts, which is `creator_pro`. See
+                // docs/feature-gates.md § One live prompt.
+                comingSoon: false,
                 platforms: ['web', 'mobile'],
             },
         ],
