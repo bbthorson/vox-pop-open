@@ -21,7 +21,34 @@ jobs:
         
     - name: Install dependencies
       run: npm ci
-      
+
+    # THESE TWO STEPS MUST STAY FIRST, immediately after `npm ci`.
+    #
+    # Nothing in CI ever ran a production build, so the only thing that
+    # exercised it was the deploy — after merge. #825 added bare
+    # `@vox-pop/shared` imports (the package resolves through `exports` into
+    # `dist/`, which no install step builds), and every deploy failed for six
+    # consecutive merges while CI stayed green the whole time. Production ran a
+    # build from before #825 for that entire window.
+    #
+    # The ordering is the whole point. `pretypecheck` and `pretest` both run
+    # `build:packages`, so once either has run, `packages/*/dist` exists and a
+    # build check below them would pass even with the dependency genuinely
+    # unbuildable from a clean checkout. Run from a bare `npm ci` these mirror
+    # what the deploys actually do:
+    #
+    #   - BFF first, with no dist anywhere: the Dockerfile is
+    #     `npm ci && cd apps/vox-pop-api && npm run build`, and esbuild bundles
+    #     the workspace from SOURCE via tsconfig path aliases. A bare import
+    #     with no matching alias fails here exactly as it does in Cloud Build.
+    #   - Then apps/web, which is what App Hosting runs (`npm run build`), and
+    #     which brings its own `prebuild` → `build:packages`.
+    - name: Build BFF (mirrors the Cloud Run Dockerfile, clean workspace)
+      run: npm run build -w @vox-pop/api
+
+    - name: Build apps/web (mirrors the App Hosting build)
+      run: npm run build
+
     - name: Run Lint
       run: npm run lint
 

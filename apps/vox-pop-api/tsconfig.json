@@ -17,6 +17,12 @@
             "shared/*": [
                 "../../packages/shared/*"
             ],
+            "@vox-pop/shared": [
+                "../../packages/shared/index.ts"
+            ],
+            "@vox-pop/shared/*": [
+                "../../packages/shared/*"
+            ],
             "@vox-pop/hosted/*": [
                 "../../packages/hosted/*"
             ],

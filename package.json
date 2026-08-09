@@ -17,6 +17,7 @@
     "predev:stack": "npm run build:packages",
     "pretypecheck": "npm run build:packages",
     "dev:stack": "npm run doctor && firebase emulators:exec --only auth,firestore,storage --project vox-pop-simple 'node apps/web/src/scripts/seed-dev-data.mjs && concurrently -k -n packages,bff,web,public \"npm run dev:packages\" \"PORT=8091 VOXPOP_USE_EMULATOR=true VOXPOP_ANTIPHONY_STUB=true GCLOUD_PROJECT=vox-pop-simple SYSTEM_AUTH_TOKEN=local-dev-system-secret-12345678 ALLOWED_ORIGINS=http://localhost:3000,http://localhost:3002 npm run dev -w @vox-pop/api\" \"npm run dev -w @vox-pop/web\" \"npm run dev -w @vox-pop/public\"'",
+    "prebuild": "npm run build:packages",
     "build": "node -e \"const ws = process.env.VOXPOP_BUILD_WORKSPACE || 'web'; require('child_process').execSync('npm run build -w @vox-pop/' + ws, {stdio: 'inherit'})\"",
     "pretest": "npm run build:packages",
     "test": "npm run test:eslint-rules && npm run test --workspaces --if-present",
