@@ -2,7 +2,6 @@ import { settingsSectionsFor, type SettingsSectionDescriptor } from '@vox-pop/sh
 import { Stack, useRouter } from 'expo-router';
 import { ChevronRight, LogOut } from 'lucide-react-native';
 import { useAuth } from '@/auth/AuthContext';
-import { LinkPhoneCard } from '@/components/LinkPhoneCard';
 import { SETTINGS_ICONS } from '@/components/settings-icons';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { Pressable, ScrollView, Text, View } from '@/tw';
@@ -22,9 +21,14 @@ import { Pressable, ScrollView, Text, View } from '@/tw';
  * rows-list hub is the pattern web adopted when its 900-line single-scroll
  * settings page was split up.
  *
- * `LinkPhoneCard` is the one *wired* thing here, and it sits above the rest on
- * purpose: with AT Protocol as the primary sign-in an account can have no phone
- * number, and every section below it is inert until one exists (§ 2, § 7).
+ * The hub is now **nothing but rows and sign-out**. `LinkPhoneCard` used to sit
+ * above them, because with AT Protocol as the primary sign-in an account can
+ * have no phone number at all and the sections below were inert until one
+ * existed (§ 2, § 7). That was a stopgap for a hub whose destinations were
+ * stubs: the number's actual home is Account & security, as two-factor, and
+ * Call routing explains it as the forwarding prerequisite. Both of those are
+ * built, so the card is one tap away in the place it belongs rather than
+ * rendered twice, two taps apart, under two different framings.
  *
  * Every row pushes at `/settings/{segment}`, served by
  * `app/settings/[segment].tsx` off the same descriptor list:
@@ -33,8 +37,10 @@ import { Pressable, ScrollView, Text, View } from '@/tw';
  *   - Call routing → built: voicemail-prompt status off BFF /users/me/voicemail
  *     (§ 2.0) and the forwarding setup/verify wizard against apps/telephony
  *     (§ 2.1). Screening (§ 6) is still a roadmap row.
- *   - Account & security → renders its descriptor items; controls wire up to
- *     BFF /users/me.
+ *   - Account & security → built: Bluesky identity + disconnect
+ *     (BFF /atproto/disconnect), two-factor phone, org memberships
+ *     (BFF /organizations), and deactivation (BFF /users/me/delete). Also where
+ *     an account without a phone number links one.
  */
 export default function SettingsScreen() {
     const { signOut } = useAuth();
@@ -58,8 +64,6 @@ export default function SettingsScreen() {
                     headerTintColor: colors.foreground,
                 }}
             />
-
-            <LinkPhoneCard />
 
             <View className="overflow-hidden rounded-xl border border-border">
                 {sections.map((section) => (

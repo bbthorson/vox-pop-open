@@ -1,0 +1,69 @@
+import { z } from 'zod';
+
+/**
+ * Account & security wire shapes — the pure half of `account.ts`.
+ *
+ * Split for the same reason as `voicemail-wire.ts` / `prompt-wire.ts`: the
+ * service module imports `apiClient`, which reaches
+ * `@react-native-firebase/auth`, and vitest has no React Native transform (see
+ * vitest.config.ts). Everything worth asserting on lives here.
+ *
+ * Only the organizations list needs a shape. The other two calls this screen
+ * makes — `POST /atproto/disconnect` and `POST /users/me/delete` — both answer
+ * `data: null`, so there is nothing to parse and nothing to mirror.
+ */
+
+/**
+ * One item of `GET /api/v1/organizations`, mirroring `OrganizationView` in
+ * `@vox-pop/shared`.
+ *
+ * Mirrored rather than imported, matching the other wire modules: the shared
+ * view carries the full `OrganizationRecord` — billing, Stripe ids,
+ * domain-verification tokens, a `createdAt` that is a Firestore timestamp in
+ * four possible encodings — and this screen renders four of those fields. A
+ * narrow schema means a change to the billing half of that record cannot break
+ * a membership list that never read it.
+ */
+export const OrganizationWireSchema = z.object({
+    record: z.object({
+        id: z.string(),
+        name: z.string(),
+        slug: z.string(),
+        avatarUrl: z.string().optional(),
+    }),
+    /**
+     * Absent when the BFF could not resolve the viewer's membership row. Web
+     * falls back to `'member'` for the same field; keeping the fallback
+     * identical is what stops the two clients from labelling one membership
+     * differently.
+     */
+    currentUserRole: z.enum(['owner', 'admin', 'member']).optional(),
+});
+export type OrganizationWire = z.infer<typeof OrganizationWireSchema>;
+
+/** The endpoint answers a bare array — no pagination envelope. */
+export const OrganizationListSchema = z.array(OrganizationWireSchema);
+
+/** The flattened shape the membership rows render, so no UI reaches through `record.`. */
+export interface OrganizationItem {
+    id: string;
+    name: string;
+    slug: string;
+    role: 'owner' | 'admin' | 'member';
+    avatarUrl: string | null;
+}
+
+/** Project one organization onto its render shape. Mirrors apps/web's `orgOptions` map. */
+export function toOrganizationItem(wire: OrganizationWire): OrganizationItem {
+    return {
+        id: wire.record.id,
+        name: wire.record.name,
+        slug: wire.record.slug,
+        role: wire.currentUserRole ?? 'member',
+        avatarUrl: wire.record.avatarUrl ?? null,
+    };
+}
+
+export function toOrganizationItems(list: readonly OrganizationWire[]): OrganizationItem[] {
+    return list.map(toOrganizationItem);
+}

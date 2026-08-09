@@ -5,9 +5,9 @@ import {
 } from '@vox-pop/shared/types/settings';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import React from 'react';
+import { AccountSettingsScreen } from '@/components/settings/AccountSettingsScreen';
 import { CallRoutingScreen } from '@/components/settings/CallRoutingScreen';
 import { ProfileSettingsScreen } from '@/components/settings/ProfileSettingsScreen';
-import { SettingsSectionStub } from '@/components/settings/SettingsSectionStub';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { Text, View } from '@/tw';
 
@@ -30,10 +30,8 @@ import { Text, View } from '@/tw';
  */
 
 /**
- * Section id → screen. Exhaustive by type.
- *
- * Account still renders from its descriptor until its controls land; swapping
- * it in is a one-line change here, which is the point of the map.
+ * Section id → screen. Exhaustive by type — adding a section to the registry
+ * without giving it a screen is a compile error, which is the point of the map.
  */
 const SECTION_SCREENS: Record<
     SettingsSectionId,
@@ -41,7 +39,7 @@ const SECTION_SCREENS: Record<
 > = {
     profile: () => <ProfileSettingsScreen />,
     calls: (section) => <CallRoutingScreen section={section} />,
-    account: (section) => <SettingsSectionStub section={section} />,
+    account: (section) => <AccountSettingsScreen section={section} />,
 };
 
 export default function SettingsSectionScreen() {

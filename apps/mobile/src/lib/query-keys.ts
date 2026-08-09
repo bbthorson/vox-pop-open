@@ -39,6 +39,14 @@ export const queryKeys = {
         instructions: () => ['call-routing', 'instructions'] as const,
         voicemail: () => ['call-routing', 'voicemail'] as const,
     },
+    /**
+     * The viewer's organization memberships. Keyed without a uid for the same
+     * reason `profile` is: one viewer per session, and sign-out clears the cache.
+     */
+    organizations: {
+        all: ['organizations'] as const,
+        mine: () => ['organizations', 'mine'] as const,
+    },
     prompts: {
         all: ['prompts'] as const,
         list: (filters?: Record<string, unknown>) =>
