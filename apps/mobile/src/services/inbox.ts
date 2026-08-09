@@ -1,5 +1,6 @@
-import { getDb, type InboxRow } from '@/db';
+import { getDb, type InboxRow, type ReplyInboxStatus } from '@/db';
 import { apiClient } from '@/lib/api-client';
+import { markLocalDirty, reconcileCachedRow, type LocalField } from './inbox-cache';
 import {
     buildFeedPath,
     buildFeedWhere,
@@ -7,7 +8,13 @@ import {
     orderRowsByIds,
     type InboxFilters,
 } from './inbox-query';
-import { ReplyFeedSchema, ReplySearchSchema, toInboxRows } from './reply-wire';
+import {
+    ReplyDownloadSchema,
+    ReplyFeedSchema,
+    ReplySearchSchema,
+    toInboxRows,
+    type ReplyDownload,
+} from './reply-wire';
 
 /**
  * Inbox service — voicemail (spec § 2, § 10).
@@ -68,6 +75,17 @@ import { ReplyFeedSchema, ReplySearchSchema, toInboxRows } from './reply-wire';
  * pull-to-refresh restarts the server walk at page 2. No rows are lost — they
  * are already cached and still rendered — the app just re-walks a cursor it had
  * already passed if you keep scrolling after a refresh.
+ *
+ * ── Write path shape ───────────────────────────────────────────────────────
+ *
+ * Every mutation is two separable halves: a synchronous local write against
+ * `inbox_cache` (`markRead`, `markUnread`, `setStatus`, `setNotes`) and a
+ * network push (`pushRead`, `pushUnread`, `pushStatus`, `pushNotes`). They are
+ * separate because React Query wants the local write in `onMutate` and the
+ * request in `mutationFn`; bundling them means the row does not change until the
+ * response comes back, which is exactly the latency an optimistic write exists
+ * to remove. `hooks/use-inbox.ts` composes them and owns rollback, and
+ * `inbox-cache.ts` owns the merge rules the local writes rely on.
  */
 
 /** Cached voicemails, newest first — the whole cache, unfiltered. */
@@ -91,35 +109,111 @@ export function listCachedFeed(filters: InboxFilters): InboxRow[] {
     return (rows ?? []) as unknown as InboxRow[];
 }
 
-export function markRead(id: string): void {
-    getDb().executeSync(
-        `UPDATE inbox_cache SET is_unread = 0, updated_at = ? WHERE id = ?`,
-        [Date.now(), id],
-    );
+/**
+ * The UPDATE for each locally-owned column, written out in full.
+ *
+ * Interpolating the column name into one shared statement would be shorter and
+ * would also be the one place in this file where SQL is assembled from a
+ * variable. The union is closed and the map is exhaustive, so the compiler
+ * catches a missing case; nothing here is worth building a string for.
+ */
+const LOCAL_WRITE_SQL: Record<LocalField, string> = {
+    is_unread: `UPDATE inbox_cache SET is_unread = ?, local_dirty = ?, updated_at = ? WHERE id = ?`,
+    status: `UPDATE inbox_cache SET status = ?, local_dirty = ?, updated_at = ? WHERE id = ?`,
+    notes: `UPDATE inbox_cache SET notes = ?, local_dirty = ?, updated_at = ? WHERE id = ?`,
+};
+
+/**
+ * Write one locally-owned field and flag it unconfirmed.
+ *
+ * A no-op for a row that isn't cached: every one of these actions is reached
+ * from a rendered voicemail, so an absent row means the cache was cleared under
+ * us, and inserting a stub keyed by id would put a voicemail with no caller and
+ * no audio into the feed.
+ */
+function writeLocalField(id: string, field: LocalField, value: string | number): void {
+    const existing = getCached(id);
+    if (!existing) return;
+    getDb().executeSync(LOCAL_WRITE_SQL[field], [
+        value,
+        markLocalDirty(existing.local_dirty, field),
+        Date.now(),
+        id,
+    ]);
 }
 
 /**
- * Upsert a batch of voicemail rows from a backend pull (per-field LWW upstream).
+ * Put a locally-owned field back exactly as it was, flag included.
  *
- * `status` IS refreshed on conflict and `is_unread` is NOT — the asymmetry is
- * the point. Archiving only happens on web, so the wire is the only source of
- * `status` and a stale local copy has nothing to defend. Read-state is the
- * opposite: the device clears the dot the moment a voicemail is opened, before
- * `POST /replies/{id}/read` has landed (and possibly while offline), so letting
- * a refresh write `is_unread` back would resurrect dots the owner already
- * cleared.
+ * The rollback half of an optimistic write. Restoring `local_dirty` verbatim
+ * matters: clearing it instead would hand the field back to the server while a
+ * *different* field on the same row is still mid-flight.
+ */
+export function restoreLocalField(id: string, field: LocalField, snapshot: InboxRow): void {
+    const value =
+        field === 'is_unread'
+            ? snapshot.is_unread
+            : field === 'status'
+              ? snapshot.status
+              : snapshot.notes;
+    getDb().executeSync(LOCAL_WRITE_SQL[field], [value, snapshot.local_dirty, Date.now(), id]);
+}
+
+/** Mark a voicemail read locally. */
+export function markRead(id: string): void {
+    writeLocalField(id, 'is_unread', 0);
+}
+
+/** Mark a voicemail unread again locally — the undo for {@link markRead}. */
+export function markUnread(id: string): void {
+    writeLocalField(id, 'is_unread', 1);
+}
+
+/** Archive or restore a voicemail locally. */
+export function setStatus(id: string, status: ReplyInboxStatus): void {
+    writeLocalField(id, 'status', status);
+}
+
+/** Save the owner's private notes locally. */
+export function setNotes(id: string, notes: string): void {
+    writeLocalField(id, 'notes', notes);
+}
+
+/**
+ * Upsert a batch of voicemail rows from a backend pull.
+ *
+ * This used to hard-code which columns a pull may overwrite: `status` yes (the
+ * wire was its only source), `is_unread` never (the device clears the dot before
+ * the request lands). Giving the device an archive affordance retires that
+ * split — `status` is now written from both ends — so the decision moves to
+ * `reconcileCachedRow`, which protects a locally-owned column only while it
+ * holds an unconfirmed local write and hands it back to the server as soon as
+ * the two agree. See `inbox-cache.ts` for why that converges.
+ *
+ * By the time the upsert runs, that decision is baked into the row, so every
+ * column can be written unconditionally.
  */
 export function upsertCached(rows: InboxRow[]): void {
     if (rows.length === 0) return;
     const db = getDb();
+
+    // One SELECT for the whole page rather than a read per row — the same
+    // no-N+1 rule the server-side hydration follows. A feed page is 50 rows and
+    // a search scan 100, both well inside SQLite's 999-variable limit.
+    const cached = new Map(
+        listCachedByIds(rows.map((r) => r.id)).map((row) => [row.id, row] as const),
+    );
+    const merged = rows.map((row) => reconcileCachedRow(cached.get(row.id) ?? null, row));
+
     db.executeSync('BEGIN TRANSACTION');
     try {
-        for (const r of rows) {
+        for (const r of merged) {
             db.executeSync(
                 `INSERT INTO inbox_cache (
                     id, prompt_id, caller_uid, caller_label, audio_url, duration_ms,
-                    transcript, summary, is_unread, status, created_at, updated_at
-                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    transcript, summary, is_unread, status, notes, local_dirty,
+                    created_at, updated_at
+                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                  ON CONFLICT(id) DO UPDATE SET
                     prompt_id = excluded.prompt_id,
                     caller_uid = excluded.caller_uid,
@@ -128,7 +222,10 @@ export function upsertCached(rows: InboxRow[]): void {
                     duration_ms = excluded.duration_ms,
                     transcript = excluded.transcript,
                     summary = excluded.summary,
+                    is_unread = excluded.is_unread,
                     status = excluded.status,
+                    notes = excluded.notes,
+                    local_dirty = excluded.local_dirty,
                     created_at = excluded.created_at,
                     updated_at = excluded.updated_at`,
                 [
@@ -142,6 +239,8 @@ export function upsertCached(rows: InboxRow[]): void {
                     r.summary,
                     r.is_unread,
                     r.status,
+                    r.notes,
+                    r.local_dirty,
                     r.created_at,
                     r.updated_at,
                 ],
@@ -231,22 +330,53 @@ export async function searchReplies(
 }
 
 /**
- * Mark a voicemail read locally, then tell the BFF.
- *
- * Local first so the dot clears instantly and the change survives a failed
- * request. The remote call is `POST /replies/{id}/read`, matching web.
+ * Tell the BFF a voicemail was read. The local write is the caller's job.
  *
  * A failure is swallowed rather than thrown: read-state is the least
- * consequential thing the app syncs, and surfacing an error toast for it would
- * be noise. `upsertCached` deliberately does not overwrite `is_unread`, so a
- * later refresh cannot resurrect the dot — the local decision stands until the
- * outbox flush lands (`sync/engine.ts`) and makes this durable.
+ * consequential thing the app syncs, the user never asked for it (opening the
+ * voicemail did), and surfacing an error toast for it would be noise. The local
+ * decision stands — the row stays flagged, so a later refresh cannot resurrect
+ * the dot, and the pull after the write finally lands is what clears the flag.
  */
-export async function markReadSynced(id: string): Promise<void> {
-    markRead(id);
+export async function pushRead(id: string): Promise<void> {
     try {
         await apiClient.post(`/replies/${encodeURIComponent(id)}/read`);
     } catch {
         // Intentionally ignored — see above.
     }
+}
+
+/**
+ * Tell the BFF a voicemail is unread again.
+ *
+ * Unlike {@link pushRead} this throws: marking unread is an explicit action the
+ * user will check the result of, so the caller rolls the row back and says so.
+ */
+export async function pushUnread(id: string): Promise<void> {
+    await apiClient.delete(`/replies/${encodeURIComponent(id)}/read`);
+}
+
+/** Archive or restore a voicemail on the BFF. Throws — the caller rolls back. */
+export async function pushStatus(id: string, status: ReplyInboxStatus): Promise<void> {
+    await apiClient.patch(`/replies/${encodeURIComponent(id)}/status`, { status });
+}
+
+/** Save private notes on the BFF. Throws — the notes field offers a retry. */
+export async function pushNotes(id: string, notes: string): Promise<void> {
+    await apiClient.patch(`/replies/${encodeURIComponent(id)}/notes`, { notes });
+}
+
+/**
+ * Resolve a named, editor-importable copy of a voicemail.
+ *
+ * `GET /replies/{id}/download` authorizes the request and hands back an mp3
+ * rendition (the stored blob is webm/opus named after its content address), or
+ * the raw stored URL with `format: 'original'` when no rendition is available.
+ * The first call for a given recording may transcode, so callers keep a pending
+ * state. The resolved URL needs no bearer of its own, which is what lets the OS
+ * fetch it — see `hooks/use-reply-download.ts`.
+ */
+export async function resolveDownload(id: string): Promise<ReplyDownload> {
+    const raw = await apiClient.getData<unknown>(`/replies/${encodeURIComponent(id)}/download`);
+    return ReplyDownloadSchema.parse(raw);
 }

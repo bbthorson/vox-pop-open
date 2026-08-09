@@ -1,8 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback } from 'react';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { REPLY_VIEW_OPTIONS } from '@vox-pop/shared/types/replies';
+import { useCallback, useMemo } from 'react';
 import { useAuth } from '@/auth/AuthContext';
-import type { InboxRow } from '@/db';
+import { toast } from '@/components/Toast';
+import type { InboxRow, ReplyInboxStatus } from '@/db';
 import { queryKeys } from '@/lib/query-keys';
+import { adjacentReplyIds } from '@/services/inbox-cache';
 import {
     DEFAULT_INBOX_FILTERS,
     inboxFilterKey,
@@ -161,46 +164,267 @@ export function useUnreadCount(): number {
     return rows.reduce((n, r) => n + (r.is_unread ? 1 : 0), 0);
 }
 
-/** Clear the unread flag on one row of a list, leaving the rest untouched. */
-function withRowRead(rows: InboxRow[], replyId: string): InboxRow[] {
-    return rows.map((row) => (row.id === replyId ? { ...row, is_unread: 0 } : row));
+/**
+ * ── Publishing a local write back into the React Query caches ──────────────
+ *
+ * Neither helper below invalidates. Invalidating would mark the feed stale and —
+ * because the inbox tab is still mounted underneath the pushed detail route —
+ * immediately refetch it over the network, turning every action into an extra
+ * feed request. The local SQLite write has already happened, so a round-trip
+ * could only return the same rows.
+ *
+ * Both reach every cached feed and search entry by PREFIX match over
+ * `['inbox','feed']` / `['inbox','search']`, because a mutation has no idea
+ * which filters are on screen, and a voicemail acted on from a search result has
+ * to update in the feed behind it too.
+ *
+ * Which of the two a mutation wants is a UX decision, not a technical one — see
+ * each one's note.
+ */
+
+/** Patch one row in every cached search result set. */
+function patchCachedSearches(
+    queryClient: QueryClient,
+    replyId: string,
+    patch: Partial<InboxRow>,
+): void {
+    queryClient.setQueriesData<InboxRow[]>(
+        { queryKey: queryKeys.inbox.search() },
+        (results) =>
+            results?.map((row) => (row.id === replyId ? { ...row, ...patch } : row)),
+    );
+}
+
+/** Republish one row's detail entry from SQLite. */
+function publishCachedDetail(queryClient: QueryClient, replyId: string): void {
+    queryClient.setQueryData(queryKeys.inbox.detail(replyId), inbox.getCached(replyId));
+}
+
+/** Apply a field patch to one row wherever it is cached, leaving it in place. */
+function patchCachedRow(
+    queryClient: QueryClient,
+    replyId: string,
+    patch: Partial<InboxRow>,
+): void {
+    queryClient.setQueriesData<inbox.FeedSnapshot>(
+        { queryKey: queryKeys.inbox.feed() },
+        (snapshot) =>
+            snapshot && {
+                ...snapshot,
+                rows: snapshot.rows.map((row) =>
+                    row.id === replyId ? { ...row, ...patch } : row,
+                ),
+            },
+    );
+    patchCachedSearches(queryClient, replyId, patch);
+    publishCachedDetail(queryClient, replyId);
 }
 
 /**
- * Mark a voicemail read (local write + BFF call).
+ * Recover the filters a cached feed entry was keyed by.
  *
- * Patches the affected row inside every cached feed and search result rather
- * than invalidating them. Invalidating would mark the feed stale and — because
- * the inbox tab is still mounted underneath the pushed detail route —
- * immediately refetch it over the network, turning every voicemail you open
- * into an extra feed request. The local SQLite write has already happened, so a
- * round-trip could only return the same rows.
+ * The key is `['inbox','feed', inboxFilterKey(filters)]`, so the filters are
+ * right there — but as `Record<string, unknown>`, and the bare prefix key has no
+ * third element at all. Validated rather than cast: an unrecognized `view` would
+ * otherwise reach `buildFeedWhere` and silently produce the wrong predicate.
+ */
+function feedFiltersFromKey(key: readonly unknown[]): InboxFilters | null {
+    const raw = key[2];
+    if (raw == null || typeof raw !== 'object') return null;
+    const { view, promptId } = raw as Partial<InboxFilters>;
+    if (!REPLY_VIEW_OPTIONS.some((option) => option.value === view)) return null;
+    return { view: view as InboxFilters['view'], promptId: promptId ?? null };
+}
+
+/**
+ * Re-run every cached feed's own query against SQLite, then patch the row's
+ * other homes.
  *
- * The patch is a prefix match over `['inbox','feed']` / `['inbox','search']`
- * because this mutation has no idea which filters are on screen, and a
- * voicemail opened from a search result has to clear its dot in the feed behind
- * it too.
+ * For mutations that change which rows MATCH a filter — archiving has to remove
+ * the row from Live and add it to Archived, and patching a field in place could
+ * do neither. Re-reading is honest about it, and cheap: the cache is the render
+ * source and op-sqlite is synchronous over JSI.
  *
- * Note the row is patched, not dropped: reading a voicemail while the "Unread"
- * view is active leaves it in place until the next refresh, rather than
- * yanking it out from under the finger that just tapped it.
+ * Search results are patched, not requeried, because they are a server-ranked id
+ * list rather than a cache query — there is no local predicate to re-run. The
+ * row keeps its place until the next search, which is the same "don't yank it
+ * out from under the finger" the read patch relies on.
+ *
+ * `nextCursor` is carried over untouched: it describes a position in the
+ * server's walk, which a local write does not move.
+ */
+function requeryCachedFeeds(
+    queryClient: QueryClient,
+    replyId: string,
+    patch: Partial<InboxRow>,
+): void {
+    for (const query of queryClient.getQueryCache().findAll({ queryKey: queryKeys.inbox.feed() })) {
+        const filters = feedFiltersFromKey(query.queryKey);
+        if (filters == null) continue;
+        queryClient.setQueryData<inbox.FeedSnapshot>(
+            query.queryKey,
+            (snapshot) => snapshot && { ...snapshot, rows: inbox.listCachedFeed(filters) },
+        );
+    }
+    patchCachedSearches(queryClient, replyId, patch);
+    publishCachedDetail(queryClient, replyId);
+}
+
+/** Snapshot a row before an optimistic write, for rollback. */
+function snapshotRow(replyId: string): InboxRow | null {
+    return inbox.getCached(replyId);
+}
+
+/**
+ * Mark a voicemail read — implicit, fire-and-forget.
+ *
+ * The local write happens in `onMutate`, not around the request: the dot has to
+ * clear on the frame the voicemail opens, and `pushRead` swallows its own
+ * failures, so waiting for it would only add latency to a result that never
+ * changes.
+ *
+ * The user never asked for this (opening the voicemail did), so a failure gets
+ * no toast and no rollback: the local decision stands, and the flag on the row
+ * keeps a later refresh from resurrecting the dot until the write lands.
+ *
+ * The row is patched, not dropped: reading a voicemail while the "Unread" view
+ * is active leaves it in place until the next refresh, rather than yanking it
+ * out from under the finger that just tapped it.
  */
 export function useMarkRead() {
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: (replyId: string) => inbox.markReadSynced(replyId),
-        onSuccess: (_data, replyId) => {
-            queryClient.setQueriesData<inbox.FeedSnapshot>(
-                { queryKey: queryKeys.inbox.feed() },
-                (snapshot) =>
-                    snapshot && { ...snapshot, rows: withRowRead(snapshot.rows, replyId) },
-            );
-            queryClient.setQueriesData<InboxRow[]>(
-                { queryKey: queryKeys.inbox.search() },
-                (results) => results && withRowRead(results, replyId),
-            );
-            queryClient.setQueryData(queryKeys.inbox.detail(replyId), inbox.getCached(replyId));
+        mutationFn: (replyId: string) => inbox.pushRead(replyId),
+        onMutate: (replyId: string) => {
+            inbox.markRead(replyId);
+            patchCachedRow(queryClient, replyId, { is_unread: 0 });
         },
     });
+}
+
+/**
+ * Mark a voicemail unread again — explicit, so it reports failure.
+ *
+ * The escape hatch from the automatic mark-on-open above. Rolls the row back on
+ * failure: the user chose this, so it must not sit there lying about its state
+ * in the gap before a refresh. Patched in place for the same reason mark-read is
+ * — an unread voicemail qualifies for the view it is already being shown in.
+ */
+export function useMarkUnread() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: (replyId: string) => inbox.pushUnread(replyId),
+        onMutate: (replyId: string) => {
+            const previous = snapshotRow(replyId);
+            inbox.markUnread(replyId);
+            patchCachedRow(queryClient, replyId, { is_unread: 1 });
+            return { previous };
+        },
+        onError: (_err, replyId, context) => {
+            if (context?.previous) {
+                inbox.restoreLocalField(replyId, 'is_unread', context.previous);
+                patchCachedRow(queryClient, replyId, {
+                    is_unread: context.previous.is_unread,
+                });
+            }
+            toast.error('Failed to mark unread');
+        },
+    });
+}
+
+/**
+ * Archive or restore a voicemail.
+ *
+ * Not delete: `PATCH /replies/{id}/status` accepts `live | archived` only, and
+ * destroying the audio would mean deleting the Antiphony post — a platform
+ * concern. Archive is the real triage action, and it is reversible.
+ *
+ * Requeries rather than patches, because this is the one action whose whole
+ * point is that the row LEAVES the list it was in. Optimistic for the same
+ * reason as web: leaving it on screen for a round-trip reads as the action
+ * having failed.
+ */
+export function useReplyStatus() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: ({ replyId, status }: { replyId: string; status: ReplyInboxStatus }) =>
+            inbox.pushStatus(replyId, status),
+        onMutate: ({ replyId, status }) => {
+            const previous = snapshotRow(replyId);
+            inbox.setStatus(replyId, status);
+            requeryCachedFeeds(queryClient, replyId, { status });
+            return { previous };
+        },
+        onError: (_err, { replyId }, context) => {
+            if (context?.previous) {
+                inbox.restoreLocalField(replyId, 'status', context.previous);
+                requeryCachedFeeds(queryClient, replyId, { status: context.previous.status });
+            }
+            toast.error('Failed to update voicemail');
+        },
+        onSuccess: (_data, { status }) => {
+            toast.success(status === 'archived' ? 'Voicemail archived' : 'Voicemail restored');
+        },
+    });
+}
+
+/**
+ * Save private notes on a voicemail.
+ *
+ * **A plain async function, not a `useMutation`.** `ReplyNotesField` flushes a
+ * pending edit from its unmount cleanup, and on mobile the thing that unmounts
+ * it is navigating away — so the save has to outlive the component that started
+ * it. A mutation observer is torn down at exactly that moment, and the field
+ * already owns the saving/saved/error state a mutation would duplicate. What is
+ * left is the local write, the publish, and the push, which is this. It rejects
+ * on failure, which is what the field's indicator reads.
+ *
+ * The one write here that does NOT roll back. The other three flip a value the
+ * row visibly reflects, so a rejected write has to be undone or the row lies;
+ * notes are text the user typed, and discarding it to match the server would be
+ * data loss. So the local write stands, the row stays flagged, and the field
+ * offers a Retry — the same contract web's `NotesField` has.
+ */
+export function useSaveReplyNotes() {
+    const queryClient = useQueryClient();
+
+    return useCallback(
+        async (replyId: string, notes: string) => {
+            inbox.setNotes(replyId, notes);
+            // Nothing filters on notes, so a patch is the whole update.
+            patchCachedRow(queryClient, replyId, { notes });
+            await inbox.pushNotes(replyId, notes);
+        },
+        [queryClient],
+    );
+}
+
+/**
+ * The voicemails either side of this one, for the detail screen's pager.
+ *
+ * Reads the feed the inbox tab already has cached for `filters` WITHOUT mounting
+ * a fetcher of its own: the tab is still mounted underneath this route and owns
+ * refreshing. A plain `useInboxFeed()` call here would add an observer that
+ * refetches as soon as the query is stale, which is the extra-request cost
+ * `useMarkRead` goes out of its way to avoid.
+ *
+ * Web needs none of this — its list sits permanently beside the detail pane, so
+ * the next voicemail is one click away. The pager is what replaces that once the
+ * list is a route away.
+ */
+export function useAdjacentReplies(
+    replyId: string,
+    filters: InboxFilters = DEFAULT_INBOX_FILTERS,
+) {
+    const query = useQuery<inbox.FeedSnapshot>({
+        queryKey: queryKeys.inbox.feed(inboxFilterKey(filters)),
+        queryFn: () => inbox.pullFeed(filters, null),
+        placeholderData: () => emptySnapshot(filters),
+        enabled: false,
+    });
+    const rows = query.data?.rows ?? inbox.listCachedFeed(filters);
+    return useMemo(() => adjacentReplyIds(rows.map((r) => r.id), replyId), [rows, replyId]);
 }

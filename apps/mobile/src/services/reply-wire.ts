@@ -91,9 +91,27 @@ export const ReplyWireSchema = z.object({
     transcription: z.string().optional(),
     isRead: z.boolean().default(false),
     status: z.enum(['live', 'archived']).default('live'),
+    /** The prompt owner's private notes. Owner-tier, so absent for other viewers. */
+    notes: z.string().optional(),
     aiSummary: z.string().optional(),
 });
 export type ReplyWire = z.infer<typeof ReplyWireSchema>;
+
+/**
+ * What `GET /api/v1/replies/{id}/download` resolves to.
+ *
+ * The stored blob is webm/opus named after its content address, so the route
+ * resolves an mp3 rendition and the name it should land under; `format` reports
+ * which of the two came back. Modelled here (rather than as a bare interface at
+ * the call site) so the response is validated at the boundary like every other
+ * wire shape the app reads.
+ */
+export const ReplyDownloadSchema = z.object({
+    url: z.string(),
+    filename: z.string(),
+    format: z.enum(['mp3', 'original']),
+});
+export type ReplyDownload = z.infer<typeof ReplyDownloadSchema>;
 
 /** The paginated `data` payload of the feed endpoint. */
 export const ReplyFeedSchema = z.object({
@@ -132,10 +150,12 @@ export type ReplySearch = z.infer<typeof ReplySearchSchema>;
  * per-field LWW reconciliation in `sync/engine.ts`, which compares against
  * other *local* writes.
  *
- * `status` and `is_unread` look alike and are not: `status` is server-owned
- * (mobile has no archive affordance, so the wire always wins), while
- * `is_unread` is locally decidable — opening a voicemail clears the dot before
- * the request lands. `upsertCached` encodes that asymmetry.
+ * `status`, `is_unread` and `notes` are all locally writable — the device can
+ * archive, mark unread, and annotate — so none of them is simply "whatever the
+ * wire last said". `local_dirty` is nonetheless always null here: a row straight
+ * off the wire carries no unconfirmed local write by definition.
+ * `reconcileCachedRow` re-applies the flags, and the values they protect, from
+ * the cached copy. See `inbox-cache.ts`.
  */
 export function toInboxRow(wire: ReplyWire, now: number = Date.now()): InboxRow {
     return {
@@ -149,6 +169,8 @@ export function toInboxRow(wire: ReplyWire, now: number = Date.now()): InboxRow 
         summary: wire.aiSummary ?? null,
         is_unread: wire.isRead ? 0 : 1,
         status: wire.status,
+        notes: wire.notes ?? null,
+        local_dirty: null,
         created_at: toEpochMs(wire.record.createdAt),
         updated_at: now,
     };

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+    ReplyDownloadSchema,
     ReplyFeedSchema,
     ReplySearchSchema,
     ReplyWireSchema,
@@ -83,11 +84,20 @@ describe('ReplyWireSchema', () => {
     });
 
     // Owner-tier fields we don't render yet must not leak into the row; Zod
-    // stripping them is what keeps `toInboxRow` honest.
+    // stripping them is what keeps `toInboxRow` honest. `notes` used to be one
+    // of them and is now modelled — the notes field renders it.
     it('strips unmodelled owner-tier fields', () => {
-        const parsed = ReplyWireSchema.parse(wireFixture({ notes: 'private', sentiment: 'Positive' }));
-        expect(parsed).not.toHaveProperty('notes');
+        const parsed = ReplyWireSchema.parse(
+            wireFixture({ sentiment: 'Positive', energyLevel: 'High' }),
+        );
         expect(parsed).not.toHaveProperty('sentiment');
+        expect(parsed).not.toHaveProperty('energyLevel');
+    });
+
+    it('carries owner-tier notes through', () => {
+        expect(ReplyWireSchema.parse(wireFixture({ notes: 'call back Tuesday' })).notes).toBe(
+            'call back Tuesday',
+        );
     });
 
     it('rejects an item with no uri', () => {
@@ -110,9 +120,28 @@ describe('toInboxRow', () => {
             summary: 'A greeting.',
             is_unread: 1,
             status: 'live',
+            notes: null,
+            local_dirty: null,
             created_at: Date.parse('2026-08-01T12:00:00.000Z'),
             updated_at: 1_000,
         });
+    });
+
+    // A row off the wire has no unconfirmed local write by definition — the
+    // flags are re-applied from the cached copy by `reconcileCachedRow`, not
+    // carried in from the network.
+    it('never claims a locally-owned field is dirty', () => {
+        const row = toInboxRow(
+            ReplyWireSchema.parse(wireFixture({ status: 'archived', notes: 'mine' })),
+        );
+        expect(row.local_dirty).toBeNull();
+        expect(row.notes).toBe('mine');
+    });
+
+    it('stores absent notes as null rather than undefined', () => {
+        // The column is nullable, and `undefined` would bind as a missing
+        // parameter rather than as SQL NULL.
+        expect(toInboxRow(ReplyWireSchema.parse(wireFixture({ notes: undefined }))).notes).toBeNull();
     });
 
     // `status` is what makes the archived views answerable from the cache, so
@@ -199,5 +228,35 @@ describe('ReplySearchSchema', () => {
 
     it('rejects a response with no query echo', () => {
         expect(() => ReplySearchSchema.parse({ items: [] })).toThrow();
+    });
+});
+
+describe('ReplyDownloadSchema', () => {
+    it('accepts a resolved mp3 rendition', () => {
+        expect(
+            ReplyDownloadSchema.parse({
+                url: 'https://rendition.example/a.mp3?sig=x',
+                filename: 'my-show-best-take-ada.mp3',
+                format: 'mp3',
+            }).format,
+        ).toBe('mp3');
+    });
+
+    // The route degrades to the raw stored blob when no rendition is available,
+    // and the download hook must not reject that.
+    it('accepts the original-blob fallback', () => {
+        expect(
+            ReplyDownloadSchema.parse({
+                url: 'https://cdn.example/bafy-abc',
+                filename: 'my-show-best-take-ada.mp3',
+                format: 'original',
+            }).format,
+        ).toBe('original');
+    });
+
+    it('rejects an unknown format rather than passing it to the OS', () => {
+        expect(() =>
+            ReplyDownloadSchema.parse({ url: 'https://x/y', filename: 'a.wav', format: 'wav' }),
+        ).toThrow();
     });
 });

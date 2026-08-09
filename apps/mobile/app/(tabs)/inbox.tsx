@@ -1,7 +1,7 @@
 import { REPLY_VIEW_OPTIONS, type ReplyFeedView } from '@vox-pop/shared/types/replies';
 import { formatRelative } from '@vox-pop/ui/lib/utils/format-relative';
 import { useRouter } from 'expo-router';
-import { Inbox as InboxIcon, Search as SearchIcon } from 'lucide-react-native';
+import { Inbox as InboxIcon, MoreVertical, Search as SearchIcon } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, RefreshControl } from 'react-native';
 import { Avatar } from '@/components/Avatar';
@@ -9,14 +9,16 @@ import { DashboardListRow } from '@/components/DashboardListRow';
 import { EmptyState } from '@/components/EmptyState';
 import { ListControls, type ListSelectControl } from '@/components/ListControls';
 import { PanelHeader } from '@/components/PanelHeader';
+import { ReplyActionSheet } from '@/components/ReplyActionSheet';
 import { Skeleton } from '@/components/Skeleton';
+import { StatusBadge } from '@/components/StatusBadge';
 import type { InboxRow } from '@/db';
-import { useInboxFeed, useReplySearch } from '@/hooks/use-inbox';
+import { useInboxFeed, useMarkUnread, useReplySearch, useReplyStatus } from '@/hooks/use-inbox';
 import { usePrompts } from '@/hooks/use-prompts';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { formatDuration } from '@/lib/format';
 import { DEFAULT_INBOX_FILTERS, type InboxFilters } from '@/services/inbox-query';
-import { Text, View } from '@/tw';
+import { Pressable, Text, View } from '@/tw';
 
 /**
  * Inbox tab — voicemail (spec § 2, § 10).
@@ -122,6 +124,13 @@ export default function InboxScreen() {
     const [filters, setFilters] = useState<InboxFilters>(DEFAULT_INBOX_FILTERS);
     const [searchQuery, setSearchQuery] = useState('');
 
+    // The row whose action sheet is open, held as the row itself so the sheet's
+    // items reflect that voicemail's read-state and status. One sheet for the
+    // whole list: a `Modal` per row would mean 50 mounted modals.
+    const [actionRow, setActionRow] = useState<InboxRow | null>(null);
+    const markUnread = useMarkUnread();
+    const replyStatus = useReplyStatus();
+
     const feed = useInboxFeed(filters);
     const search = useReplySearch(searchQuery, filters);
     // Prompts power the scope picker only; a failure here leaves the picker
@@ -195,34 +204,63 @@ export default function InboxScreen() {
             const preview = item.summary || item.transcript || 'Voicemail';
             const when = formatRelative(item.created_at);
 
+            const isArchived = item.status === 'archived';
+
             return (
                 <DashboardListRow
-                    emphasis={item.is_unread ? 'unread' : 'default'}
+                    // Archived rows are dimmed, matching web's treatment — they
+                    // are only on screen because a filter asked for them.
+                    emphasis={isArchived ? 'subtle' : item.is_unread ? 'unread' : 'default'}
                     onSelect={() => router.push(`/replies/${item.id}`)}
                     leftSlot={<Avatar name={label} size={40} />}
                     title={label}
+                    // Only in the views that mix statuses — in "Archived"
+                    // every row carries it and the badge says nothing.
+                    titleBadges={
+                        isArchived && filters.view === 'all' ? (
+                            <StatusBadge status="archived" />
+                        ) : undefined
+                    }
                     metaLine={
                         <Text className="text-sm text-muted-foreground" numberOfLines={2}>
                             {preview}
                         </Text>
                     }
                     rightSlot={
-                        <View className="items-end gap-1">
-                            {when != null ? (
-                                <Text className="text-xs text-muted-foreground">{when}</Text>
-                            ) : null}
-                            {item.duration_ms != null ? (
-                                <Text className="text-xs text-muted-foreground">
-                                    {formatDuration(item.duration_ms)}
-                                </Text>
-                            ) : null}
-                        </View>
+                        <>
+                            <View className="items-end gap-1">
+                                {when != null ? (
+                                    <Text className="text-xs text-muted-foreground">{when}</Text>
+                                ) : null}
+                                {item.duration_ms != null ? (
+                                    <Text className="text-xs text-muted-foreground">
+                                        {formatDuration(item.duration_ms)}
+                                    </Text>
+                                ) : null}
+                            </View>
+                            {/* Always visible. Web reveals its trigger on hover
+                                and had to special-case coarse pointers; there is
+                                no hover to reveal on, so it simply stays. The
+                                nested Pressable wins the touch over the row, so
+                                opening the menu does not also open the
+                                voicemail. */}
+                            <Pressable
+                                accessibilityRole="button"
+                                accessibilityLabel={`Actions for ${label}`}
+                                onPress={() => setActionRow(item)}
+                                hitSlop={8}
+                                className="rounded-full p-1.5 active:bg-accent/10"
+                                testID={`inbox-row-actions-${item.id}`}
+                            >
+                                <MoreVertical size={18} color={colors.mutedForeground} />
+                            </Pressable>
+                        </>
                     }
                     testID={`inbox-row-${item.id}`}
                 />
             );
         },
-        [router],
+        [router, colors.mutedForeground, filters.view],
     );
 
     // Only block on the skeleton when there is genuinely nothing to show. With
@@ -302,6 +340,13 @@ export default function InboxScreen() {
                         }
                     />
                 }
+            />
+
+            <ReplyActionSheet
+                reply={actionRow}
+                onClose={() => setActionRow(null)}
+                onMarkUnread={(replyId) => markUnread.mutate(replyId)}
+                onStatusChange={(replyId, status) => replyStatus.mutate({ replyId, status })}
             />
         </View>
     );

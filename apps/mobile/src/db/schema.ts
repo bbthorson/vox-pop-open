@@ -152,6 +152,28 @@ export const MIGRATIONS: readonly Migration[] = [
             `CREATE INDEX IF NOT EXISTS idx_inbox_status_created ON inbox_cache (status, created_at DESC)`,
         ],
     },
+    {
+        version: 3,
+        label: 'inbox-per-reply-actions',
+        statements: [
+            // The prompt owner's private notes on a voicemail, editable on the
+            // device. Same reason `status` became a column in v2: the notes
+            // field renders from the cache, so without this it would be blank
+            // offline and would flash empty on every open.
+            `ALTER TABLE inbox_cache ADD COLUMN notes TEXT`,
+            // JSON array of the LOCALLY-OWNED columns on this row holding a
+            // local write the server has not confirmed yet; NULL means every
+            // value came from a pull.
+            //
+            // v2 could call `status` server-owned and `is_unread` locally
+            // decided, and hard-code that split in `upsertCached`. Adding an
+            // archive affordance to the device breaks the split: `status` is now
+            // *both*, depending on whether a local write is outstanding. That is
+            // what this column resolves — see `services/inbox-cache.ts` for the
+            // rule and why it replaced the hard-coded carve-out.
+            `ALTER TABLE inbox_cache ADD COLUMN local_dirty TEXT`,
+        ],
+    },
 ];
 
 /** Highest migration version defined — the target `user_version`. */

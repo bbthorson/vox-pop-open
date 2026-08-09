@@ -15,6 +15,10 @@ export type LifecycleStatus = 'active' | 'dormant' | 'archived';
 /**
  * `inbox_cache.status`. Narrower than the API's `ReplyFeedStatus` on purpose —
  * `all` is a *query* over these two values, never a stored one.
+ *
+ * Also the union `PATCH /replies/{postId}/status` accepts. There is deliberately
+ * no `deleted`: destroying the audio would mean deleting the Antiphony post,
+ * which is a platform concern, so archive is the terminal action.
  */
 export type ReplyInboxStatus = 'live' | 'archived';
 export type ScreeningAction = 'allow' | 'screen';
@@ -71,8 +75,19 @@ export interface InboxRow {
     transcript: string | null;
     summary: string | null;
     is_unread: number; // 0/1
-    /** App-layer inbox lifecycle, server-owned (archiving happens on web). */
+    /**
+     * App-layer inbox lifecycle. Written by both sides now that the device has
+     * an archive affordance, which is what `local_dirty` arbitrates.
+     */
     status: ReplyInboxStatus;
+    /** The owner's private notes on this voicemail. */
+    notes: string | null;
+    /**
+     * JSON array of the locally-owned column names carrying an unconfirmed local
+     * write — see `services/inbox-cache.ts`. Never read raw; `parseLocalDirty`
+     * narrows it.
+     */
+    local_dirty: string | null;
     created_at: number;
     updated_at: number;
 }
