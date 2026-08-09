@@ -1,6 +1,7 @@
 import auth, { type FirebaseAuthTypes } from '@react-native-firebase/auth';
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { apiClient } from '@/lib/api-client';
+import { disableDevice as disablePushDevice, hasStoredToken } from '@/services/push';
 import { connectDevAuthEmulator } from './dev-login';
 
 /*
@@ -96,7 +97,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 await auth().currentUser?.reload();
                 setUser(auth().currentUser);
             },
-            signOut: () => auth().signOut(),
+            /**
+             * Deregister this device before the session goes away.
+             *
+             * Order is load-bearing: `POST /notifications/disable-token` is
+             * `requireAuth`-ed and `apiClient` reads its bearer from
+             * `auth().currentUser`, so a disable after `signOut()` is a
+             * guaranteed 401 — and the token would stay on the list, leaving
+             * the phone buzzing about voicemails for an account nobody here is
+             * signed into any more.
+             *
+             * Best-effort, and deliberately not a reason to keep someone signed
+             * in: a failure here (offline, a rolled token) costs stale
+             * notifications, while a failed sign-out costs them the ability to
+             * leave. The next sign-in reconciles the list either way — see the
+             * sync effect in `use-push-notifications.ts`.
+             *
+             * Gated on there being a token to remove so the overwhelmingly
+             * common case — someone who never turned notifications on — does
+             * not pay a network round trip on the way out.
+             */
+            signOut: async () => {
+                try {
+                    if (await hasStoredToken()) await disablePushDevice();
+                } catch (error) {
+                    console.warn('[auth] could not deregister push token on sign-out', error);
+                }
+                await auth().signOut();
+            },
         }),
         [user, initializing],
     );

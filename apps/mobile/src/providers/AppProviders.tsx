@@ -2,6 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider } from '@/auth/AuthContext';
+import { PushNotificationsGate } from '@/components/PushNotificationsGate';
 import { ToastHost } from '@/components/Toast';
 import { getDb } from '@/db';
 import { queryClient } from '@/lib/query-client';
@@ -22,7 +23,14 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         <SafeAreaProvider>
             <DatabaseGate>
                 <QueryClientProvider client={queryClient}>
-                    <AuthProvider>{children}</AuthProvider>
+                    <AuthProvider>
+                        {/* Renders nothing; mounts the push listeners. Needs the
+                            session (registration is per-viewer) and the query
+                            client (an arriving voicemail refreshes the inbox),
+                            so it sits inside both. */}
+                        <PushNotificationsGate />
+                        {children}
+                    </AuthProvider>
                 </QueryClientProvider>
             </DatabaseGate>
             <ToastHost />

@@ -58,6 +58,16 @@ export const queryKeys = {
         all: ['organizations'] as const,
         mine: () => ['organizations', 'mine'] as const,
     },
+    /**
+     * Push registration for THIS device — OS permission plus whether the BFF
+     * holds this device's FCM token. Device-scoped rather than viewer-scoped,
+     * but it still belongs to the session: the token list is per-user, so
+     * sign-out clearing the cache is correct here too.
+     */
+    notifications: {
+        all: ['notifications'] as const,
+        push: () => ['notifications', 'push'] as const,
+    },
     prompts: {
         all: ['prompts'] as const,
         list: (filters?: Record<string, unknown>) =>

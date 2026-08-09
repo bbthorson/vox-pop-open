@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, Download, MoreVertical } from 'lucide-react-native'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AudioPlayer } from '@/components/AudioPlayer';
 import { Avatar } from '@/components/Avatar';
+import { PushPrimer } from '@/components/PushPrimer';
 import { ReplyActionSheet } from '@/components/ReplyActionSheet';
 import { ReplyNotesField } from '@/components/ReplyNotesField';
 import { Separator } from '@/components/Separator';
@@ -47,6 +48,15 @@ export default function ReplyDetail() {
     const download = useReplyDownload();
     const colors = useThemeColors();
     const [isSheetOpen, setIsSheetOpen] = useState(false);
+    /**
+     * Raised the first time playback starts on this screen, which is what
+     * unlocks the notifications soft-ask — see `PushPrimer` for why the ask is
+     * anchored to listening rather than to launch or sign-in. One-way: the
+     * dialog owns its own dismissal, and re-arming on every play would be a
+     * second chance to interrupt the same session.
+     */
+    const [hasPlayed, setHasPlayed] = useState(false);
+    const armPushPrimer = useCallback(() => setHasPlayed(true), []);
 
     /**
      * Which list the pager walks.
@@ -234,6 +244,7 @@ export default function ReplyDetail() {
                         <AudioPlayer
                             url={reply.audio_url}
                             durationMs={reply.duration_ms}
+                            onPlay={armPushPrimer}
                             testID="reply-audio"
                         />
                         {/* Duration · Download, matching the web panel's line
@@ -363,6 +374,11 @@ export default function ReplyDetail() {
                     />
                 </View>
             ) : null}
+
+            {/* Offers notifications once the user has actually listened to a
+                voicemail. Self-gating: renders nothing unless the OS prompt is
+                still available and the offer has never been answered. */}
+            <PushPrimer armed={hasPlayed} />
 
             <ReplyActionSheet
                 reply={isSheetOpen ? reply : null}

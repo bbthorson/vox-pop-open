@@ -7,7 +7,7 @@ import type { ProfileViewSelf } from '@vox-pop/shared/types/views';
 import { useRouter } from 'expo-router';
 import { CheckCircle, Phone } from 'lucide-react-native';
 import React, { useState } from 'react';
-import { ActivityIndicator } from 'react-native';
+import { ActivityIndicator, Switch } from 'react-native';
 import { useAuth } from '@/auth/AuthContext';
 import { Avatar } from '@/components/Avatar';
 import { Button } from '@/components/Button';
@@ -17,6 +17,7 @@ import { SETTINGS_ICONS } from '@/components/settings-icons';
 import { toast } from '@/components/Toast';
 import { useDeleteAccount, useDisconnectBluesky, useOrganizations } from '@/hooks/use-account';
 import { useProfile } from '@/hooks/use-profile';
+import { usePushSettings } from '@/hooks/use-push-notifications';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { cn } from '@/lib/cn';
 import type { OrganizationItem } from '@/services/account-wire';
@@ -246,27 +247,84 @@ function EmailSection({ item, profile }: { item: SettingsItemDescriptor; profile
 }
 
 /**
- * Notifications — inert, and visibly so.
+ * Notifications — the push toggle for this device.
  *
- * The BFF side is ready (`POST /notifications/register-token`, `token-status`,
- * `disable-token`, all keyed on an FCM device token), but the device side is
- * not: `expo-notifications` is in `package.json` with zero import sites, and
- * registration is its own slice — a runtime permission prompt, a token to fetch
- * and refresh, a channel to declare on Android, and a foreground handler. That
- * is a screen's worth of decisions, not a switch to bolt onto this one, so no
- * toggle is offered rather than one that lies about its state.
+ * **Per-device, not per-account.** The BFF keeps a list of FCM tokens on
+ * `users/{uid}/private_data/fcm`, one per device, and this switch adds or
+ * removes exactly the row belonging to the phone in your hand. Turning it off
+ * here does not silence the web dashboard, and that is the honest model: the
+ * thing being enabled is *this device's* ability to be reached.
+ *
+ * **The switch reads the server, not a local flag.** `token-status` is the
+ * source of truth (see `readPushState`), because tokens are pruned server-side
+ * when a send fails and a reinstall mints a new one while the old is still
+ * listed — a local boolean would confidently report the wrong thing after both.
+ *
+ * **Off does not revoke the OS permission**, and cannot: no app can rescind its
+ * own notification grant. It deregisters the token, which is the part we
+ * control. The one state that needs the system settings app is `isBlocked` —
+ * the OS has stopped offering its prompt — and that case says so and offers the
+ * jump rather than a switch that would silently do nothing.
  */
 function NotificationsSection({ item }: { item: SettingsItemDescriptor }) {
+    const colors = useThemeColors();
+    const push = usePushSettings();
+
     return (
         <AccountSection item={item}>
             <Card>
-                <View className="flex-row items-center justify-between gap-3">
-                    <Text className="flex-1 text-sm text-muted-foreground">
-                        Push notifications aren&apos;t set up in the app yet.
-                    </Text>
-                    <Pill label="On the web" />
-                </View>
-                <HelpText>Reply alerts arrive on the web dashboard for now.</HelpText>
+                {push.isLoading ? (
+                    <ActivityIndicator />
+                ) : !push.isSupported ? (
+                    // A simulator, or an emulator image with no Play Services.
+                    // There is no token to register, so a switch here could
+                    // only ever fail.
+                    <View className="flex-row items-center justify-between gap-3">
+                        <Text className="flex-1 text-sm text-muted-foreground">
+                            This device can&apos;t receive push notifications.
+                        </Text>
+                        <Pill label="Unavailable" />
+                    </View>
+                ) : push.isBlocked ? (
+                    <>
+                        <Text className="text-sm text-foreground">
+                            Notifications are turned off for Vox Pop in your device settings.
+                        </Text>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onPress={push.openSystemSettings}
+                            testID="settings-notifications-open-system"
+                        >
+                            Open device settings
+                        </Button>
+                    </>
+                ) : (
+                    <View className="flex-row items-start gap-3">
+                        <Switch
+                            accessibilityLabel="Notify me about new voicemails"
+                            value={push.isEnabled}
+                            onValueChange={(next) => (next ? push.enable() : push.disable())}
+                            disabled={push.isBusy}
+                            trackColor={{ false: colors.muted, true: colors.primary }}
+                            testID="settings-notifications-input"
+                        />
+                        <View className="flex-1">
+                            <Text className="text-sm font-medium text-foreground">
+                                Notify me about new voicemails
+                            </Text>
+                            <HelpText>
+                                {push.isEnabled
+                                    ? 'This device is registered. Tapping a notification opens the voicemail.'
+                                    : 'Your phone will buzz when someone replies to one of your prompts.'}
+                            </HelpText>
+                        </View>
+                    </View>
+                )}
+                <HelpText>
+                    This setting is per-device. Turning it off here won&apos;t affect the web
+                    dashboard or your other phones.
+                </HelpText>
             </Card>
         </AccountSection>
     );

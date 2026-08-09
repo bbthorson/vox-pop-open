@@ -235,6 +235,9 @@ normalize/hash, audio playback keepers recovered from git history (`AudioPlayer`
 allowlist UI. (Call forwarding and the voicemail readout landed with the
 settings screens below.)
 
+**Push notifications are wired** — permission, registration, foreground and tap
+handling, and the Account toggle. See [Push notifications](#push-notifications).
+
 **Settings.** The hub and `/settings/{segment}` routing are live, driven by
 `SETTINGS_SECTIONS` in `@vox-pop/shared/types/settings` — the same registry
 apps/web renders, so a deep link written for one platform resolves on the other.
@@ -248,6 +251,46 @@ until its controls land.
 > Avatar picking uses `expo-image-picker`, which ships native code — after
 > pulling this you need a fresh `npm run prebuild` + dev-client build, not just
 > a Metro restart.
+
+## Push notifications
+
+**No prebuild.** `expo-notifications` was already a dependency and already in
+`app.json`'s `plugins`, so its `FirebaseMessagingService` and its
+`POST_NOTIFICATIONS` declaration are already in the installed build. Nothing in
+`app.json`, `plugins/`, or `google-services.json` changed — this is a JS-only
+slice, and a Metro reload picks it all up.
+
+**Native FCM tokens, not Expo push tokens.** The BFF hands its stored tokens to
+`admin.messaging().sendEachForMulticast()`, which only speaks FCM registration
+tokens, so the client uses `getDevicePushTokenAsync()`. An Expo push token would
+be *accepted* by `POST /notifications/register-token` (the schema is just a
+bounded string) and then fail at every send, which the BFF answers by pruning
+the token — a toggle that turns itself off days later. See the long note in
+`src/services/push.ts`, which also covers why `@react-native-firebase/messaging`
+is not the answer here.
+
+| Piece | Where |
+|---|---|
+| Permission, token, and the three BFF calls | `src/services/push.ts` |
+| Which screen a tap opens (pure, tested) | `src/services/push-payload.ts` |
+| Registration sync, listeners, settings toggle | `src/hooks/use-push-notifications.ts` |
+| App-wide mount (renders nothing) | `src/components/PushNotificationsGate.tsx` |
+| The soft-ask before the OS prompt | `src/components/PushPrimer.tsx` |
+
+**When the ask happens.** Never on launch: Android 13+ stops offering the
+runtime prompt after two dismissals, so a speculative ask can cost the
+capability permanently. The OS prompt is fired from exactly two places — a "yes"
+to the soft-ask that appears the first time you *play* a voicemail, and the
+Account screen's toggle. Registration itself happens on sign-in, but only when
+permission is already granted.
+
+**Sign-out deregisters this device** (`AuthContext`), before Firebase drops the
+session — the disable route is auth-gated, so the order is load-bearing.
+
+**Android channels.** None is declared. The BFF sends no `android_channel_id`,
+so a channel created here could never be the one a tray notification lands in;
+expo-notifications' fallback channel handles delivery. Create one to match if
+the server ever starts naming a channel.
 
 ## Running against the local stack
 

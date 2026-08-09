@@ -15,6 +15,12 @@ export interface AudioPlayerProps {
      * until the media loads, which would otherwise flash "0:00" on open.
      */
     durationMs?: number | null;
+    /**
+     * Fired when the user starts playback (not on resume-after-seek, and not
+     * when the player merely loads). The screen uses it as the signal that a
+     * voicemail is actually being listened to — see `PushPrimer`.
+     */
+    onPlay?: () => void;
     testID?: string;
 }
 
@@ -37,7 +43,7 @@ export interface AudioPlayerProps {
  * more machinery than a voicemail needs; tap-to-seek covers "replay that bit"
  * with a fraction of the surface.
  */
-export function AudioPlayer({ url, durationMs, testID }: AudioPlayerProps) {
+export function AudioPlayer({ url, durationMs, onPlay, testID }: AudioPlayerProps) {
     const colors = useThemeColors();
     const source = useMemo(() => ({ uri: url }), [url]);
     const player = useAudioPlayer(source);
@@ -61,7 +67,8 @@ export function AudioPlayer({ url, durationMs, testID }: AudioPlayerProps) {
             void player.seekTo(0);
         }
         player.play();
-    }, [player, status.playing, status.didJustFinish, elapsedSeconds, totalSeconds]);
+        onPlay?.();
+    }, [player, status.playing, status.didJustFinish, elapsedSeconds, totalSeconds, onPlay]);
 
     const onTrackLayout = useCallback((e: LayoutChangeEvent) => {
         setTrackWidth(e.nativeEvent.layout.width);
