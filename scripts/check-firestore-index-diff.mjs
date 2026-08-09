@@ -65,21 +65,35 @@ function fieldKey(override) {
 
 let deployed;
 try {
-    // The CLI prints the live config as JSON on stdout. Inherit stderr so an
-    // auth or permission failure is visible in the job log rather than being
-    // swallowed into an unparseable-output error below.
+    // BOTH streams are captured, not inherited. The CLI writes the config as
+    // JSON to stdout, but it also writes its *errors* there — so an inherited
+    // stderr showed nothing and the real reason for a failure was lost, leaving
+    // only this script's generic "could not read". Capture both and echo them.
     const raw = execFileSync('firebase', ['firestore:indexes', '--project', PROJECT], {
         encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'inherit'],
+        stdio: ['ignore', 'pipe', 'pipe'],
         maxBuffer: 32 * 1024 * 1024,
     });
-    deployed = JSON.parse(raw);
+    // The CLI can prefix the payload with human-readable warnings, which would
+    // make a whole-string JSON.parse fail on otherwise good output. Take the
+    // outermost braces rather than trusting the first byte.
+    const start = raw.indexOf('{');
+    const end = raw.lastIndexOf('}');
+    if (start === -1 || end <= start) {
+        throw new Error(`no JSON object in CLI output:\n${raw.trim() || '(empty)'}`);
+    }
+    deployed = JSON.parse(raw.slice(start, end + 1));
 } catch (error) {
     // Fail CLOSED. Not being able to read the live state is not evidence that
     // deleting nothing is safe — it is the one case where we know least.
     console.error(`\n✖ Could not read deployed indexes for ${PROJECT}: ${error.message}`);
-    console.error('  Refusing to deploy without a diff. Check credentials and that the');
-    console.error('  deploying identity has roles/datastore.indexAdmin.');
+    for (const [label, stream] of [['stdout', error.stdout], ['stderr', error.stderr]]) {
+        const text = typeof stream === 'string' ? stream.trim() : '';
+        if (text) console.error(`\n--- firebase ${label} ---\n${text}`);
+    }
+    console.error('\n  Refusing to deploy without a diff. The deploying identity needs');
+    console.error('  roles/datastore.indexAdmin (for datastore.indexes.list) AND enough');
+    console.error('  Firebase project access for the CLI to resolve --project.');
     process.exit(1);
 }
 

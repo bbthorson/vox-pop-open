@@ -11,6 +11,10 @@ on:
       - 'firestore.indexes.json'
       - 'scripts/check-firestore-index-diff.mjs'
       - '.github/workflows/deploy-rules.yml'
+  # Re-runnable by hand. The path filter above is narrow, so without this the
+  # only way to retry a failed deploy (an IAM grant that had not propagated,
+  # say) is to push an unrelated edit to one of those files.
+  workflow_dispatch:
 
 jobs:
   deploy_rules:
