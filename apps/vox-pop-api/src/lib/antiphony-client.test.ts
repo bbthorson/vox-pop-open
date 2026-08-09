@@ -389,7 +389,8 @@ describe('uploadBlobToAntiphony', () => {
     });
 });
 
-// The local-dev stub short-circuit (tech-debt #10). Proves the funnel hook in
+// The local-dev stub short-circuit (tech-debt #10, archived to
+// docs/archive/tech-debt-resolved-2026H1.md). Proves the funnel hook in
 // `fetchUpstream`: with VOXPOP_ANTIPHONY_STUB=true, calls resolve from the
 // in-memory fixture with NO service token and NO network — the branch a deployed
 // env (flag unset) never enters. Stub-internal behaviour is covered in

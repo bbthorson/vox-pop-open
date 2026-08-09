@@ -213,7 +213,8 @@ export default function CreatePromptForm({
               auto-sized parent resolves to the *content* size. The 352px wrapper
               held an 84px dot — exactly the opaque record button plus its border,
               which is why `CaptureSweep` and `HairlineRipple` were invisible here
-              (tech-debt #3's "the DotMark is only 80px"). Measured 2026-07-26. */}
+              (tech-debt #3's "the DotMark is only 80px" — archived to
+              docs/archive/tech-debt-resolved-2026H1.md). Measured 2026-07-26. */}
           <RecordingContent
             dotClassName={cn(
               "transition-[width,height] duration-500 ease-in-out motion-reduce:transition-none",

@@ -7,8 +7,9 @@ import { APP_CONFIG } from '@vox-pop/web-api/config/app';
  *
  * Lifted out of `PromptActionMenu` so the share dialog, the post-publish
  * callout in the prompt detail panel, and any future distribute surface all
- * derive the same strings from one place (tech-debt #4b: "build it once as a
- * shared component").
+ * derive the same strings from one place (tech-debt #4b, archived to
+ * `docs/archive/tech-debt-resolved-2026H1.md`: "build it once as a shared
+ * component").
  */
 
 /** Strip a leading `@` — handles are stored both ways depending on the source. */

@@ -144,8 +144,9 @@ async function fetchUpstream(
 
     // Local-dev short-circuit: serve the whole upstream from an in-memory
     // fixture so `dev:stack` renders data without the real Antiphony service
-    // (tech-debt #10). Gated entirely by VOXPOP_ANTIPHONY_STUB — inert (and this
-    // branch never taken) in every deployed environment. Sits before the token
+    // (tech-debt #10, archived to docs/archive/tech-debt-resolved-2026H1.md).
+    // Gated entirely by VOXPOP_ANTIPHONY_STUB — inert (and this branch never
+    // taken) in every deployed environment. Sits before the token
     // check because the stub authenticates nothing.
     if (antiphonyStubEnabled()) {
         logger.debug({ requestId, method, path }, '[antiphony-client] serving from local stub');

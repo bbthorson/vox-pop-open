@@ -47,7 +47,8 @@ export interface ReplyAppEnrichmentDependencies {
     setEnrichment(postId: string, update: ReplyAppEnrichmentUpdate): Promise<void>;
 
     /**
-     * The reconciliation sweep's work queue (tech-debt #8): up to `limit`
+     * The reconciliation sweep's work queue (tech-debt #8, archived to
+     * `docs/archive/tech-debt-resolved-2026H1.md`): up to `limit`
      * enrichment docs with the given `aiStatus`, **least-recently-attempted
      * first** (`aiAttemptedAt` ascending, docs never attempted sorting first).
      *

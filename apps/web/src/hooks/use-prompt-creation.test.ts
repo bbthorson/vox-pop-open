@@ -116,7 +116,8 @@ describe('usePromptCreation', () => {
     expect(postSettled).toBe(true);
     // Destination is the new prompt's own detail pane with the distribute step
     // requested (`share=1`) — NOT the legacy `/dashboard` path, which redirects
-    // to `/` and lands on the Replies tab (tech-debt #4b step 3).
+    // to `/` and lands on the Replies tab (tech-debt #4b step 3, archived to
+    // docs/archive/tech-debt-resolved-2026H1.md).
     expect(mockRouterPush).toHaveBeenCalledWith(
       '/?tab=prompts&promptId=antiphony-post-1&share=1',
     );

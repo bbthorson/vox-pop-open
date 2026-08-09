@@ -5,8 +5,10 @@ import { logger } from './logger.js';
  * Scores a reply transcript: sentiment, energy, engagement, tags, summary.
  *
  * **Text-in / text-out.** This is the second of the two chained enrichment
- * pipelines (tech-debt #8): Antiphony turns audio into a transcript, and this
- * turns that transcript into the AI cluster the dashboard renders. It never
+ * pipelines (tech-debt #8, archived to
+ * `docs/archive/tech-debt-resolved-2026H1.md`): Antiphony turns audio into a
+ * transcript, and this turns that transcript into the AI cluster the dashboard
+ * renders. It never
  * touches audio bytes — which is why the still-open "audio storage + signing
  * ownership" decision (`specs/archive/stream4-forward-plan.md`) does NOT gate
  * it, and why this lives in the BFF rather than in `functions/` next to the

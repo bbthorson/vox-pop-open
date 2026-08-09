@@ -7,7 +7,8 @@ import { logger } from '../../../lib/logger.js';
 
 /**
  * `POST /api/v1/system/enrichment/sweep` — the reply-enrichment reconciliation
- * sweep's trigger (tech-debt #8), driven by Cloud Scheduler.
+ * sweep's trigger (tech-debt #8, archived to
+ * `docs/archive/tech-debt-resolved-2026H1.md`), driven by Cloud Scheduler.
  *
  * ## Why a route and not a scheduled Cloud Function
  *

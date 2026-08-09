@@ -3,7 +3,8 @@ import { replyAppEnrichmentService } from '../adapters/outbound/firebase/reply-a
 import { runReplyEnrichment, type EnrichmentOutcome, type RunOptions } from './reply-enrichment.js';
 
 /**
- * The reply-enrichment reconciliation sweep (tech-debt #8).
+ * The reply-enrichment reconciliation sweep (tech-debt #8, archived to
+ * `docs/archive/tech-debt-resolved-2026H1.md`).
  *
  * ## Why this exists — it is the guarantee, not an optimization
  *
@@ -29,7 +30,7 @@ import { runReplyEnrichment, type EnrichmentOutcome, type RunOptions } from './r
  * Cloud Scheduler → `POST /api/v1/system/enrichment/sweep` (system-auth). The
  * BFF is Cloud Run and `requireSystemAuth()` already fronts a dozen `/system/*`
  * routes, so this needs no new infrastructure concept — see the #8 entry in
- * `docs/tech-debt.md` for why that beat a scheduled Cloud Function (which would
+ * that same archive for why that beat a scheduled Cloud Function (which would
  * have put the trigger in `functions/` while the logic lives here, dragging in
  * Architecture Drift #1).
  */

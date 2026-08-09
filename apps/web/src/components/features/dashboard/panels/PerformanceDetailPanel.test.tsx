@@ -95,7 +95,8 @@ describe('PerformanceDetailPanel', () => {
         expect(screen.getByText(/No replies yet/)).toBeDefined();
     });
 
-    // Post-publish distribute step (tech-debt #4b). The callout is the whole
+    // Post-publish distribute step (tech-debt #4b, archived to
+    // docs/archive/tech-debt-resolved-2026H1.md). The callout is the whole
     // reason `/prompts/new` now lands here instead of on the Replies inbox.
     it('leads with the share callout when the prompt was just published', async () => {
         render(

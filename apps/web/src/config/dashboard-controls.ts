@@ -36,6 +36,7 @@ export { REPLY_VIEW_OPTIONS } from 'shared/types/replies';
 
 // ── Replies (sort) ───────────────────────────────────────────────────────────
 // No sort options: the Replies feed can only be served newest-first today, so
-// there is nothing to choose between. See docs/tech-debt.md #9 — when Antiphony's
+// there is nothing to choose between. See tech-debt #9, archived to
+// docs/archive/tech-debt-resolved-2026H1.md — when Antiphony's
 // `GET /posts` learns an `order` param, add the newest/oldest pair back here
 // (typed `value: ReplyFeedOrder` from `reply-feed-key`).

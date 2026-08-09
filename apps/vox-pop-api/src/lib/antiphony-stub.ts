@@ -9,8 +9,10 @@ import { postIdFromUri } from './antiphony-post-view.js';
  * service (`api.antiphony.dev`), which `npm run dev:stack` neither runs nor
  * points at — so every `/api/v1/prompts/*` and `/api/v1/replies/*` read used to
  * 503 "Antiphony client not configured", booting a dashboard that couldn't read
- * its own data (tech-debt #10). This module stands in for that upstream so the
- * local stack renders coherent prompt/reply data with no external dependency.
+ * its own data (tech-debt #10, archived to
+ * `docs/archive/tech-debt-resolved-2026H1.md`). This module stands in for that
+ * upstream so the local stack renders coherent prompt/reply data with no
+ * external dependency.
  *
  * **Gated ENTIRELY by `VOXPOP_ANTIPHONY_STUB=true`** (set by `dev:stack`). When
  * the flag is unset — every deployed environment — this file is inert and the
@@ -316,7 +318,8 @@ export function stubUpstream(
         return okData(toPostView(p, actingActor));
     }
 
-    // PATCH /api/v1/posts/{id} → request processing stages (tech-debt #8).
+    // PATCH /api/v1/posts/{id} → request processing stages (tech-debt #8, in
+    // the same archive as #10 above).
     // Only `transcribe` is modelled; the other stages (denoise/trim/waveform/
     // reprocess) parse fine and are accepted as no-ops, so a caller exercising
     // them locally sees a success rather than a confusing 404.

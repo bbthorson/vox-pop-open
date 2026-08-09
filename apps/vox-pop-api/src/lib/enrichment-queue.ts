@@ -3,7 +3,8 @@ import { replyAppEnrichmentService } from '../adapters/outbound/firebase/reply-a
 import { runReplyEnrichment } from './reply-enrichment.js';
 
 /**
- * Producer side of the reply-enrichment pipeline (tech-debt #8).
+ * Producer side of the reply-enrichment pipeline (tech-debt #8, archived to
+ * `docs/archive/tech-debt-resolved-2026H1.md`).
  *
  * Was a deliberate no-op from F3 until 2026-07-20. Two things unblocked it:
  * Antiphony's enrichment service went live (so a transcript can actually

@@ -137,7 +137,9 @@ export const AudioEmbedViewSchema = z.object({
     /**
      * Per-stage enrichment status. Absent on posts that opted into no stages.
      *
-     * Added 2026-07-20 (tech-debt #8). Antiphony has always returned this, but
+     * Added 2026-07-20 (tech-debt #8, archived to
+     * `docs/archive/tech-debt-resolved-2026H1.md`). Antiphony has always
+     * returned this, but
      * this schema didn't model it — and Zod strips unknown keys, so the BFF was
      * silently discarding stage state at its own boundary. Nothing downstream
      * could tell "transcript not requested" from "transcript still pending",

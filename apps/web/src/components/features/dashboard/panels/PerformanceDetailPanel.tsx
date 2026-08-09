@@ -30,8 +30,9 @@ interface PerformanceDetailPanelProps {
     /**
      * This prompt was just published from `/prompts/new`. Leads the pane with
      * the "Share this prompt" callout — the third step of the creation flow
-     * (tech-debt #4b "distribute"), which is where a brand-new prompt with no
-     * replies actually needs the creator to go next.
+     * (tech-debt #4b "distribute", archived to
+     * `docs/archive/tech-debt-resolved-2026H1.md`), which is where a brand-new
+     * prompt with no replies actually needs the creator to go next.
      */
     justPublished?: boolean;
     /** Dismiss the post-publish callout. */

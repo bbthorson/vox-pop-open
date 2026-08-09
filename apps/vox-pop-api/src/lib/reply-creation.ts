@@ -106,7 +106,8 @@ export async function createReplyOrchestrated(
 
     const reply = resolveReplyRefs(parentView);
 
-    // Opt into Antiphony transcription (tech-debt #8). Antiphony's transcript is
+    // Opt into Antiphony transcription (tech-debt #8, archived to
+    // docs/archive/tech-debt-resolved-2026H1.md). Antiphony's transcript is
     // the preferred source — `composeReplyViews` already reads it Antiphony-first
     // and treats our own enrichment record as the fallback — and it's the ONLY
     // input the Vox Pop scoring pipeline has, since that pipeline is text-in.

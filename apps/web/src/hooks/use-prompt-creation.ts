@@ -272,7 +272,8 @@ export function usePromptCreation({
       // flow the rewrite specifically targets — under the old order,
       // this ran before the upload had even started.
       //
-      // Destination (tech-debt #4b, step 3 "distribute"): the newly created
+      // Destination (tech-debt #4b, step 3 "distribute" — archived to
+      // docs/archive/tech-debt-resolved-2026H1.md): the newly created
       // prompt's own detail pane, with `share=1` asking that pane to lead with
       // the "Share this prompt" callout. Creating a prompt that nobody can
       // reach is a dead end, so the flow ends on distribution rather than on a

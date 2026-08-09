@@ -19,7 +19,8 @@ interface PromptActionMenuProps {
  * Share Video) until the distribute step landed. Everything it used to render
  * now lives in one modal, so this component is just the trigger and the
  * post-publish callout in `PerformanceDetailPanel` opens the exact same
- * surface (tech-debt #4b).
+ * surface (tech-debt #4b, archived to
+ * `docs/archive/tech-debt-resolved-2026H1.md`).
  *
  * Rendered by the Performance tab's per-row actions (`PerformanceListPanel`).
  * The detail pane deliberately mounts its own `SharePromptDialog` instead of

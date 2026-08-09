@@ -142,7 +142,8 @@ export function ReplyFeedPanel({
               * whole inbox. The control was removed rather than left as a dead
               * toggle. Restore it (with a sort option list in
               * `@/config/dashboard-controls`) once Antiphony's `GET /posts`
-              * supports ordering. See docs/tech-debt.md #9.
+              * supports ordering. See tech-debt #9, archived to
+              * docs/archive/tech-debt-resolved-2026H1.md.
               */}
             <ListControls
                 filter={{

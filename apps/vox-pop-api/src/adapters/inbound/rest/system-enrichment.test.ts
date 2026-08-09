@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 /**
- * Tests for `POST /api/v1/system/enrichment/sweep` (tech-debt #8) — the
- * reconciliation sweep's Cloud Scheduler trigger.
+ * Tests for `POST /api/v1/system/enrichment/sweep` (tech-debt #8, archived to
+ * `docs/archive/tech-debt-resolved-2026H1.md`) — the reconciliation sweep's
+ * Cloud Scheduler trigger.
  */
 
 vi.mock('../../../lib/enrichment-sweep.js', async (importOriginal) => {

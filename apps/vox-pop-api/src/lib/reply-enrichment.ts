@@ -5,7 +5,8 @@ import { replyAppEnrichmentService } from '../adapters/outbound/firebase/reply-a
 import { geminiReplyScorer, scoringConfigured, type ReplyScorer } from './reply-scorer.js';
 
 /**
- * The Vox Pop reply-enrichment consumer (tech-debt #8), built PULL-FIRST.
+ * The Vox Pop reply-enrichment consumer (tech-debt #8, archived to
+ * `docs/archive/tech-debt-resolved-2026H1.md`), built PULL-FIRST.
  *
  * ## Why pull, when a webhook is coming
  *

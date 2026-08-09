@@ -38,8 +38,9 @@ type FlashState = 'idle' | ShareOutcome;
  * Every share entry point in the dashboard opens this one modal: the action
  * button on a prompt row, the prompt detail panel's header, and the
  * post-publish callout a creator lands on straight out of `/prompts/new`.
- * Building it once was the explicit ask in tech-debt #4b ("that distribute
- * view is wanted in **two** places … so build it **once** as a shared
+ * Building it once was the explicit ask in tech-debt #4b, archived to
+ * `docs/archive/tech-debt-resolved-2026H1.md` ("that distribute view is wanted
+ * in **two** places … so build it **once** as a shared
  * component") — before this, the only share UI was a dropdown of three
  * disconnected actions, so the post-publish moment had nothing to reuse.
  *

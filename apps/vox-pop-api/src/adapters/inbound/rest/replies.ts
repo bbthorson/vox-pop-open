@@ -182,7 +182,8 @@ const FeedResponseSchema = z.object({
 // `order`/sort is deliberately absent: Antiphony has no order param, and forward
 // cursor pagination over a newest-first feed can't yield oldest-first without
 // draining the whole set — so it is not implementable at the BFF and the UI
-// control was removed pending Antiphony support (see docs/tech-debt.md #9).
+// control was removed pending Antiphony support (see tech-debt #9, archived to
+// docs/archive/tech-debt-resolved-2026H1.md).
 
 const ReplyFilterQuerySchema = z.object({
     promptId: z.string().optional().openapi({

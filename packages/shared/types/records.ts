@@ -364,8 +364,9 @@ export const ReplyAppEnrichmentRecordSchema = z.object({
     aiStatus: z.enum(['pending', 'complete', 'error', 'skipped_too_short']).optional(),
     aiError: z.string().optional(),
     /** When the enrichment consumer last *tried* this reply — written on every
-     *  attempt, success or not (tech-debt #8). Distinct from `aiStatus`, which
-     *  records the outcome.
+     *  attempt, success or not (tech-debt #8, archived to
+     *  `docs/archive/tech-debt-resolved-2026H1.md`). Distinct from `aiStatus`,
+     *  which records the outcome.
      *
      *  Load-bearing for the reconciliation sweep, which orders its work queue by
      *  this field ascending (least-recently-attempted first). Without it the
