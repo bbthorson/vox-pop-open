@@ -6,11 +6,12 @@ import {
 } from '@vox-pop/shared/types/settings';
 import type { ProfileViewSelf } from '@vox-pop/shared/types/views';
 import * as ImagePicker from 'expo-image-picker';
-import { AlertCircle, Camera, CheckCircle, Link as LinkIcon, X } from 'lucide-react-native';
+import { AlertCircle, Camera, Link as LinkIcon, X } from 'lucide-react-native';
 import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, Switch } from 'react-native';
 import { Avatar } from '@/components/Avatar';
 import { Button, IconButton } from '@/components/Button';
+import { HandleStatusIcon } from '@/components/HandleStatusIcon';
 import { Input } from '@/components/Input';
 import { Textarea } from '@/components/Textarea';
 import { toast } from '@/components/Toast';
@@ -442,18 +443,3 @@ function ProfileForm({ profile }: { profile: ProfileViewSelf }) {
     );
 }
 
-/** The right-hand marker inside the handle field. */
-function HandleStatusIcon({ status }: { status: 'idle' | 'checking' | 'available' | 'taken' }) {
-    const colors = useThemeColors();
-
-    switch (status) {
-        case 'checking':
-            return <ActivityIndicator size="small" color={colors.mutedForeground} />;
-        case 'available':
-            return <CheckCircle color={colors.success} size={18} />;
-        case 'taken':
-            return <AlertCircle color={colors.destructive} size={18} />;
-        default:
-            return null;
-    }
-}

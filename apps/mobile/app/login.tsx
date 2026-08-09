@@ -41,9 +41,14 @@ export default function Login() {
      * left to the auth listener: `index.tsx` is the gate that routes on auth
      * state, but it already redirected us here and unmounted, so the listener
      * firing does not bring it back.
+     *
+     * It replaces to the **gate**, not to the inbox. A brand-new account is
+     * signed in for the first time at exactly this moment, and going straight
+     * to the tabs would step over the needs-onboarding check — which is to say
+     * the one user the flow exists for would be the one user who never sees it.
      */
     function onSignedIn() {
-        router.replace('/(tabs)/inbox');
+        router.replace('/');
     }
 
     async function run(action: () => Promise<void>) {

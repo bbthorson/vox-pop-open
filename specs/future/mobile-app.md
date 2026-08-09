@@ -620,6 +620,44 @@ near-term design doesn't foreclose it.
   `listCached()` — so the online and offline renders run identical code. Prompts are
   **network-only by decision** (no table, no migration, no second reconciliation in the sync
   engine); React Query's in-memory cache covers the realistic warm-open case.
+- **2026-08-09:** **Mobile has first-run onboarding, and its gate is not apps/web's.** Web decides
+  with `getRedirectPath` — `user.handle ? '/' : '/onboard'`. That test is very nearly dead on
+  mobile: AT-Proto OAuth is the only sign-in, and the BFF's `system/atproto/signin` *derives* a
+  handle (and a display name, from the Bluesky handle's first label) inside the same transaction
+  that links the identity, so a brand-new account already has a handle by the time the app can
+  ask. A handle-only gate would therefore send every first-run user straight to an empty inbox,
+  which is the hole the feature exists to close. The gate has **two ways in**: `!handle` (or no
+  profile document) means onboarding is *required* and unskippable — server truth, survives a
+  reinstall, and age is deliberately not consulted on that branch; and a **new account** (created
+  within `NEW_ACCOUNT_WINDOW_MS`, 24h, read off `createdAt`) that a **device-local flag**
+  (`app_flags` table, SQLite migration v4, keyed by uid) says this install has not already
+  introduced itself to means it is *offered* and skippable. Both halves of that second condition
+  are load-bearing in opposite directions: the flag alone would show the flow to everyone who
+  installs the app, including a web-dashboard user of two years' standing, for whom it is pure
+  noise; account age alone would re-show it on every launch for a day. Together: **new accounts
+  get it once, nobody else gets it at all.** The flag is local because the server genuinely cannot
+  tell a derived handle from a chosen one, and SQLite rather than AsyncStorage because op-sqlite is
+  synchronous over JSI — the gate reads it during the render that picks the destination, so there
+  is no frame in which the inbox can paint first. Loop-safety survives the extra condition, since
+  account age only ever decays *towards* ready. `app/login.tsx` now replaces to the gate rather
+  than to the tabs, since the account the flow exists for is signed in for the first time exactly
+  there. *Consequence for local testing:* the seeded dev user is not a new account, so
+  `npm run seed:dev` (fresh `createdAt`) is what makes the flow reachable via dev-login.
+- **2026-08-09:** **Three steps, not web's two — the third is § 2 itself.** Handle, then name and
+  bio, then *what this app does*. Finishing on web lands you on a dashboard that demonstrates the
+  product; finishing here lands you on an inbox that is empty and stays empty until calls divert
+  into it, and an empty list is the worst place to first learn that missed calls come here and
+  that the caller hears your own prompt. The step is not a welcome slide: it sits directly next to
+  the action it argues for, and its primary button hands off to `/settings/calls`.
+- **2026-08-09:** **Phone linking stays OUT of onboarding, and is named in it.** The number is
+  load-bearing — forwarding (§ 2), the discovery directory (§ 7) and voicemail↔reply identity all
+  key on it, and AT-Proto sign-in means an account can have none (the 2026-07-31 entry). But an
+  SMS round-trip ninety seconds into a first run spends the most fragile moment in the funnel on a
+  carrier request neither side controls, and it fronts the directory-enrolment consent (§ 7, a
+  *separate* consent by decision) at the one moment the user has no basis to answer it. So step 3
+  states the number as the forwarding prerequisite and routes to `/settings/calls`, where
+  `CallForwardingSetup` already asks for it as the wizard's first field. Nothing is deferred except
+  the moment of asking. `LinkPhoneCard` keeps its home under Account & security as two-factor.
 
 - **2026-08-09:** **The one-live-prompt free-tier limit is under review and probably going away**,
   superseded by gating **voicemail behind a paid monthly number**. The 2026-07-19 limit (§ 2.0,

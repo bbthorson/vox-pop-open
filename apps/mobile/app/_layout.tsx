@@ -19,6 +19,10 @@ export default function RootLayout() {
             <Stack screenOptions={{ headerShown: false }}>
                 <Stack.Screen name="index" />
                 <Stack.Screen name="login" />
+                {/* First run. Entered from `index` when the gate says the
+                    account still needs setup; it declares its own
+                    `headerShown`/`gestureEnabled` — see onboarding.tsx. */}
+                <Stack.Screen name="onboarding" />
                 <Stack.Screen name="(tabs)" />
                 {/* Composing a prompt is a task you finish or abandon, not a
                     place in the app — so it is a modal rather than a push. The

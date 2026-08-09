@@ -193,6 +193,45 @@ export const MIGRATIONS: readonly Migration[] = [
             `ALTER TABLE crm_enrichment_mirror ADD COLUMN display_name TEXT`,
         ],
     },
+    {
+        // v5, not v4. This landed as v4 on its own branch while #849 shipped a
+        // different v4 to master, and the merge would have produced two entries
+        // claiming the same version. That is not a cosmetic clash: `runMigrations`
+        // reads `user_version` ONCE and skips every `migration.version <= current`,
+        // so on a device that had already applied #849's v4 this one would be
+        // silently skipped forever — `app_flags` would never exist, the gate's
+        // flag reads would fail closed, and onboarding would re-show on every
+        // launch. Fresh installs would have been fine, which is exactly what
+        // would have kept it out of sight.
+        version: 5,
+        label: 'app-flags',
+        statements: [
+            // A tiny device-local key/value table for facts about THIS install
+            // that no server row can answer. The first (and so far only) one is
+            // "has this device already run first-run onboarding for uid X".
+            //
+            // That has to be local, and it is worth saying why, because the
+            // obvious instinct is a server flag. AT-Proto sign-in *derives* a
+            // handle and a display name for every new account
+            // (`system-atproto-signin.ts` → `claimHandleForNewUser`), so the
+            // server cannot tell "brand new account" from "account that chose
+            // this handle deliberately" — by the time `GET /users/me` answers,
+            // both look identical. The device is the only party that knows
+            // whether it has ever shown the flow.
+            //
+            // SQLite rather than AsyncStorage specifically because op-sqlite is
+            // synchronous over JSI: `app/index.tsx` can read this during the
+            // render that decides where to send the user, so there is no
+            // additional async state to spin on and no window in which the
+            // wrong destination could paint. An AsyncStorage read would be a
+            // promise, and a promise there is a frame of inbox.
+            `CREATE TABLE IF NOT EXISTS app_flags (
+                key         TEXT PRIMARY KEY NOT NULL,
+                value       TEXT NOT NULL,
+                updated_at  INTEGER NOT NULL DEFAULT 0
+            )`,
+        ],
+    },
 ];
 
 /** Highest migration version defined — the target `user_version`. */

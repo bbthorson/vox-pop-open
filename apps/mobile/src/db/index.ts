@@ -103,6 +103,19 @@ export interface InboxRow {
     updated_at: number;
 }
 
+/**
+ * `app_flags` — device-local key/value facts about this install.
+ *
+ * Deliberately untyped beyond `string`: the values are one-off markers, and a
+ * union of key names here would be a second place to update every time one is
+ * added. Each consumer owns its own key prefix — see `services/onboarding-flags.ts`.
+ */
+export interface AppFlagRow {
+    key: string;
+    value: string;
+    updated_at: number;
+}
+
 /** `outbox` — pending offline write. */
 export interface OutboxRow {
     id: number;
