@@ -19,6 +19,7 @@ import {
   HANDLE_CHECK_DEBOUNCE_MS,
   PROFILE_LIMITS,
   ProfileFormSchema,
+  isAllowedAvatarType,
   normalizeHandle,
   shouldCheckHandle,
   type HandleAvailability,
@@ -121,8 +122,11 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
       toast.error('Image too large. Maximum size is 5MB.');
       return;
     }
-    if (!file.type.startsWith('image/')) {
-      toast.error('Invalid file type. Please upload an image.');
+    // The accepted set is the endpoint's, shared rather than restated: a bare
+    // `image/*` gate here accepts the HEIC a phone browser offers and then eats
+    // a 400 from `POST /users/me/avatar`.
+    if (!isAllowedAvatarType(file.type)) {
+      toast.error('Invalid file type. Upload a JPEG, PNG, WebP, or GIF.');
       return;
     }
     setAvatarFile(file);

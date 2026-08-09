@@ -165,7 +165,7 @@ Both are tier 2. They differ in runtime, not in tier.
 
 ---
 
-## 6. Placement Heuristics
+## 6. Placement & Route Heuristics
 
 When deciding where a new endpoint or service belongs, ask in order:
 
@@ -192,6 +192,45 @@ When deciding where a new endpoint or service belongs, ask in order:
 | Public profile / prompt pages (audience) | 3 | `apps/public` (served at `prompts.voxpop.audio` via the BFF) |
 | Mobile UI + mobile door | 3 | `apps/mobile` (via the BFF) |
 | Web recording UI (web door) | 3 | `apps/web` or `apps/public` |
+
+### Route shape: derived data gets its own route
+
+Once a concern's tier is settled, the second question is what shape its endpoint
+takes. Two rules, both learned the same way — by nearly breaking them:
+
+**1. Never widen a record-shaped response with derived fields.** If an
+endpoint's payload is typed as a schema from `packages/shared/types/records.ts`,
+that payload is a *record*. Computed, presentational, or client-convenience data
+does not belong inside it, even when folding it in would save a round trip. Give
+the derived thing its own route.
+
+The worked case: `GET /users/me/call-forwarding` on `apps/telephony` returns a
+`CallForwardingConfig`. The carrier dial codes a user needs are derivable from
+two fields on it (`carrier`, `voxpopNumber`) via a static table, and originally
+only ever came back from the setup POST — so a returning user had no way to see
+them again. The cheap fix was another key on that response. The right fix was
+`GET /users/me/call-forwarding/instructions`, because:
+
+- a record response that grows view fields is the § 3 record/enrichment split
+  eroding one convenient field at a time, and it erodes silently — nothing fails,
+  the type just stops meaning what it says;
+- the existing endpoint's contract stays untouched, so no other consumer has to
+  change;
+- the extra request is avoidable where it matters. The response that already
+  carried the value seeds the client cache (React Query `setQueryData`), so the
+  round trip only happens for a client that genuinely lacks it.
+
+**2. Read-only routes take bearer-only auth.** On a tier-2 service, reach for the
+uid-resolving middleware (`requireVerifiedUser()` on telephony) *only* on
+handlers that write. It exists because a write with a client-supplied uid can be
+pointed at another account, so the uid must come from the BFF's view of the
+bearer — and paying for that resolution is a BFF round trip per request.
+
+The test is not "does this mutate" but **"does this handler need to name a
+uid?"** A read scoped implicitly by the caller's bearer (`{ mode: 'user',
+bearer }`) needs no uid and so needs no resolution. A read that takes an
+`ownerId` — anything system-auth, anything acting on behalf of someone — still
+needs the resolved uid even though it writes nothing.
 
 ---
 
@@ -341,4 +380,5 @@ Converting an existing apps/web-only feature into a hybrid (Historical reference
 
 - **2026-05-14** — Drafted in response to the production dashboard outage (hotfix #384).
 - **2026-06-27** — Updated to reflect the graduation of open core to standalone `bbthorson/antiphony` and the introduction of Hono BFF (`apps/vox-pop-api`) on Cloud Run. Prompts and replies unified under `dev.antiphony.audio.post`. All client routing moves through the BFF.
+- **2026-08-08** — Added § 6 *Route shape*, recording the two endpoint-shape rules the `apps/mobile` call-routing screen forced a decision on: derived data gets its own route rather than widening a record-shaped response, and read-only routes take bearer-only auth.
 - Supersedes the former `drafts/apps-web-service-shim-retirement.md` (deleted; in git history). The retirement draft's "pure-HTTP apps/web" target is wrong under the new model.

@@ -67,6 +67,12 @@
         }
       ],
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "Vox Pop opens your photo library so you can pick a profile photo. Only the image you choose is uploaded."
+        }
+      ],
+      [
         "expo-contacts",
         {
           "contactsPermission": "Vox Pop imports your address book on-device to seed your allowlist and name inbound voicemails. Numbers are hashed locally before anything is uploaded."

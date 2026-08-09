@@ -42,10 +42,13 @@ app/                       # expo-router routes
   login.tsx                # phone-verification (two-step SMS) + __DEV__ dev login
   (tabs)/                  # Contacts · Inbox · Settings
   contacts/[id].tsx        # contact detail + lifecycle (Attic)
+  settings.tsx             # settings hub — rows from the shared descriptor registry
+  settings/[segment].tsx   # one section per segment (profile · calls · account)
 src/
   db/                      # op-sqlite schema, client, typed rows (§ 4)
   sync/                    # outbox + reconcile engine (§ 3)
   services/                # contacts (device) · screening (BFF) · inbox (Antiphony)
+                           #   profile + voicemail (BFF) · call-forwarding (telephony)
   lib/                     # api-client (BFF) · telephony-client · envelope · format
   config/                  # dev.ts (emulator + dev-login wiring)
   auth/                    # Firebase phone-auth context · dev-login
@@ -228,8 +231,23 @@ clients, phone-auth context, the tab shell, and a working local-contacts service
 **Not yet wired (Phase 0/1 — see spec § 10):** the sync engine's flush/pull
 bodies (landmarked with their backends), `expo-contacts` import + on-device
 normalize/hash, audio playback keepers recovered from git history (`AudioPlayer`,
-`PlaybackWaveform`, `useAudioPlayback`, `RecordingFlow`), call-forwarding setup,
-voicemail-routing UI, and the screening/voicemail-routing setup screens.
+`PlaybackWaveform`, `useAudioPlayback`, `RecordingFlow`), and the screening
+allowlist UI. (Call forwarding and the voicemail readout landed with the
+settings screens below.)
+
+**Settings.** The hub and `/settings/{segment}` routing are live, driven by
+`SETTINGS_SECTIONS` in `@vox-pop/shared/types/settings` — the same registry
+apps/web renders, so a deep link written for one platform resolves on the other.
+Public profile is fully wired (`GET`/`PATCH /users/me`, handle availability,
+avatar upload). Call routing is wired too: the voicemail-prompt readout over
+`GET /users/me/voicemail`, and the forwarding setup/verify wizard against
+**apps/telephony** (`telephony-client.ts`'s first consumer). Account & security
+still renders its descriptor items with a "Soon" marker on the unbuilt ones
+until its controls land.
+
+> Avatar picking uses `expo-image-picker`, which ships native code — after
+> pulling this you need a fresh `npm run prebuild` + dev-client build, not just
+> a Metro restart.
 
 ## Running against the local stack
 
@@ -243,6 +261,10 @@ Then in `apps/mobile/.env`:
 EXPO_PUBLIC_API_URL=http://192.168.1.10:8091
 EXPO_PUBLIC_WEB_URL=http://192.168.1.10:3000
 EXPO_PUBLIC_USE_FIREBASE_EMULATOR=true
+# Only needed for /settings/calls — `dev:stack` does not start apps/telephony,
+# and the forwarding wizard places real Twilio calls, so point this at a running
+# telephony service (or leave it unset and expect the wizard to fail to load).
+EXPO_PUBLIC_TELEPHONY_URL=http://192.168.1.10:8081
 ```
 
 **Use the LAN IP, not `localhost`.** On a phone `localhost` is the phone's own

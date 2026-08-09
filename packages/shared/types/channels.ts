@@ -217,3 +217,30 @@ export function getChannelDescriptor(type: ChannelType): ChannelDescriptor {
     if (!d) throw new Error(`No channel descriptor for type: ${type}`);
     return d;
 }
+
+// ---------------------------------------------------------------------------
+// Call forwarding — client-side capability flags
+// ---------------------------------------------------------------------------
+
+/**
+ * Whether the **dedicated-number** (paid) forwarding tier is offered to users.
+ *
+ * Every dedicated number is a real recurring Twilio purchase (~$1.15/mo) that
+ * has to be released by hand, and `setupForwarding` buys one the moment a
+ * `tier: 'paid'` request lands — so the option stays off while the flow is
+ * being tested.
+ *
+ * **This constant only controls what the UI offers.** The enforcing half is
+ * `TELEPHONY_DEDICATED_NUMBERS_ENABLED` on the telephony service, which 503s a
+ * paid setup regardless of what any client sends. Re-enabling means flipping
+ * BOTH:
+ *
+ *   1. this constant, and
+ *   2. `gcloud run services update vox-pop-telephony --region=us-east4 \
+ *        --update-env-vars TELEPHONY_DEDICATED_NUMBERS_ENABLED=true`
+ *
+ * It lives here rather than in either client because there are now two of them
+ * (apps/web's `CallForwardingSetup`, apps/mobile's `CallRoutingScreen`), and a
+ * flag copied per app is a flag that gets flipped in one of them.
+ */
+export const DEDICATED_NUMBERS_ENABLED = false;

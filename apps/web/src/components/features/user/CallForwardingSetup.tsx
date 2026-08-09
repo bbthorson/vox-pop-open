@@ -7,6 +7,12 @@ import { Phone, CheckCircle, AlertCircle, Loader2, Copy, PhoneForwarded, Trash2 
 import { toast } from 'sonner';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { StepProgressBar } from '@vox-pop/ui/components/ui/step-progress-bar';
+import { toE164US } from '@vox-pop/web-auth/lib/phone-format';
+// The kill-switch moved into @vox-pop/shared once apps/mobile grew its own
+// forwarding wizard — a flag copied per client is a flag that gets flipped in
+// one of them. The enforcing half is still TELEPHONY_DEDICATED_NUMBERS_ENABLED
+// on the service; see the constant's doc comment for the gcloud command.
+import { DEDICATED_NUMBERS_ENABLED } from 'shared/types/channels';
 
 type WizardStep = 'idle' | 'phone-input' | 'tier-select' | 'instructions' | 'verifying' | 'verified' | 'failed';
 
@@ -32,18 +38,6 @@ interface SetupResponse {
     config: ForwardingConfig;
     instructions: ForwardingInstructions;
 }
-
-/**
- * Dedicated-number provisioning is switched OFF while the telephony flow is
- * being tested. Each one is a real recurring Twilio purchase (~$1.15/mo) that
- * has to be released by hand, and a mis-click buys one immediately.
- *
- * This constant only greys out the affordance. The enforcing half is
- * `TELEPHONY_DEDICATED_NUMBERS_ENABLED` on the telephony service, which 503s a
- * `tier: 'paid'` setup regardless of what the browser sends — flip BOTH to
- * re-enable. See `call-forwarding.ts` for the gcloud command.
- */
-const DEDICATED_NUMBERS_ENABLED = false;
 
 const STEP_PROGRESS: Record<WizardStep, number> = {
     'idle': 0,
@@ -85,12 +79,31 @@ export default function CallForwardingSetup() {
                 setConfig(res.data);
                 if (res.data.verificationStatus === 'verified' && res.data.enabled) {
                     setStep('verified');
-                } else if (res.data.verificationStatus === 'failed') {
+                    return;
+                }
+
+                if (res.data.verificationStatus === 'failed') {
                     setStep('failed');
                 } else if (res.data.verificationStatus === 'verifying') {
                     setStep('verifying');
                 } else {
                     setStep('instructions');
+                }
+
+                // The dial codes only ever came back from the POST at setup, so
+                // anyone returning to a half-finished config used to land on the
+                // instructions step with an empty step list — no codes, exactly
+                // when they came back for the codes. They are re-derivable from
+                // the stored carrier + number, which is what this route does.
+                // Failure is non-fatal: the number above the list is still the
+                // actionable part.
+                try {
+                    const steps = await api.get<{ data: ForwardingInstructions }>(
+                        '/users/me/call-forwarding/instructions',
+                    );
+                    setInstructions(steps.data);
+                } catch {
+                    // Leave `instructions` null — the list renders empty.
                 }
             } catch {
                 // No config — show idle
@@ -140,8 +153,8 @@ export default function CallForwardingSetup() {
     }, [step, api]);
 
     const handleCheckPhone = useCallback(async () => {
-        const digits = phone.replace(/\D/g, '');
-        if (digits.length < 10) {
+        const e164 = toE164US(phone);
+        if (!e164) {
             setError('Please enter a valid phone number.');
             return;
         }
@@ -149,7 +162,6 @@ export default function CallForwardingSetup() {
         setLoading(true);
         setError(null);
         try {
-            const e164 = digits.startsWith('1') ? `+${digits}` : `+1${digits}`;
             const res = await api.get<{ data: { lineType: string | null; carrier: string | null } }>(
                 `/users/me/phone-lookup?phone=${encodeURIComponent(e164)}`,
             );
@@ -163,8 +175,11 @@ export default function CallForwardingSetup() {
     }, [phone, api]);
 
     const handleSetupForwarding = useCallback(async (tier: 'free' | 'paid') => {
-        const digits = phone.replace(/\D/g, '');
-        const e164 = digits.startsWith('1') ? `+${digits}` : `+1${digits}`;
+        const e164 = toE164US(phone);
+        if (!e164) {
+            setError('Please enter a valid phone number.');
+            return;
+        }
 
         setLoading(true);
         setError(null);

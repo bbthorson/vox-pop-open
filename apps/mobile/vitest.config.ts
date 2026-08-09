@@ -24,6 +24,12 @@ export default defineConfig({
             // resolve — including the ones the modules under test use.
             '@': path.resolve(__dirname, './src'),
             shared: path.resolve(__dirname, '../../packages/shared'),
+            // `@vox-pop/shared` resolves through node_modules to the package's
+            // `exports` map, which points at `dist/` — built output that is
+            // stale the moment a schema changes and absent on a clean checkout.
+            // Aliasing to source keeps the suite testing the same files
+            // typecheck and Metro see.
+            '@vox-pop/shared': path.resolve(__dirname, '../../packages/shared'),
         },
     },
     test: {

@@ -266,6 +266,23 @@ export function getSettingsSection(id: SettingsSectionId): SettingsSectionDescri
     return section;
 }
 
+/**
+ * Lookup a section by its **route segment**, for platforms that route settings
+ * dynamically.
+ *
+ * `apps/web` has a folder per segment, so Next's router does this matching for
+ * it and its pages call `getSettingsSection(id)` directly. `apps/mobile` routes
+ * `/settings/[segment]` through one screen and has to resolve the segment at
+ * runtime, which needs the mapping as data.
+ *
+ * Returns `null` rather than throwing: the argument is a URL segment, which is
+ * to say untrusted input from a deep link, and an unknown one is a screen to
+ * render — not a crash.
+ */
+export function getSettingsSectionBySegment(segment: string): SettingsSectionDescriptor | null {
+    return SETTINGS_SECTIONS.find((s) => s.segment === segment) ?? null;
+}
+
 /** The sections one platform surfaces, in display order. */
 export function settingsSectionsFor(platform: SettingsPlatform): SettingsSectionDescriptor[] {
     return SETTINGS_SECTIONS.filter((s) => s.platforms.includes(platform));
@@ -307,6 +324,27 @@ export const PROFILE_LIMITS = {
     /** Avatar upload ceiling, in bytes. */
     avatarMaxBytes: 5 * 1024 * 1024,
 } as const;
+
+/**
+ * Image types the avatar endpoint stores.
+ *
+ * **Mirrors `IMAGE_EXTENSIONS` in the BFF's `users-avatar.ts`**, which derives
+ * the stored object's extension from the validated MIME type and rejects
+ * anything else outright. A client that gates on a bare `image/*` accepts the
+ * HEIC an iPhone camera roll hands back and then eats a 400 after spending the
+ * upload — so the accepted set is a shared rule, not a per-app one.
+ */
+export const AVATAR_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'] as const;
+export type AvatarMimeType = (typeof AVATAR_MIME_TYPES)[number];
+
+/** Whether a picked file's MIME type is one the avatar endpoint will store. */
+export function isAllowedAvatarType(mimeType: string | null | undefined): boolean {
+    if (!mimeType) return false;
+    // Browsers and pickers append parameters (`image/jpeg; charset=…`) and vary
+    // in case; compare on the bare, lowercased essence.
+    const essence = mimeType.split(';')[0]!.trim().toLowerCase();
+    return (AVATAR_MIME_TYPES as readonly string[]).includes(essence);
+}
 
 /** Handles are lowercase alphanumerics plus underscore — no dots, no dashes. */
 export const HANDLE_PATTERN = /^[a-z0-9_]+$/;

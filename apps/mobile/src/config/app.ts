@@ -30,6 +30,23 @@
 export const WEB_URL = (process.env.EXPO_PUBLIC_WEB_URL ?? '').replace(/\/$/, '');
 
 /**
+ * The public capture surface (apps/public — the voxpop.audio apex), without a
+ * scheme, for *displaying* a creator's public URL as `PUBLIC_HOST/@handle`.
+ *
+ * Mirrors `APP_CONFIG.PUBLIC_HOST` in `@vox-pop/web-api/config/app` — the
+ * settings form on both platforms shows the same URL, so the default has to be
+ * the same host. That module is off-limits here (it reads `NEXT_PUBLIC_*`,
+ * which does not exist in Hermes), hence the parallel constant rather than an
+ * import.
+ *
+ * Distinct from {@link WEB_URL}, the dashboard origin: a public profile is
+ * served by apps/public, not apps/web.
+ */
+export const PUBLIC_HOST = (process.env.EXPO_PUBLIC_PUBLIC_BASE_URL || 'https://voxpop.audio')
+    .replace(/\/+$/, '')
+    .replace(/^https?:\/\//i, '');
+
+/**
  * Deep link the in-app browser is expected to land on at the end of the OAuth
  * ceremony, and the `returnUrl` handed to `WebBrowser.openAuthSessionAsync`.
  *

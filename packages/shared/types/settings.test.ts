@@ -1,10 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import {
+    AVATAR_MIME_TYPES,
     HANDLE_PATTERN,
     PROFILE_LIMITS,
     ProfileFormSchema,
     SETTINGS_SECTIONS,
     getSettingsSection,
+    getSettingsSectionBySegment,
+    isAllowedAvatarType,
     normalizeHandle,
     settingsItemsFor,
     settingsSectionsFor,
@@ -37,6 +40,20 @@ describe('settings descriptors', () => {
 
     it('looks a section up by id', () => {
         expect(getSettingsSection('calls').segment).toBe('calls');
+    });
+
+    it('looks a section up by route segment, and answers null for an unknown one', () => {
+        // `apps/mobile` resolves `/settings/[segment]` through this, so an
+        // unknown segment must be a value it can render — not a throw.
+        expect(getSettingsSectionBySegment('profile')?.id).toBe('profile');
+        expect(getSettingsSectionBySegment('nope')).toBeNull();
+        expect(getSettingsSectionBySegment('')).toBeNull();
+    });
+
+    it('routes every registered segment', () => {
+        for (const section of SETTINGS_SECTIONS) {
+            expect(getSettingsSectionBySegment(section.segment)).toBe(section);
+        }
     });
 
     it('filters sections and items by platform', () => {
@@ -139,5 +156,29 @@ describe('ProfileFormSchema', () => {
     it('enforces the bio ceiling', () => {
         const bio = 'x'.repeat(PROFILE_LIMITS.bioMaxLength + 1);
         expect(ProfileFormSchema.safeParse({ ...valid, bio }).success).toBe(false);
+    });
+});
+
+describe('isAllowedAvatarType', () => {
+    it('accepts exactly what the avatar endpoint stores', () => {
+        for (const type of AVATAR_MIME_TYPES) {
+            expect(isAllowedAvatarType(type)).toBe(true);
+        }
+    });
+
+    it('rejects image types the endpoint would 400 on', () => {
+        // The case this rule exists for: an iPhone camera roll hands back HEIC,
+        // which passes a bare `image/*` gate and then fails server-side.
+        expect(isAllowedAvatarType('image/heic')).toBe(false);
+        expect(isAllowedAvatarType('image/svg+xml')).toBe(false);
+        expect(isAllowedAvatarType('application/pdf')).toBe(false);
+    });
+
+    it('tolerates case and parameters, and treats absence as not-allowed', () => {
+        expect(isAllowedAvatarType('IMAGE/JPEG')).toBe(true);
+        expect(isAllowedAvatarType('image/png; charset=binary')).toBe(true);
+        expect(isAllowedAvatarType(null)).toBe(false);
+        expect(isAllowedAvatarType(undefined)).toBe(false);
+        expect(isAllowedAvatarType('')).toBe(false);
     });
 });

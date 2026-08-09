@@ -1,5 +1,5 @@
 import { settingsSectionsFor, type SettingsSectionDescriptor } from '@vox-pop/shared/types/settings';
-import { Stack } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import { ChevronRight, LogOut } from 'lucide-react-native';
 import { useAuth } from '@/auth/AuthContext';
 import { LinkPhoneCard } from '@/components/LinkPhoneCard';
@@ -26,13 +26,15 @@ import { Pressable, ScrollView, Text, View } from '@/tw';
  * purpose: with AT Protocol as the primary sign-in an account can have no phone
  * number, and every section below it is inert until one exists (§ 2, § 7).
  *
- * The section screens themselves are Phase-1 build targets, stubbed now as
- * navigation landmarks (stub-UI-defer-wiring). Each will open a screen wired
- * against a shipped backend:
- *   - Public profile → BFF PATCH /users/me (shares `ProfileFormSchema`).
- *   - Call routing → apps/telephony forwarding setup/verify (§ 2.1),
- *     BFF /users/me/screening (§ 6), voicemail default+extensions (§ 2.0).
- *   - Account & security → BFF /users/me.
+ * Every row pushes at `/settings/{segment}`, served by
+ * `app/settings/[segment].tsx` off the same descriptor list:
+ *   - Public profile → built, against BFF PATCH /users/me (shares
+ *     `ProfileFormSchema` with apps/web).
+ *   - Call routing → built: voicemail-prompt status off BFF /users/me/voicemail
+ *     (§ 2.0) and the forwarding setup/verify wizard against apps/telephony
+ *     (§ 2.1). Screening (§ 6) is still a roadmap row.
+ *   - Account & security → renders its descriptor items; controls wire up to
+ *     BFF /users/me.
  */
 export default function SettingsScreen() {
     const { signOut } = useAuth();
@@ -79,16 +81,20 @@ export default function SettingsScreen() {
 
 function SettingsSectionRow({ section }: { section: SettingsSectionDescriptor }) {
     const colors = useThemeColors();
+    const router = useRouter();
     const Icon = SETTINGS_ICONS[section.icon];
 
     return (
-        // TODO(phase-6): onPress → `router.push('/settings/' + section.segment)`.
-        // Deliberately inert until those screens exist — pushing at a route with
-        // no file behind it lands on expo-router's "Unmatched Route" screen,
-        // which is worse than a row that visibly does nothing. The segment is
-        // already shared with apps/web, so `/settings/calls` will resolve to the
-        // same section on both platforms once the screens land.
-        <Pressable accessibilityRole="button" className="flex-row items-center gap-4 p-4">
+        // The segment comes from the descriptor, shared with apps/web, so
+        // `/settings/calls` lands on the same section on both platforms. Every
+        // segment is served by `app/settings/[segment].tsx`, which resolves it
+        // against the same registry — so a row can never point at a route that
+        // isn't there.
+        <Pressable
+            accessibilityRole="button"
+            className="flex-row items-center gap-4 p-4 active:bg-muted"
+            onPress={() => router.push(`/settings/${section.segment}`)}
+        >
             <Icon color={colors.foreground} size={20} />
             <View className="flex-1">
                 <Text className="text-base text-foreground">{section.label}</Text>

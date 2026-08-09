@@ -16,9 +16,13 @@ Owned concerns (post PR-E4):
 - **Twilio number provisioning** — dedicated-number paid tier
 - **SIP webhook routing** — inbound voice + DTMF + recording-complete
 - **IVR verification calls** — out-of-band test calls to confirm forwarding
-- **User-facing setup/verify endpoints** — POST `/call-forwarding/setup`,
-  POST `/call-forwarding/verify`. Browser/mobile call these for the
-  user-driven flow.
+- **User-facing setup/verify endpoints** — `GET|POST|DELETE
+  /users/me/call-forwarding`, `POST /users/me/call-forwarding/verify`, and
+  `GET /users/me/call-forwarding/instructions`. Browser/mobile call these
+  for the user-driven flow. The instructions route re-derives the carrier
+  dial codes from a stored config: the POST returns them once at setup and
+  nothing persists them, so without it a returning user has no way to see
+  the codes again.
 
 NOT owned:
 

@@ -32,3 +32,23 @@ export function formatPhoneDisplay(digits: string, countryCode: string): string 
   if (digits.length <= 6) return `(${digits.slice(0, 3)}) ${digits.slice(3)}`;
   return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
 }
+
+/**
+ * Raw user input → E.164, US-only: `(555) 867-5309` → `+15558675309`.
+ *
+ * The inverse of {@link formatPhoneDisplay}, and the conversion every caller
+ * has to do before handing a typed number to an API. It was written inline
+ * twice inside apps/web's `CallForwardingSetup` alone, and apps/mobile's call
+ * routing screen needs the identical rule — including the `1`-prefix case,
+ * which is the part people get wrong (`5551234567` and `15551234567` must
+ * produce the same number, not `+15551234567` and `+115551234567`).
+ *
+ * Returns `null` when the input can't be a US number, so callers branch on a
+ * value rather than re-deriving "is this long enough" at each site.
+ */
+export function toE164US(input: string): string | null {
+  const digits = input.replace(/\D/g, '');
+  if (digits.length === 10) return `+1${digits}`;
+  if (digits.length === 11 && digits.startsWith('1')) return `+${digits}`;
+  return null;
+}

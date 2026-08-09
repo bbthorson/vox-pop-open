@@ -23,6 +23,11 @@ export default function RootLayout() {
                 {/* Pushed from the gear in the tab header. Sets its own
                     `headerShown` — see the note in settings.tsx. */}
                 <Stack.Screen name="settings" />
+                {/* One screen per settings section. `app/settings/` has no
+                    `_layout.tsx` on purpose: a nested navigator would add a
+                    second header to stack against this one, and the sections
+                    are siblings of the hub rather than children of a tab. */}
+                <Stack.Screen name="settings/[segment]" />
             </Stack>
         </AppProviders>
     );

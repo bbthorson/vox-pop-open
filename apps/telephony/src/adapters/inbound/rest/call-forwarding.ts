@@ -8,6 +8,7 @@ import {
     removeForwarding,
     updateVerificationStatus,
 } from '../../../lib/forwarding.js';
+import { getForwardingInstructions } from '../../../lib/carrier-codes.js';
 import { placeVerificationCall } from '../../../lib/twilio-numbers.js';
 import { getTelephonyBaseUrl } from '../../../lib/config.js';
 import { logger } from '../../../lib/logger.js';
@@ -20,6 +21,7 @@ import { errorEnvelope } from '../../../lib/error-envelope.js';
  * the apps/web proxy that used to front these).
  *
  *   GET     /                — read viewer's config (404 if not set)
+ *   GET     /instructions    — re-derive the carrier steps for that config
  *   POST    /                — set up forwarding (provisions Twilio
  *                              number for paid tier, persists config)
  *   DELETE  /                — remove forwarding (releases Twilio
@@ -79,6 +81,41 @@ app.get('/', requireUserBearer(), async (c) => {
         return c.json(errorEnvelope(c, 'No forwarding configured'), 404);
     }
     return c.json({ success: true, data: config });
+});
+
+/**
+ * The carrier steps for an EXISTING config.
+ *
+ * `POST /` returns these once, at setup, and nothing persisted them — so a user
+ * who set forwarding up, closed the app, and came back got a config with no
+ * steps and no way to see the dial codes again. Both clients papered over that
+ * with a generic "use your carrier's forwarding code" line, which is unhelpful
+ * precisely when the user has returned *because* they need the code.
+ *
+ * Re-deriving is cheap and safe: `getForwardingInstructions` is a pure lookup
+ * over the static table in `carrier-codes.ts`, with no Twilio call behind it.
+ * The carrier was resolved once at setup and stored on the config, so this
+ * yields the same steps the POST did.
+ *
+ * It is a separate route rather than a field on `GET /` because instructions
+ * are DERIVED, not stored: folding them into that response would put a
+ * presentational string list inside the payload typed as
+ * `CallForwardingConfig`, which is the record shape. This route is the worked
+ * example behind that rule — see `specs/data-separation.md` § 6 *Route shape*.
+ *
+ * Bearer-only, no `requireVerifiedUser()`: nothing here needs to name a uid, so
+ * there is nothing to resolve (same § 6, rule 2).
+ */
+app.get('/instructions', requireUserBearer(), async (c) => {
+    const bearer = c.get('userBearer') as string;
+    const config = await getForwardingConfig({ mode: 'user', bearer });
+    if (!config) {
+        return c.json(errorEnvelope(c, 'No forwarding configured'), 404);
+    }
+    return c.json({
+        success: true,
+        data: getForwardingInstructions(config.carrier, config.voxpopNumber),
+    });
 });
 
 app.post('/', requireUserBearer(), requireVerifiedUser(), async (c) => {

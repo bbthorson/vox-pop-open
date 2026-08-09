@@ -74,6 +74,64 @@ describe('GET /users/me/call-forwarding', () => {
     });
 });
 
+describe('GET /users/me/call-forwarding/instructions', () => {
+    it('returns 401 without bearer', async () => {
+        const res = await app().request('/users/me/call-forwarding/instructions');
+        expect(res.status).toBe(401);
+    });
+
+    it('returns 404 when no config exists', async () => {
+        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(null);
+        const res = await app().request('/users/me/call-forwarding/instructions', {
+            headers: bearer,
+        });
+        expect(res.status).toBe(404);
+    });
+
+    it('re-derives the carrier steps from the stored config', async () => {
+        // The point of the route: the steps are gone from the client after a
+        // reload, but the carrier and the VoxPop number are still on the config,
+        // and that is all `getForwardingInstructions` needs.
+        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(sampleConfig as never);
+        const res = await app().request('/users/me/call-forwarding/instructions', {
+            headers: bearer,
+        });
+        expect(res.status).toBe(200);
+
+        const body = await res.json();
+        expect(body.data.isKnownCarrier).toBe(true);
+        expect(body.data.carrier.id).toBe('verizon');
+        // The dial code carries the user's actual forwarding number.
+        expect(body.data.steps.join(' ')).toContain(sampleConfig.voxpopNumber);
+    });
+
+    it('falls back to generic steps for an unrecognized carrier', async () => {
+        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue({
+            ...sampleConfig,
+            carrier: 'Some Regional MVNO',
+        } as never);
+        const res = await app().request('/users/me/call-forwarding/instructions', {
+            headers: bearer,
+        });
+
+        const body = await res.json();
+        expect(body.data.isKnownCarrier).toBe(false);
+        expect(body.data.carrier).toBeNull();
+        expect(body.data.steps.length).toBeGreaterThan(0);
+    });
+
+    it('reads the config with the caller\'s own bearer', async () => {
+        // Read-only and uid-free: unlike the write paths there is nothing here
+        // that needs the BFF to resolve a uid, so the bearer alone scopes it.
+        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(sampleConfig as never);
+        await app().request('/users/me/call-forwarding/instructions', { headers: bearer });
+        expect(forwardingMod.getForwardingConfig).toHaveBeenCalledWith({
+            mode: 'user',
+            bearer: 'user-token',
+        });
+    });
+});
+
 describe('POST /users/me/call-forwarding', () => {
     // No `uid` — it is resolved from the bearer, never accepted from the client.
     const body = { phoneNumber: '+15551234567', tier: 'free' };
