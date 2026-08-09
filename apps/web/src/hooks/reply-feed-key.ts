@@ -13,8 +13,14 @@
  * server/client boundary. Pure value helpers + type aliases only.
  */
 
-export type FeedStatusFilter = 'live' | 'archived' | 'all';
-export type FeedReadFilter = 'all' | 'read' | 'unread';
+import type { ReplyFeedReadState, ReplyFeedStatus } from 'shared/types/replies';
+
+// Aliases, not re-declarations: the unions are the shared contract these
+// filters are built from (`shared/types/replies`, which also owns the composed
+// view picker both clients render). Keeping the local names means no churn at
+// the ~dozen import sites that already say `FeedStatusFilter`.
+export type FeedStatusFilter = ReplyFeedStatus;
+export type FeedReadFilter = ReplyFeedReadState;
 /** createdAt sort direction for the feed. `newest` is the default everywhere. */
 export type ReplyFeedOrder = 'newest' | 'oldest';
 

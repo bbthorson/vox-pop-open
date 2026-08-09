@@ -26,15 +26,13 @@ export const PERFORMANCE_SORT_OPTIONS: readonly (ListControlOption & { value: Pe
 ];
 
 // ── Replies (view filter) ────────────────────────────────────────────────────
-// Named `ReplyFeedView` (not `ReplyView`) to avoid colliding with the reply
-// *entity* view type `ReplyView` from `shared/types/views`.
-export type ReplyFeedView = 'unread' | 'live' | 'archived' | 'all';
-export const REPLY_VIEW_OPTIONS: readonly (ListControlOption & { value: ReplyFeedView })[] = [
-    { value: 'unread', label: 'Unread' },
-    { value: 'live', label: 'Live' },
-    { value: 'archived', label: 'Archived' },
-    { value: 'all', label: 'All' },
-];
+// Re-exported rather than declared: the option list and the view ↔ (status,
+// readStatus) mapping moved to `@vox-pop/shared/types/replies` when apps/mobile
+// grew the same picker. apps/mobile cannot import from apps/web, and two copies
+// of a product decision is two answers. The re-export keeps every existing
+// `@/config/dashboard-controls` import site working.
+export type { ReplyFeedView } from 'shared/types/replies';
+export { REPLY_VIEW_OPTIONS } from 'shared/types/replies';
 
 // ── Replies (sort) ───────────────────────────────────────────────────────────
 // No sort options: the Replies feed can only be served newest-first today, so

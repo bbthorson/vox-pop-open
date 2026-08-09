@@ -132,6 +132,26 @@ export const MIGRATIONS: readonly Migration[] = [
             )`,
         ],
     },
+    {
+        version: 2,
+        label: 'inbox-status-column',
+        statements: [
+            // The inbox's view filter (unread / live / archived / all) is a
+            // (status × readStatus) pair, and the cache is the render source for
+            // BOTH — so `status` has to be a column here or the archived views
+            // could only ever be answered by the network, which would make them
+            // the one part of the inbox that goes blank offline.
+            //
+            // No CHECK constraint, unlike `screening_cache.action`: SQLite's
+            // ALTER TABLE ADD COLUMN is fussy about what constraints it accepts,
+            // and the value is already pinned by a Zod enum at the wire boundary
+            // (`ReplyWireSchema.status`), which is the only writer.
+            `ALTER TABLE inbox_cache ADD COLUMN status TEXT NOT NULL DEFAULT 'live'`,
+            // Every filtered feed read is `WHERE status = ? ORDER BY created_at
+            // DESC`, so the compound index covers the sort as well as the filter.
+            `CREATE INDEX IF NOT EXISTS idx_inbox_status_created ON inbox_cache (status, created_at DESC)`,
+        ],
+    },
 ];
 
 /** Highest migration version defined — the target `user_version`. */

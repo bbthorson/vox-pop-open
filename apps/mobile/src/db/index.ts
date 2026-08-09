@@ -12,6 +12,11 @@ export { DB_NAME, SCHEMA_VERSION, MIGRATIONS } from './schema';
 export type { Migration } from './schema';
 
 export type LifecycleStatus = 'active' | 'dormant' | 'archived';
+/**
+ * `inbox_cache.status`. Narrower than the API's `ReplyFeedStatus` on purpose —
+ * `all` is a *query* over these two values, never a stored one.
+ */
+export type ReplyInboxStatus = 'live' | 'archived';
 export type ScreeningAction = 'allow' | 'screen';
 export type ScreeningSource = 'manual' | 'contact-sync' | 'callback';
 
@@ -66,6 +71,8 @@ export interface InboxRow {
     transcript: string | null;
     summary: string | null;
     is_unread: number; // 0/1
+    /** App-layer inbox lifecycle, server-owned (archiving happens on web). */
+    status: ReplyInboxStatus;
     created_at: number;
     updated_at: number;
 }

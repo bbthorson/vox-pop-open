@@ -8,15 +8,22 @@ import { preferredAudioUrl } from '@/lib/reply-audio';
 import { PanelHeader } from '@/components/layout/PanelHeader';
 import { ListControls } from '@/components/layout/ListControls';
 import { REPLY_VIEW_OPTIONS, type ReplyFeedView } from '@/config/dashboard-controls';
+/*
+ * The composed "View" filter — the (status × readStatus) matrix collapsed into
+ * one 4-option Select, mirroring the People + Performance tabs' "one filter"
+ * header shape. The mapping lives in `shared/types/replies` because apps/mobile
+ * renders the same picker (see that module's header). Power users can still hit
+ * any (status, readStatus) combination via URL params (?status=&readStatus=),
+ * which `dashboard/page.tsx` threads through to `RepliesTab`; the UI surface
+ * exposes the canonical combos covering the high-value cases (what's new, the
+ * default inbox, the archive, everything).
+ */
+import { replyViewFromFilters, replyViewToFilters } from 'shared/types/replies';
 import { EmptyState } from '@vox-pop/ui/components/ui/EmptyState';
 import { Skeleton } from '@vox-pop/ui/components/ui/skeleton';
 import { ReplyListItem } from '../ReplyListItem';
 import type { ReplyView, PromptView } from 'shared/types/views';
-import type {
-    ReplyFeedFilters,
-    FeedStatusFilter,
-    FeedReadFilter,
-} from '@/hooks/use-reply-feed';
+import type { ReplyFeedFilters } from '@/hooks/use-reply-feed';
 
 interface ReplyFeedPanelProps {
     /** Ref to the scroll container — lets the parent reset scroll to top. */
@@ -56,39 +63,6 @@ interface ReplyFeedPanelProps {
     isSearching?: boolean;
     /** True when the panel is rendering search results (vs feed pages). */
     isSearchMode?: boolean;
-}
-
-/**
- * Composed "View" filter — collapses the old (status × readStatus) matrix into
- * a single 4-option Select that mirrors the People + Performance tabs' "one
- * filter" header shape. Power users can still hit any (status, readStatus)
- * combination via URL params (?status=&readStatus=), which `dashboard/page.tsx`
- * threads through to `RepliesTab`. The UI surface just exposes the canonical
- * combos that cover the high-value cases (what's new, the default inbox,
- * the archive, everything).
- */
-function filtersToView(filters: ReplyFeedFilters): ReplyFeedView {
-    if (filters.status === 'live' && filters.readStatus === 'unread') return 'unread';
-    if (filters.status === 'archived') return 'archived';
-    if (filters.status === 'all') return 'all';
-    return 'live';
-}
-
-function viewToFilterPatch(view: ReplyFeedView): {
-    status: FeedStatusFilter;
-    readStatus: FeedReadFilter;
-} {
-    switch (view) {
-        case 'unread':
-            return { status: 'live', readStatus: 'unread' };
-        case 'archived':
-            return { status: 'archived', readStatus: 'all' };
-        case 'all':
-            return { status: 'all', readStatus: 'all' };
-        case 'live':
-        default:
-            return { status: 'live', readStatus: 'all' };
-    }
 }
 
 export function ReplyFeedPanel({
@@ -141,7 +115,7 @@ export function ReplyFeedPanel({
         [filters, onChangeFilters],
     );
 
-    const currentView = filtersToView(filters);
+    const currentView = replyViewFromFilters(filters);
     const hasActiveFilters =
         Boolean(filters.promptId) || filters.status !== 'live' || filters.readStatus !== 'all';
     // Multi-prompt accounts get an inline prompt pill on each reply row;
@@ -175,7 +149,7 @@ export function ReplyFeedPanel({
                     id: 'reply-view-select',
                     label: 'View',
                     value: currentView,
-                    onChange: (v) => onChangeFilters({ ...filters, ...viewToFilterPatch(v as ReplyFeedView) }),
+                    onChange: (v) => onChangeFilters({ ...filters, ...replyViewToFilters(v as ReplyFeedView) }),
                     options: REPLY_VIEW_OPTIONS,
                 }}
             />

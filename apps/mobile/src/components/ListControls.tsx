@@ -21,8 +21,17 @@ export interface ListSelectControl {
 }
 
 export interface ListControlsProps {
-    /** Optional filter slot ("what's shown"). */
-    filter?: ListSelectControl;
+    /**
+     * Filter slots ("what's shown"), rendered left to right.
+     *
+     * An array where web takes a single control. The Replies tab needs two —
+     * the composed view and, for multi-prompt accounts, the prompt scope — and
+     * web puts the second one on each row as a tappable chip. A 360dp row has
+     * no space for a chip that is also a control, so both filters come up here
+     * instead. Pass one-element arrays elsewhere; the row still renders
+     * right-aligned either way.
+     */
+    filters?: readonly ListSelectControl[];
     /** Optional sort slot ("how it's ordered"). */
     sort?: ListSelectControl;
 }
@@ -43,13 +52,15 @@ export interface ListControlsProps {
  * sheet's heading — the trigger already shows the current value, which is the
  * information the label was disambiguating.
  */
-export function ListControls({ filter, sort }: ListControlsProps) {
-    if (filter == null && sort == null) return null;
+export function ListControls({ filters = [], sort }: ListControlsProps) {
+    if (filters.length === 0 && sort == null) return null;
 
     return (
         <View className="flex-row items-center justify-end gap-2 border-b border-border px-4 py-2">
-            {/* Filter ("what") before sort ("how"), matching web's order. */}
-            {filter != null && <ControlPicker control={filter} />}
+            {/* Filters ("what") before sort ("how"), matching web's order. */}
+            {filters.map((filter) => (
+                <ControlPicker key={filter.id} control={filter} />
+            ))}
             {sort != null && <ControlPicker control={sort} />}
         </View>
     );
@@ -58,6 +69,11 @@ export function ListControls({ filter, sort }: ListControlsProps) {
 function ControlPicker({ control }: { control: ListSelectControl }) {
     return (
         <SheetPicker
+            // Two pickers can out-measure a 360dp row — a prompt title is
+            // arbitrary user text — so they shrink rather than push each other
+            // off the edge. The trigger's own `numberOfLines={1}` does the
+            // truncating once it has a bounded width to truncate within.
+            className="shrink"
             testID={control.id}
             accessibilityLabel={control.accessibilityLabel ?? control.label}
             title={control.label}

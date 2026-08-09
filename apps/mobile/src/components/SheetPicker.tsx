@@ -63,7 +63,9 @@ export function SheetPicker({
                     className,
                 )}
             >
-                <Text className="text-sm text-foreground" numberOfLines={1}>
+                {/* `shrink` so a long label truncates inside a width-capped
+                    trigger instead of widening it past the row. */}
+                <Text className="shrink text-sm text-foreground" numberOfLines={1}>
                     {selected?.label ?? value}
                 </Text>
                 <ChevronDown size={14} color={colors.mutedForeground} />

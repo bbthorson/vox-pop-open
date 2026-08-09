@@ -1,16 +1,21 @@
+import { REPLY_VIEW_OPTIONS, type ReplyFeedView } from '@vox-pop/shared/types/replies';
 import { formatRelative } from '@vox-pop/ui/lib/utils/format-relative';
 import { useRouter } from 'expo-router';
-import { Inbox as InboxIcon } from 'lucide-react-native';
-import { useCallback } from 'react';
-import { FlatList, RefreshControl } from 'react-native';
+import { Inbox as InboxIcon, Search as SearchIcon } from 'lucide-react-native';
+import { useCallback, useMemo, useState } from 'react';
+import { ActivityIndicator, FlatList, RefreshControl } from 'react-native';
 import { Avatar } from '@/components/Avatar';
 import { DashboardListRow } from '@/components/DashboardListRow';
 import { EmptyState } from '@/components/EmptyState';
+import { ListControls, type ListSelectControl } from '@/components/ListControls';
+import { PanelHeader } from '@/components/PanelHeader';
 import { Skeleton } from '@/components/Skeleton';
 import type { InboxRow } from '@/db';
-import { useInboxFeed } from '@/hooks/use-inbox';
+import { useInboxFeed, useReplySearch } from '@/hooks/use-inbox';
+import { usePrompts } from '@/hooks/use-prompts';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { formatDuration } from '@/lib/format';
+import { DEFAULT_INBOX_FILTERS, type InboxFilters } from '@/services/inbox-query';
 import { Text, View } from '@/tw';
 
 /**
@@ -18,14 +23,80 @@ import { Text, View } from '@/tw';
  *
  * Each row is an Antiphony reply post captured by the shipped call pipeline:
  * the owner's live prompt greeted the caller, and their message landed here.
- * Backed by `GET /api/v1/replies/feed` — the same endpoint the web dashboard's
- * Replies tab reads, so the two surfaces cannot disagree about the inbox.
+ * Backed by `GET /api/v1/replies/feed` and `/replies/search` — the same
+ * endpoints the web dashboard's Replies tab reads, so the two surfaces cannot
+ * disagree about the inbox, nor about what a filter means.
  *
  * Rows render through `DashboardListRow`, the port of web's row component, so
  * an inbox row here and a reply row on the dashboard are recognisably the same
  * object. What differs is density and the absence of a detail pane: web selects
  * into a split view, mobile pushes a route.
+ *
+ * **Three controls, matching web's.** The composed view picker (unread / live /
+ * archived / all, from the shared `REPLY_VIEW_OPTIONS`), a prompt scope, and
+ * search. There is deliberately **no sort control**: the feed can only be
+ * served newest-first today — Antiphony's `GET /posts` has no `order` param —
+ * so a toggle would be dead UI. See tech-debt #9, archived to
+ * docs/archive/tech-debt-resolved-2026H1.md.
+ *
+ * Header and controls sit OUTSIDE the `FlatList` rather than in its
+ * `ListHeaderComponent`, so the filter you are using doesn't scroll away from
+ * the results it is filtering.
  */
+
+/** Sentinel for "don't scope to a prompt". Post ids are TIDs, never this. */
+const ALL_PROMPTS = 'all';
+
+/** What an empty list means, which depends on why it's empty. */
+interface EmptyCopy {
+    title: string;
+    description: string;
+}
+
+/**
+ * Six ways to have no rows, and they are not interchangeable — "no matches"
+ * and "you're offline" ask the user to do different things. Pulled out of the
+ * JSX because as nested ternaries these were unreadable.
+ *
+ * Search is checked first: while a query is active it is the only thing the
+ * list is answering, so a stale feed error must not speak for it.
+ */
+function emptyStateCopy(state: {
+    isSearchMode: boolean;
+    isSearching: boolean;
+    isError: boolean;
+    hasActiveFilters: boolean;
+}): EmptyCopy {
+    if (state.isSearchMode) {
+        if (state.isSearching) return { title: 'Searching…', description: 'One moment.' };
+        // Search is the one read with no offline answer — the server scans a
+        // window the device may not have cached, so there is nothing honest to
+        // fall back to. Say that rather than claiming there were no matches.
+        if (state.isError) {
+            return {
+                title: "Couldn't search",
+                description: 'Search needs a connection. Check yours and try again.',
+            };
+        }
+        return { title: 'No matches', description: 'Try a different search term.' };
+    }
+    if (state.isError) {
+        return {
+            title: "Couldn't load your inbox",
+            description: 'Check your connection and pull to refresh.',
+        };
+    }
+    if (state.hasActiveFilters) {
+        return {
+            title: 'No matching voicemails',
+            description: 'Adjust the filters above to see more.',
+        };
+    }
+    return {
+        title: 'No voicemails yet',
+        description: 'Missed calls that divert to Vox Pop show up here.',
+    };
+}
 
 /** Skeleton rows shown only on a cold open with nothing cached. */
 function FeedSkeleton() {
@@ -47,11 +118,73 @@ function FeedSkeleton() {
 export default function InboxScreen() {
     const router = useRouter();
     const colors = useThemeColors();
-    const { rows, isLoading, isFetching, isError, refetch } = useInboxFeed();
+
+    const [filters, setFilters] = useState<InboxFilters>(DEFAULT_INBOX_FILTERS);
+    const [searchQuery, setSearchQuery] = useState('');
+
+    const feed = useInboxFeed(filters);
+    const search = useReplySearch(searchQuery, filters);
+    // Prompts power the scope picker only; a failure here leaves the picker
+    // hidden rather than breaking the inbox, which is why the error is unread.
+    const { data: prompts } = usePrompts();
+
+    // Search results replace the feed wholesale while a query is active, the
+    // same swap `ReplyFeedPanel` makes on web. They're the same row shape (both
+    // come out of `inbox_cache`), so the list below doesn't branch.
+    const rows = search.isSearchMode ? search.results : feed.rows;
+    const isError = search.isSearchMode ? search.isError : feed.isError;
+
+    // Web shows the prompt affordance only for accounts with more than one
+    // prompt — a single-prompt owner has nothing to choose between, and the
+    // control would just be a widget that always says the same thing.
+    const promptOptions = useMemo(() => {
+        const items = prompts ?? [];
+        if (items.length < 2) return null;
+        return [
+            { value: ALL_PROMPTS, label: 'All prompts' },
+            ...items.map((prompt) => ({ value: prompt.id, label: prompt.title })),
+        ];
+    }, [prompts]);
+
+    const listControls = useMemo<ListSelectControl[]>(() => {
+        const controls: ListSelectControl[] = [
+            {
+                id: 'reply-view-select',
+                label: 'View',
+                value: filters.view,
+                onChange: (value) =>
+                    setFilters((prev) => ({ ...prev, view: value as ReplyFeedView })),
+                options: REPLY_VIEW_OPTIONS,
+            },
+        ];
+        if (promptOptions != null) {
+            controls.push({
+                id: 'reply-prompt-select',
+                label: 'Prompt',
+                value: filters.promptId ?? ALL_PROMPTS,
+                onChange: (value) =>
+                    setFilters((prev) => ({
+                        ...prev,
+                        promptId: value === ALL_PROMPTS ? null : value,
+                    })),
+                options: promptOptions,
+            });
+        }
+        return controls;
+    }, [filters.view, filters.promptId, promptOptions]);
+
+    const hasActiveFilters = filters.view !== 'live' || filters.promptId != null;
 
     const onRefresh = useCallback(() => {
-        void refetch();
-    }, [refetch]);
+        void feed.refetch();
+    }, [feed]);
+
+    const onEndReached = useCallback(() => {
+        // Search returns a single bounded result set — there is no cursor to
+        // follow, so scrolling to the bottom of it must not page the feed.
+        if (search.isSearchMode) return;
+        feed.fetchNextPage();
+    }, [search.isSearchMode, feed]);
 
     const renderItem = useCallback(
         ({ item }: { item: InboxRow }) => {
@@ -94,7 +227,7 @@ export default function InboxScreen() {
 
     // Only block on the skeleton when there is genuinely nothing to show. With
     // a warm cache the list paints immediately and refreshes underneath.
-    if (isLoading && rows.length === 0) {
+    if (feed.isLoading && feed.rows.length === 0 && !search.isSearchMode) {
         return (
             <View className="flex-1 bg-background">
                 <FeedSkeleton />
@@ -104,6 +237,18 @@ export default function InboxScreen() {
 
     return (
         <View className="flex-1 bg-background">
+            {/* No `title`: the tab navigator's header already says "Inbox", so
+                repeating it would spend a scarce row on nothing. */}
+            <PanelHeader
+                search={{
+                    value: searchQuery,
+                    onChange: setSearchQuery,
+                    placeholder: 'Search replies…',
+                    accessibilityLabel: 'Search replies',
+                }}
+            />
+            <ListControls filters={listControls} />
+
             {/* A failed refresh is not an empty inbox — keep the cached rows on
                 screen and say so, rather than replacing them with an error. */}
             {isError && rows.length > 0 ? (
@@ -118,23 +263,43 @@ export default function InboxScreen() {
                 data={rows}
                 keyExtractor={(r) => r.id}
                 renderItem={renderItem}
+                onEndReached={onEndReached}
+                // Fire a page ahead of the actual end: pulling 50 replies over
+                // cellular takes long enough that waiting for the last row
+                // would show a spinner every time.
+                onEndReachedThreshold={0.5}
                 refreshControl={
                     <RefreshControl
-                        refreshing={isFetching && rows.length > 0}
+                        refreshing={feed.isFetching && rows.length > 0}
                         onRefresh={onRefresh}
                         tintColor={colors.mutedForeground}
                     />
                 }
+                ListFooterComponent={
+                    feed.isFetchingNextPage && !search.isSearchMode ? (
+                        <View className="items-center py-4">
+                            <ActivityIndicator color={colors.mutedForeground} />
+                        </View>
+                    ) : null
+                }
                 ListEmptyComponent={
                     <EmptyState
-                        icon={InboxIcon}
-                        title={isError ? "Couldn't load your inbox" : 'No voicemails yet'}
-                        description={
-                            isError
-                                ? 'Check your connection and pull to refresh.'
-                                : 'Missed calls that divert to Vox Pop show up here.'
+                        icon={search.isSearchMode ? SearchIcon : InboxIcon}
+                        {...emptyStateCopy({
+                            isSearchMode: search.isSearchMode,
+                            isSearching: search.isSearching,
+                            isError,
+                            hasActiveFilters,
+                        })}
+                        // Retry is feed-only: search re-runs itself the moment
+                        // the query changes, and a button that refetches the
+                        // feed behind a search result would look like it did
+                        // nothing.
+                        action={
+                            isError && !search.isSearchMode
+                                ? { label: 'Try again', onPress: onRefresh }
+                                : undefined
                         }
-                        action={isError ? { label: 'Try again', onPress: onRefresh } : undefined}
                     />
                 }
             />

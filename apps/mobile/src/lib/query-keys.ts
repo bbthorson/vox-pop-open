@@ -13,8 +13,19 @@
 export const queryKeys = {
     inbox: {
         all: ['inbox'] as const,
+        /**
+         * One filtered feed. Called with no argument it is the PREFIX matching
+         * every filter combination — which is how `useMarkRead` patches the
+         * cleared dot into whichever feeds happen to be cached without knowing
+         * what the screen is currently filtered by.
+         */
         feed: (filters?: Record<string, unknown>) =>
             filters ? (['inbox', 'feed', filters] as const) : (['inbox', 'feed'] as const),
+        /** Search results. Same prefix trick as `feed` when called bare. */
+        search: (query?: string, filters?: Record<string, unknown>) =>
+            query != null
+                ? (['inbox', 'search', query, filters ?? {}] as const)
+                : (['inbox', 'search'] as const),
         detail: (replyId: string) => ['inbox', 'detail', replyId] as const,
     },
     /**

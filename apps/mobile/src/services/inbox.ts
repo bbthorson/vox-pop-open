@@ -1,6 +1,13 @@
 import { getDb, type InboxRow } from '@/db';
 import { apiClient } from '@/lib/api-client';
-import { ReplyFeedSchema, toInboxRows } from './reply-wire';
+import {
+    buildFeedPath,
+    buildFeedWhere,
+    buildSearchPath,
+    orderRowsByIds,
+    type InboxFilters,
+} from './inbox-query';
+import { ReplyFeedSchema, ReplySearchSchema, toInboxRows } from './reply-wire';
 
 /**
  * Inbox service — voicemail (spec § 2, § 10).
@@ -12,32 +19,76 @@ import { ReplyFeedSchema, toInboxRows } from './reply-wire';
  * BFF app-enrichment; the device keeps a read cache (`inbox_cache`).
  *
  * Reframed for mobile: a "reply" IS a voicemail. Reads are served from the cache
- * for instant/offline open, and `refreshFeed()` pulls from the BFF and writes
- * through to that cache.
+ * for instant/offline open, and the network only refreshes it.
  *
- * **Read path shape.** The cache is the render source, always — the network
- * only refreshes it. `refreshFeed()` therefore ends by returning
- * `listCached()` rather than the rows it just parsed, so an online render and
- * an offline render go through byte-identical code. That is what makes the
- * offline case a genuinely tested path instead of a fallback nobody exercises.
+ * **Read path shape.** The cache is the render source, always. Every function
+ * that returns rows ends by *querying SQLite* rather than returning what it
+ * just parsed off the wire, so an online render and an offline render go
+ * through byte-identical code. That is what makes the offline case a genuinely
+ * tested path instead of a fallback nobody exercises.
+ *
+ * ── How filtered and paged results interact with `inbox_cache` ──────────────
+ *
+ * The cache's invariant is "every voicemail this device has ever seen". It is
+ * **merge-only**: nothing is ever deleted, and a page is never treated as the
+ * authoritative contents of anything. That is what makes filtering and paging
+ * safe, and it is worth spelling out because the obvious implementations break
+ * it:
+ *
+ *   1. **A page is a write-through, not a replacement.** `pullFeed` upserts
+ *      whatever the server returned and then re-reads the cache. Pulling page 4
+ *      of "Archived, prompt 9" adds four dozen rows and evicts nothing, so the
+ *      unfiltered view still holds everything it did a moment ago. If a page
+ *      ever cleared-then-inserted, one filtered scroll would amputate the
+ *      inbox.
+ *
+ *   2. **Cursors are per-filter and never persisted.** A cursor from a filtered
+ *      feed is a position in *that* filtered sequence; replaying it against a
+ *      different filter would skip rows. Cursors therefore live only in the
+ *      React Query entry keyed by those filters (`use-inbox.ts`), and changing
+ *      the filter starts a new entry from a null cursor. Nothing about
+ *      pagination is stored in SQLite.
+ *
+ *   3. **The rendered list is a cache query, not an accumulation of pages.**
+ *      `listCachedFeed` returns *every* matching cached row, newest first — not
+ *      a window of `pageCount × 50`. Paging deepens the cache; it does not
+ *      define what is on screen. This is why there are no duplicate or skipped
+ *      rows when a new voicemail arrives mid-scroll (the classic offset/cursor
+ *      infinite-list bug): there is no per-page slicing to go stale. It also
+ *      means the device shows history it paged in yesterday the instant the tab
+ *      opens, before any request completes.
+ *
+ *   4. **Ordering is a property of the query, not of insertion order.** Rows
+ *      arrive in whatever order the filters produced; `ORDER BY created_at
+ *      DESC, id DESC` re-establishes newest-first on every read. (The `id`
+ *      tiebreak keeps two same-millisecond voicemails from swapping places
+ *      between renders.)
+ *
+ * The one honest cost: `nextCursor` is scoped to a React Query entry, so
+ * pull-to-refresh restarts the server walk at page 2. No rows are lost — they
+ * are already cached and still rendered — the app just re-walks a cursor it had
+ * already passed if you keep scrolling after a refresh.
  */
 
-/** How many replies one feed page pulls. The BFF caps this at 100. */
-const FEED_PAGE_SIZE = 50;
-
-/** Cached voicemails, newest first. */
+/** Cached voicemails, newest first — the whole cache, unfiltered. */
 export function listCached(): InboxRow[] {
-    const { rows } = getDb().executeSync(
-        `SELECT * FROM inbox_cache ORDER BY created_at DESC`,
-    );
-    return (rows ?? []) as unknown as InboxRow[];
+    return listCachedFeed({ view: 'all', promptId: null });
 }
 
-export function unreadCount(): number {
+/**
+ * The rendered inbox: every cached row matching `filters`, newest first.
+ *
+ * Deliberately unbounded — see note 3 in the header. The cache holds the pages
+ * this device has pulled, which is the same order of magnitude as what a
+ * `FlatList` is already windowing over.
+ */
+export function listCachedFeed(filters: InboxFilters): InboxRow[] {
+    const { clause, params } = buildFeedWhere(filters);
     const { rows } = getDb().executeSync(
-        `SELECT COUNT(*) AS n FROM inbox_cache WHERE is_unread = 1`,
+        `SELECT * FROM inbox_cache ${clause} ORDER BY created_at DESC, id DESC`,
+        params,
     );
-    return Number(rows?.[0]?.n ?? 0);
+    return (rows ?? []) as unknown as InboxRow[];
 }
 
 export function markRead(id: string): void {
@@ -47,7 +98,17 @@ export function markRead(id: string): void {
     );
 }
 
-/** Upsert a batch of voicemail rows from a backend pull (per-field LWW upstream). */
+/**
+ * Upsert a batch of voicemail rows from a backend pull (per-field LWW upstream).
+ *
+ * `status` IS refreshed on conflict and `is_unread` is NOT — the asymmetry is
+ * the point. Archiving only happens on web, so the wire is the only source of
+ * `status` and a stale local copy has nothing to defend. Read-state is the
+ * opposite: the device clears the dot the moment a voicemail is opened, before
+ * `POST /replies/{id}/read` has landed (and possibly while offline), so letting
+ * a refresh write `is_unread` back would resurrect dots the owner already
+ * cleared.
+ */
 export function upsertCached(rows: InboxRow[]): void {
     if (rows.length === 0) return;
     const db = getDb();
@@ -57,8 +118,8 @@ export function upsertCached(rows: InboxRow[]): void {
             db.executeSync(
                 `INSERT INTO inbox_cache (
                     id, prompt_id, caller_uid, caller_label, audio_url, duration_ms,
-                    transcript, summary, is_unread, created_at, updated_at
-                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    transcript, summary, is_unread, status, created_at, updated_at
+                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                  ON CONFLICT(id) DO UPDATE SET
                     prompt_id = excluded.prompt_id,
                     caller_uid = excluded.caller_uid,
@@ -67,6 +128,7 @@ export function upsertCached(rows: InboxRow[]): void {
                     duration_ms = excluded.duration_ms,
                     transcript = excluded.transcript,
                     summary = excluded.summary,
+                    status = excluded.status,
                     created_at = excluded.created_at,
                     updated_at = excluded.updated_at`,
                 [
@@ -79,6 +141,7 @@ export function upsertCached(rows: InboxRow[]): void {
                     r.transcript,
                     r.summary,
                     r.is_unread,
+                    r.status,
                     r.created_at,
                     r.updated_at,
                 ],
@@ -94,32 +157,77 @@ export function upsertCached(rows: InboxRow[]): void {
 /** One voicemail from the cache, or null if it isn't cached. */
 export function getCached(id: string): InboxRow | null {
     const { rows } = getDb().executeSync(`SELECT * FROM inbox_cache WHERE id = ? LIMIT 1`, [id]);
-    // Same double-step widening `listCached` uses — op-sqlite types rows as
+    // Same double-step widening `listCachedFeed` uses — op-sqlite types rows as
     // `Record<string, Scalar>`, which doesn't structurally overlap the row
     // interface even though the DDL guarantees it does.
     return ((rows ?? []) as unknown as InboxRow[])[0] ?? null;
 }
 
+/** Cached rows for a set of ids, in whatever order SQLite returns them. */
+function listCachedByIds(ids: readonly string[]): InboxRow[] {
+    if (ids.length === 0) return [];
+    // One placeholder per id — the ids themselves are always bound, never
+    // interpolated. A search page is capped at the BFF's 100-reply scan, well
+    // inside SQLite's default 999-variable limit.
+    const placeholders = ids.map(() => '?').join(', ');
+    const { rows } = getDb().executeSync(
+        `SELECT * FROM inbox_cache WHERE id IN (${placeholders})`,
+        [...ids],
+    );
+    return (rows ?? []) as unknown as InboxRow[];
+}
+
+/** One page of the feed: the refreshed cache, plus where to continue from. */
+export interface FeedSnapshot {
+    rows: InboxRow[];
+    /** Server cursor for the next page of *history*; null = inbox exhausted. */
+    nextCursor: string | null;
+}
+
 /**
- * Pull the newest page of the reply feed from the BFF and write it through to
- * the cache, then return the refreshed cache.
+ * Pull one page of the reply feed from the BFF, write it through to the cache,
+ * and return the refreshed cache.
  *
  * Fronts `GET /api/v1/replies/feed` — the same endpoint the web dashboard's
  * cross-prompt Replies feed uses, so the two surfaces cannot disagree about what
- * is in the inbox.
+ * is in the inbox, nor about what a filter means.
  *
- * Only the first page is pulled. Pagination is deliberately deferred: the
- * endpoint is cursor-based and the cache already holds everything previously
- * seen, so a first page plus the accumulated cache is the correct
- * newest-first view until the list is long enough to need infinite scroll.
+ * `cursor` null pulls the newest page (a refresh); a cursor pulls the next page
+ * of history (infinite scroll). Both write through identically — see notes 1–3
+ * in the header for why the returned rows are the *whole* matching cache rather
+ * than the page that was just fetched.
  */
-export async function refreshFeed(): Promise<InboxRow[]> {
-    const raw = await apiClient.getData<unknown>(`/replies/feed?limit=${FEED_PAGE_SIZE}`);
+export async function pullFeed(
+    filters: InboxFilters,
+    cursor: string | null,
+): Promise<FeedSnapshot> {
+    const raw = await apiClient.getData<unknown>(buildFeedPath(filters, cursor));
     // Validate at the boundary rather than trusting the wire — a shape change
     // upstream should surface here, not as an undefined deep inside a render.
     const feed = ReplyFeedSchema.parse(raw);
     upsertCached(toInboxRows(feed.items));
-    return listCached();
+    return { rows: listCachedFeed(filters), nextCursor: feed.nextCursor };
+}
+
+/**
+ * Cross-prompt transcript search, scoped by the same filters as the feed.
+ *
+ * The server owns *which* replies match — it scans a window the device may not
+ * have cached, and matching locally instead would quietly return a subset while
+ * looking authoritative. But the rows are re-read from the cache afterwards, so
+ * a hit and the same voicemail in the feed are the same object: a dot cleared
+ * offline stays cleared when the voicemail turns up in a search.
+ */
+export async function searchReplies(
+    query: string,
+    filters: InboxFilters,
+): Promise<InboxRow[]> {
+    const raw = await apiClient.getData<unknown>(buildSearchPath(query, filters));
+    const result = ReplySearchSchema.parse(raw);
+    const fetched = toInboxRows(result.items);
+    upsertCached(fetched);
+    const ids = fetched.map((row) => row.id);
+    return orderRowsByIds(listCachedByIds(ids), ids);
 }
 
 /**

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     ReplyFeedSchema,
+    ReplySearchSchema,
     ReplyWireSchema,
     postIdFromUri,
     toEpochMs,
@@ -108,9 +109,17 @@ describe('toInboxRow', () => {
             transcript: 'hello there',
             summary: 'A greeting.',
             is_unread: 1,
+            status: 'live',
             created_at: Date.parse('2026-08-01T12:00:00.000Z'),
             updated_at: 1_000,
         });
+    });
+
+    // `status` is what makes the archived views answerable from the cache, so
+    // it has to survive the projection rather than defaulting to 'live'.
+    it('carries the inbox status through to the row', () => {
+        const row = toInboxRow(ReplyWireSchema.parse(wireFixture({ status: 'archived' })));
+        expect(row.status).toBe('archived');
     });
 
     // is_unread is the INVERSE of isRead and stored as 0/1, not a boolean —
@@ -170,5 +179,25 @@ describe('ReplyFeedSchema', () => {
 
         expect(rows.map((r) => r.id)).toEqual(['reply-1', 'reply-2']);
         expect(rows.every((r) => r.updated_at === 555)).toBe(true);
+    });
+});
+
+describe('ReplySearchSchema', () => {
+    it('parses a result set and echoes the query', () => {
+        const result = ReplySearchSchema.parse({ items: [wireFixture()], query: 'hello' });
+        expect(result.query).toBe('hello');
+        expect(toInboxRows(result.items).map((r) => r.id)).toEqual(['reply-1']);
+    });
+
+    // The search route has no cursor — it is a bounded scan. A schema that
+    // defaulted one in would invite a caller to page something unpageable.
+    it('has no nextCursor to default', () => {
+        expect(ReplySearchSchema.parse({ items: [], query: 'hi' })).not.toHaveProperty(
+            'nextCursor',
+        );
+    });
+
+    it('rejects a response with no query echo', () => {
+        expect(() => ReplySearchSchema.parse({ items: [] })).toThrow();
     });
 });

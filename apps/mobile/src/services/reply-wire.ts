@@ -103,6 +103,19 @@ export const ReplyFeedSchema = z.object({
 export type ReplyFeed = z.infer<typeof ReplyFeedSchema>;
 
 /**
+ * The `data` payload of `GET /api/v1/replies/search`.
+ *
+ * Not paginated, and that is the endpoint's shape rather than an omission
+ * here: search is a bounded server-side scan of the most recent replies, so
+ * there is no cursor to hand back. It echoes the `query` it matched on.
+ */
+export const ReplySearchSchema = z.object({
+    items: z.array(ReplyWireSchema),
+    query: z.string(),
+});
+export type ReplySearch = z.infer<typeof ReplySearchSchema>;
+
+/**
  * Project one composed reply onto an `inbox_cache` row.
  *
  * The mobile framing is that **a reply IS a voicemail** (spec § 2): the caller
@@ -118,6 +131,11 @@ export type ReplyFeed = z.infer<typeof ReplyFeedSchema>;
  * `updated_at` is stamped with local receive time because it drives the
  * per-field LWW reconciliation in `sync/engine.ts`, which compares against
  * other *local* writes.
+ *
+ * `status` and `is_unread` look alike and are not: `status` is server-owned
+ * (mobile has no archive affordance, so the wire always wins), while
+ * `is_unread` is locally decidable — opening a voicemail clears the dot before
+ * the request lands. `upsertCached` encodes that asymmetry.
  */
 export function toInboxRow(wire: ReplyWire, now: number = Date.now()): InboxRow {
     return {
@@ -130,6 +148,7 @@ export function toInboxRow(wire: ReplyWire, now: number = Date.now()): InboxRow 
         transcript: wire.transcription ?? null,
         summary: wire.aiSummary ?? null,
         is_unread: wire.isRead ? 0 : 1,
+        status: wire.status,
         created_at: toEpochMs(wire.record.createdAt),
         updated_at: now,
     };
