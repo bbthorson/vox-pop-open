@@ -12,8 +12,8 @@ import { webhooksSipRoute } from './adapters/inbound/rest/webhooks-sip.js';
  * Architecture: telephony is a tier-2 service per
  * specs/data-separation.md § 5. Owns Twilio integration (Carrier
  * Insights, dedicated-number provisioning, SIP webhook routing, IVR
- * verification call). Persists all canonical state via core-api's
- * HTTP surface — does NOT touch Firestore directly. The ESLint config
+ * verification call). Persists all canonical state via the Vox Pop
+ * BFF's HTTP surface — does NOT touch Firestore directly. The ESLint config
  * (eslint.config.mjs) enforces this with import bans on firebase-admin
  * and @antiphony/core.
  *
@@ -35,7 +35,7 @@ import { webhooksSipRoute } from './adapters/inbound/rest/webhooks-sip.js';
 
 /**
  * Parse the `ALLOWED_ORIGINS` env var into the CORS allowlist. Identical
- * shape to `apps/core-api/src/app.ts::parseAllowedOrigins` — comma-separated
+ * shape to `apps/vox-pop-api/src/app.ts::parseAllowedOrigins` — comma-separated
  * origins, whitespace trimmed, empty entries dropped. Falls back to a
  * localhost-only default when unset so first-run dev works without manual
  * config; production MUST set the env var explicitly.
@@ -54,7 +54,7 @@ export function app(): Hono {
     a.use('*', requestId());
 
     // CORS — scoped to user-facing routes only. Identity-shape matches
-    // core-api: allow Bearer + cookies + request-id pass-through. SIP
+    // the BFF: allow Bearer + cookies + request-id pass-through. SIP
     // webhooks intentionally excluded — Twilio sends from servers, not
     // browsers.
     a.use(

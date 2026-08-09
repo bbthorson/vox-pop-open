@@ -5,87 +5,164 @@ Vox Pop telephony service — tier-2 backend that owns Twilio integration.
 ## Scope
 
 Per [`specs/data-separation.md`](../../specs/data-separation.md) § 5,
-telephony is a **tier-2 service**: it owns one concern (Twilio /
-phone integration) and persists canonical state by HTTP-calling
-core-api. It is **proprietary** (private monorepo only — not part of
-the `apps/core-api/` + `packages/{core,shared}` open-source carve-out).
+telephony is a **tier-2 service**: it owns one concern (Twilio / phone
+integration) and persists canonical state by HTTP-calling the **Vox Pop
+BFF** (`@vox-pop/api`), which is its only upstream. It is **proprietary**
+(private monorepo only) — the open core lives in the standalone
+[`bbthorson/antiphony`](https://github.com/bbthorson/antiphony) repo, not
+here. (`apps/core-api` + `packages/core` were deleted in Stream 4 E2;
+telephony's last `CORE_API_BASE_URL` call went with them in Stream 4 F7 C.)
 
-Owned concerns (post PR-E4):
+Owned concerns:
 
-- **Twilio Carrier Insights** — line-type lookup, carrier identification
-- **Twilio number provisioning** — dedicated-number paid tier
-- **SIP webhook routing** — inbound voice + DTMF + recording-complete
-- **IVR verification calls** — out-of-band test calls to confirm forwarding
-- **User-facing setup/verify endpoints** — `GET|POST|DELETE
-  /users/me/call-forwarding`, `POST /users/me/call-forwarding/verify`, and
-  `GET /users/me/call-forwarding/instructions`. Browser/mobile call these
-  for the user-driven flow. The instructions route re-derives the carrier
-  dial codes from a stored config: the POST returns them once at setup and
-  nothing persists them, so without it a returning user has no way to see
-  the codes again.
+- **Twilio Carrier Insights** — line-type lookup + carrier identification
+  (`lib/lookup.ts`), and the carrier-specific forwarding instructions
+  derived from it (`lib/carrier-codes.ts`). Those instructions are DERIVED,
+  never stored: `POST` returns them once at setup, and
+  `GET /users/me/call-forwarding/instructions` re-derives them from the
+  saved carrier so a returning user can see the dial codes again.
+- **Twilio number provisioning** — buy/release a dedicated number for the
+  paid tier (`lib/twilio-numbers.ts`). Currently **gated off** by default:
+  provisioning only runs when `TELEPHONY_DEDICATED_NUMBERS_ENABLED=true`,
+  because each number is a real recurring Twilio charge.
+- **SIP webhook routing** — inbound voice, DTMF, recording-complete, and
+  the verification callback, authenticated by `X-Twilio-Signature`
+  (`middleware/twilio-signature.ts`).
+- **IVR call flow** — greeting, prompt menu, record (`lib/ivr-service.ts`),
+  serialized to TwiML through a provider adapter (`lib/adapters/twilio.ts`).
+  The captured voicemail becomes an Antiphony **reply post**: caller phone →
+  uid, fetch the recording from Twilio, upload the bytes, write the reply —
+  all four hops against the BFF's `system/*` routes, keyed by Twilio's
+  `RecordingSid` as the idempotency key.
+- **Outbound SMS** — the `/invite` link a first-time caller receives
+  (`lib/sms.ts`), composed against `WEB_BASE_URL`.
+- **IVR verification calls** — out-of-band test calls that confirm the
+  user's forwarding actually lands here.
+- **User-facing call-forwarding + lookup endpoints** — see the route table
+  below. The dashboard's browser and apps/mobile call these cross-origin
+  (CORS is scoped to `/users/me/*`); the apps/web proxy that used to front
+  them is gone.
 
 NOT owned:
 
-- **Canonical call-forwarding data** — lives in core-api at
-  `users/{uid}/private_data/call_forwarding`. PR-E1 added the data
-  endpoints. Telephony reads/writes it via HTTP only.
+- **Canonical call-forwarding data** — lives behind the BFF's
+  **connector-config control plane** at
+  `connector_configs/{ownerId}/items/telephony`, where telephony is the
+  `telephony` connector. The document is a three-part envelope —
+  `settings` (user-writable: phone, tier, voxpop number, …), `status`
+  (connector-owned verification lifecycle, written only via the
+  system-auth status-report endpoint so a user can't fake `verified`), and
+  `enabled`. `lib/forwarding.ts` maps that envelope onto the flat
+  `CallForwardingConfig` shape the routes and webhooks consume. See
+  [`specs/archive/plan-b-connector-boundaries.md`](../../specs/archive/plan-b-connector-boundaries.md).
+- **Canonical posts / replies / audio blobs** — the Antiphony platform,
+  reached only through the BFF's system routes.
+- **Token verification** — telephony cannot verify a Firebase token
+  (no firebase-admin). `requireUserBearer()` is a *presence* check that
+  stashes the bearer for forwarding; `requireVerifiedUser()` turns it into
+  a real authentication check by asking the BFF `GET /api/v1/users/me` who
+  the bearer belongs to. Any route that needs a trustworthy uid (or that
+  never forwards the bearer, like phone-lookup) mounts the latter.
 - **Firebase Admin** — banned at the ESLint level (`eslint.config.mjs`)
   so telephony can't accidentally couple to Firestore.
 
-## Status (PR-E2)
+## Status
 
-**Scaffold only.** Hono app boots and responds to `/health`. No real
-endpoints yet. PR-E3 moves the IVR business logic out of
-`apps/web/src/services/ivr/`. PR-E4 moves the SIP webhook + user-facing
-routes and retires the apps/web parity.
+**Deployed and wired.** The service is live on Cloud Run and handling real
+calls — deployment, secret binding, and end-to-end verification by live
+calls closed 2026-08-05 (see
+[`docs/archive/tech-debt-resolved-2026H1.md` § Telephony](../../docs/archive/tech-debt-resolved-2026H1.md#telephony--deployed-wired-and-verified-by-real-calls---closed-2026-08-05)).
+
+## Routes
+
+| Method | Path | Auth | Notes |
+|--------|------|------|-------|
+| `GET` | `/` | none | Service identity |
+| `GET` | `/health` | none | `{ ok, sha, deployedAt }` — `sha` is the deployed commit |
+| `GET` | `/users/me/call-forwarding` | user bearer | Viewer's config; 404 when unset |
+| `GET` | `/users/me/call-forwarding/instructions` | user bearer | Carrier dial-code steps re-derived from the saved config (pure table lookup, no Twilio call); 404 when unset. Separate route because instructions are derived, not part of the `CallForwardingConfig` record — see `specs/data-separation.md` § 6 |
+| `POST` | `/users/me/call-forwarding` | user bearer (verified) | Line-type lookup → provision (paid tier) → persist; returns config + carrier instructions. 409 if already configured, 503 when dedicated numbers are gated off |
+| `DELETE` | `/users/me/call-forwarding` | user bearer | Releases the dedicated number, deletes the config; `204` |
+| `POST` | `/users/me/call-forwarding/verify` | user bearer (verified) | Places the verification call. No request body. Max 5 attempts |
+| `GET` | `/users/me/phone-lookup?phone=` | user bearer (verified) | Twilio Lookup v2 line-type passthrough |
+| `POST` | `/webhooks/sip` | Twilio signature | Incoming call: greeting + menu + record |
+| `POST` | `/webhooks/sip/handle-input` | Twilio signature | Caller pressed a digit |
+| `POST` | `/webhooks/sip/record` | Twilio signature | Recording complete → reply post + SMS invite |
+| `POST` | `/webhooks/sip/verify-callback` | Twilio signature | Outbound verification call answered |
+
+Responses use the standard envelope (`{ success, data }` / `{ success,
+error, requestId }`), except the SIP webhooks, which return TwiML.
 
 ## Local dev
 
 ```bash
-npm install
 npm run dev -w @vox-pop/telephony
-# → telephony listening on http://localhost:8080
 ```
 
-Conflicts with apps/core-api on port 8080 — start one at a time, or
-override with `PORT=8081 npm run dev -w @vox-pop/telephony`.
+Defaults to port 8080, which the **Firestore emulator** also wants — run
+telephony on another port when the emulators are up:
 
-## Test / typecheck / build
+```bash
+PORT=8081 npm run dev -w @vox-pop/telephony
+```
+
+Copy [`.env.example`](.env.example) to `.env` and fill it in; it documents
+every var. The load-bearing ones: `VOXPOP_API_BASE_URL` (required, no
+fallback — the BFF is `http://localhost:8091` locally), `SYSTEM_AUTH_TOKEN`
+(must match the BFF's), `WEB_BASE_URL`, `TELEPHONY_PUBLIC_BASE_URL` (this
+service's own public origin — the webhook URLs handed to Twilio and the
+signature check are built from it), and the `TWILIO_*` credentials.
+
+## Test / typecheck / lint / build
 
 ```bash
 npm run typecheck -w @vox-pop/telephony
-npm run test       -w @vox-pop/telephony
-npm run build      -w @vox-pop/telephony
+npm run test      -w @vox-pop/telephony
+npm run lint      -w @vox-pop/telephony
+npm run build     -w @vox-pop/telephony
 ```
 
 ## Deploy
 
-Firebase App Hosting. **Manual ops steps required before this can
-deploy** — see comments in [`apphosting.yaml`](apphosting.yaml):
+Cloud Run service `vox-pop-telephony` in `us-east4`, deployed by
+[`.github/workflows/deploy-telephony.yml`](../../.github/workflows/deploy-telephony.yml)
+on pushes to `master` that touch `apps/telephony/**`, `packages/**`, or
+`Dockerfile.telephony`. Not Firebase App Hosting: its buildpack misdetects
+this monorepo as Next.js and prunes the devDependency (`esbuild`) the build
+needs — the same reason the BFF moved. `apphosting.yaml` is retired.
 
-1. Create the App Hosting backend in the Firebase console
-   (`project → App Hosting → Create backend`); source = this repo,
-   source dir = `apps/telephony`, branch tracking = `master`.
-2. Before PR-E3 lands: add Twilio secrets to Secret Manager
-   (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`)
-   and uncomment the corresponding entries in `apphosting.yaml`.
-3. Before PR-E4 lands: re-provision Twilio's webhook URLs in the
-   Twilio console to point at the new telephony deployment instead
-   of apps/web's origin.
+Env vars and secrets (`TWILIO_*`, `SYSTEM_AUTH_TOKEN`,
+`VOXPOP_API_BASE_URL`, `WEB_BASE_URL`, `TELEPHONY_PUBLIC_BASE_URL`,
+`ALLOWED_ORIGINS`, …) are configured **on the service**, not in the
+workflow — `gcloud run deploy` preserves any flag it isn't given, so a
+deploy can't clobber them. The workflow stamps only `COMMIT_SHA` /
+`BUILD_TIME` and then asserts `/health` echoes the commit it just built.
+
+Twilio's console webhook URLs point at this service's Cloud Run origin.
 
 ## Architecture
 
 ```
-                  Twilio (SIP webhooks)
-                          ↓
-                  apps/telephony   ←→   apps/web (dashboard browser/mobile UI)
-                          ↓                  ↓
-                          └──── HTTP ────────┘
+     Twilio (SIP webhooks, signed)        apps/web dashboard (browser)
+                  │                                    │
+                  │  POST /webhooks/sip/*              │  /users/me/* (CORS)
+                  ↓                                    ↓
+              ┌───────────────────────────────────────────┐
+              │              apps/telephony               │
+              └───────────────────────────────────────────┘
+                                  │  HTTP (user bearer | SYSTEM_AUTH_TOKEN)
                                   ↓
-                          apps/core-api  (canonical user data,
-                                          incl. call_forwarding)
+              ┌───────────────────────────────────────────┐
+              │      apps/vox-pop-api (the BFF)           │
+              │  connector config · voicemail routing ·   │
+              │  caller identity · audio upload · replies │
+              └───────────────────────────────────────────┘
+                                  │  HTTP
+                                  ↓
+                    Antiphony platform (api.antiphony.dev)
+                    canonical posts / replies / audio blobs
 ```
 
-Telephony is "dumb" by design — it knows about phones and Twilio. It
-knows nothing about the user data model beyond what it reads/writes
-through core-api's HTTP API.
+Telephony is "dumb" by design — it knows about phones and Twilio. It knows
+nothing about the user data model beyond what it reads and writes through
+the BFF's HTTP API.

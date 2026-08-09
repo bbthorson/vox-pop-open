@@ -5,8 +5,8 @@ import { errorEnvelope } from '../lib/error-envelope.js';
 import { tagEffect } from '../lib/route-effects.js';
 
 /**
- * Auth bridge middleware for the Vox Pop BFF. Verbatim mirror of
- * `apps/core-api/src/middleware/auth.ts`. Two variants:
+ * Auth bridge middleware for the Vox Pop BFF. Ported verbatim from the
+ * deleted `apps/core-api` (Stream 4 E2). Two variants:
  *
  *   - `optionalAuth()` — reads `Authorization: Bearer <token>` if present,
  *     verifies via `sessionVerifier`, and attaches the viewer uid to

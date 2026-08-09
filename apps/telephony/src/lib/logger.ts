@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
  * Cloud Logging parses JSON natively, so structured fields are queryable
  * without any custom transport.
  *
- * Why pino: matches apps/core-api's choice — fast, JSON-first, no
+ * Why pino: matches the BFF's choice — fast, JSON-first, no
  * ceremony around request-bound child loggers. apps/web uses Winston for
  * historical reasons; new services start on pino.
  *
@@ -27,7 +27,7 @@ export const logger = pino({
  * Generate a request correlation ID. Used by the request-id middleware to
  * stamp each request and by the error handler to surface the same ID in
  * error responses for support correlation across service boundaries
- * (apps/web → telephony → core-api).
+ * (caller → telephony → the BFF).
  */
 export function correlationId(): string {
     return randomUUID();

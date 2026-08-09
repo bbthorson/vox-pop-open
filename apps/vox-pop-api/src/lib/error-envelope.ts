@@ -1,7 +1,8 @@
 import type { Context } from 'hono';
 
 /**
- * Standard error envelope — identical to `apps/core-api/src/lib/error-envelope.ts`.
+ * Standard error envelope — the canonical shape for this stack; apps/telephony
+ * keeps an identical copy so both services answer the same clients uniformly.
  *
  *   - Success: `{ success: true, data: T }`
  *   - Failure: `{ success: false, error: { message, code? }, requestId, ... }`

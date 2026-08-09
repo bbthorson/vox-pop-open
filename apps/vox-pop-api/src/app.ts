@@ -44,27 +44,20 @@ import { authOtpRouter } from './adapters/inbound/rest/auth-otp.js';
  * composition service and single origin for `apps/web`. Owns Vox Pop app data
  * (connectors, organizations, screening, notifications, channels,
  * app-enrichment) AND calls `api.antiphony.dev` over HTTP for canonical
- * posts/audio. Mirrors the apps/core-api / apps/relationships structure (plain
- * Hono, request-id → CORS → routes → onError).
+ * posts/audio. Plain Hono: request-id → CORS → routes → onError.
  *
- * Routes mount under `/api/v1/*` (same prefix apps/web already targets on
- * core-api, so the Phase-B repoint is a base-URL swap, not a path rewrite).
- *
- * **A3 (complete):** all app-layer route families have been lifted out of
- * core-api one PR at a time — **connectors** + **organizations** +
- * **notifications** + **screening/channels** + **users-actions** +
- * **call-forwarding/rate-limit**. The Antiphony HTTP client (A4) was pulled
- * forward for the two legacy-coupled org reads that proxy to core-api. Next:
- * A5 deploy wiring, then Phase B repoints apps/web here. See specs/archive/vox-pop-bff.md.
+ * Routes mount under `/api/v1/*`. Every app-layer route family was lifted out
+ * of the old `apps/core-api` (deleted in Stream 4 E2) and apps/web is fully
+ * repointed here — this is now the single API origin for every client. See
+ * specs/archive/vox-pop-bff.md for the migration history.
  *
  * Exported as a factory so tests build a fresh app per test.
  */
 
 /**
- * Parse `ALLOWED_ORIGINS` into the CORS allowlist. Identical shape to
- * `apps/core-api/src/app.ts::parseAllowedOrigins`. Falls back to localhost
- * when unset so first-run dev works; production sets it via apphosting.yaml.
- * Exported for unit tests.
+ * Parse `ALLOWED_ORIGINS` into the CORS allowlist. Falls back to localhost
+ * when unset so first-run dev works; production sets it on the Cloud Run
+ * service (`vox-pop-api`), not in this repo. Exported for unit tests.
  */
 export function parseAllowedOrigins(raw: string | undefined = process.env.ALLOWED_ORIGINS): string[] {
     if (!raw) return ['http://localhost:9002'];
@@ -204,9 +197,9 @@ export function app(): OpenAPIHono {
     // report their own status here; deliberately off the user config surface.
     a.route('/api/v1/system/connectors', connectorsSystemRoute);
 
-    // Organizations (Vox Pop app) — CRUD/membership/invites served natively;
-    // the two legacy prompt/feed-coupled reads (/{orgId}/prompts,
-    // /slug/{slug}/profile) proxy to core-api via the Antiphony HTTP client.
+    // Organizations (Vox Pop app) — every route served natively. The two
+    // prompt/feed-coupled reads (/{orgId}/prompts, /slug/{slug}/profile) used
+    // to proxy out; see the route file for why they had to be reimplemented.
     a.route('/api/v1/organizations', organizationsRoute);
 
     // Notifications (Vox Pop app) — FCM device-token register/disable, per-viewer.
@@ -232,16 +225,16 @@ export function app(): OpenAPIHono {
     // claim + notification badge resets. Uses the (hosted) OrganizationService for
     // the membership check + org-claim denormalization. Mounted after the `/me/*`
     // routes; its literal paths don't collide with them.
-    // Viewer profile read (`users/me`) — F5. The last core-api read on the
-    // authenticated critical path: requireProfile() hits it on every dashboard
-    // render. Mounted alongside the other literal `/users/*` paths.
+    // Viewer profile read (`users/me`) — F5. On the authenticated critical
+    // path: requireProfile() hits it on every dashboard render. Mounted
+    // alongside the other literal `/users/*` paths.
     a.route('/api/v1/users', usersMeRoute);
     a.route('/api/v1/users', usersActionsRoute);
     // Public actor-identity reads (`/users/handles`, `/users/:handle`) — F7 G3,
     // Stance A. MOUNTED LAST of the `/users/*` routers: it carries the
     // `/:handle` param, so the literal routers above (`/me`, `/switch-org`,
     // `/badges/read`) must be matched first. Read natively over the BFF's
-    // `handles`/`users` collections — no core-api hop.
+    // `handles`/`users` collections — no upstream hop.
     a.route('/api/v1/users', usersPublicRoute);
 
     // AT Proto disconnect (`/atproto/disconnect`, F7 H) — the only AT Proto route

@@ -27,6 +27,39 @@ describe('@vox-pop/api scaffold', () => {
         expect(res.headers.get('X-Request-ID')).toBe('abc-123');
     });
 
+    it('mints a fresh request id when none inbound', async () => {
+        const res = await app().request('/');
+        expect(res.headers.get('X-Request-ID')).toMatch(/^[0-9a-f-]{36}$/);
+    });
+
+    it('rejects an inbound X-Request-ID over 64 chars, minting a fresh one', async () => {
+        // Log-bloat defense: the ID is stamped on every log line for the
+        // request, so an oversized value multiplies across the whole trace.
+        const tooLong = 'a'.repeat(65);
+        const res = await app().request('/', { headers: { 'X-Request-ID': tooLong } });
+        const id = res.headers.get('X-Request-ID');
+        expect(id).not.toBe(tooLong);
+        expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    });
+
+    it('rejects an inbound X-Request-ID with disallowed characters (log-injection defense)', async () => {
+        // The Headers layer already blocks newlines and null bytes, so this
+        // exercises characters that are legal in an HTTP header value but have
+        // no business in a correlation ID: spaces, semicolons, slashes, equals.
+        const malicious = 'attacker; injected=value /path=../etc/passwd';
+        const res = await app().request('/', { headers: { 'X-Request-ID': malicious } });
+        const id = res.headers.get('X-Request-ID');
+        expect(id).not.toBe(malicious);
+        expect(id).not.toContain(' ');
+        expect(id).not.toContain(';');
+        expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    });
+
+    it('trims surrounding whitespace off an otherwise valid inbound ID', async () => {
+        const res = await app().request('/', { headers: { 'X-Request-ID': '  abc-123  ' } });
+        expect(res.headers.get('X-Request-ID')).toBe('abc-123');
+    });
+
     describe('parseAllowedOrigins', () => {
         it('falls back to localhost when unset', () => {
             expect(parseAllowedOrigins(undefined)).toEqual(['http://localhost:9002']);

@@ -6,8 +6,8 @@ import { errorEnvelope } from '../lib/error-envelope.js';
 /**
  * System-auth middleware — verifies that the request comes from a trusted
  * sibling service (apps/telephony / future tier-2 deployables) rather
- * than an end user. Verbatim mirror of
- * `apps/core-api/src/middleware/system-auth.ts`.
+ * than an end user. Ported verbatim from the deleted `apps/core-api`
+ * (Stream 4 E2).
  *
  * Mechanism: shared-secret bearer auth. The caller sends
  * `Authorization: Bearer <SYSTEM_AUTH_TOKEN>` where the token value

@@ -5,8 +5,8 @@ declare module 'hono' {
     interface ContextVariableMap {
         /**
          * Raw user bearer token (without the "Bearer " prefix), stashed
-         * by `requireUserBearer()` for downstream forwarding to core-api.
-         * Telephony never verifies this token — core-api does. Treat it
+         * by `requireUserBearer()` for downstream forwarding to the BFF.
+         * Telephony never verifies this token — the BFF does. Treat it
          * as a pass-through credential.
          */
         userBearer: string;
@@ -20,21 +20,21 @@ declare module 'hono' {
  * the request and stashes the token (without the `Bearer ` prefix) on
  * `c.var.userBearer` for downstream use. **Does NOT verify** that the
  * token is a valid Firebase ID token / session cookie — that check is
- * core-api's responsibility (telephony has no firebase-admin import).
+ * the BFF's responsibility (telephony has no firebase-admin import).
  *
- * Architectural assumption: telephony is reached either (a) directly by
- * a trusted ingress with a pre-validated user identity attached, or
- * (b) via apps/web's `protectedRoute` proxy, which already verified
- * the session cookie and extracted the Firebase ID token before
- * forwarding. The bearer is a pass-through credential — telephony
- * uses it when calling core-api so the canonical write executes with
- * the right user identity. Forging the header bypasses no security:
- * any data write still has to satisfy core-api's verification.
+ * This is a PRESENCE check only, and on its own it authenticates
+ * nothing: the dashboard's browser now calls these routes directly
+ * (the apps/web `protectedRoute` proxy that used to pre-verify the
+ * session is gone), so the header is attacker-controlled. What makes
+ * it safe on most routes is that the bearer is a pass-through
+ * credential — telephony forwards it to the BFF, the BFF verifies it,
+ * and a forged one dies there with the request.
  *
- * For routes that must NOT be callable without an authenticated user
- * (call-forwarding setup, phone-lookup) this middleware is the
- * presence check. The actual write authorization is enforced by
- * core-api after the request lands.
+ * That argument only holds for routes that actually call the BFF. A
+ * route that never does (phone-lookup) or that needs a uid it can
+ * trust for a system-auth write (call-forwarding setup + verify) must
+ * additionally mount `requireVerifiedUser()`, which resolves the
+ * bearer to a uid via the BFF. See that middleware.
  */
 export const requireUserBearer = (): MiddlewareHandler => {
     return async (c, next) => {

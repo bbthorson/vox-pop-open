@@ -4,15 +4,14 @@
  * Tier-2 backend per specs/data-separation.md § 5. Owns Twilio
  * integration (Carrier Insights line-type lookup, dedicated-number
  * provisioning, SIP webhook routing, IVR verification calls). Persists
- * canonical state by HTTP-calling core-api.
+ * canonical state by HTTP-calling the Vox Pop BFF (`@vox-pop/api`),
+ * which is its only upstream.
  *
- * PR-E2 scaffold — no real endpoints yet. PR-E3 moves the IVR business
- * logic out of apps/web/src/services/ivr/. PR-E4 moves the SIP webhook
- * + user-facing setup/verify routes and retires the apps/web parity
- * routes (browser/mobile then hit telephony for actions, core-api for
- * reads).
- *
- * See specs/decoupling-migration.md § Post-4a Roadmap — PR-E.
+ * Live service: the SIP webhooks, the IVR call flow, and the
+ * user-facing call-forwarding + phone-lookup routes all run here.
+ * Twilio calls the webhooks directly and the dashboard's browser calls
+ * the user-facing routes cross-origin — the apps/web proxy that used to
+ * front both is gone. See apps/telephony/README.md for the route table.
  */
 
 import { serve } from '@hono/node-server';

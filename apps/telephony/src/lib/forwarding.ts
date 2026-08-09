@@ -179,7 +179,7 @@ export async function setupForwarding(
 
 /**
  * Remove forwarding config and release the dedicated Twilio number if the user
- * was on the paid tier. Twilio release happens BEFORE the core-api delete so a
+ * was on the paid tier. Twilio release happens BEFORE the config delete so a
  * Twilio failure leaves the canonical record intact for retry.
  */
 export async function removeForwarding(bearer: string): Promise<void> {

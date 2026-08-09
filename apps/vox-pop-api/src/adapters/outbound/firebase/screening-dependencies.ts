@@ -4,7 +4,7 @@ import type { ScreeningRuleDependencies } from '@vox-pop/hosted/ports/screening-
 import { logger } from '../../../lib/logger.js';
 
 /**
- * Firebase-wired `ScreeningRuleDependencies` binding for core-api.
+ * Firebase-wired `ScreeningRuleDependencies` binding for the BFF.
  *
  * Storage path: `users/{uid}/private_data/screening/rules/{ruleId}` — a
  * per-user `rules` subcollection under the `private_data/screening` doc,

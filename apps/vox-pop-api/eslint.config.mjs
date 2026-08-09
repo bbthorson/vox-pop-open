@@ -6,9 +6,10 @@ import voxPop from "../../eslint-rules/index.mjs";
 /**
  * ESLint config for `@vox-pop/api` (the Vox Pop BFF / composition layer).
  *
- * App-layer service (specs/archive/vox-pop-bff.md). Like core-api/relationships it MAY
- * use `firebase-admin` (it's a Firebase-wired deployment for the app data it
- * owns). It consumes app-layer domain logic from `@vox-pop/hosted` and wire
+ * App-layer service (specs/archive/vox-pop-bff.md). It MAY use `firebase-admin`
+ * (it's a Firebase-wired deployment for the app data it owns), unlike the
+ * tier-2 services, which reach data through it. It consumes app-layer domain
+ * logic from `@vox-pop/hosted` and wire
  * contracts from `@vox-pop/shared`, and reaches Antiphony over HTTP.
  *
  * THE LOAD-BEARING RULE: it must NOT import `@antiphony/core`. That package is

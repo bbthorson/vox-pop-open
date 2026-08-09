@@ -6,18 +6,21 @@ import voxPop from "../../eslint-rules/index.mjs";
 /**
  * ESLint config for `@vox-pop/telephony`.
  *
- * Tier-2 dependency arrow: telephony must not import from `apps/web/`,
- * `apps/mobile/`, or `apps/core-api/`. Cross-tier communication is
- * HTTP only — telephony calls core-api over the network for the
- * canonical call-forwarding data, matching the same pattern apps/web
- * uses.
+ * Tier-2 dependency arrow: telephony must not import from `apps/web/`
+ * or `apps/mobile/`. Cross-tier communication is HTTP only — telephony
+ * calls the Vox Pop BFF over the network for the canonical
+ * call-forwarding data, matching the same pattern apps/web uses.
  *
  * Twilio integration (the whole point of this service) is allowed.
- * Firebase Admin is NOT used directly — the data layer lives in
- * core-api per the architectural split established in PR-E1.
+ * Firebase Admin is NOT used directly — the data layer lives behind
+ * the BFF.
  *
- * See specs/data-separation.md § 5 + specs/decoupling-migration.md
- * § Post-4a Roadmap PR-E.
+ * The `apps/core-api/*` and `@antiphony/core` patterns below are
+ * belt-and-braces: both were deleted in Stream 4 E2, so nothing can
+ * import them anyway. Kept so a copy-paste from an old branch fails
+ * loudly rather than as a confusing module-not-found.
+ *
+ * See specs/data-separation.md § 5.
  *
  * `vox-pop/no-success-envelope-extras` enforces the post-Phase-4 envelope
  * contract — only `data` is allowed alongside `success: true` in `c.json`
@@ -55,7 +58,7 @@ export default [
                             "firebase-admin",
                             "firebase-admin/*",
                         ],
-                        message: "Telephony must not import from other apps, from @antiphony/core, or from firebase-admin. The data layer is reached via HTTP to core-api. See specs/data-separation.md § 5.",
+                        message: "Telephony must not import from other apps, from @antiphony/core, or from firebase-admin. The data layer is reached via HTTP to the Vox Pop BFF. See specs/data-separation.md § 5.",
                     },
                 ],
             }],

@@ -24,14 +24,14 @@ import { antiphonyStubEnabled, stubUpstream } from './antiphony-stub.js';
  * see `lib/acting-identity.ts` for why only those, and why the acting actor
  * itself stays a Firebase uid rather than becoming the DID.
  *
- * Introduced early (A4 pulled forward) for the two organization endpoints that
- * are coupled to the **legacy** prompt/feed model still owned by core-api —
- * `GET /{orgId}/prompts` (org-context prompt list) and
- * `GET /slug/{slug}/profile` (public org-profile aggregation). Those read paths
- * are on the Phase-5 retirement track (legacy prompts/feeds), so rather than
- * drag `PromptService`/`FeedService` into the BFF just to delete them later,
- * the BFF proxies them to core-api, which retains exactly those two org
- * endpoints as the legacy backend.
+ * Introduced early (A4 pulled forward) to proxy the two organization reads
+ * — `GET /{orgId}/prompts` and `GET /slug/{slug}/profile` — that were then
+ * still coupled to the legacy prompt/feed model in `apps/core-api`. That
+ * arrangement is gone: core-api was deleted (Stream 4 E2), Antiphony has no
+ * organizations surface (orgs are a Vox Pop app construct), and both routes
+ * are now served natively — see `adapters/inbound/rest/organizations.ts`.
+ * The client itself is load-bearing everywhere else: it is how the BFF reaches
+ * the platform for canonical posts, replies, and audio blobs.
  */
 
 /** Upstream call timeout — matches the convention in apps/web's atproto HTTP clients. */
@@ -43,17 +43,21 @@ const ANTIPHONY_TIMEOUT_MS = 5_000;
  */
 const ANTIPHONY_UPLOAD_TIMEOUT_MS = 60_000;
 
-/** Base URL for the Antiphony platform. Falls back to the local core-api port. */
+/** Base URL for the Antiphony platform. Falls back to a local platform dev server. */
 export function antiphonyBaseUrl(): string {
-    // core-api runs on :8090 locally (the firestore emulator owns :8080). In
-    // prod, apphosting.yaml sets ANTIPHONY_API_BASE_URL to https://api.antiphony.dev.
+    // :8090 is the port the platform ran on locally back when it lived in this
+    // repo as core-api (the firestore emulator owns :8080); it stays the local
+    // default. `dev:stack` doesn't run a platform at all — it sets
+    // VOXPOP_ANTIPHONY_STUB=true instead, so this URL is never dialled there.
+    // In prod, ANTIPHONY_API_BASE_URL is set on the Cloud Run service to
+    // https://api.antiphony.dev.
     return process.env.ANTIPHONY_API_BASE_URL?.replace(/\/+$/, '') || 'http://localhost:8090';
 }
 
 /**
  * This app's service token for Antiphony's `ANTIPHONY_APP_TOKENS` registry
  * (`specs/service-auth.md` in `bbthorson/antiphony`). Sourced from Secret
- * Manager in production (apphosting.yaml / Cloud Run env), `.env` locally.
+ * Manager in production (bound to the Cloud Run service), `.env` locally.
  * Must match the `vox-pop` entry Antiphony is configured with — rotation is
  * add-new-alongside-old on both sides, then drop the old entry.
  */
@@ -228,7 +232,7 @@ async function fetchUpstream(
 /**
  * Proxy a GET to the Antiphony platform and relay its response verbatim.
  *
- * Transparent pass-through: core-api already returns the canonical
+ * Transparent pass-through: the upstream already returns the canonical
  * `{ success, data|error }` envelope with its own status codes (including
  * 403/404), so the BFF relays the upstream body + status rather than
  * re-deriving the contract. Auth is app-to-app (service token), not a forward

@@ -2,7 +2,7 @@ import { getAdminDb } from '../../../lib/firebase-admin.js';
 import type { CallForwardingDependencies } from '@vox-pop/hosted/ports/call-forwarding-dependencies';
 
 /**
- * Firebase-wired `CallForwardingDependencies` binding for core-api — the
+ * Firebase-wired `CallForwardingDependencies` binding for the BFF — the
  * telephony SIP reverse-index lookups.
  *
  * Plan B B3' retired the per-user config CRUD; telephony's call-forwarding
@@ -11,7 +11,7 @@ import type { CallForwardingDependencies } from '@vox-pop/hosted/ports/call-forw
  * via collection-group queries. No Twilio coupling — Twilio lives in
  * apps/telephony.
  *
- * See `specs/plan-b-connector-boundaries.md`.
+ * See `specs/archive/plan-b-connector-boundaries.md`.
  */
 
 export const firebaseCallForwardingDependencies: CallForwardingDependencies = {

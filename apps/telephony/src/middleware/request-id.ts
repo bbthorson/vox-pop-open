@@ -21,15 +21,14 @@ import { correlationId } from '../lib/logger.js';
  * UUID — the request still gets correlation, and the malicious payload
  * never enters the log lines.
  *
- * Cross-service correlation: apps/web RSC fetch → telephony →
- * core-api. Each hop should keep the same ID. apps/web's outbound
- * fetches add `X-Request-ID: <web-side correlation>`; telephony's
- * outbound HTTP to core-api (when added in PR-E3+) MUST forward the
- * inbound ID so Cloud Logging can join the three log streams.
+ * Cross-service correlation: caller (dashboard browser / Twilio) →
+ * telephony → the BFF. Each hop should keep the same ID. Telephony's
+ * outbound calls forward it via `apiRequest`'s `requestId` option, so
+ * Cloud Logging can join the log streams.
  *
- * Note: apps/core-api's request-id middleware has the same accept-any
- * shape and needs the same backport — flagged in the PR-E2 review
- * cycle.
+ * Note: the BFF's request-id middleware
+ * (`apps/vox-pop-api/src/middleware/request-id.ts`) still has the
+ * accept-any shape and needs this validation backported.
  */
 
 const VALID_REQUEST_ID = /^[A-Za-z0-9_-]{1,64}$/;

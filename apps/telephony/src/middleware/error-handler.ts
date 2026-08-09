@@ -6,9 +6,10 @@ import { logger } from '../lib/logger.js';
 import { errorEnvelope } from '../lib/error-envelope.js';
 
 /**
- * Hono error handler — mirrors apps/core-api's handler so logs and
+ * Hono error handler — mirrors the BFF's handler
+ * (`apps/vox-pop-api/src/middleware/error-handler.ts`) so logs and
  * response shapes are uniform across the two services. apps/web's
- * client now reads `body.error.message`, so the wire shape must match.
+ * client reads `body.error.message`, so the wire shape must match.
  *
  * Error mapping priority:
  *   1. `ServiceError` subclasses (incl. `NotFoundError`, `ForbiddenError`,
@@ -19,7 +20,7 @@ import { errorEnvelope } from '../lib/error-envelope.js';
  *   3. Unknown — anything else becomes a 500; stack hidden in production.
  *
  * Every response carries `requestId` for cross-service log correlation
- * (apps/web → telephony → core-api).
+ * (caller → telephony → the BFF).
  *
  * Response shape (Phase 4 of envelope standardization):
  *   { success: false, error: { message, code? }, requestId, ... }

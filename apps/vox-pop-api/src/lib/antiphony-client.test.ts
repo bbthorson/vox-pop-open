@@ -43,7 +43,7 @@ describe('antiphonyBaseUrl', () => {
         expect(antiphonyBaseUrl()).toBe('https://api.antiphony.dev');
     });
 
-    it('falls back to the local core-api port when unset', () => {
+    it('falls back to the local platform dev port when unset', () => {
         delete process.env.ANTIPHONY_API_BASE_URL;
         expect(antiphonyBaseUrl()).toBe('http://localhost:8090');
     });

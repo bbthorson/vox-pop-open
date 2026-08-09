@@ -4,9 +4,9 @@ import type { Context } from 'hono';
 import { getAdminDb } from './firebase-admin.js';
 
 /**
- * Idempotency-Key support for write endpoints. Ported verbatim from
- * `apps/core-api/src/lib/idempotency.ts` (the reference implementation for
- * `POST /api/v1/posts`), plus `failIdempotency` below.
+ * Idempotency-Key support for write endpoints. Ported verbatim from the
+ * deleted `apps/core-api` (Stream 4 E2), where it backed `POST /api/v1/posts`,
+ * plus `failIdempotency` below.
  *
  * Flow:
  *   1. Handler calls `checkIdempotency(c, uid)`.

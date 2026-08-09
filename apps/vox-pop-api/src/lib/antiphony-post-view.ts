@@ -9,9 +9,9 @@ import { FirestoreTimestampSchema } from 'shared/types/records';
  *
  * Antiphony is headless — user profiles live in the calling app (this BFF), not
  * the protocol — so it returns identity as bare ids and the app hydrates them.
- * The shared `AudioPostViewSchema` is stale on this point (only the frozen
- * core-api mirror still produces the nested shape, and it's on the cutover
- * chopping block). This schema is the honest contract the BFF relays — used for
+ * The shared `AudioPostViewSchema` is stale on this point: nothing produces the
+ * nested shape any more — the only thing that did was the core-api mirror,
+ * deleted in Stream 4 E2. This schema is the honest contract the BFF relays — used for
  * the feed route's OpenAPI response doc + relay typing; the dashboard side
  * mirrors it in `packages/web-api/antiphony-view-adapter.ts`.
  *

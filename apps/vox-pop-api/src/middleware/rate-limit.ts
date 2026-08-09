@@ -6,18 +6,18 @@ import { errorEnvelope } from '../lib/error-envelope.js';
 
 import { tagEffect } from '../lib/route-effects.js';
 /**
- * Rate-limit middleware. Verbatim mirror of
- * `apps/core-api/src/middleware/rate-limit.ts`.
+ * Rate-limit middleware. Ported verbatim from the deleted `apps/core-api`
+ * (Stream 4 E2).
  *
  * Firestore-backed, IP-keyed, with a circuit breaker that fails open after
  * 5 consecutive *systemic* Firestore errors (30s cooldown). Per-bucket
  * transaction contention (ABORTED / FAILED_PRECONDITION) fails CLOSED:
  * returns 429 rather than letting the request through. See `checkRateLimit`
  * below for the rationale. Writes to the same `rate_limits` collection
- * apps/web + core-api use — per spec Post-4a Follow-ups, we'll split
- * collections per backend after the stack stabilizes.
+ * apps/web's shim counts against (it delegates here rather than touching
+ * Firestore) — splitting collections per backend is a deferred follow-up.
  *
- * Presets match core-api for contract parity:
+ * Presets are the shared set, quoted in CLAUDE.md and used by both surfaces:
  *   write / read / auth / hourly / sensitive / burst / standard
  *
  * IP extraction takes the **rightmost** `X-Forwarded-For` entry — that's

@@ -6,7 +6,8 @@ import { logger } from '../lib/logger.js';
 import { errorEnvelope } from '../lib/error-envelope.js';
 
 /**
- * Hono error handler — mirror of `apps/core-api/src/middleware/error-handler.ts`.
+ * Hono error handler — ported from the deleted `apps/core-api` (Stream 4 E2);
+ * apps/telephony's handler mirrors this one so the wire shape stays uniform.
  *
  * Mapping priority: (1) `ServiceError` subclasses → their HTTP status;
  * (2) `z.ZodError` → 400; (3) `SyntaxError`/malformed JSON → 400; (4) unknown

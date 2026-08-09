@@ -18,7 +18,7 @@ app-layer side of that boundary. See `specs/architecture.md` for the full topolo
 | [web](./web) | `3000` | Firebase App Hosting (root `apphosting.web.yaml`) | **Creator Dashboard (Next.js)**: inbox, creator settings, onboarding, session auth. Pure HTTP client of the BFF via `serverProxy` (RSC) / `authenticatedApi` (browser). |
 | [public](./public) | `3002` | Cloudflare Pages (project `vox-pop-marketing`, `apps/public/wrangler.jsonc`) | **Marketing site + public capture surface (Astro 5)**: landing, pricing, help and legal, plus anonymous-to-read creator profiles, prompt reply-capture pages (responder phone-OTP) and oEmbed. Absorbed the former `apps/marketing` in #791. Split from apps/web so the read path never ships the dashboard's Firebase/auth bundle. |
 | [embed](./embed) | Vite dev server | Cloudflare Pages (project `vox-pop-embed`, `apps/embed/wrangler.jsonc`) | **Voice Recorder Widget (Vite)**: embedded iframe recorder injected on third-party sites for anonymous recording. The cookie-less, frame-anywhere counterpart to apps/public — never add frame headers here. |
-| [telephony](./telephony) | (internal) | Firebase App Hosting (own `apphosting.yaml`) | **Twilio/SIP connector (Hono)**: IVR call flow (the owner's prompt audio greets the caller), voicemail-to-reply ingestion via the BFF's system routes, call forwarding, dedicated numbers, SMS invites. |
+| [telephony](./telephony) | `8080` default — override (`PORT=8081`), the Firestore emulator owns 8080 | Cloud Run (`vox-pop-telephony`, us-east4, `.github/workflows/deploy-telephony.yml` + root `Dockerfile.telephony`) | **Twilio/SIP connector (Hono)**: IVR call flow (the owner's prompt audio greets the caller), voicemail-to-reply ingestion via the BFF's system routes, call forwarding, dedicated numbers, SMS invites. |
 | [mobile](./mobile) | Expo (Metro) | EAS build → Play Store (Android-first) | **Consumer call-app (Expo/CNG)**: the "phone + contacts replacement" — async voicemail + a self-grooming contacts CRM. Local-first **op-sqlite** core (FTS5) + outbox/reconcile sync; pure HTTP client of the BFF + telephony. **Phase-0 greenfield scaffold** (§ 10 of `specs/future/mobile-app.md`); sync flush/pull, contact import, and audio playback still to be wired. Ships under its own brand (config layer). |
 
 Async AI enrichment (transcription, summarization) lives in `functions/` (Cloud Functions), outside
@@ -37,7 +37,7 @@ this directory.
 *   `9099`: Firebase Auth Emulator
 *   `9199`: Firebase Storage Emulator
 *   `4000`: Firebase Emulator UI
-*   `3001`: Marketing site (`apps/marketing`, optional manual start)
+*   `8081`: Telephony (`apps/telephony`, optional manual start — `PORT=8081`, since its 8080 default collides with the Firestore emulator)
 *   Vite default: Embed widget (`apps/embed`, optional manual start)
 
 See `docs/local-dev.md` for the full setup (Node 22 requirement, JDK, `npm run doctor`).

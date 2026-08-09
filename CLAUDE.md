@@ -70,7 +70,7 @@ npm run seed:dev -w @vox-pop/web                # seed dev Firestore data
 | **Platform** | Antiphony (`api.antiphony.dev`, **separate repo** `bbthorson/antiphony`) | Canonical audio posts/replies/blobs, the atproto lexicon layer. Called by the BFF over HTTP. Not in this repo. |
 | **App API (BFF)** | `apps/vox-pop-api/` (Hono on Cloud Run) | App-layer composition: owns Vox Pop app data + app-enrichment in Firebase, fronts the platform for canonical records. The single API origin for every client below. |
 | **Hosted** | `functions/` (Cloud Functions), `apps/telephony/` | AI enrichment, channel adapters (SIP/telephony), async triggers. |
-| **Clients** | `apps/web/`, `apps/public/`, `apps/embed/`, `apps/mobile/` (Phase-0 scaffold), `apps/marketing/` | UI surfaces; pure HTTP consumers of the BFF. |
+| **Clients** | `apps/web/`, `apps/public/` (absorbed the former `apps/marketing/` in #791), `apps/embed/`, `apps/mobile/` (Phase-0 scaffold) | UI surfaces; pure HTTP consumers of the BFF. |
 
 ### BFF Hexagonal Structure
 

@@ -1,10 +1,10 @@
 import type { Context } from 'hono';
 
 /**
- * Standard error envelope — mirrors `apps/core-api/src/lib/error-envelope.ts`.
+ * Standard error envelope — mirrors `apps/vox-pop-api/src/lib/error-envelope.ts`.
  *
- * Both services share the same client surface (apps/web's `telephonyApi`),
- * so the response shape must stay uniform with core-api's:
+ * Telephony and the BFF share the same client surface (`telephonyApi` in
+ * `packages/web-api`), so the response shape must stay uniform with the BFF's:
  *
  *   - Success: `{ success: true, data: T }`
  *   - Failure: `{ success: false, error: { message, code? }, requestId, ... }`
