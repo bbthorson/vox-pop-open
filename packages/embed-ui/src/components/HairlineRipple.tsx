@@ -11,7 +11,7 @@ import React, { useEffect, useRef } from 'react';
 // This IS the getComputedStyle fallback; resolving the variable is the very
 // thing it stands in for, so it cannot itself read a token.
 // eslint-disable-next-line vox-pop/no-hardcoded-colors
-const FALLBACK_PRIMARY = '#F65831';
+const FALLBACK_PRIMARY = '#d13610';
 
 // Animation tuning constants
 const RING_LIFE_MS = 1900; // travel + fade duration of one ring

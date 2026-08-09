@@ -12,7 +12,7 @@ register: editorial
 scope: .theme-editorial            # Applied at apps/public root layout via PublicShell
 foundation: apps/public/src/app/globals.css
 colors:
-  primary: "12 86% 55%"            # Editorial coral (register expression of brand #F65831)
+  primary: "12 86% 55%"            # Editorial coral (register expression of brand #d13610)
   accentWarm: "20 75% 55%"         # Terracotta — reply dot
   background: "34 36% 97%"         # Warm paper
   foreground: "20 20% 14%"         # Warm ink

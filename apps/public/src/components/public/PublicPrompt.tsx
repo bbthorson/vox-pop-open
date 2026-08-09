@@ -505,18 +505,8 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
                             keeps `dvmin` — there the layout is horizontal and the
                             short axis IS height. */}
                         <div className="w-full max-w-xl md:max-w-none">
-                            {/* The editorial hero is the one surface that gets the
-                                string connector — dashboard density keeps the plain
-                                rule (see the `connector` prop docs). Dashed until
-                                this prompt has a reply, because dashed reads as
-                                "awaiting"; it goes solid, and wiggles once, the
-                                moment the reply lands. */}
                             <DotPair
                                 orientation="responsive"
-                                connector="string"
-                                connectorTone="accent-warm"
-                                connectorDashed={!isMerged && prompt.replyCount === 0}
-                                connectorAnimate={isMerged}
                                 listen={
                                     <AudioDot
                                         className={DOT_SIZE.editorialWide}
