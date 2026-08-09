@@ -122,6 +122,37 @@ Two deliberate details, both mirroring [`apps/public/README.md`](../apps/public/
 
 ```bash
 npm install --save-dev --workspace @vox-pop/web @opennextjs/cloudflare
+npm install --save-dev --workspace @vox-pop/web wrangler
+```
+
+`wrangler` is **not optional here, and it is not there for the CLI.** The adapter
+declares it as a peer and imports it as a module — `unstable_startWorker`,
+`unstable_readConfig`, `getPlatformProxy`. Because `.npmrc` sets
+`legacy-peer-deps=true`, npm never installs that peer on the adapter's behalf, so
+`apps/web` has to ask for it by name or nothing does.
+
+That alone is still not enough, and this is the part that bites. `@astrojs/cloudflare`
+(via `apps/public`) pins an **exact, older** wrangler, so npm gives it the root
+`node_modules` slot and nests the `^4.118.0` copy under each app that asks for it.
+Nesting is fine for `wrangler deploy` — that resolves a bin out of the app's own
+`.bin` — but `@opennextjs/cloudflare` hoists to the *root* and resolves `wrangler`
+from **its** location, not `apps/web`'s. The scoped clean-install then prunes
+`apps/public` and takes astro's root copy with it, and the OpenNext CLI dies:
+
+```
+Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'wrangler' imported from
+  /opt/buildhome/repo/node_modules/@opennextjs/cloudflare/dist/cli/commands/populate-cache.js
+```
+
+A full local `npm ci` hoists astro's copy to the root and hides this completely,
+so the failure only ever shows up on Workers Builds. The root `package.json`
+carries an `overrides` entry forcing `@astrojs/cloudflare` onto the same range,
+which collapses the tree to one hoisted wrangler that `apps/web` can actually see
+— see the `//wrangler` note there. Reproduce the CI tree locally with a scoped
+install rather than a root one:
+
+```bash
+cd apps/web && npm clean-install && ls -d ../../node_modules/wrangler
 ```
 
 ---
