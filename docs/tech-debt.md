@@ -56,7 +56,7 @@ if you're looking for one that used to be here.
 | — | **Bulk data export** doesn't exist (per-reply download does) | Step 1 **shipped 2026-08-06**; the privacy-policy risk is closed | Bulk export (audio-only, decided) — status of the "in progress" work unconfirmed — plus two copy edits; see § Data export |
 | — | Dot playback has no seek, speed, or elapsed time | Direction decided (incl. the rotary mapping), not scheduled | The rotary "DJ pad"; 1–2 days on its own. See § Dot playback |
 | — | Org-scoped prompts return viewer-scoped/empty content | **Unblocked 2026-08-06**; designed in `specs/organizations.md` | Phases 1–2 of that spec: write the org→post index, then read it; see § Org-scoped prompts |
-| **Drift #1** | `functions/` outside the adapter layer | Parked | Narrowed by one file 2026-08-06; recommendation on record is *don't*. See § Drift #1 |
+| **Drift #1** | `functions/` outside the adapter layer | Parked, **off the beta milestone 2026-08-08** | Narrowed by one file 2026-08-06; recommendation on record is *don't*. See § Drift #1 |
 | — | AT Proto profile import at signup | Optional | One-time seed from the Bluesky profile (3c publish dropped) |
 | — | **Next 15 → 16** — `sharp` reaches deployed `apps/web` and libvips decodes user-uploaded avatars | Opened 2026-08-08; no in-range fix exists | A framework major, ~1 day. The only reachable finding left after the audit; see § Next 15 → 16 |
 | — | `[doc-only]` tail | Parked | Named triggers; see § Deferred Migrations / § Deferred Features / § Open Design Questions |
@@ -177,6 +177,13 @@ buys testability that the existing per-file mocks already provide, and buys no
 portability anyone wants. Left open rather than closed because the entry is cited
 from the archive, but treat it as "won't do unless `functions/` grows a second
 storage backend" rather than as pending work.
+
+**Acted on 2026-08-08:** [#650](https://github.com/bbthorson/vox-pop/issues/650)
+was **taken off the "Road to Beta" milestone** — a won't-do-unless recommendation
+has no business gating beta — and its body was refreshed to match this entry (it
+still cited the deleted `packages/core` / `apps/core-api`, "~11 files", and the
+retired service-to-service-DI blocker). The issue stays **open and unmilestoned**.
+That leaves "Road to Beta" with no open issues.
 
 > **The dead-code half is done (2026-07-21).** The reply/prompt trigger cluster that
 > fired on the now-unwritten `replies/`/`prompts/` collections was deleted +
