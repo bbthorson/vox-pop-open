@@ -3,6 +3,7 @@ import { reportError } from 'shared/observability/report-error';
 import { setRouteResolver } from '@vox-pop/web-api/server-proxy-timing';
 import { setBearerTokenResolver } from '@vox-pop/web-api/server-proxy-http';
 import { SESSION_COOKIE_NAME } from '@vox-pop/web-api/constants';
+import { installRedirectErrorShim } from '@/lib/atproto/redirect-error-shim';
 
 /**
  * Teach `serverProxy`'s timing logs how to label the current route.
@@ -22,6 +23,18 @@ import { SESSION_COOKIE_NAME } from '@vox-pop/web-api/constants';
  * branch; contexts that bypass middleware fall through to 'unknown' upstream.
  */
 export function register(): void {
+  /**
+   * Must run before anything can issue a fetch — `register()` is Next's only
+   * hook that is guaranteed to complete before the first request is served,
+   * which is exactly the guarantee a global patch needs.
+   *
+   * A no-op on Node/App Hosting, where `redirect: 'error'` already works; it
+   * feature-detects and only engages on workerd. See the module header for why
+   * the AT Proto OAuth client leaves no seam other than the `Request`
+   * constructor.
+   */
+  installRedirectErrorShim();
+
   setRouteResolver(async () => {
     const { headers } = await import('next/headers');
     const h = await headers();
