@@ -171,13 +171,58 @@ export class SessionTokenAuthAdapter implements AuthPort {
         return ok(token);
     }
 
-    async signIn(_opts: SignInOptions): Promise<Result<SignInResult, AuthError>> {
-        // apps/web signs in through the AT Protocol OAuth redirect, which
-        // completes server-side in the callback route. There is no client-side
-        // sign-in call to make. Mirrors the Firebase adapter's answer.
+    /**
+     * Start the AT Protocol OAuth redirect.
+     *
+     * Sign-in *completes* server-side — the callback route mints the session and
+     * hands back the cookie this adapter reads — but somebody still has to fire
+     * the starting gun, and that is a browser call. `POST
+     * /api/v1/atproto/authorize-login` is unauthenticated by design (the whole
+     * point is that there is no session yet) and same-origin by necessity: the
+     * DPoP handshake is held by the `@atproto/oauth-client-node` agent on this
+     * origin, with a per-PDS callback URL registered against it. See
+     * `SAME_ORIGIN_PATHS` in `@vox-pop/web-api/client`, which routes this path
+     * to our own origin rather than the BFF.
+     *
+     * This branch was inherited verbatim from the deleted Firebase adapter.
+     * Losing it when that adapter went away is what broke login outright: the
+     * widget got `ok: false` on every attempt and showed "Could not start
+     * Bluesky sign-in". It was never Firebase-dependent — it is plain HTTP —
+     * so it belongs on whichever adapter apps/web's login surface is running.
+     */
+    async signIn(opts: SignInOptions): Promise<Result<SignInResult, AuthError>> {
+        if (opts.method === 'did-oauth') {
+            try {
+                // `postData` unwraps the standard envelope, so this is `.data`.
+                const data = await api.postData<{ url?: string }>('/atproto/authorize-login', {
+                    handle: opts.handle,
+                });
+                // Guard defensively: a malformed 200 should surface as a clean
+                // error rather than throw a TypeError on the caller's redirect.
+                if (!data?.url) {
+                    return err({
+                        code: 'internal-error',
+                        cause: 'Authorization URL missing from authorize-login response',
+                    });
+                }
+                return ok({ method: 'did-oauth', redirectUrl: data.url });
+            } catch (error) {
+                if (error instanceof ApiError && error.status === 429) {
+                    return err({ code: 'rate-limited' });
+                }
+                return err({
+                    code: 'internal-error',
+                    cause: error instanceof Error ? error.message : String(error),
+                });
+            }
+        }
+
+        // Phone is NOT a sign-in method on apps/web — AT Protocol OAuth is the
+        // only door in. A number is something you ADD to an existing account
+        // from Settings, via `linkPhone` below.
         return err({
             code: 'internal-error',
-            cause: 'Sign-in is not supported client-side — apps/web signs in with AT Protocol OAuth',
+            cause: 'Phone sign-in is not supported — apps/web signs in with AT Protocol OAuth',
         });
     }
 

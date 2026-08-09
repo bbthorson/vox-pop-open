@@ -40,8 +40,10 @@ if (hasFirebaseConfig) {
 }
 
 // --- PWA Asset Caching ---
-const STATIC_CACHE_NAME = 'voxpop-static-v2';
-const DYNAMIC_CACHE_NAME = 'voxpop-dynamic-v1';
+// Bumped v2 → v3 to evict poisoned caches. v2 accumulated `/_next/static/`
+// build output (see the fetch handler), and the `activate` cleanup below is the
+// only thing that clears it from an installed client.
+const STATIC_CACHE_NAME = 'voxpop-static-v3';
 const OFFLINE_URL = '/offline.html';
 // Only cache core static assets. Avoid caching '/' (HTML) here to prevent stale deployments.
 const ASSETS_TO_CACHE = [
@@ -75,7 +77,10 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keyList) => {
       return Promise.all(keyList.map((key) => {
-        if (key !== STATIC_CACHE_NAME && key !== DYNAMIC_CACHE_NAME) {
+        // Single allowlist entry on purpose. There was a `DYNAMIC_CACHE_NAME`
+        // here that nothing ever wrote to — an empty exemption that only made
+        // the allowlist look like it described two live caches.
+        if (key !== STATIC_CACHE_NAME) {
           console.log('[SW] Removing old cache', key);
           return caches.delete(key);
         }
@@ -97,6 +102,30 @@ self.addEventListener('fetch', (event) => {
     return; // Let the browser handle API requests normally
   }
 
+  // Next.js build output — never touched by this worker.
+  //
+  // Everything under `/_next/static/` is content-hashed and served with
+  // `Cache-Control: immutable`, so the HTTP cache already stores it correctly
+  // and for exactly as long as it stays valid. A second, permanent copy in the
+  // Cache Storage API adds no offline value the HTTP cache doesn't already
+  // provide, and cost us twice:
+  //
+  //  1. **Stale chunks.** Cache-first with no expiry served JS from a PREVIOUS
+  //     build. The new HTML then asks the webpack runtime for module ids the
+  //     stale chunk never defined, and every route renders blank with
+  //     "Cannot read properties of undefined (reading 'call')". Observed
+  //     locally with 19 chunks held from a build whose `.next` had been wiped.
+  //  2. **Unbounded growth.** One entry per asset per deploy, evicted never.
+  //     That is what drives `cache.put` into QuotaExceededError, which used to
+  //     surface as the synthetic 408 below on assets the network had served
+  //     perfectly well.
+  //
+  // Navigation requests are handled by the network-first branch below and are
+  // unaffected — the offline fallback still works.
+  if (url.pathname.startsWith('/_next/static/')) {
+    return;
+  }
+
   // Strategy 2: Network-First for Navigation (HTML)
   // Ensures user always gets the latest version of the app (latest chunks)
   if (event.request.mode === 'navigate') {
@@ -109,7 +138,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Strategy 3: Cache-First for static assets
+  // Strategy 3: Cache-First for the remaining static assets — the pre-cached
+  // shell (offline page, manifest, icons) plus un-hashed files under /public.
   event.respondWith(
     caches.match(event.request)
       .then((response) => {
@@ -120,14 +150,22 @@ self.addEventListener('fetch', (event) => {
           if (!networkResponse || networkResponse.status !== 200 || networkResponse.type !== 'basic') {
             return networkResponse;
           }
-          return caches.open(STATIC_CACHE_NAME).then(cache => {
-            cache.put(event.request, networkResponse.clone());
-            return networkResponse;
-          });
+          // The cache write is best-effort and deliberately NOT part of the
+          // chain we respond with. `cache.put` rejects on QuotaExceededError,
+          // and while it sat inside this promise that rejection propagated to
+          // the `.catch` below — turning an asset the network had just served
+          // successfully into a synthetic 408. Storing a copy is an
+          // optimization; failing to store one must never fail the request.
+          const copy = networkResponse.clone();
+          caches.open(STATIC_CACHE_NAME)
+            .then(cache => cache.put(event.request, copy))
+            .catch(() => undefined);
+          return networkResponse;
         });
       })
       .catch(() => {
-        // If both cache and network fail, return a fallback response
+        // Genuine cache-lookup or network failure (offline). Reaching here now
+        // means the asset really is unavailable, so 408 is honest.
         return new Response('Network error happened', {
           status: 408,
           headers: { 'Content-Type': 'text/plain' },
