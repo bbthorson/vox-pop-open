@@ -13,6 +13,7 @@
     "build:packages": "npm run build -w @vox-pop/design-tokens && npm run build -w @vox-pop/shared && npm run build -w @vox-pop/ui && npm run build -w @vox-pop/embed-ui && npm run build -w @vox-pop/hosted",
     "build:packages:embed": "npm run build -w @vox-pop/design-tokens && npm run build -w @vox-pop/shared && npm run build -w @vox-pop/embed-ui",
     "build:packages:public": "npm run build -w @vox-pop/design-tokens && npm run build -w @vox-pop/shared && npm run build -w @vox-pop/ui && npm run build -w @vox-pop/embed-ui",
+    "build:packages:web": "npm run build -w @vox-pop/design-tokens && npm run build -w @vox-pop/shared && npm run build -w @vox-pop/ui && npm run build -w @vox-pop/embed-ui",
     "dev:packages": "concurrently -k -n tokens,shared,ui,embed-ui,hosted \"npm run watch -w @vox-pop/design-tokens\" \"npm run watch -w @vox-pop/shared\" \"npm run watch -w @vox-pop/ui\" \"npm run watch -w @vox-pop/embed-ui\" \"npm run watch -w @vox-pop/hosted\"",
     "predev:stack": "npm run build:packages",
     "pretypecheck": "npm run build:packages",

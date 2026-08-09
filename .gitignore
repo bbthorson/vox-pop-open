@@ -16,6 +16,8 @@ coverage/
 
 # next.js
 .next/
+# OpenNext build output for the apps/web Cloudflare Worker (worker.js + assets).
+.open-next/
 out/
 /public/
 
@@ -44,6 +46,10 @@ pglite-debug.log*
 # serves both the marketing apex and the capture surface (all NEXT_PUBLIC_*, no
 # secrets — inlined into the bundle at build time by astro.config.mjs).
 !apps/public/.env.production
+# Same for apps/web, for the Cloudflare Workers build: all NEXT_PUBLIC_*, no
+# secrets. The Secret Manager-sourced build-time values stay in the Worker's
+# build variables — see the file header and docs/apps-web-cloudflare-cutover.md.
+!apps/web/.env.production
 .env.local
 .env.development.local
 .env.test.local

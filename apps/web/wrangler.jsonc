@@ -1,0 +1,84 @@
+{
+  // Cloudflare WORKER for the inbox dashboard (apps/web), built by the OpenNext
+  // adapter and deployed by Workers Builds from git — same shape as apps/public
+  // and apps/embed. See docs/apps-web-cloudflare-cutover.md for the full runbook.
+  //
+  // NOT YET LIVE. `inbox.voxpop.audio` still resolves to Firebase App Hosting
+  // (A 35.219.200.205). This config exists so the Worker can be built and
+  // validated on its *.workers.dev URL first; the cutover is a separate,
+  // deliberate DNS step (runbook Phase 4).
+  //
+  // `name` MUST match the Worker created in the Cloudflare dashboard, or
+  // `wrangler deploy` silently creates a second one alongside it.
+  "name": "vox-pop-inbox",
+
+  // OpenNext emits the server entry here, and the prerendered pages + static
+  // chunks into `.open-next/assets`. Workers serves a matching asset first and
+  // falls through to `main` for everything else — so `/login` and `/robots.txt`
+  // are files on disk and never wake the Worker, while every `ƒ (Dynamic)`
+  // route does.
+  "main": ".open-next/worker.js",
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+
+  // REQUIRED, not optional. The AT Proto OAuth dependency tree imports
+  // `node:crypto` (@atproto/oauth-client-node), plus `node:dns/promises` and
+  // `node:net` (@atproto-labs/handle-resolver-node). All three resolve under
+  // this flag — verified against workerd — but without it the Worker fails at
+  // startup, before any request is served.
+  //
+  // The compatibility_date also has to be >= 2025-04-01 for Workers to
+  // auto-populate `process.env` from vars + secrets, which is what lets the
+  // existing `process.env.X` reads in packages/web-api work unchanged.
+  "compatibility_date": "2026-01-14",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // ── Runtime, non-secret ───────────────────────────────────────────────────
+  // Build-time config is a DIFFERENT thing and does not live here: every
+  // NEXT_PUBLIC_* is inlined into the bundle by `next build`, so those come
+  // from `.env.production` (committed, non-secret) or the Worker's build
+  // variables (the Secret Manager-sourced ones). Setting a NEXT_PUBLIC_* here
+  // only would be too late — the bundle is already built.
+  "vars": {
+    // Server-side RSC read path (serverProxy). Required — `bffBase()` throws
+    // when unset, so without it every authenticated render 500s. There is no
+    // fallback; Stream 4 E2 removed the core-api one on purpose.
+    "VOXPOP_API_BASE_URL": "https://vox-pop-api-606365996287.us-east4.run.app",
+
+    // ⚠️ MUST be "0" on Cloudflare, and this is the single most likely thing
+    // to be silently wrong after a cutover.
+    //
+    // packages/web-api/rate-limit.ts takes the X-Forwarded-For entry this many
+    // positions in from the RIGHT. Its default of 2 is tuned to App Hosting's
+    // ingress chain (`<client>, <GCLB 35.219.x>, <GFE 192.178.13.x>`, confirmed
+    // 2026-07-21). Cloudflare has no such chain — the Worker sees a
+    // single-entry XFF — so a value of 2 reads past the start of the list and
+    // yields `unknown`, which buckets EVERY request together and makes the
+    // `auth` (5/min) and `burst` (20/min) presets effectively global.
+    //
+    // Verify against the `[rate-limit] xff diagnostic` log line before trusting
+    // it. Note that rate-limit.ts's "must stay in step with
+    // apps/vox-pop-api/src/lib/client-ip.ts" comment stops being true once this
+    // app is behind Cloudflare and the BFF is still behind GCLB+GFE on Cloud Run.
+    "TRUSTED_PROXY_HOPS": "0"
+  }
+
+  // SECRETS ARE NOT HERE — there are exactly two, both runtime-only:
+  //   npx wrangler secret put SESSION_ENCRYPTION_KEY --name vox-pop-inbox
+  //   npx wrangler secret put SYSTEM_AUTH_TOKEN      --name vox-pop-inbox
+  //
+  // SESSION_ENCRYPTION_KEY must match the App Hosting value BYTE-IDENTICALLY.
+  // It is the AES-256-GCM key for AT Proto DPoP session blobs; a different
+  // value does not error, it silently fails to decrypt, and the session store
+  // reads that as corruption and deletes the record — re-linking every
+  // creator's Bluesky account. Copy it without printing it:
+  //   gcloud secrets versions access latest --secret=SESSION_ENCRYPTION_KEY \
+  //     --project=vox-pop-simple | npx wrangler secret put SESSION_ENCRYPTION_KEY --name vox-pop-inbox
+  //
+  // ADMIN_SERVICE_ACCOUNT_JSON is deliberately NOT carried over. `firebase-admin`
+  // is unreachable from production — the three routes importing it short-circuit
+  // on a NODE_ENV guard, and next.config.mjs ignores the package on production
+  // server builds. It is the most privileged credential in the set; leave it behind.
+}

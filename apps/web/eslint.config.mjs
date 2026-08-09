@@ -15,7 +15,12 @@ const config = [
         // `src/sw-template.js` by `generate-sw.js`). Linting it reported every
         // template warning twice — once on the source you can fix, once on the
         // artifact you can't — so the real file is the template.
-        ignores: ["dist/", "functions/", "**/functions/**", ".next/", "node_modules/", "coverage/", ".firebase/", "next-env.d.ts", "e2e/", "scripts/", "playwright-report/", "test-results/", "public/sw.js"],
+        // `.open-next/` is the Cloudflare Worker build output (`npm run build:cf`)
+        // — generated bundles and minified static chunks, sibling to `.next/`.
+        // Without it here, any lint run after a Worker build drowns in errors
+        // from vendored code, since eslint's ignores are independent of
+        // .gitignore.
+        ignores: ["dist/", "functions/", "**/functions/**", ".next/", ".open-next/", "node_modules/", "coverage/", ".firebase/", "next-env.d.ts", "e2e/", "scripts/", "playwright-report/", "test-results/", "public/sw.js"],
     },
     ...compat.extends("next/core-web-vitals"),
     ...tseslint.configs.recommended,
