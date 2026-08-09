@@ -29,9 +29,10 @@ that the moment a batch of closes was left in place.
 
 ## What's open
 
-Six rows, verified against prod or source on 2026-08-05, with § Data export
+Seven rows, verified against prod or source on 2026-08-05, with § Data export
 re-verified 2026-08-06 (step 1 shipped; its copy-severity claims turned out to be
-stale — see that section).
+stale — see that section) and one row added 2026-08-08 by the dependency-audit
+triage.
 
 **Drift #7 was opened and closed on 2026-08-06**, along with both items it spun
 off. It came from checking Drift #1's assertion that the BFF was clean — which
@@ -57,6 +58,7 @@ if you're looking for one that used to be here.
 | — | Org-scoped prompts return viewer-scoped/empty content | **Unblocked 2026-08-06**; designed in `specs/organizations.md` | Phases 1–2 of that spec: write the org→post index, then read it; see § Org-scoped prompts |
 | **Drift #1** | `functions/` outside the adapter layer | Parked | Narrowed by one file 2026-08-06; recommendation on record is *don't*. See § Drift #1 |
 | — | AT Proto profile import at signup | Optional | One-time seed from the Bluesky profile (3c publish dropped) |
+| — | **Next 15 → 16** — `sharp` reaches deployed `apps/web` and libvips decodes user-uploaded avatars | Opened 2026-08-08; no in-range fix exists | A framework major, ~1 day. The only reachable finding left after the audit; see § Next 15 → 16 |
 | — | `[doc-only]` tail | Parked | Named triggers; see § Deferred Migrations / § Deferred Features / § Open Design Questions |
 
 ### Where to start
@@ -77,6 +79,10 @@ decisions** as of 2026-08-05 — the last one (bulk-export scope) was answered
    that work lives before starting **step 2, bulk export**. Step 3 is now two
    small copy edits with different gates, one of which needs only the
    `AUDIO_RENDITION_FUNCTION_URL` deploy step.
+   § Next 15 → 16 is also unblocked and self-contained — nothing gates it but
+   the time to do a framework major. It is the only *security*-motivated row
+   here, and the only audit finding left that touches a deployed artifact
+   through an attacker-reachable path.
 2. **Nothing is blocked outside this repo any more.** § Org-scoped prompts was
    the last such row; the 2026-08-06 decision that orgs are strictly a Vox Pop
    access construct moves it back into the app tier — see that section.
@@ -207,6 +213,67 @@ optional tidy-up earlier the same day and done immediately after; write-up in
 ---
 
 ## Deferred Migrations
+
+### Next 15 → 16 — the last two reachable `apps/web` audit findings — `[issue]`
+
+Opened 2026-08-08 by the dependency triage in
+[`docs/security-audit-2026-08.md`](security-audit-2026-08.md). Two `npm audit`
+findings against `apps/web` have **no in-range fix**, and `next@16.3.0` is the
+first release that clears both:
+
+- **`sharp` 0.34.5 (high) — the reachable one.** `GHSA-f88m-g3jw-g9cj`, four
+  inherited libvips memory-safety CVEs. Verified present in the deployed
+  artifact at `.next/standalone/node_modules/sharp`. `next/image` is used in
+  four components and `next.config.mjs` allows `remotePatterns` on
+  `firebasestorage.googleapis.com`, so a **user-uploaded avatar is decoded by
+  libvips at request time**. Next 15.5.x requires `sharp@^0.34.3`; the fix is
+  `^0.35.3`, which only `next@16` asks for.
+- **`postcss` 8.4.31 (high) — not reachable.** Next pins it exactly in every
+  15.5.x. Only runs during `next build`, on CSS we author. `next@16.3.0` pins
+  `8.5.23`, which is out of the affected range.
+
+**Blast radius:** Next 15 → 16 is a framework major across the entire
+dashboard — App Router behaviour, `next/image` defaults, the middleware
+matcher in `apps/web/src/middleware.ts:212`, `eslint-config-next` and
+`@next/eslint-plugin-next` (both pinned to 15.x), and the custom `webpack()`
+hook in `next.config.mjs` that `IgnorePlugin`s `firebase-admin` out of the
+production server build. It also has to survive Firebase App Hosting's
+buildpack. This is a day of work minimum, not a version bump.
+
+**Interim mitigation if it slips:** an `overrides` entry forcing
+`sharp@^0.35.3` would close the reachable half alone. It was rejected during
+triage because it swaps a native binary under three consumers
+(`next`, `astro`, `miniflare`) with no test that exercises image optimization —
+a runtime break no green build would catch. If taken, it needs a manual check
+of `/_next/image` against a real remote avatar.
+
+**Trigger:** take it with the next `apps/web` framework-level change, or sooner
+if a libvips CVE in this set gets a public exploit.
+
+### Astro 5 → 7 (`apps/public`, `apps/embed`) — `[doc-only]`
+
+Also from [`docs/security-audit-2026-08.md`](security-audit-2026-08.md).
+`astro@5.18.2` carries eight advisories; the fix is `astro@7` plus
+`@astrojs/cloudflare@14`.
+
+**Most of it is already unreachable** and was checked feature by feature
+against `apps/public/src` — no `define:vars`, no spread props in any `.astro`
+file, no `transition:*` directives or `ClientRouter`, and the only named slot
+is a static `<slot name="head" />`. That kills six of the eight.
+
+**The one that isn't clearly dead:** `GHSA-2pvr-wf23-7pc7`, Host-header SSRF in
+the prerendered error-page fetch. `apps/public/src/pages/404.astro` sets
+`prerender = true` under an SSR adapter, which is the shape the advisory
+describes. Not demonstrated against our Cloudflare deployment — `workerd`'s
+`fetch` is not Node's — so this is "unverified," not "confirmed exploitable."
+
+**Blast radius:** two majors (5 → 7) plus the Cloudflare adapter major, across
+the one surface that serves attacker-reachable pages. `apps/embed` rides the
+same `wrangler`/`miniflare` stack and moves with it.
+
+**Trigger:** confirm the 404 SSRF against a deployed preview first — if it
+reproduces, this stops being `[doc-only]`. Otherwise fold into the next
+`apps/public` dependency pass.
 
 ### People enrichment split — `[doc-only]`
 

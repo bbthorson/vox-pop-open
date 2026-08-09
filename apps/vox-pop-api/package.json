@@ -22,7 +22,7 @@
     "@vox-pop/hosted": "*",
     "@vox-pop/shared": "*",
     "firebase-admin": "^13.6.0",
-    "hono": "^4.12.22",
+    "hono": "^4.12.34",
     "jose": "^4.15.9",
     "pino": "^9.5.0",
     "twilio": "^5.12.0",
