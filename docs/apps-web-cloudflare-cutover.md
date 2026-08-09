@@ -159,10 +159,10 @@ Source: [`apphosting.yaml`](../apphosting.yaml) (base) +
 | `NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET` | secret | BUILD, RUNTIME | Build var + `wrangler secret` |
 | `NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID` | secret | BUILD, RUNTIME | Build var + `wrangler secret` |
 | `NEXT_PUBLIC_FIREBASE_APP_ID` | secret | BUILD, RUNTIME | Build var + `wrangler secret` |
-| `NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID` | secret | BUILD, RUNTIME | Build var + `wrangler secret` |
-| `NEXT_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN` | secret | *(none listed)* | Build var — debug only, safe to drop |
-| `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` | secret | BUILD, RUNTIME | Build var + `wrangler secret` |
 | `NEXT_PUBLIC_FCM_VAPID_KEY` | secret | BUILD, RUNTIME | Build var + `wrangler secret` |
+| `NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID` | secret | BUILD, RUNTIME | **Drop** — only `src/env.ts` reads it, and env.ts is imported by nothing |
+| `NEXT_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN` | secret | *(none listed)* | **Drop** — no App Check anywhere in the repo |
+| `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` | secret | BUILD, RUNTIME | **Drop** — see below |
 | `SESSION_ENCRYPTION_KEY` | secret | RUNTIME | `wrangler secret` — **⚠️ see below** |
 | `SYSTEM_AUTH_TOKEN` | secret | RUNTIME | `wrangler secret` |
 | `NEXT_PUBLIC_BASE_URL` | `https://inbox.voxpop.audio` | BUILD | Build var — **⚠️ see Phase 3** |
@@ -171,15 +171,42 @@ Source: [`apphosting.yaml`](../apphosting.yaml) (base) +
 | `NEXT_PUBLIC_VOXPOP_API_BASE_URL` | Cloud Run BFF URL | BUILD, RUNTIME | Build var + `vars` |
 | `VOXPOP_API_BASE_URL` | Cloud Run BFF URL | RUNTIME | `vars` — required, no fallback |
 | `NEXT_PUBLIC_TELEPHONY_BASE_URL` | Cloud Run telephony URL | BUILD, RUNTIME | Build var + `vars` |
-| `NEXT_PUBLIC_MASTER_PROMPT_ID` | `master-prompt-id` | BUILD, RUNTIME | Build var + `vars` |
-| `NEXT_PUBLIC_MASTER_USER_ID` | `master-user-id` | BUILD, RUNTIME | Build var + `vars` |
-| `NEXT_PUBLIC_DEMO_HANDLE` | `voxpop.audio` | BUILD, RUNTIME | Build var + `vars` |
-| `NEXT_PUBLIC_DEMO_PROMPT_ID` | `3mi5a5dynk2n3` | BUILD, RUNTIME | Build var + `vars` |
+| `NEXT_PUBLIC_MASTER_PROMPT_ID` | `master-prompt-id` | BUILD, RUNTIME | **Drop** — read by nothing, anywhere |
+| `NEXT_PUBLIC_MASTER_USER_ID` | `master-user-id` | BUILD, RUNTIME | **Drop** — read by nothing, anywhere |
+| `NEXT_PUBLIC_DEMO_HANDLE` | `voxpop.audio` | BUILD, RUNTIME | **Drop** — apps/public's, not apps/web's |
+| `NEXT_PUBLIC_DEMO_PROMPT_ID` | `3mi5a5dynk2n3` | BUILD, RUNTIME | **Drop** — apps/public's, not apps/web's |
 | `TRUSTED_PROXY_HOPS` | *(unset — defaults to 2)* | — | **`vars: "0"` — ⚠️ see below** |
 | `APP_HOSTING_OPTIONS` | `{"env":"production"}` | BUILD, RUNTIME | **Drop** — App Hosting-only |
 | `GCLOUD_PROJECT` | `vox-pop-simple` | RUNTIME | **Drop** — nothing reads it post-`firebase-admin` |
 | `VOXPOP_BUILD_WORKSPACE` | `web` | BUILD | **Drop** — the build command selects the workspace |
 | `ADMIN_SERVICE_ACCOUNT_JSON` | secret | BUILD, RUNTIME | **Drop after verifying** — see below |
+
+### The build-variable list is SEVEN, and `apphosting.web.yaml` is not the source of truth
+
+Exactly seven build variables have to be set on the Worker — the six Firebase
+config fields consumed by
+`packages/web-auth/lib/firebase/messaging-client.ts`, plus
+`NEXT_PUBLIC_FCM_VAPID_KEY`, read by `apps/web/src/hooks/use-notifications.ts`.
+FCM push is apps/web's one remaining browser-side Firebase consumer.
+
+Seven further entries in `apphosting.web.yaml` are read by **no code at all**
+and must not be carried across. The yaml accumulated them; a grep did not
+confirm them. Verify against source before migrating any variable, not against
+the yaml:
+
+| Dead entry | Why |
+|---|---|
+| `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` | Phone auth moved to Twilio OTP via the BFF and login is AT Proto. Every reCAPTCHA mention left in the tree is a comment explaining its own removal. |
+| `NEXT_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN` | No App Check anywhere in the repo. |
+| `NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID` | Only `apps/web/src/env.ts` references it, and `env.ts` is imported by nothing. |
+| `NEXT_PUBLIC_MASTER_PROMPT_ID` | No reference outside config files. |
+| `NEXT_PUBLIC_MASTER_USER_ID` | No reference outside config files. |
+| `NEXT_PUBLIC_DEMO_HANDLE` | Belongs to apps/public (`DemoEmbed.astro`, via its own `.env.production` + the `astro.config.mjs` allowlist). apps/web never reads it. |
+| `NEXT_PUBLIC_DEMO_PROMPT_ID` | Same — apps/public's. |
+
+Their Secret Manager entries and `apphosting.web.yaml` blocks can be deleted
+independently of this cutover; nothing reads them on App Hosting either. Fold
+that into Phase 6 alongside the already-flagged `FIREBASE_SERVER_API_KEY`.
 
 ### ⚠️ `TRUSTED_PROXY_HOPS` must change to `0`
 
