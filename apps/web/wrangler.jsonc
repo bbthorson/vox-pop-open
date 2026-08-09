@@ -35,6 +35,28 @@
   "compatibility_date": "2026-01-14",
   "compatibility_flags": ["nodejs_compat"],
 
+  // MUST be false, and the reason is not obvious. Wrangler runs its own esbuild
+  // pass over `.open-next/worker.js` with esbuild's `keepNames` ON by default,
+  // which rewrites every inner function declaration as
+  // `function p(r){…} __name(p, "p");` so `fn.name` survives minification.
+  //
+  // That is harmless until something SERIALIZES a function. `next-themes`
+  // renders its anti-flash script as
+  // `dangerouslySetInnerHTML={{ __html: `(${script.toString()})(…)` }}` — so
+  // the `__name(…)` calls esbuild injected into the function body land verbatim
+  // in an inline <script> in every server-rendered page. `__name` is a
+  // bundle-scoped helper that does not exist in the browser, so the script dies
+  // on `Uncaught ReferenceError: __name is not defined` and the theme class is
+  // never applied.
+  //
+  // It reproduces ONLY on the Worker-rendered pages: `next build`'s own
+  // prerender of /login (webpack + SWC) contains no `__name`, so a static
+  // asset hit looks clean and a local `next build` proves nothing.
+  //
+  // Requires wrangler >= 4.13.0. See
+  // https://github.com/pacocoursey/next-themes/issues/370
+  "keep_names": false,
+
   // ── Runtime, non-secret ───────────────────────────────────────────────────
   // Build-time config is a DIFFERENT thing and does not live here: every
   // NEXT_PUBLIC_* is inlined into the bundle by `next build`, so those come

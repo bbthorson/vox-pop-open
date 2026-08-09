@@ -356,6 +356,44 @@ over; that is expected and fine for a test.
 - [ ] Rate-limit diagnostic log shows a real client IP, not `unknown` or a Cloudflare range
 - [ ] Middleware redirects (`/dashboard/*` → `/*`, `/docs` → docs site)
 
+### What the first `workers.dev` run actually hit (2026-08-09)
+
+Two failures, neither of which the feasibility spikes could have caught. Both
+are recorded because the visible symptom points away from the cause in each.
+
+**1. `SYSTEM_AUTH_TOKEN` was never put on the Worker → every sign-in 502s.**
+`wrangler secret list --name vox-pop-inbox` returned `SESSION_ENCRYPTION_KEY`
+and nothing else. `SESSION_ENCRYPTION_KEY` gets all the warnings in this
+document because a *wrong* value fails silently, so it is the one that got
+copied; `SYSTEM_AUTH_TOKEN` is the one that was forgotten.
+
+It is what authenticates the AT Proto **state store** — `systemAuthHeader()` in
+`apps/web/src/lib/atproto/client.ts` throws outright when it is unset, inside
+`client.authorize()`, which `authorize-login/route.ts` catches and reports as a
+**502**. The browser only ever shows "Could not start Bluesky sign-in", and the
+service worker turns the failed fetch into a synthetic **408**
+(`sw-template.js:170`) alongside it — so the console shows two statuses and
+neither one names a missing secret. Check the secret list first.
+
+```bash
+gcloud secrets versions access latest --secret=SYSTEM_AUTH_TOKEN \
+  --project=vox-pop-simple | npx wrangler secret put SYSTEM_AUTH_TOKEN --name vox-pop-inbox
+```
+
+**2. `keep_names` defaults to `true` → `__name is not defined` on every
+Worker-rendered page.** Wrangler's own esbuild pass over `.open-next/worker.js`
+runs with esbuild `keepNames`, and `next-themes` serializes its anti-flash
+script with `script.toString()` — so the injected `__name(…)` helper calls land
+in an inline `<script>` that the browser cannot resolve. Fixed by
+`"keep_names": false` in `wrangler.jsonc` (wrangler ≥ 4.13.0); see the comment
+there. Only breaks theming, not sign-in, but it is a hard console error on
+every dynamic page.
+
+Worth noting *why* neither spike saw it: `next build`'s own prerender of
+`/login` is webpack + SWC and contains no `__name` at all. The bug exists only
+in the wrangler-bundled path, so a green local build — and a static-asset hit
+on `/login` — are both silent on it.
+
 ---
 
 ## Phase 4 — Cutover
