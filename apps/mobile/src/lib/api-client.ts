@@ -154,12 +154,21 @@ export const apiClient = {
         return unwrapEnvelope<T>(body);
     },
 
-    async postData<T>(path: string, body?: unknown): Promise<T> {
+    /**
+     * `headers` exists for the one header the BFF reads off a write:
+     * `Idempotency-Key`. A retried `POST /prompts` after an ambiguous failure
+     * has to carry the same key or it publishes a second prompt (see
+     * `lib/create-prompt-flow.ts`). Note `request` spreads `options.headers`
+     * LAST, including on the 401-refresh retry — so this is for extra headers,
+     * not for overriding `Authorization`.
+     */
+    async postData<T>(path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
         const raw = await request<unknown>(path, {
             method: 'POST',
             // `!= null` preserves valid falsy bodies (0, false, '') —
             // matches the web client convention.
             body: body != null ? JSON.stringify(body) : undefined,
+            ...(headers ? { headers } : {}),
         });
         return unwrapEnvelope<T>(raw);
     },

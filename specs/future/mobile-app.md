@@ -105,13 +105,16 @@ The entire call-to-inbox path this spec depends on exists today, end to end
 So the phases below stage only the remaining question: **how calls come to divert into that
 pipeline** from the user's device.
 
-**One live prompt (free tier).** Free users are limited to **one prompt with `status: 'live'` at a
-time** — one limit shared across voicemail and the public prompt page (they're the same prompt
-lifecycle). This makes free-tier voicemail routing trivial (the single live prompt is necessarily
-the default target; no extension menu), and makes **multiple simultaneous live prompts — and with
-them the keypad extension menu — a paid affordance**. Enforced server-side in the BFF at prompt
-create (`POST /api/v1/prompts`) and un-archive (`PATCH /api/v1/prompts/{postId}/status`). Ships
-ungated per policy; recorded in [`docs/feature-gates.md`](../../docs/feature-gates.md).
+**One live prompt (free tier) — under review, likely dropped.** The 2026-07-19 decision was that
+free users are limited to **one prompt with `status: 'live'` at a time**, one limit shared across
+voicemail and the public prompt page (they're the same prompt lifecycle), making multiple
+simultaneous live prompts — and with them the keypad extension menu — a paid affordance. It was to
+be enforced server-side in the BFF at prompt create (`POST /api/v1/prompts`) and un-archive
+(`PATCH /api/v1/prompts/{postId}/status`). **It was never built, and as of 2026-08-09 the likely
+gate is a paid monthly number for voicemail instead** — see the decision log and
+[`docs/feature-gates.md`](../../docs/feature-gates.md). Read the routing design below as
+*prompt-count-agnostic*: it already is, because `defaultPromptId` is an explicit pin with
+newest-live as its fallback, so the same model serves one prompt or twenty.
 
 > The extension editor (2026-08-09) honours that policy literally: it is rendered for **every**
 > account rather than hidden behind tier, and states the limitation in its own copy — with a single
@@ -463,8 +466,9 @@ Design captured here; code is a later round.
   reference material, not drop-ins — they predate the BFF wire shapes.
 - Missed-call forwarding setup (recover `CallForwardingSetup` + `useCallForwarding` the same way).
 - **Voicemail routing UI** against the shipped `/users/me/voicemail` config routes (§ 2.0): pick the
-  default prompt; manage keypad extensions (extension menu is effectively paid-tier — the free tier
-  has one live prompt to route to).
+  default prompt; manage keypad extensions (the extension menu needs ≥2 live prompts to mean
+  anything — a product fact, not a tier gate; see § 2.0 on the one-live-prompt limit being under
+  review).
 - Screening allowlist UI against `ScreeningRuleRecord` + time-boxed exceptions (§ 6).
 - Inbox reframed as voicemail; relationship-score + cadence display.
 
@@ -481,10 +485,11 @@ directory (§ 11).
 
 ### Feature gates (see [`docs/feature-gates.md`](../../docs/feature-gates.md))
 
-Ship ungated; record the intended gates: **dedicated number**, **capture-all**, **scheduled
-callbacks**, and the **one-live-prompt limit** (free = one live prompt across voicemail + the
-public prompt page, which also makes the extension menu a paid affordance — § 2.0) are the natural
-consumer paid features.
+Ship ungated; record the intended gates. **Dedicated number**, **capture-all** and **scheduled
+callbacks** are the natural consumer paid features. The **one-live-prompt limit** (§ 2.0) was a
+fourth, and is now under review — the likely direction is a **paid monthly number for voicemail**,
+which would absorb it: gating the thing with a real recurring cost rather than capping a thing that
+costs nothing to serve.
 
 ---
 
@@ -535,10 +540,11 @@ near-term design doesn't foreclose it.
 - **2026-07-19:** Positioning sharpened: the Phase-2 native-screening mode is explicitly the
   **Truecaller-shaped** product — hold the call-screening role, route screened calls into the
   pipeline instead of blocking.
-- **2026-07-19:** **Free tier = one live prompt at a time**, shared across voicemail and the public
-  prompt page; multiple live prompts (and the keypad extension menu) are paid. Recorded in
+- **2026-07-19:** ~~**Free tier = one live prompt at a time**~~, shared across voicemail and the
+  public prompt page; multiple live prompts (and the keypad extension menu) are paid. Recorded in
   `docs/feature-gates.md`; ships ungated per policy. No grandfathering question — there are no live
-  free users pre-beta, so the hard limit applies from day one.
+  free users pre-beta, so the hard limit applies from day one. — **Superseded 2026-08-09** (see
+  below): never built, and probably replaced by a paid monthly number for voicemail.
 - **2026-07-31:** **Mobile sign-in is AT-Proto-primary, phone-secondary**, via a **web-brokered
   handoff**. This resolves a contradiction: the Phase-0 scaffold's code comments
   (`app/login.tsx`, `src/auth/dev-login.ts`) said Phase 2 would replace phone OTP with AT-Proto
@@ -582,6 +588,28 @@ near-term design doesn't foreclose it.
   **network-only by decision** (no table, no migration, no second reconciliation in the sync
   engine); React Query's in-memory cache covers the realistic warm-open case.
 
+- **2026-08-09:** **The one-live-prompt free-tier limit is under review and probably going away**,
+  superseded by gating **voicemail behind a paid monthly number**. The 2026-07-19 limit (§ 2.0,
+  below) was never built. The reasoning for the change: a number is a real recurring cost
+  (~$1.15/mo per dedicated DID), while a second live prompt costs nothing to serve — so the number
+  is where a paywall has a cost story behind it and the prompt cap did not. Consequences if it is
+  dropped: the keypad **extension menu** stops being a paid dependent and becomes generally useful,
+  and the create-prompt upsell has nowhere to attach. Nothing in the shipped code has to change
+  either way — voicemail routing is already prompt-count-agnostic (`defaultPromptId` is an explicit
+  pin, newest-live is only its fallback), and apps/mobile's create-prompt flow quotes whatever 403
+  the BFF returns verbatim. **Not yet a decision** — recorded so nobody builds the prompt-count gate
+  against a plan that is on its way out. See [`docs/feature-gates.md`](../../docs/feature-gates.md).
+
+- **2026-08-09:** **apps/mobile can record.** Audio capture (`expo-audio`) plus the create-prompt
+  flow shipped — a modal composer off the Prompts tab, uploading via `POST /api/v1/audio/upload`
+  and writing through `POST /api/v1/prompts`. Two consequences worth noting here: the recording is
+  persisted to disk until the server confirms the post (losing a take is the worst outcome in the
+  flow), and the Prompts tab's greeting card became a **picker writing `defaultPromptId`** rather
+  than a recency-derived readout — which is what makes the surface honest if the prompt cap does go
+  away and accounts start holding several live prompts. Web's AI title generation is **not** ported:
+  it depends on the Web Speech API and Chrome's on-device Prompt API, neither of which has a React
+  Native equivalent short of a transcription service.
+
 ---
 
 ## 13. Open questions
@@ -593,8 +621,10 @@ near-term design doesn't foreclose it.
   Mechanism is reject + carrier conditional forwarding (§ 2). What remains open is the narrower
   empirical question: **per-carrier device testing** that a screening-service reject reliably
   triggers forward-on-busy/no-answer.
-- Whether archiving the (single) live prompt should prompt the user to pick a new voicemail
-  default, or fall back silently to the newest-prompt rule.
+- Whether archiving the prompt a caller currently reaches should prompt the user to pick a new
+  voicemail default, or fall back silently to the newest-prompt rule. (Partly answered in the UI as
+  of 2026-08-09: both clients now *report* the fallback, including the `stale-pin` case where a
+  pinned prompt is gone. What is still open is whether to interrupt the archive itself.)
 - Sync conflict policy beyond LWW if multi-device contention ever shows up.
 - Discovery-directory governance: how aggressively to surface "found on VoxPop," and the
   blind-pairwise migration timing.

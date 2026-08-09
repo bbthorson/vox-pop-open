@@ -122,8 +122,9 @@ describe('findLivePrompt', () => {
         expect(found?.id).toBe('live-one');
     });
 
-    // Free tier permits exactly one live prompt, but a paid account can hold
-    // several — pick deterministically rather than whatever sorted first.
+    // Several live prompts is the normal case, not a paid edge case: the
+    // one-live-prompt cap was never built and is probably going away
+    // (docs/feature-gates.md). Pick deterministically, not whatever sorted first.
     it('picks the newest when several are live', () => {
         const found = findLivePrompt([
             item({ id: 'older', createdAt: 1 }),

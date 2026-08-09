@@ -123,11 +123,18 @@ prompt.** Auto-provisioning a default prompt with stock audio at subscriber crea
 model as it stands. (The deleted `inbox_<uid>` convention was this, and the carrier case wants it
 back as an auto-provisioned default rather than an owner-configured choice.)
 
-What genuinely survives is narrower and is a **quota and visibility** question, not a data-model one:
-a prompt is also a *publishable* object with a public page, oEmbed, and Bluesky sharing, and the free
-tier is "one live prompt at a time, shared across voicemail and the public prompt page"
-(`mobile-app.md` decision log, 2026-07-19). So a subscriber's stock greeting must be a prompt variant
-that is non-publishable and does not consume quota.
+What genuinely survives is narrower and is a **visibility** question, not a data-model one: a prompt
+is also a *publishable* object with a public page, oEmbed, and Bluesky sharing. So a subscriber's
+stock greeting must be a prompt variant that is **non-publishable** — an auto-provisioned default
+should not put a public page on the internet for someone who never asked for one.
+
+> The quota half of this argument is gone. It rested on the free tier being "one live prompt at a
+> time, shared across voicemail and the public prompt page" (`mobile-app.md` decision log,
+> 2026-07-19) — a limit that was never built and, as of 2026-08-09, is probably being replaced by a
+> paid monthly number (see [`docs/feature-gates.md`](../../docs/feature-gates.md)). Note the
+> replacement gate lands awkwardly here: the carrier case is *precisely* one where the subscriber's
+> number is the carrier's, not a Vox Pop purchase, so a number-based paywall has nothing to charge
+> for. Worth resolving before this deployment model goes anywhere.
 
 ---
 

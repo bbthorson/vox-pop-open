@@ -13,6 +13,7 @@ import {
     FOLLOW_LATEST,
     promptIdFromPickerValue,
     resolveVoicemailTarget,
+    voicemailPickerOptions,
     voicemailPromptChoices,
     type VoicemailTarget,
 } from '@/services/voicemail-wire';
@@ -115,19 +116,10 @@ function VoicemailPromptStatus() {
     const target = resolveVoicemailTarget(routing, items);
     const defaultPromptId = routing?.defaultPromptId ?? null;
     const choices = voicemailPromptChoices(items, defaultPromptId);
-
-    /**
-     * "Follow my latest" is always offered, even with nothing to follow: it is
-     * the state the account is already in, and hiding it would leave a picker
-     * that can be moved off the default but never back onto it.
-     */
-    const options: PickerOption[] = [
-        { value: FOLLOW_LATEST, label: 'Follow my latest prompt' },
-        ...choices.map((prompt) => ({
-            value: prompt.id,
-            label: prompt.status === 'archived' ? `${prompt.title} (archived)` : prompt.title,
-        })),
-    ];
+    // Built in `voicemail-wire` rather than here: the Prompts tab's greeting
+    // card offers the same control, and two screens hand-rolling the list is
+    // how the wording drifts apart.
+    const options: PickerOption[] = voicemailPickerOptions(items, defaultPromptId);
 
     return (
         <View className="gap-3">

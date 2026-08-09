@@ -6,6 +6,7 @@ import {
     VoicemailRoutingSchema,
     promptIdFromPickerValue,
     resolveVoicemailTarget,
+    voicemailPickerOptions,
     voicemailPromptChoices,
 } from './voicemail-wire';
 
@@ -85,5 +86,42 @@ describe('promptIdFromPickerValue', () => {
     it('maps the sentinel to null and everything else through', () => {
         expect(promptIdFromPickerValue(FOLLOW_LATEST)).toBeNull();
         expect(promptIdFromPickerValue('p1')).toBe('p1');
+    });
+});
+
+describe('voicemailPickerOptions', () => {
+    const live = prompt({ id: 'p1', title: 'Live one', createdAt: 2_000 });
+    const older = prompt({ id: 'p2', title: 'Older one', createdAt: 1_000 });
+
+    it('always leads with the follow-latest sentinel, newest prompt next', () => {
+        expect(voicemailPickerOptions([older, live], null)).toEqual([
+            { value: FOLLOW_LATEST, label: 'Follow my latest prompt' },
+            { value: 'p1', label: 'Live one' },
+            { value: 'p2', label: 'Older one' },
+        ]);
+    });
+
+    it('offers follow-latest even with no prompts to follow', () => {
+        // Otherwise a pinned account could be moved off the default but never
+        // back onto it.
+        expect(voicemailPickerOptions([], null)).toEqual([
+            { value: FOLLOW_LATEST, label: 'Follow my latest prompt' },
+        ]);
+    });
+
+    it('keeps a pinned-then-archived prompt, and marks it', () => {
+        // `voicemailPromptChoices` keeps it so the picker does not lose its own
+        // value; the suffix is how the user can tell why it looks out of place.
+        const archived = prompt({ id: 'p3', title: 'Retired', status: 'archived' });
+        expect(voicemailPickerOptions([live, archived], 'p3')).toContainEqual({
+            value: 'p3',
+            label: 'Retired (archived)',
+        });
+    });
+
+    it('drops an archived prompt that is not the current pin', () => {
+        const archived = prompt({ id: 'p3', title: 'Retired', status: 'archived' });
+        const values = voicemailPickerOptions([live, archived], null).map((o) => o.value);
+        expect(values).not.toContain('p3');
     });
 });

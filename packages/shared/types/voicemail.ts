@@ -64,11 +64,16 @@ export type VoicemailTarget<P extends VoicemailPromptCandidate = VoicemailPrompt
 /**
  * The single live prompt, if there is one.
  *
- * The free tier allows **one live prompt at a time**, shared between the
- * voicemail greeting and the public prompt page (`specs/future/mobile-app.md`
- * § 12; recorded in `docs/feature-gates.md`). Newest wins if the backend ever
- * returns several, so a paid multi-prompt account degrades to a sensible answer
- * rather than an arbitrary one.
+ * Newest wins when several are live, so the answer is deterministic rather than
+ * "whatever sorted first".
+ *
+ * That tie-break used to be defensive — a free account was to be capped at one
+ * live prompt (`docs/feature-gates.md`), making several the paid edge case. That
+ * cap was never built and is probably being replaced by a paid number for
+ * voicemail (2026-08-09), so **treat several live prompts as the normal case**.
+ * Which is fine here: this is only the FALLBACK for an unset `defaultPromptId`,
+ * and a user holding many prompts should be pinning one rather than relying on
+ * recency.
  */
 export function newestLivePrompt<P extends VoicemailPromptCandidate>(
     prompts: readonly P[],

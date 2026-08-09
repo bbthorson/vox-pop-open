@@ -98,3 +98,40 @@ export const FOLLOW_LATEST = '';
 export function promptIdFromPickerValue(value: string): string | null {
     return value === FOLLOW_LATEST ? null : value;
 }
+
+/** One row of the greeting picker. Structurally `SheetPicker`'s `PickerOption`. */
+export interface VoicemailPickerOption {
+    value: string;
+    label: string;
+}
+
+/**
+ * The greeting picker's options, in display order.
+ *
+ * Two screens offer this control — `/settings/calls` and the Prompts tab's
+ * greeting card — and they must offer the same thing. Building the list here
+ * rather than in each screen's JSX is what stops "Follow my latest prompt" from
+ * being worded two ways, or one screen quietly forgetting to mark an archived
+ * pin.
+ *
+ * **"Follow my latest" is always first, even with nothing to follow.** It is the
+ * state an untouched account is already in, and omitting it would leave a picker
+ * that can be moved off the default but never back onto it.
+ *
+ * The `(archived)` suffix exists because `voicemailPromptChoices` deliberately
+ * keeps a pinned-then-archived prompt in the list — a picker whose current value
+ * is missing from its own options renders blank or wrong. Marking it is how the
+ * user can tell why that entry looks out of place.
+ */
+export function voicemailPickerOptions(
+    prompts: readonly PromptItem[],
+    defaultPromptId: string | null | undefined,
+): VoicemailPickerOption[] {
+    return [
+        { value: FOLLOW_LATEST, label: 'Follow my latest prompt' },
+        ...voicemailPromptChoices(prompts, defaultPromptId).map((prompt) => ({
+            value: prompt.id,
+            label: prompt.status === 'archived' ? `${prompt.title} (archived)` : prompt.title,
+        })),
+    ];
+}

@@ -94,12 +94,15 @@ export function toPromptItems(items: readonly PromptWire[]): PromptItem[] {
 }
 
 /**
- * The single live prompt, if there is one.
+ * The newest live prompt, if there is one.
  *
- * The free tier allows **one live prompt at a time**, shared between voicemail
- * greeting and the public prompt page (spec § 12, 2026-07-19; recorded in
- * `docs/feature-gates.md`). Mobile leans on that: the greeting a caller hears
- * is "your live prompt", so the app needs to name it.
+ * **This is a fallback, not "the greeting".** What a caller actually reaches is
+ * `resolveVoicemailTarget` in `voicemail-wire.ts`: the pinned `defaultPromptId`
+ * first, with this as the answer only when nothing is pinned. The distinction
+ * used to be academic, because a free account was to hold one live prompt at a
+ * time — a cap that was never built and is probably being replaced by a paid
+ * number for voicemail (`docs/feature-gates.md`, 2026-08-09). With several live
+ * prompts in play, naming this one "the greeting" would be wrong.
  *
  * Delegates to `@vox-pop/shared` because voicemail's fallback resolution asks
  * this same question, and web now asks it too — one implementation, or the

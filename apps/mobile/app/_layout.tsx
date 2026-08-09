@@ -20,6 +20,12 @@ export default function RootLayout() {
                 <Stack.Screen name="index" />
                 <Stack.Screen name="login" />
                 <Stack.Screen name="(tabs)" />
+                {/* Composing a prompt is a task you finish or abandon, not a
+                    place in the app — so it is a modal rather than a push. The
+                    screen sets its own header (it needs a Cancel button and has
+                    to disable the dismiss gesture mid-publish); this entry is
+                    only here for the presentation. */}
+                <Stack.Screen name="prompts/new" options={{ presentation: 'modal' }} />
                 {/* Pushed from the gear in the tab header. Sets its own
                     `headerShown` — see the note in settings.tsx. */}
                 <Stack.Screen name="settings" />

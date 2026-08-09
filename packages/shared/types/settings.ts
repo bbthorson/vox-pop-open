@@ -206,9 +206,11 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
                 // and records against the dialed one) — what was missing was
                 // any way to PUT a code. Both clients now render that editor.
                 //
-                // Ships UNGATED per house policy, though it only does anything
-                // with ≥2 live prompts, which is `creator_pro`. See
-                // docs/feature-gates.md § One live prompt.
+                // Ships UNGATED per house policy. It only does anything with ≥2
+                // live prompts, but that is a product fact (a menu needs two
+                // things to choose between), not a tier gate — the free-tier
+                // prompt cap that would have made it one was never built and is
+                // under review. See docs/feature-gates.md § One live prompt.
                 comingSoon: false,
                 platforms: ['web', 'mobile'],
             },
