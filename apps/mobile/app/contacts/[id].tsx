@@ -1,6 +1,10 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo } from 'react';
+import { NotesField } from '@/components/NotesField';
+import { Separator } from '@/components/Separator';
+import { TagsField } from '@/components/TagsField';
 import type { ContactRow } from '@/db';
+import { useContactAnnotations } from '@/hooks/use-contact-annotations';
 import * as contacts from '@/services/contacts';
 import { Pressable, ScrollView, Text, View } from '@/tw';
 
@@ -24,15 +28,32 @@ import { Pressable, ScrollView, Text, View } from '@/tw';
  * resolve to this contact (see `services/people-wire.ts`), which is the join that
  * keeps them from feeling like two apps.
  *
+ * **Notes and tags appear here only for a contact with NO backend person.**
+ * That is the one gap `/people/[uid]` cannot cover: it renders the audience
+ * rollup, which is everyone who has *replied*, so a number in your address book
+ * that has never called you has no entry there and nowhere to be annotated. For
+ * those contacts the annotation is device-canonical (`contacts.notes` /
+ * `contacts.tags`, migrations v5/v6) — there is no server-side person to attach
+ * it to. The moment one is matched, `contacts.resolveTargetUid` moves both
+ * fields into the CRM mirror, queues a `merge` that keeps whatever the account
+ * already had, and this section gives way to a pointer at `/people/[uid]`.
+ *
+ * So the two surfaces still split exactly as the header above says — backend
+ * CRM on `/people/[uid]`, device-canonical here — and the rule for which one
+ * shows the field is simply which one owns it. `use-contact-annotations.ts` has
+ * the storage table and the reasoning.
+ *
  * TODO(phase-0/1): editable raw fields (name/number) rather than a read view;
  * relationship-score + cadence display; a "screen this caller" action that
- * writes a ScreeningRule. Notes/tags moved to `/people/[uid]`, where their
- * canonical home is.
+ * writes a ScreeningRule.
  */
 export default function ContactDetail() {
     const { id } = useLocalSearchParams<{ id: string }>();
     const router = useRouter();
     const contact = useMemo<ContactRow | null>(() => (id ? contacts.getById(id) : null), [id]);
+    // Called before the early return below — hooks cannot sit behind one, and
+    // the hook tolerates a null contact for exactly that reason.
+    const annotations = useContactAnnotations(contact);
 
     if (!contact) {
         return (
@@ -69,6 +90,64 @@ export default function ContactDetail() {
                     {contact.lifecycle_status}
                 </Text>
             </View>
+
+            <Separator />
+
+            {contact.target_uid == null ? (
+                <>
+                    <View className="gap-2">
+                        <Text className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                            Notes
+                        </Text>
+                        {/* `key` on the contact id remounts the field when the
+                            screen is reused for another contact, which is what
+                            triggers its unmount flush — without it an edit
+                            inside the debounce window is lost on the way out.
+                            Same reason the voicemail screen keys on `reply.id`. */}
+                        <NotesField
+                            key={contact.id}
+                            initialValue={annotations.notes}
+                            onSave={annotations.saveNotes}
+                            placeholder="Add private notes about this person…"
+                            testID="contact-notes"
+                        />
+                    </View>
+
+                    <View className="gap-2">
+                        <Text className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                            Tags
+                        </Text>
+                        <TagsField tags={annotations.tags} onChange={annotations.saveTags} />
+                    </View>
+
+                    {/* Said once, quietly. The annotation is saved and
+                        searchable either way — this is about the backup
+                        expectation, which is the part a user would otherwise
+                        get wrong in the direction that loses data when they
+                        change phones. */}
+                    <Text className="text-xs text-muted-foreground">
+                        Saved on this device. {contact.name || 'This contact'} isn&apos;t matched
+                        to a Vox Pop account, so these don&apos;t sync yet — they will move
+                        across on their own once they are.
+                    </Text>
+                </>
+            ) : (
+                <Pressable
+                    accessibilityRole="button"
+                    className="gap-1 rounded-xl border border-border p-4 active:bg-muted"
+                    onPress={() => router.push(`/people/${contact.target_uid}`)}
+                >
+                    <Text className="text-base font-semibold text-foreground">
+                        Notes, tags &amp; activity
+                    </Text>
+                    {/* Not duplicated here: once a contact has an account their
+                        CRM state is backend-canonical, and two editors over one
+                        record is how they end up disagreeing. */}
+                    <Text className="text-xs text-muted-foreground">
+                        This contact is on Vox Pop — their CRM lives on their person page.
+                    </Text>
+                </Pressable>
+            )}
 
             <Pressable
                 accessibilityRole="button"

@@ -232,6 +232,56 @@ export const MIGRATIONS: readonly Migration[] = [
             )`,
         ],
     },
+    {
+        version: 6,
+        label: 'contact-local-notes',
+        statements: [
+            // Notes on a contact who is NOT on Vox Pop.
+            //
+            // `crm_enrichment_mirror` is keyed by `target_uid` because that is
+            // what the BFF's `/people/{targetUid}/notes` document is keyed by —
+            // which left most of an imported address book unable to hold a note
+            // at all, since `contacts.target_uid` stays null until the discovery
+            // directory resolves it (§ 7, opt-in and unbuilt). "You may not
+            // write anything about this person" is not a defensible answer in a
+            // contacts app.
+            //
+            // So notes have two homes, and which one owns a contact is decided
+            // by whether that contact has an account — the same canonical split
+            // § 3 applies to everything else:
+            //
+            //   target_uid IS NULL  → `contacts.notes` is CANONICAL. There is no
+            //                         server-side person to attach the note to,
+            //                         so it is device-owned like the name and
+            //                         number beside it.
+            //   target_uid present  → `crm_enrichment_mirror.notes` is the
+            //                         mirror of the canonical CRM record, and
+            //                         `contacts.notes` is NULL.
+            //
+            // Exactly one of the two is ever populated, which is what keeps
+            // "where do I read the note from" a question with one answer.
+            // `services/contacts.ts` `resolveTargetUid` is the one transition
+            // between them, and it moves the text rather than copying it.
+            `ALTER TABLE contacts ADD COLUMN notes TEXT`,
+        ],
+    },
+    {
+        version: 7,
+        label: 'contact-local-tags',
+        statements: [
+            // Tags for a contact who is NOT on Vox Pop — the same split v6 made
+            // for notes, for the same reason and with the same invariant
+            // (exactly one home populated per contact). "Plumber" and "school
+            // run" are useful labels whether or not the person happens to have
+            // an account, and a tag editor that greys itself out for most of the
+            // address book is not worth having.
+            //
+            // JSON array, matching `crm_enrichment_mirror.tags`, so the two
+            // homes store the same shape and `contacts_fts` indexes one blob
+            // either way.
+            `ALTER TABLE contacts ADD COLUMN tags TEXT`,
+        ],
+    },
 ];
 
 /** Highest migration version defined — the target `user_version`. */

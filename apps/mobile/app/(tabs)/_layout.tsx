@@ -2,7 +2,6 @@ import { Link, Redirect, Tabs } from 'expo-router';
 import { MessageSquareQuote, Settings, Users, Voicemail } from 'lucide-react-native';
 import { useAuth } from '@/auth/AuthContext';
 import { useUnreadCount } from '@/hooks/use-inbox';
-import { useOutboxFlush } from '@/hooks/use-outbox-flush';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { Pressable } from '@/tw';
 
@@ -41,10 +40,10 @@ export default function TabsLayout() {
     // It shares a query key with the screen, so React Query dedupes it to one
     // request rather than fetching twice.
     const unread = useUnreadCount();
-    // Mounted here for the same reason: this is the tree every signed-in surface
-    // lives under, and offline CRM edits have to reach the server on the next
-    // foreground rather than waiting for the user to make another one.
-    useOutboxFlush();
+    // (The outbox trigger used to be mounted here as `useOutboxFlush`. It moved
+    // to `useSyncTriggers` in the provider stack, which does the same
+    // foreground flush plus the delta pull, the post-write kick and the backoff
+    // retry — two AppState listeners racing over one queue was the alternative.)
 
     if (initializing) return null;
     if (!user) return <Redirect href="/login" />;

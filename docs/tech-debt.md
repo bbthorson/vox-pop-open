@@ -343,8 +343,18 @@ storage + per-target notes/merge routes shipped on the BFF at
 `/api/v1/people/*` (2026-07-25). What is still deferred is the *cross-device*
 half: bulk list/delta pull and the hashed discovery directory.
 
-**Trigger:** first request for cross-device person-identity merging, or "mark @bob
-and +1234 as the same person."
+**Trigger:** ~~first request for cross-device person-identity merging~~ — **the
+bulk-pull half of this fired 2026-08-09**, when `apps/mobile`'s sync engine was
+wired up. The flush works (`POST /people/{targetUid}/notes` is a merge-write, so
+a field delta flushes cleanly), but there is **no CRM pull**: reconciling
+`crm_enrichment_mirror` through the per-target GET would be one request per
+mirrored contact on every foreground, which is the N+1 the bulk endpoint exists
+to prevent. So the mirror is write-through only — a notes/tags edit made on the
+web dashboard does not reach the handset. See `apps/mobile/src/sync/crm-wire.ts`
+and the `pullDeltas` header for where the pull would attach.
+
+The identity-merge half is still on its original trigger ("mark @bob and +1234 as
+the same person"), as is the hashed discovery directory.
 
 ### Mobile CRM/`people` + phone-OTP sharing — superseded by the rebuild — `[doc-only]`
 

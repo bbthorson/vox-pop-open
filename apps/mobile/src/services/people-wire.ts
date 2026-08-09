@@ -8,6 +8,7 @@ import {
 } from '@vox-pop/shared/types/people';
 import { EnrichedReplierSchema } from '@vox-pop/shared/types/views';
 import { z } from 'zod';
+import { parseTags, serializeTags } from '@/lib/tags';
 import type { ContactRow, CrmEnrichmentRow } from '@/db';
 
 /**
@@ -287,20 +288,10 @@ export function toPersonNotes(row: CrmEnrichmentRow | null): PersonNotes | null 
     };
 }
 
-export function parseTags(raw: string | null | undefined): string[] {
-    if (!raw) return [];
-    try {
-        const parsed: unknown = JSON.parse(raw);
-        if (!Array.isArray(parsed)) return [];
-        return parsed.filter((tag): tag is string => typeof tag === 'string');
-    } catch {
-        return [];
-    }
-}
-
-export function serializeTags(tags: readonly string[]): string {
-    return JSON.stringify(tags);
-}
+// The tag blob codec moved to `@/lib/tags`, beside the editing rules that
+// produce what it stores. Re-exported so this module's existing importers are
+// unaffected.
+export { parseTags, serializeTags };
 
 /** Apply a merge-write patch to the notes the UI is holding. */
 export function applyNotesPatch(current: PersonNotes, patch: PersonNotesPatch): PersonNotes {

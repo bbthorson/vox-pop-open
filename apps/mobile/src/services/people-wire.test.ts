@@ -53,6 +53,11 @@ function contact(overrides: Partial<ContactRow> = {}): ContactRow {
         last_interaction_ts: null,
         cadence_days: null,
         relationship_score: null,
+        // Device-canonical annotations (migrations v5/v6). Null on every fixture
+        // here: this suite is about the people join, and a contact that reaches
+        // it has resolved to an account, which is the state that empties them.
+        notes: null,
+        tags: null,
         target_uid: null,
         updated_at: 0,
         ...overrides,

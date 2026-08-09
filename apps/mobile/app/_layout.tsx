@@ -38,6 +38,11 @@ export default function RootLayout() {
                     second header to stack against this one, and the sections
                     are siblings of the hub rather than children of a tab. */}
                 <Stack.Screen name="settings/[segment]" />
+                {/* Pushed from the settings hub when a write is stuck. A
+                    sibling of the hub rather than a settings section: the
+                    section registry is shared with apps/web, and unsaved local
+                    writes are a thing only a local-first client can have. */}
+                <Stack.Screen name="sync" />
             </Stack>
         </AppProviders>
     );

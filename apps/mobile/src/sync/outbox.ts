@@ -1,4 +1,5 @@
 import { getDb, type OutboxRow } from '@/db';
+import type { OutboxEntity, OutboxOp } from './ports';
 
 /**
  * Outbox — the write-behind queue for offline edits (spec § 3, "Sync engine").
@@ -15,8 +16,10 @@ import { getDb, type OutboxRow } from '@/db';
  * directory, via the dedicated importContacts RPC, not the outbox.
  */
 
-export type OutboxEntity = 'crm_enrichment' | 'screening';
-export type OutboxOp = 'upsert' | 'delete';
+// Declared in `ports.ts` so the pure half of the engine can name them without
+// importing this module (which opens the DB). Re-exported here because this is
+// where callers already look for them.
+export type { OutboxEntity, OutboxOp };
 
 /**
  * A write that has failed this many times is set aside: `pending()` stops
@@ -24,8 +27,32 @@ export type OutboxOp = 'upsert' | 'delete';
  * payload) can't sit at the head of the queue and block every newer write behind
  * it forever. The row is retained (`last_error` set) for surfacing/manual retry,
  * not silently dropped.
+ *
+ * "Failed" means REJECTED, not unreachable — `sync/failure.ts` holds that
+ * distinction, and it is what keeps a tunnel from retiring five writes.
  */
-const MAX_ATTEMPTS = 5;
+export const MAX_ATTEMPTS = 5;
+
+/** Listeners notified after a write is queued — see {@link onEnqueue}. */
+const enqueueListeners = new Set<() => void>();
+
+/**
+ * Subscribe to "a write was just queued".
+ *
+ * The post-mutation sync trigger, inverted. `scheduler.ts` needs to run a pass
+ * after every local write, but having each service call the scheduler directly
+ * would mean `services/screening.ts` → `scheduler` → `engine` →
+ * `services/screening.ts`, a cycle Metro resolves by handing somebody a
+ * half-initialized module. A listener here has no imports at all, so the
+ * dependency only ever points one way — and every future writer gets the
+ * trigger without having to remember it.
+ *
+ * Returns an unsubscribe.
+ */
+export function onEnqueue(listener: () => void): () => void {
+    enqueueListeners.add(listener);
+    return () => enqueueListeners.delete(listener);
+}
 
 /** Enqueue a pending write. Caller is expected to have already applied it locally. */
 export function enqueue(
@@ -40,6 +67,24 @@ export function enqueue(
          VALUES (?, ?, ?, ?, ?)`,
         [entity, op, entityId, JSON.stringify(payload), Date.now()],
     );
+    notifyEnqueued();
+}
+
+/**
+ * Tell the subscribers a write landed.
+ *
+ * Called after the INSERT commits, so a listener that syncs synchronously still
+ * sees the row it was told about. A throwing listener must not lose the write
+ * that is already safely on disk.
+ */
+function notifyEnqueued(): void {
+    for (const listener of enqueueListeners) {
+        try {
+            listener();
+        } catch (err) {
+            console.warn('[outbox] enqueue listener threw', err);
+        }
+    }
 }
 
 /**
@@ -92,6 +137,10 @@ export function enqueueLatest(
         db.executeSync('ROLLBACK');
         throw err;
     }
+    // Outside the transaction, and on this path as well as `enqueue`'s: a
+    // coalescing write is still a write, and the debounced autosaves that use
+    // this are exactly the ones a trigger should not miss.
+    notifyEnqueued();
 }
 
 /**
@@ -157,4 +206,64 @@ export function markFailed(id: number, error: string): void {
         `UPDATE outbox SET attempts = attempts + 1, last_error = ? WHERE id = ?`,
         [error, id],
     );
+}
+
+/**
+ * Every `entity_id` this category still has an unflushed write for — retired
+ * rows INCLUDED.
+ *
+ * This is the pull's dirty-set. `pending()` deliberately hides retired rows so
+ * they can't block the queue, but a retired row is still an edit the user made
+ * and the server never accepted, so the pull must not overwrite the value it is
+ * protecting. That is what gives the stuck-writes screen something true to say:
+ * the local value stands until the user retries or discards it.
+ */
+export function unflushedEntityIds(entity: OutboxEntity): Set<string> {
+    const { rows } = getDb().executeSync(
+        `SELECT DISTINCT entity_id FROM outbox WHERE entity = ?`,
+        [entity],
+    );
+    return new Set((rows ?? []).map((row) => String(row.entity_id)));
+}
+
+// ---------------------------------------------------------------------------
+// Stuck writes — rows past MAX_ATTEMPTS.
+//
+// Retiring a row keeps the queue moving, but on its own it also makes the write
+// invisible: the optimistic value is still on screen, the server never took it,
+// and nothing anywhere says so. These three functions are what `app/sync.tsx`
+// renders, and they are the difference between "set aside" and "silently lost".
+// ---------------------------------------------------------------------------
+
+/** Rows the engine has given up on, oldest first. */
+export function stuck(limit = 100): OutboxRow[] {
+    const { rows } = getDb().executeSync(
+        `SELECT * FROM outbox WHERE attempts >= ? ORDER BY created_at ASC LIMIT ?`,
+        [MAX_ATTEMPTS, limit],
+    );
+    return (rows ?? []) as unknown as OutboxRow[];
+}
+
+/**
+ * Put a retired row back in the queue with a full budget.
+ *
+ * The realistic reason a write gets stuck is a server-side condition that has
+ * since changed (a rule the user deleted on the web dashboard, a validation the
+ * BFF has since relaxed), so a manual retry is worth offering before a discard.
+ */
+export function retry(id: number): void {
+    getDb().executeSync(`UPDATE outbox SET attempts = 0, last_error = NULL WHERE id = ?`, [id]);
+}
+
+/**
+ * Abandon a write for good.
+ *
+ * Note what this does NOT do: revert the local value. The optimistic write is
+ * still in the mirror, and dropping the outbox row is what releases it — the
+ * next pull stops treating it as protected and reconciles it against the server
+ * like any other field. So "discard" means "stop trying, let the server win",
+ * which is the outcome the user is actually choosing.
+ */
+export function discard(id: number): void {
+    remove(id);
 }

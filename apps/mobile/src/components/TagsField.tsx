@@ -1,11 +1,9 @@
 import React, { useCallback, useState } from 'react';
 import { Plus, X } from 'lucide-react-native';
 import { useThemeColors } from '@/hooks/use-theme-colors';
+import { addTag, MAX_TAGS, MAX_TAG_LENGTH, removeTag, tagRejectionMessage } from '@/lib/tags';
 import { Pressable, Text, View } from '@/tw';
 import { Input } from './Input';
-
-/** Matches `PersonNotesUpdateSchema.tags` — a longer tag is a 400. */
-const MAX_TAG_LENGTH = 64;
 
 interface TagsFieldProps {
     tags: readonly string[];
@@ -34,22 +32,36 @@ export function TagsField({ tags, onChange }: TagsFieldProps) {
     const [draft, setDraft] = useState('');
     const colors = useThemeColors();
 
+    const [error, setError] = useState<string | null>(null);
+
     const add = useCallback(() => {
-        const trimmed = draft.trim();
-        // A duplicate re-submitted is a no-op rather than an array with two
-        // copies — same as web.
-        if (!trimmed || tags.includes(trimmed)) {
+        // A blur with an empty box is the overwhelmingly common case (nothing
+        // was being added), so it stays silent; `addTag` catches an empty
+        // submit.
+        if (draft.trim() === '') {
             setDraft('');
+            setError(null);
             return;
         }
-        onChange([...tags, trimmed]);
+        const result = addTag(tags, draft);
+        if (result.rejected) {
+            // Announced rather than swallowed: a chip that simply fails to
+            // appear reads as a broken button. The draft is kept so the user can
+            // edit it into something acceptable instead of retyping it.
+            setError(tagRejectionMessage(result.rejected, draft));
+            return;
+        }
         setDraft('');
+        setError(null);
+        onChange(result.tags);
     }, [draft, tags, onChange]);
 
     const remove = useCallback(
-        (tag: string) => onChange(tags.filter((candidate) => candidate !== tag)),
+        (tag: string) => onChange(removeTag(tags, tag)),
         [tags, onChange],
     );
+
+    const atLimit = tags.length >= MAX_TAGS;
 
     return (
         <View className="gap-2">
@@ -79,7 +91,18 @@ export function TagsField({ tags, onChange }: TagsFieldProps) {
                     inputSize="sm"
                     className="flex-1"
                     value={draft}
-                    onChangeText={setDraft}
+                    onChangeText={(next) => {
+                        setDraft(next);
+                        // Cleared on edit so a stale "already on this contact"
+                        // cannot sit under a box that now holds something else.
+                        if (error) setError(null);
+                    }}
+                    // On a phone you abandon a half-typed tag by tapping
+                    // elsewhere or hitting back, so blur has to commit or
+                    // "trades" typed and not submitted silently vanishes. Same
+                    // reasoning as `NotesField`'s unmount flush.
+                    onBlur={add}
+                    editable={!atLimit}
                     maxLength={MAX_TAG_LENGTH}
                     onSubmitEditing={add}
                     returnKeyType="done"
@@ -87,7 +110,7 @@ export function TagsField({ tags, onChange }: TagsFieldProps) {
                     // repeated action, and re-opening it per tag is the whole
                     // friction this control is trying to avoid.
                     blurOnSubmit={false}
-                    placeholder="Add tag…"
+                    placeholder={atLimit ? `Limit of ${MAX_TAGS} tags reached` : 'Add tag…'}
                     accessibilityLabel="Add tag"
                     autoCapitalize="none"
                     autoCorrect={false}
@@ -109,6 +132,11 @@ export function TagsField({ tags, onChange }: TagsFieldProps) {
                     />
                 </Pressable>
             </View>
+            {error != null && (
+                <Text accessibilityLiveRegion="polite" className="text-xs text-destructive">
+                    {error}
+                </Text>
+            )}
         </View>
     );
 }

@@ -82,6 +82,16 @@ export const queryKeys = {
         notes: (targetUid: string) => ['people', 'notes', targetUid] as const,
         activity: (targetUid: string) => ['people', 'activity', targetUid] as const,
     },
+    /**
+     * The sync engine's own state. Reads local SQLite rather than the network,
+     * but it belongs here anyway: the settings badge and the stuck-writes
+     * screen both render it, and a retry from one has to refresh the other.
+     */
+    sync: {
+        all: ['sync'] as const,
+        /** Writes the engine has given up on. */
+        stuck: () => ['sync', 'stuck'] as const,
+    },
     prompts: {
         all: ['prompts'] as const,
         list: (filters?: Record<string, unknown>) =>

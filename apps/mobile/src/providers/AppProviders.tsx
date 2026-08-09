@@ -5,6 +5,7 @@ import { AuthProvider } from '@/auth/AuthContext';
 import { PushNotificationsGate } from '@/components/PushNotificationsGate';
 import { ToastHost } from '@/components/Toast';
 import { getDb } from '@/db';
+import { useSyncTriggers } from '@/hooks/use-sync';
 import { queryClient } from '@/lib/query-client';
 import { Pressable, ScrollView, Text, View } from '@/tw';
 
@@ -29,6 +30,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
                             client (an arriving voicemail refreshes the inbox),
                             so it sits inside both. */}
                         <PushNotificationsGate />
+                        {/* Likewise nothing: mounts the sync triggers, which
+                            need the session for the same reason. */}
+                        <SyncTriggers />
                         {children}
                     </AuthProvider>
                 </QueryClientProvider>
@@ -36,6 +40,18 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             <ToastHost />
         </SafeAreaProvider>
     );
+}
+
+/**
+ * Installs the sync engine's triggers (foreground / post-write / start-up) for
+ * as long as a session exists — see `hooks/use-sync.ts`.
+ *
+ * A component rather than a hook call in `AppProviders` itself: the hook needs
+ * `useAuth`, which only resolves BELOW `AuthProvider`. Renders nothing.
+ */
+function SyncTriggers(): null {
+    useSyncTriggers();
+    return null;
 }
 
 type DbState = { status: 'opening' } | { status: 'ready' } | { status: 'failed'; error: Error };

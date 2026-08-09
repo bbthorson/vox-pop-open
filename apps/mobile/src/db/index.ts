@@ -36,6 +36,18 @@ export interface ContactRow {
     cadence_days: number | null;
     relationship_score: number | null;
     target_uid: string | null;
+    /**
+     * The viewer's private note about this person, held here ONLY while
+     * `target_uid` is null — see the v4 migration. Once a Vox Pop account is
+     * resolved the note becomes CRM enrichment and lives in
+     * `crm_enrichment_mirror`, and this column goes back to null.
+     */
+    notes: string | null;
+    /**
+     * JSON array of the viewer's tags for this person. Same two-homes rule as
+     * {@link ContactRow.notes} — populated only while `target_uid` is null.
+     */
+    tags: string | null;
     updated_at: number;
 }
 
@@ -116,11 +128,21 @@ export interface AppFlagRow {
     updated_at: number;
 }
 
+/**
+ * What a queued write does to its target.
+ *
+ * Declared here rather than in `sync/ports.ts` because {@link OutboxRow} needs
+ * it and the row shapes are this module's job; `ports.ts` re-exports it so the
+ * sync layer has one name for it. It used to be stated in both places, which
+ * lasted exactly until a third op was added.
+ */
+export type OutboxOp = 'upsert' | 'delete' | 'merge';
+
 /** `outbox` — pending offline write. */
 export interface OutboxRow {
     id: number;
     entity: string;
-    op: 'upsert' | 'delete';
+    op: OutboxOp;
     entity_id: string;
     payload: string; // JSON
     created_at: number;

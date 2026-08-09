@@ -1,166 +1,149 @@
 import { apiClient } from '@/lib/api-client';
-import { PersonNotesPatchSchema } from '@/services/people-wire';
-import { markFailed, pending, remove } from './outbox';
+import * as inbox from '@/services/inbox';
+import * as screening from '@/services/screening';
+import { coalesce } from './coalesce';
+import { flushOutbox as runFlush, type FlushResult } from './flush';
+import * as outbox from './outbox';
+import type { SyncDeps } from './ports';
+import { pullDeltas } from './pull';
 
 /**
- * Sync engine (spec § 3).
+ * Sync engine (spec § 3) — the wiring, and the only impure file in `src/sync`.
  *
  * On connectivity the engine does two things, in order:
  *   1. FLUSH the outbox (push local offline edits to their canonical backend).
  *   2. PULL deltas (reconcile the device mirrors against the backend).
  *
- * Conflict resolution is PER-FIELD LAST-WRITE-WINS on `updated_at` — single-user
- * / multi-device is low-contention, so LWW is enough for MVP (spec § 13 tracks
- * revisiting this if contention ever appears). The bulk list/delta endpoint
- * (spec § 7, item 2 — not yet built) is what makes the pull efficient; until it
- * lands, `pullDeltas` is a no-op stub.
+ * Flush first, always: pulling before pushing would reconcile against a server
+ * that has not yet been told what the device did, and the pull would then have
+ * to protect every queued row from its own answer. Pushing first means most
+ * passes pull into a cache that already agrees.
  *
- * **Flush status.** `crm_enrichment` is wired (it landed with the Relationships
- * tab — that screen's notes/tags/label are the only writer the outbox has).
- * `screening` still throws, so its rows queue and retry; the branch is
- * landmarked with the endpoint it reconciles against, per the canonical-split
- * table in spec § 3.
+ * The bodies live in `flush.ts` and `pull.ts` and the concurrency rule in
+ * `coalesce.ts`, all of which are pure and therefore covered by the vitest
+ * suite; this module is only the binding to the real transport and stores
+ * (`ports.ts` explains the split). `scheduler.ts` owns *when* a pass runs.
+ *
+ * Conflict resolution is per-field LAST-WRITE-WINS on `updated_at`, behind a
+ * guard for writes the server has not confirmed — see `screening-merge.ts` for
+ * the screening case and `services/inbox-cache.ts` for the inbox's stronger
+ * variant. Spec § 13 tracks revisiting LWW if multi-device contention appears.
  */
 
 export interface SyncResult {
     flushed: number;
     failed: number;
     pulled: number;
+    /**
+     * A backend was unreachable, so this pass is not evidence that the device is
+     * in sync. `scheduler.ts` turns this into a backoff retry — it is the app's
+     * only signal that connectivity came back, since there is no network
+     * listener in the dependency tree (see `backoff.ts`).
+     */
+    stalled: boolean;
 }
 
-/** Full sync pass: flush the outbox, then pull deltas. Safe to call repeatedly. */
-export async function sync(): Promise<SyncResult> {
-    const { flushed, failed } = await flushOutbox();
-    const pulled = await pullDeltas();
-    return { flushed, failed, pulled };
-}
+/** The real bindings. Tests build their own and call `flushOutbox`/`pullDeltas` directly. */
+const deps: SyncDeps = {
+    now: () => Date.now(),
+    transport: {
+        // The envelope-aware variants: every method resolves to `data`, so the
+        // pure half never has to know the envelope exists.
+        get: (path) => apiClient.getData<unknown>(path),
+        post: (path, body) => apiClient.postData<unknown>(path, body),
+        patch: (path, body) => apiClient.patchData<unknown>(path, body),
+        delete: (path) => apiClient.deleteData<unknown>(path),
+    },
+    outbox: {
+        pending: outbox.pending,
+        remove: outbox.remove,
+        markFailed: outbox.markFailed,
+        unflushedEntityIds: outbox.unflushedEntityIds,
+    },
+    screening: {
+        listCached: screening.listCachedRules,
+        applyPulled: screening.applyPulledRules,
+        rekeyRule: screening.rekeyRule,
+    },
+    inbox: {
+        upsertCached: inbox.upsertCached,
+    },
+};
 
 /**
- * Guard against concurrent flushes.
+ * Full sync pass: flush the outbox, then pull deltas.
  *
- * Every enqueue kicks a flush, and the CRM writes arrive in debounced bursts (a
- * notes autosave, then the tag it was typed next to). Two overlapping passes
- * would read the same `pending()` rows and POST each one twice — harmless
- * against a merge-write endpoint, but it doubles the requests and races
- * `remove()` against `markFailed()` for the same row. A concurrent call resolves
- * to zero-work rather than queueing another pass: the running flush re-reads the
- * queue itself, so anything enqueued while it works is already covered.
+ * Safe to call repeatedly and safe to call concurrently — `coalesce` holds that
+ * rule (and explains it): at most one pass runs at a time, and a caller who
+ * arrives mid-pass is owed a pass that starts after they called, which is what
+ * makes the post-write trigger honest.
+ *
+ * Never rejects. A pass that could not reach the network is a result
+ * (`stalled: true`), not an error, so the fire-and-forget triggers in
+ * `scheduler.ts` need no `.catch`.
  */
-let inFlight: Promise<{ flushed: number; failed: number }> | null = null;
+export const sync: () => Promise<SyncResult> = coalesce(runPass);
 
 /**
- * Push queued offline edits to their canonical backend.
+ * Flush only — no pull.
  *
- * Routing (spec § 3 canonical-split table):
- *   - entity 'crm_enrichment' → BFF `POST /api/v1/people/{targetUid}/notes`
- *     (merge-write; absorbed from the standalone relationships service)
- *   - entity 'screening'      → BFF `PUT/DELETE /api/v1/users/me/screening`
+ * The narrower entry point the Relationships tab already uses: `services/people.ts`
+ * kicks one after every CRM write, and it wants the queue drained, not the inbox
+ * refreshed. Kept as its own export rather than redirected at {@link sync} so a
+ * notes autosave does not pull a feed page per keystroke burst.
+ *
+ * Coalesced on the same rule as `sync()` (see `coalesce.ts`): at most one flush
+ * at a time, and a caller arriving mid-flush is owed one that starts after they
+ * called — which is what makes kicking it from inside `enqueue` correct.
  */
-export function flushOutbox(): Promise<{ flushed: number; failed: number }> {
-    if (inFlight) return inFlight;
-    inFlight = runFlush().finally(() => {
-        inFlight = null;
-    });
-    return inFlight;
-}
-
-async function runFlush(): Promise<{ flushed: number; failed: number }> {
-    const rows = pending();
-    let flushed = 0;
-    let failed = 0;
-
-    for (const row of rows) {
-        try {
-            switch (row.entity) {
-                case 'crm_enrichment':
-                    await pushPersonEnrichment(row.entity_id, row.payload);
-                    remove(row.id);
-                    flushed += 1;
-                    continue;
-                case 'screening':
-                    // TODO(phase-1): PUT/DELETE /api/v1/users/me/screening via api-client.
-                    throw new NotWiredError('screening flush');
-                default:
-                    // Unknown entity — drop it so it can't wedge the queue.
-                    remove(row.id);
-                    continue;
-            }
-        } catch (err) {
-            // A payload this build cannot express can never succeed, so it is
-            // dropped rather than retried to the attempt cap: keeping it would
-            // mean `hasPending` shadows the server's copy of that person's notes
-            // forever (see the outbox's note on the guard).
-            if (err instanceof UnsendableError) {
-                console.error('[sync] dropping unsendable outbox row', row.id, err.message);
-                remove(row.id);
-                continue;
-            }
-            failed += 1;
-            markFailed(row.id, err instanceof Error ? err.message : String(err));
-        }
-    }
-
-    return { flushed, failed };
-}
-
-/**
- * Deliver one queued person-enrichment write.
- *
- * The payload has been through `JSON.stringify` and a SQLite column since it was
- * validated, so it is re-validated here — this is a boundary like any other, and
- * the alternative is POSTing whatever the column happens to hold. A payload that
- * fails is unsendable rather than retryable: the server would answer 400 five
- * times and then the row would sit in the queue forever.
- *
- * The endpoint is a merge-write, which is what makes a queued write safe to
- * deliver late: it touches only the fields it carries, so a notes edit flushed
- * after a tag edit cannot revert the tags.
- */
-async function pushPersonEnrichment(targetUid: string, rawPayload: string): Promise<void> {
-    let parsed: unknown;
+export const flushOutbox: () => Promise<FlushResult> = coalesce(async () => {
     try {
-        parsed = JSON.parse(rawPayload);
-    } catch {
-        throw new UnsendableError('person-enrichment payload is not valid JSON');
+        return await runFlush(deps);
+    } catch (err) {
+        // Same reasoning as `runPass` below: the callers are fire-and-forget, so
+        // a local-DB failure must not surface as an unhandled rejection.
+        console.warn('[sync] flush failed', err);
+        return { flushed: 0, failed: 0, stalled: true };
     }
-    const patch = PersonNotesPatchSchema.safeParse(parsed);
-    if (!patch.success) {
-        throw new UnsendableError(`person-enrichment payload rejected: ${patch.error.message}`);
-    }
-    await apiClient.postData<null>(
-        `/people/${encodeURIComponent(targetUid)}/notes`,
-        patch.data,
-    );
-}
+});
 
-/**
- * Pull backend deltas into the device mirrors and reconcile per-field LWW.
- *
- * Sources (spec § 3):
- *   - crm_enrichment_mirror ← BFF bulk list/delta over `/people/*` (§ 7 item 2).
- *     Until it exists the mirror is filled opportunistically, one person at a
- *     time, by `people.fetchNotes()` when a detail screen opens.
- *   - screening_cache       ← BFF GET /api/v1/users/me/screening
- *   - inbox_cache           ← BFF inbox reads (Antiphony replies + app-enrichment)
- */
-async function pullDeltas(): Promise<number> {
-    // TODO(phase-0/2): fetch deltas since last cursor, upsert into mirrors with
-    // per-field LWW on updated_at. Returns rows reconciled.
-    return 0;
-}
-
-/** Thrown by the not-yet-wired flush branches so the row is retried, not dropped. */
-class NotWiredError extends Error {
-    constructor(what: string) {
-        super(`sync: ${what} not wired yet`);
-        this.name = 'NotWiredError';
+async function runPass(): Promise<SyncResult> {
+    try {
+        return await attemptPass();
+    } catch (err) {
+        // `flushOutbox` handles every per-row failure itself, so reaching here
+        // means the local DB refused a read or a write — a real bug, not a
+        // network condition. It is still reported as `stalled` rather than
+        // rethrown: `sync()` is called fire-and-forget from three places, and
+        // an unhandled rejection on a background timer would take the app down
+        // over a queue the user cannot see. Backoff caps the retry at 5 min.
+        console.warn('[sync] pass failed', err);
+        return { flushed: 0, failed: 0, pulled: 0, stalled: true };
     }
 }
 
-/** Thrown when a queued payload can never be delivered, so retrying is pointless. */
-class UnsendableError extends Error {
-    constructor(message: string) {
-        super(`sync: ${message}`);
-        this.name = 'UnsendableError';
+async function attemptPass(): Promise<SyncResult> {
+    // Through the exported, COALESCED `flushOutbox` rather than `runFlush`
+    // directly. `services/people.ts` kicks a flush after every CRM write, so a
+    // write landing while a pass is in flight would otherwise put two
+    // independent flushes over the same `pending()` rows — each POSTing them,
+    // and racing `remove()` against `markFailed()` for the same row. One
+    // coalescer for the flush, one for the pass, and the two nest safely.
+    const flush = await flushOutbox();
+
+    // A stalled flush means the backend is unreachable; the pull would only
+    // discover the same thing more slowly, and it would do so with a queue we
+    // know is not yet pushed — the exact ordering the flush-first rule exists
+    // to avoid.
+    if (flush.stalled) {
+        return { flushed: flush.flushed, failed: flush.failed, pulled: 0, stalled: true };
     }
+
+    const pull = await pullDeltas(deps);
+    return {
+        flushed: flush.flushed,
+        failed: flush.failed,
+        pulled: pull.pulled,
+        stalled: pull.stalled,
+    };
 }

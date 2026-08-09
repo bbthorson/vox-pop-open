@@ -1,8 +1,10 @@
 import { settingsSectionsFor, type SettingsSectionDescriptor } from '@vox-pop/shared/types/settings';
 import { Stack, useRouter } from 'expo-router';
-import { ChevronRight, LogOut } from 'lucide-react-native';
+import { ChevronRight, CloudOff, LogOut } from 'lucide-react-native';
 import { useAuth } from '@/auth/AuthContext';
+import { Badge } from '@/components/Badge';
 import { SETTINGS_ICONS } from '@/components/settings-icons';
+import { useStuckWriteCount } from '@/hooks/use-sync';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { Pressable, ScrollView, Text, View } from '@/tw';
 
@@ -69,6 +71,12 @@ export default function SettingsScreen() {
                 {sections.map((section) => (
                     <SettingsSectionRow key={section.id} section={section} />
                 ))}
+                {/* Outside the descriptor list on purpose. `SETTINGS_SECTIONS`
+                    is shared with apps/web so a deep link resolves on both, and
+                    unsaved local writes are a thing only a local-first client
+                    can have — adding a mobile-only id there would put a section
+                    in web's exhaustive screen map that web can never render. */}
+                <UnsavedChangesRow />
             </View>
 
             <Pressable
@@ -80,6 +88,45 @@ export default function SettingsScreen() {
                 <Text className="text-base font-semibold text-destructive">Sign out</Text>
             </Pressable>
         </ScrollView>
+    );
+}
+
+/**
+ * The way into `/sync`, and the only place a stuck write is visible.
+ *
+ * Always rendered, not just when something is stuck. A row that appears only on
+ * failure is a row nobody knows to look for, and "everything is saved" is
+ * information too — this is the screen a user goes to when they suspect an edit
+ * did not stick. The count badge is what makes it urgent when it needs to be.
+ */
+function UnsavedChangesRow() {
+    const colors = useThemeColors();
+    const router = useRouter();
+    const stuckCount = useStuckWriteCount();
+
+    return (
+        <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+                stuckCount === 0
+                    ? 'Unsaved changes, none'
+                    : `Unsaved changes, ${stuckCount} waiting`
+            }
+            className="flex-row items-center gap-4 p-4 active:bg-muted"
+            onPress={() => router.push('/sync')}
+        >
+            <CloudOff color={stuckCount > 0 ? colors.destructive : colors.foreground} size={20} />
+            <View className="flex-1">
+                <Text className="text-base text-foreground">Unsaved changes</Text>
+                <Text className="mt-0.5 text-xs text-muted-foreground">
+                    Edits this device made that the server has not accepted.
+                </Text>
+            </View>
+            {stuckCount > 0 && (
+                <Badge variant="destructive">{String(stuckCount)}</Badge>
+            )}
+            <ChevronRight color={colors.mutedForeground} size={20} />
+        </Pressable>
     );
 }
 
