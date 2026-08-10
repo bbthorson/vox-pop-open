@@ -162,6 +162,46 @@ from the schema to the deploy.
 The residual cost is ordinary enterprise cost: N deployments to upgrade, version skew, and the
 discipline that every new feature must be config-driven rather than assuming `voxpop.fm`.
 
+### 3.1 Theirs or ours — it is four decisions, not one
+
+"Would an MVNO run their own stack or use ours?" decomposes into four independent choices, and this
+repo has already made two of them in opposite directions. Answering it as one question is how you end
+up either giving away the business or proposing something a carrier's procurement will refuse.
+
+| Layer | Whose | Why |
+|---|---|---|
+| **Vox Pop app layer** (BFF + clients) | **Theirs** — a dedicated instance | Already decided in § 3. Subscriber call records do not go in shared multi-tenant SaaS; residency alone forces it. |
+| **Antiphony** (canonical audio + tenancy) | **Either, technically. Theirs in practice.** | It is genuinely multi-tenant already — `originAppId` is derived from the service token, never the request, and blobs are tenancy-scoped — so "be a tenant of ours" works *today* with no new code. But the same residency argument that forces a dedicated app layer applies to the audio, which is the more sensitive half. Being MIT and public makes "theirs" cheap. |
+| **PDS** | **Probably neither, at first** | See § 5.1: minting DIDs and running a PDS are different projects. A carrier can be an identity authority — issue DIDs, serve handles via DNS, attest phone control — with no MST, firehose, or OAuth server. And § 5.5 argues the right flow is *match and attest*, not mint, in which case subscribers keep whatever PDS they already have. **"They'd set up a PDS" is the assumption most worth challenging.** |
+| **Telephony connector** | **Theirs** | They already operate the network; they point SIP at their own instance. |
+
+**What must stay ours is not a layer — it is the attestation service and the schema** (§ 8, § 9.1).
+That is the recurring-revenue asset. Everything in the table above is a deployment; the attestation
+is the product.
+
+**The question this exposes: if every carrier runs everything, what is the network?** § 5.4 already
+answers it and it is worth restating as the load-bearing constraint on all of the above —
+**identity federates via DID; message data stays resident in the deployment that received it.** The
+DID is the only thing crossing deployment boundaries. Keep that true and instance-per-carrier is a
+distribution model; break it and it is N disconnected islands with a shared logo.
+
+> ⚠️ **Licensing blocks the "their own Vox Pop" option as things stand.** `bbthorson/vox-pop` is a
+> **private repo that nonetheless ships an MIT `LICENSE` at its root**, while `bbthorson/antiphony`
+> is public and MIT *by design* (open core — that one is correct and intentional).
+>
+> Private + MIT is harmless while nobody receives the code, because a permissive grant only binds
+> people you actually give a copy to. **Handing a carrier a self-hosted deployment is exactly the act
+> of giving them a copy** — and with that `LICENSE` file in the tree they receive a perpetual,
+> irrevocable, sublicensable right to the commercial tier, with no obligation back. They could fork
+> it, run it forever, and resell it to other carriers.
+>
+> That directly contradicts the "❌ Commercial" posture in
+> [`data-separation.md`](../data-separation.md) § 1 and [`architecture.md`](../architecture.md).
+> **Resolve the licensing before any carrier conversation reaches a code-delivery discussion** — the
+> options are the usual ones (proprietary EULA for the app tier, or a source-available /
+> BSL-style license with a commercial grant), and the choice needs counsel, not a spec. Noting it
+> here because this section is where it becomes load-bearing.
+
 ---
 
 ## 4. What instance-per-carrier does *not* fix
@@ -587,6 +627,16 @@ at record time into the codec the switch wants — G.711 / G.722 / AMR-WB, not m
 ## 13. Decision log
 
 - **2026-08-05:** Doc created from a feasibility review of `apps/telephony` + the BFF system routes.
+- **2026-08-10:** **"Theirs or ours" is four decisions, not one** (§ 3.1). App layer: theirs
+  (instance-per-carrier, already decided). Antiphony: technically either — it is already multi-tenant
+  by service token — but residency pushes to theirs, and MIT/public makes that cheap. PDS: probably
+  neither at first, per § 5.1 and § 5.5. Telephony: theirs. What stays ours is the attestation service
+  and the schema, not any layer.
+- **2026-08-10:** ⚠️ **Licensing is an open blocker on carrier self-hosting.** `bbthorson/vox-pop` is
+  private but ships an MIT `LICENSE` at root, so delivering a self-hosted instance would grant the
+  carrier perpetual, sublicensable rights to the commercial tier — contradicting the "❌ Commercial"
+  posture in `data-separation.md`. Must be resolved with counsel before any carrier conversation
+  reaches code delivery (§ 3.1).
 - **2026-08-05:** **Instance-per-carrier, not an operator tenant record.** An earlier proposal for an
   `OperatorRecord` above `OrganizationRecord` was withdrawn: residency and carrier procurement force a
   dedicated deployment anyway, which dissolves numbering, policy, and billing-axis modeling (§ 3).

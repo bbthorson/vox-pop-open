@@ -191,6 +191,7 @@ Read these architectural and setup documents to understand different parts of th
 *   **Organizations (the access tier)**: Read `specs/organizations.md` (design — orgs are a Vox Pop access construct that aggregates relationship info; the container ships, nothing is scoped by it yet)
 *   **Workspace Repository Split Plan**: Read `specs/plan-d-repo-split.md` (decoupling platform vs. connectors)
 *   **Inbound/Outbound Channels (settings IA)**: Read `specs/channels.md` (design proposal — channels UI over the connector control-plane)
+*   **Admin Dashboard (internal staff console)**: Read `specs/admin-dashboard.md` (design — `/admin` route group + `/api/v1/admin/*`; nothing built yet. Not org-admin, which is `specs/organizations.md`)
 
 ### 3. Future & Deferred Designs (Not yet fully implemented)
 *   **Android Call-Killer & Contacts CRM App**: Read `specs/future/mobile-app.md`
