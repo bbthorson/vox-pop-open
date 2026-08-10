@@ -132,11 +132,13 @@ export function bucketFor(options: RateLimitOptions): string {
  *
  * Must stay in step with `TRUSTED_PROXY_HOPS` in
  * `apps/vox-pop-api/src/lib/client-ip.ts` — both sides share the same ingress.
+ *
+ * Read per-request for the same defensive reason as `clientIpSource()` below.
  */
-const TRUSTED_PROXY_HOPS = (() => {
+function trustedProxyHops(): number {
     const raw = Number(process.env.TRUSTED_PROXY_HOPS);
     return Number.isInteger(raw) && raw >= 0 ? raw : 2;
-})();
+}
 
 /**
  * Normalize an XFF entry: lowercase, and unwrap an IPv4-mapped IPv6 address
@@ -194,9 +196,56 @@ function isNonRoutable(ip: string): boolean {
 }
 
 /**
+ * Which header carries the client IP, because the two edges disagree.
+ *
+ * - `'xff'` (default) — Google's ingress, which sends `X-Forwarded-For`.
+ * - `'cf'` — Cloudflare Workers, which **does not send `X-Forwarded-For` at
+ *   all** and puts the client address in `CF-Connecting-IP` instead.
+ *
+ * This is opt-in per deployment rather than "sniff whichever header is
+ * present", and that is deliberate. `CF-Connecting-IP` is only trustworthy on
+ * a request that actually arrived through Cloudflare's edge, which overwrites
+ * it; anywhere else it is an ordinary client-supplied header. The App Hosting
+ * origin is still reachable directly at `35.219.200.205` as the cutover's
+ * rollback path, so a fallback that trusted `CF-Connecting-IP` whenever XFF
+ * was missing would hand anyone a rate-limit bypass by hitting the origin with
+ * a forged header. An explicit var means the trust decision is made once, by
+ * whoever knows what sits in front of the process.
+ *
+ * Set in `apps/web/wrangler.jsonc` vars. Anything other than `'cf'` keeps the
+ * XFF path, so an unset or typo'd value fails to the safer behavior.
+ *
+ * Read per-request rather than once at module scope. On workerd a Worker's
+ * `vars` reach `process.env` through a polyfill tied to request context, and
+ * whether a top-level read sees them depends on when the module first
+ * evaluates. This is defensive — it was NOT observed failing — but the cost is
+ * one property read per request and the failure mode it avoids is silent.
+ */
+function clientIpSource(): 'cf' | 'xff' {
+    return process.env.CLIENT_IP_SOURCE === 'cf' ? 'cf' : 'xff';
+}
+
+/**
+ * Validate one candidate address down to `extractClientIp`'s contract:
+ * an IPv4/IPv6 literal, or `'unknown'`.
+ *
+ * Order matters — reject non-addresses before the range checks, so the range
+ * predicates only ever see something shaped like an address.
+ */
+function sanitizeIp(raw: string | null | undefined): string {
+    if (!raw) return 'unknown';
+    const ip = normalizeIp(raw.trim());
+    if (!isIpLiteral(ip)) return 'unknown';
+    return isNonRoutable(ip) ? 'unknown' : ip;
+}
+
+/**
  * Extract the client IP from the request.
  *
- * Takes the entry `TRUSTED_PROXY_HOPS` positions in from the right of
+ * On Cloudflare (`CLIENT_IP_SOURCE=cf`) this is `CF-Connecting-IP`, a single
+ * address the edge sets and overwrites — there is no chain and no hop count.
+ *
+ * Otherwise it is the entry `TRUSTED_PROXY_HOPS` positions in from the right of
  * `X-Forwarded-For` — the IP the trusted Google edge recorded for the
  * connecting client. Entries further left are client-supplied and spoofable;
  * the rightmost is the GFE itself. A chain too short to contain the client +
@@ -206,23 +255,30 @@ function isNonRoutable(ip: string): boolean {
  * **Always returns an IPv4/IPv6 literal or `'unknown'`** — the value becomes a
  * Firestore doc-id segment, so arbitrary text must not survive to the key.
  *
+ * `'unknown'` is a real bucket, not a bypass, which is what made the Cloudflare
+ * case bite: with XFF absent, EVERY request shared one bucket and the `auth`
+ * (5/min) and `burst` (20/min) presets became global — five sign-in attempts by
+ * anyone locked out sign-in for everyone. Observed live on the Worker
+ * 2026-08-10, immediately after the DNS cutover; App Hosting was unaffected
+ * because GCLB does send XFF.
+ *
  * Ported from the BFF's `client-ip.ts` 2026-07-21 to close the hop-count
  * divergence flagged 2026-07-16 (was: rightmost/1-hop, which bucketed every
  * request on the shared Google infra IP — see `TRUSTED_PROXY_HOPS` above).
+ * Note the BFF is still behind GCLB, so it stays on the XFF path; the
+ * "must stay in step" note above applies to the hop count, not to this choice.
  */
 export function extractClientIp(req: Request): string {
+    if (clientIpSource() === 'cf') {
+        return sanitizeIp(req.headers.get('cf-connecting-ip'));
+    }
+
     const forwarded = req.headers.get('x-forwarded-for');
     if (!forwarded) return 'unknown';
 
     const parts = forwarded.split(',').map(s => s.trim()).filter(Boolean);
-    const idx = parts.length - 1 - TRUSTED_PROXY_HOPS;
-    const ip = idx >= 0 ? normalizeIp(parts[idx]) : 'unknown';
-
-    // Order matters: reject non-addresses before range checks, so the range
-    // predicates only ever see something shaped like an address.
-    if (!isIpLiteral(ip)) return 'unknown';
-
-    return isNonRoutable(ip) ? 'unknown' : ip;
+    const idx = parts.length - 1 - trustedProxyHops();
+    return idx >= 0 ? sanitizeIp(parts[idx]) : 'unknown';
 }
 
 // --- Local HTTP-failure circuit breaker ---
@@ -285,8 +341,13 @@ export async function rateLimit(
     // is retained PII nobody is reading. Kept rather than deleted so the
     // detector survives; raise the level to re-arm it.
     logger.debug(
-        { xff: req.headers.get('x-forwarded-for'), clientIp: ip },
-        '[rate-limit] xff diagnostic',
+        {
+            source: clientIpSource(),
+            xff: req.headers.get('x-forwarded-for'),
+            cfConnectingIp: req.headers.get('cf-connecting-ip'),
+            clientIp: ip,
+        },
+        '[rate-limit] client-ip diagnostic',
     );
     const key = `ratelimit_${bucketFor(options)}_${customKey || ip}`;
 

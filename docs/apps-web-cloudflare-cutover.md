@@ -437,12 +437,85 @@ the fault is specifically in crypto.
 
 1. Confirm `NEXT_PUBLIC_BASE_URL` is back to `https://inbox.voxpop.audio` and
    the Worker has been rebuilt with it.
-2. Worker → Settings → Domains & Routes → **Add Custom Domain** →
+2. **Delete the `inbox.voxpop.audio A 35.219.200.205` record** in the
+   voxpop.audio zone (DNS → Records). This must happen first — see below.
+3. Worker → Settings → Domains & Routes → **Add Custom Domain** →
    `inbox.voxpop.audio`.
-3. Cloudflare replaces the A record and provisions the certificate. ≤5 min at
-   TTL 300.
-4. **Leave the App Hosting backend running.** It costs a little and it is the
+4. Cloudflare provisions the record and the certificate. ≤5 min at TTL 300.
+5. **Leave the App Hosting backend running.** It costs a little and it is the
    rollback path.
+
+> #### This cannot be done from `wrangler` alone (attempted 2026-08-10)
+>
+> Declaring the Custom Domain in `wrangler.jsonc` and running `wrangler deploy`
+> **fails**, and the runbook previously implied otherwise ("Cloudflare replaces
+> the A record"). It does not replace anything while a record already exists:
+>
+> ```
+> Hostname 'inbox.voxpop.audio' already has externally managed DNS records
+> (A, CNAME, etc). Delete them first or try a different hostname. [code: 100117]
+> ```
+>
+> Deleting the record needs `zone:dns:edit`. A standard `wrangler login` OAuth
+> token carries **`zone (read)`** only — enough to deploy Workers, not enough to
+> touch DNS — so step 2 is a dashboard action (or an API token minted for it),
+> not something the deploy tooling can do.
+>
+> **The trap is what a failed attempt leaves behind.** Adding a `routes` block
+> makes `workers_dev` default to `false`, and wrangler applies trigger changes
+> *before* the Custom Domain call. When that call then fails, it prints
+> "Successful trigger changes were not rolled back" and exits non-zero — but the
+> workers.dev trigger is already gone. `vox-pop-inbox.bbthorson.workers.dev`
+> starts returning `404` with Cloudflare `error code: 1042`, which looks like a
+> broken Worker and not like a trigger that was silently removed by a deploy
+> that failed. So a failed cutover attempt takes out the validation surface you
+> would use to diagnose it.
+>
+> `"workers_dev": true` is now stated explicitly in `wrangler.jsonc` so this
+> cannot recur. Keep it there until Phase 6.
+
+> #### Rate limiting went global the moment the record flipped (2026-08-10)
+>
+> `TRUSTED_PROXY_HOPS: "0"` was set on the premise that "Cloudflare has no such
+> chain — the Worker sees a single-entry XFF". **It sees no XFF at all.** From a
+> live `wrangler tail` capture minutes after the cutover:
+>
+> ```
+> cf-connecting-ip: 71.246.108.43
+> x-forwarded-for : (absent)
+> x-real-ip       : 71.246.108.43
+> ```
+>
+> `extractClientIp` returns `'unknown'` with no XFF, and `'unknown'` is a real
+> bucket rather than a bypass — so every request on the Worker shared one. The
+> `auth` preset is 5/min, meaning five sign-in attempts by anyone locked out
+> sign-in for everyone; `burst` (20/min) and `read` (60/min) were global the same
+> way. No hop count can fix it: there is no chain to index into.
+>
+> Fixed with `CLIENT_IP_SOURCE: "cf"`, which switches `extractClientIp` to
+> `CF-Connecting-IP`. It is opt-in per deployment rather than "use CF's header
+> when XFF is missing", because that header is only trustworthy on a request
+> that actually came through Cloudflare's edge — and the App Hosting origin is
+> still directly reachable at `35.219.200.205` as the Phase 5 rollback, so an
+> implicit fallback would hand anyone a rate-limit bypass via the origin.
+>
+> **How to verify it, without needing two machines.** Hit the host over IPv4 and
+> IPv6: Cloudflare sees a different `CF-Connecting-IP` for each, so they must
+> occupy different buckets.
+>
+> ```bash
+> # exhaust IPv4 (auth = 5/min), then check IPv6 in the same window
+> for i in $(seq 1 7); do curl -4 -s -o /dev/null -w '%{http_code}\n' -X POST \
+>   https://inbox.voxpop.audio/api/v1/atproto/authorize-login \
+>   -H 'content-type: application/json' -d '{"handle":"bsky.app"}'; done
+> curl -6 -s -o /dev/null -w 'v6 %{http_code}\n' -X POST \
+>   https://inbox.voxpop.audio/api/v1/atproto/authorize-login \
+>   -H 'content-type: application/json' -d '{"handle":"bsky.app"}'
+> ```
+>
+> Correct: `200 ×5, 429, 429` then `v6 200`. Broken: the v6 request also 429s.
+> Run it in one window — a test that straddles the 60s boundary reads as a pass
+> either way.
 
 App Hosting will begin reporting its custom-domain checks as failing. Expected —
 it no longer owns the record.

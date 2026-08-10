@@ -108,6 +108,81 @@ describe('extractClientIp', () => {
     });
 });
 
+/**
+ * Cloudflare mode.
+ *
+ * The outage these pin: Cloudflare sends NO `X-Forwarded-For` to a Worker, only
+ * `CF-Connecting-IP`. The XFF path therefore returned `'unknown'` for every
+ * request — and `'unknown'` is a real bucket, not a bypass — so `auth` (5/min)
+ * went global and five sign-in attempts by anyone locked out sign-in for
+ * everyone. Live on `inbox.voxpop.audio` for ~20 minutes after the 2026-08-10
+ * DNS cutover. `TRUSTED_PROXY_HOPS` cannot fix it: there is no chain to index.
+ *
+ * `CLIENT_IP_SOURCE` is read once at module load, so each case re-imports.
+ */
+describe('extractClientIp — CLIENT_IP_SOURCE=cf', () => {
+    async function extractWith(headers: Record<string, string>, source?: string) {
+        vi.resetModules();
+        if (source === undefined) vi.stubEnv('CLIENT_IP_SOURCE', '');
+        else vi.stubEnv('CLIENT_IP_SOURCE', source);
+        const mod = await import('./rate-limit');
+        return mod.extractClientIp(new NextRequest('https://example.test/', { headers }));
+    }
+
+    afterEach(() => {
+        vi.unstubAllEnvs();
+        vi.resetModules();
+    });
+
+    it('reads CF-Connecting-IP, with no XFF present at all', async () => {
+        // Exactly what the live tail capture showed.
+        expect(
+            await extractWith(
+                { 'cf-connecting-ip': '71.246.108.43', 'x-real-ip': '71.246.108.43' },
+                'cf',
+            ),
+        ).toBe('71.246.108.43');
+    });
+
+    it('ignores XFF entirely in cf mode — the edge header wins', async () => {
+        // A client CAN set XFF on a request to Cloudflare; it must not be read.
+        expect(
+            await extractWith(
+                { 'cf-connecting-ip': '203.0.113.5', 'x-forwarded-for': `9.9.9.9, ${TRUSTED_TAIL}` },
+                'cf',
+            ),
+        ).toBe('203.0.113.5');
+    });
+
+    it('applies the same validation as the XFF path', async () => {
+        expect(await extractWith({ 'cf-connecting-ip': 'evil/../../foo' }, 'cf')).toBe('unknown');
+        expect(await extractWith({ 'cf-connecting-ip': '10.0.0.1' }, 'cf')).toBe('unknown');
+        expect(await extractWith({ 'cf-connecting-ip': '::ffff:203.0.113.7' }, 'cf')).toBe('203.0.113.7');
+        expect(await extractWith({ 'cf-connecting-ip': '2001:db8::1' }, 'cf')).toBe('2001:db8::1');
+    });
+
+    it('returns unknown when the header is missing in cf mode', async () => {
+        expect(await extractWith({}, 'cf')).toBe('unknown');
+    });
+
+    // The trust decision is opt-in. Anywhere the request did not arrive through
+    // Cloudflare's edge, CF-Connecting-IP is just a client-supplied header — and
+    // the App Hosting origin stayed directly reachable as the rollback path, so
+    // an implicit fallback would have been a rate-limit bypass.
+    it.each([
+        ['unset', undefined],
+        ['a typo', 'cloudflare'],
+    ])('does NOT trust CF-Connecting-IP when CLIENT_IP_SOURCE is %s', async (_label, source) => {
+        expect(await extractWith({ 'cf-connecting-ip': '203.0.113.5' }, source)).toBe('unknown');
+    });
+
+    it('keeps the XFF path working when CLIENT_IP_SOURCE is not cf', async () => {
+        expect(
+            await extractWith({ 'x-forwarded-for': `203.0.113.5, ${TRUSTED_TAIL}` }, undefined),
+        ).toBe('203.0.113.5');
+    });
+});
+
 describe('bucketFor', () => {
     it('gives every preset its own bucket name', () => {
         const buckets = Object.values(RATE_LIMITS).map(bucketFor);

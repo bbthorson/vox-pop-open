@@ -3,14 +3,35 @@
   // adapter and deployed by Workers Builds from git — same shape as apps/public
   // and apps/embed. See docs/apps-web-cloudflare-cutover.md for the full runbook.
   //
-  // NOT YET LIVE. `inbox.voxpop.audio` still resolves to Firebase App Hosting
-  // (A 35.219.200.205). This config exists so the Worker can be built and
-  // validated on its *.workers.dev URL first; the cutover is a separate,
-  // deliberate DNS step (runbook Phase 4).
+  // LIVE on `inbox.voxpop.audio` since the Phase 4 cutover (2026-08-10). The
+  // Custom Domain is attached in the Cloudflare dashboard, NOT declared here —
+  // wrangler cannot create it while an externally-managed record exists on the
+  // hostname (`code: 100117`), and deleting that record needs `zone:dns:edit`,
+  // which a `wrangler login` token does not carry. See runbook Phase 4.
+  //
+  // The Firebase App Hosting backend is deliberately still running at
+  // `A 35.219.200.205` as the rollback path (Phase 5). Do not stop it before
+  // the Phase 6 soak.
   //
   // `name` MUST match the Worker created in the Cloudflare dashboard, or
   // `wrangler deploy` silently creates a second one alongside it.
   "name": "vox-pop-inbox",
+
+  // Keep the `*.workers.dev` trigger, EXPLICITLY.
+  //
+  // This defaults to true only while no `routes` are declared. Add a `routes`
+  // or Custom Domain block without restating this and wrangler REMOVES the
+  // workers.dev trigger on the next deploy — `vox-pop-inbox.bbthorson.workers.dev`
+  // starts answering `404` with Cloudflare `error code: 1042`, which reads like
+  // a broken Worker rather than a deliberate trigger change. Worse, that half
+  // happens even when the deploy then fails on the Custom Domain, because
+  // wrangler does not roll successful trigger changes back (it says so, in the
+  // error output, quietly).
+  //
+  // The workers.dev URL is the pre-cutover validation surface (runbook Phase 3),
+  // so losing it is losing the thing that proves the Worker before it owns the
+  // real hostname. Keep it until Phase 6 decommission.
+  "workers_dev": true,
 
   // OpenNext emits the server entry here, and the prerendered pages + static
   // chunks into `.open-next/assets`. Workers serves a matching asset first and
@@ -69,21 +90,41 @@
     // fallback; Stream 4 E2 removed the core-api one on purpose.
     "VOXPOP_API_BASE_URL": "https://vox-pop-api-606365996287.us-east4.run.app",
 
-    // ⚠️ MUST be "0" on Cloudflare, and this is the single most likely thing
-    // to be silently wrong after a cutover.
+    // ⚠️ REQUIRED on Cloudflare, and it is what makes rate limiting work at all
+    // here. Without it every request shares ONE bucket.
     //
-    // packages/web-api/rate-limit.ts takes the X-Forwarded-For entry this many
-    // positions in from the RIGHT. Its default of 2 is tuned to App Hosting's
-    // ingress chain (`<client>, <GCLB 35.219.x>, <GFE 192.178.13.x>`, confirmed
-    // 2026-07-21). Cloudflare has no such chain — the Worker sees a
-    // single-entry XFF — so a value of 2 reads past the start of the list and
-    // yields `unknown`, which buckets EVERY request together and makes the
-    // `auth` (5/min) and `burst` (20/min) presets effectively global.
+    // The premise the `TRUSTED_PROXY_HOPS` note below was written on is wrong:
+    // Cloudflare does not send a single-entry `X-Forwarded-For`, it sends **no
+    // `X-Forwarded-For` at all**. Confirmed against a live `wrangler tail`
+    // capture on 2026-08-10, right after the DNS cutover:
     //
-    // Verify against the `[rate-limit] xff diagnostic` log line before trusting
-    // it. Note that rate-limit.ts's "must stay in step with
-    // apps/vox-pop-api/src/lib/client-ip.ts" comment stops being true once this
-    // app is behind Cloudflare and the BFF is still behind GCLB+GFE on Cloud Run.
+    //   cf-connecting-ip: 71.246.108.43
+    //   x-forwarded-for : (absent)
+    //   x-real-ip       : 71.246.108.43
+    //
+    // `extractClientIp` returns `'unknown'` when XFF is missing, and `'unknown'`
+    // is a real bucket rather than a bypass — so every request landed in it and
+    // the `auth` (5/min) and `burst` (20/min) presets went global. Five sign-in
+    // attempts by anyone locked out sign-in for everyone. No hop count fixes
+    // that; there is no chain to index into.
+    //
+    // `"cf"` switches rate-limit.ts to `CF-Connecting-IP`, which the edge sets
+    // and overwrites. It is opt-in rather than auto-detected on purpose — see
+    // the CLIENT_IP_SOURCE doc comment in packages/web-api/rate-limit.ts for why
+    // a "fall back to CF-Connecting-IP when XFF is missing" rule would be a
+    // bypass while the App Hosting origin is still directly reachable.
+    "CLIENT_IP_SOURCE": "cf",
+
+    // Vestigial under CLIENT_IP_SOURCE=cf — the XFF path is not taken, so this
+    // value is unread. Kept, at "0", so a rollback to the App Hosting-shaped
+    // ingress does not also silently restore the wrong hop count. Applies only
+    // if CLIENT_IP_SOURCE is removed or changed.
+    //
+    // For reference: rate-limit.ts's XFF path takes the entry this many
+    // positions in from the RIGHT, and its default of 2 is tuned to App
+    // Hosting's `<client>, <GCLB 35.219.x>, <GFE 192.178.13.x>` chain
+    // (confirmed 2026-07-21). Verify with the `[rate-limit] client-ip
+    // diagnostic` log line, which now reports the source and both headers.
     "TRUSTED_PROXY_HOPS": "0"
   }
 
