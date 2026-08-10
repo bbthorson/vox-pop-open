@@ -76,6 +76,26 @@ function getTwilioVerifyClient() {
 }
 
 /**
+ * Is the magic-code / no-SMS fallback allowed to run?
+ *
+ * Both OTP paths below have a branch for "we can't reach Twilio, act like we
+ * did" — `/send` returns a `pending` nobody will receive, and the code check
+ * accepts `123456`. That branch used to be entered on `!getTwilioVerifyClient()`
+ * alone, which reads as "we must be in dev" and is not the same statement: a
+ * production service whose `TWILIO_*` env vars were never bound also has no
+ * client. That is exactly what happened here — the BFF ran for weeks with no
+ * Twilio config at all, so every public prompt page reported an SMS it never
+ * sent, and `123456` signed anyone in as any phone number they typed.
+ *
+ * So the fallback is gated on the environment being a dev one, never on config
+ * merely being absent. In production, missing config is an outage to report
+ * (503, loud log), not a mode to silently switch into.
+ */
+function isDevOtpFallbackAllowed(): boolean {
+    return isUsingEmulator() || process.env.NODE_ENV !== 'production';
+}
+
+/**
  * Check a 6-digit code against Twilio Verify.
  *
  * Extracted so `/verify` (sign in as this number) and `/link` (attach this
@@ -90,6 +110,15 @@ async function isOtpCodeValid(phoneNumber: string, code: string): Promise<boolea
     const twilioContext = getTwilioVerifyClient();
 
     if (!twilioContext || isUsingEmulator()) {
+        if (!isDevOtpFallbackAllowed()) {
+            // Production with no Twilio Verify config. Reject every code rather
+            // than fall through to the magic one — see `isDevOtpFallbackAllowed`.
+            logger.error(
+                { phoneNumber },
+                '[auth-otp] Twilio Verify is not configured; refusing to validate codes in production',
+            );
+            return false;
+        }
         // Dev/emulator: the magic code. `NODE_ENV === 'test'` accepts anything
         // so route tests don't have to know it.
         return code === '123456' || process.env.NODE_ENV === 'test';
@@ -151,6 +180,7 @@ authOtpRouter.openapi(
             200: jsonResponse(SendOtpDataSchema, 'OTP code dispatched successfully'),
             400: errorResponse('Invalid phone number or Turnstile token'),
             429: errorResponse('Too many OTP requests'),
+            503: errorResponse('SMS provider is not configured'),
         },
     }),
     async (c) => {
@@ -184,6 +214,21 @@ authOtpRouter.openapi(
         // 3. Twilio Verify API dispatch
         const twilioContext = getTwilioVerifyClient();
         if (!twilioContext || isUsingEmulator()) {
+            if (!isDevOtpFallbackAllowed()) {
+                // A 200 `pending` here is worse than an error: the client shows
+                // "we texted you a code" and the user waits on an SMS that was
+                // never dispatched, with nothing in the response to say so.
+                logger.error(
+                    { phoneNumber: body.phoneNumber },
+                    '[auth-otp] Twilio Verify is not configured; cannot dispatch SMS in production',
+                );
+                return c.json(
+                    errorEnvelope(c, 'SMS verification is temporarily unavailable', {
+                        code: 'SMS_NOT_CONFIGURED',
+                    }),
+                    503,
+                );
+            }
             logger.info(
                 { phoneNumber: body.phoneNumber },
                 '[auth-otp] Dev/Emulator mode — skipping live Twilio SMS dispatch',

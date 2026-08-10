@@ -112,6 +112,38 @@ exchange. Identity phase 2 deleted that exchange along with the Firebase session
 cookie, so the key and its Secret Manager entry are unused and should be
 removed.
 
+### `TWILIO_*` for phone OTP (production only)
+
+Phone sign-in on the public prompt page and phone linking in Settings both go
+through Twilio Verify (`apps/vox-pop-api/src/adapters/inbound/rest/auth-otp.ts`),
+which needs **all three** of `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and
+`TWILIO_VERIFY_SERVICE_SID` bound on the Cloud Run service. All three are in
+Secret Manager; the first two are shared with `apps/telephony`.
+
+**Locally you need nothing.** In dev the routes skip the SMS entirely and accept
+the magic code `123456`. That fallback is gated on the *environment* being a dev
+one (emulator, or `NODE_ENV !== 'production'`) — never on the config merely being
+absent, which is how the deployed BFF spent weeks reporting SMS it had not sent
+while accepting `123456` from anyone. A production instance with the vars
+missing 503s on `/auth/otp/send` and rejects every code.
+
+The Verify service is a Twilio-side resource, distinct from the phone number
+telephony uses. To provision a new one (e.g. in a fresh account):
+
+```bash
+curl -u "$TWILIO_ACCOUNT_SID:$TWILIO_AUTH_TOKEN" -X POST \
+  https://verify.twilio.com/v2/Services \
+  --data-urlencode 'FriendlyName=Vox Pop' --data-urlencode 'CodeLength=6'
+# store the returned VA… sid
+printf 'VA…' | gcloud secrets create TWILIO_VERIFY_SERVICE_SID \
+  --project=vox-pop-simple --data-file=- --replication-policy=automatic
+```
+
+Then grant `roles/secretmanager.secretAccessor` on it to
+`firebase-app-hosting-compute@vox-pop-simple.iam.gserviceaccount.com` (pass
+`--condition=None`) and bind all three with `gcloud run services update
+vox-pop-api --update-secrets=…`.
+
 ### Optional BFF vars
 
 - **`AUDIO_RENDITION_FUNCTION_URL`** — the deployed `audioRendition` Cloud Function

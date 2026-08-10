@@ -1,8 +1,11 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-const { getUserByPhoneNumber, updateUser } = vi.hoisted(() => ({
+const { getUserByPhoneNumber, updateUser, emulator } = vi.hoisted(() => ({
     getUserByPhoneNumber: vi.fn(),
     updateUser: vi.fn(),
+    // Mutable so the misconfigured-production block at the bottom can drop out
+    // of emulator mode without a second copy of every mock in this file.
+    emulator: { enabled: true },
 }));
 
 vi.mock('../../../middleware/rate-limit.js', async () => {
@@ -45,7 +48,7 @@ vi.mock('../../../lib/firebase-admin.js', () => ({
         createUser: vi.fn().mockResolvedValue({ uid: 'mock-user-123' }),
         updateUser: updateUser,
     }),
-    isUsingEmulator: () => true,
+    isUsingEmulator: () => emulator.enabled,
 }));
 
 // `/link` runs behind `requireAuth`, so the bearer has to resolve to a uid.
@@ -220,6 +223,73 @@ describe('POST /api/v1/auth/otp/link', () => {
 
     it('rejects a malformed code before touching the auth record', async () => {
         const res = await link({ phoneNumber: '+15551234567', code: 'abc' });
+
+        expect(res.status).toBe(400);
+        expect(updateUser).not.toHaveBeenCalled();
+    });
+});
+
+/**
+ * Production with no `TWILIO_*` env vars bound — which is not a hypothetical:
+ * the deployed BFF ran this way from the day these routes shipped. Nothing was
+ * texted, and `123456` signed anyone in as any number they typed, because both
+ * branches keyed off "no Twilio client" rather than "we are in dev".
+ *
+ * Missing config in production is an outage, so it has to look like one.
+ */
+describe('OTP routes with Twilio unconfigured in production', () => {
+    let instance: ReturnType<typeof app>;
+    const originalNodeEnv = process.env.NODE_ENV;
+
+    beforeEach(() => {
+        instance = app();
+        vi.clearAllMocks();
+        emulator.enabled = false;
+        // Cast: `NODE_ENV` is typed as the literal union, and 'production' is
+        // exactly the value under test.
+        process.env.NODE_ENV = 'production' as typeof process.env.NODE_ENV;
+        getUserByPhoneNumber.mockResolvedValue({ uid: 'mock-user-123' });
+    });
+
+    afterEach(() => {
+        emulator.enabled = true;
+        process.env.NODE_ENV = originalNodeEnv;
+    });
+
+    it('503s on /send instead of reporting a `pending` SMS it never dispatched', async () => {
+        const res = await instance.request('/api/v1/auth/otp/send', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ phoneNumber: '+15551234567' }),
+        });
+
+        expect(res.status).toBe(503);
+        const json = await res.json();
+        expect(json.success).toBe(false);
+        expect(json.error.code).toBe('SMS_NOT_CONFIGURED');
+    });
+
+    it('rejects the dev magic code on /verify — no session, no user provisioned', async () => {
+        const res = await instance.request('/api/v1/auth/otp/verify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ phoneNumber: '+15551234567', code: '123456' }),
+        });
+
+        expect(res.status).toBe(400);
+        const json = await res.json();
+        expect(json.error.code).toBe('INVALID_OTP');
+    });
+
+    it('rejects the dev magic code on /link — no number bound to the caller', async () => {
+        const res = await instance.request('/api/v1/auth/otp/link', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Authorization: 'Bearer session-token',
+            },
+            body: JSON.stringify({ phoneNumber: '+15551234567', code: '123456' }),
+        });
 
         expect(res.status).toBe(400);
         expect(updateUser).not.toHaveBeenCalled();
