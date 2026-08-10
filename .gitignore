@@ -18,6 +18,11 @@ coverage/
 .next/
 # OpenNext build output for the apps/web Cloudflare Worker (worker.js + assets).
 .open-next/
+# Wrangler/miniflare local dev state (caches, observability trace stores, KV/D1
+# sqlite). Written by `wrangler dev` in whichever app you run it from — purely
+# per-developer scratch, never a build input. Six of these sqlite files were
+# tracked under apps/embed/ until this entry landed.
+.wrangler/
 out/
 /public/
 
