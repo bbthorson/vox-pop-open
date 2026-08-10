@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "node src/scripts/generate-sw.js && next dev -H 0.0.0.0",
     "build": "node src/scripts/generate-sw.js && next build && cp -r .next/standalone/apps/web/. .next/standalone/ && rm -rf .next/standalone/apps && mkdir -p ../../.next && cp -r .next/standalone ../../.next/ && cp -r .next/static ../../.next/ && cp -r public ../../",
-    "build:cf": "rm -rf .next .open-next && npm --prefix ../.. run build:packages:web && node src/scripts/generate-sw.js && next build && opennextjs-cloudflare build --skipNextBuild",
+    "build:cf": "rm -rf .next .open-next && npm --prefix ../.. run build:packages:web && node src/scripts/generate-sw.js && NEXT_BUILD_TARGET=cloudflare next build && opennextjs-cloudflare build --skipNextBuild",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",

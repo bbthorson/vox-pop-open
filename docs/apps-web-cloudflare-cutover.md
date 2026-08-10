@@ -358,7 +358,7 @@ over; that is expected and fine for a test.
 
 ### What the first `workers.dev` run actually hit (2026-08-09)
 
-Two failures, neither of which the feasibility spikes could have caught. Both
+Three failures, none of which the feasibility spikes could have caught. All
 are recorded because the visible symptom points away from the cause in each.
 
 **1. `SYSTEM_AUTH_TOKEN` was never put on the Worker → every sign-in 502s.**
@@ -393,6 +393,43 @@ Worth noting *why* neither spike saw it: `next build`'s own prerender of
 `/login` is webpack + SWC and contains no `__name` at all. The bug exists only
 in the wrangler-bundled path, so a green local build — and a static-asset hit
 on `/login` — are both silent on it.
+
+**3. `jose` resolves to its Node build → `Unable to create JWT`, sign-in 502s
+again.** After the `SYSTEM_AUTH_TOKEN` fix above, `POST
+/api/v1/atproto/authorize-login` still returned 502 — with a *different*
+message, `{"error":{"message":"Unable to create JWT"}}`, for every valid handle.
+
+`jose@4` ships a Node build and a WebCrypto build, and its exports map has a
+`workerd` condition selecting the right one. **That condition never fires.**
+Webpack resolves `jose` during `next build` under the `require` condition, so
+the Node build is baked into the server bundle before `opennextjs-cloudflare`
+ever runs — OpenNext bundles an already-resolved graph.
+
+workerd's `nodejs_compat` then half-supports what that build needs: it generates
+an EC keypair fine and rejects the result at the signing call with
+`TypeError: The "options.key" property must be of type string or an instance of
+ArrayBuffer, … Received an instance of PrivateKeyObject`. `@atproto/jwk` catches
+that and rethrows it as the much less helpful `JwtCreateError: Unable to create
+JWT`, so the underlying cause never reaches the response.
+
+Fixed by pinning `jose` to its WebCrypto build for the Cloudflare server bundle
+only — a `jose$` alias in `apps/web/next.config.mjs`'s webpack hook, gated on
+`NEXT_BUILD_TARGET=cloudflare`, which `build:cf` now sets. Guarded by
+`apps/web/next.config.test.mts`.
+
+Two things make this one nastier than it looks:
+
+- **It is not just login.** Every DPoP proof is signed through this path, and so
+  is the BFF-signed session JWT (`packages/web-api/session-verifier.ts` uses the
+  same library). Sign-in is simply where it fails first and loudest.
+- **Nothing short of workerd reproduces it.** The Node build is correct — and
+  faster — on real Node, so `npm test`, a local `next build`, and the App
+  Hosting deploy are all green. Diagnosing it took a minimal Worker that aliased
+  `jose` both ways and printed the error `cause` chain that the route discards.
+
+A useful triage signal: a *bogus* handle returns `Failed to resolve identity`
+instead, which means handle resolution — `node:dns`, `fetch` — is working and
+the fault is specifically in crypto.
 
 ---
 

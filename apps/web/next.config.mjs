@@ -1,7 +1,36 @@
+import fs from 'fs';
 import path from 'path';
+import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const require = createRequire(import.meta.url);
+
+/**
+ * Absolute path to `jose`'s WebCrypto build — the one the Cloudflare server
+ * bundle must use. See `joseWebcryptoAlias` in the webpack hook below for why.
+ *
+ * Resolved through `jose/package.json` (the only subpath besides `.` that
+ * jose's exports map exposes) and then joined by hand, because
+ * `dist/browser/index.js` is NOT an exported subpath — a deep import would be
+ * refused, while a webpack alias to a resolved absolute path is not subject to
+ * exports at all.
+ *
+ * Throws rather than falling back: a jose upgrade that moves this file would
+ * otherwise silently reinstate the production breakage this exists to prevent.
+ */
+function joseWebcryptoEntry() {
+  const joseRoot = path.dirname(require.resolve('jose/package.json'));
+  const entry = path.join(joseRoot, 'dist', 'browser', 'index.js');
+  if (!fs.existsSync(entry)) {
+    throw new Error(
+      `Cannot pin jose to its WebCrypto build: ${entry} does not exist. ` +
+        'jose\'s dist layout changed — update joseWebcryptoEntry() in ' +
+        'apps/web/next.config.mjs before shipping to Cloudflare.',
+    );
+  }
+  return entry;
+}
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -51,6 +80,43 @@ const nextConfig = {
         new webpack.IgnorePlugin({ resourceRegExp: /^firebase-admin($|\/)/ }),
       );
     }
+
+    // ── Cloudflare only: pin `jose` to its WebCrypto build ──────────────────
+    //
+    // `jose@4` ships two implementations and its exports map has a `workerd`
+    // condition pointing at the WebCrypto one. That condition never fires for
+    // us: WEBPACK resolves `jose` during `next build`, under the `require`
+    // condition, so the Node build is baked into the server bundle long before
+    // `opennextjs-cloudflare` runs. OpenNext bundles an already-resolved graph.
+    //
+    // The Node build signs with `node:crypto` KeyObjects, and workerd's
+    // `nodejs_compat` only half-supports them: it GENERATES an EC keypair
+    // happily, then rejects the result at the signing call with
+    //   TypeError: The "options.key" property must be of type string or an
+    //   instance of ArrayBuffer, Buffer, TypedArray, DataView, or Object.
+    //   Received an instance of PrivateKeyObject
+    // which `@atproto/jwk` catches and rethrows as the far less helpful
+    // `JwtCreateError: Unable to create JWT`.
+    //
+    // That took out Bluesky login on the Worker (every DPoP proof is signed
+    // this way, so `authorize-login` 502'd on every handle) and it sits on the
+    // session path too — `packages/web-api/session-verifier.ts` verifies the
+    // BFF-signed session JWT through the same library.
+    //
+    // Note this is invisible to a local `next build`, to `npm test`, and to the
+    // App Hosting deploy: all three run on real Node, where the Node build is
+    // correct and faster. Only workerd cares.
+    //
+    // `jose$` (exact match, not prefix) because the only consumers import the
+    // package root. Scoped to `isServer`: the client bundle already resolves
+    // through the `browser` condition, and middleware through `edge-light`.
+    if (isServer && process.env.NEXT_BUILD_TARGET === 'cloudflare') {
+      config.resolve.alias = {
+        ...config.resolve.alias,
+        jose$: joseWebcryptoEntry(),
+      };
+    }
+
     return config;
   },
 
