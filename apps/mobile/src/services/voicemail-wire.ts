@@ -13,9 +13,10 @@ import type { PromptItem } from './prompt-wire';
 /**
  * Voicemail routing — the wire shapes, and mobile's binding of the shared rules.
  *
- * Split from `voicemail.ts` for the usual reason: that module imports
- * `apiClient`, which reaches `@react-native-firebase/auth`, and vitest has no
- * React Native transform.
+ * Split from `voicemail.ts` for the usual reason — see `account-wire.ts`, which
+ * carries the full note. In short: the split was originally forced (`apiClient`
+ * reached `@react-native-firebase/auth`, which vitest cannot load) and is now
+ * merely tidy, since identity phase 4 made `apiClient` directly testable.
  *
  * The *rules* — what a caller reaches, which prompts may be pinned — moved to
  * `@vox-pop/shared/types/voicemail` when the picker stopped being mobile-only.

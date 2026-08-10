@@ -14,7 +14,9 @@ the build plan in § 10.
 
 - **Expo Router** on **Expo CNG / prebuild** (not Expo Go — native modules).
 - **op-sqlite** (JSI + FTS5) — the local-first data core.
-- **Firebase phone auth** (`@react-native-firebase/auth`).
+- **AT-Proto OAuth sign-in**, web-brokered, ending in the opaque `vps_` session
+  the BFF issues (`src/auth/session-store.ts`). No Firebase client SDK — see
+  [Auth](#auth).
 - **@tanstack/react-query** for server reads; **expo-contacts**, **lucide-react-native**.
 - **NativeWind v5 / Tailwind v4** (`react-native-css`) for styling, with the
   palette **generated** from `packages/design-tokens` — see [Styling](#styling).
@@ -145,9 +147,8 @@ the moment the platform moves.
 But TypeScript path mapping cannot expose one file and hide its sibling, and the
 *other* half of each package is written for a browser running Next.js — Firebase
 **JS** SDK, `next/*`, `firebase-admin`, the DOM. Those typecheck fine and then
-fail in Hermes, or worse, quietly pull the whole Firebase JS SDK into a bundle
-that already ships `@react-native-firebase` — two auth clients that don't share a
-session.
+fail in Hermes, or worse, quietly pull a whole second auth client into the
+bundle.
 
 So `eslint.config.mjs` enforces the boundary. **A path mapping in tsconfig is not
 permission to import anything under it.** This is the allowlist:
@@ -161,8 +162,12 @@ permission to import anything under it.** This is the allowlist:
 | `@vox-pop/ui/lib/utils/get-initials`, `.../format-relative` | Pure leaves — **not** the barrel, and not `lib/utils.ts` (that's `cn()`, which drags clsx + tailwind-merge). |
 
 Everything else in those packages is denied, along with `firebase/*`,
-`firebase-admin`, and `next/*`. Each ban carries a message naming the mobile
-replacement, so the error tells you where to go instead of just saying no.
+`firebase-admin`, `@react-native-firebase/auth` and `next/*`. Each ban carries a
+message naming the mobile replacement, so the error tells you where to go instead
+of just saying no. The `@react-native-firebase/auth` ban is identity phase 4's:
+the session is the `vps_` token in `src/auth/session-store.ts`, and a
+reintroduced Firebase auth client would be a second session nothing on the server
+accepts.
 
 A second rule bans `View`/`Text`/`ScrollView`/`Pressable`/`TextInput`/
 `TouchableHighlight` from `react-native` outside `src/tw` — see [Styling](#styling)
@@ -346,25 +351,51 @@ automatically; nothing remaps it for our own `fetch` calls, which is why the LAN
 IP is the value that works everywhere.)
 
 That reveals a **Dev login** button on the sign-in screen. It POSTs to apps/web's
-`/api/auth/dev-login`, which returns a Firebase `customToken` in the response
-body, and signs in as the seeded `devtester` (uid `dev-test-user-001`) — the same
-user `seed-dev-data.mjs` hangs the prompt and reply fixtures off. Combined with
+`/api/auth/dev-login`, which returns a `sessionToken` in the response body, and
+signs in as the seeded `devtester` (uid `dev-test-user-001`) — the same user
+`seed-dev-data.mjs` hangs the prompt and reply fixtures off. Combined with
 `VOXPOP_ANTIPHONY_STUB=true` in `dev:stack`, the app is in front of real seeded
-data without any of the Phase-2 AT-Proto OAuth flow existing yet, which is the
-point: it stops the riskiest phase from blocking every other phase.
+data without standing up the tunnel the AT-Proto OAuth callback needs.
 
-Three things have to line up, and they are one switch because the route's own
-preconditions make them inseparable — dev-login 404s unless apps/web is in
-development against the Auth emulator, and the token it mints is emulator-signed,
-so `@react-native-firebase/auth` has to be pointed at that same emulator or the
-token is rejected. `src/config/dev.ts` derives the emulator address from
-`EXPO_PUBLIC_WEB_URL`'s host on :9099 rather than asking for a second address;
-override with `EXPO_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST` when that breaks down —
-notably behind the https tunnel Phase 2's OAuth callback needs, which cannot be
-derived from (`useEmulator()` only parses `http://host:port`).
+`EXPO_PUBLIC_USE_FIREBASE_EMULATOR` is now only a statement about the *stack*,
+not about anything the app does with Firebase: the route 404s unless apps/web is
+running in development against the emulators, so the flag stops the app offering
+a button that cannot work. There is no client-side emulator wiring left — the
+credential is the same opaque `vps_` session the real flow ends with, and the BFF
+resolves it by record lookup on whichever stack it is pointed at. (Before
+identity phase 4 the route minted an emulator-signed Firebase custom token, which
+is why `src/config/dev.ts` used to derive an Auth-emulator address.)
 
 The button is behind `__DEV__`, a Metro build-time constant, so the branch and
 its `devLogin` import are eliminated from a production bundle.
+
+## Auth
+
+**AT-Proto OAuth is the only sign-in method**, and it is web-brokered: apps/web
+owns the OAuth client (its origin is what the PDS validates against
+`client-metadata.json`), the device drives consent through `expo-web-browser`,
+and the callback deep-links back a one-time code that `POST
+/api/v1/atproto/exchange-code` redeems for a session. The `verifier` — generated
+on-device, sent only over TLS, never in the deep link — is what stops another app
+that registered the `voxpop://` scheme from spending an intercepted code.
+
+What the app holds afterwards is the **opaque `vps_` session token** the BFF
+issued: the same credential apps/web's browser code and apps/public responders
+carry. It lives in `src/auth/session-store.ts`; `api-client` and
+`telephony-client` read it from there for the bearer, and **no component ever
+builds an `Authorization` header**.
+
+There is **no Firebase client SDK** in this app (identity phase 4). It used to be
+the session — the OAuth handoff ended in `signInWithCustomToken` and every
+request carried a Firebase ID token. `@react-native-firebase/auth` is now banned
+by the import firewall; `@react-native-firebase/app` stays, but only because
+`expo-notifications` needs the FCM config from `google-services.json`. Rationale
+and the phased plan: [`docs/mobile-identity-cutover.md`](../../docs/mobile-identity-cutover.md).
+
+A **401 is terminal**: an opaque session has nothing to refresh, so the clients
+clear it and `AuthProvider` routes back to the login screen. Sign-out calls
+`POST /api/v1/auth/otp/revoke` before clearing, so it ends the session
+server-side rather than only forgetting it locally.
 
 ## Develop
 

@@ -1,4 +1,4 @@
-import auth from '@react-native-firebase/auth';
+import { clearSession, getSessionToken } from '@/auth/session-store';
 import { ApiError } from './api-error';
 import { unwrapEnvelope } from './envelope';
 
@@ -11,6 +11,20 @@ import { unwrapEnvelope } from './envelope';
  *
  * (The telephony service has its own client — see `telephony-client.ts` — since
  * it's a different host with root-mounted paths.)
+ *
+ * ## The bearer, and why a 401 is terminal
+ *
+ * The opaque `vps_` session from `auth/session-store`, which is what every
+ * non-RSC Vox Pop client carries. Identity phase 4 replaced a Firebase ID token
+ * read from `auth().currentUser.getIdToken()`, and with it the force-refresh
+ * retry that used to sit on a 401: an opaque session has nothing to refresh, so
+ * a 401 means it was revoked or expired and the only correct response is to
+ * clear it and let the app fall back to the login screen. Retrying the same
+ * token would just spend a second 401.
+ *
+ * That also makes this module import-safe under vitest — no
+ * `@react-native-firebase` in the graph — which is what the `*-wire.ts` splits
+ * across `src/services/` exist to work around.
  */
 
 const HOST = (process.env.EXPO_PUBLIC_API_URL || 'http://localhost:8091').replace(/\/$/, '');
@@ -27,10 +41,8 @@ const BASE = `${HOST}/api/v1`;
  */
 
 async function getAuthHeaders(): Promise<Record<string, string>> {
-    const user = auth().currentUser;
-    if (!user) return {};
-    const token = await user.getIdToken();
-    return { Authorization: `Bearer ${token}` };
+    const token = await getSessionToken();
+    return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
 async function handleResponse<T>(response: Response): Promise<T> {
@@ -62,10 +74,21 @@ async function handleResponse<T>(response: Response): Promise<T> {
 }
 
 /**
+ * Drop the local session when the server says it is dead.
+ *
+ * Gated on there *being* a session so an unauthenticated call that 401s (a
+ * request that raced sign-out, say) doesn't emit a spurious signed-out event to
+ * every subscriber.
+ */
+async function handleUnauthorized(): Promise<void> {
+    if (await getSessionToken()) await clearSession();
+}
+
+/**
  * Core request function. Auto-prepends the versioned API base path.
  * Paths should be relative, e.g. '/prompts', '/users/me'.
  */
-async function request<T>(path: string, options: RequestInit = {}, retry = true): Promise<T> {
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     const authHeaders = await getAuthHeaders();
     const url = `${BASE}${path}`;
 
@@ -78,20 +101,10 @@ async function request<T>(path: string, options: RequestInit = {}, retry = true)
         },
     });
 
-    // Auto-retry once on 401 with a forced token refresh.
-    // Capped at 1 retry to avoid hammering the server on revoked tokens.
-    if (response.status === 401 && retry && auth().currentUser) {
-        const freshToken = await auth().currentUser!.getIdToken(true);
-        const retryResponse = await fetch(url, {
-            ...options,
-            headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${freshToken}`,
-                ...options.headers,
-            },
-        });
-        return handleResponse<T>(retryResponse);
-    }
+    // No retry: see the module note. The session is cleared so `AuthProvider`
+    // sees the sign-out and routes to /login, rather than every screen showing
+    // its own 401 error state around an account nobody is signed into.
+    if (response.status === 401) await handleUnauthorized();
 
     return handleResponse<T>(response);
 }
@@ -159,8 +172,7 @@ export const apiClient = {
      * `Idempotency-Key`. A retried `POST /prompts` after an ambiguous failure
      * has to carry the same key or it publishes a second prompt (see
      * `lib/create-prompt-flow.ts`). Note `request` spreads `options.headers`
-     * LAST, including on the 401-refresh retry — so this is for extra headers,
-     * not for overriding `Authorization`.
+     * LAST — so this is for extra headers, not for overriding `Authorization`.
      */
     async postData<T>(path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
         const raw = await request<unknown>(path, {
@@ -210,17 +222,7 @@ export const apiClient = {
             body: formData,
         });
 
-        if (response.status === 401 && auth().currentUser) {
-            const freshToken = await auth().currentUser!.getIdToken(true);
-            const retryResponse = await fetch(url, {
-                method: 'POST',
-                headers: {
-                    Authorization: `Bearer ${freshToken}`,
-                },
-                body: formData,
-            });
-            return handleResponse<T>(retryResponse);
-        }
+        if (response.status === 401) await handleUnauthorized();
 
         return handleResponse<T>(response);
     },

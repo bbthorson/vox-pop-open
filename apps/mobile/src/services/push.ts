@@ -31,7 +31,8 @@ import { apiClient } from '@/lib/api-client';
  * dependency and already in `app.json`'s `plugins`, so its
  * `FirebaseMessagingService` is already registered in the manifest and already
  * in the installed build; `@react-native-firebase/messaging` is NOT installed
- * (only `/app` and `/auth` are), and adding it would put a second
+ * (since identity phase 4 only `/app` is, and only for the FCM config this
+ * feature needs — `/auth` went with the migration), and adding it would put a second
  * `FirebaseMessagingService` in the same manifest competing for the same
  * intent — the native-module twin of the two-auth-clients failure the import
  * firewall exists to prevent. `expo-notifications` also carries the pieces this
@@ -174,7 +175,7 @@ export async function registerDeviceToken(token: string): Promise<void> {
  * not have to track whether they have already done it this session.
  *
  * Requires a signed-in session: `apiClient` reads the bearer from
- * `auth().currentUser`, so calling this signed out is a guaranteed 401.
+ * `auth/session-store`, so calling this signed out is a guaranteed 401.
  */
 export async function registerDevice(): Promise<boolean> {
     const token = await getDeviceToken();

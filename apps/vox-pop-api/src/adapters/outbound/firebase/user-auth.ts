@@ -15,22 +15,19 @@ import { getAdminAuth } from '../../../lib/firebase-admin.js';
  * cookie with a JWT the BFF signs itself (`lib/auth/session-jwt.ts`), so it is
  * gone along with the route that called it.
  *
- * `mintCustomToken` survives it, but only for apps/mobile: that app still runs
- * the Firebase client SDK and has something to exchange a custom token for.
- * See `system-atproto-signin.ts`.
- */
-
-/**
- * Mint a `signInWithCustomToken` credential for a uid.
+ * `mintCustomToken` followed it in **identity phase 4**. Its last caller was
+ * `system-atproto-signin.ts`, minting a credential for apps/mobile to redeem
+ * with `signInWithCustomToken`; mobile now carries the same opaque `vps_`
+ * session every other client does, so nothing on the login path signs a token
+ * with Firebase any more. That also retires the
+ * `iam.serviceAccounts.signBlob` grant this file used to require — the BFF's
+ * runtime service account no longer needs Service Account Token Creator for
+ * authentication. (`apps/web`'s dev-only `/api/auth/e2e-login` still calls
+ * `createCustomToken` through its own Admin SDK handle, and is not deployed.)
  *
- * **Ops precondition:** requires the runtime service account to hold
- * `iam.serviceAccounts.signBlob` (role: Service Account Token Creator). The
- * BFF runs on Cloud Run as `firebase-app-hosting-compute@…`; without the role
- * every call here fails in prod.
+ * What remains here is the auth-record lifecycle: creation, phone binding,
+ * deletion, and revocation.
  */
-export async function mintCustomToken(uid: string): Promise<string> {
-    return getAdminAuth().createCustomToken(uid);
-}
 
 /** Create an empty Firebase Auth record and return its uid. */
 export async function createAuthUser(): Promise<string> {

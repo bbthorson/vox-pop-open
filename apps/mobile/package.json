@@ -17,7 +17,6 @@
     "@op-engineering/op-sqlite": "^14.0.0",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-firebase/app": "^23.8.8",
-    "@react-native-firebase/auth": "^23.8.8",
     "@tailwindcss/postcss": "^4.3.3",
     "@tanstack/react-query": "^5.96.2",
     "@vox-pop/shared": "*",
@@ -73,6 +72,7 @@
       }
     }
   },
+  "//@react-native-firebase/app": "Kept after identity phase 4 removed @react-native-firebase/auth. It is NOT for auth — the app authenticates with an opaque `vps_` session (src/auth/session-store.ts). It stays because `expo-notifications` needs the FCM sender config from google-services.json, and the config plugin in app.json is what wires that into the Android build. Removing it breaks push, not sign-in.",
   "//op-sqlite": "op-sqlite v14 has no Expo config plugin — its native build reads this key directly (see android/build.gradle, which walks up from the android dir to the first package.json). app.json previously listed it under `plugins`, which made every prebuild/export fail with PluginError.",
   "op-sqlite": {
     "fts5": true

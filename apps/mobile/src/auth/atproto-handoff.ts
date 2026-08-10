@@ -4,9 +4,9 @@
  * **Kept free of react-native / expo imports on purpose**, same as
  * `config/dev.ts`: vitest runs in a node environment with no React Native
  * transform (see vitest.config.ts), so anything importable here is testable.
- * The orchestration that actually touches `expo-crypto`, `expo-web-browser` and
- * `@react-native-firebase` lives in `atproto-login.ts` and is not unit-tested —
- * the parsing and encoding below is where the edge cases are.
+ * The orchestration that actually touches `expo-crypto` and `expo-web-browser`
+ * lives in `atproto-login.ts` and is not unit-tested — the parsing and encoding
+ * below is where the edge cases are.
  */
 
 /**
@@ -33,9 +33,8 @@ export type CallbackResult =
  *
  * Deliberately a manual parse rather than `new URL()`. React Native's URL
  * polyfill is partial and has historically disagreed with the browser on
- * custom-scheme URLs — the same reason `deriveAuthEmulatorUrl` in
- * `config/dev.ts` uses a regex. Only the query string is needed, and its shape
- * is known because apps/web's callback builds it.
+ * custom-scheme URLs. Only the query string is needed, and its shape is known
+ * because apps/web's callback builds it.
  */
 export function parseCallbackUrl(url: string): CallbackResult {
     const queryStart = url.indexOf('?');

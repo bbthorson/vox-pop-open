@@ -10,21 +10,26 @@ export const dynamic = 'force-dynamic';
  * POST /api/v1/atproto/exchange-code
  *
  * Redeems the one-time code apps/mobile received over the
- * `voxpop://auth/callback` deep link for the Firebase custom token the callback
- * route parked in the BFF's handoff store. The app then calls
- * `signInWithCustomToken`.
+ * `voxpop://auth/callback` deep link for the session token the callback route
+ * parked in the BFF's handoff store. The app writes it to its session store and
+ * carries it as `Authorization: Bearer` from then on.
  *
- * This is the mobile counterpart of `GET /api/v1/atproto/consume-token`, which
- * serves the browser flow off an HttpOnly cookie. A native app can't read that
- * cookie — the in-app browser's jar is not reachable from the app's own
- * `fetch` — hence the code.
+ * Until identity phase 4 the parked value was a Firebase custom token, and the
+ * app finished by calling `signInWithCustomToken`. It now receives the same
+ * opaque `vps_` session every other Vox Pop client carries, so the response
+ * field is `sessionToken` and there is no exchange step left on the device.
+ *
+ * This is the mobile counterpart of the browser login, which finishes with
+ * `Set-Cookie` in the callback itself. A native app can't be served that way —
+ * the in-app browser's jar is not reachable from the app's own `fetch` — hence
+ * the code.
  *
  * ## Why the public face is here and not on the BFF
  *
  * The store itself lives on the BFF (apps/web has no direct Firestore access)
  * behind system-auth. Fronting it here keeps apps/web the single auth origin
  * the mobile app talks to for the whole ceremony, and — more importantly —
- * means the BFF never exposes an unauthenticated endpoint that mints Firebase
+ * means the BFF never exposes an unauthenticated endpoint that hands out
  * sessions. Costs one extra hop on a once-per-login call.
  *
  * ## Authentication
@@ -92,12 +97,20 @@ export async function POST(req: NextRequest) {
         return jsonError('Invalid or expired code', 400);
     }
 
-    const json = (await res.json().catch(() => ({}))) as { data?: { customToken?: string } };
-    const customToken = json.data?.customToken;
-    if (!customToken) {
-        logger.error('[AT Proto] handoff consume returned no custom token');
+    const json = (await res.json().catch(() => ({}))) as {
+        data?: { credential?: string; uid?: string };
+    };
+    const sessionToken = json.data?.credential;
+    const uid = json.data?.uid;
+    if (!sessionToken || !uid) {
+        logger.error('[AT Proto] handoff consume returned an incomplete session');
         return jsonError('Could not complete sign-in', 502);
     }
 
-    return jsonData({ customToken });
+    // `sessionToken` is named for what the app does with it, not for the store's
+    // field: the BFF side is deliberately flavor-agnostic (`credential`), while
+    // this response is the app's contract and should say plainly what it hands
+    // over. `uid` rides along because the app keys local state (onboarding
+    // flags, push registration) on it before any authenticated read returns.
+    return jsonData({ sessionToken, user: { uid } });
 }

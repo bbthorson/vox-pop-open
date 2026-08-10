@@ -115,7 +115,7 @@ describe('/api/v1/system/atproto-handoff/:code', () => {
             const res = await app().request(`/api/v1/system/atproto-handoff/${CODE}`, {
                 method: 'PUT',
                 headers: { 'content-type': 'application/json' },
-                body: JSON.stringify({ customToken: 'tok', verifier: VERIFIER }),
+                body: JSON.stringify({ credential: 'tok', uid: 'u1', verifier: VERIFIER }),
             });
             expect(res.status).toBe(401);
         });
@@ -128,17 +128,17 @@ describe('/api/v1/system/atproto-handoff/:code', () => {
 
     describe('validation', () => {
         it('400s on a code containing a slash', async () => {
-            const res = await put('has%2Fslash', { customToken: 'tok', verifier: VERIFIER });
+            const res = await put('has%2Fslash', { credential: 'tok', uid: 'u1', verifier: VERIFIER });
             expect(res.status).toBe(400);
         });
 
         it('400s on a Firestore-reserved double-underscore-wrapped code', async () => {
-            const res = await put('__reserved__', { customToken: 'tok', verifier: VERIFIER });
+            const res = await put('__reserved__', { credential: 'tok', uid: 'u1', verifier: VERIFIER });
             expect(res.status).toBe(400);
         });
 
         it('400s when the verifier is too short to be unguessable', async () => {
-            const res = await put(CODE, { customToken: 'tok', verifier: 'short' });
+            const res = await put(CODE, { credential: 'tok', uid: 'u1', verifier: 'short' });
             expect(res.status).toBe(400);
         });
 
@@ -150,29 +150,45 @@ describe('/api/v1/system/atproto-handoff/:code', () => {
 
     describe('PUT', () => {
         it('stores the token, the verifier and a resolvable createdAt', async () => {
-            const res = await put(CODE, { customToken: 'custom-token-abc', verifier: VERIFIER });
+            const res = await put(CODE, { credential: 'vps_session-abc', uid: 'u1', verifier: VERIFIER });
             expect(res.status).toBe(200);
 
             const stored = store.get(`${COLLECTION}/${CODE}`);
-            expect(stored).toMatchObject({ customToken: 'custom-token-abc', verifier: VERIFIER });
+            expect(stored).toMatchObject({ credential: 'vps_session-abc', uid: 'u1', verifier: VERIFIER });
             expect(stored?.createdAt).toBeDefined();
         });
     });
 
     describe('consume', () => {
-        it('round-trips the custom token for the matching verifier', async () => {
-            await put(CODE, { customToken: 'custom-token-abc', verifier: VERIFIER });
+        it('round-trips the session credential for the matching verifier', async () => {
+            await put(CODE, { credential: 'vps_session-abc', uid: 'u1', verifier: VERIFIER });
 
             const res = await consume(CODE, { verifier: VERIFIER });
             expect(res.status).toBe(200);
+            // `uid` rides along because the app keys local state on it before
+            // any authenticated read returns one — see the store's module note.
             expect(await res.json()).toEqual({
                 success: true,
-                data: { customToken: 'custom-token-abc' },
+                data: { credential: 'vps_session-abc', uid: 'u1' },
             });
         });
 
+        it('404s a document missing its uid rather than handing back a partial session', async () => {
+            // Both or neither: a session the app cannot key its onboarding flag
+            // or push registration to fails later, and less legibly, than
+            // failing here.
+            store.set(`${COLLECTION}/${CODE}`, {
+                credential: 'vps_session-abc',
+                verifier: VERIFIER,
+                createdAt: { toMillis: () => Date.now() },
+            });
+
+            const res = await consume(CODE, { verifier: VERIFIER });
+            expect(res.status).toBe(404);
+        });
+
         it('404s the second time — the code is single-use', async () => {
-            await put(CODE, { customToken: 'custom-token-abc', verifier: VERIFIER });
+            await put(CODE, { credential: 'vps_session-abc', uid: 'u1', verifier: VERIFIER });
 
             expect((await consume(CODE, { verifier: VERIFIER })).status).toBe(200);
 
@@ -190,7 +206,7 @@ describe('/api/v1/system/atproto-handoff/:code', () => {
             // The scheme-hijack case: another app intercepted the deep link and
             // presents the code without the secret. It must not be able to burn
             // the code and lock the real app out.
-            await put(CODE, { customToken: 'custom-token-abc', verifier: VERIFIER });
+            await put(CODE, { credential: 'vps_session-abc', uid: 'u1', verifier: VERIFIER });
 
             const attacker = await consume(CODE, { verifier: 'wrong-but-long-enough-verifier-value-here' });
             expect(attacker.status).toBe(404);
@@ -201,7 +217,7 @@ describe('/api/v1/system/atproto-handoff/:code', () => {
 
         it('404s and deletes an expired code', async () => {
             store.set(`${COLLECTION}/${CODE}`, {
-                customToken: 'custom-token-abc',
+                credential: 'vps_session-abc',
                 verifier: VERIFIER,
                 createdAt: { toMillis: () => Date.now() - 121_000 },
             });
@@ -213,7 +229,7 @@ describe('/api/v1/system/atproto-handoff/:code', () => {
 
         it('fails closed when createdAt is missing — indeterminate age is expired', async () => {
             store.set(`${COLLECTION}/${CODE}`, {
-                customToken: 'custom-token-abc',
+                credential: 'vps_session-abc',
                 verifier: VERIFIER,
             });
 

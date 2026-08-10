@@ -50,11 +50,19 @@ function makeState(payload: Record<string, unknown>): string {
     return Buffer.from(JSON.stringify({ mode: 'login-mobile', ...payload })).toString('base64url');
 }
 
-function signinOk(customToken = 'custom-token-abc'): Response {
-    return new Response(JSON.stringify({ success: true, data: { customToken, uid: 'u1' } }), {
+function signinOk(uid = 'u1'): Response {
+    return new Response(JSON.stringify({ success: true, data: { uid, isNewUser: false } }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
     });
+}
+
+/** A 200 from `POST /system/auth/browser-session` — the `vps_` session mint. */
+function sessionOk(token = 'vps_session-abc'): Response {
+    return new Response(
+        JSON.stringify({ success: true, data: { token, expiresAt: '2026-09-08T00:00:00.000Z' } }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
 }
 
 function handoffOk(): Response {
@@ -62,6 +70,14 @@ function handoffOk(): Response {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
     });
+}
+
+/** The three system calls a successful mobile callback makes, in order. */
+function happyPath(): void {
+    fetchMock
+        .mockResolvedValueOnce(signinOk())
+        .mockResolvedValueOnce(sessionOk())
+        .mockResolvedValueOnce(handoffOk());
 }
 
 function request(query: string): NextRequest {
@@ -80,7 +96,7 @@ describe('GET /api/v1/atproto/callback/mobile', () => {
     it('deep-links the one-time code on success', async () => {
         const state = makeState({ handle: 'brad.bsky.social', verifier: VERIFIER });
         mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
-        fetchMock.mockResolvedValueOnce(signinOk()).mockResolvedValueOnce(handoffOk());
+        happyPath();
 
         const url = deepLink(await GET(request(`code=abc&state=${state}`)));
 
@@ -96,7 +112,7 @@ describe('GET /api/v1/atproto/callback/mobile', () => {
         // is not enough — it is needed at both ends.
         const state = makeState({ handle: 'brad.bsky.social', verifier: VERIFIER });
         mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
-        fetchMock.mockResolvedValueOnce(signinOk()).mockResolvedValueOnce(handoffOk());
+        happyPath();
 
         await GET(request(`code=abc&state=${state}`));
 
@@ -110,7 +126,7 @@ describe('GET /api/v1/atproto/callback/mobile', () => {
         // the whole binding would be worthless.
         const state = makeState({ handle: 'brad.bsky.social', verifier: VERIFIER });
         mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
-        fetchMock.mockResolvedValueOnce(signinOk()).mockResolvedValueOnce(handoffOk());
+        happyPath();
 
         const res = await GET(request(`code=abc&state=${state}`));
 
@@ -167,15 +183,52 @@ describe('GET /api/v1/atproto/callback/mobile', () => {
     it('sends the verifier to the BFF handoff store, not to the app', async () => {
         const state = makeState({ handle: 'brad.bsky.social', verifier: VERIFIER });
         mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
-        fetchMock.mockResolvedValueOnce(signinOk()).mockResolvedValueOnce(handoffOk());
+        happyPath();
 
         await GET(request(`code=abc&state=${state}`));
 
-        const [url, init] = fetchMock.mock.calls[1];
+        const [url, init] = fetchMock.mock.calls[2];
         expect(String(url)).toContain('/api/v1/system/atproto-handoff/');
         expect((init as RequestInit).method).toBe('PUT');
         const body = JSON.parse((init as RequestInit).body as string);
         expect(body.verifier).toBe(VERIFIER);
-        expect(body.customToken).toBe('custom-token-abc');
+        expect(body.credential).toBe('vps_session-abc');
+    });
+
+    it('parks the opaque session, and never asks for a Firebase custom token', async () => {
+        // Identity phase 4. The app no longer runs the Firebase client SDK, so a
+        // custom token would be a credential nothing on the device can redeem —
+        // and minting one still costs the `signBlob` grant this migration
+        // retired.
+        const state = makeState({ handle: 'brad.bsky.social', verifier: VERIFIER });
+        mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
+        happyPath();
+
+        await GET(request(`code=abc&state=${state}`));
+
+        const [signinUrl, signinInit] = fetchMock.mock.calls[0];
+        expect(String(signinUrl)).toContain('/api/v1/system/atproto/signin');
+        expect(JSON.parse((signinInit as RequestInit).body as string)).not.toHaveProperty(
+            'mintCustomToken',
+        );
+
+        const [sessionUrl, sessionInit] = fetchMock.mock.calls[1];
+        expect(String(sessionUrl)).toContain('/api/v1/system/auth/browser-session');
+        expect(JSON.parse((sessionInit as RequestInit).body as string)).toEqual({ uid: 'u1' });
+    });
+
+    it('deep-links an error when the session mint fails, without storing a code', async () => {
+        const state = makeState({ handle: 'brad.bsky.social', verifier: VERIFIER });
+        mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
+        fetchMock
+            .mockResolvedValueOnce(signinOk())
+            .mockResolvedValueOnce(new Response('nope', { status: 503 }));
+
+        const url = deepLink(await GET(request(`code=abc&state=${state}`)));
+
+        expect(url.searchParams.get('error')).toBe('upstream_503');
+        // A code parked against no credential is a sign-in that can only fail
+        // later, at the point where the user has the least context.
+        expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 });

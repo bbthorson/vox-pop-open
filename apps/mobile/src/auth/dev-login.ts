@@ -1,6 +1,6 @@
-import auth from '@react-native-firebase/auth';
 import { z } from 'zod';
-import { AUTH_EMULATOR_URL, DEV_LOGIN_CONFIGURED, WEB_URL } from '@/config/dev';
+import { DEV_LOGIN_CONFIGURED, WEB_URL } from '@/config/dev';
+import { saveSession } from './session-store';
 
 /**
  * `__DEV__`-only sign-in against apps/web's dev-login route.
@@ -11,11 +11,18 @@ import { AUTH_EMULATOR_URL, DEV_LOGIN_CONFIGURED, WEB_URL } from '@/config/dev';
  * exercise end-to-end because the PDS has to reach the callback. The rest of
  * the app — the replies inbox, prompts, relationships, settings — needs nothing
  * from it except *a signed-in user*.
- * `apps/web/src/app/api/auth/dev-login/route.ts` returns its `customToken` in
- * the JSON body (line 113), not only as a session cookie, which is exactly the
- * credential `signInWithCustomToken` takes. Combined with
- * `VOXPOP_ANTIPHONY_STUB=true` in `npm run dev:stack`, that puts the app in
- * front of real seeded prompts and replies without standing up a tunnel first.
+ * `apps/web/src/app/api/auth/dev-login/route.ts` returns its `sessionToken` in
+ * the JSON body, not only as a cookie, which is exactly the credential this app
+ * carries. Combined with `VOXPOP_ANTIPHONY_STUB=true` in `npm run dev:stack`,
+ * that puts the app in front of real seeded prompts and replies without
+ * standing up a tunnel first.
+ *
+ * **This was broken between identity phase 2 and phase 4.** The route used to
+ * answer with `customToken`; phase 2 stopped returning it (apps/web had nothing
+ * left to exchange one for) without a change here, so this parsed for a key that
+ * no longer existed and every dev login failed on the shape check. Phase 4 gave
+ * it `sessionToken` — the same credential the real flow ends with, which is the
+ * property worth keeping: the shortcut is the ceremony, never the credential.
  *
  * **Scope.** The route signs in as one fixed test user — uid
  * `dev-test-user-001`, handle `devtester` — which is the same user
@@ -35,37 +42,18 @@ import { AUTH_EMULATOR_URL, DEV_LOGIN_CONFIGURED, WEB_URL } from '@/config/dev';
  *
  * Parsed rather than cast — the route is dev-only and nothing type-checks the
  * two ends against each other, so a rename on the web side should surface as a
- * clear parse failure and not as `signInWithCustomToken(undefined)`.
+ * clear parse failure and not as a session saved with an `undefined` token.
+ * That is not hypothetical: see the phase-2 breakage in the module note.
  */
 const DevLoginResponseSchema = z.object({
     status: z.literal('success'),
-    customToken: z.string().min(1),
+    sessionToken: z.string().min(1),
     user: z.object({
         uid: z.string().min(1),
         handle: z.string(),
+        phoneNumber: z.string().nullable().optional(),
     }),
 });
-
-let emulatorConnected = false;
-
-/**
- * Point `@react-native-firebase/auth` at the local Auth emulator.
- *
- * **Call ordering is load-bearing.** The native Firebase SDKs want the emulator
- * configured before the auth instance is otherwise used, so this runs at module
- * scope from `AuthContext.tsx` — ahead of the `onAuthStateChanged` subscription
- * the provider registers on mount — rather than lazily when the dev-login
- * button is pressed. Doing it on the button press would mean the very first
- * auth call had already gone to production.
- *
- * A no-op unless `EXPO_PUBLIC_USE_FIREBASE_EMULATOR=true` resolves an address.
- */
-export function connectDevAuthEmulator(): void {
-    if (emulatorConnected || AUTH_EMULATOR_URL === null) return;
-    emulatorConnected = true;
-    auth().useEmulator(AUTH_EMULATOR_URL);
-    console.log(`[dev-login] Firebase Auth pointed at emulator ${AUTH_EMULATOR_URL}`);
-}
 
 /**
  * Sign in as the seeded dev user.
@@ -112,9 +100,10 @@ export async function devLogin(): Promise<void> {
         throw new Error('Dev login returned an unexpected response shape.');
     }
 
-    // The token is emulator-signed, so this only verifies if
-    // `connectDevAuthEmulator()` already ran. It did — AuthContext calls it at
-    // module scope, and DEV_LOGIN_CONFIGURED is false without an address.
-    await auth().signInWithCustomToken(parsed.data.customToken);
-    console.log(`[dev-login] Signed in as ${parsed.data.user.handle} (${parsed.data.user.uid})`);
+    const { sessionToken, user } = parsed.data;
+    await saveSession({
+        token: sessionToken,
+        user: { uid: user.uid, phoneNumber: user.phoneNumber ?? null },
+    });
+    console.log(`[dev-login] Signed in as ${user.handle} (${user.uid})`);
 }

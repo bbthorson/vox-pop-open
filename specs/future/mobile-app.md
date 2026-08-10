@@ -671,6 +671,39 @@ near-term design doesn't foreclose it.
   the BFF returns verbatim. **Not yet a decision** — recorded so nobody builds the prompt-count gate
   against a plan that is on its way out. See [`docs/feature-gates.md`](../../docs/feature-gates.md).
 
+- **2026-08-09:** **The Firebase client SDK is out of apps/mobile — identity phase 4.** The app was
+  the last consumer of `sessionVerifier`'s Firebase-ID-token branch (the docblock also named
+  apps/embed, which was simply wrong: embed ships no Firebase dependency and never authenticates in
+  the iframe). It now carries the **opaque `vps_` session** every other Vox Pop client carries.
+  *Why `vps_` and not the BFF-signed session JWT the 2026-08-08 identity work gave apps/web:* the
+  JWT's one advantage is **offline verification**, which exists to serve the RSC gate on every
+  protected page render — nothing on a handset verifies anything offline, since every mobile request
+  crosses the network to the BFF regardless. What comes attached to the JWT is actively wrong here: a
+  15-minute TTL renewed by a rotating refresh family with reuse detection, against a client that
+  flushes an op-sqlite outbox from several concurrent requests on resume, and whose renewal has no
+  `middleware.ts`-shaped chokepoint to live in. *What it cost to keep:* a `checkRevoked` round trip
+  to the Firebase Auth backend on **every authenticated request**, the
+  `iam.serviceAccounts.signBlob` grant kept alive for one code path, and — the largest one — a test
+  firewall, since `apiClient` importing `@react-native-firebase/auth` made every BFF-calling service
+  unloadable under vitest (the reason `account-wire.ts` / `voicemail-wire.ts` / `prompt-wire.ts`
+  exist as split-out pure halves). *Mechanism:* the AT-Proto ceremony is **unchanged** — same
+  web-brokered handoff, same verifier, same deep link — only the last two steps moved. apps/web's
+  callback stops asking `system/atproto/signin` for a custom token, calls the existing
+  `/system/auth/browser-session` with the uid it already has, and parks the `vps_` token (plus the
+  uid, which the app needs for the onboarding flag table and push registration before any read
+  returns it) in the handoff store; `exchange-code` answers `{ sessionToken, user: { uid } }`.
+  **No new BFF endpoint.** *Consequences:* a 401 is terminal (nothing to refresh — the force-refresh
+  retries are deleted, and the client clears the session so the app routes to /login); sign-out now
+  calls `POST /auth/otp/revoke` and actually ends the session server-side, where `auth().signOut()`
+  only forgot it locally; `@react-native-firebase/app` **stays** because `expo-notifications` needs
+  the FCM config from `google-services.json`, so this removes two npm deps and one native auth SDK,
+  not Firebase from the device. *Storage is AsyncStorage, deliberately:* RNFirebase persisted its
+  refresh token in unencrypted SharedPreferences, so this is parity, and moving to
+  `expo-secure-store` is a real improvement that should land as its own change where the native
+  build can be verified. *Also fixed in passing:* mobile's dev-login had been broken since identity
+  phase 2, which stopped returning the `customToken` it parsed for. Full argument and the phased
+  plan: [`docs/mobile-identity-cutover.md`](../../docs/mobile-identity-cutover.md).
+
 - **2026-08-09:** **apps/mobile can record.** Audio capture (`expo-audio`) plus the create-prompt
   flow shipped — a modal composer off the Prompts tab, uploading via `POST /api/v1/audio/upload`
   and writing through `POST /api/v1/prompts`. Two consequences worth noting here: the recording is

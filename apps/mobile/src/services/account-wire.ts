@@ -4,9 +4,14 @@ import { z } from 'zod';
  * Account & security wire shapes — the pure half of `account.ts`.
  *
  * Split for the same reason as `voicemail-wire.ts` / `prompt-wire.ts`: the
- * service module imports `apiClient`, which reaches
- * `@react-native-firebase/auth`, and vitest has no React Native transform (see
- * vitest.config.ts). Everything worth asserting on lives here.
+ * service module imports `apiClient`, and the parsing is what is worth asserting
+ * on. **The original reason is gone** — `apiClient` used to reach
+ * `@react-native-firebase/auth`, which vitest cannot load (no React Native
+ * transform, see vitest.config.ts), so the split was the only way to test any of
+ * this. Identity phase 4 put the bearer in `auth/session-store`, whose one
+ * native dependency is a mockable key-value API, so `apiClient` is now directly
+ * testable (`lib/api-client.test.ts`). The split stays because a narrow schema
+ * module is still the right shape, not because it is forced.
  *
  * Only the organizations list needs a shape. The other two calls this screen
  * makes — `POST /atproto/disconnect` and `POST /users/me/delete` — both answer

@@ -49,8 +49,8 @@ function makeMobileState(payload: Record<string, unknown>): string {
 const VERIFIER = 'aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5bC7dE9f';
 
 /** A 200 from `POST /system/atproto/signin`. */
-function signinOk(customToken = 'custom-token-abc'): Response {
-    return new Response(JSON.stringify({ success: true, data: { customToken, uid: 'u1' } }), {
+function signinOk(uid = 'u1'): Response {
+    return new Response(JSON.stringify({ success: true, data: { uid, isNewUser: false } }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
     });
@@ -179,8 +179,24 @@ describe('GET /api/v1/atproto/callback', () => {
             return GET(req);
         }
 
-        it('stores the token under a fresh code and deep-links it to the app', async () => {
-            fetchMock.mockResolvedValueOnce(signinOk()).mockResolvedValueOnce(handoffOk());
+        /** The `vps_` mint that sits between sign-in and the handoff store. */
+        const mobileSessionOk = () =>
+            new Response(
+                JSON.stringify({
+                    success: true,
+                    data: { token: 'vps_session-abc', expiresAt: new Date().toISOString() },
+                }),
+                { status: 200, headers: { 'Content-Type': 'application/json' } },
+            );
+
+        const mobileHappyPath = () =>
+            fetchMock
+                .mockResolvedValueOnce(signinOk())
+                .mockResolvedValueOnce(mobileSessionOk())
+                .mockResolvedValueOnce(handoffOk());
+
+        it('stores the session under a fresh code and deep-links it to the app', async () => {
+            mobileHappyPath();
 
             const res = await callWithState(
                 makeMobileState({ handle: 'brad.bsky.social', verifier: VERIFIER }),
@@ -194,22 +210,23 @@ describe('GET /api/v1/atproto/callback', () => {
             const code = new URL(location).searchParams.get('code');
             expect(code).toBeTruthy();
 
-            const [handoffUrl, handoffInit] = fetchMock.mock.calls[1];
+            const [handoffUrl, handoffInit] = fetchMock.mock.calls[2];
             expect(handoffUrl).toBe(
                 `http://bff.test/api/v1/system/atproto-handoff/${encodeURIComponent(code as string)}`,
             );
             expect((handoffInit as RequestInit).method).toBe('PUT');
             expect(JSON.parse((handoffInit as RequestInit).body as string)).toEqual({
-                customToken: 'custom-token-abc',
+                credential: 'vps_session-abc',
+                uid: 'u1',
                 verifier: VERIFIER,
             });
 
-            // The custom token itself must never reach the deep link.
-            expect(location).not.toContain('custom-token-abc');
+            // The session itself must never reach the deep link.
+            expect(location).not.toContain('vps_session-abc');
         });
 
         it('ignores a redirect target smuggled into state — the deep link is hardcoded', async () => {
-            fetchMock.mockResolvedValueOnce(signinOk()).mockResolvedValueOnce(handoffOk());
+            mobileHappyPath();
 
             const res = await callWithState(
                 makeMobileState({
@@ -367,10 +384,14 @@ describe('GET /api/v1/atproto/callback', () => {
 
             await callWithState(loginState());
 
-            // The BFF sign-in is told NOT to mint a custom token: apps/web has
-            // nothing to exchange one for since phase 2.
+            // The sign-in route issues no credential to anybody since phase 4 —
+            // apps/web never asked for one, and the flag it used to send is gone
+            // rather than sent as `false`.
             const signinCall = fetchMock.mock.calls[0];
-            expect(JSON.parse(signinCall[1].body).mintCustomToken).toBe(false);
+            expect(JSON.parse(signinCall[1].body)).toEqual({
+                did: 'did:plc:abc',
+                handle: 'brad.bsky.social',
+            });
 
             const sessionCall = fetchMock.mock.calls[1];
             expect(sessionCall[0]).toContain('/api/v1/system/auth/session');

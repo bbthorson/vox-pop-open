@@ -3,6 +3,7 @@ import { getAtprotoOAuthClient } from '@/lib/atproto/client';
 import {
     atprotoSystemBase,
     deepLinkRedirect,
+    mintMobileSession,
     signInWithAtprotoDid,
     storeHandoffCode,
 } from '@/lib/atproto/mobile-handoff';
@@ -121,15 +122,20 @@ export async function GET(req: NextRequest) {
                     return deepLinkRedirect({ error: 'missing_verifier' });
                 }
 
-                // `true`: apps/mobile runs the Firebase client SDK and redeems
-                // the custom token with `signInWithCustomToken`. The browser
-                // branch below asks for no such token — see `signInWithAtprotoDid`.
-                const result = await signInWithAtprotoDid(did, handle, true);
-                if (!result.ok || !result.customToken) {
+                const result = await signInWithAtprotoDid(did, handle);
+                if (!result.ok || !result.uid) {
                     return deepLinkRedirect({ error: result.reason ?? 'signin_failed' });
                 }
 
-                const stored = await storeHandoffCode(result.customToken, verifier);
+                // The opaque `vps_` session the app carries as its bearer —
+                // same credential apps/web's browser code uses. Identity phase 4
+                // replaced the Firebase custom token that used to be parked here.
+                const minted = await mintMobileSession(result.uid);
+                if (!minted.ok || !minted.token) {
+                    return deepLinkRedirect({ error: minted.reason ?? 'session_failed' });
+                }
+
+                const stored = await storeHandoffCode({ credential: minted.token, uid: result.uid }, verifier);
                 if (!stored.ok || !stored.code) {
                     return deepLinkRedirect({ error: stored.reason ?? 'handoff_failed' });
                 }

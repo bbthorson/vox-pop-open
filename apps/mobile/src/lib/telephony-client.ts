@@ -1,4 +1,4 @@
-import auth from '@react-native-firebase/auth';
+import { clearSession, getSessionToken } from '@/auth/session-store';
 import { ApiError } from './api-client';
 import { unwrapEnvelope } from './envelope';
 
@@ -14,10 +14,16 @@ import { unwrapEnvelope } from './envelope';
  *     (`/users/me/call-forwarding`, not `/api/v1/users/me/...`), so we don't
  *     auto-prepend `/api/v1` here.
  *
- * The auth + 401-retry plumbing is duplicated from `api-client.ts`
- * intentionally — it's ~25 lines, and consolidating into a shared `authedFetch`
- * isn't worth the refactor surface. If a third per-service client appears (e.g.
- * a direct relationships-service client), factor it then.
+ * The auth plumbing is duplicated from `api-client.ts` intentionally — it's a
+ * dozen lines, and consolidating into a shared `authedFetch` isn't worth the
+ * refactor surface. If a third per-service client appears (e.g. a direct
+ * relationships-service client), factor it then.
+ *
+ * Both clients carry the same credential: the opaque `vps_` session from
+ * `auth/session-store`, which telephony's own `requireAuth` resolves through the
+ * BFF. Identity phase 4 replaced a Firebase ID token here too, and with it the
+ * force-refresh-on-401 retry — an opaque session has nothing to refresh, so a
+ * 401 clears it and the app returns to the login screen.
  */
 
 // Strip trailing slash so paths like `/users/me/...` don't yield double-slash
@@ -29,10 +35,8 @@ const HOST = (process.env.EXPO_PUBLIC_TELEPHONY_URL || 'http://localhost:8081').
 const FETCH_TIMEOUT_MS = 15_000;
 
 async function getAuthHeaders(): Promise<Record<string, string>> {
-    const user = auth().currentUser;
-    if (!user) return {};
-    const token = await user.getIdToken();
-    return { Authorization: `Bearer ${token}` };
+    const token = await getSessionToken();
+    return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
 async function handleResponse<T>(response: Response): Promise<T> {
@@ -53,7 +57,7 @@ async function handleResponse<T>(response: Response): Promise<T> {
     return response.json();
 }
 
-async function request<T>(path: string, options: RequestInit = {}, retry = true): Promise<T> {
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     const authHeaders = await getAuthHeaders();
     const url = `${HOST}${path}`;
 
@@ -77,27 +81,10 @@ async function request<T>(path: string, options: RequestInit = {}, retry = true)
         clearTimeout(timer);
     }
 
-    // Same auto-retry-on-401 pattern as api-client.ts. Fresh controller + timer
-    // for the retry so its budget is independent of the first attempt's.
-    if (response.status === 401 && retry && auth().currentUser) {
-        const freshToken = await auth().currentUser!.getIdToken(true);
-        const retryController = new AbortController();
-        const retryTimer = setTimeout(() => retryController.abort(), FETCH_TIMEOUT_MS);
-        try {
-            const retryResponse = await fetch(url, {
-                ...options,
-                signal: retryController.signal,
-                headers: {
-                    'Content-Type': 'application/json',
-                    Authorization: `Bearer ${freshToken}`,
-                    ...options.headers,
-                },
-            });
-            return handleResponse<T>(retryResponse);
-        } finally {
-            clearTimeout(retryTimer);
-        }
-    }
+    // Same 401 handling as api-client.ts: clear, don't retry. Gated on there
+    // being a session so a call that raced sign-out doesn't emit a second
+    // signed-out event.
+    if (response.status === 401 && (await getSessionToken())) await clearSession();
 
     return handleResponse<T>(response);
 }

@@ -202,6 +202,7 @@ Read these architectural and setup documents to understand different parts of th
 
 ### 4. Setup, Operations & Health
 *   **Local Dev Stack Configuration**: Read `docs/local-dev.md`
+*   **apps/mobile off the Firebase client SDK (identity phase 4, executed)**: Read `docs/mobile-identity-cutover.md`
 *   **apps/web → Cloudflare Workers cutover (planned, not executed)**: Read `docs/apps-web-cloudflare-cutover.md`
 *   **Feature Gates (Paid features registry)**: Read `docs/feature-gates.md`
 *   **Tech Debt & Drift Registry**: Read `docs/tech-debt.md`

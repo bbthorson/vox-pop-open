@@ -16,9 +16,14 @@ import voxPop from '../../eslint-rules/index.mjs';
  * file and hide its sibling. The other half of each package is written for a
  * browser running Next.js: it imports the Firebase **JS** SDK, `next/*`,
  * `firebase-admin`, or the DOM. Any of those resolve happily at typecheck time
- * and then blow up in Hermes — or, worse, quietly pull the entire Firebase JS
- * SDK into a bundle that already ships `@react-native-firebase`, giving the app
- * two auth clients that don't share a session.
+ * and then blow up in Hermes — or, worse, quietly pull an entire second auth
+ * client into the bundle.
+ *
+ * Since identity phase 4 the firewall also bans `@react-native-firebase/auth`
+ * outright. The app authenticates with the opaque `vps_` session in
+ * `src/auth/session-store.ts`; a reintroduced Firebase auth client would be a
+ * second session nothing on the server accepts (`sessionVerifier` stopped taking
+ * ID tokens in the same phase).
  *
  * So the rules below are the enforcement half of that arrangement: **a path
  * mapping in tsconfig is not permission to import anything under it.** What is
@@ -109,9 +114,16 @@ const bannedPaths = [
 /** Whole subtrees that are never importable, matched gitignore-style. */
 const bannedPatterns = [
     {
-        group: ['firebase', 'firebase/*', 'firebase-admin', 'firebase-admin/*'],
+        group: [
+            'firebase',
+            'firebase/*',
+            'firebase-admin',
+            'firebase-admin/*',
+            '@react-native-firebase/auth',
+            '@react-native-firebase/auth/*',
+        ],
         message:
-            'Mobile uses @react-native-firebase (the native SDK), not the Firebase JS SDK. Shipping both gives the app two auth clients that do not share a session, and firebase-admin cannot run on a device at all.',
+            'Identity phase 4 took Firebase Auth off the device. The session is the opaque `vps_` token in src/auth/session-store.ts — read it with getSessionToken(), and never build a bearer header in a component. (The Firebase JS SDK and firebase-admin were never importable here either: the JS SDK is browser-shaped, and firebase-admin cannot run on a device at all.)',
     },
     {
         group: ['next', 'next/*'],
@@ -128,7 +140,7 @@ const bannedPatterns = [
             '@vox-pop/web-auth/services/**',
         ],
         message:
-            'This is the browser half of @vox-pop/web-auth: Firebase JS SDK wiring, the reCAPTCHA verifier (a DOM-only prerequisite of web phone auth), and React DOM components. Mobile implements MobileAuthPort over @react-native-firebase in src/auth/. Only ports/auth-port, lib/phone-format and lib/auth/auth-error-messages are importable.',
+            'This is the browser half of @vox-pop/web-auth: Firebase JS SDK wiring, the reCAPTCHA verifier (a DOM-only prerequisite of web phone auth), and React DOM components. Mobile has its own session handling in src/auth/. Only ports/auth-port, lib/phone-format and lib/auth/auth-error-messages are importable.',
     },
     {
         group: [

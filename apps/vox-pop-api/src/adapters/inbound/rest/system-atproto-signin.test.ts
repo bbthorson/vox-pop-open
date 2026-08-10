@@ -4,11 +4,11 @@ import { ConflictError } from 'shared/errors';
 /**
  * Tests for `POST /api/v1/system/atproto/signin` (Stream 4 F7 A2).
  *
- * System-auth-gated. Two flows:
- *   - Existing user (findUserByDid hits) → mint a custom token, isNewUser
- *     false. No writes.
+ * System-auth-gated. Two flows, neither of which issues a credential (identity
+ * phase 4 — the caller takes the uid and mints separately):
+ *   - Existing user (findUserByDid hits) → uid, isNewUser false. No writes.
  *   - New user → createUser → ensureUserStub → claim a handle (with
- *     collision fallback) → link identity → mint token, isNewUser true.
+ *     collision fallback) → link identity → uid, isNewUser true.
  *
  * On failure after the Auth user is created, the route best-effort cleans
  * up the orphan (Auth user + Firestore docs) so the DID can be retried. It
@@ -31,8 +31,13 @@ vi.mock('../../outbound/firebase/user-identity-write.js', () => ({
 }));
 
 // The Firebase Auth calls reach `getAdminAuth()` through the real
-// `user-auth.js` store, which is deliberately left unmocked so these three
-// still assert the SDK-level calls the route ultimately makes.
+// `user-auth.js` store, which is deliberately left unmocked so these still
+// assert the SDK-level calls the route ultimately makes.
+//
+// `createCustomToken` is mocked but never expected to fire: identity phase 4
+// took the custom-token mint off this route, and asserting that the SDK method
+// is untouched is what keeps the `signBlob` grant genuinely retired rather than
+// merely unused today.
 const createUser = vi.fn();
 const createCustomToken = vi.fn();
 const deleteUser = vi.fn();
@@ -101,16 +106,18 @@ describe('POST /api/v1/system/atproto/signin', () => {
             success: true,
             data: { uid: 'existing-uid', isNewUser: false },
         });
-        // Identity phase 2: apps/web has nothing to exchange a custom token
-        // for, so minting one is pure risk. Off unless asked for.
+        // This route issues no credential to anybody. Both callers take the uid
+        // and mint separately — see the module note.
         expect(createCustomToken).not.toHaveBeenCalled();
         expect(createUser).not.toHaveBeenCalled();
         expect(ensureUserStub).not.toHaveBeenCalled();
     });
 
-    it('existing user: mints a custom token when mintCustomToken is set (apps/mobile)', async () => {
+    it('ignores a legacy mintCustomToken flag rather than honouring it', async () => {
+        // A caller that predates identity phase 4 must not be able to talk this
+        // route back into minting a Firebase credential. Zod strips the unknown
+        // key; the assertion is that nothing downstream reads it.
         findUserByDid.mockResolvedValueOnce('existing-uid');
-        createCustomToken.mockResolvedValueOnce('custom-token-existing');
 
         const res = await post(
             JSON.stringify({ did: 'did:plc:abc', handle: 'brad.bsky.social', mintCustomToken: true }),
@@ -119,9 +126,9 @@ describe('POST /api/v1/system/atproto/signin', () => {
         expect(res.status).toBe(200);
         expect(await res.json()).toEqual({
             success: true,
-            data: { uid: 'existing-uid', isNewUser: false, customToken: 'custom-token-existing' },
+            data: { uid: 'existing-uid', isNewUser: false },
         });
-        expect(createCustomToken).toHaveBeenCalledWith('existing-uid');
+        expect(createCustomToken).not.toHaveBeenCalled();
     });
 
     it('new user: creates auth user, claims handle, links identity', async () => {
@@ -156,7 +163,6 @@ describe('POST /api/v1/system/atproto/signin', () => {
         updateUserProfile
             .mockRejectedValueOnce(new ConflictError('Handle is already taken'))
             .mockResolvedValueOnce(undefined);
-        createCustomToken.mockResolvedValueOnce('custom-token-new');
 
         const res = await post(validBody);
 
@@ -182,7 +188,6 @@ describe('POST /api/v1/system/atproto/signin', () => {
         createUser.mockResolvedValueOnce({ uid: 'new-uid' });
         ensureUserStub.mockResolvedValueOnce(true);
         updateUserProfile.mockResolvedValueOnce(undefined);
-        createCustomToken.mockResolvedValueOnce('custom-token-new');
 
         const res = await post(
             JSON.stringify({ did: 'did:plc:abc', handle: 'handle.bsky.social' }),

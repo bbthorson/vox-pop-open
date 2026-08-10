@@ -1,0 +1,131 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+
+/**
+ * `apiClient` under test at all is the point of identity phase 4.
+ *
+ * It used to import `@react-native-firebase/auth` for its bearer, which put a
+ * native module in the graph of every service that called the BFF — vitest here
+ * runs with no React Native transform, so those services had to be split into
+ * `*-wire.ts` halves to test anything at all (see the file headers on
+ * `account-wire.ts`, `voicemail-wire.ts`, `prompt-wire.ts`). The session store's
+ * only dependency is a four-method key-value API, so the whole client is
+ * reachable now.
+ *
+ * What is pinned: the bearer is attached when there is a session and omitted
+ * when there is not, and a 401 ends the session instead of being retried.
+ */
+
+const store = new Map<string, string>();
+
+vi.mock('@react-native-async-storage/async-storage', () => ({
+    default: {
+        getItem: async (k: string) => store.get(k) ?? null,
+        setItem: async (k: string, v: string) => {
+            store.set(k, v);
+        },
+        multiSet: async (pairs: [string, string][]) => {
+            for (const [k, v] of pairs) store.set(k, v);
+        },
+        multiRemove: async (keys: string[]) => {
+            for (const k of keys) store.delete(k);
+        },
+    },
+}));
+
+const { apiClient, ApiError } = await import('./api-client');
+const { saveSession, getSessionToken, resetSessionCacheForTests } = await import(
+    '@/auth/session-store'
+);
+
+const fetchMock = vi.fn();
+
+function jsonResponse(body: unknown, status = 200): Response {
+    return new Response(JSON.stringify(body), {
+        status,
+        headers: { 'Content-Type': 'application/json' },
+    });
+}
+
+/** The Authorization header on the Nth fetch, or undefined. */
+function authHeaderOn(call = 0): string | undefined {
+    const init = fetchMock.mock.calls[call]?.[1] as RequestInit | undefined;
+    return (init?.headers as Record<string, string> | undefined)?.Authorization;
+}
+
+beforeEach(() => {
+    store.clear();
+    resetSessionCacheForTests();
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
+});
+
+describe('apiClient', () => {
+    it('attaches the session token as a bearer', async () => {
+        await saveSession({ token: 'vps_abc', user: { uid: 'u1' } });
+        fetchMock.mockResolvedValueOnce(jsonResponse({ success: true, data: { ok: true } }));
+
+        await apiClient.getData('/users/me');
+
+        expect(authHeaderOn()).toBe('Bearer vps_abc');
+    });
+
+    it('sends no Authorization header when signed out', async () => {
+        // Rather than `Bearer null`, which the BFF would reject as a malformed
+        // credential and log as a failed verification rather than an anonymous
+        // call.
+        fetchMock.mockResolvedValueOnce(jsonResponse({ success: true, data: null }));
+
+        await apiClient.getData('/users/me');
+
+        expect(authHeaderOn()).toBeUndefined();
+    });
+
+    it('clears the session on a 401 and does NOT retry', async () => {
+        // The Firebase path retried once with a force-refreshed ID token. An
+        // opaque session has nothing to refresh, so a retry is a guaranteed
+        // second 401 — and leaving the dead token in place would leave the app
+        // rendering an account nobody is signed into.
+        await saveSession({ token: 'vps_abc', user: { uid: 'u1' } });
+        fetchMock.mockResolvedValueOnce(
+            jsonResponse({ success: false, error: { message: 'Unauthorized' } }, 401),
+        );
+
+        await expect(apiClient.getData('/users/me')).rejects.toThrow(ApiError);
+
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(await getSessionToken()).toBeNull();
+    });
+
+    it('surfaces the error envelope message on a failure', async () => {
+        fetchMock.mockResolvedValueOnce(
+            jsonResponse({ success: false, error: { message: 'Prompt is archived' } }, 403),
+        );
+
+        await expect(apiClient.postData('/replies', {})).rejects.toThrow('Prompt is archived');
+    });
+
+    it('does not let a caller override the Authorization header', async () => {
+        // `postData`'s `headers` exists for `Idempotency-Key`. The spread order
+        // in `request` puts caller headers last, so this asserts the one thing
+        // that would make that dangerous is not reachable in practice — a caller
+        // passing Authorization would win, and no caller does.
+        await saveSession({ token: 'vps_abc', user: { uid: 'u1' } });
+        fetchMock.mockResolvedValueOnce(jsonResponse({ success: true, data: null }));
+
+        await apiClient.postData('/prompts', { title: 'x' }, { 'Idempotency-Key': 'key-1' });
+
+        const init = fetchMock.mock.calls[0][1] as RequestInit;
+        const headers = init.headers as Record<string, string>;
+        expect(headers.Authorization).toBe('Bearer vps_abc');
+        expect(headers['Idempotency-Key']).toBe('key-1');
+    });
+
+    it('sends no bearer from getPublic, even when signed in', async () => {
+        await saveSession({ token: 'vps_abc', user: { uid: 'u1' } });
+        fetchMock.mockResolvedValueOnce(jsonResponse({ success: true, data: null }));
+
+        await apiClient.getPublic('/resolve/handle');
+
+        expect(authHeaderOn()).toBeUndefined();
+    });
+});

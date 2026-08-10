@@ -28,8 +28,8 @@ import { logger } from '../../../lib/logger.js';
  * ## Fail-closed on indeterminate age
  *
  * Every store here holds credential material — DPoP keypairs, PKCE verifiers,
- * Firebase custom tokens. A document whose `createdAt` is missing or malformed
- * has unknown age, and unknown age is treated as expired rather than returned.
+ * session tokens. A document whose `createdAt` is missing or malformed has
+ * unknown age, and unknown age is treated as expired rather than returned.
  * Both the state and handoff readers apply this.
  *
  * TTL is enforced on read, with no background sweep: expired entries can never
@@ -195,7 +195,18 @@ export async function deleteOAuthSession(key: string): Promise<void> {
 
 // ---------------------------------------------------------------------------
 // Mobile handoff store — `atproto_handoff_codes`, doc id = the one-time code.
-// Shape: { customToken: <string>, verifier: <string>, createdAt: <Timestamp> }.
+// Shape: { credential, uid, verifier: <string>, createdAt: <Timestamp> }.
+//
+// `credential` was `customToken` until identity phase 4. The parked value is now
+// the opaque `vps_` session apps/mobile carries as its bearer, so the field is
+// named for its role rather than for one issuer — see `system-atproto-handoff.ts`.
+//
+// `uid` rides along because the app needs it locally the moment it signs in (the
+// onboarding flag table and the push registration are both keyed by uid) and
+// `GET /users/me` answers with the PII-stripped `ProfileView`. It is not a
+// secret — it is an opaque Firebase Auth id, useless without the credential
+// stored beside it — and carrying it here costs one field against an extra
+// authenticated round trip inside the login flow.
 // ---------------------------------------------------------------------------
 
 /**
@@ -215,20 +226,26 @@ function verifierMatches(stored: unknown, presented: string): boolean {
     return timingSafeEqual(a, b);
 }
 
-/** Park a custom token against a one-time code, stamping `createdAt` for the TTL. */
+export interface HandoffEntry {
+    credential: string;
+    uid: string;
+}
+
+/** Park a session credential against a one-time code, stamping `createdAt` for the TTL. */
 export async function writeHandoffCode(
     code: string,
-    entry: { customToken: string; verifier: string },
+    entry: HandoffEntry & { verifier: string },
 ): Promise<void> {
     await getAdminDb().collection(HANDOFF_COLLECTION).doc(code).set({
-        customToken: entry.customToken,
+        credential: entry.credential,
+        uid: entry.uid,
         verifier: entry.verifier,
         createdAt: FieldValue.serverTimestamp(),
     });
 }
 
 /**
- * Redeem a code, returning the custom token exactly once. Null covers missing,
+ * Redeem a code, returning the credential exactly once. Null covers missing,
  * expired, already-consumed and wrong-verifier alike — the route collapses
  * them into one response so this can't become an oracle telling an attacker
  * whether a stolen code is still live.
@@ -237,7 +254,10 @@ export async function writeHandoffCode(
  * property of this store, and two concurrent redemptions of the same code
  * would otherwise both observe the doc and both return the token.
  */
-export async function consumeHandoffCode(code: string, verifier: string): Promise<string | null> {
+export async function consumeHandoffCode(
+    code: string,
+    verifier: string,
+): Promise<HandoffEntry | null> {
     const db = getAdminDb();
     const ref = db.collection(HANDOFF_COLLECTION).doc(code);
 
@@ -265,6 +285,11 @@ export async function consumeHandoffCode(code: string, verifier: string): Promis
         }
 
         tx.delete(ref);
-        return typeof data.customToken === 'string' ? data.customToken : null;
+        // Both or neither: a half-written document would hand the app a session
+        // it cannot key its local state to, which fails later and less legibly
+        // than failing here.
+        return typeof data.credential === 'string' && typeof data.uid === 'string'
+            ? { credential: data.credential, uid: data.uid }
+            : null;
     });
 }

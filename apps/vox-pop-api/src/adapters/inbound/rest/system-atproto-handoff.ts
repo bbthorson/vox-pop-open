@@ -11,23 +11,31 @@ import { errorEnvelope } from '../../../lib/error-envelope.js';
  * System-auth one-time-code store for the **mobile** AT Proto login handoff,
  * mounted at `/api/v1/system/atproto-handoff/:code`.
  *
- *   PUT  /:code          — store `{ customToken, verifier }` for a new code.
- *   POST /:code/consume  — redeem `{ verifier }` → `{ customToken }`, once.
+ *   PUT  /:code          — store `{ credential, uid, verifier }` for a new code.
+ *   POST /:code/consume  — redeem `{ verifier }` → `{ credential, uid }`, once.
  *
  * **Requires system-auth, NOT user-auth.** The only caller is apps/web: its
- * `/api/v1/atproto/callback` writes the code, and its public
+ * `/api/v1/atproto/callback/mobile` writes the code, and its public
  * `/api/v1/atproto/exchange-code` route redeems it on the mobile app's behalf.
- * There is deliberately no public route here — this store hands out Firebase
- * custom tokens, and an unauthenticated endpoint on the BFF that mints sessions
+ * There is deliberately no public route here — this store hands out live
+ * sessions, and an unauthenticated endpoint on the BFF that hands out sessions
  * is exactly the surface we don't want.
+ *
+ * ## What `credential` is
+ *
+ * The opaque `vps_` session token apps/mobile carries as its bearer, minted by
+ * `POST /system/auth/browser-session`. Until identity phase 4 it was a Firebase
+ * custom token, which the app exchanged via `signInWithCustomToken`; the field
+ * was renamed with the flavor because the store never cared which kind it was
+ * holding, and the old name made it look like it did.
  *
  * ## Why this exists
  *
- * The web login flow parks its custom token in an HttpOnly cookie that the
- * `/complete-atproto-login` page reads back. A native app can't do that: the
- * in-app browser's cookie jar is not reachable from the app's own `fetch`. So
- * the callback stashes the token here and sends the app a short-lived code over
- * the `voxpop://auth/callback` deep link, which the app then exchanges.
+ * The web login flow completes server-side and answers with `Set-Cookie`. A
+ * native app can't use that: the in-app browser's cookie jar is not reachable
+ * from the app's own `fetch`. So the callback stashes the session here and sends
+ * the app a short-lived code over the `voxpop://auth/callback` deep link, which
+ * the app then exchanges.
  *
  * ## The verifier
  *
@@ -40,7 +48,7 @@ import { errorEnvelope } from '../../../lib/error-envelope.js';
  *
  * It is stored in the clear on purpose. Hashing would protect nothing: the very
  * document an attacker would have to read to learn the verifier already holds
- * the custom token itself.
+ * the session token itself.
  *
  * ## Storage
  *
@@ -72,7 +80,13 @@ const CodeSchema = z
 const VERIFIER_MIN_LENGTH = 32;
 
 const PutBodySchema = z.object({
-    customToken: z.string().min(1).max(4096),
+    credential: z.string().min(1).max(4096),
+    /**
+     * The account the credential belongs to. Handed back on consume because the
+     * app needs it locally at sign-in and no read it makes returns it — see the
+     * note in `atproto-oauth-store.ts`.
+     */
+    uid: z.string().min(1).max(128),
     verifier: z.string().min(VERIFIER_MIN_LENGTH).max(512),
 });
 
@@ -104,7 +118,8 @@ app.put('/:code', requireSystemAuth(), async (c) => {
     }
 
     await writeHandoffCode(codeResult.data, {
-        customToken: validation.data.customToken,
+        credential: validation.data.credential,
+        uid: validation.data.uid,
         verifier: validation.data.verifier,
     });
 
@@ -133,9 +148,9 @@ app.post('/:code/consume', requireSystemAuth(), async (c) => {
         );
     }
 
-    const customToken = await consumeHandoffCode(code, validation.data.verifier);
+    const entry = await consumeHandoffCode(code, validation.data.verifier);
 
-    if (!customToken) {
+    if (!entry) {
         // One response for missing / expired / already-consumed / wrong
         // verifier alike. Distinguishing them would turn this into an oracle
         // that tells an attacker holding a stolen code whether it is still
@@ -143,7 +158,7 @@ app.post('/:code/consume', requireSystemAuth(), async (c) => {
         return c.json(errorEnvelope(c, 'Invalid or expired code'), 404);
     }
 
-    return c.json({ success: true, data: { customToken } });
+    return c.json({ success: true, data: { credential: entry.credential, uid: entry.uid } });
 });
 
 export { app as systemAtprotoHandoffRoute };

@@ -2,22 +2,22 @@
  * Local-development configuration.
  *
  * Everything here exists to serve the `__DEV__` dev-login button on the sign-in
- * screen (see `src/auth/dev-login.ts`). That button lets Phases 3–6 — the
- * replies inbox, prompts, relationships, settings — be built and demoed against
- * real seeded data without standing up a tunnel for the AT-Proto OAuth flow
- * every time.
+ * screen (see `src/auth/dev-login.ts`). That button lets the replies inbox,
+ * prompts, relationships and settings be built and demoed against real seeded
+ * data without standing up a tunnel for the AT-Proto OAuth flow every time.
  *
- * **Kept free of react-native imports on purpose.** The URL derivation below is
- * the part with edge cases worth pinning, and vitest here runs in a node
- * environment with no React Native transform (see vitest.config.ts). Anything
- * that touches `@react-native-firebase` or `__DEV__` lives in the auth module
- * instead, which keeps this file testable.
+ * ## What used to be here
+ *
+ * `deriveAuthEmulatorUrl` / `AUTH_EMULATOR_URL`, which fed
+ * `auth().useEmulator()` so the Firebase custom token the dev-login route minted
+ * would verify against the local Auth emulator rather than production. Identity
+ * phase 4 took the Firebase client SDK out of the app entirely — dev-login now
+ * receives the same opaque `vps_` session the real flow ends with, and the BFF
+ * resolves it by Firestore record on whichever stack it is pointed at. There is
+ * no client-side emulator wiring left to do.
  */
 
 import { WEB_URL } from './app';
-
-/** The Firebase Auth emulator's port, per firebase.json's `emulators.auth`. */
-const AUTH_EMULATOR_PORT = 9099;
 
 /**
  * Re-exported from `config/app.ts`, where it now lives — the apps/web origin
@@ -27,75 +27,26 @@ const AUTH_EMULATOR_PORT = 9099;
 export { WEB_URL };
 
 /**
- * Mirrors apps/web's `NEXT_PUBLIC_USE_FIREBASE_EMULATOR`. Opt-in rather than
- * inferred, because a dev build pointed at a deployed BFF and real Firebase is
- * a legitimate setup — silently redirecting its auth traffic at a
- * non-existent emulator would break sign-in with a confusing network error.
+ * Mirrors apps/web's `NEXT_PUBLIC_USE_FIREBASE_EMULATOR`.
+ *
+ * Now purely a statement about the *stack* the app is pointed at, not about
+ * anything this app does with Firebase: `apps/web/src/app/api/auth/dev-login`
+ * 404s unless it is running in development against the emulators, so a dev-login
+ * attempt without it is a guaranteed failure worth refusing locally.
+ *
+ * Opt-in rather than inferred, because a dev build pointed at a deployed BFF is
+ * a legitimate setup, and it should not offer a button that cannot work.
  */
 export const USE_FIREBASE_EMULATOR = process.env.EXPO_PUBLIC_USE_FIREBASE_EMULATOR === 'true';
 
 /**
- * Derive the Auth emulator's URL from the apps/web origin.
- *
- * `npm run dev:stack` runs the emulators, the BFF and apps/web on one machine,
- * so the host that serves apps/web is the host that serves the emulator. Reusing
- * `EXPO_PUBLIC_WEB_URL` means there is one address to get right instead of two —
- * and the LAN-IP-not-localhost rule only has to be learned once.
- *
- * Two things constrain the output:
- *
- * 1. **`http://` only.** `auth().useEmulator()` parses with
- *    `/^http:\/\/([\w\d-.]+):(\d+)$/` and throws otherwise. So an `https` web
- *    origin — which is what the AT-Proto sign-in flow's ngrok/cloudflared tunnel
- *    needs, since the PDS has to reach the OAuth callback — cannot be derived
- *    from. That returns
- *    `null` here, and the explicit override is the way through.
- * 2. **Any port on the input is discarded**, not preserved: apps/web is :3000,
- *    the emulator is :9099.
- *
- * Note that RNFirebase itself remaps `localhost`/`127.0.0.1` to `10.0.2.2` on
- * Android so the *emulator* case works unattended; that remap does not apply to
- * our own `fetch` calls, which is the other half of why a LAN IP is the correct
- * value to configure.
- *
- * @param webUrl   the apps/web origin, e.g. `http://192.168.1.10:3000`
- * @param override an explicit `host:port` or full URL, wins outright
- * @returns a `http://host:port` URL, or null when neither source yields one
- */
-export function deriveAuthEmulatorUrl(webUrl: string, override?: string): string | null {
-    const explicit = (override ?? '').trim();
-    if (explicit.length > 0) {
-        // Accept both `host:port` (the shape of FIREBASE_AUTH_EMULATOR_HOST
-        // everywhere else in the repo) and a full `http://host:port`.
-        const normalized = /^https?:\/\//.test(explicit) ? explicit : `http://${explicit}`;
-        return /^http:\/\/[\w.-]+:\d+$/.test(normalized) ? normalized : null;
-    }
-
-    // Deliberately a regex and not `new URL()`. React Native's URL polyfill is
-    // partial and has historically disagreed with the browser on `hostname` for
-    // bare-IP origins; this only needs the host, and the shape is known.
-    const match = /^http:\/\/([\w.-]+)(?::\d+)?$/.exec(webUrl.trim());
-    if (!match) return null;
-    return `http://${match[1]}:${AUTH_EMULATOR_PORT}`;
-}
-
-/** Resolved once at module load; `null` when no usable emulator address exists. */
-export const AUTH_EMULATOR_URL = USE_FIREBASE_EMULATOR
-    ? deriveAuthEmulatorUrl(WEB_URL, process.env.EXPO_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST)
-    : null;
-
-/**
  * Whether dev-login can work at all.
  *
- * All three conditions are the route's own preconditions, not ours:
- * `apps/web/src/app/api/auth/dev-login/route.ts` returns 404 unless it is
- * running in development against the Auth emulator, and the custom token it
- * mints is signed by that emulator — so a client pointed at production Firebase
- * would reject it. There is no configuration where two of these three are
- * useful.
+ * Both conditions are the route's own preconditions, not ours: it needs to be
+ * reachable, and it returns 404 unless apps/web is running in development
+ * against the emulators.
  *
  * This is *not* gated on `__DEV__`; that belongs at the call site, where Metro's
  * dead-code elimination can strip the branch from a production bundle.
  */
-export const DEV_LOGIN_CONFIGURED =
-    WEB_URL.length > 0 && USE_FIREBASE_EMULATOR && AUTH_EMULATOR_URL !== null;
+export const DEV_LOGIN_CONFIGURED = WEB_URL.length > 0 && USE_FIREBASE_EMULATOR;

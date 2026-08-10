@@ -29,6 +29,20 @@ const TEST_USER = {
  * holds the signing key — so there is no local shortcut to fabricate one, and
  * pretending otherwise would mean dev-login exercising a different auth path
  * than production. `npm run dev:stack` brings the BFF up anyway.
+ *
+ * ## It also serves apps/mobile, which needs the token in the BODY
+ *
+ * A native app cannot use the cookies: `Set-Cookie` is per-origin and the app
+ * is not a browser on this one. So the response repeats the opaque `vps_`
+ * session as `sessionToken`, which is exactly the credential the real mobile
+ * login ends with (`/api/v1/atproto/exchange-code`) — the shortcut is the
+ * ceremony, never the credential.
+ *
+ * It used to return `customToken` for the same purpose. Phase 2 dropped that
+ * field without a mobile-side change, so `apps/mobile/src/auth/dev-login.ts`
+ * had been parsing for a key that was no longer there — dev login on the
+ * handset was broken from that merge until identity phase 4 restored a field it
+ * can actually use.
  */
 export async function POST(request: NextRequest) {
     // We check NEXT_PUBLIC_USE_FIREBASE_EMULATOR because FIREBASE_AUTH_EMULATOR_HOST
@@ -95,9 +109,13 @@ export async function POST(request: NextRequest) {
 
         const response = NextResponse.json({
             status: 'success',
+            // For apps/mobile — see the module note. Harmless to the browser
+            // caller, which reads the cookies and ignores the body.
+            sessionToken: credentials.browserToken,
             user: {
                 uid: TEST_USER.uid,
                 handle: TEST_USER.handle,
+                phoneNumber: TEST_USER.phoneNumber,
             },
         });
 

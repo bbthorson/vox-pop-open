@@ -1,6 +1,11 @@
 import { NextRequest } from 'next/server';
 import { atprotoMobileRedirectUri, getAtprotoOAuthClient } from '@/lib/atproto/client';
-import { deepLinkRedirect, signInWithAtprotoDid, storeHandoffCode } from '@/lib/atproto/mobile-handoff';
+import {
+    deepLinkRedirect,
+    mintMobileSession,
+    signInWithAtprotoDid,
+    storeHandoffCode,
+} from '@/lib/atproto/mobile-handoff';
 import logger from '@vox-pop/web-api/logger';
 
 export const dynamic = 'force-dynamic';
@@ -8,9 +13,14 @@ export const dynamic = 'force-dynamic';
 /**
  * GET /api/v1/atproto/callback/mobile
  *
- * The OAuth callback for apps/mobile. Mints the Firebase custom token, parks it
- * in the BFF's one-time-code store, and hands the app only the code over the
- * `voxpop://auth/callback` deep link.
+ * The OAuth callback for apps/mobile. Resolves the DID to a uid, mints the
+ * opaque `vps_` session the app will carry, parks it in the BFF's one-time-code
+ * store, and hands the app only the code over the `voxpop://auth/callback` deep
+ * link.
+ *
+ * Identity phase 4 changed what is parked, not how: it was a Firebase custom
+ * token, redeemed on-device with `signInWithCustomToken`. The app no longer runs
+ * the Firebase client SDK, so the session is minted here instead.
  *
  * ## Why this is a separate route rather than a branch on the shared callback
  *
@@ -77,11 +87,16 @@ export async function GET(req: NextRequest) {
         }
 
         const result = await signInWithAtprotoDid(session.did, decoded.handle ?? '');
-        if (!result.ok || !result.customToken) {
+        if (!result.ok || !result.uid) {
             return deepLinkRedirect({ error: result.reason ?? 'signin_failed' });
         }
 
-        const stored = await storeHandoffCode(result.customToken, decoded.verifier);
+        const minted = await mintMobileSession(result.uid);
+        if (!minted.ok || !minted.token) {
+            return deepLinkRedirect({ error: minted.reason ?? 'session_failed' });
+        }
+
+        const stored = await storeHandoffCode({ credential: minted.token, uid: result.uid }, decoded.verifier);
         if (!stored.ok || !stored.code) {
             return deepLinkRedirect({ error: stored.reason ?? 'handoff_failed' });
         }

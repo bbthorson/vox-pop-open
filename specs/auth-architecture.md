@@ -167,10 +167,19 @@ The on-site flow uses `confirmationResult.confirm(code)` as a single atomic oper
 ## Session Management
 
 Identity phase 2 (2026-08-08) replaced the Firebase session cookie with a JWT
-the BFF signs itself. Firebase is no longer an issuer for apps/web creators; it
-survives as a *user directory* (the `users/{uid}` records are still keyed by
-Firebase Auth uid) and as the identity provider for apps/mobile and apps/embed,
-which still run the client SDK.
+the BFF signs itself, and phase 4 (2026-08-09) took the Firebase client SDK out
+of apps/mobile. **Firebase is no longer an issuer of anything the BFF accepts.**
+It survives only as a *user directory* — the `users/{uid}` records are still
+keyed by Firebase Auth uid, and phone numbers are still bound to the Auth record.
+
+`sessionVerifier` now takes exactly two flavors, the session JWT and the opaque
+`vps_` token. The Firebase ID-token branch is gone along with the per-request
+`checkRevoked` round trip to the Firebase Auth backend it paid, and so is the
+`iam.serviceAccounts.signBlob` grant behind the custom token that minted mobile's
+sessions. (An earlier revision of this doc listed apps/embed as a Firebase client
+consumer; that was never true — embed ships no Firebase dependency and never
+authenticates in the iframe.) See
+[`docs/mobile-identity-cutover.md`](../docs/mobile-identity-cutover.md).
 
 ### Three credentials, split by where each is presented
 
@@ -292,15 +301,14 @@ The frontend surfaces (`inbox.voxpop.audio`, `prompts.voxpop.audio`) route their
 | Mechanism | Issued by | Used by | Lifetime |
 | :-- | :-- | :-- | :-- |
 | Session JWT (`__session`) | BFF, Ed25519-signed (host-only on `inbox.voxpop.audio`, `SameSite=lax`) | Dashboard RSC session checks; forwarded by `serverProxy` and accepted by the BFF as a bearer | 15 min, refreshed by middleware |
-| Browser token (`vps_`, bearer) | BFF `POST /system/auth/browser-session` | apps/web + apps/public browser calls to the BFF | 30d, revocable |
-| Firebase ID token (bearer) | Firebase Auth client SDK | apps/mobile + apps/embed calls to the BFF | 1h, auto-refreshed by Firebase |
+| Session token (`vps_`, bearer) | BFF `POST /system/auth/browser-session` | apps/web + apps/public browser calls to the BFF, and **apps/mobile** | 30d, revocable |
 | `ANTIPHONY_SERVICE_TOKEN` | Stored in Secret Manager (shared secret) | BFF-to-Antiphony HTTP request auth (`Authorization: Bearer <token>`) | Permanent (static credential pair) |
 
 ### The BFF ↔ Antiphony Bridge
 
 The BFF acts as an identity seam that prevents user PII from crossing over to the Antiphony core platform:
 
-1. **Client to BFF**: The client hits `api.voxpop.audio` with one of three credential flavors — the Vox Pop session JWT, an opaque `vps_` token, or a Firebase ID token. `sessionVerifier` routes on shape (prefix or JWT `alg`) rather than trying each in turn, and resolves the caller's Firebase User ID (`uid`).
+1. **Client to BFF**: The client hits `api.voxpop.audio` with one of two credential flavors — the Vox Pop session JWT or an opaque `vps_` token. `sessionVerifier` routes on shape (prefix or JWT `alg`) rather than trying each in turn, and resolves the caller's Firebase User ID (`uid`).
 2. **BFF to Antiphony**: The BFF calls `api.antiphony.dev` over HTTP. It authorizes the request using a static service token:
    - `Authorization: Bearer <ANTIPHONY_SERVICE_TOKEN>`
    It passes the user's PII-free identity via custom headers:
@@ -313,8 +321,8 @@ The BFF acts as an identity seam that prevents user PII from crossing over to th
 | Surface | Auth | Notes |
 | :-- | :-- | :-- |
 | **Dashboard RSC** (server-side) | `__session` session JWT via `verifySessionCookie()` | Cookie is host-only on `inbox.voxpop.audio`. RSC reads it directly and verifies it offline against the BFF's JWKS; cross-origin fetches to `api.voxpop.audio` forward it as Bearer. |
-| **Web client** (browser) | `Authorization: Bearer <firebase-id-token>` to BFF | Standard Firebase Auth flow; bearer is the client interface. |
-| **Mobile** (Expo native) | `Authorization: Bearer <firebase-id-token>` to BFF | Bearer-only; no cookies. CORS does not apply to native fetches. |
+| **Web client** (browser) | `Authorization: Bearer <vps_ token>` to BFF | Read from the `vp_browser_token` cookie; no client SDK since identity phase 1. |
+| **Mobile** (Expo native) | `Authorization: Bearer <vps_ token>` to BFF | Bearer-only; no cookies. CORS does not apply to native fetches. Obtained by redeeming the AT-Proto handoff code (identity phase 4). |
 | **Embed** (third-party iframe) | Anonymous upload, then redirect to public capture | Capture runs on `prompts.voxpop.audio` where the user authenticates top-frame. |
 | **Self-hosters** | Pluggable auth in Hono BFF | Self-hosters deploy their own BFF and configure their own `ANTIPHONY_SERVICE_TOKEN` mapped on their Antiphony core instance. |
 

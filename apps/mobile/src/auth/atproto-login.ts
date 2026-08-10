@@ -1,9 +1,9 @@
-import auth from '@react-native-firebase/auth';
 import * as Crypto from 'expo-crypto';
 import * as WebBrowser from 'expo-web-browser';
 import { z } from 'zod';
 import { AUTH_CALLBACK_URL, WEB_URL } from '@/config/app';
 import { encodeVerifier, normalizeHandle, parseCallbackUrl } from './atproto-handoff';
+import { saveSession } from './session-store';
 
 /**
  * AT Protocol sign-in — the mobile app's primary auth path.
@@ -11,16 +11,20 @@ import { encodeVerifier, normalizeHandle, parseCallbackUrl } from './atproto-han
  * **Web-brokered, not native.** The whole OAuth ceremony stays on apps/web,
  * because that is the origin the PDS validates against `client-metadata.json`
  * and the one its `redirect_uris` names. The device drives it through an in-app
- * browser and ends up holding a Firebase custom token, which is what the BFF
- * actually authenticates — it takes Firebase ID tokens, and Antiphony holds the
- * PDS session server-side, so a device-held atproto session would buy nothing.
+ * browser and ends up holding the opaque `vps_` session the BFF issued, which is
+ * what every Vox Pop client authenticates with. Antiphony holds the PDS session
+ * server-side, so a device-held atproto session would buy nothing.
  *
  * ```
  *   handle → POST /api/v1/atproto/authorize-login  → PDS consent
  *          → apps/web callback → one-time code over voxpop://auth/callback
- *          → POST /api/v1/atproto/exchange-code    → custom token
- *          → signInWithCustomToken
+ *          → POST /api/v1/atproto/exchange-code    → session token
+ *          → session-store
  * ```
+ *
+ * Identity phase 4 changed only the last leg. It used to end in a Firebase
+ * custom token and `signInWithCustomToken`; the exchange is now the end of the
+ * flow, with nothing left on the device to redeem.
  *
  * **The verifier is the security of the last leg.** On Android any app can
  * register the `voxpop://` scheme and intercept the deep link. The verifier is
@@ -38,14 +42,17 @@ const VERIFIER_BYTES = 32;
 /**
  * Parsed rather than cast. Nothing type-checks the app against apps/web's route
  * handlers, so a rename on that side should surface as a clear parse failure
- * and not as `signInWithCustomToken(undefined)`.
+ * and not as a session saved with an `undefined` token.
  */
 const AuthorizeResponseSchema = z.object({
     data: z.object({ url: z.string().min(1) }),
 });
 
 const ExchangeResponseSchema = z.object({
-    data: z.object({ customToken: z.string().min(1) }),
+    data: z.object({
+        sessionToken: z.string().min(1),
+        user: z.object({ uid: z.string().min(1) }),
+    }),
 });
 
 /** Distinguishes "the user backed out" from "something broke". */
@@ -165,9 +172,9 @@ export async function signInWithAtproto(rawHandle: string): Promise<AtprotoLogin
         throw new AtprotoLoginError('Sign-in returned an unexpected response.', 'exchange_shape');
     }
 
-    // 4. The token is minted by the same Firebase project the app is pointed at
-    //    — against the emulator in dev (AuthContext wires that at module scope),
-    //    against production otherwise.
-    await auth().signInWithCustomToken(exchange.data.data.customToken);
+    // 4. Persisting the session IS the sign-in. `saveSession` notifies
+    //    `AuthProvider`, which is what moves the app off the login screen.
+    const { sessionToken, user } = exchange.data.data;
+    await saveSession({ token: sessionToken, user: { uid: user.uid } });
     return { status: 'signed-in' };
 }

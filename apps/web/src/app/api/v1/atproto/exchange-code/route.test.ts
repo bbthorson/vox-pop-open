@@ -53,7 +53,7 @@ describe('POST /api/v1/atproto/exchange-code', () => {
 
     it('applies RATE_LIMITS.auth', async () => {
         fetchMock.mockResolvedValueOnce(
-            new Response(JSON.stringify({ success: true, data: { customToken: 'tok' } }), {
+            new Response(JSON.stringify({ success: true, data: { credential: 'tok' } }), {
                 status: 200,
             }),
         );
@@ -73,9 +73,9 @@ describe('POST /api/v1/atproto/exchange-code', () => {
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    it('forwards the code and verifier to the BFF and returns the custom token', async () => {
+    it('forwards the code and verifier to the BFF and returns the session token', async () => {
         fetchMock.mockResolvedValueOnce(
-            new Response(JSON.stringify({ success: true, data: { customToken: 'custom-token-abc' } }), {
+            new Response(JSON.stringify({ success: true, data: { credential: 'vps_session-abc', uid: 'u1' } }), {
                 status: 200,
                 headers: { 'Content-Type': 'application/json' },
             }),
@@ -84,7 +84,12 @@ describe('POST /api/v1/atproto/exchange-code', () => {
         const res = await POST(request({ code: CODE, verifier: VERIFIER }));
 
         expect(res.status).toBe(200);
-        expect(await res.json()).toMatchObject({ data: { customToken: 'custom-token-abc' } });
+        // The BFF store is flavor-agnostic (`credential`); the app's contract
+        // names what it actually receives, and carries the uid it needs to key
+        // local state before any authenticated read returns one.
+        expect(await res.json()).toMatchObject({
+            data: { sessionToken: 'vps_session-abc', user: { uid: 'u1' } },
+        });
 
         const [url, init] = fetchMock.mock.calls[0];
         expect(url).toBe(
