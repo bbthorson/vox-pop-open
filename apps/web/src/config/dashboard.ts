@@ -1,7 +1,7 @@
 // `FILTERS` (all / open / responded) and the `FilterType` it derived went with
 // `DashboardControls`, the only thing that ever read them. The live filter
 // vocabulary is `REPLY_VIEW_OPTIONS` in `config/dashboard-controls.ts`, which
-// `ReplyFeedPanel` feeds to `ListControls`.
+// `ReplyFeedPanel` feeds to the `PanelFilter` in its header.
 export const DASHBOARD_CONFIG = {
     ENGAGEMENT_SCORE: {
         HIGH_THRESHOLD: 7,

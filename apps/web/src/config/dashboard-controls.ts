@@ -1,9 +1,9 @@
-import type { ListControlOption } from '@/components/layout/ListControls';
+import type { ListControlOption } from '@/components/layout/PanelFilter';
 
 /**
- * Per-tab descriptors for the shared `ListControls` bar — the sort options
- * (People, Performance) and filter/view options (Replies) each dashboard tab
- * exposes. Centralized here so the tabs render a consistent control set and the
+ * Per-tab descriptors for the `PanelFilter` pickers in each panel's header —
+ * the sort options (People, Prompts) and filter/view options (Replies) each
+ * dashboard tab exposes. Centralized here so the tabs render a consistent control set and the
  * option lists live in one place. The sort/filter *logic* stays in each panel;
  * these are just the value/label pairs.
  */
@@ -16,9 +16,9 @@ import type { ListControlOption } from '@/components/layout/ListControls';
 export type { PeopleSortKey } from 'shared/types/people';
 export { PEOPLE_SORT_OPTIONS } from 'shared/types/people';
 
-// ── Performance ──────────────────────────────────────────────────────────────
-export type PerformanceSortKey = 'lastReply' | 'created' | 'replies' | 'engagement';
-export const PERFORMANCE_SORT_OPTIONS: readonly (ListControlOption & { value: PerformanceSortKey })[] = [
+// ── Prompts ──────────────────────────────────────────────────────────────
+export type PromptSortKey = 'lastReply' | 'created' | 'replies' | 'engagement';
+export const PROMPT_SORT_OPTIONS: readonly (ListControlOption & { value: PromptSortKey })[] = [
     { value: 'lastReply', label: 'Recent activity' },
     { value: 'created', label: 'Newest' },
     { value: 'replies', label: 'Most replies' },

@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ProfileView, PromptView, ReplyView } from 'shared/types/views';
-import { PerformanceDetailPanel } from './PerformanceDetailPanel';
+import { PromptDetailPanel } from './PromptDetailPanel';
 
 vi.mock('@vox-pop/web-auth/components/auth/use-authenticated-api', () => ({
     useAuthenticatedApi: () => ({ patchData: vi.fn(), getData: vi.fn() }),
@@ -64,10 +64,10 @@ function Wrapper({ children }: { children: React.ReactNode }) {
     return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
 }
 
-describe('PerformanceDetailPanel', () => {
+describe('PromptDetailPanel', () => {
     it('lists the prompt\'s replies (punch-list #6)', () => {
         render(
-            <PerformanceDetailPanel
+            <PromptDetailPanel
                 prompt={makePrompt()}
                 replies={makeReplies()}
                 isLoadingReplies={false}
@@ -83,7 +83,7 @@ describe('PerformanceDetailPanel', () => {
 
     it('shows an empty state rather than a bare list when there are no replies', () => {
         render(
-            <PerformanceDetailPanel
+            <PromptDetailPanel
                 prompt={makePrompt()}
                 replies={[]}
                 isLoadingReplies={false}
@@ -100,7 +100,7 @@ describe('PerformanceDetailPanel', () => {
     // reason `/prompts/new` now lands here instead of on the Replies inbox.
     it('leads with the share callout when the prompt was just published', async () => {
         render(
-            <PerformanceDetailPanel
+            <PromptDetailPanel
                 prompt={makePrompt()}
                 replies={[]}
                 isLoadingReplies={false}
@@ -126,7 +126,7 @@ describe('PerformanceDetailPanel', () => {
 
     it('omits the share callout on an ordinary prompt selection', () => {
         render(
-            <PerformanceDetailPanel
+            <PromptDetailPanel
                 prompt={makePrompt()}
                 replies={[]}
                 isLoadingReplies={false}
@@ -144,7 +144,7 @@ describe('PerformanceDetailPanel', () => {
     it('dismissing the callout calls back so the tab can drop the signal', () => {
         const onDismiss = vi.fn();
         render(
-            <PerformanceDetailPanel
+            <PromptDetailPanel
                 prompt={makePrompt()}
                 replies={[]}
                 isLoadingReplies={false}
@@ -169,7 +169,7 @@ describe('PerformanceDetailPanel', () => {
         vi.spyOn(window.HTMLMediaElement.prototype, 'pause').mockImplementation(vi.fn());
 
         render(
-            <PerformanceDetailPanel
+            <PromptDetailPanel
                 prompt={makePrompt()}
                 replies={makeReplies()}
                 isLoadingReplies={false}
@@ -191,7 +191,7 @@ describe('PerformanceDetailPanel', () => {
 
     it('renders the reply-count metric while replies are still loading', () => {
         render(
-            <PerformanceDetailPanel
+            <PromptDetailPanel
                 prompt={makePrompt()}
                 replies={[]}
                 isLoadingReplies

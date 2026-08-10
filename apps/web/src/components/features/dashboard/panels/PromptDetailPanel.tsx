@@ -17,10 +17,10 @@ import { AudioDot, DOT_SIZE, EditorialMeta } from '@vox-pop/embed-ui';
 import { useAudioPlayback } from '@/hooks/use-audio-playback';
 import { preferredAudioUrl } from '@/lib/reply-audio';
 
-interface PerformanceDetailPanelProps {
+interface PromptDetailPanelProps {
     prompt: PromptView | null;
     /**
-     * The prompt's replies, fetched by `PerformanceTab` (a thread read). Direct
+     * The prompt's replies, fetched by `PromptsTab` (a thread read). Direct
      * replies only — see the reply-list section below for why that can differ
      * from the `Replies` metric.
      */
@@ -40,7 +40,7 @@ interface PerformanceDetailPanelProps {
 }
 
 /**
- * Drill-down view for a single prompt in the Performance tab. Surfaces the
+ * Drill-down view for a single prompt in the Prompts tab. Surfaces the
  * sentiment breakdown as a stacked bar with counts, plus lifecycle controls
  * (archive ↔ activate) and the same share menu used in the list rows.
  *
@@ -48,14 +48,14 @@ interface PerformanceDetailPanelProps {
  * delete surface isn't exposed via the action bar today; treating it as a
  * follow-up keeps this PR's scope tight.
  */
-export function PerformanceDetailPanel({
+export function PromptDetailPanel({
     prompt,
     replies,
     isLoadingReplies,
     onBack,
     justPublished = false,
     onDismissJustPublished,
-}: PerformanceDetailPanelProps) {
+}: PromptDetailPanelProps) {
     const queryClient = useQueryClient();
     const authenticatedApi = useAuthenticatedApi();
     const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
@@ -121,7 +121,11 @@ export function PerformanceDetailPanel({
     return (
         <div className="h-full flex flex-col">
             <PanelHeader
-                title="Prompt"
+                /* The prompt's own title, not the word "Prompt" — see the
+                   note in ReplyDetailPanel. Untitled drafts keep a readable
+                   fallback rather than rendering an empty bar. */
+                title={prompt.record.title || 'Untitled prompt'}
+                titleAs="instance"
                 left={
                     <button
                         type="button"

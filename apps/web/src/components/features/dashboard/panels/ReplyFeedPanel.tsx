@@ -1,16 +1,17 @@
 'use client';
 
-import React, { useCallback } from 'react';
+import React, { useCallback, useState } from 'react';
 import { Inbox, Search, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAudioPlayback } from '@/hooks/use-audio-playback';
 import { preferredAudioUrl } from '@/lib/reply-audio';
 import { PanelHeader } from '@/components/layout/PanelHeader';
-import { ListControls } from '@/components/layout/ListControls';
+import { PanelFilter } from '@/components/layout/PanelFilter';
+import { PanelSearch } from '@/components/layout/PanelSearch';
 import { REPLY_VIEW_OPTIONS, type ReplyFeedView } from '@/config/dashboard-controls';
 /*
  * The composed "View" filter — the (status × readStatus) matrix collapsed into
- * one 4-option Select, mirroring the People + Performance tabs' "one filter"
+ * one 4-option Select, mirroring the People + Prompts tabs' "one filter"
  * header shape. The mapping lives in `shared/types/replies` because apps/mobile
  * renders the same picker (see that module's header). Power users can still hit
  * any (status, readStatus) combination via URL params (?status=&readStatus=),
@@ -115,7 +116,16 @@ export function ReplyFeedPanel({
         [filters, onChangeFilters],
     );
 
+    // Owned here, not inside PanelSearch, so the title and the View picker can
+    // be genuinely unmounted while search is open — see PanelSearch's note.
+    // Seeded open when the tab was deep-linked with a `?q=` already applied
+    // (`RepliesTab`'s `initialSearchQuery`): the field has to show the query
+    // that is visibly filtering the list.
+    const [searchOpen, setSearchOpen] = useState(() => searchQuery.length > 0);
+
     const currentView = replyViewFromFilters(filters);
+    const currentViewLabel =
+        REPLY_VIEW_OPTIONS.find((o) => o.value === currentView)?.label ?? currentView;
     const hasActiveFilters =
         Boolean(filters.promptId) || filters.status !== 'live' || filters.readStatus !== 'all';
     // Multi-prompt accounts get an inline prompt pill on each reply row;
@@ -125,16 +135,6 @@ export function ReplyFeedPanel({
 
     return (
         <div className="flex flex-col h-full">
-            <PanelHeader
-                title="Inbox"
-                search={{
-                    value: searchQuery,
-                    onChange: onSearchQueryChange,
-                    placeholder: 'Search replies…',
-                    ariaLabel: 'Search replies',
-                }}
-            />
-
             {/*
               * No Sort control: oldest-first is not implementable at the BFF —
               * Antiphony has no `order` param, and forward cursor pagination over
@@ -145,15 +145,52 @@ export function ReplyFeedPanel({
               * supports ordering. See tech-debt #9, archived to
               * docs/archive/tech-debt-resolved-2026H1.md.
               */}
-            <ListControls
-                filter={{
-                    id: 'reply-view-select',
-                    label: 'View',
-                    value: currentView,
-                    onChange: (v) => onChangeFilters({ ...filters, ...replyViewToFilters(v as ReplyFeedView) }),
-                    options: REPLY_VIEW_OPTIONS,
-                }}
+            <PanelHeader
+                title={searchOpen ? undefined : 'Inbox'}
+                left={
+                    <PanelSearch
+                        open={searchOpen}
+                        onOpenChange={setSearchOpen}
+                        value={searchQuery}
+                        onChange={onSearchQueryChange}
+                        label="Search Inbox"
+                    />
+                }
+                right={
+                    searchOpen ? undefined : (
+                        <PanelFilter
+                            control={{
+                                id: 'reply-view-select',
+                                label: 'View',
+                                value: currentView,
+                                onChange: (v) => onChangeFilters({ ...filters, ...replyViewToFilters(v as ReplyFeedView) }),
+                                options: REPLY_VIEW_OPTIONS,
+                            }}
+                        />
+                    )
+                }
             />
+
+            {/*
+              * Opening search hides the View picker, but search is still scoped
+              * by it — `RepliesTab` passes `status`/`readStatus` straight into
+              * `useReplySearch`. Hiding the control while it keeps narrowing the
+              * results would be a lie, so the scope comes back as text here for
+              * exactly as long as the picker is gone.
+              */}
+            {isSearchMode && (
+                <div
+                    className="px-4 py-1.5 border-b border-border/50 text-xs text-muted-foreground"
+                    aria-live="polite"
+                    data-testid="reply-search-scope"
+                >
+                    {isSearching
+                        ? 'Searching…'
+                        : `${replies.length} ${replies.length === 1 ? 'result' : 'results'}`}
+                    {' · '}
+                    {currentViewLabel}
+                </div>
+            )}
 
             <div ref={scrollRef} className="flex-1 overflow-y-auto">
                 {isLoading && replies.length === 0 ? (

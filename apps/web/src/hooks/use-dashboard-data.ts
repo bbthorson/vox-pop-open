@@ -4,7 +4,7 @@ import { adaptPrompt, adaptPromptPage, adaptReplyPage } from '@vox-pop/web-api/b
 import { useAuthedInfiniteQuery, useAuthedQuery } from '@/hooks/use-authed-query';
 
 /**
- * The Performance tab's reads, all against the Vox Pop BFF (Stream 4 F7 H).
+ * The Prompts tab's reads, all against the Vox Pop BFF (Stream 4 F7 H).
  * Every response is an Antiphony composed shape and is adapted to the legacy
  * `PromptView`/`ReplyView` the components render — see `bff-reads.ts`.
  */

@@ -7,7 +7,8 @@ import { FlatList, RefreshControl } from 'react-native';
 import { Avatar } from '@/components/Avatar';
 import { DashboardListRow } from '@/components/DashboardListRow';
 import { EmptyState } from '@/components/EmptyState';
-import { ListControls, type ListSelectControl } from '@/components/ListControls';
+import { PanelFilter, type PanelFilterControl } from '@/components/PanelFilter';
+import { PanelSearch } from '@/components/PanelSearch';
 import { PanelHeader } from '@/components/PanelHeader';
 import { Skeleton } from '@/components/Skeleton';
 import { usePeople } from '@/hooks/use-people';
@@ -87,6 +88,9 @@ export default function RelationshipsScreen() {
     const colors = useThemeColors();
     const [sortBy, setSortBy] = useState<PeopleSortKey>('recent');
     const [query, setQuery] = useState('');
+    // Owned here, not inside PanelSearch, so the trailing controls can be
+    // genuinely unmounted while search is open — see PanelSearch's note.
+    const [searchOpen, setSearchOpen] = useState(false);
 
     const { rows, isLoading, isFetching, isError, refetch } = usePeople();
 
@@ -95,7 +99,7 @@ export default function RelationshipsScreen() {
         [rows, query, sortBy],
     );
 
-    const sortControl = useMemo<ListSelectControl>(
+    const sortControl = useMemo<PanelFilterControl>(
         () => ({
             id: 'people-sort-select',
             label: 'Sort',
@@ -171,27 +175,38 @@ export default function RelationshipsScreen() {
         <View className="flex-1 bg-background">
             {/* No `title`: the tab navigator's header already says
                 "Relationships". */}
+            {/* No `title`: the tab navigator's header already says
+                "Relationships", so repeating it would spend a scarce row on
+                nothing. The sort picker and the address-book action share the
+                trailing slot, and both stand down while search is open. */}
             <PanelHeader
-                search={{
-                    value: query,
-                    onChange: setQuery,
-                    placeholder: 'Search people…',
-                    accessibilityLabel: 'Search people',
-                }}
+                left={
+                    <PanelSearch
+                        open={searchOpen}
+                        onOpenChange={setSearchOpen}
+                        value={query}
+                        onChange={setQuery}
+                        label="Search Relationships"
+                    />
+                }
                 right={
-                    <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Address book"
-                        onPress={() => router.push('/contacts')}
-                        hitSlop={12}
-                        className="rounded-full p-1.5 active:bg-accent/10"
-                        testID="open-address-book"
-                    >
-                        <BookUser size={20} color={colors.foreground} />
-                    </Pressable>
+                    searchOpen ? undefined : (
+                        <>
+                            <PanelFilter control={sortControl} />
+                            <Pressable
+                                accessibilityRole="button"
+                                accessibilityLabel="Address book"
+                                onPress={() => router.push('/contacts')}
+                                hitSlop={12}
+                                className="rounded-full p-1.5 active:bg-accent/10"
+                                testID="open-address-book"
+                            >
+                                <BookUser size={20} color={colors.foreground} />
+                            </Pressable>
+                        </>
+                    )
                 }
             />
-            <ListControls sort={sortControl} />
 
             {/* A failed refresh is not an empty roster — keep what is on screen
                 and say so, the same way the inbox does. */}

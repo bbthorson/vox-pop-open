@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, it, expect } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { PromptView, ProfileView } from 'shared/types/views';
-import { PerformanceTab } from './PerformanceTab';
+import { PromptsTab } from './PromptsTab';
 
 function makePrompts(): PromptView[] {
     return [{
@@ -50,20 +50,21 @@ function Wrapper({ children }: { children: React.ReactNode }) {
     return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
 }
 
-describe('PerformanceTab', () => {
+describe('PromptsTab', () => {
     it('renders the 2-pane list + detail layout with prompts from initialPrompts', async () => {
-        render(<PerformanceTab initialPrompts={makePrompts()} />, { wrapper: Wrapper });
+        render(<PromptsTab initialPrompts={makePrompts()} />, { wrapper: Wrapper });
 
-        // List pane renders the prompt + search control.
+        // List pane renders the prompt + search control. Search is collapsed to
+        // a magnifier in the header's leading slot until it is opened.
         expect(await screen.findByText('Prompt One')).toBeDefined();
-        expect(screen.getByLabelText('Search prompts')).toBeDefined();
+        expect(screen.getByLabelText('Search Prompts')).toBeDefined();
     });
 
     it('shows the post-publish share callout for the prompt carrying ?share=1', async () => {
         window.history.replaceState(null, '', '/?tab=prompts&promptId=p-1&share=1');
 
         render(
-            <PerformanceTab initialPrompts={makePrompts()} activePromptId="p-1" justPublished />,
+            <PromptsTab initialPrompts={makePrompts()} activePromptId="p-1" justPublished />,
             { wrapper: Wrapper },
         );
 
@@ -92,7 +93,7 @@ describe('PerformanceTab', () => {
 
         render(
             <QueryClientProvider client={queryClient}>
-                <PerformanceTab
+                <PromptsTab
                     initialPrompts={makePrompts()}
                     activePromptId="p-new"
                     justPublished
@@ -109,7 +110,7 @@ describe('PerformanceTab', () => {
         window.history.replaceState(null, '', '/?tab=prompts&promptId=p-1');
 
         render(
-            <PerformanceTab initialPrompts={makePrompts()} activePromptId="p-1" />,
+            <PromptsTab initialPrompts={makePrompts()} activePromptId="p-1" />,
             { wrapper: Wrapper },
         );
 

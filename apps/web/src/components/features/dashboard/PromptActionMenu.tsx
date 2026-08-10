@@ -18,11 +18,11 @@ interface PromptActionMenuProps {
  * Was a dropdown of three disconnected actions (Copy Link / Embed Code /
  * Share Video) until the distribute step landed. Everything it used to render
  * now lives in one modal, so this component is just the trigger and the
- * post-publish callout in `PerformanceDetailPanel` opens the exact same
+ * post-publish callout in `PromptDetailPanel` opens the exact same
  * surface (tech-debt #4b, archived to
  * `docs/archive/tech-debt-resolved-2026H1.md`).
  *
- * Rendered by the Performance tab's per-row actions (`PerformanceListPanel`).
+ * Rendered by the Prompts tab's per-row actions (`PromptListPanel`).
  * The detail pane deliberately mounts its own `SharePromptDialog` instead of
  * this trigger, so its header action and post-publish callout open a single
  * shared dialog instance.

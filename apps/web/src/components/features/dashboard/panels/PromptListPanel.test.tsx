@@ -2,7 +2,7 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import type { PromptView, ProfileView } from 'shared/types/views';
-import { PerformanceListPanel } from './PerformanceListPanel';
+import { PromptListPanel } from './PromptListPanel';
 
 function makePrompt(opts: {
     id: string;
@@ -39,13 +39,13 @@ function makePrompt(opts: {
     } as unknown as PromptView;
 }
 
-describe('PerformanceListPanel', () => {
+describe('PromptListPanel', () => {
     it('renders rows for each prompt with reply count and aggregate score', () => {
         const prompts = [
             makePrompt({ id: 'a', title: 'Alpha', replyCount: 3, avgEngagementScore: 7.4 }),
             makePrompt({ id: 'b', title: 'Beta', replyCount: 12, avgEngagementScore: 9.0 }),
         ];
-        render(<PerformanceListPanel prompts={prompts} selectedPromptId={null} onSelectPrompt={vi.fn()} />);
+        render(<PromptListPanel prompts={prompts} selectedPromptId={null} onSelectPrompt={vi.fn()} />);
 
         expect(screen.getByText('Alpha')).toBeDefined();
         expect(screen.getByText('Beta')).toBeDefined();
@@ -56,7 +56,7 @@ describe('PerformanceListPanel', () => {
 
     it('omits the engagement segment when avgEngagementScore is null (no enriched replies yet)', () => {
         const prompts = [makePrompt({ id: 'a', title: 'No Data', avgEngagementScore: null })];
-        render(<PerformanceListPanel prompts={prompts} selectedPromptId={null} onSelectPrompt={vi.fn()} />);
+        render(<PromptListPanel prompts={prompts} selectedPromptId={null} onSelectPrompt={vi.fn()} />);
 
         // The invariant: missing data must never render as "0/10", which would
         // imply a real bottom-of-range score. It's now expressed by dropping
@@ -72,7 +72,7 @@ describe('PerformanceListPanel', () => {
         const prompts = [
             makePrompt({ id: 'a', title: 'Contradiction', replyCount: 3, lastReplyAt: null }),
         ];
-        render(<PerformanceListPanel prompts={prompts} selectedPromptId={null} onSelectPrompt={vi.fn()} />);
+        render(<PromptListPanel prompts={prompts} selectedPromptId={null} onSelectPrompt={vi.fn()} />);
 
         expect(screen.getByText('3 replies')).toBeDefined();
         expect(screen.queryByText('No replies yet')).toBeNull();
@@ -81,7 +81,7 @@ describe('PerformanceListPanel', () => {
 
     it('collapses the zero-reply case to a single phrase', () => {
         const prompts = [makePrompt({ id: 'a', title: 'Fresh', replyCount: 0 })];
-        render(<PerformanceListPanel prompts={prompts} selectedPromptId={null} onSelectPrompt={vi.fn()} />);
+        render(<PromptListPanel prompts={prompts} selectedPromptId={null} onSelectPrompt={vi.fn()} />);
 
         // "0 replies · No replies yet" says the same thing twice.
         expect(screen.getByText('No replies yet')).toBeDefined();
@@ -90,7 +90,7 @@ describe('PerformanceListPanel', () => {
 
     it('singularizes a one-reply count', () => {
         const prompts = [makePrompt({ id: 'a', title: 'Single', replyCount: 1 })];
-        render(<PerformanceListPanel prompts={prompts} selectedPromptId={null} onSelectPrompt={vi.fn()} />);
+        render(<PromptListPanel prompts={prompts} selectedPromptId={null} onSelectPrompt={vi.fn()} />);
 
         expect(screen.getByText('1 reply')).toBeDefined();
     });
@@ -102,7 +102,7 @@ describe('PerformanceListPanel', () => {
             avgEngagementScore: 6.5,
             breakdown: { positive: 3, neutral: 1, negative: 2 },
         })];
-        render(<PerformanceListPanel prompts={prompts} selectedPromptId={null} onSelectPrompt={vi.fn()} />);
+        render(<PromptListPanel prompts={prompts} selectedPromptId={null} onSelectPrompt={vi.fn()} />);
 
         // Aria label is the accessible description — the visual bar is purely
         // decorative for sighted users so we assert against the label text.
@@ -115,7 +115,7 @@ describe('PerformanceListPanel', () => {
             title: 'Empty',
             breakdown: { positive: 0, neutral: 0, negative: 0 },
         })];
-        render(<PerformanceListPanel prompts={prompts} selectedPromptId={null} onSelectPrompt={vi.fn()} />);
+        render(<PromptListPanel prompts={prompts} selectedPromptId={null} onSelectPrompt={vi.fn()} />);
 
         // Bar should not render — no visual or accessible label.
         expect(screen.queryByLabelText(/Sentiment:/)).toBeNull();
@@ -123,7 +123,7 @@ describe('PerformanceListPanel', () => {
 
     it('shows an Archived badge for archived prompts', () => {
         const prompts = [makePrompt({ id: 'a', title: 'Old', status: 'archived' })];
-        render(<PerformanceListPanel prompts={prompts} selectedPromptId={null} onSelectPrompt={vi.fn()} />);
+        render(<PromptListPanel prompts={prompts} selectedPromptId={null} onSelectPrompt={vi.fn()} />);
 
         expect(screen.getByText('Archived')).toBeDefined();
     });
@@ -133,9 +133,12 @@ describe('PerformanceListPanel', () => {
             makePrompt({ id: 'a', title: 'Apple pie recipe' }),
             makePrompt({ id: 'b', title: 'Banana bread' }),
         ];
-        render(<PerformanceListPanel prompts={prompts} selectedPromptId={null} onSelectPrompt={vi.fn()} />);
+        render(<PromptListPanel prompts={prompts} selectedPromptId={null} onSelectPrompt={vi.fn()} />);
 
-        fireEvent.change(screen.getByLabelText('Search prompts'), { target: { value: 'APPLE' } });
+        // Search collapses to a magnifier in the header's leading slot; the
+        // field only exists once it is opened.
+        fireEvent.click(screen.getByTestId('panel-search-open'));
+        fireEvent.change(screen.getByLabelText('Search Prompts'), { target: { value: 'APPLE' } });
 
         expect(screen.getByText('Apple pie recipe')).toBeDefined();
         expect(screen.queryByText('Banana bread')).toBeNull();
@@ -144,14 +147,14 @@ describe('PerformanceListPanel', () => {
     it('calls onSelectPrompt when a row is clicked', () => {
         const onSelect = vi.fn();
         const prompts = [makePrompt({ id: 'a', title: 'Clickable' })];
-        render(<PerformanceListPanel prompts={prompts} selectedPromptId={null} onSelectPrompt={onSelect} />);
+        render(<PromptListPanel prompts={prompts} selectedPromptId={null} onSelectPrompt={onSelect} />);
 
         fireEvent.click(screen.getByTestId('performance-row'));
         expect(onSelect).toHaveBeenCalledWith('a');
     });
 
     it('renders an empty state when there are no prompts', () => {
-        render(<PerformanceListPanel prompts={[]} selectedPromptId={null} onSelectPrompt={vi.fn()} />);
+        render(<PromptListPanel prompts={[]} selectedPromptId={null} onSelectPrompt={vi.fn()} />);
 
         expect(screen.getByText('No prompts yet')).toBeDefined();
     });

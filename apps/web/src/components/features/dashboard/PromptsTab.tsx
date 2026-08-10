@@ -5,10 +5,10 @@ import type { PromptView } from 'shared/types/views';
 import { WorkspaceLayout } from '@/components/layout/WorkspaceLayout';
 import { useDashboardData } from '@/hooks/use-dashboard-data';
 import { useUrlSyncedSelection } from '@/hooks/use-url-synced-selection';
-import { PerformanceListPanel } from './panels/PerformanceListPanel';
-import { PerformanceDetailPanel } from './panels/PerformanceDetailPanel';
+import { PromptListPanel } from './panels/PromptListPanel';
+import { PromptDetailPanel } from './panels/PromptDetailPanel';
 
-interface PerformanceTabProps {
+interface PromptsTabProps {
     initialPrompts: PromptView[];
     activePromptId?: string | null;
     /**
@@ -19,7 +19,7 @@ interface PerformanceTabProps {
 }
 
 /**
- * Performance tab — per-prompt analytics + management.
+ * Prompts tab — per-prompt analytics + management.
  *
  * **Ungated during pre-beta build-up.** Will move behind `tier === 'creator_pro'`
  * in the consolidated pre-beta gating pass — see [docs/feature-gates.md](../../../../../../docs/feature-gates.md).
@@ -32,11 +32,11 @@ interface PerformanceTabProps {
  * belt-and-suspenders fallback for the (now unreachable in practice) case
  * where the hook reports empty.
  */
-export function PerformanceTab({
+export function PromptsTab({
     initialPrompts,
     activePromptId: initialPromptId,
     justPublished = false,
-}: PerformanceTabProps) {
+}: PromptsTabProps) {
     const [selectedPromptId, setSelectedPromptId] = useUrlSyncedSelection('promptId', initialPromptId ?? null);
 
     // Which prompt (if any) should lead with the post-publish share callout.
@@ -95,7 +95,7 @@ export function PerformanceTab({
             activeMobilePane={selectedPrompt ? 'detail' : 'list'}
             onEscape={selectedPrompt ? handleClearSelection : undefined}
             listPane={
-                <PerformanceListPanel
+                <PromptListPanel
                     prompts={prompts}
                     selectedPromptId={selectedPromptId}
                     onSelectPrompt={handleSelectPrompt}
@@ -104,7 +104,7 @@ export function PerformanceTab({
                 />
             }
             detailPane={
-                <PerformanceDetailPanel
+                <PromptDetailPanel
                     prompt={selectedPrompt}
                     replies={replies}
                     isLoadingReplies={isLoadingReplies}

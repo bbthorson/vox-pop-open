@@ -4,7 +4,7 @@ import React from 'react';
 
 import { PeoplePageClient } from './PeoplePageClient';
 import { RepliesTab } from './RepliesTab';
-import { PerformanceTab } from './PerformanceTab';
+import { PromptsTab } from './PromptsTab';
 import type { PromptView } from 'shared/types/views';
 import { useDashboardTab } from '@/contexts/DashboardTabContext';
 
@@ -85,7 +85,7 @@ export function UnifiedDashboardClient({
             )}
             <div className={activeTab === 'inbox' ? 'h-full' : 'hidden'}>
                 {/* Inbox tab — the cross-prompt replies feed (component still
-                    named RepliesTab; same follow-up as PerformanceTab below). */}
+                    named RepliesTab; same follow-up as PromptsTab below). */}
                 <RepliesTab
                     initialReplyId={initialReplyId}
                     initialPromptId={activePromptId ?? null}
@@ -97,8 +97,8 @@ export function UnifiedDashboardClient({
             </div>
             <div className={activeTab === 'prompts' ? 'h-full' : 'hidden'}>
                 {/* Prompts tab — the user's prompts list (component still named
-                    PerformanceTab; internal rename is a follow-up). */}
-                <PerformanceTab
+                    PromptsTab; internal rename is a follow-up). */}
+                <PromptsTab
                     initialPrompts={initialPrompts}
                     activePromptId={activePromptId ?? null}
                     justPublished={justPublished}

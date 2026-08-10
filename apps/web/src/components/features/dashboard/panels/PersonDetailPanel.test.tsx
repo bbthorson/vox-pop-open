@@ -125,8 +125,10 @@ describe('PersonDetailPanel', () => {
             mockPost.mockResolvedValue({});
             render(<PersonDetailPanel person={makeUnnamedCaller()} />, { wrapper: Wrapper });
 
-            // Before: nothing to call them by but their number.
-            expect(await screen.findByText('Anonymous')).toBeDefined();
+            // Before: nothing to call them by but their number. Scoped to the
+            // body heading — the panel header now titles itself with the same
+            // label, so a bare text query matches twice.
+            expect(await screen.findByRole('heading', { name: 'Anonymous' })).toBeDefined();
 
             const input = await screen.findByLabelText('Contact name');
             fireEvent.change(input, { target: { value: '  Jane from the meetup  ' } });
@@ -141,8 +143,10 @@ describe('PersonDetailPanel', () => {
             );
 
             // The header re-renders from the same value it just saved, without
-            // waiting for a refetch.
-            expect(await screen.findByText('Jane from the meetup')).toBeDefined();
+            // waiting for a refetch — in both places the label now appears: the
+            // panel header's title and the body heading.
+            expect(await screen.findByRole('heading', { name: 'Jane from the meetup' })).toBeDefined();
+            expect(screen.getAllByText('Jane from the meetup')).toHaveLength(2);
         });
 
         it('does not write when the field is blurred unchanged', async () => {

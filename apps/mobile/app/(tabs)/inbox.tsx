@@ -7,7 +7,8 @@ import { ActivityIndicator, FlatList, RefreshControl } from 'react-native';
 import { Avatar } from '@/components/Avatar';
 import { DashboardListRow } from '@/components/DashboardListRow';
 import { EmptyState } from '@/components/EmptyState';
-import { ListControls, type ListSelectControl } from '@/components/ListControls';
+import { PanelFilter, type PanelFilterControl } from '@/components/PanelFilter';
+import { PanelSearch } from '@/components/PanelSearch';
 import { PanelHeader } from '@/components/PanelHeader';
 import { ReplyActionSheet } from '@/components/ReplyActionSheet';
 import { Skeleton } from '@/components/Skeleton';
@@ -123,6 +124,9 @@ export default function InboxScreen() {
 
     const [filters, setFilters] = useState<InboxFilters>(DEFAULT_INBOX_FILTERS);
     const [searchQuery, setSearchQuery] = useState('');
+    // Owned here, not inside PanelSearch, so the filter pickers can be
+    // genuinely unmounted while search is open — see PanelSearch's note.
+    const [searchOpen, setSearchOpen] = useState(false);
 
     // The row whose action sheet is open, held as the row itself so the sheet's
     // items reflect that voicemail's read-state and status. One sheet for the
@@ -155,8 +159,8 @@ export default function InboxScreen() {
         ];
     }, [prompts]);
 
-    const listControls = useMemo<ListSelectControl[]>(() => {
-        const controls: ListSelectControl[] = [
+    const listControls = useMemo<PanelFilterControl[]>(() => {
+        const controls: PanelFilterControl[] = [
             {
                 id: 'reply-view-select',
                 label: 'View',
@@ -183,6 +187,18 @@ export default function InboxScreen() {
     }, [filters.view, filters.promptId, promptOptions]);
 
     const hasActiveFilters = filters.view !== 'live' || filters.promptId != null;
+
+    // Reads the labels back off the same descriptors that drive the pickers, so
+    // the text shown while they are hidden cannot drift from what they say. On
+    // a multi-prompt account this is "Live · All prompts"; on a single-prompt
+    // one, just "Live".
+    const searchScopeLabel = useMemo(
+        () =>
+            listControls
+                .map((c) => c.options.find((o) => o.value === c.value)?.label ?? c.value)
+                .join(' · '),
+        [listControls],
+    );
 
     const onRefresh = useCallback(() => {
         void feed.refetch();
@@ -276,16 +292,44 @@ export default function InboxScreen() {
     return (
         <View className="flex-1 bg-background">
             {/* No `title`: the tab navigator's header already says "Inbox", so
-                repeating it would spend a scarce row on nothing. */}
+                repeating it would spend a scarce row on nothing — the width
+                goes to the pickers instead, which on a multi-prompt account
+                are two. */}
             <PanelHeader
-                search={{
-                    value: searchQuery,
-                    onChange: setSearchQuery,
-                    placeholder: 'Search replies…',
-                    accessibilityLabel: 'Search replies',
-                }}
+                left={
+                    <PanelSearch
+                        open={searchOpen}
+                        onOpenChange={setSearchOpen}
+                        value={searchQuery}
+                        onChange={setSearchQuery}
+                        label="Search Inbox"
+                    />
+                }
+                right={
+                    searchOpen
+                        ? undefined
+                        : listControls.map((control) => (
+                              <PanelFilter key={control.id} control={control} />
+                          ))
+                }
             />
-            <ListControls filters={listControls} />
+
+            {/* Opening search hides the pickers, but search is still scoped by
+                them — `useReplySearch` takes the same `filters` object the feed
+                does. Hiding a control that keeps narrowing the results would be
+                a lie, so the scope comes back as text for exactly as long as
+                the pickers are gone. */}
+            {search.isSearchMode ? (
+                <View className="border-b border-border px-4 py-1.5">
+                    <Text className="text-xs text-muted-foreground" testID="reply-search-scope">
+                        {search.isSearching
+                            ? 'Searching…'
+                            : `${rows.length} ${rows.length === 1 ? 'result' : 'results'}`}
+                        {' · '}
+                        {searchScopeLabel}
+                    </Text>
+                </View>
+            ) : null}
 
             {/* A failed refresh is not an empty inbox — keep the cached rows on
                 screen and say so, rather than replacing them with an error. */}

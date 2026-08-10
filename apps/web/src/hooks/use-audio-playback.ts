@@ -21,7 +21,7 @@ interface UseAudioPlaybackOptions {
  * these closures outlive the render that created them, and React StrictMode
  * double-invokes updaters, which would fire `onError` twice.
  *
- * Extracted from `PerformanceDetailPanel`, which had the correct
+ * Extracted from `PromptDetailPanel`, which had the correct
  * implementation, so the inbox could stop having a broken one. The inbox's
  * version swallowed `play()` rejections into `console.error` without clearing
  * `playingId` and registered no `onerror`, so a failed play left the row

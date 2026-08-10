@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
  * Shared hook for dashboard tab selection state that mirrors to a URL
  * search param. Replaces the bespoke `selectedXyzId` + `pushState` +
  * `popstate` pattern previously inlined in each of the three tabs
- * (RepliesTab / PerformanceTab / PeopleClient).
+ * (RepliesTab / PromptsTab / PeopleClient).
  *
  * Behavior:
  * - Local state is the canonical source; URL is mirrored on every change.

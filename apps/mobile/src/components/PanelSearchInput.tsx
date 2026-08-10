@@ -6,9 +6,10 @@ import { Pressable } from '@/tw';
 import { Input } from './Input';
 
 /**
- * The search affordance shared by every dashboard tab, wired by the parent
- * panel. Same contract as `apps/web/src/components/layout/PanelSearchInput.tsx`
- * so the per-tab call sites port unchanged.
+ * The text field itself. Rendered by {@link PanelSearch} once search has been
+ * opened — the collapsed magnifier and the Cancel affordance live there. Same
+ * contract as `apps/web/src/components/layout/PanelSearchInput.tsx` so the
+ * per-tab call sites port unchanged.
  */
 export interface PanelSearchControl {
     value: string;
@@ -23,7 +24,12 @@ export function PanelSearchInput({
     placeholder = 'Search…',
     accessibilityLabel,
     className,
-}: PanelSearchControl & { className?: string }) {
+    autoFocus,
+}: PanelSearchControl & {
+    className?: string;
+    /** Focus on mount. {@link PanelSearch} sets this so opening raises the keyboard. */
+    autoFocus?: boolean;
+}) {
     const colors = useThemeColors();
 
     return (
@@ -40,6 +46,7 @@ export function PanelSearchInput({
             autoCapitalize="none"
             autoCorrect={false}
             returnKeyType="search"
+            autoFocus={autoFocus}
             // Android's magnifier + "x" in the keyboard bar is not offered for
             // a plain text field, so the clear affordance is ours to draw.
             clearButtonMode="never"

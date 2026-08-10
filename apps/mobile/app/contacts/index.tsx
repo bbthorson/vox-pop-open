@@ -6,6 +6,7 @@ import { Avatar } from '@/components/Avatar';
 import { DashboardListRow } from '@/components/DashboardListRow';
 import { EmptyState } from '@/components/EmptyState';
 import { PanelHeader } from '@/components/PanelHeader';
+import { PanelSearchInput } from '@/components/PanelSearchInput';
 import { StatusBadge } from '@/components/StatusBadge';
 import type { ContactRow } from '@/db';
 import * as contacts from '@/services/contacts';
@@ -83,13 +84,20 @@ export default function AddressBookScreen() {
                 title and the back affordance are this screen's own — same
                 arrangement as `/replies/[id]`. */}
             <Stack.Screen options={{ headerShown: true, title: 'Address book' }} />
+            {/* The field stays open here, where the tab screens collapse theirs
+                to a magnifier. Collapsing buys width back for a title and the
+                filter pickers; this bar has neither, so the same move would
+                leave a row holding one small icon and hide the only thing the
+                screen's chrome does. */}
             <PanelHeader
-                search={{
-                    value: query,
-                    onChange: setQuery,
-                    placeholder: 'Search contacts and the Attic…',
-                    accessibilityLabel: 'Search contacts, including the Attic',
-                }}
+                left={
+                    <PanelSearchInput
+                        value={query}
+                        onChange={setQuery}
+                        placeholder="Search contacts and the Attic…"
+                        accessibilityLabel="Search contacts, including the Attic"
+                    />
+                }
             />
             <FlatList
                 data={rows}

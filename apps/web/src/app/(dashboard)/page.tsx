@@ -127,7 +127,7 @@ export default async function DashboardPage(props: PageProps) {
 
   // Hydrate the prompts list — matches `useDashboardData`'s `useInfiniteQuery`
   // shape (`{ pages: [{ items, nextCursor }], pageParams: [undefined] }`)
-  // and the same `['prompts', '']` queryKey the hook reads. PerformanceTab
+  // and the same `['prompts', '']` queryKey the hook reads. PromptsTab
   // used to do this seeding in a post-mount `useEffect`; centralizing it
   // here means all three tabs share one hydration pattern: page.tsx seeds,
   // `<HydrationBoundary>` ships the dehydrated state, client hooks read with

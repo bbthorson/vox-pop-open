@@ -42,7 +42,7 @@ interface ReplyListItemProps {
     highlightText?: string;
     /**
      * Optional prompt-title pill. When provided alongside `onFilterByPrompt`,
-     * renders as the row's `extraRow` (the same slot Performance uses for
+     * renders as the row's `extraRow` (the same slot Prompts uses for
      * its sentiment bar). `ReplyFeedPanel` gates this on `allPrompts.length
      * > 1` so single-prompt accounts get a cleaner row.
      */
@@ -163,7 +163,7 @@ export const ReplyListItem = memo(function ReplyListItem({
     // leftSlot is reserved exclusively for the multi-select checkbox — a
     // transient mode, not part of the steady-state layout. In normal browsing
     // the row has no left column, so the title column aligns with the People
-    // and Performance tabs (which also dropped their left slots — see
+    // and Prompts tabs (which also dropped their left slots — see
     // `specs/design-system.md` "dashboard list row" section).
     const leftSlot = isMultiSelectMode ? (
         <div className={cn(
@@ -191,7 +191,7 @@ export const ReplyListItem = memo(function ReplyListItem({
     const hasValidCreatedAt = !!reply.record.createdAt && !Number.isNaN(createdAtDate.getTime());
 
     // Title row = the content of the reply (the transcript). Mirrors
-    // People/Performance where the title is the row's primary noun. When
+    // People/Prompts where the title is the row's primary noun. When
     // the transcript is unavailable we fall back to an italic placeholder
     // keyed off `aiStatus` so the row still says something useful instead
     // of going blank.
@@ -225,7 +225,7 @@ export const ReplyListItem = memo(function ReplyListItem({
     // Keeping the title row pure makes the transcript scan cleanly.
     const titleBadges = undefined;
 
-    // metaLine = pure metadata about this row (matches People + Performance).
+    // metaLine = pure metadata about this row (matches People + Prompts).
     // Replaces the old "title row of badges". Speaker is a Link into the
     // Relationships tab so identity is still navigable.
     const speakerNode = reply.author.handle ? (
@@ -285,7 +285,7 @@ export const ReplyListItem = memo(function ReplyListItem({
     );
 
     // extraRow holds the prompt-pill — visual-widget tier (same slot as
-    // Performance's sentiment bar). Only renders when the parent passes
+    // the Prompts tab's sentiment bar). Only renders when the parent passes
     // `promptTitle` + `onFilterByPrompt`, which `ReplyFeedPanel` gates on
     // `allPrompts.length > 1` — single-prompt accounts get a cleaner row.
     const extraRow = promptTitle && onFilterByPrompt ? (

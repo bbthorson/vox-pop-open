@@ -4,7 +4,8 @@ import React, { memo, useState, useMemo } from 'react';
 import { UserCircle, ChevronRight, Phone, Search } from 'lucide-react';
 import { EmptyState } from '@vox-pop/ui/components/ui/EmptyState';
 import { PanelHeader } from '@/components/layout/PanelHeader';
-import { ListControls } from '@/components/layout/ListControls';
+import { PanelFilter } from '@/components/layout/PanelFilter';
+import { PanelSearch } from '@/components/layout/PanelSearch';
 import { PEOPLE_SORT_OPTIONS, type PeopleSortKey } from '@/config/dashboard-controls';
 import { DashboardListRow } from '@/components/layout/DashboardListRow';
 import { personLabel, personLabelOrEmpty } from '@/lib/person-label';
@@ -22,9 +23,12 @@ interface PeopleListPanelProps {
 export function PeopleListPanel({ scrollRef, enrichedRepliers, selectedPersonId, onSelectPerson }: PeopleListPanelProps) {
     const [sortBy, setSortBy] = useState<PeopleSortKey>('recent');
     const [query, setQuery] = useState('');
+    // Owned here, not inside PanelSearch, so the title and the sort picker can
+    // be genuinely unmounted while search is open — see PanelSearch's note.
+    const [searchOpen, setSearchOpen] = useState(false);
 
     const sorted = useMemo(() => {
-        // Client-side filter against the in-memory list. Mirrors Performance's
+        // Client-side filter against the in-memory list. Mirrors Prompts'
         // pattern — the list is already fully loaded (`GET /people` returns
         // the whole roster), so there's no win from a server-side query and
         // the filter is responsive even on slow networks.
@@ -69,23 +73,29 @@ export function PeopleListPanel({ scrollRef, enrichedRepliers, selectedPersonId,
     return (
         <div className="flex flex-col h-full">
             <PanelHeader
-                title="Relationships"
-                search={{
-                    value: query,
-                    onChange: setQuery,
-                    placeholder: 'Search people…',
-                    ariaLabel: 'Search people',
-                }}
-            />
-
-            <ListControls
-                sort={{
-                    id: 'people-sort-select',
-                    label: 'Sort',
-                    value: sortBy,
-                    onChange: (v) => setSortBy(v as PeopleSortKey),
-                    options: PEOPLE_SORT_OPTIONS,
-                }}
+                title={searchOpen ? undefined : 'Relationships'}
+                left={
+                    <PanelSearch
+                        open={searchOpen}
+                        onOpenChange={setSearchOpen}
+                        value={query}
+                        onChange={setQuery}
+                        label="Search Relationships"
+                    />
+                }
+                right={
+                    searchOpen ? undefined : (
+                        <PanelFilter
+                            control={{
+                                id: 'people-sort-select',
+                                label: 'Sort',
+                                value: sortBy,
+                                onChange: (v) => setSortBy(v as PeopleSortKey),
+                                options: PEOPLE_SORT_OPTIONS,
+                            }}
+                        />
+                    )
+                }
             />
 
             <div ref={scrollRef} className="flex-1 overflow-y-auto">

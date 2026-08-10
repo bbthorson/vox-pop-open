@@ -50,7 +50,7 @@ interface PersonDetailPanelProps {
  * Per-person detail pane for the People tab — folds today's PersonSignalsPanel
  * (activity timeline) and PersonProfilePanel (contact info + tags + notes)
  * into a single scrollable detail surface. Matches the 2-pane shell the
- * Replies and Performance tabs already use.
+ * Replies and Prompts tabs already use.
  */
 export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
     const authenticatedApi = useAuthenticatedApi();
@@ -254,7 +254,11 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
     return (
         <div className="flex flex-col h-full bg-background w-full">
             <PanelHeader
-                title="Contact"
+                /* The person, not the word "Contact" — see the note in
+                   ReplyDetailPanel. `personLabel` is what names them
+                   everywhere else, including apps/mobile's native header. */
+                title={label}
+                titleAs="instance"
                 left={
                     <button
                         type="button"

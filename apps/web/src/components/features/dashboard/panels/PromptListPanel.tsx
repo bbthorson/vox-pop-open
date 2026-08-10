@@ -6,13 +6,14 @@ import { StatusBadge } from '@vox-pop/ui/components/ui/StatusBadge';
 import { EmptyState } from '@vox-pop/ui/components/ui/EmptyState';
 import { BarChart3, AlertCircle } from 'lucide-react';
 import { PanelHeader } from '@/components/layout/PanelHeader';
-import { ListControls } from '@/components/layout/ListControls';
-import { PERFORMANCE_SORT_OPTIONS, type PerformanceSortKey } from '@/config/dashboard-controls';
+import { PanelFilter } from '@/components/layout/PanelFilter';
+import { PanelSearch } from '@/components/layout/PanelSearch';
+import { PROMPT_SORT_OPTIONS, type PromptSortKey } from '@/config/dashboard-controls';
 import { DashboardListRow } from '@/components/layout/DashboardListRow';
 import { tsMs, formatRelative } from '@vox-pop/ui/lib/utils/format-relative';
 import { PromptActionMenu } from '../PromptActionMenu';
 
-interface PerformanceListPanelProps {
+interface PromptListPanelProps {
     prompts: PromptView[];
     selectedPromptId: string | null;
     onSelectPrompt: (promptId: string) => void;
@@ -23,13 +24,16 @@ interface PerformanceListPanelProps {
 }
 
 /**
- * Compact prompt rows for the Performance tab list pane. All data comes
+ * Compact prompt rows for the Prompts tab list pane. All data comes
  * from already-fetched `PromptView`s — sorting + searching is client-side
  * against `prompts`.
  */
-export function PerformanceListPanel({ prompts, selectedPromptId, onSelectPrompt, isError, onRetry }: PerformanceListPanelProps) {
+export function PromptListPanel({ prompts, selectedPromptId, onSelectPrompt, isError, onRetry }: PromptListPanelProps) {
     const [query, setQuery] = useState('');
-    const [sortKey, setSortKey] = useState<PerformanceSortKey>('lastReply');
+    const [sortKey, setSortKey] = useState<PromptSortKey>('lastReply');
+    // Owned here, not inside PanelSearch, so the title and the sort picker can
+    // be genuinely unmounted while search is open — see PanelSearch's note.
+    const [searchOpen, setSearchOpen] = useState(false);
 
     const sortedFiltered = useMemo(() => {
         const q = query.trim().toLowerCase();
@@ -83,22 +87,29 @@ export function PerformanceListPanel({ prompts, selectedPromptId, onSelectPrompt
     return (
         <div className="flex flex-col h-full">
             <PanelHeader
-                title="Prompts"
-                search={{
-                    value: query,
-                    onChange: setQuery,
-                    placeholder: 'Search prompts…',
-                    ariaLabel: 'Search prompts',
-                }}
-            />
-            <ListControls
-                sort={{
-                    id: 'performance-sort-select',
-                    label: 'Sort',
-                    value: sortKey,
-                    onChange: (v) => setSortKey(v as PerformanceSortKey),
-                    options: PERFORMANCE_SORT_OPTIONS,
-                }}
+                title={searchOpen ? undefined : 'Prompts'}
+                left={
+                    <PanelSearch
+                        open={searchOpen}
+                        onOpenChange={setSearchOpen}
+                        value={query}
+                        onChange={setQuery}
+                        label="Search Prompts"
+                    />
+                }
+                right={
+                    searchOpen ? undefined : (
+                        <PanelFilter
+                            control={{
+                                id: 'prompt-sort-select',
+                                label: 'Sort',
+                                value: sortKey,
+                                onChange: (v) => setSortKey(v as PromptSortKey),
+                                options: PROMPT_SORT_OPTIONS,
+                            }}
+                        />
+                    )
+                }
             />
 
             <div className="flex-1 overflow-y-auto">

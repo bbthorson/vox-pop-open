@@ -115,7 +115,15 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
         <div className="flex flex-col h-full bg-background w-full border-l border-border">
             {/* Header with back button */}
             <PanelHeader
-                title="Reply Detail"
+                /* The caller, not the word "Reply Detail". A type label tells
+                   the user what kind of thing they are looking at, which they
+                   already know — they tapped it. The instance is the useful
+                   text, and the same `handle` fallback chain names the row in
+                   the list, so the title does not change under them on select.
+                   apps/mobile's `replies/[id]` already titles its native header
+                   this way. */
+                title={handle}
+                titleAs="instance"
                 left={
                     <button
                         type="button"
@@ -162,7 +170,7 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                     "which prompt is this answering?" is the question the pane
                     used to leave unanswered. Links to the prompt's own detail
                     pane using the same `?tab=…&promptId=…` deep-link shape
-                    `PerformanceTab`'s `useUrlSyncedSelection` reads. */}
+                    `PromptsTab`'s `useUrlSyncedSelection` reads. */}
                 <div className="px-5 py-2 border-b border-border/50 text-xs text-muted-foreground">
                     <span>Reply to </span>
                     <Link
