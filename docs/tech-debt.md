@@ -29,12 +29,16 @@ that the moment a batch of closes was left in place.
 
 ## What's open
 
-Eight rows, verified against prod or source on 2026-08-05, with § Data export
+Eleven rows, verified against prod or source on 2026-08-05, with § Data export
 re-verified 2026-08-06 (step 1 shipped; its copy-severity claims turned out to be
 stale — see that section), one row added 2026-08-08 by the dependency-audit
-triage, and **Drift #8 added 2026-08-09** — the `apps/web` counterpart to the
+triage, **Drift #8 added 2026-08-09** — the `apps/web` counterpart to the
 Drift #7 boundary, found while auditing whether an ORM would help database
-portability. It wouldn't; see § Recorded decisions → *No ORM*.
+portability (it wouldn't; see § Recorded decisions → *No ORM*) — and **three rows
+added 2026-08-10** from a device run of `apps/mobile` on a physical Pixel:
+§ Mobile telephony ports, § Local dev identity vs. seed data, and § Mobile audio
+player vs. the Dot. The last two came from actually signing in and looking, which
+is the only way any of them would have been found.
 
 **Drift #7 was opened and closed on 2026-08-06**, along with both items it spun
 off. It came from checking Drift #1's assertion that the BFF was clean — which
@@ -62,6 +66,9 @@ if you're looking for one that used to be here.
 | **Drift #8** | `apps/web` reaches Firestore directly in 3 dev/test-only routes | Opened 2026-08-09, narrowed same day | Move `dev-login` / `seed` / `e2e-login` behind BFF system endpoints, then delete the admin module. Low priority — dev-gated, devDependency-only. See § Drift #8 |
 | — | AT Proto profile import at signup | Optional | One-time seed from the Bluesky profile (3c publish dropped) |
 | — | **Next 15 → 16** — `sharp` reaches deployed `apps/web` and libvips decodes user-uploaded avatars | Opened 2026-08-08; no in-range fix exists | A framework major, ~1 day. The only reachable finding left after the audit; see § Next 15 → 16 |
+| — | **Mobile call forwarding is unreachable in local dev** — its base URL is Metro's port | Opened 2026-08-10; source-verified, not yet fixed | Move `apps/telephony` off `8080`, repoint `EXPO_PUBLIC_TELEPHONY_URL`, add it to `dev:stack`. See § Mobile telephony ports |
+| — | **Signing in as a real AT-Proto identity locally showed seed data** | Observed 2026-08-10; cause **not** established | Reproduce and find which uid the session carried — the stub scopes by acting actor, so this should have shown *nothing*. See § Local dev identity vs. seed data |
+| — | `apps/mobile` plays audio with its own player, not the **Dot** | Observed 2026-08-10; a known gap, not a regression | Decide whether the Dot is brand-load-bearing on mobile; if so it's a rebuild, not an import. See § Mobile audio player vs. the Dot |
 | — | `[doc-only]` tail | Parked | Named triggers; see § Deferred Migrations / § Deferred Features / § Open Design Questions |
 
 ### Where to start
@@ -673,6 +680,126 @@ that anything serves it. Two real outages hid behind green tests:
 Both fixed 2026-07-26. The lesson worth keeping: a mocked proxy client tests the
 request, never the contract. Where a route's whole job is to relay, the mock
 asserts nothing about whether the other end exists.
+
+### Mobile telephony ports — call forwarding is unreachable in local dev — `[issue]`
+
+Found 2026-08-10 running `apps/mobile` on a physical Pixel against `dev:stack`.
+Source-verified, **not** reproduced at runtime — the screen was never opened,
+which is exactly why this went unnoticed.
+
+**Three services want two ports, and mobile's call-forwarding settings screen is
+the first thing that makes it matter.**
+
+| Who | Port | Set by |
+|---|---|---|
+| Metro (Expo dev server) | 8081 | Expo default; `expo run:android` also `adb reverse`s it |
+| Firestore emulator | 8080 | `dev:stack` |
+| `apps/telephony` | **8080** | `apps/telephony/src/index.ts:24` — `Number(process.env.PORT) \|\| 8080` |
+| `telephonyClient` base URL | **8081** | `apps/mobile/.env:17` and `.env.example:21` |
+
+So the client points at Metro, and the service's own default points at the
+Firestore emulator. Both halves are wrong, in different directions.
+
+**Why it was invisible until now.** `telephony-client.ts` shipped with no
+consumer — its own header said so. `src/services/call-forwarding.ts:23` records
+that it is "`telephony-client.ts`'s first consumer", and that file went in with
+the settings build-out. Before it, nothing in the app ever resolved
+`EXPO_PUBLIC_TELEPHONY_URL`, so a wrong value cost nothing. The five calls at
+`call-forwarding.ts:37,54,72,90,104` now `GET`/`POST`
+`/users/me/call-forwarding` against whatever that host is — on a device with
+`adb reverse tcp:8081`, that is the Metro dev server, which will answer with
+something that is not JSON rather than failing cleanly.
+
+**`dev:stack` does not start `apps/telephony` at all** (see the `dev:stack`
+script in the root `package.json` — it runs `packages`, `bff`, `web`, `public`).
+So even with the URL corrected there is nothing listening; the route exists and
+is mounted (`apps/telephony/src/app.ts:99`), just unstarted.
+
+**What it needs**, smallest first:
+- Give `apps/telephony` a local port that is not 8080 — it collides with the
+  Firestore emulator the moment both run, and 8080 is only right in Cloud Run
+  where `PORT` is injected. A `dev` script setting `PORT` is enough; don't change
+  the production fallback.
+- Repoint `EXPO_PUBLIC_TELEPHONY_URL` in `.env` **and** `.env.example` at that
+  port. Note the loopback-vs-LAN-IP rule in `.env`'s own comment still applies —
+  this is a port change, not a host change.
+- Add telephony to the `dev:stack` `concurrently` list so the screen has a
+  backend.
+
+**Cross-check when fixing:** `apps/mobile/.env` is deliberately loopback (the
+AT-Proto dev OAuth client only accepts loopback redirect URIs) while
+`EXPO_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST` is deliberately the LAN IP
+(RNFirebase rewrites loopback to `10.0.2.2`, an emulator alias). Neither of those
+is a mistake to "clean up" while in the file.
+
+### Local dev identity vs. seed data — a real handle showed `devtester`'s data — `[issue]`
+
+Observed 2026-08-10 on a physical Pixel against `dev:stack`: signing in with a
+**real Bluesky handle** produced an app populated with `devtester`'s seeded
+prompts and replies rather than that account's own.
+
+**The cause is NOT established.** What follows is what the source says; the
+contradiction at the end is the actual work.
+
+`dev:stack` sets `VOXPOP_ANTIPHONY_STUB=true`, which swaps the whole Antiphony
+platform for an in-memory fixture (`apps/vox-pop-api/src/lib/antiphony-stub.ts`).
+That fixture is deliberately keyed to `seed-dev-data.mjs` — post ids
+`seed-prompt-*` / `seed-reply-*`, author uids `dev-test-user-001` and
+`seed-user-jane` — because composition reads the replier identity from Firestore
+`users/{authorId}` and the transcript from `enrichments/replies/items/{postId}`,
+which the seed writes for exactly those ids. **So no local session can show real
+Antiphony data**: `api.antiphony.dev` is never dialled, and that part is working
+as designed, not a data-loss bug.
+
+**But that does not explain the observation.** The stub is viewer-scoped: its
+list branches filter `p.authorId === actingActor` (and the inbox feed on
+`rootAuthorOf(p) === rootAuthor`), and `actingActor` is the viewer's own uid
+(`replies.ts:122,318`). A genuinely distinct identity should therefore have seen
+an **empty** app, not `devtester`'s. One of these is true, and finding out which
+is the task:
+
+1. The session was still `devtester` — e.g. a `vps_` session persisted in
+   `src/auth/session-store.ts` from an earlier Dev-login tap, so the AT-Proto
+   sign-in did not actually replace the acting identity.
+2. Local AT-Proto sign-in resolves to the seeded uid rather than minting a
+   distinct one.
+3. Some read path omits `actingActor` and falls through to an unscoped branch.
+
+(1) is the cheapest to check and the most likely: log the uid the app is
+actually carrying, then compare it to `dev-test-user-001`. **Do not "fix" the
+stub before knowing** — if the answer is (1), the stub is behaving correctly and
+the bug is in session replacement, which would be a real one worth having.
+
+### Mobile audio player vs. the Dot — `[doc-only]`
+
+Observed 2026-08-10: `apps/mobile` does not use the **Dot** playback affordance
+the web and embed surfaces are built around. It is a **known gap, not a
+regression** — mobile was always a rebuild of the design system rather than an
+import of it (see `apps/mobile/README.md` § Primitives) — but it had not been
+written down as a decision, so recording it here.
+
+**What each side has today.** Mobile ships `src/components/AudioPlayer.tsx`: a
+play/pause `Pressable` plus `RecordingWaveform`, on `expo-audio`, playing
+`embed.url` directly (Antiphony hydration already returns a signed, playable
+URL). Web and embed use the Dot family in `packages/embed-ui/src/components/` —
+`AudioDot`, `ListenDot`, `DotMark`, `DotPair`, `ReplyDot`, `DotString`, plus
+`dot-metrics.ts` — reached from e.g. `PromptDetailPanel.tsx:16`.
+
+**Why it is not a port.** `packages/embed-ui` is a DOM component library and
+carries its own `MotionProvider` (framer-motion). The mobile import firewall
+blocks exactly this class of package for the reason it blocks `packages/ui`:
+it typechecks and then fails in Hermes. Bringing the Dot to mobile means
+rebuilding it against `react-native-reanimated`, the same way `DashboardListRow`
+and the rest of `src/components/` were rebuilt — the layout, the token choices,
+and the prop contract port; the implementation does not.
+
+**The open question is product, not engineering:** is the Dot brand-load-bearing
+enough that mobile must match it, or is a conventional transport control the
+right platform-native answer (the same reasoning that turned `dropdown-menu`
+into `ActionSheet` — a pointer idiom that opens under the thumb on a phone)?
+Answer that before anyone starts, and note it interacts with § Dot playback —
+which wants seek/speed/elapsed added to the Dot anyway. **Doing both at once,
+once, is cheaper than porting the current Dot and then re-porting it.**
 
 ### Per-caller voicemail greetings (caller → prompt routing) — `[doc-only]`
 
