@@ -23,6 +23,9 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
         setItem: async (k: string, v: string) => {
             store.set(k, v);
         },
+        removeItem: async (k: string) => {
+            store.delete(k);
+        },
         multiSet: async (pairs: [string, string][]) => {
             for (const [k, v] of pairs) store.set(k, v);
         },
@@ -38,6 +41,20 @@ const { saveSession, getSessionToken, resetSessionCacheForTests } = await import
 );
 
 const fetchMock = vi.fn();
+
+/**
+ * A live session. The access token is 15 minutes out so `getSessionToken()`
+ * hands it straight back — a near-expiry fixture would make every test here
+ * also exercise the renewal path, which `session-store.test.ts` owns.
+ */
+function liveSession() {
+    return {
+        accessToken: 'jwt-access',
+        accessExpiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+        refreshToken: 'vpr_refresh',
+        user: { uid: 'u1' },
+    };
+}
 
 function jsonResponse(body: unknown, status = 200): Response {
     return new Response(JSON.stringify(body), {
@@ -61,12 +78,12 @@ beforeEach(() => {
 
 describe('apiClient', () => {
     it('attaches the session token as a bearer', async () => {
-        await saveSession({ token: 'vps_abc', user: { uid: 'u1' } });
+        await saveSession(liveSession());
         fetchMock.mockResolvedValueOnce(jsonResponse({ success: true, data: { ok: true } }));
 
         await apiClient.getData('/users/me');
 
-        expect(authHeaderOn()).toBe('Bearer vps_abc');
+        expect(authHeaderOn()).toBe('Bearer jwt-access');
     });
 
     it('sends no Authorization header when signed out', async () => {
@@ -81,11 +98,12 @@ describe('apiClient', () => {
     });
 
     it('clears the session on a 401 and does NOT retry', async () => {
-        // The Firebase path retried once with a force-refreshed ID token. An
-        // opaque session has nothing to refresh, so a retry is a guaranteed
-        // second 401 — and leaving the dead token in place would leave the app
-        // rendering an account nobody is signed into.
-        await saveSession({ token: 'vps_abc', user: { uid: 'u1' } });
+        // The Firebase path retried once with a force-refreshed ID token.
+        // Renewal now lives in `getSessionToken()`, which runs BEFORE the
+        // request and single-flights — so by the time a 401 comes back the
+        // freshest obtainable token has already failed, and a retry would be a
+        // guaranteed second 401.
+        await saveSession(liveSession());
         fetchMock.mockResolvedValueOnce(
             jsonResponse({ success: false, error: { message: 'Unauthorized' } }, 401),
         );
@@ -109,19 +127,19 @@ describe('apiClient', () => {
         // in `request` puts caller headers last, so this asserts the one thing
         // that would make that dangerous is not reachable in practice — a caller
         // passing Authorization would win, and no caller does.
-        await saveSession({ token: 'vps_abc', user: { uid: 'u1' } });
+        await saveSession(liveSession());
         fetchMock.mockResolvedValueOnce(jsonResponse({ success: true, data: null }));
 
         await apiClient.postData('/prompts', { title: 'x' }, { 'Idempotency-Key': 'key-1' });
 
         const init = fetchMock.mock.calls[0][1] as RequestInit;
         const headers = init.headers as Record<string, string>;
-        expect(headers.Authorization).toBe('Bearer vps_abc');
+        expect(headers.Authorization).toBe('Bearer jwt-access');
         expect(headers['Idempotency-Key']).toBe('key-1');
     });
 
     it('sends no bearer from getPublic, even when signed in', async () => {
-        await saveSession({ token: 'vps_abc', user: { uid: 'u1' } });
+        await saveSession(liveSession());
         fetchMock.mockResolvedValueOnce(jsonResponse({ success: true, data: null }));
 
         await apiClient.getPublic('/resolve/handle');

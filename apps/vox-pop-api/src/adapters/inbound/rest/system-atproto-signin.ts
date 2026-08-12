@@ -28,10 +28,11 @@ import { ConflictError } from 'shared/errors';
  *
  * It used to accept `mintCustomToken` and answer with a Firebase custom token
  * for apps/mobile, which exchanged it via `signInWithCustomToken`. Identity
- * phase 4 moved mobile onto the opaque `vps_` session every other client
- * carries, so both callers now take the `uid` and mint separately —
- * `/system/auth/session` for apps/web, `/system/auth/browser-session` for
- * apps/mobile.
+ * phase 4 moved mobile onto the opaque `vps_` session, and credential collapse
+ * phase 3c moved it again onto the session JWT — so every caller now takes the
+ * `uid` and mints from the *same* place: `/system/auth/session`, web and mobile
+ * alike. Mobile passes `client: 'native'`, which changes how long its refresh
+ * family survives idle and nothing else.
  *
  * The `signBlob` ops precondition went with it: `createCustomToken` required the
  * runtime service account to hold `iam.serviceAccounts.signBlob`, and nothing on

@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 /**
- * `sessionVerifier` accepts two token flavors: the Vox Pop session JWT we sign
- * ourselves, and the opaque `vps_` session token. These tests pin the ones that
- * must NOT be accepted — including two Firebase credentials that used to be.
+ * `sessionVerifier` accepts exactly one token flavor: the Vox Pop session JWT
+ * we sign ourselves. These tests pin the ones that must NOT be accepted —
+ * three credentials that used to be, and the forgery that motivated the rest.
  *
  * The original sin: a fallback that base64-decoded a token's middle segment and
  * returned whatever `uid` (or `sub`) it found, without verifying any signature.
@@ -14,7 +14,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const verifyIdToken = vi.fn();
 const verifySessionCookie = vi.fn();
-const resolveOtpSession = vi.fn();
 
 /**
  * Still mocked even though `session-verifier` no longer imports it: the
@@ -25,11 +24,6 @@ const resolveOtpSession = vi.fn();
 vi.mock('../firebase-admin.js', () => ({
     getAdminAuth: () => ({ verifyIdToken, verifySessionCookie }),
     isUsingEmulator: () => false,
-}));
-
-vi.mock('../../adapters/outbound/firebase/otp-sessions.js', () => ({
-    isOtpSessionToken: (token: string) => token.startsWith('vps_'),
-    resolveOtpSession,
 }));
 
 process.env.LOG_LEVEL = 'silent';
@@ -72,32 +66,30 @@ describe('sessionVerifier', () => {
         expect(verifyIdToken).not.toHaveBeenCalled();
     });
 
-    it('resolves a session token through the session store, not by parsing it', async () => {
-        resolveOtpSession.mockResolvedValueOnce({ uid: 'responder-1' });
+    it('always reports a privilege tier', async () => {
+        // `VerifiedSession.audience` is total as of collapse phase 4. It was
+        // nullable for exactly as long as the opaque `vps_` token existed — that
+        // credential went to creators, mobile and responders from a record that
+        // distinguished none of them. A route may now gate on tier without
+        // deciding what "no tier" should mean.
+        const { mintSessionJwt } = await import('./session-jwt.js');
+        const { token } = await mintSessionJwt('uid-3');
 
-        await expect(sessionVerifier.verifyToken('vps_abc')).resolves.toEqual({ uid: 'responder-1' });
-        expect(resolveOtpSession).toHaveBeenCalledWith('vps_abc');
-        // Prefixed tokens short-circuit: no Firebase round-trips at all.
-        expect(verifyIdToken).not.toHaveBeenCalled();
+        const session = await sessionVerifier.verifyToken(token);
+
+        expect(session.audience).toBe('creator');
     });
 
-    it('rejects a session-shaped token with no matching session', async () => {
-        resolveOtpSession.mockResolvedValueOnce(null);
-
-        await expect(sessionVerifier.verifyToken('vps_expired')).rejects.toThrow();
-    });
-
-    it('does not let a session token carry extra claims', async () => {
-        // Only `uid` comes off a session record — no `currentOrg` or admin flag
-        // can ride in from a store this surface's users can create entries in.
-        resolveOtpSession.mockResolvedValueOnce({ uid: 'responder-1', currentOrg: 'org-x' });
-
-        await expect(sessionVerifier.verifyToken('vps_abc')).resolves.toEqual({ uid: 'responder-1' });
+    it('NO LONGER accepts an opaque `vps_` session token', async () => {
+        // Collapse phase 4. It cost a Firestore read per authenticated request
+        // and carried no privilege tier. Rejected on shape, before any I/O —
+        // there is no store left to ask.
+        await expect(sessionVerifier.verifyToken('vps_abc')).rejects.toThrow();
     });
 
     it('NO LONGER accepts a Firebase ID token', async () => {
         // Identity phase 4. Its last consumer was apps/mobile, which now carries
-        // a `vps_` session like everything else. The mock would happily return a
+        // the session JWT like everything else. The mock would happily return a
         // uid — the point is that nothing asks it to, which is what retires the
         // per-request `checkRevoked` round trip to the Firebase Auth backend.
         await expect(sessionVerifier.verifyToken(firebaseShapedToken())).rejects.toThrow();

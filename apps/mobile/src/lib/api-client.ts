@@ -1,3 +1,4 @@
+import { API_URL } from '@/config/app';
 import { clearSession, getSessionToken } from '@/auth/session-store';
 import { ApiError } from './api-error';
 import { unwrapEnvelope } from './envelope';
@@ -12,23 +13,29 @@ import { unwrapEnvelope } from './envelope';
  * (The telephony service has its own client — see `telephony-client.ts` — since
  * it's a different host with root-mounted paths.)
  *
- * ## The bearer, and why a 401 is terminal
+ * ## The bearer, and why a 401 is still terminal
  *
- * The opaque `vps_` session from `auth/session-store`, which is what every
- * non-RSC Vox Pop client carries. Identity phase 4 replaced a Firebase ID token
- * read from `auth().currentUser.getIdToken()`, and with it the force-refresh
- * retry that used to sit on a 401: an opaque session has nothing to refresh, so
- * a 401 means it was revoked or expired and the only correct response is to
- * clear it and let the app fall back to the login screen. Retrying the same
- * token would just spend a second 401.
+ * The session JWT from `auth/session-store`, which is what every Vox Pop client
+ * carries since collapse phase 3c.
+ *
+ * Renewal is **not** handled here, and that is deliberate. `getSessionToken()`
+ * renews proactively when the access token is near expiry, single-flighted so a
+ * resume-from-background burst spends one refresh token rather than five — see
+ * that module. By the time a request reaches this file it is carrying the
+ * freshest token obtainable.
+ *
+ * So a 401 remains terminal, for a better reason than before: it now means the
+ * refresh path already ran and could not save the session (or the family is
+ * revoked), so retrying the same token would just spend a second 401. Identity
+ * phase 4 deleted a force-refresh retry from this spot; nothing has re-earned
+ * its place.
  *
  * That also makes this module import-safe under vitest — no
  * `@react-native-firebase` in the graph — which is what the `*-wire.ts` splits
  * across `src/services/` exist to work around.
  */
 
-const HOST = (process.env.EXPO_PUBLIC_API_URL || 'http://localhost:8091').replace(/\/$/, '');
-const BASE = `${HOST}/api/v1`;
+const BASE = `${API_URL}/api/v1`;
 
 /**
  * NOTE: there is deliberately no audio-proxy helper here.

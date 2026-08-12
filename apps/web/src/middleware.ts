@@ -12,8 +12,7 @@ import {
     attachRefreshedCookies,
     clearLoginCookies,
     refreshServerSession,
-    BROWSER_TOKEN_COOKIE_NAME,
-    type SessionPair,
+    type SessionResponse,
 } from '@/lib/auth/server-login';
 
 // Routes that require authentication. Edge-level gate — a cheap 307 before any
@@ -65,7 +64,6 @@ function readSessionCookies(request: NextRequest): SessionCookies {
   return {
     sessionJwt: request.cookies.get(SESSION_COOKIE_NAME)?.value,
     refreshToken: request.cookies.get(REFRESH_COOKIE_NAME)?.value,
-    browserToken: request.cookies.get(BROWSER_TOKEN_COOKIE_NAME)?.value,
   };
 }
 
@@ -91,10 +89,12 @@ function denyFraming<T extends NextResponse>(response: T): T {
  * until the user cleared their cookies by hand. A redirect built here carries
  * its own headers and cannot lose them.
  *
- * And it clears **all three**, including the readable browser token. That
- * cookie is the one the login widget reads to decide the visitor is already
- * signed in; leaving it behind while bouncing to /login is precisely the
- * instruction "go to /login and then come straight back".
+ * And it clears **both**, not just the one this gate reads. That mattered most
+ * when there were three and the readable one was what the login widget consulted
+ * — leaving it behind while bouncing to /login was precisely the instruction "go
+ * to /login and then come straight back". Phase 4 collapsed the readable copy
+ * into `__session`, so the trap is gone; clearing everything is still the rule,
+ * because a live refresh token under a cleared session is the same shape of bug.
  */
 function bounceToLogin(request: NextRequest): NextResponse {
   const loginUrl = new URL('/login', request.url);
@@ -125,15 +125,13 @@ function bounceToLogin(request: NextRequest): NextResponse {
 function forwardFreshCredentials(
   request: NextRequest,
   forwardedHeaders: Headers,
-  pair: SessionPair,
-  currentBrowserToken: string | undefined,
+  pair: SessionResponse,
 ): void {
-  request.cookies.set(SESSION_COOKIE_NAME, pair.sessionJwt);
-  request.cookies.set(REFRESH_COOKIE_NAME, pair.refreshToken);
-  const browserToken = pair.browserToken ?? currentBrowserToken;
-  if (browserToken) {
-    request.cookies.set(BROWSER_TOKEN_COOKIE_NAME, browserToken);
-  }
+  request.cookies.set(SESSION_COOKIE_NAME, pair.accessToken);
+  // Optional on the wire because the BFF's responder tier has no refresh token.
+  // apps/web is always a creator so this is always set in practice; the guard is
+  // the type system's, not a real branch.
+  if (pair.refreshToken) request.cookies.set(REFRESH_COOKIE_NAME, pair.refreshToken);
 
   const rewritten = request.headers.get('cookie');
   if (rewritten) forwardedHeaders.set('cookie', rewritten);
@@ -212,9 +210,7 @@ export async function middleware(request: NextRequest) {
   // policy said `refresh`, not `sign-out`), and bouncing an RSC fetch to /login
   // would break soft navigation for a perfectly valid session.
   if (decision.action === 'refresh' && isDocumentNavigation(request)) {
-    const pair = await refreshServerSession(decision.refreshToken, {
-      mintBrowserSession: decision.mintBrowserSession,
-    });
+    const pair = await refreshServerSession(decision.refreshToken);
 
     if (!pair) {
       // The refresh token is expired, unknown, or was replayed. This credential
@@ -223,15 +219,10 @@ export async function middleware(request: NextRequest) {
       return bounceToLogin(request);
     }
 
-    forwardFreshCredentials(request, requestHeaders, pair, cookies.browserToken);
+    forwardFreshCredentials(request, requestHeaders, pair);
 
     const response = NextResponse.next(forwardRequest);
-    attachRefreshedCookies(
-      response,
-      pair,
-      request.nextUrl.protocol === 'https:',
-      cookies.browserToken,
-    );
+    attachRefreshedCookies(response, pair, request.nextUrl.protocol === 'https:');
     return denyFraming(response);
   }
 

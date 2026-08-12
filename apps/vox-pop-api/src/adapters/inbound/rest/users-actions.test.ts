@@ -77,13 +77,13 @@ describe('POST /api/v1/users/switch-org', () => {
     });
 
     it('400s when orgId is missing from body', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1', audience: 'creator' });
         const res = await bearerPost('/api/v1/users/switch-org', {});
         expect(res.status).toBe(400);
     });
 
     it('403s when viewer is not a member of the target org', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-out' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-out', audience: 'creator' });
         vi.mocked(organizationService.getMemberRole).mockResolvedValue(null);
 
         const res = await bearerPost('/api/v1/users/switch-org', { orgId: 'org-no' });
@@ -93,7 +93,7 @@ describe('POST /api/v1/users/switch-org', () => {
     });
 
     it('switches to an org and writes full claim map', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-in' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-in', audience: 'creator' });
         vi.mocked(organizationService.getMemberRole).mockResolvedValue('admin');
         vi.mocked(organizationService.getUserOrganizations).mockResolvedValue([
             { record: { id: 'org-a' }, currentUserRole: 'admin' },
@@ -120,7 +120,7 @@ describe('POST /api/v1/users/switch-org', () => {
     });
 
     it('switches to personal (orgId=null) without membership check', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-solo' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-solo', audience: 'creator' });
         vi.mocked(organizationService.getUserOrganizations).mockResolvedValue([]);
         getUserAuth.mockResolvedValue({ customClaims: {} });
         setCustomUserClaims.mockResolvedValue(undefined);
@@ -152,13 +152,13 @@ describe('POST /api/v1/users/badges/read', () => {
     });
 
     it('400s on invalid type', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1', audience: 'creator' });
         const res = await bearerPost('/api/v1/users/badges/read', { type: 'invalid' });
         expect(res.status).toBe(400);
     });
 
     it('resets new_replier counter', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1', audience: 'creator' });
         const res = await bearerPost('/api/v1/users/badges/read', { type: 'new_replier' });
 
         expect(res.status).toBe(200);
@@ -168,7 +168,7 @@ describe('POST /api/v1/users/badges/read', () => {
     });
 
     it('resets unread_reply counter', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-2' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-2', audience: 'creator' });
         const res = await bearerPost('/api/v1/users/badges/read', { type: 'unread_reply' });
 
         expect(res.status).toBe(200);

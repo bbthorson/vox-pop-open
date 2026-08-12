@@ -10,12 +10,15 @@ import {
     type KeyLike,
 } from 'jose';
 import {
+    ALL_SESSION_AUDIENCES,
+    SESSION_AUDIENCES,
     SESSION_JWT_ALG,
-    SESSION_JWT_AUDIENCE,
     SESSION_JWT_ISSUER,
-    SESSION_JWT_TTL_SECONDS,
+    SESSION_POLICY,
+    type SessionAudience,
 } from '@vox-pop/shared';
 import { logger } from '../logger.js';
+import type { VerifiedSession } from '../identity/ports.js';
 
 /**
  * The Vox Pop **session JWT** — signed here, verified everywhere.
@@ -235,15 +238,26 @@ export interface MintedSessionJwt {
  *
  * `sub` is the uid — the same field Firebase used, which is why
  * `VerifiedSession.uid` needed no change on the consuming side.
+ *
+ * `audience` picks both the `aud` claim and the TTL, from the single table in
+ * `@vox-pop/shared`. It defaults to `creator` so that every pre-existing call
+ * site keeps minting exactly the token it minted before — this function had one
+ * flavor when it was written, and the default is what makes adding the second
+ * one a non-event for the first.
+ *
+ * Prefer `issueSession()` in `lib/identity/` over calling this directly: a bare
+ * access token with no refresh behind it is a session that ends in 15 minutes
+ * with no way to continue it.
  */
 export async function mintSessionJwt(
     uid: string,
     claims: SessionJwtClaims = {},
+    audience: SessionAudience = 'creator',
 ): Promise<MintedSessionJwt> {
     const { active } = await getKeyRing();
 
     const issuedAt = Math.floor(Date.now() / 1000);
-    const expiresAtSeconds = issuedAt + SESSION_JWT_TTL_SECONDS;
+    const expiresAtSeconds = issuedAt + SESSION_POLICY[audience].accessTtlSeconds;
 
     const payload: Record<string, unknown> = {};
     if (claims.currentOrg !== undefined) payload.currentOrg = claims.currentOrg;
@@ -252,7 +266,7 @@ export async function mintSessionJwt(
         .setProtectedHeader({ alg: SESSION_JWT_ALG, kid: active.kid, typ: 'JWT' })
         .setSubject(uid)
         .setIssuer(SESSION_JWT_ISSUER)
-        .setAudience(SESSION_JWT_AUDIENCE)
+        .setAudience(SESSION_AUDIENCES[audience])
         .setIssuedAt(issuedAt)
         .setExpirationTime(expiresAtSeconds)
         .sign(active.privateKey);
@@ -268,11 +282,22 @@ export async function mintSessionJwt(
  * apps/web's RSC gate and back here. It resolves against the in-memory key
  * ring, so unlike apps/web it needs no JWKS fetch.
  *
+ * ## Why this accepts every audience and apps/web accepts one
+ *
+ * The BFF is the origin for *all* clients, so a responder token reaching it is
+ * routine — `POST /replies` is exactly what one is for. apps/web's verifier is
+ * the creator dashboard's RSC gate, where a responder token arriving is either a
+ * bug or an escalation attempt, so it pins `aud` to the creator value alone.
+ * Two verifiers with two different accepted sets is the `aud` claim doing its
+ * job, not a drift between them.
+ *
+ * The verified `aud` is returned on the session so a route that must *not*
+ * serve responders can say so, rather than every route having to trust that
+ * some middleware upstream already checked.
+ *
  * Throws on anything invalid; the caller decides what that means.
  */
-export async function verifySessionJwt(
-    token: string,
-): Promise<{ uid: string; [claim: string]: unknown }> {
+export async function verifySessionJwt(token: string): Promise<VerifiedSession> {
     const { all } = await getKeyRing();
 
     // Pick the key by `kid` so a rotation doesn't cost a failed verification
@@ -287,7 +312,10 @@ export async function verifySessionJwt(
 
     const { payload } = await jwtVerify(token, key.publicKey, {
         issuer: SESSION_JWT_ISSUER,
-        audience: SESSION_JWT_AUDIENCE,
+        // An array is an OR: the token's `aud` must match one of these. `jose`
+        // rejects anything else, so an unrecognised audience never reaches the
+        // return below.
+        audience: [...ALL_SESSION_AUDIENCES],
         algorithms: [SESSION_JWT_ALG],
     });
 
@@ -295,7 +323,29 @@ export async function verifySessionJwt(
         throw new Error('Session JWT has no sub');
     }
 
-    return { ...payload, uid: payload.sub };
+    return { ...payload, uid: payload.sub, audience: readAudience(payload.aud) };
+}
+
+/**
+ * Map the verified `aud` back to its audience *name*.
+ *
+ * `jwtVerify` has already established the claim is one of ours, so this is a
+ * lookup and not a validation — but it is written total anyway, because the one
+ * way it could return a wrong answer (a `string[]` audience, which the JWT spec
+ * permits and we never mint) would otherwise silently produce `creator`.
+ */
+function readAudience(aud: unknown): SessionAudience {
+    const value = Array.isArray(aud) ? aud[0] : aud;
+    const name = (Object.keys(SESSION_AUDIENCES) as SessionAudience[]).find(
+        (key) => SESSION_AUDIENCES[key] === value,
+    );
+    if (!name) {
+        // Unreachable via `verifySessionJwt`. Throwing rather than defaulting
+        // keeps it that way: a default here would hand creator privilege to
+        // whatever shape slipped past.
+        throw new Error(`Session JWT carries an unrecognised audience: ${String(value)}`);
+    }
+    return name;
 }
 
 /**

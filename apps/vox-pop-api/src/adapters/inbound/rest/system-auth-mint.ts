@@ -1,23 +1,31 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
-import { createOtpSession } from '../../outbound/firebase/otp-sessions.js';
-import {
-    createRefreshToken,
-    revokeRefreshTokenFamily,
-    rotateRefreshToken,
-} from '../../outbound/firebase/refresh-tokens.js';
-import { mintSessionJwt } from '../../../lib/auth/session-jwt.js';
+import { revokeRefreshTokenFamily } from '../../outbound/firebase/refresh-tokens.js';
+import { issueSession, renewSession, type IssuedSession } from '../../../lib/identity/issue-session.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { logger } from '../../../lib/logger.js';
 
 /**
  * System-auth credential-issuing endpoints, mounted at `/api/v1/system/auth`.
  *
- *   POST /session          — mint a session JWT + refresh token for a uid.
+ *   POST /session          — issue a session for a uid.
  *   POST /session/refresh  — spend a refresh token, get a fresh pair.
  *   POST /session/revoke   — end a session (sign-out).
- *   POST /browser-session  — mint the opaque `vps_` bearer the browser carries.
+ *
+ * ## One issuer
+ *
+ * None of these mint anything themselves. Every one of them delegates to
+ * `lib/identity/issue-session.ts`, which is the single place a credential comes
+ * into existence — collapse phase 1. These routes own validation, status codes
+ * and the wire shape, and nothing else. A new door calls `issueSession` rather
+ * than adding a fourth route here.
+ *
+ * `POST /browser-session` is **gone**, and so is the opaque `vps_` token it
+ * minted. It was a second issuer for a second credential; phase 3 moved every
+ * client onto the JWT and phase 4 deleted the credential itself, along with the
+ * `includeBrowserToken` flag that briefly folded its minting into `/session`.
+ * There is now exactly one thing this service issues.
  *
  * **Every route here requires system-auth, NOT user-auth, and takes a `uid` or
  * a bare token outright.** None of them authenticate anybody; they express an
@@ -55,27 +63,41 @@ const app = new Hono();
 // =============================================================================
 
 /**
- * The credential pair that replaced the Firebase session cookie.
+ * What an issuance answers with.
  *
- * `sessionJwt` is signed, short-lived (15 min) and verified **offline** by
- * apps/web on every gated render — that offline property is the whole reason it
- * is a JWT and not another opaque token, since `requireSession()` runs on every
- * protected page and cannot afford a lookup. `refreshToken` is its opposite in
- * every respect: opaque, long-lived, stored, revocable, and useless as an API
- * credential.
+ * `accessToken` is signed, short-lived and verified **offline** by apps/web on
+ * every gated render — that offline property is the whole reason it is a JWT and
+ * not another opaque token, since `requireSession()` runs on every protected
+ * page and cannot afford a lookup. `refreshToken` is its opposite in every
+ * respect: opaque, stored, revocable, and useless as an API credential.
+ *
+ * `refreshToken` is **optional**, and callers must treat it that way. Responder
+ * sessions have none: that tier gets a 12-hour access token and re-authenticates
+ * when it ends. See `SESSION_POLICY` in `@vox-pop/shared`.
  */
-interface SessionPairResponse {
-    sessionJwt: string;
-    sessionExpiresAt: string;
-    refreshToken: string;
-    refreshExpiresAt: string;
-    /**
-     * Present only on a refresh that asked for one — see `mintBrowserSession`
-     * below. Absent on the login mint, which gets its browser token from
-     * `/browser-session` in a separate call.
-     */
-    browserToken?: string;
-    browserExpiresAt?: string;
+interface SessionResponse {
+    accessToken: string;
+    accessExpiresAt: string;
+    /** Absent for tiers with no renewal — see above. */
+    refreshToken?: string;
+    refreshExpiresAt?: string;
+    /** Which privilege tier these were minted for. */
+    audience: string;
+}
+
+/** Project an `IssuedSession` onto the wire. */
+function toSessionResponse(session: IssuedSession): SessionResponse {
+    return {
+        accessToken: session.accessToken,
+        accessExpiresAt: session.accessExpiresAt.toISOString(),
+        audience: session.audience,
+        ...(session.refreshToken && session.refreshExpiresAt
+            ? {
+                  refreshToken: session.refreshToken,
+                  refreshExpiresAt: session.refreshExpiresAt.toISOString(),
+              }
+            : {}),
+    };
 }
 
 const SessionMintRequestSchema = z.object({
@@ -86,6 +108,29 @@ const SessionMintRequestSchema = z.object({
      * active org"; omitting the field leaves the claim off entirely.
      */
     currentOrg: z.string().min(1).nullish(),
+    /**
+     * Privilege tier — `creator` gets 15 minutes and a refresh family,
+     * `responder` gets 12 hours and nothing else. Defaults to `creator`, the
+     * higher-privilege-but-shorter-lived tier, because every first-party door
+     * except phone OTP is one.
+     *
+     * Trusted from the request body for the same reason `uid` is: the caller is
+     * apps/web's server holding `SYSTEM_AUTH_TOKEN`, and it is the only thing
+     * that knows which door the user came through. An end user cannot reach
+     * this route to ask for a tier at all — see the file header.
+     */
+    audience: z.enum(['creator', 'responder']).default('creator'),
+    /**
+     * Which kind of client this session is for. Sets how long the refresh
+     * family survives idle — 5 days for a browser, 30 for a native app — and
+     * nothing else. Deliberately semantic rather than a raw TTL: the caller
+     * says what it *is*, the server decides what that is worth. A client that
+     * could name its own number could name a very large one.
+     *
+     * Not the audience. apps/mobile is a `creator` and must be; idle tolerance
+     * is a property of the device, not of what the holder may do.
+     */
+    client: z.enum(['browser', 'native']).default('browser'),
 });
 
 /**
@@ -112,41 +157,32 @@ app.post('/session', requireSystemAuth(), async (c) => {
         );
     }
 
-    const { uid, currentOrg } = validation.data;
-    const [session, refresh] = await Promise.all([
-        mintSessionJwt(uid, currentOrg === undefined ? {} : { currentOrg }),
-        createRefreshToken(uid),
-    ]);
-
-    return c.json({
-        success: true,
-        data: {
-            sessionJwt: session.token,
-            sessionExpiresAt: session.expiresAt.toISOString(),
-            refreshToken: refresh.token,
-            refreshExpiresAt: refresh.expiresAt.toISOString(),
-        } satisfies SessionPairResponse,
+    const { uid, currentOrg, audience, client } = validation.data;
+    const session = await issueSession(uid, audience, {
+        claims: currentOrg === undefined ? {} : { currentOrg },
+        client,
     });
+
+    return c.json({ success: true, data: toSessionResponse(session) });
 });
 
 const SessionRefreshRequestSchema = z.object({
     refreshToken: z.string().min(1),
-    /**
-     * Ask for a replacement opaque browser token alongside the pair.
-     *
-     * apps/web sets this only when the browser-token cookie is *missing* while
-     * the refresh token is still good — which happens when the 30-day `vps_`
-     * record outlived by the session, or when the client deleted the cookie
-     * after a 401. Both leave a browser that renders fine through RSC but
-     * cannot authenticate a single `authenticatedApi` call, and re-minting here
-     * is what makes that state self-healing on the next navigation.
-     *
-     * Deliberately opt-in rather than automatic: minting on every refresh would
-     * write a new session record every 15 minutes per active user, and orphan
-     * the previous one for its full 30 days.
-     */
-    mintBrowserSession: z.boolean().optional(),
 });
+
+/*
+ * `mintBrowserSession` used to live on this schema. It asked for a replacement
+ * opaque `vps_` bearer when apps/web found that cookie missing under a session
+ * whose refresh token was still good — a state that left the browser rendering
+ * fine through RSC while unable to authenticate a single `authenticatedApi`
+ * call.
+ *
+ * Collapse phase 3 removed the condition rather than the symptom: apps/web's
+ * readable cookie now holds the access token itself, so an ordinary refresh
+ * rewrites it and there is no second credential to mint. The flag had no
+ * remaining caller, and a request parameter nothing sends is a trap for the
+ * next reader, not a spare part.
+ */
 
 /**
  * `POST /api/v1/system/auth/session/refresh` — spend a refresh token, get a
@@ -175,7 +211,7 @@ app.post('/session/refresh', requireSystemAuth(), async (c) => {
         );
     }
 
-    const result = await rotateRefreshToken(validation.data.refreshToken);
+    const result = await renewSession(validation.data.refreshToken);
     if (!result.ok) {
         if (result.reason === 'reused') {
             logger.warn('[auth] refresh rejected: token replay, family revoked');
@@ -195,29 +231,10 @@ app.post('/session/refresh', requireSystemAuth(), async (c) => {
         return c.json(errorEnvelope(c, 'Refresh token rejected', { code }), 401);
     }
 
-    // `currentOrg` is intentionally NOT carried across a refresh. Re-reading it
-    // would cost a Firestore read on a path whose whole point is to be cheap,
-    // and an org switch already forces its own re-mint.
-    const [session, browser] = await Promise.all([
-        mintSessionJwt(result.uid),
-        validation.data.mintBrowserSession ? createOtpSession(result.uid) : null,
-    ]);
-
-    return c.json({
-        success: true,
-        data: {
-            sessionJwt: session.token,
-            sessionExpiresAt: session.expiresAt.toISOString(),
-            refreshToken: result.next.token,
-            refreshExpiresAt: result.next.expiresAt.toISOString(),
-            ...(browser
-                ? {
-                      browserToken: browser.token,
-                      browserExpiresAt: browser.expiresAt.toISOString(),
-                  }
-                : {}),
-        } satisfies SessionPairResponse,
-    });
+    // The renewed session's audience comes from the stored family, not from
+    // this request — see `renewSession`. `currentOrg` is intentionally not
+    // carried across, for the reason documented there.
+    return c.json({ success: true, data: toSessionResponse(result.session) });
 });
 
 const SessionRevokeRequestSchema = z.object({
@@ -254,56 +271,6 @@ app.post('/session/revoke', requireSystemAuth(), async (c) => {
 
     await revokeRefreshTokenFamily(validation.data.refreshToken);
     return c.json({ success: true, data: null });
-});
-
-const BrowserSessionRequestSchema = z.object({
-    uid: z.string().min(1),
-});
-
-/**
- * `POST /api/v1/system/auth/browser-session` — issue the opaque bearer token
- * that apps/web's browser code carries as `Authorization: Bearer`.
- *
- * The other half of taking the Firebase client SDK out of apps/web (identity
- * phase 1). A login yields credentials split by where each is presented:
- *
- *   - the **session JWT** (minted above) is what RSC verifies offline on every
- *     gated render, and rides in an HttpOnly cookie;
- *   - this **opaque token** is what the browser sends to the BFF, replacing the
- *     Firebase ID token that only the client SDK could mint or refresh.
- *
- * It is deliberately the *same* credential apps/public responders already
- * carry: `sessionVerifier` resolves any `vps_` token by server-side record
- * lookup, so every `requireAuth` route accepts this with no change. The storage
- * module is still named for OTP because the Firestore collection is — the
- * mechanism was never phone-specific, only its first caller was.
- *
- * Not folded into `/session`: this token has a 30-day life against the session
- * JWT's 15 minutes, and it is issued to surfaces (apps/public) that get no
- * session JWT at all. One endpoint returning credentials on two different
- * lifecycles would make both harder to reason about.
- */
-app.post('/browser-session', requireSystemAuth(), async (c) => {
-    let body: unknown;
-    try {
-        body = await c.req.json();
-    } catch {
-        return c.json(errorEnvelope(c, 'Invalid JSON body'), 400);
-    }
-
-    const validation = BrowserSessionRequestSchema.safeParse(body);
-    if (!validation.success) {
-        return c.json(
-            errorEnvelope(c, 'Invalid request body', { issues: validation.error.issues }),
-            400,
-        );
-    }
-
-    const session = await createOtpSession(validation.data.uid);
-    return c.json({
-        success: true,
-        data: { token: session.token, expiresAt: session.expiresAt.toISOString() },
-    });
 });
 
 export { app as systemAuthMintRoute };

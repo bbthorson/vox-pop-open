@@ -92,11 +92,23 @@ export async function GET(req: NextRequest) {
         }
 
         const minted = await mintMobileSession(result.uid);
-        if (!minted.ok || !minted.token) {
-            return deepLinkRedirect({ error: minted.reason ?? 'session_failed' });
+        if (!minted.ok) {
+            return deepLinkRedirect({ error: minted.reason });
         }
 
-        const stored = await storeHandoffCode({ credential: minted.token, uid: result.uid }, decoded.verifier);
+        // The JWT pair is the whole credential set since collapse phase 3c —
+        // the opaque `vps_` that used to be parked beside it is not minted any
+        // more, because nothing on the device redeems it.
+        const stored = await storeHandoffCode(
+            {
+                uid: result.uid,
+                accessToken: minted.accessToken,
+                accessExpiresAt: minted.accessExpiresAt,
+                refreshToken: minted.refreshToken,
+                refreshExpiresAt: minted.refreshExpiresAt,
+            },
+            decoded.verifier,
+        );
         if (!stored.ok || !stored.code) {
             return deepLinkRedirect({ error: stored.reason ?? 'handoff_failed' });
         }

@@ -21,12 +21,6 @@ vi.mock('../../../lib/firebase-admin.js', () => ({
     isUsingEmulator: () => false,
 }));
 
-vi.mock('../../outbound/firebase/otp-sessions.js', () => ({
-    createOtpSession: vi.fn(),
-    isOtpSessionToken: () => false,
-    resolveOtpSession: vi.fn(),
-}));
-
 vi.mock('../../outbound/firebase/refresh-tokens.js', () => ({
     createRefreshToken: vi.fn(),
     rotateRefreshToken: vi.fn(),
@@ -41,7 +35,6 @@ process.env.LOG_LEVEL = 'silent';
 process.env.SYSTEM_AUTH_TOKEN = 'test-system-token-abcdef-1234567'; // 32 chars
 
 const { app } = await import('../../../app.js');
-const { createOtpSession } = await import('../../outbound/firebase/otp-sessions.js');
 const { createRefreshToken, rotateRefreshToken, revokeRefreshTokenFamily } = await import(
     '../../outbound/firebase/refresh-tokens.js'
 );
@@ -51,62 +44,6 @@ const withSystemAuth = (extra: Record<string, string> = {}) => ({
     authorization: 'Bearer test-system-token-abcdef-1234567',
     'content-type': 'application/json',
     ...extra,
-});
-
-/**
- * `POST /browser-session` — the opaque bearer apps/web's browser carries in
- * place of a Firebase ID token (identity phase 1). It takes a uid outright, so
- * an end user reaching it could mint a session for anyone.
- */
-describe('POST /api/v1/system/auth/browser-session', () => {
-    beforeEach(() => {
-        vi.mocked(createOtpSession).mockReset();
-    });
-
-    const call = (body: unknown, headers: Record<string, string> = withSystemAuth()) =>
-        app().request('/api/v1/system/auth/browser-session', {
-            method: 'POST',
-            headers,
-            body: JSON.stringify(body),
-        });
-
-    it('401s without system auth, without minting a session', async () => {
-        const res = await call({ uid: 'u-1' }, { 'content-type': 'application/json' });
-
-        expect(res.status).toBe(401);
-        expect(createOtpSession).not.toHaveBeenCalled();
-    });
-
-    it('401s with a user bearer rather than the system token', async () => {
-        const res = await call(
-            { uid: 'u-1' },
-            { authorization: 'Bearer some-user-token', 'content-type': 'application/json' },
-        );
-
-        expect(res.status).toBe(401);
-        expect(createOtpSession).not.toHaveBeenCalled();
-    });
-
-    it('mints an opaque session for the requested uid', async () => {
-        const expiresAt = new Date('2026-09-07T00:00:00.000Z');
-        vi.mocked(createOtpSession).mockResolvedValueOnce({ token: 'vps_tok', expiresAt });
-
-        const res = await call({ uid: 'u-1' });
-
-        expect(res.status).toBe(200);
-        expect(await res.json()).toEqual({
-            success: true,
-            data: { token: 'vps_tok', expiresAt: expiresAt.toISOString() },
-        });
-        expect(createOtpSession).toHaveBeenCalledWith('u-1');
-    });
-
-    it('400s on a missing uid', async () => {
-        const res = await call({});
-
-        expect(res.status).toBe(400);
-        expect(createOtpSession).not.toHaveBeenCalled();
-    });
 });
 
 /**
@@ -122,6 +59,7 @@ describe('POST /api/v1/system/auth/session', () => {
             token: 'vpr_fresh',
             expiresAt: refreshExpiry,
             familyId: 'fam-1',
+            audience: 'creator',
         });
     });
 
@@ -164,18 +102,115 @@ describe('POST /api/v1/system/auth/session', () => {
 
         expect(data.refreshToken).toBe('vpr_fresh');
         expect(data.refreshExpiresAt).toBe(refreshExpiry.toISOString());
-        expect(createRefreshToken).toHaveBeenCalledWith('u-1');
+        // The family is tagged at creation with both its tier and its client,
+        // so a later rotation can be talked into neither a different privilege
+        // nor a longer life.
+        expect(createRefreshToken).toHaveBeenCalledWith('u-1', 'creator', 'browser');
 
         // The JWT is not just a string — it round-trips through the verifier
         // this service's own auth middleware uses.
-        await expect(verifySessionJwt(data.sessionJwt)).resolves.toMatchObject({ uid: 'u-1' });
+        await expect(verifySessionJwt(data.accessToken)).resolves.toMatchObject({ uid: 'u-1' });
+    });
+
+    it('ignores a stale `includeBrowserToken` instead of honouring it', async () => {
+        // The flag folded the opaque `vps_` mint into this call until phase 4
+        // deleted that credential. Zod strips unknown keys, so an apps/web
+        // deploy that predates the removal gets an ordinary session rather than
+        // a 400 — and, more to the point, no second credential. Pinned because
+        // the alternative reading (the flag still works) is exactly what a
+        // stale caller would assume.
+        const res = await call({ uid: 'u-1', includeBrowserToken: true });
+        const { data } = await res.json();
+
+        expect(res.status).toBe(200);
+        expect(data.browserToken).toBeUndefined();
+        expect(data.refreshToken).toBe('vpr_fresh');
+    });
+
+    describe('audience', () => {
+        it('defaults to creator when the caller names no tier', async () => {
+            const res = await call({ uid: 'u-1' });
+            const { data } = await res.json();
+
+            expect(data.audience).toBe('creator');
+            await expect(verifySessionJwt(data.accessToken)).resolves.toMatchObject({
+                audience: 'creator',
+            });
+        });
+
+        it('mints a responder token when asked, with a longer TTL', async () => {
+            const res = await call({ uid: 'u-1', audience: 'responder' });
+            const { data } = await res.json();
+
+            expect(data.audience).toBe('responder');
+            await expect(verifySessionJwt(data.accessToken)).resolves.toMatchObject({
+                uid: 'u-1',
+                audience: 'responder',
+            });
+
+            // 12 hours, not 15 minutes — apps/public has nowhere to put a
+            // refresh loop, so the access token has to outlive a sitting.
+            const ttlSeconds = (Date.parse(data.accessExpiresAt) - Date.now()) / 1000;
+            expect(ttlSeconds).toBeGreaterThan(11 * 60 * 60);
+            expect(ttlSeconds).toBeLessThanOrEqual(12 * 60 * 60);
+        });
+
+        it('gives a responder NO refresh token, and stores nothing for one', async () => {
+            // The tier's whole point: a responder session is a sitting. Nothing
+            // to rotate, nothing to store, nothing to revoke — and no renewal
+            // path that apps/public would otherwise have to grow.
+            const res = await call({ uid: 'u-1', audience: 'responder' });
+            const { data } = await res.json();
+
+            expect(data.refreshToken).toBeUndefined();
+            expect(data.refreshExpiresAt).toBeUndefined();
+            expect(createRefreshToken).not.toHaveBeenCalled();
+        });
+
+        it('tags a creator refresh family with its audience', async () => {
+            await call({ uid: 'u-1' });
+            expect(createRefreshToken).toHaveBeenCalledWith('u-1', 'creator', 'browser');
+        });
+    });
+
+    describe('client', () => {
+        it('defaults to browser, the shorter-lived option', async () => {
+            // A caller that forgets should get the conservative answer, not a
+            // 30-day family by accident.
+            await call({ uid: 'u-1' });
+            expect(createRefreshToken).toHaveBeenCalledWith('u-1', 'creator', 'browser');
+        });
+
+        it('passes native through for apps/mobile', async () => {
+            // Buys a 30-day idle refresh family — parity with the `vps_` token
+            // mobile used to carry, since re-signing in there means the whole
+            // web-brokered AT Protocol ceremony.
+            await call({ uid: 'u-1', client: 'native' });
+            expect(createRefreshToken).toHaveBeenCalledWith('u-1', 'creator', 'native');
+        });
+
+        it('400s on a client that is not a known kind', async () => {
+            // The caller says what it IS; the server decides what that is worth.
+            // A free-form value here would be a caller naming its own TTL.
+            const res = await call({ uid: 'u-1', client: 'forever' });
+
+            expect(res.status).toBe(400);
+            expect(createRefreshToken).not.toHaveBeenCalled();
+        });
+
+        it('400s on an audience that is not a known tier', async () => {
+            const res = await call({ uid: 'u-1', audience: 'admin' });
+
+            expect(res.status).toBe(400);
+            expect(createRefreshToken).not.toHaveBeenCalled();
+        });
     });
 
     it('carries currentOrg into the JWT as a claim when given', async () => {
         const res = await call({ uid: 'u-1', currentOrg: 'org-7' });
         const { data } = await res.json();
 
-        await expect(verifySessionJwt(data.sessionJwt)).resolves.toMatchObject({
+        await expect(verifySessionJwt(data.accessToken)).resolves.toMatchObject({
             uid: 'u-1',
             currentOrg: 'org-7',
         });
@@ -188,7 +223,7 @@ describe('POST /api/v1/system/auth/session', () => {
         const res = await call({ uid: 'u-1' });
         const { data } = await res.json();
 
-        const ttlSeconds = (Date.parse(data.sessionExpiresAt) - Date.now()) / 1000;
+        const ttlSeconds = (Date.parse(data.accessExpiresAt) - Date.now()) / 1000;
         expect(ttlSeconds).toBeGreaterThan(13 * 60);
         expect(ttlSeconds).toBeLessThanOrEqual(15 * 60);
     });
@@ -201,7 +236,6 @@ describe('POST /api/v1/system/auth/session', () => {
 describe('POST /api/v1/system/auth/session/refresh', () => {
     beforeEach(() => {
         vi.mocked(rotateRefreshToken).mockReset();
-        vi.mocked(createOtpSession).mockReset();
     });
 
     const call = (body: unknown, headers: Record<string, string> = withSystemAuth()) =>
@@ -230,7 +264,13 @@ describe('POST /api/v1/system/auth/session/refresh', () => {
         vi.mocked(rotateRefreshToken).mockResolvedValueOnce({
             ok: true,
             uid: 'u-9',
-            next: { token: 'vpr_next', expiresAt: nextExpiry, familyId: 'fam-1' },
+            audience: 'creator',
+            next: {
+                token: 'vpr_next',
+                expiresAt: nextExpiry,
+                familyId: 'fam-1',
+                audience: 'creator',
+            },
         });
 
         const res = await call({ refreshToken: 'vpr_old' });
@@ -239,7 +279,34 @@ describe('POST /api/v1/system/auth/session/refresh', () => {
         const { data } = await res.json();
         expect(data.refreshToken).toBe('vpr_next');
         expect(data.refreshExpiresAt).toBe(nextExpiry.toISOString());
-        await expect(verifySessionJwt(data.sessionJwt)).resolves.toMatchObject({ uid: 'u-9' });
+        await expect(verifySessionJwt(data.accessToken)).resolves.toMatchObject({ uid: 'u-9' });
+    });
+
+    it('renews at the audience the family carries, not one the caller names', async () => {
+        // The privilege tier is fixed at login and stored on the record. A
+        // responder holding a refresh token must not be able to rotate its way
+        // up to a creator access token — which is the whole reason the audience
+        // round-trips through Firestore instead of through the request body.
+        vi.mocked(rotateRefreshToken).mockResolvedValueOnce({
+            ok: true,
+            uid: 'u-9',
+            audience: 'responder',
+            next: {
+                token: 'vpr_next',
+                expiresAt: new Date('2026-09-11T00:00:00.000Z'),
+                familyId: 'fam-1',
+                audience: 'responder',
+            },
+        });
+
+        const res = await call({ refreshToken: 'vpr_old', audience: 'creator' });
+        const { data } = await res.json();
+
+        expect(data.audience).toBe('responder');
+        await expect(verifySessionJwt(data.accessToken)).resolves.toMatchObject({
+            uid: 'u-9',
+            audience: 'responder',
+        });
     });
 
     describe('optional browser-session re-mint', () => {
@@ -247,48 +314,47 @@ describe('POST /api/v1/system/auth/session/refresh', () => {
             vi.mocked(rotateRefreshToken).mockResolvedValueOnce({
                 ok: true,
                 uid: 'u-9',
+                audience: 'creator',
                 next: {
                     token: 'vpr_next',
                     expiresAt: new Date('2026-08-13T00:00:00.000Z'),
                     familyId: 'fam-1',
+                    audience: 'creator',
                 },
             });
 
-        it('mints no browser session unless asked', async () => {
-            // Minting on every refresh would write a session record every 15
-            // minutes per active user and orphan the previous one for 30 days.
+        it('returns the rotated pair and nothing else', async () => {
+            // A renewal briefly could mint a second credential, for a caller
+            // that had lost its browser-token cookie; phase 4 deleted that
+            // credential and phase 3 had already removed the condition. A
+            // renewal answers with an access token and its successor refresh
+            // token — the same shape a login answers with.
             rotates();
 
             const res = await call({ refreshToken: 'vpr_old' });
             const { data } = await res.json();
 
-            expect(createOtpSession).not.toHaveBeenCalled();
-            expect(data.browserToken).toBeUndefined();
+            expect(Object.keys(data).sort()).toEqual([
+                'accessExpiresAt',
+                'accessToken',
+                'audience',
+                'refreshExpiresAt',
+                'refreshToken',
+            ]);
         });
 
-        it('returns a fresh browser token when the caller asks for one', async () => {
-            // apps/web sets the flag only when that cookie is already gone —
-            // the browser is otherwise stuck rendering pages it cannot make a
-            // single API call from.
+        it('ignores a stale `mintBrowserSession` instead of honouring it', async () => {
+            // Zod strips unknown keys, so a caller left over from before phase
+            // 3 gets a normal 200 with no browser token rather than an error.
+            // Pinned because the alternative reading — that the flag still
+            // works — is exactly what a stale caller would assume.
             rotates();
-            const expiresAt = new Date('2026-09-07T00:00:00.000Z');
-            vi.mocked(createOtpSession).mockResolvedValueOnce({ token: 'vps_new', expiresAt });
 
             const res = await call({ refreshToken: 'vpr_old', mintBrowserSession: true });
             const { data } = await res.json();
 
-            expect(createOtpSession).toHaveBeenCalledWith('u-9');
-            expect(data.browserToken).toBe('vps_new');
-            expect(data.browserExpiresAt).toBe(expiresAt.toISOString());
-        });
-
-        it('mints nothing when the rotation itself is rejected', async () => {
-            vi.mocked(rotateRefreshToken).mockResolvedValueOnce({ ok: false, reason: 'reused' });
-
-            const res = await call({ refreshToken: 'vpr_replayed', mintBrowserSession: true });
-
-            expect(res.status).toBe(401);
-            expect(createOtpSession).not.toHaveBeenCalled();
+            expect(res.status).toBe(200);
+            expect(data.browserToken).toBeUndefined();
         });
     });
 

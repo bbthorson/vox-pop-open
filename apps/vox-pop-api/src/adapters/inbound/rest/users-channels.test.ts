@@ -75,7 +75,7 @@ describe('GET /api/v1/users/me/channels', () => {
     });
 
     it('404s when the profile is missing', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1', audience: 'creator' });
         vi.mocked(loadUserProfile).mockResolvedValue(null);
         vi.mocked(connectorConfigService.getConfig).mockResolvedValue(null);
 
@@ -86,7 +86,7 @@ describe('GET /api/v1/users/me/channels', () => {
     });
 
     it('projects a bare user: always-on active, others unconfigured/coming-soon', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1', audience: 'creator' });
         vi.mocked(loadUserProfile).mockResolvedValue({ id: 'u-1' } as never);
         vi.mocked(connectorConfigService.getConfig).mockResolvedValue(null);
 
@@ -123,7 +123,7 @@ describe('GET /api/v1/users/me/channels', () => {
     });
 
     it('reflects a configured user: telephony active, SIP present, Bluesky linked', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1', audience: 'creator' });
         vi.mocked(loadUserProfile).mockResolvedValue({
             id: 'u-1',
             bluesky: { handle: 'me.bsky.social', did: 'did:plc:abc' },
@@ -154,7 +154,7 @@ describe('GET /api/v1/users/me/channels', () => {
         // Edge flagged in review: forwarding connector is verified (state active)
         // but toggled OFF (enabled false), while a SIP address is provisioned.
         // SIP makes the channel reachable on its own, so it stays active+enabled.
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1', audience: 'creator' });
         vi.mocked(loadUserProfile).mockResolvedValue({ id: 'u-1' } as never);
         vi.mocked(connectorConfigService.getConfig).mockResolvedValue(
             mkTelephony({ enabled: false, status: { state: 'active', detail: 'Verified' } }),

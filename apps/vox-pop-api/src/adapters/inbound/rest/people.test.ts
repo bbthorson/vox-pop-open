@@ -80,7 +80,7 @@ describe('GET /api/v1/people', () => {
     });
 
     it('joins rollups to profiles in ONE batched read and preserves EnrichedReplier', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'owner-1' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'owner-1', audience: 'creator' });
         vi.mocked(listPeople).mockResolvedValue([
             { personUid: 'p-1', totalReplies: 3, firstReplyAt: '2026-01-01T00:00:00.000Z', lastReplyAt: '2026-03-01T00:00:00.000Z' },
             { personUid: 'p-2', totalReplies: 1, firstReplyAt: '2026-02-01T00:00:00.000Z', lastReplyAt: '2026-02-01T00:00:00.000Z' },
@@ -123,7 +123,7 @@ describe('GET /api/v1/people', () => {
         // The point of the whole feature: a caller-ID voicemail mints a stub
         // user with `handle: ''`, so a roster of phone repliers is a wall of
         // "Anonymous" until the creator can name them.
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'owner-1' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'owner-1', audience: 'creator' });
         vi.mocked(listPeople).mockResolvedValue([
             { personUid: 'phone-1', totalReplies: 1, firstReplyAt: '2026-01-01T00:00:00.000Z', lastReplyAt: '2026-01-01T00:00:00.000Z' },
             { personUid: 'p-2', totalReplies: 1, firstReplyAt: '2026-02-01T00:00:00.000Z', lastReplyAt: '2026-02-01T00:00:00.000Z' },
@@ -158,7 +158,7 @@ describe('GET /api/v1/people', () => {
     });
 
     it('lets the viewer label the withheld-caller-ID sentinel row', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'owner-1' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'owner-1', audience: 'creator' });
         vi.mocked(listPeople).mockResolvedValue([
             { personUid: ANONYMOUS_REPLIER_UID, totalReplies: 2, firstReplyAt: '2026-01-01T00:00:00.000Z', lastReplyAt: '2026-01-03T00:00:00.000Z' },
         ]);
@@ -182,7 +182,7 @@ describe('GET /api/v1/people', () => {
     });
 
     it('drops people whose profile no longer resolves (deleted/deactivated)', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'owner-1' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'owner-1', audience: 'creator' });
         vi.mocked(listPeople).mockResolvedValue([
             { personUid: 'gone', totalReplies: 2, firstReplyAt: '2026-01-01T00:00:00.000Z', lastReplyAt: '2026-01-02T00:00:00.000Z' },
         ]);
@@ -200,7 +200,7 @@ describe('GET /api/v1/people', () => {
         // A voicemail from a caller who withheld caller ID is attributed to the
         // shared sentinel, which has no `users/` doc — it must NOT be dropped like
         // a deactivated account, or the reply vanishes with its count still counted.
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'owner-1' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'owner-1', audience: 'creator' });
         vi.mocked(listPeople).mockResolvedValue([
             { personUid: ANONYMOUS_REPLIER_UID, totalReplies: 2, firstReplyAt: '2026-01-01T00:00:00.000Z', lastReplyAt: '2026-01-03T00:00:00.000Z' },
             { personUid: 'gone', totalReplies: 1, firstReplyAt: '2026-01-01T00:00:00.000Z', lastReplyAt: '2026-01-02T00:00:00.000Z' },
@@ -228,7 +228,7 @@ describe('GET /api/v1/people', () => {
     });
 
     it('returns an empty audience without attempting a profile read', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'owner-empty' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'owner-empty', audience: 'creator' });
         vi.mocked(listPeople).mockResolvedValue([]);
 
         const res = await app().request('/api/v1/people', {
@@ -267,7 +267,7 @@ describe('/api/v1/people enrichment routes', () => {
 
     beforeEach(() => {
         vi.resetAllMocks();
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'viewer-1' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'viewer-1', audience: 'creator' });
     });
 
     it('401s without a bearer token', async () => {

@@ -60,8 +60,10 @@ VOXPOP_USE_MOCK_API=true NEXT_PUBLIC_USE_MOCK_API=true npm run dev
 These endpoints are internal helper APIs for the Creator Dashboard BFF:
 
 *   **Authentication & Session**:
-    *   `POST /api/v1/auth/session`: Sets the HTTP-only session cookie upon phone OTP verification.
-    *   `DELETE /api/v1/auth/session`: Clears the session cookie on logout.
+    *   `DELETE /api/v1/auth/session`: Sign out. Revokes the refresh-token family server-side and clears all three login cookies.
+    *   `POST /api/v1/auth/session/refresh`: Renews this browser's session by spending the HttpOnly refresh cookie, returning only the new expiry (the credentials come back as `Set-Cookie`). Exists because middleware renews on document navigations only, which leaves a tab that never navigates stranded once the 15-minute session JWT lapses. Callers must single-flight it — concurrent redemptions of one refresh token read as theft and burn the family.
+
+    (There is no `POST /api/v1/auth/session`. It existed to trade a Firebase ID token for a session cookie; identity phase 2 made the BFF issue the session JWT directly to the AT Protocol callback, so there is nothing left to trade.)
 *   **AT Protocol (Bluesky integration) OAuth**:
     *   `POST /api/v1/atproto/authorize-login`: Initiates OAuth authorization flow with Bluesky/AT Protocol.
     *   `POST /api/v1/atproto/authorize`: Redirects to the AT Protocol identity provider.

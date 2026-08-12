@@ -20,7 +20,7 @@ import voxPop from '../../eslint-rules/index.mjs';
  * client into the bundle.
  *
  * Since identity phase 4 the firewall also bans `@react-native-firebase/auth`
- * outright. The app authenticates with the opaque `vps_` session in
+ * outright. The app authenticates with the session JWT in
  * `src/auth/session-store.ts`; a reintroduced Firebase auth client would be a
  * second session nothing on the server accepts (`sessionVerifier` stopped taking
  * ID tokens in the same phase).
@@ -123,7 +123,7 @@ const bannedPatterns = [
             '@react-native-firebase/auth/*',
         ],
         message:
-            'Identity phase 4 took Firebase Auth off the device. The session is the opaque `vps_` token in src/auth/session-store.ts — read it with getSessionToken(), and never build a bearer header in a component. (The Firebase JS SDK and firebase-admin were never importable here either: the JS SDK is browser-shaped, and firebase-admin cannot run on a device at all.)',
+            'Identity phase 4 took Firebase Auth off the device. The session is the JWT in src/auth/session-store.ts — read it with getSessionToken(), which also renews it, and never build a bearer header in a component. (The Firebase JS SDK and firebase-admin were never importable here either: the JS SDK is browser-shaped, and firebase-admin cannot run on a device at all.)',
     },
     {
         group: ['next', 'next/*'],

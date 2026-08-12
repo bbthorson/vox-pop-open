@@ -37,7 +37,7 @@ describe('POST /api/v1/notifications/register-token', () => {
     });
 
     it('registers the token for the authenticated viewer', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-self' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-self', audience: 'creator' });
         vi.mocked(registerFcmToken).mockResolvedValue(undefined);
 
         const res = await app().request('/api/v1/notifications/register-token', {
@@ -63,7 +63,7 @@ describe('POST /api/v1/notifications/register-token', () => {
     });
 
     it('400s on invalid JSON', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-self' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-self', audience: 'creator' });
         const res = await app().request('/api/v1/notifications/register-token', {
             method: 'POST',
             headers: { authorization: 'Bearer t', 'content-type': 'application/json' },
@@ -74,7 +74,7 @@ describe('POST /api/v1/notifications/register-token', () => {
     });
 
     it('400s when token is missing', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-self' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-self', audience: 'creator' });
         const res = await app().request('/api/v1/notifications/register-token', {
             method: 'POST',
             headers: { authorization: 'Bearer t', 'content-type': 'application/json' },
@@ -91,7 +91,7 @@ describe('POST /api/v1/notifications/disable-token', () => {
     });
 
     it('disables the token for the authenticated viewer', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-self' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-self', audience: 'creator' });
         vi.mocked(disableFcmToken).mockResolvedValue(undefined);
 
         const res = await app().request('/api/v1/notifications/disable-token', {
@@ -117,7 +117,7 @@ describe('POST /api/v1/notifications/disable-token', () => {
     });
 
     it('400s when token is missing', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-self' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-self', audience: 'creator' });
         const res = await app().request('/api/v1/notifications/disable-token', {
             method: 'POST',
             headers: { authorization: 'Bearer t', 'content-type': 'application/json' },

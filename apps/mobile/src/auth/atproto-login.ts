@@ -11,20 +11,22 @@ import { saveSession } from './session-store';
  * **Web-brokered, not native.** The whole OAuth ceremony stays on apps/web,
  * because that is the origin the PDS validates against `client-metadata.json`
  * and the one its `redirect_uris` names. The device drives it through an in-app
- * browser and ends up holding the opaque `vps_` session the BFF issued, which is
- * what every Vox Pop client authenticates with. Antiphony holds the PDS session
+ * browser and ends up holding the session JWT pair the BFF issued, which is what
+ * every Vox Pop client authenticates with. Antiphony holds the PDS session
  * server-side, so a device-held atproto session would buy nothing.
  *
  * ```
  *   handle → POST /api/v1/atproto/authorize-login  → PDS consent
  *          → apps/web callback → one-time code over voxpop://auth/callback
- *          → POST /api/v1/atproto/exchange-code    → session token
+ *          → POST /api/v1/atproto/exchange-code    → access + refresh token
  *          → session-store
  * ```
  *
  * Identity phase 4 changed only the last leg. It used to end in a Firebase
  * custom token and `signInWithCustomToken`; the exchange is now the end of the
- * flow, with nothing left on the device to redeem.
+ * flow, with nothing left on the device to redeem. Collapse phase 3c changed
+ * what comes back — the JWT pair rather than the opaque `vps_` bearer — and
+ * nothing else about the ceremony.
  *
  * **The verifier is the security of the last leg.** On Android any app can
  * register the `voxpop://` scheme and intercept the deep link. The verifier is
@@ -50,7 +52,9 @@ const AuthorizeResponseSchema = z.object({
 
 const ExchangeResponseSchema = z.object({
     data: z.object({
-        sessionToken: z.string().min(1),
+        accessToken: z.string().min(1),
+        accessExpiresAt: z.string().min(1),
+        refreshToken: z.string().min(1),
         user: z.object({ uid: z.string().min(1) }),
     }),
 });
@@ -174,7 +178,12 @@ export async function signInWithAtproto(rawHandle: string): Promise<AtprotoLogin
 
     // 4. Persisting the session IS the sign-in. `saveSession` notifies
     //    `AuthProvider`, which is what moves the app off the login screen.
-    const { sessionToken, user } = exchange.data.data;
-    await saveSession({ token: sessionToken, user: { uid: user.uid } });
+    const { accessToken, accessExpiresAt, refreshToken, user } = exchange.data.data;
+    await saveSession({
+        accessToken,
+        accessExpiresAt,
+        refreshToken,
+        user: { uid: user.uid },
+    });
     return { status: 'signed-in' };
 }

@@ -31,30 +31,28 @@ type MockResponse = {
     };
 };
 
+// The cookie helpers are stubbed, so nothing here can prove what they WRITE —
+// only which of them middleware reaches for and when. The real shapes are
+// asserted against the real implementation in
+// `app/api/v1/atproto/callback/route.test.ts`, which does not mock this module.
+// Keep these stubs faithful to it: a mock that drifts turns every assertion
+// below into a test of itself.
 vi.mock('@/lib/auth/server-login', () => ({
     refreshServerSession,
-    BROWSER_TOKEN_COOKIE_NAME: 'vp_browser_token',
     attachRefreshedCookies: (
         response: MockResponse,
-        pair: { sessionJwt: string; refreshToken: string; browserToken?: string },
+        pair: { accessToken: string; refreshToken?: string },
         _isSecure: boolean,
-        currentBrowserToken?: string,
     ) => {
-        response.cookies.set('__session', pair.sessionJwt, { httpOnly: true, path: '/' });
-        response.cookies.set('vp_refresh', pair.refreshToken, { httpOnly: true, path: '/' });
-        const browserToken = pair.browserToken ?? currentBrowserToken;
-        if (browserToken) {
-            response.cookies.set('vp_browser_token', browserToken, {
-                httpOnly: false,
-                path: '/',
-            });
+        response.cookies.set('__session', pair.accessToken, { httpOnly: false, path: '/' });
+        if (pair.refreshToken) {
+            response.cookies.set('vp_refresh', pair.refreshToken, { httpOnly: true, path: '/' });
         }
         return response;
     },
     clearLoginCookies: (response: MockResponse) => {
         response.cookies.delete('__session');
         response.cookies.delete('vp_refresh');
-        response.cookies.delete('vp_browser_token');
         return response;
     },
 }));
@@ -86,10 +84,11 @@ function request(
 }
 
 const freshPair = {
-    sessionJwt: 'new-session-jwt',
-    sessionExpiresAt: new Date(Date.now() + 900_000).toISOString(),
+    accessToken: 'new-session-jwt',
+    accessExpiresAt: new Date(Date.now() + 900_000).toISOString(),
     refreshToken: 'vpr_new',
     refreshExpiresAt: new Date(Date.now() + 432_000_000).toISOString(),
+    audience: 'creator',
 };
 
 beforeEach(() => {
@@ -130,16 +129,10 @@ describe('protected routes', () => {
 describe('refresh', () => {
     it('refreshes when the JWT is inside the 5-minute threshold', async () => {
         const res = await middleware(
-            request('/', {
-                __session: await sessionJwt(120),
-                vp_refresh: 'vpr_old',
-                vp_browser_token: 'vps_live',
-            }),
+            request('/', { __session: await sessionJwt(120), vp_refresh: 'vpr_old' }),
         );
 
-        expect(refreshServerSession).toHaveBeenCalledWith('vpr_old', {
-            mintBrowserSession: false,
-        });
+        expect(refreshServerSession).toHaveBeenCalledWith('vpr_old');
         expect(res.cookies.get('__session')?.value).toBe('new-session-jwt');
         expect(res.cookies.get('vp_refresh')?.value).toBe('vpr_new');
     });
@@ -193,50 +186,30 @@ describe('refresh', () => {
         expect(res.status).toBe(307);
         expect(res.cookies.get('__session')?.value).toBe('');
         expect(res.cookies.get('vp_refresh')?.value).toBe('');
-        expect(res.cookies.get('vp_browser_token')?.value).toBe('');
     });
 
-    describe('keeps the browser token alive alongside the session', () => {
-        // Regression: every login cookie carries the same 5-day maxAge, but
-        // only the two HttpOnly ones were re-set on refresh. A creator using
-        // the app daily slid `__session` and `vp_refresh` forward forever while
-        // `vp_browser_token` kept its original login+5d expiry and silently
-        // vanished — RSC fully authenticated, every browser API call anonymous.
+    describe('writes the refreshed token, never the stale one', () => {
+        // Regression, in two directions, from when this was three cookies with
+        // one value between them. First: every login cookie carried the same
+        // 5-day maxAge but only the two HttpOnly ones were re-set on refresh, so
+        // a creator using the app daily slid `__session` and `vp_refresh`
+        // forward forever while `vp_browser_token` kept its original login+5d
+        // expiry and silently vanished — RSC fully authenticated, every browser
+        // API call anonymous. Then, once that cookie held the JWT: carrying the
+        // OLD value forward would stamp a fresh 5-day maxAge onto a token
+        // expiring in seconds, the same half-signed-in failure but invisible.
+        //
+        // Collapse phase 4 leaves one cookie, which cannot desynchronise from
+        // itself. This pins the remaining half of the rule.
 
-        it('carries the existing browser token forward on a refresh', async () => {
+        it('rewrites the session cookie with the refreshed access token', async () => {
             const res = await middleware(
-                request('/', {
-                    __session: await sessionJwt(-60),
-                    vp_refresh: 'vpr_old',
-                    vp_browser_token: 'vps_live',
-                }),
+                request('/', { __session: await sessionJwt(-60), vp_refresh: 'vpr_old' }),
             );
 
-            // Same value, new expiry — no mint, so no orphaned session record.
-            expect(res.cookies.get('vp_browser_token')?.value).toBe('vps_live');
-            expect(refreshServerSession).toHaveBeenCalledWith('vpr_old', {
-                mintBrowserSession: false,
-            });
-        });
-
-        it('refreshes to re-mint when the browser token is gone, even on a fresh JWT', async () => {
-            // The 30-day `vps_` record can expire under a session the sliding
-            // refresh chain keeps alive, and the adapter deletes the cookie
-            // itself after a 401. Either way the JWT is untouched, so expiry
-            // alone would never trigger recovery.
-            refreshServerSession.mockResolvedValueOnce({
-                ...freshPair,
-                browserToken: 'vps_reminted',
-            });
-
-            const res = await middleware(
-                request('/', { __session: await sessionJwt(900), vp_refresh: 'vpr_old' }),
-            );
-
-            expect(refreshServerSession).toHaveBeenCalledWith('vpr_old', {
-                mintBrowserSession: true,
-            });
-            expect(res.cookies.get('vp_browser_token')?.value).toBe('vps_reminted');
+            expect(res.cookies.get('__session')?.value).toBe('new-session-jwt');
+            expect(res.cookies.get('vp_refresh')?.value).toBe('vpr_new');
+            expect(refreshServerSession).toHaveBeenCalledWith('vpr_old');
         });
     });
 
@@ -247,11 +220,7 @@ describe('refresh', () => {
         // is what handed a signed-in-looking browser to the page that
         // disagreed about what signed-in means.
         const forwarded: string[] = [];
-        const req = request('/', {
-            __session: await sessionJwt(-60),
-            vp_refresh: 'vpr_old',
-            vp_browser_token: 'vps_live',
-        });
+        const req = request('/', { __session: await sessionJwt(-60), vp_refresh: 'vpr_old' });
 
         await middleware(req);
         forwarded.push(req.headers.get('cookie') ?? '');
@@ -289,31 +258,34 @@ describe('refresh', () => {
 
 describe('the /login ⇄ / redirect loop', () => {
     // `/` gated on the 15-minute `__session` JWT; `/login` gated on
-    // `vp_browser_token`, whose server-side record lives 30 days. Whenever the
+    // `vp_browser_token`, whose server-side record lived 30 days. Whenever the
     // browser token outlived the refresh chain the two disagreed, and the
     // disagreement was a closed cycle with no iteration counter in it:
     // / → /login → / → … until the user cleared cookies by hand.
     //
-    // Both ends are now closed. The protected route clears the browser token on
-    // its way out, and /login clears whatever is left if it is reached anyway.
+    // Collapse phase 4 removed the second cookie, so the two ends cannot read
+    // different credentials any more. These tests are kept, and are not
+    // redundant: what they pin is that a *dead* credential is cleared rather
+    // than left to be re-read, which is still the mechanism by which a bad state
+    // self-heals instead of repeating.
 
-    const loopState = { __session: 'not-a-jwt', vp_browser_token: 'vps_valid_for_30_days' };
+    const deadState = { __session: 'not-a-jwt' };
 
-    it('clears the browser token when bouncing off a protected route', async () => {
-        const res = await middleware(request('/', loopState));
+    it('clears the dead credential when bouncing off a protected route', async () => {
+        const res = await middleware(request('/', deadState));
 
         expect(res.status).toBe(307);
-        // The cookie the login widget reads. Leaving it set is the instruction
-        // "go to /login and come straight back".
-        expect(res.cookies.get('vp_browser_token')?.value).toBe('');
+        // Cleared on the redirect itself. Bouncing to /login while leaving a
+        // credential the widget might read is the instruction "go to /login and
+        // come straight back".
         expect(res.cookies.get('__session')?.value).toBe('');
     });
 
     it('clears a leftover credential on /login itself', async () => {
-        const res = await middleware(request('/login', loopState));
+        const res = await middleware(request('/login', deadState));
 
         expect(res.status).toBe(200);
-        expect(res.cookies.get('vp_browser_token')?.value).toBe('');
+        expect(res.cookies.get('__session')?.value).toBe('');
     });
 
     it('leaves a renewable session alone on /login', async () => {
@@ -330,8 +302,8 @@ describe('the /login ⇄ / redirect loop', () => {
     it('sets no cookies for a genuinely signed-out visitor', async () => {
         const res = await middleware(request('/login'));
 
-        expect(res.cookies.get('vp_browser_token')).toBeUndefined();
         expect(res.cookies.get('__session')).toBeUndefined();
+        expect(res.cookies.get('vp_refresh')).toBeUndefined();
     });
 });
 

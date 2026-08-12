@@ -15,9 +15,11 @@ export const dynamic = 'force-dynamic';
  * carries it as `Authorization: Bearer` from then on.
  *
  * Until identity phase 4 the parked value was a Firebase custom token, and the
- * app finished by calling `signInWithCustomToken`. It now receives the same
- * opaque `vps_` session every other Vox Pop client carries, so the response
- * field is `sessionToken` and there is no exchange step left on the device.
+ * app finished by calling `signInWithCustomToken`. It then became the opaque
+ * `vps_` bearer, and since collapse phase 3c it is the session JWT pair — an
+ * access token the app presents, and a rotating refresh token it spends against
+ * `POST /api/v1/auth/session/refresh` on the BFF. There is no exchange step left
+ * on the device either way.
  *
  * This is the mobile counterpart of the browser login, which finishes with
  * `Set-Cookie` in the callback itself. A native app can't be served that way —
@@ -98,19 +100,37 @@ export async function POST(req: NextRequest) {
     }
 
     const json = (await res.json().catch(() => ({}))) as {
-        data?: { credential?: string; uid?: string };
+        data?: {
+            uid?: string;
+            accessToken?: string;
+            accessExpiresAt?: string;
+            refreshToken?: string;
+            refreshExpiresAt?: string;
+        };
     };
-    const sessionToken = json.data?.credential;
-    const uid = json.data?.uid;
-    if (!sessionToken || !uid) {
+    const { uid, accessToken, accessExpiresAt, refreshToken, refreshExpiresAt } = json.data ?? {};
+
+    // All or nothing. A partial set is a sign-in the device cannot complete:
+    // an access token with no refresh token gives it fifteen minutes and no way
+    // to renew, which would present as the app logging itself out shortly after
+    // a successful login.
+    if (!uid || !accessToken || !accessExpiresAt || !refreshToken || !refreshExpiresAt) {
         logger.error('[AT Proto] handoff consume returned an incomplete session');
         return jsonError('Could not complete sign-in', 502);
     }
 
-    // `sessionToken` is named for what the app does with it, not for the store's
-    // field: the BFF side is deliberately flavor-agnostic (`credential`), while
-    // this response is the app's contract and should say plainly what it hands
-    // over. `uid` rides along because the app keys local state (onboarding
-    // flags, push registration) on it before any authenticated read returns.
-    return jsonData({ sessionToken, user: { uid } });
+    // The session JWT pair, which is the whole credential set since collapse
+    // phase 3c. The opaque `sessionToken` that used to lead this response is
+    // gone: the app presents `accessToken` now, and returning a `vps_` bearer
+    // beside it would mean minting a 30-day credential nothing reads.
+    //
+    // `uid` rides along because the app keys local state (onboarding flags,
+    // push registration) on it before any authenticated read returns.
+    return jsonData({
+        user: { uid },
+        accessToken,
+        accessExpiresAt,
+        refreshToken,
+        refreshExpiresAt,
+    });
 }

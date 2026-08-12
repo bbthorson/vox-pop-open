@@ -61,7 +61,7 @@ beforeEach(() => {
 
 describe('GET /api/v1/connectors/{connectorType}/config', () => {
     it('returns 200 with the config when present', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1', audience: 'creator' });
         vi.mocked(connectorConfigService.getConfig).mockResolvedValue(mkRecord());
 
         const res = await app().request('/api/v1/connectors/telephony/config', {
@@ -77,7 +77,7 @@ describe('GET /api/v1/connectors/{connectorType}/config', () => {
     });
 
     it('returns 404 when no config exists', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-none' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-none', audience: 'creator' });
         vi.mocked(connectorConfigService.getConfig).mockResolvedValue(null);
 
         const res = await app().request('/api/v1/connectors/telephony/config', {
@@ -92,7 +92,7 @@ describe('GET /api/v1/connectors/{connectorType}/config', () => {
     });
 
     it('400s on an unknown connectorType (allowlist enforced by param validation)', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1', audience: 'creator' });
 
         const res = await app().request('/api/v1/connectors/slack/config', {
             headers: { authorization: 'Bearer t' },
@@ -104,7 +104,7 @@ describe('GET /api/v1/connectors/{connectorType}/config', () => {
 
 describe('PUT /api/v1/connectors/{connectorType}/config', () => {
     it('creates/replaces and returns the stamped record', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1', audience: 'creator' });
         vi.mocked(connectorConfigService.saveConfig).mockResolvedValue(
             mkRecord() as NonNullable<ReturnType<typeof mkRecord>>,
         );
@@ -134,7 +134,7 @@ describe('PUT /api/v1/connectors/{connectorType}/config', () => {
     });
 
     it('400s on an invalid envelope field (enabled not boolean)', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1', audience: 'creator' });
 
         const res = await app().request(
             '/api/v1/connectors/telephony/config',
@@ -145,7 +145,7 @@ describe('PUT /api/v1/connectors/{connectorType}/config', () => {
     });
 
     it('400s on malformed JSON', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1', audience: 'creator' });
         const res = await app().request('/api/v1/connectors/telephony/config', {
             method: 'PUT',
             headers: { 'content-type': 'application/json', authorization: 'Bearer t' },
@@ -155,7 +155,7 @@ describe('PUT /api/v1/connectors/{connectorType}/config', () => {
     });
 
     it('strips a client-supplied status (connector-reported, not user-writable)', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1', audience: 'creator' });
         vi.mocked(connectorConfigService.saveConfig).mockResolvedValue(
             mkRecord() as NonNullable<ReturnType<typeof mkRecord>>,
         );
@@ -174,7 +174,7 @@ describe('PUT /api/v1/connectors/{connectorType}/config', () => {
 
 describe('PATCH /api/v1/connectors/{connectorType}/config', () => {
     it('applies a partial update and returns the merged config', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1', audience: 'creator' });
         vi.mocked(connectorConfigService.updateConfig).mockResolvedValue(
             mkRecord({ enabled: true }) as NonNullable<ReturnType<typeof mkRecord>>,
         );
@@ -193,7 +193,7 @@ describe('PATCH /api/v1/connectors/{connectorType}/config', () => {
     });
 
     it('404s when no config exists (NotFoundError → 404)', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-none' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-none', audience: 'creator' });
         vi.mocked(connectorConfigService.updateConfig).mockRejectedValue(
             new NotFoundError('No telephony connector config for this owner'),
         );
@@ -217,7 +217,7 @@ describe('PATCH /api/v1/connectors/{connectorType}/config', () => {
 
 describe('DELETE /api/v1/connectors/{connectorType}/config', () => {
     it('deletes and returns 200 (idempotent)', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1', audience: 'creator' });
         vi.mocked(connectorConfigService.deleteConfig).mockResolvedValue(undefined);
 
         const res = await app().request('/api/v1/connectors/telephony/config', {
@@ -236,7 +236,7 @@ describe('DELETE /api/v1/connectors/{connectorType}/config', () => {
 
 describe('GET /api/v1/connectors/{connectorType}/status', () => {
     it('returns 200 with the status', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1', audience: 'creator' });
         vi.mocked(connectorConfigService.getStatus).mockResolvedValue({ state: 'active' });
 
         const res = await app().request('/api/v1/connectors/telephony/status', {
@@ -248,7 +248,7 @@ describe('GET /api/v1/connectors/{connectorType}/status', () => {
     });
 
     it('404s when no config exists', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-none' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-none', audience: 'creator' });
         vi.mocked(connectorConfigService.getStatus).mockResolvedValue(null);
 
         const res = await app().request('/api/v1/connectors/telephony/status', {
@@ -260,7 +260,7 @@ describe('GET /api/v1/connectors/{connectorType}/status', () => {
 
 describe('POST /api/v1/connectors/{connectorType}/enable|disable', () => {
     it('enable flips enabled to true', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1', audience: 'creator' });
         vi.mocked(connectorConfigService.setEnabled).mockResolvedValue(
             mkRecord({ enabled: true }) as NonNullable<ReturnType<typeof mkRecord>>,
         );
@@ -274,7 +274,7 @@ describe('POST /api/v1/connectors/{connectorType}/enable|disable', () => {
     });
 
     it('disable flips enabled to false', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1', audience: 'creator' });
         vi.mocked(connectorConfigService.setEnabled).mockResolvedValue(
             mkRecord({ enabled: false }) as NonNullable<ReturnType<typeof mkRecord>>,
         );
@@ -288,7 +288,7 @@ describe('POST /api/v1/connectors/{connectorType}/enable|disable', () => {
     });
 
     it('404s when no config exists', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-none' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-none', audience: 'creator' });
         vi.mocked(connectorConfigService.setEnabled).mockRejectedValue(
             new NotFoundError('No telephony connector config for this owner'),
         );

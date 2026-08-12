@@ -40,10 +40,11 @@ import { z } from 'zod';
  * ## Concrete bindings
  *
  * Implementations live in `lib/auth/`:
- *   - `session-token-adapter.ts` — apps/web creators, on the opaque `vps_`
- *     bearer the BFF issues at login (identity phase 1). Replaced
- *     `firebase-adapter.ts`, which is gone.
- *   - `http-otp-adapter.ts` — apps/public responders, phone OTP over the BFF.
+ *   - `session-token-adapter.ts` — apps/web creators, on the creator-audience
+ *     session JWT the BFF issues at login. Replaced `firebase-adapter.ts`,
+ *     which is gone.
+ *   - `http-otp-adapter.ts` — apps/public responders, phone OTP over the BFF,
+ *     on the same JWT at the responder tier.
  *   - `stub-adapter.ts` — anonymous routes; signed-out, no network.
  *
  * Each implements `AuthPort`. Layouts inject the right adapter via a

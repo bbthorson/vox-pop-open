@@ -79,7 +79,7 @@ describe('GET /api/v1/users/me', () => {
     });
 
     it("returns the viewer's own profile, keyed off the verified token", async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-brad' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-brad', audience: 'creator' });
         vi.mocked(loadUserProfile).mockResolvedValue(mkProfile('u-brad'));
 
         const res = await app().request('/api/v1/users/me', {
@@ -95,7 +95,7 @@ describe('GET /api/v1/users/me', () => {
     });
 
     it('returns 200 with null when the viewer has no profile yet (not onboarded)', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-new' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-new', audience: 'creator' });
         vi.mocked(loadUserProfile).mockResolvedValue(null);
 
         const res = await app().request('/api/v1/users/me', {
@@ -120,7 +120,7 @@ describe('GET /api/v1/users/me', () => {
 describe('PATCH /api/v1/users/me', () => {
     beforeEach(() => {
         vi.resetAllMocks();
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-brad' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-brad', audience: 'creator' });
     });
 
     it('401s without auth', async () => {
@@ -174,7 +174,7 @@ describe('PATCH /api/v1/users/me', () => {
 describe('GET /api/v1/users/me/handle/available', () => {
     beforeEach(() => {
         vi.resetAllMocks();
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-brad' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-brad', audience: 'creator' });
     });
 
     it('reports a free handle as available', async () => {
@@ -222,7 +222,7 @@ describe('GET /api/v1/users/me/handle/available', () => {
 describe('POST /api/v1/users/me/handle', () => {
     beforeEach(() => {
         vi.resetAllMocks();
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-brad' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-brad', audience: 'creator' });
     });
 
     it('claims the handle for the token uid and echoes it back', async () => {
@@ -260,7 +260,7 @@ describe('POST /api/v1/users/me/handle', () => {
 describe('POST /api/v1/users/me/delete', () => {
     beforeEach(() => {
         vi.resetAllMocks();
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-brad' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-brad', audience: 'creator' });
     });
 
     it('deactivates the token uid on an explicit confirmation', async () => {

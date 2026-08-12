@@ -29,7 +29,7 @@ that the moment a batch of closes was left in place.
 
 ## What's open
 
-Eleven rows, verified against prod or source on 2026-08-05, with § Data export
+Twelve rows, verified against prod or source on 2026-08-05, with § Data export
 re-verified 2026-08-06 (step 1 shipped; its copy-severity claims turned out to be
 stale — see that section), one row added 2026-08-08 by the dependency-audit
 triage, **Drift #8 added 2026-08-09** — the `apps/web` counterpart to the
@@ -38,7 +38,9 @@ portability (it wouldn't; see § Recorded decisions → *No ORM*) — and **thre
 added 2026-08-10** from a device run of `apps/mobile` on a physical Pixel:
 § Mobile telephony ports, § Local dev identity vs. seed data, and § Mobile audio
 player vs. the Dot. The last two came from actually signing in and looking, which
-is the only way any of them would have been found.
+is the only way any of them would have been found. **One row added 2026-08-12**
+when credential collapse phase 4 deleted the last code that touched the
+`otp_sessions` collection, leaving its documents behind in the deployed project.
 
 **Drift #7 was opened and closed on 2026-08-06**, along with both items it spun
 off. It came from checking Drift #1's assertion that the BFF was clean — which
@@ -69,6 +71,7 @@ if you're looking for one that used to be here.
 | — | **Mobile call forwarding is unreachable in local dev** — its base URL is Metro's port | Opened 2026-08-10; source-verified, not yet fixed | Move `apps/telephony` off `8080`, repoint `EXPO_PUBLIC_TELEPHONY_URL`, add it to `dev:stack`. See § Mobile telephony ports |
 | — | **Signing in as a real AT-Proto identity locally showed seed data** | Observed 2026-08-10; cause **not** established | Reproduce and find which uid the session carried — the stub scopes by acting actor, so this should have shown *nothing*. See § Local dev identity vs. seed data |
 | — | `apps/mobile` plays audio with its own player, not the **Dot** | Observed 2026-08-10; a known gap, not a regression | Decide whether the Dot is brand-load-bearing on mobile; if so it's a rebuild, not an import. See § Mobile audio player vs. the Dot |
+| — | **`otp_sessions` collection still exists in deployed Firestore** — nothing reads or writes it, and it has **no TTL policy**, so it never clears | Opened 2026-08-12; code side closed the same day | One `firebase firestore:delete --recursive`, on a human's say-so. Digest-keyed and unreachable by any code path, so hygiene rather than exposure — but it will sit there forever otherwise. See § Orphaned `otp_sessions` collection |
 | — | `[doc-only]` tail | Parked | Named triggers; see § Deferred Migrations / § Deferred Features / § Open Design Questions |
 
 ### Where to start
@@ -732,6 +735,66 @@ AT-Proto dev OAuth client only accepts loopback redirect URIs) while
 (RNFirebase rewrites loopback to `10.0.2.2`, an emulator alias). Neither of those
 is a mistake to "clean up" while in the file.
 
+### Orphaned `otp_sessions` collection — the data outlived its code — `[issue]`
+
+Opened 2026-08-12 by credential-collapse phase 4, which deleted
+`otp-sessions.ts`, `POST /auth/otp/revoke`, and the `sessionVerifier` branch that
+accepted the token. **Nothing in any deployable reads or writes
+`otp_sessions` any more.** The documents are still in the deployed Firestore.
+
+**What it needs:** drop the collection —
+`firebase firestore:delete --recursive otp_sessions --project vox-pop-simple`.
+Deleting production data is a human's call, which is the only reason this is a
+row and not a closed item.
+
+**Severity: low, but it does *not* self-clear — that assumption was checked and
+is false.** Two things bound it, and one that was expected to and doesn't:
+
+- The document **ID is the SHA-256 digest** of the token and the body is
+  `{ uid, createdAt, expiresAt }`. A Firestore export or a console screenshot
+  leaks no usable credential — that was the design intent of the digest, and it
+  holds after the code is gone. Client access is denied by `firestore.rules`
+  falling through to default-deny; only the Admin SDK could ever reach it.
+- **The verifier rejects the token regardless.** Even an unexpired record
+  resolves to nothing, because no code path consults it. This is orphaned
+  storage, not a live credential.
+- **There is no TTL policy on this collection**, so nothing expires. The deleted
+  module's own docblock said the `expiresAt` field was "named to match the
+  Firestore TTL policy convention used by `idempotency_keys` — the sweep is
+  configured on the collection". `firestore.indexes.json` carries `ttl: true`
+  field overrides for exactly three collections — `idempotency_keys`,
+  `rate_limits`, `web_refresh_tokens` — and `otp_sessions` is not among them.
+  The field was written for a sweep that was never configured.
+
+  So these documents persist **indefinitely**, not 30 days. That is what makes
+  this a row worth acting on rather than one to let lapse, and it means the
+  same `expiresAt`-based expiry the module enforced in code (`resolveOtpSession`
+  checked it explicitly) was the *only* thing bounding a session's life. It
+  worked — but a comment asserted a piece of infrastructure that was never
+  there, and nobody would have found out until they went looking for it.
+
+**What it is not:** OTP state. Despite the name, this collection never held a
+verification code, an attempt counter, or anything else about a phone challenge —
+Twilio Verify owns that lifecycle end to end and always has, and the BFF never
+persisted a code. `otp_sessions` held the opaque `vps_` **session bearer** for
+every browser and native client, obtained through three different doors, of which
+phone OTP was one. `specs/auth-credential-collapse.md` § 1 flagged the name as
+the trap it turned out to be: it invites "clean up something in apps/public" as a
+sizing, when the real scope was every client in the product.
+
+**The generalisable bit, which is why this is written down rather than just
+done:** a schema deletion is two deletions, and only the code half has a compiler
+behind it. Nothing failed, nothing was flagged, and no test went red when the last
+reader of this collection disappeared — the data simply stopped having a reason to
+exist, silently.
+
+The missing TTL is the sharper version of the same point. A code comment claimed
+a retention policy existed; no test could check that claim, because the policy
+lives in `firestore.indexes.json` and the claim lived in a `.ts` docblock. **Any
+assertion about infrastructure made in a comment is unverified by construction.**
+The three collections that do carry `ttl: true` are worth a periodic read against
+the modules that write them, on exactly these grounds.
+
 ### Local dev identity vs. seed data — a real handle showed `devtester`'s data — `[issue]`
 
 Observed 2026-08-10 on a physical Pixel against `dev:stack`: signing in with a
@@ -758,9 +821,16 @@ list branches filter `p.authorId === actingActor` (and the inbox feed on
 an **empty** app, not `devtester`'s. One of these is true, and finding out which
 is the task:
 
-1. The session was still `devtester` — e.g. a `vps_` session persisted in
+1. The session was still `devtester` — e.g. a session persisted in
    `src/auth/session-store.ts` from an earlier Dev-login tap, so the AT-Proto
    sign-in did not actually replace the acting identity.
+
+   *Updated 2026-08-12:* credential-collapse phase 3c rewrote that store around a
+   new `voxpop_session_v2` key and sweeps the old ones on load, so the specific
+   mechanism guessed here (a stale `vps_` token surviving a re-login) can no
+   longer happen. The hypothesis itself is untouched — a persisted session
+   outliving a sign-in is still the cheapest thing to check, and the store now
+   holds a JWT whose `sub` can be decoded and compared directly.
 2. Local AT-Proto sign-in resolves to the seeded uid rather than minting a
    distinct one.
 3. Some read path omits `actingActor` and falls through to an unscoped branch.

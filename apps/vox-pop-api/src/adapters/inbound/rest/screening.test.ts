@@ -63,7 +63,7 @@ function mkRule(over: Record<string, unknown> = {}) {
 describe('screening allowlist routes', () => {
     beforeEach(() => {
         vi.resetAllMocks();
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'viewer-1' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'viewer-1', audience: 'creator' });
     });
 
     it('401s without a bearer token', async () => {

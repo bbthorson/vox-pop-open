@@ -57,10 +57,23 @@ function signinOk(uid = 'u1'): Response {
     });
 }
 
-/** A 200 from `POST /system/auth/browser-session` — the `vps_` session mint. */
-function sessionOk(token = 'vps_session-abc'): Response {
+/**
+ * A 200 from `POST /system/auth/session` — the collapsed issuer, which returns
+ * every credential a login produces in one response. Since collapse phase 3c
+ * that is the JWT pair and nothing else; the mobile callback parks it whole.
+ */
+function sessionOk(): Response {
     return new Response(
-        JSON.stringify({ success: true, data: { token, expiresAt: '2026-09-08T00:00:00.000Z' } }),
+        JSON.stringify({
+            success: true,
+            data: {
+                accessToken: 'jwt-access-abc',
+                accessExpiresAt: '2026-08-12T00:15:00.000Z',
+                refreshToken: 'vpr_refresh-abc',
+                refreshExpiresAt: '2026-08-17T00:00:00.000Z',
+                audience: 'creator',
+            },
+        }),
         { status: 200, headers: { 'Content-Type': 'application/json' } },
     );
 }
@@ -192,10 +205,10 @@ describe('GET /api/v1/atproto/callback/mobile', () => {
         expect((init as RequestInit).method).toBe('PUT');
         const body = JSON.parse((init as RequestInit).body as string);
         expect(body.verifier).toBe(VERIFIER);
-        expect(body.credential).toBe('vps_session-abc');
+        expect(body.accessToken).toBe('jwt-access-abc');
     });
 
-    it('parks the opaque session, and never asks for a Firebase custom token', async () => {
+    it('parks the session, and never asks for a Firebase custom token', async () => {
         // Identity phase 4. The app no longer runs the Firebase client SDK, so a
         // custom token would be a credential nothing on the device can redeem —
         // and minting one still costs the `signBlob` grant this migration
@@ -212,9 +225,57 @@ describe('GET /api/v1/atproto/callback/mobile', () => {
             'mintCustomToken',
         );
 
+        // The collapsed issuer, not the deprecated `/browser-session` — one
+        // endpoint mints every credential a login produces (collapse phase 1).
         const [sessionUrl, sessionInit] = fetchMock.mock.calls[1];
-        expect(String(sessionUrl)).toContain('/api/v1/system/auth/browser-session');
-        expect(JSON.parse((sessionInit as RequestInit).body as string)).toEqual({ uid: 'u1' });
+        expect(String(sessionUrl)).toContain('/api/v1/system/auth/session');
+        expect(JSON.parse((sessionInit as RequestInit).body as string)).toEqual({
+            uid: 'u1',
+            audience: 'creator',
+            // `native` buys a 30-day idle refresh family rather than the
+            // browser's 5 — parity with the `vps_` token this replaced, since
+            // re-signing in here means the whole OAuth ceremony again.
+            client: 'native',
+        });
+    });
+
+    it('parks the JWT pair, and no opaque credential beside it', async () => {
+        // Collapse phase 3c. The app redeems `accessToken` now, so parking a
+        // `vps_` bearer too would mean minting a 30-day credential nothing
+        // reads.
+        const state = makeState({ handle: 'brad.bsky.social', verifier: VERIFIER });
+        mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
+        happyPath();
+
+        await GET(request(`code=abc&state=${state}`));
+
+        const [, handoffInit] = fetchMock.mock.calls[2];
+        const parked = JSON.parse((handoffInit as RequestInit).body as string);
+        expect(parked).toMatchObject({
+            uid: 'u1',
+            accessToken: 'jwt-access-abc',
+            refreshToken: 'vpr_refresh-abc',
+        });
+        expect(parked).not.toHaveProperty('credential');
+    });
+
+    it('fails the login when the issuer returns no opaque token', async () => {
+        // The app in the field carries `credential`. A response missing it is a
+        // login the device cannot complete, so it must not deep-link a code that
+        // redeems to nothing.
+        const state = makeState({ handle: 'brad.bsky.social', verifier: VERIFIER });
+        mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
+        fetchMock.mockResolvedValueOnce(signinOk()).mockResolvedValueOnce(
+            new Response(JSON.stringify({ success: true, data: { accessToken: 'jwt-only' } }), {
+                status: 200,
+                headers: { 'Content-Type': 'application/json' },
+            }),
+        );
+
+        const url = deepLink(await GET(request(`code=abc&state=${state}`)));
+
+        expect(url.searchParams.get('error')).toBe('mint_shape');
+        expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
     it('deep-links an error when the session mint fails, without storing a code', async () => {

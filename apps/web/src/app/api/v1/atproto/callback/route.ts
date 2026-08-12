@@ -127,15 +127,24 @@ export async function GET(req: NextRequest) {
                     return deepLinkRedirect({ error: result.reason ?? 'signin_failed' });
                 }
 
-                // The opaque `vps_` session the app carries as its bearer —
-                // same credential apps/web's browser code uses. Identity phase 4
-                // replaced the Firebase custom token that used to be parked here.
+                // The session JWT pair the app signs in with. This has been a
+                // Firebase custom token, then the opaque `vps_` bearer, and is
+                // now the pair — collapse phase 3c.
                 const minted = await mintMobileSession(result.uid);
-                if (!minted.ok || !minted.token) {
-                    return deepLinkRedirect({ error: minted.reason ?? 'session_failed' });
+                if (!minted.ok) {
+                    return deepLinkRedirect({ error: minted.reason });
                 }
 
-                const stored = await storeHandoffCode({ credential: minted.token, uid: result.uid }, verifier);
+                const stored = await storeHandoffCode(
+                    {
+                        uid: result.uid,
+                        accessToken: minted.accessToken,
+                        accessExpiresAt: minted.accessExpiresAt,
+                        refreshToken: minted.refreshToken,
+                        refreshExpiresAt: minted.refreshExpiresAt,
+                    },
+                    verifier,
+                );
                 if (!stored.ok || !stored.code) {
                     return deepLinkRedirect({ error: stored.reason ?? 'handoff_failed' });
                 }

@@ -123,7 +123,7 @@ describe('POST /api/v1/auth/otp/verify', () => {
         expect(json.success).toBe(false);
     });
 
-    it('verifies magic code 123456 in dev mode and returns session token', async () => {
+    it('verifies magic code 123456 in dev mode and returns the user', async () => {
         const res = await instance.request('/api/v1/auth/otp/verify', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -135,14 +135,53 @@ describe('POST /api/v1/auth/otp/verify', () => {
         expect(json.success).toBe(true);
         expect(json.data.user.id).toBe('mock-user-123');
         expect(json.data.user.phoneNumber).toBe('+15551234567');
+    });
 
-        // An opaque, prefixed, server-side session — NOT a Firebase custom
-        // token. The route used to return `createCustomToken(uid)`, which the
-        // browser then presented as a bearer; the only thing that accepted it
-        // was a session-verifier fallback that read the JWT payload without
-        // checking its signature. See `outbound/firebase/otp-sessions.ts`.
-        expect(json.data.sessionToken).toMatch(/^vps_[A-Za-z0-9_-]{43}$/);
-        expect(json.data.sessionToken.split('.')).toHaveLength(1);
+    /**
+     * Credential collapse phase 2. Phone OTP is a **door**, not a credential
+     * type — the mistake § 1 of the collapse spec warns about — so it issues
+     * the same pair every other door does, at the responder tier.
+     */
+    it('issues a responder-audience JWT and nothing else', async () => {
+        const { verifySessionJwt } = await import('../../../lib/auth/session-jwt.js');
+
+        const res = await app().request('/api/v1/auth/otp/verify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ phoneNumber: '+15551234567', code: '123456' }),
+        });
+
+        const { data } = await res.json();
+
+        // Phase 2 issued an opaque `vps_` bearer as `sessionToken` beside this;
+        // phase 3a stopped anyone reading it; phase 4 deleted it. Asserted as
+        // absent rather than simply dropped from the test, because a route that
+        // quietly starts minting a second credential again is exactly the drift
+        // this plan is named after.
+        expect(data.sessionToken).toBeUndefined();
+        // And no refresh token: a responder session is a sitting.
+        expect(data.refreshToken).toBeUndefined();
+
+        await expect(verifySessionJwt(data.accessToken)).resolves.toMatchObject({
+            uid: 'mock-user-123',
+            audience: 'responder',
+        });
+    });
+
+    it('gives the responder token hours, not the creator 15 minutes', async () => {
+        // apps/public has nowhere to run a refresh loop, so the access token has
+        // to outlive a sitting on its own — there is no refresh behind it.
+        const res = await app().request('/api/v1/auth/otp/verify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ phoneNumber: '+15551234567', code: '123456' }),
+        });
+
+        const { data } = await res.json();
+
+        const accessTtlHours = (Date.parse(data.accessExpiresAt) - Date.now()) / 3_600_000;
+        expect(accessTtlHours).toBeGreaterThan(11);
+        expect(accessTtlHours).toBeLessThanOrEqual(12);
     });
 });
 

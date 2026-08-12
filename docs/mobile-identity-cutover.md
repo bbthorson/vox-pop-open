@@ -1,6 +1,6 @@
 ---
-status: executed
-last_validated: 2026-08-09
+status: superseded-in-part
+last_validated: 2026-08-12
 ---
 
 # Decision memo: taking the Firebase client SDK out of apps/mobile
@@ -11,10 +11,39 @@ creators onto a BFF-signed session JWT — then acted on the same day as **ident
 phase 4**. § 5's phases 4–6 were collapsed into one change; see § 6 for what
 was done differently from the plan and why.
 
-**Recommendation: migrate now, and migrate to the opaque `vps_` token — not to
-the session JWT.** Not after native-screening parity, not "eventually". The work
-is at its smallest today and gets structurally harder with every phase of § 2
-capture-all.
+> ### ⚠️ § 2 was reversed on 2026-08-12 — read this first
+>
+> **The app now carries the session JWT.** Credential collapse phase 3c moved
+> it, so § 2's conclusion ("the session JWT is not the right credential for a
+> native app — migrate to `vps_`") no longer describes the system. Everything
+> else in this memo still stands, and § 2 is kept unedited below because its
+> three objections were correct and are the reason the migration took the shape
+> it did. Each was answered rather than overruled:
+>
+> | § 2 objection | What answered it |
+> | :-- | :-- |
+> | The JWT's only advantage — offline verification — is useless on a handset | Conceded; still true. The JWT is not carried for its own benefit, but so that "am I signed in?" has **one** answer across every client, which is the whole of [`specs/auth-credential-collapse.md`](../specs/auth-credential-collapse.md) |
+> | 15-min TTL + 5-day family ⇒ "a phone unused over a long weekend comes back to a dead session" | The refresh family is **30 days idle** for native clients (`client: 'native'` → `NATIVE_REFRESH_TOKEN_TTL_SECONDS`) — the same number `vps_` gave. Stored per family, so rotations preserve it |
+> | Reuse detection is hostile to a client that races on resume; "renewal has no home" | A single-flight refresh mutex in `apps/mobile/src/auth/session-store.ts`, so a resume burst spends **one** refresh token. The BFF's 30s grace window backstops the rest |
+>
+> The net posture is better than what it replaced, which is the test § 2 should
+> be read against: the credential presented on every request drops from a
+> **30-day** bearer to a **15-minute** one, and the 30 days moves to a rotating,
+> revocable token that authenticates nothing and detects theft.
+>
+> What § 2 got right and is worth keeping: it named the concurrency problem
+> before it was a bug, and that is exactly the piece phase 3c had to build.
+>
+> **`vps_` no longer exists at all** (collapse phase 4, 2026-08-12). Every
+> mechanism § 2 and § 3 reach for is gone with it —
+> `POST /system/auth/browser-session`, `POST /auth/otp/revoke`, the
+> `otp_sessions` collection, and the verifier branch that accepted the token.
+> Read those sections as an argument, not as an index of live endpoints.
+
+**Recommendation (as written, 2026-08-09): migrate now, and migrate to the
+opaque `vps_` token — not to the session JWT.** Not after native-screening
+parity, not "eventually". The work is at its smallest today and gets
+structurally harder with every phase of § 2 capture-all.
 
 ---
 
@@ -131,6 +160,15 @@ Two honest costs of `vps_` over a Firebase ID token, and the answers:
 to a *second* service that cannot call us to resolve it — realistically, direct
 device→Antiphony calls. That is not on any current plan. Until then, a signed
 self-contained token on a native client is machinery with no beneficiary.
+
+> **What actually triggered the revisit (2026-08-12).** Not that trigger. The
+> reason was the one this memo did not weigh: *two* credentials answering "am I
+> signed in?" can disagree, and the disagreement had already shipped as an
+> infinite redirect loop on apps/web. Leaving apps/mobile on `vps_` would have
+> kept the second credential — and its verifier branch, its Firestore read per
+> request, and its 30-day unrevoked records — alive for one client. The
+> beneficiary of the JWT on mobile is not mobile; it is the system having one
+> answer. See the banner at the top of this file.
 
 ---
 

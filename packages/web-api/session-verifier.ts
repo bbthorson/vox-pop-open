@@ -1,9 +1,9 @@
 import 'server-only';
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from 'jose';
 import {
+    SESSION_AUDIENCES,
     SESSION_JWKS_PATH,
     SESSION_JWT_ALG,
-    SESSION_JWT_AUDIENCE,
     SESSION_JWT_ISSUER,
 } from '@vox-pop/shared';
 
@@ -142,11 +142,25 @@ function toVerifiedSession(payload: JWTPayload): VerifiedSession {
  * allow-list of one is the cheapest possible defence. Issuer and audience are
  * checked for the same reason — a signature alone only proves the BFF minted
  * *something*, not that it minted this credential for this consumer.
+ *
+ * ## `audience` is the creator value alone, and that is the point
+ *
+ * Since credential collapse § 3.1 the BFF also signs **responder** tokens for
+ * apps/public — same issuer, same key, same algorithm, longer TTL, lower
+ * privilege. The only thing standing between one of those and a creator's
+ * dashboard is this line. It must stay a single value even though the BFF's own
+ * verifier accepts the set: this is the RSC gate, where a responder token is
+ * never legitimate.
+ *
+ * So `SESSION_AUDIENCES.creator` rather than the deprecated
+ * `SESSION_JWT_AUDIENCE` — the two are the same string today, and naming the
+ * one that means "creator" is what stops a later widening of the alias from
+ * quietly widening this gate with it.
  */
 async function verifyVoxPopSessionJwt(token: string): Promise<VerifiedSession> {
     const { payload } = await jwtVerify(token, getJwks(), {
         issuer: SESSION_JWT_ISSUER,
-        audience: SESSION_JWT_AUDIENCE,
+        audience: SESSION_AUDIENCES.creator,
         algorithms: [SESSION_JWT_ALG],
     });
     return toVerifiedSession(payload);

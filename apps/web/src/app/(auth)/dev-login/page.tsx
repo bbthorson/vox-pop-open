@@ -17,15 +17,15 @@ export default function DevLoginPage() {
         setError(null);
 
         try {
-            // The route sets every credential itself — the HttpOnly `__session`
-            // and `vp_refresh` cookies plus the readable `vp_browser_token` —
-            // through the same code path as the real AT Protocol callback.
-            // There is no client-side sign-in step left.
+            // The route sets both credentials itself — the readable `__session`
+            // cookie and the HttpOnly `vp_refresh` — through the same code path
+            // as the real AT Protocol callback. There is no client-side sign-in
+            // step left.
             await api.internal.post('/auth/dev-login');
 
-            // Hard navigation, not router.push: the adapter reads the browser
-            // token cookie once at construction, so the app has to boot fresh
-            // for the new session to be picked up.
+            // Hard navigation, not router.push: the adapter reads the session
+            // cookie once at construction, so the app has to boot fresh for the
+            // new session to be picked up.
             window.location.href = "/";
         } catch (err) {
             if (err instanceof ApiError && err.status === 404) {

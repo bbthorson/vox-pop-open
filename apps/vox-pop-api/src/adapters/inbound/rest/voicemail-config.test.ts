@@ -69,7 +69,7 @@ const put = (path: string, body: unknown) =>
 
 beforeEach(() => {
     vi.resetAllMocks();
-    vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: VIEWER });
+    vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: VIEWER, audience: 'creator' });
     vi.mocked(routing.getVoicemailRouting).mockResolvedValue({ extensions: {} });
 });
 

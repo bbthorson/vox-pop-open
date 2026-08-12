@@ -33,10 +33,16 @@ const TEST_USER = {
  * ## It also serves apps/mobile, which needs the token in the BODY
  *
  * A native app cannot use the cookies: `Set-Cookie` is per-origin and the app
- * is not a browser on this one. So the response repeats the opaque `vps_`
- * session as `sessionToken`, which is exactly the credential the real mobile
+ * is not a browser on this one. So the response repeats the credentials in the
+ * body as `accessToken` / `refreshToken`, which is exactly what the real mobile
  * login ends with (`/api/v1/atproto/exchange-code`) — the shortcut is the
  * ceremony, never the credential.
+ *
+ * One honest difference: `completeServerLogin` asks for a `browser` client, so
+ * a dev session's refresh family lives 5 days rather than the 30 a real mobile
+ * login gets. That is the wrong way round for a dev convenience and the right
+ * way round for a shortcut — nothing here should be longer-lived than
+ * production.
  *
  * It used to return `customToken` for the same purpose. Phase 2 dropped that
  * field without a mobile-side change, so `apps/mobile/src/auth/dev-login.ts`
@@ -101,17 +107,23 @@ export async function POST(request: NextRequest) {
         }
 
         // Step 3: Issue the exact credential set a real login produces —
-        // session JWT, refresh token, opaque browser token — through the exact
-        // same code path the AT Protocol callback uses. That sameness is the
-        // point: a dev-login-only shortcut is how auth bugs stay invisible
-        // until they reach production.
+        // session JWT plus refresh token — through the exact same code path the
+        // AT Protocol callback uses. That sameness is the point: a
+        // dev-login-only shortcut is how auth bugs stay invisible until they
+        // reach production.
         const credentials = await completeServerLogin(TEST_USER.uid);
 
         const response = NextResponse.json({
             status: 'success',
             // For apps/mobile — see the module note. Harmless to the browser
             // caller, which reads the cookies and ignores the body.
-            sessionToken: credentials.browserToken,
+            //
+            // The JWT pair, not the opaque `vps_` this used to return: collapse
+            // phase 3c moved the app onto it, and the refresh token is what
+            // lets a dev session outlive the access token's 15 minutes.
+            accessToken: credentials.sessionJwt,
+            accessExpiresAt: credentials.accessExpiresAt,
+            refreshToken: credentials.refreshToken,
             user: {
                 uid: TEST_USER.uid,
                 handle: TEST_USER.handle,

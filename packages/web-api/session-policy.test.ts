@@ -43,7 +43,6 @@ describe('decideSession', () => {
             decideSession({
                 sessionJwt: await jwt(LIVE),
                 refreshToken: 'vpr_live',
-                browserToken: 'vps_live',
             }),
         ).toEqual({ action: 'pass' });
     });
@@ -53,9 +52,8 @@ describe('decideSession', () => {
             decideSession({
                 sessionJwt: await jwt(NEAR),
                 refreshToken: 'vpr_live',
-                browserToken: 'vps_live',
             }),
-        ).toEqual({ action: 'refresh', refreshToken: 'vpr_live', mintBrowserSession: false });
+        ).toEqual({ action: 'refresh', refreshToken: 'vpr_live' });
     });
 
     it.each([
@@ -67,18 +65,8 @@ describe('decideSession', () => {
             decideSession({
                 sessionJwt: await make(),
                 refreshToken: 'vpr_live',
-                browserToken: 'vps_live',
             }),
-        ).toEqual({ action: 'refresh', refreshToken: 'vpr_live', mintBrowserSession: false });
-    });
-
-    it('refreshes to re-mint when only the browser token is gone', async () => {
-        // The JWT is untouched, so expiry alone would never trigger recovery —
-        // and without it RSC stays authenticated while every browser API call
-        // goes out anonymous.
-        expect(
-            decideSession({ sessionJwt: await jwt(LIVE), refreshToken: 'vpr_live' }),
-        ).toEqual({ action: 'refresh', refreshToken: 'vpr_live', mintBrowserSession: true });
+        ).toEqual({ action: 'refresh', refreshToken: 'vpr_live' });
     });
 
     it('lets an unrenewable but still-live session play out its remaining minutes', async () => {
@@ -96,32 +84,23 @@ describe('decideSession', () => {
             // THE REGRESSION. `__session` carries a 5-day maxAge around a
             // 15-minute token, so a presence check called this "signed in",
             // rendered, failed verification, and redirected to /login — which
-            // read the still-live browser token and bounced straight back.
-            expect(
-                decideSession({
-                    sessionJwt: await jwt(DEAD),
-                    browserToken: 'vps_still_valid_for_30_days',
-                }),
-            ).toEqual({ action: 'sign-out' });
+            // read a still-live third cookie and bounced straight back. That
+            // cookie is gone as of collapse phase 4; this branch is what makes
+            // the *first* half of the loop impossible on its own.
+            expect(decideSession({ sessionJwt: await jwt(DEAD) })).toEqual({
+                action: 'sign-out',
+            });
         });
 
         it('on a corrupt JWT with no refresh token', () => {
-            expect(
-                decideSession({ sessionJwt: 'not-a-jwt', browserToken: 'vps_live' }),
-            ).toEqual({ action: 'sign-out' });
-        });
-
-        it('on a browser token alone', () => {
-            // The other half of the same loop: the login widget trusts this
-            // cookie, and nothing else in the app does.
-            expect(decideSession({ browserToken: 'vps_live' })).toEqual({ action: 'sign-out' });
+            expect(decideSession({ sessionJwt: 'not-a-jwt' })).toEqual({ action: 'sign-out' });
         });
 
         it('treating empty-string cookies as absent', () => {
             // What a cleared cookie looks like coming back in.
-            expect(
-                decideSession({ sessionJwt: '', refreshToken: '', browserToken: '' }),
-            ).toEqual({ action: 'sign-out' });
+            expect(decideSession({ sessionJwt: '', refreshToken: '' })).toEqual({
+                action: 'sign-out',
+            });
         });
     });
 });
@@ -129,8 +108,7 @@ describe('decideSession', () => {
 describe('hasAnyLoginCookie', () => {
     it.each([
         [{}, false],
-        [{ sessionJwt: '', refreshToken: '', browserToken: '' }, false],
-        [{ browserToken: 'vps_live' }, true],
+        [{ sessionJwt: '', refreshToken: '' }, false],
         [{ refreshToken: 'vpr_live' }, true],
         [{ sessionJwt: 'whatever' }, true],
     ])('%o → %s', (cookies, expected) => {

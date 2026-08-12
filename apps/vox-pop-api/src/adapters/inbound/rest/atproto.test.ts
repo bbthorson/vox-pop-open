@@ -40,7 +40,7 @@ describe('POST /api/v1/atproto/disconnect', () => {
     });
 
     it("unlinks the TOKEN's uid", async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-brad' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-brad', audience: 'creator' });
 
         const res = await app().request('/api/v1/atproto/disconnect', {
             method: 'POST',

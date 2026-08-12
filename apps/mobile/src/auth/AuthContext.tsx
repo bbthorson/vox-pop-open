@@ -1,9 +1,11 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { apiClient } from '@/lib/api-client';
 import { disableDevice as disablePushDevice, hasStoredToken } from '@/services/push';
+import { API_URL } from '@/config/app';
 import {
     clearSession,
     loadSession,
+    peekRefreshToken,
     peekSession,
     subscribeToSession,
     updateSessionUser,
@@ -14,11 +16,12 @@ import {
  * Session lifecycle for the app.
  *
  * **AT Protocol OAuth is the ONLY sign-in method** (`atproto-login.ts`,
- * web-brokered). What the app holds afterwards is the opaque `vps_` session the
- * BFF issued — the same credential apps/web's browser code and apps/public
- * responders carry. `api-client` / `telephony-client` read it from
- * `session-store` for the bearer (token handling is a transport concern — never
- * build bearer headers in components).
+ * web-brokered). What the app holds afterwards is the session JWT pair the BFF
+ * issued — the same credential every other Vox Pop client carries since
+ * collapse phase 3c. `api-client` / `telephony-client` read it from
+ * `session-store` for the bearer, which also renews it when it is near expiry
+ * (token handling is a transport concern — never build bearer headers in
+ * components).
  *
  * **Firebase is gone from this app** as of identity phase 4. It used to be the
  * *session*: the OAuth handoff ended in `signInWithCustomToken`, and every
@@ -109,23 +112,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             /**
              * Deregister this device, then end the session server-side.
              *
-             * Order is load-bearing twice over. `POST /notifications/disable-token`
-             * is `requireAuth`-ed and the clients read their bearer from the
+             * Order is load-bearing. `POST /notifications/disable-token` is
+             * `requireAuth`-ed and the clients read their bearer from the
              * session store, so a disable after the session is cleared is a
              * guaranteed 401 — and the token would stay on the list, leaving the
              * phone buzzing about voicemails for an account nobody here is
-             * signed into any more. `POST /auth/otp/revoke` has the same
-             * constraint: it authenticates with the very token it destroys.
+             * signed into any more.
              *
-             * Both are best-effort, and deliberately not a reason to keep
+             * The revoke kills the refresh **family**, which is what actually
+             * ends the session: with the family gone the 15-minute access token
+             * is the longest anything can survive. It goes through
+             * `POST /auth/session/revoke` rather than the old
+             * `POST /auth/otp/revoke` because the credential changed — that
+             * route destroyed an opaque `vps_` record and no-opped on anything
+             * else, so against a JWT session it was a round trip that silently
+             * did nothing. Collapse phase 4 deleted it along with `vps_`.
+             *
+             * It is also a plain `fetch` rather than an `apiClient` call: the
+             * refresh token is not a bearer, it goes in the body, and routing it
+             * through the authenticated client would attach the access token as
+             * well and invite exactly the confusion the two-credential split
+             * exists to prevent.
+             *
+             * Both calls are best-effort, and deliberately not a reason to keep
              * someone signed in: a failure costs stale notifications or a
              * server-side session that ages out on its own, while a failed
              * sign-out costs them the ability to leave. The local clear happens
              * regardless.
-             *
-             * The revoke is what makes sign-out mean something. The Firebase
-             * path it replaces called `auth().signOut()`, which only forgot the
-             * credential locally.
              */
             signOut: async () => {
                 try {
@@ -133,11 +146,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 } catch (error) {
                     console.warn('[auth] could not deregister push token on sign-out', error);
                 }
-                try {
-                    await apiClient.post('/auth/otp/revoke');
-                } catch (error) {
-                    console.warn('[auth] could not revoke session server-side', error);
+
+                const refreshToken = peekRefreshToken();
+                if (refreshToken) {
+                    try {
+                        await fetch(`${API_URL}/api/v1/auth/session/revoke`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ refreshToken }),
+                        });
+                    } catch (error) {
+                        console.warn('[auth] could not revoke session server-side', error);
+                    }
                 }
+
                 await clearSession();
             },
         }),

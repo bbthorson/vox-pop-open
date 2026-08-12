@@ -11,8 +11,8 @@ import { errorEnvelope } from '../../../lib/error-envelope.js';
  * System-auth one-time-code store for the **mobile** AT Proto login handoff,
  * mounted at `/api/v1/system/atproto-handoff/:code`.
  *
- *   PUT  /:code          — store `{ credential, uid, verifier }` for a new code.
- *   POST /:code/consume  — redeem `{ verifier }` → `{ credential, uid }`, once.
+ *   PUT  /:code          — store `{ uid, <JWT pair>, verifier }` for a new code.
+ *   POST /:code/consume  — redeem `{ verifier }` → `{ uid, <JWT pair> }`, once.
  *
  * **Requires system-auth, NOT user-auth.** The only caller is apps/web: its
  * `/api/v1/atproto/callback/mobile` writes the code, and its public
@@ -21,13 +21,13 @@ import { errorEnvelope } from '../../../lib/error-envelope.js';
  * sessions, and an unauthenticated endpoint on the BFF that hands out sessions
  * is exactly the surface we don't want.
  *
- * ## What `credential` is
+ * ## What gets parked
  *
- * The opaque `vps_` session token apps/mobile carries as its bearer, minted by
- * `POST /system/auth/browser-session`. Until identity phase 4 it was a Firebase
- * custom token, which the app exchanged via `signInWithCustomToken`; the field
- * was renamed with the flavor because the store never cared which kind it was
- * holding, and the old name made it look like it did.
+ * The session JWT pair apps/mobile signs in with — access token plus the
+ * rotating refresh token that renews it. It has been three different things:
+ * a Firebase custom token (redeemed via `signInWithCustomToken`), then the
+ * opaque `vps_` bearer, and now the pair. The store never cared which flavor it
+ * was holding, which is why each change was a rename rather than a redesign.
  *
  * ## Why this exists
  *
@@ -80,7 +80,6 @@ const CodeSchema = z
 const VERIFIER_MIN_LENGTH = 32;
 
 const PutBodySchema = z.object({
-    credential: z.string().min(1).max(4096),
     /**
      * The account the credential belongs to. Handed back on consume because the
      * app needs it locally at sign-in and no read it makes returns it — see the
@@ -88,6 +87,18 @@ const PutBodySchema = z.object({
      */
     uid: z.string().min(1).max(128),
     verifier: z.string().min(VERIFIER_MIN_LENGTH).max(512),
+    /**
+     * The session JWT pair — the whole credential set since collapse phase 3c.
+     *
+     * Required: a login that produced only half a credential set is a login the
+     * device cannot complete, and failing at the write is more legible than
+     * failing at redemption. A signed JWT is comfortably longer than an opaque
+     * token, hence the roomier bound.
+     */
+    accessToken: z.string().min(1).max(8192),
+    accessExpiresAt: z.string().min(1).max(64),
+    refreshToken: z.string().min(1).max(4096),
+    refreshExpiresAt: z.string().min(1).max(64),
 });
 
 const ConsumeBodySchema = z.object({
@@ -117,11 +128,7 @@ app.put('/:code', requireSystemAuth(), async (c) => {
         );
     }
 
-    await writeHandoffCode(codeResult.data, {
-        credential: validation.data.credential,
-        uid: validation.data.uid,
-        verifier: validation.data.verifier,
-    });
+    await writeHandoffCode(codeResult.data, validation.data);
 
     return c.json({ success: true, data: null });
 });
@@ -158,7 +165,9 @@ app.post('/:code/consume', requireSystemAuth(), async (c) => {
         return c.json(errorEnvelope(c, 'Invalid or expired code'), 404);
     }
 
-    return c.json({ success: true, data: { credential: entry.credential, uid: entry.uid } });
+    // The whole entry, so whatever the door parked comes back out. Only
+    // `verifier` is withheld, and `consumeHandoffCode` never returns it.
+    return c.json({ success: true, data: entry });
 });
 
 export { app as systemAtprotoHandoffRoute };

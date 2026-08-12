@@ -137,7 +137,7 @@ afterEach(() => {
 
 describe('createRefreshToken', () => {
     it('mints a prefixed, high-entropy, opaque token', async () => {
-        const { token } = await createRefreshToken('uid-1');
+        const { token } = await createRefreshToken('uid-1', 'creator');
 
         expect(isRefreshToken(token)).toBe(true);
         expect(token.startsWith('vpr_')).toBe(true);
@@ -147,7 +147,7 @@ describe('createRefreshToken', () => {
     });
 
     it('stores the DIGEST, never the token', async () => {
-        const { token } = await createRefreshToken('uid-1');
+        const { token } = await createRefreshToken('uid-1', 'creator');
 
         expect(storedDoc(token)).toBeDefined();
         // The credential itself must not appear anywhere in the record.
@@ -155,17 +155,59 @@ describe('createRefreshToken', () => {
         expect(JSON.stringify([...docs.values()])).not.toContain(token);
     });
 
-    it('starts a new family when none is given, and joins one when it is', async () => {
-        const first = await createRefreshToken('uid-1');
-        const second = await createRefreshToken('uid-1');
-        expect(first.familyId).not.toBe(second.familyId);
+    it('always starts a new family — joining one is rotation-only', async () => {
+        // `createRefreshToken` used to take a `familyId` so a caller could join
+        // an existing family. That capability belongs inside the rotation
+        // transaction and nowhere else: reachable from outside, it is a way to
+        // mint a second live successor and quietly defeat reuse detection.
+        const first = await createRefreshToken('uid-1', 'creator');
+        const second = await createRefreshToken('uid-1', 'creator');
 
-        const sibling = await createRefreshToken('uid-1', first.familyId);
-        expect(sibling.familyId).toBe(first.familyId);
+        expect(first.familyId).not.toBe(second.familyId);
+    });
+
+    it('gives a native client a 30-day family and a browser 5 days', async () => {
+        // Parity with the `vps_` token mobile used to carry. A flat 5-day
+        // family would mean a phone unused for a week comes back needing the
+        // full AT Protocol ceremony — see NATIVE_REFRESH_TOKEN_TTL_SECONDS.
+        const browser = await createRefreshToken('uid-1', 'creator');
+        const native = await createRefreshToken('uid-1', 'creator', 'native');
+
+        const days = (d: Date) => (d.getTime() - Date.now()) / 86_400_000;
+        expect(days(browser.expiresAt)).toBeLessThanOrEqual(5);
+        expect(days(native.expiresAt)).toBeGreaterThan(29.9);
+        expect(days(native.expiresAt)).toBeLessThanOrEqual(30);
+    });
+
+    it('carries the family lifetime across a rotation', async () => {
+        // The bug this prevents is silent: without a stored TTL a native
+        // family would collapse to the browser's 5 days at its first renewal,
+        // presenting as "the app logs me out sometimes".
+        const native = await createRefreshToken('uid-1', 'creator', 'native');
+
+        const rotated = await rotateRefreshToken(native.token);
+
+        expect(rotated.ok).toBe(true);
+        if (!rotated.ok) return;
+        const days = (rotated.next.expiresAt.getTime() - Date.now()) / 86_400_000;
+        expect(days).toBeGreaterThan(29.9);
+    });
+
+    it('rejects a record with no stored lifetime rather than guessing one', async () => {
+        // Not defaulted, for the same reason the audience is not: the safe
+        // guess (the shorter value) would quietly shorten every mobile session.
+        const { token } = await createRefreshToken('uid-1', 'creator', 'native');
+        const doc = storedDoc(token)!;
+        delete (doc as Record<string, unknown>).ttlSeconds;
+
+        await expect(rotateRefreshToken(token)).resolves.toEqual({
+            ok: false,
+            reason: 'unknown',
+        });
     });
 
     it('records a 5-day expiry and an unspent token', async () => {
-        const { token, expiresAt } = await createRefreshToken('uid-1');
+        const { token, expiresAt } = await createRefreshToken('uid-1', 'creator');
         const stored = storedDoc(token)!;
 
         expect(stored.uid).toBe('uid-1');
@@ -174,11 +216,31 @@ describe('createRefreshToken', () => {
         expect(ttlDays).toBeGreaterThan(4.9);
         expect(ttlDays).toBeLessThanOrEqual(5);
     });
+
+    describe('audience', () => {
+        it('stores the tier on the record', async () => {
+            const { token, audience } = await createRefreshToken('uid-1', 'creator');
+
+            expect(audience).toBe('creator');
+            expect(storedDoc(token)!.audience).toBe('creator');
+        });
+
+        it('REFUSES to create a family for a tier with no refresh policy', async () => {
+            // Responders have `refreshTtlSeconds: null` — a sitting, not a
+            // subscription. Enforcing that here rather than only in the issuer
+            // means a future caller cannot quietly grow a renewal path for a
+            // tier that is meant to expire and stop.
+            await expect(createRefreshToken('uid-1', 'responder')).rejects.toThrow(
+                /no refresh tier/,
+            );
+            expect(docs.size).toBe(0);
+        });
+    });
 });
 
 describe('rotateRefreshToken', () => {
     it('spends the presented token and issues a successor in the same family', async () => {
-        const first = await createRefreshToken('uid-1');
+        const first = await createRefreshToken('uid-1', 'creator');
         const result = await rotateRefreshToken(first.token);
 
         expect(result).toMatchObject({ ok: true, uid: 'uid-1' });
@@ -190,8 +252,44 @@ describe('rotateRefreshToken', () => {
         expect(storedDoc(result.next.token)!.consumedAt).toBeNull();
     });
 
+    it('carries the audience into the successor rather than defaulting it', async () => {
+        // The privilege tier is set once, at login, by the door. A rotation that
+        // could change it — or silently default it — would let a family climb
+        // tiers, which is exactly what the `aud` claim exists to prevent.
+        const first = await createRefreshToken('uid-1', 'creator');
+        const result = await rotateRefreshToken(first.token);
+
+        expect(result).toMatchObject({ ok: true, audience: 'creator' });
+        if (!result.ok) throw new Error('unreachable');
+
+        expect(result.next.audience).toBe('creator');
+        expect(storedDoc(result.next.token)!.audience).toBe('creator');
+    });
+
+    it('rejects a record carrying no audience instead of assuming one', async () => {
+        // Such a record predates the field. The right answer is "log in again",
+        // not a guessed privilege tier — see `readAudience`.
+        const first = await createRefreshToken('uid-1', 'creator');
+        delete storedDoc(first.token)!.audience;
+
+        await expect(rotateRefreshToken(first.token)).resolves.toEqual({
+            ok: false,
+            reason: 'unknown',
+        });
+    });
+
+    it('rejects a record whose audience is not a known tier', async () => {
+        const first = await createRefreshToken('uid-1', 'creator');
+        storedDoc(first.token)!.audience = 'superuser';
+
+        await expect(rotateRefreshToken(first.token)).resolves.toEqual({
+            ok: false,
+            reason: 'unknown',
+        });
+    });
+
     it('lets a chain rotate repeatedly', async () => {
-        let current = (await createRefreshToken('uid-1')).token;
+        let current = (await createRefreshToken('uid-1', 'creator')).token;
         for (let i = 0; i < 5; i++) {
             const result = await rotateRefreshToken(current);
             expect(result.ok).toBe(true);
@@ -219,7 +317,7 @@ describe('rotateRefreshToken', () => {
 
     it('rejects an expired token', async () => {
         vi.useFakeTimers();
-        const { token } = await createRefreshToken('uid-1');
+        const { token } = await createRefreshToken('uid-1', 'creator');
         vi.advanceTimersByTime(6 * 86_400_000); // past the 5-day TTL
 
         await expect(rotateRefreshToken(token)).resolves.toEqual({
@@ -233,7 +331,7 @@ describe('rotateRefreshToken', () => {
             // Honest clients race: a prefetch alongside the navigation that
             // triggered it. Punishing that logs the real user out.
             vi.useFakeTimers();
-            const first = await createRefreshToken('uid-1');
+            const first = await createRefreshToken('uid-1', 'creator');
 
             const a = await rotateRefreshToken(first.token);
             vi.advanceTimersByTime(10_000); // < 30s grace
@@ -248,7 +346,7 @@ describe('rotateRefreshToken', () => {
 
         it('KILLS THE FAMILY when a spent token is replayed after the grace window', async () => {
             vi.useFakeTimers();
-            const first = await createRefreshToken('uid-1');
+            const first = await createRefreshToken('uid-1', 'creator');
             const rotated = await rotateRefreshToken(first.token);
             if (!rotated.ok) throw new Error('unreachable');
 
@@ -274,7 +372,7 @@ describe('rotateRefreshToken', () => {
             // reset it, a stolen token would stay usable indefinitely under a
             // steady trickle of requests.
             vi.useFakeTimers();
-            const first = await createRefreshToken('uid-1');
+            const first = await createRefreshToken('uid-1', 'creator');
             await rotateRefreshToken(first.token);
 
             vi.advanceTimersByTime(20_000);
@@ -289,8 +387,8 @@ describe('rotateRefreshToken', () => {
 
         it('leaves other families untouched when one is revoked', async () => {
             vi.useFakeTimers();
-            const compromised = await createRefreshToken('uid-1');
-            const otherDevice = await createRefreshToken('uid-1');
+            const compromised = await createRefreshToken('uid-1', 'creator');
+            const otherDevice = await createRefreshToken('uid-1', 'creator');
 
             await rotateRefreshToken(compromised.token);
             vi.advanceTimersByTime(60_000);
@@ -305,7 +403,7 @@ describe('rotateRefreshToken', () => {
 
 describe('revocation', () => {
     it('revokeRefreshFamily deletes every token in the family', async () => {
-        const first = await createRefreshToken('uid-1');
+        const first = await createRefreshToken('uid-1', 'creator');
         const rotated = await rotateRefreshToken(first.token);
         if (!rotated.ok) throw new Error('unreachable');
 
@@ -318,7 +416,7 @@ describe('revocation', () => {
     it('revokeRefreshTokenFamily kills the successor too, not just the presented token', async () => {
         // Revoking one link in the chain would leave its already-issued
         // successor live — a sign-out that does not sign anyone out.
-        const first = await createRefreshToken('uid-1');
+        const first = await createRefreshToken('uid-1', 'creator');
         const rotated = await rotateRefreshToken(first.token);
         if (!rotated.ok) throw new Error('unreachable');
 
@@ -334,12 +432,17 @@ describe('revocation', () => {
     });
 
     it('chunks deletes so a long-lived family stays under the 500-write batch cap', async () => {
-        const familyId = 'big-family';
-        for (let i = 0; i < 450; i++) {
-            await createRefreshToken('uid-1', familyId);
+        // Grown the way a real family grows — by rotation, which is now the
+        // only way to add a sibling.
+        const first = await createRefreshToken('uid-1', 'creator');
+        let token = first.token;
+        for (let i = 0; i < 449; i++) {
+            const rotated = await rotateRefreshToken(token);
+            if (!rotated.ok) throw new Error('rotation failed while building the family');
+            token = rotated.next.token;
         }
 
-        await revokeRefreshFamily(familyId);
+        await revokeRefreshFamily(first.familyId);
 
         expect(commitedBatches.length).toBeGreaterThan(1);
         for (const batch of commitedBatches) {

@@ -125,7 +125,7 @@ describe('GET /api/v1/organizations (F5 — the viewer\'s own orgs)', () => {
         >[number];
 
     it("lists the viewer's organizations, scoped to the verified uid", async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-member' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-member', audience: 'creator' });
         vi.mocked(organizationService.getUserOrganizations).mockResolvedValue([
             mkOrgListItem('org-1'),
         ]);
@@ -144,7 +144,7 @@ describe('GET /api/v1/organizations (F5 — the viewer\'s own orgs)', () => {
     });
 
     it('returns an empty array for a viewer in no orgs', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-loner' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-loner', audience: 'creator' });
         vi.mocked(organizationService.getUserOrganizations).mockResolvedValue([]);
 
         const res = await app().request('/api/v1/organizations', {
@@ -167,7 +167,7 @@ describe('GET /api/v1/organizations/:orgId', () => {
     });
 
     it('returns the org when the viewer is a member', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-member' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-member', audience: 'creator' });
         vi.mocked(organizationService.getMemberRole).mockResolvedValue('member');
         vi.mocked(organizationService.getOrganization).mockResolvedValue(mkOrgView('org-1'));
 
@@ -187,7 +187,7 @@ describe('GET /api/v1/organizations/:orgId', () => {
     });
 
     it('403s when the viewer is not a member', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-stranger' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-stranger', audience: 'creator' });
         vi.mocked(organizationService.getMemberRole).mockResolvedValue(null);
 
         const res = await app().request('/api/v1/organizations/org-1', {
@@ -198,7 +198,7 @@ describe('GET /api/v1/organizations/:orgId', () => {
     });
 
     it('404s when the org does not exist (but viewer is somehow a member)', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-member' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-member', audience: 'creator' });
         vi.mocked(organizationService.getMemberRole).mockResolvedValue('member');
         vi.mocked(organizationService.getOrganization).mockResolvedValue(null);
 
@@ -226,7 +226,7 @@ describe('GET /api/v1/organizations/slug/:slug', () => {
     });
 
     it('forwards currentUserId from the auth context when present', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-viewer' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-viewer', audience: 'creator' });
         vi.mocked(organizationService.getOrganizationBySlug).mockResolvedValue(mkOrgView('org-1', 'acme'));
 
         await app().request('/api/v1/organizations/slug/acme', {
@@ -286,7 +286,7 @@ describe('GET /api/v1/organizations/:orgId/members', () => {
     });
 
     it('returns members when the viewer is a member', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-member' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-member', audience: 'creator' });
         vi.mocked(organizationService.getMemberRole).mockResolvedValue('member');
         vi.mocked(organizationService.getMembers).mockResolvedValue([mkMemberView('u-1', 'owner'), mkMemberView('u-2')]);
 
@@ -305,7 +305,7 @@ describe('GET /api/v1/organizations/:orgId/members', () => {
     });
 
     it('403s when the viewer is not a member', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-stranger' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-stranger', audience: 'creator' });
         vi.mocked(organizationService.getMemberRole).mockResolvedValue(null);
 
         const res = await app().request('/api/v1/organizations/org-1/members', {
@@ -338,7 +338,7 @@ describe('GET /api/v1/organizations/:orgId/prompts (native)', () => {
     });
 
     it('gates on org membership, then returns the composed prompt page', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-member' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-member', audience: 'creator' });
         vi.mocked(organizationService.getMemberRole).mockResolvedValue('member');
         vi.mocked(callAntiphonyJson).mockResolvedValue(
             antiphonyPage([promptPost('p1')]) as never,
@@ -364,7 +364,7 @@ describe('GET /api/v1/organizations/:orgId/prompts (native)', () => {
     // The gate is the security-relevant half and is the one that carries
     // forward unchanged when this widens to org-wide listing.
     it('403s a non-member without touching Antiphony', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-stranger' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-stranger', audience: 'creator' });
         vi.mocked(organizationService.getMemberRole).mockResolvedValue(null);
 
         const res = await app().request('/api/v1/organizations/org-1/prompts', {
@@ -383,7 +383,7 @@ describe('GET /api/v1/organizations/:orgId/prompts (native)', () => {
     });
 
     it('relays an upstream failure as 502 rather than throwing', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-member' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-member', audience: 'creator' });
         vi.mocked(organizationService.getMemberRole).mockResolvedValue('member');
         vi.mocked(callAntiphonyJson).mockResolvedValue({
             ok: false,
@@ -417,7 +417,7 @@ describe('POST /api/v1/organizations', () => {
     };
 
     it('creates an org and returns the hydrated view (status owner)', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-creator' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-creator', audience: 'creator' });
         vi.mocked(organizationService.getOrganizationBySlug).mockResolvedValue(null);
         vi.mocked(organizationService.createOrganization).mockResolvedValue({
             id: 'org-new',
@@ -452,7 +452,7 @@ describe('POST /api/v1/organizations', () => {
     });
 
     it('409 when slug is already taken', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-creator' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-creator', audience: 'creator' });
         vi.mocked(organizationService.getOrganizationBySlug).mockResolvedValue(mkOrgView('existing', 'acme-org'));
 
         const res = await app().request('/api/v1/organizations', jsonInit(validBody));
@@ -462,7 +462,7 @@ describe('POST /api/v1/organizations', () => {
     });
 
     it('400 on invalid body (missing name)', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-creator' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-creator', audience: 'creator' });
         const res = await app().request('/api/v1/organizations', jsonInit({ slug: 'acme-org' }));
         expect(res.status).toBe(400);
     });
@@ -472,7 +472,7 @@ describe('POST /api/v1/organizations', () => {
     // the binding's transactional reservation. That used to be a bare Error and
     // surfaced as a 500; it is a collision like any other.
     it('409 (not 500) when the slug is held by a user handle', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-creator' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-creator', audience: 'creator' });
         vi.mocked(organizationService.getOrganizationBySlug).mockResolvedValue(null);
         vi.mocked(organizationService.createOrganization).mockRejectedValue(
             new ConflictError('Handle already taken'),
@@ -485,7 +485,7 @@ describe('POST /api/v1/organizations', () => {
     });
 
     it('still surfaces a non-conflict failure rather than masking it as 409', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-creator' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-creator', audience: 'creator' });
         vi.mocked(organizationService.getOrganizationBySlug).mockResolvedValue(null);
         vi.mocked(organizationService.createOrganization).mockRejectedValue(new Error('firestore down'));
 
@@ -501,7 +501,7 @@ describe('PATCH /api/v1/organizations/:orgId', () => {
     });
 
     it('updates the org when caller is admin+', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-admin' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-admin', audience: 'creator' });
         vi.mocked(organizationService.getMemberRole).mockResolvedValue('admin');
         vi.mocked(organizationService.updateOrganization).mockResolvedValue({
             id: 'org-1',
@@ -532,7 +532,7 @@ describe('PATCH /api/v1/organizations/:orgId', () => {
     });
 
     it('403 when caller is not admin+', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-member' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-member', audience: 'creator' });
         vi.mocked(organizationService.getMemberRole).mockResolvedValue('member');
 
         const res = await app().request('/api/v1/organizations/org-1', patchInit({ name: 'New Name' }));
@@ -540,7 +540,7 @@ describe('PATCH /api/v1/organizations/:orgId', () => {
     });
 
     it('409 on slug rename collision', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-admin' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-admin', audience: 'creator' });
         vi.mocked(organizationService.getMemberRole).mockResolvedValue('admin');
         vi.mocked(organizationService.getOrganizationBySlug).mockResolvedValue(
             mkOrgView('other-org', 'taken-slug'),
@@ -554,7 +554,7 @@ describe('PATCH /api/v1/organizations/:orgId', () => {
     // Same shared-namespace case as on create: the pre-check sees only orgs, so
     // a rename onto a USER's handle is caught by the binding's claim-and-release.
     it('409 when the rename target is held by a user handle', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-admin' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-admin', audience: 'creator' });
         vi.mocked(organizationService.getMemberRole).mockResolvedValue('admin');
         vi.mocked(organizationService.getOrganizationBySlug).mockResolvedValue(null);
         vi.mocked(organizationService.updateOrganization).mockRejectedValue(
@@ -574,7 +574,7 @@ describe('POST /api/v1/organizations/:orgId/members', () => {
     });
 
     it('adds a member when caller is admin+', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-admin' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-admin', audience: 'creator' });
         vi.mocked(organizationService.getMemberRole).mockResolvedValue('admin');
         vi.mocked(organizationService.addMember).mockResolvedValue({
             orgId: 'org-1',
@@ -602,7 +602,7 @@ describe('POST /api/v1/organizations/:orgId/members', () => {
     });
 
     it('403 when caller is not admin+', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-member' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-member', audience: 'creator' });
         vi.mocked(organizationService.getMemberRole).mockResolvedValue('member');
         const res = await app().request(
             '/api/v1/organizations/org-1/members',
@@ -612,7 +612,7 @@ describe('POST /api/v1/organizations/:orgId/members', () => {
     });
 
     it('400 on invalid role', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-admin' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-admin', audience: 'creator' });
         vi.mocked(organizationService.getMemberRole).mockResolvedValue('admin');
         const res = await app().request(
             '/api/v1/organizations/org-1/members',
@@ -628,7 +628,7 @@ describe('PATCH /api/v1/organizations/:orgId/members/:userId', () => {
     });
 
     it("updates a member's role when caller is admin+", async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-admin' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-admin', audience: 'creator' });
         vi.mocked(organizationService.getMemberRole).mockResolvedValue('admin');
         vi.mocked(organizationService.updateMemberRole).mockResolvedValue(undefined);
 
@@ -651,7 +651,7 @@ describe('PATCH /api/v1/organizations/:orgId/members/:userId', () => {
     });
 
     it('403 when caller is not admin+', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-member' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-member', audience: 'creator' });
         vi.mocked(organizationService.getMemberRole).mockResolvedValue('member');
         const res = await app().request(
             '/api/v1/organizations/org-1/members/u-target',
@@ -667,7 +667,7 @@ describe('DELETE /api/v1/organizations/:orgId/members/:userId', () => {
     });
 
     it('admin can remove another member', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-admin' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-admin', audience: 'creator' });
         vi.mocked(organizationService.getMemberRole).mockResolvedValue('admin');
         vi.mocked(organizationService.removeMember).mockResolvedValue(undefined);
 
@@ -678,7 +678,7 @@ describe('DELETE /api/v1/organizations/:orgId/members/:userId', () => {
     });
 
     it('plain member can remove themselves (self-leave)', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-self' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-self', audience: 'creator' });
         vi.mocked(organizationService.getMemberRole).mockResolvedValue('member');
         vi.mocked(organizationService.removeMember).mockResolvedValue(undefined);
 
@@ -696,7 +696,7 @@ describe('DELETE /api/v1/organizations/:orgId/members/:userId', () => {
     });
 
     it('403 when plain member tries to remove someone else', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-member' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-member', audience: 'creator' });
         vi.mocked(organizationService.getMemberRole).mockResolvedValue('member');
 
         const res = await app().request('/api/v1/organizations/org-1/members/u-other', deleteInit());
@@ -704,7 +704,7 @@ describe('DELETE /api/v1/organizations/:orgId/members/:userId', () => {
     });
 
     it('403 when caller is not a member at all', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-stranger' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-stranger', audience: 'creator' });
         vi.mocked(organizationService.getMemberRole).mockResolvedValue(null);
 
         const res = await app().request('/api/v1/organizations/org-1/members/u-target', deleteInit());
@@ -718,7 +718,7 @@ describe('POST /api/v1/organizations/:orgId/invites', () => {
     });
 
     it('admin creates an invite; response is hydrated view', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-admin' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-admin', audience: 'creator' });
         vi.mocked(organizationService.getMemberRole).mockResolvedValue('admin');
         const fakeRecord = {
             id: 'inv-1',
@@ -763,7 +763,7 @@ describe('POST /api/v1/organizations/:orgId/invites', () => {
     });
 
     it('403 when caller is not admin+', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-member' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-member', audience: 'creator' });
         vi.mocked(organizationService.getMemberRole).mockResolvedValue('member');
 
         const res = await app().request(
@@ -774,7 +774,7 @@ describe('POST /api/v1/organizations/:orgId/invites', () => {
     });
 
     it('400 on invalid email', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-admin' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-admin', audience: 'creator' });
         vi.mocked(organizationService.getMemberRole).mockResolvedValue('admin');
 
         const res = await app().request(
@@ -791,7 +791,7 @@ describe('POST /api/v1/organizations/:orgId/invites/:inviteId', () => {
     });
 
     it('accepts an invite and returns the member record', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-accepter' });
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-accepter', audience: 'creator' });
         vi.mocked(organizationService.acceptInvite).mockResolvedValue({
             orgId: 'org-1',
             userId: 'u-accepter',

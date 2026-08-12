@@ -24,23 +24,36 @@ import type { NextResponse } from 'next/server';
  * token, the Identity Toolkit round trip, the dedicated unrestricted API key it
  * needed, and the `iam.serviceAccounts.signBlob` grant behind `createCustomToken`.
  *
- * ## Three credentials, split by where each is presented
+ * ## Two credentials, split by what each is for
  *
  * See `specs/auth-architecture.md`.
  *
- *   - **session JWT** (`__session`, HttpOnly) — signed, 15-minute TTL, verified
- *     offline by RSC on every gated render. Short-lived because offline
- *     verification consults no revocation list, so the TTL *is* the revocation
- *     window.
+ *   - **session JWT** (`__session`, readable) — signed, 15-minute TTL, verified
+ *     offline by RSC on every gated render and attached as a Bearer header by
+ *     `authenticatedApi`. Short-lived because offline verification consults no
+ *     revocation list, so the TTL *is* the revocation window.
  *   - **refresh token** (`vp_refresh`, HttpOnly) — opaque, 5 days, spent by
- *     middleware to replace the above. Never sent to an API; it buys
- *     credentials, it is not one.
- *   - **browser token** (`vp_browser_token`, readable) — the opaque `vps_`
- *     bearer `authenticatedApi` attaches. JS-readable by necessity, which puts
- *     its exposure on a par with the `localStorage` copy apps/public keeps.
+ *     middleware (or `POST /api/v1/auth/session/refresh`) to replace the above.
+ *     Never sent to an API; it buys credentials, it is not one.
  *
- * All three are handed over in cookies rather than the URL, so none lands in
+ * Both are handed over in cookies rather than the URL, so neither lands in
  * browser history, a Referer header, or a server access log.
+ *
+ * ## There were three, and the third is what this plan was named after
+ *
+ * `vp_browser_token` held the opaque `vps_` bearer — a *different* credential,
+ * with a 30-day server-side record, answering "am I signed in?" differently from
+ * `__session` and capable of disagreeing with it. That disagreement shipped, as
+ * an infinite redirect between `/` and `/login`. Phase 3 made it a copy of the
+ * session JWT; phase 4 deleted it, and `__session` gave up `HttpOnly` so browser
+ * JS could read the one that remains. See `SESSION_COOKIE_NAME` on why that is a
+ * hardening against what it replaces rather than a relaxation.
+ *
+ * What the short TTL costs is a renewal path the browser can reach. `vps_`
+ * outlived every tab, so the old adapter never needed one; a 15-minute token
+ * expires while someone is still looking at the page. Middleware only refreshes
+ * on document navigation, so `POST /api/v1/auth/session/refresh` exists for the
+ * tab that never navigates.
  *
  * ## This module must stay Edge-compatible
  *
@@ -54,13 +67,6 @@ import type { NextResponse } from 'next/server';
  */
 
 const SYSTEM_CALL_TIMEOUT_MS = 5_000;
-
-/**
- * Name of the readable handoff cookie. Distinct from `SESSION_COOKIE_NAME`
- * (`__session`), which stays HttpOnly and is a different credential entirely —
- * conflating the two is exactly the mistake this split exists to prevent.
- */
-export const BROWSER_TOKEN_COOKIE_NAME = 'vp_browser_token';
 
 export class ServerLoginError extends Error {
     /** Short, non-sensitive tag suitable for a `?error=` query param. */
@@ -117,51 +123,85 @@ async function systemPost<T>(path: string, body: unknown, reason: string): Promi
     return json.data;
 }
 
+/** What a completed login yields: one access credential, one way to renew it. */
 export interface ServerLoginCredentials {
     sessionJwt: string;
+    /**
+     * ISO 8601 expiry of `sessionJwt`.
+     *
+     * Unused by the cookie helpers — a cookie's `maxAge` is the refresh
+     * token's, deliberately, so middleware can see a just-expired JWT and renew
+     * it in place. It exists for `/api/auth/dev-login`, which hands the
+     * credentials to apps/mobile in a JSON body; a native client stores the
+     * expiry and renews against it, having no middleware to do it for them.
+     */
+    accessExpiresAt: string;
     refreshToken: string;
-    browserToken: string;
-}
-
-/** Wire shape of `POST /api/v1/system/auth/session` and its refresh sibling. */
-export interface SessionPair {
-    sessionJwt: string;
-    sessionExpiresAt: string;
-    refreshToken: string;
-    refreshExpiresAt: string;
-    /** Only when the refresh explicitly asked for one — see `refreshServerSession`. */
-    browserToken?: string;
-    browserExpiresAt?: string;
 }
 
 /**
- * uid → (session JWT, refresh token, opaque browser token).
+ * Wire shape of `POST /api/v1/system/auth/session` and its refresh sibling.
+ *
+ * `refreshToken` is optional because the BFF's responder tier has none — that
+ * tier gets a 12-hour access token and re-authenticates. apps/web is always a
+ * creator, so it always gets one, but the type says what the endpoint says
+ * rather than what this caller happens to receive.
+ */
+export interface SessionResponse {
+    accessToken: string;
+    accessExpiresAt: string;
+    refreshToken?: string;
+    refreshExpiresAt?: string;
+    audience?: string;
+}
+
+/**
+ * uid → (session JWT, refresh token).
  *
  * `uid` is passed in rather than derived here: the BFF already knows it (it
  * created or found the user during the AT Protocol sign-in), and re-deriving an
  * identity we were handed is how unverified-payload parsing creeps back in —
  * the exact bug `otp-sessions.ts` documents.
  *
- * The two calls are sequential rather than concurrent only because a failure in
- * the first should not leave an orphaned browser session behind; both are cheap.
+ * ## One round trip, and now one access credential
+ *
+ * This used to make two system calls — one per credential — purely because the
+ * BFF minted them in two places. Collapse phase 1 put both behind a single
+ * issuer; phase 3 stopped asking for the second one at all, since the readable
+ * cookie now carries the JWT.
+ *
+ * A missing `refreshToken` is a hard failure, not a fallback. apps/web is always
+ * a creator, and a creator with no way to renew is a session that dies silently
+ * in 15 minutes — better to refuse the login than to hand back one that half
+ * works.
+ *
+ * The `includeBrowserToken` option this briefly carried is **gone**, along with
+ * the credential it asked for. Its only caller was dev-login, on apps/mobile's
+ * behalf; phase 3c moved that app onto the JWT and phase 4 deleted `vps_`
+ * outright.
+ *
+ * `client` is not a parameter either: every caller here is a browser. The
+ * native client's longer refresh family is requested by `mintMobileSession`,
+ * which is the mobile login path and does not go through this function.
  */
 export async function completeServerLogin(uid: string): Promise<ServerLoginCredentials> {
-    const pair = await systemPost<SessionPair>(
+    const session = await systemPost<SessionResponse>(
         '/api/v1/system/auth/session',
-        { uid },
+        { uid, audience: 'creator' },
         'session_mint_failed',
     );
 
-    const { token: browserToken } = await systemPost<{ token: string }>(
-        '/api/v1/system/auth/browser-session',
-        { uid },
-        'browser_session_failed',
-    );
+    if (!session.refreshToken) {
+        throw new ServerLoginError(
+            'session_mint_failed',
+            'Session mint returned no refresh token for a creator session',
+        );
+    }
 
     return {
-        sessionJwt: pair.sessionJwt,
-        refreshToken: pair.refreshToken,
-        browserToken,
+        sessionJwt: session.accessToken,
+        accessExpiresAt: session.accessExpiresAt,
+        refreshToken: session.refreshToken,
     };
 }
 
@@ -169,24 +209,25 @@ export async function completeServerLogin(uid: string): Promise<ServerLoginCrede
  * Spend a refresh token for a fresh pair. Returns null when the token is
  * rejected — expired, unknown, or replayed.
  *
- * Null rather than throwing because every caller (middleware) treats all three
- * the same way: clear the cookies and let the request fall through to the
- * signed-out path. The BFF distinguishes them in its own logs, where the
- * `reused` case is a security event; here it is just an ended session.
+ * Null rather than throwing because every caller treats all three the same way:
+ * clear the cookies and fall through to the signed-out path. The BFF
+ * distinguishes them in its own logs, where the `reused` case is a security
+ * event; here it is just an ended session.
  *
- * `mintBrowserSession` asks for a replacement opaque browser token in the same
- * round trip. Set it only when that cookie is actually gone: minting is a
- * Firestore write, and the token it replaces would otherwise sit orphaned for
- * its full 30 days.
+ * Callers are middleware (document navigations) and
+ * `POST /api/v1/auth/session/refresh` (the browser's own renewal path).
+ *
+ * `mintBrowserSession` is gone: there is no second credential to mint, because
+ * the readable cookie is now a copy of the access token this call already
+ * returns.
  */
 export async function refreshServerSession(
     refreshToken: string,
-    options: { mintBrowserSession?: boolean } = {},
-): Promise<SessionPair | null> {
+): Promise<SessionResponse | null> {
     try {
-        return await systemPost<SessionPair>(
+        return await systemPost<SessionResponse>(
             '/api/v1/system/auth/session/refresh',
-            { refreshToken, mintBrowserSession: options.mintBrowserSession ?? false },
+            { refreshToken },
             'refresh_failed',
         );
     } catch (err) {
@@ -209,7 +250,7 @@ export async function revokeServerSession(refreshToken: string): Promise<void> {
 }
 
 /**
- * Cookie options shared by all three credentials.
+ * Cookie options shared by both credentials.
  *
  * `secure` follows the request's own protocol rather than `NODE_ENV`: local dev
  * and LAN testing run over plain HTTP, and a `Secure` cookie there is silently
@@ -230,7 +271,7 @@ function cookieOptions(isSecure: boolean) {
 }
 
 /**
- * Attach all three credentials to a response.
+ * Attach both credentials to a response.
  *
  * The `__session` cookie's `maxAge` is the refresh token's 5 days, not the
  * JWT's 15 minutes. That is deliberate: the cookie is transport, and the JWT's
@@ -245,20 +286,19 @@ export function attachLoginCookies(
 ): NextResponse {
     const opts = cookieOptions(isSecure);
 
+    // Readable by design: `authenticatedApi` builds its Bearer header from this
+    // cookie, and cannot do that from an HttpOnly one. The second cookie that
+    // used to exist for exactly that reason is what phase 4 removed.
     response.cookies.set(SESSION_COOKIE_NAME, credentials.sessionJwt, {
         ...opts,
-        httpOnly: true,
+        httpOnly: false,
     });
 
+    // The renewal credential stays HttpOnly, and that is the line that matters:
+    // script can read a 15-minute token, never the 5-day one that mints more.
     response.cookies.set(REFRESH_COOKIE_NAME, credentials.refreshToken, {
         ...opts,
         httpOnly: true,
-    });
-
-    response.cookies.set(BROWSER_TOKEN_COOKIE_NAME, credentials.browserToken, {
-        ...opts,
-        // Readable by design — the browser attaches it as a Bearer header.
-        httpOnly: false,
     });
 
     return response;
@@ -267,41 +307,35 @@ export function attachLoginCookies(
 /**
  * Refresh the credentials on an in-flight response.
  *
- * ## Why the browser token is rewritten too
+ * The refreshed access token is written, never the old one carried forward with
+ * a new `maxAge`. That is obvious with one cookie and was not with two: while
+ * the readable cookie held `vps_`, carrying its value forward was exactly right
+ * — the BFF resolved it by record lookup, so it never went stale and only the
+ * *cookie* needed its expiry extended. Two separate rules for two cookies
+ * produced two separate half-signed-in bugs, in opposite directions:
  *
- * It used to be left alone, on the reasoning that the BFF resolves it by record
- * lookup so it never goes stale the way a signed token does. That was true of
- * the *token* and false of the *cookie*: every `maxAge` here is 5 days, and
- * only the two HttpOnly cookies were being re-set. A creator using the app
- * daily therefore had `__session` and `vp_refresh` slide forward indefinitely
- * while `vp_browser_token` kept its original login+5d expiry and simply
- * vanished — leaving RSC fully authenticated and every browser
- * `authenticatedApi` call anonymous. Half-signed-in is worse than signed-out,
- * because nothing in the UI announces it.
+ *   - The readable cookie was at first not re-set at all, so `__session` and
+ *     `vp_refresh` slid forward indefinitely while `vp_browser_token` hit its
+ *     original login+5d expiry and vanished — RSC authenticated, every browser
+ *     call anonymous.
+ *   - Once it held the JWT, carrying it forward would have re-stamped a fresh
+ *     5-day `maxAge` onto a token expiring in seconds — the same failure from
+ *     the other side, and invisible, because the cookie would be present and
+ *     merely useless.
  *
- * So the value is carried forward on each refresh, which costs nothing: same
- * token, new expiry. `pair.browserToken` is set only when middleware found the
- * cookie already gone and asked the BFF to mint a replacement, which is what
- * recovers the case where the underlying 30-day record outlived its usefulness
- * or the client dropped the cookie after a 401.
+ * One cookie cannot desynchronise from itself. That is most of what phase 4
+ * bought here.
  */
 export function attachRefreshedCookies(
     response: NextResponse,
-    pair: SessionPair,
+    pair: SessionResponse,
     isSecure: boolean,
-    currentBrowserToken?: string,
 ): NextResponse {
     const opts = cookieOptions(isSecure);
 
-    response.cookies.set(SESSION_COOKIE_NAME, pair.sessionJwt, { ...opts, httpOnly: true });
-    response.cookies.set(REFRESH_COOKIE_NAME, pair.refreshToken, { ...opts, httpOnly: true });
-
-    const browserToken = pair.browserToken ?? currentBrowserToken;
-    if (browserToken) {
-        response.cookies.set(BROWSER_TOKEN_COOKIE_NAME, browserToken, {
-            ...opts,
-            httpOnly: false,
-        });
+    response.cookies.set(SESSION_COOKIE_NAME, pair.accessToken, { ...opts, httpOnly: false });
+    if (pair.refreshToken) {
+        response.cookies.set(REFRESH_COOKIE_NAME, pair.refreshToken, { ...opts, httpOnly: true });
     }
 
     return response;
@@ -311,6 +345,5 @@ export function attachRefreshedCookies(
 export function clearLoginCookies(response: NextResponse): NextResponse {
     response.cookies.delete(SESSION_COOKIE_NAME);
     response.cookies.delete(REFRESH_COOKIE_NAME);
-    response.cookies.delete(BROWSER_TOKEN_COOKIE_NAME);
     return response;
 }

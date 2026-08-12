@@ -112,37 +112,73 @@ export async function signInWithAtprotoDid(
     return { ok: true, uid: json.data?.uid };
 }
 
+/** The credentials a mobile login yields. */
+export interface MobileSessionCredentials {
+    /** The session JWT the app presents on every request. */
+    accessToken: string;
+    accessExpiresAt: string;
+    /**
+     * The rotating refresh token the app spends to renew. Its family lives **30
+     * days idle** rather than the browser's 5 — see the `client: 'native'`
+     * argument below.
+     */
+    refreshToken: string;
+    refreshExpiresAt: string;
+}
+
 /**
- * Mint the credential apps/mobile carries: the opaque `vps_` session token,
- * from the BFF endpoint apps/web's own browser token already comes from.
- *
- * **The same credential every non-RSC client uses, deliberately.** The signed
- * session JWT was considered and rejected: its one advantage is offline
- * verification, which serves apps/web's RSC gate and nothing on a handset —
- * every mobile request crosses the network to the BFF regardless. What comes
- * attached to it (a 15-minute TTL renewed by a rotating refresh family with
- * reuse detection) is actively wrong for a client that flushes an offline
- * outbox from several concurrent requests on resume. See
- * `docs/mobile-identity-cutover.md` § 2.
- *
- * No new endpoint: `/system/auth/browser-session` is system-auth-gated, which
- * is exactly why apps/web fronts this leg rather than the app calling the BFF
- * directly.
+ * Discriminated on `ok`, so a caller that checks it gets every credential
+ * without re-testing each one. An earlier shape made them all optional and
+ * pushed that testing onto the callback, which promptly checked only one.
  */
-export async function mintMobileSession(
-    uid: string,
-): Promise<{ ok: boolean; token?: string; expiresAt?: string; reason?: string }> {
+export type MintedMobileSession =
+    | ({ ok: true } & MobileSessionCredentials)
+    | { ok: false; reason: string };
+
+/**
+ * Mint the credentials apps/mobile carries.
+ *
+ * ## The JWT pair only, since collapse phase 3c
+ *
+ * This used to also mint the opaque `vps_` token, and
+ * `docs/mobile-identity-cutover.md` § 2 gave a real argument for keeping it: the
+ * JWT's one advantage is offline verification, which serves apps/web's RSC gate
+ * and nothing on a handset, while a 15-minute TTL and a rotating family are
+ * awkward for a client that flushes an offline outbox from several concurrent
+ * requests on resume.
+ *
+ * Phase 3c answered both halves rather than overruling them. The concurrency
+ * objection is met by a single-flight refresh mutex in the app
+ * (`apps/mobile/src/auth/session-store.ts`), the pattern already proven on
+ * apps/web. The idle-session objection — "a phone unused over a long weekend
+ * comes back dead" — is met by `client: 'native'` below, which gives the refresh
+ * family the same 30 days the `vps_` token had.
+ *
+ * What is left is a strict improvement on what it replaces: the credential
+ * presented on every request drops from a 30-day bearer to a 15-minute one, and
+ * the 30 days moves to a rotating, revocable token that authenticates nothing.
+ */
+export async function mintMobileSession(uid: string): Promise<MintedMobileSession> {
     const base = atprotoSystemBase();
     const systemToken = process.env.SYSTEM_AUTH_TOKEN;
     if (!base || !systemToken) return { ok: false, reason: 'misconfig' };
 
-    const url = `${base.replace(/\/$/, '')}/api/v1/system/auth/browser-session`;
+    const url = `${base.replace(/\/$/, '')}/api/v1/system/auth/session`;
     let res: Response;
     try {
         res = await fetch(url, {
             method: 'POST',
             headers: { Authorization: `Bearer ${systemToken}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ uid }),
+            // `creator`: apps/mobile is a first-party client of the full
+            // account, not a responder surface. The tier follows privilege, not
+            // runtime — see `SESSION_AUDIENCES` in `@vox-pop/shared`.
+            //
+            // `native`: orthogonal to the tier, and the only thing that varies
+            // by device. It buys a 30-day idle refresh family instead of 5
+            // days, which is parity with the token this replaces rather than a
+            // concession — re-signing in on mobile means the whole
+            // web-brokered AT Protocol ceremony.
+            body: JSON.stringify({ uid, audience: 'creator', client: 'native' }),
             signal: AbortSignal.timeout(SYSTEM_CALL_TIMEOUT_MS),
         });
     } catch (err) {
@@ -157,12 +193,23 @@ export async function mintMobileSession(
     }
 
     const json = await res.json();
-    const token = json.data?.token;
-    if (typeof token !== 'string' || !token) {
-        logger.error('[AT Proto] mobile session mint returned no token');
+    const d = json.data ?? {};
+    const credentials = {
+        accessToken: d.accessToken,
+        accessExpiresAt: d.accessExpiresAt,
+        refreshToken: d.refreshToken,
+        refreshExpiresAt: d.refreshExpiresAt,
+    };
+
+    // All four or none. A partial set is a login the device cannot complete, and
+    // the handoff store refuses to park one — better to fail here, where there
+    // is a deep link to report an error on, than at redemption.
+    if (Object.values(credentials).some((v) => typeof v !== 'string' || !v)) {
+        logger.error('[AT Proto] mobile session mint returned an incomplete credential set');
         return { ok: false, reason: 'mint_shape' };
     }
-    return { ok: true, token, expiresAt: json.data?.expiresAt };
+
+    return { ok: true, ...(credentials as MobileSessionCredentials) };
 }
 
 /**
@@ -174,7 +221,14 @@ export async function mintMobileSession(
  * actually authorises the redemption.
  */
 export async function storeHandoffCode(
-    entry: { credential: string; uid: string },
+    entry: {
+        uid: string;
+        /** The JWT pair — the whole credential set the device redeems. */
+        accessToken: string;
+        accessExpiresAt: string;
+        refreshToken: string;
+        refreshExpiresAt: string;
+    },
     verifier: string,
 ): Promise<{ ok: boolean; code?: string; reason?: string }> {
     const base = atprotoSystemBase();

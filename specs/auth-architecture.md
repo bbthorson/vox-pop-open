@@ -172,29 +172,121 @@ of apps/mobile. **Firebase is no longer an issuer of anything the BFF accepts.**
 It survives only as a *user directory* — the `users/{uid}` records are still
 keyed by Firebase Auth uid, and phone numbers are still bound to the Auth record.
 
-`sessionVerifier` now takes exactly two flavors, the session JWT and the opaque
-`vps_` token. The Firebase ID-token branch is gone along with the per-request
-`checkRevoked` round trip to the Firebase Auth backend it paid, and so is the
-`iam.serviceAccounts.signBlob` grant behind the custom token that minted mobile's
-sessions. (An earlier revision of this doc listed apps/embed as a Firebase client
+`sessionVerifier` takes exactly **one** flavor: the session JWT. The Firebase
+ID-token branch is gone along with the per-request `checkRevoked` round trip to
+the Firebase Auth backend it paid, and so is the `iam.serviceAccounts.signBlob`
+grant behind the custom token that minted mobile's sessions. The opaque `vps_`
+branch went in credential-collapse phase 4, taking a Firestore point read off
+every authenticated request with it. (An earlier revision of this doc listed apps/embed as a Firebase client
 consumer; that was never true — embed ships no Firebase dependency and never
 authenticates in the iframe.) See
 [`docs/mobile-identity-cutover.md`](../docs/mobile-identity-cutover.md).
 
-### Three credentials, split by where each is presented
+### Two credentials, split by what each is *for*
 
 | Credential | Cookie | Issued by | Verified by | Lifetime |
 | :-- | :-- | :-- | :-- | :-- |
-| **Session JWT** (Ed25519) | `__session`, HttpOnly | BFF `POST /api/v1/system/auth/session` | apps/web RSC, offline via JWKS; BFF in-process | 15 min |
-| **Refresh token** (opaque `vpr_`) | `vp_refresh`, HttpOnly | same endpoint | BFF, by Firestore record | 5 days, sliding |
-| **Browser token** (opaque `vps_`) | `vp_browser_token`, readable | BFF `POST /api/v1/system/auth/browser-session` | BFF, by Firestore record | 30 days |
+| **Session JWT** (Ed25519) | `__session`, **readable** | BFF `POST /api/v1/system/auth/session` | apps/web RSC, offline via JWKS; BFF in-process | 15 min |
+| **Refresh token** (opaque `vpr_`) | `vp_refresh`, HttpOnly | same endpoint | BFF, by Firestore record | 5 days sliding (30 for a native client) |
 
-The split is the whole design. The RSC gate runs on every protected page render
-and cannot afford a lookup, so its credential must be **signed and verifiable
-offline** — that is why the opaque `vps_` token the browser carries was never a
-candidate for the cookie. But offline verification consults no revocation list,
+**One credential authenticates; the other only buys a replacement.** That is the
+whole split, and it is the axis that matters — not HttpOnly-vs-readable, and not
+where each is presented.
+
+There were three until credential-collapse phase 4. A `vp_browser_token` cookie
+existed because browser JS cannot read an HttpOnly cookie, and it held a
+*different* credential — an opaque `vps_` bearer with a 30-day Firestore record.
+That divergence is what
+[`auth-credential-collapse.md`](auth-credential-collapse.md) existed to close:
+two credentials answering "am I signed in?" can disagree, and a disagreement
+between the login page and the dashboard is an infinite redirect loop rather than
+a wrong answer. Phase 3 made the second cookie a copy of the JWT; phase 4 deleted
+it and dropped `HttpOnly` from `__session`, so there is one cookie rather than
+two equal ones — equal values can drift, the same value cannot.
+
+**Why a readable access token is a hardening here.** The value browser JS could
+read was, until phase 3, good for 30 days against every authenticated route; it
+is now good for 15 minutes. What stays HttpOnly is the refresh token, which is
+never accepted as an API credential and is the only thing that can mint more.
+The XSS that could steal the old readable cookie could impersonate the user for
+a month.
+
+The remaining split is the whole design. The RSC gate runs on every protected
+page render and cannot afford a lookup, so its credential must be **signed and
+verifiable offline**. But offline verification consults no revocation list,
 so the JWT's **TTL is its revocation window**, which is why it is 15 minutes and
 why a separate, revocable credential exists to renew it.
+
+### One issuer, three roles, two audiences
+
+Every credential above comes from **one function** —
+`issueSession(uid, audience)` in `apps/vox-pop-api/src/lib/identity/`. The routes
+under `/api/v1/system/auth/*` own validation and status codes; none of them mint
+anything. A new sign-in flow calls the issuer rather than growing another route.
+This is credential collapse phases 1–2; see
+[`auth-credential-collapse.md`](auth-credential-collapse.md).
+
+Underneath, `lib/identity/ports.ts` splits the work into the three things that
+actually happen to a credential — **generate**, **check**, **store** — and
+`adapters.ts` states which implementation each is bound to. One process does all
+three today, with Firebase behind the storage. The split is what keeps "could
+storage be something else?" a one-file question; storage is the seam most likely
+to move, since nothing about a rotating opaque token wants a document database
+and a self-hosting carrier deployment may have no Firebase at all. This is not an
+argument for a separate auth service — see
+[`auth-credential-collapse.md`](auth-credential-collapse.md) § 6, whose reasoning
+is unchanged.
+
+`audience` is the privilege tier, and it sets the whole policy
+(`SESSION_POLICY` in `packages/shared/auth-tokens.ts`):
+
+| Audience | `aud` | Surfaces | Access TTL | Refresh |
+| :-- | :-- | :-- | :-- | :-- |
+| `creator` | `vox-pop-web` | apps/web, apps/mobile | 15 min | sliding — 5 days idle for a browser, **30 for a native client** |
+| `responder` | `vox-pop-responder` | apps/public | 12 hours | **none** |
+
+**Idle lifetime follows the client, not the audience.** apps/mobile is a
+`creator` and must be — it is the creator app, with the same privileges — but a
+phone cannot be told to sign in again as cheaply as a browser can: on mobile
+that means the entire web-brokered AT Protocol ceremony. So `SessionClient`
+(`'browser' | 'native'`) picks the refresh family's TTL, the value is stored
+**on the family record** so rotations preserve it, and `aud` keeps carrying
+privilege and nothing else. Encoding the device as a third audience would have
+been the first crack in that separation.
+
+A responder gets one short-lived token and no renewal: repeat replying is rare
+enough that the session only has to cover a sitting, so there is nothing to
+rotate, store, or revoke — and apps/public needs no refresh path. The refresh
+store *throws* if asked to open a family for such a tier, so this is enforced
+rather than merely intended.
+
+Two verification sites, two accepted sets, and the difference is load-bearing:
+
+- **The BFF** accepts either. It is the origin for all clients, so a responder
+  token arriving is routine — `POST /replies` is what one is *for*.
+- **apps/web** (`packages/web-api/session-verifier.ts`) pins `aud` to
+  `SESSION_AUDIENCES.creator` **only**. This is the RSC gate; a responder token
+  reaching it is either a bug or an escalation attempt, and this single line is
+  what stops it.
+
+The tier is fixed at login and stored on the refresh-token record, so a rotation
+inherits it. A client cannot rotate its way up a tier by asking, and a record
+carrying no recognisable tier is rejected rather than defaulted.
+
+`VerifiedSession.audience` is **total**. It was `SessionAudience | null` for
+exactly as long as the opaque `vps_` token existed: that credential went to
+creators, to mobile and to responders from a record that distinguished none of
+them, so there was no honest tier to report. While the null existed, every tier
+gate had to decide what "no tier" meant and the only safe answer was to reject —
+which meant no tier gate could be added to a route apps/public reached, since
+the same token served both. Phase 4 unblocked that rather than merely tidying
+it.
+
+> **The `aud` literals are a wire contract.** `vox-pop-web` is the `aud` on every
+> creator session already in circulation. Changing the string invalidates all of
+> them at once, at runtime, in a service that deploys separately from the one
+> that signs — the exact failure `packages/shared/auth-tokens.ts` exists to make
+> checkable. The tidy value loses to the live one.
 
 ### Signing keys
 
@@ -216,7 +308,7 @@ Run instance serves them.
 ### Where sessions are created and renewed
 
 - **Created** in the AT Protocol callback (`app/api/v1/atproto/callback/route.ts`
-  → `lib/auth/server-login.ts`), entirely server-side. A uid goes in; three
+  → `lib/auth/server-login.ts`), entirely server-side. A uid goes in; two
   cookies come out. There is no browser step and no `POST /auth/session`.
 - **Renewed** in `middleware.ts`, which is the only place in a Next.js request
   that can both read the incoming credential and set the outgoing one — Server
@@ -225,26 +317,35 @@ Run instance serves them.
   requests per navigation, and refreshing on all of them would spend several
   refresh tokens at once and trip reuse detection.
 - **Ended** by `DELETE /api/v1/auth/session`, which revokes the refresh token's
-  whole family server-side and then clears all three cookies.
+  whole family server-side and then clears both cookies.
 
-All three cookies carry the same 5-day `maxAge`, and **all three are re-set on
-every refresh** — including the browser token, whose value is simply carried
-forward (same token, new expiry). The first cut re-set only the two HttpOnly
-cookies, on the reasoning that the opaque token never goes stale. True of the
-token, false of the *cookie*: a creator using the app daily slid `__session` and
-`vp_refresh` forward indefinitely while `vp_browser_token` kept its original
-login+5d expiry and vanished, leaving RSC fully authenticated and every browser
-`authenticatedApi` call anonymous. Half-signed-in is worse than signed-out
-because nothing in the UI announces it.
+Both cookies carry the same 5-day `maxAge`, and **both are rewritten with the
+new values on every refresh** — never carried forward.
 
-A *missing* browser token is itself a refresh trigger, regardless of how much
-life the JWT has left — otherwise nothing would ever recover the case where the
-30-day `vps_` record expires under a session the sliding refresh chain keeps
-alive, or where the client dropped the cookie after a 401. Middleware then sets
-`mintBrowserSession` on the refresh call and the BFF returns a replacement.
-That flag is opt-in precisely because minting on every refresh would write a
-session record every 15 minutes per active user and orphan the previous one for
-its full 30 days.
+That rule reads as obvious with one access credential and was not obvious with
+two. When there were three cookies for two credentials it produced a
+half-signed-in bug in each direction:
+
+- The first cut re-set only the two HttpOnly cookies, reasoning that the opaque
+  browser token never went stale. True of the token, false of the *cookie*: a
+  creator using the app daily slid `__session` and `vp_refresh` forward
+  indefinitely while `vp_browser_token` kept its original login+5d expiry and
+  vanished — RSC fully authenticated, every browser `authenticatedApi` call
+  anonymous.
+- Then phase 3 put the JWT in that cookie, which **inverted** the rule: carrying
+  the old value forward would stamp a fresh 5-day `maxAge` onto a token expiring
+  in seconds, restoring the same failure invisibly, because the cookie would be
+  present and merely useless.
+
+Half-signed-in is worse than signed-out because nothing in the UI announces it.
+Phase 4 removed the third cookie, and one cookie cannot desynchronise from
+itself.
+
+The browser also gained a renewal path it can reach itself,
+`POST /api/v1/auth/session/refresh`, because middleware only refreshes on
+document navigations — fine for a 30-day token, not for a 15-minute one in a tab
+that never navigates. Callers must single-flight it: concurrent redemptions of
+one refresh token are what reuse detection reads as theft.
 
 Cookie name stays `__session` (Firebase Hosting strips every other cookie from
 CDN-cached requests). `Secure` follows the request protocol, not `NODE_ENV`, so
@@ -278,33 +379,42 @@ re-derive the decision.
 
 It is centralised because the alternative shipped and broke. `/` gated on the
 15-minute `__session` JWT while `/login` gated on `vp_browser_token`, whose
-server-side record lives **30 days**. Whenever the browser token outlived the
+server-side record lived **30 days**. Whenever the browser token outlived the
 refresh chain the two disagreed — and a disagreement between those two pages is
 not a wrong answer, it is an **infinite redirect loop**, because both sides
 bounce unconditionally and nothing in the cycle counts iterations. It only ended
 when the user cleared cookies by hand.
+
+Collapse phase 4 removed the second credential, so the two ends can no longer
+read *different* ones. This function is still what stops them disagreeing about
+what a given one means, which is the other half of the same failure.
 
 Three properties keep it closed:
 
 - **Validity, not presence.** `__session` carries a 5-day `maxAge` around a
   15-minute token, so a presence check calls a long-dead JWT a credential. The
   policy decodes `exp`.
-- **Sign-out clears all three cookies, on a redirect response.** Clearing on
+- **Sign-out clears every cookie, on a redirect response.** Clearing on
   `NextResponse.next()` made delivery depend on Next merging middleware cookies
   through a render-issued redirect; a redirect built in middleware carries its
-  own headers. Clearing *all three* matters because `vp_browser_token` is the
-  one the login widget reads — leaving it set while bouncing to `/login` is the
-  instruction "go there and come straight back".
+  own headers. Clearing *everything* mattered most when `vp_browser_token` was
+  the cookie the login widget read — leaving it set while bouncing to `/login`
+  was the instruction "go there and come straight back". That cookie is gone;
+  the rule stands, because a live refresh token under a cleared session is the
+  same shape of bug.
 - **A refresh is visible to the render that triggered it.** Middleware rewrites
   the forwarded `cookie` header (`request.cookies.set`), so a user returning to
   a lapsed JWT is renewed in place. Previously the new cookie rode out on the
   response while the render read the old one off the request, bouncing every
   such user to `/login` once — which is what fed the loop.
 
-The login widget additionally refuses to bounce twice inside 10 seconds
-(`sessionStorage`), signing out instead. That is a backstop for divergence we
-have not thought of, and it stops being necessary once the browser token is
-retired in favour of the session JWT.
+The login widget used to additionally refuse to bounce twice inside 10 seconds
+(`sessionStorage`), signing out instead. **That backstop is gone**, removed in
+phase 4 along with the second credential that made the loop representable. A
+breaker for an unreachable state can only fire spuriously — and firing means
+signing out a user who was fine. If a loop ever reappears it will be two gates
+disagreeing about *one* credential, which is a different bug in a different
+place; do not restore this.
 
 ### Protection chain
 1. **Middleware** (`middleware.ts`) — applies `decideSession`: refreshes a
@@ -318,14 +428,21 @@ retired in favour of the session JWT.
    profile exists and has a handle
 3. **Focus layout** (`app/(focus)/layout.tsx`) — same verification for
    `/onboard`, `/prompts/new`
-4. **API routes** — `getAuthenticatedUid()` checks the Bearer header first, then
-   the `__session` cookie
+4. **API routes** — `getAuthenticatedUid()` uses the Bearer header when one is
+   presented, and the `__session` cookie when none is
 
 ### Server-side Auth (`packages/web-api/auth-helper.ts`)
-- `getAuthenticatedUid()` tries `Authorization: Bearer`, then falls through to
-  the `__session` cookie. The fall-through matters: the browser attaches the
-  **opaque** `vps_` token, which only the BFF can resolve, so a failed bearer
-  check must not reject a request the cookie authenticates perfectly well.
+- `getAuthenticatedUid()` uses `Authorization: Bearer` when one is presented and
+  the `__session` cookie when none is. **A presented bearer is conclusive**: a
+  failed one returns null rather than falling back.
+
+  It did fall through until collapse phase 4, and had to — the browser attached
+  an **opaque** `vps_` token that only the BFF could resolve, so rejecting on the
+  unverifiable half would have rejected a request the cookie authenticated
+  perfectly well. The fall-through was never free: it meant a request explicitly
+  presenting a bad credential could still be authenticated by ambient cookie
+  authority, which is not a property you want from a header the caller chose to
+  send.
 - There is deliberately **no emulator branch** in the verifier. The old Firebase
   implementation skipped signature validation locally because the Auth emulator
   signs with a dummy key; we sign our own tokens even in dev, so dev and prod
@@ -339,15 +456,16 @@ The frontend surfaces (`inbox.voxpop.audio`, `prompts.voxpop.audio`) route their
 
 | Mechanism | Issued by | Used by | Lifetime |
 | :-- | :-- | :-- | :-- |
-| Session JWT (`__session`) | BFF, Ed25519-signed (host-only on `inbox.voxpop.audio`, `SameSite=lax`) | Dashboard RSC session checks; forwarded by `serverProxy` and accepted by the BFF as a bearer | 15 min, refreshed by middleware |
-| Session token (`vps_`, bearer) | BFF `POST /system/auth/browser-session` | apps/web + apps/public browser calls to the BFF, and **apps/mobile** | 30d, revocable |
+| Session JWT (`__session`) | BFF, Ed25519-signed (host-only on `inbox.voxpop.audio`, `SameSite=lax`, **readable**) | Dashboard RSC session checks; forwarded by `serverProxy`; read by browser JS for its own Bearer header | 15 min, refreshed by middleware or `POST /api/v1/auth/session/refresh` |
+| Responder JWT | BFF `POST /api/v1/auth/otp/verify` | apps/public browser calls to the BFF | 12h, no renewal — re-verify by OTP |
+| Native session JWT + refresh token | BFF `POST /api/v1/system/auth/session` with `client: 'native'` | **apps/mobile** — bearer on its calls, refresh token in the body of its own renewals | access 15 min; refresh family **30d idle**, sliding, revocable |
 | `ANTIPHONY_SERVICE_TOKEN` | Stored in Secret Manager (shared secret) | BFF-to-Antiphony HTTP request auth (`Authorization: Bearer <token>`) | Permanent (static credential pair) |
 
 ### The BFF ↔ Antiphony Bridge
 
 The BFF acts as an identity seam that prevents user PII from crossing over to the Antiphony core platform:
 
-1. **Client to BFF**: The client hits `api.voxpop.audio` with one of two credential flavors — the Vox Pop session JWT or an opaque `vps_` token. `sessionVerifier` routes on shape (prefix or JWT `alg`) rather than trying each in turn, and resolves the caller's Firebase User ID (`uid`).
+1. **Client to BFF**: The client hits `api.voxpop.audio` with a Vox Pop session JWT (creator or responder audience) — **the only credential the BFF accepts**, from every client, since collapse phase 4. `sessionVerifier` verifies it in-process against the cached key ring, with no I/O, and resolves the caller's Firebase User ID (`uid`).
 2. **BFF to Antiphony**: The BFF calls `api.antiphony.dev` over HTTP. It authorizes the request using a static service token:
    - `Authorization: Bearer <ANTIPHONY_SERVICE_TOKEN>`
    It passes the user's PII-free identity via custom headers:
@@ -359,9 +477,10 @@ The BFF acts as an identity seam that prevents user PII from crossing over to th
 
 | Surface | Auth | Notes |
 | :-- | :-- | :-- |
-| **Dashboard RSC** (server-side) | `__session` session JWT via `verifySessionCookie()` | Cookie is host-only on `inbox.voxpop.audio`. RSC reads it directly and verifies it offline against the BFF's JWKS; cross-origin fetches to `api.voxpop.audio` forward it as Bearer. |
-| **Web client** (browser) | `Authorization: Bearer <vps_ token>` to BFF | Read from the `vp_browser_token` cookie; no client SDK since identity phase 1. |
-| **Mobile** (Expo native) | `Authorization: Bearer <vps_ token>` to BFF | Bearer-only; no cookies. CORS does not apply to native fetches. Obtained by redeeming the AT-Proto handoff code (identity phase 4). |
+| **Dashboard RSC** (server-side) | `__session` session JWT via `verifySessionCookie()` | Cookie is host-only on `inbox.voxpop.audio`. RSC reads it directly and verifies it offline against the BFF's JWKS; cross-origin fetches to `api.voxpop.audio` forward it as Bearer. Not HttpOnly — browser JS reads the same cookie. |
+| **Web client** (browser) | `Authorization: Bearer <session JWT>` to BFF | Read from the readable `__session` cookie — the same one RSC verifies (collapse phase 4); no client SDK since identity phase 1. Renews itself via `POST /api/v1/auth/session/refresh`, single-flighted. |
+| **Public capture** (apps/public) | `Authorization: Bearer <responder JWT>` to BFF | 12-hour responder-audience token in `localStorage`; **no refresh token** — a responder session covers a sitting, and expiry means re-verify by OTP (collapse phase 3). |
+| **Mobile** (Expo native) | `Authorization: Bearer <session JWT>` to BFF | Bearer-only; no cookies. CORS does not apply to native fetches. Obtained by redeeming the AT-Proto handoff code (identity phase 4). Renews itself against `POST /api/v1/auth/session/refresh` through a **single-flight mutex** — concurrent redemptions on resume would read as theft and burn the family. Its refresh family lives 30 days idle, not the browser's 5 (collapse phase 3c). |
 | **Embed** (third-party iframe) | Anonymous upload, then redirect to public capture | Capture runs on `prompts.voxpop.audio` where the user authenticates top-frame. |
 | **Self-hosters** | Pluggable auth in Hono BFF | Self-hosters deploy their own BFF and configure their own `ANTIPHONY_SERVICE_TOKEN` mapped on their Antiphony core instance. |
 
@@ -600,9 +719,10 @@ is untouched.
 > `signInWithCustomToken`. Phase 1 moved that exchange server-side over
 > Identity Toolkit's REST API; phase 2 removed the exchange entirely, because
 > the BFF now signs its own session JWT and never needs a Firebase ID token.
-> The custom-token mint survives for **apps/mobile only** — it still runs the
-> Firebase client SDK and has something to redeem one with — and is opt-in via
-> `mintCustomToken` on `POST /system/atproto/signin`.
+> The custom-token mint is **gone entirely**: identity phase 4 took the Firebase
+> client SDK off the handset, leaving nothing on any device able to redeem one.
+> apps/mobile's login now ends at the handoff-code exchange, which hands back
+> the session JWT pair directly (collapse phase 3c).
 
 ### Embed port as a `Pick<>` of the canonical port
 

@@ -21,8 +21,11 @@ import { saveSession } from './session-store';
  * answer with `customToken`; phase 2 stopped returning it (apps/web had nothing
  * left to exchange one for) without a change here, so this parsed for a key that
  * no longer existed and every dev login failed on the shape check. Phase 4 gave
- * it `sessionToken` — the same credential the real flow ends with, which is the
- * property worth keeping: the shortcut is the ceremony, never the credential.
+ * it `sessionToken`, and collapse phase 3c replaced that with the JWT pair — the
+ * same credential the real flow ends with each time, which is the property worth
+ * keeping: the shortcut is the ceremony, never the credential. The schema below
+ * is why each of those renames surfaced as a clear parse failure rather than a
+ * session saved with an `undefined` token.
  *
  * **Scope.** The route signs in as one fixed test user — uid
  * `dev-test-user-001`, handle `devtester` — which is the same user
@@ -47,7 +50,9 @@ import { saveSession } from './session-store';
  */
 const DevLoginResponseSchema = z.object({
     status: z.literal('success'),
-    sessionToken: z.string().min(1),
+    accessToken: z.string().min(1),
+    accessExpiresAt: z.string().min(1),
+    refreshToken: z.string().min(1),
     user: z.object({
         uid: z.string().min(1),
         handle: z.string(),
@@ -100,9 +105,11 @@ export async function devLogin(): Promise<void> {
         throw new Error('Dev login returned an unexpected response shape.');
     }
 
-    const { sessionToken, user } = parsed.data;
+    const { accessToken, accessExpiresAt, refreshToken, user } = parsed.data;
     await saveSession({
-        token: sessionToken,
+        accessToken,
+        accessExpiresAt,
+        refreshToken,
         user: { uid: user.uid, phoneNumber: user.phoneNumber ?? null },
     });
     console.log(`[dev-login] Signed in as ${user.handle} (${user.uid})`);

@@ -6,7 +6,7 @@ import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { logger } from '../../../lib/logger.js';
 import { loadUserProfile } from '../../outbound/firebase/user-profile-read.js';
 import { ensureUserForPhone, linkPhoneToUser } from '../../outbound/firebase/user-identity-write.js';
-import { createOtpSession, revokeOtpSession } from '../../outbound/firebase/otp-sessions.js';
+import { issueSession } from '../../../lib/identity/issue-session.js';
 import { requireAuth } from '../../../middleware/auth.js';
 import { ConflictError } from 'shared/errors';
 import { createAppRoute } from '../../../lib/openapi-route.js';
@@ -37,7 +37,21 @@ export const VerifyOtpBodySchema = z.object({
 });
 
 export const VerifyOtpDataSchema = z.object({
-    sessionToken: z.string(),
+    /**
+     * A **responder**-audience session JWT, verified offline like every other
+     * Vox Pop credential.
+     *
+     * It sits alone here now. A `sessionToken` field carried the opaque `vps_`
+     * bearer alongside it from collapse phase 2 (issued, so the move could be a
+     * pure addition) through phase 3a (unread, once apps/public switched); phase
+     * 4 removed the credential and this field with it.
+     *
+     * There is deliberately **no refresh token**. A responder session is a
+     * sitting, not a subscription; when the 12 hours are up the next reply
+     * starts with another OTP. See `SESSION_POLICY` in `@vox-pop/shared`.
+     */
+    accessToken: z.string(),
+    accessExpiresAt: z.string(),
     user: z.object({
         id: z.string(),
         phoneNumber: z.string().nullable().optional(),
@@ -323,20 +337,29 @@ authOtpRouter.openapi(
             newReplierCount: 0,
         };
 
-        // 4. Mint an opaque bearer session.
+        // 4. Issue the session.
         //
-        // NOT a Firebase custom token (what this returned until now): apps/public
-        // ships no Firebase SDK, so it has nothing to exchange one with and sent
-        // it back verbatim as a bearer — which only "worked" because
-        // `session-verifier` had a fallback that trusted the unsigned JWT
-        // payload. See `otp-sessions.ts` for the full story.
-        const { token: sessionToken } = await createOtpSession(uid);
+        // Phone OTP is a **door**, not a credential type — the mistake credential
+        // collapse § 1 warns about. So this goes through the same `issueSession`
+        // the AT Proto callback and the mobile handoff use, and gets the same
+        // pair back; only the audience differs.
+        //
+        // `responder`, because that is what this door proves: a phone-verified
+        // visitor answering a prompt. That tier gets a 12-hour access token and
+        // no refresh token — repeat replying is rare enough that a session only
+        // has to cover a sitting, so there is nothing to rotate or store.
+        //
+        // This was the last `vps_` mint in the system, via an
+        // `includeBrowserToken` flag; phase 4 removed the flag, the field it
+        // populated, and the credential.
+        const session = await issueSession(uid, 'responder');
 
         return c.json(
             {
                 success: true as const,
                 data: {
-                    sessionToken,
+                    accessToken: session.accessToken,
+                    accessExpiresAt: session.accessExpiresAt.toISOString(),
                     user: userSelfProfile,
                 },
             },
@@ -413,48 +436,26 @@ authOtpRouter.openapi(
     },
 );
 
-/**
- * `POST /api/v1/auth/otp/revoke` — destroy the opaque session token the caller
- * presented.
+/*
+ * `POST /api/v1/auth/otp/revoke` used to live here, and is **gone** as of
+ * credential-collapse phase 4.
  *
- * Until identity phase 1 nothing called `revokeOtpSession`: sign-out cleared
- * `localStorage` and left the server-side record alive for its full 30 days. A
- * token copied off a shared device therefore kept working long after the user
- * believed they had signed out — the exact property the opaque design exists to
- * provide, left unused.
+ * It deleted the server-side record behind the opaque `vps_` token the caller
+ * presented, which was a real sign-out while that token was a real credential.
+ * With `vps_` deleted it could only ever have no-opped: it took the bearer off
+ * the header, and every bearer is now a JWT, which has no record to destroy.
  *
- * It matters more now that apps/web creators carry one of these too, since
- * theirs is handed over in a cookie. Signing out has to actually end the
- * session, not just forget it locally.
+ * **Revocation did not move — it changed shape, and the shape is the point.** A
+ * JWT is verified offline, so nothing can be revoked *by presenting it*; what
+ * gets revoked is the refresh family that keeps minting them, and the access
+ * token's short TTL is the window in which the revocation takes effect. So:
  *
- * Idempotent and safe for any token flavor: `revokeOtpSession` no-ops on
- * anything without the `vps_` prefix, so a Firebase-token caller gets a 200 and
- * nothing happens. Deleting an already-deleted record is also a no-op, so a
- * double sign-out is not an error.
+ *   - creators sign out through `DELETE /api/v1/auth/session` on apps/web,
+ *     which revokes the family and clears the cookies;
+ *   - apps/mobile calls `POST /api/v1/auth/session/revoke` with the refresh
+ *     token it holds directly (`auth-session.ts`);
+ *   - responders have nothing to revoke and never did. That tier gets a
+ *     12-hour token and no refresh family, so ending a session locally is the
+ *     whole of it — and a route that appeared to end it server-side was, for
+ *     responders, always the reassurance rather than the mechanism.
  */
-authOtpRouter.openapi(
-    createAppRoute({
-        method: 'post',
-        path: '/revoke',
-        operationId: 'revokeOtpSession',
-        summary: 'Revoke the presented session token',
-        description:
-            'Deletes the server-side record for the opaque session token in the Authorization header, ending the session immediately. Idempotent.',
-        tags: ['auth'],
-        middleware: [requireAuth(), rateLimit(RATE_LIMITS.burst)] as const,
-        responses: {
-            200: jsonResponse(z.object({ revoked: z.boolean() }), 'Session revoked'),
-        },
-    }),
-    async (c) => {
-        // Re-read the header rather than taking a token off the context: the
-        // context carries the *decoded* session, not the credential, and this
-        // route's whole job is to destroy the exact string presented.
-        const header = c.req.header('authorization') ?? '';
-        const token = header.startsWith('Bearer ') ? header.slice('Bearer '.length).trim() : '';
-
-        await revokeOtpSession(token);
-
-        return c.json({ success: true as const, data: { revoked: true } }, 200);
-    },
-);

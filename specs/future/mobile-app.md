@@ -704,6 +704,18 @@ near-term design doesn't foreclose it.
   phase 2, which stopped returning the `customToken` it parsed for. Full argument and the phased
   plan: [`docs/mobile-identity-cutover.md`](../../docs/mobile-identity-cutover.md).
 
+  > **Superseded in part, 2026-08-12.** The mechanism above is accurate for what
+  > shipped on 2026-08-09 and is left as written; the credential it chose has
+  > since been replaced. Credential-collapse phase 3c moved the app onto the
+  > session JWT + refresh token, and phase 4 deleted `vps_` outright. So: a 401
+  > is **not** terminal any more (the store renews through a single-flight
+  > mutex), sign-out calls `POST /auth/session/revoke` rather than the deleted
+  > `POST /auth/otp/revoke`, and `exchange-code` answers with the JWT pair. The
+  > 30-day idle tolerance `vps_` gave was kept, as a property of the *client*
+  > rather than the tier — see `SessionClient` in `@vox-pop/shared`. What did not
+  > change: the AT-Proto ceremony, AsyncStorage, and `@react-native-firebase/app`
+  > staying for FCM.
+
 - **2026-08-09:** **apps/mobile can record.** Audio capture (`expo-audio`) plus the create-prompt
   flow shipped — a modal composer off the Prompts tab, uploading via `POST /api/v1/audio/upload`
   and writing through `POST /api/v1/prompts`. Two consequences worth noting here: the recording is

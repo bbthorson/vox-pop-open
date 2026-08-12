@@ -19,11 +19,13 @@ import { unwrapEnvelope } from './envelope';
  * refactor surface. If a third per-service client appears (e.g. a direct
  * relationships-service client), factor it then.
  *
- * Both clients carry the same credential: the opaque `vps_` session from
- * `auth/session-store`, which telephony's own `requireAuth` resolves through the
- * BFF. Identity phase 4 replaced a Firebase ID token here too, and with it the
- * force-refresh-on-401 retry — an opaque session has nothing to refresh, so a
- * 401 clears it and the app returns to the login screen.
+ * Both clients carry the same credential: the session JWT from
+ * `auth/session-store`, which telephony's own `requireAuth` verifies through the
+ * BFF. Identity phase 4 replaced a Firebase ID token here; credential-collapse
+ * phase 3c replaced the opaque `vps_` token that briefly followed it. Renewal is
+ * the store's job, not either client's — `getSessionToken()` renews before
+ * handing back a token that is about to expire, single-flighted so a resume
+ * burst spends one refresh token.
  */
 
 // Strip trailing slash so paths like `/users/me/...` don't yield double-slash

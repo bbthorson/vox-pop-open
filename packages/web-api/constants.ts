@@ -1,14 +1,34 @@
 import { REFRESH_TOKEN_TTL_SECONDS } from '@vox-pop/shared';
 
 /**
- * Cookie carrying the **session JWT** — HttpOnly, verified offline by RSC on
- * every gated render.
+ * Cookie carrying the **session JWT** — the one credential apps/web holds, read
+ * by RSC on every gated render and by browser JS to build a Bearer header.
  *
  * Named `__session` for a reason that outlived its origin: Firebase Hosting /
  * App Hosting strips every cookie except this one from CDN-cached requests, so
  * renaming it would break caching behaviour that the deploy target still
  * depends on. The *contents* changed in identity phase 2 (a Firebase session
  * cookie became a JWT we sign); the name did not.
+ *
+ * ## Not HttpOnly, as of credential-collapse phase 4
+ *
+ * A second cookie, `vp_browser_token`, existed solely because browser JS cannot
+ * read an HttpOnly one. It held a *different* credential — the opaque 30-day
+ * `vps_` bearer — until phase 3, then the same JWT as this one, and phase 4
+ * deleted it.
+ *
+ * Dropping `HttpOnly` here is what makes that deletion possible, and it is a
+ * hardening rather than the concession it reads as. The value a script could
+ * already read was good for **30 days** against every authenticated route; it
+ * is now good for **15 minutes**, and the thing that renews it — the refresh
+ * token in `vp_refresh` — stays HttpOnly and is never accepted as an API
+ * credential. The XSS that could steal the old readable cookie could
+ * impersonate the user for a month.
+ *
+ * What is genuinely given up: an attacker with script execution can now read
+ * the credential RSC verifies, where before those were separate values. They
+ * were the same value from phase 3 onward, so this codifies a property the
+ * system already had rather than introducing one.
  */
 export const SESSION_COOKIE_NAME = '__session';
 

@@ -179,12 +179,22 @@ describe('GET /api/v1/atproto/callback', () => {
             return GET(req);
         }
 
-        /** The `vps_` mint that sits between sign-in and the handoff store. */
+        /**
+         * The issuer call that sits between sign-in and the handoff store. Since
+         * the collapse it returns the JWT pair as well as the `vps_` token, and
+         * the mobile callback parks both.
+         */
         const mobileSessionOk = () =>
             new Response(
                 JSON.stringify({
                     success: true,
-                    data: { token: 'vps_session-abc', expiresAt: new Date().toISOString() },
+                    data: {
+                        accessToken: 'jwt-access-abc',
+                        accessExpiresAt: new Date(Date.now() + 900_000).toISOString(),
+                        refreshToken: 'vpr_refresh-abc',
+                        refreshExpiresAt: new Date(Date.now() + 432_000_000).toISOString(),
+                        audience: 'creator',
+                    },
                 }),
                 { status: 200, headers: { 'Content-Type': 'application/json' } },
             );
@@ -216,13 +226,18 @@ describe('GET /api/v1/atproto/callback', () => {
             );
             expect((handoffInit as RequestInit).method).toBe('PUT');
             expect(JSON.parse((handoffInit as RequestInit).body as string)).toEqual({
-                credential: 'vps_session-abc',
                 uid: 'u1',
                 verifier: VERIFIER,
+                // Parked alongside, for collapse phase 3 to switch onto.
+                accessToken: 'jwt-access-abc',
+                accessExpiresAt: expect.any(String),
+                refreshToken: 'vpr_refresh-abc',
+                refreshExpiresAt: expect.any(String),
             });
 
             // The session itself must never reach the deep link.
-            expect(location).not.toContain('vps_session-abc');
+            expect(location).not.toContain('jwt-access-abc');
+            expect(location).not.toContain('vpr_refresh-abc');
         });
 
         it('ignores a redirect target smuggled into state — the deep link is hardcoded', async () => {
@@ -313,37 +328,39 @@ describe('GET /api/v1/atproto/callback', () => {
                 JSON.stringify({ mode: 'login', handle: 'brad.bsky.social' }),
             ).toString('base64url');
 
-        const sessionOk = () =>
+        /**
+         * The collapsed issuer's response. No `browserToken`: since phase 3 the
+         * browser login does not ask for one, because the readable cookie now
+         * carries the access token itself.
+         */
+        const sessionOk = (extra: Record<string, unknown> = {}) =>
             new Response(
                 JSON.stringify({
                     success: true,
                     data: {
                         sessionJwt: 'session-jwt-val',
                         sessionExpiresAt: new Date(Date.now() + 900_000).toISOString(),
+                        accessToken: 'session-jwt-val',
+                        accessExpiresAt: new Date(Date.now() + 900_000).toISOString(),
                         refreshToken: 'vpr_refresh123',
                         refreshExpiresAt: new Date(Date.now() + 432_000_000).toISOString(),
+                        audience: 'creator',
+                        ...extra,
                     },
                 }),
                 { status: 200, headers: { 'Content-Type': 'application/json' } },
             );
 
-        const browserSessionOk = () =>
-            new Response(
-                JSON.stringify({
-                    success: true,
-                    data: { token: 'vps_abc123', expiresAt: new Date().toISOString() },
-                }),
-                { status: 200, headers: { 'Content-Type': 'application/json' } },
-            );
+        /** A well-formed response that silently omits a credential. */
+        const sessionMissingRefreshToken = () =>
+            sessionOk({ refreshToken: undefined, refreshExpiresAt: undefined });
 
-        // Three calls, down from four: identity phase 2 removed the Identity
-        // Toolkit custom-token exchange that used to sit between sign-in and
-        // the session mint.
+        // Two calls, down from three: the collapse folded the browser-token
+        // mint into the session mint, and phase 3 stopped asking for a browser
+        // token at all. (Identity phase 2 had already removed a fourth, the
+        // Identity Toolkit custom-token exchange.)
         const happyPath = () =>
-            fetchMock
-                .mockResolvedValueOnce(signinOk())
-                .mockResolvedValueOnce(sessionOk())
-                .mockResolvedValueOnce(browserSessionOk());
+            fetchMock.mockResolvedValueOnce(signinOk()).mockResolvedValueOnce(sessionOk());
 
         it('completes the login server-side and lands the user on /', async () => {
             happyPath();
@@ -357,26 +374,28 @@ describe('GET /api/v1/atproto/callback', () => {
             expect(res.headers.get('location')).not.toContain('complete-atproto-login');
         });
 
-        it('sets all three credentials, with only the browser token readable', async () => {
+        it('sets two cookies: a readable access token and an HttpOnly refresh token', async () => {
             happyPath();
 
             const res = await callWithState(loginState());
 
+            // Readable by design — browser JS needs it to build an
+            // Authorization header, and `authenticatedApi` is the only way it
+            // can. A third cookie existed solely to carry a readable copy;
+            // collapse phase 4 deleted it and dropped `HttpOnly` here instead.
             const session = res.cookies.get('__session');
             expect(session?.value).toBe('session-jwt-val');
-            expect(session?.httpOnly).toBe(true);
+            expect(session?.httpOnly).toBe(false);
 
             // The refresh token buys credentials; it is never presented to an
-            // API, so JS has no business reading it.
+            // API, so JS has no business reading it. This is the line that
+            // makes the readable access token acceptable: 15 minutes of
+            // exposure, not 5 days of renewal.
             const refresh = res.cookies.get('vp_refresh');
             expect(refresh?.value).toBe('vpr_refresh123');
             expect(refresh?.httpOnly).toBe(true);
 
-            // Readable by design: the browser attaches it as a Bearer header,
-            // which is the whole point of replacing the Firebase ID token.
-            const browserToken = res.cookies.get('vp_browser_token');
-            expect(browserToken?.value).toBe('vps_abc123');
-            expect(browserToken?.httpOnly).toBe(false);
+            expect(res.cookies.get('vp_browser_token')).toBeUndefined();
         });
 
         it('asks the BFF for a session from the uid, with no custom token anywhere', async () => {
@@ -395,7 +414,10 @@ describe('GET /api/v1/atproto/callback', () => {
 
             const sessionCall = fetchMock.mock.calls[1];
             expect(sessionCall[0]).toContain('/api/v1/system/auth/session');
-            expect(JSON.parse(sessionCall[1].body)).toEqual({ uid: 'u1' });
+            expect(JSON.parse(sessionCall[1].body)).toEqual({
+                uid: 'u1',
+                audience: 'creator',
+            });
 
             // Identity Toolkit is not involved at all any more.
             for (const call of fetchMock.mock.calls) {
@@ -403,14 +425,31 @@ describe('GET /api/v1/atproto/callback', () => {
             }
         });
 
-        it('mints the browser session for the uid the BFF returned', async () => {
+        it('gets its credentials in one call, never touching /browser-session', async () => {
             happyPath();
 
             await callWithState(loginState());
 
-            const browserSessionCall = fetchMock.mock.calls[2];
-            expect(browserSessionCall[0]).toContain('/api/v1/system/auth/browser-session');
-            expect(JSON.parse(browserSessionCall[1].body)).toEqual({ uid: 'u1' });
+            expect(fetchMock).toHaveBeenCalledTimes(2);
+            for (const call of fetchMock.mock.calls) {
+                expect(String(call[0])).not.toContain('/browser-session');
+            }
+        });
+
+        it('refuses the login when the issuer omits a credential', async () => {
+            // A creator with no refresh token has a session that dies silently
+            // in 15 minutes with no way to renew — and nothing in the UI would
+            // announce it. Failing the login outright is the better answer;
+            // there is no fallback route to try.
+            fetchMock
+                .mockResolvedValueOnce(signinOk())
+                .mockResolvedValueOnce(sessionMissingRefreshToken());
+
+            const res = await callWithState(loginState());
+
+            expect(res.headers.get('location')).toContain('/login');
+            expect(res.cookies.get('vp_browser_token')).toBeUndefined();
+            expect(res.cookies.get('__session')).toBeUndefined();
         });
 
         it('redirects to /login without cookies when the session mint fails', async () => {

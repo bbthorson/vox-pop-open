@@ -148,6 +148,21 @@ describe('verifySessionCookie', () => {
         ).rejects.toThrow();
     });
 
+    it('REJECTS a responder token — the escalation boundary', async () => {
+        // Since credential collapse § 3.1 the BFF also signs responder tokens
+        // for apps/public: same issuer, same key, same algorithm, longer TTL,
+        // lower privilege. This verifier is the creator dashboard's RSC gate,
+        // and a responder token arriving here is never legitimate.
+        //
+        // The signature is VALID — that is the whole point. Nothing but the
+        // `aud` check stands between a phone-verified visitor and a creator's
+        // inbox, so if this test ever goes green by accident the gate is open.
+        const responderToken = await makeToken({ aud: 'vox-pop-responder' });
+
+        await expect(verifySessionCookie(responderToken)).rejects.toThrow();
+        await expect(sessionVerifier.verifyToken(responderToken)).rejects.toThrow();
+    });
+
     it('REJECTS an expired token', async () => {
         const expiredAt = Math.floor(Date.now() / 1000) - 60;
 

@@ -192,7 +192,7 @@ Read these architectural and setup documents to understand different parts of th
 *   **Workspace Repository Split Plan**: Read `specs/plan-d-repo-split.md` (decoupling platform vs. connectors)
 *   **Inbound/Outbound Channels (settings IA)**: Read `specs/channels.md` (design proposal — channels UI over the connector control-plane)
 *   **Admin Dashboard (internal staff console)**: Read `specs/admin-dashboard.md` (design — `/admin` route group + `/api/v1/admin/*`; nothing built yet. Not org-admin, which is `specs/organizations.md`)
-*   **Credential Collapse (retiring the opaque `vps_` browser token)**: Read `specs/auth-credential-collapse.md` (sequencing plan — phase 0 shipped, phases 1–4 unstarted. Also records why there is no `apps/auth`)
+*   **Credential Collapse (retired the opaque `vps_` browser token)**: Read `specs/auth-credential-collapse.md` (**complete** — all phases shipped 2026-08-12; `specs/auth-architecture.md` is authoritative for the resulting model. Kept for the argument, two open design questions, and why there is no `apps/auth`)
 
 ### 3. Future & Deferred Designs (Not yet fully implemented)
 *   **Android Call-Killer & Contacts CRM App**: Read `specs/future/mobile-app.md`
@@ -204,7 +204,7 @@ Read these architectural and setup documents to understand different parts of th
 
 ### 4. Setup, Operations & Health
 *   **Local Dev Stack Configuration**: Read `docs/local-dev.md`
-*   **apps/mobile off the Firebase client SDK (identity phase 4, executed)**: Read `docs/mobile-identity-cutover.md`
+*   **apps/mobile off the Firebase client SDK (identity phase 4, executed)**: Read `docs/mobile-identity-cutover.md` (§ 2 was reversed by credential collapse — read the banner first)
 *   **apps/web → Cloudflare Workers cutover (planned, not executed)**: Read `docs/apps-web-cloudflare-cutover.md`
 *   **Feature Gates (Paid features registry)**: Read `docs/feature-gates.md`
 *   **Tech Debt & Drift Registry**: Read `docs/tech-debt.md`

@@ -277,8 +277,26 @@ export const VerifyOtpRequestSchema = z.object({
 export type VerifyOtpRequest = z.infer<typeof VerifyOtpRequestSchema>;
 
 export const VerifyOtpResponseSchema = z.object({
-  /** BFF session token for Authorization header */
-  sessionToken: z.string().min(1),
+  /**
+   * A **responder**-audience session JWT, verified offline.
+   *
+   * This pair was added to the BFF's own route schema in collapse phase 2 but
+   * not here, so `@vox-pop/shared` — the package whose entire job is to be the
+   * one shape both sides agree on — described a response the server had already
+   * stopped sending. It typechecked on both sides because each end validated
+   * against a different schema, which is the failure mode a shared codec exists
+   * to prevent. Worth remembering now that the drift has been repaired: it is
+   * the *server's* route schema that must be edited in lockstep with this one,
+   * and nothing enforces that but attention.
+   *
+   * A `sessionToken` field carrying the opaque `vps_` bearer sat above this one
+   * until phase 4 deleted the credential.
+   *
+   * There is deliberately no refresh token; see `SESSION_POLICY`.
+   */
+  accessToken: z.string().min(1),
+  /** ISO 8601 expiry of `accessToken`. Responder tier: 12 hours out. */
+  accessExpiresAt: z.string().min(1),
   /** User self-profile view */
   user: ProfileViewSelfSchema,
 });

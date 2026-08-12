@@ -20,7 +20,6 @@ vi.mock('@/lib/auth/server-login', () => ({
   clearLoginCookies: vi.fn((res) => {
     res.cookies.delete('__session');
     res.cookies.delete('vp_refresh');
-    res.cookies.delete('vp_browser_token');
     return res;
   }),
 }));

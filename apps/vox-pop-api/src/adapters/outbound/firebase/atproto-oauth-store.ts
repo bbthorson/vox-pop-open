@@ -195,11 +195,12 @@ export async function deleteOAuthSession(key: string): Promise<void> {
 
 // ---------------------------------------------------------------------------
 // Mobile handoff store — `atproto_handoff_codes`, doc id = the one-time code.
-// Shape: { credential, uid, verifier: <string>, createdAt: <Timestamp> }.
+// Shape: { uid, accessToken, accessExpiresAt, refreshToken, refreshExpiresAt,
+//          verifier: <string>, createdAt: <Timestamp> }.
 //
-// `credential` was `customToken` until identity phase 4. The parked value is now
-// the opaque `vps_` session apps/mobile carries as its bearer, so the field is
-// named for its role rather than for one issuer — see `system-atproto-handoff.ts`.
+// The parked value was `customToken` until identity phase 4, then the opaque
+// `vps_` bearer, and is now the session JWT pair — collapse phase 3c. See
+// `system-atproto-handoff.ts`.
 //
 // `uid` rides along because the app needs it locally the moment it signs in (the
 // onboarding flag table and the push registration are both keyed by uid) and
@@ -227,8 +228,24 @@ function verifierMatches(stored: unknown, presented: string): boolean {
 }
 
 export interface HandoffEntry {
-    credential: string;
     uid: string;
+    /**
+     * The session JWT pair — the whole credential set since collapse phase 3c.
+     *
+     * The opaque `vps_` `credential` field that used to sit beside these is
+     * gone: apps/mobile presents the access token now, so parking a second
+     * credential would mean minting a 30-day bearer nothing redeems.
+     *
+     * Required. An earlier draft made these optional so a mobile build
+     * mid-rollout could park an entry an older reader still understood; with a
+     * single user on the system that hedge buys nothing, and requiring them
+     * means a half-written entry fails at the write rather than at redemption
+     * two minutes later on a device.
+     */
+    accessToken: string;
+    accessExpiresAt: string;
+    refreshToken: string;
+    refreshExpiresAt: string;
 }
 
 /** Park a session credential against a one-time code, stamping `createdAt` for the TTL. */
@@ -236,12 +253,18 @@ export async function writeHandoffCode(
     code: string,
     entry: HandoffEntry & { verifier: string },
 ): Promise<void> {
-    await getAdminDb().collection(HANDOFF_COLLECTION).doc(code).set({
-        credential: entry.credential,
-        uid: entry.uid,
-        verifier: entry.verifier,
-        createdAt: FieldValue.serverTimestamp(),
-    });
+    await getAdminDb()
+        .collection(HANDOFF_COLLECTION)
+        .doc(code)
+        .set({
+            uid: entry.uid,
+            verifier: entry.verifier,
+            createdAt: FieldValue.serverTimestamp(),
+            accessToken: entry.accessToken,
+            accessExpiresAt: entry.accessExpiresAt,
+            refreshToken: entry.refreshToken,
+            refreshExpiresAt: entry.refreshExpiresAt,
+        });
 }
 
 /**
@@ -285,11 +308,20 @@ export async function consumeHandoffCode(
         }
 
         tx.delete(ref);
-        // Both or neither: a half-written document would hand the app a session
+        // All or nothing. A half-written document would hand the app a session
         // it cannot key its local state to, which fails later and less legibly
         // than failing here.
-        return typeof data.credential === 'string' && typeof data.uid === 'string'
-            ? { credential: data.credential, uid: data.uid }
-            : null;
+        const fields = [
+            data.uid,
+            data.accessToken,
+            data.accessExpiresAt,
+            data.refreshToken,
+            data.refreshExpiresAt,
+        ];
+        if (!fields.every((f) => typeof f === 'string' && f)) return null;
+
+        const [uid, accessToken, accessExpiresAt, refreshToken, refreshExpiresAt] =
+            fields as string[];
+        return { uid, accessToken, accessExpiresAt, refreshToken, refreshExpiresAt };
     });
 }

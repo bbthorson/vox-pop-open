@@ -14,9 +14,9 @@ the build plan in § 10.
 
 - **Expo Router** on **Expo CNG / prebuild** (not Expo Go — native modules).
 - **op-sqlite** (JSI + FTS5) — the local-first data core.
-- **AT-Proto OAuth sign-in**, web-brokered, ending in the opaque `vps_` session
-  the BFF issues (`src/auth/session-store.ts`). No Firebase client SDK — see
-  [Auth](#auth).
+- **AT-Proto OAuth sign-in**, web-brokered, ending in the session JWT + refresh
+  token the BFF issues (`src/auth/session-store.ts`). No Firebase client SDK —
+  see [Auth](#auth).
 - **@tanstack/react-query** for server reads; **expo-contacts**, **lucide-react-native**.
 - **NativeWind v5 / Tailwind v4** (`react-native-css`) for styling, with the
   palette **generated** from `packages/design-tokens` — see [Styling](#styling).
@@ -165,9 +165,8 @@ Everything else in those packages is denied, along with `firebase/*`,
 `firebase-admin`, `@react-native-firebase/auth` and `next/*`. Each ban carries a
 message naming the mobile replacement, so the error tells you where to go instead
 of just saying no. The `@react-native-firebase/auth` ban is identity phase 4's:
-the session is the `vps_` token in `src/auth/session-store.ts`, and a
-reintroduced Firebase auth client would be a second session nothing on the server
-accepts.
+the session lives in `src/auth/session-store.ts`, and a reintroduced Firebase
+auth client would be a second session nothing on the server accepts.
 
 A second rule bans `View`/`Text`/`ScrollView`/`Pressable`/`TextInput`/
 `TouchableHighlight` from `react-native` outside `src/tw` — see [Styling](#styling)
@@ -361,10 +360,15 @@ data without standing up the tunnel the AT-Proto OAuth callback needs.
 not about anything the app does with Firebase: the route 404s unless apps/web is
 running in development against the emulators, so the flag stops the app offering
 a button that cannot work. There is no client-side emulator wiring left — the
-credential is the same opaque `vps_` session the real flow ends with, and the BFF
-resolves it by record lookup on whichever stack it is pointed at. (Before
-identity phase 4 the route minted an emulator-signed Firebase custom token, which
-is why `src/config/dev.ts` used to derive an Auth-emulator address.)
+credential is the same JWT pair the real flow ends with, signed by whichever BFF
+the app is pointed at. (Before identity phase 4 the route minted an
+emulator-signed Firebase custom token, which is why `src/config/dev.ts` used to
+derive an Auth-emulator address.)
+
+One honest difference: dev-login goes through `completeServerLogin`, which asks
+for a `browser` client, so a dev session's refresh family lives 5 days rather
+than the 30 a real mobile login gets. That is the right way round for a
+shortcut — nothing here should be longer-lived than production.
 
 The button is behind `__DEV__`, a Metro build-time constant, so the branch and
 its `devLogin` import are eliminated from a production bundle.
@@ -379,11 +383,17 @@ and the callback deep-links back a one-time code that `POST
 on-device, sent only over TLS, never in the deep link — is what stops another app
 that registered the `voxpop://` scheme from spending an intercepted code.
 
-What the app holds afterwards is the **opaque `vps_` session token** the BFF
-issued: the same credential apps/web's browser code and apps/public responders
-carry. It lives in `src/auth/session-store.ts`; `api-client` and
-`telephony-client` read it from there for the bearer, and **no component ever
-builds an `Authorization` header**.
+What the app holds afterwards is a **session JWT plus a refresh token** — the
+same credential pair apps/web carries, and the same one apps/public gets at the
+responder tier. Both live in `src/auth/session-store.ts`; `api-client` and
+`telephony-client` read the access token from there for the bearer, and **no
+component ever builds an `Authorization` header**.
+
+The refresh *family* lives 30 days idle for a native client, against apps/web's
+5. That is a property of the device, not of what the holder may do — the app is
+a `creator` like the browser is — and it exists because re-signing in on a
+handset means the whole web-brokered AT Protocol ceremony through an in-app
+browser. See `SessionClient` in `@vox-pop/shared`.
 
 There is **no Firebase client SDK** in this app (identity phase 4). It used to be
 the session — the OAuth handoff ended in `signInWithCustomToken` and every
@@ -392,10 +402,17 @@ by the import firewall; `@react-native-firebase/app` stays, but only because
 `expo-notifications` needs the FCM config from `google-services.json`. Rationale
 and the phased plan: [`docs/mobile-identity-cutover.md`](../../docs/mobile-identity-cutover.md).
 
-A **401 is terminal**: an opaque session has nothing to refresh, so the clients
-clear it and `AuthProvider` routes back to the login screen. Sign-out calls
-`POST /api/v1/auth/otp/revoke` before clearing, so it ends the session
-server-side rather than only forgetting it locally.
+A **401 is not terminal**: the store renews through
+`POST /api/v1/auth/session/refresh`, single-flighted so a resume burst spends
+one refresh token rather than several — concurrent redemptions of one token are
+read as theft by the BFF's reuse detection, which revokes the whole family. When
+renewal itself fails the session is dead, the clients clear it, and
+`AuthProvider` routes back to the login screen.
+
+Sign-out calls `POST /api/v1/auth/session/revoke` with the refresh token, which
+kills the family: with it gone, the 15-minute access token is the longest
+anything can survive. (The `POST /auth/otp/revoke` this used to call destroyed an
+opaque `vps_` record and is gone along with that credential.)
 
 ## Develop
 

@@ -28,6 +28,21 @@ import { POST } from './route';
 const CODE = 'kZ8mQ2vX9pL4nR7tW1yB3cD5fG6hJ0aS8dF2gH4jK6l';
 const VERIFIER = 'aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5bC7dE9f';
 
+/**
+ * What the BFF's handoff store hands back on a successful consume: the session
+ * JWT pair plus the uid. All four token fields are required — an access token
+ * with no refresh token would give the device fifteen minutes and no way to
+ * renew, which presents as the app logging itself out just after a successful
+ * login.
+ */
+const CONSUMED = {
+    uid: 'u1',
+    accessToken: 'jwt-access-abc',
+    accessExpiresAt: '2026-08-12T00:15:00.000Z',
+    refreshToken: 'vpr_refresh-abc',
+    refreshExpiresAt: '2026-09-11T00:00:00.000Z',
+};
+
 const originalFetch = global.fetch;
 let fetchMock: ReturnType<typeof vi.fn>;
 
@@ -53,9 +68,7 @@ describe('POST /api/v1/atproto/exchange-code', () => {
 
     it('applies RATE_LIMITS.auth', async () => {
         fetchMock.mockResolvedValueOnce(
-            new Response(JSON.stringify({ success: true, data: { credential: 'tok' } }), {
-                status: 200,
-            }),
+            new Response(JSON.stringify({ success: true, data: CONSUMED }), { status: 200 }),
         );
         const req = request({ code: CODE, verifier: VERIFIER });
         await POST(req);
@@ -73,9 +86,9 @@ describe('POST /api/v1/atproto/exchange-code', () => {
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    it('forwards the code and verifier to the BFF and returns the session token', async () => {
+    it('forwards the code and verifier to the BFF and returns the session pair', async () => {
         fetchMock.mockResolvedValueOnce(
-            new Response(JSON.stringify({ success: true, data: { credential: 'vps_session-abc', uid: 'u1' } }), {
+            new Response(JSON.stringify({ success: true, data: CONSUMED }), {
                 status: 200,
                 headers: { 'Content-Type': 'application/json' },
             }),
@@ -84,11 +97,17 @@ describe('POST /api/v1/atproto/exchange-code', () => {
         const res = await POST(request({ code: CODE, verifier: VERIFIER }));
 
         expect(res.status).toBe(200);
-        // The BFF store is flavor-agnostic (`credential`); the app's contract
-        // names what it actually receives, and carries the uid it needs to key
-        // local state before any authenticated read returns one.
+        // The JWT pair is the whole credential set since collapse phase 3c —
+        // no `sessionToken`. `uid` rides along because the app keys local state
+        // on it before any authenticated read returns one.
         expect(await res.json()).toMatchObject({
-            data: { sessionToken: 'vps_session-abc', user: { uid: 'u1' } },
+            data: {
+                user: { uid: 'u1' },
+                accessToken: 'jwt-access-abc',
+                accessExpiresAt: CONSUMED.accessExpiresAt,
+                refreshToken: 'vpr_refresh-abc',
+                refreshExpiresAt: CONSUMED.refreshExpiresAt,
+            },
         });
 
         const [url, init] = fetchMock.mock.calls[0];

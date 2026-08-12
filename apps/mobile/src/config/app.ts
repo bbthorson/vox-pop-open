@@ -30,6 +30,25 @@
 export const WEB_URL = (process.env.EXPO_PUBLIC_WEB_URL ?? '').replace(/\/$/, '');
 
 /**
+ * The BFF origin — every `/api/v1/*` call except the three apps/web routes
+ * above.
+ *
+ * Declared here rather than read from `process.env` at each use site because it
+ * now has two consumers: `lib/api-client.ts` for ordinary requests, and
+ * `auth/session-store.ts` for session renewal. Renewal cannot go through
+ * `apiClient` — it is what `apiClient` calls to get a bearer, so routing it back
+ * through would be a cycle — which is exactly the kind of split that lets two
+ * copies of a host string drift apart.
+ *
+ * Same physical-device caveat as {@link WEB_URL}: `localhost` on a handset is
+ * the phone's own loopback.
+ */
+export const API_URL = (process.env.EXPO_PUBLIC_API_URL || 'http://localhost:8091').replace(
+    /\/$/,
+    '',
+);
+
+/**
  * The public capture surface (apps/public — the voxpop.audio apex), without a
  * scheme, for *displaying* a creator's public URL as `PUBLIC_HOST/@handle`.
  *

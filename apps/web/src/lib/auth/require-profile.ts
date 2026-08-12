@@ -1,11 +1,9 @@
 import 'server-only';
 import { cache } from 'react';
-import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { requireSession } from '@/lib/auth/require-session';
 import { serverProxy } from '@vox-pop/web-api/server-proxy';
 import { getRedirectPath } from '@/lib/navigation';
-import { SESSION_COOKIE_NAME } from '@vox-pop/web-api/constants';
 
 type UserProfile = NonNullable<
     Awaited<ReturnType<typeof serverProxy.users.getCachedUserByUid>>
@@ -24,12 +22,12 @@ type UserProfile = NonNullable<
  *
  * Failure handling mirrors the original (dashboard) layout exactly:
  *   - Profile fetch throws  → redirect to onboard with `?error=invalid_profile`.
- *   - Profile doesn't exist → clear the stale cookie (breaks the "middleware
- *     passes / layout rejects / redirect / loop" cycle) and redirect to login.
+ *   - Profile doesn't exist → redirect to login.
  *
- * Cookie deletion during RSC render isn't always permitted by Next.js (throws
- * once headers have streamed), so it's best-effort — a thrown delete must not
- * shadow the redirect.
+ * Neither branch clears a cookie. Both used to try, to break the "middleware
+ * passes / layout rejects / redirect / loop" cycle — but Next throws on cookie
+ * mutation during an RSC render, so the delete was swallowed and never did
+ * anything. Middleware is what actually clears them; see `requireSession`.
  *
  * Wrapped in React `cache()` so a layout and the page it wraps can both call it
  * without re-running the profile fetch — same request-scoped dedup convention
@@ -47,12 +45,10 @@ export const requireProfile = cache(async (): Promise<{ uid: string; profile: Us
     }
 
     if (!profile) {
-        const cookieStore = await cookies();
-        try {
-            cookieStore.delete(SESSION_COOKIE_NAME);
-        } catch {
-            // best-effort
-        }
+        // The session is valid but the account has no profile. Middleware
+        // clears the cookies on the bounce; see `requireSession` on why the
+        // best-effort `cookieStore.delete()` that used to sit here was a no-op
+        // rather than a safeguard.
         redirect(getRedirectPath(null));
     }
 

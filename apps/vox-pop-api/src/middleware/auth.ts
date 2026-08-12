@@ -18,9 +18,10 @@ import { tagEffect } from '../lib/route-effects.js';
  *     missing or the token is invalid. Use on endpoints that require
  *     an authenticated viewer.
  *
- * The token can be either a Firebase ID token (mobile, embed, browser)
- * or a Firebase session cookie value (apps/web RSC). See
- * `session-verifier.ts` for the dual-verification rationale.
+ * The token is a Vox Pop session JWT — the only credential this service
+ * accepts, from every client. It was once "a Firebase ID token or a Firebase
+ * session cookie value", and later "a session JWT or an opaque `vps_` token";
+ * `session-verifier.ts` records what each removal bought.
  *
  * ## Context shape
  *

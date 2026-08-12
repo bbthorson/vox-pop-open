@@ -1,9 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { z } from 'zod';
+import { API_URL } from '@/config/app';
 
 /**
- * The device's session: the opaque `vps_` bearer the BFF issued, plus the
- * minimum identity the UI needs before any network call resolves.
+ * The device's session: the Vox Pop session JWT it presents on every request,
+ * the rotating refresh token that renews it, and the minimum identity the UI
+ * needs before any network call resolves.
  *
  * ## What this replaced
  *
@@ -16,9 +18,28 @@ import { z } from 'zod';
  * React Native transform (hence the `*-wire.ts` splits). A token read from this
  * module is a plain async function with no native dependency at all.
  *
- * See `docs/mobile-identity-cutover.md` for why `vps_` and not the signed
- * session JWT: the JWT exists to be verified offline by apps/web's RSC gate, and
- * nothing on a handset verifies anything offline.
+ * ## Then the opaque `vps_` token, and now the JWT (collapse phase 3c)
+ *
+ * `docs/mobile-identity-cutover.md` § 2 argued the app should carry `vps_` and
+ * **not** the session JWT. That argument was right at the time and its three
+ * objections were real, so they are answered here rather than waved past:
+ *
+ * 1. *"The JWT's one advantage is offline verification, which nothing on a
+ *    handset does."* Still true. The JWT is not carried for its own benefit — it
+ *    is carried so that "am I signed in?" has one answer across every Vox Pop
+ *    client, which is the whole of `specs/auth-credential-collapse.md`.
+ * 2. *"15 minutes plus a 5-day family means a phone unused over a long weekend
+ *    comes back dead."* Answered at the source: mobile logins ask for
+ *    `client: 'native'`, so the refresh family lives **30 days idle** — the same
+ *    number `vps_` gave. See `NATIVE_REFRESH_TOKEN_TTL_SECONDS`.
+ * 3. *"Renewal has no home; we would be writing a concurrency-safe refresh mutex
+ *    by hand."* Correct, and that is exactly what {@link renewSession} below is.
+ *    It is short because the hard part is knowing it must exist.
+ *
+ * What the app ends up with is strictly better than the token it replaced: the
+ * credential presented on every request drops from a 30-day bearer to a
+ * 15-minute one, and the 30 days moves to a rotating, revocable token that
+ * authenticates nothing.
  *
  * ## Why AsyncStorage and not expo-secure-store
  *
@@ -40,30 +61,53 @@ import { z } from 'zod';
  * through every query key and cache read. A bad blob signs the user out instead.
  */
 
-const TOKEN_KEY = 'voxpop_session_token';
-const USER_KEY = 'voxpop_session_user';
+/**
+ * One key holding one JSON envelope.
+ *
+ * Replaces the split `voxpop_session_token` / `voxpop_session_user` pair. Two
+ * keys could already desync; adding an expiry and a refresh token as separate
+ * keys would have made a partial write able to produce an access token with no
+ * way to renew it — a session that dies in fifteen minutes and looks like a bug
+ * in whatever screen happened to be open. One envelope makes the session atomic.
+ *
+ * Versioned because the shape changed. Nothing migrates: a `v1` blob held a
+ * `vps_` bearer, which is a different credential — one the BFF stopped accepting
+ * in collapse phase 4 — so the only correct reading of one is "sign in again".
+ */
+const SESSION_KEY = 'voxpop_session_v2';
+
+/** The pre-collapse keys, swept on load. */
+const LEGACY_KEYS = ['voxpop_session_token', 'voxpop_session_user'];
 
 /**
- * The signed-in user as the app knows it locally.
+ * Renew this long before the access token actually expires.
  *
- * Deliberately tiny. Everything else about the account comes from
- * `GET /users/me` through React Query, which is authoritative and refreshes;
- * duplicating profile fields here would create a second, staler copy that
- * screens would have to choose between.
- *
- * `phoneNumber` is here because it is the one field with no other client-side
- * source: `GET /users/me` returns the PII-stripped `ProfileView`, so the number
- * is known only from the link flow that set it (`POST /auth/otp/link` answers
- * with it). Same trade the web adapter makes.
+ * Generous compared to the browser's 60 seconds, and deliberately so: a handset
+ * request can sit behind a network handover, a radio wake-up, or a captive
+ * portal, and none of those are unusual on the path this app runs. Renewing two
+ * minutes early costs one extra rotation an hour at worst; renewing too late
+ * costs a failed request on a screen the user is looking at.
  */
+const RENEW_THRESHOLD_MS = 2 * 60 * 1000;
+
 export const SessionUserSchema = z.object({
     uid: z.string().min(1),
     phoneNumber: z.string().nullable().optional(),
 });
 export type SessionUser = z.infer<typeof SessionUserSchema>;
 
+const PersistedSessionSchema = z.object({
+    accessToken: z.string().min(1),
+    /** ISO 8601 — when `accessToken` stops being accepted. */
+    accessExpiresAt: z.string().min(1),
+    refreshToken: z.string().min(1),
+    user: SessionUserSchema,
+});
+
 export interface Session {
-    token: string;
+    accessToken: string;
+    accessExpiresAt: string;
+    refreshToken: string;
     user: SessionUser;
 }
 
@@ -85,32 +129,37 @@ function emit(): void {
     for (const listener of listeners) listener(cached);
 }
 
+/** Milliseconds until the access token expires; negative once it has. */
+function msUntilExpiry(session: Session): number {
+    const at = Date.parse(session.accessExpiresAt);
+    // NaN compares false against everything, so an unparseable expiry would
+    // read as "not due for renewal" and the session would never renew. Treat it
+    // as already expired — one renewal repairs it.
+    return Number.isNaN(at) ? -1 : at - Date.now();
+}
+
 /**
  * Read the persisted session into memory. Idempotent, and the only function
  * here that touches disk on the read path.
- *
- * A partially-present pair (token but no user, or vice versa) is treated as no
- * session at all and cleared: half a session authenticates requests while the UI
- * believes nobody is signed in, which is the failure mode nothing announces.
  */
 export async function loadSession(): Promise<Session | null> {
     if (loaded) return cached;
 
     try {
-        const [token, rawUser] = await Promise.all([
-            AsyncStorage.getItem(TOKEN_KEY),
-            AsyncStorage.getItem(USER_KEY),
-        ]);
+        // Sweep the pre-collapse keys regardless of what we find. They hold a
+        // credential this app can no longer present.
+        void AsyncStorage.multiRemove(LEGACY_KEYS).catch(() => {});
 
-        if (token && rawUser) {
-            const parsed = SessionUserSchema.safeParse(JSON.parse(rawUser));
+        const raw = await AsyncStorage.getItem(SESSION_KEY);
+        if (raw) {
+            const parsed = PersistedSessionSchema.safeParse(JSON.parse(raw));
             if (parsed.success) {
-                cached = { token, user: parsed.data };
+                cached = parsed.data;
             } else {
+                // A half-written or older-shaped blob. Signing the user out
+                // beats hydrating an identity whose `uid` is `undefined`.
                 await clearSession();
             }
-        } else if (token || rawUser) {
-            await clearSession();
         }
     } catch {
         // Unparseable JSON, or storage unavailable. Start signed out rather
@@ -127,15 +176,12 @@ export async function loadSession(): Promise<Session | null> {
 export async function saveSession(session: Session): Promise<void> {
     cached = session;
     loaded = true;
-    await AsyncStorage.multiSet([
-        [TOKEN_KEY, session.token],
-        [USER_KEY, JSON.stringify(session.user)],
-    ]);
+    await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(session));
     emit();
 }
 
 /**
- * Update the local user without touching the token.
+ * Update the local user without touching the tokens.
  *
  * Exists for exactly one caller: linking a phone number, which changes an
  * identity field the server will not hand back on any read this app makes.
@@ -143,9 +189,8 @@ export async function saveSession(session: Session): Promise<void> {
  */
 export async function updateSessionUser(patch: Partial<SessionUser>): Promise<void> {
     if (!cached) return;
-    const user = { ...cached.user, ...patch };
-    cached = { ...cached, user };
-    await AsyncStorage.setItem(USER_KEY, JSON.stringify(user));
+    cached = { ...cached, user: { ...cached.user, ...patch } };
+    await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(cached));
     emit();
 }
 
@@ -153,14 +198,109 @@ export async function updateSessionUser(patch: Partial<SessionUser>): Promise<vo
  * Drop the session locally.
  *
  * Deliberately does NOT call the server: revocation is `AuthContext`'s job on
- * sign-out, and this is also the path a 401 takes — where the session is already
- * gone server-side and a revoke call would just be a second 401.
+ * sign-out, and this is also the path a dead refresh family takes — where the
+ * session is already gone server-side and a revoke call would just be a second
+ * rejection.
  */
 export async function clearSession(): Promise<void> {
     cached = null;
     loaded = true;
-    await AsyncStorage.multiRemove([TOKEN_KEY, USER_KEY]);
+    await AsyncStorage.removeItem(SESSION_KEY);
     emit();
+}
+
+/**
+ * The in-flight renewal, shared by every caller that wants one.
+ *
+ * ## Why this is mandatory and not an optimisation
+ *
+ * This app is the racing client `docs/mobile-identity-cutover.md` § 2 warned
+ * about. On resume from background an outbox flush, a sync pull, a React Query
+ * refetch and a push-token sync can all fire at once, from a device that may
+ * have just changed networks — and every one of them asks for a bearer. If each
+ * independently spent the refresh token, the BFF would see concurrent
+ * redemptions of the same token, which rotation-with-reuse-detection reads as
+ * **theft** and answers by revoking the whole family. The naive version does not
+ * waste calls; it silently signs the user out at the exact moment the app is
+ * doing the most work.
+ *
+ * Sharing one promise means the BFF sees one redemption per resume. The 30-second
+ * grace window in the BFF's `refresh-tokens.ts` is the backstop for what still
+ * races (a second process, or a caller that read the slot a microtask before it
+ * was set) — it is what makes a miss survivable, not a reason to skip this.
+ *
+ * The slot is cleared in a `finally`, so a failed renewal cannot wedge every
+ * later call against a permanently-rejected promise.
+ */
+let renewal: Promise<boolean> | null = null;
+
+const RenewResponseSchema = z.object({
+    data: z.object({
+        accessToken: z.string().min(1),
+        accessExpiresAt: z.string().min(1),
+        refreshToken: z.string().min(1),
+    }),
+});
+
+/**
+ * Spend the refresh token for a fresh pair. Resolves true when the session was
+ * renewed, false when it was not (for any reason).
+ *
+ * Exported for tests and for an explicit resume-time warm-up; ordinary callers
+ * get it for free through {@link getSessionToken}.
+ */
+export function renewSession(): Promise<boolean> {
+    if (renewal) return renewal;
+
+    renewal = (async () => {
+        const current = cached;
+        if (!current) return false;
+
+        try {
+            const res = await fetch(`${API_URL}/api/v1/auth/session/refresh`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                // The refresh token is presented in the body, never as a bearer:
+                // it is not an API credential and the one endpoint that accepts
+                // it is this one.
+                body: JSON.stringify({ refreshToken: current.refreshToken }),
+            });
+
+            if (res.status === 401) {
+                // Expired, unknown, or burned for reuse — the family is dead and
+                // no retry can revive it. Clearing locally is what moves the app
+                // to the login screen instead of failing every screen separately.
+                await clearSession();
+                return false;
+            }
+            if (!res.ok) return false;
+
+            const parsed = RenewResponseSchema.safeParse(await res.json().catch(() => null));
+            if (!parsed.success) return false;
+
+            // Re-read `cached` rather than closing over `current`: a sign-out
+            // can land while this request is in flight, and writing the renewed
+            // session back then would resurrect a session the user just ended.
+            if (!cached) return false;
+
+            await saveSession({
+                accessToken: parsed.data.data.accessToken,
+                accessExpiresAt: parsed.data.data.accessExpiresAt,
+                refreshToken: parsed.data.data.refreshToken,
+                user: cached.user,
+            });
+            return true;
+        } catch {
+            // Offline, DNS, TLS, timeout. Deliberately NOT a sign-out: the
+            // session is probably fine and the next call can retry. This is the
+            // common case on a handset and must not cost the user their session.
+            return false;
+        } finally {
+            renewal = null;
+        }
+    })();
+
+    return renewal;
 }
 
 /**
@@ -168,15 +308,35 @@ export async function clearSession(): Promise<void> {
  *
  * Reads the cache, falling back to a disk load on a cold start so the first
  * request after launch cannot race `AuthProvider`'s effect and go out anonymous.
+ *
+ * Renews **proactively** when the token is inside {@link RENEW_THRESHOLD_MS} of
+ * expiry, rather than reacting to a 401. On a phone the reactive version is
+ * markedly worse: the request that discovers the expiry may be an outbox flush
+ * carrying a recording the user believes is sent, and failing it to learn
+ * something the client could have known from the token's own `exp` is a bad
+ * trade for a round trip.
  */
 export async function getSessionToken(): Promise<string | null> {
     if (!loaded) await loadSession();
-    return cached?.token ?? null;
+    if (!cached) return null;
+
+    if (msUntilExpiry(cached) > RENEW_THRESHOLD_MS) return cached.accessToken;
+
+    await renewSession();
+    // Re-read: `renewSession` either replaced the session, cleared it (dead
+    // family), or left it alone (transient failure). In the last case the old
+    // token is still the best thing available and the call may well succeed.
+    return cached?.accessToken ?? null;
 }
 
 /** Current session without touching disk. Null before `loadSession()` has run. */
 export function peekSession(): Session | null {
     return cached;
+}
+
+/** The refresh token, for sign-out's revoke call. Null when signed out. */
+export function peekRefreshToken(): string | null {
+    return cached?.refreshToken ?? null;
 }
 
 /** Subscribe to session changes. Returns an unsubscribe function. */
@@ -191,5 +351,6 @@ export function subscribeToSession(listener: Listener): () => void {
 export function resetSessionCacheForTests(): void {
     cached = null;
     loaded = false;
+    renewal = null;
     listeners.clear();
 }

@@ -38,13 +38,12 @@ export const requireSession = cache(async (): Promise<VerifiedSession> => {
         return await verifySessionCookie(sessionCookie);
     } catch (error) {
         console.error('Invalid session cookie:', error);
-        // Mutating cookies during RSC render isn't always allowed by
-        // Next.js — swallow so a thrown delete doesn't shadow the redirect.
-        try {
-            cookieStore.delete(SESSION_COOKIE_NAME);
-        } catch {
-            // best-effort
-        }
+        // No `cookieStore.delete()` here. There used to be one, wrapped in a
+        // try/catch because Next throws on cookie mutation during an RSC
+        // render — which meant it was a no-op that *read* as working code, the
+        // worst kind of cleanup. Middleware clears the cookies on the way out
+        // (`decideSession` → `bounceToLogin`), which is the only place in a
+        // Next request that can actually write one.
         redirect(getRedirectPath(null));
     }
 });

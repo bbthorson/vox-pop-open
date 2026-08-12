@@ -12,9 +12,9 @@
  * `auth().useEmulator()` so the Firebase custom token the dev-login route minted
  * would verify against the local Auth emulator rather than production. Identity
  * phase 4 took the Firebase client SDK out of the app entirely — dev-login now
- * receives the same opaque `vps_` session the real flow ends with, and the BFF
- * resolves it by Firestore record on whichever stack it is pointed at. There is
- * no client-side emulator wiring left to do.
+ * receives the same session JWT + refresh token the real flow ends with, signed
+ * by whichever BFF the app is pointed at. There is no client-side emulator
+ * wiring left to do.
  */
 
 import { WEB_URL } from './app';
