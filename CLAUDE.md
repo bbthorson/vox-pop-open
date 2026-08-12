@@ -192,6 +192,7 @@ Read these architectural and setup documents to understand different parts of th
 *   **Workspace Repository Split Plan**: Read `specs/plan-d-repo-split.md` (decoupling platform vs. connectors)
 *   **Inbound/Outbound Channels (settings IA)**: Read `specs/channels.md` (design proposal — channels UI over the connector control-plane)
 *   **Admin Dashboard (internal staff console)**: Read `specs/admin-dashboard.md` (design — `/admin` route group + `/api/v1/admin/*`; nothing built yet. Not org-admin, which is `specs/organizations.md`)
+*   **Credential Collapse (retiring the opaque `vps_` browser token)**: Read `specs/auth-credential-collapse.md` (sequencing plan — phase 0 shipped, phases 1–4 unstarted. Also records why there is no `apps/auth`)
 
 ### 3. Future & Deferred Designs (Not yet fully implemented)
 *   **Android Call-Killer & Contacts CRM App**: Read `specs/future/mobile-app.md`

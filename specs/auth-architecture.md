@@ -269,11 +269,50 @@ Storage: `web_refresh_tokens/{sha256(token)}` — the digest, never the token, s
 a Firestore export leaks nothing usable. Client access is denied explicitly in
 `firestore.rules`; only the Admin SDK touches it.
 
+### Session policy (`packages/web-api/session-policy.ts`)
+
+One pure function, `decideSession(cookies)`, answers "is this browser's session
+usable, and what should we do about it?" — `pass`, `refresh`, or `sign-out`.
+Middleware applies it on protected routes *and* on `/login`; consumers never
+re-derive the decision.
+
+It is centralised because the alternative shipped and broke. `/` gated on the
+15-minute `__session` JWT while `/login` gated on `vp_browser_token`, whose
+server-side record lives **30 days**. Whenever the browser token outlived the
+refresh chain the two disagreed — and a disagreement between those two pages is
+not a wrong answer, it is an **infinite redirect loop**, because both sides
+bounce unconditionally and nothing in the cycle counts iterations. It only ended
+when the user cleared cookies by hand.
+
+Three properties keep it closed:
+
+- **Validity, not presence.** `__session` carries a 5-day `maxAge` around a
+  15-minute token, so a presence check calls a long-dead JWT a credential. The
+  policy decodes `exp`.
+- **Sign-out clears all three cookies, on a redirect response.** Clearing on
+  `NextResponse.next()` made delivery depend on Next merging middleware cookies
+  through a render-issued redirect; a redirect built in middleware carries its
+  own headers. Clearing *all three* matters because `vp_browser_token` is the
+  one the login widget reads — leaving it set while bouncing to `/login` is the
+  instruction "go there and come straight back".
+- **A refresh is visible to the render that triggered it.** Middleware rewrites
+  the forwarded `cookie` header (`request.cookies.set`), so a user returning to
+  a lapsed JWT is renewed in place. Previously the new cookie rode out on the
+  response while the render read the old one off the request, bouncing every
+  such user to `/login` once — which is what fed the loop.
+
+The login widget additionally refuses to bounce twice inside 10 seconds
+(`sessionStorage`), signing out instead. That is a backstop for divergence we
+have not thought of, and it stops being necessary once the browser token is
+retired in favour of the session JWT.
+
 ### Protection chain
-1. **Middleware** (`middleware.ts`) — refreshes if needed, then a fast
-   short-circuit: redirects to `/login` if neither `__session` nor `vp_refresh`
-   is present on a protected route. The refresh cookie counts, so a lapsed
-   15-minute JWT does not bounce a soft navigation.
+1. **Middleware** (`middleware.ts`) — applies `decideSession`: refreshes a
+   renewable session in place, redirects to `/login` with every cookie cleared
+   when it is not renewable, otherwise passes through. Refresh is restricted to
+   document navigations, so a lapsed 15-minute JWT does not bounce a soft
+   navigation — an RSC fetch whose session is merely stale falls through to the
+   render rather than being redirected.
 2. **Dashboard layout** (`app/(dashboard)/layout.tsx`) — verifies the JWT via
    `sessionVerifier` (`packages/web-api/session-verifier.ts`); checks the user
    profile exists and has a handle

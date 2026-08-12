@@ -22,6 +22,55 @@ const isValidRedirect = (url: string | null): boolean => {
   return url === '/' || /^\/[^/\\]/.test(url);
 };
 
+/**
+ * Loop breaker for the /login ⇄ / cycle.
+ *
+ * This page decides "already signed in?" from `vp_browser_token`, which is the
+ * only credential browser JS can read; every gate on the other side decides it
+ * from the HttpOnly `__session` JWT. They cannot consult the same input until
+ * the credentials are collapsed into one, so until then a disagreement is
+ * possible — and a disagreement here is an infinite redirect, because both
+ * sides bounce unconditionally.
+ *
+ * `middleware.ts` now clears the browser token on every bounce, which closes
+ * the paths we know about. This catches the ones we do not: if we sent the user
+ * away moments ago and they are already back, the redirect is not working, and
+ * signing out is the only move guaranteed to converge. It costs one re-login
+ * instead of a hung tab.
+ *
+ * `sessionStorage` rather than a ref or module state: the loop is made of full
+ * page loads, so nothing in the JS heap survives an iteration. Every access is
+ * guarded — Safari throws on storage access in some privacy configurations, and
+ * a broken loop breaker must not itself break sign-in.
+ */
+const BOUNCE_MARKER = 'vp_login_bounced_at';
+const BOUNCE_WINDOW_MS = 10_000;
+
+function recordBounce(): void {
+  try {
+    sessionStorage.setItem(BOUNCE_MARKER, String(Date.now()));
+  } catch {
+    // Storage unavailable — we simply lose the safety net, not the flow.
+  }
+}
+
+function bouncedRecently(): boolean {
+  try {
+    const at = Number(sessionStorage.getItem(BOUNCE_MARKER));
+    return Number.isFinite(at) && at > 0 && Date.now() - at < BOUNCE_WINDOW_MS;
+  } catch {
+    return false;
+  }
+}
+
+function clearBounce(): void {
+  try {
+    sessionStorage.removeItem(BOUNCE_MARKER);
+  } catch {
+    // As above.
+  }
+}
+
 interface BlueskyLoginWidgetProps {
   /** A ref to the heading element to focus on mount (accessibility). */
   headingRef?: React.RefObject<HTMLHeadingElement>;
@@ -77,14 +126,38 @@ const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, cla
     setGlobalError(messages[paramError] ?? 'Sign-in error. Please try again.');
   }, [paramError]);
 
+  // Send a signed-in creator onward — unless we just did that and they came
+  // straight back, in which case see `bouncedRecently` above.
+  //
+  // Full navigation (window.location.href) rather than a router push: the auth
+  // adapter reads its credential once at construction, so the app has to boot
+  // fresh for the destination to see the session.
+  const bounceTo = useCallback(
+    async (path: string) => {
+      if (isRedirectingRef.current) return;
+
+      if (bouncedRecently()) {
+        clearBounce();
+        setIsCheckingAuth(false);
+        setGlobalError('Your session expired. Please sign in again.');
+        // Revokes the browser session server-side and drops all three cookies,
+        // so the next attempt starts from a genuinely clean slate.
+        await authAdapter.signOut();
+        return;
+      }
+
+      recordBounce();
+      isRedirectingRef.current = true;
+      window.location.href = path;
+    },
+    [authAdapter],
+  );
+
   // If a signed-in creator lands on /login, work out where they belong and
-  // bounce them onward. Uses window.location.href (full navigation) so the
-  // session cookie is attached to the request.
+  // bounce them onward.
   useEffect(() => {
     if (redirectPath && user) {
-      if (isRedirectingRef.current) return;
-      isRedirectingRef.current = true;
-      window.location.href = redirectPath;
+      void bounceTo(redirectPath);
       return;
     }
     if (user && !isBlueskyLoading && !isRedirectingRef.current && !isCheckingAuth) {
@@ -106,8 +179,7 @@ const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, cla
             const returnUrl = paramRedirect;
             setRedirectPath(isValidRedirect(returnUrl) ? returnUrl : getRedirectPath(userProfile));
           } else {
-            isRedirectingRef.current = true;
-            window.location.href = '/onboard';
+            await bounceTo('/onboard');
           }
         } catch (e) {
           console.error('Error syncing session or checking profile', e);
@@ -117,7 +189,7 @@ const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, cla
       };
       void syncSessionAndRedirect();
     }
-  }, [redirectPath, user, isBlueskyLoading, isCheckingAuth, authAdapter, authenticatedApi, paramRedirect]);
+  }, [redirectPath, user, isBlueskyLoading, isCheckingAuth, authAdapter, authenticatedApi, paramRedirect, bounceTo]);
 
   const handleBlueskySignIn = useCallback(async () => {
     const handle = blueskyHandle.trim().replace(/^@/, '');

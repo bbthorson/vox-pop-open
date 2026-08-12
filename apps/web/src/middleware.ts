@@ -1,27 +1,34 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { decodeJwt } from 'jose';
 import {
     REFRESH_COOKIE_NAME,
     SESSION_COOKIE_NAME,
-    SESSION_REFRESH_THRESHOLD_SECONDS,
 } from '@vox-pop/web-api/constants';
+import {
+    decideSession,
+    hasAnyLoginCookie,
+    type SessionCookies,
+} from '@vox-pop/web-api/session-policy';
 import {
     attachRefreshedCookies,
     clearLoginCookies,
     refreshServerSession,
     BROWSER_TOKEN_COOKIE_NAME,
+    type SessionPair,
 } from '@/lib/auth/server-login';
 
-// Routes that require authentication. Edge-level cookie-presence bounce — a
-// cheap 307 before any RSC renders. Must stay in sync with the route groups
-// whose layouts call `requireSession()`: (dashboard) and (focus). `/prompts`
-// covers /prompts/new.
+// Routes that require authentication. Edge-level gate — a cheap 307 before any
+// RSC renders. Must stay in sync with the route groups whose layouts call
+// `requireSession()`: (dashboard) and (focus). `/prompts` covers /prompts/new.
 const PROTECTED_PREFIXES = ['/onboard', '/settings', '/prompts', '/replies', '/relationships', '/people', '/performance'];
 
-// Routes that should never be processed by middleware
+// Routes that should never be processed by middleware.
+//
+// `/login` is deliberately NOT here. It used to be, and that is half of why the
+// redirect loop below could not self-heal: /login is where every failed gate
+// lands, so it is the one public route that must still be able to clear a dead
+// credential. See `handleLoginRoute`.
 const PUBLIC_PREFIXES = [
   '/api/',
-  '/login',
   '/dev-login',
   '/auth/',
   '/_next/',
@@ -54,86 +61,105 @@ function isDocumentNavigation(request: NextRequest): boolean {
   return headers.get('sec-fetch-dest') === 'document';
 }
 
-/**
- * Seconds until the session JWT expires, or null when it carries no usable
- * expiry.
- *
- * `decodeJwt` does NOT verify the signature, and that is correct here: the only
- * decision riding on this value is whether to *attempt* a refresh, and the
- * refresh itself is authorised by the opaque refresh token, not by anything in
- * this payload. Every path that grants access — `requireSession` in RSC, the
- * BFF's `requireAuth` — verifies properly. Forging an early `exp` buys an
- * attacker a refresh attempt with a token they do not have.
- */
-function secondsUntilExpiry(sessionJwt: string): number | null {
-  try {
-    const { exp } = decodeJwt(sessionJwt);
-    if (typeof exp !== 'number') return null;
-    return exp - Math.floor(Date.now() / 1000);
-  } catch {
-    // Not a decodable JWT — treat as unusable so the refresh path replaces it.
-    return null;
-  }
+function readSessionCookies(request: NextRequest): SessionCookies {
+  return {
+    sessionJwt: request.cookies.get(SESSION_COOKIE_NAME)?.value,
+    refreshToken: request.cookies.get(REFRESH_COOKIE_NAME)?.value,
+    browserToken: request.cookies.get(BROWSER_TOKEN_COOKIE_NAME)?.value,
+  };
+}
+
+function denyFraming<T extends NextResponse>(response: T): T {
+  // The inbox is never embeddable — every route denies framing. (The
+  // embeddable /:handle/:promptId prompt pages moved to apps/public, which
+  // owns the dynamic frame-ancestors policy. See specs/apps-public-split.md.)
+  response.headers.set('X-Frame-Options', 'DENY');
+  return response;
 }
 
 /**
- * Refresh the session when it is missing, stale, or close to expiring.
+ * Bounce to the sign-in page **with every login cookie cleared**.
  *
- * Returns a response when it acted (either carrying fresh cookies, or clearing
- * dead ones), and null when there was nothing to do. Doing it here rather than
- * in RSC is not a preference: Server Components cannot set cookies, and
- * middleware is the only place in a Next.js request that can both read the
- * incoming credential and write the outgoing one.
+ * Two things about this are load-bearing, and both were wrong before.
+ *
+ * The cookies are cleared on a *redirect* response rather than on
+ * `NextResponse.next()`. The old code cleared on `next()` and let the request
+ * carry on to a render that then redirected on its own — which made delivery of
+ * those `Set-Cookie` headers depend on Next merging middleware cookies through
+ * a render-issued redirect. When they did not land, the browser kept a dead
+ * `__session`, a dead `vp_refresh`, and a live `vp_browser_token`, and looped
+ * until the user cleared their cookies by hand. A redirect built here carries
+ * its own headers and cannot lose them.
+ *
+ * And it clears **all three**, including the readable browser token. That
+ * cookie is the one the login widget reads to decide the visitor is already
+ * signed in; leaving it behind while bouncing to /login is precisely the
+ * instruction "go to /login and then come straight back".
  */
-async function maybeRefreshSession(
+function bounceToLogin(request: NextRequest): NextResponse {
+  const loginUrl = new URL('/login', request.url);
+  const { pathname } = request.nextUrl;
+  // Preserve the original URL so the sign-in widget can redirect back after auth.
+  if (pathname !== '/') {
+    loginUrl.searchParams.set('redirect', pathname);
+  }
+  return clearLoginCookies(denyFraming(NextResponse.redirect(loginUrl)));
+}
+
+/**
+ * Make the freshly-minted credentials visible to *this* request's render.
+ *
+ * Without this the render reads the old cookie off the request while the new
+ * one rides out on the response, so a user returning to an expired 15-minute
+ * JWT gets bounced to /login once even though middleware just renewed them
+ * successfully. That bounce is what fed the redirect loop: it delivered a
+ * signed-in-looking browser to the one page that disagreed about what
+ * signed-in means.
+ *
+ * Mutating `request.cookies` rewrites the forwarded `cookie` header — the
+ * documented Next.js pattern, and the reason `forwardedHeaders` is re-synced
+ * from it afterwards rather than built once up front. It fixes the document
+ * render only, not the RSC fetches racing alongside it, and that is enough:
+ * the document render is the one that would have redirected.
+ */
+function forwardFreshCredentials(
+  request: NextRequest,
+  forwardedHeaders: Headers,
+  pair: SessionPair,
+  currentBrowserToken: string | undefined,
+): void {
+  request.cookies.set(SESSION_COOKIE_NAME, pair.sessionJwt);
+  request.cookies.set(REFRESH_COOKIE_NAME, pair.refreshToken);
+  const browserToken = pair.browserToken ?? currentBrowserToken;
+  if (browserToken) {
+    request.cookies.set(BROWSER_TOKEN_COOKIE_NAME, browserToken);
+  }
+
+  const rewritten = request.headers.get('cookie');
+  if (rewritten) forwardedHeaders.set('cookie', rewritten);
+}
+
+/**
+ * `/login` — the terminus of every failed gate, and therefore the one place a
+ * stale credential must not survive.
+ *
+ * We never redirect *away* from here, however healthy the session looks: that
+ * decision needs the user's profile (onboarded or not), which is a BFF call the
+ * widget already makes. Middleware's job is narrower — make sure that when the
+ * visitor arrives signed-out, they arrive *actually* signed-out, with no
+ * leftover browser token for the widget to misread.
+ */
+function handleLoginRoute(
   request: NextRequest,
   forwardRequest: { request: { headers: Headers } },
-): Promise<NextResponse | null> {
-  if (!isDocumentNavigation(request)) return null;
+): NextResponse {
+  const response = denyFraming(NextResponse.next(forwardRequest));
+  const cookies = readSessionCookies(request);
 
-  const refreshToken = request.cookies.get(REFRESH_COOKIE_NAME)?.value;
-  if (!refreshToken) return null;
-
-  // A missing browser token is itself a reason to refresh, even on a session
-  // JWT that is nowhere near expiring. Without this the browser stays stuck
-  // able to render every page and unable to call a single API — see
-  // `attachRefreshedCookies`.
-  const browserToken = request.cookies.get(BROWSER_TOKEN_COOKIE_NAME)?.value;
-
-  const sessionJwt = request.cookies.get(SESSION_COOKIE_NAME)?.value;
-  if (sessionJwt && browserToken) {
-    const remaining = secondsUntilExpiry(sessionJwt);
-    // A decodable token with plenty of life left: nothing to do. A token we
-    // could not read (`null`) falls through to refresh, which is the right
-    // response to a corrupt cookie.
-    if (remaining !== null && remaining > SESSION_REFRESH_THRESHOLD_SECONDS) return null;
+  if (decideSession(cookies).action === 'sign-out' && hasAnyLoginCookie(cookies)) {
+    clearLoginCookies(response);
   }
 
-  const pair = await refreshServerSession(refreshToken, {
-    mintBrowserSession: !browserToken,
-  });
-
-  if (!pair) {
-    // The refresh token is expired, unknown, or was replayed. Clear everything
-    // so the request continues as genuinely signed-out rather than looping on a
-    // credential that will never work again.
-    return clearLoginCookies(NextResponse.next(forwardRequest));
-  }
-
-  const response = attachRefreshedCookies(
-    NextResponse.next(forwardRequest),
-    pair,
-    request.nextUrl.protocol === 'https:',
-    browserToken,
-  );
-
-  // The freshly-minted JWT is on the *response*. This request's RSC render
-  // still reads the old cookie off the request — fine, because we only refresh
-  // while the old token is still valid (the threshold is the point of the
-  // margin). The exception is a token that had already expired, where the
-  // render bounces to /login once and the retry, now carrying the new cookie,
-  // succeeds. Rewriting `request.cookies` here would avoid that single bounce
-  // but only for the document render, not the RSC fetches beside it.
   return response;
 }
 
@@ -150,15 +176,13 @@ export async function middleware(request: NextRequest) {
   requestHeaders.set('x-pathname', pathname);
   const forwardRequest = { request: { headers: requestHeaders } };
 
-  // The inbox is never embeddable — every route denies framing. (The
-  // embeddable /:handle/:promptId prompt pages moved to apps/public, which
-  // owns the dynamic frame-ancestors policy. See specs/apps-public-split.md.)
+  if (pathname.startsWith('/login')) {
+    return handleLoginRoute(request, forwardRequest);
+  }
 
   // Public/static routes: no auth gate, but still deny framing.
   if (PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
-    const response = NextResponse.next(forwardRequest);
-    response.headers.set('X-Frame-Options', 'DENY');
-    return response;
+    return denyFraming(NextResponse.next(forwardRequest));
   }
 
   // Check if the route is protected (includes root dashboard '/' and focus/alias sub-routes)
@@ -166,44 +190,52 @@ export async function middleware(request: NextRequest) {
     pathname === '/' ||
     PROTECTED_PREFIXES.some((prefix) => pathname.startsWith(prefix));
   if (!isProtected) {
-    const response = NextResponse.next(forwardRequest);
-    response.headers.set('X-Frame-Options', 'DENY');
-    return response;
+    return denyFraming(NextResponse.next(forwardRequest));
   }
 
-  // Renew the session before the presence check below, so a user whose 15-minute
-  // JWT lapsed between navigations is refreshed in place instead of bounced to
-  // /login. This is what makes a short-lived session token invisible to the
-  // user (identity phase 2).
-  const refreshed = await maybeRefreshSession(request, forwardRequest);
-  if (refreshed) {
-    refreshed.headers.set('X-Frame-Options', 'DENY');
-    return refreshed;
+  // One policy, shared with /login above and with the login widget's own
+  // loop-breaker, so the two ends of a redirect can no longer disagree about
+  // whether this browser is signed in. See `@vox-pop/web-api/session-policy`.
+  const cookies = readSessionCookies(request);
+  const decision = decideSession(cookies);
+
+  if (decision.action === 'sign-out') {
+    return bounceToLogin(request);
   }
 
-  // For protected routes, check that a session credential exists. Full
-  // verification happens in the dashboard layout server component; this is a
-  // fast short-circuit to avoid rendering for clearly unauthenticated users.
+  // Renew before rendering, so a user whose 15-minute JWT lapsed between
+  // navigations is refreshed in place instead of bounced. This is what makes a
+  // short-lived session token invisible to the user (identity phase 2).
   //
-  // The refresh cookie counts: on a non-document request (an RSC fetch) the
-  // block above deliberately does nothing, and bouncing those to /login purely
-  // because the short-lived JWT lapsed would break soft navigation for a user
-  // whose session is perfectly alive.
-  const hasCredential =
-    Boolean(request.cookies.get(SESSION_COOKIE_NAME)?.value) ||
-    Boolean(request.cookies.get(REFRESH_COOKIE_NAME)?.value);
-  if (!hasCredential) {
-    const loginUrl = new URL('/login', request.url);
-    // Preserve the original URL so the sign-in widget can redirect back after auth
-    if (pathname !== '/') {
-      loginUrl.searchParams.set('redirect', pathname);
+  // Non-document requests deliberately skip the refresh and fall through to the
+  // render: their JWT may well have lapsed, but the session is alive (the
+  // policy said `refresh`, not `sign-out`), and bouncing an RSC fetch to /login
+  // would break soft navigation for a perfectly valid session.
+  if (decision.action === 'refresh' && isDocumentNavigation(request)) {
+    const pair = await refreshServerSession(decision.refreshToken, {
+      mintBrowserSession: decision.mintBrowserSession,
+    });
+
+    if (!pair) {
+      // The refresh token is expired, unknown, or was replayed. This credential
+      // can never work again, so end the session cleanly rather than looping on
+      // it.
+      return bounceToLogin(request);
     }
-    return NextResponse.redirect(loginUrl);
+
+    forwardFreshCredentials(request, requestHeaders, pair, cookies.browserToken);
+
+    const response = NextResponse.next(forwardRequest);
+    attachRefreshedCookies(
+      response,
+      pair,
+      request.nextUrl.protocol === 'https:',
+      cookies.browserToken,
+    );
+    return denyFraming(response);
   }
 
-  const response = NextResponse.next(forwardRequest);
-  response.headers.set('X-Frame-Options', 'DENY');
-  return response;
+  return denyFraming(NextResponse.next(forwardRequest));
 }
 
 export const config = {

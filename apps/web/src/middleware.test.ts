@@ -166,11 +166,17 @@ describe('refresh', () => {
         expect(refreshServerSession).toHaveBeenCalledOnce();
     });
 
-    it('does nothing without a refresh cookie, however stale the session', async () => {
+    it('signs out a stale session with no refresh cookie', async () => {
+        // Regression: this used to fall through and render. `__session` carries
+        // a 5-day maxAge around a 15-minute token, so the old presence check
+        // called a long-dead JWT a credential, passed the request to a render
+        // that always failed verification, and redirected to /login — where the
+        // still-live `vp_browser_token` sent the user straight back here.
         const res = await middleware(request('/', { __session: await sessionJwt(-60) }));
 
         expect(refreshServerSession).not.toHaveBeenCalled();
-        expect(res.status).toBe(200);
+        expect(res.status).toBe(307);
+        expect(res.headers.get('location')).toContain('/login');
     });
 
     it('clears every cookie when the refresh token is rejected', async () => {
@@ -182,6 +188,9 @@ describe('refresh', () => {
             request('/', { __session: await sessionJwt(-60), vp_refresh: 'vpr_dead' }),
         );
 
+        // On the redirect itself, not on a `next()` whose Set-Cookie headers
+        // have to survive a render that redirects on its own.
+        expect(res.status).toBe(307);
         expect(res.cookies.get('__session')?.value).toBe('');
         expect(res.cookies.get('vp_refresh')?.value).toBe('');
         expect(res.cookies.get('vp_browser_token')?.value).toBe('');
@@ -231,6 +240,26 @@ describe('refresh', () => {
         });
     });
 
+    it('shows the refreshed JWT to the render that triggered it', async () => {
+        // Without this the render reads the old cookie off the request while
+        // the new one rides out on the response, so a returning user gets
+        // bounced to /login once despite a successful refresh — and that bounce
+        // is what handed a signed-in-looking browser to the page that
+        // disagreed about what signed-in means.
+        const forwarded: string[] = [];
+        const req = request('/', {
+            __session: await sessionJwt(-60),
+            vp_refresh: 'vpr_old',
+            vp_browser_token: 'vps_live',
+        });
+
+        await middleware(req);
+        forwarded.push(req.headers.get('cookie') ?? '');
+
+        expect(forwarded[0]).toContain('__session=new-session-jwt');
+        expect(forwarded[0]).toContain('vp_refresh=vpr_new');
+    });
+
     describe('is restricted to document navigations', () => {
         it.each([
             ['an RSC payload fetch', { rsc: '1', 'sec-fetch-dest': 'empty' }],
@@ -255,6 +284,54 @@ describe('refresh', () => {
 
             expect(refreshServerSession).toHaveBeenCalledTimes(1);
         });
+    });
+});
+
+describe('the /login ⇄ / redirect loop', () => {
+    // `/` gated on the 15-minute `__session` JWT; `/login` gated on
+    // `vp_browser_token`, whose server-side record lives 30 days. Whenever the
+    // browser token outlived the refresh chain the two disagreed, and the
+    // disagreement was a closed cycle with no iteration counter in it:
+    // / → /login → / → … until the user cleared cookies by hand.
+    //
+    // Both ends are now closed. The protected route clears the browser token on
+    // its way out, and /login clears whatever is left if it is reached anyway.
+
+    const loopState = { __session: 'not-a-jwt', vp_browser_token: 'vps_valid_for_30_days' };
+
+    it('clears the browser token when bouncing off a protected route', async () => {
+        const res = await middleware(request('/', loopState));
+
+        expect(res.status).toBe(307);
+        // The cookie the login widget reads. Leaving it set is the instruction
+        // "go to /login and come straight back".
+        expect(res.cookies.get('vp_browser_token')?.value).toBe('');
+        expect(res.cookies.get('__session')?.value).toBe('');
+    });
+
+    it('clears a leftover credential on /login itself', async () => {
+        const res = await middleware(request('/login', loopState));
+
+        expect(res.status).toBe(200);
+        expect(res.cookies.get('vp_browser_token')?.value).toBe('');
+    });
+
+    it('leaves a renewable session alone on /login', async () => {
+        // An expired JWT with a live refresh token is a signed-in user, not a
+        // loop. The widget bounces them to `/`, which refreshes in place.
+        const res = await middleware(
+            request('/login', { __session: await sessionJwt(-60), vp_refresh: 'vpr_live' }),
+        );
+
+        expect(res.cookies.get('vp_refresh')).toBeUndefined();
+        expect(refreshServerSession).not.toHaveBeenCalled();
+    });
+
+    it('sets no cookies for a genuinely signed-out visitor', async () => {
+        const res = await middleware(request('/login'));
+
+        expect(res.cookies.get('vp_browser_token')).toBeUndefined();
+        expect(res.cookies.get('__session')).toBeUndefined();
     });
 });
 
