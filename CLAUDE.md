@@ -196,6 +196,7 @@ Read these architectural and setup documents to understand different parts of th
 *   **Credential Collapse (retired the opaque `vps_` browser token)**: Read `specs/auth-credential-collapse.md` (**complete** — all phases shipped 2026-08-12; `specs/auth-architecture.md` is authoritative for the resulting model. Kept for the argument, two open design questions, and why there is no `apps/auth`)
 
 ### 3. Future & Deferred Designs (Not yet fully implemented)
+*   **Stripe Billing (making Creator Pro purchasable)**: Read `specs/future/billing-stripe.md`
 *   **Android Call-Killer & Contacts CRM App**: Read `specs/future/mobile-app.md`
 *   **Contact Creation (naming callers + manual contacts)**: Read `specs/future/contact-creation.md`
 *   **Cloud Call Routing (CFU capture-all + SIP/DID identity)**: Read `specs/future/cloud-call-routing.md`

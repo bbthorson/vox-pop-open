@@ -3,6 +3,19 @@
 import { Lock } from 'lucide-react';
 import type { FeatureId } from 'shared/types/features';
 import { cn } from '@vox-pop/ui/lib/utils';
+import { APP_CONFIG } from '@vox-pop/web-api/config/app';
+
+/**
+ * The pricing page is on the **marketing apex** (`voxpop.audio`, apps/public,
+ * Astro) — not on this origin. apps/web runs on `inbox.voxpop.audio` and has no
+ * `/pricing` route, so a relative `/pricing` href 404s in production while
+ * looking perfectly fine in review.
+ *
+ * Same class of mistake as the retired `prompts.voxpop.audio` note in
+ * `config/app.ts`: a relative link that silently points at a dead path once the
+ * apps sit on separate hosts.
+ */
+const PRICING_URL = `${APP_CONFIG.PUBLIC_BASE_URL}/pricing`;
 
 /**
  * The one upsell surface every tier gate renders.
@@ -85,7 +98,7 @@ export function FeatureUpsell({ feature, variant = 'card', className }: FeatureU
                 <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
                 <span>
                     {copy.title} is a{' '}
-                    <a href="/pricing" className="font-medium text-primary hover:underline">
+                    <a href={PRICING_URL} className="font-medium text-primary hover:underline">
                         Creator Pro
                     </a>{' '}
                     feature.
@@ -108,7 +121,7 @@ export function FeatureUpsell({ feature, variant = 'card', className }: FeatureU
             <h4 className="text-sm font-semibold">{copy.title}</h4>
             <p className="text-sm text-muted-foreground leading-relaxed">{copy.body}</p>
             <a
-                href="/pricing"
+                href={PRICING_URL}
                 className="inline-block text-sm font-medium text-primary hover:underline"
             >
                 See plans →
