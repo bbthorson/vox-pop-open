@@ -99,6 +99,15 @@ const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, cla
       atproto_token_missing: 'Bluesky sign-in timed out. Please try again.',
       atproto_signin_failed: 'Bluesky sign-in failed. Please try again.',
       atproto_invalid_state: 'Bluesky sign-in could not be verified. Please try again.',
+      // Bluesky authenticated you fine; issuing the session afterwards did not.
+      // Named separately because the recovery is different — retrying the same
+      // second will fail the same way, and the cause is server-side (typically
+      // apps/web and the BFF briefly disagreeing about the session contract
+      // mid-deploy), not anything the user did.
+      atproto_session_mint_failed:
+        'Signed in with Bluesky, but we could not start your session. Please try again in a moment.',
+      atproto_misconfig:
+        'Signed in with Bluesky, but this app is misconfigured and cannot start a session.',
     };
     setGlobalError(messages[paramError] ?? 'Sign-in error. Please try again.');
   }, [paramError]);

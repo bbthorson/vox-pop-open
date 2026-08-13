@@ -6,6 +6,31 @@ on:
   pull_request:
     branches: [ "master" ]
 
+# Stop paying for runs nobody will read.
+#
+# This workflow had no concurrency group, so every push to a PR branch started a
+# full run and none of the superseded ones were cancelled — push three times to a
+# branch and three complete runs go to completion, two of them answering a
+# question about code that no longer exists. Measured over 9–12 Aug: 8 of 60 runs
+# (13%) were still executing when a newer run on the same branch started, at a
+# ~10-minute median. On a private repo every one of those minutes is billable,
+# and in August they contributed to exhausting the account's Actions quota, which
+# blocked BOTH Cloud Run deploy workflows for four days and shipped a login
+# outage (see the note in deploy-bff.yml).
+#
+# `cancel-in-progress` is deliberately CONDITIONAL, and the condition is the
+# important half. Cancelling a superseded PR run discards a stale answer. On
+# `master` it would discard the post-merge verification itself — the only thing
+# that checks what actually landed — so master runs queue behind each other
+# instead. A blanket `cancel-in-progress: true` here would save a little more
+# and quietly remove the check that matters most.
+#
+# `github.ref` is `refs/pull/<n>/merge` for a pull_request event, so PRs never
+# share a group with each other or with master.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -46,7 +71,35 @@ jobs:
     - name: Build BFF (mirrors the Cloud Run Dockerfile, clean workspace)
       run: npm run build -w @vox-pop/api
 
-    - name: Build apps/web (mirrors the App Hosting build)
+    # ⚠️ master-only since the Cloudflare cutover. Read this before restoring it
+    # to the PR path — the reason is a change of host, not a cost cut for its own
+    # sake.
+    #
+    # `npm run build` is the APP HOSTING build, and App Hosting has not served
+    # `inbox.voxpop.audio` since the Phase 4 DNS cutover on 2026-08-10. The
+    # backend is deliberately still running as the ROLLBACK path (runbook Phase
+    # 5), which is exactly why this step is kept rather than deleted: a rollback
+    # target that has silently stopped building is not a rollback target. But it
+    # is no longer a production build path, and paying ~4 minutes on every PR to
+    # verify a standby is what a monorepo CI looks like right before it exhausts
+    # its minutes.
+    #
+    # What this does NOT give up: the two things this step was added for are both
+    # still covered on every PR.
+    #   - "does a production build work from a bare `npm ci`" — the BFF build
+    #     above still runs first, from the same clean workspace, which is the
+    #     ordering the comment block above insists on.
+    #   - "do bare `@vox-pop/shared` imports resolve through `exports` into
+    #     `dist/`" (the #825 failure) — `cloudflare-web-build` runs `build:cf`,
+    #     which runs `build:packages:web` and then `next build` against the same
+    #     package `exports`. That job is now the one gating the LIVE deploy path,
+    #     which is the right place for the gate to sit.
+    #
+    # Restore this to every event if App Hosting is ever promoted back to serving
+    # traffic, or if Phase 6 decommissions it (at which point delete the step
+    # instead — a build check for a host that no longer exists is pure cost).
+    - name: Build apps/web (mirrors the App Hosting build — rollback path)
+      if: github.event_name == 'push'
       run: npm run build
 
     - name: Run Lint
@@ -103,7 +156,16 @@ jobs:
     #
     # So read this step's log, don't just read its colour: the baseline is
     # "18/19 checks passed". Anything below that is new, and worth fixing.
+    # master-only, for the same reason it is `continue-on-error`: this step
+    # cannot fail a build, so running it on a PR spends minutes on a signal
+    # nobody is gated by. `npx --yes` also downloads expo-doctor on every single
+    # run — it is not a lockfile dependency, so there is nothing for
+    # `setup-node`'s npm cache to hit.
+    #
+    # Advisory checks belong where someone actually reads them, which is the
+    # merge, not the sixth push to a branch.
     - name: Expo doctor (mobile)
+      if: github.event_name == 'push'
       run: npx --yes expo-doctor
       working-directory: apps/mobile
       continue-on-error: true

@@ -302,3 +302,50 @@ export const VerifyOtpResponseSchema = z.object({
 });
 export type VerifyOtpResponse = z.infer<typeof VerifyOtpResponseSchema>;
 
+/**
+ * Response codec for the BFF's `POST /api/v1/system/auth/session` and its
+ * `/refresh` sibling — the wire contract between apps/web's server and the BFF.
+ *
+ * ## Why this exists, in one sentence
+ *
+ * Credential collapse renamed these fields (`sessionJwt` → `accessToken`,
+ * `sessionExpiresAt` → `accessExpiresAt`) in the same commit on both sides of a
+ * boundary between two **independently deployed** services, and nothing checked
+ * the shape at runtime — so when apps/web shipped ahead of the BFF, every login
+ * read `accessToken` off a body that still said `sessionJwt`, got `undefined`,
+ * and wrote an **empty `__session` cookie**. The login reported success, the RSC
+ * gate then refused the empty credential, and the user bounced back to /login
+ * with no error anywhere.
+ *
+ * Note precisely what let that through: apps/web *did* guard the response, but
+ * on `refreshToken` — a field both the old and new shapes carry — so the guard
+ * passed while the field that actually matters was missing. A hand-written
+ * check on one field is not a shape check, which is the entire argument for
+ * putting the codec here instead.
+ *
+ * `VerifyOtpResponseSchema` above records the same failure from the other
+ * direction (a codec that existed but drifted). The lesson is identical and
+ * bears repeating: **the BFF's route and this schema must move together**, and
+ * the thing that enforces it is that both ends now parse against this object.
+ */
+export const SessionMintResponseSchema = z.object({
+  /**
+   * The session JWT. `min(1)` is the load-bearing part — an absent or empty
+   * access token is precisely the state that must fail loudly at the mint
+   * rather than silently become a cookie.
+   */
+  accessToken: z.string().min(1),
+  /** ISO 8601 expiry of `accessToken`. Creator tier: 15 minutes out. */
+  accessExpiresAt: z.string().min(1),
+  /**
+   * Optional on the wire because the responder tier has none (`SESSION_POLICY`
+   * sets `refreshTtlSeconds: null`). apps/web is always a creator and checks
+   * for it separately; the schema says what the endpoint says.
+   */
+  refreshToken: z.string().min(1).optional(),
+  refreshExpiresAt: z.string().min(1).optional(),
+  /** Which privilege tier both tokens were minted for. */
+  audience: z.enum(['creator', 'responder']).optional(),
+});
+export type SessionMintResponse = z.infer<typeof SessionMintResponseSchema>;
+

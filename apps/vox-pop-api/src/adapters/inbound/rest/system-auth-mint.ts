@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { SessionMintResponseSchema, type SessionMintResponse } from 'shared/api-codecs';
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
 import { revokeRefreshTokenFamily } from '../../outbound/firebase/refresh-tokens.js';
 import { issueSession, renewSession, type IssuedSession } from '../../../lib/identity/issue-session.js';
@@ -74,20 +75,32 @@ const app = new Hono();
  * `refreshToken` is **optional**, and callers must treat it that way. Responder
  * sessions have none: that tier gets a 12-hour access token and re-authenticates
  * when it ends. See `SESSION_POLICY` in `@vox-pop/shared`.
+ *
+ * The shape is `SessionMintResponseSchema` from `@vox-pop/shared` rather than a
+ * local interface. It was a local interface, and apps/web had a second one that
+ * agreed with it — until credential collapse renamed the fields here and
+ * apps/web deployed first. Both files typechecked throughout; the mismatch
+ * existed only on the wire, where nothing was looking.
  */
-interface SessionResponse {
-    accessToken: string;
-    accessExpiresAt: string;
-    /** Absent for tiers with no renewal — see above. */
-    refreshToken?: string;
-    refreshExpiresAt?: string;
-    /** Which privilege tier these were minted for. */
-    audience: string;
-}
+type SessionResponse = SessionMintResponse;
 
-/** Project an `IssuedSession` onto the wire. */
+/**
+ * Project an `IssuedSession` onto the wire, and check it against the contract
+ * before it leaves.
+ *
+ * Parsing our *own* output looks redundant and is not: this is the point where
+ * a field rename becomes invisible to everything in this repo. The type system
+ * cannot see across the HTTP boundary, so without this the only thing standing
+ * between a renamed field and a total login outage is that someone remembered
+ * to edit apps/web in the same commit — which is exactly what did not survive
+ * a two-service deploy.
+ *
+ * Throwing is right: a response that does not satisfy the contract cannot be
+ * made useful by sending it, and a 500 here is a loud, greppable failure at the
+ * source instead of an empty cookie discovered three hops away in a browser.
+ */
 function toSessionResponse(session: IssuedSession): SessionResponse {
-    return {
+    return SessionMintResponseSchema.parse({
         accessToken: session.accessToken,
         accessExpiresAt: session.accessExpiresAt.toISOString(),
         audience: session.audience,
@@ -97,7 +110,7 @@ function toSessionResponse(session: IssuedSession): SessionResponse {
                   refreshExpiresAt: session.refreshExpiresAt.toISOString(),
               }
             : {}),
-    };
+    });
 }
 
 const SessionMintRequestSchema = z.object({

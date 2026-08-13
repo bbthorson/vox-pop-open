@@ -53,7 +53,7 @@ const FRESH_PAIR = {
     accessExpiresAt: new Date(Date.now() + 900_000).toISOString(),
     refreshToken: 'vpr_new',
     refreshExpiresAt: new Date(Date.now() + 432_000_000).toISOString(),
-    audience: 'creator',
+    audience: 'creator' as const,
 };
 
 /**

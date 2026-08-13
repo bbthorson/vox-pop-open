@@ -3,6 +3,7 @@ import {
     SESSION_COOKIE_NAME,
     SESSION_DURATION_SECONDS,
 } from '@vox-pop/web-api/constants';
+import { SessionMintResponseSchema, type SessionMintResponse } from 'shared/api-codecs';
 import type { NextResponse } from 'next/server';
 
 /**
@@ -91,7 +92,7 @@ function systemCallConfig(): { base: string; systemToken: string } {
     return { base: base.replace(/\/$/, ''), systemToken };
 }
 
-async function systemPost<T>(path: string, body: unknown, reason: string): Promise<T> {
+async function systemPost(path: string, body: unknown, reason: string): Promise<unknown> {
     const { base, systemToken } = systemCallConfig();
 
     let res: Response;
@@ -116,11 +117,53 @@ async function systemPost<T>(path: string, body: unknown, reason: string): Promi
         throw new ServerLoginError(reason, `${path} returned ${res.status}`);
     }
 
-    const json = (await res.json().catch(() => null)) as { data?: T } | null;
+    const json = (await res.json().catch(() => null)) as { data?: unknown } | null;
     if (!json?.data) {
         throw new ServerLoginError(reason, `${path} returned a malformed envelope`);
     }
     return json.data;
+}
+
+/**
+ * Parse a credential-issuing response, or refuse it.
+ *
+ * ## This is the check whose absence caused a total login outage
+ *
+ * The envelope check above proves only that *something* came back under `data`.
+ * It cannot tell an access token from a differently-named one, and the two
+ * services on either side of this call deploy separately — so "the BFF is
+ * running a different version of this contract" is a normal, expected state
+ * during any rollout, not an exotic one.
+ *
+ * When credential collapse renamed `sessionJwt` → `accessToken` and apps/web
+ * shipped first, the untyped cast that used to stand here handed back an object
+ * whose `accessToken` was `undefined`. That became an empty `__session` cookie,
+ * the login reported success, and the RSC gate bounced the user to /login — a
+ * silent lockout with a healthy-looking refresh token keeping `decideSession`
+ * from ever concluding "signed out". A shape mismatch has to be an error at the
+ * call, because every layer downstream of here is built to trust the credential
+ * it is handed.
+ *
+ * Throwing `ServerLoginError` is what makes it visible: the AT Protocol callback
+ * turns it into `/login?error=atproto_session_mint_failed`, which the sign-in
+ * widget renders as an actual message.
+ */
+function parseSessionResponse(data: unknown, path: string, reason: string): SessionResponse {
+    const parsed = SessionMintResponseSchema.safeParse(data);
+    if (!parsed.success) {
+        console.error('[auth] system call returned an unrecognised session shape', {
+            path,
+            // Field names only — never the values, which are credentials.
+            got: data && typeof data === 'object' ? Object.keys(data) : typeof data,
+            issues: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`),
+        });
+        throw new ServerLoginError(
+            reason,
+            `${path} returned a session shape this build does not understand — ` +
+                'the BFF is probably running a different version of the auth contract',
+        );
+    }
+    return parsed.data;
 }
 
 /** What a completed login yields: one access credential, one way to renew it. */
@@ -142,18 +185,17 @@ export interface ServerLoginCredentials {
 /**
  * Wire shape of `POST /api/v1/system/auth/session` and its refresh sibling.
  *
+ * Derived from `SessionMintResponseSchema` in `shared/api-codecs` rather than
+ * declared here, so the type and the runtime check cannot disagree — a
+ * hand-written interface next to an unvalidated cast is exactly how the field
+ * rename that broke login typechecked cleanly on both sides.
+ *
  * `refreshToken` is optional because the BFF's responder tier has none — that
  * tier gets a 12-hour access token and re-authenticates. apps/web is always a
  * creator, so it always gets one, but the type says what the endpoint says
  * rather than what this caller happens to receive.
  */
-export interface SessionResponse {
-    accessToken: string;
-    accessExpiresAt: string;
-    refreshToken?: string;
-    refreshExpiresAt?: string;
-    audience?: string;
-}
+export type SessionResponse = SessionMintResponse;
 
 /**
  * uid → (session JWT, refresh token).
@@ -185,9 +227,10 @@ export interface SessionResponse {
  * which is the mobile login path and does not go through this function.
  */
 export async function completeServerLogin(uid: string): Promise<ServerLoginCredentials> {
-    const session = await systemPost<SessionResponse>(
-        '/api/v1/system/auth/session',
-        { uid, audience: 'creator' },
+    const path = '/api/v1/system/auth/session';
+    const session = parseSessionResponse(
+        await systemPost(path, { uid, audience: 'creator' }, 'session_mint_failed'),
+        path,
         'session_mint_failed',
     );
 
@@ -224,10 +267,16 @@ export async function completeServerLogin(uid: string): Promise<ServerLoginCrede
 export async function refreshServerSession(
     refreshToken: string,
 ): Promise<SessionResponse | null> {
+    const path = '/api/v1/system/auth/session/refresh';
     try {
-        return await systemPost<SessionResponse>(
-            '/api/v1/system/auth/session/refresh',
-            { refreshToken },
+        // Validated for the same reason the mint is, and it matters more here:
+        // an unvalidated renewal rewrites the session cookie on every document
+        // navigation, so a shape mismatch would overwrite a *live* credential
+        // with an empty one and keep doing it. Null routes the caller to
+        // `bounceToLogin`, which clears both cookies and ends the loop.
+        return parseSessionResponse(
+            await systemPost(path, { refreshToken }, 'refresh_failed'),
+            path,
             'refresh_failed',
         );
     } catch (err) {
