@@ -138,6 +138,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         params.delete('replyId');
         params.delete('person');
         params.delete('q');
+        // `promptId` is the Prompts tab's selection, exactly as `replyId` is the
+        // Inbox's and `person` is Relationships'. It has to be dropped for the
+        // same reason they are — and specifically because the Inbox ALSO reads
+        // it, as its prompt *filter*. Leaving it behind meant the post-publish
+        // landing (`/?tab=prompts&promptId=<new>&share=1`) silently handed the
+        // Inbox a filter pinned to a brand-new prompt, so tapping Inbox showed
+        // an empty feed and every real reply looked lost.
+        params.delete('promptId');
         // The post-publish share signal is one-shot and belongs to the prompt
         // that was just created — a deliberate tab tap has moved on from it.
         params.delete('share');

@@ -101,6 +101,7 @@ apps/web/public/sw.js
 !/scripts/preflight.mjs
 !/scripts/check-markdown-links.mjs
 !/scripts/check-firestore-index-diff.mjs
+!/scripts/grant-tier.mjs
 
 # log files
 *.log

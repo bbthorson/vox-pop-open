@@ -206,6 +206,7 @@ Read these architectural and setup documents to understand different parts of th
 
 ### 4. Setup, Operations & Health
 *   **Local Dev Stack Configuration**: Read `docs/local-dev.md`
+*   **Deploying the BFF / telephony by hand (when Actions is blocked)**: Read `docs/manual-bff-deploy.md`
 *   **apps/mobile off the Firebase client SDK (identity phase 4, executed)**: Read `docs/mobile-identity-cutover.md` (§ 2 was reversed by credential collapse — read the banner first)
 *   **apps/web → Cloudflare Workers cutover (planned, not executed)**: Read `docs/apps-web-cloudflare-cutover.md`
 *   **Feature Catalog (what exists, where, and what's paid)**: Read `docs/features.yaml`, and `docs/features/<id>.md` for any gated one

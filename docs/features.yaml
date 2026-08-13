@@ -287,7 +287,8 @@
   description: Your public page listing live prompts and letting anyone reply.
   layer: client
   surfaces:
-    - apps/public/src/app
+    - apps/public/src/pages/[handle]/index.astro
+    - apps/public/src/pages/[handle]/[promptId].astro
   status: shipped
   paid: false
   ties_into: [prompts.authoring, identity.atproto]

@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PromptView } from 'shared/types/views';
 import { WorkspaceLayout } from '@/components/layout/WorkspaceLayout';
 import { useDashboardData } from '@/hooks/use-dashboard-data';
+import { useDashboardTab } from '@/contexts/DashboardTabContext';
 import { useUrlSyncedSelection } from '@/hooks/use-url-synced-selection';
 import { PromptListPanel } from './panels/PromptListPanel';
 import { PromptDetailPanel } from './panels/PromptDetailPanel';
@@ -37,7 +38,24 @@ export function PromptsTab({
     activePromptId: initialPromptId,
     justPublished = false,
 }: PromptsTabProps) {
-    const [selectedPromptId, setSelectedPromptId] = useUrlSyncedSelection('promptId', initialPromptId ?? null);
+    const [selectedPromptId, setSelectedPromptId, resetPromptSelection] =
+        useUrlSyncedSelection('promptId', initialPromptId ?? null);
+
+    // Reset-to-list on bottom-nav tab tap, mirroring RepliesTab. `switchTab`
+    // strips `?promptId=` from the URL, so without this the selection state and
+    // the URL disagree — the detail pane would stay open on a URL that no longer
+    // deep-links it. `resetPromptSelection` is the URL-silent setter, since
+    // `switchTab` already did the URL half. The mount-skip guard is what keeps a
+    // direct deep-link (`/?tab=prompts&promptId=xyz`) from being cleared on
+    // first paint — including the post-publish landing that carries the share
+    // callout.
+    const { resetNonce } = useDashboardTab();
+    const seenNonceRef = useRef(resetNonce);
+    useEffect(() => {
+        if (resetNonce === seenNonceRef.current) return;
+        seenNonceRef.current = resetNonce;
+        resetPromptSelection();
+    }, [resetNonce, resetPromptSelection]);
 
     // Which prompt (if any) should lead with the post-publish share callout.
     // Bound to an ID rather than a bare boolean so navigating to a *different*

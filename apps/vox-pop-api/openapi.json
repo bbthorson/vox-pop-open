@@ -2300,7 +2300,7 @@
                                     "business",
                                     "enterprise"
                                   ],
-                                  "default": "business"
+                                  "default": "free"
                                 },
                                 "stripeCustomerId": {
                                   "type": "string"
@@ -2597,7 +2597,7 @@
                                 "business",
                                 "enterprise"
                               ],
-                              "default": "business"
+                              "default": "free"
                             },
                             "stripeCustomerId": {
                               "type": "string"
@@ -4195,7 +4195,7 @@
                                 "business",
                                 "enterprise"
                               ],
-                              "default": "business"
+                              "default": "free"
                             },
                             "stripeCustomerId": {
                               "type": "string"
@@ -4618,7 +4618,7 @@
                                 "business",
                                 "enterprise"
                               ],
-                              "default": "business"
+                              "default": "free"
                             },
                             "stripeCustomerId": {
                               "type": "string"
@@ -5023,7 +5023,7 @@
                                   "business",
                                   "enterprise"
                                 ],
-                                "default": "business"
+                                "default": "free"
                               },
                               "stripeCustomerId": {
                                 "type": "string"
@@ -5337,7 +5337,7 @@
                                 "business",
                                 "enterprise"
                               ],
-                              "default": "business"
+                              "default": "free"
                             },
                             "stripeCustomerId": {
                               "type": "string"
@@ -10159,7 +10159,8 @@
                           "enum": [
                             "free",
                             "creator_pro"
-                          ]
+                          ],
+                          "default": "free"
                         },
                         "showBlueskyPublicly": {
                           "type": "boolean"
@@ -13522,7 +13523,7 @@
                                         "business",
                                         "enterprise"
                                       ],
-                                      "default": "business"
+                                      "default": "free"
                                     },
                                     "stripeCustomerId": {
                                       "type": "string"
@@ -17327,7 +17328,8 @@
                                     "enum": [
                                       "free",
                                       "creator_pro"
-                                    ]
+                                    ],
+                                    "default": "free"
                                   },
                                   "showBlueskyPublicly": {
                                     "type": "boolean"
@@ -17426,7 +17428,8 @@
                                   "pending",
                                   "complete",
                                   "error",
-                                  "skipped_too_short"
+                                  "skipped_too_short",
+                                  "gated"
                                 ]
                               }
                             },
@@ -18817,7 +18820,8 @@
                                     "enum": [
                                       "free",
                                       "creator_pro"
-                                    ]
+                                    ],
+                                    "default": "free"
                                   },
                                   "showBlueskyPublicly": {
                                     "type": "boolean"
@@ -18916,7 +18920,8 @@
                                   "pending",
                                   "complete",
                                   "error",
-                                  "skipped_too_short"
+                                  "skipped_too_short",
+                                  "gated"
                                 ]
                               }
                             },
@@ -19713,7 +19718,8 @@
                                     "enum": [
                                       "free",
                                       "creator_pro"
-                                    ]
+                                    ],
+                                    "default": "free"
                                   },
                                   "showBlueskyPublicly": {
                                     "type": "boolean"
@@ -19812,7 +19818,8 @@
                                   "pending",
                                   "complete",
                                   "error",
-                                  "skipped_too_short"
+                                  "skipped_too_short",
+                                  "gated"
                                 ]
                               }
                             },
@@ -20546,7 +20553,8 @@
                               "enum": [
                                 "free",
                                 "creator_pro"
-                              ]
+                              ],
+                              "default": "free"
                             },
                             "showBlueskyPublicly": {
                               "type": "boolean"
@@ -20645,7 +20653,8 @@
                             "pending",
                             "complete",
                             "error",
-                            "skipped_too_short"
+                            "skipped_too_short",
+                            "gated"
                           ]
                         }
                       },

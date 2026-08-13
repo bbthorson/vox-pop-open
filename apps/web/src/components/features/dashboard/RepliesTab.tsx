@@ -115,6 +115,15 @@ export function RepliesTab({
         // `switchTab` already stripped `?q=` from the URL, so — like
         // `resetReplySelection` — this writes state only.
         setSearchQueryState('');
+        // Drop the prompt filter too. It is the only filter `switchTab` strips
+        // from the URL, because it's the only one this tab does not exclusively
+        // own — `promptId` is also the Prompts tab's *selection*, and this tab
+        // is mounted (hidden) the whole time, seeded from whatever `?promptId=`
+        // the page landed on. Post-publish that is a brand-new prompt with zero
+        // replies, so without this the first tap on Inbox showed an empty feed.
+        // Status/readStatus are deliberately NOT reset: those are the Inbox's
+        // own durable, shareable filters and `switchTab` leaves them on the URL.
+        setFilters((prev) => (prev.promptId === null ? prev : { ...prev, promptId: null }));
         listScrollRef.current?.scrollTo({ top: 0 });
     }, [resetNonce, resetReplySelection]);
 

@@ -12,17 +12,28 @@ vi.mock('@vox-pop/web-auth/components/auth/use-authenticated-api', () => ({
 
 // Data hooks are not under test here — this file is about what RepliesTab
 // writes to the URL and reads back off it.
+// Records every filter object the feed hook is called with, so a test can
+// assert what the tab actually ASKED the API for — the empty-inbox bug was
+// invisible in the rendered output (an empty feed looks like an empty feed).
+const feedFilterCalls: Array<{ promptId?: string | null }> = [];
 vi.mock('@/hooks/use-reply-feed', () => ({
-    useReplyFeed: () => ({
-        replies: [],
-        isLoading: false,
-        isError: false,
-        refetch: vi.fn(),
-        isFetchingNextPage: false,
-        hasNextPage: false,
-        fetchNextPage: vi.fn(),
-    }),
+    useReplyFeed: (filters: { promptId?: string | null }) => {
+        feedFilterCalls.push(filters);
+        return {
+            replies: [],
+            isLoading: false,
+            isError: false,
+            refetch: vi.fn(),
+            isFetchingNextPage: false,
+            hasNextPage: false,
+            fetchNextPage: vi.fn(),
+        };
+    },
 }));
+
+/** The `promptId` the feed hook was most recently asked to filter on. */
+const lastFeedPromptId = () =>
+    feedFilterCalls[feedFilterCalls.length - 1]?.promptId ?? null;
 vi.mock('@/hooks/use-reply-search', () => ({
     useReplySearch: () => ({ searchResults: [], isSearching: false, isSearchMode: false }),
 }));
@@ -72,7 +83,7 @@ function makePrompts(): PromptView[] {
 }
 
 function renderTab(
-    props: { initialSearchQuery?: string } = {},
+    props: { initialSearchQuery?: string; initialPromptId?: string | null } = {},
     resetNonce = 0,
 ) {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -146,6 +157,33 @@ describe('RepliesTab URL coherence', () => {
         rerenderWithNonce(1);
 
         expect(searchInput().value).toBe('');
+    });
+
+    // The post-publish empty-inbox bug. `?promptId=` is the Prompts tab's
+    // SELECTION, but this tab (mounted the whole time, just hidden) reads the
+    // same param as its prompt FILTER. Creating a prompt lands on
+    // `/?tab=prompts&promptId=<new>&share=1`, so the Inbox came up silently
+    // pinned to a prompt that by definition has no replies yet — tapping Inbox
+    // showed an empty feed and every real reply looked lost.
+    describe('the prompt filter is not inherited from the Prompts tab selection', () => {
+        it('seeds the filter from a server-passed promptId (the deep-link case)', () => {
+            renderTab({ initialPromptId: 'p-new' });
+            // Deep-linking `/?tab=inbox&promptId=p-new` IS a legitimate filtered
+            // inbox view, so the seed itself is correct and must be preserved.
+            expect(lastFeedPromptId()).toBe('p-new');
+        });
+
+        it('drops the inherited prompt filter on a tab-tap reset', () => {
+            const { rerenderWithNonce } = renderTab({ initialPromptId: 'p-new' });
+            expect(lastFeedPromptId()).toBe('p-new');
+
+            // Tapping Inbox after publishing: `switchTab` strips `?promptId=`
+            // from the URL and bumps the nonce. The feed must follow, or it
+            // keeps querying for the brand-new prompt's (empty) replies.
+            rerenderWithNonce(1);
+
+            expect(lastFeedPromptId()).toBeNull();
+        });
     });
 
     // R8: filter writes used to be replaceState, so no two history entries

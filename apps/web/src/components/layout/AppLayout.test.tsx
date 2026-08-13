@@ -104,7 +104,7 @@ describe('AppLayout', () => {
   it('switchTab clears selection params and bumps resetNonce (reset to list)', () => {
     vi.mocked(usePathname).mockReturnValue('/');
     vi.mocked(useSelectedLayoutSegments).mockReturnValue(['(dashboard)']);
-    window.history.replaceState(null, '', '/?tab=relationships&replyId=r1&person=p1');
+    window.history.replaceState(null, '', '/?tab=relationships&replyId=r1&person=p1&promptId=q1');
 
     render(<AppLayout><TabProbe /></AppLayout>);
     expect(screen.getByTestId('reset-nonce').textContent).toBe('0');
@@ -117,6 +117,11 @@ describe('AppLayout', () => {
     // (#4), so switching to Inbox writes `tab=inbox` (no longer stripped).
     expect(window.location.search).not.toContain('replyId');
     expect(window.location.search).not.toContain('person');
+    // `promptId` is the Prompts tab's selection AND the Inbox's prompt filter.
+    // Leaving it on the URL is what made the post-publish landing
+    // (`?tab=prompts&promptId=<new>&share=1`) hand the Inbox a filter pinned to
+    // a prompt with no replies yet, so the feed came up empty.
+    expect(window.location.search).not.toContain('promptId');
     expect(window.location.search).not.toContain('tab=relationships');
     expect(window.location.search).toContain('tab=inbox');
   });
