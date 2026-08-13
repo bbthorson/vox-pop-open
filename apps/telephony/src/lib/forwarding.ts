@@ -91,8 +91,20 @@ function readConfigRequest(auth: ForwardingAuth) {
           };
 }
 
+/** The viewer facts telephony needs from the BFF: who they are, what they pay for. */
+export interface ResolvedViewer {
+    uid: string;
+    /**
+     * Account tier from `ProfileViewSelfSchema`. Absent on legacy docs, which
+     * the shared schema documents as "treat missing as free" — so this
+     * normalises to `'free'` rather than staying optional. Fail-closed is the
+     * right default for a gate that guards recurring spend.
+     */
+    tier: 'free' | 'creator_pro';
+}
+
 /**
- * Resolve the viewer's uid from their bearer, by asking the BFF.
+ * Resolve the viewer's uid and tier from their bearer, by asking the BFF.
  *
  * Telephony cannot decode the token itself (no firebase-admin — see
  * `middleware/user-bearer.ts`), and it must NOT accept a uid supplied by the
@@ -101,16 +113,23 @@ function readConfigRequest(auth: ForwardingAuth) {
  * user mark someone else's forwarding `verified` + `enabled`. The BFF does
  * verify the token, so asking it is the only way to get a uid we can trust.
  *
+ * The same reasoning covers `tier`: the phone-ingress gate decides whether to
+ * spend money, so it cannot read the tier from anything the caller sends. It
+ * rides along on this call for free — `GET /users/me` already returns the whole
+ * self profile, and the tier was previously parsed and dropped on the floor.
+ *
  * Returns null when the token is valid but no profile exists yet (signed in,
  * not onboarded) — `GET /users/me` models that as 200-with-null, not 404. An
  * invalid/expired token surfaces as `ApiClientError` with status 401.
  */
-export async function resolveViewerUid(bearer: string): Promise<string | null> {
-    const res = await apiRequest<{ success: boolean; data: { id: string } | null }>(
-        '/api/v1/users/me',
-        { auth: { mode: 'user', bearer } },
-    );
-    return res.data?.id ?? null;
+export async function resolveViewer(bearer: string): Promise<ResolvedViewer | null> {
+    const res = await apiRequest<{
+        success: boolean;
+        data: { id: string; tier?: 'free' | 'creator_pro' } | null;
+    }>('/api/v1/users/me', { auth: { mode: 'user', bearer } });
+    const profile = res.data;
+    if (!profile?.id) return null;
+    return { uid: profile.id, tier: profile.tier ?? 'free' };
 }
 
 /**

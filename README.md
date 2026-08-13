@@ -56,7 +56,7 @@ apps/vox-pop-api (Hono BFF Gateway) ──HTTP──► api.antiphony.dev (Antip
 - **Web UI:** Next.js (App Router), React, Tailwind, Shadcn/UI (`apps/web` / `apps/public`).
 - **Embed Widget:** Vite SPA (`apps/embed`) + React component primitives (`packages/embed-ui`).
 - **Backend services:** Firebase (Auth, Firestore, Storage, Cloud Functions).
-- **AI Triggers:** Google Gemini 1.5 Flash (transcription, summarization in `functions/`).
+- **AI Enrichment:** Google Gemini 3.1 Flash (`gemini-3.1-flash-lite-preview` in `apps/vox-pop-api`).
 - **Logging:** pino (`apps/vox-pop-api`), Winston (`apps/web`).
 - **Validation:** Zod schemas and request/response codecs defined in `packages/shared` (`@vox-pop/shared`).
 - **Testing:** Vitest (unit + integration), Playwright (E2E).

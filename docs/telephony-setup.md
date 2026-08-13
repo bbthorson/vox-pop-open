@@ -1,5 +1,11 @@
 # Telephony setup — pointing a phone at Vox Pop voicemail
 
+> **Feature gate:** setting up phone ingress requires a `creator_pro` account.
+> `POST /users/me/call-forwarding` and its `/verify` companion return 403
+> `TIER_REQUIRED` for free accounts — **both** the shared-number and dedicated-number
+> paths, because per-minute PSTN and per-call Lookup charges apply either way. Reading and
+> deleting an existing config stay open. See [`docs/feature-gates.md`](feature-gates.md).
+
 How a phone call becomes a reply in a creator's inbox, and what you configure to
 make it happen. The inbound path is wired end-to-end as of PR-E4 (Twilio calls
 telephony directly, authenticated by request signature); see **Deploy
@@ -7,13 +13,21 @@ prerequisites** for the two things ops must set before a real call works.
 
 ---
 
-## The intended end-to-end flow (free tier — "forward my phone")
+> ## ⚠️ Two different things are called "tier" on this page
+>
+> - **Account tier** — `free` / `creator_pro`, the plan the creator pays for. This is what the gate checks.
+> - **Record tier** — the `tier: 'free' | 'paid'` field on `CallForwardingConfig` and in the setup request body. It means **shared number vs dedicated number** and says nothing about billing.
+>
+> Both flows below need a `creator_pro` **account**. The headings distinguish them by
+> *number* — shared vs dedicated — which is the distinction that actually varies.
 
-This is the model the code targets. "Free tier" = one **shared** Vox Pop Twilio
+## The intended end-to-end flow (shared number — "forward my phone")
+
+This is the model the code targets. The **shared** path uses one Vox Pop Twilio
 number (`TWILIO_PHONE_NUMBER`, currently `+12628103616`) that many creators
 forward their personal line to; the caller's original number rides along as
 Twilio's `ForwardedFrom`, and that's how one shared number fans out to the right
-inbox.
+inbox. It sends `tier: 'free'` in the setup body — the record tier, not the plan.
 
 1. **Creator registers their number in the app.** Settings → call-forwarding
    (the `CallForwardingSetup` flow) posts to the telephony service
@@ -43,11 +57,13 @@ inbox.
    hung off that prompt** — which is exactly what surfaces in the creator's
    inbox. First-time callers also get an SMS invite.
 
-**Paid tier** is the same picture with one difference: the creator gets a
-**dedicated** Twilio number (no forwarding, no `ForwardedFrom`); callers dial it
-directly and `findUserByDedicatedNumber(Called)` resolves the creator.
+**The dedicated-number path** (`tier: 'paid'` in the setup body) is the same picture with
+one difference: the creator gets their own Twilio number (no forwarding, no
+`ForwardedFrom`); callers dial it directly and `findUserByDedicatedNumber(Called)` resolves
+the creator. Note this path is **also** behind the `TELEPHONY_DEDICATED_NUMBERS_ENABLED`
+kill-switch, which is off — so it currently 503s even for a paying account.
 
-### Carrier call-forwarding codes (free tier, step 2)
+### Carrier call-forwarding codes (shared number, step 2)
 
 Dial once from the creator's phone. These are the common US GSM codes; they vary
 by carrier, so confirm with the specific carrier:

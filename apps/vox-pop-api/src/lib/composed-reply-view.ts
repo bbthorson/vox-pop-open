@@ -60,6 +60,30 @@ interface ComposeContext {
 }
 
 /**
+ * Drop the account-entitlement cluster from a hydrated author.
+ *
+ * `loadUserProfiles` returns `ProfileView`, which extends `ProfileViewSelf` and
+ * therefore carries `tier` (plus its provenance fields). Those describe *the
+ * replier's billing relationship with Vox Pop* — they are account-management
+ * state, not identity, and the prompt owner reading their inbox has no use for
+ * them.
+ *
+ * This mattered less when `tier` was `.optional()` and usually absent. It now
+ * defaults to `'free'` (so gates can't forget to normalise), which would
+ * otherwise stamp a tier onto every author in every feed page. Strip at the
+ * composition seam, where the owner/non-owner decision already lives — the
+ * non-owner branch gets this for free, since `toProfileViewBasic` never had
+ * these fields to begin with.
+ */
+function withoutEntitlement(profile: ProfileView): ProfileView {
+    /* eslint-disable @typescript-eslint/no-unused-vars */
+    const { tier, tierSource, tierGrantedAt, tierGrantedBy, ...rest } =
+        profile as ProfileView & Record<'tierSource' | 'tierGrantedAt' | 'tierGrantedBy', unknown>;
+    /* eslint-enable @typescript-eslint/no-unused-vars */
+    return rest as ProfileView;
+}
+
+/**
  * Pure merge of relayed posts + pre-fetched identity/enrichment maps into
  * composed views. Exported (kept side-effect-free) for standalone unit coverage
  * — the async `composeRepliesForView` below does the batched Firestore reads
@@ -76,7 +100,9 @@ export function composeReplyViews(posts: AntiphonyPostView[], ctx: ComposeContex
         const transcription = post.embed?.transcript?.text ?? enr?.transcription;
         const base = {
             ...post,
-            author: ctx.isRootAuthor ? profile : (toProfileViewBasic(profile) as ProfileView),
+            author: ctx.isRootAuthor
+                ? withoutEntitlement(profile)
+                : (toProfileViewBasic(profile) as ProfileView),
             transcription,
             isRead: ctx.isRootAuthor ? !!enr?.readAt : false,
             status: (ctx.isRootAuthor ? enr?.status : undefined) ?? ('live' as const),

@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { TierRequiredErrorSchema } from 'shared/types/features';
 
 vi.mock('../../../lib/forwarding.js', () => ({
     getForwardingConfig: vi.fn(),
     setupForwarding: vi.fn(),
     removeForwarding: vi.fn(),
     updateVerificationStatus: vi.fn(),
-    resolveViewerUid: vi.fn(),
+    resolveViewer: vi.fn(),
 }));
 
 vi.mock('../../../lib/twilio-numbers.js', () => ({
@@ -41,8 +42,10 @@ const sampleConfig = {
 
 beforeEach(() => {
     vi.resetAllMocks();
-    // The uid is resolved from the bearer via the BFF on every write path.
-    vi.mocked(forwardingMod.resolveViewerUid).mockResolvedValue('u-1');
+    // The uid AND tier are resolved from the bearer via the BFF on every write
+    // path. Default to a paying account so the existing cases still exercise
+    // the happy path; the tier gate has its own describe block below.
+    vi.mocked(forwardingMod.resolveViewer).mockResolvedValue({ uid: 'u-1', tier: 'creator_pro' });
 });
 
 afterEach(() => {
@@ -360,7 +363,7 @@ describe('POST /users/me/call-forwarding/verify', () => {
     // rather than fall back to anything client-supplied.
     it('does not write status when the viewer has no profile', async () => {
         vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(sampleConfig as never);
-        vi.mocked(forwardingMod.resolveViewerUid).mockResolvedValue(null);
+        vi.mocked(forwardingMod.resolveViewer).mockResolvedValue(null);
 
         const res = await app().request('/users/me/call-forwarding/verify', {
             method: 'POST',
@@ -370,5 +373,135 @@ describe('POST /users/me/call-forwarding/verify', () => {
         expect(res.status).toBe(403);
         expect(forwardingMod.updateVerificationStatus).not.toHaveBeenCalled();
         expect(twilioNumbersMod.placeVerificationCall).not.toHaveBeenCalled();
+    });
+});
+
+/**
+ * The phone-ingress tier gate.
+ *
+ * Every case here is about money: the routes below either buy a number or place
+ * a billed call, and the tier must come from the BFF's view of the bearer, never
+ * from the request. See `docs/feature-gates.md`.
+ */
+describe('Creator Pro gate on phone ingress', () => {
+    const freeViewer = { uid: 'u-1', tier: 'free' as const };
+
+    it('refuses a free account setting up the shared number', async () => {
+        vi.mocked(forwardingMod.resolveViewer).mockResolvedValue(freeViewer);
+
+        const res = await app().request('/users/me/call-forwarding', {
+            method: 'POST',
+            headers: { ...bearer, ...json },
+            body: JSON.stringify({ phoneNumber: '+15551234567', tier: 'free' }),
+        });
+
+        expect(res.status).toBe(403);
+        expect((await res.json()).error.code).toBe('TIER_REQUIRED');
+        expect(forwardingMod.setupForwarding).not.toHaveBeenCalled();
+    });
+
+    // The 403 must satisfy `TierRequiredErrorSchema` (shared/types/features) —
+    // it is the contract apps/web and apps/mobile branch on to pick upsell copy.
+    // Asserting the shape here, at the emitter, is what keeps the two ends from
+    // drifting; `message` alone would leave clients echoing server prose.
+    it('returns a well-formed TierRequiredError naming the feature', async () => {
+        vi.mocked(forwardingMod.resolveViewer).mockResolvedValue(freeViewer);
+
+        const res = await app().request('/users/me/call-forwarding', {
+            method: 'POST',
+            headers: { ...bearer, ...json },
+            body: JSON.stringify({ phoneNumber: '+15551234567', tier: 'free' }),
+        });
+
+        const { error } = await res.json();
+        expect(TierRequiredErrorSchema.parse(error)).toEqual({
+            code: 'TIER_REQUIRED',
+            feature: 'telephony.call-forwarding',
+            requiredTier: 'creator_pro',
+        });
+        // Still human-readable — the schema is additive, not a replacement.
+        expect(error.message).toMatch(/Creator Pro/);
+    });
+
+    it('refuses a free account setting up a dedicated number', async () => {
+        vi.mocked(forwardingMod.resolveViewer).mockResolvedValue(freeViewer);
+
+        const res = await app().request('/users/me/call-forwarding', {
+            method: 'POST',
+            headers: { ...bearer, ...json },
+            body: JSON.stringify({ phoneNumber: '+15551234567', tier: 'paid' }),
+        });
+
+        expect(res.status).toBe(403);
+        expect(forwardingMod.setupForwarding).not.toHaveBeenCalled();
+    });
+
+    // The gate runs before the body is even parsed, so nothing about the
+    // request shape can talk its way past it. In particular the `tier` field in
+    // the body is the RECORD tier (shared vs dedicated) — sending 'paid' there
+    // must not be mistaken for holding a paid plan.
+    it('cannot be bypassed by claiming a tier in the body', async () => {
+        vi.mocked(forwardingMod.resolveViewer).mockResolvedValue(freeViewer);
+
+        const res = await app().request('/users/me/call-forwarding', {
+            method: 'POST',
+            headers: { ...bearer, ...json },
+            body: JSON.stringify({
+                phoneNumber: '+15551234567',
+                tier: 'paid',
+                viewerTier: 'creator_pro',
+            }),
+        });
+
+        expect(res.status).toBe(403);
+        expect(forwardingMod.setupForwarding).not.toHaveBeenCalled();
+    });
+
+    // A legacy user doc with no `tier` normalises to 'free' in resolveViewer.
+    // Fail-closed: an unparseable profile must not buy a phone number.
+    it('treats a missing tier as free', async () => {
+        vi.mocked(forwardingMod.resolveViewer).mockResolvedValue({
+            uid: 'u-1',
+            tier: 'free',
+        });
+
+        const res = await app().request('/users/me/call-forwarding', {
+            method: 'POST',
+            headers: { ...bearer, ...json },
+            body: JSON.stringify({ phoneNumber: '+15551234567', tier: 'free' }),
+        });
+
+        expect(res.status).toBe(403);
+    });
+
+    it('refuses a free account placing a verification call', async () => {
+        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(sampleConfig as never);
+        vi.mocked(forwardingMod.resolveViewer).mockResolvedValue(freeViewer);
+
+        const res = await app().request('/users/me/call-forwarding/verify', {
+            method: 'POST',
+            headers: bearer,
+        });
+
+        expect(res.status).toBe(403);
+        expect(twilioNumbersMod.placeVerificationCall).not.toHaveBeenCalled();
+        expect(forwardingMod.updateVerificationStatus).not.toHaveBeenCalled();
+    });
+
+    // Reads and teardown stay open so a lapsed account can still see and
+    // release a live carrier redirect.
+    it('still lets a free account read and delete an existing config', async () => {
+        vi.mocked(forwardingMod.resolveViewer).mockResolvedValue(freeViewer);
+        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(sampleConfig as never);
+
+        const read = await app().request('/users/me/call-forwarding', { headers: bearer });
+        expect(read.status).toBe(200);
+
+        const removed = await app().request('/users/me/call-forwarding', {
+            method: 'DELETE',
+            headers: bearer,
+        });
+        expect(removed.status).toBe(204);
+        expect(forwardingMod.removeForwarding).toHaveBeenCalled();
     });
 });

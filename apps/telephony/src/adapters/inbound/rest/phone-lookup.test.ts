@@ -6,7 +6,7 @@ vi.mock('../../../lib/lookup.js', () => ({
 
 // The route authenticates by asking the BFF who the bearer belongs to.
 vi.mock('../../../lib/forwarding.js', () => ({
-    resolveViewerUid: vi.fn(),
+    resolveViewer: vi.fn(),
     getForwardingConfig: vi.fn(),
     setupForwarding: vi.fn(),
     removeForwarding: vi.fn(),
@@ -26,7 +26,7 @@ const bearer = { authorization: 'Bearer user-token' };
 
 beforeEach(() => {
     vi.resetAllMocks();
-    vi.mocked(forwardingMod.resolveViewerUid).mockResolvedValue('u-1');
+    vi.mocked(forwardingMod.resolveViewer).mockResolvedValue({ uid: 'u-1', tier: 'creator_pro' });
 });
 
 describe('GET /users/me/phone-lookup', () => {
@@ -38,7 +38,7 @@ describe('GET /users/me/phone-lookup', () => {
     // Regression: a presence-only check made this an open, per-call-billed
     // Twilio Lookup proxy — any bearer string at all returned 200.
     it('returns 401 when the bearer does not verify, without calling Twilio', async () => {
-        vi.mocked(forwardingMod.resolveViewerUid).mockRejectedValue(
+        vi.mocked(forwardingMod.resolveViewer).mockRejectedValue(
             new ApiClientError(401, '/api/v1/users/me', 'unauthorized'),
         );
 
@@ -51,7 +51,7 @@ describe('GET /users/me/phone-lookup', () => {
     });
 
     it('returns 403 when the viewer has no profile yet', async () => {
-        vi.mocked(forwardingMod.resolveViewerUid).mockResolvedValue(null);
+        vi.mocked(forwardingMod.resolveViewer).mockResolvedValue(null);
 
         const res = await app().request('/users/me/phone-lookup?phone=%2B15551234567', {
             headers: bearer,

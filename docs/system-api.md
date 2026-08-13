@@ -15,11 +15,9 @@ brought current on 2026-07-28, including `CORE_API_BASE_URL` →
 > **Naming note.** The archived `specs/archive/decoupling-migration.md` planned
 > this as `/api/internal/*`. That path was never built; the surface landed as
 > `/api/v1/system/*` instead. The same spec's `POST /api/internal/enrichments/:replyId`
-> enrichment write-back was also never built — hosted-tier enrichment still
-> writes direct-to-Firestore, via `replyEnrichmentRef` in
-> `functions/src/services/enrichmentStorage.ts` (which replaced the deleted
-> `replyEnrichmentDualWrite.ts` on 2026-08-06; the write path is unchanged)
-> (tracked as architecture drift in [#650](https://github.com/bbthorson/vox-pop/issues/650)).
+> enrichment write-back was also never built — hosted-tier enrichment runs in the
+> Hono BFF (`apps/vox-pop-api`), pulling from Antiphony and writing app enrichments via
+> `packages/hosted/services/reply-app-enrichment.ts` (`replyEnrichmentRef` helper in `functions/` remains for video callable support).
 
 ## Relationship to `/openapi.json`
 

@@ -1,5 +1,6 @@
 import type { MiddlewareHandler } from 'hono';
-import { resolveViewerUid } from '../lib/forwarding.js';
+import { TIER_REQUIRED, type FeatureId } from 'shared/types/features';
+import { resolveViewer } from '../lib/forwarding.js';
 import { ApiClientError } from '../lib/api-client.js';
 import { errorEnvelope } from '../lib/error-envelope.js';
 
@@ -11,6 +12,12 @@ declare module 'hono' {
          * has NOT had its caller authenticated.
          */
         viewerUid: string;
+        /**
+         * The viewer's account tier, resolved by the BFF on the same round trip
+         * as `viewerUid`. Set only by `requireVerifiedUser()`; read by
+         * `requireCreatorPro()`. Never taken from the request.
+         */
+        viewerTier: 'free' | 'creator_pro';
     }
 }
 
@@ -41,9 +48,9 @@ export const requireVerifiedUser = (): MiddlewareHandler => {
             return c.json(errorEnvelope(c, 'Authentication required'), 401);
         }
 
-        let uid: string | null;
+        let viewer: Awaited<ReturnType<typeof resolveViewer>>;
         try {
-            uid = await resolveViewerUid(bearer);
+            viewer = await resolveViewer(bearer);
         } catch (err) {
             if (err instanceof ApiClientError && (err.status === 401 || err.status === 403)) {
                 return c.json(errorEnvelope(c, 'Authentication required'), 401);
@@ -51,12 +58,65 @@ export const requireVerifiedUser = (): MiddlewareHandler => {
             throw err;
         }
 
-        if (!uid) {
+        if (!viewer) {
             // Valid token, no profile yet — signed in but not onboarded.
             return c.json(errorEnvelope(c, 'Finish setting up your account first'), 403);
         }
 
-        c.set('viewerUid', uid);
+        c.set('viewerUid', viewer.uid);
+        c.set('viewerTier', viewer.tier);
+        return next();
+    };
+};
+
+/**
+ * Gate a route on the viewer's paid tier (`creator_pro`).
+ *
+ * Every route this guards spends real money on the caller's behalf: a dedicated
+ * number is a recurring Twilio purchase (~$1.15/mo), and every PSTN leg — shared
+ * number included — bills per minute. Those are direct, recurring costs with no
+ * free-tier story behind them, which is what distinguishes this gate from a
+ * willingness-to-pay lever. See `docs/features/telephony-call-forwarding.md`.
+ *
+ * Mount AFTER `requireVerifiedUser()`, which supplies `viewerTier` from the
+ * BFF's view of the bearer. Reading the tier from the request body would defeat
+ * the point — the caller would simply send `creator_pro`.
+ *
+ * Fails closed: a profile with no `tier` normalises to `'free'` in
+ * `resolveViewer`, so an unparseable or legacy user doc is refused rather than
+ * waved through.
+ *
+ * Takes the `feature` it guards so the 403 says WHICH gate tripped
+ * (`TierRequiredError` in `shared/types/features`). Without that a client can
+ * only render one generic upsell for every gate in the product; with it,
+ * apps/web and apps/mobile can branch on the id and show the right copy.
+ *
+ * **The BFF will need a twin of this.** The remaining gates in the catalog
+ * (`organizations.create`, `enrichment.ai-metadata`) enforce in
+ * `apps/vox-pop-api`, which has its own `errorEnvelope` and no equivalent
+ * middleware yet. When it lands, it must emit the same `TierRequiredError`
+ * shape from the same shared schema — two gates that answer differently are
+ * worse than one gate.
+ */
+export const requireCreatorPro = (feature: FeatureId): MiddlewareHandler => {
+    return async (c, next) => {
+        const tier = c.get('viewerTier') as 'free' | 'creator_pro' | undefined;
+        if (tier === undefined) {
+            // Programmer error: requireVerifiedUser() didn't run first. Refuse
+            // rather than assume — this guard is the thing standing between an
+            // anonymous POST and a Twilio invoice.
+            return c.json(errorEnvelope(c, 'Authentication required'), 401);
+        }
+        if (tier !== 'creator_pro') {
+            return c.json(
+                errorEnvelope(
+                    c,
+                    'Phone forwarding is a Creator Pro feature. Upgrade to route calls into your Vox Pop inbox.',
+                    { code: TIER_REQUIRED, feature, requiredTier: 'creator_pro' },
+                ),
+                403,
+            );
+        }
         return next();
     };
 };

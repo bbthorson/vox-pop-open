@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-08-06
+last_validated: 2026-08-11
 ---
 
 # Tech Debt and Architecture Drift

@@ -172,19 +172,19 @@ Why shared, not core-only:
   `packages/shared/types/records.ts`; the `satisfies Record<ConnectorType, …>`
   makes "every connector type has a descriptor" a **compile-time** guarantee.
   A core-only table would let the enum and its metadata drift apart.
-- **apps/web can't import `packages/core`.** The hexagonal boundary routes RSC
+- **Clients import shared packages directly.** The hexagonal boundary routes RSC
   through `serverProxy` → HTTP; apps/web (and apps/public) import only
-  `packages/shared` (records, views, codecs). A core-only registry would force
+  `packages/shared` (`@vox-pop/shared`: records, views, codecs). A server-only registry would force
   the clients to duplicate the table or receive every label/icon over the wire
   on each render.
 - **It's pure static data, not a service.** No Firebase, no I/O, no ports —
-  exactly `packages/shared`'s remit. `packages/core` is for domain *services*.
+  exactly `@vox-pop/shared`'s remit. Hosted services (`apps/vox-pop-api`) own domain *services*.
 
 The **Bluesky descriptor is the proof case.** `dependsOn: 'bluesky-identity'`
 and `gate` are needed on *both* sides: the server enforces them (the existing
 409-if-unlinked on `/atproto/publish-prompt`; feature-gate checks) and the
 client renders them (the "needs a linked Bluesky identity" prereq line; the
-🔒/Upgrade row). A field consumed by both core-api and apps/web has exactly one
+🔒/Upgrade row). A field consumed by both the BFF (`apps/vox-pop-api`) and apps/web has exactly one
 non-duplicating home — `packages/shared`. `icon` is the only client-leaning
 field, and it's cheap enough to keep co-located.
 

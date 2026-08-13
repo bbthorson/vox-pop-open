@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-07-26
+last_validated: 2026-08-11
 ---
 
 # Vox Pop Feature Tiers
@@ -15,7 +15,7 @@ file actually serves it.
 > tiers in terms of `apps/core-api/` and `packages/core/` — both **deleted** in
 > Stream 4 E2 (2026-07-14) — and pointed at a `vox-pop-core` repo that became
 > `bbthorson/antiphony`. Every path in the tables below was re-verified against
-> the tree on 2026-07-26.
+> the tree on 2026-08-11.
 
 | Tier | What it owns | Open source? |
 |---|---|---|
@@ -73,39 +73,44 @@ bans importing `@antiphony/core`, and all platform reads go through
 
 Closed-source. Monetizes the open core through composition, doors, and enrichment.
 
-| Feature | Key files | Status |
-|---|---|---|
-| BFF gateway — composed reads/writes, the single `/api/v1/*` origin | `apps/vox-pop-api/src/app.ts`, `src/adapters/inbound/rest/` | Implemented |
-| Antiphony HTTP client + local stub | `apps/vox-pop-api/src/lib/antiphony-client.ts`, `src/lib/antiphony-stub.ts` | Implemented |
-| Prompt + reply composition (app state over canonical posts) | `.../rest/prompts.ts`, `.../rest/replies.ts`, `src/lib/composed-reply-view.ts` | Implemented |
-| Organizations (create, members, invites, roles, slug uniqueness) | `.../rest/organizations.ts`, `packages/hosted/services/organizations.ts` | Implemented — org-*scoped* prompt feeds are gated on an Antiphony `?orgId=` filter; see `docs/tech-debt.md` |
-| AI enrichment — transcription, summarization, scoring (`@google/genai`) | `apps/vox-pop-api/src/lib/reply-enrichment.ts`, `src/lib/reply-scorer.ts`, `src/lib/enrichment-sweep.ts` | Implemented — **pull-first**, reconciled by sweep |
-| Reply app-enrichment storage (tier-2 derived state) | `packages/hosted/services/reply-app-enrichment.ts` | Implemented |
-| Screening | `packages/hosted/services/screening.ts`, `.../rest/screening.ts` | Implemented |
-| Connectors / channel control-plane | `packages/hosted/services/connector-config.ts`, `.../rest/connectors.ts` | Implemented |
-| People / CRM enrichment | `packages/hosted/services/person-enrichments.ts`, `.../rest/people.ts` | Implemented |
-| Call forwarding | `packages/hosted/services/call-forwarding.ts`, `.../rest/call-forwarding-lookup.ts` | Implemented |
-| Telephony door — IVR call flow, voicemail-to-reply, SMS invites | `apps/telephony/` | Implemented |
-| Push notifications (FCM token register/disable) | `.../rest/notifications.ts` | Implemented |
-| Auth bridge (Firebase ID token **or** session cookie) | `apps/vox-pop-api/src/middleware/auth.ts`, `src/lib/auth/session-verifier.ts` | Implemented |
-| System-auth plane (shared-secret internal callbacks) | `apps/vox-pop-api/src/middleware/system-auth.ts`, `.../rest/system-*.ts` | Implemented |
-| Idempotency-Key on writes | `apps/vox-pop-api/src/lib/idempotency.ts` | Implemented |
-| Firestore-backed rate limiting | `apps/vox-pop-api/src/middleware/rate-limit.ts` | Implemented |
-| Pending-upload (anonymous embed-redirect flow) | `.../rest/audio-upload-pending.ts`, `src/lib/pending-uploads.ts` | Implemented |
-| Organization Firestore triggers | `functions/src/triggers/organizations.ts` | Implemented |
-| Social-video generation (callable) | `functions/src/callable/generateVideo.ts`, `functions/src/services/videoService.ts` | Implemented |
-| Audio denoising / voice isolation | _planned (Meta SAM Audio / ElevenLabs)_ | Planned |
-| Subscription billing (Stripe) | `packages/shared/types/records.ts` (schema only) | Schema only |
+> **The per-feature list moved to [`docs/features.yaml`](features.yaml)** — every
+> entry carries `layer: hosted`, plus where it lives, whether it's paid, and what
+> it ties into. It is validated against the tree by
+> `packages/shared/types/features.test.ts`, which is why the paths there can be
+> trusted and the ones that used to live in this table could not.
+>
+> This document keeps the part the catalog does not answer: **which tier owns
+> what, and what that means for licensing.**
+
+Infrastructure that serves the whole tier rather than any one feature, and so has
+no catalog entry:
+
+| Concern | Key files |
+|---|---|
+| BFF gateway — composed reads/writes, the single `/api/v1/*` origin | `apps/vox-pop-api/src/app.ts`, `src/adapters/inbound/rest/` |
+| Antiphony HTTP client + local stub | `apps/vox-pop-api/src/lib/antiphony-client.ts`, `src/lib/antiphony-stub.ts` |
+| Auth bridge (Firebase ID token **or** session cookie) | `apps/vox-pop-api/src/middleware/auth.ts`, `src/lib/auth/session-verifier.ts` |
+| System-auth plane (shared-secret internal callbacks) | `apps/vox-pop-api/src/middleware/system-auth.ts`, `.../rest/system-*.ts` |
+| Idempotency-Key on writes | `apps/vox-pop-api/src/lib/idempotency.ts` |
+| Firestore-backed rate limiting | `apps/vox-pop-api/src/middleware/rate-limit.ts` |
+| Connectors / channel control-plane | `packages/hosted/services/connector-config.ts`, `.../rest/connectors.ts` |
+| Reply app-enrichment storage (tier-2 derived state) | `packages/hosted/services/reply-app-enrichment.ts` |
+| Organization Firestore triggers | `functions/src/triggers/organizations.ts` |
 
 ### Notes
 
-- **AI enrichment moved.** It used to run as a Firestore `onWrite` trigger in
-  `functions/`; it now runs in the BFF, pulling enrichment state from Antiphony
-  with a reconciliation sweep, because delivery-based enrichment silently drops
-  work. `functions/` is down to org triggers and the video callable.
+- **AI enrichment moved, and shrank.** It used to run as a Firestore `onWrite` trigger in
+  `functions/`; it now runs in the Hono BFF (`apps/vox-pop-api`), pulling enrichment state
+  from Antiphony with a reconciliation sweep, using `gemini-3.1-flash-lite-preview`
+  (overridable via `GEMINI_MODEL`). It also got narrower: the BFF **scores a transcript**,
+  it does not transcribe. Transcription and waveform derivation are Antiphony's.
+  `functions/` is down to org triggers and the video callable.
+- **Paid gating is a property of a feature, not of a tier.** Which features are paid,
+  and why, is in [`docs/features.yaml`](features.yaml); the policy behind it is in
+  [`docs/feature-gates.md`](feature-gates.md). Being Tier 2 does not make something
+  paid — most of the tier is free.
 - Tier-2 features may read Tier-1 records, but never the reverse.
-- Gating for paid features is recorded in `docs/feature-gates.md` and ships
-  ungated until one consolidated pass before beta.
+
 
 ---
 

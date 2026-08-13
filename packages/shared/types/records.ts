@@ -142,8 +142,35 @@ export const UserRecordSchema = z.object({
     showBlueskyPublicly: z.boolean().optional(),
     /** Server timestamp of creation */
     createdAt: TimestampSchema,
-    /** Individual account tier — free or creator_pro */
+    /**
+     * Individual account tier — free or creator_pro. **The** field every paid
+     * gate reads (see `docs/feature-gates.md`); `tierSource` below records how
+     * it got its value.
+     *
+     * Do not confuse with `CallForwardingConfigSchema.tier` (`free | paid`,
+     * meaning shared vs. dedicated *number*) or `OrganizationRecordSchema.tier`
+     * (the org's plan). Three unrelated fields, one name — conflating the first
+     * two produced a PR that claimed telephony was gated when it wasn't.
+     */
     tier: z.enum(['free', 'creator_pro']).default('free'),
+    /**
+     * How the current `tier` was assigned. Without this there is no way to
+     * answer "why is this account on creator_pro" — which makes reconciling
+     * against billing guesswork, and makes a mistaken grant indistinguishable
+     * from a paid subscription.
+     *
+     * Absent on legacy docs, which read as `'default'`.
+     *
+     * Deliberately **no `expiresAt`**: an expiry is only correct if every read
+     * site applies it, and the first one that forgets yields a silently stale
+     * entitlement that grants paid access indefinitely. Downgrades flip `tier`
+     * directly instead — from the Stripe webhook, or by hand.
+     */
+    tierSource: z.enum(['default', 'manual_grant', 'stripe']).optional(),
+    /** When `tier` was last changed from its default. */
+    tierGrantedAt: TimestampSchema.optional(),
+    /** Admin uid behind a `manual_grant`. Feeds the `/admin` audit view. */
+    tierGrantedBy: z.string().optional(),
     /** Account status. Deactivated accounts retain data but are excluded from lookups. */
     status: z.enum(['active', 'deactivated']).default('active'),
     /** Timestamp when the account was deactivated (soft deleted) */

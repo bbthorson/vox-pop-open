@@ -66,6 +66,10 @@ describe('GET /system/users/:uid', () => {
             stats: { followers: 0, following: 0, prompts: 0 },
             unreadReplyCount: 0,
             newReplierCount: 0,
+            // Required since `tier` gained a `.default('free')` — a parsed
+            // profile always carries one, so a fixture that omits it was
+            // modelling a shape Firestore never returns.
+            tier: 'free',
         });
 
         const res = await app().request('/api/v1/system/users/uid1', { headers: sysAuth });

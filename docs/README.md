@@ -19,8 +19,10 @@ agent/contributor working guide see [`../CLAUDE.md`](../CLAUDE.md).
 | [`archive/tech-debt-resolved-2026H1.md`](archive/tech-debt-resolved-2026H1.md) | Resolved tech-debt entries with their diagnosis narratives, indexed by item number (#1–#15, Drift #2/#4/#5/#6). Code comments cite these numbers. |
 | [`local-dev.md`](local-dev.md) | Running the full stack locally (`npm run dev:stack` — emulators + web + seed) and troubleshooting. |
 | [`beta-smoke-test.md`](beta-smoke-test.md) | ~10-min manual post-deploy pass over the core journeys — catches the domain/config drift that green CI misses. Run before inviting beta testers. |
-| [`roadmap.md`](roadmap.md) / [`FEATURES.md`](FEATURES.md) | Product roadmap and the current feature set. |
-| [`feature-gates.md`](feature-gates.md) | Pre-beta paid-feature registry — record gates here, ship ungated, gate in one pass before beta. |
+| [`features.yaml`](features.yaml) | **The product feature catalog** — every feature: what it is, where it lives, whether it's paid, what it ties into. Machine-checked against the tree by `packages/shared/types/features.test.ts`. |
+| [`features/`](features/) | One doc per gated feature — the long-form "why it's paid, where the gate is, what's still missing". |
+| [`feature-gates.md`](feature-gates.md) | Gating **policy**: what earns a gate, how one gets built, and the three-way `tier` naming collision. The registry itself is `features.yaml`. |
+| [`roadmap.md`](roadmap.md) / [`FEATURES.md`](FEATURES.md) | Product roadmap, and the open-core tier map (what's open source vs. commercial). |
 | [`SECURITY.md`](SECURITY.md) / [`security-log.md`](security-log.md) | Security policy and the running log of security-relevant changes. |
 | [`creator-onboarding.md`](creator-onboarding.md) | User onboarding flow for creators (account registration, handle reservation). |
 | [`listener-reply-flow.md`](listener-reply-flow.md) | Frictionless voice response and phone verification flow for listeners. |

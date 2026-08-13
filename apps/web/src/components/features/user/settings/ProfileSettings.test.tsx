@@ -45,6 +45,9 @@ const mockProfile: ProfileView = {
   createdAt: new Date(),
   unreadReplyCount: 0,
   newReplierCount: 0,
+  // Required since `tier` gained a `.default('free')` — `GET /users/me` always
+  // returns one, so a fixture without it modelled an impossible response.
+  tier: 'free',
 };
 
 describe('ProfileSettings', () => {

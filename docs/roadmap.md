@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-07-16
+last_validated: 2026-08-11
 ---
 
 # Vox Pop Roadmap
@@ -12,26 +12,34 @@ This document outlines the long-term plans and future features for Vox Pop.
 - **Phase 4a — Core API extraction:** ✅ Complete (April 2026). All `/api/v1/*` endpoints ported from `apps/web` to the standalone Hono service. Bearer-token auth bridge, transport flip via `CORE_API_BASE_URL`. See [`specs/archive/decoupling-migration.md`](../specs/archive/decoupling-migration.md) for the migration history.
 - **Phase 4b — Open-source carve-out:** ✅ Complete (June 2026). The open core graduated to its own standalone repository: [github.com/bbthorson/antiphony](https://github.com/bbthorson/antiphony) (deployed at `api.antiphony.dev` / `docs.antiphony.dev`). The legacy subtree-split mirror is retired.
 - **Phase 4c — AT Protocol prompt publishing:** ✅ MVP complete (PR #509). AT URI round-trip lookup is functional.
-- **Stream 4 — Antiphony posts & BFF Integration:** ⏳ In Progress. Unified prompts and replies under a single `posts` collection in Antiphony (`dev.antiphony.audio.post`). Transitioning all client routing to the new Hono BFF (`apps/vox-pop-api`) on Cloud Run at `api.voxpop.audio`, which composes client views and forwards writes to `api.antiphony.dev`. Slating legacy `apps/core-api` for deletion at F7.
+- **Stream 4 — Antiphony posts & BFF Integration:** ✅ Complete (July 2026). Unified prompts and replies under Antiphony posts (`dev.antiphony.audio.post`). Deployed Hono BFF (`apps/vox-pop-api`) on Cloud Run at `api.voxpop.audio`; legacy in-repo `apps/core-api` was retired and deleted in Stream 4 E2 (2026-07-14).
 - **Phase 5 — AT Protocol federation:** Deferred indefinitely. Reading other PDS records into our AppView is a separate design pass.
 
 ## Future Features
 
 ### Gemini AI Integration
-> **Status (2026-06):** Partially shipped, no longer purely speculative. Transcription + summarization run today in `functions/` (Gemini Pro 1.5) and the derived fields live in the tier-2 enrichments namespace (see [`specs/archive/ai-enrichment-split.md`](../specs/archive/ai-enrichment-split.md)). The items below are the *remaining* exploratory surface (BYO-key, sentiment, prompt suggestions, reply scoring).
+> **Status (2026-08):** Scoring shipped in the BFF; transcription belongs to Antiphony.
+> Sentiment, energy level, engagement score, tags, and summaries are produced by
+> `apps/vox-pop-api/src/lib/reply-scorer.ts` using `gemini-3.1-flash-lite-preview`
+> (configurable via `GEMINI_MODEL`). The scorer takes the **transcript text** as input —
+> Gemini is never handed audio. Transcription itself runs on the Antiphony platform and is
+> read off the post at `embed.transcript`. See [`specs/audio-pipeline.md`](../specs/audio-pipeline.md).
 
-Explore integrating Gemini AI to enhance the user experience for both creators and listeners.
+Explore further AI enhancements for both creators and listeners.
 
-**Potential Use Cases:**
-- **Transcription:** Automatically transcribe audio responses.
-- **Summarization:** Summarize long responses or collections of responses.
-- **Sentiment Analysis:** Analyze sentiment of responses.
-- **Prompt Suggestions:** Help creators generate engaging prompts.
-- **Reply Scoring:** Score replies based on relevance and quality.
+**Current Capabilities:**
+- **Transcription:** Automatic, on the Antiphony platform. Available on every tier.
+- **Summarization:** Per-reply AI summary from the transcript. Cross-reply summarization is still exploratory.
+- **Sentiment Analysis:** Sentiment (Positive / Negative / Neutral) and energy level (High / Low / Neutral).
+- **Engagement Scoring:** Reply engagement on a 1–10 scale.
 
-**Implementation Requirements:**
-- **BYO API Key:** Support users bringing their own Gemini API key to control costs.
-- **Account Gating:** Gate access to AI features based on account type (e.g., Free vs. Pro).
+**Still exploratory:** BYO Gemini API key, prompt suggestions for creators, and key-quote
+extraction (which appears in pricing copy but has no implementation).
+
+**Implementation & Cost Management:**
+- **Model Configuration:** `gemini-3.1-flash-lite-preview` by default, overridable via `GEMINI_MODEL`. With `GEMINI_API_KEY` unset, enrichment is skipped rather than failed.
+- **Account Gating:** *Planned, not built.* Every reply is scored the same way today regardless of tier. The intended split — transcription free, premium metadata on `creator_pro` — is recorded in [`docs/feature-gates.md`](./feature-gates.md) and lands in the consolidation pass.
+
 
 ### Mobile App — "phone + contacts replacement"
 > **Status (2026-06):** Strategy + design locked; greenfield rewrite planned. The mobile app becomes

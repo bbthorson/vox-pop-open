@@ -2,152 +2,176 @@
 
 ---
 status: active
-last_validated: 2026-07-16
+last_validated: 2026-08-11
 ---
 
 ## Overview
 
-The audio pipeline handles the complete lifecycle of audio in Vox Pop: recording on client devices, upload via the Hono BFF Gateway (`apps/vox-pop-api`) to Firebase Storage, voice isolation (denoising), AI transcription/analysis, waveform generation, and playback. This pipeline applies to both prompts and replies, with AI enrichment executing on replies.
+The audio pipeline handles the complete lifecycle of audio in Vox Pop: recording on
+client devices, upload via the Hono BFF Gateway (`apps/vox-pop-api`), transcription and
+waveform generation **on the Antiphony platform**, app-layer AI scoring in the BFF, and
+playback. It applies to both prompts and replies, with AI scoring executing on replies.
+
+> **Where the work happens.** Since Stream 4, the audio itself is Antiphony's: it
+> content-addresses the blob, transcribes it, and derives the waveform. The BFF never
+> downloads or decodes audio. What the BFF adds is *app-layer* enrichment — it reads the
+> finished transcript off the post and scores that **text** with Gemini. Read the rest of
+> this document with that split in mind; several sections below used to describe a
+> `functions/`-side pipeline that no longer exists.
 
 ## Pipeline Flow
 
 ```
-Client Record ──► Upload via BFF ──► Storage Bucket + Firestore Record
+Client Record ──► Upload via BFF ──► Storage Bucket + Antiphony Post Write
                                              │
-                                     ┌───────┴───────┐
-                                     │  Cloud Trigger │
-                                     │ (onReplyCreated)│
-                                     └───────┬───────┘
+                                  ┌──────────┴──────────┐
+                                  │  Antiphony pipeline  │
+                                  │  (separate platform) │
+                                  ├──────────┬───────────┤
+                             transcript      │      waveform
+                        (embed.transcript)    │   (embed.waveform)
+                                  └──────────┬───────────┘
                                              │
-                                    ┌────────┴────────┐
-                                    │ Check Author Tier │
-                                    └────────┬────────┘
+                                    processing.transcribe
+                                        = 'ready'
                                              │
-                              ┌─────────────┴───────┐
-                          Paid Tier             Free Tier
-                              │                     │
-                    ┌─────────┴─────────┐           │
-                    │ Voice Isolation    │           │
-                    │ (ElevenLabs)       │           │
-                    └─────────┬─────────┘           │
-                              │                     │
-                    Enhanced audio URL              │
-                    stored on document              │
-                              │                     │
-                              └──────────┬──────────┘
-                                         │
-                             ┌───────────┴───────────┐
-                             │     Run in Parallel   │
-                             ├──────────┬────────────┤
-                       AI Enrichment    │    Waveform Peaks
-                       (Gemini 2.5)     │    (ffmpeg + PCM)
-                             │          │          │
-                             ▼          │          ▼
-                       transcription    │    waveformPeaks[]
-                       sentiment        │
-                       energyLevel      │
-                       engagementScore  │
-                       tags[]           │
-                       summary          │
-                             │          │          │
-                             └──────────┴──────────┘
-                                        │
-                               Firestore Update
-                           (Dual write: Enrichment)
+                                  ┌──────────┴──────────┐
+                                  │   Hono BFF sweep     │
+                                  │ (enrichment-sweep)   │
+                                  │  polls for 'ready'   │
+                                  └──────────┬──────────┘
+                                             │
+                                    transcript TEXT only
+                                             │
+                                  ┌──────────┴──────────┐
+                                  │   reply-scorer.ts    │
+                                  │ (Gemini 3.1 Flash    │
+                                  │      Lite, text-in)  │
+                                  └──────────┬──────────┘
+                                             │
+                                   sentiment, energyLevel,
+                                   engagementScore, tags[],
+                                   summary
+                                             │
+                                    App Enrichment Update
+                                (enrichments/replies/items/{id})
 ```
+
+**Not in this diagram, because it is not built:** studio denoising / voice isolation, and
+any tier check inside the pipeline. Both are described as *planned* below. Every reply is
+scored the same way today regardless of the author's plan.
 
 ## 1. Recording & Upload
 
 ### Client-Side (Mobile & Web)
 - **Recording:** Client devices capture audio in WebM/Opus format (using `expo-av` on Mobile, and the MediaRecorder API on Web).
 - **Handoff:** Clients request an upload slot from the Hono BFF via `POST /api/v1/audio/upload-pending` to get signed storage paths and metadata.
-- **Upload:** Clients upload audio blobs directly to the designated Firebase Storage path `replies/{promptId}/{userId}_{timestamp}.webm`.
-- **Record Creation:** Client calls `POST /api/v1/replies` on the BFF. The BFF forwards the canonical write to Antiphony, and performs a local write to the Firestore `replies` collection (which triggers the Firebase Cloud Functions pipeline).
+- **Upload:** Clients upload audio blobs directly to designated storage paths `replies/{promptId}/{userId}_{timestamp}.webm`.
+- **Record Creation:** Client calls `POST /api/v1/replies` on the BFF. The BFF forwards the canonical write to Antiphony, and performs local app-enrichment record creation.
 
 ### Storage Layout
 ```
-Firebase Storage
+Storage
   replies/
     {promptId}/
       {userId}_{timestamp}.webm              # Original recording
       {userId}_{timestamp}_enhanced.webm      # Denoised version (paid tiers only)
 ```
 
-## 2. Voice Isolation (ElevenLabs)
+## 2. Studio Audio Denoising (Voice Isolation) — **planned, not built**
 
-**Service:** `functions/src/services/voiceIsolationService.ts`
-**API:** ElevenLabs Audio Isolation (`POST /v1/audio-isolation`)
-**Gating:** Only runs for paid tiers (`creator_pro` and above)
-**Cost:** Charged per minute of audio processed by ElevenLabs
+**Status:** No denoising runs anywhere in this repo today.
+
+The original implementation (`functions/src/services/voiceIsolationService.ts`, ElevenLabs
+Audio Isolation, gated on `VOICE_ISOLATION_TIERS`) was **deleted on 2026-07-21** along with
+the rest of the dead Firestore-trigger cluster. Nothing replaced it. `reply-enrichment.ts`
+does not touch audio — it reads a transcript and calls the scorer.
+
+What survives is the *shape* the feature would fill: `enhancedAudioUrl` and
+`enhancedStoragePath` are still defined on the view schema
+([`packages/shared/types/views.ts`](../packages/shared/types/views.ts)), and
+`apps/web/src/lib/reply-audio.ts` still prefers `enhancedAudioUrl` for playback when
+present. **Nothing writes either field.** They are a landing pad, not a live path.
+
+When reply-audio enhancement is built, it attaches to the BFF `runReplyEnrichment` path
+(or to Antiphony's pipeline, if the enhancement belongs to the canonical blob) — not to a
+`functions/` trigger. It is slated to be a `creator_pro` feature; see
+[`docs/features/audio-voice-isolation.md`](../docs/features/audio-voice-isolation.md).
+
+## 3. Transcription — Antiphony, not Gemini
+
+**Service:** the Antiphony platform (separate repo / `api.antiphony.dev`)
+
+Transcription is **not** a Vox Pop concern and does not use Gemini. A post opts in via
+`PATCH /api/v1/posts/{id}` with `{ processing: { transcribe: true } }`; Antiphony
+transcribes the blob and exposes the result at `embed.transcript`, with
+`embed.processing.transcribe` moving `pending` → `ready`.
+
+The BFF only *reads* that. `runReplyEnrichment`
+([`apps/vox-pop-api/src/lib/reply-enrichment.ts`](../apps/vox-pop-api/src/lib/reply-enrichment.ts))
+flattens the timed transcript to plain text and hands it to the scorer. A post that never
+opted into transcription terminates with `aiError`, because there is nothing to score.
+
+Transcription is available on every tier.
+
+## 4. AI Scoring (Gemini)
+
+**Service:** [`apps/vox-pop-api/src/lib/reply-scorer.ts`](../apps/vox-pop-api/src/lib/reply-scorer.ts)
+**Model:** `gemini-3.1-flash-lite-preview`, overridable via the `GEMINI_MODEL` env var
+**API:** Google GenAI SDK (`@google/genai`)
+**Input:** the transcript **text** — the scorer signature is `score(transcript: string)`. No audio is downloaded, decoded, or sent to the model.
 
 ### How It Works
-1. Downloads original audio from Firebase Storage
-2. Sends audio blob to ElevenLabs `audioIsolation.convert()` via the official SDK
-3. Reads the response stream into a buffer
-4. Uploads enhanced audio alongside the original (same path with `_enhanced` suffix)
-5. Generates a signed URL for the enhanced file
-6. Stores `enhancedAudioUrl` and `enhancedStoragePath` on the reply document
+1. `runReplyEnrichment` reads the post and checks `embed.processing.transcribe === 'ready'`
+2. Flattens `embed.transcript` to plain text
+3. Sends that text to Gemini with a structured JSON prompt requesting:
+   - **Sentiment:** Positive / Negative / Neutral
+   - **Energy Level:** High / Low / Neutral
+   - **Engagement Score:** 1–10, clamped
+   - **Tags:** array of descriptive labels
+   - **Summary:** brief text summary, length-capped
+4. Parses the response and writes the fields to the reply app-enrichment record
+5. Writes `summary` → `aiSummary`
+
+`transcription` is deliberately **not** written back: it is the fallback slot for when
+Antiphony transcription is off, and `composeReplyViews` reads Antiphony-first, so copying
+it would create two sources of truth.
 
 ### Failure Handling
-Voice isolation failure is **non-fatal**. If it fails, the pipeline continues with the original audio for transcription. The reply still gets transcribed and scored — it just won't have denoised audio.
+A transient Gemini failure leaves the enrichment **retryable** on purpose — the sweep
+picks it up again rather than burning the reply. Every scored field is `.optional().catch()`
+in the response schema, so a partial or malformed model response degrades to missing
+fields instead of failing the whole enrichment.
 
-### Tier Gating
-The trigger looks up the prompt author's tier:
-```
-reply.promptId → prompts/{id}.authorId → users/{id}.tier
-```
-Only tiers in `VOICE_ISOLATION_TIERS` (currently `creator_pro`) trigger voice isolation. This pattern ensures external API costs are only incurred for paying users.
+### Ungated today
+Every field above is computed for every reply regardless of the author's plan. The
+`creator_pro` gate on the premium metadata is **planned, not built** — see
+[`docs/features/enrichment-ai-metadata.md`](../docs/features/enrichment-ai-metadata.md),
+which also holds the open decision about *where* it attaches.
 
-## 3. AI Enrichment (Gemini)
+## 5. Waveform Generation — Antiphony
 
-**Service:** `functions/src/services/aiService.ts`
-**Model:** Gemini 2.5 Flash (`gemini-2.5-flash`)
-**API:** Google GenAI SDK (`@google/genai`)
+Waveform peaks are derived by **Antiphony** and arrive on the post at `embed.waveform`.
+`normalizeWaveform` in
+[`packages/web-api/antiphony-view-adapter.ts`](../packages/web-api/antiphony-view-adapter.ts)
+maps them onto the view as `waveformPeaks`.
 
-### How It Works
-1. Downloads audio from Storage (uses enhanced audio if voice isolation succeeded)
-2. Encodes as base64 inline data
-3. Sends to Gemini with a structured JSON prompt requesting:
-   - **Transcription:** Full text of the audio
-   - **Sentiment:** Positive / Negative / Neutral
-   - **Energy Level:** High / Low
-   - **Engagement Score:** 1-10 numeric rating
-   - **Tags:** Array of descriptive labels
-   - **Summary:** Brief text summary
-4. Parses JSON response and writes fields to the reply document
-5. Also writes `summary` → `notes` field (auto-populates author notes)
+There is no `functions/src/services/waveformService.ts` — that file went with the trigger
+cluster. The only audio processing left in `functions/` is
+[`audioRendition.ts`](../functions/src/services/audioRendition.ts), which transcodes
+webm/opus → mp3 for Twilio `<Play>` and other consumers that cannot decode opus. It
+deliberately does **not** re-encode the canonical blob, because Antiphony
+content-addresses audio and changing the bytes would change the CID.
 
-### Response Format
-Gemini is instructed to return `application/json` via `responseMimeType`. The response is parsed directly into `AIAnalysisResult`.
-
-### Prompt vs Reply Analysis
-The prompt varies slightly based on whether the audio is a reply or a prompt:
-- **Reply:** Full analysis with sentiment, energy, engagement score, tags, summary
-- **Prompt:** Only transcription, tags, and summary (no sentiment/engagement scoring)
-
-## 4. Waveform Generation
-
-**Service:** `functions/src/services/waveformService.ts`
-**Tool:** `ffmpeg` (pre-installed in Cloud Functions runtime)
-
-### How It Works
-1. Downloads original audio from Storage to a temp file
-2. Uses ffmpeg to decode to raw 16-bit PCM mono at 8kHz
-3. Divides PCM samples into 200 bins
-4. Computes RMS (root mean square) amplitude per bin
-5. Normalizes values to 0.0–1.0 range
-6. Stores as `waveformPeaks` array on the reply document
-
-### Why Original Audio
-Waveform is always computed from the **original** audio (not enhanced), because the waveform should represent what the listener actually recorded. Enhanced audio may have different amplitude characteristics after noise removal.
-
-## 5. Playback
+## 6. Playback
 
 ### Audio URL Priority
 Both web and mobile clients prefer enhanced audio when available:
 ```
 uri = reply.record.enhancedAudioUrl || reply.record.audioUrl
 ```
+In practice this always falls through to `audioUrl` — nothing writes `enhancedAudioUrl`
+today (§ 2). The preference is kept so enhancement can land without a client change.
 
 ### Waveform Visualization
 - **With peaks:** `PlaybackWaveform` component renders horizontal bars proportional to peak values, colored by playback progress. Supports tap-to-seek.
@@ -160,50 +184,52 @@ uri = reply.record.enhancedAudioUrl || reply.record.audioUrl
 - Auto-cleans up on unmount or URI change
 - Calls `onPlaybackComplete` when playback finishes (used to mark replies as read)
 
-## 6. Firestore Document Fields
+## 7. Document Fields
 
-After the pipeline completes, fields are written across two document locations according to the AI-Enrichment Split model:
+### Canonical: the Antiphony post
 
-### Canonical Location: `replies/{replyId}`
-These fields model the core audio payload and playback assets:
+Audio and its derived playback assets belong to the canonical post, not to Firestore.
+The BFF composes them onto the view — see `antiphony-view-adapter.ts`.
+
+| View field | Type | Source | Description |
+| :--- | :--- | :--- | :--- |
+| `audioUrl` | string | Antiphony `embed.url` | Audio download URL |
+| `waveformPeaks` | number[]? | Antiphony `embed.waveform` | Normalized amplitude values (0–1) |
+| `audioDurationSec` | number? | Antiphony `embed.durationMs` | Duration, seconds |
+| `enhancedAudioUrl` | string? | — | Reserved for denoising; **nothing writes it** (§ 2) |
+| `enhancedStoragePath` | string? | — | Reserved for denoising; **nothing writes it** (§ 2) |
+
+### App enrichment: `enrichments/replies/items/{postId}`
+
+Tier-2 derived state owned by Vox Pop, lifted into the reply view for the author only.
 
 | Field | Type | Source | Description |
 | :--- | :--- | :--- | :--- |
-| `audioUrl` | string | Client upload | Original audio download URL |
-| `storagePath` | string | Client upload | GCS path to original audio |
-| `enhancedAudioUrl` | string? | Voice Isolation | Denoised audio signed URL (paid tiers) |
-| `enhancedStoragePath` | string? | Voice Isolation | GCS path to denoised audio |
-| `waveformPeaks` | number[]? | Waveform Service | 200 normalized amplitude values (0-1) |
-| `audioDurationSec` | number? | Waveform Service | Total duration of the audio in seconds |
-
-### Enrichment Location: `reply_enrichments/{replyId}`
-These fields hold transient AI-generated metadata:
-
-| Field | Type | Source | Description |
-| :--- | :--- | :--- | :--- |
-| `transcription` | string? | Gemini AI | Full text transcription |
-| `sentiment` | enum? | Gemini AI | Positive / Negative / Neutral |
-| `energyLevel` | enum? | Gemini AI | High / Low |
-| `engagementScore` | number? | Gemini AI | 1-10 engagement rating |
-| `aiLabels` | string[]? | Gemini AI | Descriptive tags |
-| `aiSummary` | string? | Gemini AI | Brief text summary |
-| `notes` | string? | Gemini AI (auto) | Auto-populated from summary |
-| `aiStatus` | enum | Pipeline | `pending` → `complete` / `error` / `skipped_too_short` |
+| `sentiment` | enum? | Gemini (scorer) | Positive / Negative / Neutral |
+| `energyLevel` | enum? | Gemini (scorer) | High / Low / Neutral |
+| `engagementScore` | number? | Gemini (scorer) | 1–10, clamped |
+| `aiLabels` | string[]? | Gemini (scorer) | Descriptive tags |
+| `aiSummary` | string? | Gemini (scorer) | Brief text summary |
+| `transcription` | string? | — | Fallback slot only; **deliberately not written** while Antiphony transcription is on (§ 4) |
+| `aiStatus` | enum | Pipeline | `pending` → `complete` / `error` |
 | `aiError` | string? | Pipeline | Error message if failed |
 
-## 7. Secrets & Configuration
+## 8. Secrets & Configuration
 
-| Secret | Service | Required For |
+| Var | Service | Required For |
 |--------|---------|--------------|
-| `GEMINI_API_KEY` | Google GenAI | AI transcription and analysis |
-| `ELEVENLABS_API_KEY` | ElevenLabs | Voice isolation (paid tiers only) |
+| `GEMINI_API_KEY` | `apps/vox-pop-api` (Cloud Run) | AI scoring. Unset → enrichment is skipped, not failed |
+| `GEMINI_MODEL` | `apps/vox-pop-api` (Cloud Run) | Optional model override (default `gemini-3.1-flash-lite-preview`) |
 
-Both are configured as Firebase Cloud Functions secrets and injected via the `secrets` field on the trigger definition.
+`ELEVENLABS_API_KEY` is **no longer a runtime secret** — it went with the voice-isolation
+service in 2026-07. It survives only in `functions/scripts/test-voice-isolation.ts`, a
+manual scratch script.
 
-## 8. Error Handling & Idempotency
+## 9. Error Handling & Idempotency
 
-- The trigger checks `aiStatus` before processing — if already `complete` or `pending`, it returns early (idempotency guard).
-- Voice isolation failure is non-fatal and falls back to original audio.
-- AI enrichment failure sets `aiStatus: "error"` with `aiError` message.
-- Waveform failure is logged but doesn't block the rest of the pipeline.
+- The sweep is the delivery guarantee, not an optimization: enrichment enqueued at the create seam almost always finds the transcript `pending`, so the sweep is what actually scores replies. See the header of `enrichment-sweep.ts`.
+- `aiStatus` guards re-processing — an enrichment already `complete` is not rescored.
+- A post that never opted into transcription terminates with `aiError` rather than retrying forever.
+- A transient Gemini failure stays **retryable** so the next sweep pass picks it up.
+- Individual malformed score fields degrade to missing (`.optional().catch()`) instead of failing the enrichment.
 - All three steps (voice isolation, AI enrichment, waveform) are independent — partial failures don't cascade.

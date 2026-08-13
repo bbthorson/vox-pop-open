@@ -35,6 +35,7 @@ const entry = [
   'types/api.ts',
   'types/blob.ts',
   'types/channels.ts',
+  'types/features.ts',
   'types/people.ts',
   'types/records.ts',
   'types/replies.ts',

@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { requireUserBearer } from '../../../middleware/user-bearer.js';
-import { requireVerifiedUser } from '../../../middleware/verified-user.js';
+import { requireVerifiedUser, requireCreatorPro } from '../../../middleware/verified-user.js';
 import {
     getForwardingConfig,
     setupForwarding,
@@ -24,9 +24,26 @@ import { errorEnvelope } from '../../../lib/error-envelope.js';
  *   GET     /instructions    — re-derive the carrier steps for that config
  *   POST    /                — set up forwarding (provisions Twilio
  *                              number for paid tier, persists config)
+ *                              — Creator Pro only
  *   DELETE  /                — remove forwarding (releases Twilio
  *                              number, deletes config)
- *   POST    /verify          — initiate verification test call
+ *   POST    /verify          — initiate verification test call — Creator Pro only
+ *
+ * ## Which routes carry the tier gate, and why only those
+ *
+ * `requireCreatorPro()` guards the two routes that SPEND: `POST /` buys or
+ * binds a number and opens a PSTN path, and `POST /verify` places a billed
+ * outbound call. Both `tier: 'free'` (shared number) and `tier: 'paid'`
+ * (dedicated) setups are gated — the body field below is the *record* tier,
+ * shared vs dedicated, and says nothing about what the account pays. Per-minute
+ * PSTN billing applies to the shared number too, which is why the free
+ * forwarding path is gated rather than merely capped.
+ *
+ * `GET /`, `GET /instructions` and `DELETE /` stay open on purpose. A user
+ * whose plan lapses must still be able to see the forwarding they configured
+ * and turn it off; locking someone out of the delete path would strand a live
+ * carrier redirect that only Vox Pop can release. Reads and teardown cost
+ * nothing.
  *
  * Telephony does NOT verify the user bearer — that's the BFF's
  * responsibility. The middleware here only ensures the header is
@@ -41,7 +58,7 @@ import { errorEnvelope } from '../../../lib/error-envelope.js';
  * `updateVerificationStatus`, a SYSTEM-auth write with an explicit
  * ownerId — so a forged uid would let any signed-in user mark another
  * user's forwarding `verified` + `enabled`. The field is gone; we ask
- * the BFF to resolve the uid from the bearer instead (`resolveViewerUid`).
+ * the BFF to resolve the uid from the bearer instead (`resolveViewer`).
  */
 
 const MAX_VERIFICATION_ATTEMPTS = 5;
@@ -118,7 +135,13 @@ app.get('/instructions', requireUserBearer(), async (c) => {
     });
 });
 
-app.post('/', requireUserBearer(), requireVerifiedUser(), async (c) => {
+// The feature id is the umbrella `telephony.call-forwarding`, not
+// `telephony.dedicated-numbers`, even though this route sets up both. The gate
+// runs before the body is parsed, so it cannot yet know which number kind was
+// asked for — and the thing being refused is call-forwarding setup either way.
+// Dedicated numbers have their own separate refusal (a 503 from the
+// kill-switch), which is not a tier rejection and carries no feature id.
+app.post('/', requireUserBearer(), requireVerifiedUser(), requireCreatorPro('telephony.call-forwarding'), async (c) => {
     const bearer = c.get('userBearer') as string;
     const uid = c.get('viewerUid') as string;
 
@@ -139,11 +162,15 @@ app.post('/', requireUserBearer(), requireVerifiedUser(), async (c) => {
 
     // Checked before the existing-config read so a paid request is refused
     // without buying anything, whatever else is true of the account.
+    //
+    // The message no longer offers the shared number as a fallback: that path
+    // is Creator Pro too now, so a caller who reaches this line already holds
+    // the plan and the only thing standing in their way is the kill-switch.
     if (parsed.data.tier === 'paid' && !dedicatedNumbersEnabled()) {
         return c.json(
             errorEnvelope(
                 c,
-                'Dedicated numbers are temporarily unavailable. Use the free shared number for now.',
+                'Dedicated numbers are temporarily unavailable while the flow is in testing. Use the shared number for now.',
             ),
             503,
         );
@@ -176,7 +203,12 @@ app.delete('/', requireUserBearer(), async (c) => {
 // Takes NO request body. It used to require `{ uid }`, which meant the
 // bodyless call the dashboard actually makes died on `c.req.json()` with a
 // 400 before any of the checks below ran.
-app.post('/verify', requireUserBearer(), requireVerifiedUser(), async (c) => {
+//
+// The tier gate here is defence in depth rather than the primary door: a config
+// can only exist if `POST /` already passed the gate. It matters for configs
+// that predate the gate, where the account is free but a forwarding record is
+// already on file — this stops those from placing further billed test calls.
+app.post('/verify', requireUserBearer(), requireVerifiedUser(), requireCreatorPro('telephony.call-forwarding'), async (c) => {
     const bearer = c.get('userBearer') as string;
     const uid = c.get('viewerUid') as string;
 

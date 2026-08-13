@@ -58,6 +58,35 @@ describe('composeReplyViews — identity', () => {
         expect(view.author.phoneNumber).toBe('+15550001111');
     });
 
+    // The replier's plan is account-management state, not identity. It reaches
+    // here because `loadUserProfiles` returns the Self-derived `ProfileView`,
+    // and since `tier` gained a `.default('free')` it is now always populated —
+    // so without the strip it would ride on every author in every feed page.
+    it('strips the account-entitlement cluster from the author, even for the owner', () => {
+        const paidResponder = {
+            ...responderProfile,
+            tier: 'creator_pro',
+            tierSource: 'manual_grant',
+            tierGrantedBy: 'admin-uid',
+        } as ProfileView;
+
+        const [view] = composeReplyViews(
+            [post()],
+            ctx({
+                identities: new Map([['responder-uid', paidResponder]]),
+                isRootAuthor: true,
+            }),
+        );
+
+        // Identity survives...
+        expect(view.author.handle).toBe('responder.bsky.social');
+        expect(view.author.phoneNumber).toBe('+15550001111');
+        // ...the billing relationship does not.
+        for (const field of ['tier', 'tierSource', 'tierGrantedAt', 'tierGrantedBy']) {
+            expect(view.author).not.toHaveProperty(field);
+        }
+    });
+
     it('projects the author to the PII-stripped basic shape for a non-owner viewer', () => {
         const [view] = composeReplyViews([post()], ctx({ isRootAuthor: false }));
         expect(view.author.id).toBe('responder-uid');

@@ -12,7 +12,7 @@ Vox Pop is an engagement and productivity tool for content creators and podcaste
 *   **Frontend (Web):** Next.js (App Router), React, Tailwind CSS, Shadcn/UI (`apps/web`). Pure HTTP client of the BFF via `serverProxy` (RSC, `VOXPOP_API_BASE_URL`) and `authenticatedApi` (browser, `NEXT_PUBLIC_VOXPOP_API_BASE_URL`).
 *   **Frontend (Mobile):** `apps/mobile` — Expo consumer call-app (async voicemail + self-grooming contacts CRM), local-first op-sqlite core. The prior Expo app was removed 2026-06; this is the **Phase-0 greenfield scaffold** that replaced it (PR #748) — sync flush/pull, contact import, and audio playback are not wired yet. See `specs/future/mobile-app.md`.
 *   **Backend services:** Firebase (Auth, Firestore, Storage, Cloud Functions).
-*   **AI:** Gemini Pro 1.5 (Transcription, Summarization), in `functions/`.
+*   **AI:** Gemini 3.1 Flash (`gemini-3.1-flash-lite-preview`, overridable via `GEMINI_MODEL`) in the Hono BFF (`apps/vox-pop-api`). Handles transcription, sentiment analysis, AI summaries, energy/engagement scoring, and tagging.
 *   **Testing:** Vitest, Playwright.
 *   **Operations:** pino (`apps/vox-pop-api`); Winston (`apps/web` — migrating to pino). Firestore-backed rate limiting.
 *   **Validation:** Zod — shared schemas in `packages/shared` (`@vox-pop/shared`: records, views, request codecs) consumed by the BFF, web, and functions. Not to be confused with the upstream `@antiphony/shared` on npm, which is the platform's protocol contract only; this workspace package was renamed off that name so the two can coexist.
@@ -164,7 +164,8 @@ Presets: `write` (10/15min), `read` (60/min), `auth` (5/min), `hourly` (20/hr), 
 *   **Auth Hygiene:** Never manually construct Bearer headers in components. Use `authenticatedApi` (from `useAuthenticatedApi()`) for authenticated requests, `api` for public ones. Token handling is a transport concern, not a component concern. See `specs/auth-architecture.md` for details.
 *   **No Server Actions:** No `use server` in RSC components. All request handlers live in `apps/web/src/app/api/*` or `apps/vox-pop-api/src/adapters/inbound/rest/*`.
 *   **No Raw Casts:** Never use `as User` or `any`. Zod validates every DB read and API input/output.
-*   **Paid Features:** Record gate in `docs/feature-gates.md`, ship ungated. One consolidated pass adds all gates before beta.
+*   **Features:** Every feature gets an entry in `docs/features.yaml` — what it is, where it lives, whether it's paid, what it ties into. Paid entries also need a doc in `docs/features/` and a member in `FeatureIdSchema`. `packages/shared/types/features.test.ts` enforces all of that against the tree, so a wrong path or an unenforced gate fails CI rather than rotting.
+*   **Paid Features:** Ship ungated; one consolidated pass adds all gates before beta. Gate policy (what earns a gate, how to build one) is `docs/feature-gates.md`. **Note `tier` means three unrelated things** — user plan, call-forwarding number kind, org plan; check which one you're reading.
 
 ---
 
@@ -206,7 +207,8 @@ Read these architectural and setup documents to understand different parts of th
 *   **Local Dev Stack Configuration**: Read `docs/local-dev.md`
 *   **apps/mobile off the Firebase client SDK (identity phase 4, executed)**: Read `docs/mobile-identity-cutover.md` (§ 2 was reversed by credential collapse — read the banner first)
 *   **apps/web → Cloudflare Workers cutover (planned, not executed)**: Read `docs/apps-web-cloudflare-cutover.md`
-*   **Feature Gates (Paid features registry)**: Read `docs/feature-gates.md`
+*   **Feature Catalog (what exists, where, and what's paid)**: Read `docs/features.yaml`, and `docs/features/<id>.md` for any gated one
+*   **Feature Gate Policy (what earns a gate, how to build one)**: Read `docs/feature-gates.md`
 *   **Tech Debt & Drift Registry**: Read `docs/tech-debt.md`
 *   **UX/UI Audit — apps/web inbox (July 2026, open findings)**: Read `docs/ux-audit-2026-07.md`
 *   **UI/UX Audit — apps/public capture surface (July 2026, open findings)**: Read `docs/ux-audit-apps-public-2026-07.md`

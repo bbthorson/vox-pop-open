@@ -111,12 +111,21 @@ export const ProfileViewSelfSchema = ProfileViewDetailedSchema.extend({
     unreadReplyCount: z.number().default(0),
     newReplierCount: z.number().default(0),
     /**
-     * Account tier from UserRecord — surfaced on the self profile so the
-     * client can gate paid features (e.g. the Performance dashboard tab).
-     * Optional for legacy docs without the field; consumers should treat
-     * missing as `'free'`.
+     * Account tier from UserRecord — surfaced on the self profile so clients
+     * and downstream services can gate paid features.
+     *
+     * `.default('free')` rather than `.optional()`: legacy docs predate the
+     * field, and the rule for them has always been "treat missing as free" —
+     * but as a doc comment that is a default every call site has to remember to
+     * apply, and gates are exactly the code where forgetting means granting
+     * paid access. Zod applies it once, here, so `tier` is never `undefined`
+     * downstream. `apps/telephony`'s `resolveViewer` normalises the same way at
+     * its own boundary; this makes the two agree by construction.
+     *
+     * Note this is Self-only — `ProfileViewBasic`/`Detailed` carry no `tier`,
+     * so a viewer never learns another user's plan.
      */
-    tier: z.enum(['free', 'creator_pro']).optional(),
+    tier: z.enum(['free', 'creator_pro']).default('free'),
     /**
      * Surfaces the linked Bluesky identity (handle + DID) on the public profile
      * when true. Persisted on UserRecord; exposed in self/detailed views so the

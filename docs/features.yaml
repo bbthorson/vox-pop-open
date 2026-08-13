@@ -1,0 +1,352 @@
+# Vox Pop product feature catalog — the source of truth for what exists.
+#
+# One entry per feature: what it is, where it lives, whether it's paid, and what
+# it composes with. Validated by `packages/shared/types/features.test.ts` against
+# `packages/shared/types/features.ts` AND against the tree — every path below is
+# checked for existence, and any `paid: true, status: shipped` row must have a
+# real tier check at its `enforced_at` file.
+#
+# Editing rules:
+#   - `paid: true` requires `tier`, `rationale`, `doc` (and `enforced_at` once shipped).
+#   - Adding a paid feature means adding its id to `FeatureIdSchema` too. The test
+#     asserts both directions, so you cannot forget one.
+#   - `ties_into` ids must resolve to other entries here.
+#   - Keep dead features (`superseded` / `removed`) with a `note`. Deleting them
+#     is how they get re-proposed.
+#
+# `layer` maps to the openness tiers in `specs/data-separation.md` § 1:
+#   platform = Tier 1 (Antiphony, open, separate repo)
+#   hosted   = Tier 2 (BFF + hosted services, commercial)
+#   client   = Tier 3 (UI surfaces)
+
+# ---------------------------------------------------------------------------
+# Capture — getting a voice reply in
+# ---------------------------------------------------------------------------
+
+- id: capture.web-recording
+  name: Web voice replies
+  description: Listeners record a voice reply from a prompt page, with no account required.
+  layer: client
+  surfaces:
+    - apps/public/src/components/public/PublicPrompt.tsx
+    - packages/embed-ui/src/components/RecordingContent.tsx
+    - apps/vox-pop-api/src/adapters/inbound/rest/audio-upload.ts
+  status: shipped
+  paid: false
+  ties_into: [capture.sms-verification, prompts.authoring]
+
+- id: capture.embed-widget
+  name: Website widget embed
+  description: A drop-in recorder third-party sites can host on their own pages.
+  layer: client
+  surfaces:
+    - apps/embed/src/main.tsx
+    - apps/vox-pop-api/src/adapters/inbound/rest/audio-upload-pending.ts
+  status: shipped
+  paid: false
+  ties_into: [capture.web-recording]
+
+- id: capture.sms-verification
+  name: SMS verification on capture
+  description: Confirms a listener's phone number before their reply lands in the inbox.
+  layer: hosted
+  surfaces:
+    - apps/vox-pop-api/src/adapters/inbound/rest/auth-otp.ts
+  status: shipped
+  paid: false
+  ties_into: []
+
+# ---------------------------------------------------------------------------
+# Phone ingress — the paid cost centre
+# ---------------------------------------------------------------------------
+
+- id: telephony.call-forwarding
+  name: Call forwarding
+  description: Route your personal phone into your Vox Pop inbox, so missed calls arrive as voice replies.
+  layer: hosted
+  surfaces:
+    - apps/telephony/src/adapters/inbound/rest/call-forwarding.ts
+    - apps/telephony/src/lib/forwarding.ts
+    - apps/web/src/components/features/user/CallForwardingSetup.tsx
+    - packages/hosted/services/call-forwarding.ts
+  status: shipped
+  paid: true
+  tier: creator_pro
+  enforced_at: apps/telephony/src/middleware/verified-user.ts
+  rationale: recurring_cost
+  ties_into: [telephony.dedicated-numbers, telephony.ivr-door, capture.sms-verification]
+  doc: docs/features/telephony-call-forwarding.md
+
+- id: telephony.dedicated-numbers
+  name: Dedicated phone hotline
+  description: Your own Twilio number that listeners dial directly, instead of the shared forwarding number.
+  layer: hosted
+  surfaces:
+    - apps/telephony/src/adapters/inbound/rest/call-forwarding.ts
+    - packages/shared/types/channels.ts
+  status: shipped
+  paid: true
+  tier: creator_pro
+  enforced_at: apps/telephony/src/middleware/verified-user.ts
+  rationale: recurring_cost
+  ties_into: [telephony.call-forwarding]
+  doc: docs/features/telephony-dedicated-numbers.md
+  note: >-
+    Behind a second, independent switch: TELEPHONY_DEDICATED_NUMBERS_ENABLED is
+    off, so provisioning 503s even for a paying account. The kill-switch is a
+    cost guard, not a tier gate — see the doc.
+
+- id: telephony.ivr-door
+  name: Telephony door (IVR + voicemail-to-reply)
+  description: The call flow that answers a dialled number, records a voicemail, and files it as a reply.
+  layer: hosted
+  surfaces:
+    - apps/telephony/src/lib/ivr-service.ts
+  status: shipped
+  paid: false
+  ties_into: [telephony.call-forwarding]
+  note: >-
+    Inbound calls are not themselves gated — the gate sits on setup, so only a
+    paid account can route a number in to begin with.
+
+# ---------------------------------------------------------------------------
+# Enrichment
+# ---------------------------------------------------------------------------
+
+- id: enrichment.transcription
+  name: Speech-to-text transcription
+  description: Every voice reply is transcribed automatically, and the text is searchable.
+  layer: platform
+  surfaces:
+    - apps/vox-pop-api/src/lib/reply-enrichment.ts
+  status: shipped
+  paid: false
+  ties_into: [enrichment.ai-metadata]
+  note: >-
+    Runs on Antiphony, not on our compute — which is why it stays free while the
+    scoring built on top of it is intended to be paid.
+
+- id: enrichment.ai-metadata
+  name: AI response summaries & insights
+  description: Sentiment, energy, engagement scoring, tags, and an AI summary for each reply.
+  layer: hosted
+  surfaces:
+    - apps/vox-pop-api/src/lib/reply-scorer.ts
+    - apps/vox-pop-api/src/lib/enrichment-sweep.ts
+    - apps/web/src/components/features/dashboard/ReplyListItem.tsx
+  status: shipped
+  paid: true
+  tier: creator_pro
+  enforced_at: apps/vox-pop-api/src/lib/reply-scorer.ts
+  rationale: compute_cost
+  ties_into: [enrichment.transcription]
+  doc: docs/features/enrichment-ai-metadata.md
+  note: >-
+    Ships UNGATED — scoring runs for every reply regardless of tier. Listed as
+    shipped+paid because that is the intent; the gate lands in the consolidation
+    pass and the open question is ingest-side vs read-side. See the doc.
+
+- id: audio.voice-isolation
+  name: Studio-quality audio denoising
+  description: Strips background noise and room echo from a reply's audio.
+  layer: hosted
+  surfaces:
+    - apps/vox-pop-api/src/lib/reply-enrichment.ts
+  status: planned
+  paid: true
+  tier: creator_pro
+  rationale: compute_cost
+  ties_into: [enrichment.transcription]
+  doc: docs/features/audio-voice-isolation.md
+  note: >-
+    No implementation exists. The ElevenLabs service and its VOICE_ISOLATION_TIERS
+    gate were deleted with the dead trigger cluster on 2026-07-21 and nothing
+    replaced them. The gate cannot precede the feature.
+
+- id: enrichment.social-video
+  name: Share video clips to social
+  description: Generates a shareable video from a reply's audio for posting to social media.
+  layer: hosted
+  surfaces:
+    - functions/src/callable/generateVideo.ts
+    - functions/src/services/videoService.ts
+  status: shipped
+  paid: false
+  ties_into: []
+
+# ---------------------------------------------------------------------------
+# Creator dashboard
+# ---------------------------------------------------------------------------
+
+- id: prompts.authoring
+  name: Prompts
+  description: Create and publish the questions listeners record answers to.
+  layer: hosted
+  surfaces:
+    - apps/vox-pop-api/src/adapters/inbound/rest/prompts.ts
+    - apps/web/src/components/features/dashboard/PromptsTab.tsx
+  status: shipped
+  paid: false
+  ties_into: [capture.web-recording]
+
+- id: prompts.live-limit
+  name: One live prompt on free
+  description: Would have capped free accounts at a single live prompt at a time.
+  layer: hosted
+  surfaces:
+    - apps/vox-pop-api/src/adapters/inbound/rest/prompts.ts
+  status: superseded
+  paid: false
+  ties_into: [prompts.authoring, telephony.call-forwarding]
+  note: >-
+    Never built, and should not be. A second live prompt costs nothing to serve,
+    so this was a willingness-to-pay lever with no cost story. Replaced by the
+    phone-ingress gate, which has a real recurring bill behind it. Dropping it
+    also frees the keypad extension menu from being a paid dependent.
+
+- id: inbox.replies
+  name: Reply inbox
+  description: The aggregated feed of every voice reply across your prompts, with triage and notes.
+  layer: hosted
+  surfaces:
+    - apps/vox-pop-api/src/adapters/inbound/rest/replies.ts
+    - apps/vox-pop-api/src/lib/composed-reply-view.ts
+    - apps/web/src/components/features/dashboard/RepliesTab.tsx
+  status: shipped
+  paid: false
+  ties_into: [enrichment.ai-metadata, crm.people]
+
+- id: dashboard.prompt-analytics
+  name: Advanced analytics
+  description: Per-prompt engagement metrics and listener insights.
+  layer: client
+  surfaces:
+    - apps/web/src/components/features/dashboard/PromptsTab.tsx
+    - apps/web/src/config/navigation.ts
+  status: shipped
+  paid: true
+  tier: creator_pro
+  enforced_at: apps/web/src/components/features/dashboard/PromptsTab.tsx
+  rationale: willingness_to_pay
+  ties_into: [prompts.authoring]
+  doc: docs/features/dashboard-prompt-analytics.md
+  note: >-
+    Ships UNGATED. The only gate in the catalog resting on willingness_to_pay
+    rather than a cost — flagged deliberately, because that is the kind that gets
+    moved. Nav entry stays visible for discovery; the upsell replaces the panel.
+
+- id: crm.people
+  name: Listener CRM
+  description: Every listener who replied, with notes, merge, and per-person history.
+  layer: hosted
+  surfaces:
+    - apps/vox-pop-api/src/adapters/inbound/rest/people.ts
+    - packages/hosted/services/person-enrichments.ts
+    - apps/web/src/components/features/dashboard/PeopleClient.tsx
+  status: shipped
+  paid: false
+  ties_into: [inbox.replies]
+
+- id: inbox.screening
+  name: Call screening rules
+  description: Allow/screen rules deciding which callers ring through and which go to voicemail.
+  layer: hosted
+  surfaces:
+    - apps/vox-pop-api/src/adapters/inbound/rest/screening.ts
+    - packages/hosted/services/screening.ts
+  status: shipped
+  paid: false
+  ties_into: [crm.people, mobile.capture-all-calling]
+  note: >-
+    Storing and editing rules is free and shipped. The behavioural half —
+    actually acting on them — only exists at capture-all, which is gated.
+
+# ---------------------------------------------------------------------------
+# Identity & organizations
+# ---------------------------------------------------------------------------
+
+- id: identity.atproto
+  name: AT Protocol identity linking
+  description: Connect a Bluesky or AT Protocol handle to your Vox Pop account.
+  layer: hosted
+  surfaces:
+    - apps/vox-pop-api/src/adapters/inbound/rest/atproto.ts
+    - apps/web/src/app/api/v1/atproto
+  status: shipped
+  paid: false
+  ties_into: []
+
+- id: identity.public-profile
+  name: Public profile page
+  description: Your public page listing live prompts and letting anyone reply.
+  layer: client
+  surfaces:
+    - apps/public/src/app
+  status: shipped
+  paid: false
+  ties_into: [prompts.authoring, identity.atproto]
+
+- id: organizations.create
+  name: Organizations
+  description: Shared inbox, team members, and role-based permissions for a group.
+  layer: hosted
+  surfaces:
+    - apps/vox-pop-api/src/adapters/inbound/rest/organizations.ts
+    - packages/hosted/services/organizations.ts
+  status: planned
+  paid: true
+  tier: creator_pro
+  rationale: willingness_to_pay
+  ties_into: [identity.public-profile]
+  doc: docs/features/organizations-create.md
+  note: >-
+    Blocked on UI — there is no create/manage surface for a client gate to attach
+    to, and the API has no tier check. Also blocked on the record default:
+    createOrganization mints new orgs at tier 'business'.
+
+- id: billing.subscriptions
+  name: Subscription billing
+  description: Paying for a plan, and the entitlement that unlocks the paid features.
+  layer: hosted
+  surfaces:
+    - packages/shared/types/records.ts
+  status: planned
+  paid: false
+  ties_into: [telephony.call-forwarding, enrichment.ai-metadata, dashboard.prompt-analytics]
+  note: >-
+    Schema only — nothing writes UserRecord.tier, so no account can become
+    creator_pro today and every gate above is closed for everyone. This is the
+    blocker for all of them, and it is why telephony is currently dark.
+
+# ---------------------------------------------------------------------------
+# Consumer call app (apps/mobile) — planned
+# ---------------------------------------------------------------------------
+
+- id: mobile.capture-all-calling
+  name: Capture-all calling
+  description: Unconditional forwarding so every unanswered call becomes a screened voicemail.
+  layer: client
+  surfaces:
+    - apps/mobile/src/services/call-forwarding.ts
+  status: planned
+  paid: true
+  tier: creator_pro
+  rationale: recurring_cost
+  ties_into: [inbox.screening, telephony.dedicated-numbers]
+  doc: docs/features/mobile-capture-all-calling.md
+
+- id: mobile.scheduled-callbacks
+  name: Scheduled callbacks
+  description: Propose a time and have Vox Pop bridge the call between both parties.
+  layer: client
+  surfaces:
+    - apps/mobile/src/services/call-forwarding.ts
+  status: planned
+  paid: true
+  tier: creator_pro
+  rationale: recurring_cost
+  ties_into: [mobile.capture-all-calling]
+  doc: docs/features/mobile-scheduled-callbacks.md
+  note: >-
+    Every callback is up to three Twilio legs. Design-only — see
+    specs/future/callback-scheduling.md § 6.

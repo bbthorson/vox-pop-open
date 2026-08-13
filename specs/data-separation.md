@@ -1,11 +1,11 @@
 ---
-status: draft
-last_validated: 2026-07-16
+status: active
+last_validated: 2026-08-11
 ---
 
 # Data Separation: A Three-Tier Hub-and-Spoke Architecture
 
-> **Status:** Draft, under review. Codifies the architectural model for *what goes where* in the Vox Pop codebase. Companion to [`architecture.md`](architecture.md) (server-side topology) and [`archive/decoupling-migration.md`](archive/decoupling-migration.md) (the migration that got us here).
+> **Status:** Active. Codifies the architectural model for *what goes where* in the Vox Pop codebase. Companion to [`architecture.md`](architecture.md) (server-side topology) and [`archive/decoupling-migration.md`](archive/decoupling-migration.md) (the migration that got us here).
 > **Owner:** Brad.
 > **Supersedes:** the former `drafts/apps-web-service-shim-retirement.md` draft (since deleted; in git history) — its "pure-HTTP apps/web" target is wrong, see §10.
 
@@ -51,7 +51,35 @@ Today and near-term:
 
 ---
 
-## 3. ThAn **enrichment** is anything that computes derived state from canonical records — transcription, denoising, AI tags, CRM notes, identity-merge state, search indices, social-video generation. Enrichments are always *post-record*, never *pre-record*.
+## 3. The Decision Matrix
+
+When deciding where a new endpoint or service belongs, ask in order:
+
+1. **Is it a canonical record write** (creating/updating prompts, replies, public profile fields)? → Antiphony (tier 1 at `api.antiphony.dev`).
+2. **Is it channel-specific input that produces a canonical record write** (Twilio webhook, embed-widget submission, mobile recorder)? → a *door* (tier 2 if real backend, tier 3 if mostly frontend).
+3. **Is it derived/computed state over canonical records** (transcription, AI tags, search indices, CRM notes, identity merges, billing state)? → an *enrichment* (tier 2, async via Hono BFF `apps/vox-pop-api` OR synchronous via `apps/<service>/`).
+4. **Is it a read/render surface** for the creator or audience? → a *client* (tier 3, usually apps/web or apps/mobile).
+
+### Quick reference
+
+| Concern | Tier | Location |
+|---|---|---|
+| Post records, public profiles | 1 | `api.antiphony.dev` |
+| Handle resolution, identity primitives | 1 | `api.antiphony.dev` |
+| Visibility rules | 1 | `api.antiphony.dev` |
+| Twilio webhooks (IVR phone door) | 2 | `apps/telephony` |
+| Embed widget door | 3 | `apps/embed` (widget served at `embed.voxpop.audio`) |
+| Transcription, denoising, AI tags | 2 (async) | `apps/vox-pop-api` (BFF) |
+| CRM notes/tags, identity-merge state | 2 | `apps/vox-pop-api` (BFF), served from `enrichments/people/items` |
+| Contact-sync, phone-replier mapping | 2 | `apps/vox-pop-api` (BFF) — future (Phase-2) |
+| Push token registration | 2 | `apps/vox-pop-api` (BFF) |
+| Billing / subscription state | 2 | `apps/billing/` (future) |
+
+---
+
+## 4. Enrichments
+
+An **enrichment** is anything that computes derived state from canonical records — transcription, denoising, AI tags, CRM notes, identity-merge state, search indices, social-video generation. Enrichments are always *post-record*, never *pre-record*.
 
 ### Async/event-driven by default
 
