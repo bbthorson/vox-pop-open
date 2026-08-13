@@ -281,7 +281,7 @@ export const ReplyViewSchema = z.object({
     // AI Enrichment Fields (Hydrated from Record but hidden from Record Schema)
     aiLabels: z.array(z.string()).optional(),
     aiSummary: z.string().optional(),
-    aiStatus: z.enum(['pending', 'complete', 'error', 'skipped_too_short']).optional(),
+    aiStatus: z.enum(['pending', 'complete', 'error', 'skipped_too_short', 'gated']).optional(),
     aiError: z.string().optional(),
     transcription: z.string().optional(),
     sentiment: z.enum(['Positive', 'Negative', 'Neutral']).optional(),

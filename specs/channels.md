@@ -390,8 +390,15 @@ Channel rows are the natural home for tier gates (`docs/feature-gates.md`). Map
 cleanly onto rows: Web/RSS = free; Phone dedicated-number / SIP / SMS invites /
 Bluesky publishing = `creator_pro` (or the call-forwarding record-tier already in
 place). A gated channel renders as a `🔒 / Upgrade ›` row — same control surface,
-disabled toggle. Add the rows to the feature-gates registry when this ships
-ungated, per the standing policy.
+disabled toggle.
+
+The ship-ungated policy this used to defer to has **run its consolidation pass**
+(2026-08-13). New channel rows now add their catalog entry and their gate in the
+same change, following the six-step checklist in
+[`docs/feature-gates.md`](../docs/feature-gates.md) — including rendering the
+shared `FeatureUpsell` rather than inventing a second lock idiom. `🔒 Creator Pro`
+in `ChannelsOverview` was the first instance of that idiom and is where the
+shared component's visual register came from.
 
 ## Open questions
 

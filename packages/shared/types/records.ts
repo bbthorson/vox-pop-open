@@ -324,7 +324,7 @@ export const ReplyEnrichmentRecordSchema = z.object({
     // ever passed fields that live here, making the routing a no-op.)
 
     // --- AI core (Gemini-generated) ---
-    aiStatus: z.enum(['pending', 'complete', 'error', 'skipped_too_short']).optional(),
+    aiStatus: z.enum(['pending', 'complete', 'error', 'skipped_too_short', 'gated']).optional(),
     aiError: z.string().optional(),
     aiSummary: z.string().optional(),
     aiLabels: z.array(z.string()).optional(),
@@ -398,7 +398,7 @@ export const ReplyAppEnrichmentRecordSchema = z.object({
      *  as the legacy record's `notes` — single-value, author-only (a reply
      *  has exactly one recipient, unlike the per-viewer `PersonEnrichmentRecord`). */
     notes: z.string().optional(),
-    aiStatus: z.enum(['pending', 'complete', 'error', 'skipped_too_short']).optional(),
+    aiStatus: z.enum(['pending', 'complete', 'error', 'skipped_too_short', 'gated']).optional(),
     aiError: z.string().optional(),
     /** When the enrichment consumer last *tried* this reply — written on every
      *  attempt, success or not (tech-debt #8, archived to
@@ -673,13 +673,20 @@ export const OrganizationRecordSchema = z.object({
     /** Billing email — required for paid orgs, where invoices go */
     billingEmail: z.string().email().nullable().optional(),
     /**
-     * Tier determines isolation and feature set. Orgs are meant to be paid
-     * (business or enterprise); free/pro exist on the enum for the individual track.
-     * Default is provisionally `business` (the entry paid tier) — it's assigned at
-     * creation with no subscription behind it yet, so it stays provisional until billing
-     * promotes/reconciles the org. See docs/tech-debt.md "Org tier billing reconciliation".
+     * The ORG's plan — isolation and feature set. Not `UserRecord.tier` (the
+     * individual plan, which is what the paid gates in `docs/features.yaml`
+     * check) and not `CallForwardingConfig.tier` (shared vs. dedicated
+     * *number*). Three unrelated fields share this name; see
+     * `docs/feature-gates.md`.
+     *
+     * Defaults to `free`. It defaulted to `business` until 2026-08-13, on the
+     * reasoning that orgs are a business→enterprise product — but creation is
+     * ungated and nothing writes a subscription, so every org ever created
+     * carried the entry *paid* tier with no payment behind it. An org-tier gate
+     * reading this would have admitted all of them. Billing promotes an org off
+     * `free`; nothing else should.
      */
-    tier: z.enum(['free', 'pro', 'business', 'enterprise']).default('business'),
+    tier: z.enum(['free', 'pro', 'business', 'enterprise']).default('free'),
     /** Stripe Customer ID */
     stripeCustomerId: z.string().optional(),
     /** Subscription Status */

@@ -320,6 +320,52 @@ export async function deactivateUser(uid: string): Promise<void> {
 }
 
 /**
+ * Set a user's paid tier, recording **how** it was set.
+ *
+ * This is the only writer of `UserRecord.tier` in the tree. Until it landed,
+ * nothing wrote the field at all, which meant every gate in
+ * `docs/features.yaml` was closed for every account and call forwarding was
+ * live-but-unreachable.
+ *
+ * Writes the whole provenance cluster together — `tier`, `tierSource`,
+ * `tierGrantedAt`, `tierGrantedBy` — because a `tier` without a `tierSource` is
+ * exactly the state the schema's docblock warns about: a mistaken grant becomes
+ * indistinguishable from a paid subscription, and reconciling against billing
+ * turns into guesswork. Callers cannot set one without the others.
+ *
+ * `grantedBy` is only meaningful for a `manual_grant`, so it is cleared (not
+ * left stale) on any other source. A `stripe`-sourced tier attributed to an
+ * admin uid would misreport who is responsible for the entitlement.
+ *
+ * There is deliberately **no expiry** — see the `tierSource` docblock in
+ * `packages/shared/types/records.ts`. A downgrade flips `tier` back to `'free'`
+ * through this same function.
+ *
+ * `set(…, {merge:true})` for the same reason `deactivateUser` uses it: an
+ * account can exist in Firebase Auth with no `users/` doc yet, and `update()`
+ * throws NOT_FOUND on a missing doc. Granting a tier to someone mid-onboarding
+ * is coherent, and 500ing on it would be a confusing operator experience.
+ */
+export async function setUserTier(
+    uid: string,
+    tier: 'free' | 'creator_pro',
+    source: 'manual_grant' | 'stripe',
+    grantedBy?: string,
+): Promise<void> {
+    await usersCollection().doc(uid).set(
+        {
+            tier,
+            tierSource: source,
+            tierGrantedAt: admin.firestore.FieldValue.serverTimestamp(),
+            // Clear rather than omit: omitting under merge:true would leave a
+            // previous grant's admin uid attached to a Stripe-sourced tier.
+            tierGrantedBy: grantedBy ?? admin.firestore.FieldValue.delete(),
+        },
+        { merge: true },
+    );
+}
+
+/**
  * Unlink the AT Proto identity from a profile (the Settings "disconnect"
  * button). `FieldValue.delete()` REMOVES the key rather than nulling it —
  * `findUserByDid` queries `where('bluesky.did', '==', did)`, and a lingering

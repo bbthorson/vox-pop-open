@@ -13,6 +13,7 @@ vi.mock('../../outbound/firebase/user-profile-read.js', () => ({
 
 vi.mock('../../outbound/firebase/user-identity-write.js', () => ({
     ensureUserForPhone: vi.fn(),
+    setUserTier: vi.fn(),
 }));
 
 vi.mock('../../../lib/auth/session-verifier.js', () => ({
@@ -30,7 +31,9 @@ process.env.LOG_LEVEL = 'silent';
 
 const { app } = await import('../../../app.js');
 const { loadUserProfile } = await import('../../outbound/firebase/user-profile-read.js');
-const { ensureUserForPhone } = await import('../../outbound/firebase/user-identity-write.js');
+const { ensureUserForPhone, setUserTier } = await import(
+    '../../outbound/firebase/user-identity-write.js'
+);
 
 const SYSTEM_TOKEN = 'test-system-token-1234567890abcd'; // 32 chars
 const sysAuth = { authorization: `Bearer ${SYSTEM_TOKEN}` };
@@ -114,4 +117,90 @@ describe('POST /system/users/by-phone', () => {
             expect(ensureUserForPhone).not.toHaveBeenCalled();
         },
     );
+});
+
+/**
+ * The manual-grant path — the only writer of `UserRecord.tier`, and therefore
+ * the thing standing between "every gate is closed for everyone" and a working
+ * paid tier. Its access control matters more than most: an endpoint an end user
+ * can reach is not a gate, it's a self-service upgrade button.
+ */
+describe('PUT /system/users/:uid/tier', () => {
+    const setTier = (uid: string, body: unknown, headers: Record<string, string> = sysAuth) =>
+        app().request(`/api/v1/system/users/${uid}/tier`, {
+            method: 'PUT',
+            headers: { 'content-type': 'application/json', ...headers },
+            body: JSON.stringify(body),
+        });
+
+    const existingUser = {
+        id: 'uid1',
+        handle: 'alice',
+        displayName: 'Alice',
+        stats: { followers: 0, following: 0, prompts: 0 },
+        unreadReplyCount: 0,
+        newReplierCount: 0,
+        tier: 'free' as const,
+    };
+
+    it('401s without system-auth — otherwise it is a self-service upgrade button', async () => {
+        const res = await setTier('uid1', { tier: 'creator_pro', grantedBy: 'brad' }, {});
+        expect(res.status).toBe(401);
+        expect(setUserTier).not.toHaveBeenCalled();
+    });
+
+    it('grants creator_pro, recording the source and the grantor', async () => {
+        vi.mocked(loadUserProfile).mockResolvedValue(existingUser);
+
+        const res = await setTier('uid1', { tier: 'creator_pro', grantedBy: 'brad' });
+        const body = await res.json();
+
+        expect(res.status).toBe(200);
+        expect(body.data).toEqual({ uid: 'uid1', tier: 'creator_pro' });
+        expect(setUserTier).toHaveBeenCalledWith('uid1', 'creator_pro', 'manual_grant', 'brad');
+    });
+
+    // Gate the spend, not the teardown — and a downgrade is neither. It must
+    // stay as reachable as the grant, or a mistaken grant is unrevokable.
+    it('downgrades back to free through the same path', async () => {
+        vi.mocked(loadUserProfile).mockResolvedValue({ ...existingUser, tier: 'creator_pro' });
+
+        const res = await setTier('uid1', { tier: 'free', grantedBy: 'brad' });
+
+        expect(res.status).toBe(200);
+        expect(setUserTier).toHaveBeenCalledWith('uid1', 'free', 'manual_grant', 'brad');
+    });
+
+    // A mistyped uid would otherwise merge-create an orphaned half-user
+    // carrying a paid entitlement — very hard to explain later.
+    it('404s rather than minting a user for an unknown uid', async () => {
+        vi.mocked(loadUserProfile).mockResolvedValue(null);
+
+        const res = await setTier('ghost', { tier: 'creator_pro', grantedBy: 'brad' });
+
+        expect(res.status).toBe(404);
+        expect(setUserTier).not.toHaveBeenCalled();
+    });
+
+    // An unattributed entitlement is the exact state tierSource exists to
+    // prevent, so grantedBy is required rather than defaulted.
+    it('rejects a grant with no grantor', async () => {
+        vi.mocked(loadUserProfile).mockResolvedValue(existingUser);
+
+        const res = await setTier('uid1', { tier: 'creator_pro' });
+
+        expect(res.status).toBe(400);
+        expect(setUserTier).not.toHaveBeenCalled();
+    });
+
+    it('rejects a tier outside the UserRecord vocabulary', async () => {
+        vi.mocked(loadUserProfile).mockResolvedValue(existingUser);
+
+        // 'paid' is CallForwardingConfig.tier's vocabulary, not UserRecord's —
+        // the exact conflation that produced the bad August 2026 PR.
+        const res = await setTier('uid1', { tier: 'paid', grantedBy: 'brad' });
+
+        expect(res.status).toBe(400);
+        expect(setUserTier).not.toHaveBeenCalled();
+    });
 });

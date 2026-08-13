@@ -8,12 +8,23 @@ import { Loader2, AlertCircle, CheckCircle2 } from "lucide-react";
 import AuthPageLayout from "@/components/layout/AuthPageLayout";
 import { api, ApiError } from '@vox-pop/web-api/client';
 
-export default function DevLoginPage() {
-    const [isLoading, setIsLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+/**
+ * The two seeded fixtures, and why there are two: a paid gate has a free path
+ * and a pro path, and testing only one of them is how an upsell regression
+ * ships. Mirrors `DEV_USERS` in the route and the seed script.
+ */
+const DEV_USERS = [
+    { key: 'free', uid: 'dev-test-user-001', handle: '@devtester', label: 'Login as Dev User', tier: 'free' },
+    { key: 'pro', uid: 'dev-pro-user-001', handle: '@devpro', label: 'Login as Creator Pro', tier: 'creator_pro' },
+] as const;
 
-    const handleDevLogin = async () => {
-        setIsLoading(true);
+export default function DevLoginPage() {
+    const [loadingKey, setLoadingKey] = useState<string | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const isLoading = loadingKey !== null;
+
+    const handleDevLogin = async (as: string) => {
+        setLoadingKey(as);
         setError(null);
 
         try {
@@ -21,7 +32,7 @@ export default function DevLoginPage() {
             // cookie and the HttpOnly `vp_refresh` — through the same code path
             // as the real AT Protocol callback. There is no client-side sign-in
             // step left.
-            await api.internal.post('/auth/dev-login');
+            await api.internal.post('/auth/dev-login', { as });
 
             // Hard navigation, not router.push: the adapter reads the session
             // cookie once at construction, so the app has to boot fresh for the
@@ -33,7 +44,7 @@ export default function DevLoginPage() {
             } else {
                 setError(err instanceof Error ? err.message : "An unknown error occurred");
             }
-            setIsLoading(false);
+            setLoadingKey(null);
         }
     };
 
@@ -57,30 +68,37 @@ export default function DevLoginPage() {
 
                     <div className="bg-warning/10 border border-warning/30 p-3 rounded-md text-sm text-warning">
                         <p className="font-medium">Note:</p>
-                        <p>This will log you in as a fixed test user:</p>
+                        <p>Sign in as one of the seeded fixtures. Pick the tier you need to test:</p>
                         <ul className="list-disc list-inside mt-1 ml-1 text-xs opacity-90">
-                            <li>UID: dev-test-user-001</li>
-                            <li>Handle: @devtester</li>
+                            {DEV_USERS.map((u) => (
+                                <li key={u.key}>
+                                    {u.uid} · {u.handle} · tier: {u.tier}
+                                </li>
+                            ))}
                         </ul>
                     </div>
 
-                    <Button
-                        className="w-full"
-                        onClick={handleDevLogin}
-                        disabled={isLoading}
-                    >
-                        {isLoading ? (
-                            <>
-                                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                Logging in...
-                            </>
-                        ) : (
-                            <>
-                                <CheckCircle2 className="mr-2 h-4 w-4" />
-                                Login as Dev User
-                            </>
-                        )}
-                    </Button>
+                    {DEV_USERS.map((u) => (
+                        <Button
+                            key={u.key}
+                            className="w-full"
+                            variant={u.key === 'free' ? 'default' : 'outline'}
+                            onClick={() => handleDevLogin(u.key)}
+                            disabled={isLoading}
+                        >
+                            {loadingKey === u.key ? (
+                                <>
+                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                    Logging in...
+                                </>
+                            ) : (
+                                <>
+                                    <CheckCircle2 className="mr-2 h-4 w-4" />
+                                    {u.label}
+                                </>
+                            )}
+                        </Button>
+                    ))}
                 </CardContent>
             </Card>
         </AuthPageLayout>

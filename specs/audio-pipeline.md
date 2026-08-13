@@ -211,7 +211,7 @@ Tier-2 derived state owned by Vox Pop, lifted into the reply view for the author
 | `aiLabels` | string[]? | Gemini (scorer) | Descriptive tags |
 | `aiSummary` | string? | Gemini (scorer) | Brief text summary |
 | `transcription` | string? | — | Fallback slot only; **deliberately not written** while Antiphony transcription is on (§ 4) |
-| `aiStatus` | enum | Pipeline | `pending` → `complete` / `error` |
+| `aiStatus` | enum | Pipeline | `pending` → `complete` / `error` / `skipped_too_short` / `gated` |
 | `aiError` | string? | Pipeline | Error message if failed |
 
 ## 8. Secrets & Configuration
@@ -230,6 +230,7 @@ manual scratch script.
 - The sweep is the delivery guarantee, not an optimization: enrichment enqueued at the create seam almost always finds the transcript `pending`, so the sweep is what actually scores replies. See the header of `enrichment-sweep.ts`.
 - `aiStatus` guards re-processing — an enrichment already `complete` is not rescored.
 - A post that never opted into transcription terminates with `aiError` rather than retrying forever.
+- **`gated` is a terminal state, not a failure.** When the prompt author is not `creator_pro`, scoring is skipped before the Gemini call and the record lands at `gated` (see `docs/features/enrichment-ai-metadata.md`). Terminal because the sweep claims `pending` only, so a free account's replies cost one visit each rather than one per pass forever — and because the client must be able to tell "not on your plan" from "still processing". Recoverable via `runReplyEnrichment(postId, { force: true })`; **no bulk backfill runs on upgrade yet.**
 - A transient Gemini failure stays **retryable** so the next sweep pass picks it up.
 - Individual malformed score fields degrade to missing (`.optional().catch()`) instead of failing the enrichment.
 - All three steps (voice isolation, AI enrichment, waveform) are independent — partial failures don't cascade.

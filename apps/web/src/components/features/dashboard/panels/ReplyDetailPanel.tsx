@@ -11,6 +11,7 @@ import { getInitials } from '@vox-pop/ui/lib/utils/get-initials';
 import { formatDuration } from '@vox-pop/ui/lib/utils';
 import { AudioDot, DOT_SIZE } from '@vox-pop/embed-ui';
 import { NotesField } from '../NotesField';
+import { FeatureUpsell } from '@/components/features/billing/FeatureUpsell';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 
 interface ReplyDetailPanelProps {
@@ -274,6 +275,19 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                             )}
                         </div>
                     </div>
+
+                    {/* The gate for `enrichment.ai-metadata`, on the surface where
+                        its absence is otherwise invisible. Scoring is skipped
+                        ingest-side for a free account, so the Insights block below
+                        would simply not render — a blank where the reason belongs.
+                        `aiStatus: 'gated'` is what distinguishes that from a reply
+                        whose enrichment is still in flight. */}
+                    {reply.aiStatus === 'gated' && (
+                        <div>
+                            <h4 className="font-semibold mb-2 text-xs uppercase tracking-wider text-muted-foreground">Insights</h4>
+                            <FeatureUpsell feature="enrichment.ai-metadata" />
+                        </div>
+                    )}
 
                     {/* AI Insights (if available) */}
                     {(reply.sentiment || reply.energyLevel || reply.engagementScore) && (

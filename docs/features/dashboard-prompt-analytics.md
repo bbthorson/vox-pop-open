@@ -3,50 +3,76 @@ status: active
 last_validated: 2026-08-13
 ---
 
-# Advanced analytics
+# Prompt analytics
 
-Per-prompt engagement metrics and listener insights on the creator dashboard.
+Per-prompt metrics on the creator dashboard: reply count, average engagement
+score, and a sentiment breakdown.
 
-**Catalog entry:** `dashboard.prompt-analytics` · **Creator Pro (intended)** · rationale: `willingness_to_pay`
+**Catalog entry:** `dashboard.prompt-analytics` · **Free** · no gate
 
 ## Where it's accessed
 
 [`PromptsTab.tsx`](../../apps/web/src/components/features/dashboard/PromptsTab.tsx),
-reached from the tab nav in
-[`navigation.ts`](../../apps/web/src/config/navigation.ts).
+rendered by
+[`PromptDetailPanel.tsx`](../../apps/web/src/components/features/dashboard/panels/PromptDetailPanel.tsx).
 
 > Renamed from `PerformanceTab.tsx` in `01b7cae4`. The old path outlived the
 > rename in `docs/feature-gates.md` and was still being cited in August 2026 — a
 > small illustration of why the catalog's paths are now existence-checked.
 
-## The gate — planned
+## The gate that was dropped (2026-08-13)
 
-When the consolidation pass runs: render an upsell card when
-`tier !== 'creator_pro'`. **The nav entry stays visible** — discovery is the
-point of a gate that exists to sell something; hiding it would make the feature
-invisible to exactly the people meant to buy it.
+This row spent its whole life as the catalog's **only** `willingness_to_pay`
+gate, flagged in its own doc as the weakest in the set and explicitly marked
+"worth re-deciding before the consolidation pass". It was re-decided, and
+dropped.
 
-## ⚠️ Why this one is flagged
+The reason it was weak is that **"advanced analytics" was never one feature.**
+Open `PromptDetailPanel` and the panel splits cleanly in two:
 
-This is the **only** entry in the catalog resting on `willingness_to_pay` rather
-than a cost. That is recorded deliberately rather than dressed up, because gates
-of this kind are the ones that get moved:
+| Metric | Where the number comes from | Marginal cost |
+| :--- | :--- | :--- |
+| **Replies** | `prompt.replyCount` — a counter incremented on write | None |
+| **Avg engagement** | `prompt.analytics.avgEngagementScore` — mean of per-reply LLM scores | Per-reply inference |
+| **Sentiment** | `prompt.analytics.sentimentBreakdown` — tally of per-reply LLM labels | Per-reply inference |
 
-- [`prompts.live-limit`](../features.yaml) was the last `willingness_to_pay`
-  gate. It was never built and has now been formally superseded.
-- Everything else paid — phone ingress, denoising, AI metadata — has a bill
-  behind it.
+The first row costs nothing extra to serve — it is a field we already store,
+read on a page we already render. Gating it would have been the same argument
+that killed [`prompts.live-limit`](../features.yaml): charging for something
+with no bill behind it.
 
-Nothing about serving an analytics panel costs more for one creator than
-another. The argument for gating it is that it's valuable to people running a
-show seriously, which is a real product argument but a fragile pricing one.
-**Worth re-deciding before the consolidation pass**, rather than building the
-gate on autopilot because the row exists.
+The other two rows are not analytics at all. They are
+[`enrichment.ai-metadata`](enrichment-ai-metadata.md) *projected onto a second
+surface* — the identical numbers `ReplyListItem` shows per reply, aggregated per
+prompt. They have a real `compute_cost` rationale, and they are gated **at the
+enrichment**, not here.
+
+So the split is: **counts free for everyone, AI-derived signals ride the
+enrichment gate.** One gate, at the point of spend, surfaced in two places.
+That leaves every remaining paid entry in the catalog backed by an actual
+invoice, which was the stated bar in
+[`docs/feature-gates.md`](../feature-gates.md).
+
+## What a free account sees
+
+Because the enrichment gate is **ingest-side**, a free account's replies are
+never scored — so `avgEngagementScore` and `sentimentBreakdown` are simply
+absent, exactly as they are for a paid account whose enrichment hasn't finished
+yet.
+
+Those two states must not render the same. "No sentiment data yet. Replies are
+scored when AI enrichment completes" is true of a pending reply and a lie to a
+free account, where nothing is coming. `PromptView.gated` carries the
+distinction — see [`enrichment-ai-metadata.md`](enrichment-ai-metadata.md) —
+and the panel renders an upsell for the gated case and the pending copy for the
+other.
 
 ## Ties into
 
-`prompts.authoring` (the data it reports on).
+`prompts.authoring` (the data it reports on), `enrichment.ai-metadata` (the
+source of its two paid metrics, and where they are gated).
 
 ## Current state
 
-Shipped **ungated**. The catalog test carries an explicit exemption for this row.
+Shipped and free. No entry in `FeatureIdSchema` — it names no gate, so no code
+needs to name it.

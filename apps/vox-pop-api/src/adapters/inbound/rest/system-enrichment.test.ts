@@ -38,6 +38,7 @@ const RESULT = {
     unavailable: 0,
     errors: 0,
     notConfigured: 0,
+    gated: 0,
     durationMs: 12,
 };
 

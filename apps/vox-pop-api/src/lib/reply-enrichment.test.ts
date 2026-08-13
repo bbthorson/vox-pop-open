@@ -3,28 +3,56 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const callAntiphonyJson = vi.fn();
 const get = vi.fn();
 const update = vi.fn();
+const loadUserProfile = vi.fn();
 
 vi.mock('./antiphony-client.js', () => ({ callAntiphonyJson }));
 vi.mock('../adapters/outbound/firebase/reply-app-enrichment-service.js', () => ({
     replyAppEnrichmentService: { get, update },
 }));
+vi.mock('../adapters/outbound/firebase/user-profile-read.js', () => ({
+    loadUserProfile,
+    loadUserProfiles: vi.fn(),
+}));
 
 const { runReplyEnrichment } = await import('./reply-enrichment.js');
 
-/** A minimal valid `AntiphonyPostView` with a controllable transcribe stage. */
-function postView(opts: { stage?: string; transcript?: unknown } = {}) {
+/**
+ * A minimal valid `AntiphonyPostView` with a controllable transcribe stage.
+ *
+ * Carries a real `reply.root.uri` because the tier gate resolves the *prompt
+ * author* — the payer — through it. A fixture without one models a malformed
+ * post, which `resolveOwnerTier` deliberately treats as `free`; the
+ * `describe('tier gate')` block below covers that case explicitly.
+ */
+function postView(opts: { stage?: string; transcript?: unknown; rootUri?: string | null } = {}) {
     const embed: Record<string, unknown> = {
         $type: 'dev.antiphony.embed.audio#view',
         url: 'https://cdn.example/a.mp3',
     };
     if (opts.stage !== undefined) embed.processing = { transcribe: opts.stage };
     if (opts.transcript !== undefined) embed.transcript = opts.transcript;
+    const rootUri =
+        opts.rootUri === undefined ? 'at://did:plc:abc/dev.antiphony.audio.post/root1' : opts.rootUri;
     return {
         uri: 'at://did:plc:abc/dev.antiphony.audio.post/p1',
         cid: 'bafy',
         kind: 'reply',
         authorId: 'user-1',
-        record: { $type: 'dev.antiphony.audio.post', text: '', createdAt: '2026-07-20T00:00:00.000Z' },
+        record: {
+            $type: 'dev.antiphony.audio.post',
+            text: '',
+            createdAt: '2026-07-20T00:00:00.000Z',
+            // `ReplyRefSchema` requires BOTH root and parent — a direct reply
+            // to a prompt points at the same post twice.
+            ...(rootUri
+                ? {
+                      reply: {
+                          root: { uri: rootUri, cid: 'bafyroot' },
+                          parent: { uri: rootUri, cid: 'bafyroot' },
+                      },
+                  }
+                : {}),
+        },
         embed,
         viewer: {},
     };
@@ -46,6 +74,10 @@ beforeEach(() => {
     vi.clearAllMocks();
     get.mockResolvedValue(null);
     update.mockResolvedValue(undefined);
+    // Default the payer to a paid account so the tests that are about the
+    // enrichment pipeline stay about the enrichment pipeline. The gate has its
+    // own block below, which sets this to 'free' explicitly.
+    loadUserProfile.mockResolvedValue({ id: 'user-1', tier: 'creator_pro' });
 });
 
 /**
@@ -211,5 +243,130 @@ describe('runReplyEnrichment', () => {
         await runReplyEnrichment('p1', { scorer });
 
         expect(callAntiphonyJson).toHaveBeenCalledWith(null, 'GET', '/api/v1/posts/p1');
+    });
+});
+
+/**
+ * The `enrichment.ai-metadata` gate.
+ *
+ * The design decision this pins down: the gate is **ingest-side**, so the LLM
+ * call never happens for a free account. A read-side gate (compute it, hide it)
+ * was the alternative, and it would have contradicted the `compute_cost`
+ * rationale the feature is sold on. `expect(scorer.score).not.toHaveBeenCalled()`
+ * is the assertion that keeps that honest — a future refactor that quietly moves
+ * the check downstream fails here rather than on the invoice.
+ */
+describe('runReplyEnrichment — tier gate', () => {
+    const readyPost = () =>
+        okPost(postView({ stage: 'ready', transcript: { segments: [], text: 'a real reply' } }));
+
+    it('skips scoring entirely when the prompt author is free', async () => {
+        readyPost();
+        loadUserProfile.mockResolvedValue({ id: 'owner-1', tier: 'free' });
+
+        expect(await runReplyEnrichment('p1', { scorer })).toEqual({ status: 'gated' });
+        // THE assertion — the whole point of gating ingest-side.
+        expect(scorer.score).not.toHaveBeenCalled();
+    });
+
+    it('records `gated` so the client can tell it from `pending`', async () => {
+        readyPost();
+        loadUserProfile.mockResolvedValue({ id: 'owner-1', tier: 'free' });
+
+        await runReplyEnrichment('p1', { scorer });
+
+        expect(update).toHaveBeenCalledWith(
+            'p1',
+            expect.objectContaining({ aiStatus: 'gated' }),
+        );
+    });
+
+    it('scores normally when the prompt author is creator_pro', async () => {
+        readyPost();
+        loadUserProfile.mockResolvedValue({ id: 'owner-1', tier: 'creator_pro' });
+
+        expect(await runReplyEnrichment('p1', { scorer })).toEqual({ status: 'scored' });
+        expect(scorer.score).toHaveBeenCalledWith('a real reply');
+    });
+
+    /**
+     * The payer is the PROMPT author, not the replier. A listener leaving a
+     * voice reply has usually never heard of Vox Pop; billing the scoring to
+     * them would mean no creator's gate ever applies.
+     */
+    it('resolves the tier from the thread root, not the replier', async () => {
+        callAntiphonyJson.mockImplementation((_c: unknown, _m: string, path: string) => {
+            if (path === '/api/v1/posts/p1') {
+                return Promise.resolve({
+                    ok: true,
+                    status: 200,
+                    data: postView({ stage: 'ready', transcript: { segments: [], text: 'hi' } }),
+                });
+            }
+            // The thread root — a prompt, authored by someone else entirely.
+            return Promise.resolve({
+                ok: true,
+                status: 200,
+                data: {
+                    uri: 'at://did:plc:abc/dev.antiphony.audio.post/root1',
+                    cid: 'bafyroot',
+                    kind: 'prompt',
+                    authorId: 'prompt-owner',
+                    record: {
+                        $type: 'dev.antiphony.audio.post',
+                        text: '',
+                        title: 'A prompt',
+                        createdAt: '2026-07-20T00:00:00.000Z',
+                    },
+                    viewer: {},
+                },
+            });
+        });
+        loadUserProfile.mockResolvedValue({ id: 'prompt-owner', tier: 'creator_pro' });
+
+        await runReplyEnrichment('p1', { scorer });
+
+        // Never 'user-1', which is the REPLIER.
+        expect(loadUserProfile).toHaveBeenCalledWith('prompt-owner');
+    });
+
+    // Fails closed on every ambiguity. The alternative — defaulting to paid on a
+    // resolution failure — would quietly score every reply in the product, which
+    // is exactly the cost this gate exists to stop.
+    it('treats a reply with no thread root as free rather than scoring it', async () => {
+        okPost(
+            postView({
+                stage: 'ready',
+                transcript: { segments: [], text: 'orphan' },
+                rootUri: null,
+            }),
+        );
+
+        expect(await runReplyEnrichment('p1', { scorer })).toEqual({ status: 'gated' });
+        expect(scorer.score).not.toHaveBeenCalled();
+        expect(loadUserProfile).not.toHaveBeenCalled();
+    });
+
+    it('treats a legacy profile with no tier as free', async () => {
+        readyPost();
+        loadUserProfile.mockResolvedValue({ id: 'owner-1' });
+
+        expect(await runReplyEnrichment('p1', { scorer })).toEqual({ status: 'gated' });
+        expect(scorer.score).not.toHaveBeenCalled();
+    });
+
+    /**
+     * The gate sits AFTER the transcript checks on purpose: a post that can
+     * never be scored must reach the same terminal state for both tiers, so an
+     * upgrade doesn't inherit a queue of posts marked `gated` that were in fact
+     * broken.
+     */
+    it('reports an unscoreable post as unavailable, not gated, even for a free owner', async () => {
+        okPost(postView({ stage: 'failed' }));
+        loadUserProfile.mockResolvedValue({ id: 'owner-1', tier: 'free' });
+
+        expect(await runReplyEnrichment('p1', { scorer })).toMatchObject({
+            status: 'unavailable',
+        });
     });
 });

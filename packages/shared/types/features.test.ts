@@ -119,10 +119,7 @@ describe('catalog ⇄ FeatureIdSchema lockstep', () => {
  * out is visible in review, whereas an assertion that quietly finds nothing to
  * check is not.
  */
-const UNGATED_PENDING_CONSOLIDATION = new Set([
-    'enrichment.ai-metadata',
-    'dashboard.prompt-analytics',
-]);
+const UNGATED_PENDING_CONSOLIDATION = new Set<string>([]);
 
 describe('paid features', () => {
     const paid = catalog.filter((e) => e.paid);

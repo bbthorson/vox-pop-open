@@ -30,12 +30,22 @@ The catalog records this as `rationale` on every paid entry:
 | :--- | :--- | :--- |
 | `recurring_cost` | A real invoice arrives whether or not the feature is used | Phone lines: ~$1.15/mo per dedicated number, plus per-minute PSTN and per-call Lookup |
 | `compute_cost` | Variable cost that scales with usage | Per-reply LLM inference, audio denoising |
-| `willingness_to_pay` | No cost story — priced because it's valuable | Advanced analytics (the only one, and flagged as the weakest) |
+| `willingness_to_pay` | No cost story — priced because it's valuable | **None left.** Both instances were dropped rather than built |
 
-The worked example of the third category being dropped is `prompts.live-limit`:
-capping free accounts at one live prompt was proposed twice and built never,
-because a second live prompt costs nothing to serve. It was superseded by phone
-ingress, which has an actual bill.
+Both `willingness_to_pay` entries the catalog ever held were dropped rather than
+built, which is the pattern this column exists to make visible:
+
+- **`prompts.live-limit`** — capping free accounts at one live prompt. Proposed
+  twice, built never; a second live prompt costs nothing to serve. Superseded by
+  phone ingress, which has an actual bill.
+- **`dashboard.prompt-analytics`** — "advanced analytics". Dropped 2026-08-13,
+  because the panel was never one feature: reply counts are a stored counter
+  with no marginal cost, while the sentiment and engagement numbers are
+  `enrichment.ai-metadata` shown on a second surface, and they are gated there
+  by `compute_cost`. Splitting it that way left counts free for everyone and
+  removed the last gate with no invoice behind it.
+
+Every paid entry in the catalog now has a real bill.
 
 **Free by policy, regardless of tier:** web recording, prompt creation, the embed
 widget, speech-to-text transcription (it runs on Antiphony, not our compute), and
@@ -67,8 +77,9 @@ billing state.
 > matches none of them exactly. Conflating the first two is what produced the bad
 > August 2026 PR. Renaming the call-forwarding field to
 > `numberKind: 'shared' | 'dedicated'` is the fix — deferred, because it needs a
-> dual-read window and a Firestore index change. See
-> [`docs/tech-debt.md`](tech-debt.md).
+> dual-read window and a Firestore index change on the query that resolves
+> inbound calls. Tracked in [`docs/tech-debt.md`](tech-debt.md) §
+> *`CallForwardingConfig.tier` → `numberKind`*.
 
 ## How a gate gets built
 
@@ -87,34 +98,96 @@ billing state.
 6. **Add the upsell before the wizard, not after it.** A gate whose refusal
    arrives at submit makes the user do the work twice.
 
-`requireCreatorPro()` in
-[`verified-user.ts`](../apps/telephony/src/middleware/verified-user.ts) is the
-reference implementation. The BFF will need a twin of it; when that lands it must
-emit the same shape from the same shared schema.
+There are two `requireCreatorPro()` implementations, and that is deliberate:
 
-## Ship-ungated, with one exception
+| Service | File | Resolves the viewer by |
+| :--- | :--- | :--- |
+| `apps/telephony` | [`verified-user.ts`](../apps/telephony/src/middleware/verified-user.ts) | asking the BFF over HTTP (no firebase-admin — banned in its eslint config) |
+| `apps/vox-pop-api` | [`require-tier.ts`](../apps/vox-pop-api/src/middleware/require-tier.ts) | verifying the session itself + reading Firestore |
 
-Features ship **ungated** during the build-up, and the gates land in one
-consolidated pass before public beta — so gating code sits in a few known places
-instead of scattering through feature commits.
+They cannot share a resolver, but they **must** share an answer: both build
+`TierRequiredError` from `shared/types/features`, and both suites assert the 403
+body parses against `TierRequiredErrorSchema`. Two gates that answer differently
+are worse than one gate — a client then has to implement two upsell paths and
+will get one of them wrong.
 
-The one exception is phone ingress, gated in code today, because it is the only
-feature where shipping ungated spends money per user.
+On the client, [`FeatureUpsell`](../apps/web/src/components/features/billing/FeatureUpsell.tsx)
+is the single surface every gate renders, and
+[`useViewerTier`](../apps/web/src/hooks/use-viewer-tier.ts) is how a component
+knows to render it *before* a flow rather than after. Note that hook is **copy,
+not a gate** — enforcement is always the server.
 
-### Consolidation checklist
+## The consolidation pass ran
 
-1. Walk [`docs/features.yaml`](features.yaml) for `paid: true` entries.
-2. For each, add the gate at its `enforced_at` surface.
-3. Add the upsell copy. Mirror the pricing page's visual register so every gate
-   reads as one product surface.
-4. Add an E2E pair per gate: free → upsell renders; `creator_pro` → feature renders.
-5. Remove the entry from `UNGATED_PENDING_CONSOLIDATION` in
-   `packages/shared/types/features.test.ts`. The enforcement assertion starts
-   checking it, so this step fails loudly if step 2 didn't really happen.
+Features shipped **ungated** during the build-up, with the gates landing in one
+consolidated pass rather than scattering through feature commits. That pass ran
+on 2026-08-13. `UNGATED_PENDING_CONSOLIDATION` in
+`packages/shared/types/features.test.ts` is now **empty**, which means the
+enforcement assertion checks every shipped paid row with no exemptions.
 
-## ⚠️ Nothing can pass any gate today
+Where each gate ended up:
 
-No code path writes `UserRecord.tier = 'creator_pro'` — billing is schema-only
-and there is no admin grant. Every gate above is currently closed for **every**
-account, which is why call forwarding is dark. Tracked as `billing.subscriptions`
-in the catalog; it blocks the whole consolidation pass.
+| Feature | Enforced at | Shape |
+| :--- | :--- | :--- |
+| `telephony.call-forwarding` | `apps/telephony/.../verified-user.ts` | `requireCreatorPro()` on the two routes that spend |
+| `telephony.dedicated-numbers` | same | same, plus an independent cost kill-switch |
+| `enrichment.ai-metadata` | `apps/vox-pop-api/src/lib/reply-enrichment.ts` | ingest-side skip — the LLM call never happens |
+
+Two rows remain ungated, and neither is pending work:
+
+- **`audio.voice-isolation`** — `status: planned`. There is no implementation to
+  gate. A tier check on a code path that doesn't run is not a gate; it is a
+  comment that typechecks.
+- **`organizations.create`** — `status: planned`. No create/manage UI, so there
+  is nothing for a client gate to attach to. The record default was the other
+  blocker and is fixed (see the catalog note).
+
+### Checklist, for the next gate
+
+1. Add the gate at the route that **spends**, server-side.
+2. Add the row's `enforced_at` in [`docs/features.yaml`](features.yaml).
+3. Render [`FeatureUpsell`](../apps/web/src/components/features/billing/FeatureUpsell.tsx)
+   with the feature id — add its copy there, not at the call site.
+4. Surface it *before* the flow (`useViewerTier`), and handle the server's
+   `TIER_REQUIRED` at submit as well; the two can disagree when a plan lapses
+   mid-session.
+5. Add the test pair: free → refused/upsell; `creator_pro` → feature. The seeded
+   `dev-pro-user-001` exists for this.
+6. If the row was exempt, remove it from `UNGATED_PENDING_CONSOLIDATION`.
+
+## How an account becomes `creator_pro`
+
+Until 2026-08-13 the answer was "it can't" — nothing wrote `UserRecord.tier`, so
+every gate was closed for every account and call forwarding was live but
+unreachable. There is now one writer, and exactly one:
+
+```
+setUserTier()                                    ← the only writer
+  └─ PUT /api/v1/system/users/:uid/tier          ← system-auth only
+       └─ scripts/grant-tier.mjs                 ← the operator surface
+```
+
+```bash
+node scripts/grant-tier.mjs --uid <uid> --tier creator_pro
+node scripts/grant-tier.mjs --uid <uid> --tier free      # revoke
+```
+
+Locally, `dev-test-user-001` is seeded `free` and `dev-pro-user-001`
+`creator_pro`; `/dev-login` signs in as either, which is what makes the standard
+gate pair (free → upsell, pro → feature) runnable at all.
+
+Three properties are worth keeping when this grows a UI:
+
+- **It writes provenance, not just a tier.** `tierSource`, `tierGrantedAt`, and
+  `tierGrantedBy` go with every write, so a mistaken grant stays
+  distinguishable from a paid subscription. A Firebase console edit sets none
+  of them.
+- **It validates.** A hand-write can put `tier: 'paid'` in the doc — that's
+  `CallForwardingConfig.tier`'s vocabulary, not `UserRecord`'s.
+- **It's behind system-auth.** An endpoint a user can call to set their own tier
+  is not a gate.
+
+**Still missing: Stripe.** There is no self-serve purchase, so upgrading is an
+operator action. `apps/admin` — not yet built — should call this endpoint rather
+than reaching into Firestore, so it inherits the three properties above instead
+of re-implementing them. Tracked as `billing.subscriptions`.

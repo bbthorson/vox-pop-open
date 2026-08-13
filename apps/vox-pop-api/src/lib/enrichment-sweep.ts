@@ -74,6 +74,17 @@ interface SweepResult {
     errors: number;
     /** Scoring is not configured (no `GEMINI_API_KEY`) — nothing was written. */
     notConfigured: number;
+    /**
+     * Skipped because the prompt author isn't on `creator_pro`. Terminal for
+     * now: the record moves to `aiStatus: 'gated'`, which takes it out of this
+     * queue (the query claims `'pending'` only), so a free account's replies
+     * cost one sweep visit each rather than one per pass forever.
+     *
+     * Counted separately from `unavailable` because it means something an
+     * operator can act on — these are replies an upgrade would unlock — whereas
+     * `unavailable` is a dead end no purchase fixes.
+     */
+    gated: number;
     /** Wall-clock duration of the pass, for tuning the schedule interval. */
     durationMs: number;
 }
@@ -142,6 +153,7 @@ export async function runEnrichmentSweep(opts: SweepOptions = {}): Promise<Sweep
         unavailable: 0,
         errors: 0,
         notConfigured: 0,
+        gated: 0,
         durationMs: 0,
     };
 
@@ -175,6 +187,9 @@ export async function runEnrichmentSweep(opts: SweepOptions = {}): Promise<Sweep
                 break;
             case 'not-configured':
                 result.notConfigured++;
+                break;
+            case 'gated':
+                result.gated++;
                 break;
             case 'error':
                 result.errors++;

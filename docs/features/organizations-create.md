@@ -26,17 +26,23 @@ working on one show together.
 The create + manage surface doesn't exist. There is nothing to render an upsell
 in front of.
 
-### 2. The record default fights the gate
+### 2. The record default fought the gate — **fixed 2026-08-13**
 
-`createOrganization` mints new orgs at `tier: 'business'` — the entry *paid* org
-tier — because the field was added before billing existed and needed a
-provisional value. So every org is born paid.
+`createOrganization` used to mint new orgs at `tier: 'business'` — the entry
+*paid* org tier — because the field was added before billing existed and needed
+a provisional value. So every org was born paid.
 
 Gating creation while the created object defaults to a paid tier is incoherent:
 the gate would stop free users from making an org that, if made, would claim to
-be on a business plan. **Flip the default to `free` before building the gate.**
-Tracked in [`docs/tech-debt.md`](../tech-debt.md) as org tier billing
-reconciliation.
+be on a business plan. The default is now `free`, in both
+[`organizations.ts`](../../packages/hosted/services/organizations.ts) and
+`OrganizationRecordSchema`. Billing promotes an org off `free`; nothing else
+should.
+
+**Orgs created before the flip still carry `business`** and there is no signal
+separating them from an org that actually paid (none has). That backfill must
+happen before any org-tier gate reads the field — tracked in
+[`docs/tech-debt.md`](../tech-debt.md) as org tier billing reconciliation.
 
 ## The intended gate
 
@@ -50,11 +56,18 @@ Note these are two different tier vocabularies:
 (`free | paid`), means something else again — see
 [call forwarding](telephony-call-forwarding.md).
 
-## Decide before the consolidation pass
+## Decide
 
-Either build the create/manage UI, flip the record default, and add the API tier
-check — or drop this row until orgs are on a roadmap. It has been "blocked on UI"
-since the 2026-06-06 Phase-2 audit.
+The consolidation pass ran on 2026-08-13 and left this row **ungated** — not as
+an oversight, but because a gate needs a surface and there is still no
+create/manage UI to put one in front of. Blocker 2 was cleared in that pass, so
+what remains is exactly one thing: the UI, and then `requireCreatorPro()` on
+`POST /api/v1/organizations` (the BFF now has that middleware —
+[`require-tier.ts`](../../apps/vox-pop-api/src/middleware/require-tier.ts)).
+
+The honest alternative is still on the table: drop this row until orgs are
+actually on a roadmap. It has been "blocked on UI" since the 2026-06-06 Phase-2
+audit, and a paid feature nobody can reach is a claim, not a product.
 
 ## Ties into
 

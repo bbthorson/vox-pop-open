@@ -132,19 +132,24 @@
   layer: hosted
   surfaces:
     - apps/vox-pop-api/src/lib/reply-scorer.ts
+    - apps/vox-pop-api/src/lib/reply-enrichment.ts
     - apps/vox-pop-api/src/lib/enrichment-sweep.ts
     - apps/web/src/components/features/dashboard/ReplyListItem.tsx
+    - apps/web/src/components/features/dashboard/panels/ReplyDetailPanel.tsx
   status: shipped
   paid: true
   tier: creator_pro
-  enforced_at: apps/vox-pop-api/src/lib/reply-scorer.ts
+  enforced_at: apps/vox-pop-api/src/lib/reply-enrichment.ts
   rationale: compute_cost
-  ties_into: [enrichment.transcription]
+  ties_into: [enrichment.transcription, dashboard.prompt-analytics]
   doc: docs/features/enrichment-ai-metadata.md
   note: >-
-    Ships UNGATED — scoring runs for every reply regardless of tier. Listed as
-    shipped+paid because that is the intent; the gate lands in the consolidation
-    pass and the open question is ingest-side vs read-side. See the doc.
+    Gated INGEST-side (2026-08-13), resolving the fork the doc had left open:
+    the LLM call never happens when the prompt author is free, which is what
+    compute_cost claims. The payer is the prompt author, not the replier.
+    Skipped replies land at aiStatus 'gated' — a distinct terminal state, so the
+    client can tell "not on your plan" from "still processing" and show an
+    upsell where a blank used to be.
 
 - id: audio.voice-isolation
   name: Studio-quality audio denoising
@@ -217,23 +222,24 @@
   ties_into: [enrichment.ai-metadata, crm.people]
 
 - id: dashboard.prompt-analytics
-  name: Advanced analytics
-  description: Per-prompt engagement metrics and listener insights.
+  name: Prompt analytics
+  description: Per-prompt reply counts, engagement scoring, and sentiment breakdown.
   layer: client
   surfaces:
     - apps/web/src/components/features/dashboard/PromptsTab.tsx
-    - apps/web/src/config/navigation.ts
+    - apps/web/src/components/features/dashboard/panels/PromptDetailPanel.tsx
   status: shipped
-  paid: true
-  tier: creator_pro
-  enforced_at: apps/web/src/components/features/dashboard/PromptsTab.tsx
-  rationale: willingness_to_pay
-  ties_into: [prompts.authoring]
+  paid: false
+  ties_into: [prompts.authoring, enrichment.ai-metadata]
   doc: docs/features/dashboard-prompt-analytics.md
   note: >-
-    Ships UNGATED. The only gate in the catalog resting on willingness_to_pay
-    rather than a cost — flagged deliberately, because that is the kind that gets
-    moved. Nav entry stays visible for discovery; the upsell replaces the panel.
+    Was the catalog's only willingness_to_pay gate; dropped 2026-08-13 rather
+    than built. The panel is not one feature — reply counts are a counter on a
+    record we already store and cost nothing extra to serve, while avg
+    engagement and the sentiment breakdown are projections of AI enrichment.
+    So the paid half was never "analytics": it was enrichment.ai-metadata seen
+    through a second surface, and it is gated there, by compute_cost. Counts
+    stay free for everyone. Every remaining gate now has a bill behind it.
 
 - id: crm.people
   name: Listener CRM
@@ -300,9 +306,11 @@
   ties_into: [identity.public-profile]
   doc: docs/features/organizations-create.md
   note: >-
-    Blocked on UI — there is no create/manage surface for a client gate to attach
-    to, and the API has no tier check. Also blocked on the record default:
-    createOrganization mints new orgs at tier 'business'.
+    Still blocked on UI — there is no create/manage surface, and the API has no
+    tier check. The record default is FIXED (2026-08-13): createOrganization
+    minted every org at tier 'business', the entry PAID tier, with no
+    subscription behind it, so an org-tier gate would have admitted all of them.
+    Now 'free'. The gate itself waits on the UI.
 
 - id: billing.subscriptions
   name: Subscription billing
@@ -310,13 +318,19 @@
   layer: hosted
   surfaces:
     - packages/shared/types/records.ts
-  status: planned
+    - apps/vox-pop-api/src/adapters/inbound/rest/system-users.ts
+    - apps/vox-pop-api/src/adapters/outbound/firebase/user-identity-write.ts
+    - scripts/grant-tier.mjs
+  status: building
   paid: false
-  ties_into: [telephony.call-forwarding, enrichment.ai-metadata, dashboard.prompt-analytics]
+  ties_into: [telephony.call-forwarding, enrichment.ai-metadata]
   note: >-
-    Schema only — nothing writes UserRecord.tier, so no account can become
-    creator_pro today and every gate above is closed for everyone. This is the
-    blocker for all of them, and it is why telephony is currently dark.
+    Manual grants work as of 2026-08-13 — `setUserTier` writes UserRecord.tier
+    with its provenance, behind `PUT /api/v1/system/users/:uid/tier`, driven by
+    scripts/grant-tier.mjs. That unblocked every gate: an account CAN be
+    creator_pro now. Still no Stripe and no self-serve purchase, so upgrading is
+    an operator action. `apps/admin` (unbuilt) will call the same endpoint
+    rather than writing Firestore directly.
 
 # ---------------------------------------------------------------------------
 # Consumer call app (apps/mobile) — planned

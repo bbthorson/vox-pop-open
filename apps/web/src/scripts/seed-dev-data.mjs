@@ -4,7 +4,8 @@
  *
  * Creates / upserts:
  *   - handles/devtester              → { uid: 'dev-test-user-001' }
- *   - users/dev-test-user-001        → populated ProfileView fields
+ *   - users/dev-test-user-001        → populated ProfileView fields (tier: free)
+ *   - users/dev-pro-user-001         → the same, at tier: creator_pro
  *   - prompts/seed-prompt-audio      → audio prompt (no replies yet)
  *   - prompts/seed-prompt-text-only  → text-only prompt (description only)
  *   - prompts/seed-prompt-replies    → audio prompt with 2 seeded replies
@@ -57,6 +58,33 @@ const TEST_USER = {
     phoneNumber: '+15555555555',
     displayName: 'Dev Test User',
     bio: 'Audio-first conversations with listeners. Seeded for local dev and Playwright.',
+    // Deliberately free: this is the account dev-login lands on by default, so
+    // the default local experience is the one most users have — every paid gate
+    // closed, every upsell visible. A pro-by-default fixture is how an upsell
+    // regression ships unnoticed.
+    tier: 'free',
+};
+
+/**
+ * A paid account, so the standard gate test pair — free → upsell,
+ * `creator_pro` → feature — is runnable at all.
+ *
+ * Before this existed nothing wrote `UserRecord.tier`, which meant the "pro"
+ * half of every gate test had no way to be set up: locally, in Playwright, or
+ * by hand. Log in as this one via `/dev-login` ("Sign in as Creator Pro").
+ *
+ * Carries the full provenance cluster rather than a bare `tier`, because the
+ * fixture should be shaped like a record the real grant path produces — a seed
+ * that writes a field combination production never writes is a fixture that
+ * tests the wrong thing.
+ */
+const PRO_USER = {
+    uid: 'dev-pro-user-001',
+    handle: 'devpro',
+    phoneNumber: '+15555550199',
+    displayName: 'Dev Pro User',
+    bio: 'Seeded Creator Pro account — use this one to see gated features unlocked.',
+    tier: 'creator_pro',
 };
 
 // A second person who replies to TEST_USER's prompts — gives the People tab a
@@ -178,7 +206,18 @@ async function upsertUser(user) {
                 displayName: user.displayName,
                 bio: user.bio,
                 domain: 'voxpop.com',
-                tier: 'free',
+                tier: user.tier,
+                // Provenance travels with the tier. `setUserTier` (the one real
+                // writer, in the BFF) always writes these together; a fixture
+                // that sets a bare `tier` would produce a doc shape production
+                // never creates.
+                ...(user.tier === 'free'
+                    ? { tierSource: 'default' }
+                    : {
+                          tierSource: 'manual_grant',
+                          tierGrantedAt: admin.firestore.Timestamp.now(),
+                          tierGrantedBy: 'seed-dev-data',
+                      }),
                 status: 'active',
                 createdAt: admin.firestore.Timestamp.now(),
             },
@@ -272,7 +311,7 @@ async function main() {
     console.log(`[seed] firestore emulator: ${process.env.FIRESTORE_EMULATOR_HOST}`);
     console.log(`[seed] auth emulator: ${process.env.FIREBASE_AUTH_EMULATOR_HOST}`);
 
-    for (const user of [TEST_USER, SECOND_USER]) {
+    for (const user of [TEST_USER, SECOND_USER, PRO_USER]) {
         await ensureAuthUser(user);
         await upsertHandle(user);
         await upsertUser(user);
@@ -286,6 +325,10 @@ async function main() {
     for (const p of PROMPTS) {
         console.log(`       /@${TEST_USER.handle}/${p.id}`);
     }
+    console.log('[seed] gate testing:');
+    console.log(`       ${TEST_USER.uid}  tier=free        → gates closed, upsells render`);
+    console.log(`       ${PRO_USER.uid}   tier=creator_pro → gates open`);
+    console.log('       switch between them at /dev-login');
 }
 
 main().catch((err) => {

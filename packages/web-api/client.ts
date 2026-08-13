@@ -182,10 +182,32 @@ function effectiveBase(path: string, base: string = BASE): string {
 
 export class ApiError extends Error {
     status: number;
-    constructor(status: number, message: string) {
+    /**
+     * The envelope's machine-readable `error.code`, when the server sent one.
+     *
+     * Carried because `message` is server-authored prose: branching on it means
+     * matching strings, and a copy edit then silently changes control flow. The
+     * concrete case that forced this is `TIER_REQUIRED` — a client has to be
+     * able to recognise a paid-feature refusal and show an upsell rather than
+     * echo a sentence written for a log.
+     */
+    code?: string;
+    /**
+     * `error.feature` from a `TIER_REQUIRED` refusal — which gate tripped.
+     *
+     * Typed as `string` rather than `FeatureId` on purpose: this is transport,
+     * parsing an untrusted wire value, and narrowing to the enum is the
+     * consumer's job (`FeatureIdSchema.safeParse`). Claiming the narrower type
+     * here would be an unchecked cast wearing a type annotation.
+     */
+    feature?: string;
+
+    constructor(status: number, message: string, opts: { code?: string; feature?: string } = {}) {
         super(message);
         this.name = 'ApiError';
         this.status = status;
+        this.code = opts.code;
+        this.feature = opts.feature;
     }
 }
 
@@ -219,7 +241,13 @@ async function request<T>(path: string, options?: RequestInit, base: string = BA
             typeof body.error.message === 'string'
                 ? body.error.message
                 : undefined) ?? `Request failed (${res.status})`;
-        throw new ApiError(res.status, message);
+        // Same defensive `typeof` posture as `message` above: these come off an
+        // untrusted body, so a non-string is dropped rather than propagated.
+        const err = body?.error;
+        throw new ApiError(res.status, message, {
+            code: typeof err?.code === 'string' ? err.code : undefined,
+            feature: typeof err?.feature === 'string' ? err.feature : undefined,
+        });
     }
 
     // Handle 204 No Content

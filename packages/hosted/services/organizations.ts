@@ -50,13 +50,25 @@ export class OrganizationService {
             ownerId,
             createdAt: now,
             domainVerified: false,
-            // Entry-level paid org tier, per the canonical two-track model (orgs are
-            // business→enterprise; free/pro on the enum are for individuals). Creation is
-            // currently ungated and there's no Stripe wiring, so a new org lands here with
-            // no stripeCustomerId/subscriptionStatus — i.e. it *looks* paid but isn't yet.
-            // When billing lands, reconcile which 'business' orgs actually paid vs. defaulted
-            // here. See docs/tech-debt.md "Org tier billing reconciliation".
-            tier: 'business' as const,
+            // `free`, NOT the entry paid tier.
+            //
+            // This used to mint every org at `business` on the reasoning that
+            // orgs are a business→enterprise product. The effect was that an
+            // ungated create endpoint with no Stripe behind it produced records
+            // that *looked* paid — no stripeCustomerId, no subscriptionStatus,
+            // tier: 'business' — and any org-tier gate reading that field would
+            // have waved through every org ever created.
+            //
+            // `organizations.create` is a paid feature in `docs/features.yaml`.
+            // A paid feature whose own record defaults to the paid tier is not a
+            // gate, so this had to flip before one could be built. Billing
+            // promotes an org from here; nothing else should.
+            //
+            // Note this is `OrganizationRecord.tier` — the ORG's plan — not
+            // `UserRecord.tier` (what the individual gates check) and not
+            // `CallForwardingConfig.tier` (shared vs. dedicated number). Three
+            // unrelated fields, one name; see docs/feature-gates.md.
+            tier: 'free' as const,
             ...data,
         };
 

@@ -46,7 +46,6 @@ export const FeatureIdSchema = z.enum([
     'telephony.dedicated-numbers',
     'enrichment.ai-metadata',
     'audio.voice-isolation',
-    'dashboard.prompt-analytics',
     'organizations.create',
     'mobile.capture-all-calling',
     'mobile.scheduled-callbacks',

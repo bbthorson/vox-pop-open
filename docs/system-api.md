@@ -239,7 +239,7 @@ Find the uid behind a **paid-tier dedicated Vox Pop** number.
 ### Identity for no-bearer callers
 
 Mounted at `/api/v1/system/users` (F7 C). The pair that lets telephony turn a
-phone call into a Vox Pop identity.
+phone call into a Vox Pop identity, plus the tier-grant path.
 
 #### `GET /api/v1/system/users/:uid`
 Profile by **uid**. **Rate limit:** `read`. `400` on a uid containing a slash,
@@ -274,6 +274,39 @@ surface as one.
 > is attributed to the shared `ANONYMOUS_REPLIER_UID` sentinel (`guest_sip`) —
 > which deliberately has no `users/` doc. See `docs/tech-debt.md` § Relationships
 > tab, Cause 2 for how that surfaces in the People projection.
+
+#### `PUT /api/v1/system/users/:uid/tier`
+Set an account's paid tier — **the manual-grant path**. **Rate limit:** `write`.
+
+- **Body:** `{ tier: 'free' | 'creator_pro', grantedBy: string }`
+- **Response:** `{ uid: string, tier: string }`
+- `400` on an unknown tier or a missing `grantedBy`; `404` if no such user.
+
+**This is the only writer of `UserRecord.tier` in the tree.** Before it landed
+nothing wrote the field, so every paid gate in `docs/features.yaml` was closed
+for every account and call forwarding shipped gated, live, and unreachable.
+
+**Why it's behind system-auth.** An endpoint a user can call to set their own
+tier is not a gate. There is no self-serve purchase yet (no Stripe), so a grant
+is an operator action, driven by [`scripts/grant-tier.mjs`](../scripts/grant-tier.mjs):
+
+```bash
+node scripts/grant-tier.mjs --uid <uid> --tier creator_pro
+```
+
+**Why a route rather than a Firestore script.** The route validates the tier
+against `UserRecord`'s vocabulary (the likely wrong value, `'paid'`, is a real
+tier on a *different* record), writes the whole provenance cluster —
+`tierSource`, `tierGrantedAt`, `tierGrantedBy` — in one go, and logs an audit
+line. A console edit does none of those. `apps/admin`, when it exists, calls
+this endpoint for exactly that reason.
+
+**Idempotent** (`PUT`) — re-granting a tier an account already has is a no-op.
+
+**Downgrades use the same route.** `tier: 'free'` revokes. That is deliberate:
+"gate the spend, not the teardown" applies to the grant path too, and a grant
+that can't be reversed by the same mechanism is one mistake away from being
+permanent.
 
 ### Connectors (ingestion plane)
 

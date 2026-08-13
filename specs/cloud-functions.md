@@ -35,7 +35,7 @@ As recorded in [`docs/FEATURES.md`](../docs/FEATURES.md) and [`specs/audio-pipel
 - Delivery-based Firestore triggers for AI processing occasionally dropped work on transient failures or Firestore event drops.
 - AI transcription, sentiment analysis, energy level detection, engagement scoring, key quote extraction, and tag generation were moved to the Hono BFF (`apps/vox-pop-api`).
 - The BFF runs a pull-first sweep (`enrichment-sweep.ts`) using `gemini-3.1-flash-lite-preview` (configurable via `GEMINI_MODEL`).
-- Enrichment gating is **not built**: the BFF scores every reply regardless of tier. Sentiment, AI summaries, and energy/engagement scoring are *intended* for `creator_pro` and ship ungated until the consolidation pass; studio denoising has no implementation at all. See [`docs/features/enrichment-ai-metadata.md`](../docs/features/enrichment-ai-metadata.md) for the open ingest-side-vs-read-side decision, and [`docs/features.yaml`](../docs/features.yaml) for status.
+- Enrichment gating is **built, ingest-side** (2026-08-13). `runReplyEnrichment` resolves the *prompt author* — the payer, not the replier — and skips scoring entirely when they are not `creator_pro`, so the LLM call never happens rather than happening and being hidden. Skipped replies land at `aiStatus: 'gated'`, a terminal state the sweep does not re-claim. Studio denoising (`audio.voice-isolation`) still has no implementation, and therefore no gate. See [`docs/features/enrichment-ai-metadata.md`](../docs/features/enrichment-ai-metadata.md) for why ingest-side won over read-side, and [`docs/features.yaml`](../docs/features.yaml) for status.
 
 ## 4. Shared Types & Standards
 Cloud Functions share Zod schemas and record contracts from `@vox-pop/shared`.

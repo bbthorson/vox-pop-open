@@ -518,11 +518,22 @@ directory (§ 11).
 
 ### Feature gates (see [`docs/feature-gates.md`](../../docs/feature-gates.md))
 
-Ship ungated; record the intended gates. **Dedicated number**, **capture-all** and **scheduled
-callbacks** are the natural consumer paid features. The **one-live-prompt limit** (§ 2.0) was a
-fourth, and is now under review — the likely direction is a **paid monthly number for voicemail**,
-which would absorb it: gating the thing with a real recurring cost rather than capping a thing that
-costs nothing to serve.
+**Dedicated number**, **capture-all** and **scheduled callbacks** are the natural consumer paid
+features, and all three carry `recurring_cost` — every one of them is a Twilio line or a Twilio leg.
+They are ungated today only because none of them is built.
+
+The **one-live-prompt limit** (§ 2.0) was a fourth. It is now formally dead: `prompts.live-limit` is
+`superseded` in [`docs/features.yaml`](../../docs/features.yaml), because a second live prompt costs
+nothing to serve. It was the second `willingness_to_pay` gate to be proposed and dropped — the other
+was "advanced analytics", dropped 2026-08-13 — and the catalog now holds none. Every paid entry has
+a real invoice behind it. The paid monthly number for voicemail is the direction that absorbs it:
+gate the thing with the recurring cost, not the thing that is merely valuable.
+
+> **The ship-ungated era is over.** That policy ran its one consolidated pass on 2026-08-13 and
+> closed. A mobile gate now lands in the same change as the feature it guards, following the 6-step
+> checklist in [`docs/feature-gates.md`](../../docs/feature-gates.md). The server side is already
+> waiting: `requireCreatorPro()` exists in both the BFF and telephony, and both emit the same
+> `TierRequiredError` shape for `apps/mobile` to branch on.
 
 ---
 

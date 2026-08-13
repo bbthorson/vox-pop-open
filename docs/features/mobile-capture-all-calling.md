@@ -50,6 +50,14 @@ out).
 ## Current state
 
 Not built. `apps/mobile` is a Phase-0 greenfield scaffold — sync flush/pull,
-contact import, and audio playback aren't wired yet. Recorded here so the
-consumer-app build ships ungated and this gate lands in the consolidation pass
-like the rest.
+contact import, and audio playback aren't wired yet.
+
+Ungated because there is nothing to gate, **not** because it is waiting for a
+sweep: the consolidation pass ran on 2026-08-13 and closed. A tier check on a
+code path that doesn't run is a comment that typechecks. When capture-all is
+actually built, its gate lands in the same change, per the checklist in
+[`docs/feature-gates.md`](../feature-gates.md).
+
+The server-side pieces it will need already exist: `requireCreatorPro()` in both
+the BFF and telephony, and the shared `TierRequiredError` shape that
+`apps/mobile` can branch on to pick its upsell copy.

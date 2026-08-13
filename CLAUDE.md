@@ -165,7 +165,7 @@ Presets: `write` (10/15min), `read` (60/min), `auth` (5/min), `hourly` (20/hr), 
 *   **No Server Actions:** No `use server` in RSC components. All request handlers live in `apps/web/src/app/api/*` or `apps/vox-pop-api/src/adapters/inbound/rest/*`.
 *   **No Raw Casts:** Never use `as User` or `any`. Zod validates every DB read and API input/output.
 *   **Features:** Every feature gets an entry in `docs/features.yaml` — what it is, where it lives, whether it's paid, what it ties into. Paid entries also need a doc in `docs/features/` and a member in `FeatureIdSchema`. `packages/shared/types/features.test.ts` enforces all of that against the tree, so a wrong path or an unenforced gate fails CI rather than rotting.
-*   **Paid Features:** Ship ungated; one consolidated pass adds all gates before beta. Gate policy (what earns a gate, how to build one) is `docs/feature-gates.md`. **Note `tier` means three unrelated things** — user plan, call-forwarding number kind, org plan; check which one you're reading.
+*   **Paid Features:** The consolidation pass **ran** (2026-08-13) — new gates now land with their feature, not in a later sweep. Follow the 6-step checklist in `docs/feature-gates.md`: enforce server-side on the route that spends, emit `TierRequiredError`, render the shared `FeatureUpsell`, and gate the spend but never the teardown. `UNGATED_PENDING_CONSOLIDATION` in `features.test.ts` is empty; adding an id back to it is an admission, not a shortcut. A tier is granted by `scripts/grant-tier.mjs` (there is no Stripe yet). **Note `tier` means three unrelated things** — user plan, call-forwarding number kind, org plan; check which one you're reading.
 
 ---
 

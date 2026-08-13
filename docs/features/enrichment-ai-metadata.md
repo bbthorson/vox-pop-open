@@ -32,31 +32,77 @@ would undo the rationale.
 ([`plans.ts`](../../apps/public/src/content/plans.ts)) but has no implementation.
 Do not gate what does not exist.
 
-## The gate — not built, and there is an open decision
+## The gate — ingest-side (resolved 2026-08-13)
 
-Scoring currently runs for **every** reply regardless of tier. Two places it
-could attach, and they are not equivalent:
+The fork was ingest-side (don't compute it) vs. read-side (compute it, don't
+show it). **Ingest-side won**, in
+[`reply-enrichment.ts`](../../apps/vox-pop-api/src/lib/reply-enrichment.ts).
 
-### Ingest-side — don't compute it
+The deciding argument: read-side would have paid the LLM bill it claimed to be
+avoiding. `compute_cost` is the entire justification for this feature being paid
+— it is what separates it from the `willingness_to_pay` gates that get proposed
+and dropped — and a gate that spends the money anyway makes the rationale a
+fiction. `reply-enrichment.test.ts` asserts `scorer.score` is never called for a
+free account, so a refactor that quietly slides the check downstream fails there
+rather than on the invoice.
 
-Gate inside `runReplyEnrichment`. Actually saves the compute, which is the stated
-rationale. But `runReplyEnrichment(postId)` is deliberately "a function of a post
-id and nothing else" (its own docblock) — every trigger, sweep, and future
-webhook just calls it. Gating there means threading postId → prompt author → tier
-into that path, against the design that makes it idempotent and re-runnable.
+The objection to ingest-side was that `runReplyEnrichment(postId)` is
+deliberately "a function of a post id and nothing else", and gating it would
+mean threading the author's tier through every trigger. That turned out to be
+avoidable: `resolveOwnerTier` derives the payer **inside** the function, from
+the post it has already read. The signature is unchanged, and every caller —
+the create seam, the sweep, the future webhook — is untouched.
 
-### Read-side — compute it, don't show it
+### Who pays
 
-Gate in `composeReplyViews`, which already has the exact seam: `ctx.isRootAuthor`
-gates the private cluster today, and tier becomes a second axis on the same
-branch. Cheap, fully reversible, no schema change (every field is already
-optional). But it computes the expensive thing and then hides it — which
-contradicts `compute_cost` as the rationale.
+The **prompt author**, not the replier. A listener leaving a voice reply has
+usually never heard of Vox Pop; billing the scoring to them would mean no
+creator's gate ever applied. This is the same actor `reply-ownership.ts`
+resolves, and for the same reason — `viewer.isAuthor` on a reply means "is the
+viewer the replier", which is the wrong person for anything the prompt owner
+owns.
 
-**Unresolved.** Whichever wins, the client needs to tell *gated* apart from
-*pending*: `aiStatus: 'pending'` is a real state, and an absent field with no
-signal renders as a blank where an upsell belongs. That likely means adding a
-`gated: FeatureId[]` field to the composed view.
+Resolution costs one extra Antiphony read (the thread root) plus one Firestore
+read, on a path that already does several. Every ambiguity — a reply with no
+thread root, an unreadable root, a missing profile — resolves to `free` and logs
+loudly. Failing the other way would mean one resolution bug silently scoring
+every reply in the product.
+
+### Where it sits in the sequence
+
+**After** the transcript checks, not at the top of the function. A post that can
+never be scored must reach the same terminal state on both tiers, so that
+upgrading doesn't inherit a queue of replies marked `gated` that were in fact
+broken. Everything above the gate is a cheap read; the LLM call is the only
+expensive thing, and it is exactly what gets skipped.
+
+## Gated is not pending
+
+A skipped reply is written as `aiStatus: 'gated'` — a real terminal state on
+`ReplyAppEnrichmentRecordSchema`, not an absence.
+
+Two things needed it. The sweep claims `aiStatus: 'pending'` only, so leaving
+these pending would have re-read every free account's replies on every pass
+forever. And on the client, "an absent field with no signal renders as a blank
+where an upsell belongs": `ReplyDetailPanel` renders its Insights block only
+when the AI fields exist, so a gated reply would have shown *nothing at all* —
+no data, no reason, no offer. It now renders
+[`FeatureUpsell`](../../apps/web/src/components/features/billing/FeatureUpsell.tsx)
+in that slot.
+
+Transcription is unaffected — it runs on Antiphony and stays free — so a gated
+reply still shows its transcript. Only the scoring is withheld.
+
+## Known gap: no backfill on upgrade
+
+Nothing re-scores a free account's existing replies when it upgrades. The
+recompute path exists — `runReplyEnrichment(postId, { force: true })` — but
+nothing calls it in bulk, so an upgrading creator sees enrichment on new replies
+and permanent blanks on old ones.
+
+This is the honest cost of choosing ingest-side; the read-side design would have
+revealed history instantly. Worth a backfill job before the tier is purchasable,
+since the first paying customer is also the first person to notice.
 
 ## Why it's paid
 
@@ -71,6 +117,6 @@ than `recurring_cost` (no invoice arrives if nobody replies) but stronger than
 
 ## Current state
 
-Shipped **ungated**. This is deliberate per the ship-ungated policy, and the
-catalog test carries an explicit exemption for this row — removing that exemption
-must mean the gate actually landed.
+Shipped and **gated**. The catalog test's `UNGATED_PENDING_CONSOLIDATION`
+exemption for this row was removed when the gate landed, so the enforcement
+assertion now checks it on every CI run.

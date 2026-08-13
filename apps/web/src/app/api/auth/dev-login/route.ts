@@ -1,13 +1,41 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { attachLoginCookies, completeServerLogin } from '@/lib/auth/server-login';
 
-// Test user configuration
-const TEST_USER = {
-    uid: 'dev-test-user-001',
-    handle: 'devtester',
-    displayName: 'Dev Test User',
-    phoneNumber: '+15555555555',
-};
+/**
+ * The two seeded dev identities, keyed by the `as` field in the request body.
+ *
+ * There are two because a gate needs two accounts to test. Every paid feature
+ * has a free→upsell path and a pro→feature path, and with only one fixture the
+ * second was unreachable without hand-editing Firestore. Mirrors the users
+ * created by `apps/web/src/scripts/seed-dev-data.mjs` — keep the uids in sync.
+ *
+ * The **tier is not set here.** dev-login creates a profile only when one is
+ * missing, and it writes the minimum a login needs; the seed script owns the
+ * tier and its provenance. Setting `tier` from a login route would make the
+ * shortcut a grant path, and `setUserTier` in the BFF is deliberately the only
+ * one of those.
+ */
+const DEV_USERS = {
+    free: {
+        uid: 'dev-test-user-001',
+        handle: 'devtester',
+        displayName: 'Dev Test User',
+        phoneNumber: '+15555555555',
+    },
+    pro: {
+        uid: 'dev-pro-user-001',
+        handle: 'devpro',
+        displayName: 'Dev Pro User',
+        phoneNumber: '+15555550199',
+    },
+} as const;
+
+type DevUserKey = keyof typeof DEV_USERS;
+
+/** `free` stays the default so existing callers (and Playwright) are unaffected. */
+function resolveDevUser(as: unknown) {
+    return DEV_USERS[as === 'pro' ? 'pro' : ('free' satisfies DevUserKey)];
+}
 
 /**
  * Dev Login Endpoint
@@ -60,6 +88,12 @@ export async function POST(request: NextRequest) {
         console.warn('[dev-login] Attempted access without emulator mode - blocked');
         return new NextResponse('Not Found', { status: 404 });
     }
+
+    // Which seeded identity to sign in as. A body is optional — no body, or an
+    // unrecognised value, lands on the free user, which is what every existing
+    // caller expects.
+    const body = await request.json().catch(() => null);
+    const TEST_USER = resolveDevUser((body as { as?: unknown } | null)?.as);
 
     // Dynamic import keeps the firebase-admin SDK out of the prod bundle —
     // evaluated only when isDev && useEmulators.

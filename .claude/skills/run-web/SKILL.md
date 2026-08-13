@@ -64,6 +64,19 @@ curl -X POST http://localhost:3000/api/auth/dev-login   # sets the __session coo
 In a browser driver, POST it from the same context so the page inherits the
 cookie (Playwright: `ctx.request.post('http://localhost:3000/api/auth/dev-login')`).
 
+**`devtester` is on the free tier**, so paid features render their upsell rather
+than the feature — call forwarding shows a Creator Pro card instead of the setup
+wizard, and that is correct, not a broken stack. To see a gated feature
+unlocked, sign in as the seeded `creator_pro` fixture instead:
+
+```bash
+curl -X POST http://localhost:3000/api/auth/dev-login \
+  -H 'content-type: application/json' -d '{"as":"pro"}'   # devpro / dev-pro-user-001
+```
+
+Verifying a gate means checking **both**: free renders the upsell, pro renders
+the feature.
+
 ## Drive it (Playwright)
 
 Chromium ships with the repo (`npx playwright install chromium` if missing). A

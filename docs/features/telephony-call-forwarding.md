@@ -85,14 +85,30 @@ kind, separately kill-switched), `telephony.ivr-door` (what answers the call),
 
 ## Current state
 
-**The gate is live and nothing can pass it.** No code path writes
-`UserRecord.tier = 'creator_pro'` — billing is schema-only and there is no admin
-grant — so call forwarding is currently unreachable for every account. Accepted
-knowingly: telephony is pre-launch and dedicated provisioning is separately
-switched off. It unblocks when `billing.subscriptions` lands a tier write path.
+**The gate is live and an account can now pass it.** `setUserTier` writes
+`UserRecord.tier`, reachable via
+`PUT /api/v1/system/users/:uid/tier` and
+[`scripts/grant-tier.mjs`](../../scripts/grant-tier.mjs). Until 2026-08-13
+nothing wrote that field at all, so this feature was gated, shipped, and
+unreachable by everyone. Grants are still an **operator action** — there is no
+Stripe and no self-serve purchase — so in practice the gate opens one account at
+a time, by hand. Dedicated-number provisioning remains separately switched off
+(`TELEPHONY_DEDICATED_NUMBERS_ENABLED`), which is a cost guard, not this gate.
 
-**The client upsell is missing.** A free user still fills in the whole wizard and
-only meets the 403 at submit;
+**The client upsell is in place.**
 [`CallForwardingSetup.tsx`](../../apps/web/src/components/features/user/CallForwardingSetup.tsx)
-surfaces `err.message` but does not branch on `code`. Catching `TIER_REQUIRED`
-early and showing the upsell instead of the form is the remaining work.
+reads the viewer's tier on mount via
+[`useViewerTier`](../../apps/web/src/hooks/use-viewer-tier.ts) and renders
+[`FeatureUpsell`](../../apps/web/src/components/features/billing/FeatureUpsell.tsx)
+instead of the start button. A free user no longer enters a phone number, waits
+on a Twilio line-type lookup, picks a tier, and *then* meets a 403.
+
+It also still branches on the 403's `code` at submit and at verify, because the
+client's read and the server's answer can legitimately disagree — a plan can
+lapse mid-session, and `useViewerTier` fails to `free` on a read error where the
+server would not. The client check is copy; the server check is the gate.
+
+**The upsell is a banner, not a replacement.** An account that configured
+forwarding while paid and then lapsed still sees its config and its Remove
+button. Reads and `DELETE` are deliberately ungated — a locked delete would
+strand a live carrier redirect only Vox Pop can release.

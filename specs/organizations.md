@@ -349,10 +349,14 @@ phase 2 closes it entirely.
 4. **Do org prompts appear on members' personal profiles?** A prompt is authored
    by an individual, so presumably yes, and the org listing is additional rather
    than exclusive. Confirm before phase 2.
-5. **Billing.** Org creation is ungated and every new org defaults to
-   `tier: 'business'` with no Stripe behind it. Parked with billing
-   ([`docs/tech-debt.md`](../docs/tech-debt.md) § Org tier billing
-   reconciliation); this spec assumes nothing about tiers.
+5. **Billing.** Org creation is still ungated (`organizations.create` in
+   [`docs/features.yaml`](../docs/features.yaml) is `planned`, blocked on there
+   being no create/manage UI for a gate to attach to). New orgs now default to
+   `tier: 'free'` — they defaulted to `business`, the entry *paid* tier, until
+   2026-08-13, which would have made an org-tier gate admit every org ever
+   created. Orgs written before that flip still carry `business` and still need
+   the backfill ([`docs/tech-debt.md`](../docs/tech-debt.md) § Org tier billing
+   reconciliation). This spec still assumes nothing about tiers.
 6. **Identity merge across the org.** `enrichments/people/items` merge-maps are
    per-viewer. If two members have merged the same phone↔uid pair differently,
    the org view has to pick one. Deferred with the cross-device merge work

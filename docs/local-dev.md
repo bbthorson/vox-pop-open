@@ -162,12 +162,37 @@ vox-pop-api --update-secrets=…`.
 
 `npm run seed:dev -w @vox-pop/web` (run automatically by `dev:stack`) is idempotent and writes:
 
-- `devtester` (uid `dev-test-user-001`) — the inbox owner; `dev-login` signs in as this user.
+- `devtester` (uid `dev-test-user-001`) — the inbox owner, **tier `free`**; `dev-login` signs in as this user by default.
+- `devpro` (uid `dev-pro-user-001`) — the same, at **tier `creator_pro`**.
 - `janereplies` (uid `seed-user-jane`) — a second person, so the People tab has a non-self replier.
 - 3 prompts; 3 replies on the "embarrassing" prompt (2 from devtester, 1 from Jane).
 - **Reply transcriptions live in the enrichment namespace** (`enrichments/replies/items/{id}`).
 
 This makes reply search verifiable locally: search `guitar` → 1 match, `pineapple` → 1 match.
+
+### Testing a paid feature locally
+
+Two users exist because a gate needs two accounts to test — free → upsell, and
+`creator_pro` → feature. `devtester` is free on purpose: that is the majority
+experience, and a pro-by-default fixture is how an upsell regression ships
+unnoticed. Switch between them at `/dev-login`, or:
+
+```bash
+curl -X POST localhost:3000/api/auth/dev-login -d '{"as":"pro"}' \
+  -H 'content-type: application/json'
+```
+
+To grant the tier to any other account (this is the **only** writer of
+`UserRecord.tier` — see `docs/feature-gates.md`):
+
+```bash
+SYSTEM_AUTH_TOKEN=local-dev-system-secret-12345678 \
+  node scripts/grant-tier.mjs --uid <uid> --tier creator_pro
+```
+
+Note the seeded AI enrichment on the fixture replies is written directly by the
+seed script, so it is present regardless of tier. A reply scored *through the
+pipeline* on a free account lands at `aiStatus: 'gated'` instead.
 
 ---
 

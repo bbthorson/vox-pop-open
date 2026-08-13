@@ -1,0 +1,110 @@
+import type { MiddlewareHandler } from 'hono';
+import { TIER_REQUIRED, type FeatureId } from 'shared/types/features';
+import { loadUserProfile } from '../adapters/outbound/firebase/user-profile-read.js';
+import { errorEnvelope } from '../lib/error-envelope.js';
+import { logger } from '../lib/logger.js';
+
+/**
+ * The BFF's tier gate — twin of `requireCreatorPro()` in
+ * [`apps/telephony/src/middleware/verified-user.ts`](../../../telephony/src/middleware/verified-user.ts).
+ *
+ * ## Why a twin rather than a shared module
+ *
+ * The two services resolve the viewer differently and cannot share the resolver.
+ * Telephony has no firebase-admin (banned in its `eslint.config.mjs`), so it
+ * asks the BFF over HTTP who a bearer belongs to and caches the answer on the
+ * request context. The BFF *is* that authority — it verifies the session itself
+ * and reads Firestore directly. What they must share is the **answer shape**,
+ * and they do: both emit `TierRequiredError` from `shared/types/features`, built
+ * from the same `TIER_REQUIRED` constant and the same `FeatureId` enum.
+ *
+ * That is the invariant worth protecting. Two gates that answer differently are
+ * worse than one gate, because a client then has to implement two upsell paths
+ * and will get one of them wrong. `require-tier.test.ts` asserts this
+ * service's 403 body parses against `TierRequiredErrorSchema`, which is the
+ * same assertion telephony's suite makes.
+ *
+ * ## Mount order
+ *
+ * AFTER `requireAuth()`, which supplies `viewerUid`. Reading the tier from
+ * anything the caller sent would defeat the point — the caller would simply
+ * send `creator_pro`.
+ *
+ * ## Fails closed, twice over
+ *
+ *   - No `viewerUid` on the context means `requireAuth()` didn't run. That is a
+ *     programmer error, and the honest response is 401 rather than a guess:
+ *     this middleware is what stands between an anonymous request and a bill.
+ *   - A missing profile, a legacy doc with no `tier`, or an unparseable one all
+ *     normalise to `'free'` — `ProfileViewSelfSchema.tier` carries
+ *     `.default('free')` precisely so no read site has to remember the rule.
+ *
+ * ## What it deliberately does not do
+ *
+ * It does not cache. A tier is read once per gated request, which is one extra
+ * Firestore read on routes that are already doing several — and a cached tier is
+ * how a just-upgraded account keeps seeing an upsell. Revisit if a gate ever
+ * lands on a hot read path; today every gated route is a write.
+ */
+/**
+ * Per-gate refusal copy.
+ *
+ * The whole reason `TierRequiredError` carries a `feature` id is so a client can
+ * render the right upsell rather than one generic message — but the server's
+ * `message` is also the fallback for any client that hasn't implemented the
+ * branch yet (and for `curl`). So it is per-feature here too.
+ *
+ * Keyed by `FeatureId`, so adding a gated feature to the enum without giving it
+ * copy is a type error rather than a blank string in production. Only features
+ * this service actually gates need an entry; the rest resolve through the
+ * `Record` type but are never reachable — telephony owns its own copy for the
+ * phone-ingress pair.
+ */
+const UPSELL_COPY: Record<FeatureId, string> = {
+    'telephony.call-forwarding':
+        'Phone forwarding is a Creator Pro feature. Upgrade to route calls into your Vox Pop inbox.',
+    'telephony.dedicated-numbers':
+        'A dedicated hotline is a Creator Pro feature. Upgrade to get your own number for listeners to call.',
+    'enrichment.ai-metadata':
+        'AI summaries and insights are a Creator Pro feature. Upgrade to get sentiment, energy, and tags on every reply.',
+    'audio.voice-isolation':
+        'Studio-quality audio cleanup is a Creator Pro feature.',
+    'organizations.create':
+        'Organizations are a Creator Pro feature. Upgrade to share an inbox with your team.',
+    'mobile.capture-all-calling':
+        'Capture-all calling is a Creator Pro feature. Upgrade to turn every missed call into a screened voicemail.',
+    'mobile.scheduled-callbacks':
+        'Scheduled callbacks are a Creator Pro feature. Upgrade to have Vox Pop bridge the call for you.',
+};
+
+export const requireCreatorPro = (feature: FeatureId): MiddlewareHandler => {
+    return async (c, next) => {
+        const uid = c.get('viewerUid') as string | null | undefined;
+        if (!uid) {
+            // Programmer error: requireAuth() didn't run first, or ran and let
+            // an anonymous request through. Refuse rather than assume.
+            return c.json(errorEnvelope(c, 'Authentication required'), 401);
+        }
+
+        const profile = await loadUserProfile(uid);
+        // A signed-in user with no profile doc is mid-onboarding, not paid.
+        const tier = profile?.tier ?? 'free';
+
+        if (tier !== 'creator_pro') {
+            logger.info(
+                { uid, feature, tier, requestId: c.get('requestId') },
+                '[require-tier] refused — feature requires creator_pro',
+            );
+            return c.json(
+                errorEnvelope(c, UPSELL_COPY[feature], {
+                    code: TIER_REQUIRED,
+                    feature,
+                    requiredTier: 'creator_pro',
+                }),
+                403,
+            );
+        }
+
+        return next();
+    };
+};

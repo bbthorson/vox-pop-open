@@ -76,9 +76,17 @@ requirement, not a compromise.
   on the customer endpoints, not an admin capability over orgs.)
 - **Impersonation / "log in as user."** The single highest-value support feature
   and the single most dangerous one. Deferred deliberately — see § 14.
-- **Billing, plans, feature-gate toggles.** No billing exists yet
-  (`docs/feature-gates.md` records gates, ungated). When it does, it gets its own
-  screen and its own spec section.
+- **Billing and plans.** No Stripe, no self-serve purchase. When that lands it
+  gets its own screen and its own spec section.
+
+  > **Partial exception, and it is deliberate.** Granting a tier by hand *is* an
+  > operator action, and it exists today: `PUT /api/v1/system/users/:uid/tier`
+  > behind system-auth, driven by `scripts/grant-tier.mjs`. That endpoint is the
+  > seam this console should use for the Users screen's grant action — it
+  > validates the tier, writes the provenance cluster
+  > (`tierSource`/`tierGrantedAt`/`tierGrantedBy`), and logs an audit line, none
+  > of which a direct Firestore write does. **Do not re-implement the write.**
+  > See `docs/feature-gates.md` § "How an account becomes `creator_pro`".
 - **Writes to Antiphony.** The console never mutates canonical records. Takedown
   is an app-layer visibility flag (§ 8). Hard deletion is an Antiphony
   capability and stays there.
@@ -304,10 +312,13 @@ first of which is disqualifying on its own:
    depend on which org an operator is currently "in" — so even in a membership
    model the check could only ever be on *membership*, never on `currentOrg`.
    That distinction is easy to get wrong and expensive to get wrong.
-4. **Orgs are a billing construct.** `tier` defaults to `business` with Stripe
-   fields alongside; a staff org would land in the tier-reconciliation set as a
-   fake paid customer (`docs/tech-debt.md`, "Org tier billing reconciliation").
-   Minor, but it is noise in someone else's ledger.
+4. **Orgs are a billing construct.** `tier` sits alongside Stripe fields on the
+   record. This used to default to `business` — the entry *paid* tier — so a
+   staff org would have landed in the tier-reconciliation set as a fake paid
+   customer. The default is `free` as of 2026-08-13, which defuses that
+   particular objection; orgs written before the flip still carry `business` and
+   are still the reconciliation set (`docs/tech-debt.md`, "Org tier billing
+   reconciliation").
 
 #### The shape
 

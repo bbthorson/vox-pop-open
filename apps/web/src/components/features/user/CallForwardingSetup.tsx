@@ -6,7 +6,11 @@ import { Input } from '@vox-pop/ui/components/ui/input';
 import { Phone, CheckCircle, AlertCircle, Loader2, Copy, PhoneForwarded, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
+import { ApiError } from '@vox-pop/web-api/client';
+import { TIER_REQUIRED } from 'shared/types/features';
 import { StepProgressBar } from '@vox-pop/ui/components/ui/step-progress-bar';
+import { FeatureUpsell } from '@/components/features/billing/FeatureUpsell';
+import { useViewerTier } from '@/hooks/use-viewer-tier';
 import { toE164US } from '@vox-pop/web-auth/lib/phone-format';
 // The kill-switch moved into @vox-pop/shared once apps/mobile grew its own
 // forwarding wizard — a flag copied per client is a flag that gets flipped in
@@ -49,9 +53,32 @@ const STEP_PROGRESS: Record<WizardStep, number> = {
     'failed': 80,
 };
 
+/**
+ * Turn a caught error into the feature id of the gate that refused it, or null
+ * if it wasn't a gate refusal.
+ *
+ * Branches on `code`, never on `message`: the message is server-authored prose
+ * and a copy edit there would otherwise silently change what this component
+ * renders. The 403 carries `TierRequiredError` (`shared/types/features`)
+ * precisely so a client has something stable to match on.
+ */
+function tierRefusal(err: unknown): boolean {
+    return err instanceof ApiError && err.status === 403 && err.code === TIER_REQUIRED;
+}
+
 export default function CallForwardingSetup() {
     const authenticatedApi = useAuthenticatedApi();
     const api = authenticatedApi.telephony;
+    // Read up front so a free account never starts a wizard it can't finish.
+    // This is copy, not the gate — enforcement is `requireCreatorPro()` on the
+    // two telephony routes that spend. See the hook's docblock.
+    const { isCreatorPro, isLoading: tierLoading } = useViewerTier();
+    // Set when a spend route refuses at submit. Should be unreachable given the
+    // check above, but the two can legitimately disagree: a plan can lapse
+    // mid-session, and `useViewerTier` deliberately fails to `free` on a read
+    // error, which the server would not. Belt and braces — the alternative is
+    // rendering a raw 403 message where an upsell belongs.
+    const [gatedFeature, setGatedFeature] = useState<boolean>(false);
     const [step, setStep] = useState<WizardStep>('idle');
     const [phone, setPhone] = useState('');
     const [loading, setLoading] = useState(false);
@@ -192,6 +219,14 @@ export default function CallForwardingSetup() {
             setInstructions(res.data.instructions);
             setStep('instructions');
         } catch (err) {
+            if (tierRefusal(err)) {
+                // Swap the wizard for the upsell rather than showing the 403's
+                // message in the red error strip — a refusal that reads as a
+                // failure is a worse outcome than one that reads as an offer.
+                setGatedFeature(true);
+                setStep('idle');
+                return;
+            }
             setError(err instanceof Error ? err.message : 'Failed to setup forwarding');
         } finally {
             setLoading(false);
@@ -205,6 +240,14 @@ export default function CallForwardingSetup() {
             await api.post('/users/me/call-forwarding/verify');
             setStep('verifying');
         } catch (err) {
+            if (tierRefusal(err)) {
+                // Reachable for real: someone who set forwarding up while paid
+                // and let the plan lapse before verifying. Their config still
+                // exists — and DELETE stays open, per "gate the spend, not the
+                // teardown" — so the upsell replaces the verify step only.
+                setGatedFeature(true);
+                return;
+            }
             setError(err instanceof Error ? err.message : 'Failed to start verification');
         } finally {
             setLoading(false);
@@ -242,6 +285,13 @@ export default function CallForwardingSetup() {
         );
     }
 
+    // Show the upsell once we KNOW the viewer is free — `tierLoading` is
+    // excluded so a paying account never sees a flash of "upgrade" while its
+    // own profile is in flight. `gatedFeature` is the server having the last
+    // word: it wins over the client's read, which is the correct precedence
+    // (the server is the gate; this is copy).
+    const showUpsell = gatedFeature || (!tierLoading && !isCreatorPro);
+
     return (
         <div className="space-y-4">
             <div className="flex items-start gap-3">
@@ -265,9 +315,28 @@ export default function CallForwardingSetup() {
                 </div>
             )}
 
-            {/* Idle — Start button */}
-            {step === 'idle' && (
-                <Button variant="outline" size="sm" onClick={() => { setStep('phone-input'); setError(null); }}>
+            {/* The gate, rendered BEFORE the wizard rather than after it. A free
+                account used to enter a phone number, wait on a Twilio line-type
+                lookup, pick a tier, and only then meet a 403 — five steps of
+                work discarded at submit.
+
+                A BANNER rather than a replacement for the whole component, so
+                an account that set forwarding up while paid and then lapsed
+                still sees its config and its Remove button: "gate the spend,
+                not the teardown". A locked delete would strand a live carrier
+                redirect only Vox Pop can release. */}
+            {showUpsell && <FeatureUpsell feature="telephony.call-forwarding" />}
+
+            {/* Idle — Start button. Suppressed under the upsell (there is
+                nothing to start) and while the tier is still unknown, so the
+                button never flashes available and then vanishes. */}
+            {step === 'idle' && !showUpsell && (
+                <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={tierLoading}
+                    onClick={() => { setStep('phone-input'); setError(null); }}
+                >
                     <Phone className="h-4 w-4 mr-2" />
                     Set Up Call Forwarding
                 </Button>

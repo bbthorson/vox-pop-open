@@ -42,6 +42,17 @@ is the only way any of them would have been found. **One row added 2026-08-12**
 when credential collapse phase 4 deleted the last code that touched the
 `otp_sessions` collection, leaving its documents behind in the deployed project.
 
+**Three rows added 2026-08-13** by the feature-gate consolidation pass — the one
+that finally made an account able to reach `creator_pro`. Each is a debt the
+pass *created* or *exposed* rather than one it found lying around, which is why
+they are logged here and not quietly absorbed: § AI enrichment is never
+backfilled on upgrade (the honest cost of gating ingest-side rather than
+read-side), § `CallForwardingConfig.tier` → `numberKind` (which
+`docs/feature-gates.md` had been citing as tracked here for weeks, with no entry
+to cite), and § The upsell links to a plan nobody can buy. The § Org tier
+billing reconciliation row was also re-scoped: the bad default is fixed, the
+pre-flip backfill is not.
+
 **Drift #7 was opened and closed on 2026-08-06**, along with both items it spun
 off. It came from checking Drift #1's assertion that the BFF was clean — which
 was false, and had been for months: eight inbound REST handlers held direct
@@ -1055,23 +1066,112 @@ pass found that the notice itself was invisible in production: it renders below
 the dot, and `DotMark` clips it. Consumers now take it through an `onError` sink
 and render it outside the circle.
 
-### Org tier billing reconciliation — `[doc-only]`
+### Org tier billing reconciliation — `[backfill-pending]`
 
-> **On hold 2026-07-20 (product owner)** — billing and organizations are both
-> parked. Nothing to do here until that changes.
+> **Default fixed 2026-08-13.** New orgs now mint at `tier: 'free'`
+> (`packages/hosted/services/organizations.ts`; schema default also flipped).
+> What remains is the orgs created *before* that flip.
 
-New orgs are created with `tier: 'business'` hardcoded (`packages/hosted/services/organizations.ts`;
-schema default also `business`). Deliberate — `business` is the entry-level paid
-org tier in the two-track model. But `POST /api/v1/organizations` is ungated and
-there is **no Stripe wiring**, so a new org lands at `business` with no
-`stripeCustomerId`/`subscriptionStatus` — it *looks* paid but isn't. Org `tier` is
-read nowhere that enforces anything today, so current impact is zero.
+New orgs used to be created at `tier: 'business'` — the entry-level **paid** org
+tier — on the reasoning that orgs are a business→enterprise product. But
+`POST /api/v1/organizations` is ungated and there is no Stripe wiring, so every
+org ever created landed at `business` with no
+`stripeCustomerId`/`subscriptionStatus`: it *looked* paid and wasn't. The
+`organizations.create` gate in `docs/features.yaml` could not be built on top of
+that — a paid feature whose own record defaults to the paid tier admits
+everyone — so the default was flipped first.
 
-**When billing lands:** there's no signal distinguishing orgs that actually paid
-from orgs that defaulted to `business` at creation. Reconcile then — e.g. treat
-`business` without an active `subscriptionStatus` as unpaid, or backfill a
-`free`/grandfathered state. Tie to the future `apps/billing/` service and the
-org-creation gate in `docs/feature-gates.md`.
+**Still outstanding:** orgs written before 2026-08-13 still carry
+`tier: 'business'`, and there is no signal distinguishing them from an org that
+actually paid (no org has). Since org `tier` is read nowhere that enforces
+anything today, impact remains zero — but the reconciliation must happen before
+the first org-tier gate reads the field, not after.
+
+**The fix, when billing lands:** treat `business` with no active
+`subscriptionStatus` as unpaid, or one-shot backfill those docs to `free`. The
+backfill is the safer of the two, because it leaves the field meaning exactly
+one thing. Tie to the future `apps/billing/` service and the org-creation gate.
+
+### AI enrichment is never backfilled on upgrade — `[issue]`
+
+`enrichment.ai-metadata` is gated **ingest-side** (2026-08-13): when the prompt
+author isn't `creator_pro`, `runReplyEnrichment` skips the Gemini call entirely
+and writes `aiStatus: 'gated'`. That is the correct shape — it honours the
+`compute_cost` rationale instead of paying the bill and hiding the result — but
+it has a consequence the read-side alternative would not have had.
+
+**Nothing re-scores those replies when the account upgrades.** A creator who
+pays gets enrichment on new replies and permanent blanks on everything from
+before, with no in-product explanation of the difference.
+
+The recompute path already exists — `runReplyEnrichment(postId, { force: true })`
+re-scores a single reply — so this is a job, not a redesign:
+
+1. On a `free → creator_pro` transition in `setUserTier`, enqueue a backfill for
+   that uid's replies at `aiStatus: 'gated'`.
+2. Bound it. A creator with thousands of banked replies is exactly the customer
+   most likely to upgrade, and an unbounded fan-out of Gemini calls on the
+   *first* paid conversion is a bad first invoice.
+
+**Trigger: before the tier is purchasable.** Today every grant is manual
+(`scripts/grant-tier.mjs`), so the population is one operator-chosen account at
+a time and a `--backfill` flag on the script would do. The moment Stripe can
+flip the field without a human, this stops being cosmetic. The first paying
+customer is also the first person to notice.
+
+### `CallForwardingConfig.tier` → `numberKind` — `[issue]`
+
+Three unrelated fields are named `tier`:
+
+| Field | Values | Means |
+| :--- | :--- | :--- |
+| `UserRecord.tier` | `free \| creator_pro` | the plan — **what every gate checks** |
+| `CallForwardingConfig.tier` | `free \| paid` | shared vs. dedicated **number** |
+| `OrganizationRecord.tier` | `free \| pro \| business \| enterprise` | the org's plan |
+
+Conflating the first two produced the August 2026 PR that claimed telephony was
+gated when nothing in the tree read `UserRecord.tier`. The cost is still being
+paid in workarounds: `scripts/grant-tier.mjs` rejects `--tier paid` client-side
+with a note explaining it belongs to a *different record*, and
+`system-users.test.ts` has a case asserting the API refuses it, both of which
+exist only because the name is wrong.
+
+**The fix:** rename to `numberKind: 'shared' | 'dedicated'`, which also drops
+the `free`/`paid` vocabulary that invites the confusion in the first place.
+
+**Why it's deferred:** it needs a dual-read window (write both, read either,
+migrate, drop) and a Firestore composite-index change —
+`findUidByDedicatedNumber` predicates on the field, and that query resolves
+inbound calls to a user. Getting it wrong drops live calls.
+
+> `docs/feature-gates.md` has pointed here for this entry since it was written;
+> until 2026-08-13 there was nothing here to point at. The markdown link checker
+> validates that the *file* exists, not the section, so the dangling reference
+> survived review.
+
+### The upsell links to a plan nobody can buy — `[issue]`
+
+`FeatureUpsell` ends every gate refusal with **"See plans →"** to `/pricing`.
+Creator Pro on that page is `comingSoon: true` with `price: null` and
+`ctaHref: null` (`apps/public/src/content/plans.ts`), so the journey is:
+
+> hit a gate → read a good upsell → click through → **"Coming Soon"**, no price,
+> no button, no way to proceed.
+
+Introduced knowingly with the gates on 2026-08-13 — the alternative was gates
+with no upsell at all, which is worse — but it is a dead end and should not
+outlive the pre-beta window.
+
+**Two ways to close it,** and they are not equivalent:
+
+- **Real purchase.** Restore price/period/CTA on the plan and wire Stripe. The
+  actual fix; blocked on `billing.subscriptions`.
+- **Honest interim.** Have the upsell say so — "Creator Pro isn't on sale yet"
+  with a waitlist or a mailto — rather than implying a purchase page exists.
+
+The second is a few hours and removes the broken promise. Worth doing *now* if
+Stripe is more than a couple of weeks out, because the current copy makes the
+product look like it takes money and then doesn't.
 
 ### Passkeys — `[doc-only]`
 

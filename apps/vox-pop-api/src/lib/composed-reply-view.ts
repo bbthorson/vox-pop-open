@@ -42,7 +42,7 @@ export const ComposedReplyViewSchema = AntiphonyPostViewSchema.extend({
     engagementScore: z.number().min(1).max(10).optional(),
     aiSummary: z.string().optional(),
     aiLabels: z.array(z.string()).optional(),
-    aiStatus: z.enum(['pending', 'complete', 'error', 'skipped_too_short']).optional(),
+    aiStatus: z.enum(['pending', 'complete', 'error', 'skipped_too_short', 'gated']).optional(),
 });
 export type ComposedReplyView = z.infer<typeof ComposedReplyViewSchema>;
 

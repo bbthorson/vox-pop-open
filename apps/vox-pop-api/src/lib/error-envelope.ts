@@ -1,4 +1,5 @@
 import type { Context } from 'hono';
+import type { FeatureId } from 'shared/types/features';
 
 /**
  * Standard error envelope — the canonical shape for this stack; apps/telephony
@@ -17,6 +18,18 @@ interface ErrorEnvelopeOptions {
     issues?: unknown;
     /** Dev-only internals (stack snippet, etc.). Hidden in production. */
     details?: unknown;
+    /**
+     * Which paid feature a `TIER_REQUIRED` rejection was about, and the tier
+     * that would unlock it. Together with `code` these form `TierRequiredError`
+     * (`shared/types/features`) — the contract clients branch on to pick the
+     * right upsell copy instead of echoing `message`.
+     *
+     * Mirrors apps/telephony's copy field-for-field. Two services answering the
+     * same gate with different shapes would force every client to handle both,
+     * which is worse than having no typed error at all.
+     */
+    feature?: FeatureId;
+    requiredTier?: 'creator_pro';
 }
 
 interface ErrorEnvelopeBody {
@@ -26,6 +39,8 @@ interface ErrorEnvelopeBody {
         code?: string;
         issues?: unknown;
         details?: unknown;
+        feature?: FeatureId;
+        requiredTier?: 'creator_pro';
     };
     requestId: string;
 }
@@ -39,6 +54,8 @@ export function errorEnvelope(
     if (opts.code !== undefined) error.code = opts.code;
     if (opts.issues !== undefined) error.issues = opts.issues;
     if (opts.details !== undefined) error.details = opts.details;
+    if (opts.feature !== undefined) error.feature = opts.feature;
+    if (opts.requiredTier !== undefined) error.requiredTier = opts.requiredTier;
     return {
         success: false,
         error,

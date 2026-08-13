@@ -1,7 +1,8 @@
-import { AntiphonyPostViewSchema, type AntiphonyPostView } from './antiphony-post-view.js';
+import { AntiphonyPostViewSchema, postIdFromUri, type AntiphonyPostView } from './antiphony-post-view.js';
 import { callAntiphonyJson } from './antiphony-client.js';
 import { logger } from './logger.js';
 import { replyAppEnrichmentService } from '../adapters/outbound/firebase/reply-app-enrichment-service.js';
+import { loadUserProfile } from '../adapters/outbound/firebase/user-profile-read.js';
 import { geminiReplyScorer, scoringConfigured, type ReplyScorer } from './reply-scorer.js';
 
 /**
@@ -59,6 +60,11 @@ export type EnrichmentOutcome =
     | { status: 'already-complete' }
     /** Scoring is not configured in this deployment. Nothing written. */
     | { status: 'not-configured' }
+    /**
+     * The prompt author is not on a paid tier, so scoring was not attempted.
+     * Terminal until the account upgrades — see `resolveOwnerTier` below.
+     */
+    | { status: 'gated' }
     /** Something broke. Retryable — the sweep will pick it up again. */
     | { status: 'error'; message: string };
 
@@ -67,6 +73,57 @@ export interface RunOptions {
     force?: boolean;
     /** Injected for tests. */
     scorer?: ReplyScorer;
+}
+
+/**
+ * Resolve the account that will be *charged* for scoring this post, and return
+ * its tier.
+ *
+ * The payer is the **prompt author** — the reply's recipient, whose inbox the
+ * enrichment appears in — not the replier. A listener leaving a voice reply has
+ * usually never heard of Vox Pop and certainly isn't paying for it; billing the
+ * scoring to them would mean nobody's gate ever applies. This is the same actor
+ * `reply-ownership.ts` resolves for the app-action writers, and for the same
+ * reason: `viewer.isAuthor` on a reply means "is the viewer the replier", which
+ * is the wrong person for anything the prompt owner owns.
+ *
+ * Returns `'free'` on every ambiguity — a malformed reply with no thread root, a
+ * root we can't read, a missing profile. This is the one direction where being
+ * wrong is expensive in the *other* sense (a paid account silently not getting
+ * enrichment), so the failures are logged loudly. But defaulting to `'free'` is
+ * still correct: the alternative is a resolution bug that quietly scores every
+ * reply in the product, which is the exact cost this gate exists to stop.
+ */
+async function resolveOwnerTier(post: AntiphonyPostView): Promise<'free' | 'creator_pro'> {
+    let ownerUid = post.authorId;
+
+    if (post.kind === 'reply') {
+        const rootUri = post.record.reply?.root?.uri;
+        if (!rootUri) {
+            logger.error(
+                { postId: postIdFromUri(post.uri) },
+                '[reply-enrichment] reply has no thread root; cannot resolve payer, treating as free',
+            );
+            return 'free';
+        }
+
+        const rootId = postIdFromUri(rootUri);
+        const root = await callAntiphonyJson<unknown>(null, 'GET', `/api/v1/posts/${rootId}`);
+        const parsedRoot = root.ok ? AntiphonyPostViewSchema.safeParse(root.data) : null;
+        if (!parsedRoot?.success) {
+            logger.error(
+                { postId: postIdFromUri(post.uri), rootId, status: root.status },
+                '[reply-enrichment] could not read thread root; cannot resolve payer, treating as free',
+            );
+            return 'free';
+        }
+        ownerUid = parsedRoot.data.authorId;
+    }
+
+    // Same normalisation as `require-tier.ts` and telephony's `resolveViewer`:
+    // a missing profile or a legacy doc without the field reads as free.
+    const profile = await loadUserProfile(ownerUid);
+    return profile?.tier ?? 'free';
 }
 
 /** Flatten a timed transcript to the plain text the scorer wants. */
@@ -169,6 +226,44 @@ export async function runReplyEnrichment(
         // worth retrying rather than scoring an empty string into a real record.
         logger.error({ postId }, '[reply-enrichment] transcribe=ready but transcript is empty');
         return { status: 'error', message: 'transcript ready but empty' };
+    }
+
+    // ---- The tier gate (`enrichment.ai-metadata`) --------------------------
+    //
+    // Placed HERE, immediately before the only expensive call in the function,
+    // rather than at the top. Everything above is a Firestore read, an
+    // Antiphony read, and a status check — cheap, and all of it is needed to
+    // decide anything at all. The `compute_cost` rationale is about the LLM
+    // call, so that is precisely what this skips.
+    //
+    // It is deliberately AFTER the transcript check: a paid account and a free
+    // one should reach the same terminal state for a post that can never be
+    // scored, so that upgrading doesn't inherit a queue of posts marked `gated`
+    // that were actually broken.
+    //
+    // Note this runs even when `opts.scorer` is injected. An injected scorer
+    // turns off `scoringConfigured()` — that check is about deployment config,
+    // which a test supplying its own scorer has legitimately satisfied — but it
+    // must NOT turn off the gate. A gate that every test-shaped path skips is a
+    // gate whose absence no test can notice, and this one guards a bill.
+    const ownerTier = await resolveOwnerTier(post);
+    if (ownerTier !== 'creator_pro') {
+        // Terminal, and recorded — NOT left at `pending`. Two reasons: the
+        // sweep would otherwise re-read this post on every pass forever (its
+        // query claims `'pending'` only), and the client cannot tell "your plan
+        // doesn't include this" from "still processing" without a distinct
+        // status. An absent field with no signal renders as a blank where an
+        // upsell belongs.
+        //
+        // Recoverable: `runReplyEnrichment(postId, { force: true })` scores it
+        // after an upgrade. Nothing does that automatically yet — see
+        // `docs/features/enrichment-ai-metadata.md` on the backfill.
+        await replyAppEnrichmentService.update(postId, {
+            aiStatus: 'gated',
+            aiError: 'AI enrichment requires Creator Pro',
+        });
+        logger.info({ postId }, '[reply-enrichment] skipped — owner is not creator_pro');
+        return { status: 'gated' };
     }
 
     let score;

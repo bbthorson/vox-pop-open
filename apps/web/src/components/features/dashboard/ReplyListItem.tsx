@@ -203,6 +203,13 @@ export const ReplyListItem = memo(function ReplyListItem({
                 return 'Transcription unavailable';
             case 'complete':
                 return 'No transcription';
+            // Transcription itself is free (it runs on Antiphony), so a gated
+            // reply usually HAS a transcript and never reaches this fallback.
+            // When it doesn't, "pending…" would be a lie — nothing is coming
+            // for this account. The Insights upsell in ReplyDetailPanel is
+            // where the reason gets explained; the row just stays honest.
+            case 'gated':
+                return 'No transcription';
             case 'pending':
             default:
                 return 'Transcription pending…';
