@@ -1,5 +1,8 @@
 import { z } from 'zod';
-import { PostRecordPublicSchema, AudioEmbedViewSchema, ViewerStateSchema } from 'shared/types/audio';
+// The registered (named) variants, not the raw shared schemas — see
+// `openapi-components.ts`. They parse identically; the only difference is that
+// each renders as a `$ref` instead of being inlined at every use site.
+import { PostRecordPublic, AudioEmbedView, ViewerState } from './openapi-components.js';
 import { TimestampSchema } from 'shared/types/records';
 
 /**
@@ -34,10 +37,10 @@ export const AntiphonyPostViewSchema = z.object({
     kind: z.enum(['prompt', 'reply']),
     authorId: z.string(),
     authorDid: z.string().optional(),
-    record: PostRecordPublicSchema,
-    embed: AudioEmbedViewSchema.optional(),
-    viewer: ViewerStateSchema,
-});
+    record: PostRecordPublic,
+    embed: AudioEmbedView.optional(),
+    viewer: ViewerState,
+}).openapi('AntiphonyPostView');
 export type AntiphonyPostView = z.infer<typeof AntiphonyPostViewSchema>;
 
 /**
@@ -49,8 +52,11 @@ export type AntiphonyPostView = z.infer<typeof AntiphonyPostViewSchema>;
  * `status` is app-layer lifecycle, NOT a protocol field — see
  * `prompt-app-state.ts` for why archiving never touches the Antiphony record.
  */
+// `.extend()` of a registered schema renders as `allOf: [{$ref AntiphonyPostView}, {…}]`,
+// so the base is referenced rather than copied and the "prompt summary IS a post
+// view, plus app state" relationship survives into the document.
 export const AntiphonyPromptSummarySchema = AntiphonyPostViewSchema.extend({
     replyCount: z.number().int().min(0).default(0),
     lastReplyAt: TimestampSchema.optional(),
     status: z.enum(['live', 'archived']).default('live'),
-});
+}).openapi('AntiphonyPromptSummary');

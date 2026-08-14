@@ -6,7 +6,6 @@ import {
     UpdateMemberRoleRequestSchema,
 } from 'shared/api-codecs';
 import {
-    OrganizationViewSchema,
     OrganizationMemberViewSchema,
     OrgInviteViewSchema,
 } from 'shared/types/views';
@@ -15,6 +14,7 @@ import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { optionalAuth, requireAuth } from '../../../middleware/auth.js';
 import { organizationService } from '../../outbound/firebase/organization-service.js';
 import { errorEnvelope, narrowUpstreamStatus } from '../../../lib/error-envelope.js';
+import { OrganizationView } from '../../../lib/openapi-components.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 import { callAntiphonyJson } from '../../../lib/antiphony-client.js';
@@ -108,7 +108,7 @@ const orgProfileRoute = createAppRoute({
     request: { params: SlugParam },
     responses: {
         200: jsonResponse(
-            z.object({ org: OrganizationViewSchema, prompts: z.array(z.unknown()) }),
+            z.object({ org: OrganizationView, prompts: z.array(z.unknown()) }),
             'The organization and its public prompts',
         ),
         404: errorResponse('Organization not found'),
@@ -140,7 +140,7 @@ const resolveSlugRoute = createAppRoute({
     middleware: [optionalAuth(), rateLimit(RATE_LIMITS.read)] as const,
     request: { params: SlugParam },
     responses: {
-        200: jsonResponse(OrganizationViewSchema, 'The organization'),
+        200: jsonResponse(OrganizationView, 'The organization'),
         404: errorResponse('Organization not found'),
     },
 });
@@ -317,7 +317,7 @@ const getOrgRoute = createAppRoute({
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
     request: { params: OrgIdParam },
     responses: {
-        200: jsonResponse(OrganizationViewSchema, 'The organization'),
+        200: jsonResponse(OrganizationView, 'The organization'),
         401: errorResponse('Not authenticated'),
         403: errorResponse('Not a member of this organization'),
         404: errorResponse('Organization not found'),
@@ -361,7 +361,7 @@ const listMyOrgsRoute = createAppRoute({
         "Returns every organization the viewer is a member of (owner, admin, or member). Scoped to the caller's own uid; empty array when they belong to none.",
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
     responses: {
-        200: jsonResponse(z.array(OrganizationViewSchema), "The viewer's organizations"),
+        200: jsonResponse(z.array(OrganizationView), "The viewer's organizations"),
         401: errorResponse('Not authenticated'),
     },
 });
@@ -382,7 +382,7 @@ const createOrgRoute = createAppRoute({
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.sensitive)] as const,
     request: jsonBody(CreateOrgRequestSchema),
     responses: {
-        200: jsonResponse(OrganizationViewSchema, 'The created organization'),
+        200: jsonResponse(OrganizationView, 'The created organization'),
         400: errorResponse('Invalid request body'),
         401: errorResponse('Not authenticated'),
         409: errorResponse('Handle already taken'),
@@ -430,7 +430,7 @@ const updateOrgRoute = createAppRoute({
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
     request: { params: OrgIdParam, ...jsonBody(UpdateOrgRequestSchema) },
     responses: {
-        200: jsonResponse(OrganizationViewSchema, 'The updated organization'),
+        200: jsonResponse(OrganizationView, 'The updated organization'),
         400: errorResponse('Invalid request body'),
         401: errorResponse('Not authenticated'),
         403: errorResponse('Insufficient permissions'),

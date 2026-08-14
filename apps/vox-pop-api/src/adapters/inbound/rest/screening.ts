@@ -1,11 +1,11 @@
 import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { ScreeningRuleInputSchema, ScreeningRuleUpdateSchema } from 'shared/api-codecs';
-import { ScreeningRuleRecordSchema } from 'shared/types/records';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 import { screeningService } from '../../outbound/firebase/screening-service.js';
+import { ScreeningRuleRecord } from '../../../lib/openapi-components.js';
 
 /**
  * Screening-allowlist CRUD, mounted at `/api/v1/users/me/screening`.
@@ -43,7 +43,7 @@ const listRulesRoute = createAppRoute({
         'rings through (`allow`) or drops straight to async voicemail (`screen`).',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
     responses: {
-        200: jsonResponse(z.array(ScreeningRuleRecordSchema), "The viewer's rules, newest first"),
+        200: jsonResponse(z.array(ScreeningRuleRecord), "The viewer's rules, newest first"),
     },
 });
 
@@ -70,7 +70,7 @@ const createRuleRoute = createAppRoute({
         },
     },
     responses: {
-        200: jsonResponse(ScreeningRuleRecordSchema, 'The created rule'),
+        200: jsonResponse(ScreeningRuleRecord, 'The created rule'),
         400: errorResponse('Malformed body, or a number that is not E.164'),
     },
 });
@@ -99,7 +99,7 @@ const updateRuleRoute = createAppRoute({
         },
     },
     responses: {
-        200: jsonResponse(ScreeningRuleRecordSchema, 'The updated rule'),
+        200: jsonResponse(ScreeningRuleRecord, 'The updated rule'),
         400: errorResponse('Malformed body, or a number that is not E.164'),
         404: errorResponse('No such rule for this viewer'),
     },

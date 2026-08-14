@@ -1,11 +1,12 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { ConnectorStatusSchema, ConnectorTypeSchema } from 'shared/types/records';
+import { ConnectorTypeSchema } from 'shared/types/records';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
 import { connectorConfigService } from '../../outbound/firebase/connector-config-service.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { NotFoundError } from 'shared/errors';
+import { ConnectorStatus } from '../../../lib/openapi-components.js';
 
 /**
  * Connector status-report endpoint (ingestion plane) mounted at
@@ -26,7 +27,7 @@ import { NotFoundError } from 'shared/errors';
 
 const ReportStatusSchema = z.object({
     ownerId: z.string().trim().min(1),
-    status: ConnectorStatusSchema.partial(),
+    status: ConnectorStatus.partial(),
     // A connector may activate itself on a successful verification (e.g.
     // telephony's SIP verify-callback). Optional; omitted leaves `enabled` as-is.
     enabled: z.boolean().optional(),

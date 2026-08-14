@@ -1,7 +1,6 @@
 import { Hono } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { z } from 'zod';
-import { AudioEmbedSchema } from 'shared/types/audio';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
 import { createReplyOrchestrated } from '../../../lib/reply-creation.js';
@@ -12,6 +11,7 @@ import {
     IdempotencyInProgressError,
 } from '../../../lib/idempotency.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
+import { AudioEmbed } from '../../../lib/openapi-components.js';
 
 /**
  * `POST /api/v1/system/replies` — create-reply on behalf of a caller that
@@ -38,7 +38,7 @@ const CreateSystemReplyRequestSchema = z
         authorUid: z.string().min(1),
         parentPostId: z.string().min(1),
         text: z.string().max(3000).default(''),
-        embed: AudioEmbedSchema.optional(),
+        embed: AudioEmbed.optional(),
     })
     .refine((d) => d.text.trim().length > 0 || !!d.embed, {
         message: 'Reply must have text or an audio embed',

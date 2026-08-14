@@ -1,10 +1,11 @@
 import { OpenAPIHono, z } from '@hono/zod-openapi';
-import { toProfileViewBasic, ProfileViewBasicSchema } from 'shared/types/views';
+import { toProfileViewBasic } from 'shared/types/views';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 import { getUserProfileByHandle, listAllHandles } from '../../outbound/firebase/user-profile-read.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
+import { ProfileViewBasic } from '../../../lib/openapi-components.js';
 
 /**
  * Public actor-identity reads mounted at `/api/v1/users` (Stream 4 F7 G3):
@@ -75,7 +76,7 @@ const getPublicProfileRoute = createAppRoute({
         }),
     },
     responses: {
-        200: jsonResponse(ProfileViewBasicSchema, 'The public profile projection'),
+        200: jsonResponse(ProfileViewBasic, 'The public profile projection'),
         404: errorResponse('No user with that handle'),
     },
 });

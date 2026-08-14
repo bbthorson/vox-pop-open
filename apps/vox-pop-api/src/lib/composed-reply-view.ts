@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { ProfileViewSchema, toProfileViewBasic, type ProfileView } from 'shared/types/views';
+import { toProfileViewBasic, type ProfileView } from 'shared/types/views';
+import { ProfileView as ProfileViewComponent } from './openapi-components.js';
 import type { ReplyAppEnrichmentRecord } from 'shared/types/records';
 import { AntiphonyPostViewSchema, type AntiphonyPostView } from './antiphony-post-view.js';
 import { resolveReplierIdentities } from './reply-identity.js';
@@ -28,7 +29,7 @@ import { replyAppEnrichmentService } from '../adapters/outbound/firebase/reply-a
 export const ComposedReplyViewSchema = AntiphonyPostViewSchema.extend({
     /** Hydrated reply author. Full `ProfileView` for the prompt owner; the
      *  PII-stripped basic shape (validates against the same schema) otherwise. */
-    author: ProfileViewSchema,
+    author: ProfileViewComponent,
     /** Antiphony transcript, falling back to the enrichment record's. */
     transcription: z.string().optional(),
     /** Derived from the enrichment doc's `readAt`. Always false for non-owners. */
@@ -43,7 +44,7 @@ export const ComposedReplyViewSchema = AntiphonyPostViewSchema.extend({
     aiSummary: z.string().optional(),
     aiLabels: z.array(z.string()).optional(),
     aiStatus: z.enum(['pending', 'complete', 'error', 'skipped_too_short', 'gated']).optional(),
-});
+}).openapi('ComposedReplyView');
 export type ComposedReplyView = z.infer<typeof ComposedReplyViewSchema>;
 
 /** Recover a post id from its `at://` uri (last path segment) — matches

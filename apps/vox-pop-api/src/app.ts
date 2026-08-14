@@ -104,6 +104,46 @@ export const OPENAPI_INFO = {
      * Today the only opt-out is the anonymous embed staging upload.
      */
     security: [{ bearerAuth: [] as string[] }],
+    /**
+     * Tag declarations — what each group of operations is for, and the order a
+     * reader meets them.
+     *
+     * Both halves are load-bearing, and neither is cosmetic:
+     *
+     * 1. **Order.** A renderer shows undeclared tags in the order it happens to
+     *    encounter them while walking `paths`, which is mount order in `app()` —
+     *    so the reference opened on *Connectors*, a niche control plane, while
+     *    Prompts and Replies (the two objects this API exists to move) sat
+     *    below the fold. Declared here, the nav follows the order below:
+     *    identity first, then the core content objects, then the surfaces built
+     *    on top.
+     * 2. **Descriptions.** A tag with no description renders as a bare word.
+     *    These say what the group is *for*, since several names are ambiguous
+     *    from the outside — People is a CRM and not accounts, Channels is one
+     *    read and not a management surface, Voicemail is configuration rather
+     *    than recordings.
+     *
+     * Keep in step with the `tags:` on the route definitions. A tag used by a
+     * route but missing here still renders (undeclared, unordered, at the end);
+     * a tag declared here but used by nothing renders as an empty group. Neither
+     * fails the build, so the check is this comment plus review — the exact
+     * gap that let `auth` and `Auth` coexist as two separate nav sections until
+     * the OTP routes were repointed at the capitalized one.
+     */
+    tags: [
+        { name: 'Auth', description: 'Phone OTP sign-in and AT Protocol identity linking.' },
+        { name: 'Users', description: 'The signed-in viewer, public profiles, and handle resolution.' },
+        { name: 'Prompts', description: 'Creating, listing, and closing prompts — the question a creator asks.' },
+        { name: 'Replies', description: "The audio answers to a prompt: the creator's inbox, triage, search, and download." },
+        { name: 'Audio', description: 'Direct and pre-auth (anonymous embed) audio uploads.' },
+        { name: 'People', description: 'Listener CRM — who replied, private notes, and identity merging. Not user accounts.' },
+        { name: 'Organizations', description: 'Shared inboxes: membership, roles, and invites.' },
+        { name: 'Channels', description: "Read-only summary of the viewer's inbound and outbound channels." },
+        { name: 'Voicemail', description: 'Phone-voicemail configuration — the default greeting and keypad extensions.' },
+        { name: 'Screening', description: "The viewer's allowlist rules for who may reach them." },
+        { name: 'Connectors', description: 'Per-connector control plane: config, status, and enable/disable.' },
+        { name: 'Notifications', description: 'Push (FCM) device-token registration.' },
+    ],
 };
 
 export function app(): OpenAPIHono {

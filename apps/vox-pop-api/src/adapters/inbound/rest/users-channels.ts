@@ -1,7 +1,6 @@
 import { OpenAPIHono } from '@hono/zod-openapi';
 import {
     CHANNEL_DESCRIPTORS,
-    ChannelsResponseSchema,
     type ChannelDescriptor,
     type ChannelState,
     type ChannelView,
@@ -16,6 +15,7 @@ import { logger } from '../../../lib/logger.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
+import { ChannelsResponse } from '../../../lib/openapi-components.js';
 
 /**
  * Channels read-model — `GET /api/v1/users/me/channels` (Phase 1 of
@@ -151,7 +151,7 @@ const getChannelsRoute = createAppRoute({
         'surfaces — grouped by direction. Read-only (Phase 1 of specs/channels.md).',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
     responses: {
-        200: jsonResponse(ChannelsResponseSchema, 'The viewer\'s channels, grouped by direction'),
+        200: jsonResponse(ChannelsResponse, 'The viewer\'s channels, grouped by direction'),
         401: errorResponse('Not authenticated'),
         404: errorResponse('Profile not found'),
     },

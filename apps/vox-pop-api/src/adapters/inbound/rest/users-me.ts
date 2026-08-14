@@ -1,7 +1,7 @@
 import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { ConflictError } from 'shared/errors';
 import { UpdateProfileRequestSchema } from 'shared/api-codecs';
-import { ProfileViewSchema } from 'shared/types/views';
+import { ProfileView } from '../../../lib/openapi-components.js';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
 import { loadUserProfile } from '../../outbound/firebase/user-profile-read.js';
@@ -74,7 +74,7 @@ const getMeRoute = createAppRoute({
         "Returns the viewer's own `users/{uid}` profile, or null when no profile exists yet (signed in but not onboarded — not an error).",
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
     responses: {
-        200: jsonResponse(ProfileViewSchema.nullable(), 'The viewer profile, or null if not onboarded'),
+        200: jsonResponse(ProfileView.nullable(), 'The viewer profile, or null if not onboarded'),
         401: errorResponse('Not authenticated'),
     },
 });

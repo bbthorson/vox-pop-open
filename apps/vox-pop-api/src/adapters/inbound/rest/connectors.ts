@@ -1,9 +1,5 @@
 import { OpenAPIHono, z } from '@hono/zod-openapi';
-import {
-    ConnectorConfigRecordSchema,
-    ConnectorStatusSchema,
-    ConnectorTypeSchema,
-} from 'shared/types/records';
+import { ConnectorTypeSchema } from 'shared/types/records';
 import { ConnectorConfigInputSchema, ConnectorConfigUpdateSchema } from 'shared/api-codecs';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
@@ -11,6 +7,7 @@ import { connectorConfigService } from '../../outbound/firebase/connector-config
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
+import { ConnectorConfigRecord, ConnectorStatus } from '../../../lib/openapi-components.js';
 
 /**
  * Connector control-plane endpoints mounted at `/api/v1/connectors` (Plan B).
@@ -59,7 +56,7 @@ const getConfigRoute = createAppRoute({
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
     request: { params: ConnectorTypeParam },
     responses: {
-        200: jsonResponse(ConnectorConfigRecordSchema, 'The connector config'),
+        200: jsonResponse(ConnectorConfigRecord, 'The connector config'),
         401: errorResponse('Not authenticated'),
         404: errorResponse('No config for this connector'),
     },
@@ -92,7 +89,7 @@ const putConfigRoute = createAppRoute({
         body: { content: { 'application/json': { schema: ConnectorConfigInputSchema } } },
     },
     responses: {
-        200: jsonResponse(ConnectorConfigRecordSchema, 'The saved config'),
+        200: jsonResponse(ConnectorConfigRecord, 'The saved config'),
         400: errorResponse('Invalid request'),
         401: errorResponse('Not authenticated'),
     },
@@ -123,7 +120,7 @@ const patchConfigRoute = createAppRoute({
         body: { content: { 'application/json': { schema: ConnectorConfigUpdateSchema } } },
     },
     responses: {
-        200: jsonResponse(ConnectorConfigRecordSchema, 'The updated config'),
+        200: jsonResponse(ConnectorConfigRecord, 'The updated config'),
         400: errorResponse('Invalid request'),
         401: errorResponse('Not authenticated'),
         404: errorResponse('No config for this connector'),
@@ -179,7 +176,7 @@ const getStatusRoute = createAppRoute({
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
     request: { params: ConnectorTypeParam },
     responses: {
-        200: jsonResponse(ConnectorStatusSchema, 'The connector status'),
+        200: jsonResponse(ConnectorStatus, 'The connector status'),
         401: errorResponse('Not authenticated'),
         404: errorResponse('No config for this connector'),
     },
@@ -212,7 +209,7 @@ function makeToggleRoute(action: 'enable' | 'disable') {
         middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
         request: { params: ConnectorTypeParam },
         responses: {
-            200: jsonResponse(ConnectorConfigRecordSchema, 'The updated config'),
+            200: jsonResponse(ConnectorConfigRecord, 'The updated config'),
             401: errorResponse('Not authenticated'),
             404: errorResponse('No config for this connector'),
         },

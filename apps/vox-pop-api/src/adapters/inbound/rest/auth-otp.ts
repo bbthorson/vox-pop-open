@@ -179,7 +179,7 @@ authOtpRouter.openapi(
         operationId: 'sendPhoneOtp',
         summary: 'Send phone OTP code',
         description: 'Sends a 6-digit SMS verification code to an E.164 phone number via Twilio Verify API.',
-        tags: ['auth'],
+        tags: ['Auth'],
         middleware: [rateLimit(RATE_LIMITS.auth)],
         request: {
             body: {
@@ -292,7 +292,7 @@ authOtpRouter.openapi(
         operationId: 'verifyPhoneOtp',
         summary: 'Verify phone OTP code',
         description: 'Verifies the 6-digit code, ensures user profile in Firestore, and returns a session token.',
-        tags: ['auth'],
+        tags: ['Auth'],
         middleware: [rateLimit(RATE_LIMITS.auth)],
         request: {
             body: {
@@ -393,7 +393,7 @@ authOtpRouter.openapi(
         summary: 'Link a verified phone number to the current account',
         description:
             'Verifies the 6-digit code and binds the phone number to the authenticated user. Does NOT sign in — requires an existing session.',
-        tags: ['auth'],
+        tags: ['Auth'],
         middleware: [requireAuth(), rateLimit(RATE_LIMITS.auth)] as const,
         request: {
             body: {

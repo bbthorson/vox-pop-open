@@ -183,6 +183,12 @@ const mockUser: ProfileView = {
   createdAt: new Date(),
   unreadReplyCount: 0,
   newReplierCount: 0,
+  // Required since #870 gave `tier` a `.default('free')`: a schema default makes
+  // the field optional on the way IN and guaranteed on the way OUT, so the
+  // parsed `ProfileView` this mock stands in for always carries one. `free` is
+  // the right fixture value here regardless — this suite renders the public
+  // capture page, which is ungated.
+  tier: 'free',
 };
 
 const mockPrompt: PromptView = {
