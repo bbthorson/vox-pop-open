@@ -144,10 +144,8 @@ claim that actually matters for the open-core boundary.
 lines, 6 fns undeployed). What remains as genuine adapter-drift is only the **live**
 `functions/` surface:
 
-**Files (re-verified 2026-08-06):** `functions/src/utils/storage.ts`,
-`functions/src/triggers/organizations.ts` (`onOrgMembershipChanged` — orgs still
-written), `functions/src/services/videoService.ts`,
-`functions/src/callable/generateVideo.ts` (the last two the live app-tier video path),
+**Files (re-verified 2026-08-14):** `functions/src/triggers/organizations.ts`
+(`onOrgMembershipChanged` — orgs still written),
 and `functions/src/services/audioRendition.ts` + `functions/src/http/audioRendition.ts`
 — **added to this list 2026-08-06**; they shipped with the per-reply download
 (§ Data export) and were missed here. `audioRendition.ts` imports `firebase-admin`
@@ -155,32 +153,22 @@ directly *and* shells out to ffmpeg via `child_process`, so it's both halves of
 what this entry describes. (`functions/src/admin.ts` is the legitimate Admin SDK
 init — expected, not drift.)
 
-> **Narrowed 2026-08-06, not resolved.** `replyEnrichmentDualWrite.ts` came off
-> this list — its field-routing existed to split an update map across the
-> canonical and enrichment docs, and its last caller (`generateVideo.ts`) only
-> ever passed `socialVideo*` fields, all of which live on enrichment. It was
-> replaced by `services/enrichmentStorage.ts`, whose `replyEnrichmentRef(db, id)`
-> takes the Firestore handle as an argument instead of reaching for a module
-> singleton — one file less coupled, and the shape an adapter interface would
-> want. **The drift itself is unchanged:** `generateVideo.ts` still imports `db`
-> from `../admin`, `utils/storage.ts` and `videoService.ts` still call
-> `admin.storage()` directly, `triggers/organizations.ts` is untouched, and no
-> adapter interface was introduced. (This blockquote originally closed "still
-> blocked on service-to-service DI"; that framing was retired later the same day
-> — see **State: parked, not blocked** below.)
-
-> **Worth knowing before anyone invests in this path:** `generateSocialVideo`
-> reads `prompts/{id}` and `replies/{id}`, and as of 2026-08-06 the only writers
-> to either collection are the dev seed route (`apps/web/src/app/api/seed/route.ts`)
-> and `functions/scripts/backfill-prompt-aggregates.ts`. The callable is
-> therefore inert in production for **both** entity types — not just replies —
-> and has been since canonical posts moved to Antiphony. Reviving it means
-> resolving posts from Antiphony + the enrichment namespace, which is gated on
-> the open "audio storage + signing ownership" decision in
-> [`specs/archive/stream4-forward-plan.md`](../specs/archive/stream4-forward-plan.md)
-> — the same decision that kept `enhancedAudioUrl`/`socialVideo*` off
-> `ReplyAppEnrichmentRecordSchema`. Any greenfield resolution written before that
-> lands is guessing at where the artifacts live.
+> **Narrowed again 2026-08-14 — most of this entry deleted itself.** The
+> 2026-08-06 pass took `replyEnrichmentDualWrite.ts` off the list, replacing it
+> with `services/enrichmentStorage.ts`, and then recorded that the drift was
+> otherwise unchanged: `generateVideo.ts` still imported `db` from `../admin`,
+> and `utils/storage.ts` + `videoService.ts` still called `admin.storage()`
+> directly.
+>
+> **All four of those files are now gone** (2026-08-14) — the video path was
+> deleted rather than adapter-ized, and `enrichmentStorage.ts` and
+> `utils/storage.ts` went with it as orphans. See § Deferred Features → Social
+> share video. What is left of this entry is genuinely small: two live endpoints
+> across three files, of which only `triggers/organizations.ts` needs a Firebase
+> runtime at all.
+>
+> (This blockquote originally closed "still blocked on service-to-service DI";
+> that framing was retired 2026-08-06 — see **State: parked, not blocked** below.)
 
 **Drift:** direct Firebase imports / external-API coupling that should sit behind
 outbound adapter interfaces. `functions/` was never adapter-ized. Lowest priority
@@ -216,10 +204,12 @@ That leaves "Road to Beta" with no open issues.
 > **The dead-code half is done (2026-07-21).** The reply/prompt trigger cluster that
 > fired on the now-unwritten `replies/`/`prompts/` collections was deleted +
 > undeployed (evidence in [§ #8b in the archive](archive/tech-debt-resolved-2026H1.md#8b--enhancement-rewiring-video--waveform--resolved-2026-07-21)). What legitimately remains as *drift to refactor*
-> (vs. delete) is only the still-live surface: `utils/storage.ts`, the video path
-> (`videoService.ts` + `generateVideo.ts` — decided app-tier and staying, [§ #8b in the archive](archive/tech-debt-resolved-2026H1.md#8b--enhancement-rewiring-video--waveform--resolved-2026-07-21)), and
-> `triggers/organizations.ts` (orgs still written). All low-priority adapter cleanup,
-> none of it blocked on anything.
+> (vs. delete) is only the still-live surface: `triggers/organizations.ts` (orgs
+> still written) and the `audioRendition` pair. **The video path is no longer on
+> either list** — it was deleted outright 2026-08-14, not refactored; "decided
+> app-tier and staying" held until the Cloudflare scoping showed it had never
+> worked post-Antiphony. All low-priority adapter cleanup, none of it blocked on
+> anything.
 
 ### 8. Firestore access in `apps/web` — three dev/test-only routes — `[issue]`
 
@@ -265,8 +255,10 @@ folded into the `apps/web` → Cloudflare Workers cutover
 regardless since `firebase-admin` does not run on workerd.
 
 **Cross-ref:** the seed route is one of only two remaining writers to `prompts/`
-and `replies/` — see the "worth knowing" note under Drift #1 for why that matters
-to the dead `generateSocialVideo` path.
+and `replies/`. That fact killed `generateSocialVideo`, which read both — the
+callable was deleted 2026-08-14 (§ Deferred Features → Social share video), so
+the seed route and `functions/scripts/backfill-prompt-aggregates.ts` are now the
+only code in the tree that touches either collection at all.
 
 ### 7. Firestore access in the BFF's inbound REST layer — ✅ closed 2026-08-06
 
@@ -409,16 +401,37 @@ entry point sat behind a dialog that reported it as a generic generation error.
 The browser half is **gone** as of the same change: `ShareVideoDialog`,
 `use-video-generation.ts`, and `lib/video/generate-video.ts` were deleted and
 the "Generate share video" button removed from `SharePromptDialog`, which is
-what took `firebase/functions` out of apps/web. The callable itself is left in
-place — it is harmless and holds the only working `generateWaveformVideo`
-implementation.
+what took `firebase/functions` out of apps/web.
 
-**To rebuild:** re-point the callable at Antiphony posts (the entity id becomes
-an AT URI, and `audioUrl`/`storagePath` come from the post's audio embed rather
-than a Firestore field), front it with a BFF route so the browser never needs a
-Firebase auth session again, then restore the entry point. Note that the ffmpeg
-work needs the function's 2GiB/120s envelope — it cannot simply move onto the
-BFF's Cloud Run service.
+**The server half is now gone too — deleted 2026-08-14.** `callable/generateVideo.ts`,
+`services/videoService.ts`, and the two helpers only they used
+(`services/enrichmentStorage.ts`, `utils/storage.ts`) are out of the tree, along
+with the `/callable` directory. The original entry left the callable in place as
+"harmless, and the only working `generateWaveformVideo` implementation"; that
+reasoning expired once the Cloudflare migration scoping made keeping a dead 2GiB
+ffmpeg service a live cost rather than an inert one. Git history holds the
+implementation if it is ever wanted back.
+
+Two loose ends this leaves, both deliberate:
+
+- **The pricing page still sells it.** `apps/public/src/content/plans.ts`
+  lists `socialVideoShare` on all four plans. That claim was already false
+  — the feature has not worked since the Antiphony migration — so the deletion
+  did not make it worse, but it is now the only trace of the feature outside
+  git. Rebuild or drop the claim; that is a product call.
+- **`ReplyView` still carries the `socialVideo*` field cluster**
+  (`packages/shared/types/views.ts`, stripped by `toReplyViewPublic`). Nothing
+  writes it. Strip whenever that file is next touched.
+
+**To rebuild:** resolve the subject from Antiphony posts (the entity id becomes
+an AT URI, and the audio comes from the post's embed rather than a Firestore
+field), front it with a BFF route so the browser never needs a Firebase auth
+session, then restore the entry point. Render from `embed.waveform` rather than
+re-analyzing raw audio with FFmpeg `showwaves` — Antiphony already computes the
+waveform. The ffmpeg work still needs a 2GiB/120s envelope, so it wants a
+container either way; it cannot simply move onto the BFF.
+Catalog row: `enrichment.social-video` (`status: removed`) in
+[`docs/features.yaml`](features.yaml).
 
 ### Data export — promised in the privacy policy, doesn't exist — `[issue]`
 
@@ -1395,11 +1408,17 @@ made; don't open an issue.
 - **Video: app-tier, permanently — Antiphony is waveform-only (2026-07-21, product
   owner).** Antiphony will **never** produce video; it only ever computes the
   waveform, and turning that waveform into a visualization is an app-tier concern.
-  There is no video-vs-platform split question. The existing app-tier implementation
-  (`functions/src/services/videoService.ts` + `callable/generateVideo.ts` →
-  `generateSocialVideo`, wired from `apps/web` `use-video-generation.ts`) already
-  matches this and stays. Optional, non-blocking follow-on: render the visualization
-  from `embed.waveform` instead of re-analyzing raw audio with FFmpeg `showwaves`.
+  There is no video-vs-platform split question. **The decision stands; the
+  implementation does not.** This entry originally recorded that the app-tier
+  implementation (`functions/src/services/videoService.ts` +
+  `callable/generateVideo.ts`, wired from `apps/web` `use-video-generation.ts`)
+  "already matches this and stays" — every one of those files has since been
+  deleted, the browser half on 2026-08-08 and the server half on 2026-08-14,
+  because the callable had been inert since the Antiphony migration. What
+  survives is the *ruling*: if video comes back, it comes back app-tier, and it
+  renders from `embed.waveform` rather than re-analyzing raw audio with FFmpeg
+  `showwaves` — which was filed here as an optional follow-on and is now simply
+  how a rebuild should start.
   This was the **last open product decision** in the registry; the product-gated tier
   is now empty. See [§ #8b in the archive](archive/tech-debt-resolved-2026H1.md#8b--enhancement-rewiring-video--waveform--resolved-2026-07-21).
 

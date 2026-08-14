@@ -6,11 +6,19 @@ last_validated: 2026-08-14
 # Spec: Cloud Functions Architecture
 
 ## Overview
-`functions/` holds three exports: an organization-membership Firestore trigger, a
-social-video callable, and the audio-rendition HTTP endpoint. Everything else
-that used to live here has moved.
+`functions/` holds **two** exported endpoints: an organization-membership
+Firestore trigger, and the audio-rendition HTTP endpoint (deployed under two
+names). Everything else that used to live here has moved or died.
 
-> **Architectural Note:** AI enrichment (transcription, sentiment analysis, energy scoring, summarization) and voice isolation originally ran as Firestore triggers in `functions/src/triggers/replies.ts`. That cluster was removed and migrated to a pull-first enrichment pipeline inside the Hono BFF gateway (`apps/vox-pop-api/src/lib/reply-enrichment.ts` & `reply-scorer.ts`). What remains in `functions/` is the work that genuinely wants a Firebase runtime — an Eventarc-backed Firestore trigger and a callable the client SDK invokes by name — plus one HTTP endpoint that stays here because it needs ffmpeg.
+> **Architectural Note:** AI enrichment (transcription, sentiment analysis, energy scoring, summarization) and voice isolation originally ran as Firestore triggers in `functions/src/triggers/replies.ts`. That cluster was removed and migrated to a pull-first enrichment pipeline inside the Hono BFF gateway (`apps/vox-pop-api/src/lib/reply-enrichment.ts` & `reply-scorer.ts`). The `generateSocialVideo` callable followed on 2026-08-14, deleted rather than moved — see § 2.
+
+> **Only one of the two survivors actually needs this runtime.**
+> `onOrgMembershipChanged` does: it is Eventarc-backed, and there is no
+> Firestore trigger without Firebase. `audioRendition` does **not** — it is a
+> plain HTTP endpoint with no trigger semantics, living here only because it
+> needs ffmpeg, which it would need anywhere. That distinction is the whole
+> content of the "can we leave Firebase Functions" question, and the answer is
+> yes: see [`specs/future/cloudflare-migration.md`](future/cloudflare-migration.md).
 
 ## 0. These are gen2 functions, which means they are Cloud Run services
 
@@ -21,8 +29,8 @@ Every export uses `firebase-functions/v2` (`onDocumentWritten`, `onCall`,
 - they appear in `gcloud run services list` alongside `vox-pop-api` and
   `vox-pop-telephony`, distinguishable only by having been deployed by
   `service-…@gcf-admin-robot.iam.gserviceaccount.com`;
-- **the service name is the export name, lowercased** — `generateSocialVideo`
-  becomes `generatesocialvideo`.
+- **the service name is the export name, lowercased** — `telephonyAudio`
+  becomes `telephonyaudio`.
 
 `gcloud run services list --project vox-pop-simple` is the authoritative view of
 what is live, and carries a per-service deploy timestamp. `gcloud functions list`
@@ -36,20 +44,38 @@ different platform.
 ## 1. Directory Structure
 
 - **`/triggers`**: Event-driven functions responding to Firestore writes (`organizations.ts`).
-- **`/callable`**: Invoked directly by the client via the Firebase Client SDK (`generateVideo.ts`).
 - **`/http`**: Plain HTTP endpoints (`audioRendition.ts`).
-- **`/services`**: Shared business logic and third-party drivers (video rendering, audio rendition).
+- **`/services`**: Shared business logic and third-party drivers (audio rendition).
 
-Note that **file names and export names differ** throughout, and the export name
-is what gets deployed. `callable/generateVideo.ts` exports `generateSocialVideo`;
-`triggers/organizations.ts` exports `onOrgMembershipChanged`;
+Note that **file names and export names differ**, and the export name is what
+gets deployed. `triggers/organizations.ts` exports `onOrgMembershipChanged`;
 `http/audioRendition.ts` exports both `audioRendition` and `telephonyAudio`.
 
-## 2. Callable Functions (`/callable`)
-Use a `callable` when the client needs to initiate an action and wait for the result.
-*   **`generateSocialVideo`** (`callable/generateVideo.ts`) — takes reply audio and metadata, renders a formatted social video snippet via FFmpeg, returns `{ videoUrl, storagePath }`. `memory: 2GiB`, `timeoutSeconds: 120`, `maxInstances: 10`.
-*   **Authentication:** The Firebase library attaches the caller's `uid` to `request.auth`. The handler throws `HttpsError("unauthenticated", …)` before any work when it is absent.
-*   **The name is a contract.** Clients call this function by its export name, so renaming the export is a breaking change that also deletes and recreates the underlying service. See § 5.
+## 2. Callable Functions (`/callable`) — none, as of 2026-08-14
+
+`/callable` is gone. It held one export, `generateSocialVideo`, which rendered a
+social video snippet from a reply's audio via FFmpeg.
+
+It was deleted rather than migrated because it had already stopped working.
+The handler resolved its subject by reading `prompts/{id}` and `replies/{id}`
+directly, and both collections stopped being written when canonical posts moved
+to Antiphony — so it could not resolve *either* entity type. Its only client,
+`apps/web` `use-video-generation.ts`, was removed before that. Nothing had
+called it successfully for some time, and no client SDK invokes it now.
+
+Reviving it means resolving posts from Antiphony plus the enrichment namespace,
+which is gated on the open "audio storage + signing ownership" question in
+[`specs/archive/stream4-forward-plan.md`](archive/stream4-forward-plan.md).
+Video stays **app-tier by decision** — Antiphony is waveform-only and will never
+render video — so a rebuild draws from `embed.waveform` instead of re-analyzing
+raw audio with FFmpeg `showwaves`. Catalog row: `enrichment.social-video`
+(`status: removed`) in [`docs/features.yaml`](../docs/features.yaml), which also
+records that the pricing page still advertises the capability.
+
+**Ops note:** the deploy workflow runs without `--force`, so the pending
+deletion of the `generatesocialvideo` Cloud Run service will fail the next
+`deploy-functions` run until someone removes it by hand. That is the guardrail
+working as designed — see § 5.
 
 ## 3. Firestore Triggers (`/triggers`)
 
@@ -116,8 +142,14 @@ breaks every inbound call. Safe to remove only once both
   `firebase.json` builds it and copies `dist/` into `functions/bundled-shared`,
   which is why a shared-package change triggers a functions deploy.
 - **Deploys are `--non-interactive` without `--force`, on purpose.** A deploy
-  that would DELETE a function fails rather than proceeding — see § 2 on export
-  names being a client contract.
+  that would DELETE a function fails rather than proceeding, because an export
+  name is a live URL (§ 4, the `telephonyAudio` alias).
+  **One deletion is pending as of 2026-08-14:** `generateSocialVideo` is out of
+  the tree (§ 2), so the next run of this workflow will fail on it until the
+  service is removed by hand:
+  `gcloud run services delete generatesocialvideo --project vox-pop-simple --region us-central1`.
+  **Mind the region:** functions deploy to `us-central1` (the Firebase default),
+  while `vox-pop-api` and `vox-pop-telephony` are in `us-east4`.
 - **`_deployments/functions`** records the SHA of the last deploy, written by
   `functions/scripts/write-deploy-manifest.mjs`. It describes the last **full**
   deploy of the surface: a targeted `firebase deploy --only functions:<name>`

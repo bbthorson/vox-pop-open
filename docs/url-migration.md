@@ -124,9 +124,12 @@ sweep (this PR); the rest are already env-driven or out of scope.
   (frame-ancestors allow-origin) → `embed.voxpop.audio`.
 - **`apps/vox-pop-api/src/lib/reply-creation.ts`** — `APP_BASE_URL` fallback
   (reply notification deep-link) → `inbox.voxpop.audio`.
-- **`functions/.env.example`** + **`functions/src/triggers/replies.ts`** +
-  **`functions/src/services/videoService.ts`** — `APP_BASE_URL` /
-  `APP_DOMAIN` defaults → `prompts.voxpop.audio` / `voxpop.audio`.
+- **`functions/.env.example`** — `APP_BASE_URL` / `APP_DOMAIN` defaults →
+  `prompts.voxpop.audio` / `voxpop.audio`. (The two consumers this row was
+  written for are both deleted: `functions/src/triggers/replies.ts` on
+  2026-07-21 and `functions/src/services/videoService.ts` on 2026-08-14. The
+  row stays because the `.env.example` defaults do, and the deployed Functions
+  env may still have the values pinned.)
   `APP_BASE_URL` deep-links reply notifications to the PUBLIC prompt page
   (`/@handle/promptId`), which apps/public serves on `prompts.` — NOT the inbox
   dashboard. The prod Firebase Functions env still needs the real values set if

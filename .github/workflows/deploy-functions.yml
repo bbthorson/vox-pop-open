@@ -90,11 +90,24 @@ jobs:
             # Deliberately NOT `--force`. Without it, a deploy that would DELETE
             # a function (because an export was renamed or removed) fails in
             # non-interactive mode instead of proceeding. That is the behaviour
-            # we want: `generateSocialVideo` is invoked by name from the client
-            # SDK, and a rename that deletes the old function while creating a
-            # new one is a client-visible outage that a human should approve.
+            # we want: `telephonyAudio`'s deployed name IS the URL Twilio holds
+            # in its `<Play>` verbs, so a rename that deletes the old function
+            # while creating a new one breaks every inbound call — a
+            # client-visible outage a human should approve.
             # If a deploy fails here on a pending deletion, that is the workflow
             # working — delete the function by hand once the callers are moved.
+            #
+            # There is one such deletion pending as of 2026-08-14:
+            # `generatesocialvideo` was removed from the source tree and must be
+            # deleted by hand before this job can go green again:
+            #   gcloud run services delete generatesocialvideo \
+            #     --project vox-pop-simple --region us-central1
+            #
+            # NOTE THE REGION. Functions land in us-central1 (the Firebase
+            # default), while `vox-pop-api` and `vox-pop-telephony` are in
+            # us-east4. Every service in this file's blast radius is
+            # us-central1; reaching for us-east4 out of habit returns a
+            # confusing "could not be found".
             - name: Deploy functions
               run: npx firebase deploy --only functions --project vox-pop-simple --non-interactive
 

@@ -104,7 +104,8 @@ no catalog entry:
   from Antiphony with a reconciliation sweep, using `gemini-3.1-flash-lite-preview`
   (overridable via `GEMINI_MODEL`). It also got narrower: the BFF **scores a transcript**,
   it does not transcribe. Transcription and waveform derivation are Antiphony's.
-  `functions/` is down to org triggers and the video callable.
+  `functions/` is down to the org-membership trigger and the audio-rendition endpoint;
+  the social-video callable was deleted 2026-08-14.
 - **Paid gating is a property of a feature, not of a tier.** Which features are paid,
   and why, is in [`docs/features.yaml`](features.yaml); the policy behind it is in
   [`docs/feature-gates.md`](feature-gates.md). Being Tier 2 does not make something

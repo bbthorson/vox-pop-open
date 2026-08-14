@@ -203,6 +203,7 @@ Read these architectural and setup documents to understand different parts of th
 *   **Telecom Voicemail as an Identity Wedge (carrier deployment + DID attestation)**: Read `specs/future/telecom-identity.md`
 *   **Scheduled Callback Escape Hatch**: Read `specs/future/callback-scheduling.md`
 *   **Upload Anti-Virus Scanning (ClamAV)**: Read `specs/future/upload-scanning.md`
+*   **Firebase → Cloudflare (Neon, R2, own JWTs)**: Read `specs/future/cloudflare-migration.md` (design — the plan to retire `functions/`, move the BFF + telephony to Workers, and replace Firestore/Firebase Auth/GCS. Gated on the `apps/web` cutover's Phase 6 soak)
 
 ### 4. Setup, Operations & Health
 *   **Local Dev Stack Configuration**: Read `docs/local-dev.md`

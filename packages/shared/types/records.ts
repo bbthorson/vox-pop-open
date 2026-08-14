@@ -317,11 +317,12 @@ export const ReplyEnrichmentRecordSchema = z.object({
     // === AI-enrichment fields (sole source of truth post Stage 4) ===
     //
     // These lifted off canonical in Stage 4 of `specs/ai-enrichment-split.md`.
-    // Writers (`functions/`) address this doc directly via
-    // `replyEnrichmentRef` in `functions/src/services/enrichmentStorage.ts`.
-    // (Until 2026-08-06 they went through a field-routing split-write helper,
-    // `replyEnrichmentDualWrite.ts`; it was deleted once its last caller only
-    // ever passed fields that live here, making the routing a no-op.)
+    // `functions/` no longer writes them at all: its only writer was the
+    // social-video callable, deleted 2026-08-14 along with the
+    // `replyEnrichmentRef` helper it addressed this doc through (and, on
+    // 2026-08-06, the `replyEnrichmentDualWrite.ts` field-router before that).
+    // The live writer is the BFF —
+    // `apps/vox-pop-api/src/adapters/outbound/firebase/reply-app-enrichment-firebase.ts`.
 
     // --- AI core (Gemini-generated) ---
     aiStatus: z.enum(['pending', 'complete', 'error', 'skipped_too_short', 'gated']).optional(),
