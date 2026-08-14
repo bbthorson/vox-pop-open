@@ -119,7 +119,7 @@ export const helpArticles: HelpArticle[] = [
                     'Listen in-browser, no downloads needed to triage.',
                     'Rate and tag replies so the best ones rise to the top.',
                     'Add private notes to a reply for your own production workflow.',
-                    'Download the audio and drag it straight into your edit (WebM in most browsers, MP4 from Safari).',
+                    'Download the audio as MP3 and drag it straight into your edit.',
                 ],
             },
             {

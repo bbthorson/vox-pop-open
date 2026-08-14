@@ -1,34 +1,65 @@
 ---
 status: active
-last_validated: 2026-08-11
+last_validated: 2026-08-14
 ---
 
 # Spec: Cloud Functions Architecture
 
 ## Overview
-Our Firebase Cloud Functions (`functions/src/`) handle asynchronous organization claims management and high-memory side-effects (like social video rendering).
+`functions/` holds three exports: an organization-membership Firestore trigger, a
+social-video callable, and the audio-rendition HTTP endpoint. Everything else
+that used to live here has moved.
 
-> **Architectural Note:** AI enrichment (transcription, sentiment analysis, energy scoring, summarization) and voice isolation originally ran as Firestore triggers in `functions/src/triggers/replies.ts`. That cluster was removed and migrated to a pull-first enrichment pipeline inside the Hono BFF gateway (`apps/vox-pop-api/src/lib/reply-enrichment.ts` & `reply-scorer.ts`). `functions/` is now strictly focused on org triggers and the `generateVideo` callable.
+> **Architectural Note:** AI enrichment (transcription, sentiment analysis, energy scoring, summarization) and voice isolation originally ran as Firestore triggers in `functions/src/triggers/replies.ts`. That cluster was removed and migrated to a pull-first enrichment pipeline inside the Hono BFF gateway (`apps/vox-pop-api/src/lib/reply-enrichment.ts` & `reply-scorer.ts`). What remains in `functions/` is the work that genuinely wants a Firebase runtime — an Eventarc-backed Firestore trigger and a callable the client SDK invokes by name — plus one HTTP endpoint that stays here because it needs ffmpeg.
+
+## 0. These are gen2 functions, which means they are Cloud Run services
+
+Every export uses `firebase-functions/v2` (`onDocumentWritten`, `onCall`,
+`onRequest`). Gen2 functions deploy as Cloud Run services, so:
+
+- their URLs are `*.run.app`, not `*.cloudfunctions.net`;
+- they appear in `gcloud run services list` alongside `vox-pop-api` and
+  `vox-pop-telephony`, distinguishable only by having been deployed by
+  `service-…@gcf-admin-robot.iam.gserviceaccount.com`;
+- **the service name is the export name, lowercased** — `generateSocialVideo`
+  becomes `generatesocialvideo`.
+
+`gcloud run services list --project vox-pop-simple` is the authoritative view of
+what is live, and carries a per-service deploy timestamp. `gcloud functions list`
+has been observed returning empty while all three services were plainly running
+(2026-08-14) — do not read it as evidence of anything.
+
+There is no migration pending to "move functions to Cloud Run." That is already
+the runtime. What was missing until 2026-08-14 was deploy *automation*, not a
+different platform.
 
 ## 1. Directory Structure
 
-- **`/triggers`**: Event-driven functions that respond to Firestore database changes (`organizations.ts`).
-- **`/callable`**: On-demand functions called directly by the client using the Firebase Client SDK (`generateVideo.ts`).
-- **`/services`**: Shared business logic and third-party API drivers (e.g. video rendering).
+- **`/triggers`**: Event-driven functions responding to Firestore writes (`organizations.ts`).
+- **`/callable`**: Invoked directly by the client via the Firebase Client SDK (`generateVideo.ts`).
+- **`/http`**: Plain HTTP endpoints (`audioRendition.ts`).
+- **`/services`**: Shared business logic and third-party drivers (video rendering, audio rendition).
+
+Note that **file names and export names differ** throughout, and the export name
+is what gets deployed. `callable/generateVideo.ts` exports `generateSocialVideo`;
+`triggers/organizations.ts` exports `onOrgMembershipChanged`;
+`http/audioRendition.ts` exports both `audioRendition` and `telephonyAudio`.
 
 ## 2. Callable Functions (`/callable`)
 Use a `callable` when the client needs to initiate an action and wait for the result.
-*   **Example:** `generateVideo` — takes reply audio and metadata, renders a formatted social video snippet via FFmpeg, and returns a download URL.
-*   **Authentication:** The Firebase library automatically attaches the user's `uid` to the `context`. Always verify context auth before executing logic.
+*   **`generateSocialVideo`** (`callable/generateVideo.ts`) — takes reply audio and metadata, renders a formatted social video snippet via FFmpeg, returns `{ videoUrl, storagePath }`. `memory: 2GiB`, `timeoutSeconds: 120`, `maxInstances: 10`.
+*   **Authentication:** The Firebase library attaches the caller's `uid` to `request.auth`. The handler throws `HttpsError("unauthenticated", …)` before any work when it is absent.
+*   **The name is a contract.** Clients call this function by its export name, so renaming the export is a breaking change that also deletes and recreates the underlying service. See § 5.
 
 ## 3. Firestore Triggers (`/triggers`)
-Event-driven triggers handle cross-collection synchronization and organization claims updates.
-
-### Active Triggers (`triggers/organizations.ts`)
 
 | Trigger | Event | Purpose |
 |---------|-------|---------|
-| `onOrganizationUpdated` | `onWrite` | Synchronizes custom claims and organization membership records when organization roles or memberships change. |
+| `onOrgMembershipChanged` | `onDocumentWritten` on `organizations/{orgId}/members/{userId}` | Rebuilds the user's `orgMemberships` map and syncs Firebase Auth custom claims from the members subcollection. |
+
+The handler derives `orgId` from the document **path**, not the `orgId` field in
+the body — path params are enforced by Firestore rules, body fields are
+client-writable (L8 defense-in-depth fix).
 
 ### Migration History: AI Enrichment Move to BFF
 As recorded in [`docs/FEATURES.md`](../docs/FEATURES.md) and [`specs/audio-pipeline.md`](audio-pipeline.md):
@@ -37,8 +68,72 @@ As recorded in [`docs/FEATURES.md`](../docs/FEATURES.md) and [`specs/audio-pipel
 - The BFF runs a pull-first sweep (`enrichment-sweep.ts`) using `gemini-3.1-flash-lite-preview` (configurable via `GEMINI_MODEL`).
 - Enrichment gating is **built, ingest-side** (2026-08-13). `runReplyEnrichment` resolves the *prompt author* — the payer, not the replier — and skips scoring entirely when they are not `creator_pro`, so the LLM call never happens rather than happening and being hidden. Skipped replies land at `aiStatus: 'gated'`, a terminal state the sweep does not re-claim. Studio denoising (`audio.voice-isolation`) still has no implementation, and therefore no gate. See [`docs/features/enrichment-ai-metadata.md`](../docs/features/enrichment-ai-metadata.md) for why ingest-side won over read-side, and [`docs/features.yaml`](../docs/features.yaml) for status.
 
-## 4. Shared Types & Standards
+## 4. HTTP Endpoints (`/http`)
+
+**`audioRendition`** — `GET ?src=<encoded Antiphony blob URL>[&filename=<name>]` → mp3.
+Transcodes an Antiphony blob to mp3 and caches by content address at
+`renditions/telephony/{cid}.mp3`, so a given clip costs one ffmpeg run ever.
+
+It lives here rather than in the BFF because **the BFF must not transcode**:
+Antiphony content-addresses audio, and re-encoding in place would change the CID
+that the atproto blob ref, dedup, and idempotency all ride on. The BFF's job is
+to *authorize* a rendition and hand back its URL
+(`apps/vox-pop-api/src/lib/audio-rendition.ts`), not to move bytes.
+
+Two callers, one cache:
+- **Twilio `<Play>`**, via `apps/telephony` (`TELEPHONY_AUDIO_FUNCTION_URL`) — no
+  `filename`, response stays inline.
+- **The creator's browser**, via the BFF's `GET /api/v1/replies/{id}/download`
+  (`AUDIO_RENDITION_FUNCTION_URL`) — sets `filename`, flipping the response to
+  `Content-Disposition: attachment`.
+
+Both env vars may point at either export name; they are the same handler.
+
+**Why it is public, and why that is acceptable:** Twilio fetches `<Play>` URLs
+anonymously, so this cannot require a bearer. It is constrained by a host +
+bucket allowlist (`src` must be `storage.googleapis.com`, in
+`ALLOWED_SOURCE_BUCKET`, under `blobs/`, ending in a content address), by the
+fact that Antiphony blob URLs carry a short-TTL GCS signature so a caller can
+only transcode bytes they could already fetch, and by `maxInstances`. The
+`filename` param is allowlisted to `[A-Za-z0-9._-]` and RFC 5987-encoded in
+`buildContentDisposition` rather than trusted.
+
+### The `telephonyAudio` alias
+The same endpoint is exported twice. `telephonyAudio` is the original name and a
+**live deployed alias, not a deprecation stub** — a function's deployed name is
+its URL, and Twilio holds that URL. Deleting the export deletes the service and
+breaks every inbound call. Safe to remove only once both
+`TELEPHONY_AUDIO_FUNCTION_URL` and `AUDIO_RENDITION_FUNCTION_URL` point at the
+`audioRendition` name in every environment.
+
+## 5. Deployment
+
+`.github/workflows/deploy-functions.yml` deploys on pushes to `master` touching
+`functions/**`, `packages/shared/**`, or `firebase.json`, and is
+`workflow_dispatch`-able. By hand: `npm run deploy` from `functions/`.
+
+- **`packages/shared` ships inside the bundle.** The `predeploy` hook in
+  `firebase.json` builds it and copies `dist/` into `functions/bundled-shared`,
+  which is why a shared-package change triggers a functions deploy.
+- **Deploys are `--non-interactive` without `--force`, on purpose.** A deploy
+  that would DELETE a function fails rather than proceeding — see § 2 on export
+  names being a client contract.
+- **`_deployments/functions`** records the SHA of the last deploy, written by
+  `functions/scripts/write-deploy-manifest.mjs`. It describes the last **full**
+  deploy of the surface: a targeted `firebase deploy --only functions:<name>`
+  skips the script entirely. Treat it as a lower bound and confirm against
+  `gcloud run services list` when it matters.
+
+> **Why this workflow exists.** Until 2026-08-14 `functions/` was the only
+> deployable without CI. The result: the org trigger and the video callable ran
+> 23 merged commits behind master since 2026-06-02; `telephonyaudio` was deployed
+> by hand off a PR branch before that PR merged; and `audioRendition` — the
+> renamed export from #811 — had never been deployed at all, so its `filename`
+> support did nothing in production while every health signal stayed green. The
+> BFF cannot detect this class of failure: it HEAD-probes the rendition endpoint
+> and the stale handler answers 200. See `docs/tech-debt.md` § data export.
+
+## 6. Shared Types & Standards
 Cloud Functions share Zod schemas and record contracts from `@vox-pop/shared`.
 *   Import from: `packages/shared/types/records.ts`
 *   Ensures consistent validation and data contracts across clients, BFF, and background workers.
-

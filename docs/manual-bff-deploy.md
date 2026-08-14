@@ -156,10 +156,30 @@ via rollback — but self-inflicted, and avoidable by never typing that flag.
 A manual deploy is the natural moment to land the one outstanding BFF env var,
 tracked in [`tech-debt.md`](tech-debt.md). It points at the deployed
 `audioRendition` Cloud Function and switches reply downloads from raw webm to
-named mp3:
+named mp3.
+
+Setting an env var does **not** require a rebuild. If the service already runs
+the code you want, `services update` is the whole job:
 
 ```bash
-  --update-env-vars "COMMIT_SHA=${SHA},BUILD_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ),AUDIO_RENDITION_FUNCTION_URL=<url>"
+gcloud run services update vox-pop-api \
+  --project vox-pop-simple --region us-east4 \
+  --update-env-vars "AUDIO_RENDITION_FUNCTION_URL=<url>"
+```
+
+If you *are* rebuilding, fold it into step 1's deploy instead — this replaces
+that block's `--update-env-vars` line, it is not a command on its own:
+
+```bash
+gcloud run deploy vox-pop-api \
+  --source . \
+  --project vox-pop-simple \
+  --region us-east4 \
+  --service-account firebase-app-hosting-compute@vox-pop-simple.iam.gserviceaccount.com \
+  --allow-unauthenticated \
+  --min-instances=1 \
+  --update-env-vars "COMMIT_SHA=${SHA},BUILD_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ),AUDIO_RENDITION_FUNCTION_URL=<url>" \
+  --quiet
 ```
 
 **Confirm the function is actually deployed first.** `functions/` has never had a

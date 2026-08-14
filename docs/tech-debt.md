@@ -473,6 +473,39 @@ longer claims otherwise.
 > Cloud Run service. Until it is set, downloads keep serving raw webm (working,
 > not improved). See `docs/local-dev.md` § Optional BFF vars.
 >
+> **DONE 2026-08-14 — but only half the feature is live.** The var is set on
+> `vox-pop-api` (revision 00083) to
+> `https://telephonyaudio-sfvude7xuq-uc.a.run.app`. Note the endpoint name: it is
+> the **`telephonyAudio` alias**, because `audioRendition` has never existed in
+> production. `gcloud functions describe audioRendition --gen2 --region
+> us-central1` 404s while the `telephonyAudio` URL answers, and those two facts
+> bracket the deployed code between #776 (2026-07-29, the original handler) and
+> #811 (2026-08-06, the rename that added `filename`).
+>
+> **So the live function ignores `filename`.** Downloads now arrive as mp3 — the
+> format half of step 1 — named by content address, not
+> `show-prompt-replier.mp3`. `isRenditionReady` cannot detect this: it only
+> checks for a 2xx, and the old handler returns one. **Deploying `functions/`
+> completes the feature**; nothing in the BFF needs to change.
+>
+> **The drift manifest is per-surface, so a targeted deploy escapes it.**
+> `_deployments/functions` reads `b1177b15` (2026-06-01), a tree with no
+> `functions/src/http/` directory at all. That record is *accurate* for what it
+> saw: `gcloud run services list` shows `generatesocialvideo` and
+> `onorgmembershipchanged` last deployed 2026-06-02T12:55Z, matching its
+> `deployedAt` to the minute. What it missed is `telephonyaudio`, deployed
+> 2026-07-30T00:32Z on its own — any `firebase deploy --only functions:<name>`
+> skips `write-deploy-manifest.mjs` and leaves the doc describing the last *full*
+> deploy. Treat it as a lower bound for the surface, never as the version of any
+> one function, and probe the endpoints when it matters.
+>
+> **Ground truth is `gcloud run services list`, not `gcloud functions list`.**
+> These are gen2 functions, so each one *is* a Cloud Run service (`onRequest` /
+> `onCall` from `firebase-functions/v2`), which is why the URLs are `*.run.app`
+> and why they carry per-service deploy timestamps. `gcloud functions list` came
+> back empty during this investigation while all three services were plainly
+> running.
+>
 > **Not covered:** the `original` fallback can't apply a filename at all — the
 > `download` attribute is ignored cross-origin and a pre-signed GCS URL can't
 > have `response-content-disposition` added after the fact. That path is
@@ -530,6 +563,23 @@ gated on bulk export:
   one. Update these two strings *after* that env var lands — the "convert it if
   your editor needs something else" hedge is the whole friction step 1 removed,
   and it's the sentence a pro-podcast buyer reads.
+
+  *Status 2026-08-14 — **DONE**.* The env var landed, so the WebM/MP4 claim went
+  wrong and `helpCopy.ts:122` now reads *"Download the audio as MP3 and drag it
+  straight into your edit."* Only that one of the two strings above still
+  existed; the `landingCopy.ts:95` sentence was already gone.
+
+  The replacement deliberately **claims the format and not the filename**. The
+  deployed function ignores `filename` (see the § step 1 block), so downloads are
+  mp3 with a content-address name until `functions/` is deployed — and this
+  wording stays true either way, so deploying `functions/` needs no copy change.
+
+  What makes the mp3 claim safe *before* that deploy: the source allowlist in the
+  live #776 build is identical to current — same `ALLOWED_SOURCE_HOSTS`, same
+  `ALLOWED_SOURCE_BUCKET` default, same `/blobs/<collection>/<cid>` path shape —
+  so the BFF's `HEAD` probe passes and the rendition really is served. If that
+  allowlist ever diverges, the probe fails closed to webm and this string is the
+  first thing that becomes a lie.
 
 **Nothing exports in bulk.** There is no export UI in
 `apps/web/src/components/features/user/SettingsForm.tsx` (it has account deletion

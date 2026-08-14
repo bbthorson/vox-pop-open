@@ -3,9 +3,32 @@
 Runbook for moving the inbox dashboard (`apps/web`, `inbox.voxpop.audio`) off
 Firebase App Hosting and onto Cloudflare Workers via the OpenNext adapter.
 
-**Status (2026-08-08): planned, not executed.** Feasibility was established by
-three spikes (§ Feasibility evidence). Nothing in this document has been run
-against production.
+**Status (2026-08-14): Phases 0–5 EXECUTED. Phase 6 (decommission) pending.**
+
+`inbox.voxpop.audio` resolves to Cloudflare (`172.67.186.228`, `104.21.43.234`,
+verified 2026-08-14) and is served by the `vox-pop-inbox` Worker. The cutover
+landed 2026-08-09 — #861 ("Key rate limiting off CF-Connecting-IP after the
+Cloudflare cutover") is post-cutover repair work, alongside #858 (jose WebCrypto
+build), #856 (`keep_names`), and #854 (deleting the Firebase Hosting placeholder).
+
+**The App Hosting backend `vox-pop` is still running deliberately.** It is the
+Phase 5 rollback path, and Phase 5 works *only* because it was never stopped
+("it resumes serving immediately"). Do not stop or delete it before the Phase 6
+soak — which wants a full weekly traffic cycle, and which as of 2026-08-14 is
+4–5 days in. The § Not yet proven list still includes the OAuth
+callback/token-exchange/**refresh** paths; refresh failures surface when tokens
+age out, i.e. later than a short soak covers.
+
+To cut the always-warm cost without giving up rollback, set `minInstances: 0` in
+[`apphosting.yaml`](../apphosting.yaml) rather than tearing the backend down. It
+then costs nothing idle and still exists to roll back to, at the price of a cold
+start the `startupProbe` already budgets five minutes for.
+
+> **This header said "planned, not executed" until 2026-08-14**, five days after
+> the cutover, while `apps/web/wrangler.jsonc` correctly recorded it as live.
+> `CLAUDE.md` repeated the stale claim. Anyone reading the runbook would have
+> concluded production was still on App Hosting and that stopping the Worker was
+> safe. If you execute a phase, move this banner in the same change.
 
 **Why this move:** `apps/web` is the last App Hosting backend. `apps/public` and
 `apps/embed` are already Workers-with-static-assets deployed by Workers Builds.
