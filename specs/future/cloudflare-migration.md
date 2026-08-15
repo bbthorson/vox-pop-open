@@ -58,7 +58,7 @@ whole basis for the schedule, and they have moved twice already.
 
 | Export | File | Needs a Firebase runtime? |
 |---|---|---|
-| ~~`onOrgMembershipChanged`~~ | ~~`triggers/organizations.ts`~~ | **Was yes** — Eventarc-backed Firestore trigger, and there is no such thing without Firestore. **Folded into the BFF 2026-08-14** (Phase A step 2); `/triggers` is gone. |
+| ~~`onOrgMembershipChanged`~~ | ~~`triggers/organizations.ts`~~ | **Was yes** — Eventarc-backed Firestore trigger, and there is no such thing without Firestore. **Folded into the BFF 2026-08-14** (Phase A step 2); `/triggers` is gone from the source — but the **deployed function is still ACTIVE** and needs deleting by hand. See § 9. |
 | `audioRendition` + `telephonyAudio` | `http/audioRendition.ts` | **No.** A plain HTTP GET with no trigger semantics. It lives here because it needs ffmpeg, which it would need anywhere. |
 
 That is the entire answer to "do we have to keep using Firebase Functions." No —
@@ -242,8 +242,9 @@ Phase 6 soak is still running. **C and D must wait for it.**
    `generatesocialvideo` Cloud Run service was deleted by hand the same day
    (the deploy workflow runs without `--force`, so it would otherwise have kept
    `deploy-functions` red). Nothing left here.
-2. ~~**Fold `onOrgMembershipChanged` into the BFF.**~~ **Done 2026-08-14.** The
-   rebuild now runs inline in
+2. ~~**Fold `onOrgMembershipChanged` into the BFF.**~~ **Code merged 2026-08-14;
+   deployed and the trigger deleted 2026-08-15** (the deploy was by hand — § 9).
+   The rebuild now runs inline in
    [`org-membership-sync.ts`](../../apps/vox-pop-api/src/adapters/outbound/firebase/org-membership-sync.ts),
    called from the four membership write paths in
    `organizations-dependencies.ts` (org creation, `saveMember`,
@@ -276,19 +277,43 @@ Phase 6 soak is still running. **C and D must wait for it.**
      deployed `functions/`. Both are idempotent — they compute the same map from
      the same source — so an overlap window is harmless, whereas the reverse
      order leaves a gap with no writer. The trigger's source is already deleted
-     here, so the deployed `onorgmembershipchanged` Cloud Run service now needs
-     the same by-hand deletion `generatesocialvideo` got:
-     `gcloud run services delete onorgmembershipchanged --project vox-pop-simple --region us-central1`.
+     here, so the deployed `onorgmembershipchanged` now needs the same by-hand
+     deletion `generatesocialvideo` got.
+   - **The pre-condition was NOT met when first checked, and that ordering
+     mattered.** On 2026-08-15 the deployed BFF predated #877 by eight commits —
+     Actions had been failing on billing, so the deploy never ran and the trigger
+     was the *only* live writer. Resolved by deploying the BFF by hand
+     (`docs/manual-bff-deploy.md`) and verifying the sync before deleting; full
+     evidence in § 9. **The lesson generalizes: this bullet's "ship the BFF
+     first" is not satisfied by the PR merging.** Check `/health` against
+     `git rev-parse origin/master`, not the merge log and not the revision date.
+   - **Delete the *function*, not the Cloud Run service.** An earlier draft of
+     this step said
+     `gcloud run services delete onorgmembershipchanged …` — that is what
+     produced the two UNKNOWN orphans § 9 had to clean up. For a gen-2 function
+     the service is only half the object; removing it leaves the function record
+     behind, still listed, permanently UNKNOWN. Use:
+     `gcloud functions delete onOrgMembershipChanged --gen2 --region us-central1 --project vox-pop-simple`
+     which tears down the record, the service, and the Artifact Registry image
+     together. Note the function's **camelCase** name — the lowercase form is
+     the service.
 3. **Move `audioRendition` to a container.** See § 9. Once it lands elsewhere,
    delete `functions/`, `deploy-functions.yml`, `functions/scripts/`, and the
    `functions` stanza in `firebase.json`.
 
 **Exit:** `functions/` does not exist. One deploy system retired.
 
-**Where this stands:** steps 1 and 2 are done, so `functions/` is down to a
-single plain HTTP endpoint and **nothing left in it needs a Firebase runtime**.
-Step 3 is the whole remainder, and it is the ffmpeg question in § 9 — not a
-Firebase question at all.
+**Where this stands:** steps 1 and 2 are done **in the source tree and in the
+deployed world** — as of 2026-08-15, `gcloud functions list` returns
+`telephonyAudio` and nothing else. `functions/` is down to a single plain HTTP
+endpoint, **nothing left in it needs a Firebase runtime**, and no Eventarc
+trigger is load-bearing any more. Step 3 is the whole remainder, and it is the
+ffmpeg question in § 9 — not a Firebase question at all.
+
+**Deployed state is now ahead of the last green CI run, not behind it.** The BFF
+runs `7fe7112f` (= master) because it was pushed by hand while Actions is
+blocked. Anything merged after that is unshipped again until someone repeats the
+manual deploy — so keep checking `/health`, and see the warning below.
 
 ### Phase B — telephony to a Worker (days) — **deployed 2026-08-15, Twilio not repointed**
 
@@ -631,6 +656,36 @@ runtime cannot satisfy at any amount of effort.
 is content-addressed and cached forever: a given CID transcodes once, ever. The
 QPS is effectively zero, so a scale-to-zero container costs nothing at rest.
 
+### Measured 2026-08-15 — the workload is smaller than any option assumes
+
+The spec asks for re-measurement before trusting its numbers. Done, against
+production:
+
+| Quantity | Measured |
+|---|---|
+| Source blobs, all time | **13** (`gs://antiphony-core.firebasestorage.app/blobs/`), 1.65 MiB |
+| Cached renditions | **1** (`renditions/telephony/`), 155 KiB |
+| Total audio in the corpus | **≈1.8 minutes** |
+| Clip length | ~0.5 s to ~24 s; median ≈6 s |
+| ffmpeg invocations, all time | **1** |
+
+The one rendition is 318,762 bytes of webm/opus in, 159,077 bytes of mp3 out. The
+encode is fixed CBR (`-ac 1 -ar 22050 -b:a 64k`), so its duration is recoverable
+from its size: **≈20 seconds**. A 20-second speech transcode is sub-second CPU on
+any modern core.
+
+> **Note what the 13-vs-1 gap means.** Twelve blobs have never been transcoded.
+> The cache is not warm-in-steady-state; it is nearly empty, because almost
+> nothing has ever requested a rendition. Both the "QPS is effectively zero"
+> claim above and the cold-start worry below were right, but for a stronger
+> reason than assumed: this endpoint has served approximately one cache miss in
+> its lifetime.
+
+**This should change the decision, not just inform it.** Options 1 and 3 below
+are sized for a transcoding service. There is no transcoding service here —
+there is a job that has run once, costs a fraction of a CPU-second, and whose
+entire back catalogue could be rebuilt from scratch in under a minute.
+
 Options, in the order I would evaluate them:
 
 1. **Cloudflare Containers.** Keeps everything under one vendor and one deploy
@@ -642,20 +697,175 @@ Options, in the order I would evaluate them:
 3. **ffmpeg.wasm in a Worker.** Attractive on paper; the CPU-time limit and the
    bundle size make it a research task, not a plan.
 
+### Decision (2026-08-15): option 2, and do not build anything
+
+**Move `audioRendition` to a standalone Cloud Run service and delete
+`functions/`.** Not a Firebase Function — a plain service, the same shape as the
+BFF and telephony, deployed the same way. That distinction is the whole point:
+*"keep one small Cloud Run service" and "keep `functions/`" are different
+choices*, and only the second one is a failure state. The Firebase-specific
+wrapper (`onRequest`, `firebase-functions/logger`) is what gets deleted; the
+handler, the SSRF allowlist, and the cache logic port unchanged.
+
+Why this and not the more interesting options, given the numbers above:
+
+- **Cloudflare Containers** means adopting a new runtime and deploy system for a
+  job that has run **once**. The cold-start-versus-Twilio-timeout risk the
+  original note flags is real and would need testing — spending that on a
+  workload of one transcode is the wrong trade. Revisit if volume ever justifies
+  it; nothing about this choice forecloses that.
+- **ffmpeg.wasm** is a research task, and the thing it would buy — no
+  subprocess — is worth little when the subprocess costs a fraction of a
+  CPU-second a handful of times a year. It also puts the Twilio path, which
+  fails as *static played to a caller*, behind an unproven encoder.
+- **Media Transformations cannot do this at all.** Checked 2026-08-15: input
+  wants MP4/H.264+AAC (ours is audio-only webm/opus), and `mode=audio` emits
+  **M4A**, which is not among the five formats Twilio's `<Play>` accepts (MP3,
+  WAV, AIFF, GSM, µ-law). Wrong on both ends, so it is not a fourth option.
+
+**Two accelerators worth taking with it**, neither of which needs the decision
+above to be right:
+
+1. **Prewarm the cache.** Twelve blobs have no rendition. Transcoding all of them
+   once, offline, makes the hit rate 100% for every piece of existing content —
+   after which the request-time transcoder only matters for *new* recordings. At
+   1.8 minutes of total audio this is a one-minute job.
+2. **The strategically right long-term home is Antiphony, at ingest.** It already
+   carries `ffmpeg-static` and it owns the blob store, so producing an mp3
+   rendition when the blob lands removes the request-time transcoder from this
+   repo entirely — both consumers would just read a stored object. That is
+   cross-repo (Phase E) and should not block deleting `functions/`, but it is the
+   version of this with no transcoder in the serving path at all. It is also
+   coupled to the blob-signing ownership question that § 4's Phase E says to
+   settle first.
+
+> **Do not let the transcoder decision block the cache.** The rendition cache
+> lives in `vox-pop-simple`'s default bucket while the *sources* live in
+> `antiphony-core`'s — two projects. § 8's GCS → R2 move touches the cache
+> regardless of where ffmpeg ends up, so sequence them together rather than
+> moving the cache twice.
+
 Whichever wins, remember `telephonyAudio` is a **live URL Twilio holds**, not a
 deprecated alias — the endpoint's deployed name is its contract. Move it by
 adding the new origin and re-pointing `TELEPHONY_AUDIO_FUNCTION_URL` and
 `AUDIO_RENDITION_FUNCTION_URL`, never by renaming in place.
 
 And note § 2, where this is now **verified rather than suspected**:
-`audioRendition` was never deployed, so `telephonyaudio` is not the legacy half
+`audioRendition` does not serve, so `telephonyaudio` is not the legacy half
 of a completed rename — it is the only live endpoint, and both
-`AUDIO_RENDITION_FUNCTION_URL` (on the BFF) and `TELEPHONY_AUDIO_FUNCTION_URL`
-(on telephony) hold the same `telephonyaudio-…-uc.a.run.app` value. That
-simplifies the move — **one origin to cut over, two env vars to repoint** — but
-it also means the `filename` support added in #811 has never run in production.
-Exercise the creator-download path against the new service explicitly; there is
-no "it worked before" to fall back on.
+`AUDIO_RENDITION_FUNCTION_URL` (on the BFF, confirmed on the deployed service)
+and `TELEPHONY_AUDIO_FUNCTION_URL` (on telephony) hold the same
+`telephonyaudio-…-uc.a.run.app` value. That simplifies the move — **one origin
+to cut over, two env vars to repoint** — but it also means the `filename`
+support added in #811 has never run in production. Exercise the creator-download
+path against the new service explicitly; there is no "it worked before" to fall
+back on.
+
+> **Refinement, measured 2026-08-15.** "Never deployed" is right in effect but
+> wrong in mechanism, and the mechanism matters when you go to clean up.
+> `gcloud functions list` shows **four** functions in `vox-pop-simple`, not one:
+>
+> | Function | State | Reality |
+> |---|---|---|
+> | `telephonyAudio` | ACTIVE | The live endpoint. Serves both consumers. |
+> | `audioRendition` | UNKNOWN | Function record exists; its Cloud Run service **does not**. Registered, never serving. |
+> | `generateSocialVideo` | UNKNOWN | Same — Phase A step 1 deleted the code and the service, leaving the record. |
+> | `onOrgMembershipChanged` | **ACTIVE** | **Still running.** Phase A step 2 deleted the code; the deployed function was never removed. |
+>
+> So `functions/`'s deployed footprint is *larger* than its source tree, not
+> smaller. Two records are orphans that make `gcloud functions list` lie, and one
+> is a live function whose source no longer exists in the repo.
+>
+> **`onOrgMembershipChanged` is expected, not a surprise** — #877's commit
+> message says it "needs deleting by hand, as `generatesocialvideo` did," and
+> that step has not happened. Overlap with the BFF's inline sync is harmless by
+> design, since both are idempotent recomputations of the same derived map. The
+> one real consequence: the trigger writes *last*, so the latent `viewer`-role
+> bug #877 fixed is **still live in production**, because the fixed BFF value
+> gets overwritten by the unfixed trigger. Unreachable today (no `viewer`
+> memberships exist), but it is not fixed until the function is deleted.
+
+#### Cleanup executed 2026-08-15 — all three deleted, after shipping the BFF first
+
+`gcloud functions list` now returns **`telephonyAudio` and nothing else**, which
+finally matches the source tree's one live export. It took a BFF deploy to get
+there, and the reason is the useful part of this record.
+
+The two orphan records went first — `audioRendition` and `generateSocialVideo`,
+both with no backing Cloud Run service. `telephonyAudio` was re-checked ACTIVE
+afterwards: it shares a source file with `audioRendition` but not a service, so
+that deletion could not reach it.
+
+**`onOrgMembershipChanged` could not be deleted at that point**, because its
+stated pre-condition was false.
+
+The deployed BFF was serving commit `af395e12` from `2026-08-13T23:46Z` —
+**eight commits behind master**, and older than #877, which added
+`org-membership-sync.ts`. The inline sync did not exist in production, so the
+trigger was not redundant overlap: it was the *only* writer of `orgMemberships`
+and the org custom claims.
+
+> **A trap worth naming:** the Cloud Run *revision* timestamp says
+> `2026-08-14T12:31Z`, twelve hours newer than the code it runs. Revision 00084
+> was an env-var change, which mints a revision without rebuilding. **Revision
+> age is not code age** — ask `/health`, which reports `COMMIT_SHA`, and compare
+> against `git rev-parse origin/master`.
+
+The cause is not a bad deploy but no deploy at all. Every GitHub Actions run
+since at least 2026-08-13 has failed in 2–4 seconds with:
+
+> The job was not started because recent account payments have failed or your
+> spending limit needs to be increased.
+
+That is account-level and hits **every workflow, CI included**. #877, #878 and
+#879 all merged with no CI run and no deploy.
+
+Deleting the trigger at that point would have removed the sole live writer and
+left nothing maintaining the derived state — the exact "delete in the wrong
+order" gap this section warns about.
+
+##### So the BFF was deployed by hand first
+
+Per [`docs/manual-bff-deploy.md`](../../docs/manual-bff-deploy.md). Because CI
+had validated none of the eight unshipped commits, the suite was run locally
+first: `typecheck`, `test` (225 files / 2,400 tests), and `lint` all clean.
+Deployed with `--update-env-vars` (never `--set-env-vars`; all 17 service env
+vars re-counted afterwards), giving revision `vox-pop-api-00085-t2r`, with
+`/health` asserted to echo `7fe7112f`.
+
+**Then the sync was shown to work, not just to exist.** "Deployed" was the easy
+half; the failure this ordering exists to prevent is a silent one, since
+`syncOrgMembership` swallows its errors by design. Three integration risks,
+each closed without a production write:
+
+- **Can the BFF's credential set custom claims?** The trigger ran as the
+  Functions runtime SA; the BFF authenticates with `ADMIN_SERVICE_ACCOUNT_JSON`.
+  Different identity. Closed by `setActiveOrgClaims` — the org-*switch* route in
+  `users-actions.ts`, which predates #877 and already calls
+  `setCustomUserClaims` in production through that same credential.
+- **Is the collection-group index live?** `readMembershipMap` runs
+  `collectionGroup('members').where('userId','==',…)`, which needs
+  `COLLECTION_GROUP` scope, not just the auto-created `COLLECTION` one. Confirmed
+  deployed via `gcloud firestore indexes fields list`. The query is also
+  byte-identical to the deleted trigger's, so it was already proven against that
+  index.
+- **Did the new revision come up clean?** No WARNING-or-above log lines on
+  `00085-t2r`; startup probe passed first attempt.
+
+Only then was `onOrgMembershipChanged` deleted, and `telephonyAudio` re-probed
+(HTTP 400 `Missing src` — the handler is reached). **The `viewer`-role bug #877
+fixed is now actually fixed in production**, which it was not while the trigger
+was writing last.
+
+> **This blocks Phases B–D, not just this cleanup.** Every deploy path in the
+> sequencing plan below assumes a working Actions runner, and none of them have
+> one. Phase B's telephony Worker is "code done, not cut over" for this reason,
+> and #879's build-identity stamp — the thing that would let `/health` prove
+> what is live — is itself undeployed. Until billing is settled, treat every
+> phase as **manual `gcloud run deploy` / `wrangler deploy`**, and treat
+> "merged" as explicitly *not* "shipped". The `merged` must mean `shipped`
+> guarantee that `deploy-bff.yml`'s own header claims to restore is not in
+> force.
 
 ---
 
