@@ -15,14 +15,20 @@ app-layer side of that boundary. See `specs/architecture.md` for the full topolo
 | Application | Port (Local) | Deploy Target | Role & Scope |
 | :--- | :--- | :--- | :--- |
 | [vox-pop-api](./vox-pop-api) | `8091` | Cloud Run | **App API / BFF (Hono)**: the single `/api/v1/*` origin for every client below. Composes canonical posts/profiles from Antiphony with app data it owns in Firebase (connectors, orgs, screening, notifications, per-post/per-reply app-enrichment). PII isolation seam: phone-OTP identity never goes upstream. Spec: `specs/archive/vox-pop-bff.md`. |
-| [web](./web) | `3000` | Firebase App Hosting (root `apphosting.web.yaml`) | **Creator Dashboard (Next.js)**: inbox, creator settings, onboarding, session auth. Pure HTTP client of the BFF via `serverProxy` (RSC) / `authenticatedApi` (browser). |
+| [web](./web) | `3000` | Cloudflare Workers (`vox-pop-inbox`, `apps/web/wrangler.jsonc`, deployed by Workers Builds) | **Creator Dashboard (Next.js)**: inbox, creator settings, onboarding, session auth. Pure HTTP client of the BFF via `serverProxy` (RSC) / `authenticatedApi` (browser). Moved off Firebase App Hosting 2026-08-09; App Hosting was retired entirely 2026-08-15, so there is no rollback backend — see `docs/apps-web-cloudflare-cutover.md`. |
 | [public](./public) | `3002` | Cloudflare Pages (project `vox-pop-marketing`, `apps/public/wrangler.jsonc`) | **Marketing site + public capture surface (Astro 5)**: landing, pricing, help and legal, plus anonymous-to-read creator profiles, prompt reply-capture pages (responder phone-OTP) and oEmbed. Absorbed the former `apps/marketing` in #791. Split from apps/web so the read path never ships the dashboard's Firebase/auth bundle. |
 | [embed](./embed) | Vite dev server | Cloudflare Pages (project `vox-pop-embed`, `apps/embed/wrangler.jsonc`) | **Voice Recorder Widget (Vite)**: embedded iframe recorder injected on third-party sites for anonymous recording. The cookie-less, frame-anywhere counterpart to apps/public — never add frame headers here. |
 | [telephony](./telephony) | `8080` default — override (`PORT=8081`), the Firestore emulator owns 8080 | Cloud Run (`vox-pop-telephony`, us-east4, `.github/workflows/deploy-telephony.yml` + root `Dockerfile.telephony`) | **Twilio/SIP connector (Hono)**: IVR call flow (the owner's prompt audio greets the caller), voicemail-to-reply ingestion via the BFF's system routes, call forwarding, dedicated numbers, SMS invites. |
 | [mobile](./mobile) | Expo (Metro) | EAS build → Play Store (Android-first) | **Consumer call-app (Expo/CNG)**: the "phone + contacts replacement" — async voicemail + a self-grooming contacts CRM. Local-first **op-sqlite** core (FTS5) + outbox/reconcile sync; pure HTTP client of the BFF + telephony. **Phase-0 greenfield scaffold** (§ 10 of `specs/future/mobile-app.md`); sync flush/pull, contact import, and audio playback still to be wired. Ships under its own brand (config layer). |
+| [audio-rendition](./audio-rendition) | `8080` | Cloud Run (`vox-pop-audio-rendition`, us-east4, `.github/workflows/deploy-audio-rendition.yml` + root `Dockerfile.audio-rendition`) | **webm/opus → mp3 transcoder (Hono)**: serves Twilio's `<Play>` and the creator download path, cached by content address. **The one service that deliberately stays on Google Cloud** — it spawns ffmpeg, which no Workers runtime can do (`specs/future/cloudflare-migration.md` § 9). Has no workspace dependencies, on purpose. |
 
-Async AI enrichment (transcription, summarization) lives in `functions/` (Cloud Functions), outside
-this directory.
+`functions/` (Cloud Functions) is down to the single `audioRendition`/`telephonyAudio` HTTP export,
+which `apps/audio-rendition` above replaces. It is still deployed and still serving — the cutover
+repoints `TELEPHONY_AUDIO_FUNCTION_URL` and `AUDIO_RENDITION_FUNCTION_URL` first, and `functions/`
+is deleted only after that soaks. See `apps/audio-rendition/README.md` § Cutover.
+
+Async AI enrichment (transcription, summarization, scoring) does **not** live there any more — it
+runs in the BFF (`apps/vox-pop-api`) against Gemini.
 
 ---
 

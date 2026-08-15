@@ -343,9 +343,26 @@ hard block.
      which tears down the record, the service, and the Artifact Registry image
      together. Note the function's **camelCase** name — the lowercase form is
      the service.
-3. **Move `audioRendition` to a container.** See § 9. Once it lands elsewhere,
-   delete `functions/`, `deploy-functions.yml`, `functions/scripts/`, and the
-   `functions` stanza in `firebase.json`.
+3. **Move `audioRendition` to a container.** See § 9. **The service exists as of
+   2026-08-15** — [`apps/audio-rendition`](../../apps/audio-rendition), Hono on
+   Cloud Run, with `deploy-audio-rendition.yml` and
+   `Dockerfile.audio-rendition`. It is **not yet deployed and carries no
+   traffic**; `functions/` still serves.
+
+   *Deletion is deliberately NOT part of that change.* `telephonyAudio` is a live
+   URL Twilio holds, so the order is: deploy → prove a real transcode → repoint
+   `TELEPHONY_AUDIO_FUNCTION_URL` (in **two** places: the telephony Cloud Run
+   service *and* `apps/telephony/wrangler.jsonc`) and `AUDIO_RENDITION_FUNCTION_URL`
+   → soak → *then* delete `functions/`, `deploy-functions.yml`,
+   `functions/scripts/`, and the `functions` stanza in `firebase.json`. The
+   runbook is in that app's README. Until the repoint, rollback is repointing
+   the env vars back.
+
+   Two things the port changed on purpose, both from the § 9 audit: ffmpeg is now
+   an installed-and-asserted dependency rather than an inherited one, and the
+   cache goes through a `RenditionCache` port whose GCS binding is one line to
+   swap for R2 (§ 8.2) — at which point the service has no Google SDK left in it.
+   It also lands in **us-east4**, closing the cross-region hop § 2 flagged.
 
 **Exit:** `functions/` does not exist. One deploy system retired.
 
