@@ -13,9 +13,9 @@ no BFF replacement, so it can't be deleted until each is migrated:
 | Consumer | What it still uses core-api for |
 |---|---|
 | apps/web atproto | OAuth **state/session KV store**, `bluesky-identity`, `atproto/signin`, `publish-prompt` profile+prompt reads, audio-URL resolution |
-| apps/web **login** | `ensureSessionCookie` (`packages/web-api/session-management.ts`) → `/api/v1/system/auth/mint-session-cookie` on `CORE_API_BASE_URL`. **Every login**; hard failure if core-api dies. No BFF route exists. |
-| apps/web + apps/public **rate limiting** | `packages/web-api/rate-limit.ts` → `/api/v1/system/rate-limit-check` on `CORE_API_BASE_URL`. **Fails open** — deleting core-api silently disables rate limiting on `auth/session`, atproto, csp-report, oembed, seed. (BFF already has the route; this is a repoint.) |
-| apps/web + apps/public **audio playback** | `getAudioProxyUrl` (`packages/web-api/audio.ts`) → `NEXT_PUBLIC_CORE_API_BASE_URL` `/audio?url=` from the browser (dashboard config + `PublicPrompt.tsx`) — same proxy embed uses, but web/public are separate consumers |
+| apps/web **login** | `ensureSessionCookie` (`packages/bff-client/session-management.ts`) → `/api/v1/system/auth/mint-session-cookie` on `CORE_API_BASE_URL`. **Every login**; hard failure if core-api dies. No BFF route exists. |
+| apps/web + apps/public **rate limiting** | `packages/bff-client/rate-limit.ts` → `/api/v1/system/rate-limit-check` on `CORE_API_BASE_URL`. **Fails open** — deleting core-api silently disables rate limiting on `auth/session`, atproto, csp-report, oembed, seed. (BFF already has the route; this is a repoint.) |
+| apps/web + apps/public **audio playback** | `getAudioProxyUrl` (`packages/bff-client/audio.ts`) → `NEXT_PUBLIC_CORE_API_BASE_URL` `/audio?url=` from the browser (dashboard config + `PublicPrompt.tsx`) — same proxy embed uses, but web/public are separate consumers |
 | apps/web **residual serverProxy reads** | Methods in `server-proxy-http.ts` with **no BFF branch** still hit `CORE_API_BASE_URL` even with `VOXPOP_API_BASE_URL` set: `getById` (reply), `getCachedHandleResolution`, `getCachedUserData`/`getCachedUserProfileData` (handle→profile), `getCachedOrgProfileData` (slug), `getPromptsForOrgContext`, `getAllPublicHandles` |
 | apps/embed | public prompt reads (`/prompts/public/:id`), audio proxy (`/audio?url=`) |
 | apps/telephony | canonical users/prompts/replies **fallback** (`CORE_API_BASE_URL`), **and reply creation**: `POST /api/v1/system/replies` with a string `audioUrl` — the BFF's `replies-system.ts` wants a BlobRef embed instead (see Stream C) |
@@ -127,7 +127,7 @@ So `getAudioProxyUrl` was dead weight in prod *and* actively wrong: it only
 passed through by luck (its signed-URL check matched `GoogleAccessId=`). For
 anything unsigned it built a URL that 404s — `NEXT_PUBLIC_CORE_API_BASE_URL` is
 not set on web/prompts, so it produced a *relative* `/api/v1/audio?url=…` on
-origins with no such route. Both copies are gone (`packages/web-api/audio.ts`
+origins with no such route. Both copies are gone (`packages/bff-client/audio.ts`
 deleted; `apps/embed`'s copy deleted); all 8 playback sites use
 `record.audioUrl` as-is.
 
@@ -246,7 +246,7 @@ routes 404 until the Cloud Run deploy lands.
 
 **The gap this closes.** Earlier streams flipped the *server-side* reads
 (serverProxy → BFF) and the two create paths (`voxPopApi`). Nobody flipped the
-**browser's default client**. In `packages/web-api/client.ts`, `api` resolves its
+**browser's default client**. In `packages/bff-client/client.ts`, `api` resolves its
 base from `NEXT_PUBLIC_CORE_API_BASE_URL`; only the `.voxPop` namespace targets
 the BFF. So `authenticatedApi.patchData('/users/me', …)` goes to **core-api,
 from the user's browser, in prod, today**.
@@ -301,7 +301,7 @@ index.
 
 **pt.2 — the browser flip.**
 
-1. `packages/web-api/client.ts`: `resolveBase` reads `NEXT_PUBLIC_VOXPOP_API_BASE_URL`.
+1. `packages/bff-client/client.ts`: `resolveBase` reads `NEXT_PUBLIC_VOXPOP_API_BASE_URL`.
    The separate `voxPopApi` client and the `authenticatedApi.voxPop` namespace are
    **deleted** — with `api` now targeting the BFF, they were a second name for one
    base, and `isVoxPopBffConfigured()` had nothing left to gate. `SAME_ORIGIN_PATHS`
@@ -315,7 +315,7 @@ index.
    `record.id` and no `record.audioUrl`: players silent, rows blank, **nothing
    thrown**. Worse, the staleTime refetch would have *stomped* the correct SSR seed
    with the unrenderable shape seconds after the page settled. New
-   `packages/web-api/bff-reads.ts` is the browser's half of that mapping; the five
+   `packages/bff-client/bff-reads.ts` is the browser's half of that mapping; the five
    read hooks (`use-reply-feed`, `use-reply-search`, `use-dashboard-data`,
    `RepliesTab` deep-link, `PersonDetailPanel`) go through it.
 3. Path repoints the flip forced: `/people/list` → **`/people`** (the old path
@@ -389,8 +389,8 @@ Small, mechanical, but **login-critical** — can ship first, independent of A�
 
 1. Port `/api/v1/system/auth/mint-session-cookie` to the BFF (verbatim from
    core-api `system-auth-mint.ts`; same system-auth posture) and repoint
-   `packages/web-api/session-management.ts` to `VOXPOP_API_BASE_URL`.
-2. Repoint `packages/web-api/rate-limit.ts` to the BFF's existing
+   `packages/bff-client/session-management.ts` to `VOXPOP_API_BASE_URL`.
+2. Repoint `packages/bff-client/rate-limit.ts` to the BFF's existing
    `/api/v1/system/rate-limit-check`. Until this lands, deleting core-api
    **silently disables** rate limiting on every remaining apps/web + apps/public
    route (fail-open by design).
@@ -422,7 +422,7 @@ and create-reply, which were failing in prod against Antiphony.
    locally so we don't stream a doomed 25MB upstream) → `{ data: { blob } }`.
    `actingActor` is required: Antiphony's `requireAuth` 401s a service token
    that asserts no acting user.
-4. Clients: `packages/web-api/upload-audio.ts` gains `uploadAudioViaBff` →
+4. Clients: `packages/bff-client/upload-audio.ts` gains `uploadAudioViaBff` →
    returns the **parsed** `BlobRef` (parse, not cast — a bad ref must fail at
    the upload, not as an opaque Antiphony 400 on the *next* call).
    `apps/web use-prompt-creation.ts` + `apps/public PublicPrompt.tsx` embed it

@@ -2,7 +2,7 @@
  * MIME resolution for a locally recorded audio file.
  *
  * This is mobile's answer to `normalizeAudioMimeType` in
- * `packages/web-api/upload-audio.ts`, and it is deliberately NOT the same
+ * `packages/bff-client/upload-audio.ts`, and it is deliberately NOT the same
  * function. Web starts from a `Blob` that already carries a browser-assigned
  * `type` and only has to tidy it (strip `;codecs=opus`, replace a generic
  * `application/octet-stream`). React Native has no Blob: `expo-audio` hands back

@@ -179,8 +179,8 @@ not code quality.
   against — browsing the dashboard exhausted the write allowance and prompt
   creation 429'd. Keys are now `ratelimit_<bucket>_<ip>` via `bucketFor()`,
   which **must stay identical** in `apps/vox-pop-api/src/middleware/rate-limit.ts`
-  and `packages/web-api/rate-limit.ts` (both write the same collection).
-  Regression tests: `packages/web-api/rate-limit.test.ts`.
+  and `packages/bff-client/rate-limit.ts` (both write the same collection).
+  Regression tests: `packages/bff-client/rate-limit.test.ts`.
 - **#1 — Share button misaligned on the public prompt page.** The header centers
   on a 72rem `max-w-editorial` column while the share button pinned to
   `right-4` (the viewport), so it drifted outside that column on wide screens.
@@ -604,7 +604,7 @@ rather than lost.
 **Was:** the `{ success, data }` / `{ success: false, error }` envelope was enforced on core-api / telephony / relationships (via `vox-pop/no-success-envelope-extras`) but **not** on `apps/web`'s surviving same-origin auth + AT Protocol routes, which returned ad-hoc shapes (`{ status: 'success' }`, `{ url }`, `{ customToken }`, `{ token }`, `{ status: 'error', message }`). Each ad-hoc shape forces bespoke client unwrap and risks silent field-mismatch bugs (cf. #569).
 
 **Done:**
-- The product auth/atproto routes (`authorize`, `authorize-login`, `consume-token`, `publish-prompt`, `auth/session` + `ensureSessionCookie`) now build responses via `jsonData` / `jsonError` (`@vox-pop/web-api/route-envelope`), and their callers unwrap the envelope (`api.postData`, `body.data.*`, `body.error.message`).
+- The product auth/atproto routes (`authorize`, `authorize-login`, `consume-token`, `publish-prompt`, `auth/session` + `ensureSessionCookie`) now build responses via `jsonData` / `jsonError` (`@vox-pop/bff-client/route-envelope`), and their callers unwrap the envelope (`api.postData`, `body.data.*`, `body.error.message`).
 - A new **`vox-pop/require-success-envelope`** ESLint rule (complement to `no-success-envelope-extras`) flags any inline non-envelope `.json({ … })` in an `apps/web` route handler; both rules are wired into `apps/web/eslint.config.mjs` for `src/app/api/**/route.{ts,tsx}`. So new routes can't regress.
 - **Allowlisted (not the product API):** the dev/test-only routes `auth/dev-login`, `auth/e2e-login`, `seed` (hard-gated to 404 in prod). **No allowlist needed** for external-spec routes like `atproto/client-metadata.json` — the rule only inspects inline object literals, so passing a pre-built variable is the escape hatch.
 
@@ -1687,7 +1687,7 @@ read left to confirm.
 `apps/vox-pop-api/src/lib/client-ip.ts` reads the entry **2** hops in from the
 right (`TRUSTED_PROXY_HOPS`), because the June 2026 H5 investigation measured the
 App Hosting chain as `<client>, <GCLB>, <GFE>` and found a 1-hop read bucketed
-every request on the stable GCLB IP. `packages/web-api/rate-limit.ts` used to take
+every request on the stable GCLB IP. `packages/bff-client/rate-limit.ts` used to take
 the **rightmost** entry — the 1-hop read H5 identified as wrong.
 
 **Prod data confirmed the bug (2026-07-21).** The `vox-pop` App Hosting service
@@ -1700,7 +1700,7 @@ routes (`auth/session`, `atproto/*`) shared **one** bucket per preset — `auth`
 never reported.
 
 **Fix:** ported the BFF's hardened `extractClientIp` into
-`packages/web-api/rate-limit.ts` — take the entry `TRUSTED_PROXY_HOPS` (default 2)
+`packages/bff-client/rate-limit.ts` — take the entry `TRUSTED_PROXY_HOPS` (default 2)
 in from the right, plus the IPv4-mapped-IPv6 unwrap, with a `TRUSTED_PROXY_HOPS`
 env override so a topology change is a config flip. The two implementations now
 mirror each other (comments cross-reference).
@@ -1838,7 +1838,7 @@ be written — so scope the delete to the reply/prompt triggers.)
 Once mooted as an optional follow-on ("if we want them queryable app-side"). Audited
 2026-07-22 and dropped — three reasons, none of which a future session should
 re-litigate without a *concrete* query need:
-- **No rendering gap.** `packages/web-api/antiphony-view-adapter.ts` already maps
+- **No rendering gap.** `packages/bff-client/antiphony-view-adapter.ts` already maps
   `embed.waveform → waveformPeaks` and `embed.durationMs → duration/audioDurationSec`
   off the Antiphony view, for **both** prompt and reply views (lines ~145/169/194).
   Display is fully served, Antiphony-first.

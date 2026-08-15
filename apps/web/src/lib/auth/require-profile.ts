@@ -2,7 +2,7 @@ import 'server-only';
 import { cache } from 'react';
 import { redirect } from 'next/navigation';
 import { requireSession } from '@/lib/auth/require-session';
-import { serverProxy } from '@vox-pop/web-api/server-proxy';
+import { serverProxy } from '@vox-pop/bff-client/server-proxy';
 import { getRedirectPath } from '@/lib/navigation';
 
 type UserProfile = NonNullable<

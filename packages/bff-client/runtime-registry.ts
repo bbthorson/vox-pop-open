@@ -38,7 +38,7 @@ type Registry = {
     bearerTokenResolver?: (() => string | null | Promise<string | null>) | null;
 };
 
-const REGISTRY_KEY = Symbol.for('@vox-pop/web-api.runtime-registry');
+const REGISTRY_KEY = Symbol.for('@vox-pop/bff-client.runtime-registry');
 
 type GlobalWithRegistry = typeof globalThis & { [REGISTRY_KEY]?: Registry };
 

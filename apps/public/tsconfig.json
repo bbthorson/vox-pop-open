@@ -9,7 +9,7 @@
     "paths": {
       "@/*": ["./src/*"],
       "shared/*": ["../../packages/shared/*"],
-      "@vox-pop/web-api/*": ["../../packages/web-api/*"],
+      "@vox-pop/bff-client/*": ["../../packages/bff-client/*"],
       "@vox-pop/web-auth/*": ["../../packages/web-auth/*"]
     },
     "types": ["vitest/globals"]

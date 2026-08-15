@@ -5,7 +5,7 @@ import type { FeatureId } from 'shared/types/features';
  * Standard error envelope — mirrors `apps/vox-pop-api/src/lib/error-envelope.ts`.
  *
  * Telephony and the BFF share the same client surface (`telephonyApi` in
- * `packages/web-api`), so the response shape must stay uniform with the BFF's:
+ * `packages/bff-client`), so the response shape must stay uniform with the BFF's:
  *
  *   - Success: `{ success: true, data: T }`
  *   - Failure: `{ success: false, error: { message, code? }, requestId, ... }`

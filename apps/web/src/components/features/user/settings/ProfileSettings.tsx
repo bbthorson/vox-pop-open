@@ -9,11 +9,11 @@ import { AlertCircle, Camera, CheckCircle, Link as LinkIcon, Loader2, User, X } 
 import { toast } from 'sonner';
 import { useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
-import { uploadAvatarViaBff } from '@vox-pop/web-api/upload-avatar';
+import { uploadAvatarViaBff } from '@vox-pop/bff-client/upload-avatar';
 import { Button } from '@vox-pop/ui/components/ui/button';
 import { Input } from '@vox-pop/ui/components/ui/input';
 import { Textarea } from '@vox-pop/ui/components/ui/textarea';
-import { APP_CONFIG } from '@vox-pop/web-api/config/app';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import type { ProfileView } from 'shared/types/views';
 import {
   HANDLE_CHECK_DEBOUNCE_MS,

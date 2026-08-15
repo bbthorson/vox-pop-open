@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { ApiError } from '@vox-pop/web-api/client';
+import { ApiError } from '@vox-pop/bff-client/client';
 import { SessionTokenAuthAdapter, SESSION_COOKIE } from './session-token-adapter';
 
 /**
@@ -13,9 +13,9 @@ import { SessionTokenAuthAdapter, SESSION_COOKIE } from './session-token-adapter
 
 const { getData, postData } = vi.hoisted(() => ({ getData: vi.fn(), postData: vi.fn() }));
 
-vi.mock('@vox-pop/web-api/client', async () => {
-    const actual = await vi.importActual<typeof import('@vox-pop/web-api/client')>(
-        '@vox-pop/web-api/client',
+vi.mock('@vox-pop/bff-client/client', async () => {
+    const actual = await vi.importActual<typeof import('@vox-pop/bff-client/client')>(
+        '@vox-pop/bff-client/client',
     );
     return { ...actual, api: { ...actual.api, getData, postData } };
 });

@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { APP_CONFIG } from '@vox-pop/web-api/config/app';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import { getSettingsSection, settingsItemsFor } from 'shared/types/settings';
 import type { VoicemailPromptCandidate } from 'shared/types/voicemail';
 import CallForwardingSetup from '../CallForwardingSetup';

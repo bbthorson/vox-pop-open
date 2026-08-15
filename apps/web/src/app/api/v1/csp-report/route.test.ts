@@ -2,11 +2,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createTestRequest, MOCK_RATE_LIMITS } from '@/test/api-helpers';
 
 vi.mock('server-only', () => ({}));
-vi.mock('@vox-pop/web-api/rate-limit', () => ({
+vi.mock('@vox-pop/bff-client/rate-limit', () => ({
   rateLimit: vi.fn().mockResolvedValue(null),
   RATE_LIMITS: MOCK_RATE_LIMITS,
 }));
-vi.mock('@vox-pop/web-api/logger', () => ({ default: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() }, correlationId: () => 'test-req-id' }));
+vi.mock('@vox-pop/bff-client/logger', () => ({ default: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() }, correlationId: () => 'test-req-id' }));
 
 import { POST } from './route';
 

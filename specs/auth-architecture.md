@@ -264,7 +264,7 @@ Two verification sites, two accepted sets, and the difference is load-bearing:
 
 - **The BFF** accepts either. It is the origin for all clients, so a responder
   token arriving is routine — `POST /replies` is what one is *for*.
-- **apps/web** (`packages/web-api/session-verifier.ts`) pins `aud` to
+- **apps/web** (`packages/bff-client/session-verifier.ts`) pins `aud` to
   `SESSION_AUDIENCES.creator` **only**. This is the RSC gate; a responder token
   reaching it is either a bug or an escalation attempt, and this single line is
   what stops it.
@@ -370,7 +370,7 @@ Storage: `web_refresh_tokens/{sha256(token)}` — the digest, never the token, s
 a Firestore export leaks nothing usable. Client access is denied explicitly in
 `firestore.rules`; only the Admin SDK touches it.
 
-### Session policy (`packages/web-api/session-policy.ts`)
+### Session policy (`packages/bff-client/session-policy.ts`)
 
 One pure function, `decideSession(cookies)`, answers "is this browser's session
 usable, and what should we do about it?" — `pass`, `refresh`, or `sign-out`.
@@ -424,14 +424,14 @@ place; do not restore this.
    navigation — an RSC fetch whose session is merely stale falls through to the
    render rather than being redirected.
 2. **Dashboard layout** (`app/(dashboard)/layout.tsx`) — verifies the JWT via
-   `sessionVerifier` (`packages/web-api/session-verifier.ts`); checks the user
+   `sessionVerifier` (`packages/bff-client/session-verifier.ts`); checks the user
    profile exists and has a handle
 3. **Focus layout** (`app/(focus)/layout.tsx`) — same verification for
    `/onboard`, `/prompts/new`
 4. **API routes** — `getAuthenticatedUid()` uses the Bearer header when one is
    presented, and the `__session` cookie when none is
 
-### Server-side Auth (`packages/web-api/auth-helper.ts`)
+### Server-side Auth (`packages/bff-client/auth-helper.ts`)
 - `getAuthenticatedUid()` uses `Authorization: Bearer` when one is presented and
   the `__session` cookie when none is. **A presented bearer is conclusive**: a
   failed one returns null rather than falling back.
@@ -627,7 +627,7 @@ Firestore rules already check org membership via `exists(organizations/{authorId
 
 - **Source of truth**: `organizations/{orgId}/members/{userId}` subcollection
 - **Fast lookup**: `users/{userId}.orgMemberships` denormalized map (`{ orgId: role }`)
-- **Cloud Function**: `onOrgMembershipChanged` trigger syncs the map + custom claims on every membership write
+- **Sync**: the BFF's `adapters/outbound/firebase/org-membership-sync.ts` rebuilds the map + custom claims inline on every membership write (`saveMember`, `updateMemberRole`, `deleteMember`, and org creation). This was the `onOrgMembershipChanged` Cloud Function until 2026-08-14; folding it in was Phase A step 2 of [`specs/future/cloudflare-migration.md`](future/cloudflare-migration.md). The sync is **best-effort** — it logs and swallows, exactly as the trigger did, so the claims are a cache and never the authority. Routes check `getMemberRole` against the member docs.
 - **Custom claims**: `{ currentOrg: "orgId" | null, orgs: { "orgId": "role" } }` on Firebase Auth token
 
 ### Org API Routes

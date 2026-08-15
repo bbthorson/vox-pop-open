@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import logger from '@vox-pop/web-api/logger';
+import logger from '@vox-pop/bff-client/logger';
 
 /**
  * Shared pieces of the AT Protocol login handoff.

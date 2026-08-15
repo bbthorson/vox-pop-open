@@ -8,10 +8,10 @@ import { NextRequest } from 'next/server';
  */
 
 vi.mock('server-only', () => ({}));
-vi.mock('@vox-pop/web-api/security', () => ({
+vi.mock('@vox-pop/bff-client/security', () => ({
   verifyOrigin: vi.fn(() => null),
 }));
-vi.mock('@vox-pop/web-api/constants', () => ({
+vi.mock('@vox-pop/bff-client/constants', () => ({
   SESSION_COOKIE_NAME: '__session',
   REFRESH_COOKIE_NAME: 'vp_refresh',
 }));
@@ -23,9 +23,9 @@ vi.mock('@/lib/auth/server-login', () => ({
     return res;
   }),
 }));
-vi.mock('@vox-pop/web-api/logger', () => ({ default: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() }, correlationId: () => 'test-req-id' }));
+vi.mock('@vox-pop/bff-client/logger', () => ({ default: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() }, correlationId: () => 'test-req-id' }));
 
-import { verifyOrigin } from '@vox-pop/web-api/security';
+import { verifyOrigin } from '@vox-pop/bff-client/security';
 import { clearLoginCookies, revokeServerSession } from '@/lib/auth/server-login';
 import { NextResponse } from 'next/server';
 import * as route from './route';

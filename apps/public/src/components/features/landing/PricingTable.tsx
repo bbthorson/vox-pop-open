@@ -122,14 +122,6 @@ const MATRIX: FeatureCategory[] = [
                 enterprise: true,
             },
             {
-                name: 'Branded Social Video Generator',
-                description: 'Export animated waveform video clips with auto-subtitles for Reels & TikTok',
-                free: 'Basic Template',
-                creatorPro: 'Custom Branding',
-                business: 'Custom Branding',
-                enterprise: 'Custom Branding',
-            },
-            {
                 name: 'CSV Contact Export',
                 description: 'Export verified listener phone list and notes to CSV',
                 free: false,

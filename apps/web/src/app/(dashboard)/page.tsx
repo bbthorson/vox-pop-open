@@ -1,5 +1,5 @@
 import { requireSession } from '@/lib/auth/require-session';
-import { serverProxy } from '@vox-pop/web-api/server-proxy';
+import { serverProxy } from '@vox-pop/bff-client/server-proxy';
 import type { ReplyView } from 'shared/types/views';
 import { toReplyViewPublic } from 'shared/types/views';
 import { HydrationBoundary, dehydrate, QueryClient } from '@tanstack/react-query';

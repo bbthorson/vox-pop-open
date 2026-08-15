@@ -105,7 +105,7 @@ env:
     value: "vox-pop-simple"
     availability:
       - RUNTIME
-  # Shared secret for the rate-limit shim (web-api) → core-api
+  # Shared secret for the rate-limit shim (bff-client) → core-api
   # POST /api/v1/system/rate-limit/check. Same value core-api / apps/telephony
   # already read.
   - variable: SYSTEM_AUTH_TOKEN

@@ -4,7 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { cn } from '@vox-pop/ui/lib/utils';
 import { shouldHandleNavClick } from '@/lib/nav-click';
-import { APP_CONFIG } from '@vox-pop/web-api/config/app';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import { NAV_ITEMS } from '@/config/navigation';
 import { useDashboardTab } from '@/contexts/DashboardTabContext';
 import {

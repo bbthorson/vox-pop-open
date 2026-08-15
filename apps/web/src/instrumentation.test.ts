@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 /**
- * These cover the two resolvers `register()` installs into `@vox-pop/web-api`.
+ * These cover the two resolvers `register()` installs into `@vox-pop/bff-client`.
  *
- * The logic used to live inside `packages/web-api` and was tested there, but it
+ * The logic used to live inside `packages/bff-client` and was tested there, but it
  * reads `next/headers` — which cannot exist in a package shared with apps/public
  * (Astro on Cloudflare Workers). The read moved into this app; its tests moved
  * with it. The shared package now only tests that whatever token it is handed
@@ -20,9 +20,9 @@ const { setRouteResolver, setBearerTokenResolver } = vi.hoisted(() => ({
     setRouteResolver: vi.fn(),
     setBearerTokenResolver: vi.fn(),
 }));
-vi.mock('@vox-pop/web-api/server-proxy-timing', () => ({ setRouteResolver }));
-vi.mock('@vox-pop/web-api/server-proxy-http', () => ({ setBearerTokenResolver }));
-vi.mock('@vox-pop/web-api/constants', () => ({ SESSION_COOKIE_NAME: '__session' }));
+vi.mock('@vox-pop/bff-client/server-proxy-timing', () => ({ setRouteResolver }));
+vi.mock('@vox-pop/bff-client/server-proxy-http', () => ({ setBearerTokenResolver }));
+vi.mock('@vox-pop/bff-client/constants', () => ({ SESSION_COOKIE_NAME: '__session' }));
 vi.mock('shared/observability/report-error', () => ({ reportError: vi.fn() }));
 
 import { register } from './instrumentation';

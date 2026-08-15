@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 import type { ProfileViewBasic, PromptView } from 'shared/types/views';
-import { APP_CONFIG } from '@vox-pop/web-api/config/app';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import { Check, Share2 } from 'lucide-react';
 import { cn } from '@vox-pop/ui/lib/utils';
 import { useAuthAdapter, useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
@@ -9,7 +9,7 @@ import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authe
 import { jsonLd } from '@vox-pop/ui/lib/utils/json-ld';
 import { Avatar, AvatarFallback, AvatarImage } from '@vox-pop/ui/components/ui/avatar';
 import { getInitials } from '@vox-pop/ui/lib/utils/get-initials';
-import { uploadAudioViaBff } from '@vox-pop/web-api/upload-audio';
+import { uploadAudioViaBff } from '@vox-pop/bff-client/upload-audio';
 import type { AudioEmbed } from 'shared/types/audio';
 import { BlobRefSchema } from 'shared/types/blob';
 

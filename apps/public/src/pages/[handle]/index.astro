@@ -3,7 +3,7 @@ export const prerender = false;
 
 import type { UserProfileData } from 'shared/types/views';
 import PublicShellLayout from '@/layouts/PublicShellLayout.astro';
-import { serverProxy } from '@vox-pop/web-api/server-proxy';
+import { serverProxy } from '@vox-pop/bff-client/server-proxy';
 import { PublicProfile } from '@/components/public/PublicProfile';
 import { OrgPublicProfile } from '@/components/public/OrgPublicProfile';
 import { NotFoundNotice } from '@/components/public/NotFoundNotice';

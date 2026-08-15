@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
-import { rateLimit, RATE_LIMITS } from '@vox-pop/web-api/rate-limit';
-import { jsonData, jsonError } from '@vox-pop/web-api/route-envelope';
-import logger from '@vox-pop/web-api/logger';
+import { rateLimit, RATE_LIMITS } from '@vox-pop/bff-client/rate-limit';
+import { jsonData, jsonError } from '@vox-pop/bff-client/route-envelope';
+import logger from '@vox-pop/bff-client/logger';
 import { z } from 'zod';
 
 export const dynamic = 'force-dynamic';

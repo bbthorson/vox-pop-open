@@ -16,6 +16,12 @@ export default defineConfig({
             '@vox-pop/ui': path.resolve(__dirname, '../../packages/ui/src'),
             '@vox-pop/shared': path.resolve(__dirname, '../../packages/shared'),
             'shared': path.resolve(__dirname, '../../packages/shared'),
+            // Same reason as the two above: resolve to source rather than
+            // relying on the workspace symlink in the repo-root node_modules.
+            // That symlink is keyed to a single checkout, so without this a git
+            // worktree resolves a *different* copy of the package than the one
+            // its own tests are editing.
+            '@vox-pop/bff-client': path.resolve(__dirname, '../../packages/bff-client'),
         },
         env: {
             // Required by ai.ts (VertexAI) at module load time

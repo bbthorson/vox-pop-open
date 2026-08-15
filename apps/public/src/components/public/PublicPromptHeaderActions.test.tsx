@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import type { AuthPort, AuthState } from '@vox-pop/web-auth/ports/auth-port';
 import { ok, err } from '@vox-pop/web-auth/ports/auth-port';
 import { AuthAdapterScope } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
-import { APP_CONFIG } from '@vox-pop/web-api/config/app';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import { PublicPageHeaderAction } from './PublicPromptHeaderActions';
 
 /**

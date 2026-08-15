@@ -6,7 +6,7 @@ import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authe
 import { toast } from 'sonner';
 import { getRedirectPath } from '@/lib/navigation';
 import type { ProfileView } from 'shared/types/views';
-import { ApiError } from '@vox-pop/web-api/client';
+import { ApiError } from '@vox-pop/bff-client/client';
 
 type WizardStep = 'identity' | 'profile';
 

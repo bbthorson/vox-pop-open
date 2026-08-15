@@ -80,7 +80,7 @@ which is on 100% of pageviews.
 There is no config value to fix this with — `APP_CONFIG.BASE_URL` is repointed
 to *this* app's origin by `apphosting.prompts.yaml`, and the config object has
 `PUBLIC_BASE_URL`, `EMBED_BASE_URL`, `MARKETING_URL`, `DOCS_URL` but no inbox
-origin. *Fix:* add `INBOX_BASE_URL` to `packages/web-api/config/app.ts`, wire it
+origin. *Fix:* add `INBOX_BASE_URL` to `packages/bff-client/config/app.ts`, wire it
 in `apphosting.prompts.yaml`, and make these absolute. `MergedDotSuccess` is in
 `embed-ui`, so it needs the destination passed in as a prop rather than
 hardcoded (the embed app has the same bug). `manifest.json` wants a

@@ -10,10 +10,10 @@ import { describe, it, expect, vi } from 'vitest';
  */
 
 vi.mock('server-only', () => ({}));
-vi.mock('@vox-pop/web-api/config/app', () => ({
+vi.mock('@vox-pop/bff-client/config/app', () => ({
     APP_CONFIG: { BASE_URL: 'http://localhost:3000', NAME: 'VoxPop' },
 }));
-vi.mock('@vox-pop/web-api/logger', () => ({
+vi.mock('@vox-pop/bff-client/logger', () => ({
     default: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() },
     correlationId: () => 'test-req-id',
 }));

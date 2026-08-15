@@ -64,7 +64,7 @@ read-only profile route never statically pulls Firebase.
 
 1. `@vox-pop/ui` — `components/ui/*` + `lib/utils*` + `config/brand`. Pure
    presentational, **no Firebase, no fetching**. Depends on `design-tokens`.
-2. `@vox-pop/web-api` — the core-api client (`lib/api/*`) + `config/app`. Server
+2. `@vox-pop/bff-client` — the core-api client (`lib/api/*`) + `config/app`. Server
    + client callers. Base URL + caller identity via env (`NEXT_PUBLIC_BASE_URL`,
    core-api URL) so each app configures its own.
 3. `@vox-pop/web-auth` — Firebase client/admin + adapter scope + OTP/phone flow
@@ -165,7 +165,7 @@ Firebase phone-OTP is browser↔Firebase (Google), unrelated to this.
    PublicHeaderActions deleted).
 1. ✅ Extract `@vox-pop/ui` (pure, lowest risk, high reuse) — rewrite `apps/web`
    imports, confirm typecheck + tests green.
-2. ✅ Extract `@vox-pop/web-api` and `@vox-pop/web-auth`; rewrite `apps/web` imports.
+2. ✅ Extract `@vox-pop/bff-client` and `@vox-pop/web-auth`; rewrite `apps/web` imports.
 3. ✅ Scaffold `apps/public`; **copy** routes + `components/public/*`; wire packages;
    minimal shell (`PublicShell`) + lightweight providers + dynamic-`frame-ancestors`
    middleware; runs/builds locally (`-p 3002`). Routes are COPIED, not moved —
@@ -209,16 +209,16 @@ Firebase phone-OTP is browser↔Firebase (Google), unrelated to this.
 ## Gotchas & Implementation details
 
 ### 1. Breaking the Circular Dependency (Package Boundaries)
-- **Problem**: `@vox-pop/web-api`'s server-side helpers (`auth-helper.ts`, `session-management.ts`) depend on `sessionVerifier` (slated for `@vox-pop/web-auth`). Conversely, `@vox-pop/web-auth`'s client hook `useAuthenticatedApi` depends on `createAuthenticatedApi` (from `@vox-pop/web-api`).
-- **Resolution**: Place `session-verifier.ts` inside `@vox-pop/web-api` (under server-only code). Because it is `jose`-based and has zero dependencies on Firebase SDKs, this keeps `@vox-pop/web-api` completely free of `@vox-pop/web-auth`. `@vox-pop/web-auth` will then safely depend on `@vox-pop/web-api`.
+- **Problem**: `@vox-pop/bff-client`'s server-side helpers (`auth-helper.ts`, `session-management.ts`) depend on `sessionVerifier` (slated for `@vox-pop/web-auth`). Conversely, `@vox-pop/web-auth`'s client hook `useAuthenticatedApi` depends on `createAuthenticatedApi` (from `@vox-pop/bff-client`).
+- **Resolution**: Place `session-verifier.ts` inside `@vox-pop/bff-client` (under server-only code). Because it is `jose`-based and has zero dependencies on Firebase SDKs, this keeps `@vox-pop/bff-client` completely free of `@vox-pop/web-auth`. `@vox-pop/web-auth` will then safely depend on `@vox-pop/bff-client`.
 
 ### 2. Firebase Admin SDK Isolation
 - **Gotcha**: `lib/firebase/admin.ts` imports the heavy `firebase-admin` SDK. Moving it to `@vox-pop/web-auth` risks transitive client-side imports dragging it into browser bundles, triggering build failures.
 - **Resolution**: **Keep `firebase/admin.ts` inside `apps/web`**. The admin SDK is only imported dynamically in developer/test/seeding routes within `apps/web`. The new `apps/public` app does not need admin access. Keeping it in `apps/web` keeps `@vox-pop/web-auth` 100% browser-safe and client-only.
 
 ### 3. Subpath Exports for Server vs. Client Code
-- **Gotcha**: `@vox-pop/web-api` contains both browser-safe code (`client.ts`, `envelope.ts`) and server-only code (`server-proxy.ts`, `auth-helper.ts`, `protectedRoute.ts`, `logger.ts`).
-- **Resolution**: Use subpath exports in `@vox-pop/web-api/package.json` to prevent Next.js from bundling server-only libraries (e.g. `pino`, `jose`, `node:crypto`) into client-side components:
+- **Gotcha**: `@vox-pop/bff-client` contains both browser-safe code (`client.ts`, `envelope.ts`) and server-only code (`server-proxy.ts`, `auth-helper.ts`, `protectedRoute.ts`, `logger.ts`).
+- **Resolution**: Use subpath exports in `@vox-pop/bff-client/package.json` to prevent Next.js from bundling server-only libraries (e.g. `pino`, `jose`, `node:crypto`) into client-side components:
   ```json
   "exports": {
     "./client": {
@@ -257,7 +257,7 @@ Firebase phone-OTP is browser↔Firebase (Google), unrelated to this.
 - **Resolution**: Create a lightweight, dedicated `ClientProviders` inside `apps/public/src/components/layout/ClientProviders.tsx` that only mounts necessary components (e.g., `QueryProvider`, `Toaster`, `TooltipProvider`).
 
 ### 7. Utility Relocations
-- Move `getAudioProxyUrl` (currently in `apps/web/src/config/dashboard.ts`) into `@vox-pop/web-api` (e.g., `@vox-pop/web-api/client` or `@vox-pop/web-api/audio`) so both apps can share it without importing creator-dashboard configs.
+- Move `getAudioProxyUrl` (currently in `apps/web/src/config/dashboard.ts`) into `@vox-pop/bff-client` (e.g., `@vox-pop/bff-client/client` or `@vox-pop/bff-client/audio`) so both apps can share it without importing creator-dashboard configs.
 
 ### 8. PWA, Sitemap & Robots.txt Adjustment
 - Delete `sitemap.ts` in `apps/web` (inbox) and configure its `robots.ts` to `disallow: /` to block crawlers from the private dashboard.

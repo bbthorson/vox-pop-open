@@ -32,7 +32,7 @@ vi.mock('@vox-pop/web-auth/components/auth/use-authenticated-api', () => ({
 
 // Avatar upload goes through the BFF now; the firebase/storage mocks this file
 // used to carry went with it (identity phase 1).
-vi.mock('@vox-pop/web-api/upload-avatar', () => ({
+vi.mock('@vox-pop/bff-client/upload-avatar', () => ({
   uploadAvatarViaBff: vi.fn().mockResolvedValue('https://cdn.test/avatar.png'),
 }));
 

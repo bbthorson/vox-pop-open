@@ -2,7 +2,7 @@
 //
 // Signs real JWTs so the expiry arithmetic is exercised rather than mocked;
 // jsdom's `Uint8Array` breaks jose's signing path (see the same note in
-// `packages/web-api/session-verifier.test.ts`).
+// `packages/bff-client/session-verifier.test.ts`).
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';

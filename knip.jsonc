@@ -57,7 +57,7 @@
 
     // test/empty.ts is a vitest alias target for the `server-only` marker,
     // wired via path.resolve() in vitest.config.ts — knip can't follow that.
-    "packages/web-api": { "entry": ["test/empty.ts"] }
+    "packages/bff-client": { "entry": ["test/empty.ts"] }
   },
 
   // apps/mobile is the Phase-0 greenfield scaffold (PR #748): sync flush/pull,
@@ -98,7 +98,7 @@
     // `@vox-pop/ui/*` mapping in apps/mobile/tsconfig.json. It is deliberately
     // NOT a dependency in apps/mobile/package.json: the package is a DOM
     // component library and declaring it would invite the barrel import that
-    // apps/mobile/eslint.config.mjs exists to ban. Expect @vox-pop/web-api and
+    // apps/mobile/eslint.config.mjs exists to ban. Expect @vox-pop/bff-client and
     // @vox-pop/web-auth to land here for the same reason in Phase 2/3.
     "@vox-pop/ui"
   ]

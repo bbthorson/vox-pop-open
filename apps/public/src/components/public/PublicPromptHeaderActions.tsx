@@ -2,7 +2,7 @@
 
 import { User, LogIn } from 'lucide-react';
 import { Button } from '@vox-pop/ui/components/ui/button';
-import { APP_CONFIG } from '@vox-pop/web-api/config/app';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import { useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 
 /**

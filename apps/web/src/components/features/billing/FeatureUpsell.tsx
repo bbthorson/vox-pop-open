@@ -3,7 +3,7 @@
 import { Lock } from 'lucide-react';
 import type { FeatureId } from 'shared/types/features';
 import { cn } from '@vox-pop/ui/lib/utils';
-import { APP_CONFIG } from '@vox-pop/web-api/config/app';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 
 /**
  * The pricing page is on the **marketing apex** (`voxpop.audio`, apps/public,

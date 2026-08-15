@@ -13,16 +13,16 @@ import { createTestRequest, MOCK_RATE_LIMITS } from '@/test/api-helpers';
  */
 
 vi.mock('server-only', () => ({}));
-vi.mock('@vox-pop/web-api/logger', () => ({
+vi.mock('@vox-pop/bff-client/logger', () => ({
     default: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() },
     correlationId: () => 'test-req-id',
 }));
-vi.mock('@vox-pop/web-api/rate-limit', () => ({
+vi.mock('@vox-pop/bff-client/rate-limit', () => ({
     rateLimit: vi.fn(),
     RATE_LIMITS: MOCK_RATE_LIMITS,
 }));
 
-import { rateLimit, RATE_LIMITS } from '@vox-pop/web-api/rate-limit';
+import { rateLimit, RATE_LIMITS } from '@vox-pop/bff-client/rate-limit';
 import { POST } from './route';
 
 const CODE = 'kZ8mQ2vX9pL4nR7tW1yB3cD5fG6hJ0aS8dF2gH4jK6l';

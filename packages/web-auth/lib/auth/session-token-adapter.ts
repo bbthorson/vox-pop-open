@@ -56,9 +56,9 @@
  * signature this adapter cannot check is not a session check.
  */
 
-import { api, ApiError } from '@vox-pop/web-api/client';
-import { SESSION_COOKIE_NAME } from '@vox-pop/web-api/constants';
-import { secondsUntilExpiry } from '@vox-pop/web-api/session-policy';
+import { api, ApiError } from '@vox-pop/bff-client/client';
+import { SESSION_COOKIE_NAME } from '@vox-pop/bff-client/constants';
+import { secondsUntilExpiry } from '@vox-pop/bff-client/session-policy';
 import {
     ok,
     err,
@@ -82,7 +82,7 @@ const HYDRATING: AuthState = { status: 'hydrating' };
  * Imported rather than duplicated. The name it replaced was declared twice —
  * here and in `apps/web/src/lib/auth/server-login.ts` — because this package
  * must not depend on the app that consumes it, and the copy carried a comment
- * saying the two must match. `@vox-pop/web-api` is a dependency of both, so
+ * saying the two must match. `@vox-pop/bff-client` is a dependency of both, so
  * there is now one declaration and nothing to keep in sync.
  */
 export const SESSION_COOKIE = SESSION_COOKIE_NAME;
@@ -309,7 +309,7 @@ export class SessionTokenAuthAdapter implements AuthPort {
      * point is that there is no session yet) and same-origin by necessity: the
      * DPoP handshake is held by the `@atproto/oauth-client-node` agent on this
      * origin, with a per-PDS callback URL registered against it. See
-     * `SAME_ORIGIN_PATHS` in `@vox-pop/web-api/client`, which routes this path
+     * `SAME_ORIGIN_PATHS` in `@vox-pop/bff-client/client`, which routes this path
      * to our own origin rather than the BFF.
      *
      * This branch was inherited verbatim from the deleted Firebase adapter.

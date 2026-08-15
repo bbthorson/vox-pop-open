@@ -55,7 +55,7 @@ export function httpsUrl() {
  * store-neutral — it coerces a timestamp from whatever the wire or the store
  * hands over — but the old name dragged the vendor into layers that have no
  * Firestore dependency and never will (`apps/mobile`'s wire parsers,
- * `packages/web-api`, the dashboard components). Firestore access is confined
+ * `packages/bff-client`, the dashboard components). Firestore access is confined
  * to `apps/vox-pop-api/src/adapters/outbound/firebase/`; the shared type
  * vocabulary should not be the thing that leaks it back out.
  */

@@ -11,7 +11,7 @@ import { Loader2, ArrowRight } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import FocusCard from '@/components/layout/FocusCard';
 import { StepProgressBar } from '@vox-pop/ui/components/ui/step-progress-bar';
-import { APP_CONFIG } from '@vox-pop/web-api/config/app';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 
 export default function OnboardingFlow() {
     const {

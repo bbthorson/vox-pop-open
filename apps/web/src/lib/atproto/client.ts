@@ -1,6 +1,6 @@
 import { NodeOAuthClient, oauthRedirectUriSchema, type OAuthRedirectUri, type NodeSavedState, type NodeSavedStateStore, type NodeSavedSession, type NodeSavedSessionStore } from '@atproto/oauth-client-node';
-import { APP_CONFIG } from '@vox-pop/web-api/config/app';
-import logger from '@vox-pop/web-api/logger';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
+import logger from '@vox-pop/bff-client/logger';
 import { encryptSession, decryptSession } from './session-crypto';
 
 // =============================================================================

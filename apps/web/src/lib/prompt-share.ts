@@ -1,5 +1,5 @@
 import type { PromptView } from 'shared/types/views';
-import { APP_CONFIG } from '@vox-pop/web-api/config/app';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 
 /**
  * Prompt distribution helpers — the URL/snippet builders behind every share

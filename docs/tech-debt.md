@@ -144,14 +144,22 @@ claim that actually matters for the open-core boundary.
 lines, 6 fns undeployed). What remains as genuine adapter-drift is only the **live**
 `functions/` surface:
 
-**Files (re-verified 2026-08-14):** `functions/src/triggers/organizations.ts`
-(`onOrgMembershipChanged` — orgs still written),
-and `functions/src/services/audioRendition.ts` + `functions/src/http/audioRendition.ts`
+**Files (re-verified 2026-08-14):** `functions/src/services/audioRendition.ts` +
+`functions/src/http/audioRendition.ts`
 — **added to this list 2026-08-06**; they shipped with the per-reply download
 (§ Data export) and were missed here. `audioRendition.ts` imports `firebase-admin`
 directly *and* shells out to ffmpeg via `child_process`, so it's both halves of
 what this entry describes. (`functions/src/admin.ts` is the legitimate Admin SDK
 init — expected, not drift.)
+
+> **`triggers/organizations.ts` came off this list 2026-08-14.**
+> `onOrgMembershipChanged` folded into the BFF as
+> `adapters/outbound/firebase/org-membership-sync.ts` — Phase A step 2 of
+> `specs/future/cloudflare-migration.md`. It is no longer drift because it now
+> sits *in* `adapters/outbound/firebase/` where this entry says Firebase wiring
+> belongs, with the Auth half delegated to `user-auth.ts` under the
+> `vox-pop/no-firebase-data-access` rule. What is left in `functions/` is the
+> single audio-rendition surface below.
 
 > **Narrowed again 2026-08-14 — most of this entry deleted itself.** The
 > 2026-08-06 pass took `replyEnrichmentDualWrite.ts` off the list, replacing it
@@ -1377,7 +1385,7 @@ made; don't open an issue.
   *Done instead, same day:* hardened the seam rather than abstracting it —
   renamed `FirestoreTimestampSchema` → `TimestampSchema` (59 sites, 14 files;
   the behaviour was always store-neutral, only the name dragged the vendor into
-  `apps/mobile`, `packages/web-api`, and dashboard components that have no
+  `apps/mobile`, `packages/bff-client`, and dashboard components that have no
   Firestore dependency), and removed the direct `firebase-admin` imports from two
   `apps/web` routes. The residue is **Drift #8**. One thing this audit did *not*
   find: `adapters/inbound/rest/replies.ts` mentions `FieldValue` only in a

@@ -16,14 +16,14 @@ import { TimestampSchema } from 'shared/types/records';
  * nested shape any more — the only thing that did was the core-api mirror,
  * deleted in Stream 4 E2. This schema is the honest contract the BFF relays — used for
  * the feed route's OpenAPI response doc + relay typing; the dashboard side
- * mirrors it in `packages/web-api/antiphony-view-adapter.ts`.
+ * mirrors it in `packages/bff-client/antiphony-view-adapter.ts`.
  *
  * Reuses the shared record/embed/viewer sub-schemas (those DO match the live
  * contract); only the top-level author shape differs.
  */
 /**
  * Recover a post id from its `at://` uri — the id is the last path segment.
- * Matches Antiphony's own `postIdFromUri` and web-api's copy in the view
+ * Matches Antiphony's own `postIdFromUri` and bff-client's copy in the view
  * adapter. Lives here because both `prompts.ts` and `replies.ts` need it and a
  * third private copy is how the three quietly drift apart.
  */
@@ -47,7 +47,7 @@ export type AntiphonyPostView = z.infer<typeof AntiphonyPostViewSchema>;
  * The composed prompt view the BFF returns for list/single-get: an Antiphony
  * post plus the BFF's own `replyCount`/`lastReplyAt`/`status` app-state. The
  * honest replacement for `@vox-pop/shared`'s stale `PromptSummaryViewSchema`
- * (which carries the nested `author`); mirrors web-api's `PromptSummaryWireSchema`.
+ * (which carries the nested `author`); mirrors bff-client's `PromptSummaryWireSchema`.
  *
  * `status` is app-layer lifecycle, NOT a protocol field — see
  * `prompt-app-state.ts` for why archiving never touches the Antiphony record.

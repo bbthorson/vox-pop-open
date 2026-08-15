@@ -2,12 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
     REFRESH_COOKIE_NAME,
     SESSION_COOKIE_NAME,
-} from '@vox-pop/web-api/constants';
+} from '@vox-pop/bff-client/constants';
 import {
     decideSession,
     hasAnyLoginCookie,
     type SessionCookies,
-} from '@vox-pop/web-api/session-policy';
+} from '@vox-pop/bff-client/session-policy';
 import {
     attachRefreshedCookies,
     clearLoginCookies,
@@ -193,7 +193,7 @@ export async function middleware(request: NextRequest) {
 
   // One policy, shared with /login above and with the login widget's own
   // loop-breaker, so the two ends of a redirect can no longer disagree about
-  // whether this browser is signed in. See `@vox-pop/web-api/session-policy`.
+  // whether this browser is signed in. See `@vox-pop/bff-client/session-policy`.
   const cookies = readSessionCookies(request);
   const decision = decideSession(cookies);
 

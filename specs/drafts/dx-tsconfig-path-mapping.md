@@ -37,7 +37,7 @@ watches.
 | `packages/embed-ui` | `@vox-pop/embed-ui` | `dist/` (single build) |
 | `packages/design-tokens` | `@vox-pop/design-tokens` | `dist/` (single build) |
 | `packages/hosted` | `@vox-pop/hosted` | `dist/` (single build) — BFF-side only |
-| `packages/web-api` | `@vox-pop/web-api` | **source already** (`main: index.ts`) — not in scope |
+| `packages/bff-client` | `@vox-pop/bff-client` | **source already** (`main: index.ts`) — not in scope |
 | `packages/web-auth` | `@vox-pop/web-auth` | **source already** (`main: index.ts`) — not in scope |
 
 Downstream apps that consume the `dist/`-built packages: `apps/web`,

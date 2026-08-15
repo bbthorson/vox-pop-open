@@ -179,7 +179,7 @@ while the two secondary tabs are covered.
   (`apps/vox-pop-api/src/adapters/inbound/rest/replies.ts:626`), so `'deleted'`
   was rejected at validation with a 400 — pinned by an existing BFF test,
   `'400s an invalid status without checking ownership'`, which was passing the
-  whole time. `packages/web-api/client.ts:205` throws `ApiError` on non-2xx.
+  whole time. `packages/bff-client/client.ts:205` throws `ApiError` on non-2xx.
 
   So the real behaviour of both entry points was: row vanishes (optimistic
   eviction) → 400 → `onError` restores the snapshot → row reappears → generic
@@ -678,7 +678,7 @@ pass.
 
   ```
   [useReplyRead] failed to mark reply read: ApiError: Not authenticated
-      at getTokenOrThrow (packages/web-api/authenticated-client.ts:41)
+      at getTokenOrThrow (packages/bff-client/authenticated-client.ts:41)
   ```
 
   So archive, delete, mark-read, notes and tags cannot be verified end-to-end

@@ -10,7 +10,7 @@
  * Together they make the `{ success, data }` / `{ success: false, error }`
  * contract enforceable on apps/web's same-origin routes the way core-api's is,
  * so `api.postData()` / `unwrapEnvelope()` work uniformly. See
- * `packages/web-api/route-envelope.ts` (`jsonData` / `jsonError`).
+ * `packages/bff-client/route-envelope.ts` (`jsonData` / `jsonError`).
  *
  * Fires on:
  *   - `.json({ ...no success key... })` — e.g. `{ status: 'success' }`,
@@ -42,7 +42,7 @@ const rule = {
         },
         messages: {
             notEnvelope:
-                "Route JSON responses must use the standard envelope — `{ success: true, data }` (use `jsonData`) or `{ success: false, error }` (use `jsonError`) from `@vox-pop/web-api/route-envelope`. Found a non-envelope object literal (no `success` key). For a deliberately raw body (external spec document), assign it to a variable first.",
+                "Route JSON responses must use the standard envelope — `{ success: true, data }` (use `jsonData`) or `{ success: false, error }` (use `jsonError`) from `@vox-pop/bff-client/route-envelope`. Found a non-envelope object literal (no `success` key). For a deliberately raw body (external spec document), assign it to a variable first.",
         },
         schema: [],
     },

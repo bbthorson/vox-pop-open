@@ -138,7 +138,7 @@ Clients are read-side surfaces that render views. Each client may also embed a *
 
 **Clients only read from the BFF.** They never write directly to Firestore. Writes go through the BFF's REST API (which wraps Antiphony writes and hosted service state like CRM notes).
 
-**Public pages and the dashboard are separate Next.js apps** — the public capture surface is in `apps/public` (served at `prompts.voxpop.audio`), leaving `apps/web` as the inbox/dashboard only (`inbox.voxpop.audio`). Splitting isolates their runtime dependencies and keeps the public app Firebase-admin-free (shared UI/data/auth seams live in `@vox-pop/ui`, `@vox-pop/web-api`, `@vox-pop/web-auth`).
+**Public pages and the dashboard are separate Next.js apps** — the public capture surface is in `apps/public` (served at `prompts.voxpop.audio`), leaving `apps/web` as the inbox/dashboard only (`inbox.voxpop.audio`). Splitting isolates their runtime dependencies and keeps the public app Firebase-admin-free (shared UI/data/auth seams live in `@vox-pop/ui`, `@vox-pop/bff-client`, `@vox-pop/web-auth`).
 
 **Embed widget is served at `embed.voxpop.audio`** (Vite SPA at `apps/embed/`).
 

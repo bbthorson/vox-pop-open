@@ -2,7 +2,7 @@ import {
     REFRESH_COOKIE_NAME,
     SESSION_COOKIE_NAME,
     SESSION_DURATION_SECONDS,
-} from '@vox-pop/web-api/constants';
+} from '@vox-pop/bff-client/constants';
 import { SessionMintResponseSchema, type SessionMintResponse } from 'shared/api-codecs';
 import type { NextResponse } from 'next/server';
 
@@ -59,7 +59,7 @@ import type { NextResponse } from 'next/server';
  * ## This module must stay Edge-compatible
  *
  * `middleware.ts` imports it to refresh the session, and Next.js middleware
- * runs on the Edge runtime. That rules out `@vox-pop/web-api/logger` (pino
+ * runs on the Edge runtime. That rules out `@vox-pop/bff-client/logger` (pino
  * needs Node), `next/headers`, and anything reaching for `node:*` — hence the
  * bare `console` calls below, which are otherwise against house style. Node
  * middleware is stable as of Next 15.5 and would lift the restriction, but

@@ -6,7 +6,7 @@ import { Input } from '@vox-pop/ui/components/ui/input';
 import { Phone, CheckCircle, AlertCircle, Loader2, Copy, PhoneForwarded, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
-import { ApiError } from '@vox-pop/web-api/client';
+import { ApiError } from '@vox-pop/bff-client/client';
 import { TIER_REQUIRED } from 'shared/types/features';
 import { StepProgressBar } from '@vox-pop/ui/components/ui/step-progress-bar';
 import { FeatureUpsell } from '@/components/features/billing/FeatureUpsell';

@@ -6,19 +6,21 @@ last_validated: 2026-08-14
 # Spec: Cloud Functions Architecture
 
 ## Overview
-`functions/` holds **two** exported endpoints: an organization-membership
-Firestore trigger, and the audio-rendition HTTP endpoint (deployed under two
-names). Everything else that used to live here has moved or died.
+`functions/` holds **one** exported endpoint: the audio-rendition HTTP endpoint
+(deployed under two names). Everything else that used to live here has moved or
+died.
 
 > **Architectural Note:** AI enrichment (transcription, sentiment analysis, energy scoring, summarization) and voice isolation originally ran as Firestore triggers in `functions/src/triggers/replies.ts`. That cluster was removed and migrated to a pull-first enrichment pipeline inside the Hono BFF gateway (`apps/vox-pop-api/src/lib/reply-enrichment.ts` & `reply-scorer.ts`). The `generateSocialVideo` callable followed on 2026-08-14, deleted rather than moved — see § 2.
 
-> **Only one of the two survivors actually needs this runtime.**
-> `onOrgMembershipChanged` does: it is Eventarc-backed, and there is no
-> Firestore trigger without Firebase. `audioRendition` does **not** — it is a
-> plain HTTP endpoint with no trigger semantics, living here only because it
-> needs ffmpeg, which it would need anywhere. That distinction is the whole
-> content of the "can we leave Firebase Functions" question, and the answer is
-> yes: see [`specs/future/cloudflare-migration.md`](future/cloudflare-migration.md).
+> **Nothing left here needs this runtime.** The one export that did —
+> `onOrgMembershipChanged`, Eventarc-backed, and there is no Firestore trigger
+> without Firebase — moved into the BFF on 2026-08-14 (§ 3). What remains,
+> `audioRendition`, does **not**: it is a plain HTTP endpoint with no trigger
+> semantics, living here only because it needs ffmpeg, which it would need
+> anywhere. That distinction was the whole content of the "can we leave Firebase
+> Functions" question, and the answer is yes — the only open work is finding
+> ffmpeg a home. See
+> [`specs/future/cloudflare-migration.md`](future/cloudflare-migration.md) § 9.
 
 ## 0. These are gen2 functions, which means they are Cloud Run services
 
@@ -43,13 +45,14 @@ different platform.
 
 ## 1. Directory Structure
 
-- **`/triggers`**: Event-driven functions responding to Firestore writes (`organizations.ts`).
 - **`/http`**: Plain HTTP endpoints (`audioRendition.ts`).
 - **`/services`**: Shared business logic and third-party drivers (audio rendition).
 
+`/triggers` and `/callable` are both gone — see § 3 and § 2.
+
 Note that **file names and export names differ**, and the export name is what
-gets deployed. `triggers/organizations.ts` exports `onOrgMembershipChanged`;
-`http/audioRendition.ts` exports both `audioRendition` and `telephonyAudio`.
+gets deployed: `http/audioRendition.ts` exports both `audioRendition` and
+`telephonyAudio`.
 
 ## 2. Callable Functions (`/callable`) — none, as of 2026-08-14
 
@@ -77,15 +80,29 @@ deletion of the `generatesocialvideo` Cloud Run service will fail the next
 `deploy-functions` run until someone removes it by hand. That is the guardrail
 working as designed — see § 5.
 
-## 3. Firestore Triggers (`/triggers`)
+## 3. Firestore Triggers (`/triggers`) — none, as of 2026-08-14
 
-| Trigger | Event | Purpose |
-|---------|-------|---------|
-| `onOrgMembershipChanged` | `onDocumentWritten` on `organizations/{orgId}/members/{userId}` | Rebuilds the user's `orgMemberships` map and syncs Firebase Auth custom claims from the members subcollection. |
+`/triggers` is gone. Its last export was `onOrgMembershipChanged`, an
+`onDocumentWritten` trigger on `organizations/{orgId}/members/{userId}` that
+rebuilt the user's `orgMemberships` map and Firebase Auth custom claims from the
+members subcollection.
 
-The handler derives `orgId` from the document **path**, not the `orgId` field in
-the body — path params are enforced by Firestore rules, body fields are
-client-writable (L8 defense-in-depth fix).
+It moved rather than died. The BFF performs every membership write, so it now
+does the rebuild **inline and immediately** in
+`apps/vox-pop-api/src/adapters/outbound/firebase/org-membership-sync.ts` instead
+of eventually — Phase A step 2 of
+[`specs/future/cloudflare-migration.md`](future/cloudflare-migration.md). The
+path-over-body `orgId` derivation and the grandparent-collection check came
+across intact; the role allow-list is now derived from
+`UserRecordSchema.orgMemberships` rather than hand-listed, which drops `viewer`
+(a role that schema never permitted).
+
+**The behaviour change, accepted deliberately:** the trigger fired on writes from
+any source, including a console edit. The inline call does not. Given the BFF is
+the only writer, that is a correctness improvement — but a real difference.
+
+**This is what makes `functions/` optional.** The one remaining export is a plain
+HTTP endpoint; see § 1.
 
 ### Migration History: AI Enrichment Move to BFF
 As recorded in [`docs/FEATURES.md`](../docs/FEATURES.md) and [`specs/audio-pipeline.md`](audio-pipeline.md):

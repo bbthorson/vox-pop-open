@@ -1,4 +1,4 @@
-import { APP_CONFIG } from '@vox-pop/web-api/config/app';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 
 export type PlanId = 'free' | 'creator_pro' | 'business' | 'enterprise';
 export type PlanTrack = 'individual' | 'organization';
@@ -46,7 +46,6 @@ const FEATURES = {
     basicCrm: f('Basic listener CRM'),
     audioPlayback: f('Audio playback & raw download'),
     publicProfile: f('Public profile page'),
-    socialVideoShare: f('Share video clips to social'),
     dedicatedPhone: f('Dedicated phone hotline', 'Twilio dial-in number (includes 500 call mins/mo) for listeners to call or text'),
     smsReplyBack: f('SMS reply-back from dashboard', 'Send up to 200 text replies per month straight from your inbox'),
     audioDenoising: f('Studio-quality audio denoising', 'Clean up background noise and room echo via Antiphony pipeline'),
@@ -95,7 +94,6 @@ const PLANS: Plan[] = [
             included(FEATURES.basicCrm),
             included(FEATURES.audioPlayback),
             included(FEATURES.publicProfile),
-            included(FEATURES.socialVideoShare),
         ],
     },
     {
@@ -122,7 +120,6 @@ const PLANS: Plan[] = [
             included(FEATURES.basicCrm),
             included(FEATURES.audioPlayback),
             included(FEATURES.publicProfile),
-            included(FEATURES.socialVideoShare),
             included(FEATURES.dedicatedPhone),
             included(FEATURES.smsReplyBack),
             included(FEATURES.audioDenoising),
@@ -153,7 +150,6 @@ const PLANS: Plan[] = [
             included(FEATURES.basicCrm),
             included(FEATURES.audioPlayback),
             included(FEATURES.publicProfile),
-            included(FEATURES.socialVideoShare),
             included(FEATURES.dedicatedPhone),
             included(FEATURES.smsReplyBack),
             included(FEATURES.audioDenoising),
@@ -189,7 +185,6 @@ const PLANS: Plan[] = [
             included(FEATURES.basicCrm),
             included(FEATURES.audioPlayback),
             included(FEATURES.publicProfile),
-            included(FEATURES.socialVideoShare),
             included(FEATURES.dedicatedPhone),
             included(FEATURES.smsReplyBack),
             included(FEATURES.audioDenoising),

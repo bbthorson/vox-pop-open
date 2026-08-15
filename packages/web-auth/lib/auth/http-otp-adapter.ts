@@ -38,7 +38,7 @@
  */
 
 import { z } from 'zod';
-import { api, ApiError } from '@vox-pop/web-api/client';
+import { api, ApiError } from '@vox-pop/bff-client/client';
 import {
     ok,
     err,

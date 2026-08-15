@@ -3,7 +3,7 @@ import { Check, Sparkles, Clock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '@/components/ui/card';
 import { getIndividualPlans, getOrgPlans, getPlan, type Plan } from '@/content/plans';
-import { APP_CONFIG } from '@vox-pop/web-api/config/app';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 
 type BillingCycle = 'monthly' | 'annual';
 

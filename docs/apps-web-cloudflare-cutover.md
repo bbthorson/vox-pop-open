@@ -191,7 +191,7 @@ rather than reconstructed from the dashboard.
 | Root directory | `apps/web` |
 | Build command | `npm run build:cf` |
 | Deploy command | `npx wrangler deploy` |
-| Build watch paths | `apps/web/*`, `packages/design-tokens/*`, `packages/shared/*`, `packages/ui/*`, `packages/web-api/*`, `packages/web-auth/*`, `packages/embed-ui/*` |
+| Build watch paths | `apps/web/*`, `packages/design-tokens/*`, `packages/shared/*`, `packages/ui/*`, `packages/bff-client/*`, `packages/web-auth/*`, `packages/embed-ui/*` |
 | Build variables | **none** — every `NEXT_PUBLIC_*` moved into the committed `.env.production` (#846) |
 
 **The build command is the one to get wrong.** Left at the default `npm run
@@ -244,7 +244,7 @@ Cloudflare, and the distinction is load-bearing:
 
 With `nodejs_compat` and a `compatibility_date` ≥ 2025-04-01, Workers
 auto-populates `process.env` from vars + secrets, so all the existing
-`process.env.X` reads in `packages/web-api` work unchanged. No adapter shim.
+`process.env.X` reads in `packages/bff-client` work unchanged. No adapter shim.
 
 ### Full inventory
 
@@ -313,7 +313,7 @@ that into Phase 6 alongside the already-flagged `FIREBASE_SERVER_API_KEY`.
 This is the item most likely to be silently wrong after cutover, and it is
 security-relevant.
 
-[`packages/web-api/rate-limit.ts`](../packages/web-api/rate-limit.ts) derives the
+[`packages/bff-client/rate-limit.ts`](../packages/bff-client/rate-limit.ts) derives the
 client IP by taking the entry `TRUSTED_PROXY_HOPS` positions in from the right
 of `X-Forwarded-For`. It defaults to **2**, tuned to App Hosting's exact ingress
 chain (`<client>, <GCLB 35.219.x>, <GFE 192.178.13.x>`, confirmed 2026-07-21).
@@ -443,7 +443,7 @@ only — a `jose$` alias in `apps/web/next.config.mjs`'s webpack hook, gated on
 Two things make this one nastier than it looks:
 
 - **It is not just login.** Every DPoP proof is signed through this path, and so
-  is the BFF-signed session JWT (`packages/web-api/session-verifier.ts` uses the
+  is the BFF-signed session JWT (`packages/bff-client/session-verifier.ts` uses the
   same library). Sign-in is simply where it fails first and loudest.
 - **Nothing short of workerd reproduces it.** The Node build is correct — and
   faster — on real Node, so `npm test`, a local `next build`, and the App

@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import logger from '@vox-pop/web-api/logger';
+import logger from '@vox-pop/bff-client/logger';
 
 export const prerender = false;
 

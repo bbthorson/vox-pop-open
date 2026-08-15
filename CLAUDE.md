@@ -10,6 +10,7 @@ Vox Pop is an engagement and productivity tool for content creators and podcaste
 *   **App API (BFF):** Hono (`apps/vox-pop-api`) on Cloud Run; serves `/api/v1/*` for apps/web RSC + apps/public + apps/embed + apps/telephony. It's the **app-layer composition service**: it owns Vox Pop app data (connectors, orgs, screening, notifications, per-post/per-reply app-enrichment) in Firebase, and calls the **Antiphony platform** (`api.antiphony.dev`) over HTTP for the canonical audio posts/replies/audio blobs. Spec: `specs/archive/vox-pop-bff.md`.
     *   **⚠️ `apps/core-api` + `packages/core` were DELETED in Stream 4 E2 (2026-07-14).** The open-core protocol/platform lives in the standalone [`bbthorson/antiphony`](https://github.com/bbthorson/antiphony) repo (deployed at `api.antiphony.dev`; `@antiphony/shared` published on npm) — **that repo is authoritative** for protocol/lexicon/platform work. Nothing in *this* repo calls the old `vox-pop-core-api` backend anymore, and the deployed backend has been **deleted in Firebase** — the ops decommission is complete.
 *   **Frontend (Web):** Next.js (App Router), React, Tailwind CSS, Shadcn/UI (`apps/web`). Pure HTTP client of the BFF via `serverProxy` (RSC, `VOXPOP_API_BASE_URL`) and `authenticatedApi` (browser, `NEXT_PUBLIC_VOXPOP_API_BASE_URL`).
+*   **BFF client (`packages/bff-client`, `@vox-pop/bff-client`):** the web tier's shared HTTP plumbing — `serverProxy` (RSC), the browser `client`, jose session verification, wire→view adapters, and the route helpers apps/web's remaining same-origin routes use. A **library, never deployed**; consumed from source by `apps/web`, `apps/public`, and `packages/web-auth`. Not to be confused with `@vox-pop/api` (`apps/vox-pop-api`), which is the deployed BFF this package *calls* — one is the server, one is the client. Renamed from `@vox-pop/web-api` on 2026-08-14 because that name read like a second API.
 *   **Frontend (Mobile):** `apps/mobile` — Expo consumer call-app (async voicemail + self-grooming contacts CRM), local-first op-sqlite core. The prior Expo app was removed 2026-06; this is the **Phase-0 greenfield scaffold** that replaced it (PR #748) — sync flush/pull, contact import, and audio playback are not wired yet. See `specs/future/mobile-app.md`.
 *   **Backend services:** Firebase (Auth, Firestore, Storage, Cloud Functions).
 *   **AI:** Gemini 3.1 Flash (`gemini-3.1-flash-lite-preview`, overridable via `GEMINI_MODEL`) in the Hono BFF (`apps/vox-pop-api`). Handles transcription, sentiment analysis, AI summaries, energy/engagement scoring, and tagging.
@@ -42,7 +43,7 @@ config is committed at `apps/web/.env.development`.
 npm run test                                    # every workspace suite (what CI runs)
 npm run test -w @vox-pop/web                    # all web tests
 npm run test -w @vox-pop/api                    # all BFF tests
-npm run test -w @vox-pop/web-api                # serverProxy / client / transport
+npm run test -w @vox-pop/bff-client                # serverProxy / client / transport
 npm run test -w @vox-pop/web -- src/path/to/foo.test.ts   # single file
 npm run test:e2e -w @vox-pop/web                # Playwright e2e
 ```
@@ -97,18 +98,18 @@ App-layer changes go here; canonical protocol/lexicon/platform changes go in the
 ### apps/web → BFF Bridge (serverProxy + authenticatedApi)
 
 - **RSC** components MUST go through `serverProxy`
-  (`packages/web-api/server-proxy.ts` → `server-proxy-http.ts`), which HTTP-calls
+  (`packages/bff-client/server-proxy.ts` → `server-proxy-http.ts`), which HTTP-calls
   the BFF's `/api/v1/*` with the session cookie forwarded as a Bearer header, and
   adapts the BFF's Antiphony-composed wire shapes to `PromptView`/`ReplyView`.
   Base is `VOXPOP_API_BASE_URL` — **required**, no fallback (E2). `getCached*`
   methods wrap calls in React `cache()` for request-scoped dedup.
-- **Browser** components go through `authenticatedApi` (`packages/web-api/client.ts`
+- **Browser** components go through `authenticatedApi` (`packages/bff-client/client.ts`
   → base `NEXT_PUBLIC_VOXPOP_API_BASE_URL`). The browser hooks adapt the same wire
-  shapes via `packages/web-api/bff-reads.ts`.
+  shapes via `packages/bff-client/bff-reads.ts`.
 
 **apps/web remaining same-origin v1 routes** (`apps/web/src/app/api/v1/`): only
 `auth/session`, the `atproto/*` OAuth cluster, and `csp-report/` — everything else
-is on the BFF. See `SAME_ORIGIN_PATHS` in `packages/web-api/client.ts`.
+is on the BFF. See `SAME_ORIGIN_PATHS` in `packages/bff-client/client.ts`.
 
 ### Data Model (Record / View / Enrichment)
 

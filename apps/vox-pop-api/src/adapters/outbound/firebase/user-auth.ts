@@ -166,3 +166,38 @@ export async function setActiveOrgClaims(
         orgs,
     });
 }
+
+/**
+ * Mirror a rebuilt membership map into the user's org claims, dropping
+ * `currentOrg` if this change removed the membership backing it.
+ *
+ * The sibling of {@link setActiveOrgClaims}: that one is the org-SWITCH path,
+ * where the caller names the org to activate. This is the MEMBERSHIP-CHANGED
+ * path, where the new active org is whatever the old one still validates to —
+ * so the decision needs the existing claim, and belongs next to the read.
+ *
+ * Lives here rather than in `org-membership-sync.ts` because the Firebase Auth
+ * SDK is confined to this module (`vox-pop/no-firebase-data-access` enforces
+ * it). That boundary is what lets § 7 of the Cloudflare migration replace Auth
+ * without touching the membership logic that calls this.
+ *
+ * @returns `false` when no auth record exists for `uid` — nothing was written.
+ */
+export async function syncOrgClaims(
+    uid: string,
+    orgs: Record<string, string>,
+): Promise<boolean> {
+    const auth = getAdminAuth();
+    const existingUser = await auth.getUser(uid).catch(() => null);
+    if (!existingUser) return false;
+
+    const existingClaims = existingUser.customClaims || {};
+    const currentOrg = existingClaims.currentOrg as string | undefined;
+
+    await auth.setCustomUserClaims(uid, {
+        ...existingClaims,
+        currentOrg: currentOrg && orgs[currentOrg] ? currentOrg : null,
+        orgs,
+    });
+    return true;
+}

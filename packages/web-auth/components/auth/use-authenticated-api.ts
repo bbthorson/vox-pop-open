@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
-import { createAuthenticatedApi, type AuthenticatedApi } from '@vox-pop/web-api/authenticated-client';
+import { createAuthenticatedApi, type AuthenticatedApi } from '@vox-pop/bff-client/authenticated-client';
 import { useAuthAdapter } from './auth-adapter-scope';
 
 /**

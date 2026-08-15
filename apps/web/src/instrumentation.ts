@@ -1,14 +1,14 @@
 import type { Instrumentation } from 'next';
 import { reportError } from 'shared/observability/report-error';
-import { setRouteResolver } from '@vox-pop/web-api/server-proxy-timing';
-import { setBearerTokenResolver } from '@vox-pop/web-api/server-proxy-http';
-import { SESSION_COOKIE_NAME } from '@vox-pop/web-api/constants';
+import { setRouteResolver } from '@vox-pop/bff-client/server-proxy-timing';
+import { setBearerTokenResolver } from '@vox-pop/bff-client/server-proxy-http';
+import { SESSION_COOKIE_NAME } from '@vox-pop/bff-client/constants';
 import { installRedirectErrorShim } from '@/lib/atproto/redirect-error-shim';
 
 /**
  * Teach `serverProxy`'s timing logs how to label the current route.
  *
- * `next/headers` is Next-only, so it cannot live in `packages/web-api` — that
+ * `next/headers` is Next-only, so it cannot live in `packages/bff-client` — that
  * package is shared with apps/public, which is Astro on Cloudflare Workers, and
  * the static import dragged Next's request-async-storage runtime into its Worker
  * bundle (and broke any build that did not install `next`). The read belongs

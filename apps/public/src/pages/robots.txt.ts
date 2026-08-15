@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { APP_CONFIG } from '@vox-pop/web-api/config/app';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 
 export const prerender = true;
 

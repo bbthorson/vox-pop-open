@@ -100,7 +100,7 @@ const nextConfig = {
     //
     // That took out Bluesky login on the Worker (every DPoP proof is signed
     // this way, so `authorize-login` 502'd on every handle) and it sits on the
-    // session path too — `packages/web-api/session-verifier.ts` verifies the
+    // session path too — `packages/bff-client/session-verifier.ts` verifies the
     // BFF-signed session JWT through the same library.
     //
     // Note this is invisible to a local `next build`, to `npm test`, and to the

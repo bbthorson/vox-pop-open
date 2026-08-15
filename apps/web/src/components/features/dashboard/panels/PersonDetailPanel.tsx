@@ -18,7 +18,7 @@ import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authe
 import { NotesField } from '../NotesField';
 import { DisplayNameField } from '../DisplayNameField';
 import { personLabel } from '@/lib/person-label';
-import { adaptPromptPage, adaptReplyPage } from '@vox-pop/web-api/bff-reads';
+import { adaptPromptPage, adaptReplyPage } from '@vox-pop/bff-client/bff-reads';
 import type { EnrichedReplier, ReplyView } from 'shared/types/views';
 
 interface ReplyFeedPage {

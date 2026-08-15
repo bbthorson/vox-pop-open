@@ -164,7 +164,7 @@ New route in `apps/vox-pop-api` that reuses the legacy path the dashboard's
 1. Call Antiphony `GET /api/v1/posts?rootAuthor=<viewer>&limit=&cursor=`
    (acting-actor = viewer).
 2. Map each `AudioPostView` (reply) → composed reply shape via the
-   [`antiphonyReplyToReplyView`](../packages/web-api/antiphony-view-adapter.ts)
+   [`antiphonyReplyToReplyView`](../packages/bff-client/antiphony-view-adapter.ts)
    adapter (already written for the F5 slice).
 3. Merge Vox Pop app-enrichment + apply filters (see caveat).
 4. Return `{ success: true, data: { items, nextCursor } }`.
@@ -181,7 +181,7 @@ degradation in the route comment.
 ### B2 — serverProxy `getFeed` → BFF branch
 
 Add a `bffBase()` branch to `httpImpl.replies.getFeed`
-(`packages/web-api/server-proxy-http.ts`), exactly like the three F5 methods:
+(`packages/bff-client/server-proxy-http.ts`), exactly like the three F5 methods:
 when `VOXPOP_API_BASE_URL` is set, hit the BFF feed endpoint and map; else the
 legacy core-api `/replies/feed`. Fetch the wire shape
 (`{ items: AudioPostView[], nextCursor }`), map through

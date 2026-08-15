@@ -17,8 +17,8 @@ import { useReplyStatusMutation } from '@/hooks/use-reply-status';
 import { useClearUnreadBadgeOnMount, useReplyRead } from '@/hooks/use-reply-read';
 import { useUrlSyncedSelection } from '@/hooks/use-url-synced-selection';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
-import { adaptReply } from '@vox-pop/web-api/bff-reads';
-import { ApiError } from '@vox-pop/web-api/client';
+import { adaptReply } from '@vox-pop/bff-client/bff-reads';
+import { ApiError } from '@vox-pop/bff-client/client';
 import { Skeleton } from '@vox-pop/ui/components/ui/skeleton';
 import type { PromptView, ReplyView } from 'shared/types/views';
 

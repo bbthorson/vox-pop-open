@@ -7,7 +7,7 @@ import { unwrapEnvelope } from './envelope';
 /**
  * Audio upload from the device, through the BFF's `POST /api/v1/audio/upload`.
  *
- * The mobile counterpart to `packages/web-api/upload-audio.ts`, which the import
+ * The mobile counterpart to `packages/bff-client/upload-audio.ts`, which the import
  * firewall blocks from being reused here (`eslint.config.mjs`): that module
  * takes a `Blob`, and React Native has no Blob backed by a file. It has a URI.
  *

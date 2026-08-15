@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import type { ReplyView } from 'shared/types/views';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
-import { adaptReplyPage } from '@vox-pop/web-api/bff-reads';
+import { adaptReplyPage } from '@vox-pop/bff-client/bff-reads';
 import { useAuthedInfiniteQuery } from '@/hooks/use-authed-query';
 import {
     replyFeedFilterKey,

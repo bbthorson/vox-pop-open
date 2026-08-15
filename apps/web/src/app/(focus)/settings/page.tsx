@@ -1,4 +1,4 @@
-import { serverProxy } from '@vox-pop/web-api/server-proxy';
+import { serverProxy } from '@vox-pop/bff-client/server-proxy';
 import { requireSession } from '@/lib/auth/require-session';
 import { requireProfile } from '@/lib/auth/require-profile';
 import SettingsHub from '@/components/features/user/settings/SettingsHub';

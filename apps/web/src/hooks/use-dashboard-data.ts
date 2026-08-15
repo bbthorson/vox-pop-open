@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
-import { adaptPrompt, adaptPromptPage, adaptReplyPage } from '@vox-pop/web-api/bff-reads';
+import { adaptPrompt, adaptPromptPage, adaptReplyPage } from '@vox-pop/bff-client/bff-reads';
 import { useAuthedInfiniteQuery, useAuthedQuery } from '@/hooks/use-authed-query';
 
 /**

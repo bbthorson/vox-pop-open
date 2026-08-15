@@ -52,7 +52,7 @@
   //
   // The compatibility_date also has to be >= 2025-04-01 for Workers to
   // auto-populate `process.env` from vars + secrets, which is what lets the
-  // existing `process.env.X` reads in packages/web-api work unchanged.
+  // existing `process.env.X` reads in packages/bff-client work unchanged.
   "compatibility_date": "2026-01-14",
   "compatibility_flags": ["nodejs_compat"],
 
@@ -110,7 +110,7 @@
     //
     // `"cf"` switches rate-limit.ts to `CF-Connecting-IP`, which the edge sets
     // and overwrites. It is opt-in rather than auto-detected on purpose — see
-    // the CLIENT_IP_SOURCE doc comment in packages/web-api/rate-limit.ts for why
+    // the CLIENT_IP_SOURCE doc comment in packages/bff-client/rate-limit.ts for why
     // a "fall back to CF-Connecting-IP when XFF is missing" rule would be a
     // bypass while the App Hosting origin is still directly reachable.
     "CLIENT_IP_SOURCE": "cf",

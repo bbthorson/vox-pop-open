@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { requireSession } from '@/lib/auth/require-session';
-import { serverProxy } from '@vox-pop/web-api/server-proxy';
+import { serverProxy } from '@vox-pop/bff-client/server-proxy';
 import { getRedirectPath } from '@/lib/navigation';
 import OnboardingFlow from '@/components/features/onboarding/OnboardingFlow';
 

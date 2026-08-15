@@ -2,7 +2,7 @@ import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 
 /**
- * ESLint config for `@vox-pop/web-api`.
+ * ESLint config for `@vox-pop/bff-client`.
  *
  * Invariants (see specs/apps-public-split.md):
  *  - **Firebase-free**: this is the shared core-api HTTP/data layer for BOTH
@@ -33,7 +33,7 @@ export default [
                 patterns: [
                     {
                         group: ["firebase", "firebase/*", "firebase-admin", "firebase-admin/*"],
-                        message: "@vox-pop/web-api must stay Firebase-free — authenticated callers pass a token-getter (AuthPort). Firebase bindings live in @vox-pop/web-auth or the apps. See specs/apps-public-split.md."
+                        message: "@vox-pop/bff-client must stay Firebase-free — authenticated callers pass a token-getter (AuthPort). Firebase bindings live in @vox-pop/web-auth or the apps. See specs/apps-public-split.md."
                     },
                     {
                         group: [
@@ -42,7 +42,7 @@ export default [
                             "@vox-pop/web", "@vox-pop/web/*",
                             "@vox-pop/web-auth", "@vox-pop/web-auth/*",
                         ],
-                        message: "@vox-pop/web-api must not import from apps/* or @vox-pop/web-auth — it is the lower layer that web-auth and the apps depend on. See specs/apps-public-split.md § Gotcha 1."
+                        message: "@vox-pop/bff-client must not import from apps/* or @vox-pop/web-auth — it is the lower layer that web-auth and the apps depend on. See specs/apps-public-split.md § Gotcha 1."
                     }
                 ]
             }],

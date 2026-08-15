@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
-import { serverProxy } from '@vox-pop/web-api/server-proxy';
-import { APP_CONFIG } from '@vox-pop/web-api/config/app';
+import { serverProxy } from '@vox-pop/bff-client/server-proxy';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 
 /**
  * Sitemap for the public capture surface. Ported from the Next

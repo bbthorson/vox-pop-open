@@ -46,24 +46,26 @@ Measured against the tree on 2026-08-14, after the social-video deletion of the
 same day. **Re-measure before trusting any of these numbers** — they are the
 whole basis for the schedule, and they have moved twice already.
 
-### `functions/` — two endpoints, and only one needs Firebase
+### `functions/` — one endpoint left, and it does not need Firebase
 
 | Export | File | Needs a Firebase runtime? |
 |---|---|---|
-| `onOrgMembershipChanged` | `triggers/organizations.ts` | **Yes.** Eventarc-backed Firestore trigger. There is no such thing without Firestore. |
+| ~~`onOrgMembershipChanged`~~ | ~~`triggers/organizations.ts`~~ | **Was yes** — Eventarc-backed Firestore trigger, and there is no such thing without Firestore. **Folded into the BFF 2026-08-14** (Phase A step 2); `/triggers` is gone. |
 | `audioRendition` + `telephonyAudio` | `http/audioRendition.ts` | **No.** A plain HTTP GET with no trigger semantics. It lives here because it needs ffmpeg, which it would need anywhere. |
 
-That is the entire answer to "do we have to keep using Firebase Functions." No.
-One of the two is a trigger we are choosing to keep as a trigger, and it stops
-being one the moment its data leaves Firestore (§ 4, Phase B).
+That is the entire answer to "do we have to keep using Firebase Functions." No —
+and after Phase A step 2 it is no longer even a judgement call: the one export
+that genuinely required the runtime is gone, and what remains is an HTTP handler
+with an ffmpeg dependency. The residual question is § 9's, about where ffmpeg
+runs, not about Firebase.
 
 > **What is actually deployed** (`gcloud run services list --project vox-pop-simple`,
 > 2026-08-14) differs from the source tree in two ways that matter here:
 >
 > | Service | Region | Last deployed |
 > |---|---|---|
-> | `generatesocialvideo` | us-central1 | 2026-06-02 — **deleted by hand, Phase A** |
-> | `onorgmembershipchanged` | us-central1 | 2026-06-02 |
+> | ~~`generatesocialvideo`~~ | us-central1 | **Deleted 2026-08-14.** |
+> | `onorgmembershipchanged` | us-central1 | 2026-06-02 — **source deleted 2026-08-14; the service still needs deleting by hand** (see Phase A step 2) |
 > | `telephonyaudio` | us-central1 | 2026-07-30 |
 > | `vox-pop-api` | us-east4 | current |
 > | `vox-pop-telephony` | us-east4 | current |
@@ -179,25 +181,57 @@ Phase 6 soak is still running. **C and D must wait for it.**
 
 ### Phase A — finish emptying `functions/` (days)
 
-1. ~~Delete the social-video callable.~~ **Done 2026-08-14.** Left one chore:
-   the deploy workflow runs without `--force`, so `generatesocialvideo` must be
-   deleted by hand before `deploy-functions` goes green —
-   `gcloud run services delete generatesocialvideo --project vox-pop-simple --region us-central1`.
-2. **Fold `onOrgMembershipChanged` into the BFF.** The trigger rebuilds a user's
-   `orgMemberships` map and syncs custom claims after any write to
-   `organizations/{orgId}/members/{userId}`. The BFF performs those writes
-   (`organizations-dependencies.ts`), so it can do the rebuild inline and
-   transactionally instead of eventually. This deletes the only genuine reason
-   `functions/` exists.
-   - *Behaviour change to accept deliberately:* the trigger currently catches
-     writes from any source, including a console edit. Inline handling does not.
-     Given the BFF is the only writer, that is a correctness improvement, but it
-     should be a conscious one.
+1. ~~Delete the social-video callable.~~ **Done 2026-08-14.** The
+   `generatesocialvideo` Cloud Run service was deleted by hand the same day
+   (the deploy workflow runs without `--force`, so it would otherwise have kept
+   `deploy-functions` red). Nothing left here.
+2. ~~**Fold `onOrgMembershipChanged` into the BFF.**~~ **Done 2026-08-14.** The
+   rebuild now runs inline in
+   [`org-membership-sync.ts`](../../apps/vox-pop-api/src/adapters/outbound/firebase/org-membership-sync.ts),
+   called from the four membership write paths in
+   `organizations-dependencies.ts` (org creation, `saveMember`,
+   `updateMemberRole`, `deleteMember`). The Firebase Auth half went into
+   `user-auth.ts` as `syncOrgClaims`, because the
+   `vox-pop/no-firebase-data-access` ESLint rule confines the Auth SDK to that
+   module — a boundary § 7 depends on.
+   - *Behaviour change accepted deliberately:* the trigger caught writes from
+     any source, including a console edit. The inline call does not. The BFF is
+     the only writer, so this is a correctness improvement.
+   - *Not transactional, and cannot be.* Firebase Auth is not enrolled in a
+     Firestore transaction, and the sync reads back the member docs it
+     summarizes — which a transaction cannot see mid-flight. It runs after the
+     write commits, awaited. "Inline and immediate" rather than "eventual" is
+     the real gain.
+   - *Still best-effort.* Failures log and swallow, as the trigger did: the
+     membership write has already committed, so rejecting would fail the
+     caller's request for something that did happen. The residual risk is
+     unchanged from the trigger — a failed sync on member REMOVAL leaves a
+     stale `orgs` claim until the next membership change. This is why claims are
+     a cache and routes authorize off `getMemberRole`. **Worth revisiting** if
+     claims ever become authoritative.
+   - *One latent bug fixed in passing:* the trigger's hand-written `VALID_ROLES`
+     admitted `viewer`, which `UserRecordSchema.orgMemberships`
+     (`enum(['owner','admin','member'])`) rejects — so a viewer membership wrote
+     a map that fails validation on read. The allow-list is now derived from
+     that schema. Unreachable today (no writer creates viewer members), but the
+     two can no longer drift.
+   - **Deploy ordering.** Ship the BFF *before* removing the trigger from a
+     deployed `functions/`. Both are idempotent — they compute the same map from
+     the same source — so an overlap window is harmless, whereas the reverse
+     order leaves a gap with no writer. The trigger's source is already deleted
+     here, so the deployed `onorgmembershipchanged` Cloud Run service now needs
+     the same by-hand deletion `generatesocialvideo` got:
+     `gcloud run services delete onorgmembershipchanged --project vox-pop-simple --region us-central1`.
 3. **Move `audioRendition` to a container.** See § 9. Once it lands elsewhere,
    delete `functions/`, `deploy-functions.yml`, `functions/scripts/`, and the
    `functions` stanza in `firebase.json`.
 
 **Exit:** `functions/` does not exist. One deploy system retired.
+
+**Where this stands:** steps 1 and 2 are done, so `functions/` is down to a
+single plain HTTP endpoint and **nothing left in it needs a Firebase runtime**.
+Step 3 is the whole remainder, and it is the ffmpeg question in § 9 — not a
+Firebase question at all.
 
 ### Phase B — telephony to a Worker (days)
 
@@ -280,7 +314,7 @@ which stay exactly as they are — see the note at the end of this section.
 | `organizations/{orgId}` | `organizations` | |
 | `organizations/{orgId}/members/{uid}` | `organization_members` | PK `(org_id, uid)`. **This is the `collectionGroup` query** — "every membership for this user" becomes `WHERE uid = $1`, and the path-vs-body `orgId` defense in the trigger becomes structurally impossible. |
 | `organizations/{orgId}/invites/{id}` | `organization_invites` | |
-| `users/{uid}.orgMemberships` (denormalized map) | **delete** | It exists because Firestore cannot join. Postgres can. This is the clearest single win in the mapping, and it removes the thing `onOrgMembershipChanged` was maintaining. |
+| `users/{uid}.orgMemberships` (denormalized map) | **delete** | It exists because Firestore cannot join. Postgres can. This is the clearest single win in the mapping. **Nothing in the tree reads this field today** (verified 2026-08-14 — only the schema declares it and `org-membership-sync.ts` writes it), so the port is a deletion, not a migration. |
 
 ### App state and enrichment
 
@@ -354,7 +388,7 @@ because this is where `handles` uniqueness and org membership live.
 |---|---|---|
 | `user-profile-read.ts` | 191 | `users`, `handles` |
 | `user-identity-write.ts` | 441 | `users`, `handles`, `organizations`. The largest file and the trickiest: handle reservation is a transaction today and stays one, but a `UNIQUE` constraint does most of the work the reservation doc was doing. |
-| `organizations-dependencies.ts` | 272 | `organizations`, `organization_members`, `organization_invites`. Absorbs `onOrgMembershipChanged` (Phase A step 2) and drops the denormalized `orgMemberships` map. |
+| `organizations-dependencies.ts` | 272 | `organizations`, `organization_members`, `organization_invites`. Already absorbed `onOrgMembershipChanged` (Phase A step 2, done) — so this port also deletes `org-membership-sync.ts`'s Firestore half and the denormalized `orgMemberships` map, replacing the `collectionGroup` rebuild with a `WHERE uid = $1` join. |
 | `user-auth.ts` | 168 | § 7 — Firebase Auth, not Firestore. Port last. |
 
 The six shim files (`*-service.ts`, 10–15 lines each) are re-exports and follow
@@ -372,7 +406,7 @@ whatever they wrap.
   Ed25519 session JWTs with `jose`, publishes a JWKS ring at
   `/.well-known/jwks.json`, and supports rotation by `kid` without a coordinated
   redeploy.
-- [`session-verifier.ts`](../../packages/web-api/session-verifier.ts) verifies
+- [`session-verifier.ts`](../../packages/bff-client/session-verifier.ts) verifies
   via `createRemoteJWKSet` with no network I/O on the RSC hot path.
 - Refresh-token rotation with reuse detection is in `refresh-tokens.ts`.
 - There are **zero live `createSessionCookie` calls.** Every remaining mention is

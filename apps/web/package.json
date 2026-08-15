@@ -27,7 +27,7 @@
     "@vox-pop/embed-ui": "*",
     "@vox-pop/shared": "*",
     "@vox-pop/ui": "*",
-    "@vox-pop/web-api": "*",
+    "@vox-pop/bff-client": "*",
     "@vox-pop/web-auth": "*",
     "date-fns": "^3.6.0",
     "framer-motion": "^11.15.0",

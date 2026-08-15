@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
-vi.mock('@vox-pop/web-api/config/app', () => ({
+vi.mock('@vox-pop/bff-client/config/app', () => ({
   APP_CONFIG: { BASE_URL: 'https://voxpop.app', NAME: 'VoxPop' },
 }));
 

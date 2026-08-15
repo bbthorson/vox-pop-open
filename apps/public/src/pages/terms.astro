@@ -4,7 +4,7 @@ export const prerender = true;
 import MarketingLayout from '@/layouts/MarketingLayout.astro';
 import { Section } from '@/components/layout/Section';
 import { Container } from '@/components/layout/Container';
-import { APP_CONFIG } from '@vox-pop/web-api/config/app';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 ---
 
 <MarketingLayout title={`Terms of Service | ${APP_CONFIG.NAME}`} description={`The terms that govern your use of ${APP_CONFIG.NAME}.`}>

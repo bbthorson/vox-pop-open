@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { rateLimit, RATE_LIMITS } from '@vox-pop/web-api/rate-limit';
-import { jsonError } from '@vox-pop/web-api/route-envelope';
+import { rateLimit, RATE_LIMITS } from '@vox-pop/bff-client/rate-limit';
+import { jsonError } from '@vox-pop/bff-client/route-envelope';
 import { reportError } from 'shared/observability/report-error';
 
 /**

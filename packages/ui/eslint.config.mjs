@@ -14,7 +14,7 @@ import voxPop from "../../eslint-rules/index.mjs";
  *     an accidental `next/link` here compiles fine locally and only breaks the
  *     day a non-Next consumer (apps/embed, Vite) picks the package up.
  *   - No Firebase imports. Auth and data belong to @vox-pop/web-auth and
- *     @vox-pop/web-api; a primitive that reads Firebase is not presentational.
+ *     @vox-pop/bff-client; a primitive that reads Firebase is not presentational.
  *   - No data fetching. Components take props; callers do the fetching.
  *   - No apps/* or `@/*` path imports — ui is upstream of every app and can't
  *     reach back.
@@ -83,8 +83,8 @@ export default [
                                 "firebase/*",
                                 "firebase-admin",
                                 "firebase-admin/*",
-                                "@vox-pop/web-api",
-                                "@vox-pop/web-api/*",
+                                "@vox-pop/bff-client",
+                                "@vox-pop/bff-client/*",
                                 "@vox-pop/web-auth",
                                 "@vox-pop/web-auth/*",
                                 "@/*",

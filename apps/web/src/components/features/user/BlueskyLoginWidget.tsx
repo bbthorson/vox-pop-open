@@ -9,7 +9,7 @@ import { useAuthAdapter, useAuthState } from '@vox-pop/web-auth/components/auth/
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import type { ProfileView } from 'shared/types/views';
 import { getRedirectPath } from '@/lib/navigation';
-import { api, ApiError } from '@vox-pop/web-api/client';
+import { api, ApiError } from '@vox-pop/bff-client/client';
 
 // Validate redirect URLs: only allow relative paths to prevent open redirects.
 // Absolute URLs (even https://) are rejected because an attacker could craft

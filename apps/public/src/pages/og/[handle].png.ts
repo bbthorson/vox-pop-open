@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { serverProxy } from '@vox-pop/web-api/server-proxy';
+import { serverProxy } from '@vox-pop/bff-client/server-proxy';
 import { getInitials } from '@vox-pop/ui/lib/utils/get-initials';
 import { reportError } from 'shared/observability/report-error';
 import { profileCard, fallbackCard } from '@/lib/og/cards';

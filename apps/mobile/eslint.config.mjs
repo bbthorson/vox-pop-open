@@ -9,7 +9,7 @@ import voxPop from '../../eslint-rules/index.mjs';
  * Beyond the usual TS/hooks rules, this file carries the **import firewall**
  * that makes source-importing from `packages/*` safe.
  *
- * `tsconfig.json` maps `@vox-pop/web-api/*`, `@vox-pop/web-auth/*` and
+ * `tsconfig.json` maps `@vox-pop/bff-client/*`, `@vox-pop/web-auth/*` and
  * `@vox-pop/ui/*` so mobile can reuse the pure, platform-agnostic halves of
  * those packages — the Zod view adapters, the auth port, `get-initials`. Those
  * mappings are wide because TypeScript path mapping has no way to expose one
@@ -100,9 +100,9 @@ const bannedPaths = [
             '@vox-pop/embed-ui is DOM-only (it renders into an iframe). The one piece mobile wants — ListenDot playback — is rebuilt on expo-audio in src/hooks/use-audio-player.ts.',
     },
     {
-        name: '@vox-pop/web-api',
+        name: '@vox-pop/bff-client',
         message:
-            "The @vox-pop/web-api index re-exports the Next-only server modules. Import the pure adapters by path: '@vox-pop/web-api/bff-reads' or '@vox-pop/web-api/antiphony-view-adapter'.",
+            "The @vox-pop/bff-client index re-exports the Next-only server modules. Import the pure adapters by path: '@vox-pop/bff-client/bff-reads' or '@vox-pop/bff-client/antiphony-view-adapter'.",
     },
     {
         name: '@vox-pop/web-auth',
@@ -144,23 +144,23 @@ const bannedPatterns = [
     },
     {
         group: [
-            '@vox-pop/web-api/client',
-            '@vox-pop/web-api/authenticated-client',
-            '@vox-pop/web-api/config/app',
-            '@vox-pop/web-api/constants',
-            '@vox-pop/web-api/server-*',
-            '@vox-pop/web-api/session-*',
-            '@vox-pop/web-api/auth-helper',
-            '@vox-pop/web-api/logger',
-            '@vox-pop/web-api/rate-limit',
-            '@vox-pop/web-api/security',
-            '@vox-pop/web-api/route-envelope',
-            '@vox-pop/web-api/protectedRoute',
-            '@vox-pop/web-api/withErrorHandler',
-            '@vox-pop/web-api/upload-audio',
+            '@vox-pop/bff-client/client',
+            '@vox-pop/bff-client/authenticated-client',
+            '@vox-pop/bff-client/config/app',
+            '@vox-pop/bff-client/constants',
+            '@vox-pop/bff-client/server-*',
+            '@vox-pop/bff-client/session-*',
+            '@vox-pop/bff-client/auth-helper',
+            '@vox-pop/bff-client/logger',
+            '@vox-pop/bff-client/rate-limit',
+            '@vox-pop/bff-client/security',
+            '@vox-pop/bff-client/route-envelope',
+            '@vox-pop/bff-client/protectedRoute',
+            '@vox-pop/bff-client/withErrorHandler',
+            '@vox-pop/bff-client/upload-audio',
         ],
         message:
-            'These are the server/browser-coupled halves of @vox-pop/web-api — Next request handlers, cookie sessions, the NEXT_PUBLIC_* config reader, and a Blob-taking uploader React Native cannot satisfy. Mobile has its own transport (src/lib/api-client.ts), config (src/config/app.ts) and uploader (src/lib/upload-audio.ts). Only bff-reads and antiphony-view-adapter are importable.',
+            'These are the server/browser-coupled halves of @vox-pop/bff-client — Next request handlers, cookie sessions, the NEXT_PUBLIC_* config reader, and a Blob-taking uploader React Native cannot satisfy. Mobile has its own transport (src/lib/api-client.ts), config (src/config/app.ts) and uploader (src/lib/upload-audio.ts). Only bff-reads and antiphony-view-adapter are importable.',
     },
 ];
 

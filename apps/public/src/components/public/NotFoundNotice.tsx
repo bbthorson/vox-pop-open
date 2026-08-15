@@ -1,5 +1,5 @@
 import { EditorialNotice, EDITORIAL_NOTICE_ACTION_CLASS } from './EditorialNotice';
-import { APP_CONFIG } from '@vox-pop/web-api/config/app';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 
 export function NotFoundNotice() {
   return (

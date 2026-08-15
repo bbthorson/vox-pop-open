@@ -6,7 +6,7 @@ import { Button } from "@vox-pop/ui/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@vox-pop/ui/components/ui/alert";
 import { Loader2, AlertCircle, CheckCircle2 } from "lucide-react";
 import AuthPageLayout from "@/components/layout/AuthPageLayout";
-import { api, ApiError } from '@vox-pop/web-api/client';
+import { api, ApiError } from '@vox-pop/bff-client/client';
 
 /**
  * The two seeded fixtures, and why there are two: a paid gate has a free path

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import logger from '@vox-pop/web-api/logger';
-import { rateLimit, RATE_LIMITS } from '@vox-pop/web-api/rate-limit';
+import logger from '@vox-pop/bff-client/logger';
+import { rateLimit, RATE_LIMITS } from '@vox-pop/bff-client/rate-limit';
 
 // Truncate strings to prevent log injection / storage abuse
 const sanitize = (val: unknown, maxLen = 500): string => {

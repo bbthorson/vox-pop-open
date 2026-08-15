@@ -12,7 +12,18 @@ import "./admin";
 // Its last client (`apps/web` `use-video-generation.ts`) was already gone, so
 // nothing had called it for some time. Video stays an app-tier concern if it
 // comes back — see `docs/features.yaml` § `enrichment.social-video`.
-export * from "./triggers/organizations";
+// `onOrgMembershipChanged` was folded into the BFF 2026-08-14 — Phase A step 2
+// of specs/future/cloudflare-migration.md. It rebuilt a user's `orgMemberships`
+// map and org custom claims after any write to
+// `organizations/{orgId}/members/{userId}`; the BFF performs every one of those
+// writes, so it now does the rebuild inline and immediately
+// (`adapters/outbound/firebase/org-membership-sync.ts`) instead of eventually.
+//
+// That was the last export here needing a Firebase runtime — it was an
+// Eventarc-backed Firestore trigger, and there is no such thing without
+// Firestore. What remains is a plain HTTP GET that lives here only because it
+// needs ffmpeg, which it would need anywhere.
+//
 // Exports BOTH `audioRendition` (canonical) and `telephonyAudio` (the alias
 // Twilio's `<Play>` URLs still point at). See that file for why the old name
 // has to survive the rename.

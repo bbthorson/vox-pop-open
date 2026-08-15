@@ -8,7 +8,7 @@ import { describeAuthError } from '@vox-pop/web-auth/lib/auth/auth-error-message
 import { usePhoneOtpFlow } from '@vox-pop/web-auth/components/auth/use-phone-otp-flow';
 import { PhoneInput } from '@vox-pop/web-auth/components/auth/PhoneInput';
 import { formatPhone } from '@vox-pop/web-auth/lib/phone-format';
-import { APP_CONFIG } from '@vox-pop/web-api/config/app';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import { OtpInput } from './OtpInput';
 import { Button } from '@vox-pop/ui/components/ui/button';
 

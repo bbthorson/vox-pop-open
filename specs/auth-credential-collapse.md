@@ -170,7 +170,7 @@ Each is independently shippable, and the verifier accepts both flavors
 throughout 1–3, so no phase logs anyone out.
 
 - **Phase 0 — stop the loop. ✅ 2026-08-12.** `decideSession` in
-  `packages/web-api/session-policy.ts`; middleware validates rather than sniffs,
+  `packages/bff-client/session-policy.ts`; middleware validates rather than sniffs,
   clears all three cookies on a real redirect response, and shows a refreshed
   JWT to the render that triggered it; login widget refuses to bounce twice.
   Independent of everything below and correct regardless of how § 3 resolves.

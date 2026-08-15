@@ -72,7 +72,7 @@ const config = [
     // `{ success, data }` / `{ success: false, error }` shape core-api uses, so
     // `api.postData()` / `unwrapEnvelope()` work uniformly across origins.
     // Routes build responses via `jsonData` / `jsonError`
-    // (`@vox-pop/web-api/route-envelope`); a deliberately raw body assigns to a
+    // (`@vox-pop/bff-client/route-envelope`); a deliberately raw body assigns to a
     // variable first (the rule only inspects inline literals). See
     // Architecture Drift #4, archived to
     // docs/archive/tech-debt-resolved-2026H1.md.

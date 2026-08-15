@@ -55,6 +55,13 @@ export default defineConfig({
             '@vox-pop/ui': path.resolve(__dirname, '../../packages/ui/src'),
             '@vox-pop/shared': path.resolve(__dirname, '../../packages/shared'),
             'shared': path.resolve(__dirname, '../../packages/shared'),
+            // Ditto — and load-bearing for subpath imports like
+            // `@vox-pop/bff-client/config/app`. The package is consumed from
+            // source (`main: index.ts`, no `exports` map), so without this the
+            // subpath only resolves through the workspace symlink in the
+            // repo-root node_modules, which is keyed to a single checkout.
+            '@vox-pop/bff-client': path.resolve(__dirname, '../../packages/bff-client'),
+            '@vox-pop/web-auth': path.resolve(__dirname, '../../packages/web-auth'),
         },
     },
 });

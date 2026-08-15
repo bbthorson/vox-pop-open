@@ -138,7 +138,7 @@ of the palette flip together.
 
 ## Import firewall
 
-`tsconfig.json` maps `@vox-pop/web-api/*`, `@vox-pop/web-auth/*` and
+`tsconfig.json` maps `@vox-pop/bff-client/*`, `@vox-pop/web-auth/*` and
 `@vox-pop/ui/*` so mobile can **source-import the pure, platform-agnostic
 halves** of those packages instead of re-deriving them. That's the whole point:
 the Zod view adapters track Antiphony's wire shape, and a hand-rolled copy drifts
@@ -155,7 +155,7 @@ permission to import anything under it.** This is the allowlist:
 
 | Importable | What it gives you |
 |---|---|
-| `@vox-pop/web-api/bff-reads`, `.../antiphony-view-adapter` | BFF wire shapes → `PromptView`/`ReplyView`. Pure Zod. |
+| `@vox-pop/bff-client/bff-reads`, `.../antiphony-view-adapter` | BFF wire shapes → `PromptView`/`ReplyView`. Pure Zod. |
 | `@vox-pop/shared/types/*` (and `shared/types/*`) | The record/view/audio/blob schemas. Pure Zod. |
 | `@vox-pop/web-auth/ports/auth-port` | `AuthState`/`AuthError`/`Result`. Zod only. |
 | `@vox-pop/web-auth/lib/phone-format`, `.../lib/auth/auth-error-messages` | Pure formatters. |

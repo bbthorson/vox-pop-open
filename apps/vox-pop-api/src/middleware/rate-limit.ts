@@ -68,7 +68,7 @@ export const RATE_LIMITS = {
  * window still share a bucket, since nothing distinguishes them. Only an
  * explicit `bucket` guarantees separation, which is why every preset sets one.
  *
- * Must stay identical to `bucketFor()` in `packages/web-api/rate-limit.ts` —
+ * Must stay identical to `bucketFor()` in `packages/bff-client/rate-limit.ts` —
  * apps/web builds keys on its side and sends them to `/system/rate-limit/check`,
  * so a divergence silently splits or merges buckets across the two backends.
  */

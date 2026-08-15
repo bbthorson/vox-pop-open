@@ -115,7 +115,7 @@ sweep (this PR); the rest are already env-driven or out of scope.
     at `VITE_VOXPOP_API_BASE_URL` (the Cloud Run origin, same value apps/web
     and apps/public use). Pointing `api.voxpop.audio` at the BFF later is a
     value swap in that one var, not a code change.
-- **`packages/web-api/config/app.ts`** — `PUBLIC_BASE_URL`, `EMBED_BASE_URL`,
+- **`packages/bff-client/config/app.ts`** — `PUBLIC_BASE_URL`, `EMBED_BASE_URL`,
   `MARKETING_URL`, `DOCS_URL` fallback defaults flipped. (Consumed by apps/web;
   prod overrides via `NEXT_PUBLIC_*` env, these are the unset-fallback baseline.)
 - **`apps/marketing/src/config/app.ts`** — `DOCS_URL` fallback →

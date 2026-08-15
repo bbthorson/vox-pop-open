@@ -82,7 +82,7 @@ function resolveSiblingServiceBase(
 
     if (!normalized && process.env.NODE_ENV === 'production') {
         console.error(
-            `[web-api] ${envVarName} is not set. Calls to the ${serviceName} service will ` +
+            `[bff-client] ${envVarName} is not set. Calls to the ${serviceName} service will ` +
                 `resolve same-origin and 404 silently. Set ${envVarName} to the deployed ` +
                 `${serviceName} origin.`,
         );

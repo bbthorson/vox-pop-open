@@ -6,7 +6,7 @@ import {
     signInWithAtprotoDid,
     storeHandoffCode,
 } from '@/lib/atproto/mobile-handoff';
-import logger from '@vox-pop/web-api/logger';
+import logger from '@vox-pop/bff-client/logger';
 
 export const dynamic = 'force-dynamic';
 

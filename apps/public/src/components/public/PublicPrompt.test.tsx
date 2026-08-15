@@ -79,7 +79,7 @@ const mockBlobRef = {
 // only close over `vi.hoisted` values.
 const uploadMocks = vi.hoisted(() => ({ viaBff: vi.fn() }));
 const mockUploadAudioViaBff = uploadMocks.viaBff;
-vi.mock('@vox-pop/web-api/upload-audio', () => ({
+vi.mock('@vox-pop/bff-client/upload-audio', () => ({
   uploadAudioViaBff: uploadMocks.viaBff,
 }));
 

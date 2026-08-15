@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import type { AuthPort } from '@vox-pop/web-auth/ports/auth-port';
 import { ok, err } from '@vox-pop/web-auth/ports/auth-port';
-import type { TokenProvider } from '@vox-pop/web-api/authenticated-client';
+import type { TokenProvider } from '@vox-pop/bff-client/authenticated-client';
 
 /**
  * Tests for `useAuthenticatedApi` (Phase C) — the AuthPort-backed
@@ -18,7 +18,7 @@ import type { TokenProvider } from '@vox-pop/web-api/authenticated-client';
 const captured: TokenProvider[] = [];
 const sentinelClient = { __tag: 'authenticated-api' };
 
-vi.mock('@vox-pop/web-api/authenticated-client', () => ({
+vi.mock('@vox-pop/bff-client/authenticated-client', () => ({
     createAuthenticatedApi: (tokenProvider: TokenProvider) => {
         captured.push(tokenProvider);
         return sentinelClient;

@@ -10,7 +10,7 @@ export default defineConfig({
             '@vox-pop/web-auth': path.resolve(__dirname, '.'),
             // Cross-package source aliases (mirror apps/web vitest) so tests run
             // against package source, not a built dist.
-            '@vox-pop/web-api': path.resolve(__dirname, '../web-api'),
+            '@vox-pop/bff-client': path.resolve(__dirname, '../bff-client'),
             '@vox-pop/ui': path.resolve(__dirname, '../ui/src'),
             'shared': path.resolve(__dirname, '../shared'),
         },

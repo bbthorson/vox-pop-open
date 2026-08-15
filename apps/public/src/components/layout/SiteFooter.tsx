@@ -1,5 +1,5 @@
 import { Container } from '@/components/layout/Container';
-import { APP_CONFIG } from '@vox-pop/web-api/config/app';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 
 type FooterLink = { label: string; href: string; external?: boolean };
 

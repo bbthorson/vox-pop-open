@@ -153,7 +153,7 @@ which also holds the open decision about *where* it attaches.
 
 Waveform peaks are derived by **Antiphony** and arrive on the post at `embed.waveform`.
 `normalizeWaveform` in
-[`packages/web-api/antiphony-view-adapter.ts`](../packages/web-api/antiphony-view-adapter.ts)
+[`packages/bff-client/antiphony-view-adapter.ts`](../packages/bff-client/antiphony-view-adapter.ts)
 maps them onto the view as `waveformPeaks`.
 
 There is no `functions/src/services/waveformService.ts` — that file went with the trigger

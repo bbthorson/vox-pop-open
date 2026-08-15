@@ -187,12 +187,17 @@
     is the vestigial `socialVideo*` field cluster on `ReplyView`, which nothing
     writes; strip it whenever that file is next touched.
 
-    Kept as a `removed` row rather than deleted because the capability is still
-    advertised on the pricing page (`apps/public/src/content/plans.ts`
-    → `socialVideoShare`, listed on all four plans). Either rebuild it or drop
-    the claim — that is a product call, not a cleanup. Video remains decided
-    app-tier: Antiphony is waveform-only and will never render video, so a
-    revival renders from `embed.waveform` rather than re-analyzing raw audio.
+    The product call was made 2026-08-14: **drop the claim.** Every marketing
+    reference is gone — `plans.ts` (`socialVideoShare` and its four plan rows),
+    the `PricingTable.tsx` comparison row, the `landingCopy.ts` feature card
+    (now "Shareable Links"), and the `helpCopy.ts` Share section. Nothing in the
+    product advertises video any more.
+
+    Kept as a `removed` row rather than deleted so the decision stays legible,
+    and because the vestigial `socialVideo*` field cluster on `ReplyView` is
+    still in the tree. Video remains decided app-tier: Antiphony is
+    waveform-only and will never render video, so a revival renders from
+    `embed.waveform` rather than re-analyzing raw audio.
 
 # ---------------------------------------------------------------------------
 # Creator dashboard

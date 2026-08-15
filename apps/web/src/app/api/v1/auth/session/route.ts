@@ -1,10 +1,10 @@
 'use server';
 
 import { NextRequest } from 'next/server';
-import { withErrorHandler } from '@vox-pop/web-api/withErrorHandler';
-import { verifyOrigin } from '@vox-pop/web-api/security';
-import { jsonData } from '@vox-pop/web-api/route-envelope';
-import { REFRESH_COOKIE_NAME } from '@vox-pop/web-api/constants';
+import { withErrorHandler } from '@vox-pop/bff-client/withErrorHandler';
+import { verifyOrigin } from '@vox-pop/bff-client/security';
+import { jsonData } from '@vox-pop/bff-client/route-envelope';
+import { REFRESH_COOKIE_NAME } from '@vox-pop/bff-client/constants';
 import { clearLoginCookies, revokeServerSession } from '@/lib/auth/server-login';
 
 /**

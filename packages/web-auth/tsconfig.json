@@ -18,7 +18,7 @@
         "paths": {
             "shared/*": ["../shared/*"],
 
-            "@vox-pop/web-api/*": ["../web-api/*"],
+            "@vox-pop/bff-client/*": ["../bff-client/*"],
             "@vox-pop/web-auth/*": ["./*"]
         }
     },

@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
-import { adaptReply } from '@vox-pop/web-api/bff-reads';
+import { adaptReply } from '@vox-pop/bff-client/bff-reads';
 import { useAuthedQuery } from '@/hooks/use-authed-query';
 import type { ReplyView } from 'shared/types/views';
 import { TIMING } from '@/config/timing';

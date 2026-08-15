@@ -10,7 +10,7 @@ the dashboard's Firebase/auth bundle.
 |---|---|
 | **Framework** | Astro 5 (`output: 'server'`, `@astrojs/cloudflare`) + React islands |
 | **Dev port** | `3002` (`apps/web` owns `3000`) |
-| **Backend** | the Vox Pop BFF over HTTP (`@vox-pop/web-api` → `VOXPOP_API_BASE_URL`) |
+| **Backend** | the Vox Pop BFF over HTTP (`@vox-pop/bff-client` → `VOXPOP_API_BASE_URL`) |
 | **Auth** | anonymous-to-read; responder **phone-OTP** on the reply path only |
 | **Hosting** | Cloudflare **Worker** `vox-pop-marketing` → `voxpop.audio` (`wrangler.jsonc`), built by Workers Builds from git |
 
@@ -76,7 +76,7 @@ the one real cost of this setup, so they are written down here:
 | Root directory | `apps/public` |
 | Build command | `npm run build:cf` |
 | Deploy command | `npx wrangler deploy` |
-| Build watch paths | `apps/public/*`, `packages/design-tokens/*`, `packages/shared/*`, `packages/ui/*`, `packages/web-api/*`, `packages/web-auth/*`, `packages/embed-ui/*` |
+| Build watch paths | `apps/public/*`, `packages/design-tokens/*`, `packages/shared/*`, `packages/ui/*`, `packages/bff-client/*`, `packages/web-auth/*`, `packages/embed-ui/*` |
 | Build variables | none |
 
 `build:cf` builds this app's workspace packages first, then the app. Two things
@@ -173,7 +173,7 @@ boundary intact.
 ## Shared packages
 
 - `@vox-pop/ui` — presentational primitives (Firebase-free)
-- `@vox-pop/web-api` — BFF HTTP client, `serverProxy`, codecs, audio proxy
+- `@vox-pop/bff-client` — BFF HTTP client, `serverProxy`, codecs, audio proxy
 - `@vox-pop/web-auth` — responder phone-OTP + Firebase **client** SDK seam
 - `@vox-pop/embed-ui` — framework-portable editorial/dot composition
 

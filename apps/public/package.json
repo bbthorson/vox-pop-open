@@ -2,7 +2,7 @@
   "name": "@vox-pop/public",
   "version": "0.1.0",
   "private": true,
-  "description": "Vox Pop marketing site + public capture surface — an Astro app serving the voxpop.audio apex: landing/pricing/help/legal, plus anonymous-to-read creator profiles, prompt reply-capture pages and oEmbed discovery. Absorbed the former apps/marketing. Pure HTTP client of the Vox Pop BFF (@vox-pop/api) via @vox-pop/web-api; responder phone-OTP auth via @vox-pop/web-auth. Deploys to the Cloudflare Pages project vox-pop-marketing, isolated from the inbox dashboard (apps/web).",
+  "description": "Vox Pop marketing site + public capture surface — an Astro app serving the voxpop.audio apex: landing/pricing/help/legal, plus anonymous-to-read creator profiles, prompt reply-capture pages and oEmbed discovery. Absorbed the former apps/marketing. Pure HTTP client of the Vox Pop BFF (@vox-pop/api) via @vox-pop/bff-client; responder phone-OTP auth via @vox-pop/web-auth. Deploys to the Cloudflare Pages project vox-pop-marketing, isolated from the inbox dashboard (apps/web).",
   "scripts": {
     "dev": "astro dev --port 3002",
     "build": "astro build",
@@ -24,7 +24,7 @@
     "@vox-pop/embed-ui": "*",
     "@vox-pop/shared": "*",
     "@vox-pop/ui": "*",
-    "@vox-pop/web-api": "*",
+    "@vox-pop/bff-client": "*",
     "@vox-pop/web-auth": "*",
     "astro": "^5.4.0",
     "class-variance-authority": "^0.7.1",

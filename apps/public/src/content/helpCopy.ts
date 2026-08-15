@@ -1,4 +1,4 @@
-import { APP_CONFIG } from '@vox-pop/web-api/config/app';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 
 const PUBLIC_HOST = APP_CONFIG.PUBLIC_BASE_URL.replace(/^https?:\/\//, '');
 
@@ -189,15 +189,15 @@ export const helpArticles: HelpArticle[] = [
     {
         slug: 'share',
         title: 'Share',
-        summary: 'Promote prompts with links and social videos.',
+        summary: 'Promote prompts with shareable links.',
         icon: 'Share2',
         intro:
-            'Once a prompt is live, get it in front of people. Vox Pop gives you a shareable link and branded social videos.',
+            'Once a prompt is live, get it in front of people. Vox Pop gives every prompt and reply its own shareable link.',
         sections: [
             {
-                heading: 'Share links & social videos',
+                heading: 'Share links',
                 body: [
-                    'Every prompt and reply has its own URL you can drop in show notes, a newsletter, or a post. You can also generate branded waveform videos from any prompt or reply and share them to Instagram, TikTok, or X in one click.',
+                    'Every prompt and reply has its own URL you can drop in show notes, a newsletter, or a post. Paste it anywhere that unfurls links and it expands into a playable preview.',
                 ],
             },
         ],

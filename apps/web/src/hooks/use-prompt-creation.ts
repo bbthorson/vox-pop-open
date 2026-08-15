@@ -228,7 +228,7 @@ export function usePromptCreation({
       // blob ref we embed verbatim. Nothing here hand-builds a `BlobRef`, and
       // nothing does MIME/size bookkeeping — the ref describes what Antiphony
       // actually stored.
-      const { uploadAudioViaBff } = await import('@vox-pop/web-api/upload-audio');
+      const { uploadAudioViaBff } = await import('@vox-pop/bff-client/upload-audio');
       const ext = contentType.includes('mp4') || contentType.includes('m4a') ? 'm4a' : 'webm';
       const blob = await uploadAudioViaBff(audioBlob, authenticatedApi.raw, `prompt.${ext}`);
 

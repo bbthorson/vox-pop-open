@@ -1,6 +1,6 @@
 import React from 'react';
 import { BRAND_COLORS, BRAND_FONTS } from '@vox-pop/ui/config/brand';
-import { APP_CONFIG } from '@vox-pop/web-api/config/app';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 
 /**
  * The OG card layouts, ported from the two `next/og` handlers deleted in the

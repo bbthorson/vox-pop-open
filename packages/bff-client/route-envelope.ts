@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 
 /**
  * Standard response-envelope builders for apps/web's same-origin route
- * handlers (the `route.ts` files under `app/api/`) and the web-api helpers
+ * handlers (the `route.ts` files under `app/api/`) and the bff-client helpers
  * they delegate to (e.g. `session-management.ts`).
  *
  * apps/web's surviving routes (auth + AT Protocol OAuth) historically returned

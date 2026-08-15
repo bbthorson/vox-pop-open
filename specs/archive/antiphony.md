@@ -66,7 +66,7 @@ triangle is Antiphony. The rest is Vox Pop client UI that `core-api` never impor
 | `packages/embed-ui` | `@vox-pop/embed-ui` | ❌ no — Vox Pop UI | stays `@vox-pop/*`; leaves the Antiphony repo |
 | `packages/design-tokens` | `@vox-pop/design-tokens` | ❌ no — Vox Pop design system | stays `@vox-pop/*`; leaves the Antiphony repo |
 
-The Vox Pop *application* packages (`@vox-pop/web`, `@vox-pop/ui`, `@vox-pop/web-api`,
+The Vox Pop *application* packages (`@vox-pop/web`, `@vox-pop/ui`, `@vox-pop/bff-client`,
 `@vox-pop/web-auth`, `@vox-pop/hosted`, telephony, public, marketing) are untouched — they keep
 the `@vox-pop/*` scope and simply import `@antiphony/*` instead of `@vox-pop/{core,shared}`.
 

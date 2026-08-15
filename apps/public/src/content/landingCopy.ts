@@ -1,4 +1,4 @@
-import { APP_CONFIG } from '@vox-pop/web-api/config/app';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 
 /**
  * The dashboard origin (apps/web), NOT this app.
@@ -72,9 +72,9 @@ export const marketingCopy = {
             },
             {
                 icon: 'Share2' as const,
-                title: 'Social Videos',
+                title: 'Shareable Links',
                 description:
-                    'Turn any prompt or reply into a branded waveform video, sized for YouTube, Instagram, or TikTok. Generate it, download it, post it.',
+                    'Every prompt and reply gets its own URL, ready for show notes, a newsletter, or a post — and it unfurls with a playable preview.',
             },
         ],
     },

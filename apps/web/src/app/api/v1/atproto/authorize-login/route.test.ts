@@ -11,7 +11,7 @@ import { createTestRequest, MOCK_RATE_LIMITS } from '@/test/api-helpers';
  */
 
 vi.mock('server-only', () => ({}));
-vi.mock('@vox-pop/web-api/rate-limit', () => ({
+vi.mock('@vox-pop/bff-client/rate-limit', () => ({
     rateLimit: vi.fn(),
     RATE_LIMITS: MOCK_RATE_LIMITS,
 }));
@@ -24,7 +24,7 @@ vi.mock('@/lib/atproto/client', () => ({
     atprotoMobileRedirectUri: () => MOBILE_REDIRECT_URI,
 }));
 
-import { rateLimit, RATE_LIMITS } from '@vox-pop/web-api/rate-limit';
+import { rateLimit, RATE_LIMITS } from '@vox-pop/bff-client/rate-limit';
 import { POST } from './route';
 
 const VERIFIER = 'aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5bC7dE9f';

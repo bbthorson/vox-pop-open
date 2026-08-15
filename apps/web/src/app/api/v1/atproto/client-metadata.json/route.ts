@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { APP_CONFIG } from '@vox-pop/web-api/config/app';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import { buildAtprotoClientMetadata } from '@/lib/atproto/client';
 
 export const dynamic = 'force-dynamic';

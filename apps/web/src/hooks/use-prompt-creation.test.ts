@@ -34,7 +34,7 @@ const mockBlobRef = {
   size: 10,
 };
 const mockUploadAudioViaBff = vi.fn().mockResolvedValue(mockBlobRef);
-vi.mock('@vox-pop/web-api/upload-audio', () => ({
+vi.mock('@vox-pop/bff-client/upload-audio', () => ({
   uploadAudioViaBff: mockUploadAudioViaBff,
 }));
 

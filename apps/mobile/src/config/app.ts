@@ -52,7 +52,7 @@ export const API_URL = (process.env.EXPO_PUBLIC_API_URL || 'http://localhost:809
  * The public capture surface (apps/public — the voxpop.audio apex), without a
  * scheme, for *displaying* a creator's public URL as `PUBLIC_HOST/@handle`.
  *
- * Mirrors `APP_CONFIG.PUBLIC_HOST` in `@vox-pop/web-api/config/app` — the
+ * Mirrors `APP_CONFIG.PUBLIC_HOST` in `@vox-pop/bff-client/config/app` — the
  * settings form on both platforms shows the same URL, so the default has to be
  * the same host. That module is off-limits here (it reads `NEXT_PUBLIC_*`,
  * which does not exist in Hermes), hence the parallel constant rather than an

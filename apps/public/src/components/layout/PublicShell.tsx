@@ -1,5 +1,5 @@
 import { cn } from '@vox-pop/ui/lib/utils';
-import { APP_CONFIG } from '@vox-pop/web-api/config/app';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import SiteHeader from '@/components/layout/SiteHeader';
 
 /**

@@ -15,7 +15,7 @@
   //
   // Server-side (SSR) config. With nodejs_compat and a compatibility_date on or
   // after 2025-04-01, Workers auto-populates process.env from vars + secrets, so
-  // the shared packages/web-api code reads these unchanged — no adapter needed.
+  // the shared packages/bff-client code reads these unchanged — no adapter needed.
   //
   // VOXPOP_API_BASE_URL is REQUIRED: bffBase() throws when it is unset (Stream 4
   // E2 removed the core-api fallback on purpose), so without it every SSR route
@@ -25,7 +25,7 @@
   //   npx wrangler secret put SYSTEM_AUTH_TOKEN
   // (`wrangler secret put`, not `wrangler pages secret put --project-name=…`,
   // now that this is a Worker.) It is the shared secret the rate limiter sends
-  // to the BFF's /api/v1/system/rate-limit/check — see packages/web-api/
+  // to the BFF's /api/v1/system/rate-limit/check — see packages/bff-client/
   // rate-limit.ts, which fails OPEN and logs when it is missing, so a forgotten
   // secret costs rate limiting on /api/oembed rather than a broken site.
   //

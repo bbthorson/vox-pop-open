@@ -9,7 +9,7 @@ import type { InboxRow } from '@/db';
  * `apps/vox-pop-api/src/lib/composed-reply-view.ts`, a server module that pulls
  * in Firestore bindings — unreachable from the app, and banned by the import
  * firewall (see `eslint.config.mjs`). apps/web faces the identical problem and
- * solves it the same way in `packages/web-api/antiphony-view-adapter.ts`. This
+ * solves it the same way in `packages/bff-client/antiphony-view-adapter.ts`. This
  * is the third such mirror; the BFF's own comment flags that drift between them
  * is the risk, so keep this file honest against that schema when it moves.
  *
@@ -29,7 +29,7 @@ import type { InboxRow } from '@/db';
  * Recover a post id from its `at://` URI — the id is the last path segment.
  *
  * A private copy, matching Antiphony's `postIdFromUri`, the BFF's, and
- * web-api's. Mobile cannot import any of them (firewall + server-only modules),
+ * bff-client's. Mobile cannot import any of them (firewall + server-only modules),
  * so the honest options were a fourth copy or a shared leaf; the rule is one
  * line and has been stable across all three, so a copy wins over widening the
  * shared surface.

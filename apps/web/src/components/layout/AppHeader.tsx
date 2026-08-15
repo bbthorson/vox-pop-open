@@ -18,7 +18,7 @@ import {
     APP_HEADER_RIGHT,
     APP_HEADER_ROW,
 } from '@vox-pop/ui/config/app-header';
-import { APP_CONFIG } from '@vox-pop/web-api/config/app';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 
 interface AppHeaderProps {
     /** Header variant determines which features are shown */

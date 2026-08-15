@@ -8,7 +8,7 @@ import { TierRequiredErrorSchema } from 'shared/types/features';
  * The assertion that matters most here is not "free is refused" — it's that the
  * refusal **parses against `TierRequiredErrorSchema`**. apps/telephony already
  * emits that shape, and the two services are reached by the same clients
- * through the same `packages/web-api` transport. A second gate answering with a
+ * through the same `packages/bff-client` transport. A second gate answering with a
  * near-miss shape would force every client to handle both, which is worse than
  * having no typed error at all.
  */

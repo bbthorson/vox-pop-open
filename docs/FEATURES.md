@@ -64,7 +64,7 @@ bans importing `@antiphony/core`, and all platform reads go through
 >
 > Still open: adopting `@antiphony/shared@^0.5.0` for the protocol half and
 > re-pointing `types/audio.ts` at it, which would delete that workaround and its
-> mirror in `packages/web-api/antiphony-view-adapter.ts`. The app-layer types
+> mirror in `packages/bff-client/antiphony-view-adapter.ts`. The app-layer types
 > stay here regardless.
 
 ---
@@ -138,7 +138,7 @@ rather than moving to the BFF:
 | CSP violation reports | `apps/web/src/app/api/v1/csp-report/` | Browser posts to the reporting origin |
 
 These three are the *entire* remaining same-origin `/api/v1/*` surface — see
-`SAME_ORIGIN_PATHS` in `packages/web-api/client.ts`.
+`SAME_ORIGIN_PATHS` in `packages/bff-client/client.ts`.
 
 ---
 

@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
-import { APP_CONFIG } from '@vox-pop/web-api/config/app';
-import { serverProxy } from '@vox-pop/web-api/server-proxy';
-import { rateLimit, RATE_LIMITS } from '@vox-pop/web-api/rate-limit';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
+import { serverProxy } from '@vox-pop/bff-client/server-proxy';
+import { rateLimit, RATE_LIMITS } from '@vox-pop/bff-client/rate-limit';
 
 export const prerender = false;
 
