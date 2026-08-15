@@ -25,8 +25,14 @@ last_validated: 2026-08-15
 > **What this is not:** the `apps/web` cutover. That already happened
 > (2026-08-09) and has its own runbook,
 > [`docs/apps-web-cloudflare-cutover.md`](../../docs/apps-web-cloudflare-cutover.md).
-> **This spec is gated behind that runbook's Phase 6 soak** — do not start
-> Phase C below while a rollback to App Hosting is still the standing plan.
+> **That gate is now OPEN** — App Hosting was retired 2026-08-15, completing the
+> runbook's Phase 6. Phases C and D below are unblocked.
+>
+> One consequence to carry into them: retiring App Hosting also retired the
+> rollback path that made the `apps/web` cutover cheap to reverse. § 12's
+> per-phase rollback story is now the only one there is, which raises the value
+> of the strangler discipline in Phase C — the adapter seam is the seam, and
+> "stop dual-writing" is a genuine point of no return rather than a soft one.
 
 ---
 
@@ -260,8 +266,10 @@ non-Cloudflare vendor.
 ## 4. Sequencing
 
 Ordered so that every phase is independently shippable and the risky one comes
-last. Phases A and B strictly *reduce* surface and can land while the `apps/web`
-Phase 6 soak is still running. **C and D must wait for it.**
+last. Phases A and B strictly *reduce* surface. **C and D were gated on the
+`apps/web` Phase 6 soak; that gate opened 2026-08-15** when App Hosting was
+retired, so the ordering below is now a sequencing preference rather than a
+hard block.
 
 ### Phase A — finish emptying `functions/` (days)
 
@@ -964,7 +972,8 @@ browser. That is a nice-to-have, not a dependency of anything here.
 | **The uid re-keying temptation** mid-migration. | § 7. Firebase uids stay the PK. Re-keying is a separate project. |
 | **Rate limiting in Postgres.** | § 5 — it goes to Durable Objects or KV, not Neon. A write-per-request against the primary is a self-inflicted outage. |
 | **Antiphony coupling.** | Phase E. Settle blob-signing ownership before either side moves. |
-| **Stacking on an unfinished cutover.** | Phases C+ are gated on the `apps/web` Phase 6 soak. The App Hosting backend is still the live rollback path. |
+| ~~**Stacking on an unfinished cutover.**~~ | **Closed 2026-08-15** — Phase 6 done, App Hosting retired. Replaced by the risk below. |
+| **No rollback host for `apps/web`.** Retiring App Hosting removed the standing revert target; a Worker-breaking deploy is an outage, not a revert. | `wrangler rollback` / the Worker version list is the recovery path. Keep `cloudflare-web-build` green in CI — it is now the only pre-merge gate on the sole production build. |
 | **`generatesocialvideo` blocks deploys.** | Already true. Delete the service by hand (§ 4, Phase A). |
 
 ---

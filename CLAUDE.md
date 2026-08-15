@@ -210,7 +210,7 @@ Read these architectural and setup documents to understand different parts of th
 *   **Local Dev Stack Configuration**: Read `docs/local-dev.md`
 *   **Deploying the BFF / telephony by hand (when Actions is blocked)**: Read `docs/manual-bff-deploy.md`
 *   **apps/mobile off the Firebase client SDK (identity phase 4, executed)**: Read `docs/mobile-identity-cutover.md` (§ 2 was reversed by credential collapse — read the banner first)
-*   **apps/web → Cloudflare Workers cutover (EXECUTED 2026-08-09; decommission pending)**: Read `docs/apps-web-cloudflare-cutover.md`. `inbox.voxpop.audio` is served by the `vox-pop-inbox` Worker. The Firebase App Hosting backend `vox-pop` is still running **on purpose** as the Phase 5 rollback path — do not stop it before the Phase 6 soak.
+*   **apps/web → Cloudflare Workers cutover (COMPLETE — Phase 6 decommission done 2026-08-15)**: Read `docs/apps-web-cloudflare-cutover.md`. `inbox.voxpop.audio` is served by the `vox-pop-inbox` Worker. **App Hosting is fully retired** — there is no rollback backend, so the Worker is the only thing serving the dashboard. This closes the gate on `specs/future/cloudflare-migration.md` Phases C and D.
 *   **Feature Catalog (what exists, where, and what's paid)**: Read `docs/features.yaml`, and `docs/features/<id>.md` for any gated one
 *   **Feature Gate Policy (what earns a gate, how to build one)**: Read `docs/feature-gates.md`
 *   **Tech Debt & Drift Registry**: Read `docs/tech-debt.md`

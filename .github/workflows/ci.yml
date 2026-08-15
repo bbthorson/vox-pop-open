@@ -86,37 +86,19 @@ jobs:
     - name: Build BFF (mirrors the Cloud Run Dockerfile, clean workspace)
       run: npm run build -w @vox-pop/api
 
-    # ⚠️ master-only since the Cloudflare cutover. Read this before restoring it
-    # to the PR path — the reason is a change of host, not a cost cut for its own
-    # sake.
+    # The App Hosting build step that used to sit here was DELETED 2026-08-15,
+    # when the App Hosting backends were retired. It ran `npm run build` to keep
+    # the Phase 5 rollback target building; with no backend to roll back to,
+    # that was a build check for a host that no longer exists. Its own comment
+    # named this as the trigger to delete rather than restore it.
     #
-    # `npm run build` is the APP HOSTING build, and App Hosting has not served
-    # `inbox.voxpop.audio` since the Phase 4 DNS cutover on 2026-08-10. The
-    # backend is deliberately still running as the ROLLBACK path (runbook Phase
-    # 5), which is exactly why this step is kept rather than deleted: a rollback
-    # target that has silently stopped building is not a rollback target. But it
-    # is no longer a production build path, and paying ~4 minutes on every PR to
-    # verify a standby is what a monorepo CI looks like right before it exhausts
-    # its minutes.
-    #
-    # What this does NOT give up: the two things this step was added for are both
-    # still covered on every PR.
+    # Both things it guarded are still covered on every PR:
     #   - "does a production build work from a bare `npm ci`" — the BFF build
-    #     above still runs first, from the same clean workspace, which is the
-    #     ordering the comment block above insists on.
+    #     above still runs first, from the same clean workspace.
     #   - "do bare `@vox-pop/shared` imports resolve through `exports` into
     #     `dist/`" (the #825 failure) — `cloudflare-web-build` runs `build:cf`,
-    #     which runs `build:packages:web` and then `next build` against the same
-    #     package `exports`. That job is now the one gating the LIVE deploy path,
-    #     which is the right place for the gate to sit.
-    #
-    # Restore this to every event if App Hosting is ever promoted back to serving
-    # traffic, or if Phase 6 decommissions it (at which point delete the step
-    # instead — a build check for a host that no longer exists is pure cost).
-    - name: Build apps/web (mirrors the App Hosting build — rollback path)
-      if: github.event_name == 'push'
-      run: npm run build
-
+    #     which runs `build:packages:web` then `next build` against the same
+    #     package `exports`, and gates the LIVE deploy path.
     - name: Run Lint
       run: npm run lint
 

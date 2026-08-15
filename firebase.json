@@ -19,11 +19,6 @@
     "ui": {
       "enabled": true
     },
-    "apphosting": {
-      "port": 5002,
-      "rootDirectory": "./",
-      "startCommand": "npm run dev"
-    },
     "hosting": {
       "port": 5005
     },
@@ -55,30 +50,6 @@
     {
       "target": "default-bucket",
       "rules": "storage.rules"
-    }
-  ],
-  "apphosting": [
-    {
-      "backendId": "vox-pop-simple",
-      "rootDir": "/",
-      "ignore": [
-        "node_modules",
-        ".git",
-        "firebase-debug.log",
-        "firebase-debug.*.log",
-        "functions"
-      ]
-    },
-    {
-      "backendId": "vox-pop",
-      "rootDir": "/",
-      "ignore": [
-        "node_modules",
-        ".git",
-        "firebase-debug.log",
-        "firebase-debug.*.log",
-        "functions"
-      ]
     }
   ]
 }
