@@ -25,6 +25,19 @@ import type { IdempotencyStore } from './idempotency.js';
  * § 2 audit found them calling `getAdminDb` from `lib/`, which is what this
  * seam fixes. Phase C picks per store; nothing above these lines changes when
  * it does.
+ *
+ * ## Where the Postgres bindings go
+ *
+ * The Neon driver and its connection config landed ahead of Wave 1 and live in
+ * [`lib/neon.ts`](../neon.ts) — the Postgres counterpart to `lib/firebase-admin.ts`,
+ * and like it, a bootstrap rather than a binding. Postgres implementations go in
+ * `adapters/outbound/postgres/`, mirroring `adapters/outbound/firebase/`, and get
+ * their handle from `getSql()` (or `getPool()` where a transaction has to be
+ * interactive).
+ *
+ * Swapping a store is then a one-line edit *in this file*: import the postgres
+ * binding instead of the firebase one. That is the whole point of the seam, and
+ * it is why no route handler, service, or schema changes when Phase C runs.
  */
 
 /** Firestore rows for parked recordings. 10-minute TTL, enforced on read. */

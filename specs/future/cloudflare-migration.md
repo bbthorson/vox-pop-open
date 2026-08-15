@@ -486,6 +486,33 @@ in § 7. The third, where `lib/pending-uploads.ts` and `lib/idempotency.ts` live
 was **settled 2026-08-15**: both sit behind ports now, so they enter Wave 1 as
 new bindings like everything else (§ 2).
 
+> **✅ Driver and connection config landed 2026-08-15**, ahead of Wave 1 and on
+> its own, so the first adapter port is a data question rather than a plumbing
+> one. `@neondatabase/serverless@^1.1.0` is a dependency of `@vox-pop/api`, and
+> [`lib/neon.ts`](../../apps/vox-pop-api/src/lib/neon.ts) is the Postgres
+> counterpart to `lib/firebase-admin.ts`: same lazy, memoized, read-at-call-time
+> shape. **No schema, no migrations, no queries, no Postgres bindings** — those
+> are Wave 1's.
+>
+> Four things settled by doing it, each of which would otherwise have been
+> re-litigated inside the first adapter port:
+>
+> | Question | Answer |
+> |---|---|
+> | HTTP or WebSocket? | **Both, and they are not interchangeable.** `getSql()` is HTTP, one request per statement, and covers almost all of § 6. `getPool()` is a WebSocket session and is required *only* where a transaction is **interactive** — `refresh-tokens.ts` (Wave 3) and `user-identity-write.ts` (Wave 4), both already named above. `sql.transaction([…])` is a real transaction and one round trip, but its statements are fixed before the first runs. |
+> | Does this need `ws`? | **No — and adding it would be a mistake.** The driver declares `engines.node >= 19` because it uses the *global* `WebSocket`, which Node 22 and workerd both have. Every pre-Node-19 guide says to install `ws` and set `neonConfig.webSocketConstructor`; doing so would inject a Node-only polyfill into the one service Phase D moves off Node. `assertWebSocketAvailable()` turns the assumption into a loud error instead of a connect timeout. |
+> | What happens with no `DATABASE_URL`? | **Nothing — that is the supported state for all of Phase C.** The handles are lazy and read the env at call time, so an unconfigured deployment boots normally; only a caller that actually wants Postgres throws `NeonNotConfiguredError`. A module-scope read would have taken the whole BFF down on boot, since every route pulls in this graph. `isNeonConfigured()` exists for bindings that want to dual-write or fall back during the strangler window. |
+> | Where does the secret live? | Secret Manager (Cloud Run) / `wrangler secret put` (Workers), exactly as `SYSTEM_AUTH_TOKEN`. **Deliberately no `.env` scaffold**: the root `.gitignore` blocks `.env*` behind an allow-list, so a template is either invisible to git or becomes a real leak the first time someone "fixes" the ignore rule. `docs/local-dev.md` documents the shell-export path against a personal Neon *branch*. |
+>
+> Two smaller notes for whoever writes Wave 1. The lockfile moved by **ten lines
+> and nothing else** — the driver has zero transitive dependencies, so this is
+> not one of the installs that needs the full-diff audit
+> `docs/tech-debt.md` warns about. And the connection string is validated only
+> for *shape* (`postgres://` / `postgresql://`, non-empty), with the failure
+> message built by hand from Zod's issues rather than stringifying the
+> `ZodError` — because the value being validated contains a password, and the
+> default error quotes it into the logs.
+
 **Exit:** no `firebase-admin` import in `apps/vox-pop-api` *or* `apps/web`,
 enforced by ESLint the way Drift #7's boundary is.
 

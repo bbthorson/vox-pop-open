@@ -156,6 +156,30 @@ vox-pop-api --update-secrets=…`.
   Telephony's own copy of the same URL is `TELEPHONY_AUDIO_FUNCTION_URL`; both may
   point at either the `audioRendition` endpoint or its `telephonyAudio` alias.
 
+- **`DATABASE_URL`** — the Neon Postgres connection string
+  (`apps/vox-pop-api/src/lib/neon.ts`). **Unset is the normal state today** and
+  will stay that way until Phase C of
+  [`specs/future/cloudflare-migration.md`](../specs/future/cloudflare-migration.md)
+  starts porting adapters: nothing in the BFF reads Postgres yet, the handles are
+  lazy, and `isNeonConfigured()` returns `false` without complaint.
+
+  When you do need one, **do not create a `.env` file for it.** The root
+  `.gitignore` blocks `.env*` behind an explicit allow-list, so a template there
+  is either invisible to git or one "helpful" ignore-rule fix away from being a
+  committed credential. Export it in your shell instead, pointed at your own Neon
+  **branch** database — never the shared one, since Phase C migrations are
+  destructive by nature:
+
+  ```bash
+  export DATABASE_URL='postgresql://…-pooler.<region>.aws.neon.tech/voxpop?sslmode=require'
+  ```
+
+  Use the **pooled** endpoint (the `-pooler` host). `getSql()` works with either,
+  but `getPool()` — the WebSocket handle for interactive transactions — exhausts
+  the unpooled endpoint's much lower connection cap under ordinary concurrency.
+  In production the value comes from Secret Manager (Cloud Run) or
+  `wrangler secret put DATABASE_URL` (Workers), exactly as `SYSTEM_AUTH_TOKEN` does.
+
 ---
 
 ## Seed Data
