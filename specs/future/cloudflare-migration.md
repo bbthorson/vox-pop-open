@@ -1,13 +1,21 @@
 ---
 status: draft
-last_validated: 2026-08-14
+last_validated: 2026-08-15
 ---
 
 # Firebase → Cloudflare: leaving Google, in the order that makes it cheap
 
-> **Status:** Design. Nothing in this spec is built. The decisions in § 1 are
-> made; the schedule in § 4 is proposed; the mappings in § 5–6 are a first pass
-> that has been checked against the tree but not executed against a database.
+> **Status:** Partly built. **Phase A steps 1–2 and Phase B's code are done**
+> (Phase B is not deployed — see its section). Phase A step 3 is the ffmpeg
+> question in § 9. The decisions in § 1 are made; the mappings in § 5–6 are a
+> first pass that has been checked against the tree but not executed against a
+> database.
+>
+> § 2's counts were **re-measured 2026-08-15** and several were wrong in a way
+> that flattered the estimate — they had counted test files. The corrected
+> numbers, and two Firestore-using modules the plan had missed entirely, are in
+> § 2. Re-measure again before trusting them; that warning has now paid off
+> twice.
 >
 > **What this is:** the plan to move the remaining Google-hosted surface —
 > `functions/`, the BFF, telephony, and Antiphony's API — onto Cloudflare, and
@@ -60,42 +68,88 @@ with an ffmpeg dependency. The residual question is § 9's, about where ffmpeg
 runs, not about Firebase.
 
 > **What is actually deployed** (`gcloud run services list --project vox-pop-simple`,
-> 2026-08-14) differs from the source tree in two ways that matter here:
+> re-checked 2026-08-15) differs from the source tree in two ways that matter here:
 >
-> | Service | Region | Last deployed |
+> | Service | Region | State |
 > |---|---|---|
-> | ~~`generatesocialvideo`~~ | us-central1 | **Deleted 2026-08-14.** |
-> | `onorgmembershipchanged` | us-central1 | 2026-06-02 — **source deleted 2026-08-14; the service still needs deleting by hand** (see Phase A step 2) |
-> | `telephonyaudio` | us-central1 | 2026-07-30 |
-> | `vox-pop-api` | us-east4 | current |
-> | `vox-pop-telephony` | us-east4 | current |
+> | ~~`generatesocialvideo`~~ | us-central1 | **Deleted 2026-08-14.** Gone — confirmed absent 2026-08-15. |
+> | `onorgmembershipchanged` | us-central1 | **Still running** (rev `-00004`). Source deleted 2026-08-14; the service still needs deleting by hand — see Phase A step 2. |
+> | `telephonyaudio` | us-central1 | rev `-00002` |
+> | `vox-pop-api` | us-east4 | rev `-00084` |
+> | `vox-pop-telephony` | us-east4 | rev `-00051`, but built from `56f56bcb` (2026-08-09) — it predates the deploy automation and is **months of commits behind master** |
 >
-> 1. **`audioRendition` does not exist in production.** Only the
->    `telephonyaudio` alias was ever deployed — the rename from #811 never
->    shipped. Both `TELEPHONY_AUDIO_FUNCTION_URL` and
->    `AUDIO_RENDITION_FUNCTION_URL` must therefore be pointing at
->    `telephonyaudio` today, whatever the names suggest. Verify before § 9.
+> 1. **`audioRendition` does not exist in production — now verified, not
+>    inferred.** There is no `audiorendition` service, and *both* env vars point
+>    at the one `telephonyaudio` origin:
+>
+>    | Var | Set on | Value |
+>    |---|---|---|
+>    | `AUDIO_RENDITION_FUNCTION_URL` | `vox-pop-api` | `https://telephonyaudio-sfvude7xuq-uc.a.run.app` |
+>    | `TELEPHONY_AUDIO_FUNCTION_URL` | `vox-pop-telephony` | `https://telephonyaudio-sfvude7xuq-uc.a.run.app` |
+>
+>    So § 9 has **one origin to cut over, not two** — and the `filename` support
+>    from #811 has still never run in production.
 > 2. **Functions run in `us-central1`; the BFF and telephony run in `us-east4`.**
->    Every reply download and every Twilio `<Play>` already makes a cross-region
->    hop. Not urgent, but it means the current audio latency is not the baseline
->    a Cloudflare move should be measured against.
+>    Confirmed by the `-uc` suffix on the audio URL above against the `-uk` one
+>    on telephony. Every reply download and every Twilio `<Play>` already makes a
+>    cross-region hop. Not urgent, but it means the current audio latency is not
+>    the baseline a Cloudflare move should be measured against — and Phase B
+>    widens the gap, since the Worker runs at the edge while this stays in Iowa.
 >
 > The two 2026-06-02 timestamps are the deploy-automation gap this repo closed on
 > 2026-08-14 — those services ran months behind master. Do not assume the
 > deployed behaviour matches the source until after the first automated deploy.
 
-### The BFF — 24 files hold all the Firestore access
+### The BFF — 25 files hold all the Firestore access
 
-`apps/vox-pop-api/src/adapters/outbound/firebase/` is 24 files and ~4,940 lines,
-but six of those are 10–15-line service-wiring shims. The substantive surface is
-**18 files**.
+**Re-measured 2026-08-15.** `apps/vox-pop-api/src/adapters/outbound/firebase/` is
+**25 non-test files, 3,177 lines**. Six are 10–15-line service-wiring shims
+(`call-forwarding-service.ts`, `connector-config-service.ts`,
+`organization-service.ts`, `person-enrichments-service.ts`,
+`reply-app-enrichment-service.ts`, `screening-service.ts`), so the substantive
+surface is **19 files**.
 
-The raw call counts look worse than the job is: 121 `getAdminDb`, 48
-`getAdminAuth`, 46 `FieldValue`, 21 `runTransaction`. Those 121 `getAdminDb`
-calls live in **21 files**, 17 of them inside `outbound/firebase/`. Tech-debt
-Drift #7 already pushed Firestore out of the inbound REST layer, which is why
-this migration has a seam to work behind at all — the route handlers above these
-adapters do not know what a `DocumentReference` is and will not change.
+> **The previous numbers in this section counted test files, and it mattered.**
+> They are corrected below. Ported code is production code; a test that mocks
+> `getAdminDb` is rewritten by the port, not migrated by it, so counting both
+> together inflated the estimate — most of all for Firebase Auth.
+>
+> | Symbol | Was (incl. tests) | Production code | Incl. tests today |
+> |---|---|---|---|
+> | `getAdminDb` | 121 | **76** | 125 |
+> | `getAdminAuth` | 48 | **10** | 50 |
+> | `FieldValue` | 46 | **33** | 45 |
+> | `runTransaction` | 21 | **11** | 21 |
+> | `collectionGroup` | 3 | **5** | — |
+> | `onSnapshot` | 0 | **0** | 0 |
+>
+> `getAdminAuth` is the one to notice: **10 production call sites, not 48.**
+> That is consistent with § 7, which finds only *five distinct* Firebase Auth
+> APIs in use — the two sections disagreed, and § 7 was right. The Firebase Auth
+> surface is about a fifth of what this section implied.
+
+Those 76 `getAdminDb` calls live in **22 files**, 18 of them inside
+`outbound/firebase/`. Tech-debt Drift #7 already pushed Firestore out of the
+inbound REST layer, which is why this migration has a seam to work behind at all
+— the route handlers above these adapters do not know what a `DocumentReference`
+is and will not change.
+
+The four files outside `outbound/firebase/` that call `getAdminDb` are worth
+naming, because **two of them are Phase C work that neither § 5 nor § 6 plans
+for**:
+
+| File | Status |
+|---|---|
+| `lib/firebase-admin.ts` | Not a leak — this is where `getAdminDb` is *defined*. |
+| `middleware/rate-limit.ts` | Already accounted for: § 5 sends `rate_limits` to Durable Objects or KV, not Postgres. |
+| **`lib/pending-uploads.ts`** (241 lines) | **Unplanned.** Owns the `pending_uploads` collection — parked audio bytes with a 10-minute TTL. |
+| **`lib/idempotency.ts`** (173 lines) | **Unplanned.** Owns `idempotency_keys`, a 24-hour TTL'd store, and it uses `runTransaction`. |
+
+Both are added to § 5 below. They matter more than their size suggests: they are
+TTL'd collections, which § 5 flags as this migration's quietest failure mode, and
+they sit in `lib/` rather than behind the adapter seam — so Phase C has to either
+port them in place or give them adapters first. That is a decision to take before
+Wave 1, not to discover during it.
 
 ### Firestore-distinctive features — thin enough to port mechanically
 
@@ -129,11 +183,13 @@ exist.
 > detail. The migration is invisible above the adapter layer, and `firestore.rules`
 > is deleted rather than ported.
 
-### Telephony is already free
+### Telephony is already free — and is now ported
 
 `apps/telephony` depends on `hono`, `pino`, `twilio`, `zod`. `firebase-admin` is
 banned by ESLint and every mention in the tree is a comment explaining the ban.
-It is portable to a Worker today, independent of everything else here.
+It was portable to a Worker today, independent of everything else here — and as
+of 2026-08-15 it is ported and running on workerd locally, pending the deploy
+cutover. See Phase B for what that took and what it proved.
 
 ### Antiphony
 
@@ -233,19 +289,52 @@ single plain HTTP endpoint and **nothing left in it needs a Firebase runtime**.
 Step 3 is the whole remainder, and it is the ffmpeg question in § 9 — not a
 Firebase question at all.
 
-### Phase B — telephony to a Worker (days)
+### Phase B — telephony to a Worker (days) — **code done 2026-08-15, not cut over**
 
-Nothing blocks this. `apps/telephony` is already Firebase-free by ESLint rule and
-has four runtime dependencies. Port it as a Worker with `nodejs_compat`, validate
-on `*.workers.dev`, cut the Twilio webhook URL over, keep the Cloud Run service
-running as rollback exactly as `apps/web` did.
+Nothing blocked this. `apps/telephony` was already Firebase-free by ESLint rule
+and has four runtime dependencies.
 
 **Why do this before the hard part:** it proves Hono-on-workerd with real
 production traffic, a real third-party webhook, and zero data-layer risk. If
 something about the runtime is going to surprise us, this is where it should.
 
+**What the port actually took:** three files —
+[`src/worker.ts`](../../apps/telephony/src/worker.ts) (the entry),
+[`wrangler.jsonc`](../../apps/telephony/wrangler.jsonc), and a `browser` block in
+[`lib/logger.ts`](../../apps/telephony/src/lib/logger.ts). No route, middleware,
+Twilio, or BFF-client code changed. `src/index.ts` and `Dockerfile.telephony`
+stay as the rollback path.
+
+**The four runtime questions, all settled empirically against workerd** (via
+`wrangler dev`, not inference — each was a candidate for a rewrite that turned
+out not to be needed):
+
+| Question | Answer |
+|---|---|
+| Does the `twilio` SDK work? | **Yes, entirely.** `validateRequest` accepts valid signatures and rejects tampered ones; `twiml.VoiceResponse` emits correct XML; the REST client makes real HTTPS calls and returns a proper `RestException`. Bundle is 536 KiB gzipped. **A rewrite onto `fetch` + WebCrypto was scoped and is not needed.** |
+| Do the module-scope `process.env` reads work? | **Yes** — Workers populates `process.env` from vars/secrets *before module evaluation*, so `lookup.ts` / `sms.ts` / `twilio-numbers.ts` see real credentials. This was the highest-risk unknown: those modules degrade to a null client rather than throwing, so an empty env would have silently stopped SMS and returned null line types on a Worker that otherwise looked healthy. |
+| Does `pino` work? | **It runs, but silently degrades.** Bundlers resolve pino's `browser` build on workerd, whose default is `console.log(obj, msg)` — dropping `base` (so no `service`), `level`, and `time`, and rendering **`err` as `{}`** because `JSON.stringify(new Error())` is `{}`. Fixed with a `browser.write` that reassembles the Node line shape; Node ignores the block, so one config serves both runtimes. Covered by `lib/logger.test.ts`, since that branch never executes under vitest. |
+| `node:crypto` / `Buffer`? | Fine under `nodejs_compat`. |
+
+End-to-end proof on workerd: a correctly-signed `POST /webhooks/sip` returned
+200 with real TwiML, a tampered signature returned 403 with the error envelope,
+and the outbound BFF call left the Worker and came back. 128 tests, typecheck,
+and lint all pass on the Node path.
+
+**Remaining, and it is all deploy-side:** create the Worker, set the four
+secrets, validate on `*.workers.dev`, repoint Twilio, soak, then retire Cloud
+Run. Two traps are written up in
+[`apps/telephony/README.md`](../../apps/telephony/README.md#cloudflare-workers-phase-b--ported-not-yet-cut-over):
+`TELEPHONY_PUBLIC_BASE_URL` is part of webhook *auth* and must track the origin
+Twilio actually calls (a mismatch 403s every webhook and drops every inbound
+call), and `/health` reports `sha: "dev"` on a Worker unless the deploy passes
+`COMMIT_SHA` explicitly — so `deploy-telephony.yml`'s commit assertion does not
+port as-is.
+
 **Exit:** a second Cloud Run service retired, and a known-good Hono/Workers
-pattern to copy.
+pattern to copy. The pattern's headline finding for Phase D: **a Hono service
+whose only non-portable dependency is `firebase-admin` needs essentially no code
+changes to run on workerd** — which is exactly the bet Phase D makes.
 
 ### Phase C — Neon, behind the adapter seam (weeks)
 
@@ -256,8 +345,27 @@ dependency order behind their existing interfaces, dual-write where a rollback
 window is wanted, and cut reads over per-adapter. The route handlers do not
 change. Neither do the Zod schemas.
 
-**Exit:** no `firebase-admin` import in `apps/vox-pop-api`, enforced by ESLint
-the way Drift #7's boundary is.
+**Phase C also has to clear `apps/web`'s Firestore access — tech-debt Drift #8.**
+Three dev/test-only routes (`dev-login`, `seed`, `e2e-login`) still use the
+Admin SDK directly. `docs/tech-debt.md` rates it low priority *as debt*, and on
+its own terms that is right: the routes are dev-gated and the dependency is
+devDependency-only. But it is a hard blocker *for this migration* — those routes
+speak Firestore, so on the day Firestore stops existing they break, and they are
+how local dev and e2e get an authenticated session. Left to the end it stops the
+Phase C soak rather than a dev's afternoon.
+
+The two are also the same job in one place: § 5's "do not port" row for
+`prompts`/`replies` turns on deleting the **seed route's** dependency on those
+collections, and the seed route is one of Drift #8's three. Move all three
+behind BFF system endpoints and delete `apps/web`'s admin module as part of
+Phase C's opening, not its tail.
+
+**Two prerequisites first** — the `jose` 4 → 6 bump and the uid decision, both
+in § 7 — plus a call on where `lib/pending-uploads.ts` and `lib/idempotency.ts`
+live, since neither sits behind the adapter seam today (§ 2).
+
+**Exit:** no `firebase-admin` import in `apps/vox-pop-api` *or* `apps/web`,
+enforced by ESLint the way Drift #7's boundary is.
 
 ### Phase D — the BFF to a Worker (days, once C lands)
 
@@ -301,11 +409,18 @@ which stay exactly as they are — see the note at the end of this section.
 | `atproto_oauth_sessions/{key}` | `atproto_oauth_sessions` | |
 | `atproto_handoff_codes/{code}` | `atproto_handoff_codes` | Single-use; `DELETE … RETURNING` is a better fit than the current read-then-delete. |
 
-> **The TTL point generalizes.** Four collections above rely on Firestore TTL
-> policies to garbage-collect. Postgres has no equivalent. Budget one Cron
-> Trigger and one `DELETE FROM … WHERE expires_at < now()` per table, and write
-> it in the same PR as the table — a silently-unbounded session table is the
-> obvious way for this migration to go wrong quietly.
+> **The TTL point generalizes.** **Six** collections rely on Firestore TTL
+> policies to garbage-collect — the four auth-state ones above, plus
+> `pending_uploads` and `idempotency_keys`. Postgres has no equivalent. Budget
+> one Cron Trigger and one `DELETE FROM … WHERE expires_at < now()` per table,
+> and write it in the same PR as the table — a silently-unbounded session table
+> is the obvious way for this migration to go wrong quietly.
+>
+> Note that `pending_uploads` and `idempotency_keys` are pure caches with no
+> readers outside their own module, so they are the two best candidates for
+> Workers KV instead: KV expires keys natively, which removes the sweep rather
+> than reimplementing it. Decide per-table, but do not default all six to
+> Postgres out of symmetry.
 
 ### Organizations
 
@@ -328,6 +443,8 @@ which stay exactly as they are — see the note at the end of this section.
 | `connector_configs/{id}` | `connector_configs` | |
 | `users/{uid}/private_data/screening/rules/{ruleId}` | `screening_rules` | 1:N under `uid`. The intermediate `private_data/screening` doc is pure Firestore path plumbing and disappears. |
 | `rate_limits/{key}` | *see note* | **Do not port to Postgres.** A row per request against a transactional database is the wrong instrument. Use Durable Objects or Workers KV. Called from both the BFF and (via `/system/rate-limit/check`) apps/web. |
+| `pending_uploads/{id}` | `pending_uploads` | **10-minute TTL.** Audio parked mid-upload, keyed to a staged object. Lives in `lib/pending-uploads.ts`, not behind the adapter seam. Short-lived and self-cleaning — a candidate for KV with a native TTL rather than a table, which would delete the sweep instead of writing one. |
+| `idempotency_keys/{uid}:{key}` | `idempotency_keys` | **24-hour TTL**, and the composite doc id becomes a composite PK. Uses `runTransaction` to claim a key — Postgres does this better with `INSERT … ON CONFLICT DO NOTHING RETURNING`, which is the whole claim in one statement. Lives in `lib/idempotency.ts`. |
 
 ### Legacy — do not port
 
@@ -435,9 +552,34 @@ replace.
 1. **Bump `jose` 4 → 6** *before* Phase C, on its own. v4 is two majors behind and
    PR #858 was already a jose/WebCrypto fix on workerd. Do not fold a major
    version bump of the signing library into a data migration.
-2. **Decide the uid.** Firebase uids are the PK everywhere. Keeping them is
-   correct for the migration; minting our own is a separate, later project. Say
-   so explicitly so nobody "improves" it mid-port.
+
+   Scope, measured 2026-08-15: **three manifests** (`apps/vox-pop-api`,
+   `apps/web`, `packages/bff-client`, all on `^4.15.9`) and **four source files**
+   — `session-jwt.ts`, `session-verifier.ts`, `session-policy.ts`, and
+   `apps/web/src/middleware.ts` — plus their tests. Small enough to be one
+   reviewable PR, which is the point: it is the signing library, so it should be
+   bisectable on its own.
+
+2. **The uid is decided, not open: Firebase uids stay the primary key.**
+
+   `users.uid` is `text`, and today's value is the Firebase uid. Every table in
+   § 5 keys or foreign-keys off it. It stays that way through Phase C and Phase
+   D, and it stays that way after Firebase Auth itself is gone — the uid is by
+   then just an opaque string we own, with no live dependency on Google.
+
+   **Do not re-key mid-port, and do not treat "we control identity now" as
+   permission to.** Re-keying is a distinct project with a distinct risk profile:
+   it rewrites every FK, invalidates every issued session JWT (`sub` is the uid),
+   breaks the atproto handoff records and the `enrichments/people` composite ids,
+   and has to be coordinated with `apps/mobile`'s local SQLite store. None of
+   that is Phase C's problem unless someone makes it Phase C's problem.
+
+   The temptation is real and predictable — porting a schema is exactly when
+   "while we're in here" happens, and a Firebase-shaped id in a Postgres table
+   we own looks like leftover debt. It is not debt. It is a stable identifier
+   whose provenance stopped mattering. If it ever does need to change, do it
+   afterwards, behind its own migration, with the session-invalidation plan
+   written first.
 
 ---
 
@@ -484,12 +626,15 @@ deprecated alias — the endpoint's deployed name is its contract. Move it by
 adding the new origin and re-pointing `TELEPHONY_AUDIO_FUNCTION_URL` and
 `AUDIO_RENDITION_FUNCTION_URL`, never by renaming in place.
 
-And note § 2: `audioRendition` was **never deployed**, so `telephonyaudio` is
-not the legacy half of a completed rename — it is the only live endpoint, and
-both env vars point at it. That simplifies the move (one origin to cut over, not
-two) but it also means the `filename` support added in #811 has never run in
-production. Exercise the creator-download path against the new service
-explicitly; there is no "it worked before" to fall back on.
+And note § 2, where this is now **verified rather than suspected**:
+`audioRendition` was never deployed, so `telephonyaudio` is not the legacy half
+of a completed rename — it is the only live endpoint, and both
+`AUDIO_RENDITION_FUNCTION_URL` (on the BFF) and `TELEPHONY_AUDIO_FUNCTION_URL`
+(on telephony) hold the same `telephonyaudio-…-uc.a.run.app` value. That
+simplifies the move — **one origin to cut over, two env vars to repoint** — but
+it also means the `filename` support added in #811 has never run in production.
+Exercise the creator-download path against the new service explicitly; there is
+no "it worked before" to fall back on.
 
 ---
 

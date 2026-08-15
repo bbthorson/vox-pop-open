@@ -28,7 +28,11 @@ import voxPop from "../../eslint-rules/index.mjs";
  */
 export default [
     {
-        ignores: ["dist/", "node_modules/"],
+        // `.wrangler/` (wrangler dev's tmp build) and `.wrangler-dist/`
+        // (`npm run build:cf`) hold generated single-file bundles. Linting them
+        // is meaningless and very loud — the vendored deps alone produce
+        // thousands of errors against rules written for our source.
+        ignores: ["dist/", "node_modules/", ".wrangler/", ".wrangler-dist/"],
     },
     js.configs.recommended,
     ...tseslint.configs.recommended,

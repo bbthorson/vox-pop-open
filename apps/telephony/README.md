@@ -140,6 +140,49 @@ deploy can't clobber them. The workflow stamps only `COMMIT_SHA` /
 
 Twilio's console webhook URLs point at this service's Cloud Run origin.
 
+### Cloudflare Workers (Phase B — ported, not yet cut over)
+
+This service also builds and runs as a Cloudflare Worker. Entry is
+[`src/worker.ts`](src/worker.ts), config is [`wrangler.jsonc`](wrangler.jsonc);
+`src/index.ts` + `Dockerfile.telephony` stay as the rollback path. This is
+Phase B of [`specs/future/cloudflare-migration.md`](../../specs/future/cloudflare-migration.md)
+— telephony goes first precisely because it holds no data, so it proves
+Hono-on-workerd against real Twilio traffic before Phase C bets Neon on it.
+
+```bash
+npm run dev:cf    -w @vox-pop/telephony   # wrangler dev (reads .dev.vars)
+npm run build:cf  -w @vox-pop/telephony   # bundle only, no deploy
+npm run deploy:cf -w @vox-pop/telephony
+```
+
+**Nothing in the app code is workerd-specific** except the `browser` block in
+[`src/lib/logger.ts`](src/lib/logger.ts), and that exists to *preserve* the Node
+build's JSON output rather than to change behaviour. In particular the `twilio`
+SDK needed no replacement — `validateRequest`, `twiml.VoiceResponse`, and the
+REST client all work under `nodejs_compat` (verified against workerd; the bundle
+is ~536 KiB gzipped, well inside the limit).
+
+Two things to know before deploying:
+
+- **`TELEPHONY_PUBLIC_BASE_URL` is webhook auth, not cosmetic config.** Twilio
+  signs the URL it requested, and `middleware/twilio-signature.ts` rebuilds that
+  URL from this var. It must equal the origin Twilio is actually calling, byte
+  for byte — a mismatch 403s *every* webhook, which drops every inbound call. It
+  therefore changes in the same step as the Twilio console, both when moving to
+  `workers.dev` and again at any custom-domain cutover.
+- **`/health` reports `sha: "dev"` on the Worker.** Cloud Run gets `COMMIT_SHA`
+  stamped at deploy time and the workflow asserts `/health` echoes it. A Worker
+  deploy has to pass it explicitly (`wrangler deploy --var COMMIT_SHA:$GITHUB_SHA`),
+  so don't port that assertion as-is and expect it to pass.
+
+Cutover order, mirroring what `apps/web` did:
+
+1. `deploy:cf`, set the four secrets, validate on `*.workers.dev` with
+   `TELEPHONY_PUBLIC_BASE_URL` pointing there.
+2. Repoint Twilio's webhook URLs at the Worker. Cloud Run stays running.
+3. Soak a full weekly traffic cycle before retiring the Cloud Run service —
+   inbound call volume is bursty and weekday-shaped.
+
 ## Architecture
 
 ```

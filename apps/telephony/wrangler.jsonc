@@ -1,0 +1,109 @@
+{
+    // Cloudflare WORKER for apps/telephony — Phase B of
+    // specs/future/cloudflare-migration.md. Entry is src/worker.ts; the Node
+    // entry (src/index.ts) and Dockerfile.telephony stay in place as the
+    // rollback path, exactly as apps/web kept its App Hosting backend.
+    //
+    // Phase B is deliberately first among the service ports: this app touches
+    // no datastore, so it proves Hono-on-workerd against real Twilio traffic
+    // with zero data-layer risk before Phase C bets Neon on the same runtime.
+    //
+    // `name` MUST match the Worker created in the Cloudflare dashboard, or
+    // `wrangler deploy` silently creates a second one alongside it.
+    "name": "vox-pop-telephony",
+
+    // Keep the `*.workers.dev` trigger EXPLICITLY. It defaults to true only
+    // while no `routes` are declared — add a route or Custom Domain later
+    // without restating this and wrangler removes the trigger on the next
+    // deploy, and it does NOT roll that back if the deploy then fails. The
+    // workers.dev URL is the pre-cutover validation surface here (it is where
+    // Twilio's webhooks get pointed first), so losing it is losing the thing
+    // that proves the Worker. See apps/web/wrangler.jsonc for the full writeup.
+    "workers_dev": true,
+
+    "main": "src/worker.ts",
+
+    // REQUIRED. Three separate things need it:
+    //   - the `twilio` SDK's REST transport (its HTTP client resolves onto
+    //     node:http/node:https under this flag — verified against workerd with
+    //     a live call to Twilio's API, which returned a proper RestException
+    //     rather than a runtime error),
+    //   - `node:crypto`'s randomUUID in lib/logger.ts,
+    //   - `Buffer` in lib/twilio-recording.ts.
+    //
+    // The compatibility_date must ALSO be >= 2025-04-01, for a reason specific
+    // to this service: that is when Workers began auto-populating process.env
+    // from vars + secrets, and it does so BEFORE module evaluation. lookup.ts,
+    // sms.ts and twilio-numbers.ts all read TWILIO_ACCOUNT_SID at module scope
+    // and degrade to a null client when it is absent — silently. Without this,
+    // the Worker would boot, serve 200s, and simply stop sending SMS and
+    // return null line types. Verified, not assumed.
+    "compatibility_date": "2026-08-01",
+    "compatibility_flags": ["nodejs_compat"],
+
+    // ── Runtime, non-secret ───────────────────────────────────────────────────
+    "vars": {
+        // The BFF — telephony's only upstream. Required: unset throws at
+        // request time rather than addressing a dead backend.
+        "VOXPOP_API_BASE_URL": "https://vox-pop-api-606365996287.us-east4.run.app",
+
+        // Builds the /invite link in outbound caller SMS.
+        "WEB_BASE_URL": "https://inbox.voxpop.audio",
+
+        // ⚠️ THIS VALUE IS PART OF WEBHOOK AUTH — not just cosmetic config.
+        //
+        // middleware/twilio-signature.ts rebuilds the URL Twilio signed over,
+        // and prefers this var over the forwarded headers. Twilio signs the URL
+        // *it requested*, so this MUST equal the origin Twilio is actually
+        // configured to call, byte for byte. A mismatch does not degrade — every
+        // webhook 403s, which means every inbound call drops.
+        //
+        // It therefore has to change in lockstep with the Twilio console:
+        //   1. while validating on workers.dev, set this to the workers.dev
+        //      origin AND point Twilio's webhook there;
+        //   2. at cutover to a custom domain, change both again, together.
+        //
+        // Left at the Cloud Run origin below it would be wrong the moment
+        // Twilio starts calling the Worker. Update it in the same change that
+        // repoints Twilio — see the runbook note in README.md.
+        "TELEPHONY_PUBLIC_BASE_URL": "https://vox-pop-telephony.bbthorson.workers.dev",
+
+        // CORS allowlist for browser-direct callers, scoped at the app to
+        // /users/me/* only. Mirrors the Cloud Run service's value.
+        "ALLOWED_ORIGINS": "https://voxpop.audio,https://inbox.voxpop.audio,https://vox-pop--vox-pop-simple.us-east4.hosted.app,http://localhost:9002,http://localhost:5173",
+
+        // Where the IVR points Twilio's <Play> for reply audio. Still the
+        // us-central1 Cloud Function — this is the `telephonyaudio` endpoint
+        // that Phase A step 3 (§ 9, the ffmpeg question) has to move, and the
+        // one URL in this file that is NOT ours to rename. Note the region: the
+        // Worker will now be at the edge while this stays in us-central1.
+        "TELEPHONY_AUDIO_FUNCTION_URL": "https://telephonyaudio-sfvude7xuq-uc.a.run.app",
+
+        "LOG_LEVEL": "info",
+
+        // error-handler.ts only widens error detail when this is exactly
+        // 'development', so production parity here is the safe setting.
+        "NODE_ENV": "production"
+    }
+
+    // SECRETS ARE NOT HERE. Four, all mirroring the Cloud Run service's
+    // Secret Manager bindings:
+    //   npx wrangler secret put SYSTEM_AUTH_TOKEN   --name vox-pop-telephony
+    //   npx wrangler secret put TWILIO_ACCOUNT_SID  --name vox-pop-telephony
+    //   npx wrangler secret put TWILIO_AUTH_TOKEN   --name vox-pop-telephony
+    //   npx wrangler secret put TWILIO_PHONE_NUMBER --name vox-pop-telephony
+    //
+    // TWILIO_AUTH_TOKEN is the webhook-signature key as well as the API
+    // credential, so a wrong value fails BOTH directions at once — outbound
+    // Twilio calls 401 and every inbound webhook 403s. Copy each without
+    // printing it:
+    //   gcloud secrets versions access latest --secret=TWILIO_AUTH_TOKEN \
+    //     --project=vox-pop-simple | npx wrangler secret put TWILIO_AUTH_TOKEN --name vox-pop-telephony
+    //
+    // COMMIT_SHA / BUILD_TIME are deliberately absent: on Cloud Run the deploy
+    // workflow stamps them and then asserts /health echoes the commit it just
+    // built. A Worker deploy has to pass them at deploy time instead
+    // (`wrangler deploy --var COMMIT_SHA:$GITHUB_SHA`) — until it does,
+    // /health on the Worker reports `sha: "dev"`, so do not port the
+    // deploy-telephony.yml assertion as-is and expect it to pass.
+}
