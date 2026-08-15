@@ -78,12 +78,17 @@
         // repo); trim it there too when telephony's rollback path is retired.
         "ALLOWED_ORIGINS": "https://voxpop.audio,https://inbox.voxpop.audio,http://localhost:9002,http://localhost:5173",
 
-        // Where the IVR points Twilio's <Play> for reply audio. Still the
-        // us-central1 Cloud Function — this is the `telephonyaudio` endpoint
-        // that Phase A step 3 (§ 9, the ffmpeg question) has to move, and the
-        // one URL in this file that is NOT ours to rename. Note the region: the
-        // Worker will now be at the edge while this stays in us-central1.
-        "TELEPHONY_AUDIO_FUNCTION_URL": "https://telephonyaudio-sfvude7xuq-uc.a.run.app",
+        // Where the IVR points Twilio's <Play> for reply audio. Repointed
+        // 2026-08-15 off the us-central1 `telephonyaudio` Cloud Function onto
+        // the extracted `vox-pop-audio-rendition` Cloud Run service in
+        // us-east4 (#884, Phase A step 3 — § 9's ffmpeg decision).
+        //
+        // The old function is still running and still serves identical bytes;
+        // it is the rollback path, so reverting this value is the whole undo.
+        // It gets deleted only after `functions/` does. The live Cloud Run
+        // services (vox-pop-api, vox-pop-telephony) were repointed at the same
+        // time — they, not this Worker, are what Twilio reaches today.
+        "TELEPHONY_AUDIO_FUNCTION_URL": "https://vox-pop-audio-rendition-sfvude7xuq-uk.a.run.app",
 
         "LOG_LEVEL": "info",
 
