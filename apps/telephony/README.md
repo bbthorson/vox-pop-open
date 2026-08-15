@@ -140,7 +140,7 @@ deploy can't clobber them. The workflow stamps only `COMMIT_SHA` /
 
 Twilio's console webhook URLs point at this service's Cloud Run origin.
 
-### Cloudflare Workers (Phase B — ported, not yet cut over)
+### Cloudflare Workers (Phase B — deployed to `workers.dev`, Twilio not repointed)
 
 This service also builds and runs as a Cloudflare Worker. Entry is
 [`src/worker.ts`](src/worker.ts), config is [`wrangler.jsonc`](wrangler.jsonc);
@@ -170,18 +170,48 @@ Two things to know before deploying:
   for byte — a mismatch 403s *every* webhook, which drops every inbound call. It
   therefore changes in the same step as the Twilio console, both when moving to
   `workers.dev` and again at any custom-domain cutover.
-- **`/health` reports `sha: "dev"` on the Worker.** Cloud Run gets `COMMIT_SHA`
-  stamped at deploy time and the workflow asserts `/health` echoes it. A Worker
-  deploy has to pass it explicitly (`wrangler deploy --var COMMIT_SHA:$GITHUB_SHA`),
-  so don't port that assertion as-is and expect it to pass.
+- **Deploy with `deploy:cf`, not a bare `wrangler deploy`.** `/health` reads
+  `COMMIT_SHA`/`BUILD_TIME` out of the environment, and a Worker has no deploy
+  step stamping them the way Cloud Run's workflow does — a bare `wrangler deploy`
+  ships a Worker whose `/health` says `sha: "dev"` forever, so you cannot tell
+  what is actually live. `deploy:cf` therefore passes both as `--var` at deploy
+  time. Those flags *merge* with `wrangler.jsonc`'s `vars` rather than replacing
+  them (verified via `--dry-run`), so the seven configured vars are unaffected.
 
 Cutover order, mirroring what `apps/web` did:
 
-1. `deploy:cf`, set the four secrets, validate on `*.workers.dev` with
-   `TELEPHONY_PUBLIC_BASE_URL` pointing there.
+1. ✅ **Done 2026-08-15.** `deploy:cf`, four secrets set, validated on
+   `https://vox-pop-telephony.bbthorson.workers.dev` (version `b38fbc6f`).
 2. Repoint Twilio's webhook URLs at the Worker. Cloud Run stays running.
 3. Soak a full weekly traffic cycle before retiring the Cloud Run service —
    inbound call volume is bursty and weekday-shaped.
+
+**What step 1 established on *deployed* workerd**, as distinct from the
+`wrangler dev` findings behind the table above:
+
+- `/health` returns the deployed commit rather than `sha: "dev"`, so the Cloud
+  Run workflow's "did we ship what we built" assertion has an equivalent here.
+- **`TWILIO_AUTH_TOKEN` is populated at request time.** `requireTwilioSignature`
+  returns **503** when it is unset and **403** when a signature is merely wrong;
+  deployed probes returned 403, never 503. That is the empirical answer to this
+  service's silent-degradation risk — secrets do reach module scope on a real
+  Worker, not just under `wrangler dev`.
+- The logger's `browser` block holds: `wrangler tail` shows `service`, `level`,
+  and `time` present on a real log line — the three fields pino's default
+  browser build drops.
+- `signedUrl()` reconstructs exactly
+  `https://vox-pop-telephony.bbthorson.workers.dev/webhooks/sip`, confirming
+  `TELEPHONY_PUBLIC_BASE_URL` matches the origin byte-for-byte *before* a real
+  call depends on it.
+
+> **Step 2 is where a wrong `TWILIO_AUTH_TOKEN` value would first show.** The
+> probes above prove the token is non-empty and that HMAC validation runs — they
+> cannot prove the value matches the Twilio account, because signing a valid
+> request requires the token itself. A wrong-but-non-empty token yields an
+> identical `Invalid Twilio signature` 403. So repoint **one** webhook first and
+> watch `npx wrangler tail vox-pop-telephony` for a
+> `signature validation failed` on a call that should have passed, while every
+> other number stays on Cloud Run.
 
 ## Architecture
 

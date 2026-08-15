@@ -5,9 +5,9 @@ last_validated: 2026-08-15
 
 # Firebase → Cloudflare: leaving Google, in the order that makes it cheap
 
-> **Status:** Partly built. **Phase A steps 1–2 and Phase B's code are done**
-> (Phase B is not deployed — see its section). Phase A step 3 is the ffmpeg
-> question in § 9. The decisions in § 1 are made; the mappings in § 5–6 are a
+> **Status:** Partly built. **Phase A steps 1–2 are done, and Phase B is
+> deployed** to `workers.dev` but carries no traffic — Twilio still points at
+> Cloud Run (see its section). Phase A step 3 is the ffmpeg question in § 9. The decisions in § 1 are made; the mappings in § 5–6 are a
 > first pass that has been checked against the tree but not executed against a
 > database.
 >
@@ -188,8 +188,9 @@ exist.
 `apps/telephony` depends on `hono`, `pino`, `twilio`, `zod`. `firebase-admin` is
 banned by ESLint and every mention in the tree is a comment explaining the ban.
 It was portable to a Worker today, independent of everything else here — and as
-of 2026-08-15 it is ported and running on workerd locally, pending the deploy
-cutover. See Phase B for what that took and what it proved.
+of 2026-08-15 it is ported *and deployed*, running on real workerd at
+`vox-pop-telephony.bbthorson.workers.dev` with Twilio not yet repointed. See
+Phase B for what that took and what it proved.
 
 ### Antiphony
 
@@ -289,7 +290,7 @@ single plain HTTP endpoint and **nothing left in it needs a Firebase runtime**.
 Step 3 is the whole remainder, and it is the ffmpeg question in § 9 — not a
 Firebase question at all.
 
-### Phase B — telephony to a Worker (days) — **code done 2026-08-15, not cut over**
+### Phase B — telephony to a Worker (days) — **deployed 2026-08-15, Twilio not repointed**
 
 Nothing blocked this. `apps/telephony` was already Firebase-free by ESLint rule
 and has four runtime dependencies.
@@ -321,15 +322,35 @@ End-to-end proof on workerd: a correctly-signed `POST /webhooks/sip` returned
 and the outbound BFF call left the Worker and came back. 128 tests, typecheck,
 and lint all pass on the Node path.
 
-**Remaining, and it is all deploy-side:** create the Worker, set the four
-secrets, validate on `*.workers.dev`, repoint Twilio, soak, then retire Cloud
-Run. Two traps are written up in
-[`apps/telephony/README.md`](../../apps/telephony/README.md#cloudflare-workers-phase-b--ported-not-yet-cut-over):
-`TELEPHONY_PUBLIC_BASE_URL` is part of webhook *auth* and must track the origin
-Twilio actually calls (a mismatch 403s every webhook and drops every inbound
-call), and `/health` reports `sha: "dev"` on a Worker unless the deploy passes
-`COMMIT_SHA` explicitly — so `deploy-telephony.yml`'s commit assertion does not
-port as-is.
+**Deployed 2026-08-15** to `https://vox-pop-telephony.bbthorson.workers.dev`
+(version `b38fbc6f`, 536 KiB gzipped, 49 ms startup), with all four secrets set.
+It carries **no traffic** — Twilio still points at Cloud Run, which
+`deploy-telephony.yml` keeps current as the rollback path.
+
+Of the two traps written up in
+[`apps/telephony/README.md`](../../apps/telephony/README.md#cloudflare-workers-phase-b--deployed-to-workersdev-twilio-not-repointed),
+one is closed and one is now the gate:
+
+- **Build identity — closed in code.** `deploy:cf` passes
+  `COMMIT_SHA`/`BUILD_TIME` as `--var` off `git rev-parse HEAD` (CLI `--var`
+  merges with `vars` rather than replacing them), so the Worker answers
+  `/health` with the commit it shipped, as Cloud Run does. Deploy with
+  `npm run deploy:cf`, never a bare `wrangler deploy`.
+- **`TELEPHONY_PUBLIC_BASE_URL` — verified, and it is still the risk at
+  step 2.** A tail of a live request shows `signedUrl()` rebuilding exactly the
+  workers.dev origin, so the byte-for-byte match is confirmed ahead of any real
+  call. What remains unprovable without the token is whether
+  `TWILIO_AUTH_TOKEN`'s *value* matches the account: probes prove it is
+  non-empty (the middleware 503s when unset and 403d instead), but a
+  wrong-but-non-empty token is indistinguishable from a bad signature. Repoint
+  one webhook first and tail it.
+
+**The deployed run also settled the runtime questions on real workerd**, not
+just `wrangler dev`: secrets reach module scope, and the logger's `browser`
+block preserves `service`/`level`/`time` in production log lines. That is the
+evidence Phase D is meant to inherit — see the README for the detail.
+
+**Still remaining:** repoint Twilio, soak a full weekly cycle, retire Cloud Run.
 
 **Exit:** a second Cloud Run service retired, and a known-good Hono/Workers
 pattern to copy. The pattern's headline finding for Phase D: **a Hono service

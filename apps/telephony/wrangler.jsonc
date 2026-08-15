@@ -100,10 +100,15 @@
     //   gcloud secrets versions access latest --secret=TWILIO_AUTH_TOKEN \
     //     --project=vox-pop-simple | npx wrangler secret put TWILIO_AUTH_TOKEN --name vox-pop-telephony
     //
-    // COMMIT_SHA / BUILD_TIME are deliberately absent: on Cloud Run the deploy
-    // workflow stamps them and then asserts /health echoes the commit it just
-    // built. A Worker deploy has to pass them at deploy time instead
-    // (`wrangler deploy --var COMMIT_SHA:$GITHUB_SHA`) — until it does,
-    // /health on the Worker reports `sha: "dev"`, so do not port the
-    // deploy-telephony.yml assertion as-is and expect it to pass.
+    // COMMIT_SHA / BUILD_TIME are deliberately absent HERE, but they are not
+    // unset: a committed value would be a lie the moment the next commit lands,
+    // so the deploy stamps them instead. On Cloud Run that is
+    // deploy-telephony.yml; on Workers it is the `deploy:cf` script, which
+    // passes both as `--var` off `git rev-parse HEAD`. CLI `--var` merges with
+    // the `vars` above rather than replacing them (verified via --dry-run).
+    //
+    // The consequence: deploy with `npm run deploy:cf`, never a bare
+    // `wrangler deploy` — the latter ships a Worker whose /health reports
+    // `sha: "dev"`, which is precisely the "green deploy shipped the wrong
+    // code" failure the Cloud Run workflow's assertion exists to catch.
 }
