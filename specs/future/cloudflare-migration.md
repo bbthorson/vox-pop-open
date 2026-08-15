@@ -595,16 +595,30 @@ replace.
 
 **Two prerequisites, both small:**
 
-1. **Bump `jose` 4 → 6** *before* Phase C, on its own. v4 is two majors behind and
-   PR #858 was already a jose/WebCrypto fix on workerd. Do not fold a major
-   version bump of the signing library into a data migration.
+1. ~~**Bump `jose` 4 → 6** *before* Phase C, on its own.~~ **DONE** — all three
+   manifests are on `^6.2.9`.
 
-   Scope, measured 2026-08-15: **three manifests** (`apps/vox-pop-api`,
-   `apps/web`, `packages/bff-client`, all on `^4.15.9`) and **four source files**
-   — `session-jwt.ts`, `session-verifier.ts`, `session-policy.ts`, and
-   `apps/web/src/middleware.ts` — plus their tests. Small enough to be one
-   reviewable PR, which is the point: it is the signing library, so it should be
-   bisectable on its own.
+   The scope estimate (three manifests, four source files) held for the source:
+   the only type change was `KeyLike` → `CryptoKey` in `session-jwt.ts`'s
+   `SigningKey`, since v6 dropped Node `KeyObject`s from the import path
+   entirely. `session-verifier.ts`, `session-policy.ts` and `middleware.ts`
+   needed nothing.
+
+   What the estimate missed was **`apps/web/next.config.mjs`** — the PR #858
+   WebCrypto pin. v6 collapsed the dual `dist/node` + `dist/browser` layout into
+   a single `dist/webapi`, so the alias target vanished and the config's
+   deliberate `throw` fired. The pin is *not* obsolete, and this is the part
+   worth remembering: it is keyed on the webpack **request**, not the issuer, so
+   it was also catching `@atproto/jwk-jose`'s nested `jose@5` — which still ships
+   the KeyObject build that 502'd Bluesky login on workerd. Deleting it as
+   "obsolete under v6" would have reopened that bug. It now resolves whichever
+   WebCrypto entry the installed jose has, and `next.config.test.mts` asserts the
+   premise (atproto's jose resolves to `dist/node`) so the guard fails loudly if
+   that ever stops being true.
+
+   Verified with a real `NEXT_BUILD_TARGET=cloudflare` build: the server bundle's
+   jose is WebCrypto only — `crypto.subtle` present, zero `require("node:crypto")`,
+   zero `createPrivateKey`.
 
 2. **The uid is decided, not open: Firebase uids stay the primary key.**
 

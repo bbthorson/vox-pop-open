@@ -53,7 +53,16 @@ describe('next.config webpack hook — jose WebCrypto pin', () => {
         // `jose$` — exact match only. A prefix alias would also capture
         // subpath imports, which is not what we want.
         expect(alias.jose$).toBeDefined();
-        expect(alias.jose$).toContain(path.join('dist', 'browser'));
+        // `dist/webapi` on jose >= 6, which ships nothing else; `dist/browser`
+        // on the 4.x/5.x dual layout. Asserting the union rather than the
+        // version we happen to be on keeps this honest through the next bump —
+        // what must never be aliased is `dist/node`, the KeyObject build that
+        // workerd cannot sign with.
+        expect(alias.jose$).not.toContain(path.join('dist', 'node'));
+        expect(
+            alias.jose$.includes(path.join('dist', 'webapi')) ||
+                alias.jose$.includes(path.join('dist', 'browser')),
+        ).toBe(true);
         // The aliased file must actually exist, or webpack resolves to nothing
         // and the failure resurfaces at runtime rather than at build time.
         expect(fs.existsSync(alias.jose$)).toBe(true);
@@ -68,6 +77,29 @@ describe('next.config webpack hook — jose WebCrypto pin', () => {
         const alias = config.resolve.alias as Record<string, string>;
         const joseRoot = path.dirname(require.resolve('jose/package.json'));
         expect(alias.jose$.startsWith(joseRoot)).toBe(true);
+    });
+
+    it('still covers @atproto/jwk-jose, whose nested jose keeps the dual layout', () => {
+        // The alias is keyed on the request, not the issuer, so it also
+        // redirects atproto's `import ... from 'jose'`. That is the whole
+        // reason it survives the v6 bump: our jose no longer ships a Node
+        // build, but atproto's pinned jose@5 still does, and resolving THAT
+        // one is what 502'd Bluesky login before PR #858.
+        //
+        // If this package ever drops to a single WebCrypto build too, the pin
+        // has no remaining job and can go.
+        const atprotoEntry = require.resolve('@atproto/jwk-jose');
+        const atprotoJose = require.resolve('jose', {
+            paths: [path.dirname(atprotoEntry)],
+        });
+
+        // Guard the premise, not the workaround. Left un-aliased, atproto's
+        // import resolves to a DIFFERENT jose install than ours...
+        expect(atprotoJose).not.toBe(require.resolve('jose'));
+        // ...and lands on `dist/node` — the KeyObject build that throws
+        // `Unable to create JWT` on workerd. If either assertion stops holding,
+        // the pin's job has changed and the comment above it is now a lie.
+        expect(atprotoJose).toContain(path.join('dist', 'node'));
     });
 
     it('leaves jose alone for the App Hosting build', () => {

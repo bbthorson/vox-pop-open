@@ -7,29 +7,47 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
 
 /**
+ * Every jose dist layout that is a WebCrypto implementation, newest first.
+ *
+ * v6 collapsed the runtime-specific builds into one — `dist/webapi` is now the
+ * only implementation jose ships, and its exports map has a single
+ * unconditional `default` pointing at it. v4 and v5 shipped a Node build
+ * (`dist/node/*`, the broken one) alongside `dist/browser` (WebCrypto), which
+ * is the layout the pin below was written against and which
+ * `@atproto/jwk-jose`'s nested jose@5 still has.
+ */
+const JOSE_WEBCRYPTO_ENTRIES = [
+  ['dist', 'webapi', 'index.js'], // jose >= 6
+  ['dist', 'browser', 'index.js'], // jose 4.x / 5.x
+];
+
+/**
  * Absolute path to `jose`'s WebCrypto build — the one the Cloudflare server
- * bundle must use. See `joseWebcryptoAlias` in the webpack hook below for why.
+ * bundle must use. See the webpack hook below for why.
  *
  * Resolved through `jose/package.json` (the only subpath besides `.` that
- * jose's exports map exposes) and then joined by hand, because
- * `dist/browser/index.js` is NOT an exported subpath — a deep import would be
- * refused, while a webpack alias to a resolved absolute path is not subject to
- * exports at all.
+ * jose's exports map exposes) and then joined by hand, because the dist entry
+ * is NOT an exported subpath — a deep import would be refused, while a webpack
+ * alias to a resolved absolute path is not subject to exports at all.
  *
  * Throws rather than falling back: a jose upgrade that moves this file would
  * otherwise silently reinstate the production breakage this exists to prevent.
+ * That is not hypothetical — the v4 → v6 bump moved it, and this threw.
  */
 function joseWebcryptoEntry() {
   const joseRoot = path.dirname(require.resolve('jose/package.json'));
-  const entry = path.join(joseRoot, 'dist', 'browser', 'index.js');
-  if (!fs.existsSync(entry)) {
-    throw new Error(
-      `Cannot pin jose to its WebCrypto build: ${entry} does not exist. ` +
-        'jose\'s dist layout changed — update joseWebcryptoEntry() in ' +
-        'apps/web/next.config.mjs before shipping to Cloudflare.',
-    );
+
+  for (const segments of JOSE_WEBCRYPTO_ENTRIES) {
+    const entry = path.join(joseRoot, ...segments);
+    if (fs.existsSync(entry)) return entry;
   }
-  return entry;
+
+  throw new Error(
+    `Cannot pin jose to its WebCrypto build: none of ` +
+      `${JOSE_WEBCRYPTO_ENTRIES.map((s) => path.join(...s)).join(', ')} exist under ${joseRoot}. ` +
+      "jose's dist layout changed — update JOSE_WEBCRYPTO_ENTRIES in " +
+      'apps/web/next.config.mjs before shipping to Cloudflare.',
+  );
 }
 
 /** @type {import('next').NextConfig} */
@@ -83,11 +101,12 @@ const nextConfig = {
 
     // ── Cloudflare only: pin `jose` to its WebCrypto build ──────────────────
     //
-    // `jose@4` ships two implementations and its exports map has a `workerd`
-    // condition pointing at the WebCrypto one. That condition never fires for
-    // us: WEBPACK resolves `jose` during `next build`, under the `require`
-    // condition, so the Node build is baked into the server bundle long before
-    // `opennextjs-cloudflare` runs. OpenNext bundles an already-resolved graph.
+    // jose 4.x and 5.x ship two implementations, and their exports map has a
+    // `workerd` condition pointing at the WebCrypto one. That condition never
+    // fires for us: WEBPACK resolves `jose` during `next build`, under the
+    // `require` condition, so the Node build is baked into the server bundle
+    // long before `opennextjs-cloudflare` runs. OpenNext bundles an
+    // already-resolved graph.
     //
     // The Node build signs with `node:crypto` KeyObjects, and workerd's
     // `nodejs_compat` only half-supports them: it GENERATES an EC keypair
@@ -106,6 +125,25 @@ const nextConfig = {
     // Note this is invisible to a local `next build`, to `npm test`, and to the
     // App Hosting deploy: all three run on real Node, where the Node build is
     // correct and faster. Only workerd cares.
+    //
+    // ## Why this survives the jose v6 bump
+    //
+    // v6 collapsed the two implementations into one — our own jose now has no
+    // Node build to resolve to, so for first-party imports this alias is a
+    // no-op. It stays because `@atproto/jwk-jose` pins `jose@^5.2.0` and gets
+    // its own nested v5 install, which still has the dual layout. A webpack
+    // `resolve.alias` is keyed on the REQUEST, not the issuer, so this one
+    // catches that import too — which is how it fixed Bluesky login in the
+    // first place, and why deleting it as "obsolete under v6" would reopen the
+    // bug. `next.config.test.mts` pins that premise so it fails loudly if
+    // atproto ever dedupes onto a single WebCrypto build.
+    //
+    // The side effect is that atproto's DPoP signing runs against OUR jose
+    // rather than its own — v4 before the bump, v6 after. It uses only
+    // `importJWK`/`exportJWK`/`SignJWT`/`jwtVerify`/`generateKeyPair`, all
+    // source-compatible across both, and it was already resolving to a
+    // WebCrypto build (v4's `dist/browser`), so `CryptoKey`-vs-`KeyObject` —
+    // the one sharp edge in v6 — was already the status quo on this path.
     //
     // `jose$` (exact match, not prefix) because the only consumers import the
     // package root. Scoped to `isServer`: the client bundle already resolves

@@ -6,8 +6,8 @@ import {
     generateKeyPair,
     calculateJwkThumbprint,
     decodeProtectedHeader,
+    type CryptoKey,
     type JWK,
-    type KeyLike,
 } from 'jose';
 import {
     ALL_SESSION_AUDIENCES,
@@ -53,17 +53,31 @@ import type { VerifiedSession } from '../identity/ports.js';
  * is protected by {@link assertProductionKeyConfigured}, not by hope.
  */
 
-/** One key in the ring: the private half to sign with, the public half to verify and publish. */
+/**
+ * One key in the ring: the private half to sign with, the public half to verify
+ * and publish.
+ *
+ * The union is what `importJWK` returns for a JWK whose `kty` is not statically
+ * known — `oct` yields a raw `Uint8Array` secret, everything else a `CryptoKey`.
+ * Ours are always OKP, so the `Uint8Array` arm is unreachable in practice, but
+ * narrowing it away would take a cast and buy nothing.
+ *
+ * (jose v6 removed `KeyLike`: Node `KeyObject`s are gone from the import path
+ * and every runtime now hands back a WebCrypto `CryptoKey`.)
+ */
 interface SigningKey {
     kid: string;
-    privateKey: KeyLike | Uint8Array;
+    privateKey: CryptoKey | Uint8Array;
     /**
      * Kept alongside the private key rather than derived at verify time.
      * `jwtVerify` given a private key would work on Node (it derives the
      * public half internally) but not on every runtime, and relying on that is
      * the kind of thing that breaks on an Edge migration with no warning.
+     *
+     * jose v6 turned that from a portability worry into a hard rule — a private
+     * key handed to a verify operation is now rejected outright.
      */
-    publicKey: KeyLike | Uint8Array;
+    publicKey: CryptoKey | Uint8Array;
     publicJwk: JWK;
 }
 

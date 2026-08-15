@@ -8,7 +8,7 @@
 // the point here, so the environment gives way instead.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { SignJWT, exportJWK, generateKeyPair, importJWK, type KeyLike } from 'jose';
+import { SignJWT, exportJWK, generateKeyPair, importJWK, type CryptoKey } from 'jose';
 
 /**
  * Tests for apps/web's `SessionVerifier` — the **second** implementation.
@@ -38,7 +38,7 @@ vi.mock('server-only', () => ({}));
  * both are visible through the mock.
  */
 const jwksCalls: URL[] = [];
-let activePublicKey: KeyLike | Uint8Array | null = null;
+let activePublicKey: CryptoKey | Uint8Array | null = null;
 
 vi.mock('jose', async (importOriginal) => {
     const actual = await importOriginal<typeof import('jose')>();
@@ -63,7 +63,7 @@ const { sessionVerifier, verifySessionCookie, resetJwksCacheForTests } = await i
 const ISSUER = 'https://voxpop.audio';
 const AUDIENCE = 'vox-pop-web';
 
-let signingKey: KeyLike | Uint8Array;
+let signingKey: CryptoKey | Uint8Array;
 
 async function useFreshKeypair(): Promise<void> {
     const { privateKey, publicKey } = await generateKeyPair('EdDSA', { extractable: true });
@@ -78,7 +78,7 @@ interface TokenOverrides {
     /** Absolute epoch seconds, or a jose duration string. */
     expiresAt?: number | string;
     claims?: Record<string, unknown>;
-    signWith?: KeyLike | Uint8Array;
+    signWith?: CryptoKey | Uint8Array;
 }
 
 async function makeToken(overrides: TokenOverrides = {}): Promise<string> {
