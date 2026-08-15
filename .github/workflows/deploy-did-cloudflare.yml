@@ -26,6 +26,10 @@ on:
 jobs:
     deploy_did_cloudflare:
         runs-on: ubuntu-latest
+
+        # See the note on `build` in ci.yml. Nothing is built — this uploads a
+        # static directory — so the ceiling is the tightest of the set.
+        timeout-minutes: 10
         steps:
             - uses: actions/checkout@v4
 

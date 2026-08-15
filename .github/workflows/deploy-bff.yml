@@ -58,6 +58,13 @@ concurrency:
 jobs:
     deploy_bff:
         runs-on: ubuntu-latest
+
+        # See the note on `build` in ci.yml. Deploy jobs need a HIGHER ceiling
+        # than CI, not a lower one: `gcloud run deploy --source` waits on a
+        # Cloud Build that runs on Google's infrastructure, so the step can
+        # legitimately sit idle for minutes. It can also wait forever if that
+        # build wedges — which is the case this bounds.
+        timeout-minutes: 30
         steps:
             - uses: actions/checkout@v4
 

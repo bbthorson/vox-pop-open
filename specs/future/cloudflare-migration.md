@@ -984,6 +984,64 @@ Per-phase, and each is genuinely reversible:
 
 ---
 
+## 13. Deploy systems: what retires when
+
+The migration retires deploy *systems*, not just services, and the two do not
+retire together — a workflow outlives the thing it deployed by however long the
+rollback path stays warm. Recorded here so each phase does not re-decide it.
+
+**Workers Builds already deploys three apps** (`vox-pop-inbox`, `vox-pop-public`,
+`vox-pop-embed`), auto-deploying from `master` with no test gate. GitHub Actions
+does something different: `ci.yml` is the only thing that runs lint, typecheck,
+and every workspace suite. **Neither substitutes for the other**, and this repo
+has the evidence in both directions — Workers Builds failed on every commit from
+#842 to #851 while CI was green (§ 1e of the cutover runbook), and in August CI
+stopped running for days while Workers Builds kept shipping `master`.
+
+> **The failure mode to watch is the asymmetric one: gate down, deployer up.**
+> That was the state from ~2026-08-13 until the Actions billing was fixed —
+> untested commits auto-deploying to three Workers. A blocked deploy is loud; a
+> blocked *gate* is silent, because the deploys keep working.
+
+| Workflow | Fate |
+|---|---|
+| `ci.yml` | **Permanent.** Nothing on the Cloudflare side replaces it. |
+| `deploy-bff.yml` | Delete after Phase D, once the BFF Worker has soaked. |
+| `deploy-telephony.yml` | Delete after the Twilio repoint + a full weekly cycle (Phase B). |
+| `deploy-functions.yml` | Delete with `functions/` (§ 9, Phase A step 3). |
+| `deploy-rules.yml` | Delete when Firestore goes — `firestore.rules` is deleted, not ported (§ 2). |
+| `deploy-did-cloudflare.yml` | Keep. Static directory on Pages; nothing to gain by moving it. |
+| *(new)* rendition deploy | **Add with § 9's Cloud Run service.** Cloudflare can neither build nor deploy it, so this is why Actions never reaches zero. |
+
+**For new Workers, prefer wrangler-in-Actions over Workers Builds** — the BFF at
+Phase D especially. Workers Builds settings are dashboard state, not repository
+state (§ 1e of the cutover runbook calls this "the one real cost of this
+deployment model"), and the BFF carries 17 env vars plus secrets and a `/health`
+commit assertion. Keeping that in git beats the dashboard convenience, and only
+Actions can gate the deploy on the test run that precedes it.
+
+The one thing Workers Builds does better: since June 2025 it injects git metadata
+(commit SHA, branch) as default build env vars, which would give telephony's
+build-identity stamp (#879) without the `--var $(git rev-parse HEAD)` trick and
+its "never run bare `wrangler deploy`" footgun. Worth it for telephony, which has
+four secrets and no health-assertion machinery; not worth it for the BFF.
+
+**Every job carries a `timeout-minutes`** (added 2026-08-15). The concurrency
+group in `ci.yml` cancels runs a newer push made obsolete; it cannot cancel a run
+that never finishes, and the default ceiling is 360 minutes. On a private repo
+that is six billable hours per wedged run — a live contributor to the August
+quota exhaustion, since deploy jobs wait on Cloud Build and CI shells out to a
+package registry.
+
+**Staging/production** (planned, not built) should land on Workers environments
+plus Neon branches rather than duplicated Actions workflows: a Neon branch is a
+copy-on-write clone of production, so it serves staging, preview environments,
+and the local dev stack that replaces the Firestore emulator with one mechanism.
+Duplicating deploy workflows instead doubles billable minutes and adds a second
+secret store per service.
+
+---
+
 ## Cross-references
 
 - [`docs/apps-web-cloudflare-cutover.md`](../../docs/apps-web-cloudflare-cutover.md) — the completed `apps/web` move. Phase 6 gates this spec.

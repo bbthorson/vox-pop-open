@@ -35,6 +35,21 @@ jobs:
   build:
     runs-on: ubuntu-latest
 
+    # A hung job bills until GitHub kills it, and the default ceiling is 360
+    # minutes — six hours of billable time for a run that stopped making
+    # progress in the first ten. That is the one waste mode the concurrency
+    # group above does NOT cover: it cancels runs a newer push made obsolete,
+    # never a run that simply fails to finish.
+    #
+    # This is not hypothetical for this workflow. It shells out to a package
+    # registry, a container build, and (on master) `npx --yes expo-doctor`,
+    # which downloads on every run — any of which can hang rather than fail.
+    #
+    # 30 is ~3x the ~10-minute median in this workflow's history, so it is a
+    # ceiling on pathology, not a budget to fit inside. If a legitimate run
+    # ever approaches it, raise it; do not remove it.
+    timeout-minutes: 30
+
     steps:
     - uses: actions/checkout@v4
     
@@ -212,6 +227,10 @@ jobs:
   cloudflare-web-build:
     name: Build apps/web for Cloudflare (mirrors Workers Builds)
     runs-on: ubuntu-latest
+
+    # See the note on `build` above. Lower ceiling because this job is a scoped
+    # install plus two builds, with no test suite behind it.
+    timeout-minutes: 20
 
     steps:
     - uses: actions/checkout@v4

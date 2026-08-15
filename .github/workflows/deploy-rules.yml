@@ -19,6 +19,10 @@ on:
 jobs:
   deploy_rules:
     runs-on: ubuntu-latest
+
+    # See the note on `build` in ci.yml. No container build here — this is an
+    # API call against Firestore/Storage config — so the ceiling is low.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 

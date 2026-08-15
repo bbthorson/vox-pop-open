@@ -48,6 +48,10 @@ concurrency:
 jobs:
     deploy_functions:
         runs-on: ubuntu-latest
+
+        # See the note in deploy-bff.yml. `firebase deploy --only functions`
+        # waits on the same Cloud Build machinery.
+        timeout-minutes: 30
         steps:
             - uses: actions/checkout@v4
 
