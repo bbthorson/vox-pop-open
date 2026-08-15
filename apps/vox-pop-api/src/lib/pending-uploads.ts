@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from 'crypto';
 import type { Context } from 'hono';
 import type { AudioEmbed } from 'shared/types/audio';
-import { getAdminDb, getAdmin, getAdminStorage } from './firebase-admin.js';
+import { pendingUploadStore, stagedAudioStore } from './ports/bindings.js';
+import type { PendingUploadRecord } from './ports/pending-uploads.js';
 import { uploadBlobToAntiphony } from './antiphony-client.js';
 import { logger } from './logger.js';
 
@@ -27,21 +28,31 @@ import { logger } from './logger.js';
  * a missing field can't equal the expected id, so `resolvePendingUpload`
  * returns null and the caller 404s. Fail-closed in both directions, which is
  * what we want: the id spaces are different and a cross-bind would be wrong.
+ *
+ * ## Where the storage went
+ *
+ * Nowhere, yet — but it is now reachable only through `PendingUploadStore` and
+ * `StagedAudioStore` (`lib/ports/pending-uploads.ts`), bound to Firebase in
+ * `lib/ports/bindings.ts`. What stays here is the policy: the id and object-key
+ * conventions, the post-scope check, the TTL and its enforcement, and the
+ * order of operations at bind time. What left is which database and which
+ * bucket. `specs/future/cloudflare-migration.md` § 2 flagged this module as
+ * unplanned Phase C work precisely because the two were tangled.
  */
 
-const PENDING_UPLOADS_COLLECTION = 'pending_uploads';
+/**
+ * The TTL. Short on purpose: the window between an anonymous recording and the
+ * authenticated `POST /replies` that binds it is a redirect and an OTP, not a
+ * coffee break, and every un-bound row is audio held for someone who never
+ * proved who they were.
+ *
+ * Enforced on read by `resolvePendingUpload`, *not* delegated to the backend.
+ * Firestore's TTL policy deletes lazily — hours late is normal — so treating
+ * "the row is still there" as "the row is still valid" would silently stretch a
+ * ten-minute window into an afternoon. The same reasoning outlives Firestore,
+ * which is why the check sits here and not in the adapter.
+ */
 const PENDING_UPLOAD_TTL_MS = 10 * 60 * 1000;
-
-interface PendingUpload {
-    id: string;
-    storagePath: string;
-    mimeType: string;
-    sizeBytes: number;
-    /** The Antiphony post the reply will hang off. Rebinding elsewhere is refused. */
-    parentPostId: string;
-    ipHash: string;
-    expiresAt: Date;
-}
 
 /** SHA-256 of the client IP, truncated — enough for abuse forensics, no raw addresses retained. */
 export function hashIp(ip: string): string {
@@ -81,26 +92,20 @@ export async function createPendingUpload(input: {
     const pendingId = `pend_${randomUUID()}`;
     const storagePath = `pending/${pendingId}.${mimeTypeToExtension(input.mimeType)}`;
 
-    await getAdminStorage()
-        .bucket()
-        .file(storagePath)
-        .save(Buffer.from(input.bytes), { metadata: { contentType: input.mimeType } });
+    // Bytes first: a staged object with no row is collected by the sweep,
+    // whereas a row pointing at bytes that were never written would resolve and
+    // then 502 at bind time.
+    await stagedAudioStore.save(storagePath, input.bytes, input.mimeType);
 
-    const expiresAt = new Date(Date.now() + PENDING_UPLOAD_TTL_MS);
-
-    await getAdminDb()
-        .collection(PENDING_UPLOADS_COLLECTION)
-        .doc(pendingId)
-        .set({
-            id: pendingId,
-            storagePath,
-            mimeType: input.mimeType,
-            sizeBytes: input.bytes.byteLength,
-            parentPostId: input.parentPostId,
-            ipHash: input.ipHash,
-            createdAt: getAdmin().firestore.Timestamp.now(),
-            expiresAt: getAdmin().firestore.Timestamp.fromDate(expiresAt),
-        });
+    await pendingUploadStore.put({
+        id: pendingId,
+        storagePath,
+        mimeType: input.mimeType,
+        sizeBytes: input.bytes.byteLength,
+        parentPostId: input.parentPostId,
+        ipHash: input.ipHash,
+        expiresAt: new Date(Date.now() + PENDING_UPLOAD_TTL_MS),
+    });
 
     return { pendingId };
 }
@@ -116,32 +121,20 @@ export async function createPendingUpload(input: {
 export async function resolvePendingUpload(
     pendingId: string,
     expectedParentPostId: string,
-): Promise<PendingUpload | null> {
-    const snap = await getAdminDb().collection(PENDING_UPLOADS_COLLECTION).doc(pendingId).get();
-    if (!snap.exists) return null;
+): Promise<PendingUploadRecord | null> {
+    // Absent, or a row the store couldn't map — a legacy core-api row (scoped
+    // on `promptId`, so it carries no `parentPostId`) reads as absent there.
+    const row = await pendingUploadStore.get(pendingId);
+    if (!row) return null;
 
-    const data = snap.data();
-    if (!data) return null;
+    // Scope mismatch = a rebinding attempt. Refuse.
+    if (row.parentPostId !== expectedParentPostId) return null;
 
-    // Scope mismatch = a rebinding attempt (or a legacy core-api row, whose
-    // `parentPostId` is undefined). Refuse either way.
-    if (data.parentPostId !== expectedParentPostId) return null;
+    // The TTL is enforced here, on every read, rather than being left to the
+    // backend's own expiry — see `PENDING_UPLOAD_TTL_MS`.
+    if (row.expiresAt.getTime() < Date.now()) return null;
 
-    // A row with no usable TTL can't be shown to be unexpired, so treat it as
-    // unbindable rather than trusting it (or throwing on `undefined.toDate()`).
-    if (typeof data.expiresAt?.toDate !== 'function') return null;
-    const expiresAt: Date = data.expiresAt.toDate();
-    if (expiresAt.getTime() < Date.now()) return null;
-
-    return {
-        id: snap.id,
-        storagePath: data.storagePath,
-        mimeType: data.mimeType,
-        sizeBytes: data.sizeBytes,
-        parentPostId: data.parentPostId,
-        ipHash: data.ipHash,
-        expiresAt,
-    };
+    return row;
 }
 
 /**
@@ -150,11 +143,7 @@ export async function resolvePendingUpload(
  * straight into FormData — and it carries the MIME type with it.
  */
 async function downloadPendingBlob(storagePath: string, mimeType: string): Promise<Blob> {
-    const [buffer] = await getAdminStorage().bucket().file(storagePath).download();
-    // Node's `Buffer` types as `Buffer<ArrayBufferLike>`, which is NOT assignable
-    // to `BlobPart` — narrowing it to a `Uint8Array` view satisfies the type
-    // without an `as` cast papering over it.
-    return new Blob([new Uint8Array(buffer)], { type: mimeType });
+    return new Blob([await stagedAudioStore.read(storagePath)], { type: mimeType });
 }
 
 /**
@@ -167,8 +156,8 @@ async function downloadPendingBlob(storagePath: string, mimeType: string): Promi
 export async function consumePendingUpload(pendingId: string, storagePath: string): Promise<void> {
     try {
         await Promise.all([
-            getAdminDb().collection(PENDING_UPLOADS_COLLECTION).doc(pendingId).delete(),
-            getAdminStorage().bucket().file(storagePath).delete({ ignoreNotFound: true }),
+            pendingUploadStore.delete(pendingId),
+            stagedAudioStore.delete(storagePath),
         ]);
     } catch (err) {
         logger.error(

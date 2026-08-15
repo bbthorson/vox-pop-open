@@ -1,7 +1,7 @@
-import admin from 'firebase-admin';
 import { createHash } from 'node:crypto';
 import type { Context } from 'hono';
-import { getAdminDb } from './firebase-admin.js';
+import { idempotencyStore } from './ports/bindings.js';
+import type { IdempotencyKey, IdempotencyPolicy } from './ports/idempotency.js';
 
 /**
  * Idempotency-Key support for write endpoints. Ported verbatim from the
@@ -24,10 +24,17 @@ import { getAdminDb } from './firebase-admin.js';
  *       stale and the retry proceeds instead of 409ing for the rest of the
  *       24h TTL.
  *
- * Storage: Firestore `idempotency_keys/{uid}_{sha256(key)}` with `{status,
- * response, createdAt, completedAt, expiresAt}`. 24h TTL.
+ * Storage: an `IdempotencyStore` (`lib/ports/idempotency.ts`), bound in
+ * `lib/ports/bindings.ts` to Firestore `idempotency_keys/{uid}_{sha256(key)}`
+ * with `{status, response, createdAt, completedAt, expiresAt}`. 24h TTL.
  *
- * The doc ID is namespaced by `uid` so that two different callers sending the
+ * What stays in this module is the protocol above: which header is read, how a
+ * key is derived from it, and which of the store's three answers becomes a 409,
+ * a replay, or a green light. What the store owns is the atomic claim and the
+ * two clocks below — see the port for why the claim, not a read and a write, is
+ * the operation named there.
+ *
+ * The key is namespaced by `uid` so that two different callers sending the
  * same raw key value get independent idempotency records. Without this, the
  * first user's cached response could be returned to a second user (resource-id
  * leak), or a second user could pre-register a key and force a spurious 409
@@ -37,7 +44,6 @@ import { getAdminDb } from './firebase-admin.js';
  * caller proceeds without any idempotency behavior (matches apps/web).
  */
 
-const COLLECTION = 'idempotency_keys';
 const TTL_MS = 24 * 60 * 60 * 1000;
 /**
  * A `processing` record older than this is treated as stale and the retry is
@@ -48,6 +54,16 @@ const TTL_MS = 24 * 60 * 60 * 1000;
  * `failIdempotency` only runs on handled failure paths, not a dead process.
  */
 const PROCESSING_TIMEOUT_MS = 15 * 60 * 1000;
+
+/**
+ * Both clocks, in one place, passed to the store on every call rather than
+ * configured into it — so a backend swap cannot quietly change how long a key
+ * is remembered or how long a dead attempt holds one.
+ */
+const POLICY: IdempotencyPolicy = {
+    ttlMs: TTL_MS,
+    processingTimeoutMs: PROCESSING_TIMEOUT_MS,
+};
 
 export class IdempotencyInProgressError extends Error {
     constructor() {
@@ -63,18 +79,22 @@ function readKey(c: Context): string | null {
 }
 
 /**
- * Build a per-user doc ID from the raw client key.
+ * Build the store's key from the uid and the raw client key.
  *
  * The key is client-supplied, so it can contain anything — including `/`
  * (which Firestore interprets as a path separator, writing the doc into a
  * subcollection / failing the read) or `.`/`..` (reserved doc IDs). Hashing
- * the key to fixed-length hex makes the ID path-safe and bounded regardless of
- * input, and SHA-256 keeps it collision-resistant. The `uid` prefix namespaces
- * it per-caller (so the same raw key from two users never collides), and is
- * kept readable for debuggability.
+ * the key to fixed-length hex makes it path-safe and bounded regardless of
+ * input, and SHA-256 keeps it collision-resistant. Hashing here rather than in
+ * the store also means the raw header never reaches any backend.
+ *
+ * The `uid` stays a separate, readable component: it namespaces the key
+ * per-caller (so the same raw key from two users never collides), and how the
+ * two halves are combined into an id is the store's business — Firestore
+ * concatenates them, Postgres would make them a composite PK.
  */
-function docId(uid: string, key: string): string {
-    return `${uid}_${createHash('sha256').update(key).digest('hex')}`;
+function storeKey(uid: string, key: string): IdempotencyKey {
+    return { uid, keyHash: createHash('sha256').update(key).digest('hex') };
 }
 
 export async function checkIdempotency(
@@ -84,72 +104,25 @@ export async function checkIdempotency(
     const key = readKey(c);
     if (!key) return null;
 
-    const db = getAdminDb();
-    const docRef = db.collection(COLLECTION).doc(docId(uid, key));
+    const claim = await idempotencyStore.claim(storeKey(uid, key), POLICY);
 
-    const result = await db.runTransaction(async (t) => {
-        const doc = await t.get(docRef);
-        if (doc.exists) {
-            const data = doc.data();
-            const createdMs = (data?.createdAt as { toMillis?: () => number } | undefined)?.toMillis?.();
-            // Expired keys: treat as a new request. Overwrites the prior
-            // record with a fresh processing marker.
-            if (createdMs && Date.now() - createdMs > TTL_MS) {
-                t.set(docRef, {
-                    status: 'processing',
-                    createdAt: admin.firestore.FieldValue.serverTimestamp(),
-                    expiresAt: admin.firestore.Timestamp.fromMillis(Date.now() + TTL_MS),
-                });
-                return null;
-            }
-            if (data?.status === 'processing') {
-                // Stale processing record (crashed/orphaned) — reset it and
-                // let this request proceed as a fresh attempt instead of
-                // 409ing against a record no live handler will ever clear.
-                if (createdMs && Date.now() - createdMs > PROCESSING_TIMEOUT_MS) {
-                    t.set(docRef, {
-                        status: 'processing',
-                        createdAt: admin.firestore.FieldValue.serverTimestamp(),
-                        expiresAt: admin.firestore.Timestamp.fromMillis(Date.now() + TTL_MS),
-                    });
-                    return null;
-                }
-                throw new IdempotencyInProgressError();
-            }
-            if (data?.status === 'completed') {
-                return { cached: data.response };
-            }
-            return null;
-        }
-        // First time we've seen the key — mark as processing.
-        t.set(docRef, {
-            status: 'processing',
-            createdAt: admin.firestore.FieldValue.serverTimestamp(),
-            expiresAt: admin.firestore.Timestamp.fromMillis(Date.now() + TTL_MS),
-        });
-        return null;
-    });
+    // Another live attempt holds the key — the handler must not do the work
+    // twice. Routes turn this into a 409.
+    if (claim.outcome === 'in-progress') throw new IdempotencyInProgressError();
 
-    return result;
+    // The work already succeeded under this key; replay it verbatim.
+    if (claim.outcome === 'replay') return { cached: claim.response };
+
+    // Claimed: proceed, and finish with `saveIdempotencyResult` or
+    // `failIdempotency` so the claim is never left dangling.
+    return null;
 }
 
 export async function saveIdempotencyResult(c: Context, uid: string, body: unknown): Promise<void> {
     const key = readKey(c);
     if (!key) return;
 
-    const db = getAdminDb();
-    await db
-        .collection(COLLECTION)
-        .doc(docId(uid, key))
-        .set(
-            {
-                status: 'completed',
-                response: body,
-                completedAt: admin.firestore.FieldValue.serverTimestamp(),
-                expiresAt: admin.firestore.Timestamp.fromMillis(Date.now() + TTL_MS),
-            },
-            { merge: true },
-        );
+    await idempotencyStore.complete(storeKey(uid, key), body, POLICY);
 }
 
 /**
@@ -159,15 +132,14 @@ export async function saveIdempotencyResult(c: Context, uid: string, body: unkno
  * then throws instead of reaching `saveIdempotencyResult` — that record sits
  * `processing` for the rest of the 24h TTL, so every legitimate retry (e.g.
  * telephony retrying over a flaky link) gets a spurious 409 instead of a real
- * second attempt. Deletes the doc outright rather than writing a `failed`
- * status, so the next `checkIdempotency` call sees no doc and proceeds as a
- * fresh request — simplest correct behavior, no extra status branch to keep
- * in sync with `checkIdempotency`'s read side.
+ * second attempt. The store releases the claim by deleting the record rather
+ * than writing a `failed` status, so the next claim sees nothing and starts
+ * fresh — simplest correct behavior, no extra status to keep in sync with the
+ * claim's read side.
  */
 export async function failIdempotency(c: Context, uid: string): Promise<void> {
     const key = readKey(c);
     if (!key) return;
 
-    const db = getAdminDb();
-    await db.collection(COLLECTION).doc(docId(uid, key)).delete();
+    await idempotencyStore.release(storeKey(uid, key));
 }

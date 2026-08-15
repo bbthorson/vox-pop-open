@@ -105,6 +105,33 @@ export default [
         },
     },
     {
+        // `lib/` is Firebase-free by exception, not by rule — `firebase-admin.ts`
+        // is the bootstrap and `session-verifier.ts` is auth infrastructure. But
+        // these three had no such claim: `pending-uploads.ts` and
+        // `idempotency.ts` held Firestore (and Storage) directly from `lib/`,
+        // which is how `specs/future/cloudflare-migration.md` § 2 came to file
+        // both as *unplanned* Phase C work — everything else was already behind
+        // the Drift #7 seam and they were not. Their storage now lives behind
+        // the ports in `lib/ports/`, and this keeps it there.
+        //
+        // `getAdminStorage` is added to the accessor list because the staged
+        // audio is half of what moved; the rule's default list doesn't include
+        // it (`inbound/rest/users-avatar.ts` still imports it, which is its own
+        // debt, not this boundary's).
+        files: [
+            "src/lib/pending-uploads.ts",
+            "src/lib/idempotency.ts",
+            "src/lib/ports/**/*.ts",
+        ],
+        rules: {
+            "vox-pop/no-firebase-data-access": ["error", {
+                handleAccessors: ["getAdminDb", "getAdmin", "getAdminAuth", "getAdminStorage"],
+                guidance:
+                    "This module's storage lives behind a port in `lib/ports/` — extend the binding in `adapters/outbound/firebase/` and rebind it in `lib/ports/bindings.ts` instead. See specs/future/cloudflare-migration.md § 2.",
+            }],
+        },
+    },
+    {
         // The outbound layer's job IS Firestore, so `getAdminDb` and the SDK
         // packages are unrestricted here. The Firebase **Auth** SDK is the
         // exception: it lives in exactly one module, `user-auth.ts`, so the

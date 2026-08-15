@@ -135,21 +135,48 @@ inbound REST layer, which is why this migration has a seam to work behind at all
 is and will not change.
 
 The four files outside `outbound/firebase/` that call `getAdminDb` are worth
-naming, because **two of them are Phase C work that neither § 5 nor § 6 plans
+naming, because **two of them were Phase C work that neither § 5 nor § 6 planned
 for**:
 
 | File | Status |
 |---|---|
 | `lib/firebase-admin.ts` | Not a leak — this is where `getAdminDb` is *defined*. |
 | `middleware/rate-limit.ts` | Already accounted for: § 5 sends `rate_limits` to Durable Objects or KV, not Postgres. |
-| **`lib/pending-uploads.ts`** (241 lines) | **Unplanned.** Owns the `pending_uploads` collection — parked audio bytes with a 10-minute TTL. |
-| **`lib/idempotency.ts`** (173 lines) | **Unplanned.** Owns `idempotency_keys`, a 24-hour TTL'd store, and it uses `runTransaction`. |
+| **`lib/pending-uploads.ts`** (241 lines) | Owned the `pending_uploads` collection — parked audio bytes with a 10-minute TTL. **Resolved 2026-08-15**, see below. |
+| **`lib/idempotency.ts`** (173 lines) | Owned `idempotency_keys`, a 24-hour TTL'd store, and used `runTransaction`. **Resolved 2026-08-15**, see below. |
 
-Both are added to § 5 below. They matter more than their size suggests: they are
-TTL'd collections, which § 5 flags as this migration's quietest failure mode, and
-they sit in `lib/` rather than behind the adapter seam — so Phase C has to either
-port them in place or give them adapters first. That is a decision to take before
-Wave 1, not to discover during it.
+Both are added to § 5 below. They mattered more than their size suggests: they
+are TTL'd collections, which § 5 flags as this migration's quietest failure
+mode, and they sat in `lib/` rather than behind the adapter seam — so Phase C
+had to either port them in place or give them adapters first. That was a
+decision to take before Wave 1, not to discover during it.
+
+> **Decision, taken and executed 2026-08-15: adapters first.** Both modules now
+> reach storage only through ports:
+>
+> | Port (`apps/vox-pop-api/src/lib/ports/`) | Binding today (`adapters/outbound/firebase/`) |
+> |---|---|
+> | `PendingUploadStore` | `pending-upload-store.ts` — `pending_uploads` |
+> | `StagedAudioStore` | `pending-upload-store.ts` — Cloud Storage `pending/…` |
+> | `IdempotencyStore` | `idempotency-store.ts` — `idempotency_keys` |
+>
+> A pure refactor: same collections, same doc ids, same semantics, callers
+> untouched. What it buys Phase C is that the swap is now a new binding plus one
+> edited line in `lib/ports/bindings.ts`, and that **the TTL semantics are
+> written down as a contract test** (`lib/ports/*.contract.ts`) a KV, R2, or
+> Postgres implementation runs against itself — including the two facts most
+> easily lost in a port: a lapsed row must never read back with a later expiry,
+> and a completed idempotency record stops replaying 24h after the *claim*, not
+> after the completion.
+>
+> `IdempotencyStore` names the **claim** rather than a read and a write, which
+> is what lets the Postgres form below (`INSERT … ON CONFLICT DO NOTHING
+> RETURNING`) be a straight substitution rather than a rewrite — and makes plain
+> that bare KV, having no atomic claim, would need a Durable Object.
+>
+> The boundary is ESLint-enforced (`vox-pop/no-firebase-data-access` now also
+> scopes those two files and `lib/ports/**`), on the Drift #7 principle that a
+> convention nobody can grep for decays.
 
 ### Firestore-distinctive features — thin enough to port mechanically
 
@@ -407,8 +434,9 @@ behind BFF system endpoints and delete `apps/web`'s admin module as part of
 Phase C's opening, not its tail.
 
 **Two prerequisites first** — the `jose` 4 → 6 bump and the uid decision, both
-in § 7 — plus a call on where `lib/pending-uploads.ts` and `lib/idempotency.ts`
-live, since neither sits behind the adapter seam today (§ 2).
+in § 7. The third, where `lib/pending-uploads.ts` and `lib/idempotency.ts` live,
+was **settled 2026-08-15**: both sit behind ports now, so they enter Wave 1 as
+new bindings like everything else (§ 2).
 
 **Exit:** no `firebase-admin` import in `apps/vox-pop-api` *or* `apps/web`,
 enforced by ESLint the way Drift #7's boundary is.
@@ -467,6 +495,11 @@ which stay exactly as they are — see the note at the end of this section.
 > Workers KV instead: KV expires keys natively, which removes the sweep rather
 > than reimplementing it. Decide per-table, but do not default all six to
 > Postgres out of symmetry.
+>
+> With the seam in place (§ 2) that reads more sharply: `pending_uploads` is a
+> clean KV fit, because its expiry is enforced on read anyway and KV's would be
+> pure housekeeping. `idempotency_keys` is **not** — its whole operation is an
+> atomic claim, which bare KV cannot do. Postgres or a Durable Object there.
 
 ### Organizations
 
@@ -489,8 +522,8 @@ which stay exactly as they are — see the note at the end of this section.
 | `connector_configs/{id}` | `connector_configs` | |
 | `users/{uid}/private_data/screening/rules/{ruleId}` | `screening_rules` | 1:N under `uid`. The intermediate `private_data/screening` doc is pure Firestore path plumbing and disappears. |
 | `rate_limits/{key}` | *see note* | **Do not port to Postgres.** A row per request against a transactional database is the wrong instrument. Use Durable Objects or Workers KV. Called from both the BFF and (via `/system/rate-limit/check`) apps/web. |
-| `pending_uploads/{id}` | `pending_uploads` | **10-minute TTL.** Audio parked mid-upload, keyed to a staged object. Lives in `lib/pending-uploads.ts`, not behind the adapter seam. Short-lived and self-cleaning — a candidate for KV with a native TTL rather than a table, which would delete the sweep instead of writing one. |
-| `idempotency_keys/{uid}:{key}` | `idempotency_keys` | **24-hour TTL**, and the composite doc id becomes a composite PK. Uses `runTransaction` to claim a key — Postgres does this better with `INSERT … ON CONFLICT DO NOTHING RETURNING`, which is the whole claim in one statement. Lives in `lib/idempotency.ts`. |
+| `pending_uploads/{id}` | `pending_uploads` | **10-minute TTL.** Audio parked mid-upload, keyed to a staged object. Behind `PendingUploadStore` since 2026-08-15 (§ 2). Short-lived and self-cleaning — a candidate for KV with a native TTL rather than a table, which would delete the sweep instead of writing one. Note the expiry is enforced *on read* by `lib/pending-uploads.ts`, so a backend TTL is garbage collection, not correctness. |
+| `idempotency_keys/{uid}:{key}` | `idempotency_keys` | **24-hour TTL**, and the composite doc id becomes a composite PK — which is what `IdempotencyKey` already carries (`{uid, keyHash}`, no concatenation above the store). Behind `IdempotencyStore` since 2026-08-15 (§ 2), whose `claim` is exactly the `INSERT … ON CONFLICT DO NOTHING RETURNING` Postgres does in one statement. Bare KV cannot claim atomically — that would need a Durable Object. |
 
 ### Legacy — do not port
 

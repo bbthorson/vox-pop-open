@@ -63,9 +63,16 @@ function isFirebaseAdminPackage(source) {
  * Matched on the path tail rather than an exact string because the relative
  * prefix varies with nesting depth (`../../../lib/firebase-admin.js` today,
  * something else the moment a route moves into a subdirectory).
+ *
+ * The `lib/` segment is optional so a *sibling* import, `./firebase-admin.js`,
+ * is caught too — that's how a module inside `lib/` itself spells it, and
+ * `lib/pending-uploads.ts` and `lib/idempotency.ts` are exactly such modules
+ * (see `specs/future/cloudflare-migration.md` § 2, which found them holding
+ * Firestore outside the adapter seam). Still anchored at the end, so a
+ * lookalike like `./firebase-admin-helpers.js` doesn't match.
  */
 function isLocalFirebaseAdminModule(source) {
-    return /(^|\/)lib\/firebase-admin(\.js|\.ts)?$/.test(source);
+    return /(^|\/)(lib\/)?firebase-admin(\.js|\.ts)?$/.test(source);
 }
 
 /** @type {import("eslint").Rule.RuleModule} */

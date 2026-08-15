@@ -31,6 +31,9 @@ ruleTester.run("no-firebase-data-access", rule, {
         // Unrelated modules that merely look similar.
         "import { logger } from '../../../lib/logger.js';",
         "import { getAdminDb } from '../../../lib/not-firebase-admin.js';",
+        "import { getAdminDb } from './firebase-admin-helpers.js';",
+        // A sibling import of the bootstrap module, but of a non-accessor.
+        "import { isUsingEmulator } from './firebase-admin.js';",
         // A named import from the bootstrap module that isn't an accessor.
         "import { somethingElse } from '../../../lib/firebase-admin.js';",
         // Stricter config can still allow an explicitly listed name.
@@ -86,6 +89,23 @@ ruleTester.run("no-firebase-data-access", rule, {
         {
             code: "import * as fb from '../../../lib/firebase-admin.js';",
             errors: [{ messageId: "firebaseAdminImport" }],
+        },
+        // A module inside `lib/` spells the bootstrap as a sibling — the shape
+        // `lib/pending-uploads.ts` and `lib/idempotency.ts` used before their
+        // storage moved behind a port.
+        {
+            code: "import { getAdminDb } from './firebase-admin.js';",
+            errors: [{ messageId: "handleAccessor" }],
+        },
+        // …and with `getAdminStorage` added to the list, as the BFF's
+        // pending-upload config does, both halves of that module are fenced.
+        {
+            code: "import { getAdminDb, getAdminStorage } from './firebase-admin.js';",
+            options: [{ handleAccessors: ["getAdminDb", "getAdmin", "getAdminStorage"] }],
+            errors: [
+                { messageId: "handleAccessor" },
+                { messageId: "handleAccessor" },
+            ],
         },
         // Opting out of the type-import allowance.
         {
