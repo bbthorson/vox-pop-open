@@ -1,0 +1,121 @@
+name: Deploy Audio Rendition (Cloud Run)
+
+# Deploys apps/audio-rendition (@vox-pop/audio-rendition, Hono) to the Cloud Run
+# service `vox-pop-audio-rendition`, from ./Dockerfile.audio-rendition.
+#
+# ⚠️ THIS SERVICE STAYS ON GOOGLE CLOUD ON PURPOSE. It is not migration debt.
+# It spawns ffmpeg, and no Workers runtime can spawn a subprocess — see
+# specs/future/cloudflare-migration.md § 9, which decided "one small Cloud Run
+# service" over Cloudflare Containers and ffmpeg.wasm for a workload that has
+# recorded one transcode in its lifetime. Note the distinction that decision
+# turns on: keeping a Cloud Run service is NOT the same as keeping `functions/`.
+# This workflow is what replaces deploy-functions.yml, not what postpones it.
+#
+# Same Dockerfile trick as deploy-telephony.yml: `gcloud run deploy --source .`
+# only builds a file named `Dockerfile` at the context root, and that file is the
+# BFF's, so we copy ours over it in this ephemeral checkout. Nothing commits it.
+#
+# REGION: us-east4, matching the BFF and telephony — NOT us-central1, where the
+# `telephonyaudio` function it replaces runs. Migration spec § 2 flagged that
+# every reply download and every Twilio <Play> currently makes a cross-region
+# hop; this closes it rather than reproducing it.
+#
+# The `--max-instances` flag below is load-bearing, not tuning: it is the
+# `maxInstances: 10` that used to live in the Firebase Function's options, and
+# it is the third of the three defences that keep this PUBLIC endpoint from
+# being a useful open transcoding proxy (see src/app.ts). Removing it removes a
+# security control, not a limit.
+
+on:
+    push:
+        branches:
+            - master
+        paths:
+            - 'apps/audio-rendition/**'
+            - 'Dockerfile.audio-rendition'
+            - '.github/workflows/deploy-audio-rendition.yml'
+    workflow_dispatch:
+
+concurrency:
+    # Never let two deploys race to swap traffic on the same service.
+    group: deploy-audio-rendition
+    cancel-in-progress: false
+
+jobs:
+    deploy_audio_rendition:
+        runs-on: ubuntu-latest
+
+        # See the note in deploy-bff.yml — same Cloud Build wait, same reason
+        # the ceiling is above CI's. The ffmpeg apt layer makes the first build
+        # slower than its siblings; it caches thereafter.
+        timeout-minutes: 30
+        steps:
+            - uses: actions/checkout@v4
+
+            - id: auth
+              uses: google-github-actions/auth@v2
+              with:
+                  credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_VOX_POP_SIMPLE }}
+
+            - uses: google-github-actions/setup-gcloud@v2
+
+            - name: Select the audio-rendition Dockerfile for the --source build
+              run: cp Dockerfile.audio-rendition Dockerfile
+
+            - name: Deploy to Cloud Run
+              run: |
+                  # --memory / --timeout / --max-instances carry over the
+                  # Firebase Function's RENDITION_OPTIONS verbatim. ffmpeg on a
+                  # voicemail-length clip is seconds; the ceiling is for a cold
+                  # start plus an unusually long prompt.
+                  gcloud run deploy vox-pop-audio-rendition \
+                    --source . \
+                    --project vox-pop-simple \
+                    --region us-east4 \
+                    --service-account firebase-app-hosting-compute@vox-pop-simple.iam.gserviceaccount.com \
+                    --allow-unauthenticated \
+                    --memory 1Gi \
+                    --timeout 60 \
+                    --max-instances 10 \
+                    --update-env-vars "COMMIT_SHA=${GITHUB_SHA},BUILD_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+                    --quiet
+
+            - name: Verify the deployed revision is the commit we just built
+              run: |
+                  # A green deploy that shipped the wrong code is the failure mode
+                  # this whole workflow exists to prevent — so assert it, loudly.
+                  sleep 10
+                  URL=$(gcloud run services describe vox-pop-audio-rendition \
+                    --project vox-pop-simple --region us-east4 --format='value(status.url)')
+                  BODY=$(curl -fsS "$URL/health")
+                  echo "$BODY"
+                  echo "$BODY" | grep -q "$GITHUB_SHA" \
+                    || { echo "::error::/health does not report ${GITHUB_SHA}"; exit 1; }
+
+            - name: Assert the running container can actually transcode
+              run: |
+                  # /health proves the process is up; it does NOT prove ffmpeg is
+                  # in the image, and that is exactly the failure this service is
+                  # most exposed to (see Dockerfile.audio-rendition). A cache HIT
+                  # would also pass without ffmpeg ever running.
+                  #
+                  # So assert the negative path instead, which is free and needs
+                  # no fixture: a request with no `src` must 400, and a request
+                  # with a disallowed `src` must 400 rather than 502 — proving the
+                  # handler is reached and the SSRF allowlist is live.
+                  URL=$(gcloud run services describe vox-pop-audio-rendition \
+                    --project vox-pop-simple --region us-east4 --format='value(status.url)')
+
+                  CODE=$(curl -s -o /dev/null -w '%{http_code}' "$URL/")
+                  [ "$CODE" = "400" ] \
+                    || { echo "::error::bare / returned $CODE, expected 400"; exit 1; }
+
+                  CODE=$(curl -s -o /dev/null -w '%{http_code}' \
+                    "$URL/?src=https://evil.example.com/x/blobs/voxpop/aaaaaaaaaaaaaaaaaa")
+                  [ "$CODE" = "400" ] \
+                    || { echo "::error::disallowed host returned $CODE, expected 400"; exit 1; }
+
+                  echo "handler reachable and SSRF allowlist enforcing"
+                  echo "NOTE: a real transcode is NOT exercised here — it needs a signed"
+                  echo "Antiphony blob URL. Run the manual check in apps/audio-rendition/README.md"
+                  echo "before repointing TELEPHONY_AUDIO_FUNCTION_URL."

@@ -70,7 +70,13 @@
 
         // CORS allowlist for browser-direct callers, scoped at the app to
         // /users/me/* only. Mirrors the Cloud Run service's value.
-        "ALLOWED_ORIGINS": "https://voxpop.audio,https://inbox.voxpop.audio,https://vox-pop--vox-pop-simple.us-east4.hosted.app,http://localhost:9002,http://localhost:5173",
+        //
+        // The `vox-pop--vox-pop-simple.us-east4.hosted.app` entry was dropped
+        // 2026-08-15 with the App Hosting retirement — no backend serves that
+        // origin, so no browser can present it. The Cloud Run service still
+        // carries it in its own ALLOWED_ORIGINS (set out-of-band, not from this
+        // repo); trim it there too when telephony's rollback path is retired.
+        "ALLOWED_ORIGINS": "https://voxpop.audio,https://inbox.voxpop.audio,http://localhost:9002,http://localhost:5173",
 
         // Where the IVR points Twilio's <Play> for reply audio. Still the
         // us-central1 Cloud Function — this is the `telephonyaudio` endpoint

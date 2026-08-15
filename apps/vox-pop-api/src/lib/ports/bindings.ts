@@ -30,7 +30,16 @@ import type { IdempotencyStore } from './idempotency.js';
 /** Firestore rows for parked recordings. 10-minute TTL, enforced on read. */
 export const pendingUploadStore: PendingUploadStore = firebasePendingUploadStore;
 
-/** Cloud Storage objects for the parked bytes. The BFF's only Storage use. */
+/**
+ * Cloud Storage objects for the parked bytes.
+ *
+ * NOT the BFF's only Storage use, as this comment claimed until 2026-08-15:
+ * `adapters/inbound/rest/users-avatar.ts` writes `avatars/…` through
+ * `getAdminStorage().bucket()` directly, with no port. It is the harder of the
+ * two to migrate — its objects are public and their absolute URLs are persisted
+ * into `users/{uid}.avatarUrl`, so moving that bucket rewrites rows rather than
+ * copying keys. See `specs/future/cloudflare-migration.md` § 8.3.
+ */
 export const stagedAudioStore: StagedAudioStore = firebaseStagedAudioStore;
 
 /** Firestore-backed Idempotency-Key claims. 24-hour TTL. */

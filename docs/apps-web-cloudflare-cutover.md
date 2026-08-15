@@ -3,7 +3,7 @@
 Runbook for moving the inbox dashboard (`apps/web`, `inbox.voxpop.audio`) off
 Firebase App Hosting and onto Cloudflare Workers via the OpenNext adapter.
 
-**Status (2026-08-14): Phases 0–5 EXECUTED. Phase 6 (decommission) pending.**
+**Status (2026-08-15): COMPLETE. Phases 0–6 EXECUTED — App Hosting is retired.**
 
 `inbox.voxpop.audio` resolves to Cloudflare (`172.67.186.228`, `104.21.43.234`,
 verified 2026-08-14) and is served by the `vox-pop-inbox` Worker. The cutover
@@ -11,18 +11,28 @@ landed 2026-08-09 — #861 ("Key rate limiting off CF-Connecting-IP after the
 Cloudflare cutover") is post-cutover repair work, alongside #858 (jose WebCrypto
 build), #856 (`keep_names`), and #854 (deleting the Firebase Hosting placeholder).
 
-**The App Hosting backend `vox-pop` is still running deliberately.** It is the
-Phase 5 rollback path, and Phase 5 works *only* because it was never stopped
-("it resumes serving immediately"). Do not stop or delete it before the Phase 6
-soak — which wants a full weekly traffic cycle, and which as of 2026-08-14 is
-4–5 days in. The § Not yet proven list still includes the OAuth
-callback/token-exchange/**refresh** paths; refresh failures surface when tokens
-age out, i.e. later than a short soak covers.
+**The App Hosting backends were retired 2026-08-15.** Phase 6 is done. The
+paragraphs below that describe `vox-pop` as a standing rollback path are kept as
+the record of how the cutover was run; they no longer describe the live world.
 
-To cut the always-warm cost without giving up rollback, set `minInstances: 0` in
-[`apphosting.yaml`](../apphosting.yaml) rather than tearing the backend down. It
-then costs nothing idle and still exists to roll back to, at the price of a cold
-start the `startupProbe` already budgets five minutes for.
+**There is no rollback backend any more, and that changes the risk posture of
+everything downstream.** Phase 5 worked only because the backend was never
+stopped ("it resumes serving immediately"). That option is gone: the
+`vox-pop-inbox` Worker is the only thing serving `inbox.voxpop.audio`, so a
+Worker-breaking deploy is now an outage rather than a revert. Roll forward, or
+roll back the Worker to a previous version — `wrangler rollback` and the version
+list in the dashboard are the recovery path that replaced App Hosting.
+
+Note what was *not* fully proven when the soak ended: the § Not yet proven list
+still includes the OAuth callback/token-exchange/**refresh** paths. Refresh
+failures surface when tokens age out, which is later than the soak covered — so
+treat an unexplained re-login report as a candidate for this, not a mystery.
+
+The repo-side cleanup landed with the retirement: `apphosting.yaml`,
+`apphosting.web.yaml`, `apphosting.emulator.yaml`, both `apphosting` stanzas in
+`firebase.json`, `apps/web/src/scripts/sync-secrets.js` (it shelled out to
+`firebase apphosting:secrets:access`), and the App Hosting build step in
+`ci.yml` are all deleted.
 
 > **This header said "planned, not executed" until 2026-08-14**, five days after
 > the cutover, while `apps/web/wrangler.jsonc` correctly recorded it as live.
@@ -248,8 +258,11 @@ auto-populates `process.env` from vars + secrets, so all the existing
 
 ### Full inventory
 
-Source: [`apphosting.yaml`](../apphosting.yaml) (base) +
-[`apphosting.web.yaml`](../apphosting.web.yaml) (web override).
+Source: `apphosting.yaml` (base) + `apphosting.web.yaml` (web override) — **both
+deleted 2026-08-15** with the App Hosting retirement. The table below is
+therefore a historical record of what had to move, not a live file you can
+diff against; `apps/web/wrangler.jsonc` is now the source of truth. Recover the
+originals from git history if you ever need the exact prior values.
 
 | Variable | Kind | App Hosting | → Cloudflare |
 |---|---|---|---|
@@ -562,14 +575,23 @@ No data migrates in this cutover, so there is nothing to reconcile.
 
 Give it at least a full weekly traffic cycle. Then:
 
-- [ ] Delete the App Hosting backend `vox-pop`
-- [ ] Delete [`apphosting.yaml`](../apphosting.yaml) and [`apphosting.web.yaml`](../apphosting.web.yaml)
-- [ ] Remove the `apphosting` block from [`firebase.json`](../firebase.json)
+**Executed 2026-08-15.** Remaining unchecked items are follow-ups, not blockers —
+the backend is already gone, so nothing below is load-bearing.
+
+- [x] Delete the App Hosting backend `vox-pop`
+- [x] Delete `apphosting.yaml`, `apphosting.web.yaml`, and `apphosting.emulator.yaml`
+- [x] Remove both `apphosting` blocks from [`firebase.json`](../firebase.json) (the backend list *and* the emulator stanza)
+- [x] Delete `apps/web/src/scripts/sync-secrets.js` — it shelled out to `firebase apphosting:secrets:access`
+- [x] Delete the App Hosting build step from [`ci.yml`](../.github/workflows/ci.yml)
+- [x] Drop the dead `*.hosted.app` origins from [`cors.json`](../cors.json) and telephony's `ALLOWED_ORIGINS`
+- [x] Update [`CLAUDE.md`](../CLAUDE.md)
 - [ ] Remove the standalone copy-dance from `apps/web`'s `build` script; `build:cf` becomes `build`
+- [ ] Retire the `VOXPOP_BUILD_WORKSPACE` indirection in the root `build` script — App Hosting was its only setter, so it now always resolves to its `'web'` default
 - [ ] Remove `output: 'standalone'` from `next.config.mjs` if nothing else needs it
-- [ ] Delete orphaned Secret Manager entries (including `FIREBASE_SERVER_API_KEY`, already flagged unused in `apphosting.yaml`)
-- [ ] Remove the stale `inbox.voxpop.phonicfactory.com` custom domain — it sits in `HOST_UNHOSTED` / `CERT_EXPIRING_SOON` on the backend
-- [ ] Update [`CLAUDE.md`](../CLAUDE.md) and [`specs/architecture.md`](../specs/architecture.md)
+- [ ] Update [`specs/architecture.md`](../specs/architecture.md) and [`apps/README.md`](../apps/README.md) — both still describe apps/web as App Hosting-deployed
+- [ ] **Ops:** delete orphaned Secret Manager entries (including `FIREBASE_SERVER_API_KEY`, long flagged unused)
+- [ ] **Ops:** remove the stale `inbox.voxpop.phonicfactory.com` custom domain
+- [ ] **Ops:** re-apply [`cors.json`](../cors.json) to the bucket — the file edit alone changes nothing
 
 ---
 

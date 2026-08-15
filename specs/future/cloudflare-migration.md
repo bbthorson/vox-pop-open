@@ -17,6 +17,17 @@ last_validated: 2026-08-15
 > § 2. Re-measure again before trusting them; that warning has now paid off
 > twice.
 >
+> **§§ 8–9 were audited the same day and had the same disease**, in the same
+> direction: both counted the surface they had a *name* for and missed the rest.
+> § 8 sized the blob move off the twelve signed-URL calls, so it saw one object
+> store where there are three — and missed the only one that is a row rewrite
+> rather than a copy (§ 8.3, avatars). § 9 said the handler "ports unchanged",
+> which is true of the code and false of its environment: ffmpeg is not a
+> declared dependency, it is inherited from Google's runtime image (§ 9's
+> subsection). **The recurring failure is auditing by grep for a known API
+> instead of by "what does this code need at runtime."** Neither gap was in the
+> tree's blind spot — both were in the plan's.
+>
 > **What this is:** the plan to move the remaining Google-hosted surface —
 > `functions/`, the BFF, telephony, and Antiphony's API — onto Cloudflare, and
 > to replace Firestore, Firebase Auth, and Cloud Storage with Neon, our own
@@ -25,8 +36,14 @@ last_validated: 2026-08-15
 > **What this is not:** the `apps/web` cutover. That already happened
 > (2026-08-09) and has its own runbook,
 > [`docs/apps-web-cloudflare-cutover.md`](../../docs/apps-web-cloudflare-cutover.md).
-> **This spec is gated behind that runbook's Phase 6 soak** — do not start
-> Phase C below while a rollback to App Hosting is still the standing plan.
+> **That gate is now OPEN** — App Hosting was retired 2026-08-15, completing the
+> runbook's Phase 6. Phases C and D below are unblocked.
+>
+> One consequence to carry into them: retiring App Hosting also retired the
+> rollback path that made the `apps/web` cutover cheap to reverse. § 12's
+> per-phase rollback story is now the only one there is, which raises the value
+> of the strangler discipline in Phase C — the adapter seam is the seam, and
+> "stop dual-writing" is a genuine point of no return rather than a soft one.
 
 ---
 
@@ -260,8 +277,10 @@ non-Cloudflare vendor.
 ## 4. Sequencing
 
 Ordered so that every phase is independently shippable and the risky one comes
-last. Phases A and B strictly *reduce* surface and can land while the `apps/web`
-Phase 6 soak is still running. **C and D must wait for it.**
+last. Phases A and B strictly *reduce* surface. **C and D were gated on the
+`apps/web` Phase 6 soak; that gate opened 2026-08-15** when App Hosting was
+retired, so the ordering below is now a sequencing preference rather than a
+hard block.
 
 ### Phase A — finish emptying `functions/` (days)
 
@@ -324,9 +343,26 @@ Phase 6 soak is still running. **C and D must wait for it.**
      which tears down the record, the service, and the Artifact Registry image
      together. Note the function's **camelCase** name — the lowercase form is
      the service.
-3. **Move `audioRendition` to a container.** See § 9. Once it lands elsewhere,
-   delete `functions/`, `deploy-functions.yml`, `functions/scripts/`, and the
-   `functions` stanza in `firebase.json`.
+3. **Move `audioRendition` to a container.** See § 9. **The service exists as of
+   2026-08-15** — [`apps/audio-rendition`](../../apps/audio-rendition), Hono on
+   Cloud Run, with `deploy-audio-rendition.yml` and
+   `Dockerfile.audio-rendition`. It is **not yet deployed and carries no
+   traffic**; `functions/` still serves.
+
+   *Deletion is deliberately NOT part of that change.* `telephonyAudio` is a live
+   URL Twilio holds, so the order is: deploy → prove a real transcode → repoint
+   `TELEPHONY_AUDIO_FUNCTION_URL` (in **two** places: the telephony Cloud Run
+   service *and* `apps/telephony/wrangler.jsonc`) and `AUDIO_RENDITION_FUNCTION_URL`
+   → soak → *then* delete `functions/`, `deploy-functions.yml`,
+   `functions/scripts/`, and the `functions` stanza in `firebase.json`. The
+   runbook is in that app's README. Until the repoint, rollback is repointing
+   the env vars back.
+
+   Two things the port changed on purpose, both from the § 9 audit: ffmpeg is now
+   an installed-and-asserted dependency rather than an inherited one, and the
+   cache goes through a `RenditionCache` port whose GCS binding is one line to
+   swap for R2 (§ 8.2) — at which point the service has no Google SDK left in it.
+   It also lands in **us-east4**, closing the cross-region hop § 2 flagged.
 
 **Exit:** `functions/` does not exist. One deploy system retired.
 
@@ -690,6 +726,16 @@ replace.
 
 ## 8. Blobs: GCS → R2
 
+**R2 was enabled on the account 2026-08-15.** Before that the API refused every
+call with `10042: Please enable R2 through the Cloudflare Dashboard`, so nothing
+here was actionable. No buckets exist yet.
+
+There are **three** object stores to move, not one, and only the first has the
+easy shape. Earlier drafts of this section counted only the signed-URL surface,
+which is why the other two went unplanned.
+
+### 8.1 Antiphony audio blobs — the easy one
+
 Twelve `getSignedUrl` calls, all in Antiphony (Phase E). R2 supports
 S3-compatible presigning, so the shape is preserved.
 
@@ -701,6 +747,63 @@ readable until the CID set is confirmed.
 
 R2's zero egress is the actual prize — audio is the bandwidth in this product,
 and it currently leaves Google's network on every play.
+
+### 8.2 The rendition cache — moves with § 9, not with the blobs
+
+`renditions/telephony/{cid}.mp3` in `vox-pop-simple`'s **default** bucket, while
+the sources above live in `antiphony-core`'s. Two projects, two migrations. Also
+content-addressed, so it inherits 8.1's safety — and it is nearly empty (§ 9:
+one object), so it is the one store that is cheaper to **rebuild than to copy**.
+
+Sequencing note stands from § 9: do not move it twice. Whoever owns the
+transcoder at the time owns this cache.
+
+### 8.3 Avatars — the one that is not a copy
+
+**Unaccounted for until 2026-08-15.** `POST /users/me/avatar`
+([`users-avatar.ts`](../../apps/vox-pop-api/src/adapters/inbound/rest/users-avatar.ts))
+writes `avatars/{uid}_{ts}.{ext}` to the default bucket via
+`getAdminStorage().bucket()` and returns
+
+```
+https://firebasestorage.googleapis.com/v0/b/{bucket}/o/{encoded}?alt=media
+```
+
+which the client passes back on `PATCH /users/me`, persisting it into
+`users/{uid}.avatarUrl` (`records.ts:133`).
+
+**This is a data migration, not an object copy**, and it is the only store here
+with that property. The blobs in 8.1–8.2 are addressed by key, so a copy under
+the same name is invisible to everything above it. An avatar is addressed by a
+**stored absolute URL whose host is Firebase's media endpoint** — so moving the
+bucket means rewriting every `avatarUrl` row, not just copying objects.
+
+Three traps, in the order they will bite:
+
+1. **It fails silently.** `avatarUrl` is `httpsUrl().nullable().optional()`, so a
+   row pointing at a dead host still *validates*. Nothing errors; avatars just
+   stop rendering. There is no failing read to alert on — check the images.
+2. **You cannot rewrite every row.** The column can hold URLs this app did not
+   author (`PATCH /users/me` accepts any https URL, and profile imports can
+   supply one). A rewrite must filter on *our* bucket host and leave the rest
+   alone. `people.ts` and `auth-otp.ts` only project the field; `users-avatar.ts`
+   plus the client PATCH is the only path that writes one of ours.
+3. **These objects are public, not signed** — unlike everything in 8.1. The R2
+   equivalent is a public bucket on a custom domain, which is a different
+   configuration from the presigned path, and it is the piece that decides the
+   new URL shape. Pick the domain *before* the rewrite, because the rewrite
+   bakes it into every row.
+
+The cheap sequencing: stand up the R2 bucket and its custom domain, dual-serve
+by leaving GCS readable, rewrite the rows, then stop writing to GCS. Leaving the
+old bucket readable indefinitely is a legitimate fallback — avatars are small and
+the object count is bounded by user count.
+
+> **Correction to `lib/ports/bindings.ts`.** Its table calls `StagedAudioStore`
+> "the BFF's only Storage use." It is not — this avatar path is a second one,
+> and it sits in an inbound REST handler rather than behind a port, which is
+> exactly why the audit missed it. Fixed in that file's comment; noted here
+> because the same blind spot produced this whole subsection.
 
 ---
 
@@ -781,6 +884,52 @@ Why this and not the more interesting options, given the numbers above:
   wants MP4/H.264+AAC (ours is audio-only webm/opus), and `mode=audio` emits
   **M4A**, which is not among the five formats Twilio's `<Play>` accepts (MP3,
   WAV, AIFF, GSM, µ-law). Wrong on both ends, so it is not a fourth option.
+
+#### What "the handler ports unchanged" does NOT cover
+
+Measured 2026-08-15, after the decision above was written. Two of these would
+have shipped a service that builds green and fails on its first real request.
+
+**1. `ffmpeg` is not a dependency — it is borrowed from Google's runtime image.**
+[`audioRendition.ts:169`](../../functions/src/services/audioRendition.ts) is
+`spawn("ffmpeg", …)` off a bare PATH lookup, and `functions/package.json`
+declares no `ffmpeg-static`. It resolves today only because the Firebase
+Functions Node runtime image happens to ship an ffmpeg binary. **The repo's
+`Dockerfile` is `node:22-slim`, which does not.**
+
+So the port needs either `RUN apt-get update && apt-get install -y ffmpeg` in
+the new service's Dockerfile, or an `ffmpeg-static` dependency and a `spawn` of
+its resolved path. Prefer the apt install: `ffmpeg-static`'s binary is a large
+npm artifact, and a container is the one place where the system package manager
+is the simpler answer. **Whichever is chosen, the "does it transcode" check has
+to run against the built image**, not against a local machine that has ffmpeg on
+PATH for unrelated reasons — that is precisely the environment difference that
+hides this.
+
+Note this is also the one thing that makes Antiphony's copy of the problem
+*easier* than this one: it already declares `ffmpeg-static`, so it has never
+depended on the runtime image.
+
+**2. The rendition cache is written through `firebase-admin`.**
+`readCachedRendition` / `writeCachedRendition` call
+`admin.storage().bucket().file(…)` against `vox-pop-simple`'s default bucket.
+That is the *only* thing in the handler that needs Firebase at all.
+
+This is an opportunity, not just a chore: **swapping that pair for an S3 client
+against R2 (§ 8.2) drops `firebase-admin` from the service entirely**, leaving a
+~200-line container with no Google SDK in it — one whose only remaining tie to
+GCP is that it happens to run on Cloud Run. Do it in the same change as the
+extraction rather than after; it is two functions, and the alternative is
+carrying a Firebase dependency into a service built specifically to shed one.
+
+**3. The SSRF allowlist is coupled to Phase E, asymmetrically.** The source
+guard is a hardcoded host set (`ALLOWED_SOURCE_HOSTS = {"storage.googleapis.com"}`)
+plus a bucket pin that *is* env-overridable (`ANTIPHONY_BLOB_BUCKET`). So when
+Phase E moves Antiphony's blobs to R2, the bucket half can be repointed by
+config and **the host half cannot** — every transcode would fail the allowlist
+until someone edits code. Read § 9's own explanation of why the bucket pin is
+load-bearing before touching either: it is what stops a caller authoring a
+source path and poisoning another prompt's cache key.
 
 **Two accelerators worth taking with it**, neither of which needs the decision
 above to be right:
@@ -964,8 +1113,12 @@ browser. That is a nice-to-have, not a dependency of anything here.
 | **The uid re-keying temptation** mid-migration. | § 7. Firebase uids stay the PK. Re-keying is a separate project. |
 | **Rate limiting in Postgres.** | § 5 — it goes to Durable Objects or KV, not Neon. A write-per-request against the primary is a self-inflicted outage. |
 | **Antiphony coupling.** | Phase E. Settle blob-signing ownership before either side moves. |
-| **Stacking on an unfinished cutover.** | Phases C+ are gated on the `apps/web` Phase 6 soak. The App Hosting backend is still the live rollback path. |
-| **`generatesocialvideo` blocks deploys.** | Already true. Delete the service by hand (§ 4, Phase A). |
+| ~~**Stacking on an unfinished cutover.**~~ | **Closed 2026-08-15** — Phase 6 done, App Hosting retired. Replaced by the risk below. |
+| **No rollback host for `apps/web`.** Retiring App Hosting removed the standing revert target; a Worker-breaking deploy is an outage, not a revert. | `wrangler rollback` / the Worker version list is the recovery path. Keep `cloudflare-web-build` green in CI — it is now the only pre-merge gate on the sole production build. |
+| ~~**`generatesocialvideo` blocks deploys.**~~ | **Closed 2026-08-14/15** — service and function record both deleted; `gcloud functions list` returns `telephonyAudio` alone (§ 9). |
+| **Avatars break silently** during the § 8.3 move. `avatarUrl` holds an absolute URL, and a dead host still passes `httpsUrl()` validation — so a bad migration surfaces as missing images, not as an error anyone is paged for. | Dual-serve: leave GCS readable until the rewrite is verified. Check rendered avatars, not read errors. Filter the rewrite on our own bucket host — the column can hold URLs this app did not author. |
+| **The ffmpeg container builds green and cannot transcode.** `spawn("ffmpeg")` resolves off PATH today only because Google's Functions image supplies the binary; `node:22-slim` does not (§ 9). | Install ffmpeg in the image, and run the transcode check **against the built image** — a dev machine with ffmpeg on PATH hides exactly this. |
+| **Phase E silently breaks the transcoder's SSRF allowlist.** The bucket pin is env-overridable; the *host* set is hardcoded to `storage.googleapis.com`, so moving Antiphony's blobs to R2 fails every transcode until code changes (§ 9). | Change both halves together, and re-read why the bucket pin is load-bearing before relaxing either. |
 
 ---
 
@@ -981,6 +1134,64 @@ Per-phase, and each is genuinely reversible:
   "stop dual-writing" as the point of no return and mark it explicitly per table.
 - **D (BFF to Worker):** same pattern as `apps/web` — keep Cloud Run warm until
   a full traffic cycle has soaked.
+
+---
+
+## 13. Deploy systems: what retires when
+
+The migration retires deploy *systems*, not just services, and the two do not
+retire together — a workflow outlives the thing it deployed by however long the
+rollback path stays warm. Recorded here so each phase does not re-decide it.
+
+**Workers Builds already deploys three apps** (`vox-pop-inbox`, `vox-pop-public`,
+`vox-pop-embed`), auto-deploying from `master` with no test gate. GitHub Actions
+does something different: `ci.yml` is the only thing that runs lint, typecheck,
+and every workspace suite. **Neither substitutes for the other**, and this repo
+has the evidence in both directions — Workers Builds failed on every commit from
+#842 to #851 while CI was green (§ 1e of the cutover runbook), and in August CI
+stopped running for days while Workers Builds kept shipping `master`.
+
+> **The failure mode to watch is the asymmetric one: gate down, deployer up.**
+> That was the state from ~2026-08-13 until the Actions billing was fixed —
+> untested commits auto-deploying to three Workers. A blocked deploy is loud; a
+> blocked *gate* is silent, because the deploys keep working.
+
+| Workflow | Fate |
+|---|---|
+| `ci.yml` | **Permanent.** Nothing on the Cloudflare side replaces it. |
+| `deploy-bff.yml` | Delete after Phase D, once the BFF Worker has soaked. |
+| `deploy-telephony.yml` | Delete after the Twilio repoint + a full weekly cycle (Phase B). |
+| `deploy-functions.yml` | Delete with `functions/` (§ 9, Phase A step 3). |
+| `deploy-rules.yml` | Delete when Firestore goes — `firestore.rules` is deleted, not ported (§ 2). |
+| `deploy-did-cloudflare.yml` | Keep. Static directory on Pages; nothing to gain by moving it. |
+| *(new)* rendition deploy | **Add with § 9's Cloud Run service.** Cloudflare can neither build nor deploy it, so this is why Actions never reaches zero. |
+
+**For new Workers, prefer wrangler-in-Actions over Workers Builds** — the BFF at
+Phase D especially. Workers Builds settings are dashboard state, not repository
+state (§ 1e of the cutover runbook calls this "the one real cost of this
+deployment model"), and the BFF carries 17 env vars plus secrets and a `/health`
+commit assertion. Keeping that in git beats the dashboard convenience, and only
+Actions can gate the deploy on the test run that precedes it.
+
+The one thing Workers Builds does better: since June 2025 it injects git metadata
+(commit SHA, branch) as default build env vars, which would give telephony's
+build-identity stamp (#879) without the `--var $(git rev-parse HEAD)` trick and
+its "never run bare `wrangler deploy`" footgun. Worth it for telephony, which has
+four secrets and no health-assertion machinery; not worth it for the BFF.
+
+**Every job carries a `timeout-minutes`** (added 2026-08-15). The concurrency
+group in `ci.yml` cancels runs a newer push made obsolete; it cannot cancel a run
+that never finishes, and the default ceiling is 360 minutes. On a private repo
+that is six billable hours per wedged run — a live contributor to the August
+quota exhaustion, since deploy jobs wait on Cloud Build and CI shells out to a
+package registry.
+
+**Staging/production** (planned, not built) should land on Workers environments
+plus Neon branches rather than duplicated Actions workflows: a Neon branch is a
+copy-on-write clone of production, so it serves staging, preview environments,
+and the local dev stack that replaces the Firestore emulator with one mechanism.
+Duplicating deploy workflows instead doubles billable minutes and adds a second
+secret store per service.
 
 ---
 

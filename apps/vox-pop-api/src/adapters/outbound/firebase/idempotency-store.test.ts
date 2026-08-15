@@ -141,17 +141,37 @@ describe('firebaseIdempotencyStore — Firestore layout', () => {
     });
 
     it('stamps createdAt and the TTL policy field on a claim', async () => {
-        await firebaseIdempotencyStore.claim(key, CONTRACT_POLICY);
+        // FROZEN CLOCK, and the assertion below is why.
+        //
+        // `expiresAt` is computed inside `claim()`; the expected value is
+        // recomputed here afterwards. Against a live clock those two agree only
+        // when both `Date.now()` calls land in the same millisecond — a coin
+        // flip, measured at 5 failures in 15 local runs, always off by exactly
+        // 1ms. It is the assertion that is wrong, not the store.
+        //
+        // Freezing keeps the assertion EXACT rather than widening it to a
+        // tolerance window: the point of the test is that expiry is precisely
+        // `now + ttlMs`, and a `toBeCloseTo` would stop checking that.
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-08-15T12:00:00.000Z'));
 
-        const doc = docs.get(docId)!;
-        expect(doc.status).toBe('processing');
-        // `expiresAt` is what Firestore's TTL policy collects on. It is not what
-        // the claim reads — that's `createdAt` — but dropping it would leave the
-        // collection to grow without bound.
-        expect((doc.expiresAt as { toMillis: () => number }).toMillis()).toBe(
-            Date.now() + CONTRACT_POLICY.ttlMs,
-        );
-        expect(doc.createdAt).toBeDefined();
+        try {
+            await firebaseIdempotencyStore.claim(key, CONTRACT_POLICY);
+
+            const doc = docs.get(docId)!;
+            expect(doc.status).toBe('processing');
+            // `expiresAt` is what Firestore's TTL policy collects on. It is not
+            // what the claim reads — that's `createdAt` — but dropping it would
+            // leave the collection to grow without bound.
+            expect((doc.expiresAt as { toMillis: () => number }).toMillis()).toBe(
+                Date.now() + CONTRACT_POLICY.ttlMs,
+            );
+            expect(doc.createdAt).toBeDefined();
+        } finally {
+            // Restore even if the assertions throw — a leaked fake clock would
+            // silently change every test that runs after this one in the file.
+            vi.useRealTimers();
+        }
     });
 
     it('merges on complete, keeping the claim timestamp the TTL is measured from', async () => {
