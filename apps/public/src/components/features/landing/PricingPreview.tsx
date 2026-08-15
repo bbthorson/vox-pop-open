@@ -42,14 +42,16 @@ function PlanCard({ plan, cycle }: { plan: Plan; cycle: BillingCycle }) {
                     {plan.comingSoon ? (
                         <span className="text-muted-foreground font-semibold">Coming Soon</span>
                     ) : priceDisplay ? (
-                        <div className="flex items-baseline gap-1">
+                        // inline-flex span, not a div: CardDescription renders a <p>, and a
+                        // <div> inside it is invalid HTML the browser reparents, breaking hydration.
+                        <span className="inline-flex items-baseline gap-1">
                             <span className="text-4xl font-extrabold text-foreground">{priceDisplay}</span>
                             {plan.period && (
                                 <span className="text-muted-foreground text-sm font-medium">
                                     /{plan.period}{cycle === 'annual' && plan.annualPrice ? ' (billed annually)' : ''}
                                 </span>
                             )}
-                        </div>
+                        </span>
                     ) : (
                         <span className="text-muted-foreground font-semibold">Custom Pricing</span>
                     )}
