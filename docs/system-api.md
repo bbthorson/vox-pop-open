@@ -433,6 +433,60 @@ scored.
 - **Failure:** a thrown pass returns `500` so Scheduler records it and retries.
   Swallowing it would make a broken sweep indistinguishable from an idle one.
 
+### Dev fixtures (emulator only)
+
+#### `POST /api/v1/system/dev/users`
+Create the Firebase Auth record and `users/{uid}` document for a **caller-named**
+uid, if absent. Called by `apps/web`'s `/api/auth/dev-login` and
+`/api/auth/e2e-login`.
+
+Added 2026-08-15 closing `docs/tech-debt.md` § Drift #8: those two routes (and
+`GET /api/seed`, deleted) reached Firestore and Firebase Auth directly through
+`apps/web/src/lib/firebase/admin.ts`, which is now gone. `apps/web` has no
+reachable Admin SDK at all, which is both what CLAUDE.md always specified and a
+prerequisite for Phase C of `specs/future/cloudflare-migration.md` —
+`firebase-admin` does not run on workerd.
+
+- **Body:** `{ uid, handle?, displayName?, phoneNumber? }`. `uid` and `handle`
+  become Firestore document ids, so both are validated for shape here as well
+  as at the caller.
+- **Response:** `{ uid, created }` — `created` reports whether this call wrote
+  the `users/` document.
+- **Rate limit:** **none**, deliberately. It is spent on every sign-in of a dev
+  shortcut — Playwright provisions per test, and toggling between the free and
+  pro fixtures to check a gate exhausts `write`'s 10-per-15-minutes in a couple
+  of minutes, surfacing as an opaque 500 at the apps/web route. There is nothing
+  to protect: the emulator gate means the only reachable Firestore is a
+  disposable one, and every caller is already inside the trust circle.
+
+`handle` selects between two fixture states, and the distinction is the one that
+actually matters here:
+
+| `handle` | Produces | Lands at |
+| --- | --- | --- |
+| given | Complete profile + `handles/{handle}` reverse index | the dashboard |
+| omitted | **Unonboarded** — `users/{uid}` with `handle: ''` | `/onboard` |
+
+The second is what `e2e-login` provisions, and it is the state production
+actually creates: the BFF's signin path calls `ensureUserStub` the first time it
+sees a uid. `(dashboard)/layout` keys the `/onboard` redirect on the empty
+handle. Note there is deliberately **no** mode producing an Auth record with no
+document — `requireProfile` bounces that to `/login`, and nothing in production
+creates it.
+
+> **This one is gated twice, and system-auth is the weaker gate.** `apps/web`
+> holds the same `SYSTEM_AUTH_TOKEN` in production, so a shared secret alone
+> would leave "create an account under any uid I name" one misrouted request
+> from a real Firestore. The handler checks `isUsingEmulator()`
+> (`VOXPOP_USE_EMULATOR`) **before doing any work** and answers `404` — not
+> `403` — so a deployed BFF is indistinguishable from one where this route was
+> never written.
+>
+> Writes are create-if-absent, never update. `tier` and its provenance belong to
+> `seed-dev-data.mjs` and `setUserTier`; a login shortcut that rewrote the user
+> doc would quietly reset the seeded `creator_pro` fixture and stop the "pro"
+> half of every gate test from reproducing.
+
 ---
 
 ## Summary
@@ -454,6 +508,7 @@ scored.
 | `PUT` | `/api/v1/system/users/:uid/bluesky-identity` | — | apps/web |
 | `POST` | `/api/v1/system/atproto/signin` | — | apps/web |
 | `POST` | `/api/v1/system/enrichment/sweep` | — | Cloud Scheduler |
+| `POST` | `/api/v1/system/dev/users` | none (see note) | apps/web (emulator only — 404s otherwise) |
 
 Handlers live in `apps/vox-pop-api/src/adapters/inbound/rest/system-*.ts` plus
 `connectors-system.ts`, `rate-limit-check.ts`, and `call-forwarding-lookup.ts`;

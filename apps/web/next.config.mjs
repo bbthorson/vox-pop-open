@@ -78,27 +78,22 @@ const nextConfig = {
     ],
   },
 
-  // PR-F3b stage 5 follow-up: `firebase-admin` is no longer reachable
-  // from any production code path (the three dev/test routes
-  // —`auth/dev-login`, `auth/e2e-login`, `seed`— short-circuit on a
-  // NODE_ENV guard before their dynamic `await import('firebase-admin')`
-  // fires). The SDK was still being traced into
-  // `.next/standalone/node_modules/firebase-admin/` though, because
-  // `output: 'standalone'` walks dynamic imports defensively. Ignore
-  // the package on production server builds so the deployed bundle
-  // genuinely doesn't carry it.
+  // The `firebase-admin` IgnorePlugin that used to sit here is **gone**, and
+  // its absence is the point.
   //
-  // Scoped to `isServer && !dev` so the dev server still resolves the
-  // dynamic import for those three dev/test routes. The `WebpackPlugin`
-  // type is the only thing we need from webpack itself; importing the
-  // class via `webpack` argument keeps the config Next-version-agnostic.
-  webpack: (config, { isServer, dev, webpack }) => {
-    if (isServer && !dev) {
-      config.plugins.push(
-        new webpack.IgnorePlugin({ resourceRegExp: /^firebase-admin($|\/)/ }),
-      );
-    }
-
+  // PR-F3b stage 5 got the SDK out of every production code path, but three
+  // dev/test routes still held a dynamic `await import('firebase-admin')`
+  // behind a NODE_ENV guard — and `output: 'standalone'` walks dynamic imports
+  // defensively, so the package was traced into
+  // `.next/standalone/node_modules/firebase-admin/` anyway. The plugin existed
+  // to un-trace it.
+  //
+  // Drift #8 (2026-08-15) removed the imports themselves: `apps/web/src` has no
+  // reference to `firebase-admin` at all, in any branch of any guard, and an
+  // ESLint rule with no exemptions keeps it that way. There is nothing left for
+  // the tracer to find, so a build-time suppression would only hide a
+  // regression that the lint rule should be shouting about.
+  webpack: (config, { isServer }) => {
     // ── Cloudflare only: pin `jose` to its WebCrypto build ──────────────────
     //
     // jose 4.x and 5.x ship two implementations, and their exports map has a

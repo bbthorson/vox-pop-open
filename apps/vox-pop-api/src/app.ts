@@ -29,6 +29,7 @@ import { systemBlueskyIdentityRoute } from './adapters/inbound/rest/system-blues
 import { systemAtprotoSigninRoute } from './adapters/inbound/rest/system-atproto-signin.js';
 import { systemAtprotoHandoffRoute } from './adapters/inbound/rest/system-atproto-handoff.js';
 import { systemAuthMintRoute } from './adapters/inbound/rest/system-auth-mint.js';
+import { systemDevRoute } from './adapters/inbound/rest/system-dev.js';
 import { SESSION_JWKS_PATH } from '@vox-pop/shared';
 import { publicJwks } from './lib/auth/session-jwt.js';
 import { systemUsersRoute } from './adapters/inbound/rest/system-users.js';
@@ -383,6 +384,13 @@ export function app(): OpenAPIHono {
     // cookie value here on every login. Ported off the retiring core-api
     // verbatim; apps/web flips its base URL to VOXPOP_API_BASE_URL.
     a.route('/api/v1/system/auth', systemAuthMintRoute);
+
+    // Dev fixture provisioning (Drift #8, 2026-08-15) — the write half of
+    // `apps/web`'s `/api/auth/dev-login` and `/api/auth/e2e-login`, which used
+    // to reach Firebase Admin directly. System-auth AND emulator-gated: it
+    // 404s unless `VOXPOP_USE_EMULATOR` is set, because it lets the caller name
+    // the uid it creates.
+    a.route('/api/v1/system/dev', systemDevRoute);
 
     // 5. Error handler — last, via onError so it catches throws from any
     //    middleware or handler above.

@@ -76,7 +76,7 @@ if you're looking for one that used to be here.
 | — | Dot playback has no seek, speed, or elapsed time | Direction decided (incl. the rotary mapping), not scheduled | The rotary "DJ pad"; 1–2 days on its own. See § Dot playback |
 | — | Org-scoped prompts return viewer-scoped/empty content | **Unblocked 2026-08-06**; designed in `specs/organizations.md` | Phases 1–2 of that spec: write the org→post index, then read it; see § Org-scoped prompts |
 | **Drift #1** | `functions/` outside the adapter layer | Parked, **off the beta milestone 2026-08-08** | Narrowed by one file 2026-08-06; recommendation on record is *don't*. See § Drift #1 |
-| **Drift #8** | `apps/web` reaches Firestore directly in 3 dev/test-only routes | Opened 2026-08-09, narrowed same day | Move `dev-login` / `seed` / `e2e-login` behind BFF system endpoints, then delete the admin module. Low priority — dev-gated, devDependency-only. See § Drift #8 |
+| **Drift #8** | `apps/web` reaches Firestore directly in 3 dev/test-only routes | Opened 2026-08-09 — ✅ **closed 2026-08-15** | Done: `dev-login` + `e2e-login` provision through `POST /api/v1/system/dev/users`, `seed` and the admin module are deleted, and the ESLint ban lost all four exemptions. See § Drift #8 |
 | — | AT Proto profile import at signup | Optional | One-time seed from the Bluesky profile (3c publish dropped) |
 | — | **Next 15 → 16** — `sharp` reaches deployed `apps/web` and libvips decodes user-uploaded avatars | Opened 2026-08-08; no in-range fix exists | A framework major, ~1 day. The only reachable finding left after the audit; see § Next 15 → 16 |
 | — | **Mobile call forwarding is unreachable in local dev** — its base URL is Metro's port | Opened 2026-08-10; source-verified, not yet fixed | Move `apps/telephony` off `8080`, repoint `EXPO_PUBLIC_TELEPHONY_URL`, add it to `dev:stack`. See § Mobile telephony ports |
@@ -107,10 +107,10 @@ decisions** as of 2026-08-05 — the last one (bulk-export scope) was answered
    the time to do a framework major. It is the only *security*-motivated row
    here, and the only audit finding left that touches a deployed artifact
    through an attacker-reachable path.
-   § Drift #8 is unblocked too, but deliberately **low priority** — it is a
-   layering cleanup in dev-only routes with nothing deployed behind it. Take it
-   opportunistically (next time the seed route is touched, or as part of the
-   Cloudflare cutover), not on its own merits.
+   § Drift #8 **closed 2026-08-15**, taken opportunistically as Phase C prep for
+   the Cloudflare migration exactly as this line suggested. Worth reading for
+   what "low priority" hid: two of the three routes turned out to be dead rather
+   than merely mislayered, and neither was findable from the registry entry.
 2. **Nothing is blocked outside this repo any more.** § Org-scoped prompts was
    the last such row; the 2026-08-06 decision that orgs are strictly a Vox Pop
    access construct moves it back into the app tier — see that section.
@@ -219,7 +219,69 @@ That leaves "Road to Beta" with no open issues.
 > worked post-Antiphony. All low-priority adapter cleanup, none of it blocked on
 > anything.
 
-### 8. Firestore access in `apps/web` — three dev/test-only routes — `[issue]`
+### 8. Firestore access in `apps/web` — three dev/test-only routes — ✅ closed 2026-08-15
+
+**Closed 2026-08-15**, as Phase C prep for `specs/future/cloudflare-migration.md`
+— that phase has to clear these routes regardless, since `firebase-admin` does
+not run on workerd, and the spec only mentions them in passing.
+
+`apps/web/src/lib/firebase/admin.ts` is **deleted**, and `firebase-admin` is now
+unreachable from every file under `apps/web/src` — the ESLint ban that PR-F3b
+added lost all four of its exemptions (the wrapper module and the three routes),
+so it is a boundary now rather than a policy with holes in it. What each route
+became:
+
+| Route | Outcome |
+|-------|---------|
+| `app/api/auth/dev-login/route.ts` | Provisions through `POST /api/v1/system/dev/users`, then mints as before |
+| `app/api/auth/e2e-login/route.ts` | Same call with no `handle`, then `completeServerLogin` — it returns a **session**, not a custom token |
+| `app/api/seed/route.ts` | **Deleted** |
+
+The new BFF endpoint (`adapters/inbound/rest/system-dev.ts` +
+`adapters/outbound/firebase/dev-fixtures.ts`) is gated twice, and system-auth is
+the weaker gate: `apps/web` holds the same `SYSTEM_AUTH_TOKEN` in production, so
+a shared secret alone would leave "create an account under any uid I name" one
+misrouted request from a real Firestore. It checks `isUsingEmulator()` before
+doing any work and answers 404, not 403. Written up in `docs/system-api.md`.
+
+**The package stays in `devDependencies`, and that is the honest end state.**
+The original entry called dropping it "the actual prize" — but two standalone
+Node scripts still legitimately use it: `src/scripts/seed-dev-data.mjs` (the
+seeder `npm run dev:stack` runs at boot, before the BFF is up, so it cannot call
+an HTTP endpoint) and `src/scripts/apply-cors.js`. Neither is `apps/web` runtime
+code and neither is matched by the `src/**/*.ts(x)` rule, so the boundary is
+enforced without an exemption list. The prize was reachability, not the manifest
+line.
+
+#### Two of the three were dead, which the entry below could not have told you
+
+Worth recording, because "low priority layering cleanup" is what the registry
+said and it was only half right:
+
+- **`GET /api/seed`** had no callers anywhere in the tree. It also wrote a
+  `users/{uid}/crm/` subcollection nothing reads, and put `transcription` on the
+  reply **record** — where the read path, which sources it from
+  `enrichments/replies/items/{id}`, silently drops it. `seed-dev-data.mjs`
+  documents that exact trap in a comment. So it was a stale duplicate of a
+  working seeder, producing fixtures shaped unlike anything the app reads.
+  Deleted rather than ported: recreating it on the BFF would have meant
+  maintaining a second seeder whose output was wrong.
+- **`POST /api/auth/e2e-login`** minted a Firebase custom token for a chain that
+  no longer exists. Both Playwright specs exchanged it at Identity Toolkit and
+  POSTed the result to `/api/auth/session` — a path that has never existed at
+  that location, and whose `/api/v1/` sibling has been DELETE-only since identity
+  phase 2 made the BFF sign its own JWTs. They had been failing silently (e2e is
+  not in CI). Porting `createCustomToken` to a system endpoint would have
+  resurrected the credential path *and* the `iam.serviceAccounts.signBlob` grant
+  that identity phase 4 deliberately retired, to serve a flow with no consumer.
+  So the route keeps its name and mints a real session through
+  `completeServerLogin` instead, and both specs collapse to a single request.
+
+The generalisable part: a drift entry records where code *is*, not whether
+anyone still runs it. Both discoveries needed someone to follow the callers,
+and both changed the shape of the fix.
+
+#### The original entry
 
 **Opened 2026-08-09.** `apps/web` is specified as a pure HTTP client of the BFF
 (CLAUDE.md § apps/web → BFF Bridge; `specs/architecture.md`). Three routes bypass
@@ -267,6 +329,13 @@ and `replies/`. That fact killed `generateSocialVideo`, which read both — the
 callable was deleted 2026-08-14 (§ Deferred Features → Social share video), so
 the seed route and `functions/scripts/backfill-prompt-aggregates.ts` are now the
 only code in the tree that touches either collection at all.
+
+> **Superseded by the close.** Deleting the seed route removed one of those two
+> writers, but *not* the collections' last one — `seed-dev-data.mjs` writes both
+> as well, and was simply not counted here. The three writers left are that
+> script, `backfill-prompt-aggregates.ts`, and nothing else. The Cloudflare
+> migration's Phase C table (`specs/future/cloudflare-migration.md`) is updated
+> to match.
 
 ### 7. Firestore access in the BFF's inbound REST layer — ✅ closed 2026-08-06
 

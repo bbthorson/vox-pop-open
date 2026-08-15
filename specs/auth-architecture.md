@@ -598,8 +598,17 @@ Phone inputs use the `CountryCodeSelect` component with support for multiple int
 
 ## Dev/Test Authentication
 
-- **Dev login:** `POST /api/auth/dev-login` — creates a test user and issues the full credential set through the same `completeServerLogin` path as a real login (emulators only; requires the BFF to be running, since it is the issuer)
-- **E2E login:** `POST /api/auth/e2e-login` — Auth bypass for Playwright tests (NODE_ENV=test only)
+- **Dev login:** `POST /api/auth/dev-login` — signs in as one of two seeded fixtures and issues the full credential set through the same `completeServerLogin` path as a real login (emulators only; requires the BFF to be running, since it is the issuer)
+- **E2E login:** `POST /api/auth/e2e-login` — the same, for an arbitrary `{ uid }`, left **unonboarded** (a profile whose handle is empty) so a Playwright spec can assert the `/onboard` redirect (NODE_ENV development/test only)
+
+Neither holds credentials or database access of its own. Both provision the
+fixture identity through the BFF's `POST /api/v1/system/dev/users` (system-auth
+plus an independent `VOXPOP_USE_EMULATOR` gate) and then mint through
+`completeServerLogin` — the same call the AT Protocol callback makes. That
+sameness is deliberate: e2e-login used to return a Firebase **custom token**,
+which nothing had been able to redeem since identity phase 2 removed the
+exchange, and a harness authenticating differently from production is how auth
+bugs stay invisible. See `docs/tech-debt.md` § Drift #8.
 
 ## Organizations & Auth Tiers
 

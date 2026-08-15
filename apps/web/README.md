@@ -77,8 +77,8 @@ These endpoints are internal helper APIs for the Creator Dashboard BFF:
     *   `GET /api/oembed`: Implements the oEmbed provider specification to return iframe embed codes for voice prompts.
 *   **Observability**:
     *   `POST /api/client-error`: Sink for browser-side errors caught by the React error boundaries (`error.tsx` / `global-error.tsx`); forwards them to GCP Error Reporting server-side (rate-limited, returns 204).
-*   **Development & Testing Bypasses**:
-    *   `POST /api/auth/dev-login`: Bypasses SMS/OTP verification in local development.
-    *   `POST /api/auth/e2e-login`: Bypasses authentication during E2E test runs.
-    *   `GET /api/seed`: Seeds local emulators with test data.
+*   **Development & Testing Bypasses** (emulators only; both provision through the BFF's `POST /api/v1/system/dev/users` — `apps/web` holds no Firebase Admin SDK):
+    *   `POST /api/auth/dev-login`: Signs in as one of the two seeded fixtures (`{ "as": "free" | "pro" }`, default `free`).
+    *   `POST /api/auth/e2e-login`: Signs in as an arbitrary `{ uid }`, left **unonboarded** (profile with an empty handle) — what the `/onboard`-redirect spec needs.
+    *   Test data comes from `npm run seed:dev -w @vox-pop/web`, which `npm run dev:stack` runs at boot. The old `GET /api/seed` route was deleted 2026-08-15 (`docs/tech-debt.md` § Drift #8) — it had no callers and wrote two field shapes the read path ignores.
 

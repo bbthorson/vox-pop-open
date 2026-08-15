@@ -104,16 +104,16 @@ To test the dashboard with real data against Firebase emulators:
 
 3. **Log in as the test user**:
    ```bash
-   curl -X POST http://localhost:8080/api/auth/dev-login
+   curl -X POST http://localhost:3000/api/auth/dev-login
    ```
-   This creates a session cookie for `devtester` (uid: `dev-test-user-001`) via the BFF.
-   The cookie is `httpOnly` — it won't appear in `document.cookie` but is sent with requests.
+   This creates a session for `devtester` (uid: `dev-test-user-001`) via the BFF.
+   Post `{"as":"pro"}` to land on `dev-pro-user-001` instead — the `creator_pro`
+   fixture, which is how you see a gated feature open rather than its upsell.
 
-4. **Seed test data**:
-   ```bash
-   curl http://localhost:8080/api/seed
-   ```
-   Seeds 3 prompts, 6 replies, and 3 CRM records for the test user.
+4. **Test data is already seeded.** `npm run dev:stack` runs
+   `npm run seed:dev -w @vox-pop/web` before the servers start; run it again by
+   hand after an emulator wipe. (The old `GET /api/seed` route was deleted
+   2026-08-15 — see `docs/tech-debt.md` § Drift #8.)
 
 5. **Browse the dashboard** at `http://localhost:3000/dashboard/prompts`.
 
@@ -123,5 +123,5 @@ To test the dashboard with real data against Firebase emulators:
 - `/dashboard` redirects to `/dashboard/prompts`
 
 **Notes:**
-- Dev login and seed routes are NOT versioned (they live at `/api/auth/dev-login` and `/api/seed` on the BFF, not under `/api/v1/`).
+- The dev login routes are NOT versioned — they live at `/api/auth/dev-login` and `/api/auth/e2e-login` on **apps/web**, not under `/api/v1/`. They hold no database access of their own: both call the BFF's `POST /api/v1/system/dev/users`, which 404s unless `VOXPOP_USE_EMULATOR` is set.
 - The emulator banner ("Running in emulator mode") appears at the bottom of the page when connected.

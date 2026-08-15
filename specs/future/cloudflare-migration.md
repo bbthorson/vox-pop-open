@@ -418,20 +418,32 @@ dependency order behind their existing interfaces, dual-write where a rollback
 window is wanted, and cut reads over per-adapter. The route handlers do not
 change. Neither do the Zod schemas.
 
-**Phase C also has to clear `apps/web`'s Firestore access — tech-debt Drift #8.**
-Three dev/test-only routes (`dev-login`, `seed`, `e2e-login`) still use the
-Admin SDK directly. `docs/tech-debt.md` rates it low priority *as debt*, and on
-its own terms that is right: the routes are dev-gated and the dependency is
-devDependency-only. But it is a hard blocker *for this migration* — those routes
+> **✅ Off Phase C's plate — done 2026-08-15.** Drift #8 is closed. The
+> paragraphs below are kept for the argument, which still applies to anything
+> else that reaches Firestore from a client tier.
+
+**Phase C also had to clear `apps/web`'s Firestore access — tech-debt Drift #8.**
+Three dev/test-only routes (`dev-login`, `seed`, `e2e-login`) used the Admin SDK
+directly. `docs/tech-debt.md` rated it low priority *as debt*, and on its own
+terms that was right: the routes were dev-gated and the dependency was
+devDependency-only. But it was a hard blocker *for this migration* — those routes
 speak Firestore, so on the day Firestore stops existing they break, and they are
 how local dev and e2e get an authenticated session. Left to the end it stops the
 Phase C soak rather than a dev's afternoon.
 
-The two are also the same job in one place: § 5's "do not port" row for
-`prompts`/`replies` turns on deleting the **seed route's** dependency on those
-collections, and the seed route is one of Drift #8's three. Move all three
-behind BFF system endpoints and delete `apps/web`'s admin module as part of
-Phase C's opening, not its tail.
+**What actually happened**, done ahead of Phase C rather than inside it:
+`dev-login` and `e2e-login` now provision through
+`POST /api/v1/system/dev/users` (system-auth **and** emulator-gated;
+`docs/system-api.md`), `GET /api/seed` and `apps/web/src/lib/firebase/admin.ts`
+are deleted, and the ESLint ban on `firebase-admin` covers all of
+`apps/web/src` with no exemptions. `firebase-admin` remains a devDependency for
+two standalone Node scripts (`seed-dev-data.mjs`, `apply-cors.js`) that are not
+`apps/web` runtime code and do not run on workerd's path.
+
+One correction to what this section assumed: § 5's "do not port" row is **not**
+settled by the seed route's deletion. `seed-dev-data.mjs` writes `prompts/` and
+`replies/` too, and it is the seeder `npm run dev:stack` actually runs — see
+that row.
 
 **Two prerequisites first** — the `jose` 4 → 6 bump and the uid decision, both
 in § 7. The third, where `lib/pending-uploads.ts` and `lib/idempotency.ts` live,
@@ -529,7 +541,7 @@ which stay exactly as they are — see the note at the end of this section.
 
 | Firestore | Disposition |
 |---|---|
-| `prompts/{id}`, `replies/{id}` | **Dead.** Canonical posts are Antiphony's. The only writers left are `apps/web/src/app/api/seed/route.ts` and `functions/scripts/backfill-prompt-aggregates.ts`. Do not create these tables; delete the seed route's dependency on them as part of Phase C, and the collections stop existing. |
+| `prompts/{id}`, `replies/{id}` | **Dead.** Canonical posts are Antiphony's. Do not create these tables. Two writers left as of 2026-08-15: `apps/web/src/scripts/seed-dev-data.mjs` (the local dev seeder) and `functions/scripts/backfill-prompt-aggregates.ts`. The third — `apps/web/src/app/api/seed/route.ts` — is **deleted** (Drift #8), but the row used to name it as one of only two, which under-counted: repointing the dev seeder off these collections is still open work for Phase C, and is the one that matters, since it is what `npm run dev:stack` runs at boot. |
 
 > **Zod stays the boundary, and does not become the DDL.** It is tempting to
 > generate one from the other. Do not: the schemas in `packages/shared` carry

@@ -87,12 +87,12 @@ const config = [
     // Allowlist: dev/test-only routes are hard-gated to 404 in production
     // (NODE_ENV check before any work) and are NOT part of the product API
     // contract, so they keep their ad-hoc shapes. Their callers are dev/e2e
-    // harness code, not product clients.
+    // harness code, not product clients. (`api/seed` was the third of these
+    // until Drift #8 deleted it — see docs/tech-debt.md.)
     {
         files: [
             "src/app/api/auth/dev-login/route.ts",
             "src/app/api/auth/e2e-login/route.ts",
-            "src/app/api/seed/route.ts",
         ],
         rules: {
             "vox-pop/require-success-envelope": "off",
@@ -126,32 +126,33 @@ const config = [
             }]
         }
     },
-    // PR-F3b stage 5: firebase-admin is gone from production code paths.
-    // It's a devDependency now and only legitimately imported by the
-    // dev/test routes below (via dynamic import — they're tree-shaken
-    // out of the prod build by the NODE_ENV early-return guard). New
-    // production code MUST NOT pull firebase-admin back in; route any
-    // admin-SDK need through a system-auth endpoint on core-api.
+    // firebase-admin is unreachable from `apps/web/src` — no exemptions.
+    //
+    // PR-F3b stage 5 got it out of the *production* paths and moved it to a
+    // devDependency, but left four holes: the `lib/firebase/admin.ts` wrapper
+    // and the three dev/test routes that dynamic-imported it behind a NODE_ENV
+    // guard. Drift #8 closed all four (2026-08-15) — the wrapper and `api/seed`
+    // are deleted, and `dev-login` / `e2e-login` provision through the BFF's
+    // `/api/v1/system/dev/users` like every other write in this tier.
+    //
+    // So the rule is now a boundary rather than a policy: nothing under `src/`
+    // may import the Admin SDK, which is what makes `apps/web` actually the
+    // pure HTTP client CLAUDE.md says it is — and what lets it run on workerd,
+    // where firebase-admin does not (Phase C of the Cloudflare migration).
+    //
+    // The package stays in devDependencies for two standalone Node scripts
+    // outside `src/**/*.ts(x)`: `src/scripts/seed-dev-data.mjs` (the seeder
+    // `npm run dev:stack` runs at boot) and `src/scripts/apply-cors.js`.
+    // Neither is `apps/web` runtime code; both are matched by extension, not by
+    // an exemption listed here.
     {
         files: ["src/**/*.ts", "src/**/*.tsx"],
-        ignores: [
-            // The firebase-admin wrapper module itself.
-            "src/lib/firebase/admin.ts",
-            // Dev/test-only routes — dynamic-import firebase-admin behind
-            // a NODE_ENV guard. Verified production bundle excludes them.
-            "src/app/api/auth/dev-login/route.ts",
-            "src/app/api/auth/e2e-login/route.ts",
-            "src/app/api/seed/route.ts",
-            // Tests can stub firebase-admin via vi.mock(...).
-            "src/**/*.test.ts",
-            "src/**/*.test.tsx",
-        ],
         rules: {
             "no-restricted-imports": ["error", {
                 patterns: [
                     {
                         group: ["firebase-admin", "firebase-admin/*", "@/lib/firebase/admin"],
-                        message: "firebase-admin is gone from apps/web's production code (PR-F3b). Use sessionVerifier (lib/auth/session-verifier) or a core-api system-auth endpoint instead. See specs/decoupling-migration.md § Phase 4+ Stage 5."
+                        message: "firebase-admin is unreachable from apps/web (docs/tech-debt.md § Drift #8). Use sessionVerifier (lib/auth/session-verifier) for tokens, or add a system-auth endpoint on the BFF and call it over HTTP."
                     }
                 ]
             }]

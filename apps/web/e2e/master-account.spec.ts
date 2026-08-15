@@ -1,48 +1,29 @@
 import { test, expect } from '@playwright/test';
 
+/**
+ * Programmatic sign-in for an operator-named account, without touching the UI.
+ *
+ * `NEXT_PUBLIC_FIREBASE_API_KEY` is no longer part of the setup: the old flow
+ * spent it exchanging a Firebase custom token at the Identity Toolkit, and
+ * there is no Firebase credential anywhere on the login path any more — the BFF
+ * signs the session JWT itself. See `docs/testing/e2e-master-account.md`.
+ */
 test('Master Account Programmatic Login', async ({ page }) => {
     const masterUid = process.env.FIREBASE_MASTER_ACCOUNT_UID || 'vox-pop-master';
-    const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
 
-    if (!apiKey) {
-        console.warn('Skipping test: NEXT_PUBLIC_FIREBASE_API_KEY not set');
-        test.skip();
+    const loginRes = await page.request.post('/api/auth/e2e-login', {
+        data: { uid: masterUid },
+    });
+
+    if (loginRes.status() === 404) {
+        test.skip(true, '/api/auth/e2e-login not available (needs NODE_ENV=development|test)');
+        return;
     }
 
-    // 1. Get Custom Token
-    const customTokenRes = await page.request.post('/api/auth/e2e-login', {
-        data: { uid: masterUid }
-    });
+    expect(loginRes.ok(), `Login failed: ${await loginRes.text()}`).toBeTruthy();
 
-    if (customTokenRes.status() === 404) {
-        console.warn('Skipping test: /api/auth/e2e-login not available (requires NODE_ENV=test)');
-        test.skip();
-    }
-
-    expect(customTokenRes.ok()).toBeTruthy();
-    const { token: customToken } = await customTokenRes.json();
-
-    // 2. Exchange for ID Token
-    const exchangeRes = await page.request.post(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=${apiKey}`, {
-        data: {
-            token: customToken,
-            returnSecureToken: true
-        }
-    });
-    
-    expect(exchangeRes.ok()).toBeTruthy();
-    const { idToken } = await exchangeRes.json();
-
-    // 3. Set Session Cookie (using page.request shares cookies with page)
-    const sessionRes = await page.request.post('/api/auth/session', {
-        headers: {
-            'Authorization': `Bearer ${idToken}`
-        }
-    });
-    expect(sessionRes.ok()).toBeTruthy();
-
-    // 4. Verify Login by visiting a protected page
+    // `page.request` shares its cookie jar with `page`, so the session set by
+    // the call above is already attached to this navigation.
     await page.goto('/');
-    // Should NOT be redirected to /login
     await expect(page).not.toHaveURL(/.*login/);
 });

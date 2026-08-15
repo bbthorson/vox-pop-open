@@ -116,8 +116,53 @@ describe('next.config webpack hook — jose WebCrypto pin', () => {
         expect((config.resolve.alias as Record<string, string>).jose$).toBeUndefined();
     });
 
-    it('still ignores firebase-admin on production server builds', () => {
+    it('adds no plugins — the firebase-admin IgnorePlugin is gone, not disabled', () => {
         const config = runHook({ isServer: true, dev: false });
-        expect(config.plugins).toHaveLength(1);
+        expect(config.plugins).toHaveLength(0);
+    });
+});
+
+/**
+ * The invariant that let the IgnorePlugin go (Drift #8, 2026-08-15).
+ *
+ * That plugin existed because `output: 'standalone'` traces dynamic imports
+ * defensively, so `await import('firebase-admin')` inside a dev-only route was
+ * pulled into the deployed bundle even though the guard above it could never
+ * pass in production. Deleting the imports is what made the suppression
+ * unnecessary — so this asserts the imports, not the plugin.
+ *
+ * ESLint enforces the same rule and is the faster feedback loop. This is here
+ * because the two guards fail differently: lint catches the source line,
+ * whereas this catches it having been re-added with an eslint-disable, which is
+ * exactly how a "temporary" exemption gets back in.
+ */
+describe('apps/web holds no Firebase Admin SDK', () => {
+    it('has no firebase-admin import anywhere under src/', () => {
+        const offenders: string[] = [];
+        // Matches static and dynamic imports plus `require`, for both the
+        // package and the deleted `@/lib/firebase/admin` wrapper.
+        const pattern = /(?:from|import|require)\s*\(?\s*['"](?:firebase-admin(?:\/|['"])|@\/lib\/firebase\/admin['"])/;
+
+        const walk = (dir: string) => {
+            for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                const full = path.join(dir, entry.name);
+                if (entry.isDirectory()) {
+                    walk(full);
+                    continue;
+                }
+                // Scoped to what the ESLint rule covers. The two standalone
+                // Node scripts (`src/scripts/seed-dev-data.mjs`,
+                // `src/scripts/apply-cors.js`) are the legitimate holders of
+                // the devDependency and are deliberately not `.ts`/`.tsx`.
+                if (!/\.tsx?$/.test(entry.name)) continue;
+                if (pattern.test(fs.readFileSync(full, 'utf8'))) {
+                    offenders.push(path.relative(import.meta.dirname, full));
+                }
+            }
+        };
+
+        walk(path.join(import.meta.dirname, 'src'));
+
+        expect(offenders).toEqual([]);
     });
 });

@@ -50,6 +50,13 @@ if (!admin.apps.length) {
 const db = admin.firestore();
 const auth = admin.auth();
 
+// A missing optional field should leave the field out, not abort the run. The
+// default SDK behaviour is to throw on `undefined`, which is how one fixture
+// without a `tier` took down the entire seed — and with it `npm run dev:stack`,
+// which runs this before any server starts. The field-level bug is fixed below;
+// this makes the next one a gap in the fixture rather than an outage.
+db.settings({ ignoreUndefinedProperties: true });
+
 // ─── Fixture constants ─────────────────────────────────────────────────────
 
 const TEST_USER = {
@@ -90,12 +97,20 @@ const PRO_USER = {
 // A second person who replies to TEST_USER's prompts — gives the People tab a
 // real non-self replier to list / search / filter against (the inbox owner
 // never appears in their own People list).
+//
+// `tier` is not optional even though this fixture never exercises a gate: the
+// tier consolidation pass (#870) added the field to `upsertUser` and missed
+// this one, so the write went out as `tier: undefined` and Firestore rejected
+// the whole document. That took `npm run dev:stack` down at the seed step —
+// before any server started — and it stayed down, because CI has been blocked
+// on billing since 2026-08-15 and nothing else runs this script.
 const SECOND_USER = {
     uid: 'seed-user-jane',
     handle: 'janereplies',
     phoneNumber: '+15555550100',
     displayName: 'Jane Q. Replier',
     bio: 'Long-time listener, first-time caller.',
+    tier: 'free',
 };
 
 const SEED_AUDIO_URL =

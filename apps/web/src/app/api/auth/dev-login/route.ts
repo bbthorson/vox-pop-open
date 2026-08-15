@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { attachLoginCookies, completeServerLogin } from '@/lib/auth/server-login';
+import { ensureDevUser } from '@/lib/auth/dev-identity';
 
 /**
  * The two seeded dev identities, keyed by the `as` field in the request body.
@@ -44,10 +45,18 @@ function resolveDevUser(as: unknown) {
  * development and AI browser testing don't need a real Bluesky round trip.
  *
  * SECURITY: only responds when the Firebase Auth Emulator is active AND
- * NODE_ENV is development/test. Production early-returns 404 before the
- * firebase-admin dynamic import, so the prod bundle never loads the SDK.
+ * NODE_ENV is development/test. The BFF's `/api/v1/system/dev/users` carries
+ * the same gate independently, so neither side is trusting the other's guard.
  *
- * ## It now requires the BFF to be running
+ * ## It no longer touches Firebase
+ *
+ * Provisioning the fixture — the Auth record and the `users/{uid}` document —
+ * used to happen here, through `apps/web/src/lib/firebase/admin.ts` and a
+ * dynamic `firebase-admin` import. That was the last Firestore access in
+ * `apps/web` (`docs/tech-debt.md` § Drift #8); it now goes to the BFF like
+ * every other write, and the admin module is deleted.
+ *
+ * ## It requires the BFF to be running
  *
  * It used to mint credentials itself: custom token → emulator token exchange →
  * `adminAuth.createSessionCookie`, with the BFF call for the browser token
@@ -79,8 +88,10 @@ function resolveDevUser(as: unknown) {
  * can actually use.
  */
 export async function POST(request: NextRequest) {
-    // We check NEXT_PUBLIC_USE_FIREBASE_EMULATOR because FIREBASE_AUTH_EMULATOR_HOST
-    // is set dynamically by admin.ts only when getAdminApp() is called.
+    // The client-side emulator flag, because it is the one apps/web actually
+    // has: `FIREBASE_AUTH_EMULATOR_HOST` used to be set as a side effect of
+    // initialising the admin SDK here, and there is no admin SDK here any more.
+    // The BFF checks its own `VOXPOP_USE_EMULATOR` regardless.
     const useEmulators = process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR === 'true';
     const isDev = process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test';
 
@@ -95,52 +106,21 @@ export async function POST(request: NextRequest) {
     const body = await request.json().catch(() => null);
     const TEST_USER = resolveDevUser((body as { as?: unknown } | null)?.as);
 
-    // Dynamic import keeps the firebase-admin SDK out of the prod bundle —
-    // evaluated only when isDev && useEmulators.
-    const { getAdminAuth, getAdminDb } = await import('@/lib/firebase/admin');
-
     try {
-        const adminAuth = getAdminAuth();
-        const db = getAdminDb();
-
-        // Step 1: Create or get the test user in Firebase Auth.
+        // Step 1: ensure the fixture identity exists — the Firebase Auth record
+        // and the `users/{uid}` document, both created only if missing.
         //
         // Still a Firebase Auth record even though nothing verifies against
         // Firebase any more: `users/{uid}` documents are keyed by Auth uid
         // across the whole system, and the BFF's own signin path creates one.
         // Diverging here would make dev-login's user shaped unlike a real one.
-        try {
-            await adminAuth.getUser(TEST_USER.uid);
-        } catch {
-            const created = await adminAuth.createUser({
-                uid: TEST_USER.uid,
-                phoneNumber: TEST_USER.phoneNumber,
-                displayName: TEST_USER.displayName,
-            });
-            console.log('[dev-login] Created test user:', created.uid);
-        }
+        //
+        // Normally a no-op: `npm run dev:stack` seeds all three fixture users
+        // before the web server starts. It matters after an emulator wipe, and
+        // for anyone running `npm run dev` on its own.
+        await ensureDevUser(TEST_USER);
 
-        // Step 2: Create user profile in Firestore if it doesn't exist
-        const userDocRef = db.collection('users').doc(TEST_USER.uid);
-        const userDoc = await userDocRef.get();
-
-        if (!userDoc.exists) {
-            await userDocRef.set({
-                id: TEST_USER.uid,
-                handle: TEST_USER.handle,
-                // A plain Date, not `firestore.Timestamp.now()` — the admin SDK
-                // stores it as a Timestamp either way, and this keeps the route
-                // free of a direct firebase-admin import.
-                createdAt: new Date(),
-            });
-            // Store PII in private subcollection only
-            await db.collection('users').doc(TEST_USER.uid)
-                .collection('private_data').doc('profile')
-                .set({ phoneNumber: TEST_USER.phoneNumber }, { merge: true });
-            console.log('[dev-login] Created user profile in Firestore');
-        }
-
-        // Step 3: Issue the exact credential set a real login produces —
+        // Step 2: Issue the exact credential set a real login produces —
         // session JWT plus refresh token — through the exact same code path the
         // AT Protocol callback uses. That sameness is the point: a
         // dev-login-only shortcut is how auth bugs stay invisible until they

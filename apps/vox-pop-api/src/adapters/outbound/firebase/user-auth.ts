@@ -36,6 +36,41 @@ export async function createAuthUser(): Promise<string> {
 }
 
 /**
+ * Create the Firebase Auth record for a **caller-chosen** uid if it is absent.
+ * Returns true when it created one.
+ *
+ * The odd one out in this module: every other function here lets Firebase pick
+ * the uid, because in production nothing gets to name an identity. This exists
+ * for the dev fixtures (`adapters/inbound/rest/system-dev.ts`), where the whole
+ * point is that `dev-test-user-001` is the same account across an emulator
+ * wipe, a seed run, and a Playwright spec.
+ *
+ * That is also why it is gated at the route rather than here: this function is
+ * a plain Admin SDK call, and the "emulator only" judgment belongs where the
+ * request arrives.
+ *
+ * Only `auth/user-not-found` means "create it" — a bare catch would turn a
+ * transient Auth error into a create attempt, which is the shape of the bug
+ * `findOrCreateAuthUserByPhone` documents above.
+ */
+export async function ensureAuthUser(
+    uid: string,
+    profile: { phoneNumber?: string; displayName?: string } = {},
+): Promise<boolean> {
+    const auth = getAdminAuth();
+
+    try {
+        await auth.getUser(uid);
+        return false;
+    } catch (err) {
+        if ((err as { code?: string })?.code !== 'auth/user-not-found') throw err;
+    }
+
+    await auth.createUser({ uid, ...profile });
+    return true;
+}
+
+/**
  * Find the Firebase Auth record keyed to a phone number (E.164), creating it if
  * absent, and return its uid.
  *
