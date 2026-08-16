@@ -157,8 +157,11 @@ Waveform peaks are derived by **Antiphony** and arrive on the post at `embed.wav
 maps them onto the view as `waveformPeaks`.
 
 There is no `functions/src/services/waveformService.ts` — that file went with the trigger
-cluster. The only audio processing left in `functions/` is
-[`audioRendition.ts`](../functions/src/services/audioRendition.ts), which transcodes
+cluster, and **`functions/` itself is gone** (2026-08-15, Phase A step 3 of
+[`specs/future/cloudflare-migration.md`](future/cloudflare-migration.md)). The
+transcoder that was its last inhabitant now lives in its own Cloud Run service,
+[`apps/audio-rendition`](../apps/audio-rendition), as
+[`rendition.ts`](../apps/audio-rendition/src/rendition.ts). It converts
 webm/opus → mp3 for Twilio `<Play>` and other consumers that cannot decode opus. It
 deliberately does **not** re-encode the canonical blob, because Antiphony
 content-addresses audio and changing the bytes would change the CID.

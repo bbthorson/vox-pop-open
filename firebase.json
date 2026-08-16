@@ -9,9 +9,6 @@
       "host": "0.0.0.0",
       "port": 8080
     },
-    "functions": {
-      "port": 5001
-    },
     "storage": {
       "host": "0.0.0.0",
       "port": 9199
@@ -24,24 +21,6 @@
     },
     "singleProjectMode": true
   },
-  "functions": [
-    {
-      "source": "functions",
-      "codebase": "default",
-      "predeploy": [
-        "npm run --prefix packages/shared build",
-        "rm -rf functions/bundled-shared && mkdir -p functions/bundled-shared && cp packages/shared/package.json functions/bundled-shared/ && cp -r packages/shared/dist functions/bundled-shared/",
-        "cd functions && npm install --package-lock-only --workspaces=false && cd ..",
-        "npm run --prefix functions build"
-      ],
-      "ignore": [
-        "node_modules",
-        ".git",
-        "firebase-debug.log",
-        "firebase-debug.*.log"
-      ]
-    }
-  ],
   "firestore": {
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"

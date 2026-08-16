@@ -22,10 +22,16 @@ app-layer side of that boundary. See `specs/architecture.md` for the full topolo
 | [mobile](./mobile) | Expo (Metro) | EAS build → Play Store (Android-first) | **Consumer call-app (Expo/CNG)**: the "phone + contacts replacement" — async voicemail + a self-grooming contacts CRM. Local-first **op-sqlite** core (FTS5) + outbox/reconcile sync; pure HTTP client of the BFF + telephony. **Phase-0 greenfield scaffold** (§ 10 of `specs/future/mobile-app.md`); sync flush/pull, contact import, and audio playback still to be wired. Ships under its own brand (config layer). |
 | [audio-rendition](./audio-rendition) | `8080` | Cloud Run (`vox-pop-audio-rendition`, us-east4, `.github/workflows/deploy-audio-rendition.yml` + root `Dockerfile.audio-rendition`) | **webm/opus → mp3 transcoder (Hono)**: serves Twilio's `<Play>` and the creator download path, cached by content address. **The one service that deliberately stays on Google Cloud** — it spawns ffmpeg, which no Workers runtime can do (`specs/future/cloudflare-migration.md` § 9). Has no workspace dependencies, on purpose. |
 
-`functions/` (Cloud Functions) is down to the single `audioRendition`/`telephonyAudio` HTTP export,
-which `apps/audio-rendition` above replaces. It is still deployed and still serving — the cutover
-repoints `TELEPHONY_AUDIO_FUNCTION_URL` and `AUDIO_RENDITION_FUNCTION_URL` first, and `functions/`
-is deleted only after that soaks. See `apps/audio-rendition/README.md` § Cutover.
+**`functions/` is gone** — deleted 2026-08-15 with `deploy-functions.yml` and the `functions`
+stanza in `firebase.json` (Phase A step 3 of `specs/future/cloudflare-migration.md`). Its last
+inhabitant, the `audioRendition`/`telephonyAudio` HTTP export, is `apps/audio-rendition` above;
+all four consumers were repointed before the source came out.
+
+The deployed `telephonyAudio` function was deleted the same day, so **`gcloud functions list`
+returns zero items** and every Cloud Run service in the project is now in us-east4. Rollback is
+therefore redeploying `apps/audio-rendition`, not repointing env vars. Note its ffmpeg path has
+only ever served cache hits — the first real inbound call is what proves a transcode. See
+`apps/audio-rendition/README.md` § Cutover.
 
 Async AI enrichment (transcription, summarization, scoring) does **not** live there any more — it
 runs in the BFF (`apps/vox-pop-api`) against Gemini.

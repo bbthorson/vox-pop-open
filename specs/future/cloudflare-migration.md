@@ -91,7 +91,7 @@ runs, not about Firebase.
 > |---|---|---|
 > | ~~`generatesocialvideo`~~ | us-central1 | **Deleted 2026-08-14.** Gone — confirmed absent 2026-08-15. |
 > | `onorgmembershipchanged` | us-central1 | **Still running** (rev `-00004`). Source deleted 2026-08-14; the service still needs deleting by hand — see Phase A step 2. |
-> | `telephonyaudio` | us-central1 | rev `-00002` |
+> | ~~`telephonyaudio`~~ | us-central1 | rev `-00002`. **Deleted 2026-08-15** with the `telephonyAudio` function record (Phase A step 3). |
 > | `vox-pop-api` | us-east4 | rev `-00084` |
 > | `vox-pop-telephony` | us-east4 | rev `-00051`, but built from `56f56bcb` (2026-08-09) — it predates the deploy automation and is **months of commits behind master** |
 >
@@ -366,12 +366,81 @@ hard block.
 
 **Exit:** `functions/` does not exist. One deploy system retired.
 
-**Where this stands:** steps 1 and 2 are done **in the source tree and in the
-deployed world** — as of 2026-08-15, `gcloud functions list` returns
-`telephonyAudio` and nothing else. `functions/` is down to a single plain HTTP
-endpoint, **nothing left in it needs a Firebase runtime**, and no Eventarc
-trigger is load-bearing any more. Step 3 is the whole remainder, and it is the
-ffmpeg question in § 9 — not a Firebase question at all.
+> **✅ Exit met in the source tree, 2026-08-15.** `functions/`,
+> `functions/scripts/`, `.github/workflows/deploy-functions.yml`, the `functions`
+> stanza in `firebase.json` (both the deploy block and the dead `5001` emulator
+> port), and the `functions` entry in the root `package.json` workspaces are all
+> deleted. `firebase.json` survives — `deploy-rules.yml` and the emulators still
+> need it, and it is now that workflow's alone.
+>
+> **The deployed `telephonyAudio` function is gone too, same day.** The repoint
+> is what made that safe: all four consumers — `vox-pop-api`,
+> `vox-pop-telephony` on Cloud Run, the telephony Worker, and `wrangler.jsonc` —
+> address the extracted service, so the old function was serving nothing.
+> Deleted with
+> `gcloud functions delete telephonyAudio --gen2 --region us-central1`, the
+> spelling this section's own warning insists on: **camelCase, and the function,
+> not the service.** It tore down the record, the Cloud Run service, and the
+> Artifact Registry image together, and **`gcloud functions list` now returns
+> zero items.** Firebase Functions is entirely out of `vox-pop-simple`.
+>
+> The two orphaned `UNKNOWN` records this section worried about
+> (`audioRendition`, `generateSocialVideo`) were already deleted on 2026-08-15
+> and did not come back.
+>
+> **What this gave up, deliberately and with the trade named.** The documented
+> rollback was "repoint the env vars back," which needed `telephonyAudio` alive;
+> that option no longer exists, and the fallback is now redeploying the extracted
+> service. It was taken knowing that every request the new service had served to
+> that point was a **cache hit** on the one rendition the old function had already
+> produced — `renditions/telephony/bafkreiaizikxq….mp3`, the sole object in the
+> cache against 13 source blobs. The ffmpeg transcode path had therefore never
+> executed in this service; only the startup probe (`ffmpeg present`) had. An
+> attempt to force a cache miss returned 400 (`source fetch failed: 403`) because
+> an unsigned blob URL cannot be fetched, and a signed one was not obtainable —
+> so a cache *miss* is still unproven, and **the first real inbound call is the
+> proof**. Watch it. A 502 there with a 200 on `/health` is the ffmpeg signature;
+> check the startup logs for `NO FFMPEG ON PATH`.
+>
+> Verified immediately after deletion, both response shapes against the surviving
+> cached rendition: inline returned `200 audio/mpeg`, 159,077 bytes of real
+> `MPEG ADTS layer III`, and the attachment shape returned
+> `content-disposition: attachment; filename="my_show.mp3"; filename*=UTF-8''my%20show.mp3`
+> — the `filename` support from #811 that had never run in production at all.
+>
+> One thing the deletion closed for free: every Cloud Run service in the project
+> is now in **us-east4**. The cross-region hop § 2 flagged, where every reply
+> download and every Twilio `<Play>` detoured through us-central1, is gone.
+>
+> Three things worth knowing for the next removal of a workspace:
+>
+> 1. **`git rm -r functions` does not empty the directory.** `node_modules/`,
+>    `lib/` and `tsconfig.tsbuildinfo` are gitignored, so they survive — and npm
+>    reads what is on disk. Remove the directory for real before touching the lock.
+> 2. **npm marks a removed workspace `"extraneous": true` rather than pruning it.**
+>    Both `functions` and `functions/bundled-shared` persisted through repeated
+>    `npm install --package-lock-only` runs, including in an isolated checkout with
+>    no local artifacts at all. They have to be deleted from `packages` explicitly;
+>    npm does not re-add them afterwards. That gitignored `bundled-shared`
+>    workspace is the same one that has poisoned this lockfile from stale local
+>    state before.
+> 3. **The lockfile churn is bigger than the change and still correct.** 371
+>    deletions: 17 package nodes (`firebase-functions`, `@elevenlabs/elevenlabs-js`,
+>    the `@types/express*` cluster it pulled in) plus 25 `"dev": true`
+>    reclassifications — `firebase-tools` and `satori` among them — for packages
+>    that were production-scoped only because a production workspace wanted them.
+>    Verified no platform pruning: the `linux-x64` / `linux-arm64` / `darwin-arm64`
+>    / `win32` node counts are byte-identical to `master`, which is the failure
+>    this repo has actually hit from regenerating a lock on macOS.
+
+**Where this stands: Phase A is complete, source and deployed.** As of
+2026-08-15 `gcloud functions list` returns **zero items** and `functions/` is not
+in the tree. All three steps are done, one deploy system is retired, and every
+remaining Cloud Run service is in us-east4.
+
+The only thing still owed is *evidence*, not work: the extracted transcoder has
+never served a cache miss, so the first real inbound call is what proves ffmpeg
+runs there. See the note under step 3.
 
 **Deployed state is now ahead of the last green CI run, not behind it.** The BFF
 runs `7fe7112f` (= master) because it was pushed by hand while Actions is
@@ -918,7 +987,8 @@ Measured 2026-08-15, after the decision above was written. Two of these would
 have shipped a service that builds green and fails on its first real request.
 
 **1. `ffmpeg` is not a dependency — it is borrowed from Google's runtime image.**
-[`audioRendition.ts:169`](../../functions/src/services/audioRendition.ts) is
+`functions/src/services/audioRendition.ts:169` (deleted with `functions/` in step
+3; read it at `a6e87b3b^` if you need the original) was
 `spawn("ffmpeg", …)` off a bare PATH lookup, and `functions/package.json`
 declares no `ffmpeg-static`. It resolves today only because the Firebase
 Functions Node runtime image happens to ship an ffmpeg binary. **The repo's
@@ -1142,7 +1212,7 @@ browser. That is a nice-to-have, not a dependency of anything here.
 | **Antiphony coupling.** | Phase E. Settle blob-signing ownership before either side moves. |
 | ~~**Stacking on an unfinished cutover.**~~ | **Closed 2026-08-15** — Phase 6 done, App Hosting retired. Replaced by the risk below. |
 | **No rollback host for `apps/web`.** Retiring App Hosting removed the standing revert target; a Worker-breaking deploy is an outage, not a revert. | `wrangler rollback` / the Worker version list is the recovery path. Keep `cloudflare-web-build` green in CI — it is now the only pre-merge gate on the sole production build. |
-| ~~**`generatesocialvideo` blocks deploys.**~~ | **Closed 2026-08-14/15** — service and function record both deleted; `gcloud functions list` returns `telephonyAudio` alone (§ 9). |
+| ~~**`generatesocialvideo` blocks deploys.**~~ | **Closed 2026-08-14/15** — service and function record both deleted. Moot since 2026-08-15 regardless: `gcloud functions list` returns **zero items**, and `deploy-functions.yml` is deleted (§ 9). |
 | **Avatars break silently** during the § 8.3 move. `avatarUrl` holds an absolute URL, and a dead host still passes `httpsUrl()` validation — so a bad migration surfaces as missing images, not as an error anyone is paged for. | Dual-serve: leave GCS readable until the rewrite is verified. Check rendered avatars, not read errors. Filter the rewrite on our own bucket host — the column can hold URLs this app did not author. |
 | **The ffmpeg container builds green and cannot transcode.** `spawn("ffmpeg")` resolves off PATH today only because Google's Functions image supplies the binary; `node:22-slim` does not (§ 9). | Install ffmpeg in the image, and run the transcode check **against the built image** — a dev machine with ffmpeg on PATH hides exactly this. |
 | **Phase E silently breaks the transcoder's SSRF allowlist.** The bucket pin is env-overridable; the *host* set is hardcoded to `storage.googleapis.com`, so moving Antiphony's blobs to R2 fails every transcode until code changes (§ 9). | Change both halves together, and re-read why the bucket pin is load-bearing before relaxing either. |
@@ -1188,10 +1258,10 @@ stopped running for days while Workers Builds kept shipping `master`.
 | `ci.yml` | **Permanent.** Nothing on the Cloudflare side replaces it. |
 | `deploy-bff.yml` | Delete after Phase D, once the BFF Worker has soaked. |
 | `deploy-telephony.yml` | Delete after the Twilio repoint + a full weekly cycle (Phase B). |
-| `deploy-functions.yml` | Delete with `functions/` (§ 9, Phase A step 3). |
-| `deploy-rules.yml` | Delete when Firestore goes — `firestore.rules` is deleted, not ported (§ 2). |
+| ~~`deploy-functions.yml`~~ | **Deleted 2026-08-15** with `functions/` (§ 9, Phase A step 3). **First deploy system retired.** |
+| `deploy-rules.yml` | Delete when Firestore goes — `firestore.rules` is deleted, not ported (§ 2). Note it now owns `firebase.json` alone. |
 | `deploy-did-cloudflare.yml` | Keep. Static directory on Pages; nothing to gain by moving it. |
-| *(new)* rendition deploy | **Add with § 9's Cloud Run service.** Cloudflare can neither build nor deploy it, so this is why Actions never reaches zero. |
+| `deploy-audio-rendition.yml` | **Added 2026-08-15** with § 9's Cloud Run service. Cloudflare can neither build nor deploy it, so this is why Actions never reaches zero. |
 
 **For new Workers, prefer wrangler-in-Actions over Workers Builds** — the BFF at
 Phase D especially. Workers Builds settings are dashboard state, not repository
@@ -1225,7 +1295,7 @@ secret store per service.
 ## Cross-references
 
 - [`docs/apps-web-cloudflare-cutover.md`](../../docs/apps-web-cloudflare-cutover.md) — the completed `apps/web` move. Phase 6 gates this spec.
-- [`specs/cloud-functions.md`](../cloud-functions.md) — what `functions/` still holds.
+- [`specs/archive/cloud-functions.md`](../archive/cloud-functions.md) — what `functions/` held, archived when Phase A step 3 deleted it.
 - [`specs/auth-architecture.md`](../auth-architecture.md) — authoritative for the session model § 7 depends on.
 - [`specs/data-model.md`](../data-model.md) — the Firestore model § 5 maps from.
 - [`specs/data-separation.md`](../data-separation.md) — the three-tier split the enrichment tables preserve.

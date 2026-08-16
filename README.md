@@ -133,7 +133,7 @@ npm run test -w @vox-pop/api -- --run
 - **[`specs/archive/decoupling-migration.md`](specs/archive/decoupling-migration.md)** — Phase-by-phase migration plan that landed the apps/web ↔ core-api split.
 - **[`specs/data-model.md`](specs/data-model.md)** — Firestore collections, schemas, index requirements.
 - **[`specs/auth-architecture.md`](specs/auth-architecture.md)** — Bearer-token + session-cookie flow, dual verification.
-- **[`specs/cloud-functions.md`](specs/cloud-functions.md)** — Background jobs and triggers.
+- **[`specs/archive/cloud-functions.md`](specs/archive/cloud-functions.md)** — Background jobs and triggers, as they were. `functions/` was deleted 2026-08-15; enrichment now runs inside the BFF.
 - **[`specs/audio-pipeline.md`](specs/audio-pipeline.md)** — Record → upload → AI enrichment.
 
 ### Frontend & UI

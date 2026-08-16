@@ -86,8 +86,12 @@ proposed ──accept──▶ accepted ──enqueue──▶ scheduled ──(
 
 ## 4. Scheduling mechanism — Cloud Tasks (recommended)
 
-**There is no time-based execution anywhere today** — `functions/` is purely event/Firestore-trigger
-driven (see [`cloud-functions.md`](../cloud-functions.md)). This subsystem introduces the first one.
+**There is no time-based execution anywhere today.** This subsystem introduces the first one.
+`functions/` — which held what event/Firestore-trigger work there was (see
+[`archive/cloud-functions.md`](../archive/cloud-functions.md)) — was deleted 2026-08-15,
+so there is no scheduler *and* no trigger runtime to hang one off. That strengthens the
+case for Cloud Tasks below rather than weakening it: whatever this picks is standing up a
+new mechanism either way.
 
 Options considered:
 

@@ -146,15 +146,19 @@ vox-pop-api --update-secrets=…`.
 
 ### Optional BFF vars
 
-- **`AUDIO_RENDITION_FUNCTION_URL`** — the deployed `audioRendition` Cloud Function
-  (`functions/src/http/audioRendition.ts`). Powers `GET /api/v1/replies/{id}/download`,
+- **`AUDIO_RENDITION_FUNCTION_URL`** — the deployed transcoder,
+  [`apps/audio-rendition`](../apps/audio-rendition) on Cloud Run. (The name still says
+  "function" because it predates the extraction from `functions/`, which was deleted
+  2026-08-15; the env var kept its name so the repoint was a value change, not a
+  rename.) Powers `GET /api/v1/replies/{id}/download`,
   which serves a named mp3 instead of the raw webm blob. **Unset is a supported
   state:** the route falls back to the stored blob URL (`format: 'original'`), so
   reply downloads still work locally without deploying a function — they just
   arrive as webm named after the content address. On Cloud Run this is set on the
   service alongside the other env vars (see `.github/workflows/deploy-bff.yml`).
-  Telephony's own copy of the same URL is `TELEPHONY_AUDIO_FUNCTION_URL`; both may
-  point at either the `audioRendition` endpoint or its `telephonyAudio` alias.
+  Telephony's own copy of the same URL is `TELEPHONY_AUDIO_FUNCTION_URL`. Both now
+  point at the `vox-pop-audio-rendition` Cloud Run service; the old
+  `audioRendition`/`telephonyAudio` function URLs are the rollback path only.
 
 - **`DATABASE_URL`** — the Neon Postgres connection string
   (`apps/vox-pop-api/src/lib/neon.ts`). **Unset is the normal state today** and

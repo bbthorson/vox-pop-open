@@ -5,9 +5,13 @@ name: Deploy app-DID document (Cloudflare Pages)
 # Antiphony's `voxpop` app DID. See infra/did-web/README.md.
 #
 # There is nothing to build: it's a static directory. wrangler is invoked from
-# INSIDE infra/did-web for the same reason as the marketing workflow — from the
-# repo root, Cloudflare Pages misdetects the top-level `functions/` dir (Firebase
-# Cloud Functions) as Pages Functions and tries to bundle it.
+# INSIDE infra/did-web for the same reason as the marketing workflow: from the
+# repo root, Cloudflare Pages treats a top-level `functions/` dir as Pages
+# Functions and tries to bundle it. That dir was Firebase Cloud Functions and was
+# deleted 2026-08-15, so the collision is not live today — but keep running from
+# inside `infra/did-web` anyway. The name is generic enough that anything
+# re-creating a root `functions/` would silently reintroduce the bug, and
+# uploading only the directory being published is correct regardless.
 #
 # Secrets required (repo Settings -> Secrets -> Actions) — same ones the
 # marketing workflow already uses:

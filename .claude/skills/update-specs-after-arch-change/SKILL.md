@@ -39,7 +39,8 @@ For each touched directory, infer what kind of doc would describe it:
 | `apps/web/src/app/(...)/` | `specs/frontend-patterns.md`, `specs/design-system.md` |
 | `apps/mobile/` | `specs/mobile-app.md` |
 | `firestore.rules` | (often no spec; rules are self-documenting) |
-| `functions/` | `specs/cloud-functions.md` |
+| ~~`functions/`~~ | *Deleted 2026-08-15; spec archived at `specs/archive/cloud-functions.md`.* |
+| `apps/audio-rendition/` | `specs/audio-pipeline.md`, `specs/future/cloudflare-migration.md` § 9 |
 | `apphosting.yaml` | `specs/architecture.md` (deployment section) |
 | `.github/workflows/` | `specs/testing-strategy.md` if CI; `docs/4b-carveout-runbook.md` if sync |
 | New `apps/<service>/` | `specs/architecture.md`, `specs/data-separation.md` |

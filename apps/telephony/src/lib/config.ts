@@ -56,11 +56,16 @@ export function getTelephonyBaseUrl(): string {
 }
 
 /**
- * The Cloud Function that transcodes prompt audio to mp3 — see
- * `functions/src/http/audioRendition.ts`. It deploys under two names:
- * `audioRendition` (canonical, also used by the BFF's reply-download route) and
- * `telephonyAudio` (the original, kept live because this env var may still hold
- * that URL). Either value works here.
+ * The service that transcodes prompt audio to mp3 — `apps/audio-rendition`, a
+ * Hono service on Cloud Run in us-east4, also used by the BFF's reply-download
+ * route.
+ *
+ * The env var is still named `…_FUNCTION_URL` because it predates that
+ * extraction: this pointed at the `telephonyAudio` Cloud Function until
+ * 2026-08-15, when both were repointed and `functions/` was deleted (migration
+ * spec Phase A step 3). The name was left alone deliberately so the cutover was
+ * a value change rather than a rename — see § 9, which is emphatic that the
+ * endpoint's deployed name is its contract.
  *
  * Returns null when unset rather than throwing: without a rendition service the
  * IVR speaks the prompt title instead of playing its audio, which is a degraded

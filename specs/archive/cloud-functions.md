@@ -1,12 +1,33 @@
 ---
-status: active
+status: archived
+archived: 2026-08-15
 last_validated: 2026-08-14
 ---
 
-# Spec: Cloud Functions Architecture
+# Spec: Cloud Functions Architecture (ARCHIVED)
+
+> **`functions/` no longer exists.** It was deleted on 2026-08-15 — Phase A step 3
+> of [`specs/future/cloudflare-migration.md`](../future/cloudflare-migration.md) —
+> along with `.github/workflows/deploy-functions.yml` and the `functions` stanza in
+> `firebase.json`. **Nothing below describes the tree as it is today.**
+>
+> Where its contents went:
+>
+> | Was | Now |
+> |---|---|
+> | `http/audioRendition.ts` (`audioRendition` + `telephonyAudio`) | [`apps/audio-rendition`](../../apps/audio-rendition) — Hono on Cloud Run, us-east4 |
+> | `triggers/organizations.ts` (`onOrgMembershipChanged`) | Inline in the BFF: `adapters/outbound/firebase/org-membership-sync.ts` |
+> | `triggers/replies.ts` (AI enrichment) | The BFF's pull-first pipeline: `lib/reply-enrichment.ts`, `lib/reply-scorer.ts` |
+> | `callable/generateSocialVideo.ts` | Deleted 2026-08-14, not moved |
+> | `scripts/` | Deleted with the directory |
+>
+> Kept for the deployment history and for § 0's gen2-functions-are-Cloud-Run-services
+> note, which explains why the cleanup needed `gcloud functions delete` rather than
+> `gcloud run services delete` — the mistake that produced two orphaned function
+> records. That story is told in full in the migration spec's § 9.
 
 ## Overview
-`functions/` holds **one** exported endpoint: the audio-rendition HTTP endpoint
+`functions/` held **one** exported endpoint: the audio-rendition HTTP endpoint
 (deployed under two names). Everything else that used to live here has moved or
 died.
 
