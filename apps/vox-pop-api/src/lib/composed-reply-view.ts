@@ -4,7 +4,7 @@ import { ProfileView as ProfileViewComponent } from './openapi-components.js';
 import type { ReplyAppEnrichmentRecord } from 'shared/types/records';
 import { AntiphonyPostViewSchema, type AntiphonyPostView } from './antiphony-post-view.js';
 import { resolveReplierIdentities } from './reply-identity.js';
-import { replyAppEnrichmentService } from '../adapters/outbound/firebase/reply-app-enrichment-service.js';
+import { replyAppEnrichmentService } from './ports/bindings.js';
 
 /**
  * The composed reply view the BFF returns for thread + inbox reads (Stream 4

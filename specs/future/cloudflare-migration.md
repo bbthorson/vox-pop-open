@@ -867,12 +867,127 @@ driver, the tooling and the test setup, and a mock proves none of the three.
 
 **Wave 2 — enrichment and CRM.** Independent of identity; larger surface.
 
+> **BUILT 2026-08-16.** All four have a Postgres binding in
+> `apps/vox-pop-api/src/adapters/outbound/postgres/`, the DDL is
+> `apps/vox-pop-api/migrations/0002_wave2_enrichment_crm.sql`, and the choice is
+> made in the same `lib/ports/bindings.ts` switch Wave 1 established — one
+> `DATABASE_URL`, read per call, so `wave1Store()` became `selectedStore()`
+> rather than gaining a `wave2Store()` beside it.
+>
+> Three of the six `*-service.ts` shims are gone, absorbed into `bindings.ts`
+> for the reason Wave 1 gave: a per-family wiring file that binds neither
+> implementation is a redirect with nothing in it.
+>
+> 63 new tests; the whole BFF suite is 1052.
+
 | Adapter | LOC | Target |
 |---|---|---|
 | `reply-app-enrichment-firebase.ts` | 128 | `reply_enrichments`. Note it uses `db.getAll()` for batch reads — becomes `WHERE id = ANY($1)`, which is simpler and one round trip. |
-| `person-enrichments-dependencies.ts` | 101 | `person_enrichments` |
+| `person-enrichments-dependencies.ts` | 101 | `person_enrichments` — **composite PK**, not the concatenated id |
 | `people-projection.ts` | 164 | `people` |
-| `call-forwarding-dependencies.ts` | 67 | (shares `items`; confirm ownership during the port) |
+| `call-forwarding-dependencies.ts` | 67 | **no table** — reads Wave 1's `connector_configs` |
+
+#### The ownership question, answered
+
+`call-forwarding-dependencies.ts` was listed above as "(shares `items`; confirm
+ownership during the port)". It owns **nothing**. Plan B B3' retired the
+per-user call-forwarding config, and the data has lived on the connector-config
+primitive at `connector_configs/{uid}/items/telephony` ever since — a store Wave
+1 ported. The adapter only reads, and it reads someone else's rows. It gets two
+expression indexes in `0002` and no table, and it has nothing to backfill.
+
+Two consequences, and the second is the one to carry into Wave 3:
+
+1. **It could not have shipped before Wave 1 did.** An adapter with no storage
+   of its own is not independent of the wave that owns its storage. This is the
+   one place the wave ordering above is understated — it was grouped by line
+   count rather than by what it reads. Harmless here only because Wave 1 landed
+   first; worth checking against `atproto-oauth-store.ts` before Wave 3 starts.
+2. **The Firestore version was scoped by luck.** `collectionGroup('items')`
+   matches *every* subcollection named `items` in the database — including
+   `enrichments/replies/items` and `enrichments/people/items`, both of which this
+   same wave ports. Nothing kept them out of the result except the
+   `connectorType == 'telephony'` predicate happening to exclude them. `FROM
+   connector_configs` is scoped by construction.
+
+#### Three things Wave 2 fixed rather than moved
+
+Wave 1's equivalent section recorded things the plan got wrong. These are
+different: they are defects in the *Firestore implementations*, which the port
+retires because Postgres has no equivalent limitation. Each is a reason the port
+is worth more than a storage swap.
+
+1. **The person-enrichment prefix scan could read another viewer's notes.**
+   `listViewerEnrichments` was a `documentId()` range scan from `viewerUid + '_'`,
+   and prefix matching cannot tell a separator from a uid character: every
+   document owned by a viewer `alice_bob` also matches viewer `alice`'s prefix.
+   Firebase uids are alphanumeric, which is the only reason it never fired —
+   and `targetUidFromId` already hedged against underscored uids, so the risk
+   was recognised at the time. `WHERE viewer_uid = $1` cannot have that bug;
+   there is a regression test asserting exactly this pair.
+
+2. **The AI sweep could never see a never-attempted reply.** The port's contract
+   says rows never attempted sort *first*. Firestore's `orderBy` excludes
+   documents that lack the field, so a reply written before `aiAttemptedAt`
+   existed was invisible to the sweep permanently — `enqueueReplyEnrichment`
+   seeds the field at creation purely to work around it. `ORDER BY
+   ai_attempted_at ASC NULLS FIRST` honours the contract, and the seeding write
+   drops to belt-and-braces.
+
+3. **The People projection's two-round-trip write became one.** Firestore has no
+   "set only if absent", so protecting `firstReplyAt` meant attempting
+   `create()`, catching gRPC ALREADY_EXISTS, re-throwing anything else so a real
+   failure was not swallowed, then merge-writing with `FieldValue.increment`.
+   `ON CONFLICT DO UPDATE` preserves `first_reply_at` by *not naming it in the
+   SET list*, which is the missing primitive, and there is no error path to
+   classify.
+
+The one place Firestore's shape survived on purpose: the `null`-means-clear
+convention on reply enrichment. Firestore needed a `FieldValue.delete()`
+sentinel because a document distinguishes a stored null from an absent key; a
+NULL column *is* absence, so the sentinel is gone. What remains is telling
+*omitted* from *explicitly null*, which is the same `jsonb`-patch technique
+`updateConfig` uses — `JSON.stringify` drops `undefined` and keeps `null`, and
+`?` answers the has-it-been-provided question per column.
+
+#### Running it
+
+Same order and same rules as Wave 1, whose release-gate section states them in
+full:
+
+```bash
+npm run migrate:prod -w @vox-pop/api -- --dry-run
+npm run migrate:prod -w @vox-pop/api
+npm run backfill:wave2:prod -w @vox-pop/api -- --dry-run
+npm run backfill:wave2:prod -w @vox-pop/api
+npm run verify:wave2:prod -w @vox-pop/api
+```
+
+`verify-wave2.ts` copies `verify-wave1.ts` because the reason that script exists
+applies harder here. Wave 1's worry was one quiet field; Wave 2 has two:
+
+- **`reply_enrichments` carries the AI blob** — notes a creator typed,
+  transcripts, sentiment. `getEnrichment` logs and returns null on a schema
+  mismatch, so a mis-mapped column reads exactly like a reply nobody annotated.
+  Nothing 500s. So the check reads *every* row back through the batched path a
+  thread view actually calls, and reports any row that comes back with no fields
+  set — the shape a botched mapping produces.
+- **`person_enrichments` has a key the backfill had to reconstruct.** Splitting
+  `{viewer}_{target}` on the first underscore is the exact inverse of
+  `personEnrichmentId` only while no uid contains one. A wrong split still
+  inserts, still validates, and is simply filed under the wrong pair — invisible
+  to the viewer who wrote it. A row count cannot see that, so the check asserts
+  the service's read *matches what is stored* rather than merely returning
+  something. `getNotes` returns empty defaults for a missing row, so a null check
+  here would have passed whether or not the migration worked.
+
+The dry run against production on 2026-08-16 found **32 reply enrichments, 2
+person enrichments, 3 people**, no unsplittable ids and no ambiguous ones.
+
+Note the third number against `people-projection.ts`'s header, which says the
+projection needs no backfill because it "starts empty and fills correctly from
+the first reply". True when written; it has been maintained at write time ever
+since and now holds rows, so Wave 2 copies them.
 
 **Wave 3 — auth state.** Self-contained but security-critical; port with the TTL
 sweeps in the same change.
@@ -892,8 +1007,12 @@ because this is where `handles` uniqueness and org membership live.
 | `organizations-dependencies.ts` | 272 | `organizations`, `organization_members`, `organization_invites`. Already absorbed `onOrgMembershipChanged` (Phase A step 2, done) — so this port also deletes `org-membership-sync.ts`'s Firestore half and the denormalized `orgMemberships` map, replacing the `collectionGroup` rebuild with a `WHERE uid = $1` join. |
 | `user-auth.ts` | 168 | § 7 — Firebase Auth, not Firestore. Port last. |
 
-The six shim files (`*-service.ts`, 10–15 lines each) are re-exports and follow
-whatever they wrap.
+The shim files (`*-service.ts`, 10–15 lines each) are re-exports and follow
+whatever they wrap. Six when this was written; **five are now gone** — Wave 1
+took connector-config and screening, Wave 2 took reply-app-enrichment,
+person-enrichments and call-forwarding. Each was replaced by a service singleton
+in `lib/ports/bindings.ts`, because once a family has two candidate bindings the
+wiring has to live where the choice is made.
 
 ---
 

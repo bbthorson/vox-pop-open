@@ -6,7 +6,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
  * PR-E3 of the Post-4a roadmap.
  */
 
-vi.mock('../../outbound/firebase/call-forwarding-service.js', () => ({
+// Mocked at `lib/ports/bindings.js` — the seam the caller imports — rather
+// than at either binding, so the test says nothing about whether Firebase or
+// Postgres is live. Spread rather than replaced: other modules read this same
+// module for unrelated exports.
+vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
+    ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
     callForwardingService: {
         findUidByPhoneNumber: vi.fn(),
         findUidByDedicatedNumber: vi.fn(),
@@ -27,7 +32,7 @@ vi.mock('../../../lib/firebase-admin.js', () => ({
 process.env.LOG_LEVEL = 'silent';
 
 const { app } = await import('../../../app.js');
-const { callForwardingService } = await import('../../outbound/firebase/call-forwarding-service.js');
+const { callForwardingService } = await import('../../../lib/ports/bindings.js');
 
 const SYSTEM_TOKEN = 'test-system-token-1234567890abcd'; // 32 chars
 const authHeader = { authorization: `Bearer ${SYSTEM_TOKEN}` };

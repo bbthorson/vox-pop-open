@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
-import { callForwardingService } from '../../outbound/firebase/call-forwarding-service.js';
+import { callForwardingService } from '../../../lib/ports/bindings.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 
 /**

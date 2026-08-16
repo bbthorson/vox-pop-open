@@ -25,14 +25,11 @@ vi.mock('../adapters/outbound/firebase/reply-notifications.js', () => ({
 vi.mock('./ports/bindings.js', async (orig) => ({
     ...(await orig<typeof import('./ports/bindings.js')>()),
     incrementPromptReplyCount: vi.fn(),
+    recordPersonReply: vi.fn(),
 }));
 
 vi.mock('./enrichment-queue.js', () => ({
     enqueueReplyEnrichment: vi.fn(),
-}));
-
-vi.mock('../adapters/outbound/firebase/people-projection.js', () => ({
-    recordPersonReply: vi.fn(),
 }));
 
 process.env.LOG_LEVEL = 'silent';
@@ -40,9 +37,8 @@ process.env.LOG_LEVEL = 'silent';
 const { callAntiphonyJson } = await import('./antiphony-client.js');
 const { loadUserProfile, getLinkedDid } = await import('../adapters/outbound/firebase/user-profile-read.js');
 const { notifyNewReply } = await import('../adapters/outbound/firebase/reply-notifications.js');
-const { incrementPromptReplyCount } = await import('./ports/bindings.js');
+const { incrementPromptReplyCount, recordPersonReply } = await import('./ports/bindings.js');
 const { enqueueReplyEnrichment } = await import('./enrichment-queue.js');
-const { recordPersonReply } = await import('../adapters/outbound/firebase/people-projection.js');
 const { resolveReplyRefs, createReplyOrchestrated } = await import('./reply-creation.js');
 
 function fakeContext(requestId = 'req-1'): Context {

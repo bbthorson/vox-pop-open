@@ -1,6 +1,7 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { getAdminDb } from '../../../lib/firebase-admin.js';
 import { logger } from '../../../lib/logger.js';
+import type { PersonRollup } from '../../../lib/ports/people-projection.js';
 
 /**
  * The People projection (Stream 4 F5) — "who has replied to my prompts",
@@ -44,13 +45,6 @@ import { logger } from '../../../lib/logger.js';
  * fills correctly from the first reply written through the BFF. There is no
  * dual-read window and nothing to reconcile.
  */
-
-interface PersonRollup {
-    personUid: string;
-    totalReplies: number;
-    firstReplyAt: string;
-    lastReplyAt: string;
-}
 
 function peopleCollection(ownerUid: string) {
     return getAdminDb().collection('people').doc(ownerUid).collection('items');

@@ -3,7 +3,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const listByAiStatus = vi.fn();
 const runReplyEnrichment = vi.fn();
 
-vi.mock('../adapters/outbound/firebase/reply-app-enrichment-service.js', () => ({
+vi.mock('./ports/bindings.js', async (orig) => ({
+    ...(await orig<typeof import('./ports/bindings.js')>()),
     replyAppEnrichmentService: { listByAiStatus },
 }));
 vi.mock('./reply-enrichment.js', () => ({ runReplyEnrichment }));

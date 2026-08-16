@@ -17,17 +17,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  *     People UI still consumes it.
  */
 
-vi.mock('../../outbound/firebase/people-projection.js', () => ({
+// Mocked at `lib/ports/bindings.js` — the seam the caller imports — rather
+// than at either binding, so the test says nothing about whether Firebase or
+// Postgres is live. Spread rather than replaced: other modules read this same
+// module for unrelated exports.
+vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
+    ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
     listPeople: vi.fn(),
     recordPersonReply: vi.fn(),
-}));
-
-vi.mock('../../outbound/firebase/user-profile-read.js', () => ({
-    loadUserProfile: vi.fn(),
-    loadUserProfiles: vi.fn(),
-}));
-
-vi.mock('../../outbound/firebase/person-enrichments-service.js', () => ({
     personEnrichmentsService: {
         getNotes: vi.fn(),
         setNotes: vi.fn(),
@@ -35,6 +32,11 @@ vi.mock('../../outbound/firebase/person-enrichments-service.js', () => ({
         getMergeMap: vi.fn(),
         getDisplayNames: vi.fn(),
     },
+}));
+
+vi.mock('../../outbound/firebase/user-profile-read.js', () => ({
+    loadUserProfile: vi.fn(),
+    loadUserProfiles: vi.fn(),
 }));
 
 vi.mock('../../../lib/auth/session-verifier.js', () => ({
@@ -51,9 +53,9 @@ vi.mock('../../../lib/firebase-admin.js', () => ({
 process.env.LOG_LEVEL = 'silent';
 
 const { app } = await import('../../../app.js');
-const { listPeople } = await import('../../outbound/firebase/people-projection.js');
+const { listPeople } = await import('../../../lib/ports/bindings.js');
 const { loadUserProfiles } = await import('../../outbound/firebase/user-profile-read.js');
-const { personEnrichmentsService } = await import('../../outbound/firebase/person-enrichments-service.js');
+const { personEnrichmentsService } = await import('../../../lib/ports/bindings.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 const { ANONYMOUS_REPLIER_UID } = await import('shared/types/records');
 const { ValidationError } = await import('shared/errors');

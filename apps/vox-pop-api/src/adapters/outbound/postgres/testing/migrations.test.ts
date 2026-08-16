@@ -23,9 +23,10 @@ import { loadMigrations } from '../../../../../migrations/load.js';
  */
 
 describe('loadMigrations', () => {
-    it('finds the Wave 1 migration', () => {
+    it('finds the wave migrations', () => {
         const files = loadMigrations().map((m) => m.filename);
         expect(files).toContain('0001_wave1_leaf_adapters.sql');
+        expect(files).toContain('0002_wave2_enrichment_crm.sql');
     });
 
     it('returns them in lexicographic filename order', () => {
@@ -68,10 +69,16 @@ describe('the DDL', () => {
             const { rows } = await db.query<{ tablename: string }>(
                 `SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename`,
             );
+            // Alphabetical, so the two waves interleave: `people`,
+            // `person_enrichments` and `reply_enrichments` are Wave 2 (0002);
+            // the rest are Wave 1 (0001).
             expect(rows.map((r) => r.tablename)).toEqual([
                 'connector_configs',
                 'fcm_tokens',
+                'people',
+                'person_enrichments',
                 'prompt_app_state',
+                'reply_enrichments',
                 'screening_rules',
                 'user_app_state',
                 'user_sip',

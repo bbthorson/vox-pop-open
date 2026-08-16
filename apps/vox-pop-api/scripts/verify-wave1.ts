@@ -1,6 +1,6 @@
 import { getSql, closeNeonPool, isNeonConfigured } from '../src/lib/neon.js';
 import {
-    wave1Store,
+    selectedStore,
     getPromptAppStates,
     getVoicemailRouting,
     connectorConfigService,
@@ -51,7 +51,7 @@ async function main(): Promise<void> {
 
     // If this says `firebase`, everything below would silently verify the
     // wrong store — so it is asserted first rather than assumed.
-    const store = wave1Store();
+    const store = selectedStore();
     console.log(`Wave 1 store: ${store}\n`);
     if (store !== 'postgres') {
         console.error('Expected the Postgres bindings to be selected. Aborting.');

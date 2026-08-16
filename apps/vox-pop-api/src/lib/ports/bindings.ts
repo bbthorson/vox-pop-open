@@ -31,6 +31,23 @@ import type { ScreeningRuleDependencies } from '@vox-pop/hosted/ports/screening-
 import type { PromptAppState, PromptStatus } from './prompt-app-state.js';
 import type { VoicemailRouting } from './voicemail-routing.js';
 
+// Wave 2 — enrichment and CRM. See the Wave 2 section below.
+import { firebaseReplyAppEnrichmentDependencies } from '../../adapters/outbound/firebase/reply-app-enrichment-firebase.js';
+import { postgresReplyAppEnrichmentDependencies } from '../../adapters/outbound/postgres/reply-app-enrichment.js';
+import { firebasePersonEnrichmentsDependencies } from '../../adapters/outbound/firebase/person-enrichments-dependencies.js';
+import { postgresPersonEnrichmentsDependencies } from '../../adapters/outbound/postgres/person-enrichments-dependencies.js';
+import { firebaseCallForwardingDependencies } from '../../adapters/outbound/firebase/call-forwarding-dependencies.js';
+import { postgresCallForwardingDependencies } from '../../adapters/outbound/postgres/call-forwarding-dependencies.js';
+import * as firebasePeople from '../../adapters/outbound/firebase/people-projection.js';
+import * as postgresPeople from '../../adapters/outbound/postgres/people-projection.js';
+import { ReplyAppEnrichmentService } from '@vox-pop/hosted/services/reply-app-enrichment';
+import { PersonEnrichmentsService } from '@vox-pop/hosted/services/person-enrichments';
+import { CallForwardingService } from '@vox-pop/hosted/services/call-forwarding';
+import type { ReplyAppEnrichmentDependencies } from '@vox-pop/hosted/ports/reply-app-enrichment-dependencies';
+import type { PersonEnrichmentsDependencies } from '@vox-pop/hosted/ports/person-enrichments-dependencies';
+import type { CallForwardingDependencies } from '@vox-pop/hosted/ports/call-forwarding-dependencies';
+import type { PersonRollup } from './people-projection.js';
+
 /**
  * The bindings in use — one per port in this directory.
  *
@@ -129,12 +146,18 @@ export const idempotencyStore: IdempotencyStore = firebaseIdempotencyStore;
 // secret already provides.
 
 /**
- * Which store Wave 1 reads and writes right now.
+ * Which store the migrated adapters read and write right now.
+ *
+ * One function rather than one per wave, because there is one switch:
+ * `DATABASE_URL` selects every ported adapter at once. A `wave2Store()` sitting
+ * beside a `wave1Store()` would imply the two could disagree, and every state
+ * where they disagreed would be a broken deployment — the same argument the
+ * section above makes against a separate `USE_POSTGRES` flag.
  *
  * Exported for the startup log and for tests that want to assert on the
  * selection rather than on its effects.
  */
-export function wave1Store(): 'postgres' | 'firebase' {
+export function selectedStore(): 'postgres' | 'firebase' {
     return isNeonConfigured() ? 'postgres' : 'firebase';
 }
 
@@ -151,12 +174,12 @@ function pick<T>(postgres: T, firebase: T): T {
  * is the worst property a migration switch can have.
  */
 export function logSelectedStore(): void {
-    const store = wave1Store();
+    const store = selectedStore();
     logger.info(
-        { store, wave: 1 },
+        { store, waves: [1, 2] },
         store === 'postgres'
-            ? '[bindings] Wave 1 adapters are reading and writing Postgres'
-            : '[bindings] DATABASE_URL is unset — Wave 1 adapters are still on Firebase',
+            ? '[bindings] Wave 1+2 adapters are reading and writing Postgres'
+            : '[bindings] DATABASE_URL is unset — Wave 1+2 adapters are still on Firebase',
     );
 }
 
@@ -268,3 +291,95 @@ const screeningDependencies: ScreeningRuleDependencies = {
  */
 export const connectorConfigService = new ConnectorConfigService(connectorConfigDependencies);
 export const screeningService = new ScreeningService(screeningDependencies);
+
+// ===========================================================================
+// Wave 2 — enrichment and CRM
+// ===========================================================================
+//
+// `specs/future/cloudflare-migration.md` § 6, Wave 2. Four adapters, three
+// tables (`migrations/0002_wave2_enrichment_crm.sql`): reply app-enrichment,
+// per-viewer people enrichment, the People projection, and the call-forwarding
+// reverse index — which turns out to own no table at all.
+//
+// Everything above about *how* the choice is made applies unchanged: one
+// switch, read per call, from `DATABASE_URL`. Wave 2 adds no new configuration
+// and no second flag, which is why `selectedStore()` is not `wave2Store()`.
+//
+// ## call-forwarding shares Wave 1's storage
+//
+// § 6 flagged it as "(shares `items`; confirm ownership during the port)".
+// Confirmed: it owns nothing. It is a pure reader of `connector_configs`, the
+// store Wave 1 ported, via two reverse lookups that were collection-group
+// queries in Firestore and are two indexed SELECTs here. So it has nothing to
+// backfill — and it could not have been ported before Wave 1, which is the one
+// place § 6's dependency ordering was understated.
+
+/**
+ * Reply app-enrichment — notes, triage, read-state, and the AI blob.
+ *
+ * Note which AI: sentiment, energy, summaries and tags, all derived *from* a
+ * transcript that Antiphony's transcribe stage produces. Nothing on either side
+ * of this switch transcribes. See the boundary table in CLAUDE.md.
+ */
+const replyAppEnrichmentDependencies: ReplyAppEnrichmentDependencies = {
+    getEnrichment: (...args) =>
+        pick(postgresReplyAppEnrichmentDependencies, firebaseReplyAppEnrichmentDependencies).getEnrichment(...args),
+    getEnrichments: (...args) =>
+        pick(postgresReplyAppEnrichmentDependencies, firebaseReplyAppEnrichmentDependencies).getEnrichments(...args),
+    setEnrichment: (...args) =>
+        pick(postgresReplyAppEnrichmentDependencies, firebaseReplyAppEnrichmentDependencies).setEnrichment(...args),
+    listByAiStatus: (...args) =>
+        pick(postgresReplyAppEnrichmentDependencies, firebaseReplyAppEnrichmentDependencies).listByAiStatus(...args),
+};
+
+/** Per-viewer CRM about a person: label, notes, tags, and the alias set. */
+const personEnrichmentsDependencies: PersonEnrichmentsDependencies = {
+    getEnrichment: (...args) =>
+        pick(postgresPersonEnrichmentsDependencies, firebasePersonEnrichmentsDependencies).getEnrichment(...args),
+    setEnrichment: (...args) =>
+        pick(postgresPersonEnrichmentsDependencies, firebasePersonEnrichmentsDependencies).setEnrichment(...args),
+    appendAlias: (...args) =>
+        pick(postgresPersonEnrichmentsDependencies, firebasePersonEnrichmentsDependencies).appendAlias(...args),
+    listViewerEnrichments: (...args) =>
+        pick(postgresPersonEnrichmentsDependencies, firebasePersonEnrichmentsDependencies).listViewerEnrichments(...args),
+};
+
+/** The SIP reverse-index. Reads `connector_configs`; writes nothing. */
+const callForwardingDependencies: CallForwardingDependencies = {
+    findUidByPhoneNumber: (...args) =>
+        pick(postgresCallForwardingDependencies, firebaseCallForwardingDependencies).findUidByPhoneNumber(...args),
+    findUidByDedicatedNumber: (...args) =>
+        pick(postgresCallForwardingDependencies, firebaseCallForwardingDependencies).findUidByDedicatedNumber(...args),
+};
+
+/**
+ * The Wave 2 services, bound to whichever implementation `DATABASE_URL` selects.
+ *
+ * These replace `adapters/outbound/firebase/{reply-app-enrichment,
+ * person-enrichments,call-forwarding}-service.ts`, which are **deleted** — the
+ * same move Wave 1 made for connector-config and screening, and for the same
+ * reason. The A3 convention was one small `*-service.ts` per route family so
+ * that landing a family did not churn a shared aggregate; once a family has two
+ * candidate bindings, the wiring has to live where the choice is made, and a
+ * per-family file binding neither implementation is a redirect with nothing in
+ * it. Three of the six shims § 6 mentions are now gone.
+ */
+export const replyAppEnrichmentService = new ReplyAppEnrichmentService(replyAppEnrichmentDependencies);
+export const personEnrichmentsService = new PersonEnrichmentsService(personEnrichmentsDependencies);
+export const callForwardingService = new CallForwardingService(callForwardingDependencies);
+
+// --- people (the audience projection) --------------------------------------
+//
+// Functions rather than a service object, matching the Firebase binding it
+// replaces — there is no `@vox-pop/hosted` service over this one, because the
+// projection is a Vox Pop read model rather than a storage-agnostic domain
+// concern.
+
+export const recordPersonReply = (input: {
+    ownerUid: string;
+    personUid: string;
+    at: Date;
+}): Promise<void> => pick(postgresPeople, firebasePeople).recordPersonReply(input);
+
+export const listPeople = (ownerUid: string, limit?: number): Promise<PersonRollup[]> =>
+    pick(postgresPeople, firebasePeople).listPeople(ownerUid, limit);

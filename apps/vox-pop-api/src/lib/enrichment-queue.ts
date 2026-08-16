@@ -1,5 +1,5 @@
 import { logger } from './logger.js';
-import { replyAppEnrichmentService } from '../adapters/outbound/firebase/reply-app-enrichment-service.js';
+import { replyAppEnrichmentService } from './ports/bindings.js';
 import { runReplyEnrichment } from './reply-enrichment.js';
 
 /**

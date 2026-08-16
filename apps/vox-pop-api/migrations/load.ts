@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
  * Two consumers, and having exactly two is the point:
  *
  *  - `scripts/migrate.ts`, which applies them to Neon.
- *  - `src/adapters/outbound/postgres/testing/pg-harness.ts`, which applies the
+ *  - `src/adapters/outbound/postgres/testing/harness.ts`, which applies the
  *    same files to an in-process Postgres for the adapter tests.
  *
  * The tests therefore run against **the schema that ships**, not against a

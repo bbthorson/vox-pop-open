@@ -32,7 +32,7 @@ vi.mock('../../adapters/outbound/postgres/fcm-token-store.js', () => postgres);
 
 process.env.LOG_LEVEL = 'silent';
 
-const { wave1Store, registerFcmToken } = await import('./bindings.js');
+const { selectedStore, registerFcmToken } = await import('./bindings.js');
 
 const VALID_URL = 'postgresql://u:p@ep-x-pooler.us-east-1.aws.neon.tech/neondb?sslmode=require';
 
@@ -45,14 +45,14 @@ afterEach(() => {
     delete process.env.DATABASE_URL;
 });
 
-describe('wave1Store', () => {
+describe('selectedStore', () => {
     it('is firebase when DATABASE_URL is unset — the normal local-dev state', () => {
-        expect(wave1Store()).toBe('firebase');
+        expect(selectedStore()).toBe('firebase');
     });
 
     it('is postgres when DATABASE_URL is a valid connection string', () => {
         process.env.DATABASE_URL = VALID_URL;
-        expect(wave1Store()).toBe('postgres');
+        expect(selectedStore()).toBe('postgres');
     });
 
     /**
@@ -63,12 +63,12 @@ describe('wave1Store', () => {
      */
     it('falls back to firebase for a malformed DATABASE_URL', () => {
         process.env.DATABASE_URL = 'ep-x-pooler.us-east-1.aws.neon.tech';
-        expect(wave1Store()).toBe('firebase');
+        expect(selectedStore()).toBe('firebase');
     });
 
     it('falls back to firebase for an empty DATABASE_URL, as an unmounted secret would be', () => {
         process.env.DATABASE_URL = '';
-        expect(wave1Store()).toBe('firebase');
+        expect(selectedStore()).toBe('firebase');
     });
 });
 

@@ -35,7 +35,8 @@ vi.mock('../../../lib/pending-uploads.js', () => ({
     resolvePendingEmbed: vi.fn(),
     consumePendingUpload: vi.fn(async () => undefined),
 }));
-vi.mock('../../outbound/firebase/reply-app-enrichment-service.js', () => ({
+vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
+    ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
     replyAppEnrichmentService: { update: vi.fn(async () => undefined), getForThread: vi.fn(async () => new Map()) },
 }));
 
@@ -65,7 +66,7 @@ const { resolvePendingEmbed, consumePendingUpload } = await import('../../../lib
 const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
 const { composeRepliesForView } = await import('../../../lib/composed-reply-view.js');
 const { assertViewerOwnsThreadRoot } = await import('../../../lib/reply-ownership.js');
-const { replyAppEnrichmentService } = await import('../../outbound/firebase/reply-app-enrichment-service.js');
+const { replyAppEnrichmentService } = await import('../../../lib/ports/bindings.js');
 const { checkIdempotency, failIdempotency } = await import('../../../lib/idempotency.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 

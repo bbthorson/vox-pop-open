@@ -6,7 +6,8 @@ const update = vi.fn();
 const loadUserProfile = vi.fn();
 
 vi.mock('./antiphony-client.js', () => ({ callAntiphonyJson }));
-vi.mock('../adapters/outbound/firebase/reply-app-enrichment-service.js', () => ({
+vi.mock('./ports/bindings.js', async (orig) => ({
+    ...(await orig<typeof import('./ports/bindings.js')>()),
     replyAppEnrichmentService: { get, update },
 }));
 vi.mock('../adapters/outbound/firebase/user-profile-read.js', () => ({

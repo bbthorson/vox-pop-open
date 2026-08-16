@@ -4,9 +4,8 @@ import { ANONYMOUS_REPLIER_UID } from 'shared/types/records';
 import { PersonNotesUpdateSchema, PersonMergeRequestSchema } from 'shared/api-codecs';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
-import { listPeople } from '../../outbound/firebase/people-projection.js';
 import { loadUserProfiles } from '../../outbound/firebase/user-profile-read.js';
-import { personEnrichmentsService } from '../../outbound/firebase/person-enrichments-service.js';
+import { listPeople, personEnrichmentsService } from '../../../lib/ports/bindings.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 

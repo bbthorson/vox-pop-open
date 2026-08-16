@@ -12,7 +12,7 @@ import { assertViewerOwnsThreadRoot, loadOwnedThreadContext, type OwnershipResul
 import { resolveReplierIdentities } from '../../../lib/reply-identity.js';
 import { buildRenditionDownloadUrl, isRenditionReady } from '../../../lib/audio-rendition.js';
 import { buildAudioDownloadFilename } from 'shared/utils';
-import { replyAppEnrichmentService } from '../../outbound/firebase/reply-app-enrichment-service.js';
+import { replyAppEnrichmentService } from '../../../lib/ports/bindings.js';
 import type { ReplyAppEnrichmentUpdate } from '@vox-pop/hosted/ports/reply-app-enrichment-dependencies';
 import type { Context } from 'hono';
 import {

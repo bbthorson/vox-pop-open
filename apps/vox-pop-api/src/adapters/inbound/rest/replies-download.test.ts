@@ -31,7 +31,8 @@ vi.mock('../../../lib/pending-uploads.js', () => ({
     resolvePendingEmbed: vi.fn(),
     consumePendingUpload: vi.fn(async () => undefined),
 }));
-vi.mock('../../outbound/firebase/reply-app-enrichment-service.js', () => ({
+vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
+    ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
     replyAppEnrichmentService: { update: vi.fn(async () => undefined), getForThread: vi.fn(async () => new Map()) },
 }));
 vi.mock('../../../lib/auth/session-verifier.js', () => ({ sessionVerifier: { verifyToken: vi.fn() } }));
