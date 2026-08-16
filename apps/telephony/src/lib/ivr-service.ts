@@ -53,6 +53,55 @@ const VOXPOP_GREETING =
     'Otherwise, please stay on the line.';
 
 /**
+ * The greeting when the owner has no extension prompts.
+ *
+ * The wording above promises a menu and then asks the caller to wait for it —
+ * both wrong with nothing to dial, and "please stay on the line" is precisely
+ * the dead pause it used to describe. Recording starts immediately in that case,
+ * so the greeting says nothing about keypads or waiting.
+ */
+const VOXPOP_GREETING_NO_EXTENSIONS = 'This voicemail is managed by Vox Pop.';
+
+/**
+ * How long `<Gather>` waits for an extension once the greeting has finished.
+ *
+ * Twilio's default is 5 seconds and is applied whenever the attribute is
+ * omitted, which is where the reported "long pause before the beep" came from.
+ * The window only has to cover a caller reacting to a menu they have just heard
+ * — they have been listening to the options for the whole greeting — so 3s is
+ * ample, and the cost of it being slightly short is that they get the record
+ * beep instead, which is where most callers were going anyway.
+ */
+const EXTENSION_GATHER_TIMEOUT_SECONDS = 3;
+
+/**
+ * Probe budget for the mp3 rendition, distinct from the 2s default in
+ * `playable-audio.ts`.
+ *
+ * The default is right for the *original* audio, a GCS object that answers
+ * immediately. It is wrong for the rendition: `vox-pop-audio-rendition` runs on
+ * Cloud Run with no `minScale`, so it scales to zero and a call arriving while
+ * it is cold pays the container start. Measured 2026-08-16 on the first real
+ * Worker call — the cold start took **1.856s** server-side and the 2s budget
+ * aborted ~150ms later, so the caller heard the prompt title spoken instead of
+ * the owner's actual audio.
+ *
+ * That is not the "first call after a prompt changes" degradation the cache
+ * comment anticipates. At low call volume the service is cold for *most* calls,
+ * so the degraded path was the common one.
+ *
+ * 5s clears the measured cold start with room to spare. The worst case is now
+ * this plus the 2s original-audio probe plus the routing fetch — comfortably
+ * inside Twilio's ~15s webhook budget. Raising the shared default instead would
+ * have doubled the wrong probe's ceiling too.
+ *
+ * This whole path disappears when renditions are produced at ingest by
+ * Antiphony (migration spec § 9) — at which point there is no request-time
+ * transcode to wait on.
+ */
+const RENDITION_PROBE_TIMEOUT_MS = 5000;
+
+/**
  * Fallback author for a caller who withholds their number — see `resolveCallerUid`.
  * The shared sentinel (no `users/` doc); the BFF People projection renders it as
  * an "Anonymous" row.
@@ -224,7 +273,13 @@ export class IvrService {
             ];
         }
 
-        const gatherActions: IvrResponse = [{ type: 'say', text: VOXPOP_GREETING }];
+        // The extension menu only exists when there is something to dial. Both
+        // the greeting wording and the `<Gather>` wrapper below hang off this.
+        const hasExtensions = routing.options.length > 0;
+
+        const greetingActions: IvrResponse = [
+            { type: 'say', text: hasExtensions ? VOXPOP_GREETING : VOXPOP_GREETING_NO_EXTENSIONS },
+        ];
 
         // The default prompt's own audio IS the greeting the caller answers. Off
         // the BFF this is an Antiphony signed URL; Twilio fetches it anonymously
@@ -244,33 +299,50 @@ export class IvrService {
             : null;
 
         if (audioAction) {
-            gatherActions.push(audioAction);
+            greetingActions.push(audioAction);
         } else {
             if (routing.default.audioUrl) {
-                gatherActions.push({ type: 'say', text: routing.default.title });
+                greetingActions.push({ type: 'say', text: routing.default.title });
             }
-            gatherActions.push({ type: 'say', text: 'Please leave a message.' });
+            greetingActions.push({ type: 'say', text: 'Please leave a message.' });
         }
 
-        if (routing.options.length > 0) {
-            gatherActions.push({
+        if (hasExtensions) {
+            greetingActions.push({
                 type: 'say',
                 text: 'Or, use your keypad to answer one of my other questions.',
             });
             for (const option of routing.options) {
-                gatherActions.push({
+                greetingActions.push({
                     type: 'say',
                     text: `For ${option.title}, dial extension ${spellDigits(option.extension)}.`,
                 });
             }
         }
 
+        // With no extensions there is nothing to collect, and `<Gather>` would
+        // still sit through its timeout before falling through to `<Record>` —
+        // a dead pause between the greeting and the beep, on every single call.
+        // It is not merely useless here but harmful: any key the caller does
+        // press routes to `handleDigitInput`, which has no option to match and
+        // answers "That extension was not recognized."
+        //
+        // So emit the greeting bare and go straight to recording.
+        if (!hasExtensions) {
+            return [...greetingActions, recordAction(routing.default.postId, profile.id)];
+        }
+
         return [
             {
                 type: 'gather',
                 finishOnKey: '#',
+                // Explicit rather than inherited. Twilio's default is 5s, which
+                // is the whole pause; this is the caller's window to key an
+                // extension AFTER the greeting has finished playing, so it only
+                // needs to cover reaction time.
+                timeout: EXTENSION_GATHER_TIMEOUT_SECONDS,
                 actionUrl: `/webhooks/sip/handle-input?userId=${encodeURIComponent(profile.id)}`,
-                actions: gatherActions,
+                actions: greetingActions,
             },
             recordAction(routing.default.postId, profile.id),
         ];
@@ -303,7 +375,7 @@ export class IvrService {
         // and on a miss warm the cache in the background and speak the title
         // this once. The first call after a prompt changes is degraded; every
         // call after it plays the real audio.
-        if (await isTwilioPlayable(renditionUrl, { method: 'HEAD' })) {
+        if (await isTwilioPlayable(renditionUrl, { method: 'HEAD', timeoutMs: RENDITION_PROBE_TIMEOUT_MS })) {
             return { type: 'play', url: renditionUrl };
         }
 

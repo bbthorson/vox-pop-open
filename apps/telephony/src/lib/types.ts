@@ -20,6 +20,8 @@ export type IvrAction =
           actions: IvrAction[];
           numDigits?: number;
           finishOnKey?: string;
+          /** Seconds to wait for input. Omitted, Twilio applies its 5s default. */
+          timeout?: number;
       }
     | { type: 'record'; actionUrl: string; transcribe: boolean }
     | { type: 'hangup' };

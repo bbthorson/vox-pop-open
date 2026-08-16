@@ -30,6 +30,9 @@ function applyAction(target: TwimlTarget, action: IvrAction): void {
                 method: 'POST',
                 ...(action.numDigits !== undefined ? { numDigits: action.numDigits } : {}),
                 ...(action.finishOnKey !== undefined ? { finishOnKey: action.finishOnKey } : {}),
+                // Omitted means Twilio's 5s default, which is long enough to
+                // read as a dead line between the greeting and the beep.
+                ...(action.timeout !== undefined ? { timeout: action.timeout } : {}),
             });
             for (const child of action.actions) {
                 applyAction(gather, child);

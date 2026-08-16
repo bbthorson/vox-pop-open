@@ -187,6 +187,83 @@ describe('handleIncomingCall', () => {
         expect(actions).toContainEqual({ type: 'say', text: 'The user has not set up a voicemail.' });
         expect(actions.some((a) => a.type === 'record')).toBe(false);
     });
+
+    it('bounds the extension window explicitly, because Twilio defaults it to 5s', async () => {
+        const actions = await ivr.handleIncomingCall({ toAddress: 'sip:alice@voxpop' });
+        const gather = actions.find((a) => a.type === 'gather');
+
+        // Omitting the attribute is what produced the reported dead pause
+        // between the greeting and the record beep.
+        expect(gather?.type === 'gather' && gather.timeout).toBe(3);
+    });
+
+    it('gives the rendition probe a budget that clears a Cloud Run cold start', async () => {
+        process.env.TELEPHONY_AUDIO_FUNCTION_URL = 'https://fn.example/rendition';
+        vi.mocked(isTwilioPlayable).mockImplementation(async (url: string) =>
+            url.startsWith('https://fn.example/'),
+        );
+
+        try {
+            await ivr.handleIncomingCall({ toAddress: 'sip:alice@voxpop' });
+
+            // The shared 2s default is right for the original (a GCS object that
+            // answers immediately) and wrong for the rendition service, which
+            // scales to zero. A measured cold start took 1.856s and lost to it.
+            expect(isTwilioPlayable).toHaveBeenCalledWith(
+                expect.stringContaining('https://fn.example/rendition'),
+                { method: 'HEAD', timeoutMs: 5000 },
+            );
+        } finally {
+            delete process.env.TELEPHONY_AUDIO_FUNCTION_URL;
+        }
+    });
+
+    describe('when the owner has no extension prompts', () => {
+        beforeEach(() => {
+            routeApi({
+                '/api/v1/system/voicemail/routing': {
+                    success: true,
+                    data: { default: DEFAULT_TARGET, options: [] },
+                },
+            });
+        });
+
+        it('skips the gather entirely and goes straight to recording', async () => {
+            const actions = await ivr.handleIncomingCall({ toAddress: 'sip:alice@voxpop' });
+
+            // A gather with nothing to collect still burns its timeout before
+            // falling through to <Record> — silence on every call.
+            expect(actions.some((a) => a.type === 'gather')).toBe(false);
+            expect(actions).toContainEqual({ type: 'play', url: DEFAULT_TARGET.audioUrl });
+
+            const record = actions.find((a) => a.type === 'record');
+            expect(record?.type === 'record' && record.actionUrl).toContain(
+                `promptPostId=${DEFAULT_TARGET.postId}`,
+            );
+        });
+
+        it('drops the keypad instruction from the greeting, having no keypad to offer', async () => {
+            const actions = await ivr.handleIncomingCall({ toAddress: 'sip:alice@voxpop' });
+            const said = actions.map((a) => (a.type === 'say' ? a.text : '')).join(' ');
+
+            expect(said).toContain('This voicemail is managed by Vox Pop.');
+            expect(said).not.toContain('enter it now followed by pound');
+            // "Otherwise, please stay on the line" described the very pause this
+            // change removes.
+            expect(said).not.toContain('stay on the line');
+        });
+
+        it('still records when the audio is undecodable and only the title can be spoken', async () => {
+            vi.mocked(isTwilioPlayable).mockResolvedValue(false);
+
+            const actions = await ivr.handleIncomingCall({ toAddress: 'sip:alice@voxpop' });
+
+            expect(actions.some((a) => a.type === 'gather')).toBe(false);
+            expect(actions).toContainEqual({ type: 'say', text: DEFAULT_TARGET.title });
+            expect(actions).toContainEqual({ type: 'say', text: 'Please leave a message.' });
+            expect(actions.some((a) => a.type === 'record')).toBe(true);
+        });
+    });
 });
 
 describe('handleDigitInput', () => {
