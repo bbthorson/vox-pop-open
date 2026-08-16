@@ -1414,6 +1414,64 @@ made; don't open an issue.
 
 ### Recorded decisions
 
+- **`replyCount` stays stored, and is reconciled on demand — not derived, not
+  polled (2026-08-16, engineering).** `prompt_app_state.reply_count` for
+  `3miadskrlc2n3` read 9 against a thread of 10. Asked whether the counter should
+  be reconcilable at all. Verdict: **keep the stored counter, keep a repair tool,
+  add no scheduled job** — and the reason is that the obvious diagnosis was wrong.
+
+  *What actually happened.* Not the swallowed increment. The counter landed on
+  2026-07-03 (dc696f7e, F2) **with no backfill of the replies that already
+  existed**, so it started at zero and counted forward. Decoding the thread's ten
+  reply TIDs: one is from 2026-04-11, nearly three months before the counter
+  existed; the other nine all postdate it. Nine post-counter replies, counter
+  reads nine. The most recent reply (2026-08-16T14:39:53.834Z) is accounted for
+  too — the source document's Firestore `updateTime` was 14:39:54, one second
+  later — so the increment path was working right up to the cutover. The Wave 1
+  backfill then copied a faithful 9. **A one-time seeding gap, not drift.**
+
+  *Why not derive on read.* This is blocked upstream, not merely expensive.
+  Antiphony returns no reply count on any endpoint the BFF can reach:
+  `GET /posts/{id}/replies` is a paginated list of *direct* replies, and
+  `GET /posts?rootAuthor=<uid>` is a paginated feed. Deriving the number means
+  paginating a thread. The prompt **list** views (`prompts.ts`, `organizations.ts`)
+  batch `getPromptAppStates` precisely so a page costs one round trip; deriving
+  would make a 20-prompt page cost 20+ upstream paginated scans. The counter
+  exists *because* `AudioPostView` has no counter — that is the whole argument in
+  the adapter header, and it still holds.
+
+  *Why not a periodic reconcile.* Measured drift from the best-effort swallow in
+  `lib/reply-creation.ts` is **zero** across nine replies and six weeks. A cron
+  would be standing machinery guarding a failure that has not yet occurred once,
+  against a single production user. Consistent with § *prefer simple over CI*:
+  for low-frequency ops, a one-command script beats a scheduled job.
+
+  *Why not "accept drift, document as approximate."* The number renders beside a
+  thread the owner can count by hand. It is not a statistic with a tolerance; a
+  visibly wrong count is a correctness bug, so a repair path has to exist.
+
+  *What shipped.* `scripts/fix-reply-count.ts` +
+  `npm run fix:reply-count:prod -w @vox-pop/api` — guarded on the expected
+  current value, so a re-run is a no-op and a concurrent reply makes it refuse
+  rather than clobber. Ran it: 9 → 10, confirmed through the adapters with
+  `verify:wave1:prod` before and after.
+
+  **Trigger to revisit:** a *second* unexplained discrepancy — one that cannot be
+  traced to the 2026-07-03 seeding gap. That would mean the swallowed increment
+  has actually dropped something, and the right response then is a reconcile
+  routine driven by `GET /posts?rootAuthor=<uid>`, which returns every reply
+  whose thread root belongs to that user, each carrying `record.reply.root.uri`.
+  One paginated scan per owner yields the true count for *all* their prompts at
+  once — the same query the replies feed and search already run, so the
+  reconciler is a grouping over an existing call, not new upstream surface.
+
+  *Correction to § No ORM, above.* That entry lists "denormalized counters
+  (`user-badge-counters`, reply counts) that exist *only* because Firestore can't
+  join and should be deleted outright." That is right about `user_badge_counters`
+  and **wrong about `reply_count`**: its source of truth is not in our database at
+  all, it is in Antiphony, behind HTTP, with no count to ask for. No amount of
+  Postgres makes that a join. Reply counts do not get deleted by the migration.
+
 - **No ORM — the ports ARE the portability seam (2026-08-09, engineering).**
   Asked whether an ORM would make a future database move less painful. Verdict:
   **no**, and not for the usual anti-ORM reasons.

@@ -108,6 +108,20 @@ export async function setPromptStatus(postId: string, status: PromptStatus): Pro
  * `prompt_app_state.reply_count` — bare `reply_count` in a `DO UPDATE` set-list
  * is ambiguous with the excluded row and Postgres rejects it, which is a
  * helpful accident.
+ *
+ * ## The counter counts forward from 2026-07-03, and only forward
+ *
+ * It was introduced (dc696f7e, F2) with no backfill, so any prompt whose thread
+ * predates that date is short by however many replies it had already received.
+ * That — not the swallowed error in `reply-creation.ts` — is what made
+ * `3miadskrlc2n3` read 9 against a thread of 10. Repair is
+ * `scripts/fix-reply-count.ts`; the reasoning, and why there is deliberately no
+ * scheduled reconcile, is in `docs/tech-debt.md` § Recorded decisions.
+ *
+ * The caller catches and swallows a failure here so a reply is never lost to a
+ * counter, which does mean a transient failure would drift the count permanently.
+ * That has not been observed. Don't diagnose a discrepancy as drift without
+ * first checking the reply's age against the date above.
  */
 export async function incrementPromptReplyCount(rootPostId: string): Promise<void> {
     await getSql()`
