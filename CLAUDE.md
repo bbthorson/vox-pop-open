@@ -12,8 +12,8 @@ Vox Pop is an engagement and productivity tool for content creators and podcaste
 *   **Frontend (Web):** Next.js (App Router), React, Tailwind CSS, Shadcn/UI (`apps/web`). Pure HTTP client of the BFF via `serverProxy` (RSC, `VOXPOP_API_BASE_URL`) and `authenticatedApi` (browser, `NEXT_PUBLIC_VOXPOP_API_BASE_URL`).
 *   **BFF client (`packages/bff-client`, `@vox-pop/bff-client`):** the web tier's shared HTTP plumbing — `serverProxy` (RSC), the browser `client`, jose session verification, wire→view adapters, and the route helpers apps/web's remaining same-origin routes use. A **library, never deployed**; consumed from source by `apps/web`, `apps/public`, and `packages/web-auth`. Not to be confused with `@vox-pop/api` (`apps/vox-pop-api`), which is the deployed BFF this package *calls* — one is the server, one is the client. Renamed from `@vox-pop/web-api` on 2026-08-14 because that name read like a second API.
 *   **Frontend (Mobile):** `apps/mobile` — Expo consumer call-app (async voicemail + self-grooming contacts CRM), local-first op-sqlite core. The prior Expo app was removed 2026-06; this is the **Phase-0 greenfield scaffold** that replaced it (PR #748) — sync flush/pull, contact import, and audio playback are not wired yet. See `specs/future/mobile-app.md`.
-*   **Backend services:** Firebase (Auth, Firestore, Storage, Cloud Functions).
-*   **AI:** Gemini 3.1 Flash (`gemini-3.1-flash-lite-preview`, overridable via `GEMINI_MODEL`) in the Hono BFF (`apps/vox-pop-api`). Handles transcription, sentiment analysis, AI summaries, energy/engagement scoring, and tagging.
+*   **Backend services:** Firebase (Auth, Firestore, Storage). **No Cloud Functions** — `functions/` was deleted 2026-08-15 and `gcloud functions list` returns zero.
+*   **AI:** Gemini 3.1 Flash (`gemini-3.1-flash-lite-preview`, overridable via `GEMINI_MODEL`) in the Hono BFF (`apps/vox-pop-api`). Handles sentiment analysis, AI summaries, energy/engagement scoring, and tagging — **not transcription.** *Antiphony provides transcription as a service* (its `transcribe` stage, on an ElevenLabs adapter); the BFF opts a post in, reads `embed.transcript`, and scores it. See the boundary rule under Architecture.
 *   **Testing:** Vitest, Playwright.
 *   **Operations:** pino (`apps/vox-pop-api`); Winston (`apps/web` — migrating to pino). Firestore-backed rate limiting.
 *   **Validation:** Zod — shared schemas in `packages/shared` (`@vox-pop/shared`: records, views, request codecs) consumed by the BFF, web, and functions. Not to be confused with the upstream `@antiphony/shared` on npm, which is the platform's protocol contract only; this workspace package was renamed off that name so the two can coexist.
@@ -72,6 +72,39 @@ npm run seed:dev -w @vox-pop/web                # seed dev Firestore data
 | **App API (BFF)** | `apps/vox-pop-api/` (Hono on Cloud Run) | App-layer composition: owns Vox Pop app data + app-enrichment in Firebase, fronts the platform for canonical records. The single API origin for every client below. |
 | **Hosted** | `apps/telephony/`, `apps/audio-rendition/` | Channel adapters (SIP/telephony) and the ffmpeg transcoder. **`functions/` is gone** (deleted 2026-08-15); AI enrichment runs pull-first inside the BFF, and there are no Firestore triggers left. |
 | **Clients** | `apps/web/`, `apps/public/` (absorbed the former `apps/marketing/` in #791), `apps/embed/`, `apps/mobile/` (Phase-0 scaffold) | UI surfaces; pure HTTP consumers of the BFF. |
+
+### What belongs to Antiphony vs. to us
+
+**Antiphony owns the audio: it stores the files, and it *provides the services
+that produce the metadata about them* — transcription, denoise, trim, waveform.
+Services that connect to it — Vox Pop is one of several possible — own the app
+layer.**
+
+It is a processing platform, not a bucket. Transcription in particular is a
+service Antiphony offers (`transcribe` stage, ElevenLabs adapter), which is why
+nothing downstream should be transcribing: ask Antiphony and read the result.
+The same will be true of mp3 renditions once antiphony#78 lands.
+
+The test: *is this a fact about the audio bytes, or a fact about how an audience
+behaved toward them?*
+
+| Antiphony — stores it, or runs the service that derives it | Vox Pop (this repo) |
+|---|---|
+| The blob; CID, mime type, duration | Listens, likes, plays, shares |
+| **Transcription** and waveform analysis | Sentiment, energy/engagement scores, summaries, tags |
+| Denoise, trim, and mp3 renditions | Screening, notifications, connectors, orgs |
+| Processing stage state (`embed.processing`) | Per-post / per-reply app enrichment |
+
+A transcript is a fact about the bytes, so Antiphony's service produces it. A
+sentiment score *derived from* that transcript is a product judgement, so we
+make it. That is why `lib/reply-enrichment.ts` reads `embed.transcript` and
+`embed.processing.transcribe` rather than transcribing — the transcript is
+requested from Antiphony and consumed, never recomputed here.
+
+**When adding an enrichment, decide the side before writing it.** The pull is
+always to put it wherever it is cheapest to compute. The question is whether a
+*different* app built on Antiphony would want the same value: if yes, it is file
+metadata, and the work belongs upstream as an Antiphony service rather than here.
 
 ### BFF Hexagonal Structure
 
