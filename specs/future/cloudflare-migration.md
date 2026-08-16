@@ -272,6 +272,54 @@ name. Revisit if the query pattern turns out to be overwhelmingly read-local;
 D1 remains the more Cloudflare-native answer and would remove the last
 non-Cloudflare vendor.
 
+> **The deciding argument, written down 2026-08-16 because the sentence above
+> does not carry it: D1 has no interactive transactions.**
+>
+> It has *batched* statements — a list handed over and run atomically, with
+> every statement fixed before the first one executes. That is the same shape as
+> Neon's `sql.transaction([…])`, and for most of § 6 it would be sufficient.
+>
+> Two adapters need more, and they are the two least worth redesigning:
+>
+> | Adapter | Why a batch cannot express it |
+> |---|---|
+> | [`refresh-tokens.ts`](../../apps/vox-pop-api/src/adapters/outbound/firebase/refresh-tokens.ts) (390 LOC) | Rotation with **reuse detection**: read the token row, decide whether it has been replayed, then write. The second statement depends on the first one's *result*. |
+> | [`user-identity-write.ts`](../../apps/vox-pop-api/src/adapters/outbound/firebase/user-identity-write.ts) (441 LOC) | Handle reservation, for the same reason — though a `UNIQUE` constraint does most of the work the reservation document was doing. |
+>
+> § 6 already flags both as the delicate ones, and says Postgres makes reuse
+> detection *easier* rather than merely possible. On D1 the constraint runs the
+> other way: reuse detection — a **security** mechanism — would have to be
+> restructured around what the database cannot do. That is a materially worse
+> trade than a dialect difference, and it is invisible in a comparison pitched at
+> "SQLite vs Postgres".
+>
+> This is also why `lib/neon.ts` exposes two handles rather than one, and why
+> `getPool()` exists at all when `getSql()` covers almost everything: see the
+> § 4 Phase C note. The smoke test that verified the instance deliberately ran an
+> interactive `BEGIN`/`COMMIT`, not just a `SELECT 1`, because that is the
+> capability the datastore choice turns on.
+>
+> **Two honest caveats.**
+>
+> 1. **The dialect half of the original argument is prospective, not measured.**
+>    No schema exists yet — § 5 is a mapping table, not DDL — so "we would hit
+>    SQLite friction" is a reasonable expectation rather than an observed cost.
+>    The one concrete instance planned today is § 6's `WHERE id = ANY($1)`
+>    replacing `db.getAll()`.
+> 2. **The case *for* D1 is genuinely strong** and gets stronger as the rest of
+>    the migration lands: it removes the last non-Cloudflare vendor, erases the
+>    GCP↔AWS hop every query currently pays, and replaces the connection string,
+>    its secret, and its IAM grant with a Worker binding. Nothing here is a
+>    rejection of Cloudflare-native storage on principle — § 5 already sends
+>    `rate_limits` to Durable Objects or KV rather than Postgres, because a row
+>    per request against a transactional database is the wrong instrument.
+>
+> **A second revisit condition, alongside "read-local":** any reconsideration
+> should happen **before Wave 3**, not after. Wave 3 is where the auth-state
+> adapters land, and they are precisely the ones D1 would force a redesign of —
+> so revisiting later means paying that redesign twice rather than choosing it
+> once.
+
 ---
 
 ## 4. Sequencing
