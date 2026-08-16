@@ -15,8 +15,8 @@ vi.mock('../../../lib/antiphony-client.js', () => ({
     callAntiphonyJson: vi.fn(),
 }));
 
-vi.mock('../../outbound/firebase/voicemail-routing.js', async (orig) => ({
-    ...(await orig<typeof import('../../outbound/firebase/voicemail-routing.js')>()),
+vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
+    ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
     getVoicemailRouting: vi.fn(),
     setDefaultPrompt: vi.fn(),
     setPromptExtension: vi.fn(),
@@ -38,8 +38,8 @@ process.env.LOG_LEVEL = 'silent';
 const { app } = await import('../../../app.js');
 const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
-const routing = await import('../../outbound/firebase/voicemail-routing.js');
-const { ExtensionTakenError } = await import('../../outbound/firebase/voicemail-routing.js');
+const routing = await import('../../../lib/ports/bindings.js');
+const { ExtensionTakenError } = await import('../../../lib/ports/bindings.js');
 
 const VIEWER = 'uid_owner';
 const authed = { authorization: 'Bearer id-token' };

@@ -5,6 +5,10 @@ export default defineConfig({
         globals: true,
         environment: 'node',
         include: ['src/**/*.test.ts'],
+        // Pins the Firebase/Postgres binding selection so an exported
+        // DATABASE_URL in the developer's shell cannot change what the suite
+        // tests. See the file.
+        setupFiles: ['./vitest.setup.ts'],
     },
     resolve: {
         alias: {

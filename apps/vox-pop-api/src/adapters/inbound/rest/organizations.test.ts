@@ -39,7 +39,12 @@ vi.mock('../../../lib/antiphony-client.js', () => ({
     callAntiphonyJson: vi.fn(),
 }));
 
-vi.mock('../../outbound/firebase/prompt-app-state.js', () => ({
+// Mocked at `lib/ports/bindings.js` — the seam the route imports — rather than
+// at either binding, so the test says nothing about whether Firebase or
+// Postgres is live. Spread rather than replaced: `app.ts` mounts every router,
+// and they all read this module.
+vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
+    ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
     getPromptAppState: vi.fn(),
     getPromptAppStates: vi.fn(async () => new Map()),
     setPromptStatus: vi.fn(),
@@ -62,7 +67,7 @@ process.env.LOG_LEVEL = 'silent';
 const { app } = await import('../../../app.js');
 const { organizationService } = await import('../../outbound/firebase/organization-service.js');
 const { proxyGetToAntiphony, callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
-const { getPromptAppStates } = await import('../../outbound/firebase/prompt-app-state.js');
+const { getPromptAppStates } = await import('../../../lib/ports/bindings.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 const { ConflictError } = await import('shared/errors');
 

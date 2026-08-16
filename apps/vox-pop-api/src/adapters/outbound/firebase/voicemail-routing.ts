@@ -1,5 +1,10 @@
 import { MAX_EXTENSIONS } from '@vox-pop/shared/types/voicemail';
 import { getAdminDb, getAdmin } from '../../../lib/firebase-admin.js';
+import {
+    ExtensionTakenError,
+    TooManyExtensionsError,
+    type VoicemailRouting,
+} from '../../../lib/ports/voicemail-routing.js';
 
 /**
  * Vox Pop app-state for **voicemail routing**, keyed by user —
@@ -34,13 +39,6 @@ import { getAdminDb, getAdmin } from '../../../lib/firebase-admin.js';
  * dashboard asks, is a cheap invert of the same map.
  */
 
-interface VoicemailRouting {
-    /** The post a caller reaches by default. Undefined = fall back to the newest prompt. */
-    defaultPromptId?: string;
-    /** `digits → postId`. Digits are the keypad code the caller enters. */
-    extensions: Record<string, string>;
-}
-
 /**
  * The extension format and cap now live in `@vox-pop/shared/types/voicemail`,
  * because both settings clients need them to validate a code as it is typed.
@@ -50,6 +48,18 @@ interface VoicemailRouting {
  * definition of what "a valid extension" means rather than three.
  */
 export { EXTENSION_PATTERN } from '@vox-pop/shared/types/voicemail';
+
+/**
+ * `VoicemailRouting`, `ExtensionTakenError` and `TooManyExtensionsError` moved
+ * to `lib/ports/voicemail-routing.ts` when the Postgres binding landed. The
+ * errors especially: `voicemail-config.ts` separates a 409 from a 400 with
+ * `instanceof`, and two bindings each declaring their own class would make that
+ * check false under whichever one the route did not import from.
+ */
+export {
+    ExtensionTakenError,
+    TooManyExtensionsError,
+} from '../../../lib/ports/voicemail-routing.js';
 
 function userAppStateCollection() {
     return getAdminDb().collection('user_app_state');
@@ -95,20 +105,6 @@ export async function setDefaultPrompt(uid: string, postId: string | null): Prom
  * *different* prompt — the caller surfaces that as a 409 rather than silently
  * stealing another prompt's code.
  */
-export class ExtensionTakenError extends Error {
-    constructor(extension: string) {
-        super(`Extension ${extension} is already assigned to another prompt`);
-        this.name = 'ExtensionTakenError';
-    }
-}
-
-export class TooManyExtensionsError extends Error {
-    constructor() {
-        super(`Cannot assign more than ${MAX_EXTENSIONS} extensions`);
-        this.name = 'TooManyExtensionsError';
-    }
-}
-
 export async function setPromptExtension(
     uid: string,
     postId: string,

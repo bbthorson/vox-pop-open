@@ -4,7 +4,7 @@ import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
 import { organizationService } from '../../outbound/firebase/organization-service.js';
 import { setActiveOrgClaims } from '../../outbound/firebase/user-auth.js';
-import { resetBadgeCounter } from '../../outbound/firebase/user-badge-counters.js';
+import { resetBadgeCounter } from '../../../lib/ports/bindings.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';

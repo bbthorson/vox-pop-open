@@ -299,13 +299,25 @@ non-Cloudflare vendor.
 > interactive `BEGIN`/`COMMIT`, not just a `SELECT 1`, because that is the
 > capability the datastore choice turns on.
 >
+> **Wave 1 found a third one, before touching either of the two above.**
+> `voicemail-routing.ts`'s `setPromptExtension` reads a count and then decides
+> whether to insert — a decision on an earlier statement's result, which is
+> exactly what a batch cannot express — so it uses `getPool()`. The estimate
+> above said "two adapters"; the first wave of seven produced a third, in a file
+> nobody had flagged. Interactive transactions are not the rare exception this
+> section treated them as, which strengthens the conclusion and weakens the
+> confidence of the count.
+>
 > **Two honest caveats.**
 >
-> 1. **The dialect half of the original argument is prospective, not measured.**
->    No schema exists yet — § 5 is a mapping table, not DDL — so "we would hit
->    SQLite friction" is a reasonable expectation rather than an observed cost.
->    The one concrete instance planned today is § 6's `WHERE id = ANY($1)`
->    replacing `db.getAll()`.
+> 1. ~~**The dialect half of the original argument is prospective, not
+>    measured.**~~ **Partly measured now.** Wave 1 shipped real DDL
+>    (`migrations/0001_wave1_leaf_adapters.sql`) and the concrete Postgres
+>    features it leans on are: `jsonb` with the `?` has-key operator, used to
+>    distinguish "field absent" from "field explicitly null" in two partial-update
+>    adapters; `jsonb_object_agg`; partial-unique semantics via `ON CONFLICT`
+>    targets; and `= ANY($1::text[])` replacing `db.getAll()`. SQLite has none of
+>    the jsonb operator surface in that form. That is no longer an expectation.
 > 2. **The case *for* D1 is genuinely strong** and gets stronger as the rest of
 >    the migration lands: it removes the last non-Cloudflare vendor, erases the
 >    GCP↔AWS hop every query currently pays, and replaces the connection string,
@@ -663,7 +675,7 @@ which stay exactly as they are — see the note at the end of this section.
 |---|---|---|
 | `users/{uid}` | `users` | PK `uid text`. Today's doc id is the Firebase uid; keep it as the key through the migration and treat re-keying as a separate project. |
 | `handles/{handle}` | `handles` | PK `handle citext`, FK → `users.uid`. This exists purely to make handle uniqueness atomic; in Postgres it can collapse into a `UNIQUE` index on `users.handle` — **but do that as a follow-up**, not during the port, because the reservation dance in `user-identity-write.ts` is subtle. |
-| `users/{uid}/private_data/sip` | `user_sip` | 1:1. Could be columns on `users`; kept separate to mirror the privacy split. |
+| `users/{uid}/`**`enrichment`**`/sip` | `user_sip` | 1:1. Could be columns on `users`; kept separate to mirror the privacy split. **This row said `private_data/sip` until Wave 1 read the adapter and found otherwise** (2026-08-16) — it has never been `private_data`. Left visible rather than quietly fixed, because a backfill written from the wrong path finds nothing and reports success. |
 | `users/{uid}/private_data/fcm` | `fcm_tokens` | 1:N — one row per device, replacing an array field. Fixes `arrayUnion`/`arrayRemove` at the same time. |
 
 ### Auth state
@@ -742,15 +754,116 @@ callers above do not change and the port is reviewable in isolation.
 driver, the migration tooling, and the test setup before anything important
 depends on them.
 
+> **BUILT AND MIGRATED 2026-08-16.** All seven have a Postgres binding in
+> `apps/vox-pop-api/src/adapters/outbound/postgres/`, the DDL is
+> `apps/vox-pop-api/migrations/0001_wave1_leaf_adapters.sql`, and the choice
+> between the two implementations is made in `lib/ports/bindings.ts`.
+>
+> The schema **is applied** to the live Neon database and the backfill has run:
+> 13 `users`, 10 `fcm_tokens`, 1 each of `prompt_app_state`, `user_app_state`
+> and `connector_configs`; `user_sip`, `screening_rules` and
+> `voicemail_extensions` are empty because Firestore had no such documents.
+>
+> `npm run verify:wave1:prod` reads all of it back **through the adapters** and
+> passes. That check exists because the backfill's own tally reports what it
+> attempted, and the interesting failure — `connector_configs.status`, a
+> Firestore `Timestamp` that becomes an ISO string inside a `jsonb` column —
+> does not throw when it goes wrong. `getConfig` logs and returns null, the
+> route serves a 404, and a telephony connector silently unconfigures itself
+> with nothing to notice until someone dials the number. It round-tripped to
+> the millisecond.
+>
+> **Remaining: deploy.** Which is what makes the switch live.
+
 | Adapter | LOC | Target |
 |---|---|---|
 | `fcm-token-store.ts` | 59 | `fcm_tokens` |
 | `user-badge-counters.ts` | 47 | `users` counters (`increment` → `SET n = n + $1`) |
 | `user-sip-enrichment.ts` | 41 | `user_sip` |
 | `prompt-app-state.ts` | 118 | `prompt_app_state` |
-| `voicemail-routing.ts` | 147 | `user_app_state` |
+| `voicemail-routing.ts` | 147 | `user_app_state` **+ `voicemail_extensions`** — see below |
 | `connector-config-dependencies.ts` | 73 | `connector_configs` |
 | `screening-dependencies.ts` | 79 | `screening_rules` |
+
+#### The release gate
+
+`DATABASE_URL` was bound to `vox-pop-api` on 2026-08-16 (revision `-00089`,
+`secretKeyRef` → `latest` → version 4; that the revision reached Ready is the
+proof the IAM grant landed). The deployed code at that point read nothing, so
+the binding was inert.
+
+**It stops being inert the moment this code deploys.** `bindings.ts` selects
+Postgres whenever `DATABASE_URL` is present, so deploying before the schema
+exists points seven adapters at an empty database — and they would not error,
+they would read empty and write into the gap. So, in order:
+
+```bash
+npm run migrate:prod -w @vox-pop/api -- --dry-run
+npm run migrate:prod -w @vox-pop/api
+npm run backfill:wave1:prod -w @vox-pop/api -- --dry-run   # look first
+npm run backfill:wave1:prod -w @vox-pop/api
+# only then deploy
+```
+
+The `:prod` variants pull `DATABASE_URL` from Secret Manager themselves. That is
+a security property, not a shortcut: the first attempt at this passed the
+connection string on the command line, a paste went wrong, and npm echoed the
+failed command — password included — into the terminal and into an LLM context.
+The Neon password was rotated as a result. **A connection string should never be
+something a human types or pastes.**
+
+The backfill does not delete from Firestore, and it is idempotent — but only
+*before* the cutover. Re-running it afterwards would overwrite rows written
+since with whatever Firestore still holds, which is by then stale.
+
+#### Four things Wave 1 learned that § 5 did not know
+
+1. **`user_sip` reads `users/{uid}/enrichment/sip`, not `private_data/sip`.**
+   § 5's mapping table above is wrong and has been corrected in place. The
+   adapter always read `enrichment/`; a backfill written from the plan would
+   have found nothing and reported success.
+
+2. **`voicemail-routing.ts` needed two tables, not one.** The `digits → postId`
+   map became a `voicemail_extensions` table so that its two invariants — one
+   extension per prompt, one prompt per extension — are a primary key and a
+   unique constraint instead of hand-written checks inside a transaction. The
+   Firestore binding's long defence of the map (a reverse query would need a
+   composite index; uniqueness would need a transaction) turns out to be
+   entirely a set of *Firestore* objections. Same win this section records for
+   organization membership.
+
+3. **`user-badge-counters.ts` had to become an upsert**, which is Wave 1's one
+   behavioural change. Its `update()`-not-`set()` choice rested on "a missing
+   user document means a nonexistent user" — true while Firestore created that
+   document at sign-up, and false between Wave 1 and Wave 4, when Postgres has
+   no such writer. Wave 4 should revisit it once the identity writer is ported.
+
+4. **No foreign keys to `users` yet.** Same reason: Wave 1 owns two columns on
+   that table and Wave 4 owns its lifecycle. An FK to a table nothing yet
+   populates would fail for every user who signs up during the strangler window.
+   The DDL marks each one `-- WAVE 4:`.
+
+#### The rollback is better than § 12 assumes
+
+`bindings.ts` reads `DATABASE_URL` per call, so **cutover is binding the secret
+and rollback is unbinding it** — one `gcloud run services update`, no redeploy,
+no code change. § 12 below still describes reverting an adapter file, which was
+written before the seam existed. There is no dual-write window to close: exactly
+one store is live per deployment, because dual-writing doubles the failure
+surface to buy a rollback that unbinding already provides.
+
+The same switch is why `npm run dev:stack` still works untouched — no
+`DATABASE_URL` locally means the emulator stack stays entirely on Firebase.
+
+#### On the test setup, which this wave was supposed to prove
+
+The adapter tests run against **a real Postgres in-process** (PGlite, PG 17),
+applying the real migration files rather than a fixture schema — see
+`adapters/outbound/postgres/testing/harness.ts`. Asserting on mocked SQL strings
+was rejected: such a test passes when the query is wrong, passes when the column
+is missing, and fails when someone reformats. Wave 1's job was to prove the
+driver, the tooling and the test setup, and a mock proves none of the three.
+98 new tests; the whole BFF suite is 989.
 
 **Wave 2 — enrichment and CRM.** Independent of identity; larger surface.
 
@@ -1273,10 +1386,19 @@ Per-phase, and each is genuinely reversible:
 
 - **A/B (functions, telephony):** the Cloud Run services stay deployed and DNS
   or an env var is the switch, exactly as `apps/web` did it. Restore the URL.
-- **C (Neon):** the adapter interface is the seam. A reverted adapter file is a
-  reverted migration, provided the dual-write window has not closed. Once reads
-  cut over and Firestore writes stop, rollback becomes a restore — so treat
-  "stop dual-writing" as the point of no return and mark it explicitly per table.
+- **C (Neon):** ~~the adapter interface is the seam. A reverted adapter file is a
+  reverted migration, provided the dual-write window has not closed.~~
+  **Superseded by what Wave 1 actually built** (§ 6). The seam is
+  `lib/ports/bindings.ts`, which reads `DATABASE_URL` per call, so rollback is
+  **unbinding the secret** — one `gcloud run services update`, no redeploy and
+  no revert. There is no dual-write window, by choice.
+
+  The point of no return is therefore not "stop dual-writing" but **the first
+  write Postgres accepts that Firestore never saw**. From that moment, unbinding
+  is still instant and still correct for reads, but it silently loses whatever
+  was written in between. Wave 1's data is small and low-stakes enough that this
+  is an acceptable trade; a later wave carrying auth state (Wave 3) should say so
+  explicitly rather than inherit the assumption.
 - **D (BFF to Worker):** same pattern as `apps/web` — keep Cloud Run warm until
   a full traffic cycle has soaked.
 

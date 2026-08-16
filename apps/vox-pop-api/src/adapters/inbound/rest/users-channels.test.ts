@@ -11,7 +11,12 @@ import type { ChannelView } from 'shared/types/channels';
 // SIP enrichment snapshot the getAdminDb mock returns — mutated per test.
 let sipSnap: { exists: boolean; data: () => unknown } = { exists: false, data: () => undefined };
 
-vi.mock('../../outbound/firebase/connector-config-service.js', () => ({
+// Mocked at `lib/ports/bindings.js` — the seam the route imports — rather than
+// at either binding, so the test says nothing about whether Firebase or
+// Postgres is live. Spread rather than replaced: `app.ts` mounts every router,
+// and they all read this module.
+vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
+    ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
     connectorConfigService: { getConfig: vi.fn() },
 }));
 
@@ -39,7 +44,7 @@ vi.mock('../../../lib/firebase-admin.js', () => ({
 process.env.LOG_LEVEL = 'silent';
 
 const { app } = await import('../../../app.js');
-const { connectorConfigService } = await import('../../outbound/firebase/connector-config-service.js');
+const { connectorConfigService } = await import('../../../lib/ports/bindings.js');
 const { loadUserProfile } = await import('../../outbound/firebase/user-profile-read.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 

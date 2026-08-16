@@ -7,7 +7,12 @@ import { NotFoundError } from 'shared/errors';
  * (a Bearer header resolves to a fixed uid). Mirrors the people.test harness.
  */
 
-vi.mock('../../outbound/firebase/screening-service.js', () => ({
+// Mocked at `lib/ports/bindings.js` — the seam the route imports — rather than
+// at either binding, so the test says nothing about whether Firebase or
+// Postgres is live. Spread rather than replaced: `app.ts` mounts every router,
+// and they all read this module.
+vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
+    ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
     screeningService: {
         listRules: vi.fn(),
         createRule: vi.fn(),
@@ -30,7 +35,7 @@ vi.mock('../../../lib/firebase-admin.js', () => ({
 process.env.LOG_LEVEL = 'silent';
 
 const { app } = await import('../../../app.js');
-const { screeningService } = await import('../../outbound/firebase/screening-service.js');
+const { screeningService } = await import('../../../lib/ports/bindings.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 
 const BASE = '/api/v1/users/me/screening';

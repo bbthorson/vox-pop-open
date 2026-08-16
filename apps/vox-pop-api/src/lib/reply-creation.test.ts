@@ -18,7 +18,12 @@ vi.mock('../adapters/outbound/firebase/reply-notifications.js', () => ({
     notifyNewReply: vi.fn(),
 }));
 
-vi.mock('../adapters/outbound/firebase/prompt-app-state.js', () => ({
+// Mocked at `lib/ports/bindings.js` — the seam the route imports — rather than
+// at either binding, so the test says nothing about whether Firebase or
+// Postgres is live. Spread rather than replaced: `app.ts` mounts every router,
+// and they all read this module.
+vi.mock('./ports/bindings.js', async (orig) => ({
+    ...(await orig<typeof import('./ports/bindings.js')>()),
     incrementPromptReplyCount: vi.fn(),
 }));
 
@@ -35,7 +40,7 @@ process.env.LOG_LEVEL = 'silent';
 const { callAntiphonyJson } = await import('./antiphony-client.js');
 const { loadUserProfile, getLinkedDid } = await import('../adapters/outbound/firebase/user-profile-read.js');
 const { notifyNewReply } = await import('../adapters/outbound/firebase/reply-notifications.js');
-const { incrementPromptReplyCount } = await import('../adapters/outbound/firebase/prompt-app-state.js');
+const { incrementPromptReplyCount } = await import('./ports/bindings.js');
 const { enqueueReplyEnrichment } = await import('./enrichment-queue.js');
 const { recordPersonReply } = await import('../adapters/outbound/firebase/people-projection.js');
 const { resolveReplyRefs, createReplyOrchestrated } = await import('./reply-creation.js');

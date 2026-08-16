@@ -1,0 +1,110 @@
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createPgHarness } from './testing/harness.js';
+
+/**
+ * `fcm_tokens` against a real Postgres — see `testing/harness.ts` for why these
+ * are not mocked-SQL tests.
+ *
+ * What is worth testing here is not "does an INSERT insert". It is the two
+ * properties `arrayUnion` / `arrayRemove` gave the Firestore version for free
+ * and that the composite primary key has to reproduce: **registering twice is a
+ * no-op, and removing something absent is not an error.** Both callers treat
+ * these as fire-and-forget with no error path, so a port that started throwing
+ * would surface as a failed notification registration and nothing else.
+ */
+
+const harness = await createPgHarness();
+vi.mock('../../../lib/neon.js', () => harness.neonModule());
+
+const { registerFcmToken, disableFcmToken, isFcmTokenRegistered } = await import('./fcm-token-store.js');
+
+beforeEach(() => harness.reset());
+afterAll(() => harness.close());
+
+async function storedTokens(uid: string): Promise<string[]> {
+    const { rows } = await harness.db.query<{ token: string }>(
+        'SELECT token FROM fcm_tokens WHERE uid = $1 ORDER BY token',
+        [uid],
+    );
+    return rows.map((r) => r.token);
+}
+
+describe('registerFcmToken', () => {
+    it('registers a token', async () => {
+        await registerFcmToken('u-1', 'tok-a');
+        expect(await storedTokens('u-1')).toEqual(['tok-a']);
+    });
+
+    it('is idempotent — registering the same token twice leaves one row', async () => {
+        await registerFcmToken('u-1', 'tok-a');
+        await registerFcmToken('u-1', 'tok-a');
+        expect(await storedTokens('u-1')).toEqual(['tok-a']);
+    });
+
+    it('keeps one row per device rather than one array per user', async () => {
+        await registerFcmToken('u-1', 'tok-a');
+        await registerFcmToken('u-1', 'tok-b');
+        expect(await storedTokens('u-1')).toEqual(['tok-a', 'tok-b']);
+    });
+
+    /**
+     * The primary key is `(uid, token)`, not `(token)`. Firestore never enforced
+     * one-user-per-token and neither does this — a global unique constraint
+     * would be a new invariant introduced by a port, which is how a migration
+     * quietly starts rejecting writes that used to work.
+     */
+    it('lets two users hold the same token', async () => {
+        await registerFcmToken('u-1', 'shared');
+        await registerFcmToken('u-2', 'shared');
+        expect(await storedTokens('u-1')).toEqual(['shared']);
+        expect(await storedTokens('u-2')).toEqual(['shared']);
+    });
+});
+
+describe('disableFcmToken', () => {
+    it('removes only that token', async () => {
+        await registerFcmToken('u-1', 'tok-a');
+        await registerFcmToken('u-1', 'tok-b');
+
+        await disableFcmToken('u-1', 'tok-a');
+
+        expect(await storedTokens('u-1')).toEqual(['tok-b']);
+    });
+
+    it('does not throw for a token that was never registered', async () => {
+        await expect(disableFcmToken('u-1', 'never-seen')).resolves.toBeUndefined();
+    });
+
+    it('does not reach into another user rows', async () => {
+        await registerFcmToken('u-1', 'shared');
+        await registerFcmToken('u-2', 'shared');
+
+        await disableFcmToken('u-1', 'shared');
+
+        expect(await storedTokens('u-2')).toEqual(['shared']);
+    });
+});
+
+describe('isFcmTokenRegistered', () => {
+    it('is false for an unknown token', async () => {
+        expect(await isFcmTokenRegistered('u-1', 'tok-a')).toBe(false);
+    });
+
+    it('is true once registered and false once disabled', async () => {
+        await registerFcmToken('u-1', 'tok-a');
+        expect(await isFcmTokenRegistered('u-1', 'tok-a')).toBe(true);
+
+        await disableFcmToken('u-1', 'tok-a');
+        expect(await isFcmTokenRegistered('u-1', 'tok-a')).toBe(false);
+    });
+
+    /**
+     * The `uid` predicate is what stops this answering "yes, somebody has that
+     * token" — which drives the browser notification toggle and would be both
+     * wrong and a small information leak.
+     */
+    it('is scoped to the user, not to the token alone', async () => {
+        await registerFcmToken('u-2', 'shared');
+        expect(await isFcmTokenRegistered('u-1', 'shared')).toBe(false);
+    });
+});

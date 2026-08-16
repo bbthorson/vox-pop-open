@@ -7,7 +7,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  * (arrayUnion / arrayRemove).
  */
 
-vi.mock('../../outbound/firebase/fcm-token-store.js', () => ({
+// Mocked at `lib/ports/bindings.js` — the seam the route imports — rather than
+// at either binding, so the test says nothing about whether Firebase or
+// Postgres is live. Spread rather than replaced: `app.ts` mounts every router,
+// and they all read this module.
+vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
+    ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
     registerFcmToken: vi.fn(),
     disableFcmToken: vi.fn(),
 }));
@@ -26,7 +31,7 @@ vi.mock('../../../lib/firebase-admin.js', () => ({
 process.env.LOG_LEVEL = 'silent';
 
 const { app } = await import('../../../app.js');
-const { registerFcmToken, disableFcmToken } = await import('../../outbound/firebase/fcm-token-store.js');
+const { registerFcmToken, disableFcmToken } = await import('../../../lib/ports/bindings.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 
 const VALID_TOKEN = 'a'.repeat(140); // Real FCM tokens are ~150 chars

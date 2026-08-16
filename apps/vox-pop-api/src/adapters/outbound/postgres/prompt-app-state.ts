@@ -1,0 +1,121 @@
+import { getSql } from '../../../lib/neon.js';
+import type { PromptAppState, PromptStatus } from '../../../lib/ports/prompt-app-state.js';
+
+/**
+ * Vox Pop app-enrichment for prompts, keyed by Antiphony post id — Postgres
+ * `prompt_app_state`. The Postgres half of
+ * `adapters/outbound/firebase/prompt-app-state.ts`.
+ *
+ * Why `status` and `replyCount` are app state rather than protocol state is
+ * argued in the Firebase binding's header and has not changed: an archived post
+ * is still a perfectly valid published record, and "archived" means *this app*
+ * stops surfacing it.
+ */
+
+/** The columns every read selects, in one place so the row mapper cannot fall behind. */
+type StateRow = {
+    post_id: string;
+    reply_count: number;
+    last_reply_at: Date | null;
+    status: string;
+};
+
+function rowToState(row: StateRow): PromptAppState {
+    return {
+        replyCount: row.reply_count,
+        // `timestamptz` arrives as a `Date` from the driver; `NULL` as `null`,
+        // which the port spells as `undefined`.
+        lastReplyAt: row.last_reply_at ?? undefined,
+        // Anything other than the one non-default value reads as `live`. A row
+        // written by a future version with a status we don't know must not make
+        // a prompt vanish from its owner's list — which is also why the DDL puts
+        // no CHECK constraint on the column.
+        status: row.status === 'archived' ? 'archived' : 'live',
+    };
+}
+
+/**
+ * Batched lookup for a list view — one round trip regardless of page size
+ * (never hydrate in a loop).
+ *
+ * Firestore needed `db.getAll(...refs)` for this. Postgres needs `= ANY(…)`,
+ * which is the same round-trip count and rather less machinery: no document
+ * references to construct, and the deduplication below is now belt-and-braces
+ * rather than load-bearing, since a repeated id in an `ANY` set is free.
+ * It is kept because the caller may still pass duplicates and shipping a
+ * larger parameter than necessary has no upside.
+ *
+ * Prompts with no state yet are simply absent from the returned map; callers
+ * default to `{ replyCount: 0 }`.
+ */
+export async function getPromptAppStates(postIds: string[]): Promise<Map<string, PromptAppState>> {
+    const result = new Map<string, PromptAppState>();
+    if (postIds.length === 0) return result;
+
+    const uniqueIds = Array.from(new Set(postIds));
+    // The `::text[]` cast is explicit rather than inferred. Postgres would work
+    // the type out from `post_id` on its own, but the cast is the difference
+    // between "correct" and "correct as long as every driver serializes an
+    // array parameter the way the test harness does".
+    const rows = (await getSql()`
+        SELECT post_id, reply_count, last_reply_at, status
+        FROM prompt_app_state
+        WHERE post_id = ANY(${uniqueIds}::text[])
+    `) as StateRow[];
+
+    for (const row of rows) {
+        result.set(row.post_id, rowToState(row));
+    }
+    return result;
+}
+
+export async function getPromptAppState(postId: string): Promise<PromptAppState> {
+    const states = await getPromptAppStates([postId]);
+    return states.get(postId) ?? { replyCount: 0, status: 'live' };
+}
+
+/**
+ * Archive or re-activate a prompt.
+ *
+ * An upsert because the row may not exist yet (a prompt with no replies has no
+ * app-state row) and, when it does, it carries the reply counter this write
+ * must not clobber — the Postgres spelling of the Firestore `merge: true` that
+ * was there for exactly the same two reasons.
+ *
+ * Ownership is the CALLER's job — see `checkPromptOwnership`. This layer takes
+ * a post id and does what it's told.
+ */
+export async function setPromptStatus(postId: string, status: PromptStatus): Promise<void> {
+    await getSql()`
+        INSERT INTO prompt_app_state (post_id, status)
+        VALUES (${postId}, ${status})
+        ON CONFLICT (post_id) DO UPDATE
+            SET status     = EXCLUDED.status,
+                updated_at = now()
+    `;
+}
+
+/**
+ * Called best-effort from `reply-creation.ts` after a successful write —
+ * increments the THREAD ROOT prompt's count regardless of reply depth (a
+ * reply-to-a-reply still counts toward the original prompt's engagement,
+ * matching the legacy `PromptView.replyCount` semantics).
+ *
+ * `prompt_app_state.reply_count + 1` inside `DO UPDATE` is § 6's "`increment` →
+ * `SET n = n + $1`", and it is atomic for the same reason Firestore's
+ * `FieldValue.increment` was: the read and the write are one statement, so two
+ * concurrent replies cannot both read 4 and both write 5. Note the qualified
+ * `prompt_app_state.reply_count` — bare `reply_count` in a `DO UPDATE` set-list
+ * is ambiguous with the excluded row and Postgres rejects it, which is a
+ * helpful accident.
+ */
+export async function incrementPromptReplyCount(rootPostId: string): Promise<void> {
+    await getSql()`
+        INSERT INTO prompt_app_state (post_id, reply_count, last_reply_at)
+        VALUES (${rootPostId}, 1, now())
+        ON CONFLICT (post_id) DO UPDATE
+            SET reply_count   = prompt_app_state.reply_count + 1,
+                last_reply_at = now(),
+                updated_at    = now()
+    `;
+}

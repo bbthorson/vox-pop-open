@@ -3,7 +3,7 @@ import { ConnectorTypeSchema } from 'shared/types/records';
 import { ConnectorConfigInputSchema, ConnectorConfigUpdateSchema } from 'shared/api-codecs';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
-import { connectorConfigService } from '../../outbound/firebase/connector-config-service.js';
+import { connectorConfigService } from '../../../lib/ports/bindings.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';

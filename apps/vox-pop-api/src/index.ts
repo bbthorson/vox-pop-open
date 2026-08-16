@@ -10,6 +10,7 @@ import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import { app as createApp } from './app.js';
 import { assertProductionKeyConfigured } from './lib/auth/session-jwt.js';
+import { logSelectedStore } from './lib/ports/bindings.js';
 
 /**
  * Refuse to boot in production without a session signing key.
@@ -21,6 +22,17 @@ import { assertProductionKeyConfigured } from './lib/auth/session-jwt.js';
  * logout that is miserable to diagnose. A failed deploy is far cheaper.
  */
 assertProductionKeyConfigured();
+
+/**
+ * Say which store the Wave 1 adapters selected.
+ *
+ * Not a guard — running on Firebase is a legitimate state throughout Phase C
+ * (`specs/future/cloudflare-migration.md` § 6). But the two configurations are
+ * indistinguishable from outside for as long as nothing goes wrong, and "did
+ * the secret actually mount?" should be answerable from the logs rather than by
+ * inspecting a revision.
+ */
+logSelectedStore();
 
 const app = createApp();
 

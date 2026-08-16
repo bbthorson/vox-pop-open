@@ -1,4 +1,5 @@
 import { getAdminDb, getAdmin } from '../../../lib/firebase-admin.js';
+import type { PromptAppState, PromptStatus } from '../../../lib/ports/prompt-app-state.js';
 
 /**
  * Vox Pop app-enrichment for prompts, keyed by post id — `prompt_app_state/
@@ -24,21 +25,11 @@ import { getAdminDb, getAdmin } from '../../../lib/firebase-admin.js';
  * `replyCount`, which is app policy for exactly the same reason.
  */
 
-/** App-layer lifecycle. `archived` = hidden from the owner's default list and
- *  closed to new replies; the Antiphony post itself is untouched. */
-type PromptStatus = 'live' | 'archived';
-
-interface PromptAppState {
-    replyCount: number;
-    /** Converted to a plain `Date` at the read boundary — matches
-     *  `TimestampSchema`'s output type, so callers can hand this
-     *  straight to a Zod-validated response without a raw Firestore
-     *  `Timestamp` leaking into the API contract. */
-    lastReplyAt?: Date;
-    /** Absent doc / absent field both mean `live` — the doc is created lazily
-     *  (on first reply, or on first archive), so "no state" is the norm. */
-    status: PromptStatus;
-}
+/**
+ * `PromptStatus` and `PromptAppState` moved to `lib/ports/prompt-app-state.ts`
+ * when the Postgres binding landed, so the two implementations describe
+ * themselves with one type rather than two that merely happen to match today.
+ */
 
 function promptAppStateCollection() {
     return getAdminDb().collection('prompt_app_state');

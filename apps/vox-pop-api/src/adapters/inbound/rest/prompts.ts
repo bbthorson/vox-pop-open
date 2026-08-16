@@ -15,7 +15,7 @@ import {
     getPromptAppState,
     getPromptAppStates,
     setPromptStatus,
-} from '../../outbound/firebase/prompt-app-state.js';
+} from '../../../lib/ports/bindings.js';
 import {
     checkIdempotency,
     saveIdempotencyResult,

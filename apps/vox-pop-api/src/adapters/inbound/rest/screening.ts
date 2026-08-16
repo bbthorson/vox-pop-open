@@ -4,7 +4,7 @@ import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
-import { screeningService } from '../../outbound/firebase/screening-service.js';
+import { screeningService } from '../../../lib/ports/bindings.js';
 import { ScreeningRuleRecord } from '../../../lib/openapi-components.js';
 
 /**

@@ -12,7 +12,7 @@ import {
     ExtensionTakenError,
     TooManyExtensionsError,
     EXTENSION_PATTERN,
-} from '../../outbound/firebase/voicemail-routing.js';
+} from '../../../lib/ports/bindings.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 
 /**

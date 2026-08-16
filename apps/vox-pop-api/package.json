@@ -12,6 +12,11 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
+    "migrate": "tsx scripts/migrate.ts",
+    "migrate:prod": "DATABASE_URL=\"$(gcloud secrets versions access latest --secret=DATABASE_URL --project=vox-pop-simple)\" tsx scripts/migrate.ts",
+    "backfill:wave1": "tsx scripts/backfill-wave1.ts",
+    "backfill:wave1:prod": "DATABASE_URL=\"$(gcloud secrets versions access latest --secret=DATABASE_URL --project=vox-pop-simple)\" GOOGLE_CLOUD_PROJECT=vox-pop-simple tsx scripts/backfill-wave1.ts",
+    "verify:wave1:prod": "DATABASE_URL=\"$(gcloud secrets versions access latest --secret=DATABASE_URL --project=vox-pop-simple)\" GOOGLE_CLOUD_PROJECT=vox-pop-simple tsx scripts/verify-wave1.ts",
     "openapi": "tsx scripts/emit-openapi.ts",
     "openapi:check": "tsx scripts/emit-openapi.ts && git diff --exit-code -- openapi.json"
   },
@@ -30,6 +35,7 @@
     "zod": "^3.24.1"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.3.16",
     "@eslint/js": "^9.39.2",
     "@types/node": "^22.0.0",
     "esbuild": "^0.28.1",

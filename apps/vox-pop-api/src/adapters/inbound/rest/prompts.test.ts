@@ -31,7 +31,12 @@ vi.mock('../../../lib/firebase-admin.js', () => ({
     isUsingEmulator: () => false,
 }));
 
-vi.mock('../../outbound/firebase/prompt-app-state.js', () => ({
+// Mocked at `lib/ports/bindings.js` — the seam the route imports — rather than
+// at either binding, so the test says nothing about whether Firebase or
+// Postgres is live. Spread rather than replaced: `app.ts` mounts every router,
+// and they all read this module.
+vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
+    ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
     getPromptAppState: vi.fn(),
     getPromptAppStates: vi.fn(),
     setPromptStatus: vi.fn(),
@@ -61,7 +66,7 @@ const { app } = await import('../../../app.js');
 const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
 const { checkIdempotency, failIdempotency, IdempotencyInProgressError } = await import('../../../lib/idempotency.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
-const { getPromptAppState, getPromptAppStates, setPromptStatus } = await import('../../outbound/firebase/prompt-app-state.js');
+const { getPromptAppState, getPromptAppStates, setPromptStatus } = await import('../../../lib/ports/bindings.js');
 const { composeRepliesForView } = await import('../../../lib/composed-reply-view.js');
 const { getLinkedDid } = await import('../../outbound/firebase/user-profile-read.js');
 

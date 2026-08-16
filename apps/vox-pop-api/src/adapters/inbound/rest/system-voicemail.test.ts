@@ -19,8 +19,8 @@ vi.mock('../../../lib/antiphony-client.js', () => ({
 // non-function exports, and `EXTENSION_PATTERN` is read at MODULE scope by
 // `voicemail-config.ts`, which `app.ts` imports alongside this router. Matches
 // the pattern voicemail-config.test.ts already uses.
-vi.mock('../../outbound/firebase/voicemail-routing.js', async (orig) => ({
-    ...(await orig<typeof import('../../outbound/firebase/voicemail-routing.js')>()),
+vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
+    ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
     getVoicemailRouting: vi.fn(),
 }));
 
@@ -39,7 +39,7 @@ process.env.LOG_LEVEL = 'silent';
 
 const { app } = await import('../../../app.js');
 const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
-const { getVoicemailRouting } = await import('../../outbound/firebase/voicemail-routing.js');
+const { getVoicemailRouting } = await import('../../../lib/ports/bindings.js');
 
 const SYSTEM_TOKEN = 'test-system-token-1234567890abcd'; // 32 chars
 const sysAuth = { authorization: `Bearer ${SYSTEM_TOKEN}` };

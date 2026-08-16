@@ -23,7 +23,7 @@ import {
     postIdFromUri,
     type AntiphonyPostView,
 } from '../../../lib/antiphony-post-view.js';
-import { getPromptAppStates } from '../../outbound/firebase/prompt-app-state.js';
+import { getPromptAppStates } from '../../../lib/ports/bindings.js';
 
 /**
  * Organization endpoints mounted at `/api/v1/organizations` (Vox Pop app).

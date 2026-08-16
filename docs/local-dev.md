@@ -161,11 +161,45 @@ vox-pop-api --update-secrets=…`.
   `audioRendition`/`telephonyAudio` function URLs are the rollback path only.
 
 - **`DATABASE_URL`** — the Neon Postgres connection string
-  (`apps/vox-pop-api/src/lib/neon.ts`). **Unset is the normal state today** and
-  will stay that way until Phase C of
+  (`apps/vox-pop-api/src/lib/neon.ts`). **Unset is still the normal state for
+  local development**, and `npm run dev:stack` needs no change: with no value
+  set, `lib/ports/bindings.ts` runs the whole stack on the Firebase emulators
+  exactly as before.
+
+  What changed on 2026-08-16 is that the variable is now **a switch, not just a
+  connection string.** Wave 1 of
   [`specs/future/cloudflare-migration.md`](../specs/future/cloudflare-migration.md)
-  starts porting adapters: nothing in the BFF reads Postgres yet, the handles are
-  lazy, and `isNeonConfigured()` returns `false` without complaint.
+  § 6 landed seven adapters with both a Firebase and a Postgres implementation,
+  and `bindings.ts` picks Postgres whenever this is set. So exporting it points
+  FCM tokens, badge counters, SIP enrichment, prompt app-state, voicemail
+  routing, connector configs and screening rules at your Neon branch — and
+  nothing else, because the other adapters have no Postgres binding yet.
+
+  Two consequences worth knowing before you export it:
+
+  - **Migrate the branch first**, or those seven read an empty database rather
+    than erroring:
+
+    ```bash
+    DATABASE_URL='postgresql://…' npm run migrate -w @vox-pop/api -- --dry-run
+    DATABASE_URL='postgresql://…' npm run migrate -w @vox-pop/api
+    ```
+
+    For the **deployed** database use `migrate:prod` / `backfill:wave1:prod`
+    instead, which read the connection string out of Secret Manager themselves.
+    Never paste a production connection string onto a command line: npm echoes a
+    failed command back verbatim, so a typo turns the password into terminal
+    output. That is not hypothetical — it is why the Neon password was rotated on
+    2026-08-16.
+
+    Migrations are files in `apps/vox-pop-api/migrations/`, applied in order and
+    recorded in a `schema_migrations` table. They are immutable once applied —
+    editing one that has already run is a hard error, not a silent no-op.
+
+  - **The test suite ignores it on purpose.** `vitest.setup.ts` deletes it, so an
+    exported value cannot flip the suite onto your real branch mid-run. The
+    Postgres adapter tests use an in-process PGlite database instead and never
+    touch the network.
 
   When you do need one, **do not create a `.env` file for it.** The root
   `.gitignore` blocks `.env*` behind an explicit allow-list, so a template there

@@ -8,9 +8,9 @@ import {
 import { type ConnectorConfigRecord } from 'shared/types/records';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
-import { connectorConfigService } from '../../outbound/firebase/connector-config-service.js';
+import { connectorConfigService } from '../../../lib/ports/bindings.js';
 import { loadUserProfile } from '../../outbound/firebase/user-profile-read.js';
-import { hasSipEnrichment } from '../../outbound/firebase/user-sip-enrichment.js';
+import { hasSipEnrichment } from '../../../lib/ports/bindings.js';
 import { logger } from '../../../lib/logger.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';

@@ -8,7 +8,7 @@ import {
     registerFcmToken,
     disableFcmToken,
     isFcmTokenRegistered,
-} from '../../outbound/firebase/fcm-token-store.js';
+} from '../../../lib/ports/bindings.js';
 
 /**
  * Notification endpoints mounted at `/api/v1/notifications`.

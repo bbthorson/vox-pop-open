@@ -4,7 +4,7 @@ import { requireSystemAuth } from '../../../middleware/system-auth.js';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { callAntiphonyJson } from '../../../lib/antiphony-client.js';
 import type { AntiphonyPostView } from '../../../lib/antiphony-post-view.js';
-import { getVoicemailRouting } from '../../outbound/firebase/voicemail-routing.js';
+import { getVoicemailRouting } from '../../../lib/ports/bindings.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { logger } from '../../../lib/logger.js';
 

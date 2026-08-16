@@ -8,7 +8,12 @@ import { NotFoundError } from 'shared/errors';
  * owners, without a user bearer.
  */
 
-vi.mock('../../outbound/firebase/connector-config-service.js', () => ({
+// Mocked at `lib/ports/bindings.js` — the seam the route imports — rather than
+// at either binding, so the test says nothing about whether Firebase or
+// Postgres is live. Spread rather than replaced: `app.ts` mounts every router,
+// and they all read this module.
+vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
+    ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
     connectorConfigService: {
         getConfig: vi.fn(),
         reportStatus: vi.fn(),
@@ -29,7 +34,7 @@ vi.mock('../../../lib/firebase-admin.js', () => ({
 process.env.LOG_LEVEL = 'silent';
 
 const { app } = await import('../../../app.js');
-const { connectorConfigService } = await import('../../outbound/firebase/connector-config-service.js');
+const { connectorConfigService } = await import('../../../lib/ports/bindings.js');
 
 const SYSTEM_TOKEN = 'test-system-token-1234567890abcd'; // 32 chars
 const sysAuth = { authorization: `Bearer ${SYSTEM_TOKEN}` };
