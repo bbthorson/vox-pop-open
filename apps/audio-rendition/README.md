@@ -33,39 +33,296 @@ that builds green and fails on first use.
    `@google-cloud/storage` binding — one line to swap for R2 (§ 8.2), at which
    point this service has no Google SDK in it at all.
 
-## Cutover — the ordering matters
+## Status: deployed, and the only transcoder in production
 
-`telephonyAudio` is a **live URL Twilio holds**, not a deprecated alias. The
-endpoint's deployed name is its contract, so this moves by *adding* an origin and
-repointing env vars, never by renaming in place.
+> Verified 2026-08-17 against the deployed services.
 
-This repo has been bitten by getting this order wrong (the `onOrgMembershipChanged`
-cleanup, migration spec § 9). Do it in this order:
+`vox-pop-audio-rendition` runs in us-east4 and **both live audio paths depend on
+it.** `functions/` has not existed since 2026-08-15, so there is no standby
+behind this service:
 
-1. **Deploy this service** and confirm `/health` reports the commit you expect.
-   The deploy workflow asserts that plus the SSRF allowlist, but *not* a real
-   transcode — see the manual check below, which you must run.
-2. **Exercise the creator-download path explicitly.** The `filename` support
-   added in #811 has **never run in production** — the `audioRendition` function
-   was registered but never served, so both env vars pointed at `telephonyaudio`.
-   There is no "it worked before" to fall back on here.
-3. **Repoint both env vars** at the new service URL:
-   - `AUDIO_RENDITION_FUNCTION_URL` on `vox-pop-api`
-   - `TELEPHONY_AUDIO_FUNCTION_URL` on `vox-pop-telephony` (Cloud Run) **and** in
-     `apps/telephony/wrangler.jsonc` (the Worker) — two places, easily missed
-   Use `--update-env-vars`, never `--set-env-vars`.
-4. **Soak.** Place a real call and download a real reply.
-5. **Only then** delete `functions/`, `deploy-functions.yml`, `functions/scripts/`,
-   and the `functions` stanza in `firebase.json`.
+| Consumer | Var | Serves | Failure mode if this service dies |
+|---|---|---|---|
+| `vox-pop-api` | `AUDIO_RENDITION_FUNCTION_URL` | creator reply downloads | degrades to `original` — a webm named after its CID |
+| `vox-pop-telephony` | `TELEPHONY_AUDIO_FUNCTION_URL` | live Twilio `<Play>` | **a caller hears nothing** |
 
-Step 5 is deliberately not part of the change that introduced this service. The
-old function keeps serving until the new service is proven, which is what makes
-this reversible: rolling back is repointing the env vars back.
+Do not delete it. Retirement is step 4f — [runbook below](#retirement-step-4f).
 
-### The manual transcode check
+## 🔴 It is deployed but no longer *serving* — found 2026-08-17
 
-The deploy workflow cannot do this — it needs a signed Antiphony blob URL, which
-is short-lived and not available to CI.
+**Every request this service receives from either consumer currently fails with
+`400 Invalid src`.** It has been this way since Antiphony's contract `0.5.0`
+deploy (2026-08-16T21:15), and it is silent in both directions.
+
+The cause is an allowlist that outlived its input. `parseSourceUrl` accepts only
+`storage.googleapis.com` with a `/<bucket>/blobs/<collection>/<cid>` path shape
+(`ALLOWED_SOURCE_HOSTS`, and see the note at the end of this file — the asymmetry
+was a *known* Phase E coupling, just not one anyone expected to bite this early).
+Since `0.5.0`, `AudioEmbedView.url` is Antiphony's **audio proxy** —
+`https://api.antiphony.dev/api/v1/audio?url=blobs/…` — so the `src` both callers
+pass is now a host this service refuses, with the blob in a query parameter rather
+than a path.
+
+Reproduced against the deployed revision (`e384ea3`):
+
+```bash
+URL=$(gcloud run services describe vox-pop-audio-rendition \
+  --project vox-pop-simple --region us-east4 --format='value(status.url)')
+PROXY='https://api.antiphony.dev/api/v1/audio?url=blobs%2Fvoxpop%2F<cid>'
+ENC=$(python3 -c 'import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=""))' "$PROXY")
+
+curl -s -o /dev/null -w '%{http_code}\n' "$URL/?src=$ENC&filename=test.mp3"     # 400
+curl -s -I -o /dev/null -w '%{http_code}\n' "$URL/?src=$ENC&filename=test.mp3"  # 400 ← what isRenditionReady probes with
+```
+
+Both consumers **fail safe**, so once they reach this service at all the result
+degrades rather than errors:
+
+| Consumer | Will degrade to |
+|---|---|
+| `vox-pop-api` download | `format: 'original'` on every reply — a webm/opus file named after its CID. Exactly the outcome step 4e exists to prevent, arrived at by a different route. |
+| `vox-pop-telephony` | `resolvePromptAudio` returns null, so the greeting degrades to Twilio TTS speaking the prompt **title** instead of the creator's recorded voice. No static. |
+
+> 🚨 **Corrected 2026-08-17, hours later: this is not what users experience today,
+> because something worse sits upstream.** `ANTIPHONY_PUBLIC_BASE_URL` is unset on
+> the deployed `antiphony-core-api`, which Antiphony's own `0.5.0` CHANGELOG
+> declares **required** — so `audioPlaybackUrl` returns null and **every post view
+> hydrates with no `embed` at all.**
+>
+> Verified by authenticated read: `GET /replies/{id}/download` on a real reply
+> answers **`404 "This reply has no audio to download"`**, and 8/8 replies and 3/3
+> prompts carry no audio URL of any shape. The download route bails on `!sourceUrl`
+> long before a rendition URL is built.
+>
+> So the `400`s above are **real and measured, but currently unreachable** — a
+> latent defect, not the live symptom. Fixing the env var un-masks them, at which
+> point downloads go from `404` to `original` and this section describes reality.
+> Tracked as **Drift #10** (root cause) and **#9** (this) in
+> [`docs/tech-debt.md`](../../docs/tech-debt.md#architecture-drift-code--theory).
+>
+> **What that means for retirement:** nothing about the gates changes, but do not
+> use "downloads currently work" as a baseline for anything — they do not, for a
+> reason that has nothing to do with this service.
+
+**This reframes gate 1 below.** Flipping `ANTIPHONY_RENDITIONS=true` on
+`vox-pop-api` is not merely a migration step that swaps one working provider for
+another — it is **the fix for a live regression**, because there is no working mp3
+path to preserve. Two consequences:
+
+- Any "soak the old provider first" instinct is moot for downloads. There is
+  nothing working to soak.
+- The rollback (`--remove-env-vars`) returns you to *this* broken state, not to a
+  good one. It is still the right rollback — `original` beats a corrupt `.mp3` —
+  but it is a floor, not a safe harbour.
+
+Patching `ALLOWED_SOURCE_HOSTS` is **not** the fix. This service fetches `src`
+directly and needs the blob's path shape; teaching it to unwrap a proxy URL is real
+work on a component being deleted. The fix already exists and is merged — it just
+needs gate 1.
+
+## Cutover from `functions/` — ✅ complete 2026-08-15
+
+Kept for the ordering argument, which the 4f runbook reuses. `telephonyAudio` was
+a **live URL Twilio held**, not a deprecated alias — the endpoint's deployed name
+is its contract, so it moved by *adding* an origin and repointing env vars, never
+by renaming in place. This repo has been bitten by getting that order wrong (the
+`onOrgMembershipChanged` cleanup, migration spec § 9).
+
+1. ✅ **Deployed**, `/health` confirmed against the expected commit. The deploy
+   workflow asserts that plus the SSRF allowlist, but *not* a real transcode —
+   see [the manual check](#the-manual-transcode-check), which is still the only
+   thing that proves ffmpeg works.
+2. ✅ **Creator-download path exercised.** The `filename` support added in #811
+   had never run in production — the `audioRendition` function was registered but
+   never served, so both env vars pointed at `telephonyaudio`. There was no "it
+   worked before" to fall back on.
+3. ✅ **Both env vars repointed** — `AUDIO_RENDITION_FUNCTION_URL` on
+   `vox-pop-api`; `TELEPHONY_AUDIO_FUNCTION_URL` on `vox-pop-telephony` (Cloud
+   Run) **and** in `apps/telephony/wrangler.jsonc` (the Worker), two places and
+   easily missed. `--update-env-vars`, never `--set-env-vars`.
+4. ✅ **Soaked**, then `functions/`, `deploy-functions.yml`, `functions/scripts/`,
+   and the `functions` stanza in `firebase.json` deleted — plus the deployed
+   `telephonyAudio` function itself.
+
+Step 4 was deliberately not part of the change that introduced this service: the
+old function kept serving until the new one was proven, which is what made it
+reversible.
+
+## Retirement (step 4f)
+
+**Antiphony takes this service's job.** It adopted the same transcode code and
+serves renditions from `GET /api/v1/audio?format=mp3`, so this app becomes
+redundant — and deleting it is what removes the last reason this repo needs
+Google Cloud at all (migration spec § 13).
+
+Both consumers already have the code to switch, merged and dark:
+
+| Consumer | Flag | PR | Set? |
+|---|---|---|---|
+| `vox-pop-api` | `ANTIPHONY_RENDITIONS=true` | #898 | **no** |
+| `vox-pop-telephony` | `ANTIPHONY_RENDITIONS=true` | #896 | **no** |
+
+The flag is read **per-deployable**, so these are two independent switches that
+happen to share a name. That is deliberate: one changes a button, the other
+changes a live call path.
+
+### ⚠️ Gate 1 — Antiphony does not support `format` yet
+
+**This is the blocker, and it fails silently rather than loudly.** Verified
+2026-08-17 *by behaviour*, which is the only check worth trusting here:
+
+```bash
+curl -s https://api.antiphony.dev/health
+# {"ok":true,"sha":"4f07b24…","backend":"firebase"}   ← pre-cutover revision
+
+# The real test — a format-aware route 400s an unknown format. A route that
+# ignores the parameter falls through to its normal 404.
+curl -s -o /dev/null -w '%{http_code}\n' \
+  'https://api.antiphony.dev/api/v1/audio?url=blobs/voxpop/nope&format=notareal'
+# 404  → format is IGNORED. 400 → format is supported; gate 1 is clear.
+```
+
+While it returns 404, `?format=mp3` serves **the canonical webm/opus**. So
+flipping a flag today is not a no-op:
+
+- **telephony** → Twilio plays roughly a minute of static *while reporting
+  success*, invisible from the Twilio debugger. Exactly what `isTwilioPlayable`
+  exists to prevent.
+- **the BFF** → worse in one respect. `isRenditionReady`'s HEAD probe passes
+  because the **blob** exists, so the download route mints a token and
+  `/api/v1/media/{token}` serves webm bytes labelled `audio/mpeg` under an `.mp3`
+  name — silent corruption instead of the honest `original` fallback.
+
+Clearing gate 1 needs, in Antiphony's repo:
+
+1. `CLOUDFLARE_API_TOKEN` present in repo secrets — it is empty, which is why
+   `wrangler deploy` refuses non-interactively and `deploy.yml`'s run for its
+   PR #92 failed 2026-08-16T22:04.
+2. `deploy.yml` re-run (it has `workflow_dispatch`) and `/health` reporting the
+   step-4 sha with the `format` behaviour above.
+3. Its **transcode service** deployed. The core-api ↔ rendition-service wire has
+   never carried a byte over a real network, so first use is first proof.
+
+### ⚠️ Gate 2 — the IP-keyed rate limit on that route
+
+Antiphony's audio route carries `RATE_LIMITS.read` (60/min, **IP-keyed**), and
+its own migration spec records this as blocking the telephony cutover: Twilio
+fetches from a small pool of addresses, so every concurrent call shares a handful
+of buckets. Since step 4c that limit also governs an on-demand **ffmpeg run**, not
+just a storage read.
+
+Needs a non-IP key or an exemption **before Twilio traffic lands there.** This
+gate applies to step 2 below, not step 1 — a creator clicking Download is one
+request from one address.
+
+### The flips, in order
+
+**`vox-pop-api` first.** Its failure mode is a bad download a creator can retry;
+telephony's is dead air on a live call. Vars live on the Cloud Run service, not in
+the deploy workflows, so neither flip needs a deploy — and each undo is one
+command.
+
+1. **Downloads** (needs gate 1):
+   ```bash
+   gcloud run services update vox-pop-api --region us-east4 \
+     --update-env-vars ANTIPHONY_RENDITIONS=true
+   ```
+   Verify: download a real reply from the dashboard. It must land as
+   `show-prompt-replier.mp3` **and be a real mp3** — `file ~/Downloads/<name>.mp3`
+   should say `MPEG ADTS, layer III`, not `WebM`. A correctly-named webm is the
+   gate-1 failure, and the filename alone will not reveal it.
+
+   Rollback: `--remove-env-vars ANTIPHONY_RENDITIONS`
+
+2. **Telephony** (needs gates 1 **and** 2):
+   ```bash
+   gcloud run services update vox-pop-telephony --region us-east4 \
+     --update-env-vars ANTIPHONY_RENDITIONS=true
+   ```
+   Verify by placing a real call and listening to the prompt playback. Static or
+   silence means roll back immediately.
+
+   Rollback: `--remove-env-vars ANTIPHONY_RENDITIONS`
+
+Only the exact string `true` counts in both services — `1`, `yes`, and `TRUE` all
+read as "not set", because a half-set flag must not half-cut-over.
+
+### The legacy-source question, and why it dissolves
+
+Both callers fall **through** to this service rather than failing when Antiphony
+cannot serve a rendition — see `buildRenditionDownloadUrl` (BFF) and
+`buildRenditionUrl` (telephony). Both refuse any `embed.url` that is not an
+Antiphony audio-proxy URL, which reads like it protects a population of **older
+records carrying signed GCS URLs**, and therefore like deleting this service would
+permanently degrade those to `original`.
+
+**It does not, and that is worth checking rather than assuming in either
+direction.** `embed.url` is not stored per record — Antiphony *composes* it at read
+time from the blob's CID and `ANTIPHONY_PUBLIC_BASE_URL`
+(`apps/core-api/src/lib/audio-url.ts`, `audioPlaybackUrl`). So the shape a post
+hydrates with is a property of the **deployed Antiphony**, not of when the post was
+written. Confirmed present at the currently-deployed `4f07b24`:
+
+```bash
+# The route accepts bare object paths, which only 0.5.0+ does.
+curl -s -o /dev/null -w '%{http_code}\n' \
+  'https://api.antiphony.dev/api/v1/audio?url=blobs/voxpop/nope'   # 404, not 400/403
+```
+
+So there is no legacy population to migrate. The two ways the fallthrough can
+actually fire are both transitional or self-resolving:
+
+- **A deployed Antiphony older than `0.5.0`**, which would emit signed URLs. Not
+  the case today, and gate 1 moves *forward* from here, never back.
+- **`ANTIPHONY_PUBLIC_BASE_URL` unset**, where `audioPlaybackUrl` returns null and
+  the post hydrates with **no `embed` at all** — so the download route 404s on
+  "this reply has no audio" long before any rendition logic runs. Not a
+  fallthrough case.
+
+Which means the fallthrough is **defensive, not load-bearing**, and its dead-code
+status is a reason deletion is clean rather than a blocker. Keep it until this
+service is gone; it costs nothing and it is the honest thing to do while two
+providers exist.
+
+> Still worth one empirical look before step 4, because the cost of being wrong is
+> a silently worse download: with the flag on, confirm a real reply resolves
+> `format: 'mp3'` and that this service's request logs stay empty (step 3 below).
+> An unexpected hit here means a source shape nobody predicted — investigate it
+> rather than deleting through it.
+
+### Then, and only then
+
+1. Soak both flags — at minimum one real call and one real download after each.
+2. Remove `AUDIO_RENDITION_FUNCTION_URL` from `vox-pop-api` and
+   `TELEPHONY_AUDIO_FUNCTION_URL` from `vox-pop-telephony` **and**
+   `apps/telephony/wrangler.jsonc`. Two places for the telephony one, same trap
+   as the inbound cutover.
+3. Confirm the service is receiving nothing:
+   ```bash
+   gcloud run services describe vox-pop-audio-rendition --region us-east4 \
+     --project vox-pop-simple --format='value(status.traffic)'
+   gcloud logging read \
+     'resource.labels.service_name="vox-pop-audio-rendition"' \
+     --project vox-pop-simple --freshness=7d --limit=5
+   ```
+   Zero request logs over a week that included real calls and downloads is the
+   evidence. **Do not skip to step 4 on the strength of the env vars alone** —
+   that is the mistake this file's own history is a monument to.
+4. Delete `gcloud run services delete vox-pop-audio-rendition --region us-east4`,
+   then `apps/audio-rendition/`, `.github/workflows/deploy-audio-rendition.yml`,
+   `Dockerfile.audio-rendition`, and the workspace entry in the root
+   `package.json`.
+5. Update migration spec § 13 (`deploy-audio-rendition.yml` is the row that keeps
+   Actions from reaching zero) and § 9's decision, which is what this app was.
+
+Rollback after step 4 is a redeploy from git history plus repointing the env
+vars — recoverable, but no longer one command. Steps 1–3 are where the safety is.
+
+## The manual transcode check
+
+Referenced by both runbooks above: it is the only thing that proves ffmpeg
+actually works, and the deploy workflow cannot do it — it needs a real Antiphony
+blob URL, which is not available to CI.
 
 ```bash
 URL=$(gcloud run services describe vox-pop-audio-rendition \

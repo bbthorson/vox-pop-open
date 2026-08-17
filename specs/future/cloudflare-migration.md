@@ -409,43 +409,90 @@ hard block.
      which tears down the record, the service, and the Artifact Registry image
      together. Note the function's **camelCase** name — the lowercase form is
      the service.
-3. **Move `audioRendition` to a container.** See § 9. **The service exists as of
-   2026-08-15** — [`apps/audio-rendition`](../../apps/audio-rendition), Hono on
-   Cloud Run, with `deploy-audio-rendition.yml` and
-   `Dockerfile.audio-rendition`. It is **not yet deployed and carries no
-   traffic**; `functions/` still serves.
+3. ~~**Move `audioRendition` to a container.**~~ **Done 2026-08-15.** See § 9.
+   [`apps/audio-rendition`](../../apps/audio-rendition) — Hono on Cloud Run, with
+   `deploy-audio-rendition.yml` and `Dockerfile.audio-rendition`.
 
-   *Deletion is deliberately NOT part of that change.* `telephonyAudio` is a live
-   URL Twilio holds, so the order is: deploy → prove a real transcode → repoint
-   `TELEPHONY_AUDIO_FUNCTION_URL` (in **two** places: the telephony Cloud Run
-   service *and* `apps/telephony/wrangler.jsonc`) and `AUDIO_RENDITION_FUNCTION_URL`
-   → soak → *then* delete `functions/`, `deploy-functions.yml`,
-   `functions/scripts/`, and the `functions` stanza in `firebase.json`. The
-   runbook is in that app's README. Until the repoint, rollback is repointing
-   the env vars back.
+   The cutover completed the same day: both env vars were repointed
+   (`AUDIO_RENDITION_FUNCTION_URL` on `vox-pop-api`,
+   `TELEPHONY_AUDIO_FUNCTION_URL` on `vox-pop-telephony` **and** in
+   `apps/telephony/wrangler.jsonc`), and `functions/` was deleted.
 
-   > **Update 2026-08-17 — the download half no longer blocks retiring this
-   > service.** Antiphony adopted the same transcode service and serves
-   > renditions from `GET /api/v1/audio?format=mp3`, but it dropped
-   > `buildContentDisposition` on adoption (its commit `65dd657`) because it
-   > writes to R2 and serves no browser. So repointing the creator download at
-   > it would have silently regressed downloads to CID-named files — the one
-   > thing that route exists to prevent.
+   > ⚠️ **State as of 2026-08-17, verified against the deployed services — not
+   > read off this document.** An earlier revision of this item said the service
+   > was "not yet deployed and carries no traffic; `functions/` still serves."
+   > **Both halves of that are now wrong, and the second is wrong in the
+   > dangerous direction.**
    >
-   > That is now resolved: **the BFF owns the header.** `GET
-   > /replies/{postId}/download` returns a `/api/v1/media/{token}` URL on the
+   > `vox-pop-audio-rendition` is deployed in us-east4 and is **the only
+   > transcoder in production.** `functions/` has not existed since 2026-08-15,
+   > so there is no standby behind it. Both live audio paths depend on it:
+   >
+   > | Consumer | Var | Serves |
+   > |---|---|---|
+   > | `vox-pop-api` | `AUDIO_RENDITION_FUNCTION_URL` | creator reply downloads |
+   > | `vox-pop-telephony` | `TELEPHONY_AUDIO_FUNCTION_URL` | live Twilio `<Play>` |
+   >
+   > Deleting it today takes down both. The retirement is **step 4f**, and its
+   > runbook is in
+   > [that app's README](../../apps/audio-rendition/README.md#retirement-step-4f)
+   > — read it before touching either env var.
+   >
+   > 🚨 **Neither consumer can currently reach it, and the reason is upstream of
+   > everything in this section.** Verified 2026-08-17 by authenticated read:
+   > `ANTIPHONY_PUBLIC_BASE_URL` is **unset** on the deployed `antiphony-core-api`,
+   > which Antiphony's `0.5.0` CHANGELOG declares *required*. So `audioPlaybackUrl`
+   > returns null and **every post view hydrates with no `embed`** — no audio is
+   > reachable anywhere in the product. `GET /replies/{id}/download` answers
+   > `404 "This reply has no audio to download"`; 8/8 replies and 3/3 prompts carry
+   > no audio URL. One env var fixes it — **Drift #10** in
+   > [`docs/tech-debt.md`](../../docs/tech-debt.md).
+   >
+   > 🔴 **And a second, latent defect behind it.** `parseSourceUrl` allowlists
+   > `storage.googleapis.com` with a `/<bucket>/blobs/…` path, while
+   > `AudioEmbedView.url` is now Antiphony's **audio proxy** — a host it refuses,
+   > with the blob in a query parameter. Measured `400 Invalid src` on the deployed
+   > revision, on both `GET` and the `HEAD` `isRenditionReady` probes with. Real,
+   > but unreachable while there is no embed URL at all (Drift #9).
+   >
+   > Once the env var lands, downloads go from `404` to `format: 'original'` and
+   > that second defect becomes the live blocker for named mp3s. Which **reframes
+   > the flip below as a bug fix rather than a provider swap**: there is no working
+   > mp3 path to preserve, so "soak the old provider first" is moot, and
+   > `--remove-env-vars` rolls back to a broken floor rather than to a good state.
+   > Full analysis and repro: the README's
+   > [§ It is deployed but no longer serving](../../apps/audio-rendition/README.md#-it-is-deployed-but-no-longer-serving--found-2026-08-17).
+
+   > **Update 2026-08-17 — the design decision that blocked 4f is made.**
+   > Antiphony adopted this same transcode service and serves renditions from
+   > `GET /api/v1/audio?format=mp3`, but it dropped `buildContentDisposition` on
+   > adoption (its commit `65dd657`) because it writes to R2 and serves no
+   > browser. Repointing the creator download at it would have silently regressed
+   > downloads to CID-named files — the one thing that route exists to prevent.
+   >
+   > Resolved by **the BFF owning the header** (#898):
+   > `GET /replies/{postId}/download` returns a `/api/v1/media/{token}` URL on the
    > BFF, which streams the rendition and sets `Content-Disposition` itself
    > (`apps/vox-pop-api/src/adapters/inbound/rest/media.ts`). Filename
-   > composition belongs on this side of the seam anyway — it is a prompt title
-   > plus a replier handle, both Vox Pop data — and neither client changed,
-   > because both were already built against a URL that carries its own
-   > credential.
+   > composition belongs on this side of the seam anyway — a prompt title plus a
+   > replier handle are both Vox Pop data — and neither client changed, because
+   > both were already built against a URL carrying its own credential.
    >
-   > `ANTIPHONY_RENDITIONS=true` on the **`vox-pop-api`** service is what
-   > switches the provider; it is read per-deployable, so it is a separate
-   > switch from the same-named flag on `vox-pop-telephony` (PR #896, still
-   > dark). Retiring `apps/audio-rendition` now waits only on both flags being
-   > flipped and soaked — not on a design decision.
+   > `ANTIPHONY_RENDITIONS=true` switches the provider, and it is read
+   > **per-deployable**: setting it on `vox-pop-api` is a separate switch from the
+   > same-named flag on `vox-pop-telephony` (#896). **Neither is set.** Both PRs
+   > are merged and fully dark.
+   >
+   > ⚠️ **Do not flip either one yet.** Verified 2026-08-17 by behaviour, not by
+   > sha: `api.antiphony.dev` serves `4f07b24` with `backend: firebase`, and
+   > `?format=notareal` returns **404 rather than the 400** that `format`-aware
+   > code emits — so the parameter is ignored entirely and the route answers with
+   > the canonical webm/opus. Flipping today is not a no-op, it is a silent
+   > regression: telephony would play ~a minute of static *while reporting
+   > success*, and the BFF is worse in one respect — `isRenditionReady`'s HEAD
+   > probe passes because the **blob** exists, so it would mint tokens and serve
+   > webm bytes labelled `audio/mpeg` under an `.mp3` name, rather than degrading
+   > honestly to `original`. Gates and ordering: see the 4f runbook.
 
    Two things the port changed on purpose, both from the § 9 audit: ffmpeg is now
    an installed-and-asserted dependency rather than an inherited one, and the
