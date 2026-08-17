@@ -21,6 +21,26 @@ name: Deploy Telephony (Cloud Run)
 # it isn't given, so this deploy cannot clobber them. Only COMMIT_SHA/BUILD_TIME
 # are stamped, so /health tells you exactly what is live. (One-time secret
 # binding lives in ops, not this workflow — see docs/tech-debt.md § Telephony.)
+#
+# ── Moving mp3 renditions to Antiphony ────────────────────────────────────────
+# `ANTIPHONY_RENDITIONS=true` makes the IVR fetch `<Play>` audio from Antiphony's
+# own audio route (`?format=mp3`) instead of apps/audio-rendition. Because vars
+# live on the service rather than here, that cutover is one command with a
+# one-command undo, and needs no deploy:
+#
+#     gcloud run services update vox-pop-telephony --region us-east4 \
+#       --update-env-vars ANTIPHONY_RENDITIONS=true
+#
+#     # rollback
+#     gcloud run services update vox-pop-telephony --region us-east4 \
+#       --remove-env-vars ANTIPHONY_RENDITIONS
+#
+# DO NOT set it until Antiphony can serve it. As of 2026-08-17 api.antiphony.dev
+# still answers from an older Cloud Run revision with no `format` support at all
+# (`/health` reports the sha), its transcode service is not deployed, and the
+# IP-keyed rate limit on that route is unresolved — Twilio fetches from a small
+# pool of addresses, so every concurrent call would share a handful of buckets.
+# See apps/telephony/src/lib/config.ts § buildRenditionUrl.
 
 on:
     push:

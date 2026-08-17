@@ -21,6 +21,10 @@
  *     read directly from `process.env` by `twilio-numbers.ts`, `sms.ts`,
  *     and `lookup.ts`. Kept inline (not behind this helper) so the
  *     Twilio-credentials path stays obvious to readers.
+ *
+ *   - `ANTIPHONY_RENDITIONS` — `true` to fetch mp3 renditions from Antiphony's
+ *     own audio route instead of `apps/audio-rendition`. **Unset by default**,
+ *     and unsetting it is the rollback. See `buildRenditionUrl`.
  */
 
 /**
@@ -78,8 +82,83 @@ function getRenditionServiceUrl(): string | null {
     return v.replace(/\/$/, '');
 }
 
-/** The rendition URL Twilio should fetch for a given source blob URL. */
+/**
+ * Whether Antiphony serves renditions itself, off its own audio route.
+ *
+ * The cutover flag for moving off `apps/audio-rendition`. Unset, nothing
+ * changes — which is the point: this lands dark, and turning it on is one
+ * variable, reversible by unsetting it. Same shape as the repointing in
+ * migration spec Phase A step 3, and for the same reason: the callers here are
+ * live Twilio `<Play>` fetches, so the cutover has to be a value change with a
+ * one-step undo rather than a deploy.
+ *
+ * **Do not set this until Antiphony can actually serve `?format=mp3`.** That
+ * needs its Worker deployed (it currently serves an older Cloud Run revision
+ * with no `format` support at all), its transcode service deployed, and — per
+ * `specs/cloudflare-migration.md` § Open questions in that repo — the IP-keyed
+ * rate limit on its audio route resolved. Twilio fetches from a small pool of
+ * addresses, so every concurrent call would share a handful of buckets.
+ */
+function antiphonyServesRenditions(): boolean {
+    return process.env.ANTIPHONY_RENDITIONS === 'true';
+}
+
+/**
+ * Antiphony's own rendition URL for a prompt, or null when the source is not
+ * one of its audio-proxy URLs.
+ *
+ * ## Why this is a query-parameter append and not a translation
+ *
+ * The routing contract hands us `AudioEmbedView.url`, and since Antiphony's
+ * contract `0.5.0` that is its audio proxy — `…/api/v1/audio?url=blobs/{app}/{cid}`
+ * — rather than a signed storage URL. Asking for a rendition of it is therefore
+ * `&format=mp3` on a URL we already have. No CID to extract, no bucket to know,
+ * no second service in the path.
+ *
+ * ## Why it validates instead of just appending
+ *
+ * `format` means nothing to any other host. An older record carrying a signed
+ * GCS URL, or the `original` fallback, would take the parameter silently and
+ * serve webm/opus — which Twilio plays as a minute of static and reports as
+ * success. That is the exact failure `isTwilioPlayable` exists to prevent, so
+ * this refuses anything that is not recognisably an Antiphony audio-proxy URL
+ * and lets the caller fall back.
+ */
+export function antiphonyRenditionUrl(sourceAudioUrl: string, format = 'mp3'): string | null {
+    let url: URL;
+    try {
+        url = new URL(sourceAudioUrl);
+    } catch {
+        return null;
+    }
+    if (url.protocol !== 'https:') return null;
+    // The audio proxy, and nothing else on that host. Matching the path rather
+    // than only the origin keeps a stray URL on the same domain from being
+    // decorated with a parameter it does not understand.
+    if (!url.pathname.endsWith('/api/v1/audio')) return null;
+    // No `url` parameter means no blob to derive from.
+    if (!url.searchParams.get('url')) return null;
+
+    url.searchParams.set('format', format);
+    return url.toString();
+}
+
+/**
+ * The rendition URL Twilio should fetch for a given source blob URL.
+ *
+ * Prefers Antiphony's own `?format=` when this deployment has opted in AND the
+ * source is one of its proxy URLs; otherwise the standalone rendition service,
+ * which is the behaviour every deployment gets today.
+ */
 export function buildRenditionUrl(sourceAudioUrl: string): string | null {
+    if (antiphonyServesRenditions()) {
+        const direct = antiphonyRenditionUrl(sourceAudioUrl);
+        // Falls through rather than returning null: a source Antiphony cannot
+        // serve a rendition for is exactly when the old service is still worth
+        // asking, and it is still deployed.
+        if (direct) return direct;
+    }
+
     const base = getRenditionServiceUrl();
     if (!base) return null;
     return `${base}?src=${encodeURIComponent(sourceAudioUrl)}`;

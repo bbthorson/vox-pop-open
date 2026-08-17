@@ -357,6 +357,13 @@ export class IvrService {
      * for formats Twilio can't decode, and probes that with HEAD — the function
      * is ours (unlike the GCS signed URL, which is signed per-method), so a HEAD
      * gets the content type without pulling the whole body back.
+     *
+     * The probe earns its keep either way, and more so once `ANTIPHONY_RENDITIONS`
+     * is on. Antiphony's audio route 404s a rendition that does not exist yet and
+     * transcodes on demand, so the first fetch for a prompt may legitimately
+     * miss — the HEAD is what turns that into "speak the title this once and warm
+     * the cache" rather than dead air on a live call. Nothing about this method
+     * changes at the cutover; only the URL `buildRenditionUrl` returns does.
      */
     private async resolvePromptAudio(audioUrl: string): Promise<IvrAction | null> {
         if (await isTwilioPlayable(audioUrl)) {
