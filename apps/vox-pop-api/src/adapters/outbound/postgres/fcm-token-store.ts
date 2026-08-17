@@ -44,6 +44,28 @@ export async function disableFcmToken(uid: string, token: string): Promise<void>
  * show notifications as enabled, and answering "yes" because *somebody* has
  * that token would be both wrong and a small information leak.
  */
+/**
+ * Every device token registered for `uid`, for a multicast push.
+ *
+ * Added when `reply-notifications.ts` came behind the seam: it was reading the
+ * Firestore `users/{uid}/private_data/fcm` document directly, so with
+ * `DATABASE_URL` bound it saw none of the tokens `registerFcmToken` had written
+ * here — push stopped silently, since "no tokens registered" is a normal state
+ * that logs at debug and returns.
+ *
+ * Ordered so a multicast's token list is stable between calls. Nothing depends
+ * on the order, but an unordered `SELECT` makes the stale-token pruning in the
+ * caller harder to reason about, since it indexes responses positionally.
+ */
+export async function listFcmTokens(uid: string): Promise<string[]> {
+    const rows = (await getSql()`
+        SELECT token FROM fcm_tokens
+        WHERE uid = ${uid}
+        ORDER BY created_at, token
+    `) as { token: string }[];
+    return rows.map((r) => r.token);
+}
+
 export async function isFcmTokenRegistered(uid: string, token: string): Promise<boolean> {
     const rows = await getSql()`
         SELECT 1 FROM fcm_tokens

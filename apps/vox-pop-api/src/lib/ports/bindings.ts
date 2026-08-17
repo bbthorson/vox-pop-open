@@ -194,12 +194,37 @@ export const disableFcmToken = (uid: string, token: string): Promise<void> =>
 export const isFcmTokenRegistered = (uid: string, token: string): Promise<boolean> =>
     pick(postgresFcmTokens, firebaseFcmTokens).isFcmTokenRegistered(uid, token);
 
+/** Every device token for a multicast push. Added with `incrementUnreadReplyCount` below. */
+export const listFcmTokens = (uid: string): Promise<string[]> =>
+    pick(postgresFcmTokens, firebaseFcmTokens).listFcmTokens(uid);
+
 // --- users badge counters --------------------------------------------------
 
 export const resetBadgeCounter = (
     uid: string,
     type: Parameters<typeof postgresBadges.resetBadgeCounter>[1],
 ): Promise<void> => pick(postgresBadges, firebaseBadges).resetBadgeCounter(uid, type);
+
+/**
+ * Add one to the unread-reply badge, returning the new count for the APNs
+ * payload.
+ *
+ * This and `listFcmTokens` above were added together, and for one reason:
+ * `reply-notifications.ts` was reaching past this seam into Firestore for both
+ * — incrementing a counter that `resetBadgeCounter` cleared in Postgres, and
+ * reading tokens that `registerFcmToken` wrote to Postgres. Both failures were
+ * silent. Wave 1 enumerated *adapters* and missed a *consumer* touching the
+ * same collections, the same way § 6 mis-filed `call-forwarding` by size rather
+ * than by what it reads.
+ *
+ * There is deliberately no `incrementBadgeCounter(uid, type)` generic to match
+ * `resetBadgeCounter`'s shape: `new_replier` has a reset and no increment
+ * anywhere in the tree, so a generic would advertise an operation that does not
+ * exist. (That the new-replier badge is therefore always zero is a real but
+ * separate bug — it predates this migration and is not Phase 1's to fix.)
+ */
+export const incrementUnreadReplyCount = (uid: string): Promise<number> =>
+    pick(postgresBadges, firebaseBadges).incrementUnreadReplyCount(uid);
 
 // --- user_sip --------------------------------------------------------------
 

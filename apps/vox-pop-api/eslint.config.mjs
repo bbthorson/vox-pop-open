@@ -156,4 +156,32 @@ export default [
             }],
         },
     },
+    {
+        // `reply-notifications.ts` sits in `outbound/firebase/` but is a
+        // *consumer*, not a store binding — it sends a push and updates the
+        // recipient's badge, and both of those stores belong to somebody else.
+        //
+        // It is here because it was the migration's one live split-brain. It
+        // read FCM tokens and incremented the unread badge straight out of
+        // Firestore, on collections Wave 1 had already moved, so with
+        // `DATABASE_URL` bound the badge never rose and push never fired — with
+        // nothing logged, on the main reply path. An audit that enumerates
+        // adapters cannot catch that; only a rule about who may touch the
+        // database can.
+        //
+        // `getAdminMessaging` stays allowed. FCM is a different Google product
+        // and § 10 of the migration spec deliberately keeps it. When that call
+        // becomes an authenticated `fetch` to FCM HTTP v1, this file stops being
+        // a Firebase adapter at all, moves out of this directory, and this
+        // block goes with it.
+        files: ["src/adapters/outbound/firebase/reply-notifications.ts"],
+        rules: {
+            "vox-pop/no-firebase-data-access": ["error", {
+                handleAccessors: ["getAdminDb", "getAdmin", "getAdminAuth", "getAdminStorage"],
+                allowPackageImports: true,
+                guidance:
+                    "This module must reach stores through `lib/ports/bindings.ts`, never Firestore directly — it is a consumer, and the collections it wants are already migrated. Add a method to both bindings and rebind it. See specs/future/cloudflare-migration.md § 6.",
+            }],
+        },
+    },
 ];

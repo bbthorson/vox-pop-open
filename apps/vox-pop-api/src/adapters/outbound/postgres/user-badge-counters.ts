@@ -45,6 +45,52 @@ type BadgeType = z.infer<typeof BadgeResetRequestSchema>['type'];
  * which is the one thing `lib/neon.ts` explicitly warns off, and a needless
  * habit to establish over an enum with two members.
  */
+/**
+ * Add one to the unread-reply badge and return the new value.
+ *
+ * ## Why this exists at all — it closes a split-brain Wave 1 opened
+ *
+ * Until this landed, the only badge operation behind the seam was
+ * `resetBadgeCounter`. The *increment* lived inline in
+ * `adapters/outbound/firebase/reply-notifications.ts`, writing the Firestore
+ * `users/{uid}` document directly. With `DATABASE_URL` bound that meant the
+ * badge incremented in Firestore and reset in Postgres — so it never rose, and
+ * nothing errored. Wave 1's audit enumerated adapters and missed a *consumer*
+ * reaching into the same collection, which is the same gap that put
+ * `call-forwarding` in the wrong wave.
+ *
+ * ## Why it returns the count
+ *
+ * The APNs payload carries `aps.badge`, so the caller needs the post-increment
+ * value. `RETURNING` gives it in the same statement that does the increment —
+ * where the Firestore version had to read first and add one locally, which is
+ * racy under concurrent replies. This is atomic for the same reason
+ * `incrementPromptReplyCount` is: read and write are one statement.
+ *
+ * ## Why it upserts, and why it does not touch `last_seen_at`
+ *
+ * Upsert for exactly the reason spelled out in this file's header: between Wave
+ * 1 and Wave 4 a real user can have no `users` row, and a strict `UPDATE`
+ * matching zero rows would silently drop every notification badge. **Wave 4
+ * should revisit this together with `resetBadgeCounter`'s.**
+ *
+ * `last_seen_at` is deliberately untouched — it tracks the recipient's *own*
+ * activity, bumped when they open the app. Receiving someone else's reply is
+ * not activity, and stamping it here would mark the notification as seen at the
+ * moment it was created.
+ */
+export async function incrementUnreadReplyCount(uid: string): Promise<number> {
+    const rows = (await getSql()`
+        INSERT INTO users (uid, unread_reply_count)
+        VALUES (${uid}, 1)
+        ON CONFLICT (uid) DO UPDATE
+            SET unread_reply_count = users.unread_reply_count + 1,
+                updated_at         = now()
+        RETURNING unread_reply_count
+    `) as { unread_reply_count: number }[];
+    return rows[0]?.unread_reply_count ?? 0;
+}
+
 export async function resetBadgeCounter(uid: string, type: BadgeType): Promise<void> {
     const sql = getSql();
     switch (type) {

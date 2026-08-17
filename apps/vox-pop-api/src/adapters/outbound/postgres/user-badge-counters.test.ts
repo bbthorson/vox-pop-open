@@ -16,7 +16,7 @@ import { createPgHarness } from './testing/harness.js';
 const harness = await createPgHarness();
 vi.mock('../../../lib/neon.js', () => harness.neonModule());
 
-const { resetBadgeCounter } = await import('./user-badge-counters.js');
+const { resetBadgeCounter, incrementUnreadReplyCount } = await import('./user-badge-counters.js');
 
 beforeEach(() => harness.reset());
 afterAll(() => harness.close());
@@ -95,5 +95,67 @@ describe('resetBadgeCounter', () => {
         await resetBadgeCounter('u-1', 'new_replier');
 
         expect(await readUser('u-2')).toMatchObject({ new_replier_count: 5, unread_reply_count: 5 });
+    });
+});
+
+/**
+ * The increment that Wave 1 left behind.
+ *
+ * It lived inline in `reply-notifications.ts`, writing Firestore, while the
+ * reset above wrote Postgres — so with `DATABASE_URL` bound the badge rose in
+ * one store and was cleared in the other, and never appeared to move. These
+ * pin the arithmetic and the two properties the caller depends on: the
+ * returned value, and that `last_seen_at` is left alone.
+ */
+describe('incrementUnreadReplyCount', () => {
+    it('returns the new count, not the old one', async () => {
+        await seedUser('u-1', 0, 4);
+        expect(await incrementUnreadReplyCount('u-1')).toBe(5);
+    });
+
+    it('accumulates across calls', async () => {
+        await seedUser('u-1', 0, 0);
+
+        expect(await incrementUnreadReplyCount('u-1')).toBe(1);
+        expect(await incrementUnreadReplyCount('u-1')).toBe(2);
+        expect(await incrementUnreadReplyCount('u-1')).toBe(3);
+
+        expect(await readUser('u-1')).toMatchObject({ unread_reply_count: 3 });
+    });
+
+    it('creates the row at 1 when the user has none yet', async () => {
+        // Same reasoning as the reset's upsert: between Wave 1 and Wave 4 a real
+        // user can have no `users` row, and dropping the increment would lose
+        // every notification badge for them.
+        expect(await incrementUnreadReplyCount('brand-new')).toBe(1);
+        expect(await readUser('brand-new')).toMatchObject({ unread_reply_count: 1 });
+    });
+
+    it('does NOT stamp last_seen_at', async () => {
+        // `last_seen_at` tracks the recipient's own activity. Receiving someone
+        // else's reply is not activity, and stamping it here would mark the
+        // notification seen at the moment it was created.
+        await seedUser('u-1', 0, 0);
+
+        await incrementUnreadReplyCount('u-1');
+
+        expect((await readUser('u-1'))?.last_seen_at).toBeNull();
+    });
+
+    it('leaves the other counter alone', async () => {
+        await seedUser('u-1', 7, 0);
+
+        await incrementUnreadReplyCount('u-1');
+
+        expect(await readUser('u-1')).toMatchObject({ new_replier_count: 7, unread_reply_count: 1 });
+    });
+
+    it('does not touch any other user', async () => {
+        await seedUser('u-1', 0, 0);
+        await seedUser('u-2', 0, 9);
+
+        await incrementUnreadReplyCount('u-1');
+
+        expect(await readUser('u-2')).toMatchObject({ unread_reply_count: 9 });
     });
 });

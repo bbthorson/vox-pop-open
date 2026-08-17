@@ -1,6 +1,11 @@
 import admin from 'firebase-admin';
-import { getAdminDb, getAdmin, getAdminMessaging } from '../../../lib/firebase-admin.js';
+import { getAdminMessaging } from '../../../lib/firebase-admin.js';
 import { logger } from '../../../lib/logger.js';
+import {
+    disableFcmToken,
+    incrementUnreadReplyCount,
+    listFcmTokens,
+} from '../../../lib/ports/bindings.js';
 
 /**
  * Best-effort recipient notification for a newly-created reply (F3 Tier 1).
@@ -10,12 +15,28 @@ import { logger } from '../../../lib/logger.js';
  * in Antiphony's own Firestore, not this project's, so the old
  * `onDocumentCreated('replies/{replyId}', ...)` trigger can no longer fire.
  *
- * Increments `users/{uid}.unreadReplyCount`, which `users-actions.ts`'s
- * `POST /badges/read` already reads/resets — without this, that endpoint's
- * counter would always reset 0→0.
+ * Increments the recipient's unread-reply badge, which `users-actions.ts`'s
+ * `POST /badges/read` resets — without this, that endpoint's counter would
+ * always reset 0→0.
  *
  * Callers MUST treat this as best-effort: wrap in try/catch and never let a
  * notification failure block the reply-creation response.
+ *
+ * ## This file no longer touches Firestore
+ *
+ * It used to, in three places — the badge increment, the token read, and the
+ * stale-token prune — all of them collections Wave 1 had already moved to
+ * Postgres. That made it the migration's one live split-brain: with
+ * `DATABASE_URL` bound, badges never rose and push never fired, silently, on
+ * the main reply path. All three now go through `lib/ports/bindings.ts`.
+ *
+ * **It still imports `firebase-admin` for `getAdminMessaging`**, which is FCM,
+ * not Firestore — a different Google product that
+ * `specs/future/cloudflare-migration.md` § 10 deliberately keeps (native
+ * Android delivery goes through FCM regardless of who hosts the backend).
+ * Swapping the SDK for an authenticated `fetch` to FCM HTTP v1 is a contained
+ * later change; when it lands this file stops being a Firebase adapter at all
+ * and should move out of this directory.
  */
 
 interface NotifyNewReplyOptions {
@@ -27,33 +48,17 @@ interface NotifyNewReplyOptions {
     postId: string;
 }
 
-function fcmDocRef(uid: string) {
-    return getAdminDb().collection('users').doc(uid).collection('private_data').doc('fcm');
-}
-
 export async function notifyNewReply(recipientUid: string, opts: NotifyNewReplyOptions): Promise<void> {
-    const db = getAdminDb();
-    const admin_ = getAdmin();
-    const recipientRef = db.collection('users').doc(recipientUid);
+    // Both of these go through `lib/ports/bindings.ts` rather than Firestore.
+    // They used to read and write this project's Firestore directly, which
+    // meant that with `DATABASE_URL` bound the badge incremented in a document
+    // nothing read and the token list came back empty — see the binding docs
+    // for both. Neither failure raised anything.
+    const [newUnreadCount, tokens] = await Promise.all([
+        incrementUnreadReplyCount(recipientUid),
+        listFcmTokens(recipientUid),
+    ]);
 
-    const [recipientDoc, fcmDoc] = await Promise.all([recipientRef.get(), fcmDocRef(recipientUid).get()]);
-    if (!recipientDoc.exists) {
-        logger.debug({ recipientUid }, '[reply-notifications] recipient user document not found; skipping');
-        return;
-    }
-
-    const currentUnreadCount = (recipientDoc.data()?.unreadReplyCount as number | undefined) ?? 0;
-    const newUnreadCount = currentUnreadCount + 1;
-
-    // `lastSeenAt` tracks the recipient's OWN activity (bumped by users-actions.ts's
-    // `/badges/read`, when they actually open the app) — receiving a reply from
-    // someone else is not activity, so it must not be touched here.
-    await recipientRef.update({
-        unreadReplyCount: admin_.firestore.FieldValue.increment(1),
-    });
-
-    const fcmTokens = fcmDoc.data()?.tokens;
-    const tokens: string[] = fcmDoc.exists && Array.isArray(fcmTokens) ? (fcmTokens as string[]) : [];
     if (tokens.length === 0) {
         logger.debug({ recipientUid }, '[reply-notifications] no FCM tokens registered; skipping push');
         return;
@@ -93,9 +98,13 @@ export async function notifyNewReply(recipientUid: string, opts: NotifyNewReplyO
         }
     });
 
-    if (staleTokens.length > 0) {
-        await fcmDocRef(recipientUid).update({
-            tokens: admin_.firestore.FieldValue.arrayRemove(...staleTokens),
-        });
+    // Third store touch that used to go straight to Firestore. `disableFcmToken`
+    // is the same call the notifications route makes, so pruning a dead token
+    // here and the user turning notifications off there now land in one place.
+    // Sequential rather than parallel: this is best-effort cleanup on a path
+    // the caller already treats as fire-and-forget, and a burst of deletes is
+    // not worth the concurrency.
+    for (const token of staleTokens) {
+        await disableFcmToken(recipientUid, token);
     }
 }

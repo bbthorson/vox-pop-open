@@ -16,7 +16,8 @@ import { createPgHarness } from './testing/harness.js';
 const harness = await createPgHarness();
 vi.mock('../../../lib/neon.js', () => harness.neonModule());
 
-const { registerFcmToken, disableFcmToken, isFcmTokenRegistered } = await import('./fcm-token-store.js');
+const { registerFcmToken, disableFcmToken, isFcmTokenRegistered, listFcmTokens } =
+    await import('./fcm-token-store.js');
 
 beforeEach(() => harness.reset());
 afterAll(() => harness.close());
@@ -106,5 +107,51 @@ describe('isFcmTokenRegistered', () => {
     it('is scoped to the user, not to the token alone', async () => {
         await registerFcmToken('u-2', 'shared');
         expect(await isFcmTokenRegistered('u-1', 'shared')).toBe(false);
+    });
+});
+
+/**
+ * The read `reply-notifications.ts` needed.
+ *
+ * It was fetching the Firestore `users/{uid}/private_data/fcm` document
+ * directly, so on the Postgres path it saw none of the tokens
+ * `registerFcmToken` had written here — and "no tokens" is a normal state that
+ * logs at debug and returns, so push simply stopped with nothing to notice.
+ */
+describe('listFcmTokens', () => {
+    it('returns every token for the user', async () => {
+        await registerFcmToken('u-1', 'tok-a');
+        await registerFcmToken('u-1', 'tok-b');
+
+        expect((await listFcmTokens('u-1')).sort()).toEqual(['tok-a', 'tok-b']);
+    });
+
+    it('returns an empty array for a user with no tokens', async () => {
+        expect(await listFcmTokens('nobody')).toEqual([]);
+    });
+
+    it('is scoped to the user — it does not return another user\'s tokens', async () => {
+        await registerFcmToken('u-1', 'mine');
+        await registerFcmToken('u-2', 'theirs');
+
+        expect(await listFcmTokens('u-1')).toEqual(['mine']);
+    });
+
+    it('reflects a disabled token immediately', async () => {
+        await registerFcmToken('u-1', 'tok-a');
+        await registerFcmToken('u-1', 'tok-b');
+
+        await disableFcmToken('u-1', 'tok-a');
+
+        expect(await listFcmTokens('u-1')).toEqual(['tok-b']);
+    });
+
+    it('returns a stable order across calls', async () => {
+        // Nothing depends on the order, but the caller indexes the multicast
+        // response positionally to find stale tokens, so an unordered SELECT
+        // would make that pairing harder to reason about than it needs to be.
+        for (const t of ['t3', 't1', 't2']) await registerFcmToken('u-1', t);
+
+        expect(await listFcmTokens('u-1')).toEqual(await listFcmTokens('u-1'));
     });
 });

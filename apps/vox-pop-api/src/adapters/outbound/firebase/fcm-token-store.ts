@@ -42,6 +42,25 @@ export async function disableFcmToken(uid: string, token: string): Promise<void>
 }
 
 /**
+ * Every device token registered for `uid`, for a multicast push.
+ *
+ * The Firebase half of the counterpart in
+ * `adapters/outbound/postgres/fcm-token-store.ts`. `reply-notifications.ts`
+ * used to read this document itself; routing it through the seam is what stops
+ * the Postgres deployment pushing to an empty token list.
+ *
+ * Non-string entries are filtered rather than trusted — the field is an
+ * untyped Firestore array, and one bad element would otherwise reach the FCM
+ * SDK as a token.
+ */
+export async function listFcmTokens(uid: string): Promise<string[]> {
+    const snap = await fcmDocRef(uid).get();
+    if (!snap.exists) return [];
+    const tokens = snap.data()?.tokens;
+    return Array.isArray(tokens) ? tokens.filter((t): t is string => typeof t === 'string') : [];
+}
+
+/**
  * Is `token` currently registered for `uid`?
  *
  * Added for identity phase 1. The browser used to answer this by reading
