@@ -1,5 +1,6 @@
 import type { MiddlewareHandler } from 'hono';
-import { getAdminDb, getAdmin } from '../lib/firebase-admin.js';
+import { rateLimitStore } from '../lib/ports/bindings.js';
+import { RateLimitContentionError } from '../lib/ports/rate-limit.js';
 import { extractClientIp } from '../lib/client-ip.js';
 import { logger } from '../lib/logger.js';
 import { errorEnvelope } from '../lib/error-envelope.js';
@@ -77,7 +78,8 @@ function bucketFor(options: RateLimitOptions): string {
 }
 
 // Circuit breaker state — module-scoped intentionally so it persists across
-// requests within the same Cloud Run instance.
+// requests within the same Cloud Run instance. Policy, not storage: it counts
+// *systemic* store failures regardless of which binding produced them.
 let consecutiveFailures = 0;
 let circuitOpenUntil = 0;
 const CIRCUIT_FAILURE_THRESHOLD = 5;
@@ -91,10 +93,9 @@ const CIRCUIT_COOLDOWN_MS = 30_000;
  *     open).
  *   - `allowed: false` — caller is blocked. Two sub-cases:
  *     - The bucket's count met or exceeded `limit` (normal rate-limit hit).
- *     - Per-bucket transaction contention from Firestore (Admin SDK
- *       already retried; getting ABORTED/FAILED_PRECONDITION means many
- *       concurrent writers are hammering the same bucket, which is what
- *       the rate limit is supposed to catch — fail closed).
+ *     - Per-bucket contention, which the store reports as
+ *       `RateLimitContentionError`. Many concurrent writers on the same bucket
+ *       is what the rate limit is supposed to catch — fail closed.
  *
  * Discrimination is intentionally opaque to callers: they should respond
  * with 429 for any `allowed: false`. Surfacing the sub-reason would invite
@@ -105,14 +106,15 @@ interface CheckRateLimitResult {
 }
 
 /**
- * Run a rate-limit check against the `rate_limits/{key}` doc in Firestore.
+ * Run one rate-limit check through the bound store.
  *
  * Pure function — no Hono context binding. Used by the `rateLimit(...)`
- * middleware factory below.
+ * middleware factory below, and by `/system/rate-limit/check` on apps/web's
+ * behalf.
  *
- * @param key — the Firestore doc id under `rate_limits/`. Typically
- *              `ratelimit_<bucket>_<ip>`, where `<bucket>` separates presets
- *              so their counters don't share a doc (see `bucketFor`).
+ * @param key — the store key, typically `ratelimit_<bucket>_<ip>`, where
+ *              `<bucket>` separates presets so their counters don't share a
+ *              row (see `bucketFor`).
  * @param options — limit + windowMs.
  * @param requestId — optional, threaded into log lines for correlation.
  */
@@ -121,7 +123,7 @@ export async function checkRateLimit(
     options: RateLimitOptions,
     requestId?: string,
 ): Promise<CheckRateLimitResult> {
-    // Circuit breaker: Firestore is failing; fail open.
+    // Circuit breaker: the store is failing; fail open.
     if (consecutiveFailures >= CIRCUIT_FAILURE_THRESHOLD) {
         if (Date.now() < circuitOpenUntil) {
             logger.warn({ requestId }, '[rate-limit] circuit open — skipping');
@@ -130,77 +132,35 @@ export async function checkRateLimit(
         consecutiveFailures = CIRCUIT_FAILURE_THRESHOLD - 1;
     }
 
-    const db = getAdminDb();
-    const admin = getAdmin();
-    const docRef = db.collection('rate_limits').doc(key);
-    const now = Date.now();
-
     try {
-        const isLimited = await db.runTransaction(async (t) => {
-            const doc = await t.get(docRef);
-            const data = doc.data();
-
-            if (!doc.exists || (data && now > data.resetTime)) {
-                const resetTime = now + options.windowMs;
-                // expiresAt: Firestore Timestamp for TTL auto-deletion,
-                // 1 hour after window close (buffer for in-flight reqs).
-                const expiresAt = admin.firestore.Timestamp.fromMillis(resetTime + 60 * 60 * 1000);
-                t.set(docRef, { count: 1, resetTime, expiresAt });
-                return false;
-            }
-            if (data && data.count >= options.limit) {
-                return true;
-            }
-            t.update(docRef, { count: (data?.count ?? 0) + 1 });
-            return false;
-        });
-
+        const allowed = await rateLimitStore.hit(key, options.limit, options.windowMs);
         consecutiveFailures = 0;
 
-        if (isLimited) {
+        if (!allowed) {
             logger.warn({ requestId, key, limit: options.limit }, '[rate-limit] exceeded');
             return { allowed: false };
         }
         return { allowed: true };
     } catch (error: unknown) {
-        // Discriminate between "systemic failure" (Firestore is down; trip
-        // the circuit) and "per-request contention" (concurrent writes on
-        // the SAME rate-limit bucket — e.g. one hot IP). Per-request errors
-        // must NOT increment the global counter, or a single aggressive
-        // caller could trip the circuit and fail-open rate limiting for
-        // everyone by hammering their own bucket.
-        //
-        // Firestore grpc error codes:
-        //   - ABORTED (10): transaction conflict / contention — per-bucket, expected
-        //     under concurrent load on the same doc. Don't count.
-        //   - FAILED_PRECONDITION (9): stale data in transaction — same, per-bucket.
-        //   - DEADLINE_EXCEEDED (4): could be systemic OR contention timeout.
-        //     Treat as systemic (rare enough it's not worth tolerating silently).
-        //   - Everything else (UNAVAILABLE, INTERNAL, UNAUTHENTICATED, etc.): systemic.
-        //
-        // The `code` field is set by @google-cloud/firestore error types;
-        // we check it structurally rather than importing the full error
-        // type because the Admin SDK's error hierarchy isn't exported.
-        const code = (error as { code?: number | string } | null)?.code;
-        const isPerRequest = code === 10 || code === 'ABORTED' || code === 9 || code === 'FAILED_PRECONDITION';
-
-        if (isPerRequest) {
-            // Per-bucket contention: the Firestore Admin SDK already retried
-            // the transaction internally before this error bubbled up. Getting
-            // ABORTED here means many concurrent writers on the SAME bucket
-            // — which is exactly what the rate limit is supposed to catch.
-            // Fail CLOSED.
+        // The two kinds of failure mean opposite things, and only the store
+        // knows its own error codes — so the distinction arrives as a type
+        // rather than as something guessed at here. See `lib/ports/rate-limit.ts`.
+        if (error instanceof RateLimitContentionError) {
+            // Many concurrent writers on the SAME bucket — which is exactly
+            // what the rate limit is supposed to catch. Fail CLOSED.
             //
             // Trade-off: legitimate bursts from shared-NAT IPs (corporate VPNs)
             // will get 429s under contention. That's acceptable — they ARE
             // exceeding the per-IP rate, and the alternative is letting
             // attackers bypass the limiter by simply hammering one bucket.
             //
-            // Not counted toward the systemic circuit breaker, since this is
-            // expected per-bucket behavior, not a Firestore-wide failure.
+            // Not counted toward the systemic circuit breaker: this is expected
+            // per-bucket behaviour, not a store-wide failure, and counting it
+            // would let one aggressive caller trip the breaker and fail-open
+            // rate limiting for everyone.
             logger.warn(
                 { error, requestId, key },
-                '[rate-limit] transaction contention on bucket — failing closed',
+                '[rate-limit] contention on bucket — failing closed',
             );
             return { allowed: false };
         }
@@ -213,11 +173,11 @@ export async function checkRateLimit(
                 `[rate-limit] circuit opened after ${CIRCUIT_FAILURE_THRESHOLD} systemic failures`,
             );
         } else {
-            logger.error({ error }, '[rate-limit] firestore systemic error');
+            logger.error({ error }, '[rate-limit] store systemic error');
         }
-        // Fail-OPEN on systemic Firestore errors — a Firestore outage
-        // shouldn't take the whole API down. Per-bucket contention is
-        // handled above and fails closed.
+        // Fail-OPEN on systemic errors — a store outage shouldn't take the
+        // whole API down. Per-bucket contention is handled above, and fails
+        // closed.
         return { allowed: true };
     }
 }

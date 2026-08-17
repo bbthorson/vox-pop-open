@@ -2,9 +2,14 @@ import {
     firebasePendingUploadStore,
     firebaseStagedAudioStore,
 } from '../../adapters/outbound/firebase/pending-upload-store.js';
+import { postgresPendingUploadStore } from '../../adapters/outbound/postgres/pending-upload-store.js';
 import { firebaseIdempotencyStore } from '../../adapters/outbound/firebase/idempotency-store.js';
+import { postgresIdempotencyStore } from '../../adapters/outbound/postgres/idempotency-store.js';
+import { firebaseRateLimitStore } from '../../adapters/outbound/firebase/rate-limit-store.js';
+import { postgresRateLimitStore } from '../../adapters/outbound/postgres/rate-limit-store.js';
 import type { PendingUploadStore, StagedAudioStore } from './pending-uploads.js';
 import type { IdempotencyStore } from './idempotency.js';
+import type { RateLimitStore } from './rate-limit.js';
 
 // Wave 1 — both candidate implementations of each leaf adapter, plus the two
 // storage-agnostic services they feed. See the Wave 1 section below.
@@ -80,15 +85,18 @@ import type { DevUserFixture } from '../../adapters/outbound/firebase/dev-fixtur
  *
  * | Port | Binding today | Where it's headed |
  * | :-- | :-- | :-- |
- * | `PendingUploadStore` | Firestore `pending_uploads` | Workers KV — native per-key TTL |
- * | `StagedAudioStore` | Cloud Storage `pending/…` | R2 |
- * | `IdempotencyStore` | Firestore `idempotency_keys` | Postgres, or a Durable Object |
+ * | `PendingUploadStore` | on the switch (Phase 4) | Workers KV, if its native TTL is still wanted |
+ * | `IdempotencyStore` | on the switch (Phase 4) | stays Postgres |
+ * | `RateLimitStore` | on the switch (Phase 4) | **Durable Object** at Phase D — § 5 / § 11 |
+ * | `StagedAudioStore` | Cloud Storage `pending/…` | R2, with the avatars (§ 8.3) |
  *
- * The right-hand column is `specs/future/cloudflare-migration.md` § 5's
- * expectation, not a commitment — both rows were **unplanned** there until the
- * § 2 audit found them calling `getAdminDb` from `lib/`, which is what this
- * seam fixes. Phase C picks per store; nothing above these lines changes when
- * it does.
+ * The first three moved in Phase 4. § 5 had named Cloudflare primitives for two
+ * of them, and the reason they landed on Postgres instead is ordering rather
+ * than disagreement: a Durable Object is only addressable from inside a Worker,
+ * the BFF is on Cloud Run until Phase D, and the clean break that makes Phase D
+ * possible needs these three off Firebase first. See `migrations/0006` and
+ * `lib/ports/rate-limit.ts`. Phase D adds the DO as a third binding; nothing
+ * above these lines changes when it does.
  *
  * ## Where the Postgres bindings go
  *
@@ -104,8 +112,15 @@ import type { DevUserFixture } from '../../adapters/outbound/firebase/dev-fixtur
  * it is why no route handler, service, or schema changes when Phase C runs.
  */
 
-/** Firestore rows for parked recordings. 10-minute TTL, enforced on read. */
-export const pendingUploadStore: PendingUploadStore = firebasePendingUploadStore;
+/**
+ * Rows for parked recordings. 10-minute TTL, enforced on read by the caller —
+ * see the expiry contract in `lib/ports/pending-uploads.ts`.
+ */
+export const pendingUploadStore: PendingUploadStore = {
+    put: (...args) => pick(postgresPendingUploadStore, firebasePendingUploadStore).put(...args),
+    get: (...args) => pick(postgresPendingUploadStore, firebasePendingUploadStore).get(...args),
+    delete: (...args) => pick(postgresPendingUploadStore, firebasePendingUploadStore).delete(...args),
+};
 
 /**
  * Cloud Storage objects for the parked bytes.
@@ -119,8 +134,24 @@ export const pendingUploadStore: PendingUploadStore = firebasePendingUploadStore
  */
 export const stagedAudioStore: StagedAudioStore = firebaseStagedAudioStore;
 
-/** Firestore-backed Idempotency-Key claims. 24-hour TTL. */
-export const idempotencyStore: IdempotencyStore = firebaseIdempotencyStore;
+/** Idempotency-Key claims. 24-hour TTL, 15-minute processing timeout. */
+export const idempotencyStore: IdempotencyStore = {
+    claim: (...args) => pick(postgresIdempotencyStore, firebaseIdempotencyStore).claim(...args),
+    complete: (...args) => pick(postgresIdempotencyStore, firebaseIdempotencyStore).complete(...args),
+    release: (...args) => pick(postgresIdempotencyStore, firebaseIdempotencyStore).release(...args),
+};
+
+/**
+ * The rate-limit counter.
+ *
+ * Read per call like everything else, which matters more here than elsewhere:
+ * this is on every rate-limited request, and `middleware/rate-limit.ts` holds a
+ * module-scoped circuit breaker that must not be bound to a store chosen at
+ * import time.
+ */
+export const rateLimitStore: RateLimitStore = {
+    hit: (...args) => pick(postgresRateLimitStore, firebaseRateLimitStore).hit(...args),
+};
 
 // ===========================================================================
 // Wave 1 — the seven leaf adapters

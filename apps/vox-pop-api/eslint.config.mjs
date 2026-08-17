@@ -219,10 +219,18 @@ export default [
             // with it.
             "src/lib/reply-creation.ts",
             // The TTL sweep is Postgres-only *by nature*, not by binding.
-            // Firestore had platform TTL policies, so there is no Firebase half
-            // to pick between — the deletes exist precisely because Postgres has
-            // no equivalent (§ 11). Routing them through the switch would add a
-            // choice with one option.
+            //
+            // Three of the six tables it collects now DO have a Firebase half
+            // (Phase 4 put rate_limits, pending_uploads and idempotency_keys on
+            // the switch), so "there is no other implementation" — which is what
+            // this exemption said until then — is no longer the reason. The
+            // accurate one: sweeping is garbage collection for *Postgres
+            // specifically*. Firestore collects its own rows through platform
+            // TTL policies, which is why no Firebase binding exposes a delete to
+            // pick between, and why `runTtlSweep` returns zeros outright when
+            // `DATABASE_URL` is unset. Routing these through the switch would
+            // offer a choice that has one option on one side and none on the
+            // other.
             "src/lib/ttl-sweep.ts",
         ],
         rules: {

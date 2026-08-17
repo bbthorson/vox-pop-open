@@ -3,6 +3,9 @@ import {
     deleteExpiredHandoffCodes,
     deleteExpiredOAuthStates,
 } from '../adapters/outbound/postgres/atproto-oauth-store.js';
+import { deleteExpiredRateLimits } from '../adapters/outbound/postgres/rate-limit-store.js';
+import { deleteExpiredPendingUploads } from '../adapters/outbound/postgres/pending-upload-store.js';
+import { deleteExpiredIdempotencyKeys } from '../adapters/outbound/postgres/idempotency-store.js';
 import { isNeonConfigured } from './neon.js';
 import { logger } from './logger.js';
 
@@ -34,10 +37,16 @@ import { logger } from './logger.js';
  * Bluesky user out on a schedule. The absence is the feature.
  *
  * The other three TTL'd stores in § 5 — `pending_uploads`, `idempotency_keys`
- * and `rate_limits` — are not here either, because they are not going to
- * Postgres. Phase 4 sends the first to Workers KV (whose native expiry deletes
- * the sweep rather than reimplementing it), keeps the second in Postgres with
- * its own sweep, and sends the third to a Durable Object.
+ * and `rate_limits` — **are** here as of Phase 4. That contradicts what this
+ * comment said when Wave 3 wrote it, and the reason is ordering rather than a
+ * change of mind: Workers KV and Durable Objects are workerd primitives, the
+ * BFF is on Cloud Run until Phase D, and the clean break that makes Phase D
+ * possible needs all three off Firebase first. See `migrations/0006`.
+ *
+ * `rate_limits` sweeps on `expires_at` and never on `reset_at`. A window that
+ * has closed is *reusable* — the next request through that key restarts it in
+ * place — so collecting on the window would delete live rows and add a write
+ * for nothing.
  *
  * ## Scheduling
  *
@@ -52,6 +61,9 @@ export interface TtlSweepResult {
     refreshTokens: number;
     oauthStates: number;
     handoffCodes: number;
+    rateLimits: number;
+    pendingUploads: number;
+    idempotencyKeys: number;
     /** Tables whose delete threw. Empty on a clean pass. */
     failed: string[];
     durationMs: number;
@@ -75,7 +87,16 @@ export async function runTtlSweep(): Promise<TtlSweepResult> {
         // is honest here — an error would page someone about a deployment that
         // is working as configured.
         logger.debug('[ttl-sweep] DATABASE_URL is unset — nothing to sweep');
-        return { refreshTokens: 0, oauthStates: 0, handoffCodes: 0, failed, durationMs: 0 };
+        return {
+            refreshTokens: 0,
+            oauthStates: 0,
+            handoffCodes: 0,
+            rateLimits: 0,
+            pendingUploads: 0,
+            idempotencyKeys: 0,
+            failed,
+            durationMs: 0,
+        };
     }
 
     async function sweep(table: string, run: () => Promise<number>): Promise<number> {
@@ -91,11 +112,17 @@ export async function runTtlSweep(): Promise<TtlSweepResult> {
     const refreshTokens = await sweep('refresh_tokens', deleteExpiredRefreshTokens);
     const oauthStates = await sweep('atproto_oauth_states', deleteExpiredOAuthStates);
     const handoffCodes = await sweep('atproto_handoff_codes', deleteExpiredHandoffCodes);
+    const rateLimits = await sweep('rate_limits', deleteExpiredRateLimits);
+    const pendingUploads = await sweep('pending_uploads', deleteExpiredPendingUploads);
+    const idempotencyKeys = await sweep('idempotency_keys', deleteExpiredIdempotencyKeys);
 
     const result: TtlSweepResult = {
         refreshTokens,
         oauthStates,
         handoffCodes,
+        rateLimits,
+        pendingUploads,
+        idempotencyKeys,
         failed,
         durationMs: Date.now() - startedAt,
     };

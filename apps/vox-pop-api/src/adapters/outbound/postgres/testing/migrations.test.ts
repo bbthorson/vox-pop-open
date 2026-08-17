@@ -30,6 +30,7 @@ describe('loadMigrations', () => {
         expect(files).toContain('0003_wave3_auth_state.sql');
         expect(files).toContain('0004_wave4_identity_orgs.sql');
         expect(files).toContain('0005_wave4_foreign_keys.sql');
+        expect(files).toContain('0006_phase4_stores.sql');
     });
 
     it('returns them in lexicographic filename order', () => {
@@ -78,7 +79,8 @@ describe('the DDL', () => {
             // (0002): people, person_enrichments, reply_enrichments. Wave 3
             // (0003): the three atproto_* tables and refresh_tokens. Wave 4
             // (0004): handles and the three organization* tables — 0005 adds
-            // only constraints, which is why it contributes no row here.
+            // only constraints, which is why it contributes no row here. Phase
+            // 4 (0006): idempotency_keys, pending_uploads, rate_limits.
             expect(rows.map((r) => r.tablename)).toEqual([
                 'atproto_handoff_codes',
                 'atproto_oauth_sessions',
@@ -86,12 +88,15 @@ describe('the DDL', () => {
                 'connector_configs',
                 'fcm_tokens',
                 'handles',
+                'idempotency_keys',
                 'organization_invites',
                 'organization_members',
                 'organizations',
+                'pending_uploads',
                 'people',
                 'person_enrichments',
                 'prompt_app_state',
+                'rate_limits',
                 'refresh_tokens',
                 'reply_enrichments',
                 'screening_rules',
