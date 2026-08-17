@@ -194,9 +194,20 @@ flipping a flag today is not a no-op:
 
 Clearing gate 1 needs, in Antiphony's repo:
 
+0. **Any working deploy path for `antiphony-core-api` at all.** Checked
+   2026-08-17: there isn't one. `deploy.yml` used to be a smoke-gated Cloud Run
+   pipeline (`build · deploy · smoke · promote`), and it was rewritten to a
+   **wrangler/Workers** deploy between 21:14 and 22:04 on 2026-08-16 — the current
+   file has zero `gcloud run` references. So the old path is deleted and the new
+   one has never authenticated. **Last successful deploy of any kind: 2026-08-16
+   21:14.** That, not merely a missing secret, is why `api.antiphony.dev` is frozen
+   at `4f07b24`.
 1. `CLOUDFLARE_API_TOKEN` present in repo secrets — it is empty, which is why
-   `wrangler deploy` refuses non-interactively and `deploy.yml`'s run for its
-   PR #92 failed 2026-08-16T22:04.
+   `wrangler deploy` refuses non-interactively and `deploy.yml`'s runs failed
+   2026-08-16T22:04 and 2026-08-17T15:43. Note this unblocks the **Workers**
+   cutover; it does not restore a Cloud Run deploy, so the `format` support that
+   gate 1 wants arrives *via* the Workers migration rather than independently of
+   it.
 2. `deploy.yml` re-run (it has `workflow_dispatch`) and `/health` reporting the
    step-4 sha with the `format` behaviour above.
 3. Its **transcode service** deployed. The core-api ↔ rendition-service wire has

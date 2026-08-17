@@ -191,8 +191,15 @@ Antiphony's `0.5.0` deploy, **2026-08-16T21:15**.
 
 ### The fix — and why it took two commands
 
-⚠️ **`gcloud run services update` on a traffic-pinned service applies nothing, and
-says it succeeded.** This cost a full round trip and it will do so again.
+⚠️ **A config-only `gcloud run services update` on a traffic-pinned service applies
+nothing to serving traffic, and says it succeeded.** This cost a full round trip
+and it will do so again.
+
+Scope the lesson correctly: this is about **config-only** updates
+(`--update-env-vars` and friends), which create a revision without re-routing. A
+`gcloud run deploy` is different — it routes to its own new revision (or pins
+deliberately, as the pipeline below did). Do not read this as "pinned services
+ignore deploys"; they do not.
 
 Step 1, the obvious one:
 
@@ -239,11 +246,43 @@ Or skip inspection entirely and assert on behaviour — here, that the `[audio-u
 error stopped firing. That is what caught it: the error kept appearing on the
 serving revision *after* a deploy that claimed success.
 
-> **Wider consequence, and a reason to look:** a pinned service ignores every
-> future env-var **and image** change. Antiphony's `deploy.yml` may have been
-> silently no-op'ing for as long as the pin has been there — which would be a
-> second explanation for `api.antiphony.dev` sitting on an old sha, alongside the
-> missing `CLOUDFLARE_API_TOKEN`. Worth checking in that repo.
+> **Checked, and the alarming version of this is wrong.** This row first
+> speculated that a pinned service ignores every future **image** change too, so
+> Antiphony's `deploy.yml` might have been silently no-op'ing. Both halves are
+> false, and the truth is more useful:
+>
+> **The pin was deliberate.** It was the output of a smoke-gated Cloud Run
+> pipeline — the job was literally named `build · deploy · smoke · promote`. It
+> deployed with `--no-traffic` (hence `serving 0 percent of traffic` in its own
+> log), reached the candidate on a `candidate---…` tag, smoke-tested it, and only
+> then promoted traffic *to that revision by name*. Pinning is what a canary
+> deploy **is**; it was not drift.
+>
+> So image deploys were never swallowed — each one re-pinned to its own new
+> revision, which is why `/health` tracked the newest revision every time
+> (`00042-hel`, created 21:15:29, one minute after that pipeline's last success at
+> 21:14). What the pin actually strands is a **config-only
+> `gcloud run services update`**, which creates a revision and does *not* re-route.
+> That is exactly what happened here: an out-of-band env-var change bypassed the
+> pipeline that owned the traffic pointer.
+>
+> ⚠️ **And `--to-latest` was therefore the wrong instinct, though harmless now.**
+> It removed a smoke-gate semantic. It is safe only because that pipeline no longer
+> exists: `deploy.yml` was rewritten to a **wrangler/Workers** deploy between
+> 21:14 and 22:04 on 2026-08-16, and the current file contains **zero** `gcloud run`
+> or `update-traffic` references. The pin was a leftover with nothing left to
+> maintain it. If the Cloud Run path is ever restored, restore the pin with it, and
+> apply config changes through the pipeline (or
+> `update-traffic --to-revisions=<new>=100`) rather than around it.
+>
+> 🔴 **The sharper finding: `antiphony-core-api` currently has no working deploy
+> path at all.** The gcloud pipeline was deleted, and its wrangler replacement has
+> never authenticated (`CLOUDFLARE_API_TOKEN` empty — runs failed 2026-08-16T22:04
+> and 2026-08-17T15:43; the last *successful* deploy of any kind was 21:14 on
+> 08-16). That is the concrete reason `api.antiphony.dev` is frozen at `4f07b24`,
+> and it is a stronger statement than "a secret is missing": adding the token
+> unblocks the **Workers** cutover, not a redeploy of the Cloud Run service.
+> Gate 1 of the 4f runbook depends on this being resolved.
 
 Two follow-ups still belong in Antiphony: set the var in its deploy config so a
 future deploy cannot drop it, and **assert required vars at startup** instead of
