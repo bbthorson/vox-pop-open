@@ -27,6 +27,7 @@ describe('loadMigrations', () => {
         const files = loadMigrations().map((m) => m.filename);
         expect(files).toContain('0001_wave1_leaf_adapters.sql');
         expect(files).toContain('0002_wave2_enrichment_crm.sql');
+        expect(files).toContain('0003_wave3_auth_state.sql');
     });
 
     it('returns them in lexicographic filename order', () => {
@@ -69,15 +70,21 @@ describe('the DDL', () => {
             const { rows } = await db.query<{ tablename: string }>(
                 `SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename`,
             );
-            // Alphabetical, so the two waves interleave: `people`,
-            // `person_enrichments` and `reply_enrichments` are Wave 2 (0002);
-            // the rest are Wave 1 (0001).
+            // Alphabetical, so the waves interleave. Wave 1 (0001):
+            // connector_configs, fcm_tokens, prompt_app_state, screening_rules,
+            // user_app_state, user_sip, users, voicemail_extensions. Wave 2
+            // (0002): people, person_enrichments, reply_enrichments. Wave 3
+            // (0003): the three atproto_* tables and refresh_tokens.
             expect(rows.map((r) => r.tablename)).toEqual([
+                'atproto_handoff_codes',
+                'atproto_oauth_sessions',
+                'atproto_oauth_states',
                 'connector_configs',
                 'fcm_tokens',
                 'people',
                 'person_enrichments',
                 'prompt_app_state',
+                'refresh_tokens',
                 'reply_enrichments',
                 'screening_rules',
                 'user_app_state',

@@ -3,7 +3,7 @@ import {
     isRefreshToken,
     revokeRefreshTokenFamily,
     rotateRefreshToken,
-} from '../../adapters/outbound/firebase/refresh-tokens.js';
+} from '../ports/bindings.js';
 import { looksLikeSessionJwt, mintSessionJwt, verifySessionJwt } from '../auth/session-jwt.js';
 import type {
     AccessTokenIssuer,

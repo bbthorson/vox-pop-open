@@ -36,6 +36,7 @@ import { systemUsersRoute } from './adapters/inbound/rest/system-users.js';
 import { systemVoicemailRoute } from './adapters/inbound/rest/system-voicemail.js';
 import { systemAudioUploadRoute } from './adapters/inbound/rest/system-audio-upload.js';
 import { systemEnrichmentRoute } from './adapters/inbound/rest/system-enrichment.js';
+import { systemTtlRoute } from './adapters/inbound/rest/system-ttl.js';
 import { voicemailConfigRoute } from './adapters/inbound/rest/voicemail-config.js';
 import { atprotoRoute } from './adapters/inbound/rest/atproto.js';
 import { authOtpRouter } from './adapters/inbound/rest/auth-otp.js';
@@ -325,6 +326,7 @@ export function app(): OpenAPIHono {
     // the pipeline's guarantee: the create-seam trigger sees `pending` almost
     // every time, so without the sweep essentially nothing gets scored.
     a.route('/api/v1/system/enrichment', systemEnrichmentRoute);
+    a.route('/api/v1/system/ttl', systemTtlRoute);
 
     // Create-prompt (F3, "write ops") — writes the root audio post to Antiphony
     // via the service-token client (F1). No Vox Pop Firestore write in v1; see

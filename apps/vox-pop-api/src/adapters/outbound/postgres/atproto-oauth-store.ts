@@ -1,0 +1,335 @@
+import { timingSafeEqual } from 'node:crypto';
+import { getPool, getSql } from '../../../lib/neon.js';
+import { logger } from '../../../lib/logger.js';
+
+/**
+ * The three AT Proto OAuth stores — the Postgres half of
+ * `adapters/outbound/firebase/atproto-oauth-store.ts`.
+ *
+ * They live in one module for the same reason they did there: each is a tiny
+ * key/value store with its own TTL rule, existing only to serve one flow, and
+ * the TTL and verifier rules are inseparable from the stored shape.
+ *
+ * | Table | TTL | Key |
+ * |---|---|---|
+ * | `atproto_oauth_states` | 10 minutes | the OAuth state token |
+ * | `atproto_oauth_sessions` | **none** | the user's DID |
+ * | `atproto_handoff_codes` | 120 seconds, single-use | the one-time code |
+ *
+ * ## Expiry is enforced on read, and the sweep is only housekeeping
+ *
+ * Unchanged from the Firestore version and load-bearing: every read below
+ * re-checks the clock, so an expired row can never be *used* even if the sweep
+ * is late, failing, or was never scheduled. `lib/ttl-sweep.ts` only stops the
+ * tables growing.
+ *
+ * ## Fail closed
+ *
+ * A row whose timestamp is missing or unreadable is treated as expired, not as
+ * fresh. In Postgres these columns are `NOT NULL`, so that is close to
+ * unreachable — but the posture is kept rather than dropped, because the cost
+ * is one branch and the failure it guards against is an OAuth state that never
+ * expires.
+ */
+
+const STATE_TTL_MS = 10 * 60 * 1000;
+const HANDOFF_TTL_MS = 120_000;
+
+// ---------------------------------------------------------------------------
+// OAuth state store — `atproto_oauth_states`.
+// ---------------------------------------------------------------------------
+
+/**
+ * Distinguishes the three not-found reasons so the route can keep returning the
+ * distinct messages it always has. All three are a 404 to the caller.
+ */
+export type OAuthStateLookup =
+    | { status: 'found'; state: unknown }
+    | { status: 'missing' }
+    | { status: 'expired' }
+    | { status: 'invalid' };
+
+/**
+ * Best-effort eviction of a row we have already decided is unusable.
+ *
+ * A transient database error here must not surface as a 500 for a read whose
+ * answer is "not found" either way — same reasoning as the Firestore `evict`.
+ */
+async function evictState(key: string, context: string): Promise<void> {
+    try {
+        await getSql()`DELETE FROM atproto_oauth_states WHERE key = ${key}`;
+    } catch (err) {
+        logger.warn(
+            { key, err: err instanceof Error ? err.message : String(err) },
+            `${context} cleanup delete failed`,
+        );
+    }
+}
+
+/** Fetch a state value, evicting and reporting it if expired or unusable. */
+export async function readOAuthState(key: string): Promise<OAuthStateLookup> {
+    const rows = (await getSql()`
+        SELECT state, created_at FROM atproto_oauth_states WHERE key = ${key}
+    `) as { state: unknown; created_at: Date | null }[];
+
+    const row = rows[0];
+    if (!row) return { status: 'missing' };
+
+    const createdAt = row.created_at instanceof Date ? row.created_at.getTime() : null;
+    if (createdAt === null || Date.now() - createdAt > STATE_TTL_MS) {
+        await evictState(key, 'atproto-state TTL');
+        return { status: createdAt === null ? 'invalid' : 'expired' };
+    }
+
+    return { status: 'found', state: row.state };
+}
+
+/**
+ * Store a state value, stamping `created_at` for the TTL.
+ *
+ * The value is opaque: its shape is owned by `@atproto/oauth-client-node` and
+ * may change with a library upgrade, so it round-trips through `jsonb`
+ * untouched — the same contract `connector_configs.settings` has.
+ *
+ * An upsert, matching Firestore's `set()`. Re-issuing a state under an existing
+ * key restarts its TTL, which is what a `set` did.
+ */
+export async function writeOAuthState(key: string, state: unknown): Promise<void> {
+    await getSql()`
+        INSERT INTO atproto_oauth_states (key, state, created_at)
+        VALUES (${key}, ${JSON.stringify(state)}::jsonb, now())
+        ON CONFLICT (key) DO UPDATE
+            SET state = EXCLUDED.state, created_at = now()
+    `;
+}
+
+/** Remove a state row. Idempotent — a DELETE matching nothing is a no-op. */
+export async function deleteOAuthState(key: string): Promise<void> {
+    await getSql()`DELETE FROM atproto_oauth_states WHERE key = ${key}`;
+}
+
+/** Housekeeping only. Called by `lib/ttl-sweep.ts`; see the module header. */
+export async function deleteExpiredOAuthStates(): Promise<number> {
+    const rows = (await getSql()`
+        DELETE FROM atproto_oauth_states
+        WHERE created_at < now() - make_interval(secs => ${STATE_TTL_MS / 1000})
+        RETURNING 1
+    `) as unknown[];
+    return rows.length;
+}
+
+// ---------------------------------------------------------------------------
+// Session store — `atproto_oauth_sessions`. NO TTL.
+// ---------------------------------------------------------------------------
+//
+// Long-lived DPoP sessions; the OAuth client refreshes them on demand. A row
+// goes away when the user disconnects their identity, and only then — which is
+// why there is deliberately no `deleteExpired…` function here to pair with the
+// two that surround it. Sweeping this table would sign every Bluesky user out
+// on a schedule.
+//
+// The ciphertext is opaque by design: apps/web encrypts with
+// `SESSION_ENCRYPTION_KEY` (AES-256-GCM) before writing, so this store never
+// sees plaintext and never holds the key.
+
+/** Fetch a session ciphertext, or null if absent. */
+export async function readOAuthSession(key: string): Promise<string | null> {
+    const rows = (await getSql()`
+        SELECT ciphertext FROM atproto_oauth_sessions WHERE key = ${key}
+    `) as { ciphertext: string }[];
+
+    // The Firestore version also evicted a row that existed but carried no
+    // usable ciphertext, because the client reads null as "not found" and would
+    // never issue the DELETE that cleans it up. `ciphertext` is `NOT NULL` here,
+    // so that state cannot be stored and the eviction branch has nothing to do.
+    return rows[0]?.ciphertext ?? null;
+}
+
+/** Store a session ciphertext. */
+export async function writeOAuthSession(key: string, ciphertext: string): Promise<void> {
+    await getSql()`
+        INSERT INTO atproto_oauth_sessions (key, ciphertext, updated_at)
+        VALUES (${key}, ${ciphertext}, now())
+        ON CONFLICT (key) DO UPDATE
+            SET ciphertext = EXCLUDED.ciphertext, updated_at = now()
+    `;
+}
+
+/** Remove a session row. Idempotent. */
+export async function deleteOAuthSession(key: string): Promise<void> {
+    await getSql()`DELETE FROM atproto_oauth_sessions WHERE key = ${key}`;
+}
+
+// ---------------------------------------------------------------------------
+// Mobile handoff store — `atproto_handoff_codes`.
+// ---------------------------------------------------------------------------
+
+export interface HandoffEntry {
+    uid: string;
+    accessToken: string;
+    accessExpiresAt: string;
+    refreshToken: string;
+    refreshExpiresAt: string;
+}
+
+/**
+ * Constant-time verifier comparison.
+ *
+ * `timingSafeEqual` throws on length mismatch, so compare lengths first — that
+ * check is itself non-constant-time, which is fine: the verifier's length is
+ * not the secret.
+ */
+function verifierMatches(stored: unknown, presented: string): boolean {
+    if (typeof stored !== 'string') return false;
+    const a = Buffer.from(stored, 'utf8');
+    const b = Buffer.from(presented, 'utf8');
+    if (a.length !== b.length) return false;
+    return timingSafeEqual(a, b);
+}
+
+/** Park a session credential against a one-time code, stamping the TTL. */
+export async function writeHandoffCode(
+    code: string,
+    entry: HandoffEntry & { verifier: string },
+): Promise<void> {
+    await getSql()`
+        INSERT INTO atproto_handoff_codes
+            (code, uid, verifier, access_token, access_expires_at,
+             refresh_token, refresh_expires_at, created_at)
+        VALUES (
+            ${code}, ${entry.uid}, ${entry.verifier},
+            ${entry.accessToken}, ${entry.accessExpiresAt},
+            ${entry.refreshToken}, ${entry.refreshExpiresAt},
+            now()
+        )
+        ON CONFLICT (code) DO UPDATE
+            SET uid                = EXCLUDED.uid,
+                verifier           = EXCLUDED.verifier,
+                access_token       = EXCLUDED.access_token,
+                access_expires_at  = EXCLUDED.access_expires_at,
+                refresh_token      = EXCLUDED.refresh_token,
+                refresh_expires_at = EXCLUDED.refresh_expires_at,
+                created_at         = now()
+    `;
+}
+
+/**
+ * Redeem a code, returning the credential exactly once.
+ *
+ * Null covers missing, expired, already-consumed and wrong-verifier alike — the
+ * route collapses them into one response so this cannot become an oracle
+ * telling an attacker whether a stolen code is still live.
+ *
+ * ## Why this is a transaction and not `DELETE … RETURNING`
+ *
+ * § 5 predicts that "single-use; `DELETE … RETURNING` is a better fit than the
+ * current read-then-delete", and for a plain single-use code it would be. It
+ * does not survive this store's verifier rules:
+ *
+ *  - **The verifier must be compared in constant time.** Folding
+ *    `AND verifier = $2` into the DELETE hands that comparison to Postgres,
+ *    whose `text` equality is free to short-circuit on the first differing
+ *    byte. The window is short and the entropy high, so a timing oracle is not
+ *    a realistic attack — but the correct primitive costs one function and
+ *    removes the question, which is exactly why the Firestore version reached
+ *    for `timingSafeEqual`.
+ *  - **A mismatched verifier must NOT delete the row.** That is the
+ *    scheme-hijack case: some other app intercepted the deep link and is
+ *    presenting the code without the secret. Burning the row would let it deny
+ *    the legitimate app its sign-in; leaving it lets the real exchange still
+ *    land inside the 120-second TTL. A DELETE that matched on the verifier
+ *    would get this right by accident, but one that matched only on `code`
+ *    would silently get it wrong.
+ *
+ * So: `SELECT … FOR UPDATE`, decide in JS, then DELETE. The row lock is what
+ * keeps single-use true under concurrent redemptions, which is the property the
+ * Firestore transaction existed for.
+ */
+export async function consumeHandoffCode(
+    code: string,
+    verifier: string,
+): Promise<HandoffEntry | null> {
+    const client = await getPool().connect();
+
+    try {
+        await client.query('BEGIN');
+
+        const { rows } = await client.query(
+            `SELECT uid, verifier, access_token, access_expires_at,
+                    refresh_token, refresh_expires_at, created_at
+             FROM atproto_handoff_codes
+             WHERE code = $1
+             FOR UPDATE`,
+            [code],
+        );
+        const row = rows[0] as
+            | {
+                  uid: string;
+                  verifier: string;
+                  access_token: string;
+                  access_expires_at: string;
+                  refresh_token: string;
+                  refresh_expires_at: string;
+                  created_at: Date | null;
+              }
+            | undefined;
+
+        if (!row) {
+            await client.query('COMMIT');
+            return null;
+        }
+
+        const createdAt = row.created_at instanceof Date ? row.created_at.getTime() : null;
+        if (createdAt === null || Date.now() - createdAt > HANDOFF_TTL_MS) {
+            await client.query('DELETE FROM atproto_handoff_codes WHERE code = $1', [code]);
+            await client.query('COMMIT');
+            return null;
+        }
+
+        if (!verifierMatches(row.verifier, verifier)) {
+            // Deliberately NOT deleted — see the header.
+            await client.query('COMMIT');
+            logger.warn({ code }, '[atproto-handoff] verifier mismatch on consume');
+            return null;
+        }
+
+        await client.query('DELETE FROM atproto_handoff_codes WHERE code = $1', [code]);
+        await client.query('COMMIT');
+
+        // All or nothing. A half-written row would hand the app a session it
+        // cannot key its local state to, which fails later and less legibly
+        // than failing here. The columns are `NOT NULL`, so this is defence in
+        // depth rather than a live branch.
+        const fields = [
+            row.uid,
+            row.access_token,
+            row.access_expires_at,
+            row.refresh_token,
+            row.refresh_expires_at,
+        ];
+        if (!fields.every((f) => typeof f === 'string' && f)) return null;
+
+        return {
+            uid: row.uid,
+            accessToken: row.access_token,
+            accessExpiresAt: row.access_expires_at,
+            refreshToken: row.refresh_token,
+            refreshExpiresAt: row.refresh_expires_at,
+        };
+    } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw err;
+    } finally {
+        client.release();
+    }
+}
+
+/** Housekeeping only. Called by `lib/ttl-sweep.ts`. */
+export async function deleteExpiredHandoffCodes(): Promise<number> {
+    const rows = (await getSql()`
+        DELETE FROM atproto_handoff_codes
+        WHERE created_at < now() - make_interval(secs => ${HANDOFF_TTL_MS / 1000})
+        RETURNING 1
+    `) as unknown[];
+    return rows.length;
+}

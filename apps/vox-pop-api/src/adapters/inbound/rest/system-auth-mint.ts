@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { SessionMintResponseSchema, type SessionMintResponse } from 'shared/api-codecs';
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
-import { revokeRefreshTokenFamily } from '../../outbound/firebase/refresh-tokens.js';
+import { revokeRefreshTokenFamily } from '../../../lib/ports/bindings.js';
 import { issueSession, renewSession, type IssuedSession } from '../../../lib/identity/issue-session.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { logger } from '../../../lib/logger.js';

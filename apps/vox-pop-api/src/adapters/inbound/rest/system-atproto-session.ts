@@ -5,7 +5,7 @@ import {
     readOAuthSession,
     writeOAuthSession,
     deleteOAuthSession,
-} from '../../outbound/firebase/atproto-oauth-store.js';
+} from '../../../lib/ports/bindings.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 
 /**

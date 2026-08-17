@@ -4,7 +4,7 @@ import { requireSystemAuth } from '../../../middleware/system-auth.js';
 import {
     writeHandoffCode,
     consumeHandoffCode,
-} from '../../outbound/firebase/atproto-oauth-store.js';
+} from '../../../lib/ports/bindings.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 
 /**

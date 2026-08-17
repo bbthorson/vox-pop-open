@@ -48,6 +48,12 @@ import type { PersonEnrichmentsDependencies } from '@vox-pop/hosted/ports/person
 import type { CallForwardingDependencies } from '@vox-pop/hosted/ports/call-forwarding-dependencies';
 import type { PersonRollup } from './people-projection.js';
 
+// Wave 3 — auth state. See the Wave 3 section below.
+import * as firebaseRefreshTokens from '../../adapters/outbound/firebase/refresh-tokens.js';
+import * as postgresRefreshTokens from '../../adapters/outbound/postgres/refresh-tokens.js';
+import * as firebaseAtproto from '../../adapters/outbound/firebase/atproto-oauth-store.js';
+import * as postgresAtproto from '../../adapters/outbound/postgres/atproto-oauth-store.js';
+
 /**
  * The bindings in use — one per port in this directory.
  *
@@ -408,3 +414,101 @@ export const recordPersonReply = (input: {
 
 export const listPeople = (ownerUid: string, limit?: number): Promise<PersonRollup[]> =>
     pick(postgresPeople, firebasePeople).listPeople(ownerUid, limit);
+
+// ===========================================================================
+// Wave 3 — auth state
+// ===========================================================================
+//
+// `specs/future/cloudflare-migration.md` § 6, Wave 3. Two adapters, four tables
+// (`migrations/0003_wave3_auth_state.sql`): refresh-token rotation, and the
+// three AT Proto OAuth stores.
+//
+// Same switch as Waves 1 and 2 — one `DATABASE_URL`, read per call.
+//
+// ## Why the switch is here and not in `lib/identity/adapters.ts`
+//
+// That file is also a stated-bindings seam, and it owns `refreshTokenStore`.
+// The distinction: it maps *port roles to implementations* ("what plays the
+// Store role"), while this file makes the *storage* choice. Putting a second
+// `DATABASE_URL` read over there would give the migration two switches that
+// could disagree, which is the argument this file already makes against a
+// separate `USE_POSTGRES` flag. So `identity/adapters.ts` now binds its Store
+// role to the functions below, and stays a statement about roles.
+//
+// ## Wave 3 is credentials, and rollback is not free here
+//
+// § 12 notes that the point of no return is the first write Postgres accepts
+// that Firestore never saw, and says a wave carrying auth state should make
+// that explicit rather than inherit Wave 1's assumption. Explicitly, then:
+// unbinding `DATABASE_URL` after this ships invalidates every session opened
+// since, because the refresh families live only in Postgres. The blast radius
+// is "everyone logs in again", which is why this is acceptable — and it is also
+// why Wave 3 deliberately has **no backfill** for refresh tokens, OAuth states
+// or handoff codes. Copying live credentials between two stores buys a rollback
+// nobody needs at the cost of credentials existing in two places.
+
+export const createRefreshToken = (
+    ...args: Parameters<typeof postgresRefreshTokens.createRefreshToken>
+): ReturnType<typeof postgresRefreshTokens.createRefreshToken> =>
+    pick(postgresRefreshTokens, firebaseRefreshTokens).createRefreshToken(...args);
+
+export const rotateRefreshToken = (
+    token: string,
+): ReturnType<typeof postgresRefreshTokens.rotateRefreshToken> =>
+    pick(postgresRefreshTokens, firebaseRefreshTokens).rotateRefreshToken(token);
+
+export const revokeRefreshFamily = (familyId: string): Promise<void> =>
+    pick(postgresRefreshTokens, firebaseRefreshTokens).revokeRefreshFamily(familyId);
+
+export const revokeRefreshTokenFamily = (token: string): Promise<void> =>
+    pick(postgresRefreshTokens, firebaseRefreshTokens).revokeRefreshTokenFamily(token);
+
+/**
+ * Pure prefix check — no I/O, and identical in both bindings.
+ *
+ * Routed through `pick()` anyway. A store-free function does not need a switch,
+ * but binding it to one implementation by hand would make this the single line
+ * in the file that has to be revisited when the other half is deleted, in
+ * exchange for saving a function call.
+ */
+export const isRefreshToken = (token: string): boolean =>
+    pick(postgresRefreshTokens, firebaseRefreshTokens).isRefreshToken(token);
+
+// --- the three atproto OAuth stores ----------------------------------------
+
+export const readOAuthState = (
+    key: string,
+): ReturnType<typeof postgresAtproto.readOAuthState> =>
+    pick(postgresAtproto, firebaseAtproto).readOAuthState(key);
+
+export const writeOAuthState = (key: string, state: unknown): Promise<void> =>
+    pick(postgresAtproto, firebaseAtproto).writeOAuthState(key, state);
+
+export const deleteOAuthState = (key: string): Promise<void> =>
+    pick(postgresAtproto, firebaseAtproto).deleteOAuthState(key);
+
+export const readOAuthSession = (key: string): Promise<string | null> =>
+    pick(postgresAtproto, firebaseAtproto).readOAuthSession(key);
+
+export const writeOAuthSession = (key: string, ciphertext: string): Promise<void> =>
+    pick(postgresAtproto, firebaseAtproto).writeOAuthSession(key, ciphertext);
+
+export const deleteOAuthSession = (key: string): Promise<void> =>
+    pick(postgresAtproto, firebaseAtproto).deleteOAuthSession(key);
+
+export const writeHandoffCode = (
+    ...args: Parameters<typeof postgresAtproto.writeHandoffCode>
+): Promise<void> => pick(postgresAtproto, firebaseAtproto).writeHandoffCode(...args);
+
+export const consumeHandoffCode = (
+    code: string,
+    verifier: string,
+): ReturnType<typeof postgresAtproto.consumeHandoffCode> =>
+    pick(postgresAtproto, firebaseAtproto).consumeHandoffCode(code, verifier);
+
+export type { OAuthStateLookup } from '../../adapters/outbound/postgres/atproto-oauth-store.js';
+export type { HandoffEntry } from '../../adapters/outbound/postgres/atproto-oauth-store.js';
+export type {
+    IssuedRefreshToken,
+    RotateResult,
+} from '../../adapters/outbound/postgres/refresh-tokens.js';

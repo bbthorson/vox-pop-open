@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
-import { revokeRefreshTokenFamily } from '../../outbound/firebase/refresh-tokens.js';
+import { revokeRefreshTokenFamily } from '../../../lib/ports/bindings.js';
 import { renewSession } from '../../../lib/identity/issue-session.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { logger } from '../../../lib/logger.js';

@@ -20,6 +20,9 @@
     "backfill:wave2": "tsx scripts/backfill-wave2.ts",
     "backfill:wave2:prod": "DATABASE_URL=\"$(gcloud secrets versions access latest --secret=DATABASE_URL --project=vox-pop-simple)\" GOOGLE_CLOUD_PROJECT=vox-pop-simple tsx scripts/backfill-wave2.ts",
     "verify:wave2:prod": "DATABASE_URL=\"$(gcloud secrets versions access latest --secret=DATABASE_URL --project=vox-pop-simple)\" GOOGLE_CLOUD_PROJECT=vox-pop-simple tsx scripts/verify-wave2.ts",
+    "backfill:wave3": "tsx scripts/backfill-wave3.ts",
+    "backfill:wave3:prod": "DATABASE_URL=\"$(gcloud secrets versions access latest --secret=DATABASE_URL --project=vox-pop-simple)\" GOOGLE_CLOUD_PROJECT=vox-pop-simple tsx scripts/backfill-wave3.ts",
+    "verify:wave3:prod": "DATABASE_URL=\"$(gcloud secrets versions access latest --secret=DATABASE_URL --project=vox-pop-simple)\" GOOGLE_CLOUD_PROJECT=vox-pop-simple tsx scripts/verify-wave3.ts",
     "fix:reply-count:prod": "DATABASE_URL=\"$(gcloud secrets versions access latest --secret=DATABASE_URL --project=vox-pop-simple)\" GOOGLE_CLOUD_PROJECT=vox-pop-simple tsx scripts/fix-reply-count.ts",
     "openapi": "tsx scripts/emit-openapi.ts",
     "openapi:check": "tsx scripts/emit-openapi.ts && git diff --exit-code -- openapi.json"
