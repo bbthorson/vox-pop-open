@@ -29,21 +29,21 @@ that the moment a batch of closes was left in place.
 
 ## What's open
 
-> 🚨 **Drift #10 added 2026-08-17 and it is a LIVE OUTAGE of the core feature, not
-> debt.** `ANTIPHONY_PUBLIC_BASE_URL` is unset on the deployed `antiphony-core-api`
-> service, which Antiphony's own `0.5.0` CHANGELOG declares **required**. Every
-> post view therefore hydrates with **no `embed`**, so no audio is reachable
-> anywhere in the product — downloads 404, players have nothing to play, and the
-> telephony greeting falls back to TTS. **One env var fixes it.** Read that row
-> first.
+> ✅ **Drift #10 — RESOLVED 2026-08-17**, same day it was found. Audio is reachable
+> again; all 8 production replies now carry a playback URL. Kept in this file
+> rather than archived because **the fix took two commands, not one**, and the
+> reason is a trap worth reading before any future Cloud Run env-var change — see
+> that row.
 >
-> **Drift #9, added the same day, is a real defect but currently *masked* by #10**
-> — its own mechanism cannot fire while no embed URL exists at all. Its write-up
-> originally claimed the wrong live symptom; corrected in place.
+> 🔴 **Drift #9 is now LIVE and confirmed by direct observation**, having been
+> masked by #10. Named mp3 downloads are broken: `GET /replies/{id}/download`
+> returns `format: 'original'`, so the composed filename is discarded and the
+> browser names the file from the URL. Its one previously-inferred link is now
+> **verified** — production embeds are proxy-shaped, 8/8. It is the open row to act
+> on, and 4f is its fix.
 >
 > Both were found while writing the 4f retirement runbook. #10 came from doing the
-> authenticated read that #9's write-up flagged as its one unverified link — the
-> inference was wrong, and checking it is what surfaced the outage.
+> authenticated read that #9's write-up flagged as its one unverified link.
 
 Twelve rows, verified against prod or source on 2026-08-05, with § Data export
 re-verified 2026-08-06 (step 1 shipped; its copy-severity claims turned out to be
@@ -144,10 +144,18 @@ decisions** as of 2026-08-05 — the last one (bulk-export scope) was answered
 
 ## Architecture Drift (Code ≠ Theory)
 
-### 10. 🚨 `ANTIPHONY_PUBLIC_BASE_URL` unset — no audio is reachable in production — `[issue]`
+### 10. `ANTIPHONY_PUBLIC_BASE_URL` unset — no audio was reachable in production — ✅ closed 2026-08-17
 
-**Found 2026-08-17 by authenticated read. This is a live outage of the product's
-core feature, and the fix is one environment variable.**
+> **Fixed the day it was found.** Verified after: the `[audio-url]` error stopped,
+> all 8 replies carry `embed.url`, and the audio serves — `HTTP 200`,
+> `audio/mpeg`, 200,664 bytes, `MPEG ADTS layer III 320kbps mono`.
+>
+> **Kept here rather than archived for the trap in § The fix below** — the obvious
+> one-command fix silently did nothing, and the way it reported success is a thing
+> to recognise, not rediscover.
+
+**Found 2026-08-17 by authenticated read. Was a live outage of the product's core
+feature.**
 
 Antiphony's `0.5.0` CHANGELOG declares `ANTIPHONY_PUBLIC_BASE_URL` **required**:
 post views embed a playback URL pointing back at that service, so without it
@@ -181,7 +189,12 @@ Observed, not inferred — every check below was run against production:
 Blobs themselves are fine; this is composition, not storage. Live since
 Antiphony's `0.5.0` deploy, **2026-08-16T21:15**.
 
-**The fix** (in Antiphony's project, so it needs a decision about who runs it):
+### The fix — and why it took two commands
+
+⚠️ **`gcloud run services update` on a traffic-pinned service applies nothing, and
+says it succeeded.** This cost a full round trip and it will do so again.
+
+Step 1, the obvious one:
 
 ```bash
 gcloud run services update antiphony-core-api --region us-east4 \
@@ -189,30 +202,106 @@ gcloud run services update antiphony-core-api --region us-east4 \
   --update-env-vars ANTIPHONY_PUBLIC_BASE_URL=https://api.antiphony.dev
 ```
 
-It should also be set in Antiphony's deploy config so the next deploy does not
-silently drop it again, and the "required" claim deserves a startup assertion
-rather than a per-hydration warning — a required var whose absence only degrades
-is how this survived a day unnoticed. Both belong in that repo.
+It reported `revision [antiphony-core-api-00042-hel] has been deployed and is
+serving 100 percent of traffic` — which **reads as confirmation and is the
+opposite.** `00042-hel` was the *old* revision, created the previous day and
+without the var. The new revision (`00022-zsn`, and note the counter is lower, so
+the name is no guide to recency) was created, went `Ready`, and received **0%**.
 
-⚠️ **This also un-masks Drift #9.** Once embeds return, downloads will resolve
-`format: 'original'` rather than 404 — because the rendition service rejects the
-proxy-shaped URL. Named mp3 downloads need #9 too.
+The cause: the service's traffic was pinned to a named revision rather than
+following latest.
 
-> Notable as a process point: this was found by verifying the one link in #9's
-> write-up that was marked *inferred rather than observed*. The inference was
-> wrong, and the thing behind it was worse than the finding it supported.
+```bash
+gcloud run services describe antiphony-core-api --region us-east4 \
+  --project antiphony-core --format='value(spec.traffic)'
+# {'percent': 100, 'revisionName': 'antiphony-core-api-00042-hel'}   ← pinned
+# A healthy service reads: {'percent': 100, 'latestRevision': True}
+```
 
-### 9. `apps/audio-rendition` rejects every request it now receives — latent, masked by #10 — `[issue]`
+Step 2, which actually shipped it:
+
+```bash
+gcloud run services update-traffic antiphony-core-api --region us-east4 \
+  --project antiphony-core --to-latest
+```
+
+**How to tell, without guessing.** `spec.template` is *intent*; the serving
+revision is *reality*, and on a pinned service they diverge silently. Check the
+revision, never the service:
+
+```bash
+gcloud run revisions describe "$(gcloud run services describe <svc> --region <r> \
+  --project <p> --format='value(status.traffic[0].revisionName)')" \
+  --region <r> --project <p> --format='json(spec.containers[0].env)'
+```
+
+Or skip inspection entirely and assert on behaviour — here, that the `[audio-url]`
+error stopped firing. That is what caught it: the error kept appearing on the
+serving revision *after* a deploy that claimed success.
+
+> **Wider consequence, and a reason to look:** a pinned service ignores every
+> future env-var **and image** change. Antiphony's `deploy.yml` may have been
+> silently no-op'ing for as long as the pin has been there — which would be a
+> second explanation for `api.antiphony.dev` sitting on an old sha, alongside the
+> missing `CLOUDFLARE_API_TOKEN`. Worth checking in that repo.
+
+Two follow-ups still belong in Antiphony: set the var in its deploy config so a
+future deploy cannot drop it, and **assert required vars at startup** instead of
+warning per hydration. A required var whose absence merely degrades is exactly how
+this survived a day unnoticed.
+
+⚠️ **This un-masked Drift #9**, as predicted — see that row, now confirmed live.
+
+### 9. `apps/audio-rendition` rejects every request it receives — LIVE, named mp3 downloads broken — `[issue]`
 
 **Found and reproduced 2026-08-17.** Literal drift: the code's allowlist outlived
 the input shape.
 
-> ⚠️ **Corrected same day.** This row first claimed the mismatch was the *live*
-> cause of degraded downloads. It is not — **Drift #10 sits upstream of it.** With
-> no `embed` on any post view, the download route 404s on "no audio" before any
-> rendition URL is built, so this defect is real but **cannot currently fire.** The
-> `400`s below are measured directly against the service; what was wrong was the
-> claim about what users experience today. Fixing #10 un-masks this one.
+> **Status went inferred → masked → confirmed live, all on 2026-08-17.** Worth
+> keeping the sequence visible, because two of the three were wrong about
+> something:
+>
+> 1. First written as the live cause of degraded downloads, on an **inferred**
+>    premise about the embed URL's shape.
+> 2. Corrected to **latent and masked** once the authenticated read showed no post
+>    carried an embed at all (Drift #10) — the route 404s before building a
+>    rendition URL.
+> 3. Now **confirmed live**, with #10 fixed. Nothing about the mechanism was ever
+>    wrong; the claims about what users experienced were, twice.
+
+**The premise is no longer inferred.** All 8 production replies carry proxy-shaped
+embeds, 0 signed-GCS:
+
+```
+https://api.antiphony.dev/api/v1/audio?url=blobs%2Fvoxpop%2Fbafkrei…
+```
+
+**And the failure is observed, not predicted** — `vox-pop-api` logs, on a real
+download:
+
+```
+[rendition] probe failed; download falls back to the raw blob    status: 400
+```
+
+`GET /replies/{id}/download` returns `200` with:
+
+```json
+{ "url": "https://api.antiphony.dev/api/v1/audio?url=blobs%2Fvoxpop%2F…",
+  "filename": "bbthorson-help-me-make-voxpop-amazing-bbthorson.mp3",
+  "format": "original" }
+```
+
+The filename is composed correctly and then **discarded**: on `original` the
+client gets the upstream URL directly, no `/api/v1/media/{token}`, and `download`
+on an anchor is ignored cross-origin — so the browser names the file from the URL.
+That is precisely the regression step 4e exists to prevent, reached by a route 4e
+did not cover.
+
+> One nuance the observed bytes surfaced: this reply's canonical blob is *already*
+> a real mp3 (`audio/mpeg`, 320kbps mono — a Twilio voicemail), so `original` costs
+> only the **name** here, not the format. Web replies recorded via `MediaRecorder`
+> are webm/opus, where it costs both. Do not generalise from one phone-origin
+> reply when judging severity.
 
 `parseSourceUrl` accepts only `storage.googleapis.com` with a
 `/<bucket>/blobs/<collection>/<cid>` path (`ALLOWED_SOURCE_HOSTS`). Since
@@ -225,15 +314,13 @@ Measured against the deployed revision `e384ea3`, on both `GET` and the `HEAD`
 that `isRenditionReady` probes with. Repro in
 [that app's README](../apps/audio-rendition/README.md#-it-is-deployed-but-no-longer-serving--found-2026-08-17).
 
-**What it will cause once Drift #10 is fixed** — both callers fail safe, so it
-degrades rather than errors:
+**Current impact** — both callers fail safe, so it degrades rather than errors,
+which is why it needed looking for:
 
-| Consumer | Will degrade to |
-|---|---|
-| `vox-pop-api` reply download | `format: 'original'` — a webm/opus file named after its CID, on every reply |
-| `vox-pop-telephony` greeting | Twilio TTS speaking the prompt **title** instead of the creator's recorded voice |
-
-Today both are already broken by #10, for a different reason and one step earlier.
+| Consumer | Degraded to | Verified |
+|---|---|---|
+| `vox-pop-api` reply download | `format: 'original'` — correct filename composed then discarded; browser names it from the URL | ✅ observed |
+| `vox-pop-telephony` greeting | TTS speaks the prompt **title** instead of the creator's recording | inferred from `resolvePromptAudio`; needs a real call to confirm |
 
 **The fix is already merged and dark**, which is the unusual part: flip
 `ANTIPHONY_RENDITIONS=true` on `vox-pop-api` (#898) and `vox-pop-telephony`
@@ -248,13 +335,10 @@ service to unwrap a proxy URL is real work on a component being deleted. Gates a
 ordering: the README's
 [§ Retirement (step 4f)](../apps/audio-rendition/README.md#retirement-step-4f).
 
-> ✅ **The unverified link was checked** (2026-08-17, authenticated read as
-> `bbthorson`) and the inference was **wrong**: no production post carries an
-> `embed.url` of any shape, because of Drift #10. So the shape this row assumes is
-> what embeds *will* have once #10 is fixed — which follows from
-> `audioPlaybackUrl`, and is now the only part still inferred rather than observed.
-> Re-check it after #10 lands; that read is one command and it is how this row gets
-> closed or rewritten.
+> ✅ **Nothing in this row is inferred any more** — the embed shape, the `400`, and
+> the `format: 'original'` response were all read off production on 2026-08-17
+> after #10 was fixed. The one remaining unobserved claim is the telephony row in
+> the table above, which needs a real call.
 
 ### 1. Direct Firebase imports in `functions/` outside the adapter layer — parked — `[issue]`
 

@@ -83,26 +83,25 @@ degrades rather than errors:
 | `vox-pop-api` download | `format: 'original'` on every reply — a webm/opus file named after its CID. Exactly the outcome step 4e exists to prevent, arrived at by a different route. |
 | `vox-pop-telephony` | `resolvePromptAudio` returns null, so the greeting degrades to Twilio TTS speaking the prompt **title** instead of the creator's recorded voice. No static. |
 
-> 🚨 **Corrected 2026-08-17, hours later: this is not what users experience today,
-> because something worse sits upstream.** `ANTIPHONY_PUBLIC_BASE_URL` is unset on
-> the deployed `antiphony-core-api`, which Antiphony's own `0.5.0` CHANGELOG
-> declares **required** — so `audioPlaybackUrl` returns null and **every post view
-> hydrates with no `embed` at all.**
+> ✅ **Confirmed live 2026-08-17.** Briefly masked by a worse upstream break
+> (`ANTIPHONY_PUBLIC_BASE_URL` unset on `antiphony-core-api`, which suppressed
+> every post's `embed` and made downloads `404` before a rendition URL was ever
+> built). That is fixed; this is now the live defect, and every claim above is
+> observed rather than inferred:
 >
-> Verified by authenticated read: `GET /replies/{id}/download` on a real reply
-> answers **`404 "This reply has no audio to download"`**, and 8/8 replies and 3/3
-> prompts carry no audio URL of any shape. The download route bails on `!sourceUrl`
-> long before a rendition URL is built.
+> - production embeds are proxy-shaped, **8/8** replies, 0 signed-GCS
+> - `vox-pop-api` logs, on a real download:
+>   `[rendition] probe failed; download falls back to the raw blob  status: 400`
+> - `GET /replies/{id}/download` → `200`, `format: 'original'`, with the filename
+>   composed correctly and then discarded (on `original` the client gets the
+>   upstream URL, and `download` on an anchor is ignored cross-origin)
 >
-> So the `400`s above are **real and measured, but currently unreachable** — a
-> latent defect, not the live symptom. Fixing the env var un-masks them, at which
-> point downloads go from `404` to `original` and this section describes reality.
-> Tracked as **Drift #10** (root cause) and **#9** (this) in
+> Tracked as **Drift #9**, with the resolved root cause as **#10**, in
 > [`docs/tech-debt.md`](../../docs/tech-debt.md#architecture-drift-code--theory).
 >
-> **What that means for retirement:** nothing about the gates changes, but do not
-> use "downloads currently work" as a baseline for anything — they do not, for a
-> reason that has nothing to do with this service.
+> **For retirement:** the gates are unchanged, but note that "named mp3 downloads
+> work today" is false — 4f is what fixes them, which makes it a bug fix and not
+> only a migration step.
 
 **This reframes gate 1 below.** Flipping `ANTIPHONY_RENDITIONS=true` on
 `vox-pop-api` is not merely a migration step that swaps one working provider for

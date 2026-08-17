@@ -438,28 +438,30 @@ hard block.
    > [that app's README](../../apps/audio-rendition/README.md#retirement-step-4f)
    > — read it before touching either env var.
    >
-   > 🚨 **Neither consumer can currently reach it, and the reason is upstream of
-   > everything in this section.** Verified 2026-08-17 by authenticated read:
-   > `ANTIPHONY_PUBLIC_BASE_URL` is **unset** on the deployed `antiphony-core-api`,
-   > which Antiphony's `0.5.0` CHANGELOG declares *required*. So `audioPlaybackUrl`
-   > returns null and **every post view hydrates with no `embed`** — no audio is
-   > reachable anywhere in the product. `GET /replies/{id}/download` answers
-   > `404 "This reply has no audio to download"`; 8/8 replies and 3/3 prompts carry
-   > no audio URL. One env var fixes it — **Drift #10** in
+   > 🔴 **It is deployed, but it rejects everything both consumers send it.**
+   > `parseSourceUrl` allowlists `storage.googleapis.com` with a
+   > `/<bucket>/blobs/…` path, while `AudioEmbedView.url` is now Antiphony's **audio
+   > proxy** — a host it refuses, with the blob in a query parameter. Measured
+   > `400 Invalid src` on the deployed revision, on both `GET` and the `HEAD` that
+   > `isRenditionReady` probes with, and confirmed in `vox-pop-api`'s own logs on a
+   > real download. Named mp3 downloads are therefore broken: the route returns
+   > `format: 'original'`, and the correctly-composed filename is discarded because
+   > `download` on an anchor is ignored cross-origin. **Drift #9** in
    > [`docs/tech-debt.md`](../../docs/tech-debt.md).
    >
-   > 🔴 **And a second, latent defect behind it.** `parseSourceUrl` allowlists
-   > `storage.googleapis.com` with a `/<bucket>/blobs/…` path, while
-   > `AudioEmbedView.url` is now Antiphony's **audio proxy** — a host it refuses,
-   > with the blob in a query parameter. Measured `400 Invalid src` on the deployed
-   > revision, on both `GET` and the `HEAD` `isRenditionReady` probes with. Real,
-   > but unreachable while there is no embed URL at all (Drift #9).
+   > This **reframes the flip below as a bug fix rather than a provider swap**:
+   > there is no working mp3 path to preserve, so "soak the old provider first" is
+   > moot, and `--remove-env-vars` rolls back to a broken floor rather than to a
+   > good state.
    >
-   > Once the env var lands, downloads go from `404` to `format: 'original'` and
-   > that second defect becomes the live blocker for named mp3s. Which **reframes
-   > the flip below as a bug fix rather than a provider swap**: there is no working
-   > mp3 path to preserve, so "soak the old provider first" is moot, and
-   > `--remove-env-vars` rolls back to a broken floor rather than to a good state.
+   > ✅ *A worse upstream break masked all of this for a day and is now fixed:*
+   > `ANTIPHONY_PUBLIC_BASE_URL` was unset on `antiphony-core-api`, suppressing every
+   > post's `embed` so that no audio was reachable anywhere and downloads `404`d
+   > before a rendition URL was built (**Drift #10**, closed 2026-08-17). Two
+   > commands, not one — the env-var update landed on a revision that received no
+   > traffic, because the service was pinned. That trap is written up in the #10 row
+   > and is worth reading before any Cloud Run env-var change.
+   >
    > Full analysis and repro: the README's
    > [§ It is deployed but no longer serving](../../apps/audio-rendition/README.md#-it-is-deployed-but-no-longer-serving--found-2026-08-17).
 
