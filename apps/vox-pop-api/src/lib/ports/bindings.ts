@@ -225,18 +225,37 @@ function pick<T>(postgres: T, firebase: T): T {
  * Called from `index.ts`. Without it the two configurations are
  * indistinguishable from the outside for as long as nothing goes wrong, which
  * is the worst property a migration switch can have.
+ *
+ * ## The wave list is gone, because it was wrong three times running
+ *
+ * This line used to enumerate which waves were on the switch — `waves: [1, 2]`,
+ * then `[1, 2, 3, 4]`. Wave 3 shipped without updating it, so a Wave 3 service
+ * announced "Wave 1+2". Wave 4 corrected it and added a comment saying to keep
+ * it current. Phase 4a then put three more stores on the same switch and broke
+ * it again within the hour.
+ *
+ * Three failures is enough to conclude the field was not maintainable by
+ * intention. It is also the *runbook's* line — the one thing operators are told
+ * to trust over the spec — so being confidently wrong there is worse than being
+ * silent.
+ *
+ * The value it was reaching for is already published, exactly and without
+ * hand-maintenance: **`GET /health` returns the deployed commit sha.** "Which
+ * adapters are on the switch" is a property of a commit, and the sha names the
+ * commit. Duplicating a derived answer badly, next to a source that answers it
+ * precisely, is the whole mistake.
+ *
+ * So this reports the one thing it can know from runtime state and nothing else
+ * can tell you: **which store the process is actually reading and writing.**
+ * That is what "did the secret mount?" means, and it cannot go stale.
  */
 export function logSelectedStore(): void {
     const store = selectedStore();
     logger.info(
-        // The wave list is not decoration. Wave 3 shipped without updating this
-        // line, so a service running Wave 3 code announced "Wave 1+2" at
-        // startup — and this line is the thing the runbook says to trust over
-        // the spec. Keep it current with what the file below actually switches.
-        { store, waves: [1, 2, 3, 4] },
+        { store },
         store === 'postgres'
-            ? '[bindings] Wave 1–4 adapters are reading and writing Postgres'
-            : '[bindings] DATABASE_URL is unset — Wave 1–4 adapters are still on Firebase',
+            ? '[bindings] every migrated adapter is reading and writing Postgres'
+            : '[bindings] DATABASE_URL is unset — every migrated adapter is still on Firebase',
     );
 }
 

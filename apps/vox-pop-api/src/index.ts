@@ -24,13 +24,17 @@ import { logSelectedStore } from './lib/ports/bindings.js';
 assertProductionKeyConfigured();
 
 /**
- * Say which store the Wave 1 adapters selected.
+ * Say which store the migrated adapters selected.
  *
  * Not a guard — running on Firebase is a legitimate state throughout Phase C
  * (`specs/future/cloudflare-migration.md` § 6). But the two configurations are
  * indistinguishable from outside for as long as nothing goes wrong, and "did
  * the secret actually mount?" should be answerable from the logs rather than by
  * inspecting a revision.
+ *
+ * Deliberately says nothing about *which* adapters. `/health` returns the
+ * deployed sha, and which adapters a commit switches is a property of that
+ * commit — see `logSelectedStore` for why enumerating them here stopped.
  */
 logSelectedStore();
 
