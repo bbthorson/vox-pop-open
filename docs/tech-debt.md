@@ -359,7 +359,7 @@ which is why it needed looking for:
 | Consumer | Degraded to | Verified |
 |---|---|---|
 | `vox-pop-api` reply download | `format: 'original'` — correct filename composed then discarded; browser names it from the URL | ✅ observed |
-| `vox-pop-telephony` greeting | TTS speaks the prompt **title** instead of the creator's recording | inferred from `resolvePromptAudio`; needs a real call to confirm |
+| `vox-pop-telephony` greeting | TTS speaks the prompt **title** instead of the creator's recording | ✅ observed — test call 2026-08-17T21:14:39 |
 
 **The fix is already merged and dark**, which is the unusual part: flip
 `ANTIPHONY_RENDITIONS=true` on `vox-pop-api` (#898) and `vox-pop-telephony`
@@ -374,10 +374,25 @@ service to unwrap a proxy URL is real work on a component being deleted. Gates a
 ordering: the README's
 [§ Retirement (step 4f)](../apps/audio-rendition/README.md#retirement-step-4f).
 
-> ✅ **Nothing in this row is inferred any more** — the embed shape, the `400`, and
-> the `format: 'original'` response were all read off production on 2026-08-17
-> after #10 was fixed. The one remaining unobserved claim is the telephony row in
-> the table above, which needs a real call.
+> ✅ **Nothing in this row is inferred any more.** The embed shape, the `400`, and
+> the `format: 'original'` response were read off production on 2026-08-17, and the
+> telephony half was closed by a **test call at 21:14:39** — this service logged
+> `HEAD → 400` and `[audioRendition] rejected source` at 21:14:38.99, a fraction of
+> a second before the call connected, so the greeting fell back to TTS.
+>
+> ⚠️ **The flip that fixes the telephony half is NOT a `gcloud` command.** Twilio's
+> voice webhook points at the **Worker**
+> (`vox-pop-telephony.bbthorson.workers.dev/webhooks/sip`), so the Cloud Run
+> `vox-pop-telephony` service serves no live calls. `ANTIPHONY_RENDITIONS` has to
+> be a committed var in `apps/telephony/wrangler.jsonc` plus a `wrangler deploy`,
+> and the rollback is a second commit and deploy rather than one command.
+>
+> This was wrong in three places until 2026-08-17 — the 4f runbook,
+> `deploy-telephony.yml`'s header, and a `wrangler.jsonc` comment asserting the
+> Cloud Run services were "what Twilio reaches today". All three were correct when
+> written and went stale at the repoint; all three are now corrected. Worth noting
+> as a pattern: **each was a claim about which deployable is live, and none of them
+> failed loudly when it stopped being true.**
 
 ### 1. Direct Firebase imports in `functions/` outside the adapter layer — parked — `[issue]`
 

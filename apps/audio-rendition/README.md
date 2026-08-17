@@ -244,17 +244,44 @@ command.
 
    Rollback: `--remove-env-vars ANTIPHONY_RENDITIONS`
 
-2. **Telephony** (needs gates 1 **and** 2):
-   ```bash
-   gcloud run services update vox-pop-telephony --region us-east4 \
-     --update-env-vars ANTIPHONY_RENDITIONS=true
+2. **Telephony** (needs gates 1 **and** 2) — ⚠️ **not a `gcloud` command.**
+
+   Twilio's voice webhook points at the **Worker**
+   (`vox-pop-telephony.bbthorson.workers.dev/webhooks/sip`), so the Cloud Run
+   `vox-pop-telephony` service serves no live calls. Flipping the flag there
+   reports success and changes nothing a caller hears. The flip is a committed var
+   plus a Worker deploy:
+
+   ```jsonc
+   // apps/telephony/wrangler.jsonc → "vars"
+   "ANTIPHONY_RENDITIONS": "true"
    ```
-   Verify by placing a real call and listening to the prompt playback. Static or
-   silence means roll back immediately.
 
-   Rollback: `--remove-env-vars ANTIPHONY_RENDITIONS`
+   ```bash
+   npx wrangler deploy -c apps/telephony/wrangler.jsonc
+   ```
 
-Only the exact string `true` counts in both services — `1`, `yes`, and `TRUE` all
+   Verify by placing a real call and listening to the prompt playback. Cross-check
+   against this service's logs — a `HEAD → 400 [audioRendition] rejected source`
+   means the Worker is still asking the old provider, so the deploy did not take:
+
+   ```bash
+   gcloud logging read 'resource.labels.service_name="vox-pop-audio-rendition"' \
+     --project vox-pop-simple --freshness=15m --limit=20
+   ```
+
+   Static or silence means roll back. **Rollback is a second commit and deploy, not
+   one command** — remove the var and `wrangler deploy` again. Budget for that
+   before flipping a live call path; it is the one asymmetry between the two flips,
+   and it is on the riskier one.
+
+   > The Worker is deployed **by hand** — its `/health` reports `sha: "dev"`,
+   > `deployedAt: null`, because `deploy-telephony.yml` deploys the Cloud Run
+   > service instead. So "merged" carries even less than usual here: confirm the
+   > running Worker contains the code you think it does before drawing conclusions
+   > from a test call.
+
+Only the exact string `true` counts on either side — `1`, `yes`, and `TRUE` all
 read as "not set", because a half-set flag must not half-cut-over.
 
 ### The legacy-source question, and why it dissolves

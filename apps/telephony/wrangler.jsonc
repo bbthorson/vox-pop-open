@@ -83,12 +83,38 @@
         // the extracted `vox-pop-audio-rendition` Cloud Run service in
         // us-east4 (#884, Phase A step 3 — § 9's ffmpeg decision).
         //
-        // The old function is still running and still serves identical bytes;
-        // it is the rollback path, so reverting this value is the whole undo.
-        // It gets deleted only after `functions/` does. The live Cloud Run
-        // services (vox-pop-api, vox-pop-telephony) were repointed at the same
-        // time — they, not this Worker, are what Twilio reaches today.
+        // ⚠️ This Worker IS what Twilio reaches. The line that used to sit here
+        // said the Cloud Run services were "what Twilio reaches today" — true when
+        // written, stale since the repoint. `TELEPHONY_PUBLIC_BASE_URL` above is
+        // already the workers.dev origin, which is the tell.
+        //
+        // Verified 2026-08-17 against the Twilio console: the number's voice_url is
+        // `https://vox-pop-telephony.bbthorson.workers.dev/webhooks/sip`, and a test
+        // call at 21:14:39 produced a `HEAD → 400 [audioRendition] rejected source`
+        // on the service below at 21:14:38.99. So this value is live, and it is
+        // currently **broken**: `parseSourceUrl` there allowlists
+        // `storage.googleapis.com`, while the URL we now pass is Antiphony's audio
+        // proxy. Greetings therefore fall back to Twilio TTS reading the prompt
+        // title. Tracked as Drift #9 in docs/tech-debt.md; the fix is the flag
+        // below, not a change to this URL.
         "TELEPHONY_AUDIO_FUNCTION_URL": "https://vox-pop-audio-rendition-sfvude7xuq-uk.a.run.app",
+
+        // ── ANTIPHONY_RENDITIONS is deliberately ABSENT ──────────────────────
+        // Adding it with the value "true" is the step-4f cutover: the IVR then
+        // fetches `<Play>` audio from Antiphony's `?format=mp3` instead of the
+        // service above, which fixes Drift #9. Absent means off, which is why
+        // landing it dark took no entry here at all.
+        //
+        // Note this is a var in a committed file, NOT a Cloud Run env var, so the
+        // flip is a commit plus `wrangler deploy` and the undo is the same again —
+        // there is no one-command rollback on this path. `deploy-telephony.yml`'s
+        // header describes the Cloud Run flip; that service serves no live calls.
+        //
+        // DO NOT add it until Antiphony serves `format` — check by behaviour:
+        //   curl -s -o /dev/null -w '%{http_code}\n' \
+        //     'https://api.antiphony.dev/api/v1/audio?url=blobs/voxpop/nope&format=notareal'
+        //   404 = format ignored (would serve webm as static). 400 = supported.
+        // Full gates: apps/audio-rendition/README.md § Retirement (step 4f).
 
         "LOG_LEVEL": "info",
 

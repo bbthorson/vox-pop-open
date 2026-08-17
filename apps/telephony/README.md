@@ -140,11 +140,28 @@ deploy can't clobber them. The workflow stamps only `COMMIT_SHA` /
 
 Twilio's console webhook URLs point at this service's Cloud Run origin.
 
-### Cloudflare Workers (Phase B — deployed to `workers.dev`, Twilio not repointed)
+### Cloudflare Workers (Phase B — LIVE; the Worker serves Twilio)
+
+> **The Worker is the live path**, verified against the Twilio console 2026-08-17:
+> `+1 262 810 3616` has
+> `voice_url = https://vox-pop-telephony.bbthorson.workers.dev/webhooks/sip`, and a
+> test call at 21:14:39 reached it. The heading here said "Twilio not repointed"
+> until then — correct when written, stale at the repoint, and it misled a 4f
+> planning pass into aiming a config flip at the Cloud Run service.
+>
+> Two things that follow, both easy to get wrong:
+>
+> - **Config changes must target this Worker.** Vars live in the committed
+>   `wrangler.jsonc`, so a change is a commit plus `npm run deploy:cf`, and the
+>   undo is the same again — there is no one-command env flip or rollback here, and
+>   `gcloud run services update vox-pop-telephony` affects nothing a caller hears.
+> - **No workflow deploys this.** `/health` reports `sha: "dev"`,
+>   `deployedAt: null`; `deploy-telephony.yml` deploys the Cloud Run standby
+>   instead. A merged PR is not running code until someone deploys the Worker.
 
 This service also builds and runs as a Cloudflare Worker. Entry is
 [`src/worker.ts`](src/worker.ts), config is [`wrangler.jsonc`](wrangler.jsonc);
-`src/index.ts` + `Dockerfile.telephony` stay as the rollback path. This is
+`src/index.ts` + `Dockerfile.telephony` stay as the standby path. This is
 Phase B of [`specs/future/cloudflare-migration.md`](../../specs/future/cloudflare-migration.md)
 — telephony goes first precisely because it holds no data, so it proves
 Hono-on-workerd against real Twilio traffic before Phase C bets Neon on it.

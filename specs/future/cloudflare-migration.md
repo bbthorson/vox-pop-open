@@ -5,9 +5,10 @@ last_validated: 2026-08-15
 
 # Firebase → Cloudflare: leaving Google, in the order that makes it cheap
 
-> **Status:** Partly built. **Phase A steps 1–2 are done, and Phase B is
-> deployed** to `workers.dev` but carries no traffic — Twilio still points at
-> Cloud Run (see its section). Phase A step 3 is the ffmpeg question in § 9. The decisions in § 1 are made; the mappings in § 5–6 are a
+> **Status:** Partly built. **Phase A steps 1–2 are done, and Phase B is live** —
+> the Worker on `workers.dev` serves Twilio's voice webhook, verified against the
+> Twilio console 2026-08-17. The Cloud Run service is the standby, not the live
+> path (see its section). Phase A step 3 is the ffmpeg question in § 9. The decisions in § 1 are made; the mappings in § 5–6 are a
 > first pass that has been checked against the tree but not executed against a
 > database.
 >
@@ -585,7 +586,7 @@ runs `7fe7112f` (= master) because it was pushed by hand while Actions is
 blocked. Anything merged after that is unshipped again until someone repeats the
 manual deploy — so keep checking `/health`, and see the warning below.
 
-### Phase B — telephony to a Worker (days) — **deployed 2026-08-15, Twilio not repointed**
+### Phase B — telephony to a Worker (days) — **deployed 2026-08-15; Twilio repointed, verified 2026-08-17**
 
 Nothing blocked this. `apps/telephony` was already Firebase-free by ESLint rule
 and has four runtime dependencies.
@@ -619,11 +620,26 @@ and lint all pass on the Node path.
 
 **Deployed 2026-08-15** to `https://vox-pop-telephony.bbthorson.workers.dev`
 (version `b38fbc6f`, 536 KiB gzipped, 49 ms startup), with all four secrets set.
-It carries **no traffic** — Twilio still points at Cloud Run, which
-`deploy-telephony.yml` keeps current as the rollback path.
+**It carries the live traffic.** Twilio's number `+1 262 810 3616` has
+`voice_url = https://vox-pop-telephony.bbthorson.workers.dev/webhooks/sip`,
+verified against the Twilio console 2026-08-17 and corroborated by a test call at
+21:14:39 that reached it. `TELEPHONY_PUBLIC_BASE_URL` in `wrangler.jsonc` is the
+workers.dev origin to match, which is required for signature validation, not
+cosmetic.
+
+`deploy-telephony.yml` keeps the **Cloud Run** service current, which is now the
+standby rather than the live path — so that workflow deploys the thing Twilio does
+*not* call. Two consequences, both of which cost a wrong turn on 2026-08-17:
+
+- **Config flips must target the Worker.** `ANTIPHONY_RENDITIONS` is a committed
+  var in `wrangler.jsonc` plus a `wrangler deploy`; a `gcloud run services update`
+  on `vox-pop-telephony` reports success and changes nothing a caller hears.
+- **The Worker is hand-deployed.** Its `/health` reports `sha: "dev"` and
+  `deployedAt: null` because no workflow deploys it, so a merged PR is not
+  running code until someone runs `wrangler deploy`.
 
 Of the two traps written up in
-[`apps/telephony/README.md`](../../apps/telephony/README.md#cloudflare-workers-phase-b--deployed-to-workersdev-twilio-not-repointed),
+[`apps/telephony/README.md`](../../apps/telephony/README.md#cloudflare-workers-phase-b--live-the-worker-serves-twilio),
 one is closed and one is now the gate:
 
 - **Build identity — closed in code.** `deploy:cf` passes

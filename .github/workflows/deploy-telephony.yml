@@ -24,16 +24,26 @@ name: Deploy Telephony (Cloud Run)
 #
 # ── Moving mp3 renditions to Antiphony ────────────────────────────────────────
 # `ANTIPHONY_RENDITIONS=true` makes the IVR fetch `<Play>` audio from Antiphony's
-# own audio route (`?format=mp3`) instead of apps/audio-rendition. Because vars
-# live on the service rather than here, that cutover is one command with a
-# one-command undo, and needs no deploy:
+# own audio route (`?format=mp3`) instead of apps/audio-rendition.
 #
-#     gcloud run services update vox-pop-telephony --region us-east4 \
-#       --update-env-vars ANTIPHONY_RENDITIONS=true
+# ⚠️ THIS WORKFLOW IS NOT WHERE THAT CUTOVER HAPPENS. Twilio's voice webhook
+# points at the **Worker** (`vox-pop-telephony.bbthorson.workers.dev/webhooks/sip`,
+# verified against the Twilio console 2026-08-17), so the Cloud Run service this
+# workflow deploys serves no live calls. Setting the var here — or on that service
+# — reports success and changes nothing a caller hears.
 #
-#     # rollback
-#     gcloud run services update vox-pop-telephony --region us-east4 \
-#       --remove-env-vars ANTIPHONY_RENDITIONS
+# The cutover is a `wrangler.jsonc` var plus a Worker deploy:
+#
+#     # in apps/telephony/wrangler.jsonc, add to "vars":
+#     "ANTIPHONY_RENDITIONS": "true"
+#     npx wrangler deploy -c apps/telephony/wrangler.jsonc
+#
+#     # rollback: remove the var and deploy again — NOT one command, and not
+#     # instant. Budget for that before flipping a live call path.
+#
+# An earlier revision of this comment described the Cloud Run flip as "one
+# command with a one-command undo". That was true of the deployable Twilio used
+# to reach, and is the reason the claim survived: it was correct when written.
 #
 # DO NOT set it until Antiphony can serve it. As of 2026-08-17 api.antiphony.dev
 # still answers from an older Cloud Run revision with no `format` support at all
