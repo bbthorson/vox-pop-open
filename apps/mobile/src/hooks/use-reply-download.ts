@@ -8,17 +8,18 @@ import * as inbox from '@/services/inbox';
  * ## Two steps, because the URL and the authorization are separate problems
  *
  * `GET /replies/{id}/download` is bearer-authenticated and returns a URL that
- * is not: an mp3 rendition (or, failing that, the raw stored blob) behind a
- * signed link that carries its own credentials in the query string. So the
- * request goes through `apiClient` like every other authenticated read, and the
- * URL it hands back is what actually gets fetched. Web does the same two-step
- * for the same reason — there, because an `<a href>` cannot carry a bearer.
+ * is not: an mp3 rendition (or, failing that, the raw stored blob) behind a link
+ * that carries its own credential — for the rendition, a token in the path
+ * scoped to that one reply and good for five minutes. So the request goes
+ * through `apiClient` like every other authenticated read, and the URL it hands
+ * back is what actually gets fetched. Web does the same two-step for the same
+ * reason — there, because an `<a href>` cannot carry a bearer.
  *
  * ## Why the OS fetches it, and not `expo-file-system`
  *
  * The second step hands the resolved URL to Android via `Linking.openURL`. The
- * response carries `Content-Disposition: attachment` with the filename the
- * route built (`show-prompt-caller.mp3`), so the system download manager saves
+ * response carries `Content-Disposition: attachment` with the filename the BFF
+ * built (`show-prompt-caller.mp3`), so the system download manager saves
  * it under that name, into shared **Downloads**, with a notification and an
  * entry in Files — the place a creator (or Drive, or a DAW, or an email
  * attachment picker) can actually reach it.

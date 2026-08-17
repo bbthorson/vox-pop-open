@@ -11,6 +11,7 @@ import { resolvePendingEmbed, consumePendingUpload } from '../../../lib/pending-
 import { assertViewerOwnsThreadRoot, loadOwnedThreadContext, type OwnershipResult } from '../../../lib/reply-ownership.js';
 import { resolveReplierIdentities } from '../../../lib/reply-identity.js';
 import { buildRenditionDownloadUrl, isRenditionReady } from '../../../lib/audio-rendition.js';
+import { mintMediaToken, mediaDownloadUrl } from '../../../lib/media-token.js';
 import { buildAudioDownloadFilename } from 'shared/utils';
 import { replyAppEnrichmentService } from '../../../lib/ports/bindings.js';
 import type { ReplyAppEnrichmentUpdate } from '@vox-pop/hosted/ports/reply-app-enrichment-dependencies';
@@ -732,7 +733,15 @@ app.openapi(unreadRoute, async (c) => {
 // ---------------------------------------------------------------------------
 
 const DownloadResponseSchema = z.object({
-    /** Where the browser should fetch the audio from. */
+    /**
+     * Where the client should fetch the audio from.
+     *
+     * On `mp3`, a `/api/v1/media/{token}` URL on this service — it streams the
+     * rendition and sets `Content-Disposition`. On `original`, the stored blob
+     * directly. Either way it carries whatever credential it needs in the URL,
+     * because neither consumer can attach a bearer: web builds an `<a href>` and
+     * mobile hands the URL to the OS download manager.
+     */
     url: httpsUrl(),
     /** The name the download should land under, e.g. `my-show-best-take-alice.mp3`. */
     filename: z.string(),
@@ -750,13 +759,16 @@ const downloadRoute = createAppRoute({
         'Returns the URL and filename the dashboard should download a reply under. Replies are recorded by ' +
         "`MediaRecorder`, so the stored blob is webm/opus named after its content address — a format Premiere, " +
         'Pro Tools, and Logic cannot import, under a name no creator can find again. This resolves an mp3 ' +
-        'rendition (transcoded and cached by the `audioRendition` Cloud Function; the canonical blob is never ' +
-        're-encoded, because its CID is the atproto blob ref) served as an attachment named ' +
+        'rendition (transcoded and cached upstream; the canonical blob is never re-encoded, because its CID is ' +
+        'the atproto blob ref) and returns a `/api/v1/media/{token}` URL that streams it as an attachment named ' +
         '`show-prompt-replier.mp3`.\n\n' +
+        '**Two steps because the fetch cannot carry a bearer.** This call is bearer-authenticated; the URL it ' +
+        'returns is not, and does not need to be — it carries a short-lived token scoped to this one reply. That ' +
+        'is what lets an `<a href>` (web) or an OS download manager (mobile) fetch the bytes at all.\n\n' +
         'Author-tier: only the PROMPT owner may download, same actor as the notes/status/read writers. Degrades ' +
-        'rather than fails — if no rendition service is configured, or the transcode fails, the response carries ' +
-        "the raw stored URL with `format: 'original'` (the browser then names it from the URL, since `download` " +
-        'is ignored cross-origin).',
+        'rather than fails — if no rendition provider is configured, or the transcode fails, the response carries ' +
+        "the raw stored URL with `format: 'original'` and no token (the client then names it from the URL, since " +
+        '`download` on an anchor is ignored cross-origin).',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
     request: { params: PostIdParamSchema },
     responses: {
@@ -804,14 +816,28 @@ app.openapi(downloadRoute, async (c) => {
 
     const renditionUrl = buildRenditionDownloadUrl(sourceUrl, filename);
     // Probing (rather than optimistically returning the URL) is what lets the
-    // fallback exist at all: the rendition function rejects sources outside the
-    // pinned Antiphony bucket, and a link that 400s after the click has no
-    // recovery path in the UI. The HEAD also warms the cache, so the browser's
-    // GET is a cache hit rather than a second transcode.
+    // fallback exist at all: every rendition provider rejects sources it does not
+    // serve, and a link that 404s after the click has no recovery path in the UI.
+    // The HEAD also warms the cache, so the streaming route's GET is a cache hit
+    // rather than a second transcode — see `isRenditionReady` for why that is
+    // still true against Antiphony, and what it costs.
     if (renditionUrl && (await isRenditionReady(renditionUrl))) {
-        return c.json({ success: true as const, data: { url: renditionUrl, filename, format: 'mp3' as const } }, 200);
+        // The rendition URL is NOT what the client gets. It goes to
+        // `/api/v1/media/{token}` on this service instead, which streams those
+        // same bytes and sets `Content-Disposition` — the header no upstream sets
+        // any more, carrying a filename only Vox Pop can compose. See
+        // `rest/media.ts` for that argument and `lib/media-token.ts` for the
+        // token's scope.
+        const token = await mintMediaToken({ postId, uid, filename });
+        return c.json(
+            { success: true as const, data: { url: mediaDownloadUrl(c, token), filename, format: 'mp3' as const } },
+            200,
+        );
     }
 
+    // The safety net, unchanged: a webm blob named after its CID is a bad
+    // download, and a bad download beats a broken one. No token is minted —
+    // there is nothing for the media route to stream.
     return c.json({ success: true as const, data: { url: sourceUrl, filename, format: 'original' as const } }, 200);
 });
 

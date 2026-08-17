@@ -235,6 +235,7 @@
   layer: hosted
   surfaces:
     - apps/vox-pop-api/src/adapters/inbound/rest/replies.ts
+    - apps/vox-pop-api/src/adapters/inbound/rest/media.ts
     - apps/vox-pop-api/src/lib/composed-reply-view.ts
     - apps/web/src/components/features/dashboard/RepliesTab.tsx
   status: shipped

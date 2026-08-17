@@ -214,6 +214,36 @@ export function resetSessionKeyRingForTests(): void {
 }
 
 /**
+ * The active key, for the *other* short-lived credential this service mints.
+ *
+ * `lib/media-token.ts` signs download capability tokens, and it uses this ring
+ * rather than a key of its own so that key rotation stays one operation. Two
+ * rings would mean two secrets to rotate and a second way to get it wrong, for
+ * no isolation benefit — a token minted with this key is not interchangeable
+ * with a session, because the two differ by `iss` and `aud` and both verifiers
+ * pin theirs. See `media-token.ts` for that argument in full.
+ *
+ * Deliberately narrower than exporting the ring: callers get the material they
+ * need to sign and verify, and nothing that would let them mint a *session*.
+ */
+export async function activeSigningKey(): Promise<{ kid: string; privateKey: CryptoKey | Uint8Array }> {
+    const { active } = await getKeyRing();
+    return { kid: active.kid, privateKey: active.privateKey };
+}
+
+/**
+ * The public half for one `kid`, or null when the ring has never held it.
+ *
+ * Null rather than throwing: the caller is verifying an attacker-supplied
+ * token, where an unknown `kid` is an ordinary rejection and not an error.
+ */
+export async function verificationKeyForKid(kid: string | undefined): Promise<CryptoKey | Uint8Array | null> {
+    if (!kid) return null;
+    const { all } = await getKeyRing();
+    return all.find((k) => k.kid === kid)?.publicKey ?? null;
+}
+
+/**
  * Fail fast in production when no key is configured.
  *
  * Called from server startup rather than lazily, because the ephemeral

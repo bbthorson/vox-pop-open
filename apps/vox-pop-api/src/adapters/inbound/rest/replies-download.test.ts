@@ -4,13 +4,15 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  * Tests for `GET /api/v1/replies/{postId}/download`.
  *
  * The pieces underneath have their own coverage — the author-tier guard
- * (`reply-ownership.test.ts`), the filename slug (`@vox-pop/shared`'s
- * `audio-filename.test.ts`), and the `Content-Disposition` sanitiser (in
- * `functions/`). What is only testable here is the route's own contract:
+ * (`reply-ownership.test.ts`), the filename slug and the `Content-Disposition`
+ * sanitiser (`@vox-pop/shared`'s `audio-filename.test.ts`), the capability token
+ * (`lib/media-token.test.ts`), and the route that streams the bytes
+ * (`media.test.ts`). What is only testable here is this route's own contract:
  * ownership, the no-audio case, how the filename is composed from three
- * different sources, and — the part that matters most — that a rendition
- * service which is missing or failing degrades to the raw blob instead of
- * handing the creator a link that breaks after they click it.
+ * different sources, that the `mp3` answer points at the media route with a
+ * token scoped to this reply, and — the part that matters most — that a
+ * rendition provider which is missing or failing degrades to the raw blob
+ * instead of handing the creator a link that breaks after they click it.
  */
 
 vi.mock('../../../lib/reply-ownership.js', () => ({
@@ -51,6 +53,7 @@ const { loadOwnedThreadContext } = await import('../../../lib/reply-ownership.js
 const { resolveReplierIdentities } = await import('../../../lib/reply-identity.js');
 const { isRenditionReady } = await import('../../../lib/audio-rendition.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
+const { verifyMediaToken } = await import('../../../lib/media-token.js');
 
 const SOURCE_URL =
     'https://storage.googleapis.com/antiphony-core.firebasestorage.app/blobs/voxpop/bafkreiaizikxqimn4f6c2zc6ei65u5fhqgagtjsxt42i6iyzyit5vd6obm?X-Goog-Signature=abc';
@@ -102,7 +105,7 @@ beforeEach(() => {
 });
 
 describe('GET /api/v1/replies/{postId}/download', () => {
-    it('returns a named mp3 rendition URL for the prompt owner', async () => {
+    it('points the prompt owner at the media route with a scoped token', async () => {
         vi.mocked(loadOwnedThreadContext).mockResolvedValue({
             ok: true,
             target: replyPost(),
@@ -115,11 +118,37 @@ describe('GET /api/v1/replies/{postId}/download', () => {
 
         expect(body.data.format).toBe('mp3');
         expect(body.data.filename).toBe('my-show-best-concert-ever-alice-bsky-social.mp3');
-        // The rendition URL carries both the source and the filename, encoded.
-        expect(body.data.url).toBe(
-            `https://fn.example/audioRendition?src=${encodeURIComponent(SOURCE_URL)}` +
-                `&filename=${encodeURIComponent('my-show-best-concert-ever-alice-bsky-social.mp3')}`,
-        );
+
+        // The URL is on THIS service, not on the rendition provider. That is the
+        // whole point of step 4e: the provider no longer sets a filename header,
+        // so the bytes have to come back through us to get one.
+        const url = new URL(body.data.url);
+        expect(url.origin).toBe('http://localhost');
+        expect(url.pathname.startsWith('/api/v1/media/')).toBe(true);
+
+        // And the token in it is scoped to this reply, this creator, this name —
+        // not a bearer of "some audio".
+        const token = decodeURIComponent(url.pathname.slice('/api/v1/media/'.length));
+        await expect(verifyMediaToken(token)).resolves.toEqual({
+            postId: 'r1',
+            uid: 'owner-uid',
+            filename: 'my-show-best-concert-ever-alice-bsky-social.mp3',
+        });
+    });
+
+    it('does not leak the upstream rendition URL to the client', async () => {
+        // The source URL is a signed storage URL with a much longer life than the
+        // media token. Handing it to a browser would undo the scoping above.
+        vi.mocked(loadOwnedThreadContext).mockResolvedValue({
+            ok: true,
+            target: replyPost(),
+            root: promptPost('Best Concert Ever?'),
+        });
+
+        const body = await (await get('r1')).json();
+        expect(body.data.url).not.toContain('fn.example');
+        expect(body.data.url).not.toContain('storage.googleapis.com');
+        expect(body.data.url).not.toContain('X-Goog-Signature');
     });
 
     it('falls back to the raw blob when the rendition is not servable', async () => {
@@ -141,6 +170,9 @@ describe('GET /api/v1/replies/{postId}/download', () => {
         expect(body.data.url).toBe(SOURCE_URL);
         // The name is still resolved — it just can't be applied cross-origin.
         expect(body.data.filename).toBe('my-show-best-concert-ever-alice-bsky-social.mp3');
+        // No token on this path: there is nothing for the media route to stream,
+        // so minting one would be a capability granting access to a 404.
+        expect(body.data.url).not.toContain('/api/v1/media/');
     });
 
     it('uses the prompt text when the prompt has no title', async () => {

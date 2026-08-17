@@ -21,6 +21,7 @@ import { audioUploadRoute } from './adapters/inbound/rest/audio-upload.js';
 import { audioUploadPendingRoute } from './adapters/inbound/rest/audio-upload-pending.js';
 import { promptsRoute } from './adapters/inbound/rest/prompts.js';
 import { repliesRoute } from './adapters/inbound/rest/replies.js';
+import { mediaRoute } from './adapters/inbound/rest/media.js';
 import { repliesSystemRoute } from './adapters/inbound/rest/replies-system.js';
 import { peopleRoute } from './adapters/inbound/rest/people.js';
 import { systemAtprotoStateRoute } from './adapters/inbound/rest/system-atproto-state.js';
@@ -337,6 +338,14 @@ export function app(): OpenAPIHono {
     // StrongRef reply reference and writes to Antiphony. Shares
     // `createReplyOrchestrated` with the system-auth variant below.
     a.route('/api/v1/replies', repliesRoute);
+    // Reply-download bytes (`/api/v1/media/{token}`) — the byte half of
+    // `GET /replies/{postId}/download`. Streams the mp3 rendition and sets the
+    // `Content-Disposition` no upstream sets any more, authorized by a scoped
+    // short-lived token in the path rather than a bearer: an `<a href>` and an OS
+    // download manager can carry one and cannot carry the other. See
+    // `rest/media.ts`.
+    a.route('/api/v1/media', mediaRoute);
+
     // Create-reply on behalf of a caller with no Firebase bearer (apps/telephony's
     // IVR flow, system-auth) — unblocks telephony's repoint at this BFF (A5 part 1).
     a.route('/api/v1/system/replies', repliesSystemRoute);

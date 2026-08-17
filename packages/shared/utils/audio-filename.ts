@@ -7,10 +7,15 @@
  * again in a bin of twenty. These helpers build the name the download carries
  * instead: `show-prompt-replier.mp3`.
  *
- * Shared rather than app-local because two deployables need the same answer:
- * the BFF composes the name from post + identity data it already holds, and
- * `functions/` re-derives a safe form of whatever name it is handed before
- * putting it in a `Content-Disposition` header.
+ * The BFF composes the name from post + identity data it already holds
+ * ({@link buildAudioDownloadFilename}), then emits it as an attachment header
+ * ({@link buildContentDisposition}) on the route that streams the bytes.
+ *
+ * `apps/audio-rendition` carries its own copy of the disposition builder rather
+ * than importing this one — it is a standalone deployable with no
+ * `@vox-pop/shared` dependency, and it is being retired (migration step 4f), so
+ * the duplication has a fixed end date. Same reasoning as telephony mirroring
+ * `buildRenditionUrl`.
  *
  * Everything here emits **ASCII only**. That is deliberate: the output crosses
  * an HTTP header, and an allowlist that cannot produce a quote, a backslash, a
@@ -81,4 +86,58 @@ export function buildAudioDownloadFilename(parts: {
         .join('-');
 
     return `${stem || FALLBACK_STEM}.${extension}`;
+}
+
+/** Cap on the whole header value's filename, extension included. */
+const MAX_DISPOSITION_LENGTH = 120;
+
+/**
+ * Build a `Content-Disposition: attachment` header for a download name.
+ *
+ * **This is a header-injection boundary**, and it is written as one even though
+ * its only caller hands it a value that already passed through
+ * {@link slugifyFilenamePart} (so `[a-z0-9.-]` only) and arrived inside a signed
+ * token. Two reasons not to lean on that: the sanitizer and this function can
+ * drift independently, and "the value is ours" is exactly the assumption that
+ * stops being true the first time someone adds a second caller.
+ *
+ * Two independent defences:
+ *
+ *  - The `filename=` token is reduced to an **allowlist** of `[A-Za-z0-9._-]`.
+ *    A CR, an LF, a `"`, or a `\` cannot survive that, so the quoted string
+ *    cannot be broken out of and a second header cannot be spliced in.
+ *  - The `filename*=` token is RFC 5987 percent-encoded. `encodeURIComponent`
+ *    leaves `'()*` alone and those are **not** `attr-char` — `'` in particular
+ *    is the parameter's own delimiter — so they get escaped explicitly.
+ *
+ * Both are emitted: `filename*` gives non-Latin names a faithful rendering in
+ * every current browser, and `filename` is the fallback for anything that does
+ * not implement RFC 5987.
+ *
+ * Ported from `apps/audio-rendition/src/rendition.ts`, which set this header
+ * from a query parameter until the BFF took ownership of it (migration step 4e).
+ * Antiphony's audio route, which now serves the rendition, deliberately sets no
+ * `Content-Disposition` — it writes to R2 and serves no browser.
+ */
+export function buildContentDisposition(requested: string, extension = 'mp3'): string {
+    const trimmed = requested
+        // Control characters first — everything downstream assumes they're gone.
+        // eslint-disable-next-line no-control-regex
+        .replace(/[\u0000-\u001f\u007f]/g, '')
+        // Path separators would let a name imply a directory to some clients.
+        .replace(/[\\/]/g, '-')
+        .trim()
+        .slice(0, MAX_DISPOSITION_LENGTH);
+
+    const named = trimmed.length > 0 ? trimmed : FALLBACK_STEM;
+    const suffix = `.${extension}`;
+    const withExtension = named.toLowerCase().endsWith(suffix.toLowerCase()) ? named : `${named}${suffix}`;
+
+    const asciiFallback = withExtension.replace(/[^A-Za-z0-9._-]/g, '_');
+    const encoded = encodeURIComponent(withExtension).replace(
+        /['()*]/g,
+        (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`,
+    );
+
+    return `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encoded}`;
 }

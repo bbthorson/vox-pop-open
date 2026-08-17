@@ -1,4 +1,4 @@
-export { slugifyFilenamePart, buildAudioDownloadFilename } from './audio-filename';
+export { slugifyFilenamePart, buildAudioDownloadFilename, buildContentDisposition } from './audio-filename';
 
 export function isFirestoreTimestamp(data: unknown): data is { seconds: number; nanoseconds: number; toDate: () => Date } {
   return (

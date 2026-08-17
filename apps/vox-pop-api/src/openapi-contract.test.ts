@@ -69,6 +69,11 @@ describe('OpenAPI contract', () => {
             .map(label)
             .sort();
         expect(anonymous).toEqual([
+            // no bearer, but NOT unauthenticated — the path token is the
+            // credential, because an `<a href>` and an OS download manager can
+            // carry one and cannot carry a bearer. Scoped to one reply, five-minute
+            // TTL, and the route re-checks ownership. See rest/media.ts.
+            'GET /api/v1/media/{token}',
             // optionalAuth — public org pages, owner-aware when a bearer is sent
             'GET /api/v1/organizations/slug/{slug}',
             'GET /api/v1/organizations/slug/{slug}/profile',
@@ -147,6 +152,10 @@ describe('OpenAPI contract', () => {
             .map(label)
             .sort();
         expect(optedOut).toEqual([
+            // Opts out of the BEARER requirement, not out of authorization — the
+            // token in the path is the credential. `bearerAuth` is the only scheme
+            // the document declares, so there is nothing truer to say here.
+            'GET /api/v1/media/{token}',
             'GET /api/v1/resolve/{handle}',
             'GET /api/v1/users/handles',
             'GET /api/v1/users/{handle}',

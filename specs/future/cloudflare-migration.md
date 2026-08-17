@@ -424,6 +424,29 @@ hard block.
    runbook is in that app's README. Until the repoint, rollback is repointing
    the env vars back.
 
+   > **Update 2026-08-17 — the download half no longer blocks retiring this
+   > service.** Antiphony adopted the same transcode service and serves
+   > renditions from `GET /api/v1/audio?format=mp3`, but it dropped
+   > `buildContentDisposition` on adoption (its commit `65dd657`) because it
+   > writes to R2 and serves no browser. So repointing the creator download at
+   > it would have silently regressed downloads to CID-named files — the one
+   > thing that route exists to prevent.
+   >
+   > That is now resolved: **the BFF owns the header.** `GET
+   > /replies/{postId}/download` returns a `/api/v1/media/{token}` URL on the
+   > BFF, which streams the rendition and sets `Content-Disposition` itself
+   > (`apps/vox-pop-api/src/adapters/inbound/rest/media.ts`). Filename
+   > composition belongs on this side of the seam anyway — it is a prompt title
+   > plus a replier handle, both Vox Pop data — and neither client changed,
+   > because both were already built against a URL that carries its own
+   > credential.
+   >
+   > `ANTIPHONY_RENDITIONS=true` on the **`vox-pop-api`** service is what
+   > switches the provider; it is read per-deployable, so it is a separate
+   > switch from the same-named flag on `vox-pop-telephony` (PR #896, still
+   > dark). Retiring `apps/audio-rendition` now waits only on both flags being
+   > flipped and soaked — not on a design decision.
+
    Two things the port changed on purpose, both from the § 9 audit: ffmpeg is now
    an installed-and-asserted dependency rather than an inherited one, and the
    cache goes through a `RenditionCache` port whose GCS binding is one line to

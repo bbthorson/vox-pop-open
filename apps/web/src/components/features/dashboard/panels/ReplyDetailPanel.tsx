@@ -62,9 +62,11 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
             const download = await authenticatedApi.getData<ReplyDownload>(`/replies/${replyId}/download`);
 
             // `download` on the anchor is ignored cross-origin, which is fine:
-            // the rendition sets `Content-Disposition` and wins. On the
-            // `original` fallback neither applies and the browser names the
-            // file from the URL — the pre-rendition behaviour.
+            // the response sets `Content-Disposition` and wins. That header is
+            // the BFF's own now — it streams the rendition through
+            // `/api/v1/media/{token}` precisely because no upstream sets it any
+            // more. On the `original` fallback neither applies and the browser
+            // names the file from the URL — the pre-rendition behaviour.
             const a = document.createElement('a');
             a.href = download.url;
             a.download = download.filename;
