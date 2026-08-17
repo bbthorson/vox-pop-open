@@ -275,11 +275,15 @@ command.
    before flipping a live call path; it is the one asymmetry between the two flips,
    and it is on the riskier one.
 
-   > The Worker is deployed **by hand** — its `/health` reports `sha: "dev"`,
-   > `deployedAt: null`, because `deploy-telephony.yml` deploys the Cloud Run
-   > service instead. So "merged" carries even less than usual here: confirm the
-   > running Worker contains the code you think it does before drawing conclusions
-   > from a test call.
+   > **Confirm the running Worker is the commit you think it is.** CI deploys it as
+   > of 2026-08-17 (`deploy-telephony-worker.yml`) and asserts `/health` reports the
+   > triggering sha, so this is now a `curl` rather than an act of faith:
+   >
+   >     curl -s https://vox-pop-telephony.bbthorson.workers.dev/health
+   >
+   > Before that it was hand-deployed and reported `sha: "dev"`, meaning a test call
+   > proved nothing about which code ran. If you ever see `dev` again, someone
+   > deployed bare — treat any call result as uninterpretable until it is redeployed.
 
 Only the exact string `true` counts on either side — `1`, `yes`, and `TRUE` all
 read as "not set", because a half-set flag must not half-cut-over.

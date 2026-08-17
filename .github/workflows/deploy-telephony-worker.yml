@@ -1,0 +1,115 @@
+name: Deploy telephony (Cloudflare Worker)
+
+# Deploys apps/telephony to the Cloudflare Worker `vox-pop-telephony`, which is
+# what **Twilio actually calls**: the number's voice_url is
+# https://vox-pop-telephony.bbthorson.workers.dev/webhooks/sip.
+#
+# ── Why this workflow exists ───────────────────────────────────────────────────
+# It didn't, until 2026-08-17. `deploy-telephony.yml` deploys the Cloud Run
+# service, which since the Twilio repoint is the STANDBY — so the live voice path
+# had no CI at all and was deployed by hand. The symptom was visible and ignorable:
+# `/health` reported `sha: "dev"`, `deployedAt: null`, because a bare
+# `wrangler deploy` skips the `--var COMMIT_SHA` that `npm run deploy:cf` passes.
+#
+# That is the third silent-deploy trap found in two days (the others: a Cloud Run
+# service pinned to a named revision, so config updates applied nothing; and a
+# required env var whose absence only degraded). All three were invisible until
+# something behavioural contradicted a document. The `Verify` step below is the
+# cheap defence against this class: it asserts the deployed Worker reports the
+# commit that triggered the run, so "deployed" cannot diverge from "running".
+#
+# ── Rollback is NOT one command ────────────────────────────────────────────────
+# Worker vars live in the committed wrangler.jsonc and there are no revisions to
+# roll back to, unlike Cloud Run. Reverting means another commit and another
+# deploy. Twilio's `<Play>`/webhook callers are live, so a bad deploy drops real
+# calls — which is why this gates on the telephony test suite before shipping,
+# where the Cloud Run workflows rely on ci.yml running in parallel.
+#
+# Secrets required (repo Settings -> Secrets -> Actions), both already present and
+# shared with deploy-did-cloudflare.yml:
+#   CLOUDFLARE_API_TOKEN  — token with "Workers Scripts: Edit"
+#   CLOUDFLARE_ACCOUNT_ID — the account owning the vox-pop-telephony Worker
+#
+# Worker SECRETS (TWILIO_*, etc.) are NOT managed here. They are set out-of-band
+# with `wrangler secret put` and survive a deploy; this workflow only ships code
+# and the `vars` block. `--var` MERGES with wrangler.jsonc rather than replacing
+# it — verified by dry-run, and load-bearing, because clobbering
+# TELEPHONY_PUBLIC_BASE_URL would 403 every webhook and drop every inbound call.
+
+on:
+    push:
+        branches:
+            - master
+        paths:
+            - 'apps/telephony/**'
+            - 'packages/**'
+            - '.github/workflows/deploy-telephony-worker.yml'
+    workflow_dispatch:
+
+concurrency:
+    # Never let two deploys race to overwrite the same Worker script. Not
+    # cancel-in-progress: a half-finished deploy is worse than a queued one.
+    group: deploy-telephony-worker
+    cancel-in-progress: false
+
+jobs:
+    deploy_telephony_worker:
+        runs-on: ubuntu-latest
+
+        # Bundle-and-upload only (~536 KiB gzipped, no container build), so this
+        # is far below the Cloud Run workflows' 30-minute ceiling.
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@v4
+
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+                  cache: npm
+
+            # Root install: this is a workspace, and wrangler bundles telephony's
+            # imports (hono, twilio) from the hoisted tree.
+            - name: Install
+              run: npm ci
+
+            # The gate the Cloud Run workflows don't have, for the reason in the
+            # header: no revisions to roll back to, and live callers.
+            - name: Typecheck and test telephony
+              run: |
+                  npm run typecheck -w @vox-pop/telephony
+                  npm run test -w @vox-pop/telephony
+
+            - name: Stamp the build time
+              id: stamp
+              run: echo "time=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+            - name: Deploy the Worker
+              uses: cloudflare/wrangler-action@v3
+              with:
+                  apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+                  accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+                  workingDirectory: apps/telephony
+                  # Mirrors `npm run deploy:cf`, but with the values passed as
+                  # workflow expressions rather than shell substitution, so what
+                  # gets stamped is exactly the commit that triggered the run.
+                  command: >-
+                      deploy
+                      --var COMMIT_SHA:${{ github.sha }}
+                      --var BUILD_TIME:${{ steps.stamp.outputs.time }}
+
+            - name: Verify the deployed Worker is the commit we just built
+              run: |
+                  # The whole point of this workflow. A green deploy that left the
+                  # old script running is the failure this replaces — and it is
+                  # exactly what "sha: dev" was telling anyone who looked.
+                  #
+                  # The origin is duplicated from wrangler.jsonc's
+                  # TELEPHONY_PUBLIC_BASE_URL on purpose: that value is part of
+                  # webhook signature auth and must equal the origin Twilio calls,
+                  # so if it ever moves to a custom domain, this must move WITH it,
+                  # in the same commit.
+                  sleep 5
+                  BODY=$(curl -fsS https://vox-pop-telephony.bbthorson.workers.dev/health)
+                  echo "$BODY"
+                  echo "$BODY" | grep -q "$GITHUB_SHA" \
+                    || { echo "::error::/health does not report ${GITHUB_SHA} — the live Worker is not this commit"; exit 1; }

@@ -393,6 +393,21 @@ ordering: the README's
 > written and went stale at the repoint; all three are now corrected. Worth noting
 > as a pattern: **each was a claim about which deployable is live, and none of them
 > failed loudly when it stopped being true.**
+>
+> ✅ **The class of failure is now addressed, not just the instances.**
+> `deploy-telephony-worker.yml` (added 2026-08-17) deploys the live Worker on every
+> push and then *asserts* `/health` reports the triggering commit. That closes the
+> third of the three silent-deploy traps found in two days — alongside the pinned
+> Cloud Run revision (config updates applied nothing) and the unset required env var
+> (Drift #10). All three shared a shape: **the deploy reported success, the
+> documentation asserted the intended state, and only behaviour disagreed.** An
+> assertion in the pipeline is the only one of those three that fails loudly.
+>
+> Note the trap here was already *documented* — `apps/telephony/README.md` said to
+> use `deploy:cf` and never a bare `wrangler deploy` — and it happened anyway. The
+> Worker reported a real sha when first deployed on 2026-08-15 and `sha: "dev"` by
+> 2026-08-17, so it had been re-deployed bare in between. A convention is not a
+> control.
 
 ### 1. Direct Firebase imports in `functions/` outside the adapter layer — parked — `[issue]`
 

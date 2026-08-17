@@ -155,9 +155,12 @@ Twilio's console webhook URLs point at this service's Cloud Run origin.
 >   `wrangler.jsonc`, so a change is a commit plus `npm run deploy:cf`, and the
 >   undo is the same again — there is no one-command env flip or rollback here, and
 >   `gcloud run services update vox-pop-telephony` affects nothing a caller hears.
-> - **No workflow deploys this.** `/health` reports `sha: "dev"`,
->   `deployedAt: null`; `deploy-telephony.yml` deploys the Cloud Run standby
->   instead. A merged PR is not running code until someone deploys the Worker.
+> - **CI deploys this as of 2026-08-17** —
+>   [`deploy-telephony-worker.yml`](../../.github/workflows/deploy-telephony-worker.yml),
+>   on every push to `master` touching `apps/telephony/**` or `packages/**`. It
+>   stamps `COMMIT_SHA` and then *asserts* `/health` reports it, so "deployed"
+>   cannot silently diverge from "running". Before that the live voice path had no
+>   CI at all and `/health` said `sha: "dev"`.
 
 This service also builds and runs as a Cloudflare Worker. Entry is
 [`src/worker.ts`](src/worker.ts), config is [`wrangler.jsonc`](wrangler.jsonc);
@@ -187,21 +190,34 @@ Two things to know before deploying:
   for byte — a mismatch 403s *every* webhook, which drops every inbound call. It
   therefore changes in the same step as the Twilio console, both when moving to
   `workers.dev` and again at any custom-domain cutover.
-- **Deploy with `deploy:cf`, not a bare `wrangler deploy`.** `/health` reads
-  `COMMIT_SHA`/`BUILD_TIME` out of the environment, and a Worker has no deploy
-  step stamping them the way Cloud Run's workflow does — a bare `wrangler deploy`
-  ships a Worker whose `/health` says `sha: "dev"` forever, so you cannot tell
-  what is actually live. `deploy:cf` therefore passes both as `--var` at deploy
-  time. Those flags *merge* with `wrangler.jsonc`'s `vars` rather than replacing
-  them (verified via `--dry-run`), so the seven configured vars are unaffected.
+- **CI deploys this now; if you deploy by hand, use `deploy:cf` and never a bare
+  `wrangler deploy`.** `/health` reads `COMMIT_SHA`/`BUILD_TIME` out of the
+  environment, and nothing stamps them unless the deploy passes them as `--var`
+  (which `deploy:cf` does, and which merges with `wrangler.jsonc`'s `vars` rather
+  than replacing them — verified via `--dry-run`, so the seven configured vars are
+  unaffected).
+
+  **This warning was already here and the trap still happened.** Step 1 below
+  recorded `/health` returning a real commit on 2026-08-15; by 2026-08-17 it
+  reported `sha: "dev"`, so the Worker had been re-deployed bare at some point in
+  between and the live voice path was running code nobody could identify. A
+  documented convention lost to a bare command is exactly the thing CI removes,
+  which is why
+  [`deploy-telephony-worker.yml`](../../.github/workflows/deploy-telephony-worker.yml)
+  exists and why it *asserts* the sha rather than trusting the deploy.
 
 Cutover order, mirroring what `apps/web` did:
 
 1. ✅ **Done 2026-08-15.** `deploy:cf`, four secrets set, validated on
    `https://vox-pop-telephony.bbthorson.workers.dev` (version `b38fbc6f`).
-2. Repoint Twilio's webhook URLs at the Worker. Cloud Run stays running.
+2. ✅ **Done.** Twilio's webhook repointed at the Worker; verified against the
+   console 2026-08-17 (`voice_url` = the workers.dev `/webhooks/sip`), with
+   `TELEPHONY_PUBLIC_BASE_URL` updated in the same step as signature auth requires.
+   Cloud Run stays running as the standby.
 3. Soak a full weekly traffic cycle before retiring the Cloud Run service —
-   inbound call volume is bursty and weekday-shaped.
+   inbound call volume is bursty and weekday-shaped. Note the soak only means
+   something now that CI stamps the deployed commit; before that, "the Worker has
+   been up for a week" said nothing about *which* Worker.
 
 **What step 1 established on *deployed* workerd**, as distinct from the
 `wrangler dev` findings behind the table above:
