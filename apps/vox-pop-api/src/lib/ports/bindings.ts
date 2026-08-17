@@ -54,6 +54,22 @@ import * as postgresRefreshTokens from '../../adapters/outbound/postgres/refresh
 import * as firebaseAtproto from '../../adapters/outbound/firebase/atproto-oauth-store.js';
 import * as postgresAtproto from '../../adapters/outbound/postgres/atproto-oauth-store.js';
 
+// Wave 4 — identity and organizations. See the Wave 4 section below.
+import * as firebaseProfileRead from '../../adapters/outbound/firebase/user-profile-read.js';
+import * as postgresProfileRead from '../../adapters/outbound/postgres/user-profile-read.js';
+import * as firebaseIdentityWrite from '../../adapters/outbound/firebase/user-identity-write.js';
+import * as postgresIdentityWrite from '../../adapters/outbound/postgres/user-identity-write.js';
+import * as firebaseUserAuth from '../../adapters/outbound/firebase/user-auth.js';
+import * as postgresUserAuth from '../../adapters/outbound/postgres/user-auth.js';
+import * as firebaseDevFixtures from '../../adapters/outbound/firebase/dev-fixtures.js';
+import * as postgresDevFixtures from '../../adapters/outbound/postgres/dev-fixtures.js';
+import { firebaseOrganizationDependencies } from '../../adapters/outbound/firebase/organizations-dependencies.js';
+import { postgresOrganizationDependencies } from '../../adapters/outbound/postgres/organizations-dependencies.js';
+import { OrganizationService } from '@vox-pop/hosted';
+import type { OrganizationDependencies } from '@vox-pop/hosted';
+import type { ProfileView } from 'shared/types/views';
+import type { DevUserFixture } from '../../adapters/outbound/firebase/dev-fixtures.js';
+
 /**
  * The bindings in use — one per port in this directory.
  *
@@ -182,10 +198,14 @@ function pick<T>(postgres: T, firebase: T): T {
 export function logSelectedStore(): void {
     const store = selectedStore();
     logger.info(
-        { store, waves: [1, 2] },
+        // The wave list is not decoration. Wave 3 shipped without updating this
+        // line, so a service running Wave 3 code announced "Wave 1+2" at
+        // startup — and this line is the thing the runbook says to trust over
+        // the spec. Keep it current with what the file below actually switches.
+        { store, waves: [1, 2, 3, 4] },
         store === 'postgres'
-            ? '[bindings] Wave 1+2 adapters are reading and writing Postgres'
-            : '[bindings] DATABASE_URL is unset — Wave 1+2 adapters are still on Firebase',
+            ? '[bindings] Wave 1–4 adapters are reading and writing Postgres'
+            : '[bindings] DATABASE_URL is unset — Wave 1–4 adapters are still on Firebase',
     );
 }
 
@@ -512,3 +532,198 @@ export type {
     IssuedRefreshToken,
     RotateResult,
 } from '../../adapters/outbound/postgres/refresh-tokens.js';
+
+// ===========================================================================
+// Wave 4 — identity and organizations
+// ===========================================================================
+//
+// `specs/future/cloudflare-migration.md` § 6, Wave 4. Four adapters plus a dev
+// shim, five tables (`migrations/0004_wave4_identity_orgs.sql` — `users` gains
+// its profile columns, and `handles` / `organizations` / `organization_members`
+// / `organization_invites` arrive) and the foreign keys every earlier migration
+// deferred (`0005_wave4_foreign_keys.sql`).
+//
+// Same switch as Waves 1–3 — one `DATABASE_URL`, read per call.
+//
+// ## This wave owns the row every other wave points at
+//
+// Which changes what a rollback costs. Waves 1 and 2 could be unbound and
+// rebound freely; Wave 3 noted that unbinding invalidates sessions opened since,
+// with a blast radius of "everyone logs in again". Here the blast radius is
+// every *account* created since: a user who signs up on Postgres has no
+// Firestore document, so unbinding makes them a stranger — and their prompts,
+// replies and People rows, which live in Postgres tables keyed on a uid nothing
+// else knows, hydrate to nothing. § 12's "first write Postgres accepts that
+// Firestore never saw" is not a metaphor at this wave; it is a person.
+//
+// ## Why the identity adapters were not on the switch before
+//
+// Waves 1–3 could be routed through this file mechanically because their
+// consumers already imported them here. These four were imported *directly* by
+// eighteen route handlers, three `lib/` composers and one middleware — the same
+// shape as `reply-notifications.ts`, which is how Wave 1 shipped a split-brain.
+// All of them now come through this file, and `dev-fixtures` is on the switch
+// for exactly that reason rather than because a dev shortcut deserves a seam.
+//
+// ## Firebase Auth's five calls end here
+//
+// `user-auth.ts` is on the switch like everything else, but two of its functions
+// have no Postgres counterpart because they have no purpose: `setActiveOrgClaims`
+// and `syncOrgClaims` wrote custom claims nothing in the tree reads. See that
+// module's header for the evidence, and `POST /users/switch-org` for what
+// happened to its one caller.
+
+// --- users: the profile read surface -----------------------------------------
+
+export const loadUserProfile = (uid: string): Promise<ProfileView | null> =>
+    pick(postgresProfileRead, firebaseProfileRead).loadUserProfile(uid);
+
+export const loadUserProfiles = (uids: string[]): Promise<Map<string, ProfileView>> =>
+    pick(postgresProfileRead, firebaseProfileRead).loadUserProfiles(uids);
+
+export const getUserProfileByHandle = (handle: string): Promise<ProfileView | null> =>
+    pick(postgresProfileRead, firebaseProfileRead).getUserProfileByHandle(handle);
+
+export const getLinkedDid = (uid: string): Promise<string | null> =>
+    pick(postgresProfileRead, firebaseProfileRead).getLinkedDid(uid);
+
+export const listAllHandles = (): Promise<string[]> =>
+    pick(postgresProfileRead, firebaseProfileRead).listAllHandles();
+
+// --- users + handles: the identity write surface ------------------------------
+
+export const findUserByDid = (did: string): Promise<string | null> =>
+    pick(postgresIdentityWrite, firebaseIdentityWrite).findUserByDid(did);
+
+export const ensureUserStub = (uid: string): Promise<boolean> =>
+    pick(postgresIdentityWrite, firebaseIdentityWrite).ensureUserStub(uid);
+
+export const ensureUserForPhone = (phoneNumber: string): Promise<string> =>
+    pick(postgresIdentityWrite, firebaseIdentityWrite).ensureUserForPhone(phoneNumber);
+
+export const linkPhoneToUser = (uid: string, phoneNumber: string): Promise<void> =>
+    pick(postgresIdentityWrite, firebaseIdentityWrite).linkPhoneToUser(uid, phoneNumber);
+
+export const purgeOrphanedUser = (uid: string): Promise<void> =>
+    pick(postgresIdentityWrite, firebaseIdentityWrite).purgeOrphanedUser(uid);
+
+export const resolveHandleOwner = (handle: string): Promise<string | null> =>
+    pick(postgresIdentityWrite, firebaseIdentityWrite).resolveHandleOwner(handle);
+
+export const claimHandle = (uid: string, handle: string): Promise<void> =>
+    pick(postgresIdentityWrite, firebaseIdentityWrite).claimHandle(uid, handle);
+
+export const deactivateUser = (uid: string): Promise<void> =>
+    pick(postgresIdentityWrite, firebaseIdentityWrite).deactivateUser(uid);
+
+export const setUserTier = (
+    ...args: Parameters<typeof postgresIdentityWrite.setUserTier>
+): Promise<void> => pick(postgresIdentityWrite, firebaseIdentityWrite).setUserTier(...args);
+
+export const removeBlueskyIdentity = (uid: string): Promise<void> =>
+    pick(postgresIdentityWrite, firebaseIdentityWrite).removeBlueskyIdentity(uid);
+
+export const setBlueskyIdentity = (
+    uid: string,
+    identity: { handle: string; did: string },
+): Promise<void> =>
+    pick(postgresIdentityWrite, firebaseIdentityWrite).setBlueskyIdentity(uid, identity);
+
+export const updateUserProfile = (
+    uid: string,
+    updates: Parameters<typeof postgresIdentityWrite.updateUserProfile>[1],
+): Promise<void> =>
+    pick(postgresIdentityWrite, firebaseIdentityWrite).updateUserProfile(uid, updates);
+
+export type { ProfileWriteDto } from '../../adapters/outbound/postgres/user-identity-write.js';
+
+// --- the user directory (what Firebase Auth was) ------------------------------
+
+export const createAuthUser = (): Promise<string> =>
+    pick(postgresUserAuth, firebaseUserAuth).createAuthUser();
+
+export const ensureAuthUser = (
+    uid: string,
+    profile?: { phoneNumber?: string; displayName?: string },
+): Promise<boolean> => pick(postgresUserAuth, firebaseUserAuth).ensureAuthUser(uid, profile);
+
+export const findOrCreateAuthUserByPhone = (phoneNumber: string): Promise<string> =>
+    pick(postgresUserAuth, firebaseUserAuth).findOrCreateAuthUserByPhone(phoneNumber);
+
+export const bindPhoneToAuthUser = (
+    uid: string,
+    phoneNumber: string,
+): ReturnType<typeof postgresUserAuth.bindPhoneToAuthUser> =>
+    pick(postgresUserAuth, firebaseUserAuth).bindPhoneToAuthUser(uid, phoneNumber);
+
+export const revokeUserSessions = (uid: string): Promise<void> =>
+    pick(postgresUserAuth, firebaseUserAuth).revokeUserSessions(uid);
+
+export const deleteAuthUser = (uid: string): Promise<void> =>
+    pick(postgresUserAuth, firebaseUserAuth).deleteAuthUser(uid);
+
+// --- the emulator-only dev fixture --------------------------------------------
+//
+// On the switch for the reason the Wave 4 header gives: it writes `users` and
+// `handles` directly, so leaving it off would reproduce Wave 1's split-brain in
+// the one place `npm run dev:stack` exercises on every boot. The route that
+// calls it is emulator-gated; the binding is not, because "which store" and
+// "which environment" are different questions.
+
+export const ensureDevUser = (fixture: DevUserFixture): Promise<{ created: boolean }> =>
+    pick(postgresDevFixtures, firebaseDevFixtures).ensureDevUser(fixture);
+
+export type { DevUserFixture } from '../../adapters/outbound/firebase/dev-fixtures.js';
+
+// --- organizations -------------------------------------------------------------
+//
+// This replaces `adapters/outbound/firebase/organization-service.ts`, which is
+// **deleted** — the same move Waves 1 and 2 made for their five service shims,
+// for the same reason: once a family has two candidate bindings, the wiring has
+// to live where the choice is made, and a per-family file that binds neither
+// implementation is a redirect with nothing in it. That was the last of the six
+// shims § 6 counted.
+
+const organizationDependencies: OrganizationDependencies = {
+    newOrganizationId: () =>
+        pick(postgresOrganizationDependencies, firebaseOrganizationDependencies).newOrganizationId(),
+    saveOrganization: (...args) =>
+        pick(postgresOrganizationDependencies, firebaseOrganizationDependencies).saveOrganization(...args),
+    createOrganizationWithOwner: (...args) =>
+        pick(postgresOrganizationDependencies, firebaseOrganizationDependencies).createOrganizationWithOwner(...args),
+    getOrganizationById: (...args) =>
+        pick(postgresOrganizationDependencies, firebaseOrganizationDependencies).getOrganizationById(...args),
+    getOrganizationBySlug: (...args) =>
+        pick(postgresOrganizationDependencies, firebaseOrganizationDependencies).getOrganizationBySlug(...args),
+    getOrganizationsForMember: (...args) =>
+        pick(postgresOrganizationDependencies, firebaseOrganizationDependencies).getOrganizationsForMember(...args),
+    updateOrganization: (...args) =>
+        pick(postgresOrganizationDependencies, firebaseOrganizationDependencies).updateOrganization(...args),
+    getMemberRole: (...args) =>
+        pick(postgresOrganizationDependencies, firebaseOrganizationDependencies).getMemberRole(...args),
+    listMembers: (...args) =>
+        pick(postgresOrganizationDependencies, firebaseOrganizationDependencies).listMembers(...args),
+    saveMember: (...args) =>
+        pick(postgresOrganizationDependencies, firebaseOrganizationDependencies).saveMember(...args),
+    updateMemberRole: (...args) =>
+        pick(postgresOrganizationDependencies, firebaseOrganizationDependencies).updateMemberRole(...args),
+    deleteMember: (...args) =>
+        pick(postgresOrganizationDependencies, firebaseOrganizationDependencies).deleteMember(...args),
+    newInviteId: (...args) =>
+        pick(postgresOrganizationDependencies, firebaseOrganizationDependencies).newInviteId(...args),
+    saveInvite: (...args) =>
+        pick(postgresOrganizationDependencies, firebaseOrganizationDependencies).saveInvite(...args),
+    getInviteById: (...args) =>
+        pick(postgresOrganizationDependencies, firebaseOrganizationDependencies).getInviteById(...args),
+    updateInviteStatus: (...args) =>
+        pick(postgresOrganizationDependencies, firebaseOrganizationDependencies).updateInviteStatus(...args),
+    countOrgMembers: (...args) =>
+        pick(postgresOrganizationDependencies, firebaseOrganizationDependencies).countOrgMembers(...args),
+    loadUser: (...args) =>
+        pick(postgresOrganizationDependencies, firebaseOrganizationDependencies).loadUser(...args),
+    getOrgName: (...args) =>
+        pick(postgresOrganizationDependencies, firebaseOrganizationDependencies).getOrgName(...args),
+    now: () => pick(postgresOrganizationDependencies, firebaseOrganizationDependencies).now(),
+};
+
+export const organizationService = new OrganizationService(organizationDependencies);

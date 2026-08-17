@@ -10527,7 +10527,7 @@
         ],
         "operationId": "switchActiveOrganization",
         "summary": "Switch active organization context",
-        "description": "Sets the active-org custom claim for the authenticated viewer. Verifies membership in the target org before granting the claim; re-denormalizes the full org map from membership docs.",
+        "description": "Verifies the viewer's membership of the target organization and returns their full org map. **Does not yet persist the selection** — see the handler note.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -10550,7 +10550,7 @@
         },
         "responses": {
           "200": {
-            "description": "New custom-claim state",
+            "description": "The viewer's org context",
             "content": {
               "application/json": {
                 "schema": {

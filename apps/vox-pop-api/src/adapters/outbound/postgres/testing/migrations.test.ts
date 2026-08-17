@@ -28,6 +28,8 @@ describe('loadMigrations', () => {
         expect(files).toContain('0001_wave1_leaf_adapters.sql');
         expect(files).toContain('0002_wave2_enrichment_crm.sql');
         expect(files).toContain('0003_wave3_auth_state.sql');
+        expect(files).toContain('0004_wave4_identity_orgs.sql');
+        expect(files).toContain('0005_wave4_foreign_keys.sql');
     });
 
     it('returns them in lexicographic filename order', () => {
@@ -74,13 +76,19 @@ describe('the DDL', () => {
             // connector_configs, fcm_tokens, prompt_app_state, screening_rules,
             // user_app_state, user_sip, users, voicemail_extensions. Wave 2
             // (0002): people, person_enrichments, reply_enrichments. Wave 3
-            // (0003): the three atproto_* tables and refresh_tokens.
+            // (0003): the three atproto_* tables and refresh_tokens. Wave 4
+            // (0004): handles and the three organization* tables — 0005 adds
+            // only constraints, which is why it contributes no row here.
             expect(rows.map((r) => r.tablename)).toEqual([
                 'atproto_handoff_codes',
                 'atproto_oauth_sessions',
                 'atproto_oauth_states',
                 'connector_configs',
                 'fcm_tokens',
+                'handles',
+                'organization_invites',
+                'organization_members',
+                'organizations',
                 'people',
                 'person_enrichments',
                 'prompt_app_state',
@@ -91,6 +99,48 @@ describe('the DDL', () => {
                 'user_sip',
                 'users',
                 'voicemail_extensions',
+            ]);
+        } finally {
+            await db.close();
+        }
+    });
+
+    /**
+     * 0005 is the one migration that adds no table, and the one whose
+     * idempotence is hand-written: Postgres has no `ADD CONSTRAINT IF NOT
+     * EXISTS`, so the file guards each constraint against `pg_constraint`
+     * itself. The double-apply above already proves the guard works; this
+     * proves the guard is not *all* it does — that every column the
+     * `-- WAVE 4:` markers named actually ended up constrained.
+     *
+     * Named explicitly rather than counted, because the failure worth catching
+     * is a typo in one entry of that file's VALUES list, which a count of
+     * eleven would not notice.
+     */
+    it('constrains every deferred uid column to users', async () => {
+        const db = new PGlite();
+        try {
+            for (const { sql } of loadMigrations()) await db.exec(sql);
+
+            const { rows } = await db.query<{ conname: string }>(
+                `SELECT c.conname
+                 FROM pg_constraint c
+                 JOIN pg_class ref ON ref.oid = c.confrelid
+                 WHERE c.contype = 'f' AND ref.relname = 'users'
+                 ORDER BY c.conname`,
+            );
+            expect(rows.map((r) => r.conname)).toEqual([
+                'atproto_handoff_codes_uid_fkey',
+                'connector_configs_owner_id_fkey',
+                'fcm_tokens_uid_fkey',
+                'organization_members_uid_fkey',
+                'people_owner_uid_fkey',
+                'person_enrichments_viewer_uid_fkey',
+                'refresh_tokens_uid_fkey',
+                'screening_rules_owner_id_fkey',
+                'user_app_state_uid_fkey',
+                'user_sip_uid_fkey',
+                'voicemail_extensions_uid_fkey',
             ]);
         } finally {
             await db.close();

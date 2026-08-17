@@ -8,8 +8,10 @@ import {
 import { type ConnectorConfigRecord } from 'shared/types/records';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
-import { connectorConfigService } from '../../../lib/ports/bindings.js';
-import { loadUserProfile } from '../../outbound/firebase/user-profile-read.js';
+import {
+    connectorConfigService,
+    loadUserProfile,
+} from '../../../lib/ports/bindings.js';
 import { hasSipEnrichment } from '../../../lib/ports/bindings.js';
 import { logger } from '../../../lib/logger.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';

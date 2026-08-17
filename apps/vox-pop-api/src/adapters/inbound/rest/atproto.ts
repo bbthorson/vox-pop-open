@@ -1,9 +1,11 @@
 import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
-import { removeBlueskyIdentity } from '../../outbound/firebase/user-identity-write.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
+import {
+    removeBlueskyIdentity,
+} from '../../../lib/ports/bindings.js';
 
 /**
  * `/api/v1/atproto` — the one AT Proto route the BFF owns (Stream 4 F7 H).

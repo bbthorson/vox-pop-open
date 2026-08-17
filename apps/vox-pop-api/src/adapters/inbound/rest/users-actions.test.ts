@@ -3,16 +3,29 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 /**
  * Tests for `POST /api/v1/users/switch-org` + `POST /api/v1/users/badges/read`.
  *
- * Mocks `organizationService`, Firebase Auth, and Firestore. The switch-org
- * endpoint leans heavily on the Auth mock for getUser / setCustomUserClaims;
- * badges/read leans on Firestore for the user-doc update.
+ * ## What Wave 4 changed here
+ *
+ * switch-org used to end in `setCustomUserClaims`, and these tests asserted the
+ * exact claim object it wrote. That call is gone — nothing ever read the claim
+ * (see the handler's note), so what the endpoint observably does is verify
+ * membership and report the org map. The assertions moved to that, and the
+ * `setCustomUserClaims` spy is kept for one purpose: proving the write does not
+ * happen, which is the part a future reader would otherwise have to take on
+ * trust.
+ *
+ * `organizationService` moved onto `lib/ports/bindings.js` with the rest of
+ * Wave 4, so the mock is a **spread** of that module rather than a replacement.
+ * A wholesale replacement takes out every other binding `app.ts`'s routers read
+ * — including `createRefreshToken`, which `lib/identity/adapters.ts` reads at
+ * import time, so the failure is a module-load error rather than a test one.
  */
 
 const setCustomUserClaims = vi.fn();
 const getUserAuth = vi.fn();
 const userDocUpdate = vi.fn();
 
-vi.mock('../../outbound/firebase/organization-service.js', () => ({
+vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
+    ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
     organizationService: {
         getMemberRole: vi.fn(),
         getUserOrganizations: vi.fn(),
@@ -50,7 +63,7 @@ vi.mock('../../../lib/firebase-admin.js', () => ({
 process.env.LOG_LEVEL = 'silent';
 
 const { app } = await import('../../../app.js');
-const { organizationService } = await import('../../outbound/firebase/organization-service.js');
+const { organizationService } = await import('../../../lib/ports/bindings.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 
 const bearerPost = (path: string, body: unknown) =>
@@ -92,7 +105,7 @@ describe('POST /api/v1/users/switch-org', () => {
         expect(setCustomUserClaims).not.toHaveBeenCalled();
     });
 
-    it('switches to an org and writes full claim map', async () => {
+    it('verifies membership and reports the full org map', async () => {
         vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-in', audience: 'creator' });
         vi.mocked(organizationService.getMemberRole).mockResolvedValue('admin');
         vi.mocked(organizationService.getUserOrganizations).mockResolvedValue([
@@ -101,17 +114,12 @@ describe('POST /api/v1/users/switch-org', () => {
             // Ignored: no currentUserRole.
             { record: { id: 'org-c' } },
         ] as unknown as Awaited<ReturnType<typeof organizationService.getUserOrganizations>>);
-        getUserAuth.mockResolvedValue({ customClaims: { admin: true } });
-        setCustomUserClaims.mockResolvedValue(undefined);
 
         const res = await bearerPost('/api/v1/users/switch-org', { orgId: 'org-a' });
 
         expect(res.status).toBe(200);
-        expect(setCustomUserClaims).toHaveBeenCalledWith('u-in', {
-            admin: true,
-            currentOrg: 'org-a',
-            orgs: { 'org-a': 'admin', 'org-b': 'member' },
-        });
+        // The claim write is gone, not merely unasserted. Nothing read it.
+        expect(setCustomUserClaims).not.toHaveBeenCalled();
         const body = await res.json();
         expect(body).toEqual({
             success: true,
@@ -122,16 +130,15 @@ describe('POST /api/v1/users/switch-org', () => {
     it('switches to personal (orgId=null) without membership check', async () => {
         vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-solo', audience: 'creator' });
         vi.mocked(organizationService.getUserOrganizations).mockResolvedValue([]);
-        getUserAuth.mockResolvedValue({ customClaims: {} });
-        setCustomUserClaims.mockResolvedValue(undefined);
 
         const res = await bearerPost('/api/v1/users/switch-org', { orgId: null });
 
         expect(res.status).toBe(200);
         expect(organizationService.getMemberRole).not.toHaveBeenCalled();
-        expect(setCustomUserClaims).toHaveBeenCalledWith('u-solo', {
-            currentOrg: null,
-            orgs: {},
+        expect(setCustomUserClaims).not.toHaveBeenCalled();
+        expect(await res.json()).toEqual({
+            success: true,
+            data: { currentOrg: null, orgs: {} },
         });
     });
 });

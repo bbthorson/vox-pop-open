@@ -18,7 +18,14 @@ process.env.LOG_LEVEL = 'silent';
 
 const { recordPersonReply, listPeople } = await import('./people-projection.js');
 
-beforeEach(() => harness.reset());
+beforeEach(async () => {
+    await harness.reset();
+    // The cast of users this file addresses. `0005_wave4_foreign_keys.sql`
+    // makes "the uid owning this row has a profile" a database fact, which
+    // is what production has always guaranteed — the identity writer creates
+    // the row before anything can be written on that uid's behalf.
+    await harness.seedUsers('owner-1', 'owner-2', 'owner-nobody');
+});
 afterAll(() => harness.close());
 
 const T1 = new Date('2026-08-01T10:00:00.000Z');

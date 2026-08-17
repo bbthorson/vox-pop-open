@@ -1,8 +1,10 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
-import { setBlueskyIdentity } from '../../outbound/firebase/user-identity-write.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
+import {
+    setBlueskyIdentity,
+} from '../../../lib/ports/bindings.js';
 
 /**
  * System-auth bluesky-identity write endpoint mounted at

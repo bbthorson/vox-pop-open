@@ -1,17 +1,18 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
-import {
-    findUserByDid,
-    ensureUserStub,
-    updateUserProfile,
-    purgeOrphanedUser,
-} from '../../outbound/firebase/user-identity-write.js';
-import { createAuthUser, deleteAuthUser } from '../../outbound/firebase/user-auth.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { isValidHandle } from '../../../lib/handle-validation.js';
 import { logger } from '../../../lib/logger.js';
 import { ConflictError } from 'shared/errors';
+import {
+    createAuthUser,
+    deleteAuthUser,
+    ensureUserStub,
+    findUserByDid,
+    purgeOrphanedUser,
+    updateUserProfile,
+} from '../../../lib/ports/bindings.js';
 
 /**
  * System-auth endpoint that completes the AT Protocol login flow.

@@ -175,12 +175,14 @@ export const UserRecordSchema = z.object({
     status: z.enum(['active', 'deactivated']).default('active'),
     /** Timestamp when the account was deactivated (soft deleted) */
     deactivatedAt: TimestampSchema.optional(),
-    /**
-     * Denormalized org memberships — { orgId: role } for fast lookup.
-     * Source of truth is organizations/{orgId}/members/{userId}.
-     * Kept in sync by Cloud Function trigger.
-     */
-    orgMemberships: z.record(z.string(), z.enum(['owner', 'admin', 'member'])).optional(),
+    // `orgMemberships` — a denormalized `{ orgId: role }` map — was removed in
+    // Wave 4 of the Cloudflare migration (2026-08-17). It existed because
+    // Firestore cannot join, so "every organization this user belongs to" had to
+    // be copied onto the user document and kept in step by a trigger (later
+    // `org-membership-sync.ts`, now deleted). Postgres answers it with
+    // `WHERE uid = $1` against `organization_members`, which is the source of
+    // truth the map was always a stale copy of. Nothing ever read the map;
+    // exactly one production document carried one.
 });
 export type UserRecord = z.infer<typeof UserRecordSchema>;
 

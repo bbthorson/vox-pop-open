@@ -3,10 +3,12 @@ import type { AudioEmbed, ReplyRef, StrongRef } from 'shared/types/audio';
 import type { AntiphonyPostView } from './antiphony-post-view.js';
 import { callAntiphonyJson, type AntiphonyResult } from './antiphony-client.js';
 import { actingIdentity } from './acting-identity.js';
-import { loadUserProfile } from '../adapters/outbound/firebase/user-profile-read.js';
 import { notifyNewReply } from '../adapters/outbound/firebase/reply-notifications.js';
 import { incrementPromptReplyCount } from '../lib/ports/bindings.js';
-import { recordPersonReply } from './ports/bindings.js';
+import {
+    loadUserProfile,
+    recordPersonReply,
+} from './ports/bindings.js';
 import { enqueueReplyEnrichment } from './enrichment-queue.js';
 import { logger } from './logger.js';
 

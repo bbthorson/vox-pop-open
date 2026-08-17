@@ -12,7 +12,6 @@ import {
 import { ConflictError } from 'shared/errors';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { optionalAuth, requireAuth } from '../../../middleware/auth.js';
-import { organizationService } from '../../outbound/firebase/organization-service.js';
 import { errorEnvelope, narrowUpstreamStatus } from '../../../lib/error-envelope.js';
 import { OrganizationView } from '../../../lib/openapi-components.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
@@ -23,7 +22,10 @@ import {
     postIdFromUri,
     type AntiphonyPostView,
 } from '../../../lib/antiphony-post-view.js';
-import { getPromptAppStates } from '../../../lib/ports/bindings.js';
+import {
+    getPromptAppStates,
+    organizationService,
+} from '../../../lib/ports/bindings.js';
 
 /**
  * Organization endpoints mounted at `/api/v1/organizations` (Vox Pop app).

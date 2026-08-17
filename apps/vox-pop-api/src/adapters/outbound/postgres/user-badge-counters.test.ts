@@ -4,21 +4,30 @@ import { createPgHarness } from './testing/harness.js';
 /**
  * Badge counters on `users`.
  *
- * The interesting case is the **upsert**, which is Wave 1's one deliberate
- * behavioural change (see the adapter header). The Firestore version used
- * `update()` and let a missing user document 500; that was honest while
- * Firestore created the document at sign-up, and stops being honest between
- * Wave 1 and Wave 4, when Postgres has no such writer. These tests pin the new
- * behaviour so that Wave 4 has to decide to change it rather than change it by
- * accident.
+ * The interesting case used to be the **upsert** — Wave 1's one deliberate
+ * behavioural change, made because Postgres had the counters but no writer for
+ * the row underneath them, so a mid-strangler user had a Firestore document and
+ * no `users` row. Those tests said Wave 4 had to decide rather than drift, and
+ * Wave 4 decided: both operations are strict again. What is pinned here now is
+ * the *refusal* — a badge operation on a uid with no profile row raises
+ * `UnknownUserError` instead of inventing one. See the adapter header.
  */
 
 const harness = await createPgHarness();
 vi.mock('../../../lib/neon.js', () => harness.neonModule());
 
-const { resetBadgeCounter, incrementUnreadReplyCount } = await import('./user-badge-counters.js');
+const { resetBadgeCounter, incrementUnreadReplyCount, UnknownUserError } = await import(
+    './user-badge-counters.js'
+);
 
-beforeEach(() => harness.reset());
+beforeEach(async () => {
+    await harness.reset();
+    // The cast of users this file addresses. `0005_wave4_foreign_keys.sql`
+    // makes "the uid owning this row has a profile" a database fact, which
+    // is what production has always guaranteed — the identity writer creates
+    // the row before anything can be written on that uid's behalf.
+    await harness.seedUsers('u-1', 'u-2');
+});
 afterAll(() => harness.close());
 
 interface CounterRow {
@@ -35,9 +44,16 @@ async function readUser(uid: string): Promise<CounterRow | undefined> {
     return rows[0];
 }
 
+/**
+ * Put the counters on a user the harness already seeded.
+ *
+ * An UPDATE rather than an INSERT: `beforeEach` creates the profile rows, the
+ * way the identity writer does in production, and these tests are about what
+ * the counters on an existing profile do.
+ */
 async function seedUser(uid: string, newReplier: number, unread: number): Promise<void> {
     await harness.db.query(
-        'INSERT INTO users (uid, new_replier_count, unread_reply_count) VALUES ($1, $2, $3)',
+        'UPDATE users SET new_replier_count = $2, unread_reply_count = $3 WHERE uid = $1',
         [uid, newReplier, unread],
     );
 }
@@ -75,17 +91,18 @@ describe('resetBadgeCounter', () => {
     });
 
     /**
-     * The strangler-window case. A user who signs up after Wave 1 ships and
-     * before Wave 4 does has a Firestore user document and no `users` row; a
-     * strict UPDATE would turn every badge reset for them into a 500.
+     * The Wave 4 reversal. Wave 1 upserted here, because a real user could have
+     * no `users` row while the identity writer still lived in Firestore. Wave 4
+     * ported that writer, so a uid with no row is now a genuine bug — and the
+     * route is behind `requireAuth`, which makes a 500 the honest answer and
+     * matches the pre-Wave-1 Firestore behaviour exactly.
      */
-    it('creates the row when the user has none yet, rather than failing', async () => {
-        await expect(resetBadgeCounter('brand-new', 'unread_reply')).resolves.toBeUndefined();
+    it('refuses a uid with no profile row rather than creating one', async () => {
+        await expect(resetBadgeCounter('brand-new', 'unread_reply')).rejects.toBeInstanceOf(
+            UnknownUserError,
+        );
 
-        expect(await readUser('brand-new')).toMatchObject({
-            new_replier_count: 0,
-            unread_reply_count: 0,
-        });
+        expect(await readUser('brand-new')).toBeUndefined();
     });
 
     it('does not touch any other user', async () => {
@@ -123,12 +140,15 @@ describe('incrementUnreadReplyCount', () => {
         expect(await readUser('u-1')).toMatchObject({ unread_reply_count: 3 });
     });
 
-    it('creates the row at 1 when the user has none yet', async () => {
-        // Same reasoning as the reset's upsert: between Wave 1 and Wave 4 a real
-        // user can have no `users` row, and dropping the increment would lose
-        // every notification badge for them.
-        expect(await incrementUnreadReplyCount('brand-new')).toBe(1);
-        expect(await readUser('brand-new')).toMatchObject({ unread_reply_count: 1 });
+    it('refuses a uid with no profile row rather than creating one', async () => {
+        // `notifyNewReply` is best-effort and every caller wraps it, so this
+        // costs one push and logs why — better than incrementing a badge on a
+        // row the identity writer never created, which nothing would ever read.
+        await expect(incrementUnreadReplyCount('brand-new')).rejects.toBeInstanceOf(
+            UnknownUserError,
+        );
+
+        expect(await readUser('brand-new')).toBeUndefined();
     });
 
     it('does NOT stamp last_seen_at', async () => {

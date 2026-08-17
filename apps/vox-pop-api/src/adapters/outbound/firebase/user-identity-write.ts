@@ -41,7 +41,19 @@ function handlesCollection() {
  */
 interface ProfileWriteDto {
     handle?: string;
-    displayName?: string;
+    // Nullable on the four fields the settings form can clear, matching
+    // `UpdateProfileRequestSchema` and the Postgres counterpart's DTO — the two
+    // have to agree in shape because `lib/ports/bindings.ts` picks between them.
+    // Firestore stores the nulls; this interface simply admits them now, where
+    // before it under-described what the route already sent through.
+    displayName?: string | null;
+    bio?: string | null;
+    avatarUrl?: string | null;
+    website?: string | null;
+    usageIntent?: string | null;
+    links?: { label: string; url: string }[];
+    showBlueskyPublicly?: boolean;
+    email?: string;
     updatedAt?: Date;
     id?: string;
     createdAt?: Date;

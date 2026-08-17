@@ -30,6 +30,14 @@ import {
  * So this creates a throwaway refresh family under a reserved uid, rotates it,
  * asserts the successor, and revokes the family — leaving nothing behind. It
  * touches no real user's sessions.
+ *
+ * ## The probe needs a `users` row, as of Wave 4
+ *
+ * `0005_wave4_foreign_keys.sql` gave `refresh_tokens.uid` a foreign key to
+ * `users(uid)`, which is the point of that migration: a uid holding a session
+ * provably has a profile. The probe uid held neither, so this script created it
+ * a row and removes it again — and the cleanup is a plain `DELETE FROM users`
+ * because that same foreign key cascades the token rows with it.
  */
 
 const PROBE_UID = '__verify_wave3_probe__';
@@ -57,6 +65,9 @@ async function main(): Promise<void> {
     }
 
     const sql = getSql();
+
+    // See the header: the FK Wave 4 added means the probe uid needs a row.
+    await sql`INSERT INTO users (uid) VALUES (${PROBE_UID}) ON CONFLICT DO NOTHING`;
 
     console.log('Row counts:');
     for (const table of [
@@ -125,17 +136,19 @@ async function main(): Promise<void> {
             );
         }
     } finally {
-        if (probeFamily) {
-            await revokeRefreshFamily(probeFamily);
-            const left = (await sql`
-                SELECT count(*)::int AS n FROM refresh_tokens WHERE uid = ${PROBE_UID}
-            `) as { n: number }[];
-            check(
-                'probe cleaned up',
-                (left[0]?.n ?? 0) === 0,
-                `${left[0]?.n ?? 0} probe row(s) remaining`,
-            );
-        }
+        if (probeFamily) await revokeRefreshFamily(probeFamily);
+        // Cascades any token row the revoke missed — `refresh_tokens_uid_fkey`
+        // is `ON DELETE CASCADE`, which is the property that also guarantees a
+        // deleted user cannot leave a redeemable family behind.
+        await sql`DELETE FROM users WHERE uid = ${PROBE_UID}`;
+        const left = (await sql`
+            SELECT count(*)::int AS n FROM refresh_tokens WHERE uid = ${PROBE_UID}
+        `) as { n: number }[];
+        check(
+            'probe cleaned up',
+            (left[0]?.n ?? 0) === 0,
+            `${left[0]?.n ?? 0} probe row(s) remaining`,
+        );
     }
 
     console.log(

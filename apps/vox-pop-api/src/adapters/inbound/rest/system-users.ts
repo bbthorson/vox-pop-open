@@ -2,10 +2,13 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
-import { loadUserProfile } from '../../outbound/firebase/user-profile-read.js';
-import { ensureUserForPhone, setUserTier } from '../../outbound/firebase/user-identity-write.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { logger } from '../../../lib/logger.js';
+import {
+    ensureUserForPhone,
+    loadUserProfile,
+    setUserTier,
+} from '../../../lib/ports/bindings.js';
 
 /**
  * System-auth user reads/mints for sibling services, mounted under

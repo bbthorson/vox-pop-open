@@ -3,9 +3,12 @@ import { toProfileViewBasic } from 'shared/types/views';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
-import { getUserProfileByHandle, listAllHandles } from '../../outbound/firebase/user-profile-read.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { ProfileViewBasic } from '../../../lib/openapi-components.js';
+import {
+    getUserProfileByHandle,
+    listAllHandles,
+} from '../../../lib/ports/bindings.js';
 
 /**
  * Public actor-identity reads mounted at `/api/v1/users` (Stream 4 F7 G3):

@@ -13,7 +13,24 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  * we *send*, never that anything serves it. `/slug/{slug}/profile` is gone.
  */
 
-vi.mock('../../outbound/firebase/organization-service.js', () => ({
+vi.mock('../../../lib/antiphony-client.js', () => ({
+    proxyGetToAntiphony: vi.fn(),
+    callAntiphonyJson: vi.fn(),
+}));
+
+// Mocked at `lib/ports/bindings.js` — the seam the route imports — rather than
+// at either binding, so the test says nothing about whether Firebase or
+// Postgres is live. Spread rather than replaced: `app.ts` mounts every router,
+// and they all read this module. Wave 4 moved `organizationService` here too
+// (`outbound/firebase/organization-service.ts` is deleted), so it joins this
+// mock rather than getting a second `vi.mock` of the same specifier — vitest
+// keeps only the last one, and the loser's stubs come back as the real thing.
+vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
+    ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
+    getPromptAppState: vi.fn(),
+    getPromptAppStates: vi.fn(async () => new Map()),
+    setPromptStatus: vi.fn(),
+    incrementPromptReplyCount: vi.fn(),
     organizationService: {
         getOrganization: vi.fn(),
         getOrganizationBySlug: vi.fn(),
@@ -34,23 +51,6 @@ vi.mock('../../outbound/firebase/organization-service.js', () => ({
     },
 }));
 
-vi.mock('../../../lib/antiphony-client.js', () => ({
-    proxyGetToAntiphony: vi.fn(),
-    callAntiphonyJson: vi.fn(),
-}));
-
-// Mocked at `lib/ports/bindings.js` — the seam the route imports — rather than
-// at either binding, so the test says nothing about whether Firebase or
-// Postgres is live. Spread rather than replaced: `app.ts` mounts every router,
-// and they all read this module.
-vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
-    ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
-    getPromptAppState: vi.fn(),
-    getPromptAppStates: vi.fn(async () => new Map()),
-    setPromptStatus: vi.fn(),
-    incrementPromptReplyCount: vi.fn(),
-}));
-
 vi.mock('../../../lib/auth/session-verifier.js', () => ({
     sessionVerifier: { verifyToken: vi.fn() },
 }));
@@ -65,7 +65,7 @@ vi.mock('../../../lib/firebase-admin.js', () => ({
 process.env.LOG_LEVEL = 'silent';
 
 const { app } = await import('../../../app.js');
-const { organizationService } = await import('../../outbound/firebase/organization-service.js');
+const { organizationService } = await import('../../../lib/ports/bindings.js');
 const { proxyGetToAntiphony, callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
 const { getPromptAppStates } = await import('../../../lib/ports/bindings.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');

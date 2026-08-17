@@ -4,13 +4,16 @@ import { isUsingEmulator } from '../../../lib/firebase-admin.js';
 import { rateLimit, RATE_LIMITS, checkRateLimit } from '../../../middleware/rate-limit.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { logger } from '../../../lib/logger.js';
-import { loadUserProfile } from '../../outbound/firebase/user-profile-read.js';
-import { ensureUserForPhone, linkPhoneToUser } from '../../outbound/firebase/user-identity-write.js';
 import { issueSession } from '../../../lib/identity/issue-session.js';
 import { requireAuth } from '../../../middleware/auth.js';
 import { ConflictError } from 'shared/errors';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
+import {
+    ensureUserForPhone,
+    linkPhoneToUser,
+    loadUserProfile,
+} from '../../../lib/ports/bindings.js';
 
 export const SendOtpBodySchema = z.object({
     phoneNumber: z.string().regex(/^\+[1-9]\d{6,14}$/, 'Must be a valid E.164 phone number').openapi({

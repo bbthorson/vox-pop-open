@@ -8,11 +8,15 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const getUserProfileByHandle = vi.fn();
 const getOrganizationBySlug = vi.fn();
 
-vi.mock('../../outbound/firebase/user-profile-read.js', () => ({
+// Mocked at `lib/ports/bindings.js` — the seam the route imports — rather than
+// at either binding, so the test says nothing about whether Firebase or
+// Postgres is live. Wave 4 moved both of these there. Spread rather than
+// replaced: `app.ts` mounts every router and they all read this module, and
+// `lib/identity/adapters.ts` reads it at import time, so a wholesale
+// replacement fails at module load rather than in an assertion.
+vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
+    ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
     getUserProfileByHandle: (h: string) => getUserProfileByHandle(h),
-}));
-
-vi.mock('../../outbound/firebase/organization-service.js', () => ({
     organizationService: { getOrganizationBySlug: (s: string) => getOrganizationBySlug(s) },
 }));
 

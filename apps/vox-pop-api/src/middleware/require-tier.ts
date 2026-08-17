@@ -1,8 +1,10 @@
 import type { MiddlewareHandler } from 'hono';
 import { TIER_REQUIRED, type FeatureId } from 'shared/types/features';
-import { loadUserProfile } from '../adapters/outbound/firebase/user-profile-read.js';
 import { errorEnvelope } from '../lib/error-envelope.js';
 import { logger } from '../lib/logger.js';
+import {
+    loadUserProfile,
+} from '../lib/ports/bindings.js';
 
 /**
  * The BFF's tier gate — twin of `requireCreatorPro()` in

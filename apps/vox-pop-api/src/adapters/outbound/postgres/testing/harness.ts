@@ -46,12 +46,41 @@ export interface PgHarness {
     neonModule(): NeonModuleStub;
     /** Empty every table. Call from `beforeEach` — cheaper than rebooting. */
     reset(): Promise<void>;
+    /**
+     * Insert bare `users` rows, so a test's fixtures can satisfy the foreign
+     * keys `0005_wave4_foreign_keys.sql` adds.
+     *
+     * Every one of those FKs encodes the same fact — **a uid that owns data has
+     * a profile row** — which production guarantees because the identity writer
+     * creates the row the first time it sees a uid, before anything else can be
+     * written on their behalf. Before Wave 4 no such writer existed on this
+     * side, so the adapter tests invented uids freely and nothing minded.
+     *
+     * Seeding is per-test-file rather than automatic in `reset()`, and that is
+     * the point: a file states its cast of users, and a test that invents a new
+     * uid fails with a foreign-key violation instead of quietly exercising a
+     * state production cannot reach.
+     */
+    seedUsers(...uids: string[]): Promise<void>;
     /** Shut down. Call from `afterAll`, or vitest hangs on the open instance. */
     close(): Promise<void>;
 }
 
-/** A row-returning tagged template, shaped like `NeonQueryFunction`. */
-type SqlTag = (strings: TemplateStringsArray, ...values: unknown[]) => Promise<Record<string, unknown>[]>;
+/**
+ * A row-returning tagged template, shaped like `NeonQueryFunction`.
+ *
+ * Including `.query(text, params)`, which the real driver carries and which an
+ * adapter needs whenever the *shape* of a statement is dynamic — a partial
+ * update's `SET` list, say, where a tagged template would turn the column names
+ * into parameters. Stubbing the tag without it would make those adapters
+ * untestable here, which is the failure mode this harness exists to avoid.
+ */
+type SqlTag = ((
+    strings: TemplateStringsArray,
+    ...values: unknown[]
+) => Promise<Record<string, unknown>[]>) & {
+    query(text: string, params?: unknown[]): Promise<Record<string, unknown>[]>;
+};
 
 interface NeonModuleStub {
     getSql(): SqlTag;
@@ -80,7 +109,7 @@ export async function createPgHarness(): Promise<PgHarness> {
         await db.exec(migration.sql);
     }
 
-    const sql: SqlTag = async (strings, ...values) => {
+    const sql = (async (strings: TemplateStringsArray, ...values: unknown[]) => {
         // Rebuild the template as a parameterized statement, which is what the
         // Neon driver does with the same input: `${x}` becomes `$1`, never an
         // interpolation. Keeping that identical here is what makes the tests
@@ -91,7 +120,9 @@ export async function createPgHarness(): Promise<PgHarness> {
         );
         const result = await db.query<Record<string, unknown>>(text, values);
         return result.rows;
-    };
+    }) as SqlTag;
+    sql.query = async (text: string, params?: unknown[]) =>
+        (await db.query<Record<string, unknown>>(text, params ?? [])).rows;
 
     const neonModule = (): NeonModuleStub => ({
         getSql: () => sql,
@@ -126,6 +157,11 @@ export async function createPgHarness(): Promise<PgHarness> {
             if (rows.length === 0) return;
             const names = rows.map((r) => `"${r.tablename}"`).join(', ');
             await db.exec(`TRUNCATE ${names} RESTART IDENTITY CASCADE`);
+        },
+        async seedUsers(...uids: string[]) {
+            for (const uid of uids) {
+                await db.query('INSERT INTO users (uid) VALUES ($1) ON CONFLICT DO NOTHING', [uid]);
+            }
         },
         async close() {
             await db.close();

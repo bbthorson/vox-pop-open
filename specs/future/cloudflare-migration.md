@@ -350,14 +350,20 @@ hard block.
    `deploy-functions` red). Nothing left here.
 2. ~~**Fold `onOrgMembershipChanged` into the BFF.**~~ **Code merged 2026-08-14;
    deployed and the trigger deleted 2026-08-15** (the deploy was by hand — § 9).
-   The rebuild now runs inline in
-   [`org-membership-sync.ts`](../../apps/vox-pop-api/src/adapters/outbound/firebase/org-membership-sync.ts),
-   called from the four membership write paths in
-   `organizations-dependencies.ts` (org creation, `saveMember`,
-   `updateMemberRole`, `deleteMember`). The Firebase Auth half went into
-   `user-auth.ts` as `syncOrgClaims`, because the
+   The rebuild ran inline in `org-membership-sync.ts`, called from the four
+   membership write paths in `organizations-dependencies.ts` (org creation,
+   `saveMember`, `updateMemberRole`, `deleteMember`). The Firebase Auth half went
+   into `user-auth.ts` as `syncOrgClaims`, because the
    `vox-pop/no-firebase-data-access` ESLint rule confines the Auth SDK to that
    module — a boundary § 7 depends on.
+
+   **Both are now deleted** (Wave 4, 2026-08-17). Folding the trigger in was the
+   right move for retiring `functions/`, and it bought a year of nothing: the
+   denormalized `orgMemberships` map and the custom claim it mirrored existed
+   only because Firestore cannot join, and neither was ever read.
+   `getOrganizationsForMember` is `WHERE uid = $1` against
+   `organization_members`. See § 5's mapping table row for the map, and § 7's
+   `setCustomUserClaims` row for the claim.
    - *Behaviour change accepted deliberately:* the trigger caught writes from
      any source, including a console edit. The inline call does not. The BFF is
      the only writer, so this is a correctness improvement.
@@ -712,7 +718,7 @@ which stay exactly as they are — see the note at the end of this section.
 | `organizations/{orgId}` | `organizations` | |
 | `organizations/{orgId}/members/{uid}` | `organization_members` | PK `(org_id, uid)`. **This is the `collectionGroup` query** — "every membership for this user" becomes `WHERE uid = $1`, and the path-vs-body `orgId` defense in the trigger becomes structurally impossible. |
 | `organizations/{orgId}/invites/{id}` | `organization_invites` | |
-| `users/{uid}.orgMemberships` (denormalized map) | **delete** | It exists because Firestore cannot join. Postgres can. This is the clearest single win in the mapping. **Nothing in the tree reads this field today** (verified 2026-08-14 — only the schema declares it and `org-membership-sync.ts` writes it), so the port is a deletion, not a migration. |
+| `users/{uid}.orgMemberships` (denormalized map) | **deleted 2026-08-17** | It existed because Firestore cannot join. Postgres can. This was the clearest single win in the mapping. **Nothing in the tree read this field** (verified 2026-08-14 — only the schema declared it and `org-membership-sync.ts` wrote it), so the port was a deletion, not a migration. Exactly one production document carried one. |
 
 ### App state and enrichment
 
@@ -998,7 +1004,10 @@ sweeps in the same change.
 | `atproto-oauth-store.ts` | 327 | the three `atproto_*` tables |
 
 **Wave 4 — identity and orgs.** Last, because everything references `users`, and
-because this is where `handles` uniqueness and org membership live.
+because this is where `handles` uniqueness and org membership live. **Ported,
+migrated, backfilled and verified 2026-08-17** —
+`migrations/0004_wave4_identity_orgs.sql` plus
+`0005_wave4_foreign_keys.sql`.
 
 | Adapter | LOC | Target |
 |---|---|---|
@@ -1006,6 +1015,32 @@ because this is where `handles` uniqueness and org membership live.
 | `user-identity-write.ts` | 441 | `users`, `handles`, `organizations`. The largest file and the trickiest: handle reservation is a transaction today and stays one, but a `UNIQUE` constraint does most of the work the reservation doc was doing. |
 | `organizations-dependencies.ts` | 272 | `organizations`, `organization_members`, `organization_invites`. Already absorbed `onOrgMembershipChanged` (Phase A step 2, done) — so this port also deletes `org-membership-sync.ts`'s Firestore half and the denormalized `orgMemberships` map, replacing the `collectionGroup` rebuild with a `WHERE uid = $1` join. |
 | `user-auth.ts` | 168 | § 7 — Firebase Auth, not Firestore. Port last. |
+
+Five things the port found that this table did not predict:
+
+1. **`handles` did not collapse into a `UNIQUE` on `users.handle`**, and the row
+   above ("a `UNIQUE` constraint does most of the work the reservation doc was
+   doing") is why it was tempting. Two facts in the live data rule it out for
+   now: eight of the thirteen users store `handle = ''` as the unonboarded
+   marker, which a unique index rejects on the second one; and an *organization*
+   can hold a handle, and an org has no `users` row to put the column on. § 5
+   already deferred the collapse; these are the specifics.
+2. **The `users` row is merged from two sources.** There are 13 `users/`
+   documents and 8 Firebase Auth records — but the *phone number* lives on the
+   Auth record, on seven of eight, while only four documents carry one. Since
+   `phone_number` is what replaces `getUserByPhoneNumber`, copying only Firestore
+   would have orphaned five callers, and the symptom would be a stranger getting
+   a fresh uid on their next voicemail rather than an error anyone sees.
+3. **`revokeUserSessions` was already broken**, and the port fixes it rather than
+   moving it. See § 7.
+4. **The foreign keys need their own migration.** They can only be added once
+   every referenced uid has a row, so `0004` creates the shape, the backfill
+   fills it, and `0005` constrains it — which is why `scripts/migrate.ts` grew an
+   `--until` flag.
+5. **`dev-fixtures.ts` needed a Postgres half of its own.** It writes `users` and
+   `handles` directly, so it is the second file Phase 1 was written about; the
+   apparently-obvious alternative (compose the bindings' primitives) does not
+   work, and that module's header records why.
 
 The shim files (`*-service.ts`, 10–15 lines each) are re-exports and follow
 whatever they wrap. Six when this was written; **five are now gone** — Wave 1
@@ -1043,8 +1078,8 @@ additionally Next-shaped, and this auth correctly lives in the Hono BFF.
 | `createUser` | `INSERT INTO users` |
 | `getUser` | `SELECT` |
 | `deleteUser` | `DELETE` (+ cascade) |
-| `revokeRefreshTokens` | `DELETE FROM refresh_tokens WHERE uid = $1` — we already own this table |
-| `setCustomUserClaims` | Largely redundant. `currentOrg` already rides in the session JWT (`session-jwt.ts`); after § 5 drops the `orgMemberships` map, claims have nothing left to carry. |
+| `revokeRefreshTokens` | `DELETE FROM refresh_tokens WHERE uid = $1` — we already own this table. **And this was not a port but a fix**: the Firebase call invalidates Firebase ID tokens and session cookies, and this service has issued neither since the credential collapse — so it had been a no-op, and `deactivateUser` was deactivating accounts without ending their sessions. Nothing surfaced it because nothing failed. |
+| `setCustomUserClaims` | **Entirely** redundant, not merely largely — deleted rather than ported (2026-08-17). `currentOrg` rides in the session JWT (`session-jwt.ts`), and nothing in the tree ever read a custom claim: the only `customClaims` reads were `setActiveOrgClaims` / `syncOrgClaims`'s own read-modify-write. One of the eight auth records carried claims at all, and their contents were the `orgMemberships` mirror § 5 drops. Its one caller, `POST /users/switch-org`, has therefore never taken effect; the route keeps its contract and carries a note. |
 
 The identity providers are all ours already: atproto OAuth via
 `@atproto/oauth-client-node`, phone OTP over Twilio, and dev-login. Nothing to

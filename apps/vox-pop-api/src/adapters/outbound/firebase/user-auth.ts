@@ -27,6 +27,13 @@ import { getAdminAuth } from '../../../lib/firebase-admin.js';
  *
  * What remains here is the auth-record lifecycle: creation, phone binding,
  * deletion, and revocation.
+ *
+ * `setActiveOrgClaims` and `syncOrgClaims` went in **Wave 4**, and they were not
+ * ported. Both wrote Firebase custom claims, and nothing in the tree read one:
+ * `session-verifier.ts` verifies this service's own JWT, and the only
+ * `customClaims` reads anywhere were those two functions' own read-modify-write.
+ * See `adapters/outbound/postgres/user-auth.ts` for the full argument and the
+ * production evidence.
  */
 
 /** Create an empty Firebase Auth record and return its uid. */
@@ -173,66 +180,4 @@ export async function revokeUserSessions(uid: string): Promise<void> {
  */
 export async function deleteAuthUser(uid: string): Promise<void> {
     await getAdminAuth().deleteUser(uid);
-}
-
-/**
- * Set the active-org custom claims, preserving every other claim on the
- * record.
- *
- * The read-modify-write lives here rather than in the route because dropping
- * it is silent and expensive: a user may carry admin flags or other
- * project-specific claims set outside this path, and a bare
- * `setCustomUserClaims` replaces the whole object rather than merging it.
- * Keeping the invariant next to the call is what stops a future caller from
- * reintroducing that.
- */
-export async function setActiveOrgClaims(
-    uid: string,
-    currentOrg: string | null,
-    orgs: Record<string, string>,
-): Promise<void> {
-    const auth = getAdminAuth();
-    const existingUser = await auth.getUser(uid);
-    const existingClaims = existingUser.customClaims || {};
-
-    await auth.setCustomUserClaims(uid, {
-        ...existingClaims,
-        currentOrg,
-        orgs,
-    });
-}
-
-/**
- * Mirror a rebuilt membership map into the user's org claims, dropping
- * `currentOrg` if this change removed the membership backing it.
- *
- * The sibling of {@link setActiveOrgClaims}: that one is the org-SWITCH path,
- * where the caller names the org to activate. This is the MEMBERSHIP-CHANGED
- * path, where the new active org is whatever the old one still validates to —
- * so the decision needs the existing claim, and belongs next to the read.
- *
- * Lives here rather than in `org-membership-sync.ts` because the Firebase Auth
- * SDK is confined to this module (`vox-pop/no-firebase-data-access` enforces
- * it). That boundary is what lets § 7 of the Cloudflare migration replace Auth
- * without touching the membership logic that calls this.
- *
- * @returns `false` when no auth record exists for `uid` — nothing was written.
- */
-export async function syncOrgClaims(
-    uid: string,
-    orgs: Record<string, string>,
-): Promise<boolean> {
-    const auth = getAdminAuth();
-    const existingUser = await auth.getUser(uid).catch(() => null);
-    if (!existingUser) return false;
-
-    const existingClaims = existingUser.customClaims || {};
-    const currentOrg = existingClaims.currentOrg as string | undefined;
-
-    await auth.setCustomUserClaims(uid, {
-        ...existingClaims,
-        currentOrg: currentOrg && orgs[currentOrg] ? currentOrg : null,
-        orgs,
-    });
-    return true;
 }

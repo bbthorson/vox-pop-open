@@ -12,7 +12,6 @@ import type {
 import type { OrganizationDependencies } from '@vox-pop/hosted';
 import { ConflictError } from 'shared/errors';
 import { loadUserProfile } from './user-profile-read.js';
-import { syncOrgMembership } from './org-membership-sync.js';
 
 /**
  * Firebase-wired `OrganizationDependencies` binding for the Vox Pop BFF.
@@ -23,6 +22,12 @@ import { syncOrgMembership } from './org-membership-sync.js';
  * / `loadUser` / `getOrgName` reads back the view hydration that
  * `OrganizationService` absorbed when it relocated to `@vox-pop/hosted` — they
  * were previously served by core-api's `firebaseHydrationDependencies`.
+ *
+ * The `syncOrgMembership` calls that used to follow every membership write are
+ * **gone**, along with the module that provided them. They maintained
+ * `users/{uid}.orgMemberships` and a mirroring Firebase custom claim, both of
+ * which existed only because Firestore cannot join — and neither of which
+ * anything read. Wave 4 deletes both; see the Postgres counterpart's header.
  */
 
 // Firestore's `getAll()` caps at 1000 document refs per call. Chunk in the
@@ -112,12 +117,6 @@ export const firebaseOrganizationDependencies: OrganizationDependencies = {
             t.set(membersCollection(org.id).doc(owner.userId), owner);
             t.set(handleRef, orgHandleReservation(org.id, org.createdAt));
         });
-
-        // Outside the transaction on purpose: the sync reads back the member
-        // docs it is summarizing, and a Firestore transaction cannot observe
-        // its own uncommitted writes. Awaited so the owner's claims are current
-        // before the create returns.
-        await syncOrgMembership(owner.userId);
     },
 
     async getOrganizationById(orgId: string) {
@@ -227,19 +226,14 @@ export const firebaseOrganizationDependencies: OrganizationDependencies = {
 
     async saveMember(record: OrganizationMemberRecord) {
         await membersCollection(record.orgId).doc(record.userId).set(record);
-        await syncOrgMembership(record.userId);
     },
 
     async updateMemberRole(orgId: string, userId: string, role: 'admin' | 'member') {
         await membersCollection(orgId).doc(userId).update({ role });
-        await syncOrgMembership(userId);
     },
 
     async deleteMember(orgId: string, userId: string) {
         await membersCollection(orgId).doc(userId).delete();
-        // Revocation: this is the call that clears the departing user's `orgs`
-        // claim and drops `currentOrg` if it pointed at this org.
-        await syncOrgMembership(userId);
     },
 
     newInviteId(orgId: string): string {

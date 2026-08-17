@@ -23,6 +23,9 @@
     "backfill:wave3": "tsx scripts/backfill-wave3.ts",
     "backfill:wave3:prod": "DATABASE_URL=\"$(gcloud secrets versions access latest --secret=DATABASE_URL --project=vox-pop-simple)\" GOOGLE_CLOUD_PROJECT=vox-pop-simple tsx scripts/backfill-wave3.ts",
     "verify:wave3:prod": "DATABASE_URL=\"$(gcloud secrets versions access latest --secret=DATABASE_URL --project=vox-pop-simple)\" GOOGLE_CLOUD_PROJECT=vox-pop-simple tsx scripts/verify-wave3.ts",
+    "backfill:wave4": "tsx scripts/backfill-wave4.ts",
+    "backfill:wave4:prod": "DATABASE_URL=\"$(gcloud secrets versions access latest --secret=DATABASE_URL --project=vox-pop-simple)\" GOOGLE_CLOUD_PROJECT=vox-pop-simple GOOGLE_CLOUD_QUOTA_PROJECT=vox-pop-simple tsx scripts/backfill-wave4.ts",
+    "verify:wave4:prod": "DATABASE_URL=\"$(gcloud secrets versions access latest --secret=DATABASE_URL --project=vox-pop-simple)\" GOOGLE_CLOUD_PROJECT=vox-pop-simple tsx scripts/verify-wave4.ts",
     "fix:reply-count:prod": "DATABASE_URL=\"$(gcloud secrets versions access latest --secret=DATABASE_URL --project=vox-pop-simple)\" GOOGLE_CLOUD_PROJECT=vox-pop-simple tsx scripts/fix-reply-count.ts",
     "openapi": "tsx scripts/emit-openapi.ts",
     "openapi:check": "tsx scripts/emit-openapi.ts && git diff --exit-code -- openapi.json"
@@ -42,6 +45,7 @@
     "zod": "^3.24.1"
   },
   "devDependencies": {
+    "google-auth-library": "^9.15.1",
     "@electric-sql/pglite": "^0.3.16",
     "@eslint/js": "^9.39.2",
     "@types/node": "^22.0.0",

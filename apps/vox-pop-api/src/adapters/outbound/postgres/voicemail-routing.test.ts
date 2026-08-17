@@ -30,7 +30,14 @@ const {
     TooManyExtensionsError,
 } = await import('./voicemail-routing.js');
 
-beforeEach(() => harness.reset());
+beforeEach(async () => {
+    await harness.reset();
+    // The cast of users this file addresses. `0005_wave4_foreign_keys.sql`
+    // makes "the uid owning this row has a profile" a database fact, which
+    // is what production has always guaranteed — the identity writer creates
+    // the row before anything can be written on that uid's behalf.
+    await harness.seedUsers('u-1', 'u-2');
+});
 afterAll(() => harness.close());
 
 describe('getVoicemailRouting', () => {

@@ -5,11 +5,27 @@ import { loadMigrations } from '../migrations/load.js';
  * Apply pending migrations to whatever `DATABASE_URL` points at.
  *
  * ```bash
- * npm run migrate:prod -w @vox-pop/api -- --dry-run   # against the deployed database
+ * npm run migrate:prod -w @vox-pop/api -- --dry-run    # against the deployed database
  * npm run migrate:prod -w @vox-pop/api
+ * npm run migrate:prod -w @vox-pop/api -- --until 0004 # stop after that file
  *
  * DATABASE_URL='postgresql://…' npm run migrate -w @vox-pop/api   # against your own branch
  * ```
+ *
+ * ## `--until`, and the one thing that needs it
+ *
+ * A migration that adds a **constraint** can only be applied to a database whose
+ * data already satisfies it, and the data arrives by backfill — which runs
+ * between two migrations rather than before them. Wave 4 is the first to hit
+ * this: `0004` creates the identity tables, the backfill fills them, and `0005`
+ * adds the eleven foreign keys every earlier migration deferred. Applying both
+ * in one pass would fail `0005` against any database already carrying Wave 1–3
+ * rows, which is every database that matters.
+ *
+ * So the run can be stopped at a filename prefix. Nothing about the ledger
+ * changes: the remaining files stay pending and a later run picks them up. This
+ * is deliberately *not* a per-environment config — it is an argument, typed at
+ * the moment the operator knows why.
  *
  * `migrate:prod` reads the connection string out of Secret Manager itself.
  * That is not a convenience: a connection string typed on a command line is one
@@ -58,6 +74,17 @@ function describe(err: unknown): string {
 async function main(): Promise<void> {
     const dryRun = process.argv.includes('--dry-run');
 
+    // `--until 0004` — apply through the last file whose name starts with the
+    // given prefix, then stop. Matched on the filename prefix rather than an
+    // exact name so the caller types the number, not the whole slug.
+    const untilAt = process.argv.indexOf('--until');
+    const until = untilAt === -1 ? null : process.argv[untilAt + 1];
+    if (untilAt !== -1 && !until) {
+        console.error('--until needs a filename prefix, e.g. `--until 0004`.');
+        process.exitCode = 1;
+        return;
+    }
+
     if (!isNeonConfigured()) {
         // Checked up front rather than letting `getPool()` throw mid-loop, so
         // the common mistake (forgetting to export the secret) reads as
@@ -94,7 +121,7 @@ async function main(): Promise<void> {
         );
         const applied = new Map(rows.map((r) => [r.filename, r.checksum]));
 
-        const pending = [];
+        let pending = [];
         for (const migration of migrations) {
             const previous = applied.get(migration.filename);
             if (previous === undefined) {
@@ -108,6 +135,26 @@ async function main(): Promise<void> {
                         `(recorded ${previous.slice(0, 12)}…, file is ${migration.checksum.slice(0, 12)}…). ` +
                         'Migrations are immutable once applied — add a new file instead.',
                 );
+            }
+        }
+
+        if (until) {
+            // The drift check above deliberately ran over *every* migration, not
+            // just the ones about to be applied: a drifted earlier file usually
+            // means the database is not the shape the later ones assume, and
+            // that is worth hearing whether or not this run reaches them.
+            const cut = pending.findIndex((m) => m.filename.startsWith(until));
+            if (cut === -1) {
+                const held = pending.map((m) => m.filename).join(', ') || 'none';
+                console.error(`No pending migration starts with '${until}'. Pending: ${held}.`);
+                process.exitCode = 1;
+                return;
+            }
+            const held = pending.slice(cut + 1);
+            pending = pending.slice(0, cut + 1);
+            if (held.length > 0) {
+                console.log(`Stopping after ${until}; holding back ${held.length}:`);
+                for (const m of held) console.log(`  ${m.filename}`);
             }
         }
 

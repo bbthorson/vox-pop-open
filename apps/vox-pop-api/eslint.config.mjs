@@ -184,4 +184,58 @@ export default [
             }],
         },
     },
+    {
+        // The other half of the same gap, added in Wave 4.
+        //
+        // The block above stops a consumer reaching *Firestore*. It cannot stop
+        // a consumer reaching a *binding* — and that is the shape Wave 4 found:
+        // eighteen route handlers, three `lib/` composers and one middleware
+        // imported `outbound/firebase/user-profile-read.js` and friends
+        // directly, so porting those adapters to Postgres would have left every
+        // one of them reading Firebase while the writers moved. Silently, on the
+        // identity path.
+        //
+        // That is `reply-notifications.ts`'s bug with a different spelling, and
+        // an inventory of adapters does not catch either. What catches both is a
+        // rule about who may name a store: outside the adapter layer, the only
+        // legitimate name is `lib/ports/bindings.ts`.
+        //
+        // Deliberately covers `postgres/` too. A direct Postgres import is the
+        // same mistake with the failure inverted — it would keep working right
+        // up until someone unbinds `DATABASE_URL`.
+        files: ["src/**/*.ts"],
+        ignores: [
+            "src/**/*.test.ts",
+            // The adapter layer itself: siblings compose freely, and one half of
+            // a binding pair may delegate to the other.
+            "src/adapters/outbound/**/*.ts",
+            // The seam. Naming both stores is its entire job.
+            "src/lib/ports/bindings.ts",
+            // `notifyNewReply` is a *consumer* that happens to live in
+            // `outbound/firebase/` because it holds the FCM SDK — it is not a
+            // store binding and has nothing to pick between. It leaves that
+            // directory when FCM becomes an authenticated `fetch`
+            // (`specs/future/cloudflare-migration.md` § 10), and this line goes
+            // with it.
+            "src/lib/reply-creation.ts",
+            // The TTL sweep is Postgres-only *by nature*, not by binding.
+            // Firestore had platform TTL policies, so there is no Firebase half
+            // to pick between — the deletes exist precisely because Postgres has
+            // no equivalent (§ 11). Routing them through the switch would add a
+            // choice with one option.
+            "src/lib/ttl-sweep.ts",
+        ],
+        rules: {
+            "no-restricted-imports": ["error", {
+                patterns: [{
+                    group: [
+                        "**/adapters/outbound/firebase/*",
+                        "**/adapters/outbound/postgres/*",
+                    ],
+                    message:
+                        "Import from `lib/ports/bindings.ts` instead. Naming a store directly pins this call site to one side of the migration switch, which is how Wave 1 shipped a split-brain in reply-notifications.ts (PR #894) — push stopped and the unread badge froze, with nothing logged.",
+                }],
+            }],
+        },
+    },
 ];

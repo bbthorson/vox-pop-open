@@ -1,5 +1,7 @@
-import { getLinkedDid } from '../adapters/outbound/firebase/user-profile-read.js';
 import { logger } from './logger.js';
+import {
+    getLinkedDid,
+} from './ports/bindings.js';
 
 /**
  * Resolve the identity the BFF asserts to Antiphony for a post-creating call.

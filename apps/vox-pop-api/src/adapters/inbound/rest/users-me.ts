@@ -4,17 +4,17 @@ import { UpdateProfileRequestSchema } from 'shared/api-codecs';
 import { ProfileView } from '../../../lib/openapi-components.js';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
-import { loadUserProfile } from '../../outbound/firebase/user-profile-read.js';
-import {
-    updateUserProfile,
-    claimHandle,
-    resolveHandleOwner,
-    deactivateUser,
-} from '../../outbound/firebase/user-identity-write.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { HandleValueSchema } from '../../../lib/handle-validation.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
+import {
+    claimHandle,
+    deactivateUser,
+    loadUserProfile,
+    resolveHandleOwner,
+    updateUserProfile,
+} from '../../../lib/ports/bindings.js';
 
 /**
  * The authenticated viewer's own account, mounted at `/api/v1/users`.

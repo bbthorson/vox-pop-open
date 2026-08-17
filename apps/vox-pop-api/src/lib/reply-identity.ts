@@ -1,5 +1,7 @@
 import type { ProfileView } from 'shared/types/views';
-import { loadUserProfiles } from '../adapters/outbound/firebase/user-profile-read.js';
+import {
+    loadUserProfiles,
+} from './ports/bindings.js';
 
 /**
  * Resolve reply authors (Antiphony's opaque `authorId`) to Vox Pop identities

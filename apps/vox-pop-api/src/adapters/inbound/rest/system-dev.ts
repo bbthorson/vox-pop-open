@@ -2,9 +2,11 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
 import { isUsingEmulator } from '../../../lib/firebase-admin.js';
-import { ensureDevUser } from '../../outbound/firebase/dev-fixtures.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { logger } from '../../../lib/logger.js';
+import {
+    ensureDevUser,
+} from '../../../lib/ports/bindings.js';
 
 /**
  * Emulator-only dev fixture provisioning, mounted at `/api/v1/system/dev`

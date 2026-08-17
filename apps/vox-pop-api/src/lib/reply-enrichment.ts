@@ -1,8 +1,10 @@
 import { AntiphonyPostViewSchema, postIdFromUri, type AntiphonyPostView } from './antiphony-post-view.js';
 import { callAntiphonyJson } from './antiphony-client.js';
 import { logger } from './logger.js';
-import { replyAppEnrichmentService } from './ports/bindings.js';
-import { loadUserProfile } from '../adapters/outbound/firebase/user-profile-read.js';
+import {
+    loadUserProfile,
+    replyAppEnrichmentService,
+} from './ports/bindings.js';
 import { geminiReplyScorer, scoringConfigured, type ReplyScorer } from './reply-scorer.js';
 
 /**

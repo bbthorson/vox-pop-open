@@ -18,7 +18,15 @@ const { postgresPersonEnrichmentsDependencies: deps } = await import(
     './person-enrichments-dependencies.js'
 );
 
-beforeEach(() => harness.reset());
+beforeEach(async () => {
+    await harness.reset();
+    // The cast of users this file addresses. `0005_wave4_foreign_keys.sql`
+    // makes "the uid owning this row has a profile" a database fact, which
+    // is what production has always guaranteed — the identity writer creates
+    // the row before anything can be written on that uid's behalf.
+    // `alice` / `alice_bob` are the prefix-collision pair below.
+    await harness.seedUsers('viewer-1', 'viewer-2', 'viewer-nobody', 'alice', 'alice_bob');
+});
 afterAll(() => harness.close());
 
 describe('getEnrichment / setEnrichment', () => {

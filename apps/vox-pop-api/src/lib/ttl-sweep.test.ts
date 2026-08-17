@@ -25,7 +25,14 @@ const { runTtlSweep } = await import('./ttl-sweep.js');
 const refreshTokens = await import('../adapters/outbound/postgres/refresh-tokens.js');
 const atproto = await import('../adapters/outbound/postgres/atproto-oauth-store.js');
 
-beforeEach(() => harness.reset());
+beforeEach(async () => {
+    await harness.reset();
+    // The cast of users this file addresses. `0005_wave4_foreign_keys.sql`
+    // makes "the uid owning this row has a profile" a database fact, which is
+    // what production has always guaranteed — the identity writer creates the
+    // row before anything can be written on that uid's behalf.
+    await harness.seedUsers('u-1');
+});
 afterAll(() => harness.close());
 
 async function seedExpiredEverything(): Promise<void> {

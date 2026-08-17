@@ -3,8 +3,10 @@ import { toProfileViewBasic, HandleResolutionSchema } from 'shared/types/views';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
-import { getUserProfileByHandle } from '../../outbound/firebase/user-profile-read.js';
-import { organizationService } from '../../outbound/firebase/organization-service.js';
+import {
+    getUserProfileByHandle,
+    organizationService,
+} from '../../../lib/ports/bindings.js';
 
 /**
  * GET /api/v1/resolve/:handle — public identity lookup over the unified handle
