@@ -35,12 +35,14 @@ that the moment a batch of closes was left in place.
 > reason is a trap worth reading before any future Cloud Run env-var change — see
 > that row.
 >
-> 🔴 **Drift #9 is now LIVE and confirmed by direct observation**, having been
-> masked by #10. Named mp3 downloads are broken: `GET /replies/{id}/download`
-> returns `format: 'original'`, so the composed filename is discarded and the
-> browser names the file from the URL. Its one previously-inferred link is now
-> **verified** — production embeds are proxy-shaped, 8/8. It is the open row to act
-> on, and 4f is its fix.
+> 🟡 **Drift #9 is half closed as of 2026-08-18.** Named mp3 downloads **work** —
+> `format: 'mp3'`, a real mp3, filename applied — verified in production after
+> Antiphony's transcode service deployed and `ANTIPHONY_RENDITIONS=true` was set on
+> `vox-pop-api`. The **telephony** half is still open: that flag lives in
+> `apps/telephony/wrangler.jsonc` (a commit and a deploy, not a `gcloud` command),
+> and it is blocked on gate 2 — the IP-keyed rate limit on Antiphony's audio route,
+> which now governs an ffmpeg run and would be shared across Twilio's small IP
+> pool. The two halves close separately for that reason.
 >
 > Both were found while writing the 4f retirement runbook. #10 came from doing the
 > authenticated read that #9's write-up flagged as its one unverified link.
@@ -291,7 +293,7 @@ this survived a day unnoticed.
 
 ⚠️ **This un-masked Drift #9**, as predicted — see that row, now confirmed live.
 
-### 9. `apps/audio-rendition` rejects every request it receives — LIVE, named mp3 downloads broken — `[issue]`
+### 9. `apps/audio-rendition` rejects every request it receives — downloads FIXED, telephony still open — `[issue]`
 
 **Found and reproduced 2026-08-17.** Literal drift: the code's allowlist outlived
 the input shape.
@@ -353,13 +355,60 @@ Measured against the deployed revision `e384ea3`, on both `GET` and the `HEAD`
 that `isRenditionReady` probes with. Repro in
 [that app's README](../apps/audio-rendition/README.md#-it-is-deployed-but-no-longer-serving--found-2026-08-17).
 
-**Current impact** — both callers fail safe, so it degrades rather than errors,
-which is why it needed looking for:
+**Impact** — both callers fail safe, so it degraded rather than errored, which is
+why it needed looking for:
 
-| Consumer | Degraded to | Verified |
+| Consumer | Was | Now |
 |---|---|---|
-| `vox-pop-api` reply download | `format: 'original'` — correct filename composed then discarded; browser names it from the URL | ✅ observed |
-| `vox-pop-telephony` greeting | TTS speaks the prompt **title** instead of the creator's recording | ✅ observed — test call 2026-08-17T21:14:39 |
+| `vox-pop-api` reply download | `format: 'original'` — correct filename composed then discarded | ✅ **FIXED 2026-08-18** — `format: 'mp3'`, real mp3, filename applied |
+| `vox-pop-telephony` greeting | TTS speaks the prompt **title** instead of the creator's recording | ❌ **still open** — flag not flipped, and gate 2 blocks it |
+
+#### ✅ The downloads half is closed — verified in production 2026-08-18
+
+`ANTIPHONY_RENDITIONS=true` is set on the **`vox-pop-api`** Cloud Run service, so
+the BFF now asks Antiphony for the rendition instead of the service this row is
+about. Confirmed on the serving revision (`vox-pop-api-00103-4vh`), not just the
+service spec — the distinction that matters, per Drift #10's trap. That service's
+traffic follows `latestRevision: true`, so a config-only update does route.
+
+`GET /replies/{id}/download` end to end, with leg 2 fetched carrying **no
+credential at all** — the property mobile's OS download manager depends on:
+
+```
+format:  "mp3"                       (was "original")
+url:     …/api/v1/media/{token}      (the BFF, not the upstream provider)
+bytes:   200  audio/mpeg  43720
+disp:    attachment; filename="bbthorson-help-me-make-voxpop-amazing-bbthorson.mp3"
+file:    MPEG ADTS, layer III, v2, 64 kbps   ← a real mp3, not a renamed webm
+```
+
+Checking `file` and not just the name is deliberate: a correctly-named webm is the
+failure that looks like success, and it is the exact regression step 4e existed to
+prevent.
+
+**What unblocked it** was upstream, not a change here — Antiphony's transcode
+service deployed for the first time on 2026-08-18 and its Worker was wired to it
+(`ANTIPHONY_RENDITION_SERVICE_URL`). `GET /api/v1/audio?format=mp3` now transcodes
+on demand: 2.25s cold, and **159,077 bytes out for the 318,762-byte webm source —
+byte-identical to what the retired Cloud Function produced from the same input**,
+which is strong evidence the service was adopted without behavioural drift.
+
+#### ❌ The telephony half is still open
+
+Two reasons, and the second is the real one:
+
+1. `ANTIPHONY_RENDITIONS` is **not** set for the Worker. It is a committed var in
+   `apps/telephony/wrangler.jsonc` plus a deploy — *not* a `gcloud` command; the
+   Cloud Run `vox-pop-telephony` service serves no live calls.
+2. **Gate 2 is unresolved.** Antiphony's audio route carries `RATE_LIMITS.read`
+   (60/min, **IP-keyed**), which since its 4c miss path now governs an **ffmpeg
+   run** rather than a storage read. Twilio fetches from a small IP pool, so
+   concurrent calls share a handful of buckets. Antiphony's own migration spec
+   records this as blocking the telephony cutover specifically.
+
+Downloads were safe to flip ahead of that gate because one creator clicking
+Download is one request from one address. Twilio is not, which is why these two
+halves close separately rather than together.
 
 **The fix is already merged and dark**, which is the unusual part: flip
 `ANTIPHONY_RENDITIONS=true` on `vox-pop-api` (#898) and `vox-pop-telephony`

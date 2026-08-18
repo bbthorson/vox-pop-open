@@ -43,8 +43,12 @@ behind this service:
 
 | Consumer | Var | Serves | Failure mode if this service dies |
 |---|---|---|---|
-| `vox-pop-api` | `AUDIO_RENDITION_FUNCTION_URL` | creator reply downloads | degrades to `original` — a webm named after its CID |
-| `vox-pop-telephony` | `TELEPHONY_AUDIO_FUNCTION_URL` | live Twilio `<Play>` | **a caller hears nothing** |
+| ~~`vox-pop-api`~~ | `AUDIO_RENDITION_FUNCTION_URL` | ~~creator reply downloads~~ — **cut over to Antiphony 2026-08-18** | nothing; it no longer asks this service |
+| `vox-pop-telephony` | `TELEPHONY_AUDIO_FUNCTION_URL` | live Twilio `<Play>` — **the only remaining consumer** | greeting degrades to TTS reading the prompt title |
+
+The env var is still *set* on `vox-pop-api`, deliberately: it is the fallback if the
+Antiphony rendition route regresses. It is simply not consulted while
+`ANTIPHONY_RENDITIONS=true`.
 
 Do not delete it. Retirement is step 4f — [runbook below](#retirement-step-4f).
 
@@ -99,20 +103,20 @@ degrades rather than errors:
 > Tracked as **Drift #9**, with the resolved root cause as **#10**, in
 > [`docs/tech-debt.md`](../../docs/tech-debt.md#architecture-drift-code--theory).
 >
-> **For retirement:** the gates are unchanged, but note that "named mp3 downloads
-> work today" is false — 4f is what fixes them, which makes it a bug fix and not
-> only a migration step.
+> ✅ **Update 2026-08-18 — the downloads half is fixed.** `ANTIPHONY_RENDITIONS=true`
+> is set on `vox-pop-api`, so the BFF asks Antiphony rather than this service, and
+> `GET /replies/{id}/download` now returns `format: 'mp3'` with a real mp3 under the
+> composed filename. Verified in production; see Drift #9.
+>
+> **This service is therefore no longer in the download path at all** — only the
+> telephony one, where the flag is not yet flipped. Everything below still applies
+> to that half.
 
-**This reframes gate 1 below.** Flipping `ANTIPHONY_RENDITIONS=true` on
-`vox-pop-api` is not merely a migration step that swaps one working provider for
-another — it is **the fix for a live regression**, because there is no working mp3
-path to preserve. Two consequences:
-
-- Any "soak the old provider first" instinct is moot for downloads. There is
-  nothing working to soak.
-- The rollback (`--remove-env-vars`) returns you to *this* broken state, not to a
-  good one. It is still the right rollback — `original` beats a corrupt `.mp3` —
-  but it is a floor, not a safe harbour.
+**This made the flip a bug fix rather than a provider swap** — there was no working
+mp3 path to preserve, so "soak the old provider first" was moot, and the rollback
+(`--remove-env-vars`) returns to *this* broken state rather than a good one: a
+floor, not a safe harbour. That reasoning applied to downloads, which are now done.
+It applies unchanged to telephony, which is not.
 
 Patching `ALLOWED_SOURCE_HOSTS` is **not** the fix. This service fetches `src`
 directly and needs the blob's path shape; teaching it to unwrap a proxy URL is real
@@ -165,7 +169,7 @@ The flag is read **per-deployable**, so these are two independent switches that
 happen to share a name. That is deliberate: one changes a button, the other
 changes a live call path.
 
-### ⚠️ Gate 1 — Antiphony does not support `format` yet
+### ✅ Gate 1 — CLEARED 2026-08-18: Antiphony transcodes on demand
 
 **This is the blocker, and it fails silently rather than loudly.** Verified
 2026-08-17 *by behaviour*, which is the only check worth trusting here:
