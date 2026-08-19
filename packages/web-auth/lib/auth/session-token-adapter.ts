@@ -338,6 +338,23 @@ export class SessionTokenAuthAdapter implements AuthPort {
                 if (error instanceof ApiError && error.status === 429) {
                     return err({ code: 'rate-limited' });
                 }
+                // A handle that doesn't resolve to a DID is the most common way
+                // this call fails, and it is entirely the user's to fix. Give it
+                // a typed code so the message catalog can say so — as
+                // `internal-error` it rendered as "Could not start Bluesky
+                // sign-in. Please try again.", which invites the one action
+                // guaranteed not to work.
+                //
+                // Branch on `code`, not status or prose: 400 is also what a
+                // malformed body returns, and matching the message would make a
+                // copy edit silently change control flow (see ApiError.code).
+                if (error instanceof ApiError && error.code === 'handle-not-found') {
+                    return err({
+                        code: 'invalid-credential',
+                        which: 'handle',
+                        detail: error.message,
+                    });
+                }
                 return err({
                     code: 'internal-error',
                     cause: error instanceof Error ? error.message : String(error),

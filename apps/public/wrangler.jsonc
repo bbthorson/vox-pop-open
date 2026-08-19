@@ -44,7 +44,16 @@
   // .jsonc, not .json, so the above are real comments. As plain JSON this needed
   // a `"//vars"` key, which Cloudflare's builder flagged on every build:
   // `Unexpected fields found in top-level field: "//vars"`.
-  "name": "vox-pop-marketing",
+  // MUST match the live Worker, which is `vox-pop-public`. This said
+  // `vox-pop-marketing` — a name that exists nowhere in the Cloudflare account
+  // — from #791, when apps/marketing was absorbed into apps/public and the
+  // rename never reached this file. It stayed invisible because Workers Builds
+  // supplies the name from the dashboard, so nothing read this key; a
+  // `wrangler deploy` from here would have silently created a SECOND Worker
+  // beside the live one rather than updating it (see the same warning in
+  // apps/web/wrangler.jsonc). Cloudflare's dashboard now flags the mismatch
+  // directly and offers to open a PR for exactly this change.
+  "name": "vox-pop-public",
   "compatibility_date": "2026-08-01",
   "compatibility_flags": ["nodejs_compat"],
   // `_worker.js` is a DIRECTORY here (Astro emits index.js + chunks inside it),

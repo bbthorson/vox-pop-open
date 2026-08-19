@@ -108,8 +108,16 @@ jobs:
                   # webhook signature auth and must equal the origin Twilio calls,
                   # so if it ever moves to a custom domain, this must move WITH it,
                   # in the same commit.
+                  #
+                  # It has now moved: TELEPHONY_PUBLIC_BASE_URL is a comma-
+                  # separated LIST whose canonical (first) entry is the Custom
+                  # Domain, with workers.dev retained only until the last Twilio
+                  # number is repointed. Verifying against the canonical origin
+                  # is what proves the domain actually routes to the new script;
+                  # workers.dev would still pass even if the domain were
+                  # misattached.
                   sleep 5
-                  BODY=$(curl -fsS https://vox-pop-telephony.bbthorson.workers.dev/health)
+                  BODY=$(curl -fsS https://telephony.voxpop.audio/health)
                   echo "$BODY"
                   echo "$BODY" | grep -q "$GITHUB_SHA" \
                     || { echo "::error::/health does not report ${GITHUB_SHA} — the live Worker is not this commit"; exit 1; }

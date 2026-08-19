@@ -102,6 +102,10 @@ apps/web/public/sw.js
 !/scripts/check-markdown-links.mjs
 !/scripts/check-firestore-index-diff.mjs
 !/scripts/grant-tier.mjs
+# Migration tooling for the telephony origin move — repoints the webhook URLs
+# Twilio stores per number. Must be tracked: it is the only record of how that
+# migration is performed, and it is re-run whenever the origin changes.
+!/scripts/repoint-twilio-webhooks.mjs
 
 # log files
 *.log

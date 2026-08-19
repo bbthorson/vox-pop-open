@@ -86,6 +86,27 @@ export async function POST(req: NextRequest) {
         return jsonData({ url: url.toString() });
     } catch (error) {
         const message = error instanceof Error ? error.message : 'Failed to initiate Bluesky login';
+        // A handle that doesn't resolve is the user's typo, not our upstream
+        // failing — `@atproto/oauth-client-node` throws the same shape for both,
+        // so split on the message. Answering 502 for a typo is what made a
+        // mistyped handle read as a Bluesky outage in the browser console
+        // (the widget only saw a status code and said "try again"), which cost
+        // a real debugging session.
+        if (/resolve identity|resolve handle/i.test(message)) {
+            // `bsky.app` is the WEB CLIENT's domain; handles on the default PDS
+            // are `*.bsky.social`. Typing the domain you visit rather than the
+            // one your handle ends in is the single most common way to land
+            // here, so name the fix instead of a generic "check the spelling".
+            const meantBskySocial = /\.bsky\.app$/i.test(handle);
+            const hint = meantBskySocial
+                ? `Did you mean ${handle.replace(/\.bsky\.app$/i, '.bsky.social')}? (bsky.app is the website; handles end in bsky.social.)`
+                : 'Check the spelling — handles include the full domain, e.g. you.bsky.social.';
+            return jsonError(
+                `We couldn't find the Bluesky account "${handle}". ${hint}`,
+                400,
+                'handle-not-found',
+            );
+        }
         return jsonError(message, 502);
     }
 }

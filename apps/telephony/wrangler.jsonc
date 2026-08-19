@@ -66,7 +66,21 @@
         // Left at the Cloud Run origin below it would be wrong the moment
         // Twilio starts calling the Worker. Update it in the same change that
         // repoints Twilio — see the runbook note in README.md.
-        "TELEPHONY_PUBLIC_BASE_URL": "https://vox-pop-telephony.bbthorson.workers.dev",
+        // COMMA-SEPARATED, and both entries are here on purpose.
+        //
+        // FIRST is canonical: it is what gets written onto newly provisioned
+        // numbers, so it names where we are going — the Custom Domain attached
+        // 2026-08-18, verified serving through Cloudflare.
+        //
+        // SECOND is the workers.dev origin that numbers provisioned before the
+        // Custom Domain existed still point at — e.g. +1 (262) 810-3616, whose
+        // stored voiceUrl is
+        // `https://vox-pop-telephony.bbthorson.workers.dev/webhooks/sip`.
+        // Twilio signs the URL it called and the signature check rebuilds it
+        // from this list, so dropping this entry would 403 every unmigrated
+        // number. Remove it once `scripts/repoint-twilio-webhooks.mjs` reports
+        // nothing left to change.
+        "TELEPHONY_PUBLIC_BASE_URL": "https://telephony.voxpop.audio,https://vox-pop-telephony.bbthorson.workers.dev",
 
         // CORS allowlist for browser-direct callers, scoped at the app to
         // /users/me/* only. Mirrors the Cloud Run service's value.

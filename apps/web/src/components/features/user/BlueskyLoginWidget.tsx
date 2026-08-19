@@ -7,6 +7,7 @@ import { Loader2, AtSign } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuthAdapter, useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
+import { describeAuthError } from '@vox-pop/web-auth/lib/auth/auth-error-messages';
 import type { ProfileView } from 'shared/types/views';
 import { getRedirectPath } from '@/lib/navigation';
 import { api, ApiError } from '@vox-pop/bff-client/client';
@@ -172,7 +173,11 @@ const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, cla
     try {
       const result = await authAdapter.signIn({ method: 'did-oauth', handle });
       if (!result.ok) {
-        setGlobalError('Could not start Bluesky sign-in. Please try again.');
+        // Use the catalog copy rather than one flat string. Every failure here
+        // used to read "Could not start Bluesky sign-in. Please try again." —
+        // including a mistyped handle and a rate-limit, neither of which retrying
+        // fixes. That opacity is what made a typo look like a Bluesky outage.
+        setGlobalError(describeAuthError(result.error).message);
         return;
       }
       // Leaves the app for the PDS; the callback signs the user in and returns to /.

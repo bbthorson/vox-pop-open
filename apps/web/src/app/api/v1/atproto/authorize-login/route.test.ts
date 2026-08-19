@@ -127,11 +127,43 @@ describe('POST /api/v1/atproto/authorize-login', () => {
     });
 
     it('502s when the PDS lookup fails', async () => {
-        mockAuthorize.mockRejectedValue(new Error('handle not found'));
+        mockAuthorize.mockRejectedValue(new Error('state store PUT failed: 503'));
 
         const res = await POST(request({ handle: 'nope.bsky.social' }));
 
         expect(res.status).toBe(502);
+    });
+
+    // An unresolvable handle is a typo, not an upstream outage. It used to
+    // share the 502 above, so the browser console read like Bluesky was down
+    // and the widget told the user to retry the exact thing that just failed.
+    it('400s an unresolvable handle, and names it', async () => {
+        mockAuthorize.mockRejectedValue(
+            new Error('Failed to resolve identity: nope.bsky.social'),
+        );
+
+        const res = await POST(request({ handle: 'nope.bsky.social' }));
+
+        expect(res.status).toBe(400);
+        const body = await res.json();
+        expect(body.error.code).toBe('handle-not-found');
+        expect(body.error.message).toContain('nope.bsky.social');
+    });
+
+    // The real-world case: `bsky.app` is the website you visit, `bsky.social`
+    // is what handles end in. Typing the former is the most common way to fail
+    // this call, so the response names the correction rather than saying
+    // "check the spelling" about a handle that looks perfectly well-formed.
+    it('suggests .bsky.social when the handle ends in .bsky.app', async () => {
+        mockAuthorize.mockRejectedValue(
+            new Error('Failed to resolve identity: bbthorson.bsky.app'),
+        );
+
+        const res = await POST(request({ handle: 'bbthorson.bsky.app' }));
+
+        expect(res.status).toBe(400);
+        const body = await res.json();
+        expect(body.error.message).toContain('bbthorson.bsky.social');
     });
 
     it('returns the rate-limit response without starting a flow', async () => {

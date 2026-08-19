@@ -2,6 +2,7 @@ import type { Context, MiddlewareHandler } from 'hono';
 import { validateRequest } from 'twilio';
 import { logger } from '../lib/logger.js';
 import { errorEnvelope } from '../lib/error-envelope.js';
+import { parseBaseUrlList } from '../lib/config.js';
 
 /**
  * Twilio webhook authentication — the Twilio-facing replacement for
@@ -37,16 +38,30 @@ declare module 'hono' {
     }
 }
 
-/** Rebuild the exact public URL Twilio signed over (see the byte-for-byte note). */
-function signedUrl(c: Context, pathAndQuery: string): string {
-    const configured = process.env.TELEPHONY_PUBLIC_BASE_URL;
-    if (configured && configured.trim().length > 0) {
-        return `${configured.replace(/\/$/, '')}${pathAndQuery}`;
-    }
+/**
+ * Every URL Twilio might have signed, most likely first.
+ *
+ * Returns a LIST rather than one string because this service can legitimately
+ * be reachable on more than one origin at a time — during an origin migration,
+ * Twilio's numbers move over in batches, so some calls arrive on the old host
+ * and some on the new one. Committing to a single reconstructed URL means
+ * 403ing every number that has not been repointed yet. See
+ * `getTelephonyBaseUrls()` for why that window is unavoidable otherwise.
+ *
+ * The header-derived origin is always included as the last candidate, so a host
+ * that was never configured still validates if Twilio's own signature says it
+ * called there — the signature, not the config, is the actual authority.
+ */
+function signedUrlCandidates(c: Context, pathAndQuery: string): string[] {
+    const bases = parseBaseUrlList(process.env.TELEPHONY_PUBLIC_BASE_URL);
+
     const u = new URL(c.req.url);
     const proto = c.req.header('x-forwarded-proto') ?? u.protocol.replace(/:$/, '');
     const host = c.req.header('host') ?? u.host;
-    return `${proto}://${host}${pathAndQuery}`;
+    const fromHeaders = `${proto}://${host}`;
+    if (!bases.includes(fromHeaders)) bases.push(fromHeaders);
+
+    return bases.map((base) => `${base}${pathAndQuery}`);
 }
 
 export const requireTwilioSignature = (): MiddlewareHandler => {
@@ -70,12 +85,15 @@ export const requireTwilioSignature = (): MiddlewareHandler => {
         const params: Record<string, string> = Object.fromEntries(form);
 
         const reqUrl = new URL(c.req.url);
-        const url = signedUrl(c, `${reqUrl.pathname}${reqUrl.search}`);
+        const candidates = signedUrlCandidates(c, `${reqUrl.pathname}${reqUrl.search}`);
 
-        if (!validateRequest(authToken, signature, url, params)) {
+        // Accept if the signature is valid for ANY origin we answer on. Still
+        // fail-closed: every candidate must produce a valid HMAC under our auth
+        // token, so a forged request matches none of them.
+        if (!candidates.some((url) => validateRequest(authToken, signature, url, params))) {
             logger.warn(
-                { requestId: c.get('requestId'), method: c.req.method, url },
-                '[twilio-signature] signature validation failed',
+                { requestId: c.get('requestId'), method: c.req.method, candidates },
+                '[twilio-signature] signature validation failed for every candidate URL',
             );
             return c.json(errorEnvelope(c, 'Invalid Twilio signature'), 403);
         }

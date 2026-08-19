@@ -50,13 +50,58 @@ export function getWebBaseUrl(): string {
  * can append an absolute path.
  */
 export function getTelephonyBaseUrl(): string {
-    const v = process.env.TELEPHONY_PUBLIC_BASE_URL;
-    if (!v || v.trim().length === 0) {
+    return getTelephonyBaseUrls()[0];
+}
+
+/**
+ * Every origin this service may be reached on, in preference order.
+ *
+ * `TELEPHONY_PUBLIC_BASE_URL` accepts a COMMA-SEPARATED list, and the reason is
+ * migration safety. Twilio stores the webhook URL on each number and signs the
+ * URL it actually called; `requireTwilioSignature` rebuilds that URL from this
+ * config to check the HMAC. So the config and Twilio's stored URL must agree —
+ * and during an origin move they cannot both change in the same instant.
+ * Whichever flips first, the other is wrong, and every inbound call 403s until
+ * the second one lands.
+ *
+ * Listing both origins closes that window: the signature check accepts either,
+ * so Twilio's numbers can be migrated at whatever pace suits with no dropped
+ * calls. Drop the stale entry once `repoint-twilio-webhooks.mjs` reports
+ * nothing left pointing at it.
+ *
+ * This is NOT a weakening of the check. Each candidate URL still has to produce
+ * a valid HMAC under `TWILIO_AUTH_TOKEN`, which only Twilio can compute; all
+ * this widens is which of OUR origins we are willing to have been called on.
+ *
+ * The FIRST entry is canonical — it is what gets written onto newly provisioned
+ * numbers, so it must be the origin you are migrating *to*.
+ */
+export function getTelephonyBaseUrls(): string[] {
+    const urls = parseBaseUrlList(process.env.TELEPHONY_PUBLIC_BASE_URL);
+    if (urls.length === 0) {
         throw new Error(
             'TELEPHONY_PUBLIC_BASE_URL is not set — required for the Twilio webhook URLs this service registers (dedicated-number voice URL, verify-callback)',
         );
     }
-    return v.replace(/\/$/, '');
+    return urls;
+}
+
+/**
+ * Split and normalise the comma-separated origin list. Non-throwing, so the
+ * signature middleware can use it too — that path must degrade to the
+ * request-derived origin rather than blow up, since a rejected webhook is a
+ * dropped phone call.
+ *
+ * Shared with `getTelephonyBaseUrls` deliberately: this was briefly parsed in
+ * two places, and two parsers of one env var drift — one trims trailing
+ * slashes, the other stops, and webhooks start failing on a URL that differs
+ * by one character.
+ */
+export function parseBaseUrlList(raw: string | undefined): string[] {
+    return (raw ?? '')
+        .split(',')
+        .map((s) => s.trim().replace(/\/$/, ''))
+        .filter((s) => s.length > 0);
 }
 
 /**

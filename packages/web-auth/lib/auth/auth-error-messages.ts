@@ -119,6 +119,17 @@ export function describeAuthError(error: AuthError): AuthErrorMessage {
                         message: 'Your sign-in expired or was invalid. Please sign in again.',
                         recovery: 'sign-in',
                     };
+                case 'handle':
+                    return {
+                        // Prefer the server's specifics when it sent them: it
+                        // knows which handle failed and can suggest the fix
+                        // (`.bsky.app` → `.bsky.social`, the common mix-up).
+                        // The static line is the floor, not the ceiling.
+                        message:
+                            error.detail ??
+                            'We couldn’t find that Bluesky account. Handles include the full domain — e.g. you.bsky.social.',
+                        recovery: 'refresh',
+                    };
                 default:
                     // Canary for the inner `which` union + runtime fallback.
                     return assertNever(error.which);

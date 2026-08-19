@@ -140,10 +140,20 @@ export const AuthErrorSchema = z.discriminatedUnion('code', [
         /**
          * Which credential the adapter rejected — `'phone'` for an
          * invalid phone number format, `'code'` for a wrong OTP,
-         * `'token'` for a malformed/expired auth token. The message
-         * catalog uses this to pick the right user-facing copy.
+         * `'token'` for a malformed/expired auth token, `'handle'` for
+         * an AT Protocol handle that doesn't resolve to a DID. The
+         * message catalog uses this to pick the right user-facing copy.
          */
-        which: z.enum(['phone', 'code', 'token']),
+        which: z.enum(['phone', 'code', 'token', 'handle']),
+        /**
+         * Server-authored specifics for this one rejection, when the server
+         * knows more than the catalog can. The catalog copy is static by
+         * design, so it can only ever say "we couldn't find that account" —
+         * it cannot say "did you mean bbthorson.bsky.social?", which is the
+         * sentence that actually resolves the user's problem. Optional, and
+         * the catalog message stands alone when it's absent.
+         */
+        detail: z.string().optional(),
     }),
     z.object({
         code: z.literal('rate-limited'),

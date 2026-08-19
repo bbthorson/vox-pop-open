@@ -230,6 +230,9 @@ const nextConfig = {
       'https://www.gstatic.com',
       'https://www.googletagmanager.com',
       'https://www.google-analytics.com',
+      // Where the edge-injected Cloudflare Web Analytics beacon POSTs to
+      // (the script itself is allowed in `script-src` — see the note there).
+      'https://cloudflareinsights.com',
       voxPopApiBaseUrl,
       telephonyBaseUrl,
       ...emulatorConnectSrc,
@@ -247,7 +250,15 @@ const nextConfig = {
         key: 'Content-Security-Policy',
         value: [
           "default-src 'self'",
-          "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.gstatic.com https://apis.google.com https://www.google.com https://www.gstatic.com/recaptcha/ https://www.google.com/recaptcha/ https://www.googletagmanager.com",
+          // `static.cloudflareinsights.com` is NOT in any bundle — Cloudflare
+          // Web Analytics injects the beacon <script> at the EDGE, after this
+          // header is written, so it appears only on the deployed Worker and
+          // never in a local `next build`. Without this source every page load
+          // on inbox.voxpop.audio logs a script-src violation and files a
+          // report at /api/v1/csp-report. The matching `connect-src` entry is
+          // in `connectSrc` — the beacon POSTs its payload back, and script-src
+          // alone would block that half.
+          "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.gstatic.com https://apis.google.com https://www.google.com https://www.gstatic.com/recaptcha/ https://www.google.com/recaptcha/ https://www.googletagmanager.com https://static.cloudflareinsights.com",
           // `fonts.googleapis.com` (stylesheet) + `fonts.gstatic.com` (the
           // woff2 files it points at) are needed by the three self-contained
           // fallback pages — `global-error.tsx`, `public/404.html`,
