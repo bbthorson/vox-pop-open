@@ -11,7 +11,7 @@ name: Deploy Audio Rendition (Cloud Run)
 # turns on: keeping a Cloud Run service is NOT the same as keeping `functions/`.
 # This workflow is what replaces deploy-functions.yml, not what postpones it.
 #
-# Same Dockerfile trick as deploy-telephony.yml: `gcloud run deploy --source .`
+# Same Dockerfile trick the since-deleted deploy-telephony.yml used: `gcloud run deploy --source .`
 # only builds a file named `Dockerfile` at the context root, and that file is the
 # BFF's, so we copy ours over it in this ephemeral checkout. Nothing commits it.
 #

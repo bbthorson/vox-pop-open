@@ -5,7 +5,7 @@ name: Deploy telephony (Cloudflare Worker)
 # https://vox-pop-telephony.bbthorson.workers.dev/webhooks/sip.
 #
 # ── Why this workflow exists ───────────────────────────────────────────────────
-# It didn't, until 2026-08-17. `deploy-telephony.yml` deploys the Cloud Run
+# It didn't, until 2026-08-17. `deploy-telephony.yml` (deleted 2026-08-19 with the Cloud Run service) deployed the Cloud Run
 # service, which since the Twilio repoint is the STANDBY — so the live voice path
 # had no CI at all and was deployed by hand. The symptom was visible and ignorable:
 # `/health` reported `sha: "dev"`, `deployedAt: null`, because a bare

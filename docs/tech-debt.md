@@ -431,10 +431,24 @@ ordering: the README's
 >
 > ⚠️ **The flip that fixes the telephony half is NOT a `gcloud` command.** Twilio's
 > voice webhook points at the **Worker**
-> (`vox-pop-telephony.bbthorson.workers.dev/webhooks/sip`), so the Cloud Run
+> (`telephony.voxpop.audio/webhooks/sip`), so the Cloud Run
 > `vox-pop-telephony` service serves no live calls. `ANTIPHONY_RENDITIONS` has to
 > be a committed var in `apps/telephony/wrangler.jsonc` plus a `wrangler deploy`,
 > and the rollback is a second commit and deploy rather than one command.
+>
+> 🔄 **2026-08-19 — gate 1 cleared, gate 2 is now the only blocker.** Antiphony
+> serves `?format=` in production, verified by behaviour rather than by changelog:
+> `?format=notareal` answers `400` (validated and rejected) and `?format=mp3` on a
+> missing blob answers `404`. So the fix for the telephony half is available — and
+> deliberately NOT taken, because gate 2 is still open: Antiphony's audio route
+> carries an **IP-keyed** 60/min limit, Twilio fetches from a small address pool,
+> and since step 4c that limit governs an on-demand ffmpeg run. Flipping
+> `ANTIPHONY_RENDITIONS` for telephony now would trade "TTS reads the title" for
+> "concurrent calls rate-limit each other". Confirmed still live by a real inbound
+> call on 2026-08-19: connected, greeting spoken rather than played.
+>
+> Note `deploy-telephony.yml` no longer exists to be wrong — the Cloud Run
+> telephony service was retired the same day.
 >
 > This was wrong in three places until 2026-08-17 — the 4f runbook,
 > `deploy-telephony.yml`'s header, and a `wrangler.jsonc` comment asserting the

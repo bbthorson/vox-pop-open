@@ -251,7 +251,7 @@ command.
 2. **Telephony** (needs gates 1 **and** 2) — ⚠️ **not a `gcloud` command.**
 
    Twilio's voice webhook points at the **Worker**
-   (`vox-pop-telephony.bbthorson.workers.dev/webhooks/sip`), so the Cloud Run
+   (`telephony.voxpop.audio/webhooks/sip`), so the Cloud Run
    `vox-pop-telephony` service serves no live calls. Flipping the flag there
    reports success and changes nothing a caller hears. The flip is a committed var
    plus a Worker deploy:

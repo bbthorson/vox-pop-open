@@ -1,7 +1,9 @@
 {
     // Cloudflare WORKER for apps/telephony — Phase B of
     // specs/future/cloudflare-migration.md. Entry is src/worker.ts; the Node
-    // entry (src/index.ts) and Dockerfile.telephony stay in place as the
+    // entry (src/index.ts) remains the LOCAL DEV entry (`npm run dev`), but is no
+    // longer a deployable rollback — Cloud Run + Dockerfile.telephony were retired
+    // 2026-08-19. What that comment used to call the
     // rollback path, exactly as apps/web kept its App Hosting backend.
     //
     // Phase B is deliberately first among the service ports: this app touches
@@ -66,21 +68,20 @@
         // Left at the Cloud Run origin below it would be wrong the moment
         // Twilio starts calling the Worker. Update it in the same change that
         // repoints Twilio — see the runbook note in README.md.
-        // COMMA-SEPARATED, and both entries are here on purpose.
+        // This service's OWN public origin, and it is NOT cosmetic: it is
+        // written onto every newly provisioned number as the Twilio voice URL,
+        // AND the signature middleware rebuilds the signed URL from it. If it
+        // disagrees with the origin Twilio actually calls, every webhook fails
+        // signature validation and every call drops — a failure that looks like
+        // a Twilio outage rather than a config typo.
         //
-        // FIRST is canonical: it is what gets written onto newly provisioned
-        // numbers, so it names where we are going — the Custom Domain attached
-        // 2026-08-18, verified serving through Cloudflare.
-        //
-        // SECOND is the workers.dev origin that numbers provisioned before the
-        // Custom Domain existed still point at — e.g. +1 (262) 810-3616, whose
-        // stored voiceUrl is
-        // `https://vox-pop-telephony.bbthorson.workers.dev/webhooks/sip`.
-        // Twilio signs the URL it called and the signature check rebuilds it
-        // from this list, so dropping this entry would 403 every unmigrated
-        // number. Remove it once `scripts/repoint-twilio-webhooks.mjs` reports
-        // nothing left to change.
-        "TELEPHONY_PUBLIC_BASE_URL": "https://telephony.voxpop.audio,https://vox-pop-telephony.bbthorson.workers.dev",
+        // It accepts a comma-separated LIST, which is what made the move off
+        // workers.dev safe: both origins validated while Twilio's numbers were
+        // repointed one at a time. That migration is complete — 1 of 1 numbers
+        // moved 2026-08-19, re-read from Twilio to confirm — so the list is back
+        // to a single canonical origin. Add the second entry again before any
+        // future origin move; do not move this value alone.
+        "TELEPHONY_PUBLIC_BASE_URL": "https://telephony.voxpop.audio",
 
         // CORS allowlist for browser-direct callers, scoped at the app to
         // /users/me/* only. Mirrors the Cloud Run service's value.
@@ -121,7 +122,7 @@
         //
         // Note this is a var in a committed file, NOT a Cloud Run env var, so the
         // flip is a commit plus `wrangler deploy` and the undo is the same again —
-        // there is no one-command rollback on this path. `deploy-telephony.yml`'s
+        // there is no one-command rollback on this path. (`deploy-telephony.yml`'s
         // header describes the Cloud Run flip; that service serves no live calls.
         //
         // DO NOT add it until Antiphony serves `format` — check by behaviour:

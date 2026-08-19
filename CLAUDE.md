@@ -70,7 +70,7 @@ npm run seed:dev -w @vox-pop/web                # seed dev Firestore data
 |------|-----------|------|
 | **Platform** | Antiphony (`api.antiphony.dev`, **separate repo** `bbthorson/antiphony`) | Canonical audio posts/replies/blobs, the atproto lexicon layer. Called by the BFF over HTTP. Not in this repo. |
 | **App API (BFF)** | `apps/vox-pop-api/` (Hono on Cloud Run) | App-layer composition: owns Vox Pop app data + app-enrichment in Firebase, fronts the platform for canonical records. The single API origin for every client below. |
-| **Hosted** | `apps/telephony/`, `apps/audio-rendition/` | Channel adapters (SIP/telephony) and the ffmpeg transcoder. **`functions/` is gone** (deleted 2026-08-15); AI enrichment runs pull-first inside the BFF, and there are no Firestore triggers left. |
+| **Hosted** | `apps/telephony/` (**Cloudflare Worker**, `telephony.voxpop.audio`), `apps/audio-rendition/` (Cloud Run) | Channel adapters (SIP/telephony) and the ffmpeg transcoder. Telephony's Cloud Run service was **deleted 2026-08-19** — the Worker is the only thing Twilio reaches, and there is no rollback deployable. **`functions/` is gone** (deleted 2026-08-15); AI enrichment runs pull-first inside the BFF, and there are no Firestore triggers left. |
 | **Clients** | `apps/web/`, `apps/public/` (absorbed the former `apps/marketing/` in #791), `apps/embed/`, `apps/mobile/` (Phase-0 scaffold) | UI surfaces; pure HTTP consumers of the BFF. |
 
 ### What belongs to Antiphony vs. to us
@@ -241,7 +241,7 @@ Read these architectural and setup documents to understand different parts of th
 
 ### 4. Setup, Operations & Health
 *   **Local Dev Stack Configuration**: Read `docs/local-dev.md`
-*   **Deploying the BFF / telephony by hand (when Actions is blocked)**: Read `docs/manual-bff-deploy.md`
+*   **Deploying the BFF / telephony by hand (when Actions is blocked)**: Read `docs/manual-bff-deploy.md` (⚠️ telephony's half is Cloud Run-shaped and retired — it deploys via `.github/workflows/deploy-telephony-worker.yml` / `wrangler deploy` now)
 *   **apps/mobile off the Firebase client SDK (identity phase 4, executed)**: Read `docs/mobile-identity-cutover.md` (§ 2 was reversed by credential collapse — read the banner first)
 *   **apps/web → Cloudflare Workers cutover (COMPLETE — Phase 6 decommission done 2026-08-15)**: Read `docs/apps-web-cloudflare-cutover.md`. `inbox.voxpop.audio` is served by the `vox-pop-inbox` Worker. **App Hosting is fully retired** — there is no rollback backend, so the Worker is the only thing serving the dashboard. This closes the gate on `specs/future/cloudflare-migration.md` Phases C and D.
 *   **Feature Catalog (what exists, where, and what's paid)**: Read `docs/features.yaml`, and `docs/features/<id>.md` for any gated one

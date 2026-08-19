@@ -193,21 +193,32 @@ vars.
 Two copy strings still describe downloads as WebM/MP4 and become wrong the moment
 this var is set — `tech-debt.md` names them. Fix them in the same change.
 
-## The sibling: telephony
+## The sibling: telephony — NOT Cloud Run any more
 
-`apps/telephony` deploys the same way via
-[`.github/workflows/deploy-telephony.yml`](../.github/workflows/deploy-telephony.yml),
-with three differences:
+`apps/telephony` **no longer deploys to Cloud Run.** The service, its workflow
+(`deploy-telephony.yml`) and `Dockerfile.telephony` were all deleted 2026-08-19,
+once Twilio's last number was repointed onto `telephony.voxpop.audio`.
 
-- service `vox-pop-telephony`, same project and region;
-- it builds `Dockerfile.telephony`, and because `gcloud run deploy --source .`
-  only ever builds a file literally named `Dockerfile`, the workflow **copies
-  `Dockerfile.telephony` over `Dockerfile`** in its ephemeral checkout first. Do
-  the same, and do not commit the copy;
-- its path filter is `apps/telephony/**`, `packages/**`, `Dockerfile.telephony`.
+Nothing on this page applies to it. It is a Cloudflare Worker, deployed by
+[`.github/workflows/deploy-telephony-worker.yml`](../.github/workflows/deploy-telephony-worker.yml),
+and by hand with:
 
-Note `packages/**` triggers **both** services, so a shared-package change that
-went unshipped left both stale, not just the BFF.
+```bash
+npx wrangler deploy -c apps/telephony/wrangler.jsonc
+```
+
+Two things that page's Cloud Run instincts get wrong here:
+
+- **Config is committed, not set on the service.** `TELEPHONY_PUBLIC_BASE_URL`
+  and friends live in `apps/telephony/wrangler.jsonc`, so changing one is a
+  commit plus a deploy — there is no `gcloud run services update` equivalent and
+  no one-command undo. Secrets are the exception (`wrangler secret put`).
+- **There is no rollback deployable.** Cloud Run was the standby until it was
+  deleted; now the only rollback is deploying an older commit. `src/index.ts`
+  survives as the **local dev** entry (`npm run dev`), not as a shippable one.
+
+Note `packages/**` still triggers both the BFF and telephony, so a shared-package
+change that goes unshipped leaves both stale.
 
 ## Keeping this file honest
 

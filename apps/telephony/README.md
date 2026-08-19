@@ -124,12 +124,15 @@ npm run build     -w @vox-pop/telephony
 
 ## Deploy
 
-Cloud Run service `vox-pop-telephony` in `us-east4`, deployed by
-[`.github/workflows/deploy-telephony.yml`](../../.github/workflows/deploy-telephony.yml)
-on pushes to `master` that touch `apps/telephony/**`, `packages/**`, or
-`Dockerfile.telephony`. Not Firebase App Hosting: its buildpack misdetects
-this monorepo as Next.js and prunes the devDependency (`esbuild`) the build
-needs — the same reason the BFF moved. `apphosting.yaml` is retired.
+**Cloudflare Worker `vox-pop-telephony`**, served at
+`telephony.voxpop.audio` and deployed by
+[`.github/workflows/deploy-telephony-worker.yml`](../../.github/workflows/deploy-telephony-worker.yml)
+on pushes to `master` touching `apps/telephony/**` or `packages/**`.
+
+The Cloud Run service, `deploy-telephony.yml` and `Dockerfile.telephony` were
+**deleted 2026-08-19**, after Twilio's last number was repointed onto the custom
+domain. There is no longer a rollback deployable: rolling back means deploying an
+older commit.
 
 Env vars and secrets (`TWILIO_*`, `SYSTEM_AUTH_TOKEN`,
 `VOXPOP_API_BASE_URL`, `WEB_BASE_URL`, `TELEPHONY_PUBLIC_BASE_URL`,
@@ -144,7 +147,7 @@ Twilio's console webhook URLs point at this service's Cloud Run origin.
 
 > **The Worker is the live path**, verified against the Twilio console 2026-08-17:
 > `+1 262 810 3616` has
-> `voice_url = https://vox-pop-telephony.bbthorson.workers.dev/webhooks/sip`, and a
+> `voice_url = https://telephony.voxpop.audio/webhooks/sip`, and a
 > test call at 21:14:39 reached it. The heading here said "Twilio not repointed"
 > until then — correct when written, stale at the repoint, and it misled a 4f
 > planning pass into aiming a config flip at the Cloud Run service.
@@ -164,7 +167,8 @@ Twilio's console webhook URLs point at this service's Cloud Run origin.
 
 This service also builds and runs as a Cloudflare Worker. Entry is
 [`src/worker.ts`](src/worker.ts), config is [`wrangler.jsonc`](wrangler.jsonc);
-`src/index.ts` + `Dockerfile.telephony` stay as the standby path. This is
+`src/index.ts` remains the **local dev** entry (`npm run dev`) — it was the Cloud
+Run standby until that path was retired 2026-08-19. This is
 Phase B of [`specs/future/cloudflare-migration.md`](../../specs/future/cloudflare-migration.md)
 — telephony goes first precisely because it holds no data, so it proves
 Hono-on-workerd against real Twilio traffic before Phase C bets Neon on it.
@@ -233,7 +237,7 @@ Cutover order, mirroring what `apps/web` did:
   and `time` present on a real log line — the three fields pino's default
   browser build drops.
 - `signedUrl()` reconstructs exactly
-  `https://vox-pop-telephony.bbthorson.workers.dev/webhooks/sip`, confirming
+  `https://telephony.voxpop.audio/webhooks/sip`, confirming
   `TELEPHONY_PUBLIC_BASE_URL` matches the origin byte-for-byte *before* a real
   call depends on it.
 

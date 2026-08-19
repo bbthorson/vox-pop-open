@@ -621,7 +621,7 @@ and lint all pass on the Node path.
 **Deployed 2026-08-15** to `https://vox-pop-telephony.bbthorson.workers.dev`
 (version `b38fbc6f`, 536 KiB gzipped, 49 ms startup), with all four secrets set.
 **It carries the live traffic.** Twilio's number `+1 262 810 3616` has
-`voice_url = https://vox-pop-telephony.bbthorson.workers.dev/webhooks/sip`,
+`voice_url = https://telephony.voxpop.audio/webhooks/sip`,
 verified against the Twilio console 2026-08-17 and corroborated by a test call at
 21:14:39 that reached it. `TELEPHONY_PUBLIC_BASE_URL` in `wrangler.jsonc` is the
 workers.dev origin to match, which is required for signature validation, not
@@ -1669,7 +1669,7 @@ stopped running for days while Workers Builds kept shipping `master`.
 |---|---|
 | `ci.yml` | **Permanent.** Nothing on the Cloudflare side replaces it. |
 | `deploy-bff.yml` | Delete after Phase D, once the BFF Worker has soaked. |
-| `deploy-telephony.yml` | Delete after the Twilio repoint + a full weekly cycle (Phase B). |
+| ~~`deploy-telephony.yml`~~ | ✅ **Deleted 2026-08-19**, with `Dockerfile.telephony` and the Cloud Run service, after the Twilio repoint onto `telephony.voxpop.audio`. |
 | ~~`deploy-functions.yml`~~ | **Deleted 2026-08-15** with `functions/` (§ 9, Phase A step 3). **First deploy system retired.** |
 | `deploy-rules.yml` | Delete when Firestore goes — `firestore.rules` is deleted, not ported (§ 2). Note it now owns `firebase.json` alone. |
 | `deploy-did-cloudflare.yml` | Keep. Static directory on Pages; nothing to gain by moving it. |

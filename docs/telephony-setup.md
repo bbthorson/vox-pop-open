@@ -86,7 +86,7 @@ by carrier, so confirm with the specific carrier:
 On the `+12628103616` number in the Twilio console → **Voice & Fax**:
 
 - **A call comes in:** Webhook, **HTTP POST**, pointed at
-  `https://vox-pop-telephony-sfvude7xuq-uk.a.run.app/webhooks/sip`.
+  `https://telephony.voxpop.audio/webhooks/sip`.
 - Leave the status-callback fields default; the IVR drives the rest of the call
   via the TwiML it returns (the gather/record callbacks are relative and resolve
   against that same host).
@@ -98,7 +98,7 @@ are for a real inbound **call** to complete; item 3 is for the dashboard's
 **Settings → call-forwarding setup UI** to reach the service at all:
 
 1. **`TELEPHONY_PUBLIC_BASE_URL` on the Cloud Run service** = its own public
-   origin, `https://vox-pop-telephony-sfvude7xuq-uk.a.run.app`. Required for the
+   origin, `https://telephony.voxpop.audio`. Required for the
    webhook URLs telephony hands Twilio out-of-band (the verify-callback during
    forwarding setup, and a dedicated number's voice URL); it also pins the URL
    the signature check reconstructs. Set once:
@@ -106,7 +106,9 @@ are for a real inbound **call** to complete; item 3 is for the dashboard's
    ```bash
    gcloud run services update vox-pop-telephony \
      --project vox-pop-simple --region us-east4 \
-     --update-env-vars TELEPHONY_PUBLIC_BASE_URL=https://vox-pop-telephony-sfvude7xuq-uk.a.run.app
+     --update-env-vars TELEPHONY_PUBLIC_BASE_URL=https://telephony.voxpop.audio
+   # ^ historical: telephony now runs as a Cloudflare Worker. This value lives in
+   #   apps/telephony/wrangler.jsonc and ships with `wrangler deploy`, not gcloud.
    ```
 
 2. **The Twilio console webhook** pointed at `/webhooks/sip` (above).
@@ -149,7 +151,7 @@ are for a real inbound **call** to complete; item 3 is for the dashboard's
      -H "Origin: https://inbox.voxpop.audio" \
      -H "Access-Control-Request-Method: GET" \
      -H "Access-Control-Request-Headers: authorization" \
-     https://vox-pop-telephony-sfvude7xuq-uk.a.run.app/users/me/call-forwarding
+     https://telephony.voxpop.audio/users/me/call-forwarding
    ```
 
 ## How authentication works (PR-E4)
