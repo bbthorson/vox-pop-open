@@ -35,14 +35,24 @@ that the moment a batch of closes was left in place.
 > reason is a trap worth reading before any future Cloud Run env-var change — see
 > that row.
 >
-> 🟡 **Drift #9 is half closed as of 2026-08-18.** Named mp3 downloads **work** —
-> `format: 'mp3'`, a real mp3, filename applied — verified in production after
-> Antiphony's transcode service deployed and `ANTIPHONY_RENDITIONS=true` was set on
-> `vox-pop-api`. The **telephony** half is still open: that flag lives in
-> `apps/telephony/wrangler.jsonc` (a commit and a deploy, not a `gcloud` command),
-> and it is blocked on gate 2 — the IP-keyed rate limit on Antiphony's audio route,
-> which now governs an ffmpeg run and would be shared across Twilio's small IP
-> pool. The two halves close separately for that reason.
+> 🟡 **Drift #9 — both halves now flipped, the second awaiting its deploy
+> (2026-08-19).** Named mp3 downloads **work** — `format: 'mp3'`, a real mp3,
+> filename applied — verified in production 2026-08-18 after Antiphony's transcode
+> service deployed and `ANTIPHONY_RENDITIONS=true` was set on `vox-pop-api`.
+>
+> The **telephony** half was blocked on gate 2 — the IP-keyed rate limit on
+> Antiphony's audio route, which now governs an ffmpeg run and would have been
+> shared across Twilio's small IP pool. **Antiphony cleared it at the source:** the
+> route keys that limit on `(objectPath, format)` and puts a loose IP-keyed
+> aggregate (1200/min) above it, confirmed in the deployed sha `b119795`. So
+> `"ANTIPHONY_RENDITIONS": "true"` is now committed in
+> `apps/telephony/wrangler.jsonc`.
+>
+> **Not closed until a real call is placed.** This is a committed var, so it goes
+> live with the Worker deploy, not the merge — and the tell that it did *not* take
+> is a `HEAD → 400 [audioRendition] rejected source` in `vox-pop-audio-rendition`'s
+> logs, meaning the Worker is still asking the old provider. Rollback here is a
+> second commit and deploy, not one command.
 >
 > Both were found while writing the 4f retirement runbook. #10 came from doing the
 > authenticated read that #9's write-up flagged as its one unverified link.

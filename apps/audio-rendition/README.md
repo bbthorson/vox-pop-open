@@ -217,17 +217,30 @@ Clearing gate 1 needs, in Antiphony's repo:
 3. Its **transcode service** deployed. The core-api ↔ rendition-service wire has
    never carried a byte over a real network, so first use is first proof.
 
-### ⚠️ Gate 2 — the IP-keyed rate limit on that route
+### ✅ Gate 2 — CLEARED 2026-08-19: the limit is keyed on the object, not the IP
 
-Antiphony's audio route carries `RATE_LIMITS.read` (60/min, **IP-keyed**), and
-its own migration spec records this as blocking the telephony cutover: Twilio
-fetches from a small pool of addresses, so every concurrent call shares a handful
+Antiphony's audio route *used to* carry `RATE_LIMITS.read` (60/min, **IP-keyed**),
+which its own migration spec recorded as blocking the telephony cutover: Twilio
+fetches from a small pool of addresses, so every concurrent call shared a handful
 of buckets. Since step 4c that limit also governs an on-demand **ffmpeg run**, not
 just a storage read.
 
-Needs a non-IP key or an exemption **before Twilio traffic lands there.** This
-gate applies to step 2 below, not step 1 — a creator clicking Download is one
-request from one address.
+Antiphony fixed it at the source. The route now runs two limits, and the pairing
+is the point:
+
+- `RATE_LIMITS.read` (60/min) keyed by `audioBucketKey` → `(objectPath, format)`.
+  Two calls playing two *different* prompts no longer share a bucket; what is
+  bounded is repeated demand for the same rendition, which on a miss is a
+  repeated transcode. That is what the limit was always for.
+- `RATE_LIMITS.readAggregate` (1200/min, IP-keyed) above it, because an
+  object-derived key has unbounded cardinality and therefore no aggregate bound
+  of its own. Deliberately loose; Twilio's pool will not approach it.
+
+Unkeyable input (junk, traversal, an unknown format) returns `null` and falls
+back to the IP bucket, so varying one character cannot mint a fresh limit.
+
+Verified present in the **deployed** sha (`b119795`), not just on Antiphony's
+master — the distinction that matters, per Drift #10's trap.
 
 ### The flips, in order
 
@@ -249,6 +262,10 @@ command.
    Rollback: `--remove-env-vars ANTIPHONY_RENDITIONS`
 
 2. **Telephony** (needs gates 1 **and** 2) — ⚠️ **not a `gcloud` command.**
+   **DONE in the repo 2026-08-19** — `"ANTIPHONY_RENDITIONS": "true"` is committed
+   in `apps/telephony/wrangler.jsonc`. It is live once CI's Worker deploy lands
+   and `/health` reports that commit; until then the running Worker is still on
+   the old path. Verify as below — the flip is not proven by the commit.
 
    Twilio's voice webhook points at the **Worker**
    (`telephony.voxpop.audio/webhooks/sip`), so the Cloud Run

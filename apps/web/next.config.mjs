@@ -199,6 +199,19 @@ const nextConfig = {
     const mediaStorageSrc = storageBucket
       ? `https://storage.googleapis.com/${storageBucket}/`
       : 'https://storage.googleapis.com';
+    // Antiphony's origin, and it belongs in `media-src` because since its
+    // contract 0.5.0 `AudioEmbedView.url` IS its audio proxy
+    // (`…/api/v1/audio?url=blobs/{app}/{cid}`) rather than a signed GCS URL.
+    // Every `<audio src>` in the inbox points here, so an origin missing from
+    // `media-src` blocks playback outright — which is exactly how this broke:
+    // the list below outlived the signed-URL model it was written for.
+    //
+    // `media-src` ONLY. Nothing in the browser `fetch()`es Antiphony — reply
+    // downloads stream through the BFF's `/api/v1/media/{token}`, which is
+    // already covered by `connect-src` — and the audio route sends no CORS
+    // headers, so a `connect-src` entry would grant a capability that does not
+    // work anyway.
+    const antiphonyBaseUrl = process.env.NEXT_PUBLIC_ANTIPHONY_BASE_URL;
     // Local Firebase emulators: when emulator mode is on, the client SDK hits
     // localhost (auth :9099, firestore :8080, storage :9199) instead of the
     // production `*.googleapis.com` hosts, so connect-src must allow them or
@@ -281,14 +294,19 @@ const nextConfig = {
           // with the server render → React #418.
           `connect-src ${connectSrc}`,
           "frame-src 'self' https://*.firebaseapp.com https://www.google.com https://www.gstatic.com",
-          // Audio is served straight from a SIGNED Storage URL: Antiphony's
-          // hydrator resolves the blob CID and returns `embed.url`, pointing at
-          // `storage.googleapis.com/<antiphony-bucket>/...?GoogleAccessId=...`.
-          // (The old core-api `/audio?url=` proxy that used to sit in front of
-          // this was deleted in Stream 4 F7 B — it had nothing left to do.)
-          // `firebasestorage.googleapis.com` is kept only for legacy tokenized
-          // URLs still in flight. See `specs/signed-url-migration.md`.
-          `media-src 'self' blob: ${mediaStorageSrc} https://firebasestorage.googleapis.com https://storage.googleapis.com/antiphony-core.firebasestorage.app/ https://storage.googleapis.com/antiphony-dev.firebasestorage.app/ https://storage.googleapis.com/antiphony-dev.appspot.com/`.trim(),
+          // Audio comes from Antiphony's audio PROXY (`antiphonyBaseUrl`
+          // above), not from a signed Storage URL. That changed in Antiphony
+          // 0.5.0 — the proxy streams the bytes because R2 bindings cannot mint
+          // presigned URLs — and the three `antiphony-*` GCS buckets that used
+          // to be listed here are gone with it: the blobs moved to R2 by Super
+          // Slurper and Antiphony's Firebase/GCS adapters were deleted
+          // outright, so nothing can emit those origins any more.
+          //
+          // `mediaStorageSrc` (our own bucket) and
+          // `firebasestorage.googleapis.com` stay, for the legacy Vox Pop
+          // replies still carrying tokenized Storage URLs and for the local
+          // Antiphony stub's seed audio. See `specs/signed-url-migration.md`.
+          `media-src 'self' blob: ${mediaStorageSrc} https://firebasestorage.googleapis.com ${antiphonyBaseUrl ?? ''}`.trim(),
           "worker-src 'self' blob:",
           "object-src 'none'",
           "base-uri 'self'",
