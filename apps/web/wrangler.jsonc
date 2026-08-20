@@ -88,7 +88,7 @@
     // Server-side RSC read path (serverProxy). Required — `bffBase()` throws
     // when unset, so without it every authenticated render 500s. There is no
     // fallback; Stream 4 E2 removed the core-api one on purpose.
-    "VOXPOP_API_BASE_URL": "https://vox-pop-api-606365996287.us-east4.run.app",
+    "VOXPOP_API_BASE_URL": "https://api.voxpop.audio",
 
     // ⚠️ REQUIRED on Cloudflare, and it is what makes rate limiting work at all
     // here. Without it every request shares ONE bucket.

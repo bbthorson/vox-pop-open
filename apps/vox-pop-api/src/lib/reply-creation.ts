@@ -3,7 +3,7 @@ import type { AudioEmbed, ReplyRef, StrongRef } from 'shared/types/audio';
 import type { AntiphonyPostView } from './antiphony-post-view.js';
 import { callAntiphonyJson, type AntiphonyResult } from './antiphony-client.js';
 import { actingIdentity } from './acting-identity.js';
-import { notifyNewReply } from '../adapters/outbound/firebase/reply-notifications.js';
+import { notifyNewReply } from '../adapters/outbound/fcm/reply-notifications.js';
 import { incrementPromptReplyCount } from '../lib/ports/bindings.js';
 import {
     loadUserProfile,

@@ -10,7 +10,7 @@ import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import { app as createApp } from './app.js';
 import { assertProductionKeyConfigured } from './lib/auth/session-jwt.js';
-import { logSelectedStore } from './lib/ports/bindings.js';
+import { isNeonConfigured } from './lib/neon.js';
 
 /**
  * Refuse to boot in production without a session signing key.
@@ -24,19 +24,30 @@ import { logSelectedStore } from './lib/ports/bindings.js';
 assertProductionKeyConfigured();
 
 /**
- * Say which store the migrated adapters selected.
+ * Refuse to boot without a datastore.
  *
- * Not a guard — running on Firebase is a legitimate state throughout Phase C
- * (`specs/future/cloudflare-migration.md` § 6). But the two configurations are
- * indistinguishable from outside for as long as nothing goes wrong, and "did
- * the secret actually mount?" should be answerable from the logs rather than by
- * inspecting a revision.
+ * This replaces `logSelectedStore()`, and the change from a log line to a hard
+ * failure is the whole point. Throughout Phase C, an unset `DATABASE_URL` was a
+ * legitimate state — it meant "still on Firebase" — so the only honest thing to
+ * do was say which store had been selected and carry on. There is no Firebase
+ * left to fall back to. An unset `DATABASE_URL` now means every read in the
+ * service throws `NeonNotConfiguredError` at whatever route happens to run
+ * first, which surfaces as a scatter of 500s rather than as a failed deploy.
  *
- * Deliberately says nothing about *which* adapters. `/health` returns the
- * deployed sha, and which adapters a commit switches is a property of that
- * commit — see `logSelectedStore` for why enumerating them here stopped.
+ * Checked here rather than lazily for the same reason as the session key above:
+ * a startup probe that fails is cheap, and the alternative is a green deploy
+ * that serves errors.
+ *
+ * Note this deliberately does NOT log which backend is in use. That question
+ * had one answer worth publishing — "did the secret mount?" — and it is
+ * answered by whether this line throws.
  */
-logSelectedStore();
+if (!isNeonConfigured()) {
+    throw new Error(
+        'DATABASE_URL is not set (or is not a postgres:// / pglite:// URI). The BFF has no other ' +
+            'datastore — see lib/neon.ts.',
+    );
+}
 
 const app = createApp();
 

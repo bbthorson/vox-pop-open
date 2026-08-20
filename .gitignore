@@ -145,3 +145,7 @@ functions/scripts/test-output*
 # conflict if two people ever tracked it. `.claude/settings.json` and
 # `.claude/skills/` stay tracked on purpose; only this subtree is local.
 .claude/projects/
+
+# Local PGlite dev database (`dev:stack` creates it; delete to start clean).
+.pglite/
+.wrangler-dist/

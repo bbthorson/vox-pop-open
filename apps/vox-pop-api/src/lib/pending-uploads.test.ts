@@ -1,64 +1,79 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { PendingUploadRecord } from './ports/pending-uploads.js';
 
 /**
  * Unit tests for the pending-upload holding area (F7 D pt.2), focused on
  * `resolvePendingUpload`'s fail-closed guards — the ones that decide whether
- * staged audio may be bound to a reply at all. In-memory fakes for Firestore
- * and Storage, in the style of `prompt-app-state.test.ts`.
+ * staged audio may be bound to a reply at all.
+ *
+ * ## Both halves are mocked at their adapter, not at a storage SDK
+ *
+ * This suite used to stand up an in-memory Firestore and assert on document
+ * shapes, which conflated two separate jobs: mapping a stored row to a
+ * `PendingUploadRecord`, and deciding whether that record may be bound. The
+ * first is the adapter's and has its own PGlite-backed suite; the second is
+ * this module's and is the only thing here.
+ *
+ * The row and the bytes live in different places now — Postgres and R2 — which
+ * is why there are two mocks rather than one.
  */
 
-const docs: Record<string, Record<string, unknown> | undefined> = {};
-const deleteDocSpy = vi.fn(async () => undefined);
-const deleteFileSpy = vi.fn(async () => undefined);
+const rows = new Map<string, PendingUploadRecord>();
+const deleteRowSpy = vi.fn(async (id: string) => {
+    rows.delete(id);
+});
+const deleteObjectSpy = vi.fn(async () => undefined);
 
-vi.mock('./firebase-admin.js', () => ({
-    getAdminDb: () => ({
-        collection: (name: string) => {
-            if (name !== 'pending_uploads') throw new Error(`unexpected collection ${name}`);
-            return {
-                doc: (id: string) => ({
-                    id,
-                    get: async () => ({ id, exists: id in docs, data: () => docs[id] }),
-                    delete: deleteDocSpy,
-                }),
-            };
-        },
-    }),
-    getAdmin: () => ({}),
-    getAdminStorage: () => ({
-        bucket: () => ({ file: () => ({ delete: deleteFileSpy }) }),
-    }),
+vi.mock('../adapters/outbound/postgres/pending-upload-store.js', () => ({
+    postgresPendingUploadStore: {
+        put: vi.fn(async (record: PendingUploadRecord) => {
+            rows.set(record.id, record);
+        }),
+        get: vi.fn(async (id: string) => rows.get(id) ?? null),
+        delete: deleteRowSpy,
+    },
+}));
+
+vi.mock('../adapters/outbound/r2/staged-audio-store.js', () => ({
+    r2StagedAudioStore: { save: vi.fn(), read: vi.fn(), delete: deleteObjectSpy },
 }));
 
 vi.mock('./antiphony-client.js', () => ({ uploadBlobToAntiphony: vi.fn() }));
 
 process.env.LOG_LEVEL = 'silent';
 
+// `bindings.ts` picks the staged-audio store at import: R2 when configured, an
+// in-memory map otherwise. These make it pick R2 — which the mock above stands
+// in for — so this suite exercises the binding the deployed service uses rather
+// than the dev fallback.
+process.env.R2_ACCOUNT_ID = 'test-account';
+process.env.R2_ACCESS_KEY_ID = 'test-key';
+process.env.R2_SECRET_ACCESS_KEY = 'test-secret';
+
 const { resolvePendingUpload, consumePendingUpload } = await import('./pending-uploads.js');
 
-const ts = (d: Date) => ({ toDate: () => d });
 const inTenMinutes = () => new Date(Date.now() + 10 * 60 * 1000);
 
-/** A well-formed BFF-shaped row, scoped to `post-1`. */
-const stagedRow = (overrides: Record<string, unknown> = {}) => ({
+/** A well-formed record, scoped to `post-1`. */
+const stagedRecord = (overrides: Partial<PendingUploadRecord> = {}): PendingUploadRecord => ({
     id: 'pend_abc',
     storagePath: 'pending/pend_abc.webm',
     mimeType: 'audio/webm',
     sizeBytes: 4096,
     parentPostId: 'post-1',
     ipHash: 'iphash',
-    expiresAt: ts(inTenMinutes()),
+    expiresAt: inTenMinutes(),
     ...overrides,
 });
 
 beforeEach(() => {
-    for (const k of Object.keys(docs)) delete docs[k];
+    rows.clear();
     vi.clearAllMocks();
 });
 
 describe('resolvePendingUpload', () => {
     it('resolves a live, correctly-scoped row', async () => {
-        docs['pend_abc'] = stagedRow();
+        rows.set('pend_abc', stagedRecord());
 
         const got = await resolvePendingUpload('pend_abc', 'post-1');
 
@@ -66,29 +81,15 @@ describe('resolvePendingUpload', () => {
     });
 
     it('returns null for a row scoped to a different post (rebinding attempt)', async () => {
-        docs['pend_abc'] = stagedRow({ parentPostId: 'someone-elses-post' });
-
-        await expect(resolvePendingUpload('pend_abc', 'post-1')).resolves.toBeNull();
-    });
-
-    it('returns null for a LEGACY core-api row (no parentPostId)', async () => {
-        // Legacy rows scope on `promptId` (a legacy prompt id) and carry no
-        // `parentPostId`. The id spaces are different, so a cross-bind would
-        // attach audio to the wrong thing — `undefined !== 'post-1'` makes that
-        // fail closed rather than needing a separate collection.
-        docs['pend_abc'] = {
-            id: 'pend_abc',
-            storagePath: 'pending/pend_abc.webm',
-            promptId: 'legacy-prompt-1',
-            audioUrl: 'https://storage.googleapis.com/b/pending/pend_abc.webm',
-            expiresAt: ts(inTenMinutes()),
-        };
+        rows.set('pend_abc', stagedRecord({ parentPostId: 'someone-elses-post' }));
 
         await expect(resolvePendingUpload('pend_abc', 'post-1')).resolves.toBeNull();
     });
 
     it('returns null once the TTL has lapsed', async () => {
-        docs['pend_abc'] = stagedRow({ expiresAt: ts(new Date(Date.now() - 1000)) });
+        // The caller enforces expiry, per the port's contract — a store is
+        // allowed to expire early but never late, so this check cannot move.
+        rows.set('pend_abc', stagedRecord({ expiresAt: new Date(Date.now() - 1000) }));
 
         await expect(resolvePendingUpload('pend_abc', 'post-1')).resolves.toBeNull();
     });
@@ -96,18 +97,30 @@ describe('resolvePendingUpload', () => {
     it('returns null for an unknown id', async () => {
         await expect(resolvePendingUpload('nope', 'post-1')).resolves.toBeNull();
     });
+
+    it('returns null when the store fails closed on a row it cannot map', async () => {
+        // The store answers `null` for a row whose shape it does not recognise
+        // or whose expiry it cannot recover — inventing an expiry is the one
+        // mistake the port's contract names outright. Previously this suite
+        // tested that mapping directly, against a legacy core-api document;
+        // the mapping now belongs to the adapter, and what is left to assert
+        // here is that a `null` is treated as absent rather than as an error.
+        rows.clear();
+
+        await expect(resolvePendingUpload('pend_unmappable', 'post-1')).resolves.toBeNull();
+    });
 });
 
 describe('consumePendingUpload', () => {
     it('drops BOTH the row and the staged object (Antiphony now holds the bytes)', async () => {
         await consumePendingUpload('pend_abc', 'pending/pend_abc.webm');
 
-        expect(deleteDocSpy).toHaveBeenCalledOnce();
-        expect(deleteFileSpy).toHaveBeenCalledOnce();
+        expect(deleteRowSpy).toHaveBeenCalledOnce();
+        expect(deleteObjectSpy).toHaveBeenCalledOnce();
     });
 
     it('swallows cleanup failures — the reply already succeeded', async () => {
-        deleteFileSpy.mockRejectedValueOnce(new Error('bucket down'));
+        deleteObjectSpy.mockRejectedValueOnce(new Error('bucket down'));
 
         await expect(
             consumePendingUpload('pend_abc', 'pending/pend_abc.webm'),

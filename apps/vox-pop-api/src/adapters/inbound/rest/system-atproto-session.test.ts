@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
+import { createPgHarness } from '../../outbound/postgres/testing/harness.js';
 
 /**
  * Tests for `/api/v1/system/atproto-session/:key` GET/PUT/DELETE.
@@ -10,34 +11,22 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  *   - DELETE removes the doc; idempotent.
  *
  * Ported from core-api alongside the route (Stream 4 F7). Mirrors the
- * system-atproto-state test pattern — same Firestore mock shape, same
- * system-auth helpers.
+ * system-atproto-state test pattern — now a real PGlite database rather than a
+ * Firestore mock, and the same system-auth helpers.
+ *
+ * The corruption-guard test is gone: it arranged a row that existed but carried
+ * no ciphertext, and the column is `NOT NULL`. `readOAuthSession` says so in as
+ * many words. Replaced below by an assertion on the constraint itself, since
+ * that is now what enforces the property.
  */
 
-const docGet = vi.fn();
-const docSet = vi.fn();
-const docDelete = vi.fn();
+const harness = await createPgHarness();
+vi.mock('../../../lib/neon.js', () => harness.neonModule());
 
 vi.mock('../../../lib/auth/session-verifier.js', () => ({
     sessionVerifier: { verifyToken: vi.fn() },
 }));
 
-vi.mock('../../../lib/firebase-admin.js', () => ({
-    getAdminDb: () => ({
-        collection: (name: string) => ({
-            doc: (id: string) => ({
-                __name: name,
-                __id: id,
-                get: () => docGet(name, id),
-                set: (data: unknown) => docSet(name, id, data),
-                delete: () => docDelete(name, id),
-            }),
-        }),
-    }),
-    getAdmin: () => ({}),
-    getAdminAuth: () => ({}),
-    isUsingEmulator: () => false,
-}));
 
 process.env.LOG_LEVEL = 'silent';
 process.env.SYSTEM_AUTH_TOKEN = 'test-system-token-abcdef-1234567'; // 32 chars
@@ -48,9 +37,19 @@ function withSystemAuth(headers: Record<string, string> = {}): Record<string, st
     return { authorization: 'Bearer test-system-token-abcdef-1234567', ...headers };
 }
 
+function put(key: string, body: unknown) {
+    return app().request(`/api/v1/system/atproto-session/${key}`, {
+        method: 'PUT',
+        headers: withSystemAuth({ 'content-type': 'application/json' }),
+        body: JSON.stringify(body),
+    });
+}
+
+afterAll(() => harness.close());
+
 describe('/api/v1/system/atproto-session/:key', () => {
-    beforeEach(() => {
-        vi.resetAllMocks();
+    beforeEach(async () => {
+        await harness.reset();
     });
 
     describe('GET', () => {
@@ -73,46 +72,63 @@ describe('/api/v1/system/atproto-session/:key', () => {
             expect(res.status).toBe(400);
         });
 
-        it('400s on a Firestore-reserved double-underscore-wrapped key', async () => {
+        it('400s on a double-underscore-wrapped key', async () => {
+            // Inherited from Firestore's reserved-id namespace; kept as a
+            // contract with the OAuth client rather than as a backend detail.
             const res = await app().request('/api/v1/system/atproto-session/__reserved__', {
                 headers: withSystemAuth(),
             });
             expect(res.status).toBe(400);
         });
 
-        it('404s when the doc does not exist', async () => {
-            docGet.mockResolvedValueOnce({ exists: false, data: () => undefined });
+        it('404s when the row does not exist', async () => {
             const res = await app().request('/api/v1/system/atproto-session/did:plc:missing', {
                 headers: withSystemAuth(),
             });
             expect(res.status).toBe(404);
         });
 
-        it('404s and evicts the doc when it lacks a ciphertext field (corruption guard)', async () => {
-            docGet.mockResolvedValueOnce({ exists: true, data: () => ({ updatedAt: Date.now() }) });
-            docDelete.mockResolvedValueOnce(undefined);
-            const res = await app().request('/api/v1/system/atproto-session/did:plc:corrupt', {
-                headers: withSystemAuth(),
-            });
-            expect(res.status).toBe(404);
-            // Best-effort cleanup — the corrupt doc must not be orphaned.
-            expect(docDelete).toHaveBeenCalledWith('atproto_oauth_sessions', 'did:plc:corrupt');
+        it('cannot store a row without a ciphertext — the column is NOT NULL', async () => {
+            // The Firestore version evicted a row that existed but carried no
+            // usable ciphertext, because the client reads null as "not found"
+            // and would never issue the DELETE to clean it up. That state is
+            // unstorable now, which is why the eviction branch is gone from the
+            // adapter rather than ported.
+            await expect(
+                harness.db.query(
+                    'INSERT INTO atproto_oauth_sessions (key, ciphertext) VALUES ($1, NULL)',
+                    ['did:plc:corrupt'],
+                ),
+            ).rejects.toThrow(/not-null constraint/);
         });
 
         it('returns the ciphertext envelope', async () => {
-            docGet.mockResolvedValueOnce({
-                exists: true,
-                data: () => ({ ciphertext: 'base64url-encoded-ciphertext', updatedAt: Date.now() }),
-            });
+            await put('did:plc:ok', { ciphertext: 'base64url-encoded-ciphertext' });
+
             const res = await app().request('/api/v1/system/atproto-session/did:plc:ok', {
                 headers: withSystemAuth(),
             });
+
             expect(res.status).toBe(200);
-            const body = await res.json();
-            expect(body).toEqual({
+            expect(await res.json()).toEqual({
                 success: true,
                 data: { ciphertext: 'base64url-encoded-ciphertext' },
             });
+        });
+
+        it('has no TTL — a session is still readable long after it was written', async () => {
+            // The one table the sweep must not touch. Sweeping it "for symmetry"
+            // would sign every Bluesky user out on a schedule, so the absence of
+            // an expiry here is load-bearing rather than an omission.
+            await put('did:plc:old', { ciphertext: 'still-good' });
+            await harness.db.query(
+                `UPDATE atproto_oauth_sessions SET updated_at = now() - interval '400 days'`,
+            );
+
+            const res = await app().request('/api/v1/system/atproto-session/did:plc:old', {
+                headers: withSystemAuth(),
+            });
+            expect(res.status).toBe(200);
         });
     });
 
@@ -145,19 +161,28 @@ describe('/api/v1/system/atproto-session/:key', () => {
             expect(res.status).toBe(400);
         });
 
-        it('writes the ciphertext with serverTimestamp', async () => {
-            docSet.mockResolvedValueOnce(undefined);
+        it('writes the ciphertext and stamps updated_at', async () => {
+            expect((await put('did:plc:abc', { ciphertext: 'opaque-blob' })).status).toBe(200);
+
+            const { rows } = await harness.db.query<{ ciphertext: string; updated_at: Date }>(
+                'SELECT ciphertext, updated_at FROM atproto_oauth_sessions WHERE key = $1',
+                ['did:plc:abc'],
+            );
+            // The ciphertext is opaque here by design: apps/web encrypts with
+            // SESSION_ENCRYPTION_KEY before writing, so this store never sees
+            // plaintext and never holds the key.
+            expect(rows[0]!.ciphertext).toBe('opaque-blob');
+            expect(rows[0]!.updated_at).toBeInstanceOf(Date);
+        });
+
+        it('overwrites on re-issue rather than erroring on the primary key', async () => {
+            await put('did:plc:abc', { ciphertext: 'first' });
+            await put('did:plc:abc', { ciphertext: 'second' });
+
             const res = await app().request('/api/v1/system/atproto-session/did:plc:abc', {
-                method: 'PUT',
-                headers: withSystemAuth({ 'content-type': 'application/json' }),
-                body: JSON.stringify({ ciphertext: 'opaque-blob' }),
+                headers: withSystemAuth(),
             });
-            expect(res.status).toBe(200);
-            const setCall = docSet.mock.calls[0];
-            expect(setCall[0]).toBe('atproto_oauth_sessions');
-            expect(setCall[1]).toBe('did:plc:abc');
-            expect(setCall[2]).toMatchObject({ ciphertext: 'opaque-blob' });
-            expect(setCall[2].updatedAt).toBeDefined();
+            expect((await res.json()).data.ciphertext).toBe('second');
         });
     });
 
@@ -169,14 +194,28 @@ describe('/api/v1/system/atproto-session/:key', () => {
             expect(res.status).toBe(401);
         });
 
-        it('deletes the doc (idempotent — Firestore delete on missing is a no-op)', async () => {
-            docDelete.mockResolvedValueOnce(undefined);
+        it('deletes the row', async () => {
+            await put('did:plc:abc', { ciphertext: 'opaque-blob' });
+
             const res = await app().request('/api/v1/system/atproto-session/did:plc:abc', {
                 method: 'DELETE',
                 headers: withSystemAuth(),
             });
+
             expect(res.status).toBe(200);
-            expect(docDelete).toHaveBeenCalledWith('atproto_oauth_sessions', 'did:plc:abc');
+            const { rows } = await harness.db.query(
+                'SELECT key FROM atproto_oauth_sessions WHERE key = $1',
+                ['did:plc:abc'],
+            );
+            expect(rows).toHaveLength(0);
+        });
+
+        it('is idempotent — DELETE of a missing key returns success', async () => {
+            const res = await app().request('/api/v1/system/atproto-session/did:plc:never', {
+                method: 'DELETE',
+                headers: withSystemAuth(),
+            });
+            expect(res.status).toBe(200);
         });
     });
 });

@@ -5,9 +5,20 @@ last_validated: 2026-08-11
 
 # Local Development Runbook
 
-How to run Vox Pop locally against the Firebase emulators. The frontend clients (`apps/web`, `apps/public`, `apps/embed`) route their traffic through the Hono BFF composition gateway (`apps/vox-pop-api`), which mocks/proxies upstream calls and reads local Firebase data.
+How to run Vox Pop locally. The frontend clients (`apps/web`, `apps/public`,
+`apps/embed`) route their traffic through the Hono BFF composition gateway
+(`apps/vox-pop-api`), which stubs the Antiphony upstream and reads a local
+Postgres.
 
-Running locally requires **three things up and wired together**: the emulators, the BFF API server, and the web client. `npm run dev:stack` does all of this in one command.
+Running locally requires **two things up and wired together**: the BFF API
+server and the web client. `npm run dev:stack` does both, plus the migrate and
+seed steps, in one command.
+
+> **The Firebase emulators are gone**, along with the JDK they needed. The BFF's
+> datastore is Postgres now, and `dev:stack` points `DATABASE_URL` at an
+> in-process PGlite database — Postgres 17 compiled to WASM, the same engine
+> that backs every adapter test. Nothing to install, nothing to sign up for, and
+> it works offline. See [PGlite](#pglite-the-default-local-database) below.
 
 ---
 
@@ -15,7 +26,7 @@ Running locally requires **three things up and wired together**: the emulators, 
 
 ```bash
 npm run doctor       # check prerequisites (optional — dev:stack runs it first)
-npm run dev:stack    # emulators + Hono BFF + web dashboard, all wired
+npm run dev:stack    # migrate + seed + Hono BFF + web dashboard, all wired
 ```
 
 Then open http://localhost:3000 and sign in locally:
@@ -36,11 +47,12 @@ curl -X POST http://localhost:3000/api/auth/dev-login   # session for seeded `de
 | Requirement | Why | Check |
 | :--- | :--- | :--- |
 | **Node 22** (see `.nvmrc`) | Node 25 can crash on ESM/CJS interop loader issues | `node -v` |
-| **JDK 21+ on `PATH`** | The Firebase emulators run on the JVM (firebase-tools rejects JDK < 21) | `java -version` |
-| **Firebase CLI** | Emulator lifecycle (`firebase-tools` devDependency) | `npx firebase --version` |
-| Free ports | 8080/9099/9199/4400 (emulators), 8091 (BFF), 3000 (web) | `npm run doctor` |
+| Free ports | 8091 (BFF), 3000 (web), 3002 (public) | `npm run doctor` |
 
-`npm run doctor` (`scripts/preflight.mjs`) checks all of these and prints the exact fix for anything missing.
+That is the whole list. A JDK and the Firebase CLI used to be here and are not
+any more — nothing in the local stack runs on the JVM.
+
+`npm run doctor` (`scripts/preflight.mjs`) checks these and prints the exact fix for anything missing.
 
 ---
 
@@ -49,21 +61,59 @@ curl -X POST http://localhost:3000/api/auth/dev-login   # session for seeded `de
 | Service | Port | Notes |
 | :--- | :--- | :--- |
 | Web (Next.js) | `3000` | `next dev` default |
-| BFF (Hono) | `8091` | **Required** in `dev:stack` to avoid colliding with the Firestore emulator |
-| Firestore emulator | `8080` | |
-| Auth emulator | `9099` | |
-| Storage emulator | `9199` | |
-| Emulator UI | `4000` | inspect database records |
+| Public (Next.js) | `3002` | the capture surface |
+| BFF (Hono) | `8091` | Originally chosen to dodge the Firestore emulator on 8080. That emulator is gone; the port stays, because several committed dev configs name it. |
+
+The database has no port at all: PGlite runs **inside** the BFF process.
+There is no server to start, no UI to open, and nothing to inspect it with but
+SQL — see [Inspecting the local database](#inspecting-the-local-database).
 
 ---
 
 ## Environment
 
-`apps/web/.env.development` is **committed** (emulator-only credentials, no real secrets) and loaded automatically by `next dev`. It sets emulator mode and points the web app at the BFF on `:8091`. The BFF gets its environment (`PORT=8091`, `VOXPOP_USE_EMULATOR=true`) inline from the `dev:stack` startup script.
+`apps/web/.env.development` is **committed** (dev-only values, no real secrets) and loaded automatically by `next dev`. It points the web app at the BFF on `:8091`. The BFF gets its environment (`PORT=8091`, `VOXPOP_USE_EMULATOR=true`, `DATABASE_URL`) inline from the `dev:stack` startup script.
 
-To run against a **real** Firebase project instead, create a gitignored `apps/web/.env.local` (it overrides `.env.development`) from `apps/web/.env.example`.
+`VOXPOP_USE_EMULATOR` survives the emulators it was named for. It now means
+only "this is the local stack", and it is what gates the dev-only endpoints
+(`/api/v1/system/dev/*`, `/api/v1/dev-avatars/*`) — deliberately a variable that
+nothing which deploys ever sets. See `apps/vox-pop-api/src/lib/runtime-env.ts`
+for why those gates do not key off `NODE_ENV` instead.
 
-Everything aligns on project ID **`vox-pop-simple`** (the `.firebaserc` default and every admin-SDK fallback). The project ID must match across emulators, seed, BFF, and web or session-cookie verification fails.
+## PGlite: the default local database
+
+`dev:stack` exports `DATABASE_URL=pglite://./.pglite/dev` unless you have
+already set one. That selects an in-process Postgres
+(`apps/vox-pop-api/src/lib/pglite-driver.ts`) with a file-backed data directory,
+so your data survives a restart. Delete `.pglite/` to start clean; the next
+`dev:stack` re-migrates and re-seeds.
+
+To develop against a real Neon branch instead, export your own `DATABASE_URL`
+before running — `dev:stack` will use it for both the seed and the BFF:
+
+```bash
+export DATABASE_URL='postgresql://…-pooler.<region>.aws.neon.tech/voxpop?sslmode=require'
+npm run dev:stack
+```
+
+**PGlite is not Neon**, and the gap is worth knowing: no HTTP transport, no
+pooling, no TLS, and — the one that has actually mattered — no real concurrency.
+It is a single connection, so `SELECT … FOR UPDATE` never blocks and two
+"concurrent" handle claims are merely sequential. Prove locking against a real
+branch, not here.
+
+## Inspecting the local database
+
+There is no emulator UI. Query it with the same handle the app uses:
+
+```bash
+cd apps/vox-pop-api
+DATABASE_URL='pglite://./.pglite/dev' npx tsx -e "…"   # see scripts/ for the pattern
+```
+
+In practice the seed's console output covers most of what the old UI was used
+for, and `npm run seed:dev -w @vox-pop/api` is idempotent, so re-running it is
+how you repair a database you poked at.
 
 ### `SESSION_JWT_PRIVATE_KEY` (production only)
 
@@ -160,69 +210,77 @@ vox-pop-api --update-secrets=…`.
   point at the `vox-pop-audio-rendition` Cloud Run service; the old
   `audioRendition`/`telephonyAudio` function URLs are the rollback path only.
 
-- **`DATABASE_URL`** — the Neon Postgres connection string
-  (`apps/vox-pop-api/src/lib/neon.ts`). **Unset is still the normal state for
-  local development**, and `npm run dev:stack` needs no change: with no value
-  set, `lib/ports/bindings.ts` runs the whole stack on the Firebase emulators
-  exactly as before.
+- **`DATABASE_URL`** — the connection string
+  (`apps/vox-pop-api/src/lib/neon.ts`). **Required** — the BFF refuses to boot
+  without it, because there is no longer any other datastore to fall back to.
+  `npm run dev:stack` supplies a `pglite://` one, so you only set this yourself
+  to point at a Neon branch.
 
-  What changed on 2026-08-16 is that the variable is now **a switch, not just a
-  connection string.** Wave 1 of
-  [`specs/future/cloudflare-migration.md`](../specs/future/cloudflare-migration.md)
-  § 6 landed seven adapters with both a Firebase and a Postgres implementation,
-  and `bindings.ts` picks Postgres whenever this is set. So exporting it points
-  FCM tokens, badge counters, SIP enrichment, prompt app-state, voicemail
-  routing, connector configs and screening rules at your Neon branch — and
-  nothing else, because the other adapters have no Postgres binding yet.
+  It accepts three schemes: `postgres://` and `postgresql://` (Neon), and
+  `pglite://<dir>` (the local in-process driver). A scheme rather than a second
+  variable, for the reason `lib/ports/bindings.ts` gives at length: a separate
+  flag can disagree with the connection string, and every state where they
+  disagree is a broken deployment.
 
-  Two consequences worth knowing before you export it:
+  Two consequences worth knowing before you point it at Neon:
 
-  - **Migrate the branch first**, or those seven read an empty database rather
-    than erroring:
+  - **Migrate the branch first**, or every adapter reads an empty database:
 
     ```bash
     DATABASE_URL='postgresql://…' npm run migrate -w @vox-pop/api -- --dry-run
     DATABASE_URL='postgresql://…' npm run migrate -w @vox-pop/api
     ```
 
-    For the **deployed** database use `migrate:prod` / `backfill:wave1:prod`
-    instead, which read the connection string out of Secret Manager themselves.
-    Never paste a production connection string onto a command line: npm echoes a
-    failed command back verbatim, so a typo turns the password into terminal
-    output. That is not hypothetical — it is why the Neon password was rotated on
+    (`seed:dev` applies pending migrations itself, so `dev:stack` needs no
+    separate step.) For the **deployed** database use `migrate:prod`, which
+    reads the connection string out of Secret Manager itself. Never paste a
+    production connection string onto a command line: npm echoes a failed
+    command back verbatim, so a typo turns the password into terminal output.
+    That is not hypothetical — it is why the Neon password was rotated on
     2026-08-16.
 
     Migrations are files in `apps/vox-pop-api/migrations/`, applied in order and
     recorded in a `schema_migrations` table. They are immutable once applied —
     editing one that has already run is a hard error, not a silent no-op.
 
-  - **The test suite ignores it on purpose.** `vitest.setup.ts` deletes it, so an
-    exported value cannot flip the suite onto your real branch mid-run. The
-    Postgres adapter tests use an in-process PGlite database instead and never
-    touch the network.
+  - **The test suite ignores it on purpose.** `vitest.setup.ts` deletes it, so
+    an exported value cannot flip the suite onto your real branch mid-run. The
+    Postgres adapter tests boot their own PGlite instance and never touch the
+    network.
 
-  When you do need one, **do not create a `.env` file for it.** The root
-  `.gitignore` blocks `.env*` behind an explicit allow-list, so a template there
-  is either invisible to git or one "helpful" ignore-rule fix away from being a
-  committed credential. Export it in your shell instead, pointed at your own Neon
-  **branch** database — never the shared one, since Phase C migrations are
-  destructive by nature:
+  Use Neon's **pooled** endpoint (the `-pooler` host). `getSql()` works with
+  either, but `getPool()` — the WebSocket handle for interactive transactions —
+  exhausts the unpooled endpoint's much lower connection cap under ordinary
+  concurrency. **Do not create a `.env` file for it**: the root `.gitignore`
+  blocks `.env*` behind an explicit allow-list, so a template there is either
+  invisible to git or one "helpful" ignore-rule fix away from being a committed
+  credential. Export it in your shell, against your own Neon **branch** — never
+  the shared one. In production the value comes from Secret Manager (Cloud Run)
+  or `wrangler secret put DATABASE_URL` (Workers).
 
-  ```bash
-  export DATABASE_URL='postgresql://…-pooler.<region>.aws.neon.tech/voxpop?sslmode=require'
-  ```
+- **`R2_ACCOUNT_ID` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY`** — the
+  Cloudflare R2 credentials for the staged-audio store
+  (`apps/vox-pop-api/src/lib/r2.ts`). **Unset is the normal state for local
+  development**: `lib/ports/bindings.ts` falls back to an in-process map, and the
+  embed-redirect recording flow works end to end without an R2 token.
 
-  Use the **pooled** endpoint (the `-pooler` host). `getSql()` works with either,
-  but `getPool()` — the WebSocket handle for interactive transactions — exhausts
-  the unpooled endpoint's much lower connection cap under ordinary concurrency.
-  In production the value comes from Secret Manager (Cloud Run) or
-  `wrangler secret put DATABASE_URL` (Workers), exactly as `SYSTEM_AUTH_TOKEN` does.
+  That fallback is dev-only *by construction* — the binding throws at import when
+  R2 is unconfigured and `NODE_ENV=production`. It is the one store here with no
+  durable fallback, so a silent one would lose a visitor's recording whenever an
+  isolate recycled between staging and binding, and report it to them as an
+  expiry. A deploy that refuses to boot is much cheaper.
+
+  Set all three (an R2 API token scoped to *Object Read & Write*) only if you
+  need to exercise the real bucket. As with `DATABASE_URL`, export them in your
+  shell — there is deliberately no `.env` scaffold — and note that they select
+  the **shared** `vox-pop-staged-audio` bucket unless you also set
+  `R2_STAGED_AUDIO_BUCKET`.
 
 ---
 
 ## Seed Data
 
-`npm run seed:dev -w @vox-pop/web` (run automatically by `dev:stack`) is idempotent and writes:
+`npm run seed:dev -w @vox-pop/api` (run automatically by `dev:stack`, which also applies pending migrations) is idempotent and writes:
 
 - `devtester` (uid `dev-test-user-001`) — the inbox owner, **tier `free`**; `dev-login` signs in as this user by default.
 - `devpro` (uid `dev-pro-user-001`) — the same, at **tier `creator_pro`**.
@@ -260,18 +318,24 @@ pipeline* on a free account lands at `aiStatus: 'gated'` instead.
 
 ## Running Pieces Individually
 
-If you need to run one service in isolation (emulators must be up first):
+If you need to run one service in isolation:
 
 ```bash
-# 1. Start emulators only
-npx firebase emulators:start --only auth,firestore,storage --project vox-pop-simple
+# 1. Migrate + seed the local database (idempotent)
+DATABASE_URL='pglite://./.pglite/dev' npm run seed:dev -w @vox-pop/api
 
-# 2. Run BFF (must specify port 8091 to prevent collision)
-PORT=8091 VOXPOP_USE_EMULATOR=true npm run dev -w @vox-pop/api
+# 2. Run the BFF
+DATABASE_URL='pglite://./.pglite/dev' PORT=8091 VOXPOP_USE_EMULATOR=true \
+  VOXPOP_ANTIPHONY_STUB=true SYSTEM_AUTH_TOKEN=local-dev-system-secret-12345678 \
+  npm run dev -w @vox-pop/api
 
 # 3. Run Web dashboard
 npm run dev -w @vox-pop/web
 ```
+
+Pass the **same** `DATABASE_URL` to both — PGlite's data directory is the
+database, so two different paths are two different databases and the BFF will
+come up against an unseeded one.
 
 **Running a piece individually skips the package build.** `dev:stack` and
 `typecheck` build the workspace packages first (see below); the commands above
@@ -311,9 +375,13 @@ the dev server keeps serving the old `dist` until you restart it. See
 ## Troubleshooting
 
 - **`npm run doctor` fails on Node** — We pinned Node version to `"22.22.3"` in `package.json` to resolve Volta parser errors. Install it using your node manager of choice.
-- **`java -version` not found, or "firebase-tools no longer supports Java version before 21"** —
-  Install a JDK 21+ (`openjdk@21` or newer — `openjdk@25` works). On macOS the
-  Homebrew JDK is often unlinked:
-  `export PATH="/opt/homebrew/opt/openjdk@21/bin:$PATH"` (add to your shell profile), or `brew install openjdk@21`.
+- **BFF exits with "DATABASE_URL is not set"** — it refuses to boot without a
+  datastore, deliberately: there is no fallback any more, so the alternative is
+  a green start that 500s on the first read. Running it outside `dev:stack`?
+  Export `DATABASE_URL='pglite://./.pglite/dev'`.
+- **`ENOENT: mkdir` from PGlite** — the parent directory could not be created;
+  check the path in your `DATABASE_URL` is writable.
+- **Everything is empty after a clean checkout** — `.pglite/` is gitignored, so
+  a fresh clone has no database. `npm run dev:stack` migrates and seeds it.
 - **Port already in use** — `npm run doctor` names the PID holding each port. Run `kill -9 <PID>` to free it up.
-- **Replies show "Transcription pending…" / reply search returns nothing** — The seed didn't write the enrichment documents. Re-run `npm run seed:dev -w @vox-pop/web` against a running emulator.
+- **Replies show "Transcription pending…" / reply search returns nothing** — The seed didn't write the reply enrichments. Re-run `npm run seed:dev -w @vox-pop/api`.

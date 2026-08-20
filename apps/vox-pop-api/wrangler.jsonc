@@ -1,0 +1,163 @@
+{
+    // Cloudflare WORKER for the Vox Pop BFF — Phase D of
+    // specs/future/cloudflare-migration.md, and the last service to move.
+    //
+    // Entry is src/worker.ts; the Node entry (src/index.ts) remains the local
+    // dev entry (`npm run dev`) AND the rollback deployable until this Worker
+    // has soaked — the Cloud Run service `vox-pop-api` stays up and
+    // `.github/workflows/deploy-bff.yml` keeps deploying it. Delete both only
+    // after the soak, exactly as telephony did.
+    //
+    // `name` MUST match the Worker created in the Cloudflare dashboard, or
+    // `wrangler deploy` silently creates a second one alongside it.
+    "name": "vox-pop-api",
+
+    // Keep the `*.workers.dev` trigger EXPLICITLY. It defaults to true only
+    // while no `routes` are declared — add a route or Custom Domain later
+    // without restating this and wrangler removes the trigger on the next
+    // deploy, and it does NOT roll that back if the deploy then fails.
+    //
+    // The workers.dev URL is the pre-cutover validation surface: every client
+    // still points at Cloud Run, so this is the only way to exercise the Worker
+    // with real secrets before anything depends on it.
+    "workers_dev": true,
+
+    // The canonical origin every client uses. Declared HERE rather than attached
+    // in the dashboard so it is repository state: a Custom Domain created by
+    // hand is invisible to review, to `git log`, and to anyone reading this file
+    // to find out where the service lives.
+    //
+    // `custom_domain: true` makes wrangler create the DNS record and the route
+    // together, and resolve the zone itself — so this needs no zone id checked
+    // in beside it.
+    //
+    // Note the interaction with `workers_dev` above: declaring `routes` is
+    // exactly what makes that setting stop defaulting to true, which is why it
+    // is stated explicitly. The workers.dev origin stays enabled on purpose —
+    // it is the surface a deploy can be validated on before DNS is trusted.
+    "routes": [
+        {
+            "pattern": "api.voxpop.audio",
+            "custom_domain": true
+        }
+    ],
+
+    "main": "src/worker.ts",
+
+    // REQUIRED, for four separate reasons:
+    //   - `node:crypto`'s randomUUID (lib/logger.ts, lib/idempotency.ts),
+    //   - `Buffer` in the audio upload paths,
+    //   - the `twilio` SDK's REST transport (auth-otp.ts's Verify client),
+    //   - `node:fs`, reached only by the pglite branch of lib/neon.ts — which
+    //     is unreachable here, and asserted so by the bundle grep in CI.
+    //
+    // The compatibility_date must ALSO be >= 2025-04-01: that is when Workers
+    // began auto-populating process.env from vars + secrets, and it does so
+    // BEFORE module evaluation. This service reads the environment at module
+    // scope — `lib/ports/bindings.ts` picks its blob stores at import time —
+    // so an earlier date would select the in-memory dev fallbacks on every
+    // cold start. That is the failure this date prevents, and it is silent:
+    // uploads would succeed and then vanish.
+    "compatibility_date": "2026-08-01",
+    "compatibility_flags": ["nodejs_compat"],
+
+    // ── Runtime, non-secret ───────────────────────────────────────────────────
+    "vars": {
+        // error-handler.ts only widens error detail when this is exactly
+        // 'development', and `lib/ports/bindings.ts` refuses its non-durable
+        // dev fallbacks when this is exactly 'production'. Both want the same
+        // value here; the second is the one that fails loudly if it is wrong.
+        "NODE_ENV": "production",
+        "LOG_LEVEL": "info",
+
+        // The Antiphony platform — canonical posts, replies and audio blobs.
+        "ANTIPHONY_API_BASE_URL": "https://api.antiphony.dev",
+
+        // CORS allowlist for browser-direct callers. Mirrors the Cloud Run
+        // service's value; keep the two in step until that service is retired.
+        "ALLOWED_ORIGINS": "https://voxpop.audio,https://inbox.voxpop.audio,https://embed.voxpop.audio,http://localhost:9002,http://localhost:3002,http://localhost:5173",
+
+        // The ffmpeg transcoder (apps/audio-rendition on Cloud Run). Still the
+        // fallback for a source Antiphony cannot serve a rendition for; see
+        // apps/telephony/wrangler.jsonc for the full story on the flag below.
+        "AUDIO_RENDITION_FUNCTION_URL": "https://vox-pop-audio-rendition-sfvude7xuq-uk.a.run.app",
+        "ANTIPHONY_RENDITIONS": "true",
+
+        // ── R2 ────────────────────────────────────────────────────────────────
+        // The account id and the bucket NAMES are vars; only the two API-token
+        // halves are secrets, below.
+        //
+        // `R2_ACCOUNT_ID` is deliberately NOT a secret. It is an identifier, not
+        // a credential — it appears in every dashboard URL and in the S3
+        // endpoint hostname itself — and treating it as one would add a value
+        // that has to be provisioned and rotated while never actually
+        // protecting anything. It grants nothing without the token.
+        "R2_ACCOUNT_ID": "dd03fe171a20e2a1728b90c2f16ae4f4",
+
+        // Bucket names are here rather than defaulted in code so a staging
+        // deploy can point at its own buckets without a code change.
+        "R2_STAGED_AUDIO_BUCKET": "vox-pop-staged-audio",
+        "R2_AVATARS_BUCKET": "vox-pop-avatars",
+
+        // ⚠️ PERSISTED INTO EVERY ROW THIS SERVICE WRITES.
+        //
+        // `users.avatar_url` stores the absolute URL an avatar is served from,
+        // so this value is not runtime config — it is baked into data. Changing
+        // it later is a migration (scripts/migrate-avatars-to-r2.ts), not a
+        // redeploy, and § 8.3's first trap applies: a row pointing at a dead
+        // host still validates, so nothing errors and the images simply stop.
+        //
+        // It must equal the R2 custom domain attached to R2_AVATARS_BUCKET,
+        // byte for byte. There is deliberately no default in code.
+        "AVATAR_PUBLIC_BASE_URL": "https://avatars.voxpop.audio"
+    }
+
+    // SECRETS ARE NOT HERE. Eleven: the nine mirroring the Cloud Run service's
+    // Secret Manager bindings, plus the two halves of the R2 API token.
+    //
+    //   npx wrangler secret put SYSTEM_AUTH_TOKEN        --name vox-pop-api
+    //   npx wrangler secret put ANTIPHONY_SERVICE_TOKEN  --name vox-pop-api
+    //   npx wrangler secret put SESSION_JWT_PRIVATE_KEY  --name vox-pop-api
+    //   npx wrangler secret put DATABASE_URL             --name vox-pop-api
+    //   npx wrangler secret put GEMINI_API_KEY           --name vox-pop-api
+    //   npx wrangler secret put TWILIO_ACCOUNT_SID       --name vox-pop-api
+    //   npx wrangler secret put TWILIO_AUTH_TOKEN        --name vox-pop-api
+    //   npx wrangler secret put TWILIO_VERIFY_SERVICE_SID --name vox-pop-api
+    //   npx wrangler secret put ADMIN_SERVICE_ACCOUNT_JSON --name vox-pop-api
+    //   npx wrangler secret put R2_ACCESS_KEY_ID         --name vox-pop-api
+    //   npx wrangler secret put R2_SECRET_ACCESS_KEY     --name vox-pop-api
+    //
+    // Copy each out of Secret Manager without printing it:
+    //   gcloud secrets versions access latest --secret=SESSION_JWT_PRIVATE_KEY \
+    //     --project=vox-pop-simple | npx wrangler secret put SESSION_JWT_PRIVATE_KEY --name vox-pop-api
+    //
+    // Three notes on specific ones:
+    //
+    //  - SESSION_JWT_PRIVATE_KEY signs every apps/web session. On Cloud Run its
+    //    absence fails the startup probe (`assertProductionKeyConfigured`).
+    //    A Worker has no startup probe, so here its absence is a 500 on the
+    //    first sign-in instead — check it before pointing any client at this.
+    //  - ADMIN_SERVICE_ACCOUNT_JSON is now FCM-only. Firebase is otherwise gone;
+    //    this is the service-account key `lib/google-access-token.ts` signs an
+    //    RFC 7523 assertion with (§ 10 keeps FCM deliberately).
+    //  - The two R2_* values are one API token (Account → R2 → Manage API
+    //    tokens), scoped to **Object** Read & Write and to these two buckets
+    //    only. Nothing here creates, configures or lists a bucket — every
+    //    access is a direct object address — so Admin scope would grant bucket
+    //    deletion to a service whose worst legitimate operation is removing a
+    //    ten-minute-old audio file. The account also holds Antiphony's bucket,
+    //    which is a different service's data and out of scope by construction.
+    //
+    // COMMIT_SHA / BUILD_TIME are deliberately absent HERE but are not unset: a
+    // committed value would be a lie the moment the next commit lands, so the
+    // deploy stamps them. The workflow passes both as `--var` off
+    // `git rev-parse HEAD`, and CLI `--var` MERGES with the `vars` above rather
+    // than replacing them (verified via --dry-run).
+    //
+    // The consequence: deploy with `npm run deploy:cf`, never a bare
+    // `wrangler deploy` — the latter ships a Worker whose /health reports
+    // `sha: "dev"`, which is precisely the "green deploy shipped the wrong
+    // code" failure the workflow's assertion exists to catch. Telephony's
+    // comment said the same thing for weeks and its live Worker still reported
+    // `sha: "dev"`; a convention is not a control, so CI asserts it.
+}

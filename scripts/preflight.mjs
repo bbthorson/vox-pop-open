@@ -2,17 +2,26 @@
 /**
  * Preflight doctor for the local dev stack (`npm run dev:stack`).
  *
- * Fails fast with actionable messages before booting emulators + BFF +
- * web, so a missing prerequisite surfaces as one clear error instead of a
- * confusing mid-boot crash. Checks, in order:
+ * Fails fast with actionable messages before booting the BFF + web, so a
+ * missing prerequisite surfaces as one clear error instead of a confusing
+ * mid-boot crash. Checks, in order:
  *
  *   1. Node major version matches `.nvmrc` (hard fail). Node 25 breaks
  *      the BFF's `tsx` dev entry on a `shared/errors` CJS-interop error —
  *      this is the guard against that.
- *   2. Java 21+ is on PATH (the Firebase emulators run on the JVM, and
- *      firebase-tools refuses any JDK older than 21).
- *   3. The Firebase CLI resolves.
- *   4. The ports the stack needs are free.
+ *   2. The ports the stack needs are free.
+ *
+ * ## What this used to check, and why it no longer does
+ *
+ * A JDK 21+ on PATH, and a resolvable Firebase CLI. **The local stack no longer
+ * runs the Firebase emulators at all**: the BFF's datastore is Postgres, and
+ * `dev:stack` points `DATABASE_URL` at an in-process PGlite database rather
+ * than at Firestore (`apps/vox-pop-api/src/lib/pglite-driver.ts`). There is no
+ * JVM in the picture any more, and requiring one would fail a machine that is
+ * in fact perfectly able to run the stack.
+ *
+ * That is the single largest reduction in this project's setup cost: a
+ * contributor now needs Node and nothing else.
  *
  * Read-only and side-effect-free — safe to run anytime (`npm run doctor`).
  */
@@ -52,66 +61,15 @@ function checkNode() {
     );
 }
 
-// ─── 2. Java (emulator JVM) ─────────────────────────────────────────────────
-// firebase-tools ≥ some 2024 release refuses to boot the emulators on any JDK
-// older than 21 ("Error: firebase-tools no longer supports Java version before
-// 21"). Merely finding `java` on PATH isn't enough — a JDK 17 passes `java
-// -version` and then dies at emulator boot, so parse the version and hard-fail
-// below 21. (`java -version` prints to stderr and exits 0, hence the `2>&1`.)
-const JAVA_HELP =
-    `      On macOS the Homebrew JDK is often installed but not linked. Try:\n` +
-    `        brew install openjdk@21\n` +
-    `        export PATH="/opt/homebrew/opt/openjdk@21/bin:$PATH"   (add to your shell profile)`;
-
-function checkJava() {
-    let versionOutput;
-    try {
-        versionOutput = execSync('java -version 2>&1', { stdio: 'pipe' }).toString();
-    } catch {
-        problems.push(`Java not found on PATH — the Firebase emulators need a JVM (21+).\n` + JAVA_HELP);
-        return;
-    }
-    // e.g. 'openjdk version "21.0.1" …' or legacy 'java version "1.8.0_381"'.
-    const m = versionOutput.match(/version "(\d+)(?:\.(\d+))?/);
-    const major = m ? (m[1] === '1' ? parseInt(m[2], 10) : parseInt(m[1], 10)) : NaN;
-    if (Number.isNaN(major)) {
-        warnings.push(
-            `Java is on PATH but its version couldn't be parsed from:\n` +
-            `      ${versionOutput.split('\n')[0]}\n` +
-            `      firebase-tools requires JDK 21+.`
-        );
-        return;
-    }
-    if (major < 21) {
-        problems.push(
-            `Java ${major} on PATH — firebase-tools requires JDK 21+ and refuses to boot the\n` +
-            `      emulators on anything older ("no longer supports Java version before 21").\n` + JAVA_HELP
-        );
-        return;
-    }
-    ok(`Java ${major} on PATH (Firebase emulators; 21+ required)`);
-}
-
-// ─── 3. Firebase CLI ────────────────────────────────────────────────────────
-function checkFirebaseCli() {
-    try {
-        execSync('npx --no-install firebase --version', { stdio: 'pipe', cwd: repoRoot });
-        ok('Firebase CLI resolves');
-    } catch {
-        problems.push(
-            `Firebase CLI not resolvable. It is a devDependency (firebase-tools) — run \`npm install\`.`
-        );
-    }
-}
-
-// ─── 4. Ports ───────────────────────────────────────────────────────────────
+// ─── 2. Ports ───────────────────────────────────────────────────────────────
+// The emulator ports (8080 firestore, 9099 auth, 9199 storage, 4400 hub) are
+// gone with the emulators themselves. 8091 stays: it was chosen to avoid
+// colliding with the Firestore emulator on 8080, and moving it now would be
+// churn for every committed dev config that names it.
 const PORTS = [
-    { port: 8080, who: 'firestore emulator' },
-    { port: 9099, who: 'auth emulator' },
-    { port: 9199, who: 'storage emulator' },
-    { port: 4400, who: 'emulator hub' },
     { port: 8091, who: 'BFF (vox-pop-api)' },
     { port: 3000, who: 'web (next dev)' },
+    { port: 3002, who: 'public (next dev)' },
 ];
 
 function portInUse(port) {
@@ -147,8 +105,6 @@ async function checkPorts() {
 // ─── Run ────────────────────────────────────────────────────────────────────
 console.log('Preflight: checking local dev prerequisites…\n');
 checkNode();
-checkJava();
-checkFirebaseCli();
 await checkPorts();
 
 if (warnings.length) {

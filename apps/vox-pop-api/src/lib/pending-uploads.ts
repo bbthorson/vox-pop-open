@@ -84,7 +84,7 @@ function mimeTypeToExtension(mime: string): string {
  * `?pending=`.
  */
 export async function createPendingUpload(input: {
-    bytes: Uint8Array;
+    bytes: Uint8Array<ArrayBuffer>;
     mimeType: string;
     parentPostId: string;
     ipHash: string;

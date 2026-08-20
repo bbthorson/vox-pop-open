@@ -7,7 +7,7 @@ import { ConflictError } from 'shared/errors';
  * System-auth-gated. Two flows, neither of which issues a credential (identity
  * phase 4 — the caller takes the uid and mints separately):
  *   - Existing user (findUserByDid hits) → uid, isNewUser false. No writes.
- *   - New user → createUser → ensureUserStub → claim a handle (with
+ *   - New user → createAuthUser → ensureUserStub → claim a handle (with
  *     collision fallback) → link identity → uid, isNewUser true.
  *
  * On failure after the Auth user is created, the route best-effort cleans
@@ -23,31 +23,25 @@ const updateUserProfile = vi.fn();
 // (the `users` + `handles` batch delete). This test asserts the route
 // delegates to it; the batching itself belongs to `user-identity-write.ts`.
 const purgeOrphanedUser = vi.fn();
-vi.mock('../../outbound/firebase/user-identity-write.js', () => ({
+vi.mock('../../outbound/postgres/user-identity-write.js', () => ({
     findUserByDid,
     ensureUserStub,
     updateUserProfile,
     purgeOrphanedUser,
 }));
 
-// The Firebase Auth calls reach `getAdminAuth()` through the real
-// `user-auth.js` store, which is deliberately left unmocked so these still
-// assert the SDK-level calls the route ultimately makes.
-//
-// `createCustomToken` is mocked but never expected to fire: identity phase 4
-// took the custom-token mint off this route, and asserting that the SDK method
-// is untouched is what keeps the `signBlob` grant genuinely retired rather than
-// merely unused today.
-const createUser = vi.fn();
-const createCustomToken = vi.fn();
-const deleteUser = vi.fn();
+// The auth-record half of the flow. Mocked at the adapter now that it is
+// Postgres rather than Firebase Auth: `createAuthUser()` returns a **uid
+// string**, where the Admin SDK's `createUser()` returned a record.
+const createAuthUser = vi.fn();
+const deleteAuthUser = vi.fn();
 
-vi.mock('../../../lib/firebase-admin.js', () => ({
-    getAdminDb: () => ({}),
-    getAdmin: () => ({}),
-    getAdminAuth: () => ({ createUser, createCustomToken, deleteUser }),
-    isUsingEmulator: () => false,
+vi.mock('../../outbound/postgres/user-auth.js', async (orig) => ({
+    ...(await orig<typeof import('../../outbound/postgres/user-auth.js')>()),
+    createAuthUser,
+    deleteAuthUser,
 }));
+
 
 vi.mock('../../../lib/auth/session-verifier.js', () => ({
     sessionVerifier: { verifyToken: vi.fn() },
@@ -108,8 +102,7 @@ describe('POST /api/v1/system/atproto/signin', () => {
         });
         // This route issues no credential to anybody. Both callers take the uid
         // and mint separately — see the module note.
-        expect(createCustomToken).not.toHaveBeenCalled();
-        expect(createUser).not.toHaveBeenCalled();
+        expect(createAuthUser).not.toHaveBeenCalled();
         expect(ensureUserStub).not.toHaveBeenCalled();
     });
 
@@ -128,12 +121,11 @@ describe('POST /api/v1/system/atproto/signin', () => {
             success: true,
             data: { uid: 'existing-uid', isNewUser: false },
         });
-        expect(createCustomToken).not.toHaveBeenCalled();
     });
 
     it('new user: creates auth user, claims handle, links identity', async () => {
         findUserByDid.mockResolvedValueOnce(null);
-        createUser.mockResolvedValueOnce({ uid: 'new-uid' });
+        createAuthUser.mockResolvedValueOnce('new-uid');
         ensureUserStub.mockResolvedValueOnce(true);
         updateUserProfile.mockResolvedValueOnce(undefined);
 
@@ -145,7 +137,6 @@ describe('POST /api/v1/system/atproto/signin', () => {
             success: true,
             data: { uid: 'new-uid', isNewUser: true },
         });
-        expect(createCustomToken).not.toHaveBeenCalled();
         // Derived from 'brad.bsky.social' → base handle 'brad'. The handle
         // claim and identity link are written in the same transaction.
         expect(updateUserProfile).toHaveBeenCalledWith('new-uid', {
@@ -157,7 +148,7 @@ describe('POST /api/v1/system/atproto/signin', () => {
 
     it('new user: falls through to the next candidate on a handle collision', async () => {
         findUserByDid.mockResolvedValueOnce(null);
-        createUser.mockResolvedValueOnce({ uid: 'new-uid' });
+        createAuthUser.mockResolvedValueOnce('new-uid');
         ensureUserStub.mockResolvedValueOnce(true);
         // First candidate ('brad') is taken; second ('brad_2') succeeds.
         updateUserProfile
@@ -185,7 +176,7 @@ describe('POST /api/v1/system/atproto/signin', () => {
     // the reserved handle `handle` that POST /users/me/handle 400s on.
     it('new user: skips a derived handle that is reserved', async () => {
         findUserByDid.mockResolvedValueOnce(null);
-        createUser.mockResolvedValueOnce({ uid: 'new-uid' });
+        createAuthUser.mockResolvedValueOnce('new-uid');
         ensureUserStub.mockResolvedValueOnce(true);
         updateUserProfile.mockResolvedValueOnce(undefined);
 
@@ -206,29 +197,28 @@ describe('POST /api/v1/system/atproto/signin', () => {
 
     it('500s and cleans up the orphan when provisioning fails after auth-user create', async () => {
         findUserByDid.mockResolvedValueOnce(null);
-        createUser.mockResolvedValueOnce({ uid: 'orphan-uid' });
+        createAuthUser.mockResolvedValueOnce('orphan-uid');
         ensureUserStub.mockRejectedValueOnce(new Error('firestore offline'));
-        deleteUser.mockResolvedValueOnce(undefined);
+        deleteAuthUser.mockResolvedValueOnce(undefined);
         purgeOrphanedUser.mockResolvedValueOnce(undefined);
 
         const res = await post(validBody);
 
         expect(res.status).toBe(500);
         // Auth user is deleted, and the Firestore orphan is purged.
-        expect(deleteUser).toHaveBeenCalledWith('orphan-uid');
+        expect(deleteAuthUser).toHaveBeenCalledWith('orphan-uid');
         expect(purgeOrphanedUser).toHaveBeenCalledWith('orphan-uid');
         // No token minted on the failure path.
-        expect(createCustomToken).not.toHaveBeenCalled();
     });
 
     it('500s when the auth-user create itself fails (no cleanup needed)', async () => {
         findUserByDid.mockResolvedValueOnce(null);
-        createUser.mockRejectedValueOnce(new Error('auth unavailable'));
+        createAuthUser.mockRejectedValueOnce(new Error('auth unavailable'));
 
         const res = await post(validBody);
 
         expect(res.status).toBe(500);
-        expect(deleteUser).not.toHaveBeenCalled();
+        expect(deleteAuthUser).not.toHaveBeenCalled();
         expect(ensureUserStub).not.toHaveBeenCalled();
     });
 });

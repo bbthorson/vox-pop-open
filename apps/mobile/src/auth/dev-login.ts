@@ -29,7 +29,7 @@ import { saveSession } from './session-store';
  *
  * **Scope.** The route signs in as one fixed test user — uid
  * `dev-test-user-001`, handle `devtester` — which is the same user
- * `apps/web/src/scripts/seed-dev-data.mjs` seeds the fixtures against. There is
+ * `apps/vox-pop-api/scripts/seed-dev.ts` seeds the fixtures against. There is
  * no user selection here and there should not be; `seed-user-jane` exists as a
  * *replier* in those fixtures, not as a second inbox to log into.
  *

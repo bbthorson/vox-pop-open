@@ -9,7 +9,7 @@ import { z } from 'zod';
  * opens — is the part worth asserting on, so it lives here.
  *
  * **What the server actually sends.** `notifyNewReply` in the BFF
- * (`adapters/outbound/firebase/reply-notifications.ts`) builds one FCM message
+ * (`adapters/outbound/fcm/reply-notifications.ts`) builds one FCM message
  * per new reply:
  *
  * ```

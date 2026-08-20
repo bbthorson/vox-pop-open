@@ -9,7 +9,11 @@ import type { ChannelView } from 'shared/types/channels';
  */
 
 // SIP enrichment snapshot the getAdminDb mock returns — mutated per test.
-let sipSnap: { exists: boolean; data: () => unknown } = { exists: false, data: () => undefined };
+// Whether the viewer has a provisioned SIP address. This used to be a Firestore
+// snapshot the route destructured; it is a boolean port now
+// (`hasSipEnrichment`), and the route only ever asked the yes/no question — the
+// document's fields were never read here.
+let hasSip = false;
 
 // Mocked at `lib/ports/bindings.js` — the seam the route imports — rather than
 // at either binding, so the test says nothing about whether Firebase or
@@ -18,9 +22,10 @@ let sipSnap: { exists: boolean; data: () => unknown } = { exists: false, data: (
 vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
     connectorConfigService: { getConfig: vi.fn() },
+    hasSipEnrichment: async () => hasSip,
 }));
 
-vi.mock('../../outbound/firebase/user-profile-read.js', () => ({
+vi.mock('../../outbound/postgres/user-profile-read.js', () => ({
     loadUserProfile: vi.fn(),
 }));
 
@@ -28,27 +33,14 @@ vi.mock('../../../lib/auth/session-verifier.js', () => ({
     sessionVerifier: { verifyToken: vi.fn() },
 }));
 
-vi.mock('../../../lib/firebase-admin.js', () => ({
-    getAdminDb: () => ({
-        collection: () => ({
-            doc: () => ({
-                collection: () => ({ doc: () => ({ get: async () => sipSnap }) }),
-            }),
-        }),
-    }),
-    getAdmin: () => ({}),
-    getAdminAuth: () => ({}),
-    isUsingEmulator: () => false,
-}));
 
 process.env.LOG_LEVEL = 'silent';
 
 const { app } = await import('../../../app.js');
 const { connectorConfigService } = await import('../../../lib/ports/bindings.js');
-const { loadUserProfile } = await import('../../outbound/firebase/user-profile-read.js');
+const { loadUserProfile } = await import('../../outbound/postgres/user-profile-read.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 
-const VALID_SIP = { sipUri: 'sip:u1@vox-pop', sipUsername: 'u1', sipSecret: 's', provider: 'twilio' };
 
 function mkTelephony(overrides: Record<string, unknown> = {}) {
     return {
@@ -70,7 +62,7 @@ function byType(list: ChannelView[]): Record<string, ChannelView> {
 
 beforeEach(() => {
     vi.resetAllMocks();
-    sipSnap = { exists: false, data: () => undefined };
+    hasSip = false;
 });
 
 describe('GET /api/v1/users/me/channels', () => {
@@ -136,7 +128,7 @@ describe('GET /api/v1/users/me/channels', () => {
         vi.mocked(connectorConfigService.getConfig).mockResolvedValue(
             mkTelephony({ enabled: true, status: { state: 'active', detail: 'Verified' } }),
         );
-        sipSnap = { exists: true, data: () => VALID_SIP };
+        hasSip = true;
 
         const res = await app().request('/api/v1/users/me/channels', {
             headers: { authorization: 'Bearer t' },
@@ -164,7 +156,7 @@ describe('GET /api/v1/users/me/channels', () => {
         vi.mocked(connectorConfigService.getConfig).mockResolvedValue(
             mkTelephony({ enabled: false, status: { state: 'active', detail: 'Verified' } }),
         );
-        sipSnap = { exists: true, data: () => VALID_SIP };
+        hasSip = true;
 
         const res = await app().request('/api/v1/users/me/channels', {
             headers: { authorization: 'Bearer t' },

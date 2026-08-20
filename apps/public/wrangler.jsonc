@@ -71,6 +71,6 @@
     "html_handling": "drop-trailing-slash"
   },
   "vars": {
-    "VOXPOP_API_BASE_URL": "https://vox-pop-api-606365996287.us-east4.run.app"
+    "VOXPOP_API_BASE_URL": "https://api.voxpop.audio"
   }
 }

@@ -140,11 +140,12 @@ const config = [
     // pure HTTP client CLAUDE.md says it is — and what lets it run on workerd,
     // where firebase-admin does not (Phase C of the Cloudflare migration).
     //
-    // The package stays in devDependencies for two standalone Node scripts
-    // outside `src/**/*.ts(x)`: `src/scripts/seed-dev-data.mjs` (the seeder
-    // `npm run dev:stack` runs at boot) and `src/scripts/apply-cors.js`.
-    // Neither is `apps/web` runtime code; both are matched by extension, not by
-    // an exemption listed here.
+    // The package stays in devDependencies for ONE standalone Node script
+    // outside `src/**/*.ts(x)`: `src/scripts/apply-cors.js`. Its companion,
+    // `seed-dev-data.mjs`, is gone — the dev seeder moved to
+    // `apps/vox-pop-api/scripts/seed-dev.ts` and writes Postgres, because the
+    // BFF stopped reading Firestore entirely. Matched by extension, not by an
+    // exemption listed here.
     {
         files: ["src/**/*.ts", "src/**/*.tsx"],
         rules: {

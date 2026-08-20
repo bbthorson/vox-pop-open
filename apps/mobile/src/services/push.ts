@@ -11,17 +11,18 @@ import { apiClient } from '@/lib/api-client';
  * The BFF's token store decides this. `POST /notifications/register-token`
  * appends whatever string it is given to `users/{uid}/private_data/fcm.tokens`,
  * and the sender — `notifyNewReply` in
- * `apps/vox-pop-api/src/adapters/outbound/firebase/reply-notifications.ts` —
- * hands that array straight to `admin.messaging().sendEachForMulticast()`.
- * Firebase Admin only speaks FCM registration tokens.
+ * `apps/vox-pop-api/src/adapters/outbound/fcm/reply-notifications.ts` — sends
+ * one FCM HTTP v1 message per token in that array. FCM only speaks FCM
+ * registration tokens.
  *
  * So `getDevicePushTokenAsync()` (a native FCM token on Android) is the only
  * shape that works. `getExpoPushTokenAsync()` would return an
  * `ExponentPushToken[…]`, which the route would happily store — the schema is
  * `z.string().max(4096)` — and which would then fail at *send* time, per
- * message, with `messaging/invalid-registration-token`. The BFF prunes tokens
- * that fail that way, so the visible symptom would be a toggle that turns
- * itself off days later and no notification ever arriving. Routing Expo push
+ * message, with FCM HTTP v1's `INVALID_ARGUMENT`. The BFF prunes tokens that
+ * fail that way *when another token in the same batch succeeded* (an all-failed
+ * batch is read as a bad payload instead), so the visible symptom would be a
+ * toggle that turns itself off days later and no notification ever arriving. Routing Expo push
  * instead would mean a second sender in the BFF; that is a server slice, not
  * this one.
  *

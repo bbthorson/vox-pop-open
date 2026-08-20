@@ -81,8 +81,17 @@ export interface PendingUploadStore {
  * this port has no notion of a URL, a signed URL, or public access.
  */
 export interface StagedAudioStore {
-    /** Write bytes at `path`, recording `mimeType` if the backend can. */
-    save(path: string, bytes: Uint8Array, mimeType: string): Promise<void>;
+    /**
+     * Write bytes at `path`, recording `mimeType` if the backend can.
+     *
+     * `ArrayBuffer` is spelled out for the same reason it is on `read` below,
+     * one layer further out: a bare `Uint8Array` defaults to `ArrayBufferLike`,
+     * i.e. possibly *shared*, and a shared buffer is not a valid `BodyInit`. An
+     * HTTP-backed implementation cannot hand one to `fetch`. The only producer
+     * is `new Uint8Array(await file.arrayBuffer())`, which is already this type,
+     * so requiring it costs nothing and keeps the cast out of the adapter.
+     */
+    save(path: string, bytes: Uint8Array<ArrayBuffer>, mimeType: string): Promise<void>;
 
     /**
      * Read the bytes back. Rejects if the object is missing or unreadable.

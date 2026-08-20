@@ -33,12 +33,6 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     replyAppEnrichmentService: { update: vi.fn(async () => undefined), getForThread: vi.fn(async () => new Map()) },
 }));
 vi.mock('../../../lib/auth/session-verifier.js', () => ({ sessionVerifier: { verifyToken: vi.fn() } }));
-vi.mock('../../../lib/firebase-admin.js', () => ({
-    getAdminDb: () => ({ collection: () => ({ doc: () => ({}) }) }),
-    getAdmin: () => ({}),
-    getAdminAuth: () => ({}),
-    isUsingEmulator: () => false,
-}));
 
 process.env.LOG_LEVEL = 'silent';
 process.env.AUDIO_RENDITION_FUNCTION_URL = 'https://fn.example/audioRendition';

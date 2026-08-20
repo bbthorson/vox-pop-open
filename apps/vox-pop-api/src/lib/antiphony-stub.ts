@@ -19,12 +19,12 @@ import { postIdFromUri } from './antiphony-post-view.js';
  * real HTTP client runs untouched. It is wired in at the one funnel every
  * upstream call passes through (`fetchUpstream` in `antiphony-client.ts`).
  *
- * The fixture below is deliberately keyed to `apps/web/src/scripts/seed-dev-data.mjs`:
+ * The fixture below is deliberately keyed to `apps/vox-pop-api/scripts/seed-dev.ts`:
  * the same post ids (`seed-prompt-*`, `seed-reply-*`) and author uids
  * (`dev-test-user-001`, `seed-user-jane`). That alignment is load-bearing —
- * composition reads the replier identity from Firestore `users/{authorId}` and
- * the transcript from `enrichments/replies/items/{postId}`, both of which the
- * seed writes for exactly these ids. Change one side, change the other.
+ * composition reads the replier identity from the `users` row and the
+ * transcript from the reply enrichment, both of which the seed writes for
+ * exactly these ids. Change one side, change the other.
  */
 
 export function antiphonyStubEnabled(): boolean {
@@ -66,7 +66,7 @@ interface StubPost {
 const cidFor = (postId: string) => `stub-cid-${postId}`;
 const uriFor = (p: StubPost) => `at://${p.authorId}/dev.antiphony.audio.post/${p.postId}`;
 
-// ─── Fixture (mirrors seed-dev-data.mjs) ────────────────────────────────────
+// ─── Fixture (mirrors scripts/seed-dev.ts) ──────────────────────────────────
 
 const DEV_USER = 'dev-test-user-001';
 const JANE = 'seed-user-jane';

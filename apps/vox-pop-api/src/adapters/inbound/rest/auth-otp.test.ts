@@ -1,11 +1,31 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { ConflictError } from 'shared/errors';
 
-const { getUserByPhoneNumber, updateUser, emulator } = vi.hoisted(() => ({
-    getUserByPhoneNumber: vi.fn(),
-    updateUser: vi.fn(),
+const { ensureUserForPhone, linkPhoneToUser, emulator } = vi.hoisted(() => ({
+    // The identity half of both routes. These used to be the Admin SDK's
+    // `getUserByPhoneNumber` / `updateUser`; they are ports now, and the port
+    // is a better place to assert from — `linkPhoneToUser` either binds the
+    // number or raises `ConflictError`, which is the actual contract the route
+    // turns into a 200 or a 409.
+    ensureUserForPhone: vi.fn(),
+    linkPhoneToUser: vi.fn(),
     // Mutable so the misconfigured-production block at the bottom can drop out
     // of emulator mode without a second copy of every mock in this file.
     emulator: { enabled: true },
+}));
+
+vi.mock('../../outbound/postgres/user-identity-write.js', async (orig) => ({
+    ...(await orig<typeof import('../../outbound/postgres/user-identity-write.js')>()),
+    ensureUserForPhone,
+    linkPhoneToUser,
+}));
+
+// The dev magic-code branch keys off this. It moved out of the Firebase
+// bootstrap in Phase D — being pointed at the local stack was never a fact
+// about Firebase.
+vi.mock('../../../lib/runtime-env.js', async (orig) => ({
+    ...(await orig<typeof import('../../../lib/runtime-env.js')>()),
+    isUsingEmulator: () => emulator.enabled,
 }));
 
 vi.mock('../../../middleware/rate-limit.js', async () => {
@@ -18,45 +38,13 @@ vi.mock('../../../middleware/rate-limit.js', async () => {
     };
 });
 
-// The verify route provisions the caller through `ensureUserForPhone`, shared
-// with telephony — so this mock has to cover `runTransaction` (that function
-// seeds / back-fills the `users/` doc transactionally) as well as the plain
-// doc reads. The transaction stub runs the callback against a doc that already
-// exists, i.e. the returning-user path.
-vi.mock('../../../lib/firebase-admin.js', () => ({
-    getAdminDb: () => ({
-        collection: () => ({
-            doc: () => ({
-                get: vi.fn().mockResolvedValue({
-                    exists: true,
-                    data: () => ({ status: 'active' }),
-                }),
-                set: vi.fn().mockResolvedValue({}),
-            }),
-        }),
-        runTransaction: async (fn: (t: unknown) => Promise<void>) =>
-            fn({
-                get: async () => ({
-                    exists: true,
-                    data: () => ({ status: 'active', phoneNumber: '+15551234567' }),
-                }),
-                set: () => undefined,
-            }),
-    }),
-    getAdminAuth: () => ({
-        getUserByPhoneNumber: getUserByPhoneNumber,
-        createUser: vi.fn().mockResolvedValue({ uid: 'mock-user-123' }),
-        updateUser: updateUser,
-    }),
-    isUsingEmulator: () => emulator.enabled,
-}));
 
 // `/link` runs behind `requireAuth`, so the bearer has to resolve to a uid.
 vi.mock('../../../lib/auth/session-verifier.js', () => ({
     sessionVerifier: { verifyToken: async () => ({ uid: 'signed-in-uid' }) },
 }));
 
-vi.mock('../../outbound/firebase/user-profile-read.js', () => ({
+vi.mock('../../outbound/postgres/user-profile-read.js', () => ({
     loadUserProfile: vi.fn().mockResolvedValue({
         displayName: 'Test Replier',
         handle: 'testreplier',
@@ -108,7 +96,7 @@ describe('POST /api/v1/auth/otp/verify', () => {
         instance = app();
         // `/verify` resolves the number to whatever identity owns it, minting
         // one if needed — the returning-user path.
-        getUserByPhoneNumber.mockResolvedValue({ uid: 'mock-user-123' });
+        ensureUserForPhone.mockResolvedValue('mock-user-123');
     });
 
     it('rejects invalid 6-digit verification code shapes with 400', async () => {
@@ -209,9 +197,8 @@ describe('POST /api/v1/auth/otp/link', () => {
     beforeEach(() => {
         instance = app();
         vi.clearAllMocks();
-        // Default: nobody owns the number yet.
-        getUserByPhoneNumber.mockRejectedValue({ code: 'auth/user-not-found' });
-        updateUser.mockResolvedValue({});
+        // Default: nobody owns the number yet, so the link succeeds.
+        linkPhoneToUser.mockResolvedValue(undefined);
     });
 
     it('requires a session — this links, it does not sign in', async () => {
@@ -228,43 +215,45 @@ describe('POST /api/v1/auth/otp/link', () => {
             data: { phoneNumber: '+15551234567' },
         });
         // Bound to the SESSION's uid, not to whatever the number resolves to.
-        expect(updateUser).toHaveBeenCalledWith('signed-in-uid', { phoneNumber: '+15551234567' });
+        expect(linkPhoneToUser).toHaveBeenCalledWith('signed-in-uid', '+15551234567');
     });
 
     it('409s when the number belongs to a different account', async () => {
         // Merging two identities is a real operation with real consequences;
         // it must not happen as a side effect of a settings form.
-        getUserByPhoneNumber.mockResolvedValue({ uid: 'somebody-else' });
+        linkPhoneToUser.mockRejectedValue(new ConflictError('That phone number is already in use'));
 
         const res = await link({ phoneNumber: '+15551234567', code: '123456' });
 
         expect(res.status).toBe(409);
-        expect(updateUser).not.toHaveBeenCalled();
+        expect((await res.json()).error.code).toBe('PHONE_IN_USE');
     });
 
     it('is idempotent when the caller already holds the number', async () => {
-        getUserByPhoneNumber.mockResolvedValue({ uid: 'signed-in-uid' });
+        // The port absorbs this: re-binding a number the caller already holds
+        // is a no-op success, not a conflict, so a double-submit must not error.
+        linkPhoneToUser.mockResolvedValue(undefined);
 
         const res = await link({ phoneNumber: '+15551234567', code: '123456' });
 
         expect(res.status).toBe(200);
-        // Already on the auth record — no redundant write.
-        expect(updateUser).not.toHaveBeenCalled();
     });
 
     it('409s when another request claims the number mid-flight', async () => {
-        updateUser.mockRejectedValue({ code: 'auth/phone-number-already-exists' });
+        // The race, as distinct from the case above: the lookup found nothing
+        // and the write still lost. Both reach the caller as one reason.
+        linkPhoneToUser.mockRejectedValue(new ConflictError('That phone number is already in use'));
 
         const res = await link({ phoneNumber: '+15551234567', code: '123456' });
 
         expect(res.status).toBe(409);
     });
 
-    it('rejects a malformed code before touching the auth record', async () => {
+    it('rejects a malformed code before touching the identity store', async () => {
         const res = await link({ phoneNumber: '+15551234567', code: 'abc' });
 
         expect(res.status).toBe(400);
-        expect(updateUser).not.toHaveBeenCalled();
+        expect(linkPhoneToUser).not.toHaveBeenCalled();
     });
 });
 
@@ -287,7 +276,7 @@ describe('OTP routes with Twilio unconfigured in production', () => {
         // Cast: `NODE_ENV` is typed as the literal union, and 'production' is
         // exactly the value under test.
         process.env.NODE_ENV = 'production' as typeof process.env.NODE_ENV;
-        getUserByPhoneNumber.mockResolvedValue({ uid: 'mock-user-123' });
+        ensureUserForPhone.mockResolvedValue('mock-user-123');
     });
 
     afterEach(() => {
@@ -331,6 +320,6 @@ describe('OTP routes with Twilio unconfigured in production', () => {
         });
 
         expect(res.status).toBe(400);
-        expect(updateUser).not.toHaveBeenCalled();
+        expect(linkPhoneToUser).not.toHaveBeenCalled();
     });
 });

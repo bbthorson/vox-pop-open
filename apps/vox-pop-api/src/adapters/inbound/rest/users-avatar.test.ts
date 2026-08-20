@@ -3,24 +3,26 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 /**
  * Tests for `POST /api/v1/users/me/avatar`. The route's own concerns: auth, the
  * size/MIME gate that replaces the `storage.rules` clause, and — the security
- * property that matters once Admin credentials bypass those rules — that the
- * object key is derived from the verified viewer rather than from client input.
+ * property that carries the whole route now that no storage rule is involved —
+ * that the object key is derived from the verified viewer rather than from
+ * client input.
  */
 
 const save = vi.fn();
-// Typed parameter so the object-key assertion below can read `mock.calls[0][0]`.
-const file = vi.fn((_objectPath: string) => ({ save }));
 
 vi.mock('../../../lib/auth/session-verifier.js', () => ({
     sessionVerifier: { verifyToken: vi.fn() },
 }));
 
-vi.mock('../../../lib/firebase-admin.js', () => ({
-    getAdminDb: () => ({ collection: () => ({ doc: () => ({}) }) }),
-    getAdmin: () => ({}),
-    getAdminAuth: () => ({}),
-    getAdminStorage: () => ({ bucket: () => ({ name: 'test-bucket', file }) }),
-    isUsingEmulator: () => false,
+
+// Mocked at the PORT, not at a storage SDK. The route's job is to decide the
+// key and hand over the bytes; where those bytes land is the adapter's, and it
+// has its own suite. Mocking a bucket here would tie these assertions to
+// whichever vendor happened to be underneath — which is exactly what made the
+// GCS write invisible to the Phase C audit in the first place.
+vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
+    ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
+    avatarStore: { save, publicUrl: (key: string) => `https://avatars.example/${key}` },
 }));
 
 process.env.LOG_LEVEL = 'silent';
@@ -39,7 +41,6 @@ const imageFile = (bytes = 1024, type = 'image/png', name = 'me.png') =>
 
 beforeEach(() => {
     vi.resetAllMocks();
-    file.mockReturnValue({ save });
     vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1' } as Awaited<
         ReturnType<typeof sessionVerifier.verifyToken>
     >);
@@ -59,11 +60,13 @@ describe('POST /api/v1/users/me/avatar', () => {
         expect(res.status).toBe(200);
         const body = await res.json();
         expect(body.success).toBe(true);
-        expect(body.data.avatarUrl).toMatch(
-            /^https:\/\/firebasestorage\.googleapis\.com\/v0\/b\/test-bucket\/o\/avatars%2Fu-1_\d+\.png\?alt=media$/,
-        );
+        // Whatever the store says the URL is — the route must return the
+        // store's answer rather than build one, because this string is
+        // persisted into users.avatar_url and only the store knows where its
+        // objects are reachable from.
+        expect(body.data.avatarUrl).toMatch(/^https:\/\/avatars\.example\/avatars\/u-1_\d+\.png$/);
         expect(save).toHaveBeenCalledOnce();
-        expect(save.mock.calls[0][1]).toEqual({ contentType: 'image/png' });
+        expect(save.mock.calls[0]![2]).toBe('image/png');
     });
 
     it('derives the object key from the verified viewer, not from the filename', async () => {
@@ -72,9 +75,9 @@ describe('POST /api/v1/users/me/avatar', () => {
         // that Admin credentials now bypass.
         await upload(imageFile(512, 'image/png', '../victim_9999.png'));
 
-        const storedPath = file.mock.calls[0][0];
-        expect(storedPath).toMatch(/^avatars\/u-1_\d+\.png$/);
-        expect(storedPath).not.toContain('victim');
+        const storedKey = save.mock.calls[0]![0] as string;
+        expect(storedKey).toMatch(/^avatars\/u-1_\d+\.png$/);
+        expect(storedKey).not.toContain('victim');
     });
 
     it('rejects an oversized image', async () => {

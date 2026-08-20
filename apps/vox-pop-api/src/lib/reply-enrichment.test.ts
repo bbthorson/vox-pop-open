@@ -10,7 +10,7 @@ vi.mock('./ports/bindings.js', async (orig) => ({
     ...(await orig<typeof import('./ports/bindings.js')>()),
     replyAppEnrichmentService: { get, update },
 }));
-vi.mock('../adapters/outbound/firebase/user-profile-read.js', () => ({
+vi.mock('../adapters/outbound/postgres/user-profile-read.js', () => ({
     loadUserProfile,
     loadUserProfiles: vi.fn(),
 }));

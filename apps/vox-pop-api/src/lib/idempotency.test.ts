@@ -1,73 +1,48 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createHash } from 'node:crypto';
 
-/** Mirror of the (private) docId derivation in idempotency.ts. */
-function expectedDocId(uid: string, key: string): string {
-    return `${uid}_${createHash('sha256').update(key).digest('hex')}`;
-}
-
 /**
  * Unit tests for `checkIdempotency` / `saveIdempotencyResult` / `failIdempotency`.
- * Ported from `apps/core-api/src/lib/idempotency.test.ts` plus new
- * `failIdempotency` coverage.
+ * Ported from the deleted `apps/core-api`, plus `failIdempotency` coverage.
  *
- * The critical property under test (M5 security fix, carried over from
- * core-api): two different callers sending the *same* raw Idempotency-Key
- * must get independent Firestore documents so that user A's cached response
- * is never returned to user B.
+ * The critical property (the M5 security fix, carried over from core-api): two
+ * different callers sending the *same* raw `Idempotency-Key` must get
+ * independent records, so user A's cached response is never returned to user B.
+ *
+ * ## Mocked at the store, not at a database
+ *
+ * This suite used to stand up an in-memory Firestore and assert on **document
+ * IDs**. That tied a security property to one backend's addressing scheme, and
+ * it stopped compiling the moment the backend changed — even though the property
+ * itself is backend-independent and still holds.
+ *
+ * What it asserts now is the thing that actually protects users: the key this
+ * module *derives and hands to the store*. Whether that key becomes a document
+ * id, a primary key, or a KV name is the adapter's business, and the adapter has
+ * its own PGlite-backed suite.
  */
 
-// ---------------------------------------------------------------------------
-// Firestore mock — records which doc IDs were read/written/deleted so tests
-// can assert on them.
-// ---------------------------------------------------------------------------
+/** Mirror of the (private) key derivation in idempotency.ts. */
+function expectedKey(uid: string, key: string) {
+    return { uid, keyHash: createHash('sha256').update(key).digest('hex') };
+}
 
-type DocData = { status?: string; response?: unknown; createdAt?: { toMillis?: () => number } } | undefined;
-type DocStub = {
-    get: () => Promise<{ exists: boolean; data: () => DocData }>;
-    set: (data: unknown, opts?: unknown) => void;
-    delete: () => Promise<void>;
-};
-const docSpy = vi.fn<(id: string) => DocStub>();
+const claim = vi.fn();
+const complete = vi.fn(async (_key: unknown, _response: unknown, _policy: unknown) => {});
+const release = vi.fn(async (_key: unknown) => {});
 
-vi.mock('./firebase-admin.js', () => ({
-    getAdminDb: () => ({
-        collection: (_name: string) => ({
-            doc: (id: string) => docSpy(id),
-        }),
-        // Delegates straight to whatever DocStub `docSpy` returned for the ref
-        // in question, so a test's `get`/`set`/`delete` mocks reflect real
-        // doc state across a checkIdempotency call — not a hardcoded stub
-        // disconnected from it (needed to exercise the existing-doc branches:
-        // TTL expiry, `processing`, `completed`, and the stale-processing reset).
-        runTransaction: async (fn: (t: unknown) => Promise<unknown>) => {
-            const txGet = async (ref: DocStub) => ref.get();
-            const txSet = (ref: DocStub, data: unknown, opts?: unknown) => ref.set(data, opts);
-            return fn({ get: txGet, set: txSet });
-        },
-    }),
-    getAdmin: () => ({
-        firestore: { FieldValue: { serverTimestamp: () => 'SERVER_TS' }, Timestamp: { fromMillis: (ms: number) => ({ _ms: ms }) } },
-    }),
+vi.mock('./ports/bindings.js', async (orig) => ({
+    ...(await orig<typeof import('./ports/bindings.js')>()),
+    idempotencyStore: { claim, complete, release },
 }));
-
-// We also need the real admin FieldValue used inside checkIdempotency. The
-// firebase-admin import is resolved via the mock above.
 
 process.env.LOG_LEVEL = 'silent';
 
-// ---------------------------------------------------------------------------
-// Import after mocks are registered
-// ---------------------------------------------------------------------------
+const { checkIdempotency, saveIdempotencyResult, failIdempotency, IdempotencyInProgressError } =
+    await import('./idempotency.js');
 
-const { checkIdempotency, saveIdempotencyResult, failIdempotency } = await import('./idempotency.js');
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-/** Build a minimal Hono-compatible context with a given idempotency header. */
-function makeCtx(uid: string, idempotencyKey: string | null) {
+/** A minimal Hono-compatible context carrying a given idempotency header. */
+function makeCtx(idempotencyKey: string | null) {
     return {
         req: {
             header: (name: string) => (name === 'idempotency-key' ? idempotencyKey : null),
@@ -76,245 +51,102 @@ function makeCtx(uid: string, idempotencyKey: string | null) {
     } as unknown as Parameters<typeof checkIdempotency>[0];
 }
 
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
+beforeEach(() => {
+    vi.clearAllMocks();
+    claim.mockResolvedValue({ outcome: 'claimed' });
+});
 
-describe('checkIdempotency / saveIdempotencyResult — per-user namespacing (M5)', () => {
-    beforeEach(() => {
-        vi.resetAllMocks();
-        // Default: doc spy returns a "get" that resolves with no existing doc
-        docSpy.mockReturnValue({
-            get: async () => ({ exists: false, data: () => undefined }),
-            set: vi.fn(),
-            delete: vi.fn(),
+describe('checkIdempotency — per-user namespacing (M5)', () => {
+    it('returns null, and touches the store not at all, without the header', async () => {
+        expect(await checkIdempotency(makeCtx(null), 'uid-a')).toBeNull();
+        expect(claim).not.toHaveBeenCalled();
+    });
+
+    it('hashes the raw key and prefixes it with the uid', async () => {
+        await checkIdempotency(makeCtx('my-key-123'), 'user-alpha');
+
+        const [key] = claim.mock.calls[0]!;
+        expect(key).toEqual(expectedKey('user-alpha', 'my-key-123'));
+        // The raw, caller-supplied value must never reach the store.
+        expect(key.keyHash).not.toBe('my-key-123');
+        expect(key.uid).toBe('user-alpha');
+    });
+
+    it('derives DIFFERENT keys for two users sending the SAME raw key', async () => {
+        await checkIdempotency(makeCtx('shared-key'), 'user-A');
+        await checkIdempotency(makeCtx('shared-key'), 'user-B');
+
+        const [keyA] = claim.mock.calls[0]!;
+        const [keyB] = claim.mock.calls[1]!;
+
+        // Without this, A's cached response could be replayed to B, or B could
+        // pre-register a key and force a spurious 409 on A.
+        expect(keyA).not.toEqual(keyB);
+        expect(keyA).toEqual(expectedKey('user-A', 'shared-key'));
+        expect(keyB).toEqual(expectedKey('user-B', 'shared-key'));
+        // Same raw key, so the hash halves match — the uid is what separates
+        // them, and it comes from the verified session rather than the header.
+        expect(keyA.keyHash).toBe(keyB.keyHash);
+    });
+
+    it('produces a key with no separators, whatever the caller sent', async () => {
+        // A raw key containing `/` addressed a *subcollection* on the old
+        // backend. Hashing removes the whole class of injection rather than
+        // escaping it per-backend, which is why the hash is here and not in an
+        // adapter.
+        await checkIdempotency(makeCtx('a/b/../c'), 'uid-a');
+
+        const [key] = claim.mock.calls[0]!;
+        expect(key).toEqual(expectedKey('uid-a', 'a/b/../c'));
+        expect(key.keyHash).toMatch(/^[0-9a-f]{64}$/);
+    });
+
+    it('replays the stored response when the store says completed', async () => {
+        claim.mockResolvedValue({ outcome: 'replay', response: { success: true, data: { id: 'p1' } } });
+
+        expect(await checkIdempotency(makeCtx('k'), 'uid-a')).toEqual({
+            cached: { success: true, data: { id: 'p1' } },
         });
     });
 
-    it('returns null when no Idempotency-Key header is present', async () => {
-        const ctx = makeCtx('uid-a', null);
-        const result = await checkIdempotency(ctx, 'uid-a');
-        expect(result).toBeNull();
+    it('throws IdempotencyInProgressError when the store refuses the claim', async () => {
+        claim.mockResolvedValue({ outcome: 'in-progress' });
+
+        await expect(checkIdempotency(makeCtx('k'), 'uid-a')).rejects.toBeInstanceOf(
+            IdempotencyInProgressError,
+        );
     });
 
-    it('uses a doc ID prefixed by the uid (not the raw key)', async () => {
-        const capturedDocIds: string[] = [];
-        docSpy.mockImplementation((id: string) => {
-            capturedDocIds.push(id);
-            return {
-                get: async () => ({ exists: false, data: () => undefined }),
-                set: vi.fn(),
-                delete: vi.fn(),
-            };
-        });
+    it('proceeds when the claim is granted', async () => {
+        expect(await checkIdempotency(makeCtx('k'), 'uid-a')).toBeNull();
+        expect(claim).toHaveBeenCalledOnce();
+    });
+});
 
-        const ctx = makeCtx('user-alpha', 'my-key-123');
-        await checkIdempotency(ctx, 'user-alpha');
+describe('saveIdempotencyResult', () => {
+    it('completes under the same derived key', async () => {
+        await saveIdempotencyResult(makeCtx('my-key-123'), 'user-alpha', { ok: 1 });
 
-        // At least one call should have the uid_ prefix.
-        expect(capturedDocIds.some((id) => id.startsWith('user-alpha_'))).toBe(true);
-        expect(capturedDocIds.some((id) => id === 'my-key-123')).toBe(false);
+        const [key, response] = complete.mock.calls[0]!;
+        expect(key).toEqual(expectedKey('user-alpha', 'my-key-123'));
+        expect(response).toEqual({ ok: 1 });
     });
 
-    it('uses DIFFERENT doc IDs for two users with the SAME raw key (cross-user isolation)', async () => {
-        const capturedDocIds: string[] = [];
-        docSpy.mockImplementation((id: string) => {
-            capturedDocIds.push(id);
-            return {
-                get: async () => ({ exists: false, data: () => undefined }),
-                set: vi.fn(),
-                delete: vi.fn(),
-            };
-        });
-
-        const key = 'shared-key';
-
-        const ctxA = makeCtx('user-A', key);
-        const ctxB = makeCtx('user-B', key);
-
-        await checkIdempotency(ctxA, 'user-A');
-        await checkIdempotency(ctxB, 'user-B');
-
-        const idsForA = capturedDocIds.filter((id) => id.startsWith('user-A_'));
-        const idsForB = capturedDocIds.filter((id) => id.startsWith('user-B_'));
-
-        // Both users hit a doc prefixed by their own uid.
-        expect(idsForA.length).toBeGreaterThan(0);
-        expect(idsForB.length).toBeGreaterThan(0);
-
-        // The doc IDs are DIFFERENT — no cross-user collision.
-        expect(idsForA[0]).not.toBe(idsForB[0]);
-        expect(idsForA[0]).toBe(expectedDocId('user-A', key));
-        expect(idsForB[0]).toBe(expectedDocId('user-B', key));
-    });
-
-    it('produces a path-safe doc ID when the key contains "/" (no subcollection)', async () => {
-        const capturedDocIds: string[] = [];
-        docSpy.mockImplementation((id: string) => {
-            capturedDocIds.push(id);
-            return {
-                get: async () => ({ exists: false, data: () => undefined }),
-                set: vi.fn(),
-                delete: vi.fn(),
-            };
-        });
-
-        // A `/` in the raw key would otherwise make Firestore treat the doc ID
-        // as a subcollection path. Hashing keeps every doc ID flat + path-safe.
-        const ctx = makeCtx('user-slash', 'some/evil/../key');
-        await checkIdempotency(ctx, 'user-slash');
-
-        expect(capturedDocIds.length).toBeGreaterThan(0);
-        for (const id of capturedDocIds) {
-            expect(id).not.toContain('/');
-            expect(id).toBe(expectedDocId('user-slash', 'some/evil/../key'));
-        }
-    });
-
-    it('returns the cached response when status is completed', async () => {
-        docSpy.mockReturnValue({
-            get: async () => ({
-                exists: true,
-                data: () => ({ status: 'completed', response: { success: true, data: { postId: 'p-1' } } }),
-            }),
-            set: vi.fn(),
-            delete: vi.fn(),
-        });
-
-        const ctx = makeCtx('uid-a', 'k1');
-        const result = await checkIdempotency(ctx, 'uid-a');
-
-        expect(result).toEqual({ cached: { success: true, data: { postId: 'p-1' } } });
-    });
-
-    it('throws IdempotencyInProgressError for a processing record within the timeout window', async () => {
-        docSpy.mockReturnValue({
-            get: async () => ({
-                exists: true,
-                data: () => ({ status: 'processing', createdAt: { toMillis: () => Date.now() - 60_000 } }), // 1 min old
-            }),
-            set: vi.fn(),
-            delete: vi.fn(),
-        });
-
-        const ctx = makeCtx('uid-a', 'k1');
-        await expect(checkIdempotency(ctx, 'uid-a')).rejects.toThrow('Request already in progress');
-    });
-
-    it('treats a processing record older than the processing-timeout as stale and lets the retry proceed', async () => {
-        const setSpy = vi.fn();
-        docSpy.mockReturnValue({
-            get: async () => ({
-                exists: true,
-                // 20 minutes old — past the 15-minute processing-timeout, well
-                // under the 24h TTL. Simulates a crash between marking
-                // `processing` and either completing or calling `failIdempotency`.
-                data: () => ({ status: 'processing', createdAt: { toMillis: () => Date.now() - 20 * 60 * 1000 } }),
-            }),
-            set: setSpy,
-            delete: vi.fn(),
-        });
-
-        const ctx = makeCtx('uid-a', 'k1');
-        const result = await checkIdempotency(ctx, 'uid-a');
-
-        expect(result).toBeNull();
-        expect(setSpy).toHaveBeenCalledWith(expect.objectContaining({ status: 'processing' }), undefined);
-    });
-
-    it('resets an entirely TTL-expired record (24h+) and lets the request proceed as fresh', async () => {
-        docSpy.mockReturnValue({
-            get: async () => ({
-                exists: true,
-                data: () => ({ status: 'completed', createdAt: { toMillis: () => Date.now() - 25 * 60 * 60 * 1000 } }),
-            }),
-            set: vi.fn(),
-            delete: vi.fn(),
-        });
-
-        const ctx = makeCtx('uid-a', 'k1');
-        const result = await checkIdempotency(ctx, 'uid-a');
-
-        expect(result).toBeNull();
-    });
-
-    it('saveIdempotencyResult also uses the uid-prefixed doc ID', async () => {
-        const capturedDocIds: string[] = [];
-        docSpy.mockImplementation((id: string) => {
-            capturedDocIds.push(id);
-            return {
-                get: async () => ({ exists: false, data: () => undefined }),
-                set: vi.fn(),
-                delete: vi.fn(),
-            };
-        });
-
-        const ctx = makeCtx('user-save', 'save-key');
-        await saveIdempotencyResult(ctx, 'user-save', { success: true, data: { promptId: 'p-1' } });
-
-        expect(capturedDocIds.some((id) => id === expectedDocId('user-save', 'save-key'))).toBe(true);
-        expect(capturedDocIds.some((id) => id === 'save-key')).toBe(false);
+    it('is a no-op without the header', async () => {
+        await saveIdempotencyResult(makeCtx(null), 'user-alpha', { ok: 1 });
+        expect(complete).not.toHaveBeenCalled();
     });
 });
 
 describe('failIdempotency', () => {
-    beforeEach(() => {
-        vi.resetAllMocks();
+    it('releases the same derived key, so a legitimate retry is not stuck 409ing', async () => {
+        await failIdempotency(makeCtx('my-key-123'), 'user-alpha');
+
+        expect(release).toHaveBeenCalledWith(expectedKey('user-alpha', 'my-key-123'));
     });
 
-    it('does nothing when no Idempotency-Key header is present', async () => {
-        docSpy.mockReturnValue({
-            get: async () => ({ exists: false, data: () => undefined }),
-            set: vi.fn(),
-            delete: vi.fn(),
-        });
-        const ctx = makeCtx('uid-a', null);
-
-        await failIdempotency(ctx, 'uid-a');
-
-        expect(docSpy).not.toHaveBeenCalled();
-    });
-
-    it('deletes the uid-prefixed doc for the presented key', async () => {
-        const deleteSpy = vi.fn();
-        docSpy.mockReturnValue({
-            get: async () => ({ exists: false, data: () => undefined }),
-            set: vi.fn(),
-            delete: deleteSpy,
-        });
-        const ctx = makeCtx('user-fail', 'fail-key');
-
-        await failIdempotency(ctx, 'user-fail');
-
-        expect(docSpy).toHaveBeenCalledWith(expectedDocId('user-fail', 'fail-key'));
-        expect(deleteSpy).toHaveBeenCalledTimes(1);
-    });
-
-    it('a retry after failIdempotency proceeds instead of 409ing', async () => {
-        // Simulate: first checkIdempotency marks `processing`, failIdempotency
-        // deletes it, second checkIdempotency sees no doc and proceeds (null).
-        let exists = false;
-        docSpy.mockReturnValue({
-            get: async () => ({ exists, data: () => undefined }),
-            set: vi.fn(() => {
-                exists = true;
-            }),
-            delete: vi.fn(async () => {
-                exists = false;
-            }),
-        });
-
-        const ctx = makeCtx('user-retry', 'retry-key');
-
-        // First attempt marks processing (mock runTransaction always reports
-        // exists:false internally, so this resolves null — proceed).
-        const first = await checkIdempotency(ctx, 'user-retry');
-        expect(first).toBeNull();
-
-        await failIdempotency(ctx, 'user-retry');
-
-        // Retry should also proceed cleanly (not throw IdempotencyInProgressError).
-        const second = await checkIdempotency(ctx, 'user-retry');
-        expect(second).toBeNull();
+    it('is a no-op without the header', async () => {
+        await failIdempotency(makeCtx(null), 'user-alpha');
+        expect(release).not.toHaveBeenCalled();
     });
 });

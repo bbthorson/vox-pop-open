@@ -6,12 +6,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
  * author.
  */
 
-vi.mock('../../outbound/firebase/user-profile-read.js', () => ({
+vi.mock('../../outbound/postgres/user-profile-read.js', () => ({
     loadUserProfile: vi.fn(),
     loadUserProfiles: vi.fn(),
 }));
 
-vi.mock('../../outbound/firebase/user-identity-write.js', () => ({
+vi.mock('../../outbound/postgres/user-identity-write.js', () => ({
     ensureUserForPhone: vi.fn(),
     setUserTier: vi.fn(),
 }));
@@ -20,19 +20,13 @@ vi.mock('../../../lib/auth/session-verifier.js', () => ({
     sessionVerifier: { verifyToken: vi.fn() },
 }));
 
-vi.mock('../../../lib/firebase-admin.js', () => ({
-    getAdminDb: () => ({ collection: () => ({ doc: () => ({}) }) }),
-    getAdmin: () => ({}),
-    getAdminAuth: () => ({}),
-    isUsingEmulator: () => false,
-}));
 
 process.env.LOG_LEVEL = 'silent';
 
 const { app } = await import('../../../app.js');
-const { loadUserProfile } = await import('../../outbound/firebase/user-profile-read.js');
+const { loadUserProfile } = await import('../../outbound/postgres/user-profile-read.js');
 const { ensureUserForPhone, setUserTier } = await import(
-    '../../outbound/firebase/user-identity-write.js'
+    '../../outbound/postgres/user-identity-write.js'
 );
 
 const SYSTEM_TOKEN = 'test-system-token-1234567890abcd'; // 32 chars

@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
-import { isUsingEmulator } from '../../../lib/firebase-admin.js';
+import { isUsingEmulator } from '../../../lib/runtime-env.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { logger } from '../../../lib/logger.js';
 import {
@@ -50,10 +50,9 @@ import {
  * and it wrote a `users/{uid}/crm/` subcollection nothing reads plus a
  * `transcription` field on the reply *record*, where the read path (which
  * sources it from `enrichments/replies/items/{id}`) silently drops it. The
- * seeder that works is `apps/web/src/scripts/seed-dev-data.mjs`, which
- * `npm run dev:stack` already runs at boot — a standalone Node script, not
- * `apps/web` runtime code, and the last legitimate holder of the
- * `firebase-admin` devDependency.
+ * seeder that works is `apps/vox-pop-api/scripts/seed-dev.ts`, which
+ * `npm run dev:stack` runs at boot. It writes Postgres through these same
+ * bindings, so a seeded fixture and a signed-in one are the same row.
  */
 
 const app = new Hono();

@@ -13,6 +13,7 @@ import { usersChannelsRoute } from './adapters/inbound/rest/users-channels.js';
 import { usersActionsRoute } from './adapters/inbound/rest/users-actions.js';
 import { usersMeRoute } from './adapters/inbound/rest/users-me.js';
 import { usersAvatarRoute } from './adapters/inbound/rest/users-avatar.js';
+import { devAvatarsRoute } from './adapters/inbound/rest/dev-avatars.js';
 import { usersPublicRoute } from './adapters/inbound/rest/users-public.js';
 import { resolveRoute } from './adapters/inbound/rest/resolve.js';
 import { callForwardingLookupRoute } from './adapters/inbound/rest/call-forwarding-lookup.js';
@@ -265,6 +266,12 @@ export function app(): OpenAPIHono {
     // browser's `firebase/storage` write, whose `storage.rules` clause required a
     // live Firebase auth session and so blocked identity phase 1.
     a.route('/api/v1/users/me/avatar', usersAvatarRoute);
+
+    // Serves the in-memory dev avatar store. Mounted unconditionally and gated
+    // inside the handler on `VOXPOP_USE_EMULATOR`, so it 404s in every deployed
+    // environment — see `dev-avatars.ts` for why the check lives there rather
+    // than around this line.
+    a.route('/api/v1/dev-avatars', devAvatarsRoute);
     // Viewer actions (`users/switch-org`, `users/badges/read`) — active-org custom
     // claim + notification badge resets. Uses the (hosted) OrganizationService for
     // the membership check + org-claim denormalization. Mounted after the `/me/*`

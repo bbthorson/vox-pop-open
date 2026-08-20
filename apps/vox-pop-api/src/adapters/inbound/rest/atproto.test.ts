@@ -9,7 +9,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  * uid would let any signed-in user tear the Bluesky identity off any account.
  */
 
-vi.mock('../../outbound/firebase/user-identity-write.js', () => ({
+vi.mock('../../outbound/postgres/user-identity-write.js', () => ({
     removeBlueskyIdentity: vi.fn(),
     updateUserProfile: vi.fn(),
     claimHandle: vi.fn(),
@@ -21,17 +21,11 @@ vi.mock('../../../lib/auth/session-verifier.js', () => ({
     sessionVerifier: { verifyToken: vi.fn() },
 }));
 
-vi.mock('../../../lib/firebase-admin.js', () => ({
-    getAdminDb: () => ({ collection: () => ({ doc: () => ({}) }) }),
-    getAdmin: () => ({}),
-    getAdminAuth: () => ({}),
-    isUsingEmulator: () => false,
-}));
 
 process.env.LOG_LEVEL = 'silent';
 
 const { app } = await import('../../../app.js');
-const { removeBlueskyIdentity } = await import('../../outbound/firebase/user-identity-write.js');
+const { removeBlueskyIdentity } = await import('../../outbound/postgres/user-identity-write.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 
 describe('POST /api/v1/atproto/disconnect', () => {

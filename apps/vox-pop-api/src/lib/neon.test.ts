@@ -59,9 +59,17 @@ describe('neon config', () => {
             expect(() => getSql()).toThrow(NeonNotConfiguredError);
         });
 
-        it('rejects a non-postgres URI', () => {
+        it('rejects a URI on a scheme this service has no driver for', () => {
             process.env.DATABASE_URL = 'https://ep-cool-name-123456.us-east-2.aws.neon.tech/voxpop';
-            expect(() => getSql()).toThrow(/must be a postgres:\/\/ or postgresql:\/\/ URI/);
+            expect(() => getSql()).toThrow(/must be a postgres:\/\/, postgresql:\/\/ or pglite:\/\/ URI/);
+        });
+
+        it('accepts pglite://, which selects the local in-process driver', () => {
+            // Added when the Firebase adapters were deleted and `dev:stack` lost
+            // the datastore it ran on. A scheme rather than a second variable —
+            // see the note in neon.ts on why one variable, one meaning.
+            process.env.DATABASE_URL = 'pglite://./.pglite/dev';
+            expect(() => getSql()).not.toThrow();
         });
 
         /**

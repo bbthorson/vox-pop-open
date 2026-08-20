@@ -1,7 +1,7 @@
 import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
-import { getAdminStorage } from '../../../lib/firebase-admin.js';
+import { avatarStore } from '../../../lib/ports/bindings.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
@@ -17,16 +17,25 @@ import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../li
  * was the blocker on removing the Firebase client SDK from apps/web
  * (identity phase 1).
  *
- * The BFF writes with Admin credentials, which bypass `storage.rules`
- * entirely, so ownership is enforced here instead: the object key is derived
- * from `viewerUid`, never from client input. A caller cannot name someone
- * else's avatar path because they do not get to name the path at all.
+ * The BFF writes with its own credentials, so ownership is enforced here
+ * instead: the object key is derived from `viewerUid`, never from client input.
+ * A caller cannot name someone else's avatar path because they do not get to
+ * name the path at all. That is the entire authorization story on this route,
+ * which is why the key derivation below is load-bearing rather than cosmetic.
  *
- * Returns the object's public media URL. Avatars are deliberately
- * world-readable (`allow read: if true`) and are rendered as a plain
- * `<img src={avatarUrl}>`, so this needs no download token and no signed URL —
- * which also keeps it off the `iam.serviceAccounts.signBlob` permission that
- * signed URLs would drag in.
+ * Returns the object's public URL. Avatars are deliberately world-readable and
+ * are rendered as a plain `<img src={avatarUrl}>`, so this needs no download
+ * token and no signed URL.
+ *
+ * ## It no longer writes to Google
+ *
+ * This handler used to call `getAdminStorage().bucket()` directly — no port, no
+ * adapter — which is precisely why the Phase C audit of "what still touches
+ * Firebase" missed it: that audit enumerated `adapters/outbound/`, and this
+ * write was in an inbound REST handler
+ * (`specs/future/cloudflare-migration.md` § 8.3). It now goes through
+ * `AvatarStore`, and the URL shape is the store's to decide, because the URL is
+ * persisted into `users.avatar_url` and changing it is a data migration.
  *
  * The URL is only returned, not persisted: the client passes it back on the
  * existing `PATCH /users/me` alongside the rest of the profile edit, so a
@@ -57,20 +66,6 @@ const AvatarResponseSchema = z.object({
             'Public media URL for the stored avatar — pass back on `PATCH /users/me` as `avatarUrl`.',
     }),
 });
-
-/**
- * Firebase Storage's media endpoint. Points at the storage emulator when one is
- * configured, so a local `dev:stack` avatar resolves to a URL that actually
- * loads instead of a production URL for an object that was never written there.
- */
-function publicMediaUrl(bucket: string, objectPath: string): string {
-    const encoded = encodeURIComponent(objectPath);
-    const emulatorHost = process.env.FIREBASE_STORAGE_EMULATOR_HOST;
-    const base = emulatorHost
-        ? `http://${emulatorHost}`
-        : 'https://firebasestorage.googleapis.com';
-    return `${base}/v0/b/${bucket}/o/${encoded}?alt=media`;
-}
 
 // Body is multipart/form-data with a single `file` field, parsed manually for
 // the same reason `audio-upload.ts` does it: binary form fields don't round-trip
@@ -119,20 +114,16 @@ app.openapi(uploadAvatarRoute, async (c) => {
         );
     }
 
-    // `{uid}_{ts}` matches the key shape the browser used, so existing avatars
-    // and newly written ones live in one namespace. The timestamp is what makes
-    // a re-upload cache-bust rather than overwrite a URL already in a profile.
-    const objectPath = `avatars/${uid}_${Date.now()}.${extension}`;
-    const bucket = getAdminStorage().bucket();
+    // `{uid}_{ts}` matches the key shape the browser used, and the one the GCS
+    // objects were copied to R2 under, so every avatar this app has ever written
+    // lives in one namespace. The timestamp is what makes a re-upload
+    // cache-bust rather than overwrite a URL already in a profile — and it is
+    // also what lets the store mark these objects immutable.
+    const key = `avatars/${uid}_${Date.now()}.${extension}`;
 
-    await bucket
-        .file(objectPath)
-        .save(Buffer.from(await file.arrayBuffer()), { contentType: file.type });
+    await avatarStore.save(key, new Uint8Array(await file.arrayBuffer()), file.type);
 
-    return c.json(
-        { success: true as const, data: { avatarUrl: publicMediaUrl(bucket.name, objectPath) } },
-        200,
-    );
+    return c.json({ success: true as const, data: { avatarUrl: avatarStore.publicUrl(key) } }, 200);
 });
 
 export { app as usersAvatarRoute };

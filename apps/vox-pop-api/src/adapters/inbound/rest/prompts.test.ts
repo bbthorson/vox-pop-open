@@ -24,12 +24,6 @@ vi.mock('../../../lib/auth/session-verifier.js', () => ({
     sessionVerifier: { verifyToken: vi.fn() },
 }));
 
-vi.mock('../../../lib/firebase-admin.js', () => ({
-    getAdminDb: () => ({ collection: () => ({ doc: () => ({}) }) }),
-    getAdmin: () => ({}),
-    getAdminAuth: () => ({}),
-    isUsingEmulator: () => false,
-}));
 
 // Mocked at `lib/ports/bindings.js` — the seam the route imports — rather than
 // at either binding, so the test says nothing about whether Firebase or
@@ -55,8 +49,8 @@ vi.mock('../../../lib/composed-reply-view.js', async (importOriginal) => {
 // `getAdminDb` stub above has no `.get()` on a doc ref: without this the read
 // would throw, `actingIdentity` would swallow it, and every assertion about the
 // DID below would pass vacuously against a uid-only identity.
-vi.mock('../../outbound/firebase/user-profile-read.js', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('../../outbound/firebase/user-profile-read.js')>();
+vi.mock('../../outbound/postgres/user-profile-read.js', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../outbound/postgres/user-profile-read.js')>();
     return { ...actual, getLinkedDid: vi.fn() };
 });
 
@@ -68,7 +62,7 @@ const { checkIdempotency, failIdempotency, IdempotencyInProgressError } = await 
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 const { getPromptAppState, getPromptAppStates, setPromptStatus } = await import('../../../lib/ports/bindings.js');
 const { composeRepliesForView } = await import('../../../lib/composed-reply-view.js');
-const { getLinkedDid } = await import('../../outbound/firebase/user-profile-read.js');
+const { getLinkedDid } = await import('../../outbound/postgres/user-profile-read.js');
 
 const jsonInit = (body: unknown, extra: Record<string, string> = {}) => ({
     method: 'POST' as const,

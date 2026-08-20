@@ -1,6 +1,12 @@
 import { Pool, neon, neonConfig } from '@neondatabase/serverless';
 import type { NeonQueryFunction } from '@neondatabase/serverless';
 import { z } from 'zod';
+import {
+    createPglitePool,
+    createPgliteSql,
+    closePglite,
+    isPgliteConnectionString,
+} from './pglite-driver.js';
 
 /**
  * Neon Postgres bootstrap for the Vox Pop BFF (`@vox-pop/api`).
@@ -89,9 +95,24 @@ const ConnectionStringSchema = z
     .trim()
     .min(1, 'DATABASE_URL is set but empty')
     .refine(
-        (value) => value.startsWith('postgres://') || value.startsWith('postgresql://'),
-        'DATABASE_URL must be a postgres:// or postgresql:// URI',
+        (value) =>
+            value.startsWith('postgres://') ||
+            value.startsWith('postgresql://') ||
+            value.startsWith('pglite://'),
+        'DATABASE_URL must be a postgres://, postgresql:// or pglite:// URI',
     );
+
+/**
+ * `pglite://` is the local-development scheme, added when the Firebase adapters
+ * were deleted and `npm run dev:stack` lost the datastore it ran on. It selects
+ * an in-process Postgres (`lib/pglite-driver.ts`) instead of Neon, so a laptop
+ * needs no account, no branch, and no network.
+ *
+ * It is a scheme rather than a separate flag for the reason stated at length in
+ * `lib/ports/bindings.ts`: a second variable can disagree with this one, and
+ * every state where they disagree is a broken deployment. One variable, one
+ * meaning — this is where the data lives.
+ */
 
 /** Thrown when a Postgres handle is requested and the service is not configured for one. */
 export class NeonNotConfiguredError extends Error {
@@ -134,11 +155,12 @@ function readConnectionString(): string {
 /**
  * Is this service configured to talk to Postgres at all?
  *
- * For the strangler window. Phase C ports adapters one at a time, so during it
- * there are real deployments with no Neon branch attached, and a binding that
- * wants to dual-write or fall back to Firestore needs to ask rather than catch.
- * Once § 6 finishes, every caller of this should be gone along with the Firebase
- * bindings it was guarding.
+ * It was the strangler window's switch: while Phase C ported adapters one at a
+ * time, a binding could ask this and fall back to Firestore. **There is no
+ * fallback any more** — the Firebase adapters are deleted, so an unconfigured
+ * deployment is simply one that cannot read. What remains for is the startup
+ * assertion and the scripts, which would rather say "DATABASE_URL is not set"
+ * than surface a `NeonNotConfiguredError` from whichever query ran first.
  */
 export function isNeonConfigured(): boolean {
     const raw = process.env.DATABASE_URL;
@@ -164,7 +186,10 @@ let sql: NeonQueryFunction<false, false> | undefined;
  */
 export function getSql(): NeonQueryFunction<false, false> {
     if (sql) return sql;
-    sql = neon(readConnectionString());
+    const connectionString = readConnectionString();
+    sql = isPgliteConnectionString(connectionString)
+        ? createPgliteSql(connectionString)
+        : neon(connectionString);
     return sql;
 }
 
@@ -197,8 +222,14 @@ let pool: Pool | undefined;
  */
 export function getPool(): Pool {
     if (pool) return pool;
+    const connectionString = readConnectionString();
+    if (isPgliteConnectionString(connectionString)) {
+        // No WebSocket assertion: PGlite is in-process and opens no socket.
+        pool = createPglitePool(connectionString);
+        return pool;
+    }
     assertWebSocketAvailable();
-    pool = new Pool({ connectionString: readConnectionString() });
+    pool = new Pool({ connectionString });
     return pool;
 }
 
@@ -226,6 +257,11 @@ function assertWebSocketAvailable(): void {
  * `getSql()` needs no counterpart: it holds no connection.
  */
 export async function closeNeonPool(): Promise<void> {
+    // PGlite holds the event loop open whether or not a "pool" was ever asked
+    // for — `getSql()` alone boots an instance — so it is closed unconditionally
+    // rather than behind the pool check below.
+    await closePglite();
+
     if (!pool) return;
     const closing = pool;
     pool = undefined;

@@ -12,21 +12,24 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const emulatorMode = vi.hoisted(() => ({ value: true }));
 
-vi.mock('../../outbound/firebase/dev-fixtures.js', () => ({
+vi.mock('../../outbound/postgres/dev-fixtures.js', () => ({
     ensureDevUser: vi.fn(),
 }));
 
-vi.mock('../../../lib/firebase-admin.js', () => ({
-    getAdminDb: () => ({ collection: () => ({ doc: () => ({}) }) }),
-    getAdmin: () => ({}),
-    getAdminAuth: () => ({}),
+// The gate itself. It used to be mocked as part of the Firebase bootstrap,
+// which is the accident this move corrects: whether the process is pointed at
+// the local stack was never a fact about Firebase, and routes with no interest
+// in it were pulling in the Admin SDK to ask.
+vi.mock('../../../lib/runtime-env.js', async (orig) => ({
+    ...(await orig<typeof import('../../../lib/runtime-env.js')>()),
     isUsingEmulator: () => emulatorMode.value,
 }));
+
 
 process.env.LOG_LEVEL = 'silent';
 
 const { app } = await import('../../../app.js');
-const { ensureDevUser } = await import('../../outbound/firebase/dev-fixtures.js');
+const { ensureDevUser } = await import('../../outbound/postgres/dev-fixtures.js');
 
 const SYSTEM_TOKEN = 'test-system-token-1234567890abcd'; // 32 chars
 const sysAuth = { authorization: `Bearer ${SYSTEM_TOKEN}` };

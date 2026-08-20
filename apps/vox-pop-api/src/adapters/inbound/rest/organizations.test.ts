@@ -22,7 +22,7 @@ vi.mock('../../../lib/antiphony-client.js', () => ({
 // at either binding, so the test says nothing about whether Firebase or
 // Postgres is live. Spread rather than replaced: `app.ts` mounts every router,
 // and they all read this module. Wave 4 moved `organizationService` here too
-// (`outbound/firebase/organization-service.ts` is deleted), so it joins this
+// (`outbound/postgres/organization-service.ts` is deleted), so it joins this
 // mock rather than getting a second `vi.mock` of the same specifier — vitest
 // keeps only the last one, and the loser's stubs come back as the real thing.
 vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
@@ -55,12 +55,6 @@ vi.mock('../../../lib/auth/session-verifier.js', () => ({
     sessionVerifier: { verifyToken: vi.fn() },
 }));
 
-vi.mock('../../../lib/firebase-admin.js', () => ({
-    getAdminDb: () => ({ collection: () => ({ doc: () => ({}) }) }),
-    getAdmin: () => ({}),
-    getAdminAuth: () => ({}),
-    isUsingEmulator: () => false,
-}));
 
 process.env.LOG_LEVEL = 'silent';
 

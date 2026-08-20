@@ -16,7 +16,8 @@ on:
 # ~10-minute median. On a private repo every one of those minutes is billable,
 # and in August they contributed to exhausting the account's Actions quota, which
 # blocked BOTH Cloud Run deploy workflows for four days and shipped a login
-# outage (see the note in deploy-bff.yml).
+# outage. (That note lived in deploy-bff.yml, which was deleted with the Cloud
+# Run BFF; the episode is recorded in specs/future/cloudflare-migration.md § 13.)
 #
 # `cancel-in-progress` is deliberately CONDITIONAL, and the condition is the
 # important half. Cancelling a superseded PR run discards a stale answer. On
@@ -77,14 +78,17 @@ jobs:
     # unbuildable from a clean checkout. Run from a bare `npm ci` these mirror
     # what the deploys actually do:
     #
-    #   - BFF first, with no dist anywhere: the Dockerfile is
-    #     `npm ci && cd apps/vox-pop-api && npm run build`, and esbuild bundles
-    #     the workspace from SOURCE via tsconfig path aliases. A bare import
-    #     with no matching alias fails here exactly as it does in Cloud Build.
-    #   - Then apps/web, which is what App Hosting runs (`npm run build`), and
-    #     which brings its own `prebuild` → `build:packages`.
-    - name: Build BFF (mirrors the Cloud Run Dockerfile, clean workspace)
-      run: npm run build -w @vox-pop/api
+    #   - BFF first, with no dist anywhere: wrangler bundles the workspace from
+    #     SOURCE via tsconfig path aliases, so a bare import with no matching
+    #     alias fails here exactly as it does in the deploy.
+    #   - Then apps/web, which brings its own `prebuild` → `build:packages`.
+    #
+    # This was `npm run build -w @vox-pop/api` — esbuild, mirroring the Cloud Run
+    # Dockerfile — until the BFF became a Worker and both the Dockerfile and the
+    # esbuild config were deleted. The bundler changed; the bug it catches did
+    # not, so the step is repointed rather than dropped.
+    - name: Build BFF Worker bundle (clean workspace)
+      run: npm run build:cf -w @vox-pop/api
 
     # The App Hosting build step that used to sit here was DELETED 2026-08-15,
     # when the App Hosting backends were retired. It ran `npm run build` to keep

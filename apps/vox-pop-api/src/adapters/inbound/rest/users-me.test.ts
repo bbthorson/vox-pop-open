@@ -20,12 +20,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  * handle a handle.
  */
 
-vi.mock('../../outbound/firebase/user-profile-read.js', () => ({
+vi.mock('../../outbound/postgres/user-profile-read.js', () => ({
     loadUserProfile: vi.fn(),
     loadUserProfiles: vi.fn(),
 }));
 
-vi.mock('../../outbound/firebase/user-identity-write.js', () => ({
+vi.mock('../../outbound/postgres/user-identity-write.js', () => ({
     updateUserProfile: vi.fn(),
     claimHandle: vi.fn(),
     resolveHandleOwner: vi.fn(),
@@ -37,19 +37,13 @@ vi.mock('../../../lib/auth/session-verifier.js', () => ({
     sessionVerifier: { verifyToken: vi.fn() },
 }));
 
-vi.mock('../../../lib/firebase-admin.js', () => ({
-    getAdminDb: () => ({ collection: () => ({ doc: () => ({}) }) }),
-    getAdmin: () => ({}),
-    getAdminAuth: () => ({}),
-    isUsingEmulator: () => false,
-}));
 
 process.env.LOG_LEVEL = 'silent';
 
 const { app } = await import('../../../app.js');
-const { loadUserProfile } = await import('../../outbound/firebase/user-profile-read.js');
+const { loadUserProfile } = await import('../../outbound/postgres/user-profile-read.js');
 const { updateUserProfile, claimHandle, resolveHandleOwner, deactivateUser } = await import(
-    '../../outbound/firebase/user-identity-write.js'
+    '../../outbound/postgres/user-identity-write.js'
 );
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 const { ConflictError } = await import('shared/errors');

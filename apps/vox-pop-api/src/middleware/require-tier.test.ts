@@ -13,22 +13,16 @@ import { TierRequiredErrorSchema } from 'shared/types/features';
  * having no typed error at all.
  */
 
-vi.mock('../adapters/outbound/firebase/user-profile-read.js', () => ({
+vi.mock('../adapters/outbound/postgres/user-profile-read.js', () => ({
     loadUserProfile: vi.fn(),
     loadUserProfiles: vi.fn(),
 }));
 
-vi.mock('../lib/firebase-admin.js', () => ({
-    getAdminDb: () => ({ collection: () => ({ doc: () => ({}) }) }),
-    getAdmin: () => ({}),
-    getAdminAuth: () => ({}),
-    isUsingEmulator: () => false,
-}));
 
 process.env.LOG_LEVEL = 'silent';
 
 const { requireCreatorPro } = await import('./require-tier.js');
-const { loadUserProfile } = await import('../adapters/outbound/firebase/user-profile-read.js');
+const { loadUserProfile } = await import('../adapters/outbound/postgres/user-profile-read.js');
 
 const baseProfile = {
     id: 'uid1',

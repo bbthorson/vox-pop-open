@@ -1,105 +1,80 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
- * The Wave 1 binding switch.
+ * The binding surface.
  *
- * This is the one piece of Phase C that no other test covers, and the piece
- * that decides — on every call, in production — which database the BFF is
- * talking to. The adapter tests prove each implementation works; these prove the
- * right one is reached.
+ * ## What this file used to test, and why it no longer can
  *
- * The selection is read **per call**, not at import. That is not an
- * implementation detail: it is what makes cutover and rollback a
- * `gcloud run services update` rather than a redeploy, and the "changing the
- * variable changes the destination without re-importing" case below is the
- * assertion that would fail if someone hoisted the choice to module scope for
- * tidiness.
+ * It tested the Phase C switch: every binding was a `pick(postgres, firebase)`
+ * reading `DATABASE_URL` **per call**, and these tests asserted that cutover and
+ * rollback were a `gcloud run services update` rather than a redeploy. The
+ * switch is gone — both sides of every `pick()` were statically imported, so
+ * `firebase-admin` was in the bundle whether or not a call reached it, and
+ * `firebase-admin` does not run on workerd.
+ *
+ * What is left worth asserting is smaller but not nothing: that the re-export
+ * surface callers import actually reaches the adapter it claims to. These are
+ * one-line delegations, and a one-line delegation to the wrong module is
+ * precisely the mistake that reads correctly in review — which is the shape of
+ * the Wave 1 split-brain that shipped in `reply-notifications.ts`.
  */
 
-const firebase = {
-    registerFcmToken: vi.fn(async () => {}),
-    disableFcmToken: vi.fn(async () => {}),
-    isFcmTokenRegistered: vi.fn(async () => false),
-};
-const postgres = {
+const fcmTokens = {
     registerFcmToken: vi.fn(async () => {}),
     disableFcmToken: vi.fn(async () => {}),
     isFcmTokenRegistered: vi.fn(async () => true),
+    listFcmTokens: vi.fn(async () => ['tok']),
 };
 
-vi.mock('../../adapters/outbound/firebase/fcm-token-store.js', () => firebase);
-vi.mock('../../adapters/outbound/postgres/fcm-token-store.js', () => postgres);
+vi.mock('../../adapters/outbound/postgres/fcm-token-store.js', () => fcmTokens);
 
 process.env.LOG_LEVEL = 'silent';
 
-const { selectedStore, registerFcmToken } = await import('./bindings.js');
-
-const VALID_URL = 'postgresql://u:p@ep-x-pooler.us-east-1.aws.neon.tech/neondb?sslmode=require';
+const { registerFcmToken, disableFcmToken, listFcmTokens } = await import('./bindings.js');
 
 beforeEach(() => {
     vi.clearAllMocks();
-    delete process.env.DATABASE_URL;
-});
-
-afterEach(() => {
-    delete process.env.DATABASE_URL;
-});
-
-describe('selectedStore', () => {
-    it('is firebase when DATABASE_URL is unset — the normal local-dev state', () => {
-        expect(selectedStore()).toBe('firebase');
-    });
-
-    it('is postgres when DATABASE_URL is a valid connection string', () => {
-        process.env.DATABASE_URL = VALID_URL;
-        expect(selectedStore()).toBe('postgres');
-    });
-
-    /**
-     * A malformed value must not silently select Postgres and then fail on every
-     * query. `isNeonConfigured()` validates the shape, so a bare hostname —
-     * the classic paste out of the Neon console — falls back rather than
-     * half-cutting-over.
-     */
-    it('falls back to firebase for a malformed DATABASE_URL', () => {
-        process.env.DATABASE_URL = 'ep-x-pooler.us-east-1.aws.neon.tech';
-        expect(selectedStore()).toBe('firebase');
-    });
-
-    it('falls back to firebase for an empty DATABASE_URL, as an unmounted secret would be', () => {
-        process.env.DATABASE_URL = '';
-        expect(selectedStore()).toBe('firebase');
-    });
 });
 
 describe('delegation', () => {
-    it('routes to the Firebase binding when unconfigured', async () => {
+    it('routes writes to the Postgres adapter', async () => {
         await registerFcmToken('u-1', 'tok');
-
-        expect(firebase.registerFcmToken).toHaveBeenCalledWith('u-1', 'tok');
-        expect(postgres.registerFcmToken).not.toHaveBeenCalled();
+        expect(fcmTokens.registerFcmToken).toHaveBeenCalledWith('u-1', 'tok');
     });
 
-    it('routes to the Postgres binding when configured', async () => {
-        process.env.DATABASE_URL = VALID_URL;
-
-        await registerFcmToken('u-1', 'tok');
-
-        expect(postgres.registerFcmToken).toHaveBeenCalledWith('u-1', 'tok');
-        expect(firebase.registerFcmToken).not.toHaveBeenCalled();
+    it('routes reads to the Postgres adapter', async () => {
+        expect(await listFcmTokens('u-1')).toEqual(['tok']);
+        expect(fcmTokens.listFcmTokens).toHaveBeenCalledWith('u-1');
     });
 
-    /**
-     * The per-call read, stated as a test. Both calls go through one already-
-     * imported module; only the environment changes between them. Hoist the
-     * selection to module scope and this is the test that fails.
-     */
-    it('changes destination mid-process when the variable changes', async () => {
+    it('passes every argument through rather than reconstructing the call', async () => {
+        await disableFcmToken('u-2', 'stale-tok');
+        expect(fcmTokens.disableFcmToken).toHaveBeenCalledWith('u-2', 'stale-tok');
+    });
+});
+
+describe('no store switch', () => {
+    it('does not export selectedStore or logSelectedStore', async () => {
+        const bindings = await import('./bindings.js');
+
+        // Both were the switch's public surface, and `logSelectedStore()` was
+        // called from `index.ts` on every boot. Their absence is asserted rather
+        // than assumed because re-adding either would mean the Firebase half had
+        // come back — which is what puts `firebase-admin` in the Worker bundle.
+        expect('selectedStore' in bindings).toBe(false);
+        expect('logSelectedStore' in bindings).toBe(false);
+    });
+
+    it('reaches the same adapter regardless of DATABASE_URL', async () => {
+        // The old behaviour was that changing this mid-process changed the
+        // destination. There is only one destination now.
+        delete process.env.DATABASE_URL;
         await registerFcmToken('u-1', 'before');
-        process.env.DATABASE_URL = VALID_URL;
+
+        process.env.DATABASE_URL = 'postgresql://u:p@ep-x-pooler.us-east-1.aws.neon.tech/neondb';
         await registerFcmToken('u-1', 'after');
 
-        expect(firebase.registerFcmToken).toHaveBeenCalledWith('u-1', 'before');
-        expect(postgres.registerFcmToken).toHaveBeenCalledWith('u-1', 'after');
+        expect(fcmTokens.registerFcmToken).toHaveBeenCalledTimes(2);
+        delete process.env.DATABASE_URL;
     });
 });

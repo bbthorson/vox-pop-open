@@ -12,7 +12,7 @@ Vox Pop is an engagement and productivity tool for content creators and podcaste
 *   **Frontend (Web):** Next.js (App Router), React, Tailwind CSS, Shadcn/UI (`apps/web`). Pure HTTP client of the BFF via `serverProxy` (RSC, `VOXPOP_API_BASE_URL`) and `authenticatedApi` (browser, `NEXT_PUBLIC_VOXPOP_API_BASE_URL`).
 *   **BFF client (`packages/bff-client`, `@vox-pop/bff-client`):** the web tier's shared HTTP plumbing — `serverProxy` (RSC), the browser `client`, jose session verification, wire→view adapters, and the route helpers apps/web's remaining same-origin routes use. A **library, never deployed**; consumed from source by `apps/web`, `apps/public`, and `packages/web-auth`. Not to be confused with `@vox-pop/api` (`apps/vox-pop-api`), which is the deployed BFF this package *calls* — one is the server, one is the client. Renamed from `@vox-pop/web-api` on 2026-08-14 because that name read like a second API.
 *   **Frontend (Mobile):** `apps/mobile` — Expo consumer call-app (async voicemail + self-grooming contacts CRM), local-first op-sqlite core. The prior Expo app was removed 2026-06; this is the **Phase-0 greenfield scaffold** that replaced it (PR #748) — sync flush/pull, contact import, and audio playback are not wired yet. See `specs/future/mobile-app.md`.
-*   **Backend services:** Firebase (Auth, Firestore, Storage). **No Cloud Functions** — `functions/` was deleted 2026-08-15 and `gcloud functions list` returns zero.
+*   **Backend services:** **Neon Postgres** for app data, **Cloudflare R2** for blobs, **FCM** for push. Firebase is gone from the BFF — `firebase-admin` is banned by ESLint and does not run on workerd. **No Cloud Functions** either (`functions/` was deleted 2026-08-15).
 *   **AI:** Gemini 3.1 Flash (`gemini-3.1-flash-lite-preview`, overridable via `GEMINI_MODEL`) in the Hono BFF (`apps/vox-pop-api`). Handles sentiment analysis, AI summaries, energy/engagement scoring, and tagging — **not transcription.** *Antiphony provides transcription as a service* (its `transcribe` stage, on an ElevenLabs adapter); the BFF opts a post in, reads `embed.transcript`, and scores it. See the boundary rule under Architecture.
 *   **Testing:** Vitest, Playwright.
 *   **Operations:** pino (`apps/vox-pop-api`); Winston (`apps/web` — migrating to pino). Firestore-backed rate limiting.
@@ -26,17 +26,19 @@ Vox Pop is an engagement and productivity tool for content creators and podcaste
 
 **Dev servers:**
 ```bash
-npm run dev:stack                               # full stack: emulators + BFF + web + seed (preferred)
-npm run doctor                                  # preflight: Node 22, Java on PATH, firebase CLI, free ports
+npm run dev:stack                               # full stack: migrate + seed + BFF + web (preferred)
+npm run doctor                                  # preflight: Node 22, free ports
 
 # Individual pieces (see docs/local-dev.md):
 npm run dev                                     # apps/web — http://localhost:3000
-PORT=8091 VOXPOP_USE_EMULATOR=true npm run dev -w @vox-pop/api   # the BFF — http://localhost:8091
-npx firebase emulators:start --only auth,firestore,storage --project vox-pop-simple
+DATABASE_URL='pglite://./.pglite/dev' PORT=8091 VOXPOP_USE_EMULATOR=true npm run dev -w @vox-pop/api
+npm run seed:dev -w @vox-pop/api                # migrate + seed the local database
 ```
-Requires Node 22 (not 25 — breaks the tsx dev runner) and a JDK on PATH (emulators).
-The BFF runs on :8091 locally (the firestore emulator owns :8080). Emulator dev
-config is committed at `apps/web/.env.development`.
+Requires Node 22 (not 25 — breaks the tsx dev runner) and **nothing else** — no
+JDK, no emulators, no cloud account. `dev:stack` points `DATABASE_URL` at an
+in-process PGlite database (`apps/vox-pop-api/src/lib/pglite-driver.ts`); export
+your own `DATABASE_URL` to run against a Neon branch instead. The BFF runs on
+:8091. Dev config is committed at `apps/web/.env.development`.
 
 **Tests:**
 ```bash
@@ -57,7 +59,7 @@ npm run lint -w @vox-pop/api                    # single workspace
 
 **Other:**
 ```bash
-npm run seed:dev -w @vox-pop/web                # seed dev Firestore data
+npm run seed:dev -w @vox-pop/api                # migrate + seed the local dev database
 ```
 
 ---

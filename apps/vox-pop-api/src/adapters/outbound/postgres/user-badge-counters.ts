@@ -68,7 +68,8 @@ export class UnknownUserError extends Error {
  *
  * Until this landed, the only badge operation behind the seam was
  * `resetBadgeCounter`. The *increment* lived inline in
- * `adapters/outbound/firebase/reply-notifications.ts`, writing the Firestore
+ * `reply-notifications.ts` (then a Firebase adapter, now
+ * `adapters/outbound/fcm/`), writing the Firestore
  * `users/{uid}` document directly. With `DATABASE_URL` bound that meant the
  * badge incremented in Firestore and reset in Postgres — so it never rose, and
  * nothing errored. Wave 1's audit enumerated *adapters* and missed a *consumer*

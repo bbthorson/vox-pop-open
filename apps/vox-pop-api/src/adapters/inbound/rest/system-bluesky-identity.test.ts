@@ -12,7 +12,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  */
 
 const setBlueskyIdentity = vi.fn();
-vi.mock('../../outbound/firebase/user-identity-write.js', () => ({
+vi.mock('../../outbound/postgres/user-identity-write.js', () => ({
     setBlueskyIdentity,
 }));
 
@@ -20,12 +20,6 @@ vi.mock('../../../lib/auth/session-verifier.js', () => ({
     sessionVerifier: { verifyToken: vi.fn() },
 }));
 
-vi.mock('../../../lib/firebase-admin.js', () => ({
-    getAdminDb: () => ({ collection: () => ({ doc: () => ({}) }) }),
-    getAdmin: () => ({}),
-    getAdminAuth: () => ({}),
-    isUsingEmulator: () => false,
-}));
 
 process.env.LOG_LEVEL = 'silent';
 process.env.SYSTEM_AUTH_TOKEN = 'test-system-token-abcdef-1234567'; // 32 chars

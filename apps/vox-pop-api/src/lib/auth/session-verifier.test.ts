@@ -21,10 +21,6 @@ const verifySessionCookie = vi.fn();
  * *succeed* if called is the only way to make that claim mean anything. A spy
  * on a function nobody can call would pass trivially.
  */
-vi.mock('../firebase-admin.js', () => ({
-    getAdminAuth: () => ({ verifyIdToken, verifySessionCookie }),
-    isUsingEmulator: () => false,
-}));
 
 process.env.LOG_LEVEL = 'silent';
 

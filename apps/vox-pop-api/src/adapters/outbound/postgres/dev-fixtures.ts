@@ -1,5 +1,18 @@
 import { getSql } from '../../../lib/neon.js';
-import type { DevUserFixture } from '../firebase/dev-fixtures.js';
+/**
+ * A dev fixture identity.
+ *
+ * Declared here because this is now the only implementation. It lived in the
+ * Firebase twin until that adapter was deleted, and was imported across — which
+ * is how a type describing an app-level concept ended up owned by a storage
+ * backend.
+ */
+export interface DevUserFixture {
+    uid: string;
+    handle?: string;
+    displayName?: string;
+    phoneNumber?: string;
+}
 
 /**
  * The emulator-only dev fixture write — the Postgres half of
@@ -31,7 +44,7 @@ import type { DevUserFixture } from '../firebase/dev-fixtures.js';
  *
  * The statement below writes only when the row is missing. That rule came with
  * this module from `apps/web`'s dev-login route (Drift #8) and exists for a
- * specific reason: `tier` and its provenance are owned by `seed-dev-data.mjs`
+ * specific reason: `tier` and its provenance are owned by `scripts/seed-dev.ts`
  * and by `setUserTier`. A login shortcut that rewrote the user on every call
  * would silently reset a seeded `creator_pro` fixture back to a bare stub, and
  * the "pro" half of every gate test would stop reproducing — with nothing in the

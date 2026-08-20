@@ -22,7 +22,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const setCustomUserClaims = vi.fn();
 const getUserAuth = vi.fn();
-const userDocUpdate = vi.fn();
+const resetBadgeCounter = vi.fn();
 
 vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
@@ -30,35 +30,19 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
         getMemberRole: vi.fn(),
         getUserOrganizations: vi.fn(),
     },
+    // Mocked at the binding, not at a document write. The badge reset used to
+    // be asserted as a Firestore `update({ newReplierCount: 0, … })`, which
+    // pinned this route's test to one backend's field names — and those field
+    // names are the adapter's business, tested against a real database in
+    // `postgres/user-badge-counters.test.ts`. What is this route's business is
+    // *which counter it asks to reset*, which is what these now assert.
+    resetBadgeCounter,
 }));
 
 vi.mock('../../../lib/auth/session-verifier.js', () => ({
     sessionVerifier: { verifyToken: vi.fn() },
 }));
 
-vi.mock('../../../lib/firebase-admin.js', () => ({
-    getAdminDb: () => ({
-        collection: (_name: string) => ({
-            doc: (_id: string) => ({
-                update: (patch: unknown) => userDocUpdate(patch),
-            }),
-        }),
-        runTransaction: async (fn: (t: unknown) => Promise<boolean>) =>
-            fn({
-                get: async () => ({ exists: false, data: () => undefined }),
-                set: () => undefined,
-                update: () => undefined,
-            }),
-    }),
-    getAdmin: () => ({
-        firestore: { Timestamp: { fromMillis: (ms: number) => ({ _ms: ms }) } },
-    }),
-    getAdminAuth: () => ({
-        getUser: (uid: string) => getUserAuth(uid),
-        setCustomUserClaims: (uid: string, claims: unknown) => setCustomUserClaims(uid, claims),
-    }),
-    isUsingEmulator: () => false,
-}));
 
 process.env.LOG_LEVEL = 'silent';
 
@@ -78,6 +62,7 @@ describe('POST /api/v1/users/switch-org', () => {
         vi.resetAllMocks();
         setCustomUserClaims.mockReset();
         getUserAuth.mockReset();
+        resetBadgeCounter.mockResolvedValue(undefined);
     });
 
     it('401s without auth', async () => {
@@ -146,7 +131,9 @@ describe('POST /api/v1/users/switch-org', () => {
 describe('POST /api/v1/users/badges/read', () => {
     beforeEach(() => {
         vi.resetAllMocks();
-        userDocUpdate.mockReset();
+        // `resetAllMocks` clears the implementation too, and the handler awaits
+        // this — a bare `vi.fn()` returns undefined and the await throws.
+        resetBadgeCounter.mockResolvedValue(undefined);
     });
 
     it('401s without auth', async () => {
@@ -169,9 +156,7 @@ describe('POST /api/v1/users/badges/read', () => {
         const res = await bearerPost('/api/v1/users/badges/read', { type: 'new_replier' });
 
         expect(res.status).toBe(200);
-        expect(userDocUpdate).toHaveBeenCalledWith(
-            expect.objectContaining({ newReplierCount: 0, lastSeenAt: expect.anything() }),
-        );
+        expect(resetBadgeCounter).toHaveBeenCalledWith('u-1', 'new_replier');
     });
 
     it('resets unread_reply counter', async () => {
@@ -179,8 +164,8 @@ describe('POST /api/v1/users/badges/read', () => {
         const res = await bearerPost('/api/v1/users/badges/read', { type: 'unread_reply' });
 
         expect(res.status).toBe(200);
-        expect(userDocUpdate).toHaveBeenCalledWith(
-            expect.objectContaining({ unreadReplyCount: 0, lastSeenAt: expect.anything() }),
-        );
+        // The uid comes from the verified session, never from the body — the
+        // same property the object-key derivation carries in users-avatar.ts.
+        expect(resetBadgeCounter).toHaveBeenCalledWith('u-2', 'unread_reply');
     });
 });

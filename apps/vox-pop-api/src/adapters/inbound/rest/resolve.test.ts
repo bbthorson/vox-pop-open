@@ -20,12 +20,6 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     organizationService: { getOrganizationBySlug: (s: string) => getOrganizationBySlug(s) },
 }));
 
-vi.mock('../../../lib/firebase-admin.js', () => ({
-    getAdminDb: () => ({ collection: () => ({ doc: () => ({}) }) }),
-    getAdmin: () => ({}),
-    getAdminAuth: () => ({}),
-    isUsingEmulator: () => false,
-}));
 
 process.env.LOG_LEVEL = 'silent';
 

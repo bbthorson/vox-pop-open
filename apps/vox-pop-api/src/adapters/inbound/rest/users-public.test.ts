@@ -12,17 +12,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const getUserProfileByHandle = vi.fn();
 const listAllHandles = vi.fn();
 
-vi.mock('../../outbound/firebase/user-profile-read.js', () => ({
+vi.mock('../../outbound/postgres/user-profile-read.js', () => ({
     getUserProfileByHandle: (h: string) => getUserProfileByHandle(h),
     listAllHandles: () => listAllHandles(),
 }));
 
-vi.mock('../../../lib/firebase-admin.js', () => ({
-    getAdminDb: () => ({ collection: () => ({ doc: () => ({}) }) }),
-    getAdmin: () => ({}),
-    getAdminAuth: () => ({}),
-    isUsingEmulator: () => false,
-}));
 
 process.env.LOG_LEVEL = 'silent';
 

@@ -8,7 +8,7 @@ import { ensureDevUser } from '@/lib/auth/dev-identity';
  * There are two because a gate needs two accounts to test. Every paid feature
  * has a free→upsell path and a pro→feature path, and with only one fixture the
  * second was unreachable without hand-editing Firestore. Mirrors the users
- * created by `apps/web/src/scripts/seed-dev-data.mjs` — keep the uids in sync.
+ * created by `apps/vox-pop-api/scripts/seed-dev.ts` — keep the uids in sync.
  *
  * The **tier is not set here.** dev-login creates a profile only when one is
  * missing, and it writes the minimum a login needs; the seed script owns the

@@ -47,7 +47,7 @@
     "vars": {
         // The BFF — telephony's only upstream. Required: unset throws at
         // request time rather than addressing a dead backend.
-        "VOXPOP_API_BASE_URL": "https://vox-pop-api-606365996287.us-east4.run.app",
+        "VOXPOP_API_BASE_URL": "https://api.voxpop.audio",
 
         // Builds the /invite link in outbound caller SMS.
         "WEB_BASE_URL": "https://inbox.voxpop.audio",

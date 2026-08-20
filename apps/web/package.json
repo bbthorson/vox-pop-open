@@ -14,8 +14,7 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "dev:emulators": "firebase emulators:start --only functions,firestore,auth,storage,hosting,apphosting --import=../../firebase-data --export-on-exit",
-    "dev:full": "echo 'dev:full is deprecated — it never started core-api, which the dashboard now requires. Run the full stack from the repo root:  npm run dev:stack' && exit 1",
-    "seed:dev": "node src/scripts/seed-dev-data.mjs"
+    "dev:full": "echo 'dev:full is deprecated \u2014 it never started core-api, which the dashboard now requires. Run the full stack from the repo root:  npm run dev:stack' && exit 1"
   },
   "dependencies": {
     "@atproto/oauth-client-node": "^0.3.17",

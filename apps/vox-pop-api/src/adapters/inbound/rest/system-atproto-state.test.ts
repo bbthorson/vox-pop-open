@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
+import { createPgHarness } from '../../outbound/postgres/testing/harness.js';
 
 /**
  * Tests for `/api/v1/system/atproto-state/:key` GET/PUT/DELETE.
@@ -9,36 +10,27 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  *   - DELETE removes the doc; idempotent — DELETE of a missing key
  *     still succeeds (Firestore `delete` on a missing doc is a no-op).
  *
- * Ported from core-api alongside the route (Stream 4 F7). The Firestore
- * mock exposes the full `collection().doc()` get/set/delete surface the
- * route uses; `session-verifier` is stubbed so `app()` boots without
- * firebase-admin.
+ * Ported from core-api alongside the route (Stream 4 F7).
+ *
+ * ## Backed by a real database, not a document mock
+ *
+ * This suite used to arrange Firestore documents and assert on `doc().set()`
+ * calls. Two of those tests were about the *document's* shape rather than the
+ * route's behaviour — a `Timestamp`-vs-raw-number `createdAt` compatibility
+ * case, and a delete-call assertion — and they went with the backend.
+ *
+ * What replaces them is stronger: PGlite running the real migrations and the
+ * real adapter, so "expired state is not returned" is proved by aging a row and
+ * asking the route, rather than by handing the route a fabricated read.
  */
 
-const docGet = vi.fn();
-const docSet = vi.fn();
-const docDelete = vi.fn();
+const harness = await createPgHarness();
+vi.mock('../../../lib/neon.js', () => harness.neonModule());
 
 vi.mock('../../../lib/auth/session-verifier.js', () => ({
     sessionVerifier: { verifyToken: vi.fn() },
 }));
 
-vi.mock('../../../lib/firebase-admin.js', () => ({
-    getAdminDb: () => ({
-        collection: (name: string) => ({
-            doc: (id: string) => ({
-                __name: name,
-                __id: id,
-                get: () => docGet(name, id),
-                set: (data: unknown) => docSet(name, id, data),
-                delete: () => docDelete(name, id),
-            }),
-        }),
-    }),
-    getAdmin: () => ({}),
-    getAdminAuth: () => ({}),
-    isUsingEmulator: () => false,
-}));
 
 process.env.LOG_LEVEL = 'silent';
 process.env.SYSTEM_AUTH_TOKEN = 'test-system-token-abcdef-1234567'; // 32 chars
@@ -49,9 +41,27 @@ function withSystemAuth(headers: Record<string, string> = {}): Record<string, st
     return { authorization: 'Bearer test-system-token-abcdef-1234567', ...headers };
 }
 
+/** Push a row's `created_at` backwards to step outside its 10-minute TTL. */
+async function ageState(key: string, seconds: number): Promise<void> {
+    await harness.db.query(
+        `UPDATE atproto_oauth_states SET created_at = now() - ($1 || ' seconds')::interval WHERE key = $2`,
+        [String(seconds), key],
+    );
+}
+
+async function putState(key: string, state: unknown): Promise<Response> {
+    return app().request(`/api/v1/system/atproto-state/${key}`, {
+        method: 'PUT',
+        headers: withSystemAuth({ 'content-type': 'application/json' }),
+        body: JSON.stringify({ state }),
+    });
+}
+
+afterAll(() => harness.close());
+
 describe('/api/v1/system/atproto-state/:key', () => {
-    beforeEach(() => {
-        vi.resetAllMocks();
+    beforeEach(async () => {
+        await harness.reset();
     });
 
     describe('GET', () => {
@@ -74,29 +84,27 @@ describe('/api/v1/system/atproto-state/:key', () => {
             expect(res.status).toBe(400);
         });
 
-        it('400s on a Firestore-reserved double-underscore-wrapped key', async () => {
+        it('400s on a double-underscore-wrapped key', async () => {
+            // The rule was inherited from Firestore's reserved-id namespace.
+            // Kept after the move to Postgres: the route's key validation is a
+            // contract with the OAuth client, and loosening it is a separate
+            // decision from changing the backend.
             const res = await app().request('/api/v1/system/atproto-state/__reserved__', {
                 headers: withSystemAuth(),
             });
             expect(res.status).toBe(400);
         });
 
-        it('404s when the doc is missing', async () => {
-            docGet.mockResolvedValueOnce({ exists: false });
+        it('404s when the row is missing', async () => {
             const res = await app().request('/api/v1/system/atproto-state/abc', {
                 headers: withSystemAuth(),
             });
             expect(res.status).toBe(404);
         });
 
-        it('returns the state JSON when fresh', async () => {
-            docGet.mockResolvedValueOnce({
-                exists: true,
-                data: () => ({
-                    state: { iss: 'https://bsky.social', dpopKey: { kty: 'EC' } },
-                    createdAt: { toMillis: () => Date.now() - 1000 },
-                }),
-            });
+        it('returns the state JSON when fresh, round-tripped through jsonb', async () => {
+            const state = { iss: 'https://bsky.social', dpopKey: { kty: 'EC' } };
+            await putState('abc', state);
 
             const res = await app().request('/api/v1/system/atproto-state/abc', {
                 headers: withSystemAuth(),
@@ -105,91 +113,51 @@ describe('/api/v1/system/atproto-state/:key', () => {
             expect(res.status).toBe(200);
             const body = await res.json();
             expect(body.success).toBe(true);
-            expect(body.data.state).toEqual({ iss: 'https://bsky.social', dpopKey: { kty: 'EC' } });
-            expect(docDelete).not.toHaveBeenCalled();
+            // The value is opaque — its shape belongs to
+            // `@atproto/oauth-client-node` — so it must come back untouched.
+            expect(body.data.state).toEqual(state);
         });
 
-        it('deletes the doc and 404s when expired', async () => {
-            const elevenMinutesAgo = Date.now() - 11 * 60 * 1000;
-            docGet.mockResolvedValueOnce({
-                exists: true,
-                data: () => ({
-                    state: { iss: 'https://bsky.social' },
-                    createdAt: { toMillis: () => elevenMinutesAgo },
-                }),
-            });
-            docDelete.mockResolvedValueOnce(undefined);
+        it('404s AND evicts the row when the state has expired', async () => {
+            await putState('abc', { iss: 'https://bsky.social' });
+            await ageState('abc', 11 * 60);
 
             const res = await app().request('/api/v1/system/atproto-state/abc', {
                 headers: withSystemAuth(),
             });
 
             expect(res.status).toBe(404);
-            expect(docDelete).toHaveBeenCalledWith('atproto_oauth_states', 'abc');
+            expect((await res.json()).error.message).toBe('State expired');
+
+            // Expiry is enforced on READ, and the read evicts. That ordering is
+            // what lets `lib/ttl-sweep.ts` be best-effort: an unswept expired
+            // row is already unusable.
+            const { rows } = await harness.db.query(
+                'SELECT key FROM atproto_oauth_states WHERE key = $1',
+                ['abc'],
+            );
+            expect(rows).toHaveLength(0);
         });
 
-        it('accepts raw-number createdAt for backward compat with older docs', async () => {
-            // The previous in-process implementation used
-            // `FieldValue.serverTimestamp()` for new writes but raw
-            // `Date.now()` would also have worked. Both must round-trip.
-            docGet.mockResolvedValueOnce({
-                exists: true,
-                data: () => ({
-                    state: { iss: 'https://bsky.social' },
-                    createdAt: Date.now() - 1000,
-                }),
-            });
+        it('cannot hold a row of indeterminate age — the schema forbids it', async () => {
+            // `readOAuthState` still has an `invalid` branch for a row whose
+            // `created_at` it cannot read, and on Firestore that was reachable:
+            // a document could simply be missing the field, and returning OAuth
+            // crypto material of unknown age would have been the worst outcome.
+            //
+            // Postgres declares the column NOT NULL, so the state that branch
+            // defends against can no longer be constructed — which is a stronger
+            // guarantee than the test that used to be here, and the reason that
+            // test is gone rather than ported. The branch stays: it is cheap,
+            // and a future migration relaxing the column should not silently
+            // re-open the hole.
+            await putState('abc', { iss: 'https://bsky.social' });
 
-            const res = await app().request('/api/v1/system/atproto-state/abc', {
-                headers: withSystemAuth(),
-            });
-
-            expect(res.status).toBe(200);
-        });
-
-        it('fails closed when createdAt is missing — returns 404 and cleans up', async () => {
-            // OAuth crypto material with unknown age must not be
-            // returned. Both null and an unrecognized createdAt shape
-            // route through the "indeterminate age → expired" branch.
-            docGet.mockResolvedValueOnce({
-                exists: true,
-                data: () => ({ state: { iss: 'https://bsky.social' } }),
-            });
-            docDelete.mockResolvedValueOnce(undefined);
-
-            const res = await app().request('/api/v1/system/atproto-state/abc', {
-                headers: withSystemAuth(),
-            });
-
-            expect(res.status).toBe(404);
-            expect(docDelete).toHaveBeenCalledWith('atproto_oauth_states', 'abc');
-            const body = await res.json();
-            expect(body.error.message).toBe('State invalid');
-        });
-
-        it('still returns 404 if the TTL-cleanup delete itself fails', async () => {
-            // Cleanup is best-effort: if Firestore can't delete the
-            // expired doc, the caller still gets a 404 (the state is
-            // unusable either way). Surfacing the delete failure as a
-            // 500 would make a transient Firestore error look like a
-            // server bug to the OAuth library.
-            const elevenMinutesAgo = Date.now() - 11 * 60 * 1000;
-            docGet.mockResolvedValueOnce({
-                exists: true,
-                data: () => ({
-                    state: { iss: 'https://bsky.social' },
-                    createdAt: { toMillis: () => elevenMinutesAgo },
-                }),
-            });
-            docDelete.mockRejectedValueOnce(new Error('firestore offline'));
-
-            const res = await app().request('/api/v1/system/atproto-state/abc', {
-                headers: withSystemAuth(),
-            });
-
-            expect(res.status).toBe(404);
-            const body = await res.json();
-            expect(body.error.message).toBe('State expired');
+            await expect(
+                harness.db.query('UPDATE atproto_oauth_states SET created_at = NULL WHERE key = $1', [
+                    'abc',
+                ]),
+            ).rejects.toThrow(/not-null constraint/);
         });
     });
 
@@ -222,21 +190,28 @@ describe('/api/v1/system/atproto-state/:key', () => {
         });
 
         it('stores the state value', async () => {
-            docSet.mockResolvedValueOnce(undefined);
-
             const state = { iss: 'https://bsky.social', verifier: 'pkce-v' };
-            const res = await app().request('/api/v1/system/atproto-state/abc', {
-                method: 'PUT',
-                headers: withSystemAuth({ 'content-type': 'application/json' }),
-                body: JSON.stringify({ state }),
-            });
 
+            expect((await putState('abc', state)).status).toBe(200);
+
+            const { rows } = await harness.db.query<{ state: unknown }>(
+                'SELECT state FROM atproto_oauth_states WHERE key = $1',
+                ['abc'],
+            );
+            expect(rows[0]!.state).toEqual(state);
+        });
+
+        it('restarts the TTL when a key is re-issued, as an upsert must', async () => {
+            await putState('abc', { v: 1 });
+            await ageState('abc', 11 * 60);
+
+            await putState('abc', { v: 2 });
+
+            const res = await app().request('/api/v1/system/atproto-state/abc', {
+                headers: withSystemAuth(),
+            });
             expect(res.status).toBe(200);
-            expect(docSet).toHaveBeenCalledTimes(1);
-            const [collection, key, written] = docSet.mock.calls[0];
-            expect(collection).toBe('atproto_oauth_states');
-            expect(key).toBe('abc');
-            expect((written as { state: unknown }).state).toEqual(state);
+            expect((await res.json()).data.state).toEqual({ v: 2 });
         });
     });
 
@@ -248,20 +223,25 @@ describe('/api/v1/system/atproto-state/:key', () => {
             expect(res.status).toBe(401);
         });
 
-        it('removes the doc', async () => {
-            docDelete.mockResolvedValueOnce(undefined);
+        it('removes the row', async () => {
+            await putState('abc', { iss: 'https://bsky.social' });
+
             const res = await app().request('/api/v1/system/atproto-state/abc', {
                 method: 'DELETE',
                 headers: withSystemAuth(),
             });
+
             expect(res.status).toBe(200);
-            expect(docDelete).toHaveBeenCalledWith('atproto_oauth_states', 'abc');
+            const { rows } = await harness.db.query(
+                'SELECT key FROM atproto_oauth_states WHERE key = $1',
+                ['abc'],
+            );
+            expect(rows).toHaveLength(0);
         });
 
         it('is idempotent — DELETE of a missing key returns success', async () => {
-            // Firestore `delete` on a missing doc is a no-op; the route
-            // doesn't pre-check existence, so success is expected.
-            docDelete.mockResolvedValueOnce(undefined);
+            // A DELETE matching nothing is a no-op; the route doesn't pre-check
+            // existence, so success is expected.
             const res = await app().request('/api/v1/system/atproto-state/never-existed', {
                 method: 'DELETE',
                 headers: withSystemAuth(),

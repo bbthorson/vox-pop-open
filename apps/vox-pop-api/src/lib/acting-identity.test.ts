@@ -8,7 +8,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const getLinkedDidMock = vi.fn<(uid: string) => Promise<string | null>>();
 
-vi.mock('../adapters/outbound/firebase/user-profile-read.js', () => ({
+vi.mock('../adapters/outbound/postgres/user-profile-read.js', () => ({
     getLinkedDid: (uid: string) => getLinkedDidMock(uid),
 }));
 

@@ -70,10 +70,23 @@ const nextConfig = {
         pathname: '/**',
       },
       {
+        // Avatars written before the R2 move (§ 8.3). Kept alongside the R2
+        // pattern below rather than replaced: the rewrite filters on our bucket
+        // host, and `users.avatar_url` may legitimately hold URLs this app did
+        // not author, so the old host has to keep rendering.
         protocol: 'https',
         hostname: 'firebasestorage.googleapis.com',
         port: '',
         pathname: '/v0/b/**',
+      },
+      {
+        // Where avatars are written now — the public R2 custom domain. Must
+        // match `AVATAR_PUBLIC_BASE_URL` on the BFF, which is the value baked
+        // into every row it writes.
+        protocol: 'https',
+        hostname: 'avatars.voxpop.audio',
+        port: '',
+        pathname: '/**',
       },
     ],
   },
@@ -282,7 +295,19 @@ const nextConfig = {
           // fallbacks silently render in Times New Roman, and every one of
           // them files a violation report at `/api/v1/csp-report`.
           "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-          "img-src 'self' data: blob: https://firebasestorage.googleapis.com https://picsum.photos https://www.gstatic.com https://www.googletagmanager.com",
+          // `avatars.voxpop.audio` is the public R2 bucket avatars moved to
+          // (§ 8.3); `firebasestorage.googleapis.com` stays for the rows
+          // written before that. Both are needed — see the matching
+          // `images.remotePatterns` entries and the note there on why the old
+          // host cannot simply be swapped out.
+          //
+          // This value is INLINED AT BUILD TIME, so adding the host here does
+          // nothing until apps/web is rebuilt and deployed. That ordering is
+          // load-bearing: rewriting `users.avatar_url` to the new origin before
+          // this ships would CSP-block every avatar, and — § 8.3's first trap —
+          // a row pointing at a blocked host still validates, so nothing would
+          // error and there would be no failing read to alert on.
+          "img-src 'self' data: blob: https://firebasestorage.googleapis.com https://avatars.voxpop.audio https://picsum.photos https://www.gstatic.com https://www.googletagmanager.com",
           "font-src 'self' https://fonts.gstatic.com",
           // `https://apis.google.com` is needed for Firebase Auth's popup
           // resolver — it does a runtime `fetch()` to

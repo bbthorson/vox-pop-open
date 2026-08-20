@@ -45,9 +45,15 @@ jobs:
     deploy_audio_rendition:
         runs-on: ubuntu-latest
 
-        # See the note in deploy-bff.yml — same Cloud Build wait, same reason
-        # the ceiling is above CI's. The ffmpeg apt layer makes the first build
-        # slower than its siblings; it caches thereafter.
+        # A `gcloud run deploy --source` waits on a Cloud Build running on
+        # Google's infrastructure, so this step can legitimately sit idle for
+        # minutes — hence a ceiling well above CI's. It can also wait forever if
+        # that build wedges, which is the case this bounds. The ffmpeg apt layer
+        # makes the first build slower than its siblings; it caches thereafter.
+        #
+        # (This used to point at deploy-bff.yml for the explanation. That file
+        # is gone with the Cloud Run BFF — this is now the LAST workflow in the
+        # repo that deploys to Google.)
         timeout-minutes: 30
         steps:
             - uses: actions/checkout@v4

@@ -1,16 +1,30 @@
 ---
-status: draft
-last_validated: 2026-08-15
+status: active
+last_validated: 2026-08-19
 ---
 
 # Firebase → Cloudflare: leaving Google, in the order that makes it cheap
 
-> **Status:** Partly built. **Phase A steps 1–2 are done, and Phase B is live** —
-> the Worker on `workers.dev` serves Twilio's voice webhook, verified against the
-> Twilio console 2026-08-17. The Cloud Run service is the standby, not the live
-> path (see its section). Phase A step 3 is the ffmpeg question in § 9. The decisions in § 1 are made; the mappings in § 5–6 are a
-> first pass that has been checked against the tree but not executed against a
-> database.
+> **Status: Phases A–C are done and Phase D is built.** Only the cutover
+> remains — pointing the clients at the Worker, and the soak.
+>
+> - **Phase A** — `functions/` deleted 2026-08-15.
+> - **Phase B** — telephony's Worker is what Twilio calls; its Cloud Run service
+>   was deleted 2026-08-19.
+> - **Phase C** — **closed 2026-08-19.** Its stated exit was "no `firebase-admin`
+>   import in `apps/vox-pop-api` or `apps/web`", and that is now enforced by
+>   ESLint in both. All 22 Firebase adapters, `lib/firebase-admin.ts` and the
+>   `pick(postgres, firebase)` switch are deleted; the dependency is gone from
+>   `@vox-pop/api`.
+> - **Phase D** — `apps/vox-pop-api/wrangler.jsonc` and `src/worker.ts` exist and
+>   the bundle builds at **792 KiB gzipped**. What is left is operational: the
+>   secrets, the `api.voxpop.audio` custom domain, and PR 6's client repoint.
+> - **Phase E** — Antiphony, separate repo. Note it has already begun moving
+>   independently: `antiphony-core-api` is a Worker and `antiphony-r2-bucket`
+>   exists.
+>
+> The decisions in § 1 are made, and the mappings in § 5–6 have now been executed
+> against a real database rather than merely checked against the tree.
 >
 > § 2's counts were **re-measured 2026-08-15** and several were wrong in a way
 > that flattered the estimate — they had counted test files. The corrected
@@ -739,11 +753,67 @@ new bindings like everything else (§ 2).
 **Exit:** no `firebase-admin` import in `apps/vox-pop-api` *or* `apps/web`,
 enforced by ESLint the way Drift #7's boundary is.
 
+> **✅ Phase C closed 2026-08-19.** The exit is met and enforced in both.
+>
+> Four things worth carrying forward, because each was learned by doing it:
+>
+> 1. **The switch had to be deleted, not merely stopped.** `lib/ports/bindings.ts`
+>    statically imported *both* sides of every `pick()`, so `firebase-admin` was
+>    in the bundle whether or not a call reached it. The seam that made the
+>    migration safe was, at the end, the thing blocking Phase D — and the cost is
+>    § 12's: rollback is now git, not `gcloud run services update`.
+>
+> 2. **21 of 22 adapters had a Postgres twin before this started.** The one
+>    without — `reply-notifications.ts` — never needed one: it is FCM, kept
+>    deliberately per § 10, and became an authenticated `fetch` with a
+>    `jose`-signed service-account assertion.
+>
+> 3. **Local development was the unbudgeted half.** Deleting the adapters removed
+>    the datastore `npm run dev:stack` ran on. It now runs on PGlite behind a
+>    `pglite://` scheme in `lib/neon.ts` — the same engine that has backed every
+>    adapter test since Wave 1. A contributor needs Node and nothing else: no
+>    JDK, no emulators, no cloud account, and it works offline.
+>
+> 4. **Several defensive branches became unreachable, and the schema is why.**
+>    Five tests were retired rather than ported because each arranged a row
+>    missing `uid`, `created_at` or `ciphertext`, and every one of those columns
+>    is `NOT NULL`. Postgres enforces at the column what Firestore could only be
+>    checked for at the read. The branches stay; the constraints are asserted in
+>    their place.
+
 ### Phase D — the BFF to a Worker (days, once C lands)
 
 Nearly free after C: Hono runs on workerd natively, and `firebase-admin` — the
 one dependency that does not — is gone. This is the phase that closes the
 cross-cloud hop the `apps/web` cutover opened.
+
+> **✅ Built 2026-08-19; cutover outstanding.** `src/worker.ts` is four lines and
+> `wrangler.jsonc` carries nine vars; `wrangler deploy --dry-run` produces
+> **792 KiB gzipped** against a 10 MB ceiling. Nothing needed an
+> environment-specific branch: with `nodejs_compat` and a compatibility date on
+> or after 2025-04-01, Workers populates `process.env` before module evaluation,
+> which matters because `lib/ports/bindings.ts` selects its blob stores at
+> import.
+>
+> Nothing in the remaining dependency set works here by accident. The Neon driver
+> speaks HTTP/WebSocket rather than raw TCP — chosen for this in § 1, before an
+> adapter existed. `jose` and `aws4fetch` are WebCrypto. `twilio` was proven on
+> workerd by Phase B against real traffic. `@google/genai` resolves its `browser`
+> condition, a fetch-based build with no Node dependencies.
+>
+> The one genuinely new hazard is `@electric-sql/pglite`: 21 MB, a
+> devDependency, and reachable only through a **computed** import specifier that
+> bundlers cannot resolve. Two controls, catching different things — a gzip
+> ceiling in CI (the symptom, and any other accidental bundle) and a unit test on
+> the source (the cause, where someone would "tidy" the specifier into a
+> literal).
+>
+> **What remains is operational, not code:** twelve `wrangler secret put` calls,
+> attaching `api.voxpop.audio`, then repointing `apps/web`, `apps/public`,
+> `apps/embed` and `apps/telephony`. That last step is one PR because
+> `NEXT_PUBLIC_VOXPOP_API_BASE_URL` feeds apps/web's CSP `connect-src` **at build
+> time** — changing the origin without rebuilding CSP-blocks every API call in
+> the dashboard.
 
 ### Phase E — Antiphony
 
@@ -1233,6 +1303,21 @@ There are **three** object stores to move, not one, and only the first has the
 easy shape. Earlier drafts of this section counted only the signed-URL surface,
 which is why the other two went unplanned.
 
+> **Make that four.** The BFF's staged-audio store — the parked bytes of the
+> anonymous embed-redirect flow — is a fourth, and this section missed it for the
+> same reason it missed avatars: it counted the surface it had a name for. It was
+> the cheapest of the lot, because the objects have a **ten-minute TTL**, so
+> there was nothing to migrate at all: deploying was the cutover, and the worst
+> case was one visitor re-recording. Moved 2026-08-19 to `vox-pop-staged-audio`.
+>
+> Both BFF stores use R2's **S3 API with SigV4** (`aws4fetch`) rather than a
+> Worker binding. A binding is reachable only through the request's `env`, and
+> these stores are module-scope singletons in `lib/ports/bindings.ts` — wiring
+> one through would put a workerd-shaped seam into every consumer of that file
+> and leave the Node entry, the rollback path for the whole soak, with no
+> implementation. Worker→R2 over that endpoint stays in-network, so it costs no
+> egress.
+
 ### 8.1 Antiphony audio blobs — the easy one
 
 Twelve `getSignedUrl` calls, all in Antiphony (Phase E). R2 supports
@@ -1297,6 +1382,22 @@ The cheap sequencing: stand up the R2 bucket and its custom domain, dual-serve
 by leaving GCS readable, rewrite the rows, then stop writing to GCS. Leaving the
 old bucket readable indefinitely is a legitimate fallback — avatars are small and
 the object count is bounded by user count.
+
+> **Measured 2026-08-19: four objects, one uid.** This subsection was written
+> when Firestore was live and a rewrite meant touching two stores; by the time it
+> was executed, Postgres was the only reader, so the rewrite is a single
+> host-filtered `UPDATE`. The section over-estimated the work — which is the
+> right direction for a warning to be wrong in, and the three traps it names all
+> still hold. `scripts/migrate-avatars-to-r2.ts` implements it, and it
+> copies-verifies-rewrites **per row**: a row rewritten before its object is
+> readable is a broken avatar with no error attached, whereas a row left behind
+> after a successful copy is a no-op the next run picks up. Those costs are not
+> symmetric.
+>
+> One thing the section did not anticipate: the route had **no port at all**, so
+> the fix was not only a bucket change. `AvatarStore` now owns both halves — the
+> write and the public URL — because the URL is persisted, and only the store
+> knows where its objects are reachable from.
 
 > **Correction to `lib/ports/bindings.ts`.** Its table calls `StagedAudioStore`
 > "the BFF's only Storage use." It is not — this avatar path is a second one,
@@ -1594,6 +1695,26 @@ all. The only Firebase-shaped piece is a service account, and swapping
 `getMessaging()` for a `fetch` is a contained change to
 `reply-notifications.ts` and `fcm-token-store.ts`.
 
+> **✅ Done 2026-08-19.** `adapters/outbound/fcm/` — the module left
+> `outbound/firebase/` because it stopped being a Firebase adapter.
+> `lib/google-access-token.ts` mints the bearer with a `jose`-signed RFC 7523
+> assertion; `ADMIN_SERVICE_ACCOUNT_JSON` is now FCM's key and nothing else's.
+>
+> Three details the estimate did not include, each of which is a behaviour
+> change rather than a port:
+>
+> - **v1 has no multicast.** `sendEachForMulticast` was an SDK convenience that
+>   fanned out client-side; the batch endpoint behind it is retired. Results are
+>   returned positionally so a failure still maps to its token.
+> - **The REST field is `fcm_options`, not `fcmOptions`.** The SDK translated.
+>   The endpoint ignores the unknown field and returns 200 — so the camelCase
+>   spelling breaks notification click-through with no error anywhere.
+> - **`INVALID_ARGUMENT` is not a stale-token signal on its own.** FCM returns it
+>   for a malformed token *and* a malformed message, and the second fails every
+>   token identically. Pruning on it unconditionally would delete every device a
+>   user owns, permanently, over one bad payload, on a best-effort path nobody
+>   watches. It now prunes only when another token in the same batch succeeded.
+
 Cloudflare Web Push is worth adopting for the *browser* half if we want to drop
 `firebase/messaging` from the client bundle — the last Firebase SDK in the
 browser. That is a nice-to-have, not a dependency of anything here.
@@ -1668,7 +1789,8 @@ stopped running for days while Workers Builds kept shipping `master`.
 | Workflow | Fate |
 |---|---|
 | `ci.yml` | **Permanent.** Nothing on the Cloudflare side replaces it. |
-| `deploy-bff.yml` | Delete after Phase D, once the BFF Worker has soaked. |
+| `deploy-bff.yml` | Delete after Phase D, once the BFF Worker has soaked. **Still live and deliberately so** — it and `deploy-bff-worker.yml` deploy the same commit from the same trigger paths, which is what keeps the rollback origin from drifting while clients still point at Cloud Run. |
+| `deploy-bff-worker.yml` | **Added 2026-08-19.** wrangler-in-Actions, per the recommendation below. Gates on the BFF suite, asserts the bundle has no `firebase-admin` and stays under a gzip ceiling, then asserts `/health` reports the triggering commit. |
 | ~~`deploy-telephony.yml`~~ | ✅ **Deleted 2026-08-19**, with `Dockerfile.telephony` and the Cloud Run service, after the Twilio repoint onto `telephony.voxpop.audio`. |
 | ~~`deploy-functions.yml`~~ | **Deleted 2026-08-15** with `functions/` (§ 9, Phase A step 3). **First deploy system retired.** |
 | `deploy-rules.yml` | Delete when Firestore goes — `firestore.rules` is deleted, not ported (§ 2). Note it now owns `firebase.json` alone. |
@@ -1681,6 +1803,17 @@ state (§ 1e of the cutover runbook calls this "the one real cost of this
 deployment model"), and the BFF carries 17 env vars plus secrets and a `/health`
 commit assertion. Keeping that in git beats the dashboard convenience, and only
 Actions can gate the deploy on the test run that precedes it.
+
+> **Followed 2026-08-19.** `deploy-bff-worker.yml` is wrangler-in-Actions. The
+> count above is now nine vars and twelve secrets — fewer vars than the 17 this
+> predicted, because `GCLOUD_PROJECT` and `FIREBASE_PROJECT_ID` went with
+> Firebase; more secrets, because the three R2 credentials arrived.
+>
+> It gained a check this section did not foresee: the bundle is asserted to
+> contain no `firebase-admin` and to stay under a gzip ceiling. Phase C's exit is
+> an ESLint rule, but a *transitive* dependency can still drag the package in,
+> and a Worker that cannot run is a much worse discovery at request time than at
+> build time.
 
 The one thing Workers Builds does better: since June 2025 it injects git metadata
 (commit SHA, branch) as default build env vars, which would give telephony's

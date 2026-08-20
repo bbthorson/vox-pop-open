@@ -6,7 +6,7 @@ vi.mock('./antiphony-client.js', () => ({
     callAntiphonyJson: vi.fn(),
 }));
 
-vi.mock('../adapters/outbound/firebase/user-profile-read.js', () => ({
+vi.mock('../adapters/outbound/postgres/user-profile-read.js', () => ({
     loadUserProfile: vi.fn(),
     // Reached via `actingIdentity` on the create. Must be declared here: a
     // missing export would make the DID read throw, `actingIdentity` would
@@ -14,7 +14,7 @@ vi.mock('../adapters/outbound/firebase/user-profile-read.js', () => ({
     getLinkedDid: vi.fn(),
 }));
 
-vi.mock('../adapters/outbound/firebase/reply-notifications.js', () => ({
+vi.mock('../adapters/outbound/fcm/reply-notifications.js', () => ({
     notifyNewReply: vi.fn(),
 }));
 
@@ -35,8 +35,8 @@ vi.mock('./enrichment-queue.js', () => ({
 process.env.LOG_LEVEL = 'silent';
 
 const { callAntiphonyJson } = await import('./antiphony-client.js');
-const { loadUserProfile, getLinkedDid } = await import('../adapters/outbound/firebase/user-profile-read.js');
-const { notifyNewReply } = await import('../adapters/outbound/firebase/reply-notifications.js');
+const { loadUserProfile, getLinkedDid } = await import('../adapters/outbound/postgres/user-profile-read.js');
+const { notifyNewReply } = await import('../adapters/outbound/fcm/reply-notifications.js');
 const { incrementPromptReplyCount, recordPersonReply } = await import('./ports/bindings.js');
 const { enqueueReplyEnrichment } = await import('./enrichment-queue.js');
 const { resolveReplyRefs, createReplyOrchestrated } = await import('./reply-creation.js');

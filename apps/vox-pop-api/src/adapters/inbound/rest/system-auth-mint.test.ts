@@ -12,16 +12,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  * itself, so there is no `createSessionCookie` call left to cover.
  */
 
-vi.mock('../../../lib/firebase-admin.js', () => ({
-    getAdminDb: () => ({
-        collection: () => ({ doc: () => ({}) }),
-    }),
-    getAdmin: () => ({}),
-    getAdminAuth: () => ({}),
-    isUsingEmulator: () => false,
-}));
 
-vi.mock('../../outbound/firebase/refresh-tokens.js', () => ({
+vi.mock('../../outbound/postgres/refresh-tokens.js', () => ({
     createRefreshToken: vi.fn(),
     rotateRefreshToken: vi.fn(),
     revokeRefreshTokenFamily: vi.fn(),
@@ -36,7 +28,7 @@ process.env.SYSTEM_AUTH_TOKEN = 'test-system-token-abcdef-1234567'; // 32 chars
 
 const { app } = await import('../../../app.js');
 const { createRefreshToken, rotateRefreshToken, revokeRefreshTokenFamily } = await import(
-    '../../outbound/firebase/refresh-tokens.js'
+    '../../outbound/postgres/refresh-tokens.js'
 );
 const { verifySessionJwt } = await import('../../../lib/auth/session-jwt.js');
 

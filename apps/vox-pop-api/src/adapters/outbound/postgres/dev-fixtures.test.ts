@@ -12,7 +12,7 @@ import { createPgHarness } from './testing/harness.js';
  * before anyone connected it to the migration.
  *
  * The behaviour worth pinning is **create-if-absent, never update**: `tier` and
- * its provenance belong to `seed-dev-data.mjs` and `setUserTier`, and a login
+ * its provenance belong to `scripts/seed-dev.ts` and `setUserTier`, and a login
  * shortcut that rewrote the row on every call would silently reset a seeded
  * `creator_pro` fixture back to a bare stub — with nothing in the diff to
  * explain why the "pro" half of every gate test stopped reproducing.

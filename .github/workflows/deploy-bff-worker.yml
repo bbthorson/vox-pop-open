@@ -1,0 +1,150 @@
+name: Deploy BFF (Cloudflare Worker)
+
+# Deploys apps/vox-pop-api to the Cloudflare Worker `vox-pop-api` — Phase D of
+# specs/future/cloudflare-migration.md, and the last service to leave Google.
+#
+# ── This runs ALONGSIDE deploy-bff.yml, deliberately ──────────────────────────
+# The Cloud Run service is the rollback path and keeps deploying until this
+# Worker has soaked, exactly as telephony kept Cloud Run and apps/web kept App
+# Hosting. Both deploy the same commit from the same paths, so the two origins
+# cannot drift while clients are still pointed at Cloud Run. Delete
+# `deploy-bff.yml` — and the service — only after the cutover soak.
+#
+# ── Why wrangler-in-Actions rather than Workers Builds ────────────────────────
+# § 13. Workers Builds would deploy on push with no gate. The BFF needs two
+# things it cannot provide: the test suite must pass first, and the deployed
+# `/health` must be asserted to report the triggering commit. That assertion is
+# not ceremony — telephony's Worker reported `sha: "dev"` for weeks while its
+# README said to deploy with `npm run deploy:cf`, because a bare
+# `wrangler deploy` skips the `--var COMMIT_SHA`. A convention is not a control.
+#
+# ── Rollback is a commit, not a console click ─────────────────────────────────
+# Worker vars live in the committed wrangler.jsonc and there are no revisions to
+# roll back to. Reverting means another commit and another deploy. That is worse
+# than Cloud Run's story and it is the price of Phase D — which is why the test
+# gate below is stricter than the Cloud Run workflow's (that one relies on ci.yml
+# running in parallel).
+#
+# Secrets required (repo Settings → Secrets → Actions), both already present and
+# shared with deploy-telephony-worker.yml:
+#   CLOUDFLARE_API_TOKEN  — token with "Workers Scripts: Edit"
+#   CLOUDFLARE_ACCOUNT_ID — the account owning the vox-pop-api Worker
+#
+# Worker SECRETS (DATABASE_URL, SESSION_JWT_PRIVATE_KEY, the R2 credentials, …)
+# are NOT managed here. They are set out-of-band with `wrangler secret put` and
+# survive a deploy; this workflow ships code and the `vars` block only. `--var`
+# MERGES with wrangler.jsonc rather than replacing it — verified by dry-run, and
+# load-bearing here, because clobbering AVATAR_PUBLIC_BASE_URL would write a
+# dead host into every avatar row it touched.
+
+on:
+    push:
+        branches:
+            - master
+        paths:
+            - 'apps/vox-pop-api/**'
+            - 'packages/**'
+            - '.github/workflows/deploy-bff-worker.yml'
+    workflow_dispatch:
+
+concurrency:
+    # Never let two deploys race to overwrite the same Worker script. Not
+    # cancel-in-progress: a half-finished deploy is worse than a queued one.
+    group: deploy-bff-worker
+    cancel-in-progress: false
+
+jobs:
+    deploy_bff_worker:
+        runs-on: ubuntu-latest
+
+        # Bundle-and-upload only, no container build.
+        timeout-minutes: 20
+        steps:
+            - uses: actions/checkout@v4
+
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+                  cache: npm
+
+            - name: Install
+              run: npm ci
+
+            # The gate Workers Builds cannot give us. See the header.
+            - name: Typecheck and test the BFF
+              run: |
+                  npm run typecheck -w @vox-pop/api
+                  npm run test -w @vox-pop/api
+
+            - name: Build the Worker bundle
+              working-directory: apps/vox-pop-api
+              run: npm run build:cf
+
+            - name: Assert nothing that cannot run on workerd got bundled
+              working-directory: apps/vox-pop-api
+              run: |
+                  # Two things this catches, both of which are silent until a
+                  # request fails in production.
+                  #
+                  # 1. `firebase-admin`. Banned by ESLint, but a transitive
+                  #    dependency could still drag it in, and it does not run
+                  #    here at all.
+                  if grep -q 'firebase-admin' .wrangler-dist/worker.js; then
+                      echo "::error::firebase-admin is in the Worker bundle — it does not run on workerd."
+                      exit 1
+                  fi
+
+                  # 2. Anything enormous — in practice, `@electric-sql/pglite`.
+                  #    It is a 21MB devDependency reached only through a
+                  #    *computed* import specifier in lib/pglite-driver.ts, which
+                  #    esbuild cannot resolve and therefore leaves as a runtime
+                  #    import in a branch production never takes. Rewriting that
+                  #    to a literal `import('@electric-sql/pglite')` would inline
+                  #    it — and blow the Workers size limit outright, so the
+                  #    deploy would fail anyway. This fails EARLIER, and with a
+                  #    message that says why.
+                  #
+                  #    A size ceiling rather than a package grep, because the
+                  #    driver module legitimately contains the string
+                  #    "@electric-sql/pglite" as data. Current: ~790 KiB gzipped.
+                  GZIP_KIB=$(gzip -c .wrangler-dist/worker.js | wc -c | awk '{printf "%d", $1/1024}')
+                  echo "Worker bundle: ${GZIP_KIB} KiB gzipped"
+                  if [ "$GZIP_KIB" -gt 1500 ]; then
+                      echo "::error::Worker bundle is ${GZIP_KIB} KiB gzipped (ceiling 1500). Something large got bundled — check for @electric-sql/pglite."
+                      exit 1
+                  fi
+
+            - name: Stamp the build time
+              id: stamp
+              run: echo "time=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+            - name: Deploy the Worker
+              uses: cloudflare/wrangler-action@v3
+              with:
+                  apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+                  accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+                  workingDirectory: apps/vox-pop-api
+                  # Mirrors `npm run deploy:cf`, but with the values passed as
+                  # workflow expressions rather than shell substitution, so what
+                  # gets stamped is exactly the commit that triggered the run.
+                  command: >-
+                      deploy
+                      --var COMMIT_SHA:${{ github.sha }}
+                      --var BUILD_TIME:${{ steps.stamp.outputs.time }}
+
+            - name: Verify the deployed Worker is the commit we just built
+              env:
+                  # The CANONICAL origin, deliberately — not the workers.dev one.
+                  # Verifying against workers.dev would still pass if the Custom
+                  # Domain were misattached or its DNS record removed, which is
+                  # precisely the failure that takes every client down. This is
+                  # what proves the domain actually routes to the new script.
+                  BFF_ORIGIN: https://api.voxpop.audio
+              run: |
+                  # A green deploy that left the old script running is the
+                  # failure this workflow exists to prevent, so assert it.
+                  sleep 5
+                  BODY=$(curl -fsS "${BFF_ORIGIN}/health")
+                  echo "$BODY"
+                  echo "$BODY" | grep -q "$GITHUB_SHA" \
+                    || { echo "::error::/health does not report ${GITHUB_SHA} — the live Worker is not this commit"; exit 1; }
