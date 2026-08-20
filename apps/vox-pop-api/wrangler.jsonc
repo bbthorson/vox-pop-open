@@ -61,6 +61,22 @@
     "compatibility_date": "2026-08-01",
     "compatibility_flags": ["nodejs_compat"],
 
+    // The reply-enrichment reconciliation sweep. Replaces the Cloud Scheduler
+    // job `reply-enrichment-sweep` (us-east4), which POSTed the same work to the
+    // Cloud Run service on this schedule.
+    //
+    // Keep the interval AT 10 minutes unless you have re-read
+    // `lib/enrichment-sweep.ts`: a pass claims at most SWEEP_BATCH_SIZE (100)
+    // records, so the schedule — not the batch size — is what drains a backlog.
+    // Slowing it down does not reduce work, it defers it.
+    //
+    // This is not optional infrastructure. The create-seam trigger sees
+    // `pending` almost every time, so without this essentially nothing gets
+    // scored, and it fails silently because nobody is waiting on it.
+    "triggers": {
+        "crons": ["*/10 * * * *"]
+    },
+
     // ── Runtime, non-secret ───────────────────────────────────────────────────
     "vars": {
         // error-handler.ts only widens error detail when this is exactly

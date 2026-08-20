@@ -64,11 +64,23 @@ const DRY_RUN = process.argv.includes('--dry-run');
  */
 const FIREBASE_MEDIA_PREFIX = 'https://firebasestorage.googleapis.com/v0/b/';
 
-/** Tables carrying an `avatar_url` this app may have written. */
-const TABLES = ['users', 'organizations'] as const;
+/**
+ * Tables carrying an `avatar_url` this app may have written, each with the
+ * column that identifies a row.
+ *
+ * The key column is NOT the same in both, and assuming it was is a bug this
+ * script shipped with: `users` is keyed on `uid` (it is the identity table, and
+ * the uid is the identity), while `organizations` uses a generated `id`. A
+ * hardcoded `id` fails outright on `users` with `column "id" does not exist` —
+ * loudly, at least, but only on the first real run.
+ */
+const TABLES = [
+    { name: 'users', key: 'uid' },
+    { name: 'organizations', key: 'id' },
+] as const;
 
 interface Row {
-    id: string;
+    row_key: string;
     avatar_url: string;
 }
 
@@ -102,30 +114,33 @@ async function verifyPublished(publicUrl: string): Promise<boolean> {
     return res.ok;
 }
 
-async function migrateTable(table: (typeof TABLES)[number]): Promise<{ moved: number; skipped: number; failed: number }> {
+async function migrateTable(
+    table: (typeof TABLES)[number],
+): Promise<{ moved: number; skipped: number; failed: number }> {
     const sql = getSql();
+    // Table and key names are literals from the const above, never input.
     const rows = (await sql`
-        SELECT id, avatar_url FROM ${sql.unsafe(table)}
+        SELECT ${sql.unsafe(table.key)} AS row_key, avatar_url FROM ${sql.unsafe(table.name)}
         WHERE avatar_url LIKE ${FIREBASE_MEDIA_PREFIX + '%'}
     `) as Row[];
 
-    console.log(`\n[${table}] ${rows.length} row(s) still on the Firebase media host`);
+    console.log(`\n[${table.name}] ${rows.length} row(s) still on the Firebase media host`);
 
     let moved = 0;
     let skipped = 0;
     let failed = 0;
 
     for (const row of rows) {
-        const key = keyFromFirebaseUrl(row.avatar_url);
-        if (!key) {
-            console.log(`  [skip] ${row.id} — on our host but not an avatars/ key: ${row.avatar_url}`);
+        const objectKey = keyFromFirebaseUrl(row.avatar_url);
+        if (!objectKey) {
+            console.log(`  [skip] ${row.row_key} — on our host but not an avatars/ key: ${row.avatar_url}`);
             skipped++;
             continue;
         }
 
-        const target = r2AvatarStore.publicUrl(key);
+        const target = r2AvatarStore.publicUrl(objectKey);
         if (DRY_RUN) {
-            console.log(`  [dry-run] ${row.id}\n      ${row.avatar_url}\n   -> ${target}`);
+            console.log(`  [dry-run] ${row.row_key}\n      ${row.avatar_url}\n   -> ${target}`);
             moved++;
             continue;
         }
@@ -138,7 +153,7 @@ async function migrateTable(table: (typeof TABLES)[number]): Promise<{ moved: nu
                 // A row pointing at an object that is already gone. Left alone
                 // deliberately: rewriting it would move a broken link to a new
                 // host and make it look migrated.
-                console.log(`  [fail] ${row.id} — source unreadable (${source.status}); row left as-is`);
+                console.log(`  [fail] ${row.row_key} — source unreadable (${source.status}); row left as-is`);
                 failed++;
                 continue;
             }
@@ -148,14 +163,14 @@ async function migrateTable(table: (typeof TABLES)[number]): Promise<{ moved: nu
 
             // 2. Copy under the SAME key, so the two namespaces stay aligned and
             //    a re-run is a no-op rather than a duplicate.
-            await r2AvatarStore.save(key, bytes, mimeType);
+            await r2AvatarStore.save(objectKey, bytes, mimeType);
 
             // 3. Verify before rewriting. This is the step that turns § 8.3's
             //    silent failure into a loud one: a public bucket whose custom
             //    domain is not actually serving yet looks identical to a
             //    successful copy from the write side alone.
             if (!(await verifyPublished(target))) {
-                console.log(`  [fail] ${row.id} — copied, but ${target} is not readable; row left as-is`);
+                console.log(`  [fail] ${row.row_key} — copied, but ${target} is not readable; row left as-is`);
                 failed++;
                 continue;
             }
@@ -163,13 +178,13 @@ async function migrateTable(table: (typeof TABLES)[number]): Promise<{ moved: nu
             // 4. Only now, and scoped to this row's id rather than re-matching
             //    the pattern, so a concurrent write cannot be clobbered.
             await sql`
-                UPDATE ${sql.unsafe(table)} SET avatar_url = ${target}
-                WHERE id = ${row.id} AND avatar_url = ${row.avatar_url}
+                UPDATE ${sql.unsafe(table.name)} SET avatar_url = ${target}
+                WHERE ${sql.unsafe(table.key)} = ${row.row_key} AND avatar_url = ${row.avatar_url}
             `;
-            console.log(`  [ok] ${row.id} -> ${target} (${bytes.byteLength} bytes)`);
+            console.log(`  [ok] ${row.row_key} -> ${target} (${bytes.byteLength} bytes)`);
             moved++;
         } catch (err) {
-            console.log(`  [fail] ${row.id} — ${err instanceof Error ? err.message : String(err)}`);
+            console.log(`  [fail] ${row.row_key} — ${err instanceof Error ? err.message : String(err)}`);
             failed++;
         }
     }
@@ -181,7 +196,11 @@ async function main() {
     if (!isNeonConfigured()) {
         throw new Error('DATABASE_URL is not set. Use `migrate:avatars:prod`, or export it yourself.');
     }
-    if (!isR2Configured()) {
+    // Only the real run writes objects. A dry run reads rows and prints the URLs
+    // it *would* produce, and `publicUrl()` needs no credential — so requiring
+    // one here would make the audit unrunnable by anyone who cannot write to the
+    // bucket, which is exactly backwards.
+    if (!DRY_RUN && !isR2Configured()) {
         throw new Error('R2 is not configured. Set R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY.');
     }
     if (!process.env.AVATAR_PUBLIC_BASE_URL) {

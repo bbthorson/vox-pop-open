@@ -52,6 +52,26 @@
  * `DATABASE_URL` or R2 credential now throws loudly from
  * `selectStagedAudioStore` on the first request that needs one.
  *
+ * ## Two entry points, not one
+ *
+ * `fetch` is the obvious one. `scheduled` is the one that was nearly missed:
+ * the BFF has a **second** caller that is not a client at all — a 10-minute
+ * reconciliation sweep that re-attempts replies stuck at `aiStatus: 'pending'`.
+ * On Cloud Run that was a Cloud Scheduler job POSTing to
+ * `/api/v1/system/enrichment/sweep`, which is invisible from the code: nothing
+ * in the repo referenced the schedule, and the route looks like any other
+ * system endpoint.
+ *
+ * That matters more than its size suggests. The create-seam trigger sees
+ * `pending` almost every time, so **without the sweep essentially nothing gets
+ * scored** — and it fails silently, because it is background work with no user
+ * waiting on it. Porting only `fetch` and deleting the Cloud Run service would
+ * have stopped enrichment with nothing to say so.
+ *
+ * It is a Cron Trigger here rather than a repointed Cloud Scheduler job because
+ * the point of the migration is to stop depending on Google, and a scheduler
+ * left behind in GCP is the whole dependency for the sake of one cron line.
+ *
  * ## Bindings
  *
  * None. Postgres is reached over HTTPS (Neon), R2 over its S3 API, Antiphony
@@ -60,7 +80,34 @@
  */
 
 import { app as createApp } from './app.js';
+import { runEnrichmentSweep } from './lib/enrichment-sweep.js';
+import { logger } from './lib/logger.js';
 
 const app = createApp();
 
-export default app;
+export default {
+    fetch: app.fetch,
+
+    /**
+     * The reconciliation sweep. Schedule lives in `wrangler.jsonc`'s `triggers`.
+     *
+     * Calls `runEnrichmentSweep` directly rather than issuing a request to our
+     * own `/system/enrichment/sweep` route. A self-request would need the
+     * system-auth secret purely to authenticate to itself, and the point of that
+     * gate is to keep *outside* callers out — the cron is already inside.
+     *
+     * Awaited, not `waitUntil`-ed: a scheduled invocation that returns before
+     * its work completes can be torn down mid-pass, and the sweep is the thing
+     * that must actually finish. Errors are caught and logged rather than
+     * thrown, because an uncaught throw here is recorded by Cloudflare but says
+     * nothing about which pass failed or how far it got.
+     */
+    async scheduled(): Promise<void> {
+        try {
+            const result = await runEnrichmentSweep();
+            logger.info({ ...result }, '[cron] enrichment sweep complete');
+        } catch (err) {
+            logger.error({ err }, '[cron] enrichment sweep failed');
+        }
+    },
+};
