@@ -93,10 +93,21 @@
         // service's value; keep the two in step until that service is retired.
         "ALLOWED_ORIGINS": "https://voxpop.audio,https://inbox.voxpop.audio,https://embed.voxpop.audio,http://localhost:9002,http://localhost:3002,http://localhost:5173",
 
-        // The ffmpeg transcoder (apps/audio-rendition on Cloud Run). Still the
-        // fallback for a source Antiphony cannot serve a rendition for; see
-        // apps/telephony/wrangler.jsonc for the full story on the flag below.
-        "AUDIO_RENDITION_FUNCTION_URL": "https://vox-pop-audio-rendition-sfvude7xuq-uk.a.run.app",
+        // Antiphony serves mp3 renditions from `?format=mp3`. This used to be a
+        // flag with a fallback: `AUDIO_RENDITION_FUNCTION_URL` pointed at
+        // `apps/audio-rendition` on Cloud Run for any source Antiphony could not
+        // serve. That service is **deleted**, and the var with it.
+        //
+        // Removing it is not a loss of capability, because the fallback was
+        // already unreachable in practice — its last successful request was
+        // 2026-08-16, and `lib/audio-rendition.ts` is written for exactly this
+        // end state: with no legacy provider configured, an Antiphony source
+        // still gets its rendition and a legacy signed-GCS source degrades to
+        // `original` rather than erroring. Its tests call that "the end state
+        // after step 4f deletes apps/audio-rendition".
+        //
+        // The flag stays because it is what selects Antiphony. Only the exact
+        // string "true" counts — a half-set flag must not half-cut-over.
         "ANTIPHONY_RENDITIONS": "true",
 
         // ── R2 ────────────────────────────────────────────────────────────────

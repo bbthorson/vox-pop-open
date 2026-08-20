@@ -341,7 +341,7 @@
   surfaces:
     - packages/shared/types/records.ts
     - apps/vox-pop-api/src/adapters/inbound/rest/system-users.ts
-    - apps/vox-pop-api/src/adapters/outbound/firebase/user-identity-write.ts
+    - apps/vox-pop-api/src/adapters/outbound/postgres/user-identity-write.ts
     - scripts/grant-tier.mjs
   status: building
   paid: false
