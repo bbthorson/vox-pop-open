@@ -23,8 +23,9 @@
  *     Twilio-credentials path stays obvious to readers.
  *
  *   - `ANTIPHONY_RENDITIONS` — `true` to fetch mp3 renditions from Antiphony's
- *     own audio route instead of `apps/audio-rendition`. **Unset by default**,
- *     and unsetting it is the rollback. See `buildRenditionUrl`.
+ *     own audio route. Once a cutover flag away from `apps/audio-rendition`;
+ *     that service is deleted, so it is now the on/off switch for `<Play>` audio
+ *     altogether. See `buildRenditionUrl`.
  */
 
 /**
@@ -105,44 +106,22 @@ export function parseBaseUrlList(raw: string | undefined): string[] {
 }
 
 /**
- * The service that transcodes prompt audio to mp3 — `apps/audio-rendition`, a
- * Hono service on Cloud Run in us-east4, also used by the BFF's reply-download
- * route.
+ * Whether Antiphony serves renditions off its own audio route.
  *
- * The env var is still named `…_FUNCTION_URL` because it predates that
- * extraction: this pointed at the `telephonyAudio` Cloud Function until
- * 2026-08-15, when both were repointed and `functions/` was deleted (migration
- * spec Phase A step 3). The name was left alone deliberately so the cutover was
- * a value change rather than a rename — see § 9, which is emphatic that the
- * endpoint's deployed name is its contract.
+ * This began as the cutover flag for moving off `apps/audio-rendition` — a Hono
+ * transcoder on Cloud Run in this repo, reached through
+ * `TELEPHONY_AUDIO_FUNCTION_URL`. The cutover was flipped on 2026-08-19 and the
+ * service has since been deleted (it moved to Antiphony, which adopted the same
+ * transcode service), so both that var and its accessor are gone.
  *
- * Returns null when unset rather than throwing: without a rendition service the
- * IVR speaks the prompt title instead of playing its audio, which is a degraded
- * call, not a broken one. A hard throw here would take down every inbound call
- * over a missing optional dependency.
- */
-function getRenditionServiceUrl(): string | null {
-    const v = process.env.TELEPHONY_AUDIO_FUNCTION_URL;
-    if (!v || v.trim().length === 0) return null;
-    return v.replace(/\/$/, '');
-}
-
-/**
- * Whether Antiphony serves renditions itself, off its own audio route.
+ * What it means now is narrower and sharper: set, the IVR plays the reply's
+ * audio; unset, `buildRenditionUrl` returns null and the IVR falls back to TTS
+ * reading the prompt title. That is a degraded call rather than a broken one,
+ * which is why nothing here throws.
  *
- * The cutover flag for moving off `apps/audio-rendition`. Unset, nothing
- * changes — which is the point: this lands dark, and turning it on is one
- * variable, reversible by unsetting it. Same shape as the repointing in
- * migration spec Phase A step 3, and for the same reason: the callers here are
- * live Twilio `<Play>` fetches, so the cutover has to be a value change with a
- * one-step undo rather than a deploy.
- *
- * **Do not set this until Antiphony can actually serve `?format=mp3`.** That
- * needs its Worker deployed (it currently serves an older Cloud Run revision
- * with no `format` support at all), its transcode service deployed, and — per
- * `specs/cloudflare-migration.md` § Open questions in that repo — the IP-keyed
- * rate limit on its audio route resolved. Twilio fetches from a small pool of
- * addresses, so every concurrent call would share a handful of buckets.
+ * ⚠️ It is no longer a one-variable rollback. It lives in a committed
+ * wrangler.jsonc, and there is no second provider behind it — see that file's
+ * note, which budgets for a commit and a deploy on a live call path.
  */
 function antiphonyServesRenditions(): boolean {
     return process.env.ANTIPHONY_RENDITIONS === 'true';
@@ -189,22 +168,26 @@ export function antiphonyRenditionUrl(sourceAudioUrl: string, format = 'mp3'): s
 }
 
 /**
- * The rendition URL Twilio should fetch for a given source blob URL.
+ * The rendition URL Twilio should fetch for a given source blob URL, or null
+ * when there is none to fetch.
  *
- * Prefers Antiphony's own `?format=` when this deployment has opted in AND the
- * source is one of its proxy URLs; otherwise the standalone rendition service,
- * which is the behaviour every deployment gets today.
+ * Null has two causes, and the IVR treats them the same — speak the title
+ * instead of playing audio:
+ *
+ *   - the flag is unset; or
+ *   - the source is not an Antiphony audio-proxy URL, which is the legacy
+ *     signed-GCS case. This used to fall *through* to `apps/audio-rendition`;
+ *     with that service deleted there is nothing behind it. No capability is
+ *     lost, because that fallback was already broken for this shape —
+ *     `parseSourceUrl` allowlisted `storage.googleapis.com`, so an Antiphony
+ *     proxy URL got a `400 [audioRendition] rejected source` (reproduced
+ *     2026-08-19). It was unreachable on the happy path, not working.
+ *
+ * Returning null rather than the raw webm is deliberate: Twilio cannot decode
+ * opus and does not say so — it plays roughly a minute of static and reports
+ * success — which is what `isTwilioPlayable` exists to prevent.
  */
 export function buildRenditionUrl(sourceAudioUrl: string): string | null {
-    if (antiphonyServesRenditions()) {
-        const direct = antiphonyRenditionUrl(sourceAudioUrl);
-        // Falls through rather than returning null: a source Antiphony cannot
-        // serve a rendition for is exactly when the old service is still worth
-        // asking, and it is still deployed.
-        if (direct) return direct;
-    }
-
-    const base = getRenditionServiceUrl();
-    if (!base) return null;
-    return `${base}?src=${encodeURIComponent(sourceAudioUrl)}`;
+    if (!antiphonyServesRenditions()) return null;
+    return antiphonyRenditionUrl(sourceAudioUrl);
 }

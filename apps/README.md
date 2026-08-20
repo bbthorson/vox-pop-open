@@ -20,18 +20,25 @@ app-layer side of that boundary. See `specs/architecture.md` for the full topolo
 | [embed](./embed) | Vite dev server | Cloudflare Pages (project `vox-pop-embed`, `apps/embed/wrangler.jsonc`) | **Voice Recorder Widget (Vite)**: embedded iframe recorder injected on third-party sites for anonymous recording. The cookie-less, frame-anywhere counterpart to apps/public — never add frame headers here. |
 | [telephony](./telephony) | `8080` default — override (`PORT=8081`), the Firestore emulator owns 8080 | Cloudflare Worker `telephony.voxpop.audio` — Cloud Run retired 2026-08-19 (`vox-pop-telephony`, us-east4, `.github/workflows/deploy-telephony.yml` + root `Dockerfile.telephony`) | **Twilio/SIP connector (Hono)**: IVR call flow (the owner's prompt audio greets the caller), voicemail-to-reply ingestion via the BFF's system routes, call forwarding, dedicated numbers, SMS invites. |
 | [mobile](./mobile) | Expo (Metro) | EAS build → Play Store (Android-first) | **Consumer call-app (Expo/CNG)**: the "phone + contacts replacement" — async voicemail + a self-grooming contacts CRM. Local-first **op-sqlite** core (FTS5) + outbox/reconcile sync; pure HTTP client of the BFF + telephony. **Phase-0 greenfield scaffold** (§ 10 of `specs/future/mobile-app.md`); sync flush/pull, contact import, and audio playback still to be wired. Ships under its own brand (config layer). |
-| [audio-rendition](./audio-rendition) | `8080` | Cloudflare Worker `telephony.voxpop.audio` — Cloud Run retired 2026-08-19 (`vox-pop-audio-rendition`, us-east4, `.github/workflows/deploy-audio-rendition.yml` + root `Dockerfile.audio-rendition`) | **webm/opus → mp3 transcoder (Hono)**: serves Twilio's `<Play>` and the creator download path, cached by content address. **The one service that deliberately stays on Google Cloud** — it spawns ffmpeg, which no Workers runtime can do (`specs/future/cloudflare-migration.md` § 9). Has no workspace dependencies, on purpose. |
 
 **`functions/` is gone** — deleted 2026-08-15 with `deploy-functions.yml` and the `functions`
 stanza in `firebase.json` (Phase A step 3 of `specs/future/cloudflare-migration.md`). Its last
-inhabitant, the `audioRendition`/`telephonyAudio` HTTP export, is `apps/audio-rendition` above;
+inhabitant, the `audioRendition`/`telephonyAudio` HTTP export, became `apps/audio-rendition`;
 all four consumers were repointed before the source came out.
 
-The deployed `telephonyAudio` function was deleted the same day, so **`gcloud functions list`
-returns zero items** and every Cloud Run service in the project is now in us-east4. Rollback is
-therefore redeploying `apps/audio-rendition`, not repointing env vars. Note its ffmpeg path has
-only ever served cache hits — the first real inbound call is what proves a transcode. See
-`apps/audio-rendition/README.md` § Cutover.
+**`apps/audio-rendition` is gone too** — the webm/opus → mp3 transcoder, and the last service
+deliberately left on Google Cloud because it spawns ffmpeg. It **moved to Antiphony**, which
+adopted the same transcode service and now serves renditions from its own audio route as
+`?format=mp3`. The Cloud Run service was deleted 2026-08-19 and the app deleted from this repo
+in #914, along with `AUDIO_RENDITION_FUNCTION_URL` and telephony's
+`TELEPHONY_AUDIO_FUNCTION_URL`. Both callers — telephony's `<Play>` and the BFF's creator
+download — now go straight to Antiphony, selected by `ANTIPHONY_RENDITIONS`. There is no
+fallback provider left, so a legacy signed-GCS source degrades to the original blob rather than
+transcoding.
+
+That also settles the ffmpeg question `specs/future/cloudflare-migration.md` § 9 raised: nothing
+in this repo needs a runtime that can spawn a subprocess, because the transcode is somebody
+else's service now.
 
 Async AI enrichment (transcription, summarization, scoring) does **not** live there any more — it
 runs in the BFF (`apps/vox-pop-api`) against Gemini.

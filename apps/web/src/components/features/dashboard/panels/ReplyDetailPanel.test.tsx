@@ -83,7 +83,7 @@ describe('ReplyDetailPanel download', () => {
 
     it('navigates to the resolved rendition URL under the resolved filename', async () => {
         getData.mockResolvedValue({
-            url: 'https://fn.example/audioRendition?src=x&filename=y',
+            url: 'https://api.example/api/v1/media/tok_abc123',
             filename: 'my-show-scary-alice.mp3',
             format: 'mp3',
         });
@@ -96,7 +96,7 @@ describe('ReplyDetailPanel download', () => {
         expect(getData).toHaveBeenCalledWith('/replies/r-1/download');
 
         const anchor = click.mock.instances[0] as HTMLAnchorElement;
-        expect(anchor.href).toBe('https://fn.example/audioRendition?src=x&filename=y');
+        expect(anchor.href).toBe('https://api.example/api/v1/media/tok_abc123');
         expect(anchor.download).toBe('my-show-scary-alice.mp3');
     });
 

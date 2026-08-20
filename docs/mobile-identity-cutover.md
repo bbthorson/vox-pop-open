@@ -123,7 +123,7 @@ for a phone:
   `vps_`'s 30 days is the closest thing we already ship.
 - **Reuse detection is hostile to an offline-first client.** Rotation revokes the
   whole family on a replayed token, with a 30-second grace window for honest
-  racing clients ([refresh-tokens.ts § Rotation](../apps/vox-pop-api/src/adapters/outbound/firebase/refresh-tokens.ts)).
+  racing clients (`refresh-tokens.ts` § Rotation — the Firebase adapter was deleted in #912; the behaviour now lives in the Postgres port).
   apps/mobile is precisely the racing client: op-sqlite outbox flush, a pull, a
   React Query refetch and a push-token sync can all fire on resume, from a device
   that just changed networks. A grace window tuned for browser prefetch is not a

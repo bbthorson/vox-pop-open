@@ -11,7 +11,7 @@ last_validated: 2026-07-28
 
 ## 1. The problem
 
-`ensureUserForPhone` ([`user-identity-write.ts:113`](../../apps/vox-pop-api/src/adapters/outbound/firebase/user-identity-write.ts))
+`ensureUserForPhone` (`user-identity-write.ts:113` — the Firebase adapter was deleted in #912; the find-or-create now lives in the Postgres port)
 is a find-or-create. Every caller-ID voicemail mints a real Firebase uid and
 seeds a stub `users/{uid}` doc with **`handle: ''`** and no `displayName`. Those
 stubs become distinct People rows through the write-time projection

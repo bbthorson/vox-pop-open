@@ -127,14 +127,13 @@ app.openapi(streamRoute, async (c) => {
     const sourceUrl = ctx.target.embed?.url;
     if (!sourceUrl) return notFound();
 
-    // The filename rides on the token (signed, so it cannot be tampered with)
-    // rather than being recomposed here — recomposing would cost the two profile
-    // reads the resolve route already paid for, to arrive at the same string.
-    const renditionUrl = buildRenditionDownloadUrl(sourceUrl, claims.filename);
+    const renditionUrl = buildRenditionDownloadUrl(sourceUrl);
     if (!renditionUrl) {
         // The resolve route probes before minting a token, so reaching here means
-        // the rendition provider was configured then and is not now.
-        logger.error({ postId: claims.postId }, '[media] no rendition provider configured');
+        // either the flag was set then and is not now, or this is a legacy
+        // signed-GCS source that Antiphony will not serve. There is no second
+        // provider to try since `apps/audio-rendition` was deleted.
+        logger.error({ postId: claims.postId }, '[media] no rendition available for this source');
         return notFound();
     }
 
@@ -163,6 +162,9 @@ app.openapi(streamRoute, async (c) => {
     // `Cache-Control: immutable` is wrong for a response addressed by a
     // short-lived credential.
     c.header('Content-Type', 'audio/mpeg');
+    // The filename rides on the token (signed, so it cannot be tampered with)
+    // rather than being recomposed here — recomposing would cost the two profile
+    // reads the resolve route already paid for, to arrive at the same string.
     c.header('Content-Disposition', buildContentDisposition(claims.filename));
     c.header('X-Content-Type-Options', 'nosniff');
     // The bytes are immutable but the URL is a credential, so nothing shared may

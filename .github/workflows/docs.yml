@@ -1,0 +1,80 @@
+name: Docs
+
+# The markdown link check, and nothing else.
+#
+# ## Why this is its own workflow
+#
+# ci.yml now skips markdown-only commits (see its `paths-ignore` note: 6 of the
+# last 25 merges to master changed nothing but prose, at ~12 billed minutes
+# each). That would have taken the link checker with it — `npm run lint` calls
+# `lint:docs` → `scripts/check-markdown-links.mjs`, and it is the ONLY thing in
+# CI that reads a `.md` file.
+#
+# So it moves here, where it costs about a minute instead of twelve.
+#
+# ## No `npm ci`, deliberately
+#
+# `check-markdown-links.mjs` imports `fs` and `path` and nothing else — verified
+# by running it against a tree with `node_modules` moved aside. The install is
+# the expensive part of every other job in this repo; this job skips it entirely
+# and is checkout + one `node` invocation.
+#
+# Do not "helpfully" add `npm ci` here. If the checker ever grows a dependency,
+# that is the moment to reconsider whether it should — a link checker that needs
+# a 2500-package install is a link checker worth rewriting.
+#
+# ## Why the trigger is `**/*.md` and not `docs/**`
+#
+# Two reasons, and they point in opposite directions:
+#
+#   - NARROWER than `docs/**`: `docs/features.yaml` is not prose. It is parsed by
+#     packages/shared/types/features.test.ts, which belongs in the real suite.
+#     ci.yml's `paths-ignore` makes the same distinction — keep the two in sync.
+#
+#   - WIDER than `docs/`: the links this checks live in docs/ and specs/ but
+#     POINT at files all over the tree. The 10 broken links found on master on
+#     2026-08-20 were not caused by editing docs at all — #912 and #914 deleted
+#     the code the docs referenced. A markdown file deleted anywhere (say an
+#     `apps/*/README.md`) can break a link in specs/, so any `.md` change
+#     anywhere re-runs this.
+#
+# Code-only commits are still covered: they run ci.yml, whose `npm run lint`
+# includes `lint:docs`. Between the two triggers every commit is checked by
+# exactly one of them, and commits touching both run both.
+
+on:
+  push:
+    branches: [ "master" ]
+    paths:
+      - '**/*.md'
+      - 'scripts/check-markdown-links.mjs'
+      - '.github/workflows/docs.yml'
+  pull_request:
+    branches: [ "master" ]
+    paths:
+      - '**/*.md'
+      - 'scripts/check-markdown-links.mjs'
+      - '.github/workflows/docs.yml'
+
+# Same reasoning as ci.yml: cancel superseded PR runs, never cancel a master run.
+concurrency:
+  group: docs-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  links:
+    name: Check markdown links
+    runs-on: ubuntu-latest
+
+    # Generous for a job whose real cost is a checkout. A ceiling on pathology,
+    # not a budget — see the longer note in ci.yml.
+    timeout-minutes: 5
+
+    steps:
+    - uses: actions/checkout@v4
+
+    # No setup-node: ubuntu-latest ships a Node new enough for an ESM script
+    # that imports only `fs` and `path`, and `actions/setup-node` without a
+    # lockfile cache to hit is pure overhead here.
+    - name: Check markdown links
+      run: node scripts/check-markdown-links.mjs

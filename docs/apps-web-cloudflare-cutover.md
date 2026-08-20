@@ -580,7 +580,7 @@ the backend is already gone, so nothing below is load-bearing.
 
 - [x] Delete the App Hosting backend `vox-pop`
 - [x] Delete `apphosting.yaml`, `apphosting.web.yaml`, and `apphosting.emulator.yaml`
-- [x] Remove both `apphosting` blocks from [`firebase.json`](../firebase.json) (the backend list *and* the emulator stanza)
+- [x] Remove both `apphosting` blocks from `firebase.json` (the backend list *and* the emulator stanza) — the file itself was deleted with the rest of GCP in #914
 - [x] Delete `apps/web/src/scripts/sync-secrets.js` — it shelled out to `firebase apphosting:secrets:access`
 - [x] Delete the App Hosting build step from [`ci.yml`](../.github/workflows/ci.yml)
 - [x] Drop the dead `*.hosted.app` origins from [`cors.json`](../cors.json) and telephony's `ALLOWED_ORIGINS`

@@ -13,19 +13,20 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
  * property for the IVR's copy of this logic (PR #896).
  */
 
-const { antiphonyServesRenditions, antiphonyRenditionUrl, buildRenditionDownloadUrl, getRenditionServiceUrl } =
+const { antiphonyServesRenditions, antiphonyRenditionUrl, buildRenditionDownloadUrl } =
     await import('./audio-rendition.js');
 
 const ANTIPHONY_PROXY = 'https://api.antiphony.dev/api/v1/audio?url=blobs%2Fvoxpop%2Fbafkreiabc';
 const SIGNED_GCS =
     'https://storage.googleapis.com/antiphony-core.firebasestorage.app/blobs/voxpop/bafkreiabc?X-Goog-Signature=abc';
 
-const FILENAME = 'my-show-prompt-alice.mp3';
-
 const originalEnv = { ...process.env };
 
 beforeEach(() => {
-    process.env.AUDIO_RENDITION_FUNCTION_URL = 'https://fn.example/audioRendition';
+    // `AUDIO_RENDITION_FUNCTION_URL` was seeded here until `apps/audio-rendition`
+    // was deleted. Nothing reads it now; a leftover value in a developer's shell
+    // must not resurrect a provider that no longer exists.
+    delete process.env.AUDIO_RENDITION_FUNCTION_URL;
     delete process.env.ANTIPHONY_RENDITIONS;
 });
 
@@ -90,50 +91,44 @@ describe('antiphonyRenditionUrl', () => {
 });
 
 describe('buildRenditionDownloadUrl', () => {
-    it('uses the standalone service by default', () => {
-        expect(buildRenditionDownloadUrl(ANTIPHONY_PROXY, FILENAME)).toBe(
-            `https://fn.example/audioRendition?src=${encodeURIComponent(ANTIPHONY_PROXY)}` +
-                `&filename=${encodeURIComponent(FILENAME)}`,
-        );
+    it('serves nothing while the flag is unset', () => {
+        // The flag is no longer a chooser between two providers — it is the only
+        // switch. Unset means no rendition at all, and the download degrades to
+        // the raw stored blob rather than 500ing.
+        expect(buildRenditionDownloadUrl(ANTIPHONY_PROXY)).toBeNull();
+        expect(buildRenditionDownloadUrl(SIGNED_GCS)).toBeNull();
     });
 
-    it('prefers Antiphony once the flag is set', () => {
+    it('returns Antiphony\'s URL once the flag is set', () => {
         process.env.ANTIPHONY_RENDITIONS = 'true';
-        const url = buildRenditionDownloadUrl(ANTIPHONY_PROXY, FILENAME);
+        const url = buildRenditionDownloadUrl(ANTIPHONY_PROXY);
         expect(url).toContain('api.antiphony.dev');
         expect(url).toContain('format=mp3');
         // Antiphony sets no `Content-Disposition`, so there is no filename to
-        // send it — the BFF's media route owns that header now.
+        // send it — the BFF's media route owns that header now, which is why
+        // this function no longer takes one.
         expect(url).not.toContain('filename');
     });
 
-    it('falls THROUGH to the old service for a source Antiphony cannot serve', () => {
-        // Not null: an older record carrying a signed storage URL is exactly when
-        // the old service is still worth asking, and it is still deployed.
+    it('returns null for a source Antiphony cannot serve, rather than falling through', () => {
+        // This is the behaviour change from deleting `apps/audio-rendition`.
+        // A legacy record carrying a signed storage URL used to fall THROUGH to
+        // that service; there is nothing to fall through to now, so it degrades
+        // to `original`. Serving the webm under an `.mp3` name would be worse.
         process.env.ANTIPHONY_RENDITIONS = 'true';
-        const url = buildRenditionDownloadUrl(SIGNED_GCS, FILENAME);
-        expect(url).toContain('fn.example/audioRendition');
-        expect(url).toContain(encodeURIComponent(SIGNED_GCS));
+        expect(buildRenditionDownloadUrl(SIGNED_GCS)).toBeNull();
     });
 
-    it('returns null when no provider is configured at all', () => {
-        // Which is how the download degrades to `original` rather than 500ing on
-        // a missing optional dependency.
-        delete process.env.AUDIO_RENDITION_FUNCTION_URL;
-        expect(getRenditionServiceUrl()).toBeNull();
-        expect(buildRenditionDownloadUrl(SIGNED_GCS, FILENAME)).toBeNull();
-    });
+    it('ignores a stale AUDIO_RENDITION_FUNCTION_URL in the environment', () => {
+        // The deleted service's var. If it is still set somewhere — a stale
+        // wrangler entry, a developer's shell — it must have no effect at all,
+        // because the host it names is gone and a URL pointing there would fail
+        // the probe on every download instead of degrading cleanly.
+        process.env.AUDIO_RENDITION_FUNCTION_URL = 'https://fn.example/audioRendition';
+        expect(buildRenditionDownloadUrl(SIGNED_GCS)).toBeNull();
 
-    it('still serves Antiphony sources with the old service unconfigured', () => {
-        // The end state after step 4f deletes `apps/audio-rendition`.
-        delete process.env.AUDIO_RENDITION_FUNCTION_URL;
         process.env.ANTIPHONY_RENDITIONS = 'true';
-        expect(buildRenditionDownloadUrl(ANTIPHONY_PROXY, FILENAME)).toContain('format=mp3');
-        expect(buildRenditionDownloadUrl(SIGNED_GCS, FILENAME)).toBeNull();
-    });
-
-    it('strips trailing slashes off the configured base', () => {
-        process.env.AUDIO_RENDITION_FUNCTION_URL = 'https://fn.example/audioRendition///';
-        expect(buildRenditionDownloadUrl(SIGNED_GCS, FILENAME)).toContain('https://fn.example/audioRendition?src=');
+        expect(buildRenditionDownloadUrl(ANTIPHONY_PROXY)).toContain('api.antiphony.dev');
+        expect(buildRenditionDownloadUrl(SIGNED_GCS)).toBeNull();
     });
 });

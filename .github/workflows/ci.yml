@@ -1,10 +1,36 @@
 name: CI
 
+# Prose changes do not need lint, typecheck, tests, or two production builds.
+#
+# Measured on the last 25 first-parent merges to master: 6 of them changed
+# NOTHING but markdown. A run bills ~12 minutes (8.9 for `build` + 3.0 for
+# `cloudflare-web-build` — GitHub bills each job separately and rounds each up
+# to the minute), so this drops roughly a quarter of merge runs to zero, plus
+# the PR runs behind them. It costs nothing to skip: no job below reads a `.md`
+# file except the link checker, which now has its own workflow (docs.yml) that
+# runs without an `npm ci` at all.
+#
+# ⚠️ THE FILTER IS MARKDOWN-ONLY, AND DELIBERATELY NOT `docs/**`.
+# `docs/features.yaml` lives under docs/ and is READ BY A TEST —
+# packages/shared/types/features.test.ts parses it and asserts every path it
+# cites still exists. Ignoring `docs/**` would let a features.yaml edit skip the
+# one check that validates it, which is exactly the rot that guard exists to
+# catch (see #914's commit message, where it caught a path deleted in #912).
+# Ignore prose. Never ignore data.
+#
+# `paths-ignore` skips the run only when EVERY changed file matches, so a commit
+# touching code and docs together still runs the full suite.
 on:
   push:
     branches: [ "master" ]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/ux-audit-2026-06/**'
   pull_request:
     branches: [ "master" ]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/ux-audit-2026-06/**'
 
 # Stop paying for runs nobody will read.
 #
@@ -72,11 +98,12 @@ jobs:
     # consecutive merges while CI stayed green the whole time. Production ran a
     # build from before #825 for that entire window.
     #
-    # The ordering is the whole point. `pretypecheck` and `pretest` both run
-    # `build:packages`, so once either has run, `packages/*/dist` exists and a
-    # build check below them would pass even with the dependency genuinely
-    # unbuildable from a clean checkout. Run from a bare `npm ci` these mirror
-    # what the deploys actually do:
+    # The ordering is the whole point. `pretypecheck` runs `build:packages`, so
+    # once the Typecheck step has run, `packages/*/dist` exists and a build check
+    # below it would pass even with the dependency genuinely unbuildable from a
+    # clean checkout. (`pretest` runs the same command, which is why the test
+    # step below passes `--ignore-scripts` — see the note there.) Run from a bare
+    # `npm ci` these mirror what the deploys actually do:
     #
     #   - BFF first, with no dist anywhere: wrangler bundles the workspace from
     #     SOURCE via tsconfig path aliases, so a bare import with no matching
@@ -114,8 +141,28 @@ jobs:
 
     # Runs every workspace suite, not just apps/web. Before this, 8 of the 9
     # suites in the monorepo — including all 529 BFF tests — were invisible to CI.
+    #
+    # `--ignore-scripts` SKIPS `pretest`, and that is the entire point: `pretest`
+    # and `pretypecheck` are the same command (`build:packages`), so without this
+    # every run builds the five workspace packages TWICE — ~30s of runner time
+    # for a byte-identical result. The `Typecheck` step above already ran it, so
+    # `packages/*/dist` is present and current by the time this line runs.
+    #
+    # Two things this depends on, both true today and both worth re-checking if
+    # you move steps around:
+    #   1. Typecheck MUST stay above this. Reorder them and the suite runs
+    #      against stale or missing `dist/`, which fails as a confusing import
+    #      error rather than an honest one.
+    #   2. npm propagates `--ignore-scripts` to the child `npm run test
+    #      --workspaces` invocations, so a `pretest` added to any WORKSPACE
+    #      would be silently skipped too. No workspace has one (verified). If
+    #      one is ever added, run it explicitly here rather than dropping this
+    #      flag and paying for the double build again.
+    #
+    # The package.json hooks are deliberately left alone: they are what makes a
+    # bare `npm test` work from a clean tree locally, which is worth keeping.
     - name: Run Tests
-      run: npm test
+      run: npm run test --ignore-scripts
 
     # The BFF's OpenAPI document is generated from its Zod route definitions and
     # committed at apps/vox-pop-api/openapi.json, so a contract change shows up
@@ -219,15 +266,64 @@ jobs:
     timeout-minutes: 20
 
     steps:
+    # fetch-depth: 2 is what the filter below needs and all it needs — one
+    # parent, not the whole history.
     - uses: actions/checkout@v4
+      with:
+        fetch-depth: 2
+
+    # Nothing this job builds can change unless apps/web or a workspace package
+    # changed, so on every other commit it is 3.0 billed minutes spent to
+    # rebuild a byte-identical bundle. Measured on the last 25 merges to master,
+    # only 6 touched either path — this skips the other 19, which is the widest
+    # of the savings here even though each one is smaller than a full CI skip.
+    # A skipped run still bills ~1 minute for checkout and the filter, so call
+    # it ~2 minutes saved on three-quarters of all runs.
+    #
+    # A STEP-LEVEL guard rather than a `paths:` trigger, because `paths:` is
+    # workflow-scoped and this job shares a workflow with `build`, which must
+    # keep running on everything. Splitting it into its own workflow file would
+    # path-filter for free, but deploy-workers.yml gates on `workflows: ["CI"]`
+    # via workflow_run — moving this out would quietly drop it from that gate.
+    # One workflow, one conclusion, one gate.
+    #
+    # The job still runs and still reports success when it skips: a required
+    # check that vanishes is a check nobody notices is gone.
+    #
+    # `HEAD^..HEAD` is the same first-parent idiom deploy-workers.yml uses. For
+    # a push to master HEAD is the merge/squash commit, so HEAD^ is
+    # master-before-the-merge. For a pull_request the checked-out ref is
+    # `refs/pull/N/merge`, whose first parent is the base — so the diff is the
+    # PR's own changes in both cases. If the parent is unreachable we BUILD,
+    # because a skipped build that reports success is the one outcome worth
+    # paying to avoid.
+    - name: Does this commit touch apps/web or packages?
+      id: filter
+      run: |
+        if ! git rev-parse -q --verify "HEAD^" >/dev/null; then
+          echo "No reachable parent — building rather than guessing."
+          echo "web=true" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        CHANGED=$(git diff --name-only HEAD^ HEAD)
+        echo "Changed files:"
+        echo "$CHANGED"
+        if echo "$CHANGED" | grep -qE '^(apps/web/|packages/|\.github/workflows/ci\.yml$)'; then
+          echo "web=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "web=false" >> "$GITHUB_OUTPUT"
+          echo "::notice::No apps/web or packages/ changes — skipping the OpenNext build."
+        fi
 
     - name: Use Node.js
+      if: steps.filter.outputs.web == 'true'
       uses: actions/setup-node@v4
       with:
         node-version: '22.x'
         cache: 'npm'
 
     - name: Install scoped to apps/web (what Workers Builds does)
+      if: steps.filter.outputs.web == 'true'
       run: npm ci --workspace=apps/web --include-workspace-root
 
     # `build:cf` = build:packages:web → next build → opennextjs-cloudflare build.
@@ -235,6 +331,7 @@ jobs:
     # makes the adapter fail with a bare ENOENT that names the symptom, not the
     # cause (runbook § 1c).
     - name: Build apps/web for Cloudflare (build:cf)
+      if: steps.filter.outputs.web == 'true'
       run: npm run build:cf -w @vox-pop/web
 
     # Bundles the Worker exactly as `wrangler deploy` would and stops before
@@ -246,6 +343,7 @@ jobs:
     # (verified against an empty HOME with no token). `wrangler` is a lockfile
     # dependency, so `npx` resolves it locally rather than downloading.
     - name: Validate the Worker bundle (wrangler deploy --dry-run)
+      if: steps.filter.outputs.web == 'true'
       run: npx wrangler deploy --dry-run
       working-directory: apps/web
       env:

@@ -11,11 +11,11 @@
  * ({@link buildAudioDownloadFilename}), then emits it as an attachment header
  * ({@link buildContentDisposition}) on the route that streams the bytes.
  *
- * `apps/audio-rendition` carries its own copy of the disposition builder rather
- * than importing this one — it is a standalone deployable with no
- * `@vox-pop/shared` dependency, and it is being retired (migration step 4f), so
- * the duplication has a fixed end date. Same reasoning as telephony mirroring
- * `buildRenditionUrl`.
+ * `apps/audio-rendition` carried its own copy of the disposition builder rather
+ * than importing this one — a standalone deployable with no `@vox-pop/shared`
+ * dependency. That duplication is **gone**: the service was retired (step 4f)
+ * and deleted from this repo, so this is the only copy. Same reasoning as
+ * telephony mirroring `buildRenditionUrl`.
  *
  * Everything here emits **ASCII only**. That is deliberate: the output crosses
  * an HTTP header, and an allowlist that cannot produce a quote, a backslash, a

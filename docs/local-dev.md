@@ -196,19 +196,22 @@ vox-pop-api --update-secrets=…`.
 
 ### Optional BFF vars
 
-- **`AUDIO_RENDITION_FUNCTION_URL`** — the deployed transcoder,
-  [`apps/audio-rendition`](../apps/audio-rendition) on Cloud Run. (The name still says
-  "function" because it predates the extraction from `functions/`, which was deleted
-  2026-08-15; the env var kept its name so the repoint was a value change, not a
-  rename.) Powers `GET /api/v1/replies/{id}/download`,
-  which serves a named mp3 instead of the raw webm blob. **Unset is a supported
-  state:** the route falls back to the stored blob URL (`format: 'original'`), so
-  reply downloads still work locally without deploying a function — they just
-  arrive as webm named after the content address. On Cloud Run this is set on the
-  service alongside the other env vars (see `.github/workflows/deploy-bff.yml`).
-  Telephony's own copy of the same URL is `TELEPHONY_AUDIO_FUNCTION_URL`. Both now
-  point at the `vox-pop-audio-rendition` Cloud Run service; the old
-  `audioRendition`/`telephonyAudio` function URLs are the rollback path only.
+- **`ANTIPHONY_RENDITIONS`** — `"true"` to serve mp3 renditions from Antiphony's
+  audio route (`?format=mp3`). Powers `GET /api/v1/replies/{id}/download`, which
+  serves a named mp3 instead of the raw webm blob, and telephony's `<Play>`
+  audio. Both deployables ship it as `"true"` in their `wrangler.jsonc`.
+
+  **Unset is a supported state:** the download route falls back to the stored
+  blob URL (`format: 'original'`), so reply downloads still work locally without
+  reaching Antiphony — they just arrive as webm named after the content address.
+
+  This used to be a chooser between two providers. `AUDIO_RENDITION_FUNCTION_URL`
+  (and telephony's `TELEPHONY_AUDIO_FUNCTION_URL`) pointed at
+  `apps/audio-rendition`, a Cloud Run transcoder in this repo, used whenever
+  Antiphony could not serve a source. **That service moved to Antiphony and was
+  deleted** (#914), and both vars went with it — nothing reads them now. So the
+  flag is an on/off switch, and a legacy signed-GCS source has nothing to fall
+  through to: it degrades to `original` rather than transcoding.
 
 - **`DATABASE_URL`** — the connection string
   (`apps/vox-pop-api/src/lib/neon.ts`). **Required** — the BFF refuses to boot

@@ -72,7 +72,7 @@ npm run seed:dev -w @vox-pop/api                # migrate + seed the local dev d
 |------|-----------|------|
 | **Platform** | Antiphony (`api.antiphony.dev`, **separate repo** `bbthorson/antiphony`) | Canonical audio posts/replies/blobs, the atproto lexicon layer. Called by the BFF over HTTP. Not in this repo. |
 | **App API (BFF)** | `apps/vox-pop-api/` (Hono on Cloud Run) | App-layer composition: owns Vox Pop app data + app-enrichment in Firebase, fronts the platform for canonical records. The single API origin for every client below. |
-| **Hosted** | `apps/telephony/` (**Cloudflare Worker**, `telephony.voxpop.audio`), `apps/audio-rendition/` (Cloud Run) | Channel adapters (SIP/telephony) and the ffmpeg transcoder. Telephony's Cloud Run service was **deleted 2026-08-19** — the Worker is the only thing Twilio reaches, and there is no rollback deployable. **`functions/` is gone** (deleted 2026-08-15); AI enrichment runs pull-first inside the BFF, and there are no Firestore triggers left. |
+| **Hosted** | `apps/telephony/` (**Cloudflare Worker**, `telephony.voxpop.audio`) | The SIP/telephony channel adapter. Its Cloud Run service was **deleted 2026-08-19** — the Worker is the only thing Twilio reaches, and there is no rollback deployable. **`functions/` is gone** (deleted 2026-08-15); AI enrichment runs pull-first inside the BFF, and there are no Firestore triggers left. **`apps/audio-rendition/` is gone too** — the ffmpeg transcoder moved to Antiphony, which serves mp3 renditions from its own audio route; nothing in this repo transcodes any more. |
 | **Clients** | `apps/web/`, `apps/public/` (absorbed the former `apps/marketing/` in #791), `apps/embed/`, `apps/mobile/` (Phase-0 scaffold) | UI surfaces; pure HTTP consumers of the BFF. |
 
 ### What belongs to Antiphony vs. to us
@@ -219,7 +219,7 @@ Read these architectural and setup documents to understand different parts of th
 *   **React & Next.js Patterns:** Read `specs/frontend-patterns.md`
 *   **Design System & Tailwind tokens:** Read `specs/design-system.md`
 *   **Public Page Styling (Editorial):** Read `specs/design-system-public.md`
-*   **Background Jobs & Triggers:** *(none — `functions/` was deleted 2026-08-15; the spec is archived at `specs/archive/cloud-functions.md`.)* Enrichment now runs pull-first inside the BFF (`apps/vox-pop-api/src/lib/reply-enrichment.ts`); the one HTTP endpoint that survived is `apps/audio-rendition/`.
+*   **Background Jobs & Triggers:** *(none — `functions/` was deleted 2026-08-15; the spec is archived at `specs/archive/cloud-functions.md`.)* Enrichment now runs pull-first inside the BFF (`apps/vox-pop-api/src/lib/reply-enrichment.ts`). The one HTTP endpoint that outlived it, `apps/audio-rendition/`, moved to Antiphony and was deleted in #914.
 *   **Testing Strategy (Emulators):** Read `specs/testing-strategy.md`
 *   **Monorepo Applications Catalog:** Read `apps/README.md`
 *   **AT Protocol Lexicons:** Read `lexicons/README.md`

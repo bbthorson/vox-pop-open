@@ -35,7 +35,9 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
 vi.mock('../../../lib/auth/session-verifier.js', () => ({ sessionVerifier: { verifyToken: vi.fn() } }));
 
 process.env.LOG_LEVEL = 'silent';
-process.env.AUDIO_RENDITION_FUNCTION_URL = 'https://fn.example/audioRendition';
+// The only rendition provider since `apps/audio-rendition` was deleted. This
+// used to set `AUDIO_RENDITION_FUNCTION_URL` instead.
+process.env.ANTIPHONY_RENDITIONS = 'true';
 
 const { app } = await import('../../../app.js');
 const { loadOwnedThreadContext } = await import('../../../lib/reply-ownership.js');
@@ -43,8 +45,9 @@ const { mintMediaToken } = await import('../../../lib/media-token.js');
 const { resolveReplierIdentities } = await import('../../../lib/reply-identity.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 
-const SOURCE_URL =
-    'https://storage.googleapis.com/antiphony-core.firebasestorage.app/blobs/voxpop/bafkreiaizikxqimn4f6c2zc6ei65u5fhqgagtjsxt42i6iyzyit5vd6obm?X-Goog-Signature=abc';
+// Antiphony's audio proxy — what `AudioEmbedView.url` has been since its
+// contract 0.5.0, and the only shape a rendition can be built from.
+const SOURCE_URL = 'https://api.antiphony.dev/api/v1/audio?url=blobs%2Fvoxpop%2Fbafkreiaizikxqimn4f6c2zc6ei65u5fhqgagtjsxt42i6iyzyit5vd6obm';
 
 const FILENAME = 'my-show-best-concert-ever-alice-bsky-social.mp3';
 
@@ -123,10 +126,10 @@ describe('GET /api/v1/media/{token}', () => {
     });
 
     it('sets its own headers rather than inheriting the upstream response', async () => {
-        // The old rendition service sets a `Content-Disposition` of its own, and
-        // both providers send `Cache-Control: immutable`. Neither may win: theirs
-        // carries a filename we no longer control, and `immutable` is wrong for a
-        // response addressed by a five-minute credential.
+        // `apps/audio-rendition` set a `Content-Disposition` of its own, and
+        // Antiphony sends `Cache-Control: immutable`. Neither may win: an
+        // upstream filename is one we no longer control, and `immutable` is
+        // wrong for a response addressed by a five-minute credential.
         vi.stubGlobal(
             'fetch',
             stubUpstream({
@@ -231,9 +234,11 @@ describe('GET /api/v1/media/{token}', () => {
     it('fetches the rendition, never the raw source blob', async () => {
         await fetchMedia(await validToken());
 
+        // `?format=mp3` appended to the proxy URL — an append, not a second
+        // service in the path, since `apps/audio-rendition` was deleted.
         const called = vi.mocked(global.fetch).mock.calls[0][0] as string;
-        expect(called).toContain('fn.example/audioRendition');
-        expect(called).toContain(encodeURIComponent(SOURCE_URL));
+        expect(called).toContain('api.antiphony.dev/api/v1/audio');
+        expect(called).toContain('format=mp3');
     });
 });
 

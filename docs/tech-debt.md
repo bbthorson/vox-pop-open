@@ -35,24 +35,32 @@ that the moment a batch of closes was left in place.
 > reason is a trap worth reading before any future Cloud Run env-var change — see
 > that row.
 >
-> 🟡 **Drift #9 — both halves now flipped, the second awaiting its deploy
-> (2026-08-19).** Named mp3 downloads **work** — `format: 'mp3'`, a real mp3,
-> filename applied — verified in production 2026-08-18 after Antiphony's transcode
-> service deployed and `ANTIPHONY_RENDITIONS=true` was set on `vox-pop-api`.
+> ✅ **Drift #9 — the provider it was about no longer exists (2026-08-20).**
+> Named mp3 downloads **work** — `format: 'mp3'`, a real mp3, filename applied —
+> verified in production 2026-08-18 after Antiphony's transcode service deployed
+> and `ANTIPHONY_RENDITIONS=true` was set on `vox-pop-api`.
 >
 > The **telephony** half was blocked on gate 2 — the IP-keyed rate limit on
 > Antiphony's audio route, which now governs an ffmpeg run and would have been
 > shared across Twilio's small IP pool. **Antiphony cleared it at the source:** the
 > route keys that limit on `(objectPath, format)` and puts a loose IP-keyed
 > aggregate (1200/min) above it, confirmed in the deployed sha `b119795`. So
-> `"ANTIPHONY_RENDITIONS": "true"` is now committed in
-> `apps/telephony/wrangler.jsonc`.
+> `"ANTIPHONY_RENDITIONS": "true"` is committed in `apps/telephony/wrangler.jsonc`
+> and deployed — `telephony.voxpop.audio/health` reports the master sha carrying it.
 >
-> **Not closed until a real call is placed.** This is a committed var, so it goes
-> live with the Worker deploy, not the merge — and the tell that it did *not* take
-> is a `HEAD → 400 [audioRendition] rejected source` in `vox-pop-audio-rendition`'s
-> logs, meaning the Worker is still asking the old provider. Rollback here is a
-> second commit and deploy, not one command.
+> **The row closes structurally rather than by observation.** `apps/audio-rendition`
+> and its Cloud Run service are **deleted** (#914, and the fallback plumbing removed
+> from both deployables on 2026-08-20), so the misbehaving allowlist this row is
+> about is gone, and there is no longer a provider to fall back *to*. The old tell —
+> `HEAD → 400 [audioRendition] rejected source` in that service's logs — can no
+> longer be emitted by anything.
+>
+> ⚠️ **What is still unobserved: a real inbound call playing the owner's audio.**
+> Every earlier status in this row that was stated rather than observed turned out
+> wrong twice, so this is worth saying plainly — the code path is now the only one
+> that exists, but nobody has heard it work. The new failure mode is not a fallback
+> to the wrong provider; it is `buildRenditionUrl` returning null and the IVR
+> speaking the title. Rollback is a second commit and deploy, not one command.
 >
 > Both were found while writing the 4f retirement runbook. #10 came from doing the
 > authenticated read that #9's write-up flagged as its one unverified link.
@@ -129,8 +137,8 @@ decisions** as of 2026-08-05 — the last one (bulk-export scope) was answered
    **no bulk-export code exists in this repo** despite the "in progress" note of
    2026-07-28 — no route on the BFF, no export UI in settings. So confirm where
    that work lives before starting **step 2, bulk export**. Step 3 is now two
-   small copy edits with different gates, one of which needs only the
-   `AUDIO_RENDITION_FUNCTION_URL` deploy step.
+   small copy edits with different gates; the rendition-deploy gate on the
+   first is long since satisfied (and its env var deleted).
    § Next 15 → 16 is also unblocked and self-contained — nothing gates it but
    the time to do a framework major. It is the only *security*-motivated row
    here, and the only audit finding left that touches a deployed artifact
@@ -303,7 +311,7 @@ this survived a day unnoticed.
 
 ⚠️ **This un-masked Drift #9**, as predicted — see that row, now confirmed live.
 
-### 9. `apps/audio-rendition` rejects every request it receives — downloads FIXED, telephony still open — `[issue]`
+### 9. `apps/audio-rendition` rejects every request it receives — ✅ closed 2026-08-20, the service is deleted — `[issue]`
 
 **Found and reproduced 2026-08-17.** Literal drift: the code's allowlist outlived
 the input shape.
@@ -363,7 +371,7 @@ parameter rather than a path. Every request returns `400 Invalid src`.
 
 Measured against the deployed revision `e384ea3`, on both `GET` and the `HEAD`
 that `isRenditionReady` probes with. Repro in
-[that app's README](../apps/audio-rendition/README.md#-it-is-deployed-but-no-longer-serving--found-2026-08-17).
+that app's README, § *It is deployed but no longer serving* (deleted with the service in #914).
 
 **Impact** — both callers fail safe, so it degraded rather than errored, which is
 why it needed looking for:
@@ -430,8 +438,23 @@ supporting `format` — its Workers cutover has never deployed
 
 So this closes by **completing 4f**, not by patching the allowlist — teaching this
 service to unwrap a proxy URL is real work on a component being deleted. Gates and
-ordering: the README's
-[§ Retirement (step 4f)](../apps/audio-rendition/README.md#retirement-step-4f).
+ordering were in the README's § *Retirement (step 4f)* (deleted with the service
+in #914).
+
+> ✅ **4f is complete.** Both consumers were flipped to Antiphony (downloads
+> 2026-08-18, telephony 2026-08-19), the Cloud Run service was deleted 2026-08-19,
+> the app was deleted from this repo in #914, and the two-provider plumbing —
+> `AUDIO_RENDITION_FUNCTION_URL`, `TELEPHONY_AUDIO_FUNCTION_URL`, and the
+> fall-through in `buildRenditionDownloadUrl` / `buildRenditionUrl` — came out on
+> 2026-08-20. The transcoder now lives in Antiphony, which adopted the same
+> service. Nothing in this repo transcodes audio.
+>
+> One behaviour change worth knowing: a legacy record carrying a signed-GCS embed
+> used to fall through to this service. There is nothing behind Antiphony now, so
+> such a source degrades to `original` (downloads) or a spoken title (telephony).
+> That costs nothing in practice — all 8 production replies carry proxy-shaped
+> embeds, and the fallback was already returning `400` for them, which is what
+> this row is about.
 
 > ✅ **Nothing in this row is inferred any more.** The embed shape, the `400`, and
 > the `format: 'original'` response were read off production on 2026-08-17, and the
@@ -908,10 +931,11 @@ longer claims otherwise.
 >   that `encodeURIComponent` leaves behind. Tested against injection directly.
 > - **It degrades instead of breaking.** The BFF `HEAD`-probes the rendition
 >   before handing over the URL — which doubles as a cache warm, so the browser's
->   `GET` is a hit rather than a second ffmpeg run. Probe fails, or
->   `AUDIO_RENDITION_FUNCTION_URL` is unset? The response carries the raw blob URL
->   with `format: 'original'` — the old behaviour, never a link that 400s after
->   the click.
+>   `GET` is a hit rather than a second ffmpeg run. Probe fails, or no rendition
+>   is available for the source? The response carries the raw blob URL with
+>   `format: 'original'` — the old behaviour, never a link that 400s after the
+>   click. (The gate was `AUDIO_RENDITION_FUNCTION_URL` when this was written; it
+>   is `ANTIPHONY_RENDITIONS` now, and the var is gone with its service.)
 >
 > **One deploy step this needs:** set `AUDIO_RENDITION_FUNCTION_URL` on the BFF's
 > Cloud Run service. Until it is set, downloads keep serving raw webm (working,
@@ -1059,7 +1083,8 @@ rediscovered.
    transcodes and a zip do not belong in a request handler.
 3. **Update the copy**, in two independent moves — see § Where the copy actually
    stands for the exact strings:
-   - *After the `AUDIO_RENDITION_FUNCTION_URL` deploy step* (not after (2)):
+   - *After the rendition cutover* (not after (2)) — long since done, and the
+     env var it named has been deleted along with `apps/audio-rendition`:
      correct the two format claims that still say a download is WebM/MP4.
    - *After (2) ships*: strengthen the two "bulk export … is in the works"
      claims, scoped to **audio** per the decision in (2) — the listener-CRM half

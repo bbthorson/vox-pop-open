@@ -79,21 +79,27 @@ const EXTENSION_GATHER_TIMEOUT_SECONDS = 3;
  * `playable-audio.ts`.
  *
  * The default is right for the *original* audio, a GCS object that answers
- * immediately. It is wrong for the rendition: `vox-pop-audio-rendition` runs on
- * Cloud Run with no `minScale`, so it scales to zero and a call arriving while
- * it is cold pays the container start. Measured 2026-08-16 on the first real
- * Worker call — the cold start took **1.856s** server-side and the 2s budget
- * aborted ~150ms later, so the caller heard the prompt title spoken instead of
- * the owner's actual audio.
+ * immediately. It is wrong for the rendition, which is transcoded on demand and
+ * therefore has a real miss cost.
  *
- * That is not the "first call after a prompt changes" degradation the cache
- * comment anticipates. At low call volume the service is cold for *most* calls,
- * so the degraded path was the common one.
+ * The 5s came from a measurement against `apps/audio-rendition`, the Cloud Run
+ * transcoder this repo used to own: it ran with no `minScale`, so it scaled to
+ * zero and a call arriving cold paid the container start. Measured 2026-08-16 on
+ * the first real Worker call — the cold start took **1.856s** server-side and
+ * the 2s budget aborted ~150ms later, so the caller heard the prompt title
+ * spoken instead of the owner's actual audio. At low call volume the service was
+ * cold for *most* calls, making the degraded path the common one.
  *
- * 5s clears the measured cold start with room to spare. The worst case is now
- * this plus the 2s original-audio probe plus the routing fetch — comfortably
- * inside Twilio's ~15s webhook budget. Raising the shared default instead would
- * have doubled the wrong probe's ceiling too.
+ * ⚠️ That service is now deleted and renditions come from Antiphony, so the
+ * cold-start number no longer describes the thing being probed. **The budget is
+ * kept at 5s anyway, deliberately**: Antiphony transcodes on demand too (its own
+ * `RENDER_TIMEOUT_MS` is 8s), so a miss still costs seconds, and 5s remains the
+ * right order of magnitude. It is now an unmeasured budget against a new
+ * backend — worth re-measuring, not worth guessing downward.
+ *
+ * The worst case is this plus the 2s original-audio probe plus the routing
+ * fetch — comfortably inside Twilio's ~15s webhook budget. Raising the shared
+ * default instead would have doubled the wrong probe's ceiling too.
  *
  * This whole path disappears when renditions are produced at ingest by
  * Antiphony (migration spec § 9) — at which point there is no request-time
@@ -358,12 +364,12 @@ export class IvrService {
      * is ours (unlike the GCS signed URL, which is signed per-method), so a HEAD
      * gets the content type without pulling the whole body back.
      *
-     * The probe earns its keep either way, and more so once `ANTIPHONY_RENDITIONS`
-     * is on. Antiphony's audio route 404s a rendition that does not exist yet and
-     * transcodes on demand, so the first fetch for a prompt may legitimately
-     * miss — the HEAD is what turns that into "speak the title this once and warm
-     * the cache" rather than dead air on a live call. Nothing about this method
-     * changes at the cutover; only the URL `buildRenditionUrl` returns does.
+     * The probe earns its keep either way. Antiphony's audio route 404s a
+     * rendition that does not exist yet and transcodes on demand, so the first
+     * fetch for a prompt may legitimately miss — the HEAD is what turns that
+     * into "speak the title this once and warm the cache" rather than dead air
+     * on a live call. Nothing about this method changed at the cutover; only the
+     * URL `buildRenditionUrl` returns did.
      */
     private async resolvePromptAudio(audioUrl: string): Promise<IvrAction | null> {
         if (await isTwilioPlayable(audioUrl)) {
@@ -372,7 +378,10 @@ export class IvrService {
 
         const renditionUrl = buildRenditionUrl(audioUrl);
         if (!renditionUrl) {
-            logger.warn('[IVR] prompt audio is unplayable and no rendition service is configured');
+            // Either the flag is off, or this is a legacy source Antiphony will
+            // not serve. There is no second provider since `apps/audio-rendition`
+            // was deleted, so the caller hears the title spoken.
+            logger.warn('[IVR] prompt audio is unplayable and no rendition is available for it');
             return null;
         }
 

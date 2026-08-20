@@ -40,6 +40,24 @@ const BLOB = { $type: 'blob', ref: { $link: 'bafyCID' }, mimeType: 'audio/mpeg',
 const DEFAULT_TARGET = { postId: 'post_default', title: 'Ask me anything', audioUrl: 'https://cdn/greeting.mp3' };
 const EXT_TARGET = { postId: 'post_ext', title: 'Best concert ever', extension: '101' };
 
+/**
+ * A prompt whose audio is Antiphony's audio proxy — the only shape
+ * `buildRenditionUrl` can derive a rendition from since `apps/audio-rendition`
+ * was deleted. `DEFAULT_TARGET.audioUrl` is a plain CDN URL and deliberately
+ * stays that way: it stands in for a source with no rendition available.
+ */
+const ANTIPHONY_AUDIO = 'https://api.antiphony.dev/api/v1/audio?url=blobs%2Fvoxpop%2Fbafkreiabc';
+const ANTIPHONY_TARGET = { postId: 'post_default', title: 'Ask me anything', audioUrl: ANTIPHONY_AUDIO };
+
+/** Route the default prompt to audio Antiphony can render. */
+const routeAntiphonyAudio = () =>
+    routeApi({
+        '/api/v1/system/voicemail/routing': {
+            success: true,
+            data: { default: ANTIPHONY_TARGET, options: [EXT_TARGET] },
+        },
+    });
+
 /** Route the mocked `apiRequest` by path, so each test only states what it cares about. */
 function routeApi(overrides: Record<string, unknown> = {}) {
     vi.mocked(apiRequest).mockImplementation(async (path: string) => {
@@ -103,27 +121,48 @@ describe('handleIncomingCall', () => {
     });
 
     it('plays the mp3 rendition when the source format is one Twilio cannot decode', async () => {
-        process.env.TELEPHONY_AUDIO_FUNCTION_URL = 'https://fn.example/telephonyAudio';
-        // Source is webm (unplayable); the rendition service answers with mp3.
-        vi.mocked(isTwilioPlayable).mockImplementation(async (url: string) =>
-            url.startsWith('https://fn.example/'),
-        );
+        process.env.ANTIPHONY_RENDITIONS = 'true';
+        routeAntiphonyAudio();
+        // Source is webm (unplayable); Antiphony's `?format=mp3` answers with mp3.
+        vi.mocked(isTwilioPlayable).mockImplementation(async (url: string) => url.includes('format=mp3'));
 
         try {
             const actions = await ivr.handleIncomingCall({ toAddress: 'sip:alice@voxpop' });
             const gather = actions.find((a) => a.type === 'gather');
             const played = gather?.type === 'gather' ? gather.actions.find((a) => a.type === 'play') : undefined;
 
-            expect(played?.type === 'play' && played.url).toBe(
-                `https://fn.example/telephonyAudio?src=${encodeURIComponent(DEFAULT_TARGET.audioUrl)}`,
-            );
+            // An append to the proxy URL, not a second service in the path.
+            const url = played?.type === 'play' ? played.url : '';
+            expect(url).toContain('api.antiphony.dev/api/v1/audio');
+            expect(new URL(url).searchParams.get('format')).toBe('mp3');
+            expect(new URL(url).searchParams.get('url')).toBe('blobs/voxpop/bafkreiabc');
         } finally {
-            delete process.env.TELEPHONY_AUDIO_FUNCTION_URL;
+            delete process.env.ANTIPHONY_RENDITIONS;
+        }
+    });
+
+    it('speaks the title when the source has no rendition to fall back on', async () => {
+        // `apps/audio-rendition` used to catch exactly this: a source Antiphony
+        // will not serve. It is deleted, so there is no second provider and the
+        // caller hears the title rather than a minute of static.
+        process.env.ANTIPHONY_RENDITIONS = 'true';
+        vi.mocked(isTwilioPlayable).mockResolvedValue(false);
+
+        try {
+            const actions = await ivr.handleIncomingCall({ toAddress: 'sip:alice@voxpop' });
+            const gather = actions.find((a) => a.type === 'gather');
+            const children = gather?.type === 'gather' ? gather.actions : [];
+
+            expect(children.some((a) => a.type === 'play')).toBe(false);
+            expect(children).toContainEqual({ type: 'say', text: DEFAULT_TARGET.title });
+        } finally {
+            delete process.env.ANTIPHONY_RENDITIONS;
         }
     });
 
     it('warms the rendition cache and speaks the title when it is not ready yet', async () => {
-        process.env.TELEPHONY_AUDIO_FUNCTION_URL = 'https://fn.example/telephonyAudio';
+        process.env.ANTIPHONY_RENDITIONS = 'true';
+        routeAntiphonyAudio();
         // Neither the source nor the (not-yet-built) rendition is playable.
         vi.mocked(isTwilioPlayable).mockResolvedValue(false);
         const warm = vi.fn().mockResolvedValue({ ok: true });
@@ -139,11 +178,11 @@ describe('handleIncomingCall', () => {
             // A cold rendition must not block the call, but it should be built
             // in the background so the NEXT caller hears the real audio.
             expect(warm).toHaveBeenCalledWith(
-                expect.stringContaining('https://fn.example/telephonyAudio'),
+                expect.stringContaining('format=mp3'),
                 expect.objectContaining({ method: 'HEAD' }),
             );
         } finally {
-            delete process.env.TELEPHONY_AUDIO_FUNCTION_URL;
+            delete process.env.ANTIPHONY_RENDITIONS;
             vi.unstubAllGlobals();
         }
     });
@@ -197,24 +236,26 @@ describe('handleIncomingCall', () => {
         expect(gather?.type === 'gather' && gather.timeout).toBe(3);
     });
 
-    it('gives the rendition probe a budget that clears a Cloud Run cold start', async () => {
-        process.env.TELEPHONY_AUDIO_FUNCTION_URL = 'https://fn.example/rendition';
-        vi.mocked(isTwilioPlayable).mockImplementation(async (url: string) =>
-            url.startsWith('https://fn.example/'),
-        );
+    it('gives the rendition probe a longer budget than the shared default', async () => {
+        process.env.ANTIPHONY_RENDITIONS = 'true';
+        routeAntiphonyAudio();
+        vi.mocked(isTwilioPlayable).mockImplementation(async (url: string) => url.includes('format=mp3'));
 
         try {
             await ivr.handleIncomingCall({ toAddress: 'sip:alice@voxpop' });
 
-            // The shared 2s default is right for the original (a GCS object that
-            // answers immediately) and wrong for the rendition service, which
-            // scales to zero. A measured cold start took 1.856s and lost to it.
-            expect(isTwilioPlayable).toHaveBeenCalledWith(
-                expect.stringContaining('https://fn.example/rendition'),
-                { method: 'HEAD', timeoutMs: 5000 },
-            );
+            // The shared 2s default is right for the original (an object that
+            // answers immediately) and wrong for a rendition, which is
+            // transcoded on demand. The 5s was measured against the old Cloud
+            // Run transcoder's cold start (1.856s, which lost to the 2s budget);
+            // Antiphony transcodes on demand too, so the budget still applies —
+            // see the constant's comment for why it was kept rather than retuned.
+            expect(isTwilioPlayable).toHaveBeenCalledWith(expect.stringContaining('format=mp3'), {
+                method: 'HEAD',
+                timeoutMs: 5000,
+            });
         } finally {
-            delete process.env.TELEPHONY_AUDIO_FUNCTION_URL;
+            delete process.env.ANTIPHONY_RENDITIONS;
         }
     });
 

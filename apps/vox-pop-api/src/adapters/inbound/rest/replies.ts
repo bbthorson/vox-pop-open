@@ -814,10 +814,10 @@ app.openapi(downloadRoute, async (c) => {
         replier: replier?.handle ?? replier?.displayName ?? replier?.phoneNumber,
     });
 
-    const renditionUrl = buildRenditionDownloadUrl(sourceUrl, filename);
+    const renditionUrl = buildRenditionDownloadUrl(sourceUrl);
     // Probing (rather than optimistically returning the URL) is what lets the
-    // fallback exist at all: every rendition provider rejects sources it does not
-    // serve, and a link that 404s after the click has no recovery path in the UI.
+    // fallback exist at all: Antiphony rejects sources it does not serve, and a
+    // link that 404s after the click has no recovery path in the UI.
     // The HEAD also warms the cache, so the streaming route's GET is a cache hit
     // rather than a second transcode — see `isRenditionReady` for why that is
     // still true against Antiphony, and what it costs.

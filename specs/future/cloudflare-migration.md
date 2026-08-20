@@ -298,8 +298,8 @@ non-Cloudflare vendor.
 >
 > | Adapter | Why a batch cannot express it |
 > |---|---|
-> | [`refresh-tokens.ts`](../../apps/vox-pop-api/src/adapters/outbound/firebase/refresh-tokens.ts) (390 LOC) | Rotation with **reuse detection**: read the token row, decide whether it has been replayed, then write. The second statement depends on the first one's *result*. |
-> | [`user-identity-write.ts`](../../apps/vox-pop-api/src/adapters/outbound/firebase/user-identity-write.ts) (441 LOC) | Handle reservation, for the same reason — though a `UNIQUE` constraint does most of the work the reservation document was doing. |
+> | `refresh-tokens.ts` (390 LOC) | Rotation with **reuse detection**: read the token row, decide whether it has been replayed, then write. The second statement depends on the first one's *result*. |
+> | `user-identity-write.ts` (441 LOC) | Handle reservation, for the same reason — though a `UNIQUE` constraint does most of the work the reservation document was doing. |
 >
 > § 6 already flags both as the delicate ones, and says Postgres makes reuse
 > detection *easier* rather than merely possible. On D1 the constraint runs the
@@ -424,9 +424,11 @@ hard block.
      which tears down the record, the service, and the Artifact Registry image
      together. Note the function's **camelCase** name — the lowercase form is
      the service.
-3. ~~**Move `audioRendition` to a container.**~~ **Done 2026-08-15.** See § 9.
-   [`apps/audio-rendition`](../../apps/audio-rendition) — Hono on Cloud Run, with
-   `deploy-audio-rendition.yml` and `Dockerfile.audio-rendition`.
+3. ~~**Move `audioRendition` to a container.**~~ **Done 2026-08-15, and since
+   undone in the best way — see the box below.** `apps/audio-rendition` was a Hono
+   service on Cloud Run, with `deploy-audio-rendition.yml` and
+   `Dockerfile.audio-rendition`. All three are deleted; the transcoder moved to
+   Antiphony.
 
    The cutover completed the same day: both env vars were repointed
    (`AUDIO_RENDITION_FUNCTION_URL` on `vox-pop-api`,
@@ -449,9 +451,19 @@ hard block.
    > | `vox-pop-telephony` | `TELEPHONY_AUDIO_FUNCTION_URL` | live Twilio `<Play>` |
    >
    > Deleting it today takes down both. The retirement is **step 4f**, and its
-   > runbook is in
-   > [that app's README](../../apps/audio-rendition/README.md#retirement-step-4f)
-   > — read it before touching either env var.
+   > runbook was in that app's README, § *Retirement (step 4f)* (deleted with the
+   > service in #914) — read it before touching either env var.
+   >
+   > ✅ **Superseded 2026-08-20 — step 4f is complete and this service is gone.**
+   > Antiphony adopted the same transcode service and serves renditions from its
+   > own audio route as `?format=mp3`. Both consumers were flipped to it
+   > (downloads 2026-08-18, telephony 2026-08-19), the Cloud Run service was
+   > deleted 2026-08-19, the app was deleted from this repo in #914, and the
+   > two-provider plumbing — both env vars above, plus the fall-through in
+   > `buildRenditionDownloadUrl` / `buildRenditionUrl` — came out on 2026-08-20.
+   > `ANTIPHONY_RENDITIONS` is the only switch now, and there is nothing behind
+   > it: a legacy signed-GCS source degrades to `original` rather than
+   > transcoding. **Everything below in this box is history.**
    >
    > 🔴 **It is deployed, but it rejects everything both consumers send it.**
    > `parseSourceUrl` allowlists `storage.googleapis.com` with a
@@ -478,7 +490,7 @@ hard block.
    > and is worth reading before any Cloud Run env-var change.
    >
    > Full analysis and repro: the README's
-   > [§ It is deployed but no longer serving](../../apps/audio-rendition/README.md#-it-is-deployed-but-no-longer-serving--found-2026-08-17).
+   > § *It is deployed but no longer serving* (deleted with the service in #914).
 
    > **Update 2026-08-17 — the design decision that blocked 4f is made.**
    > Antiphony adopted this same transcode service and serves renditions from
@@ -1409,6 +1421,17 @@ the object count is bounded by user count.
 
 ## 9. The ffmpeg problem
 
+> ✅ **Resolved 2026-08-20 — by moving the problem, not solving it.** The
+> transcoder went to **Antiphony**, which owns the audio and already ran the same
+> `ffmpeg-static` adapters; it serves renditions from its own audio route as
+> `?format=mp3`. `apps/audio-rendition` and its Cloud Run service are deleted, so
+> **nothing in this repo needs a runtime that can spawn a subprocess** and the
+> "Actions never reaches zero" caveat below no longer holds.
+>
+> This is the boundary rule in CLAUDE.md applied: a rendition is a fact about the
+> audio bytes, so producing it is Antiphony's job. The section is kept for the
+> measurement, which is still the best record of how small this workload is.
+
 Workers cannot spawn a subprocess, and both transcode paths do:
 `functions/src/services/audioRendition.ts` (webm/opus → mp3) and Antiphony's
 `ffmpeg-static` adapters. This is the one requirement Cloudflare's serverless
@@ -1795,7 +1818,7 @@ stopped running for days while Workers Builds kept shipping `master`.
 | ~~`deploy-functions.yml`~~ | **Deleted 2026-08-15** with `functions/` (§ 9, Phase A step 3). **First deploy system retired.** |
 | `deploy-rules.yml` | Delete when Firestore goes — `firestore.rules` is deleted, not ported (§ 2). Note it now owns `firebase.json` alone. |
 | `deploy-did-cloudflare.yml` | Keep. Static directory on Pages; nothing to gain by moving it. |
-| `deploy-audio-rendition.yml` | **Added 2026-08-15** with § 9's Cloud Run service. Cloudflare can neither build nor deploy it, so this is why Actions never reaches zero. |
+| `deploy-audio-rendition.yml` | Added 2026-08-15 with § 9's Cloud Run service; **deleted 2026-08-19** with it. It was the reason Actions could never reach zero — the transcoder moved to Antiphony, so that reason is gone. |
 
 **For new Workers, prefer wrangler-in-Actions over Workers Builds** — the BFF at
 Phase D especially. Workers Builds settings are dashboard state, not repository

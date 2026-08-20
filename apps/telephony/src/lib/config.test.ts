@@ -2,8 +2,12 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { antiphonyRenditionUrl, buildRenditionUrl } from './config.js';
 
 /**
- * Rendition URL construction, and the cutover flag that chooses between two
- * backends for it.
+ * Rendition URL construction, and the flag that turns it on.
+ *
+ * There were once two backends and a cutover flag between them. The cutover was
+ * flipped on 2026-08-19 and `apps/audio-rendition` has since been deleted, so
+ * `ANTIPHONY_RENDITIONS` now switches renditions on and off rather than
+ * choosing a provider, and `TELEPHONY_AUDIO_FUNCTION_URL` is gone entirely.
  *
  * The stakes are specific and asymmetric. A URL Twilio cannot decode does not
  * fail — `<Play>` fetches it, reports success, and plays roughly a minute of
@@ -11,13 +15,12 @@ import { antiphonyRenditionUrl, buildRenditionUrl } from './config.js';
  * mode these guard against is not an error, it is silence, and the only place to
  * catch it is here.
  *
- * Env is test state: `ANTIPHONY_RENDITIONS` decides which backend
- * `buildRenditionUrl` reaches, so a stray value in a developer's shell would
- * flip these assertions.
+ * Env is test state: `ANTIPHONY_RENDITIONS` decides whether `buildRenditionUrl`
+ * returns anything at all, so a stray value in a developer's shell would flip
+ * these assertions.
  */
 
 const PROXY = 'https://api.antiphony.dev/api/v1/audio?url=blobs%2Fvoxpop%2Fbafkreiabc';
-const SERVICE = 'https://vox-pop-audio-rendition-abc-uk.a.run.app';
 
 const saved = {
     flag: process.env.ANTIPHONY_RENDITIONS,
@@ -91,19 +94,17 @@ describe('antiphonyRenditionUrl', () => {
     });
 });
 
-describe('buildRenditionUrl — the cutover flag', () => {
-    it('uses the standalone service by default', () => {
-        // Unset is the shipped state. This lands dark; nothing changes until
-        // someone sets the flag.
+describe('buildRenditionUrl — the on/off flag', () => {
+    it('returns nothing while the flag is unset', () => {
+        // No second provider behind it any more: unset means the IVR speaks the
+        // prompt title instead of playing the audio.
         delete process.env.ANTIPHONY_RENDITIONS;
-        process.env.TELEPHONY_AUDIO_FUNCTION_URL = SERVICE;
 
-        expect(buildRenditionUrl(PROXY)).toBe(`${SERVICE}?src=${encodeURIComponent(PROXY)}`);
+        expect(buildRenditionUrl(PROXY)).toBeNull();
     });
 
     it('uses Antiphony when opted in', () => {
         process.env.ANTIPHONY_RENDITIONS = 'true';
-        process.env.TELEPHONY_AUDIO_FUNCTION_URL = SERVICE;
 
         const url = buildRenditionUrl(PROXY);
         expect(url).toContain('api.antiphony.dev');
@@ -113,39 +114,36 @@ describe('buildRenditionUrl — the cutover flag', () => {
     it('only accepts the exact string true', () => {
         // A half-set flag must not half-cut-over. `1`, `yes`, and an empty
         // string all mean "not set" here.
-        process.env.TELEPHONY_AUDIO_FUNCTION_URL = SERVICE;
         for (const value of ['1', 'yes', 'TRUE', '']) {
             process.env.ANTIPHONY_RENDITIONS = value;
-            expect(buildRenditionUrl(PROXY)).toContain('a.run.app');
+            expect(buildRenditionUrl(PROXY)).toBeNull();
         }
     });
 
-    it('falls back to the service for a source Antiphony cannot serve', () => {
-        // Opted in, but the source is a signed storage URL. The old service is
-        // still deployed and is exactly what is worth asking here — returning
-        // null instead would lose audio Twilio could have played.
+    it('returns null for a source Antiphony cannot serve, rather than falling through', () => {
+        // Opted in, but the source is a legacy signed storage URL. This used to
+        // fall through to `apps/audio-rendition`; that service is deleted, and
+        // the fallback was already broken for the shape this service normally
+        // passes anyway (`parseSourceUrl` allowlisted storage.googleapis.com, so
+        // an Antiphony proxy URL got a 400).
+        //
+        // Null is the SAFE answer here: handing Twilio the raw webm/opus would
+        // play a minute of static at a live caller and report success.
         process.env.ANTIPHONY_RENDITIONS = 'true';
-        process.env.TELEPHONY_AUDIO_FUNCTION_URL = SERVICE;
         const legacy = 'https://storage.googleapis.com/bucket/blobs/voxpop/bafkreiabc';
 
-        expect(buildRenditionUrl(legacy)).toBe(`${SERVICE}?src=${encodeURIComponent(legacy)}`);
+        expect(buildRenditionUrl(legacy)).toBeNull();
     });
 
-    it('returns null when neither backend is available', () => {
-        // The IVR speaks the prompt title instead of playing it — a degraded
-        // call, not a broken one, which is why this returns null rather than
-        // throwing.
+    it('ignores a stale TELEPHONY_AUDIO_FUNCTION_URL in the environment', () => {
+        // The deleted service's var. If it survives in a shell or a stale
+        // wrangler entry it must have no effect — the host it names is gone.
+        process.env.TELEPHONY_AUDIO_FUNCTION_URL = 'https://vox-pop-audio-rendition-abc-uk.a.run.app';
+
         delete process.env.ANTIPHONY_RENDITIONS;
-        delete process.env.TELEPHONY_AUDIO_FUNCTION_URL;
-
         expect(buildRenditionUrl(PROXY)).toBeNull();
-    });
 
-    it('prefers Antiphony even with no standalone service configured', () => {
-        // The end state after 4f: the old service is gone and its var is unset.
         process.env.ANTIPHONY_RENDITIONS = 'true';
-        delete process.env.TELEPHONY_AUDIO_FUNCTION_URL;
-
-        expect(buildRenditionUrl(PROXY)).toContain('format=mp3');
+        expect(buildRenditionUrl(PROXY)).toContain('api.antiphony.dev');
     });
 });

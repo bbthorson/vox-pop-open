@@ -12,19 +12,26 @@ import { logger } from './logger.js';
  * all ride on it. So this module's job is to *name the URL a rendition lives at*
  * and confirm it is servable.
  *
- * ## Two providers, one flag
+ * ## One provider
  *
- * `apps/audio-rendition` (Cloud Run, this repo) is what every deployment uses
- * today. Antiphony's own audio route now serves renditions from
- * `?format=mp3` — it adopted the same transcode service — and
- * `ANTIPHONY_RENDITIONS=true` on *this* service opts into it, falling through to
- * the old service for any source it can't serve.
+ * Antiphony serves renditions off its own audio route, as `?format=mp3`.
+ *
+ * There used to be a second: `apps/audio-rendition`, a Cloud Run transcoder in
+ * this repo, reached through `AUDIO_RENDITION_FUNCTION_URL` whenever Antiphony
+ * could not serve a source. **That service moved to Antiphony and was deleted
+ * from this repo** (#914 removed the app, and the fallback plumbing went with
+ * it). Antiphony adopted the same transcode service, so this is one provider in
+ * a new home rather than a capability that was dropped.
+ *
+ * `ANTIPHONY_RENDITIONS` survives that deletion as the kill switch, not as a
+ * chooser: set, renditions are served; unset, `buildRenditionDownloadUrl`
+ * returns null and downloads degrade to the raw stored blob. Both wrangler.jsonc
+ * files ship it as `"true"`.
  *
  * The flag is read per-deployable, so setting it here is independent of setting
- * it on `vox-pop-telephony` (PR #896, deliberately still dark). One concept, two
- * separate switches — which is the point: the telephony cutover changes a live
- * Twilio `<Play>` path and the download cutover changes a button, so they should
- * not have to move together.
+ * it on `vox-pop-telephony`. One concept, two separate switches — which is the
+ * point: telephony's is a live Twilio `<Play>` path and this one is a button, so
+ * they never had to move together.
  *
  * ## What changed when the BFF took the header (migration step 4e)
  *
@@ -37,33 +44,24 @@ import { logger } from './logger.js';
  * data.
  *
  * That makes the URLs below **internal** — they are fetched by the BFF, never
- * handed to a browser. `filename` is still passed to the old service so a URL
- * dug out of a log still names its download correctly, but nothing depends on
- * it: the streaming route builds its own header and copies none of the
- * upstream's.
+ * handed to a browser. The old service took a `filename` query parameter so a
+ * URL dug out of a log named its download sensibly; Antiphony has no equivalent
+ * and needs none, so `buildRenditionDownloadUrl` no longer takes one. Callers
+ * still compose a filename — it rides on the media token and becomes the
+ * `Content-Disposition` the streaming route sets.
  */
 
 /**
- * Base URL of the deployed rendition service (`apps/audio-rendition`).
- *
- * Returns null when unset rather than throwing. A missing rendition service
- * means downloads fall back to the raw stored blob — the pre-2026-08 behaviour,
- * which is degraded (webm with a CID for a name) but not broken. A hard throw
- * would turn a missing optional dependency into a 500 on a working feature.
- */
-export function getRenditionServiceUrl(): string | null {
-    const v = process.env.AUDIO_RENDITION_FUNCTION_URL;
-    if (!v || v.trim().length === 0) return null;
-    return v.replace(/\/+$/, '');
-}
-
-/**
- * Whether this deployment fetches renditions from Antiphony rather than from
- * `apps/audio-rendition`.
+ * Whether this deployment serves mp3 renditions at all.
  *
  * Only the exact string `true` counts. `1`, `yes`, and `TRUE` all mean "not
- * set" — a half-set flag must not half-cut-over. Unsetting the var is the
- * rollback, and it needs no deploy: the vars live on the Cloud Run service.
+ * set" — a half-set flag must not half-cut-over.
+ *
+ * ⚠️ Unsetting it is no longer a free rollback. It once selected between two
+ * providers; with `apps/audio-rendition` deleted it selects between Antiphony
+ * and nothing, so unsetting it degrades every download to the raw webm blob.
+ * And it lives in a committed wrangler.jsonc rather than a Cloud Run env var,
+ * so changing it is a commit and a deploy.
  */
 export function antiphonyServesRenditions(): boolean {
     return process.env.ANTIPHONY_RENDITIONS === 'true';
@@ -102,8 +100,11 @@ export function antiphonyServesRenditions(): boolean {
  * Pinning the origin to `antiphonyBaseUrl()` was considered and rejected:
  * `ANTIPHONY_API_BASE_URL` (where we call) and `ANTIPHONY_PUBLIC_BASE_URL`
  * (what Antiphony embeds) are separate settings that may legitimately differ —
- * a `run.app` origin versus a custom domain — and a mismatch would silently fall
- * through to the old service, disabling the mp3 path with no error anywhere.
+ * a `run.app` origin versus a custom domain — and a mismatch would silently
+ * reject every source, disabling the mp3 path with no error anywhere. That was
+ * already the argument when a fallback provider existed to absorb it; with
+ * `apps/audio-rendition` deleted the same mistake now costs every download its
+ * mp3, so the case for not pinning is stronger, not weaker.
  * A check that can quietly turn the feature off is worse than a documented trust
  * boundary for a value no attacker supplies. Revisit if a client ever gains a
  * way to write an embed URL directly.
@@ -133,27 +134,21 @@ export function antiphonyRenditionUrl(sourceAudioUrl: string, format = 'mp3'): s
 
 /**
  * The URL the BFF should fetch an mp3 rendition of `sourceAudioUrl` from, or
- * null when no provider can serve one.
+ * null when it cannot be served.
  *
- * Prefers Antiphony's own `?format=` when this deployment has opted in AND the
- * source is one of its proxy URLs; otherwise the standalone rendition service,
- * which is what every deployment gets today. It falls *through* rather than
- * returning null on an Antiphony miss: a source Antiphony cannot serve a
- * rendition for is exactly when the old service is still worth asking, and it is
- * still deployed.
+ * Null has two causes now, and the caller treats them the same — probe, fail,
+ * serve the original:
+ *
+ *   - the flag is unset, so this deployment serves no renditions at all; or
+ *   - the source is not an Antiphony audio-proxy URL. That is the legacy
+ *     signed-GCS case, and it used to fall *through* to `apps/audio-rendition`.
+ *     With that service deleted there is nothing to fall through to, so such a
+ *     source degrades to `original` rather than erroring — the end state
+ *     `wrangler.jsonc` describes, and what this module's tests assert.
  */
-export function buildRenditionDownloadUrl(sourceAudioUrl: string, filename: string): string | null {
-    if (antiphonyServesRenditions()) {
-        const direct = antiphonyRenditionUrl(sourceAudioUrl);
-        if (direct) return direct;
-    }
-
-    const base = getRenditionServiceUrl();
-    if (!base) return null;
-    // `filename` no longer sets the header the creator sees — the media route
-    // does. Kept because it costs nothing and makes a URL pulled from a log
-    // behave sensibly on its own.
-    return `${base}?src=${encodeURIComponent(sourceAudioUrl)}&filename=${encodeURIComponent(filename)}`;
+export function buildRenditionDownloadUrl(sourceAudioUrl: string): string | null {
+    if (!antiphonyServesRenditions()) return null;
+    return antiphonyRenditionUrl(sourceAudioUrl);
 }
 
 /** How long to wait for the rendition before giving up and serving the raw blob. */
@@ -162,11 +157,11 @@ const RENDITION_PROBE_TIMEOUT_MS = 20_000;
 /**
  * Confirm the rendition exists, building it if this is the first request.
  *
- * **Why probe at all, instead of just handing the URL over?** Both providers
- * reject sources they don't serve, and either can fail to transcode. The probe
- * is what lets the resolve route choose between `mp3` and the honest `original`
- * fallback *before* the creator clicks — without it there is no recovery path,
- * and `format` in the response would be a guess.
+ * **Why probe at all, instead of just handing the URL over?** Antiphony rejects
+ * sources it doesn't serve, and a transcode can fail. The probe is what lets the
+ * resolve route choose between `mp3` and the honest `original` fallback *before*
+ * the creator clicks — without it there is no recovery path, and `format` in the
+ * response would be a guess.
  *
  * The probe doubles as a **cache warm**, and that is still true on Antiphony:
  * its audio route runs the on-demand transcode (`renditionService.ensure`)
@@ -176,7 +171,8 @@ const RENDITION_PROBE_TIMEOUT_MS = 20_000;
  * ordering could easily have gone the other way.
  *
  * ⚠️ **So a probe can start an ffmpeg run.** That is deliberate and it is the
- * same bargain the old service offered, but the budgets no longer line up:
+ * same bargain `apps/audio-rendition` offered, but the budgets no longer line
+ * up:
  * Antiphony gives its transcode 8s (`RENDER_TIMEOUT_MS`) and 404s past that,
  * while this waits 20s. On a long first download the probe therefore returns
  * false and the creator gets `original` — even though the transcode usually

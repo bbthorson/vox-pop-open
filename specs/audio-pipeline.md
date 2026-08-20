@@ -159,12 +159,16 @@ maps them onto the view as `waveformPeaks`.
 There is no `functions/src/services/waveformService.ts` — that file went with the trigger
 cluster, and **`functions/` itself is gone** (2026-08-15, Phase A step 3 of
 [`specs/future/cloudflare-migration.md`](future/cloudflare-migration.md)). The
-transcoder that was its last inhabitant now lives in its own Cloud Run service,
-[`apps/audio-rendition`](../apps/audio-rendition), as
-[`rendition.ts`](../apps/audio-rendition/src/rendition.ts). It converts
-webm/opus → mp3 for Twilio `<Play>` and other consumers that cannot decode opus. It
-deliberately does **not** re-encode the canonical blob, because Antiphony
-content-addresses audio and changing the bytes would change the CID.
+transcoder that was its last inhabitant moved to its own Cloud Run service,
+`apps/audio-rendition` — and **that is gone too** (2026-08-19/20, #914), along
+with `AUDIO_RENDITION_FUNCTION_URL` and telephony's
+`TELEPHONY_AUDIO_FUNCTION_URL`. Antiphony now serves the mp3 itself from its
+audio route's `?format=mp3`; the BFF only *names* the rendition URL and confirms
+it is servable, in
+[`lib/audio-rendition.ts`](../apps/vox-pop-api/src/lib/audio-rendition.ts).
+The rendition converts webm/opus → mp3 for Twilio `<Play>` and other consumers
+that cannot decode opus. Nothing here re-encodes the canonical blob, because
+Antiphony content-addresses audio and changing the bytes would change the CID.
 
 ## 6. Playback
 

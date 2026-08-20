@@ -11,8 +11,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  * ownership, the no-audio case, how the filename is composed from three
  * different sources, that the `mp3` answer points at the media route with a
  * token scoped to this reply, and — the part that matters most — that a
- * rendition provider which is missing or failing degrades to the raw blob
- * instead of handing the creator a link that breaks after they click it.
+ * rendition which is unavailable or failing degrades to the raw blob instead of
+ * handing the creator a link that breaks after they click it — including the
+ * legacy-source case, which since `apps/audio-rendition` was deleted has no
+ * second provider to fall through to.
  */
 
 vi.mock('../../../lib/reply-ownership.js', () => ({
@@ -40,7 +42,9 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
 vi.mock('../../../lib/auth/session-verifier.js', () => ({ sessionVerifier: { verifyToken: vi.fn() } }));
 
 process.env.LOG_LEVEL = 'silent';
-process.env.AUDIO_RENDITION_FUNCTION_URL = 'https://fn.example/audioRendition';
+// The only rendition provider since `apps/audio-rendition` was deleted. This
+// used to set `AUDIO_RENDITION_FUNCTION_URL` instead.
+process.env.ANTIPHONY_RENDITIONS = 'true';
 
 const { app } = await import('../../../app.js');
 const { loadOwnedThreadContext } = await import('../../../lib/reply-ownership.js');
@@ -49,7 +53,13 @@ const { isRenditionReady } = await import('../../../lib/audio-rendition.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 const { verifyMediaToken } = await import('../../../lib/media-token.js');
 
-const SOURCE_URL =
+// Antiphony's audio proxy — what `AudioEmbedView.url` has been since its
+// contract 0.5.0, and the only shape a rendition can be built from.
+const SOURCE_URL = 'https://api.antiphony.dev/api/v1/audio?url=blobs%2Fvoxpop%2Fbafkreiaizikxqimn4f6c2zc6ei65u5fhqgagtjsxt42i6iyzyit5vd6obm';
+
+// A pre-0.5.0 record. Antiphony will not serve a rendition of it, and there is
+// no longer a second provider to fall through to, so it degrades to `original`.
+const LEGACY_GCS_URL =
     'https://storage.googleapis.com/antiphony-core.firebasestorage.app/blobs/voxpop/bafkreiaizikxqimn4f6c2zc6ei65u5fhqgagtjsxt42i6iyzyit5vd6obm?X-Goog-Signature=abc';
 
 const replyPost = (audioUrl: string | null = SOURCE_URL) => ({
@@ -140,9 +150,28 @@ describe('GET /api/v1/replies/{postId}/download', () => {
         });
 
         const body = await (await get('r1')).json();
-        expect(body.data.url).not.toContain('fn.example');
+        expect(body.data.url).not.toContain('api.antiphony.dev');
+        expect(body.data.url).not.toContain('format=mp3');
         expect(body.data.url).not.toContain('storage.googleapis.com');
         expect(body.data.url).not.toContain('X-Goog-Signature');
+    });
+
+    it('degrades a legacy signed-GCS source to the original, with nothing to fall through to', async () => {
+        // Deleting `apps/audio-rendition` removed the second provider. A record
+        // predating Antiphony's contract 0.5.0 therefore gets the honest raw
+        // blob rather than an mp3 — and, critically, not a link that 400s.
+        vi.mocked(loadOwnedThreadContext).mockResolvedValue({
+            ok: true,
+            target: replyPost(LEGACY_GCS_URL),
+            root: promptPost('Best Concert Ever?'),
+        });
+
+        const body = await (await get('r1')).json();
+        expect(body.data.format).toBe('original');
+        expect(body.data.url).toBe(LEGACY_GCS_URL);
+        expect(body.data.url).not.toContain('/api/v1/media/');
+        // The probe is never reached: there is no rendition URL to probe.
+        expect(isRenditionReady).not.toHaveBeenCalled();
     });
 
     it('falls back to the raw blob when the rendition is not servable', async () => {
