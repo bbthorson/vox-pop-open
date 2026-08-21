@@ -180,7 +180,7 @@ branch went in credential-collapse phase 4, taking a Firestore point read off
 every authenticated request with it. (An earlier revision of this doc listed apps/embed as a Firebase client
 consumer; that was never true — embed ships no Firebase dependency and never
 authenticates in the iframe.) See
-[`docs/mobile-identity-cutover.md`](../docs/mobile-identity-cutover.md).
+[`docs/archive/mobile-identity-cutover.md`](../docs/archive/mobile-identity-cutover.md).
 
 ### Two credentials, split by what each is *for*
 
@@ -197,7 +197,7 @@ There were three until credential-collapse phase 4. A `vp_browser_token` cookie
 existed because browser JS cannot read an HttpOnly cookie, and it held a
 *different* credential — an opaque `vps_` bearer with a 30-day Firestore record.
 That divergence is what
-[`auth-credential-collapse.md`](auth-credential-collapse.md) existed to close:
+[`archive/auth-credential-collapse.md`](archive/auth-credential-collapse.md) existed to close:
 two credentials answering "am I signed in?" can disagree, and a disagreement
 between the login page and the dashboard is an infinite redirect loop rather than
 a wrong answer. Phase 3 made the second cookie a copy of the JWT; phase 4 deleted
@@ -224,7 +224,7 @@ Every credential above comes from **one function** —
 under `/api/v1/system/auth/*` own validation and status codes; none of them mint
 anything. A new sign-in flow calls the issuer rather than growing another route.
 This is credential collapse phases 1–2; see
-[`auth-credential-collapse.md`](auth-credential-collapse.md).
+[`archive/auth-credential-collapse.md`](archive/auth-credential-collapse.md).
 
 Underneath, `lib/identity/ports.ts` splits the work into the three things that
 actually happen to a credential — **generate**, **check**, **store** — and
@@ -234,7 +234,7 @@ storage be something else?" a one-file question; storage is the seam most likely
 to move, since nothing about a rotating opaque token wants a document database
 and a self-hosting carrier deployment may have no Firebase at all. This is not an
 argument for a separate auth service — see
-[`auth-credential-collapse.md`](auth-credential-collapse.md) § 6, whose reasoning
+[`archive/auth-credential-collapse.md`](archive/auth-credential-collapse.md) § 6, whose reasoning
 is unchanged.
 
 `audience` is the privilege tier, and it sets the whole policy

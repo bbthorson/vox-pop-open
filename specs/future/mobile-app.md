@@ -713,7 +713,7 @@ near-term design doesn't foreclose it.
   `expo-secure-store` is a real improvement that should land as its own change where the native
   build can be verified. *Also fixed in passing:* mobile's dev-login had been broken since identity
   phase 2, which stopped returning the `customToken` it parsed for. Full argument and the phased
-  plan: [`docs/mobile-identity-cutover.md`](../../docs/mobile-identity-cutover.md).
+  plan: [`docs/archive/mobile-identity-cutover.md`](../../docs/archive/mobile-identity-cutover.md).
 
   > **Superseded in part, 2026-08-12.** The mechanism above is accurate for what
   > shipped on 2026-08-09 and is left as written; the credential it chose has

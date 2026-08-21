@@ -6,11 +6,12 @@ A lightweight [Hono](https://hono.dev) application serving as the Backend-for-Fr
 
 ## Purpose & Boundaries
 
-The BFF acts as a client composition hub and proxy layer:
-1. **Composes Client Views**: Aggregates canonical posts and profiles fetched from the Antiphony platform (`api.antiphony.dev`) with local app-enrichments (CRM notes, screening rules, user activity).
-2. **PII Isolation Seam**: Phone-OTP authentication and responder contact numbers are managed strictly in the BFF database/session layer and never sent upstream to Antiphony.
-3. **Telephony Egress**: Integrates the phone door and connector config controls.
-4. **Closed-Source Tier**: Lives in the proprietary section of the monorepo; never imports `@antiphony/core`.
+The BFF acts as a client composition hub, session authority, and proxy layer:
+1. **Composes Client Views**: Aggregates canonical posts and profiles fetched from the Antiphony platform (`api.antiphony.dev`) with local app-enrichments (CRM notes, screening rules, user activity, tags).
+2. **PII Isolation Seam**: Phone-OTP authentication and responder contact numbers are managed strictly in the BFF datastore and session layer and never sent upstream to Antiphony.
+3. **Session Authority**: Issues and verifies Ed25519 session JWTs and rotating refresh tokens for browser and native clients.
+4. **App Data Store**: Persists app data in Neon Postgres (or in-process PGlite locally) and staged audio in Cloudflare R2.
+5. **AI Enrichment**: Executes asynchronous transcription, summarization, and scoring against Gemini.
 
 ---
 
@@ -18,31 +19,40 @@ The BFF acts as a client composition hub and proxy layer:
 
 | Variable | Dev Default | Description |
 | :--- | :--- | :--- |
+| `DATABASE_URL` | `pglite://./.pglite/dev` | Connection string for Postgres/Neon or local PGlite. |
 | `PORT` | `8091` | Local server port. |
-| `VOXPOP_USE_EMULATOR` | `true` | When true, points Auth/Firestore/Storage clients at the local Firebase emulator suite. |
-| `SYSTEM_AUTH_TOKEN` | `local-dev-system-secret-12345678` | Secret shared with twilio/telephony connectors to authorize webhook ingress. |
+| `VOXPOP_USE_EMULATOR` | `true` | When true, enables local dev routes and stubs. |
+| `SYSTEM_AUTH_TOKEN` | `local-dev-system-secret-12345678` | Secret shared with telephony/system connectors to authorize webhook ingress. |
+| `ANTIPHONY_SERVICE_TOKEN` | — | Secret passed to Antiphony in `X-Antiphony-Service-Auth` for service-to-service calls. |
 | `ALLOWED_ORIGINS` | `http://localhost:3000,http://localhost:3002` | CORS-allowlist origin URLs for browser clients. |
-| `GCLOUD_PROJECT` | `vox-pop-simple` | Google Cloud project ID for emulation/deploy. |
+| `SESSION_JWT_PRIVATE_KEY` | *(ephemeral key in dev)* | Ed25519 private JWK used to sign session tokens. |
+| `GEMINI_API_KEY` | — | Google Gemini API key for transcription and AI analysis. |
 
 ---
 
 ## Development & Operations
 
-### Run locally
-To run the BFF API in watch mode:
+### Run Locally
+To run the BFF API in isolation:
 ```bash
-npm run dev -w @vox-pop/api
+DATABASE_URL='pglite://./.pglite/dev' npm run dev -w @vox-pop/api
 ```
+Or run the full stack via `npm run dev:stack` from the repository root.
 
 ### Run Tests
-Verification tests use the in-memory/mock Firebase environments:
+Tests run using an isolated in-memory PGlite instance:
 ```bash
 npm run test -w @vox-pop/api
 ```
 
-### Build & Package
+### Database Migrations & Seeding
+```bash
+DATABASE_URL='pglite://./.pglite/dev' npm run migrate -w @vox-pop/api
+DATABASE_URL='pglite://./.pglite/dev' npm run seed:dev -w @vox-pop/api
+```
+
+### Build
 Build compiles TypeScript to `dist/index.js` using esbuild:
 ```bash
 npm run build -w @vox-pop/api
-npm run start -w @vox-pop/api
 ```

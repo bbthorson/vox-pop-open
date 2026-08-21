@@ -50,7 +50,7 @@ last_validated: 2026-08-19
 >
 > **What this is not:** the `apps/web` cutover. That already happened
 > (2026-08-09) and has its own runbook,
-> [`docs/apps-web-cloudflare-cutover.md`](../../docs/apps-web-cloudflare-cutover.md).
+> [`docs/archive/apps-web-cloudflare-cutover.md`](../../docs/archive/apps-web-cloudflare-cutover.md).
 > **That gate is now OPEN** — App Hosting was retired 2026-08-15, completing the
 > runbook's Phase 6. Phases C and D below are unblocked.
 >
@@ -1224,7 +1224,7 @@ wiring has to live where the choice is made.
 ## 7. Auth: almost nothing to do
 
 **The hard part already shipped.** The credential collapse
-([`specs/auth-credential-collapse.md`](../auth-credential-collapse.md), complete
+([`specs/archive/auth-credential-collapse.md`](../archive/auth-credential-collapse.md), complete
 2026-08-12) replaced the Firebase session cookie with our own JWTs:
 
 - [`session-jwt.ts`](../../apps/vox-pop-api/src/lib/auth/session-jwt.ts) signs
@@ -1862,7 +1862,7 @@ secret store per service.
 
 ## Cross-references
 
-- [`docs/apps-web-cloudflare-cutover.md`](../../docs/apps-web-cloudflare-cutover.md) — the completed `apps/web` move. Phase 6 gates this spec.
+- [`docs/archive/apps-web-cloudflare-cutover.md`](../../docs/archive/apps-web-cloudflare-cutover.md) — the completed `apps/web` move. Phase 6 gates this spec.
 - [`specs/archive/cloud-functions.md`](../archive/cloud-functions.md) — what `functions/` held, archived when Phase A step 3 deleted it.
 - [`specs/auth-architecture.md`](../auth-architecture.md) — authoritative for the session model § 7 depends on.
 - [`specs/data-model.md`](../data-model.md) — the Firestore model § 5 maps from.

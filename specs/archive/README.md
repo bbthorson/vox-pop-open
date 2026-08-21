@@ -1,22 +1,32 @@
-# Archived specs
+# Archived Specs
 
-Completed migrations and executed plans, kept for runbook / historical value.
+Completed migrations and executed plans, kept for runbook and historical context.
 
-These documents describe work that has **fully shipped**. They are no longer
-"what's next" — they're preserved so the *how* and *why* of a past migration
-can be re-derived (e.g. if a lockdown ever needs to be undone, or a similar
-pattern repeated). Active plans and design-only proposals stay in `specs/`
-(and in-progress proposals in `specs/drafts/`).
+These documents describe work that has **fully shipped**. They are preserved so the rationale, data models, and migration paths can be re-derived. Active plans and design proposals live in `specs/` (and in-progress proposals in `specs/drafts/` or `specs/future/`).
 
-**Convention:** when a spec's work is 100% shipped and it carries no remaining
-forward work, move it here and update inbound links. If a doc is only partly
-done (a later phase still pending), leave it in `specs/` or `specs/drafts/`.
+---
 
-## Contents
+## Catalog of Archived Specs
 
-- **ai-enrichment-split.md** — moved 15 AI-derived fields off `ReplyRecord` into
-  the `enrichments/replies/items/{id}` namespace. Shipped across 4 staged PRs.
-- **signed-url-migration.md** — locked Firebase Storage behind core-api signed-URL
-  proxy; revoked legacy tokens; flipped storage rules. Shipped 2026-05-28.
-- **handle-rename-orphan-fix.md** — fixed orphaned `handles/{oldHandle}` docs on
-  rename via atomic delete. Shipped PR #446 (2026-05-22).
+| Document | Scope & Historical Context |
+| :--- | :--- |
+| [`4c-atproto-prompts.md`](4c-atproto-prompts.md) | AT Protocol prompt publishing specification (Phase 4c). |
+| [`ai-enrichment-split.md`](ai-enrichment-split.md) | Extracted 15 AI-derived fields into the `enrichments/replies/items/{id}` namespace. |
+| [`antiphony.md`](antiphony.md) | Antiphony platform rebranding and architecture split plan. |
+| [`antiphony-roadmap.md`](antiphony-roadmap.md) | Roadmap for Antiphony protocol and service development. |
+| [`apps-public-split.md`](apps-public-split.md) | Separation of public prompt capture and marketing pages from `apps/web`. |
+| [`auth-credential-collapse.md`](auth-credential-collapse.md) | Consolidated browser tokens and session cookies into a single JWT + refresh token model (shipped 2026-08-12). |
+| [`cloud-functions.md`](cloud-functions.md) | Legacy Cloud Functions architecture (`functions/` deleted 2026-08-15; enrichment moved into BFF). |
+| [`dashboard-list-controls.md`](dashboard-list-controls.md) | Sort and filter controls design for dashboard feeds. |
+| [`decoupling-migration.md`](decoupling-migration.md) | Phase-by-phase migration plan for extracting core-api and Hono services. |
+| [`handle-rename-orphan-fix.md`](handle-rename-orphan-fix.md) | Fixed orphaned handle documents on rename via atomic deletes. |
+| [`people-enrichment-split.md`](people-enrichment-split.md) | Data separation design for CRM notes, tags, and identity merges. |
+| [`people-lexicon-prior-art.md`](people-lexicon-prior-art.md) | Research on AT Protocol contact and relationship lexicon designs. |
+| [`plan-a-core-api-contract.md`](plan-a-core-api-contract.md) | Protocol contracts and boundary lock for API tiers. |
+| [`plan-b-connector-boundaries.md`](plan-b-connector-boundaries.md) | Connector control-plane and ingress boundaries specification. |
+| [`plan-c-docs-diataxis.md`](plan-c-docs-diataxis.md) | Documentation restructuring into Diátaxis framework. |
+| [`replies-feed-inbox.md`](replies-feed-inbox.md) | Unified replies inbox feed aggregation. |
+| [`signed-url-migration.md`](signed-url-migration.md) | Locked storage behind signed URLs and revoked legacy tokens. |
+| [`stream4-f7-execution.md`](stream4-f7-execution.md) | Execution log for decommissioning legacy core-api and migrating to the BFF. |
+| [`stream4-forward-plan.md`](stream4-forward-plan.md) | Stream 4 integration roadmap between BFF and Antiphony. |
+| [`vox-pop-bff.md`](vox-pop-bff.md) | Architecture proposal for Hono BFF composition service. |

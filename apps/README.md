@@ -14,17 +14,17 @@ app-layer side of that boundary. See `specs/architecture.md` for the full topolo
 
 | Application | Port (Local) | Deploy Target | Role & Scope |
 | :--- | :--- | :--- | :--- |
-| [vox-pop-api](./vox-pop-api) | `8091` | Cloud Run | **App API / BFF (Hono)**: the single `/api/v1/*` origin for every client below. Composes canonical posts/profiles from Antiphony with app data it owns in Firebase (connectors, orgs, screening, notifications, per-post/per-reply app-enrichment). PII isolation seam: phone-OTP identity never goes upstream. Spec: `specs/archive/vox-pop-bff.md`. |
-| [web](./web) | `3000` | Cloudflare Workers (`vox-pop-inbox`, `apps/web/wrangler.jsonc`, deployed by Workers Builds) | **Creator Dashboard (Next.js)**: inbox, creator settings, onboarding, session auth. Pure HTTP client of the BFF via `serverProxy` (RSC) / `authenticatedApi` (browser). Moved off Firebase App Hosting 2026-08-09; App Hosting was retired entirely 2026-08-15, so there is no rollback backend — see `docs/apps-web-cloudflare-cutover.md`. |
-| [public](./public) | `3002` | Cloudflare Pages (project `vox-pop-marketing`, `apps/public/wrangler.jsonc`) | **Marketing site + public capture surface (Astro 5)**: landing, pricing, help and legal, plus anonymous-to-read creator profiles, prompt reply-capture pages (responder phone-OTP) and oEmbed. Absorbed the former `apps/marketing` in #791. Split from apps/web so the read path never ships the dashboard's Firebase/auth bundle. |
-| [embed](./embed) | Vite dev server | Cloudflare Pages (project `vox-pop-embed`, `apps/embed/wrangler.jsonc`) | **Voice Recorder Widget (Vite)**: embedded iframe recorder injected on third-party sites for anonymous recording. The cookie-less, frame-anywhere counterpart to apps/public — never add frame headers here. |
-| [telephony](./telephony) | `8080` default — override (`PORT=8081`), the Firestore emulator owns 8080 | Cloudflare Worker `telephony.voxpop.audio` — Cloud Run retired 2026-08-19 (`vox-pop-telephony`, us-east4, `.github/workflows/deploy-telephony.yml` + root `Dockerfile.telephony`) | **Twilio/SIP connector (Hono)**: IVR call flow (the owner's prompt audio greets the caller), voicemail-to-reply ingestion via the BFF's system routes, call forwarding, dedicated numbers, SMS invites. |
-| [mobile](./mobile) | Expo (Metro) | EAS build → Play Store (Android-first) | **Consumer call-app (Expo/CNG)**: the "phone + contacts replacement" — async voicemail + a self-grooming contacts CRM. Local-first **op-sqlite** core (FTS5) + outbox/reconcile sync; pure HTTP client of the BFF + telephony. **Phase-0 greenfield scaffold** (§ 10 of `specs/future/mobile-app.md`); sync flush/pull, contact import, and audio playback still to be wired. Ships under its own brand (config layer). |
+| [vox-pop-api](./vox-pop-api) | `8091` | Cloud Run / Cloudflare Worker | **App API / BFF (Hono)**: the single `/api/v1/*` origin for every client below. Composes canonical posts/profiles from Antiphony with app data it owns in Postgres / Neon (connectors, orgs, screening, notifications, per-post/per-reply app-enrichment) and audio blobs in R2. PII isolation seam: phone-OTP identity never goes upstream. Spec: `specs/archive/vox-pop-bff.md`. |
+| [web](./web) | `3000` | Cloudflare Workers (`vox-pop-inbox`, `apps/web/wrangler.jsonc`, deployed by Workers Builds) | **Creator Dashboard (Next.js)**: inbox, creator settings, onboarding, session auth. Pure HTTP client of the BFF via `serverProxy` (RSC) / `authenticatedApi` (browser). Moved off Firebase App Hosting 2026-08-09; App Hosting was retired entirely 2026-08-15 — see `docs/archive/apps-web-cloudflare-cutover.md`. |
+| [public](./public) | `3002` | Cloudflare Pages / Workers (project `vox-pop-marketing`, `apps/public/wrangler.jsonc`) | **Marketing site + public capture surface (Astro 5)**: landing, pricing, help and legal, plus anonymous-to-read creator profiles, prompt reply-capture pages (responder phone-OTP) and oEmbed. Absorbed the former `apps/marketing` in #791. Split from apps/web so the read path never ships the dashboard's auth bundle. |
+| [embed](./embed) | Vite dev server | Cloudflare Pages / Workers (project `vox-pop-embed`, `apps/embed/wrangler.jsonc`) | **Voice Recorder Widget (Vite)**: embedded iframe recorder injected on third-party sites for anonymous recording. The cookie-less, frame-anywhere counterpart to apps/public — never add frame headers here. |
+| [telephony](./telephony) | `8092` / configurable | Cloudflare Worker `telephony.voxpop.audio` (`apps/telephony/wrangler.jsonc`) | **Twilio/SIP connector (Hono)**: IVR call flow (the owner's prompt audio greets the caller), voicemail-to-reply ingestion via the BFF's system routes, call forwarding, dedicated numbers, SMS invites. (Cloud Run service was retired 2026-08-19). |
+| [mobile](./mobile) | Expo (Metro) | EAS build → Play Store (Android-first) | **Consumer call-app (Expo/CNG)**: the "phone + contacts replacement" — async voicemail + a self-grooming contacts CRM. Local-first **op-sqlite** core (FTS5) + outbox/reconcile sync; pure HTTP client of the BFF + telephony. **Phase-0 greenfield scaffold** (§ 10 of `specs/future/mobile-app.md`); session JWT + refresh auth with offline sqlite store. |
 
 **`functions/` is gone** — deleted 2026-08-15 with `deploy-functions.yml` and the `functions`
 stanza in `firebase.json` (Phase A step 3 of `specs/future/cloudflare-migration.md`). Its last
 inhabitant, the `audioRendition`/`telephonyAudio` HTTP export, became `apps/audio-rendition`;
-all four consumers were repointed before the source came out.
+all consumers were repointed before the source came out.
 
 **`apps/audio-rendition` is gone too** — the webm/opus → mp3 transcoder, and the last service
 deliberately left on Google Cloud because it spawns ffmpeg. It **moved to Antiphony**, which
@@ -32,34 +32,23 @@ adopted the same transcode service and now serves renditions from its own audio 
 `?format=mp3`. The Cloud Run service was deleted 2026-08-19 and the app deleted from this repo
 in #914, along with `AUDIO_RENDITION_FUNCTION_URL` and telephony's
 `TELEPHONY_AUDIO_FUNCTION_URL`. Both callers — telephony's `<Play>` and the BFF's creator
-download — now go straight to Antiphony, selected by `ANTIPHONY_RENDITIONS`. There is no
-fallback provider left, so a legacy signed-GCS source degrades to the original blob rather than
-transcoding.
+download — now go straight to Antiphony, selected by `ANTIPHONY_RENDITIONS`.
 
-That also settles the ffmpeg question `specs/future/cloudflare-migration.md` § 9 raised: nothing
-in this repo needs a runtime that can spawn a subprocess, because the transcode is somebody
-else's service now.
-
-Async AI enrichment (transcription, summarization, scoring) does **not** live there any more — it
-runs in the BFF (`apps/vox-pop-api`) against Gemini.
+Async AI enrichment (transcription, summarization, scoring) runs directly in the BFF (`apps/vox-pop-api`) against Gemini.
 
 ---
 
 ## Port Mappings (Local Development)
 
-`npm run dev:stack` boots the emulators, seeds dev data, and runs the BFF + web + public together:
+`npm run dev:stack` initializes the local PGlite database, seeds dev data, and runs the BFF + web + public together:
 
 *   `3000`: Creator Dashboard (`apps/web`)
 *   `3002`: Public capture surface (`apps/public`)
-*   `8091`: BFF (`apps/vox-pop-api` — port 8080 is owned by the Firestore emulator)
-*   `8080`: Firestore Emulator
-*   `9099`: Firebase Auth Emulator
-*   `9199`: Firebase Storage Emulator
-*   `4000`: Firebase Emulator UI
-*   `8081`: Telephony (`apps/telephony`, optional manual start — `PORT=8081`, since its 8080 default collides with the Firestore emulator)
+*   `8091`: BFF (`apps/vox-pop-api` with in-process PGlite database at `DATABASE_URL='pglite://./.pglite/dev'`)
+*   `8092`: Telephony (`apps/telephony`, optional manual start)
 *   Vite default: Embed widget (`apps/embed`, optional manual start)
 
-See `docs/local-dev.md` for the full setup (Node 22 requirement, JDK, `npm run doctor`).
+See `docs/local-dev.md` for the full setup (Node 22 requirement, `npm run doctor`).
 
 ---
 
@@ -78,7 +67,7 @@ See `docs/local-dev.md` for the full setup (Node 22 requirement, JDK, `npm run d
        +---------------------------+
              |                |
              v                v
-       Antiphony          Firebase
+       Antiphony          Postgres / Neon
        (api.antiphony.dev  (app data:
         canonical posts/    connectors, orgs,
         replies/blobs)      screening, enrichment)

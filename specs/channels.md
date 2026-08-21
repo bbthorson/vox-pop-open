@@ -293,7 +293,7 @@ channels are **always-on, zero-config** (web capture) — they appear in the UI 
      `/api/v1/atproto/publish-prompt`. No background queue — the PDS record is a
      **non-canonical share artifact** (the canonical prompt lives in core-api;
      responses happen on Vox Pop via the URL in the post), so durable retry is
-     overkill and manual retry suffices. See `specs/4c-atproto-prompts.md` and
+     overkill and manual retry suffices. See `archive/4c-atproto-prompts.md` and
      `docs/tech-debt.md` § AT Protocol follow-up (3c).
 
 ### Settings IA — proposed reorganization
@@ -447,7 +447,7 @@ shared component's visual register came from.
   state lives in.
 - `docs/feature-gates.md` — the gating registry channel rows feed into.
 - `specs/plan-d-repo-split.md` — platform-vs-connectors decoupling this rides on.
-- `specs/4c-atproto-prompts.md` — the AT Protocol publishing posture the Bluesky
+- `specs/archive/4c-atproto-prompts.md` — the AT Protocol publishing posture the Bluesky
   outbound channel surfaces (prompt + profile publishing; non-canonical posture).
 - `docs/tech-debt.md` § AT Protocol follow-up (3c) — the narrowed publishing
   backlog this channel is the home for.

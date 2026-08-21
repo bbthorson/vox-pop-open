@@ -68,10 +68,10 @@ NOT owned:
 
 ## Status
 
-**Deployed and wired.** The service is live on Cloud Run and handling real
-calls — deployment, secret binding, and end-to-end verification by live
-calls closed 2026-08-05 (see
-[`docs/archive/tech-debt-resolved-2026H1.md` § Telephony](../../docs/archive/tech-debt-resolved-2026H1.md#telephony--deployed-wired-and-verified-by-real-calls---closed-2026-08-05)).
+**Deployed and live on Cloudflare Worker `telephony.voxpop.audio`.** The service handles live
+Twilio webhook ingress and call forwarding. Cloud Run was retired and deleted on 2026-08-19
+following successful soak and custom domain verification. CI automatically deploys on push via
+[`.github/workflows/deploy-telephony-worker.yml`](../../.github/workflows/deploy-telephony-worker.yml).
 
 ## Routes
 

@@ -1,64 +1,54 @@
 ---
 status: active
-last_validated: 2026-07-16
+last_validated: 2026-08-21
 ---
 
 # Testing Strategy
 
 ## Overview
-Our testing strategy focuses on ensuring critical user flows work reliably while maintaining a fast development loop. We use a combination of manual verification with Firebase Emulators and automated unit/integration tests.
+Our testing strategy ensures critical user flows work reliably while maintaining a fast development loop. We use a combination of automated unit/integration tests with in-memory PGlite Postgres engines, end-to-end browser tests via Playwright, and manual verification with `npm run dev:stack`.
 
 ## Levels of Testing
 
-### 1. Manual Verification (Emulator)
-This is our primary method for testing complex flows like Authentication and Onboarding.
--   **Tools**: Firebase Emulators (Auth, Firestore, Storage, Functions).
--   **Command**: Dev stack is run by launching the Firebase Emulators (`npx firebase emulators:start`), the Hono BFF (`npm run dev -w @vox-pop/api` on port 8080), the Web Dashboard (`npm run dev -w @vox-pop/web` on port 3000), and the public capture surface (`npm run dev -w @vox-pop/public` on port 3002).
+### 1. Local Stack & Manual Verification
+This is our primary method for testing complex interactive flows like Authentication, Onboarding, and Reply Inbox management.
+-   **Tools**: In-process PGlite database, Next.js dashboard, Astro public surface, Hono BFF gateway.
+-   **Command**: `npm run dev:stack` (starts migrations, seed data, the BFF on port 8091, web dashboard on port 3000, and public capture surface on port 3002).
 -   **Key Flows**:
-    -   **Phone Auth**: Verified using the login flow.
-    -   **Onboarding**: Verified by creating a new user and completing the profile setup.
+    -   **AT Protocol / Bluesky OAuth**: Verified using handle login or dev bypass.
+    -   **Onboarding**: Verified by completing profile setup for a fresh test user.
+    -   **Phone Verification & OTP**: Verified in dev via the bypass code `123456`.
 
 ### 2. Unit Tests
-Used for testing utility functions, hooks, and isolated logic.
+Used for testing utility functions, hooks, schemas, and isolated domain logic.
 -   **Tools**: Vitest.
 -   **Command**: `npm run test`
 -   **Scope**:
     -   Utility functions.
-    -   Zod schemas in the `@vox-pop/shared` workspace (records/views/audio), plus the data/auth seams in `@vox-pop/hosted` and `@vox-pop/web-auth`.
-    -   Custom hooks (e.g., `use-badge-counts.ts`)
+    -   Zod schemas in the `@vox-pop/shared` workspace (records/views/audio), plus `@vox-pop/hosted` domain services.
+    -   Custom React hooks and components.
 
 ### 3. Integration Tests
 Used for testing BFF API routes, outbound adapters, and backend logic.
--   **Tools**: Vitest + Firebase Emulator.
+-   **Tools**: Vitest with isolated in-memory PGlite Postgres instances.
 -   **Scope**:
     -   BFF API Routes (`apps/vox-pop-api/src/adapters/inbound/rest/**/*.test.ts`).
-    -   Cloud Functions (tested via emulator triggers).
-
-## Authentication Testing
-We use a dedicated "Service Layer" pattern to make auth testable.
--   **`AuthService`**: An interface that abstracts Firebase Auth.
--   **`FirebaseAuthService`**: The real implementation.
--   **Mocking**: In tests, we can mock `AuthService` to simulate login states without hitting the real Firebase Auth service.
-
-### Phone Auth Verification
-Since phone auth involves external providers (SMS), we verify it manually in the emulator:
-1.  Go to `/test-login`.
-2.  Enter a phone number.
-3.  Check emulator logs for the OTP.
-4.  Enter OTP to login.
+    -   Outbound adapters and repository drivers (`apps/vox-pop-api/src/adapters/outbound/**/*.test.ts`).
 
 ## Running Tests
 
-**Important:** Always run vitest through the workspace, not from the monorepo root with full paths:
+**Important:** Run vitest through the workspace target, or run all workspace tests from root:
 ```bash
-# Correct — runs from apps/web with proper alias resolution
+# Run all workspace test suites
+npm run test
+
+# Run tests in specific workspaces
 npm run test -w @vox-pop/web
+npm run test -w @vox-pop/api
+npm run test -w @vox-pop/bff-client
 
-# Also correct — run specific test files
+# Run a specific test file
 npm run test -w @vox-pop/web -- src/components/audio/AudioPlayer.test.tsx
-
-# WRONG — path aliases (@/) won't resolve
-npx vitest run apps/web/src/components/audio/AudioPlayer.test.tsx
 ```
 
 ## Test Coverage Areas
@@ -66,62 +56,44 @@ npx vitest run apps/web/src/components/audio/AudioPlayer.test.tsx
 | Area | Location | Coverage |
 |------|----------|----------|
 | API Routes (BFF) | `apps/vox-pop-api/src/adapters/inbound/rest/**/*.test.ts` | All BFF v1 endpoints (auth, posts, people, orgs, etc.) |
-| Services / Adapters | `apps/vox-pop-api/src/adapters/outbound/**/*.test.ts` | Firebase and outbound adapter layers |
-| Components | `src/components/**/*.test.tsx` | UI primitives, player widgets, login widgets, dashboard components |
-| Hooks | `src/hooks/*.test.ts` | Frontend custom hook logic |
-| E2E | `e2e/*.spec.ts` | End-to-end auth, dashboard protection, layout, and performance |
+| Services / Adapters | `apps/vox-pop-api/src/adapters/outbound/**/*.test.ts` | Postgres and outbound adapter layers |
+| Web Components | `apps/web/src/components/**/*.test.tsx` | UI primitives, player widgets, login widgets, dashboard components |
+| Hooks | `apps/web/src/hooks/*.test.ts` | Frontend custom hook logic |
+| E2E | `apps/web/e2e/*.spec.ts` | End-to-end auth, dashboard protection, layout, and performance |
 
 ## CI/CD
--   **Linting**: `npm run lint` runs on every commit.
--   **Type Checking**: `npm run typecheck` ensures type safety.
--   **Build**: `npm run build` verifies the app builds successfully.
+-   **Linting**: `npm run lint` and `npm run lint:docs` run on every commit.
+-   **Type Checking**: `npm run typecheck` ensures monorepo type safety across all workspaces.
+-   **Build**: `npm run build` verifies all apps and packages build cleanly.
 
-## Embed Reply Flow (manual)
+## Local Stack Testing (Dashboard UI)
 
-The `EmbedWidget` reply flow involves anonymous Firebase Auth → audio upload → phone-number verification for identity linking. Two notes that don't apply to the on-site flow above:
+**Local dev ports:** the inbox/dashboard (`apps/web`) runs on `http://localhost:3000`; the public capture surface (`apps/public`) runs on `http://localhost:3002`; the Hono BFF (`apps/vox-pop-api`) runs on `http://localhost:8091`.
 
--   **Firebase Auth test numbers** (for real Firebase Auth, not the emulator): phone `+1 555-555-5555`, code `123456`. Use these to verify the link step without sending real SMS. In dev mode (`NODE_ENV=development`), the widget UI surfaces a tip with these credentials.
--   **CORS prerequisite**: anonymous Storage uploads fail unless the bucket has CORS configured for your local origin. Run `gsutil cors set cors.json gs://<bucket>` to apply `cors.json`, and confirm `cors.json` lists `http://localhost:3000` (apps/web), `http://localhost:3002` (apps/public), and `http://localhost:8080` (BFF), or your dev ports, plus the production domains.
--   **Troubleshooting "Credential already in use"**: repeated tests with the same test number can trip this when the anonymous user tries to link to an existing phone account. Clear local storage/cookies to start with a fresh anonymous user.
+To test the dashboard with real data:
 
-## Emulator Testing (Dashboard UI)
-
-**Local dev ports:** the inbox/dashboard (`apps/web`) runs on `http://localhost:3000`; the public capture surface (`apps/public`) runs on `http://localhost:3002`; the Hono BFF (`apps/vox-pop-api`) runs on `http://localhost:8080`. Start each workspace service as needed during emulator runs.
-
-To test the dashboard with real data against Firebase emulators:
-
-1. **Start emulators** (in a separate terminal):
+1. **Start the dev stack**:
    ```bash
-   npx firebase emulators:start --only auth,firestore,storage
+   npm run dev:stack
    ```
+   This automatically migrates the local PGlite database, seeds fixtures, and starts the services.
 
-2. **Start the BFF and Web servers**:
-   ```bash
-   npm run dev -w @vox-pop/api
-   npm run dev -w @vox-pop/web
-   ```
-   Ensure emulator variables are set in the respective `.env.local` files.
-
-3. **Log in as the test user**:
+2. **Log in as the test user**:
    ```bash
    curl -X POST http://localhost:3000/api/auth/dev-login
    ```
-   This creates a session for `devtester` (uid: `dev-test-user-001`) via the BFF.
-   Post `{"as":"pro"}` to land on `dev-pro-user-001` instead — the `creator_pro`
-   fixture, which is how you see a gated feature open rather than its upsell.
+   This creates a session for `devtester` (uid: `dev-test-user-001`, tier `free`).
+   Post `{"as":"pro"}` to land on `dev-pro-user-001` instead (`creator_pro` fixture) to test gated features.
 
-4. **Test data is already seeded.** `npm run dev:stack` runs
-   `npm run seed:dev -w @vox-pop/web` before the servers start; run it again by
-   hand after an emulator wipe. (The old `GET /api/seed` route was deleted
-   2026-08-15 — see `docs/tech-debt.md` § Drift #8.)
+3. **Re-seeding data**:
+   `npm run seed:dev -w @vox-pop/api` is idempotent and re-applies seed fixtures and migrations if needed.
 
-5. **Browse the dashboard** at `http://localhost:3000/dashboard/prompts`.
+4. **Browse the dashboard** at `http://localhost:3000/dashboard/prompts`.
 
 **Key routes:**
 - Prompts (inbox): `/dashboard/prompts`
-- People (CRM): `/dashboard/people`
+- People / Relationships (CRM): `/dashboard/people`
 - `/dashboard` redirects to `/dashboard/prompts`
 
 **Notes:**
-- The dev login routes are NOT versioned — they live at `/api/auth/dev-login` and `/api/auth/e2e-login` on **apps/web**, not under `/api/v1/`. They hold no database access of their own: both call the BFF's `POST /api/v1/system/dev/users`, which 404s unless `VOXPOP_USE_EMULATOR` is set.
-- The emulator banner ("Running in emulator mode") appears at the bottom of the page when connected.
+- The dev login routes live at `/api/auth/dev-login` and `/api/auth/e2e-login` on **apps/web**. They call the BFF's `POST /api/v1/system/dev/users`, which is active when `VOXPOP_USE_EMULATOR=true`.

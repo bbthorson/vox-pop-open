@@ -1,57 +1,45 @@
 # @vox-pop/shared
 
-> Open-core type definitions and validation codecs shared across every tier — `apps/core-api`, `apps/web`, `apps/mobile`, `functions/`, and any future binding (Postgres, in-memory).
+> Shared type definitions, Zod schemas, auth token codecs, and validation codecs shared across every tier in this monorepo — `apps/vox-pop-api`, `apps/web`, `apps/public`, `apps/mobile`, and `apps/telephony`.
 >
-> **License:** MIT. **Status:** Stable; ships as part of the open-core surface.
+> **License:** MIT. **Status:** Stable workspace contracts package.
+
+---
 
 ## What lives here
 
 ### `types/records.ts`
-Raw Firestore (or equivalent backend) schemas. The shape of stored data, before any view-layer hydration.
-
-```ts
-// PromptRecord example
-{
-  id: 'p_abc',
-  authorId: 'u_123',
-  title: 'Hello',
-  audioUrl: '...',
-  createdAt: new Date('2026-04-25T12:00:00Z'),
-  status: 'live',
-}
-```
+Database document and storage schemas (users, channels, screening rules, organizations, connector configs, enrichments).
 
 ### `types/views.ts`
-Hydrated API-response schemas. A `View` always carries its underlying `Record` plus author/recipient/computed-field hydration.
+Hydrated client-facing presentation schemas. A `View` carries the underlying record plus author, stats, and viewer-scoped state.
 
-```ts
-// PromptView example
-{
-  record: { /* PromptRecord */ },
-  author: { id, handle, displayName, avatarUrl, ... },
-  replyCount: 12,
-  visibility: 'public',
-}
-```
+### `types/audio.ts`
+Antiphony post schemas (`AudioPostRecord`, `AudioPostView`, embeds, and transcripts) mirroring the platform contract.
 
 ### `api-codecs.ts`
-Zod request schemas for write endpoints — `CreatePromptRequestSchema`, `UpdateOrgRequestSchema`, etc. Single source of truth for write-payload validation; consumed by both core-api route handlers and apps/web client code so the request shape can't drift.
+Zod request and response codecs for API endpoints. Single source of truth for payload validation consumed by both server route handlers and client callers.
 
-### `nsid.ts`
-AT Protocol Namespaced Identifiers (`com.voxpop.audio.prompt`, `com.voxpop.actor.profile`, `com.voxpop.audio.reply`) plus the NSID-to-Firestore-collection mapping. Used by Phase 4c lexicon publishing (see [`specs/4c-atproto-prompts.md`](../../specs/4c-atproto-prompts.md)).
+### `auth-tokens.ts`
+Session policies, token claim schemas, audience definitions, and duration constants.
 
 ### `errors.ts`
-Typed `ServiceError` subclasses (`NotFoundError`, `ForbiddenError`, `ConflictError`). Throw from service code; the error-handler middleware in core-api maps them to HTTP statuses automatically.
+Typed `ServiceError` subclasses (`NotFoundError`, `ForbiddenError`, `ConflictError`, `ValidationError`).
 
 ### `utils/`
-Pure utility functions — projection helpers (`toReplyViewPublic`, `toProfileViewBasic`), date/string/sanitization helpers. No I/O, no Firebase imports.
+Pure projection and utility functions (date helpers, phone formatters, sanitization). Zero I/O.
+
+---
 
 ## Rules
 
-1. **Zero runtime dependencies on Firebase, Next.js, Hono, or React.** Every tier imports `@vox-pop/shared`; cross-tier imports must be portable.
-2. **Records vs. Views vs. Codecs are NOT interchangeable.** Stored shape, response shape, and request shape have different lifecycles — keep them in distinct files even when they look similar.
-3. **Schema changes are a contract change.** When `PromptRecord` gets a new field, every binding has to handle it. Use `.optional()` / `.default()` aggressively for forward compatibility; widening is cheaper than narrowing later.
+1. **Zero Runtime Dependencies on Frameworks or Databases**: No dependencies on Next.js, Hono, React, or database drivers. Portable TypeScript + Zod only.
+2. **Records vs. Views vs. Codecs Separation**: Stored records, hydrated response views, and wire codecs represent distinct contracts.
+3. **Strict Schema Evolution**: Widening schemas with `.optional()` / `.default()` ensures forward compatibility across all clients.
 
-## Phase 4b — open-source split
+---
 
-This package is destined for [github.com/bbthorson/vox-pop-core](https://github.com/bbthorson/vox-pop-core) via `git subtree split` once the carve-out runs. See [`docs/4b-carveout-runbook.md`](../../docs/4b-carveout-runbook.md). The MIT `LICENSE` file in this directory travels with the split.
+## Relation to `@antiphony/shared`
+
+- **`@antiphony/shared` (upstream on npm)**: The published open-core protocol and AT Protocol lexicon contracts defined in `bbthorson/antiphony`.
+- **`@vox-pop/shared` (this package)**: Workspace-local contracts carrying app-layer schemas and view compositions on top of the platform protocol.

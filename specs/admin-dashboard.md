@@ -264,8 +264,8 @@ point.
 
 Worth taking, cheaply, and it gets cheaper as the Firebase exit proceeds. The
 zone is already on Cloudflare; `apps/public` and `apps/embed` are already
-Workers; `apps/web`'s Workers cutover is written up and ready to execute
-(`docs/apps-web-cloudflare-cutover.md`). Once `apps/web` is a Worker, putting
+Workers; `apps/web`'s Workers cutover was completed 2026-08-15
+([`docs/archive/apps-web-cloudflare-cutover.md`](../docs/archive/apps-web-cloudflare-cutover.md)). With `apps/web` as a Worker, putting
 Cloudflare Access in front of `/admin*` gates the console **at the edge, before a
 request reaches application code at all**.
 
@@ -568,12 +568,10 @@ Four small, bounded items:
 
 ### Sequencing
 
-This wants the Workers cutover (`docs/apps-web-cloudflare-cutover.md`) done
-first. A Worker serving several custom domains and branching on `Host` is
-routine; the same arrangement under Firebase App Hosting is more awkward and
-would be thrown away at cutover anyway. **If the console is wanted before the
-cutover**, ship it at `/admin` on inbox and move it — the route group, the BFF
-surface, and every gate above are hostname-agnostic, so the move is a middleware
+This followed the Workers cutover ([`docs/archive/apps-web-cloudflare-cutover.md`](../docs/archive/apps-web-cloudflare-cutover.md)). A Worker serving several custom domains and branching on `Host` is
+routine. The route group, the BFF
+surface, and every gate above are hostname-agnostic, so moving to `admin.voxpop.audio` is a middleware
+change plus a DNS record, not a rewrite.
 change plus a DNS record, not a rewrite. Note the interim explicitly carries
 risk #1 above until it moves.
 
@@ -1071,7 +1069,7 @@ Still open:
   and the deferred `@x.voxpop.audio` handle-issuance question
 - [`infra/did-web/README.md`](../infra/did-web/README.md) — the app DID document
   and why it is deliberately key-less (§ 3.1)
-- [`docs/apps-web-cloudflare-cutover.md`](../docs/apps-web-cloudflare-cutover.md)
+- [`docs/archive/apps-web-cloudflare-cutover.md`](../docs/archive/apps-web-cloudflare-cutover.md)
   — the Workers move § 3.6 and § 11 depend on
 - [`data-separation.md`](data-separation.md) — why takedown is a tier-2 flag
 - [`antiphony-data-model.md`](antiphony-data-model.md) § 8 — moderation via labels
