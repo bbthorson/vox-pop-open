@@ -1494,6 +1494,21 @@ private posts (replies carry private + premium AI fields a public PDS record wou
 leak; decided 2026-06-22). **3d/3e (publish retry queue, publish-all backfill) are
 moot** now that there's no publish path at all.
 
+> **The private-post mechanism now exists in alpha, and still does not unblock
+> this (checked 2026-08-21).** AT Protocol's permissioned-data work shipped as
+> **"atproto spaces"** — SDKs, a sample app, a hosted dev PDS, a tagged
+> `pds-spaces-alpha` image. Three reasons it doesn't move this entry, analysed in
+> full at [`specs/organizations.md`](../specs/organizations.md) § 11: (a) a space
+> is **access control, not confidentiality** — records in it are unencrypted and
+> readable by the hosting server and every app admitted to the space, which is
+> the same leak this entry is avoiding, just with a smaller audience; (b) it is
+> alpha, explicitly not for production, with breaking changes and schema changes
+> *without clean migrations*; (c) where the audio lives and who may sync it is a
+> platform-tier fact, so adopting spaces would be a
+> [`bbthorson/antiphony`](https://github.com/bbthorson/antiphony) decision, not
+> one taken here. Re-check when spaces leave alpha **and** a product need (gated
+> or subscriber-only audio) actually wants a non-public data plane.
+
 ### Dot playback dropped seek, speed, and elapsed time — `[issue]`
 
 Found 2026-07-28 during a dead-code sweep, by comparing the orphaned
@@ -1950,7 +1965,8 @@ made; don't open an issue.
   distribution is done; nothing here is waiting on it.
   **No AT Protocol publishing of any kind is planned** — profile publishing (3c) was dropped the same day (the
   direction reversed to an optional profile *import*, see § Deferred Features), and
-  reply publishing stays blocked on private-post support. Nothing writes to a PDS.
+  reply publishing stays blocked on private-post support (the atproto **spaces**
+  alpha does not change that — see § AT Protocol profile). Nothing writes to a PDS.
 
 - **Keep the `(focus)` route group (2026-06-04).** Investigated whether `(focus)`
   (`/prompts/new`, `/settings`, `/onboard`) hurts navigation performance. It does
