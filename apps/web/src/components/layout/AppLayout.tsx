@@ -65,6 +65,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         variant,
         isDashboard,
         isLogin,
+        isAdmin,
     } = useLayoutVariant();
 
     // Dashboard tab state — lives here so sidebar + mobile nav can access it.
@@ -185,6 +186,18 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     // middle-click, target=_blank, and URL-on-hover.
     // =========================================================================
     const goToSettings = useCallback(() => router.push('/settings'), [router]);
+
+    // The operator console renders bare. Its own layout supplies the shell, the
+    // header, and the warning strip (`specs/admin-dashboard.md` § 9) — wrapping
+    // it in the product's chrome would put the Vox Pop header above a screen
+    // showing someone else's data, which is the exact confusion the strip is
+    // there to prevent.
+    //
+    // Placed after the last hook and before the shell is built, so none of the
+    // dashboard chrome below is even constructed for an admin route.
+    if (isAdmin) {
+        return <>{children}</>;
+    }
 
     // Dashboard-specific UI Logic.
     // The "+ New Prompt" action is the appbar-level primary CTA on every

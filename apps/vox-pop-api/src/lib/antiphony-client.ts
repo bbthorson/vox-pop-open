@@ -2,6 +2,7 @@ import type { Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { BlobRef } from 'shared/types/blob';
 import { logger } from './logger.js';
+import { signAntiphonyServiceAuth } from './antiphony-service-auth.js';
 import { errorEnvelope } from './error-envelope.js';
 import { antiphonyStubEnabled, stubUpstream } from './antiphony-stub.js';
 
@@ -52,6 +53,28 @@ export function antiphonyBaseUrl(): string {
     // In prod, ANTIPHONY_API_BASE_URL is set on the Cloud Run service to
     // https://api.antiphony.dev.
     return process.env.ANTIPHONY_API_BASE_URL?.replace(/\/+$/, '') || 'http://localhost:8090';
+}
+
+/**
+ * Antiphony's identity, for the `aud` of a signed service-auth token.
+ *
+ * Derived from the base URL rather than configured separately, so pointing the
+ * BFF at a different Antiphony cannot leave it minting tokens audienced to the
+ * old one — the failure that a hardcoded audience invites. `ANTIPHONY_SERVICE_DID`
+ * overrides it for the case where the verifier's DID genuinely isn't `did:web`
+ * of its own host.
+ *
+ * Per did:web, a port is part of the identifier and is percent-encoded, so
+ * localhost:8090 is `did:web:localhost%3A8090`. Nothing dials that today — dev
+ * runs against the stub — but it keeps the local token well-formed rather than
+ * silently colliding with the deployed DID.
+ */
+export function antiphonyServiceDid(): string {
+    const configured = process.env.ANTIPHONY_SERVICE_DID?.trim();
+    if (configured) return configured;
+
+    const { hostname, port } = new URL(antiphonyBaseUrl());
+    return `did:web:${port ? `${hostname}%3A${port}` : hostname}`;
 }
 
 /**
@@ -177,6 +200,20 @@ async function fetchUpstream(
         Authorization: `Bearer ${serviceToken}`,
     };
     if (requestId) headers['X-Request-ID'] = requestId;
+
+    // Signed service auth (`lib/antiphony-service-auth.ts`), riding *alongside*
+    // the shared-secret bearer rather than replacing it. Antiphony verifies it
+    // against the `verificationMethod` in our DID document, which it already
+    // snapshots at deploy time — but until that verification ships upstream the
+    // header is inert and the token is still the real credential. Null whenever
+    // no signing key is provisioned, which is every environment today.
+    const serviceAuth = await signAntiphonyServiceAuth({
+        method,
+        path,
+        audienceDid: antiphonyServiceDid(),
+        requestId,
+    });
+    if (serviceAuth) headers['X-Antiphony-Service-Auth'] = serviceAuth;
     if (opts.actingActor) headers['X-Antiphony-Acting-Actor'] = opts.actingActor;
     if (opts.actingActorDid) headers['X-Antiphony-Acting-Actor-Did'] = opts.actingActorDid;
     if (opts.idempotencyKey) headers['Idempotency-Key'] = opts.idempotencyKey;

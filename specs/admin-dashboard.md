@@ -1,13 +1,30 @@
 ---
-status: draft
-last_validated: 2026-08-10
+status: partial
+last_validated: 2026-08-20
 ---
 
 # Admin Dashboard — the internal operator console
 
-> **Status:** Design, not built. Nothing in this spec exists in the codebase
-> today; there is no admin role, no `/admin` route, and no `/api/v1/admin/*`
-> surface. **Scope:** a *staff* console for operating Vox Pop — not the
+> **Status: P0 built 2026-08-20 (§ 13); P1–P4 remain design.** What exists: the
+> `did` session claim, `ADMIN_DIDS` + `requireAdmin()`
+> (`apps/vox-pop-api/src/middleware/admin-auth.ts`), the `/api/v1/admin` router
+> with **every § 5 route mounted and gated**, the `(admin)` route group with its
+> server-side gate and warning chrome, and a live `GET /admin/overview` covering
+> § 6.1's health and pipeline bands. What does not: every route body from P1
+> onward answers **501**, there is no `admin_audit` collection yet, and the
+> console lives at `/admin` on the inbox host rather than `admin.voxpop.audio` —
+> the interim § 4 sanctions, with the shared-origin risk that section names.
+> Setting `ADMIN_HOST` performs the move.
+>
+> **Two sections are now out of date and were written before the Cloudflare
+> move landed** (Phase D, 2026-08-20). § 3.6 and § 4 both sequence work "after
+> the `apps/web` cutover" — that gate is long open, and the BFF itself is now a
+> Worker too. § 11's Firebase-exit table is **historical**: there is no Firebase
+> left in the BFF, so "user disable = the Firebase Auth `disabled` flag" no
+> longer describes anything, and open question 3 is now live rather than
+> deferred. Read those three with that correction.
+>
+> **Scope:** a *staff* console for operating Vox Pop — not the
 > org-admin experience. Org roles (`owner`/`admin`/`member`) are a customer-facing
 > access construct and live in [`organizations.md`](organizations.md); the word
 > "admin" means two unrelated things in this repo and § 2 draws the line.
@@ -991,7 +1008,7 @@ Each phase is independently shippable and independently useful.
 
 | Phase | Contents | Why this order |
 | :--- | :--- | :--- |
-| **P0** | `did` claim on the session JWT; `ADMIN_DIDS` + `requireAdmin()`; `(admin)` route group + gate + chrome; `GET /admin/overview` with health + pipeline bands | The auth boundary and one screen. The pipeline band alone justifies the phase; the auth work is assembly of shipped parts (§ 3.3). |
+| **P0** ✅ *(built 2026-08-20)* | `did` claim on the session JWT; `ADMIN_DIDS` + `requireAdmin()`; `(admin)` route group + gate + chrome; `GET /admin/overview` with health + pipeline bands | The auth boundary and one screen. The pipeline band alone justifies the phase; the auth work is assembly of shipped parts (§ 3.3). |
 | **P0.5** *(independent)* | Staff org owned by the master account; `system: true` on `OrganizationRecord`; customer org handlers refuse mutations on system orgs (§ 3.7) | Not a dependency of P0 — and worth shipping even if the console isn't, since the Vox Pop brand org will exist regardless and must not be administrable through a customer endpoint. |
 | **P1** | Audit collection + screen; user search + detail **including canonical posts via the service token (§ 6.5)**; disable | Audit lands *with* the first mutation, never after it. The canonical-posts join is what makes the user screen worth opening. |
 | **P2** | Content list + detail; visibility flag; composition-layer honoring of `moderation.hidden` | The largest phase — it touches the read paths. |

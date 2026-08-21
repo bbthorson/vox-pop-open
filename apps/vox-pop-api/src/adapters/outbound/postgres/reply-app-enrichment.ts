@@ -1,7 +1,9 @@
 import { ReplyAppEnrichmentRecordSchema, type ReplyAppEnrichmentRecord } from 'shared/types/records';
 import type {
+    PipelineCountWindow,
     ReplyAppEnrichmentDependencies,
     ReplyAppEnrichmentUpdate,
+    ReplyEnrichmentPipelineCounts,
 } from '@vox-pop/hosted/ports/reply-app-enrichment-dependencies';
 import { getSql } from '../../../lib/neon.js';
 import { logger } from '../../../lib/logger.js';
@@ -35,6 +37,15 @@ type EnrichmentRow = {
     engagement_score: number | null;
     status: string | null;
     read_at: Date | null;
+};
+
+/** The single row `countPipeline` selects. Every column is a non-null `::int`. */
+type PipelineCountRow = {
+    pending: number;
+    stuck: number;
+    scored_recently: number;
+    errors: number;
+    gated: number;
 };
 
 /**
@@ -253,5 +264,41 @@ export const postgresReplyAppEnrichmentDependencies: ReplyAppEnrichmentDependenc
         `) as EnrichmentRow[];
 
         return rows.map(parseRow).filter((r): r is ReplyAppEnrichmentRecord => r !== null);
+    },
+
+    async countPipeline(window: PipelineCountWindow): Promise<ReplyEnrichmentPipelineCounts> {
+        // One statement with FILTER clauses rather than five round trips: the
+        // planner scans `reply_enrichments` once and produces all five counters
+        // from that scan.
+        //
+        // `::int` because Postgres `count()` is bigint, which the driver hands
+        // back as a string — silently turning every tile into `"0"` and
+        // rendering as such rather than failing.
+        const [row] = (await getSql()`
+            SELECT
+                count(*) FILTER (WHERE ai_status = 'pending')::int AS pending,
+                count(*) FILTER (
+                    WHERE ai_status = 'pending' AND ai_attempted_at < ${window.stuckBefore}
+                )::int AS stuck,
+                count(*) FILTER (
+                    WHERE ai_status = 'complete' AND ai_attempted_at >= ${window.scoredSince}
+                )::int AS scored_recently,
+                count(*) FILTER (WHERE ai_status = 'error')::int AS errors,
+                count(*) FILTER (WHERE ai_status = 'gated')::int AS gated
+            FROM reply_enrichments
+        `) as PipelineCountRow[];
+
+        // An aggregate with no GROUP BY always returns exactly one row, even
+        // over an empty table. The guard is for the impossible case rather than
+        // an expected one — better a zeroed band than a crashed console.
+        if (!row) return { pending: 0, stuck: 0, scoredRecently: 0, errors: 0, gated: 0 };
+
+        return {
+            pending: row.pending,
+            stuck: row.stuck,
+            scoredRecently: row.scored_recently,
+            errors: row.errors,
+            gated: row.gated,
+        };
     },
 };

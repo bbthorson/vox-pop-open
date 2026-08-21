@@ -172,7 +172,11 @@ export async function GET(req: NextRequest) {
                 // already signed in — no `/complete-atproto-login` bounce
                 // (identity phase 1), and since phase 2 no Firebase custom
                 // token either: the BFF issues a session JWT from the uid.
-                const credentials = await completeServerLogin(result.uid);
+                // The DID travels onto the session as a claim. This is the only
+                // door that can set it — a ceremony against the user's PDS just
+                // proved it — and `requireAdmin()` in the BFF gates the operator
+                // console on exactly that (`specs/admin-dashboard.md` § 3.3).
+                const credentials = await completeServerLogin(result.uid, did);
 
                 const response = NextResponse.redirect(new URL('/', APP_CONFIG.BASE_URL));
                 attachLoginCookies(response, credentials, req.nextUrl.protocol === 'https:');

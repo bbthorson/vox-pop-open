@@ -1,5 +1,8 @@
 {
-  "@context": ["https://www.w3.org/ns/did/v1"],
+  "@context": [
+    "https://www.w3.org/ns/did/v1",
+    "https://w3id.org/security/multikey/v1"
+  ],
   "id": "did:web:did.voxpop.audio",
   "alsoKnownAs": [],
   "service": [
@@ -7,6 +10,14 @@
       "id": "#atproto_pds",
       "type": "AtprotoPersonalDataServer",
       "serviceEndpoint": "https://api.antiphony.dev"
+    }
+  ],
+  "verificationMethod": [
+    {
+      "id": "did:web:did.voxpop.audio#atproto",
+      "type": "Multikey",
+      "controller": "did:web:did.voxpop.audio",
+      "publicKeyMultibase": "zDnaeUpyKYkJyToZtGeR5eiFvUqK3DNJM498vTN2oryWERffV"
     }
   ]
 }

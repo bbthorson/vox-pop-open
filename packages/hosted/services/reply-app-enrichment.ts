@@ -1,7 +1,9 @@
 import type { ReplyAppEnrichmentRecord } from 'shared/types/records';
 import type {
+    PipelineCountWindow,
     ReplyAppEnrichmentDependencies,
     ReplyAppEnrichmentUpdate,
+    ReplyEnrichmentPipelineCounts,
 } from '../ports/reply-app-enrichment-dependencies';
 
 /**
@@ -39,5 +41,13 @@ export class ReplyAppEnrichmentService {
     ): Promise<ReplyAppEnrichmentRecord[]> {
         if (limit <= 0) return [];
         return this.deps.listByAiStatus(aiStatus, limit);
+    }
+
+    /**
+     * Aggregate counts for the admin console's pipeline band. Pass-through —
+     * the cutoffs are the caller's policy, and this service stays a seam.
+     */
+    async countPipeline(window: PipelineCountWindow): Promise<ReplyEnrichmentPipelineCounts> {
+        return this.deps.countPipeline(window);
     }
 }

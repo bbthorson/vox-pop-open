@@ -3,6 +3,7 @@ import { cache } from 'react';
 import { runtimeRegistry } from './runtime-registry';
 
 import { z } from 'zod';
+import { AdminIdentitySchema, AdminOverviewSchema } from 'shared/api-codecs';
 import {
     EnrichedReplierSchema,
     HandleResolutionSchema,
@@ -244,6 +245,21 @@ interface GetJsonOptions {
      * expects `null` — e.g. an unknown handle.
      */
     allowNull?: boolean;
+    /**
+     * Which statuses `allowNull` covers. Defaults to 404 alone.
+     *
+     * Widened for the admin surface, where **401 and 404 mean the same thing to
+     * the caller**: the console renders nothing either way. A signed-out visitor
+     * gets 401 and a signed-in non-admin gets 404 (`requireAdmin()` hides the
+     * surface deliberately), and if the layout distinguished them it would leak
+     * exactly what that 404 exists to conceal — the signed-out case would bounce
+     * to a login page and thereby confirm `/admin` is real.
+     *
+     * Only widen this where the caller genuinely treats the statuses alike.
+     * Swallowing a 401 on an ordinary read would turn "your session expired"
+     * into "you have no data", which is the worst kind of silent failure.
+     */
+    nullStatuses?: number[];
 }
 
 /**
@@ -263,6 +279,14 @@ const EnvelopeSchema = z.object({
 // invariant `Input = Output = T` that `z.ZodType<T>` imposes. Letting the
 // caller pass any Zod schema and inferring the output from it keeps the
 // validation contract intact without wedging the callsite.
+/**
+ * Statuses that mean "the console is not available to you" rather than "an
+ * error occurred": 401 (no session) and 404 (a session that is not an admin).
+ * The layout renders a 404 page for both, which is what keeps the admin
+ * surface's existence unconfirmable.
+ */
+const ADMIN_NULL_STATUSES = [401, 404];
+
 async function getJson<S extends z.ZodTypeAny>(
     path: string,
     schema: S,
@@ -286,7 +310,7 @@ async function getJson<S extends z.ZodTypeAny>(
         // `no-store` avoids Next's Data Cache layering another cache on top.
         cache: 'no-store',
     });
-    if (res.status === 404 && options.allowNull) {
+    if (options.allowNull && (options.nullStatuses ?? [404]).includes(res.status)) {
         // Run the caller's schema against `null` so `allowNull` is only
         // honored when the schema actually accepts null. A developer who
         // passes `allowNull: true` with a non-nullable schema (e.g.
@@ -643,6 +667,25 @@ export const httpImpl = {
         // means the same thing it always did: you can only list your own orgs.
         getUserOrganizations: async (_userId: string): Promise<UserOrganizationsResult> => {
             return getJson('/api/v1/organizations', z.array(OrganizationViewSchema));
+        },
+    },
+    admin: {
+        // `allowNull` turns the BFF's 404 into null rather than a throw. That
+        // 404 is `requireAdmin()` refusing — the console's signed-out state, not
+        // an error — so it must not surface as one; see the contract in
+        // `server-proxy-types.ts` for why the two cases are deliberately
+        // indistinguishable.
+        getIdentity: async () => {
+            return getJson('/api/v1/admin/me', AdminIdentitySchema.nullable(), {
+                allowNull: true,
+                nullStatuses: ADMIN_NULL_STATUSES,
+            });
+        },
+        getOverview: async () => {
+            return getJson('/api/v1/admin/overview', AdminOverviewSchema.nullable(), {
+                allowNull: true,
+                nullStatuses: ADMIN_NULL_STATUSES,
+            });
         },
     },
 } satisfies PartialHttpImpl;

@@ -53,6 +53,14 @@ export interface MintedAccessToken {
 export interface AccessTokenClaims {
     /** Active organization, when the user has one. */
     currentOrg?: string | null;
+    /**
+     * The verified AT Protocol DID, when the door was the OAuth ceremony.
+     *
+     * A *human* identity rather than a join key — see the same field on
+     * `SessionJwtClaims` for why the two are not interchangeable, and why
+     * `requireAdmin()` gates on this one.
+     */
+    did?: string;
 }
 
 /**

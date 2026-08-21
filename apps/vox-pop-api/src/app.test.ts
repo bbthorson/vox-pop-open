@@ -22,6 +22,16 @@ describe('@vox-pop/api scaffold', () => {
         expect(body.ok).toBe(true);
     });
 
+    it('reports the app-DID key state on /health, without the private half', async () => {
+        // This is how a deploy is checked against the published DID document:
+        // curl /health, compare publicJwk.x to the point decoded out of
+        // did.json's publicKeyMultibase. Unconfigured here, which is the shape
+        // every environment reports before the secret is provisioned.
+        const body = await (await app().request('/health')).json();
+        expect(body.appDidKey).toEqual({ configured: false, valid: false });
+        expect(JSON.stringify(body)).not.toContain('"d"');
+    });
+
     it('propagates an inbound X-Request-ID', async () => {
         const res = await app().request('/', { headers: { 'X-Request-ID': 'abc-123' } });
         expect(res.headers.get('X-Request-ID')).toBe('abc-123');

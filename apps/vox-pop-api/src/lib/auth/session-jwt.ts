@@ -269,6 +269,29 @@ export function assertProductionKeyConfigured(): void {
 export interface SessionJwtClaims {
     /** Active organization, when the user has one. Mirrors the Firebase custom claim. */
     currentOrg?: string | null;
+    /**
+     * The verified AT Protocol DID, set only when the session was established
+     * through the OAuth ceremony.
+     *
+     * ## Why the *human* identity is worth a claim of its own
+     *
+     * `sub` is a Firebase Auth uid — a join key for app data, and nothing a
+     * person holds. Three doors mint sessions (OAuth, phone OTP, the mobile
+     * handoff) and all three resolve to a bare uid, so a verifier downstream
+     * cannot tell which one a credential came through. That is fine for reading
+     * your own replies and wrong for anything gated on *who you are*.
+     *
+     * `requireAdmin()` (`middleware/admin-auth.ts`) is the first consumer, and
+     * it gates on this claim rather than on the uid precisely because only the
+     * OAuth path can set it: a phone-OTP responder session carries a uid like
+     * any other and must never satisfy an admin check, whatever that uid is.
+     * Making the allowlist DID-keyed turns the token-flavor question from a
+     * caveat into a non-issue.
+     *
+     * Absent on OTP and dev sessions that did not come through a DID. Absence
+     * is meaningful — never default it.
+     */
+    did?: string;
 }
 
 export interface MintedSessionJwt {
@@ -305,6 +328,10 @@ export async function mintSessionJwt(
 
     const payload: Record<string, unknown> = {};
     if (claims.currentOrg !== undefined) payload.currentOrg = claims.currentOrg;
+    // Omitted rather than set to null when absent, unlike `currentOrg`: a null
+    // `did` would read as "verified to have no DID", and the whole value of the
+    // claim is that its presence is proof of the OAuth path.
+    if (claims.did !== undefined) payload.did = claims.did;
 
     const token = await new SignJWT(payload)
         .setProtectedHeader({ alg: SESSION_JWT_ALG, kid: active.kid, typ: 'JWT' })

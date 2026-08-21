@@ -386,3 +386,30 @@
   note: >-
     Every callback is up to three Twilio legs. Design-only — see
     specs/future/callback-scheduling.md § 6.
+
+# ---------------------------------------------------------------------------
+# Operations — the internal console. Not a customer surface.
+# ---------------------------------------------------------------------------
+
+- id: admin.operator-console
+  name: Operator console
+  description: >-
+    The internal staff console for running Vox Pop — upstream health, the
+    enrichment pipeline, user support lookups, takedown, and an audit trail.
+  layer: hosted
+  surfaces:
+    - apps/vox-pop-api/src/adapters/inbound/rest/admin.ts
+    - apps/vox-pop-api/src/middleware/admin-auth.ts
+    - apps/vox-pop-api/src/lib/admin-overview.ts
+    - apps/web/src/app/(admin)/layout.tsx
+  status: building
+  paid: false
+  ties_into: []
+  note: >-
+    Not org administration — that is a customer capability under
+    organizations.*, and the word "admin" means two unrelated things in this
+    repo. `paid: false` because it is staff-only: it is never sold, and a tier
+    gate on a surface no customer can reach would be theatre. The gate that
+    matters is `requireAdmin()`, a DID allowlist from `ADMIN_DIDS`. P0 (auth
+    boundary + Overview) is built; P1–P4 are specified in
+    specs/admin-dashboard.md § 13 and their routes answer 501.

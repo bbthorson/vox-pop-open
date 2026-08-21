@@ -4,7 +4,7 @@
 // jsdom's `Uint8Array` breaks jose's signing path (see the same note in
 // `packages/bff-client/session-verifier.test.ts`).
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import { SignJWT, generateKeyPair } from 'jose';
 
@@ -77,8 +77,11 @@ function request(
     path: string,
     cookies: Cookies = {},
     headers: Record<string, string> = { 'sec-fetch-dest': 'document' },
+    host = 'inbox.example.test',
 ): NextRequest {
-    const req = new NextRequest(`https://inbox.example.test${path}`, { headers });
+    // The `Host` header, not just the URL authority: `routeAdminHost` reads the
+    // header, which is what a proxy in front of the Worker actually sets.
+    const req = new NextRequest(`https://${host}${path}`, { headers: { host, ...headers } });
     for (const [name, value] of Object.entries(cookies)) req.cookies.set(name, value);
     return req;
 }
@@ -327,5 +330,95 @@ describe('unprotected routes', () => {
         const res = await middleware(request('/', { vp_refresh: 'vpr_old' }));
 
         expect(res.headers.get('X-Frame-Options')).toBe('DENY');
+    });
+});
+
+describe('the admin console hostname binding', () => {
+    const ADMIN_HOST = 'admin.example.test';
+    const original = process.env.ADMIN_HOST;
+
+    afterEach(() => {
+        if (original === undefined) delete process.env.ADMIN_HOST;
+        else process.env.ADMIN_HOST = original;
+    });
+
+    describe('before the split — ADMIN_HOST unset', () => {
+        beforeEach(() => {
+            delete process.env.ADMIN_HOST;
+        });
+
+        it('serves /admin on the inbox host', async () => {
+            // The interim the spec sanctions: the console lives at /admin until
+            // it gets its own hostname. Moving it is a DNS record plus this env
+            // var, not a rewrite of the route group.
+            const res = await middleware(request('/admin'));
+            expect(res.status).toBe(200);
+        });
+
+        it('does not bounce a signed-out visitor to /login', async () => {
+            // /admin is deliberately NOT in PROTECTED_PREFIXES. A redirect to
+            // /login would confirm that /admin is a real, gated route — exactly
+            // what requireAdmin()'s 404 posture exists to conceal. The layout's
+            // own gate renders a 404 page instead.
+            const res = await middleware(request('/admin'));
+            expect(res.status).toBe(200);
+            expect(res.headers.get('location')).toBeNull();
+        });
+    });
+
+    describe('after the split — ADMIN_HOST set', () => {
+        beforeEach(() => {
+            process.env.ADMIN_HOST = ADMIN_HOST;
+        });
+
+        it('404s /admin on the inbox host', async () => {
+            // The path prefix must stop working the moment the hostname exists,
+            // or the cookie isolation the move buys is one bookmark away from
+            // being bypassed.
+            const res = await middleware(request('/admin', {}, undefined, 'inbox.example.test'));
+            expect(res.status).toBe(404);
+        });
+
+        it('404s a nested /admin path on the inbox host', async () => {
+            const res = await middleware(
+                request('/admin/users', {}, undefined, 'inbox.example.test'),
+            );
+            expect(res.status).toBe(404);
+        });
+
+        it('leaves non-admin paths on the inbox host alone', async () => {
+            const res = await middleware(request('/', {}, undefined, 'inbox.example.test'));
+            expect(res.status).not.toBe(404);
+        });
+
+        it('rewrites the admin host root onto the (admin) group', async () => {
+            const res = await middleware(request('/', {}, undefined, ADMIN_HOST));
+            expect(res.headers.get('x-middleware-rewrite')).toContain('/admin');
+        });
+
+        it('rewrites a nested admin-host path', async () => {
+            const res = await middleware(request('/users', {}, undefined, ADMIN_HOST));
+            expect(res.headers.get('x-middleware-rewrite')).toContain('/admin/users');
+        });
+
+        it('does not rewrite static assets or API routes on the admin host', async () => {
+            // Both are served identically on either host, and rewriting them
+            // under /admin would break every asset and same-origin route on the
+            // console.
+            for (const path of ['/_next/static/chunk.js', '/api/v1/auth/session']) {
+                const res = await middleware(request(path, {}, undefined, ADMIN_HOST));
+                expect(res.headers.get('x-middleware-rewrite'), path).toBeNull();
+            }
+        });
+
+        it('is case-insensitive about the Host header', async () => {
+            const res = await middleware(request('/', {}, undefined, ADMIN_HOST.toUpperCase()));
+            expect(res.headers.get('x-middleware-rewrite')).toContain('/admin');
+        });
+
+        it('still denies framing on the console', async () => {
+            const res = await middleware(request('/', {}, undefined, ADMIN_HOST));
+            expect(res.headers.get('X-Frame-Options')).toBe('DENY');
+        });
     });
 });

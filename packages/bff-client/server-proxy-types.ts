@@ -1,3 +1,4 @@
+import type { AdminIdentity, AdminOverview } from 'shared/api-codecs';
 import type {
     PromptView,
     ReplyView,
@@ -87,5 +88,22 @@ export interface InprocessImpl {
     };
     organizations: {
         getUserOrganizations: (userId: string) => Promise<OrganizationView[]>;
+    };
+    /**
+     * The internal operator console (`specs/admin-dashboard.md`).
+     *
+     * **Both methods resolve to `null` when the BFF answers 404, and 404 is what
+     * `requireAdmin()` returns to a non-admin.** So null here means "you are not
+     * an admin" *or* "the surface isn't there" — indistinguishable by design
+     * (§ 3.5), and the console treats them identically: render nothing.
+     *
+     * That is why neither method throws on rejection. A gate that has to
+     * distinguish an authorization failure from a transport failure would need
+     * the BFF to tell the two apart, which is exactly what the 404 posture
+     * refuses to do.
+     */
+    admin: {
+        getIdentity: () => Promise<AdminIdentity | null>;
+        getOverview: () => Promise<AdminOverview | null>;
     };
 }

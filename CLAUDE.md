@@ -228,7 +228,7 @@ Read these architectural and setup documents to understand different parts of th
 *   **Organizations (the access tier)**: Read `specs/organizations.md` (design — orgs are a Vox Pop access construct that aggregates relationship info; the container ships, nothing is scoped by it yet)
 *   **Workspace Repository Split Plan**: Read `specs/plan-d-repo-split.md` (decoupling platform vs. connectors)
 *   **Inbound/Outbound Channels (settings IA)**: Read `specs/channels.md` (design proposal — channels UI over the connector control-plane)
-*   **Admin Dashboard (internal staff console)**: Read `specs/admin-dashboard.md` (design — `/admin` route group + `/api/v1/admin/*`; nothing built yet. Not org-admin, which is `specs/organizations.md`)
+*   **Admin Dashboard (internal staff console)**: Read `specs/admin-dashboard.md` (**P0 built** — `requireAdmin()` on a DID allowlist (`ADMIN_DIDS`), the `(admin)` route group at `/admin`, and a live `GET /admin/overview`. Every other `/api/v1/admin/*` route is mounted and gated but answers 501; P1–P4 are still design. Not org-admin, which is `specs/organizations.md`)
 *   **Credential Collapse (retired the opaque `vps_` browser token)**: Read `specs/auth-credential-collapse.md` (**complete** — all phases shipped 2026-08-12; `specs/auth-architecture.md` is authoritative for the resulting model. Kept for the argument, two open design questions, and why there is no `apps/auth`)
 
 ### 3. Future & Deferred Designs (Not yet fully implemented)

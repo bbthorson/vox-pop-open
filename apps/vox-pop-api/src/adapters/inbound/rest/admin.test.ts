@@ -1,0 +1,354 @@
+import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
+
+/**
+ * Tests for `/api/v1/admin/*` — the operator console's surface
+ * (`specs/admin-dashboard.md` §§ 3.5, 5, 6.1, 12).
+ *
+ * **The auth matrix is the point of this file.** Everything else here is a
+ * detail; the loop over `ADMIN_ROUTES` × four identities is the test that keeps
+ * the console from becoming an authenticated-user-reachable admin API. It runs
+ * over the route *list*, and a separate test holds that list to the router's
+ * registered routes in both directions — so a route added without a test fails
+ * the suite rather than shipping ungated.
+ *
+ * The row that matters most is **a session with a uid but no `did` claim**. That
+ * is what an `apps/public` phone-OTP responder holds: a perfectly valid session,
+ * for a real uid, minted by a door that proves no DID. If that row ever returns
+ * anything but 404, the allowlist has stopped being DID-keyed and anyone with a
+ * phone can reach the console.
+ */
+
+// Mocked at `lib/ports/bindings.js` — the seam the routes import — rather than
+// at either binding, so nothing here asserts whether Firebase or Postgres is
+// live. Spread rather than replaced: `app.ts` mounts every router and they all
+// read this module.
+vi.mock('../../../lib/ports/bindings.js', async (orig) => {
+    const actual = await orig<typeof import('../../../lib/ports/bindings.js')>();
+    return {
+        ...actual,
+        loadUserProfile: vi.fn(),
+        replyAppEnrichmentService: { ...actual.replyAppEnrichmentService, countPipeline: vi.fn() },
+    };
+});
+
+vi.mock('../../../lib/auth/session-verifier.js', () => ({
+    sessionVerifier: { verifyToken: vi.fn() },
+}));
+
+// The rate-limit store reaches Neon, which is unconfigured here, so every
+// check throws and the limiter's circuit breaker fails **open** — documented
+// behaviour, and the reason these tests see handler responses rather than 429s.
+// Left real rather than mocked: the middleware order this suite cares about
+// (gate BEFORE limiter) is only meaningful if the limiter is actually mounted.
+
+process.env.LOG_LEVEL = 'silent';
+
+const { app } = await import('../../../app.js');
+const { ADMIN_ROUTES, adminRouter } = await import('./admin.js');
+const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
+const { loadUserProfile, replyAppEnrichmentService } = await import('../../../lib/ports/bindings.js');
+
+const ADMIN_DID = 'did:plc:allowlisted00000000000000';
+const OTHER_DID = 'did:plc:stranger000000000000000';
+
+const originalAdminDids = process.env.ADMIN_DIDS;
+const originalStub = process.env.VOXPOP_ANTIPHONY_STUB;
+
+beforeEach(() => {
+    vi.resetAllMocks();
+    process.env.ADMIN_DIDS = `${ADMIN_DID},did:plc:secondstaff0000000000000`;
+    // The overview's Antiphony probe reports the stub rather than dialling a
+    // platform that `dev:stack` (and this suite) never runs.
+    process.env.VOXPOP_ANTIPHONY_STUB = 'true';
+});
+
+afterAll(() => {
+    process.env.ADMIN_DIDS = originalAdminDids;
+    process.env.VOXPOP_ANTIPHONY_STUB = originalStub;
+});
+
+/** Turn a route pattern into a request path. */
+function concretePath(path: string): string {
+    return `/api/v1/admin${path.replace(':uid', 'u-target').replace(':postId', 'p-target')}`;
+}
+
+function call(route: { method: string; path: string }, headers: Record<string, string> = {}) {
+    const init: RequestInit = { method: route.method, headers };
+    if (route.method === 'POST') {
+        init.headers = { 'content-type': 'application/json', ...headers };
+        init.body = JSON.stringify({});
+    }
+    return app().request(concretePath(route.path), init);
+}
+
+// ===========================================================================
+// The matrix
+// ===========================================================================
+
+describe('admin surface authorization matrix', () => {
+    /**
+     * Four identities, one expected status each, for every route.
+     *
+     * 401 vs 404 is the split that matters: `requireAuth()` answers "no
+     * credential" honestly, because that is not a secret. Past it,
+     * `requireAdmin()` answers everything with 404 so that a caller cannot
+     * distinguish "you are not an admin" from "there is nothing here" — see
+     * § 3.5 on why a prober must not learn the surface exists.
+     */
+    const identities = [
+        {
+            name: 'no credential at all',
+            expected: 401,
+            arrange: () => {
+                vi.mocked(sessionVerifier.verifyToken).mockRejectedValue(new Error('no token'));
+                return {};
+            },
+        },
+        {
+            name: 'a valid session with a uid but NO did claim (a phone-OTP responder)',
+            expected: 404,
+            arrange: () => {
+                vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({
+                    uid: 'u-responder',
+                    audience: 'responder',
+                });
+                return { authorization: 'Bearer t' };
+            },
+        },
+        {
+            name: 'a valid session whose DID is not on the allowlist',
+            expected: 404,
+            arrange: () => {
+                vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({
+                    uid: 'u-stranger',
+                    audience: 'creator',
+                    did: OTHER_DID,
+                });
+                return { authorization: 'Bearer t' };
+            },
+        },
+    ] as const;
+
+    for (const identity of identities) {
+        describe(identity.name, () => {
+            for (const route of ADMIN_ROUTES) {
+                it(`${route.method} ${route.path} → ${identity.expected}`, async () => {
+                    const headers = identity.arrange();
+                    const res = await call(route, headers);
+                    expect(res.status).toBe(identity.expected);
+                });
+            }
+        });
+    }
+
+    describe('an allowlisted DID', () => {
+        for (const route of ADMIN_ROUTES) {
+            it(`${route.method} ${route.path} → reaches the handler`, async () => {
+                vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({
+                    uid: 'u-admin',
+                    audience: 'creator',
+                    did: ADMIN_DID,
+                });
+                vi.mocked(loadUserProfile).mockResolvedValue(null);
+                vi.mocked(replyAppEnrichmentService.countPipeline).mockResolvedValue({
+                    pending: 0,
+                    stuck: 0,
+                    scoredRecently: 0,
+                    errors: 0,
+                    gated: 0,
+                });
+
+                const res = await call(route, { authorization: 'Bearer t' });
+
+                // Not a status assertion per route: P0 implements two of these
+                // and stubs the rest at 501. What must hold for ALL of them is
+                // that the gate let the request through — anything but 401/404
+                // proves that, and stays true as later phases replace stubs
+                // with real handlers.
+                expect([401, 404]).not.toContain(res.status);
+            });
+        }
+    });
+});
+
+describe('fail-closed configuration', () => {
+    /**
+     * The behavior a misconfigured deploy depends on. An unset `ADMIN_DIDS`
+     * must mean *no admins*, never "allow everyone" — the same posture
+     * `requireSystemAuth()` takes on a missing `SYSTEM_AUTH_TOKEN`.
+     */
+    for (const raw of [undefined, '', '   ', ',,']) {
+        it(`404s every admin route when ADMIN_DIDS is ${JSON.stringify(raw)}`, async () => {
+            if (raw === undefined) delete process.env.ADMIN_DIDS;
+            else process.env.ADMIN_DIDS = raw;
+
+            vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({
+                uid: 'u-admin',
+                audience: 'creator',
+                did: ADMIN_DID,
+            });
+
+            for (const route of ADMIN_ROUTES) {
+                const res = await call(route, { authorization: 'Bearer t' });
+                expect(res.status, `${route.method} ${route.path}`).toBe(404);
+            }
+        });
+    }
+});
+
+describe('ADMIN_ROUTES is the whole surface', () => {
+    /**
+     * Holds the exported list to the router's registered routes in **both**
+     * directions. Without this, the matrix above is only as good as someone
+     * remembering to extend a const — which is exactly the kind of memory an
+     * ungated admin endpoint gets shipped on.
+     */
+    it('matches the router exactly', () => {
+        // Hono registers one entry per handler, so a route with three
+        // middlewares appears three times. Dedupe to compare surfaces.
+        const registered = new Set(adminRouter.routes.map((r) => `${r.method} ${r.path}`));
+        const declared = new Set(ADMIN_ROUTES.map((r) => `${r.method} ${r.path}`));
+
+        expect([...registered].sort()).toEqual([...declared].sort());
+    });
+
+    it('gates every route with both requireAuth and requireAdmin', () => {
+        // Three handlers per route — requireAuth, requireAdmin, rateLimit —
+        // plus the handler itself. A route registered with fewer has lost a
+        // middleware, and this is the cheapest possible detector for that.
+        const perRoute = new Map<string, number>();
+        for (const r of adminRouter.routes) {
+            const key = `${r.method} ${r.path}`;
+            perRoute.set(key, (perRoute.get(key) ?? 0) + 1);
+        }
+
+        for (const [key, count] of perRoute) {
+            expect(count, `${key} is missing middleware`).toBe(4);
+        }
+    });
+});
+
+// ===========================================================================
+// The two routes P0 actually implements
+// ===========================================================================
+
+describe('GET /api/v1/admin/me', () => {
+    const asAdmin = () => {
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({
+            uid: 'u-admin',
+            audience: 'creator',
+            did: ADMIN_DID,
+        });
+    };
+
+    it('returns the acting DID, uid, and handle', async () => {
+        asAdmin();
+        vi.mocked(loadUserProfile).mockResolvedValue({ id: 'u-admin', handle: 'brad' } as never);
+
+        const res = await app().request('/api/v1/admin/me', {
+            headers: { authorization: 'Bearer t' },
+        });
+
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.data).toEqual({ did: ADMIN_DID, uid: 'u-admin', handle: 'brad' });
+    });
+
+    it('degrades to a null handle when the profile read fails', async () => {
+        // A staff DID need not have a Vox Pop profile at all, and the console's
+        // identity is the DID. Failing the gate because the banner lost its
+        // nicety would take the whole route group down.
+        asAdmin();
+        vi.mocked(loadUserProfile).mockRejectedValue(new Error('the database is down'));
+
+        const res = await app().request('/api/v1/admin/me', {
+            headers: { authorization: 'Bearer t' },
+        });
+
+        expect(res.status).toBe(200);
+        expect((await res.json()).data.handle).toBeNull();
+    });
+});
+
+describe('GET /api/v1/admin/overview', () => {
+    const asAdmin = () => {
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({
+            uid: 'u-admin',
+            audience: 'creator',
+            did: ADMIN_DID,
+        });
+    };
+
+    it('reports health and the pipeline band', async () => {
+        asAdmin();
+        vi.mocked(replyAppEnrichmentService.countPipeline).mockResolvedValue({
+            pending: 12,
+            stuck: 3,
+            scoredRecently: 40,
+            errors: 1,
+            gated: 5,
+        });
+
+        const res = await app().request('/api/v1/admin/overview', {
+            headers: { authorization: 'Bearer t' },
+        });
+
+        expect(res.status).toBe(200);
+        const { data } = await res.json();
+        expect(data.pipeline).toEqual({
+            pending: 12,
+            stuck: 3,
+            scoredRecently: 40,
+            errors: 1,
+            gated: 5,
+        });
+        expect(data.health.antiphony.stub).toBe(true);
+        expect(data.windows).toEqual({ stuckAfterMinutes: 60, scoredWithinHours: 24 });
+    });
+
+    it('renders a red dot rather than 500-ing when Antiphony is unreachable', async () => {
+        // The design constraint from § 6.1: each band degrades independently. A
+        // console that goes blank during an incident is blank exactly when it
+        // is needed.
+        asAdmin();
+        delete process.env.VOXPOP_ANTIPHONY_STUB;
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockRejectedValue(new Error('ECONNREFUSED')),
+        );
+        vi.mocked(replyAppEnrichmentService.countPipeline).mockResolvedValue({
+            pending: 0,
+            stuck: 0,
+            scoredRecently: 0,
+            errors: 0,
+            gated: 0,
+        });
+
+        const res = await app().request('/api/v1/admin/overview', {
+            headers: { authorization: 'Bearer t' },
+        });
+
+        expect(res.status).toBe(200);
+        const { data } = await res.json();
+        expect(data.health.antiphony.ok).toBe(false);
+        expect(data.pipeline).not.toBeNull();
+
+        vi.unstubAllGlobals();
+    });
+
+    it('reports a null pipeline — never zeroes — when the store cannot answer', async () => {
+        // Zeroed tiles read as "nothing is queued, all is well", which is the
+        // most misleading thing this screen could say during an outage.
+        asAdmin();
+        vi.mocked(replyAppEnrichmentService.countPipeline).mockRejectedValue(
+            new Error('store unavailable'),
+        );
+
+        const res = await app().request('/api/v1/admin/overview', {
+            headers: { authorization: 'Bearer t' },
+        });
+
+        expect(res.status).toBe(200);
+        expect((await res.json()).data.pipeline).toBeNull();
+    });
+});

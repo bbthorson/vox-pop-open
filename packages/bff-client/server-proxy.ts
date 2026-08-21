@@ -59,4 +59,8 @@ export const serverProxy: InprocessImpl = {
     organizations: {
         getUserOrganizations: wrap('organizations.getUserOrganizations', httpImpl.organizations.getUserOrganizations),
     },
+    admin: {
+        getIdentity: wrap('admin.getIdentity', httpImpl.admin.getIdentity),
+        getOverview: wrap('admin.getOverview', httpImpl.admin.getOverview),
+    },
 };

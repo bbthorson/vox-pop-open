@@ -139,8 +139,9 @@
         "AVATAR_PUBLIC_BASE_URL": "https://avatars.voxpop.audio"
     }
 
-    // SECRETS ARE NOT HERE. Eleven: the nine mirroring the Cloud Run service's
-    // Secret Manager bindings, plus the two halves of the R2 API token.
+    // SECRETS ARE NOT HERE. Twelve: the nine mirroring the Cloud Run service's
+    // Secret Manager bindings, the two halves of the R2 API token, and the app
+    // DID signing key.
     //
     //   npx wrangler secret put SYSTEM_AUTH_TOKEN        --name vox-pop-api
     //   npx wrangler secret put ANTIPHONY_SERVICE_TOKEN  --name vox-pop-api
@@ -153,6 +154,7 @@
     //   npx wrangler secret put ADMIN_SERVICE_ACCOUNT_JSON --name vox-pop-api
     //   npx wrangler secret put R2_ACCESS_KEY_ID         --name vox-pop-api
     //   npx wrangler secret put R2_SECRET_ACCESS_KEY     --name vox-pop-api
+    //   npx wrangler secret put APP_DID_SIGNING_KEY      --name vox-pop-api
     //
     // Copy each out of Secret Manager without printing it:
     //   gcloud secrets versions access latest --secret=SESSION_JWT_PRIVATE_KEY \
@@ -167,6 +169,14 @@
     //  - ADMIN_SERVICE_ACCOUNT_JSON is now FCM-only. Firebase is otherwise gone;
     //    this is the service-account key `lib/google-access-token.ts` signs an
     //    RFC 7523 assertion with (§ 10 keeps FCM deliberately).
+    //  - APP_DID_SIGNING_KEY is the ONLY one here with no Secret Manager
+    //    original to copy from, because it is minted rather than migrated:
+    //    `node scripts/generate-app-did-key.mjs --write --secret-only` pipes
+    //    straight into the command above (infra/did-web/README.md). It is also
+    //    the only optional one — unset, `lib/antiphony-service-auth.ts` returns
+    //    null and upstream calls authenticate with ANTIPHONY_SERVICE_TOKEN as
+    //    they do today, which is what makes the rollout additive rather than a
+    //    flag day. A *malformed* value still throws, deliberately.
     //  - The two R2_* values are one API token (Account → R2 → Manage API
     //    tokens), scoped to **Object** Read & Write and to these two buckets
     //    only. Nothing here creates, configures or lists a bucket — every

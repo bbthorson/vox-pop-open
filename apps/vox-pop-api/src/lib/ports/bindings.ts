@@ -404,6 +404,8 @@ const replyAppEnrichmentDependencies: ReplyAppEnrichmentDependencies = {
         postgresReplyAppEnrichmentDependencies.setEnrichment(...args),
     listByAiStatus: (...args) =>
         postgresReplyAppEnrichmentDependencies.listByAiStatus(...args),
+    countPipeline: (...args) =>
+        postgresReplyAppEnrichmentDependencies.countPipeline(...args),
 };
 
 /** Per-viewer CRM about a person: label, notes, tags, and the alias set. */

@@ -38,6 +38,74 @@ const PUBLIC_PREFIXES = [
 ];
 
 /**
+ * The hostname the operator console is meant to be served from
+ * (`specs/admin-dashboard.md` § 4), or null when it has not been split out yet.
+ *
+ * **Unset is the interim, and the spec sanctions it:** the console lives at
+ * `/admin` on the inbox host, and moving it is "a middleware change plus a DNS
+ * record, not a rewrite". Setting `ADMIN_HOST` performs that move — everything
+ * below becomes a hostname check, and the route group, the BFF surface, and
+ * every gate are already hostname-agnostic.
+ *
+ * The interim carries a real risk while it lasts, and it should be named rather
+ * than left implicit: on a shared origin, one XSS anywhere in
+ * `inbox.voxpop.audio` reaches an admin session that can disable accounts and
+ * read every creator's canonical posts. Session cookies are host-only
+ * (`attachSessionCookies` sets no `domain` attribute), so a distinct hostname
+ * gets a genuinely separate cookie jar for free — which is the whole argument
+ * for making the move.
+ */
+function adminHost(): string | null {
+    return process.env.ADMIN_HOST?.trim() || null;
+}
+
+/** Strip the port — `Host` carries one in local dev and the config will not. */
+function requestHost(request: NextRequest): string {
+    return (request.headers.get('host') ?? '').split(':')[0].toLowerCase();
+}
+
+/**
+ * Bind the `(admin)` route group to its hostname, both ways.
+ *
+ * Returns a response when the request must not proceed as asked, and null to
+ * fall through to the normal pipeline.
+ *
+ *   - **On the admin host**, every path is rewritten under `/admin`, so
+ *     `admin.voxpop.audio/users` serves `(admin)/admin/users`. The console gets
+ *     clean URLs without a second copy of the app.
+ *   - **Off the admin host**, `/admin*` 404s — a path prefix that used to work
+ *     must stop working the moment the hostname exists, or the isolation the
+ *     move buys is one bookmark away from being bypassed.
+ *
+ * Static and API paths are exempt from the rewrite: `/_next/*` and `/api/*` are
+ * served identically on both hosts, and rewriting them under `/admin` would
+ * break every asset and same-origin route on the console.
+ */
+function routeAdminHost(request: NextRequest): NextResponse | null {
+    const host = adminHost();
+    if (!host) return null;
+
+    const { pathname } = request.nextUrl;
+    const onAdminHost = requestHost(request) === host.toLowerCase();
+
+    if (!onAdminHost) {
+        // 404 rather than a redirect to the admin host: a prober on the inbox
+        // host should learn nothing, and a redirect would announce both that
+        // the console exists and where it lives.
+        return pathname === '/admin' || pathname.startsWith('/admin/')
+            ? new NextResponse('Not Found', { status: 404 })
+            : null;
+    }
+
+    if (PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix))) return null;
+    if (pathname === '/admin' || pathname.startsWith('/admin/')) return null;
+
+    const url = request.nextUrl.clone();
+    url.pathname = pathname === '/' ? '/admin' : `/admin${pathname}`;
+    return NextResponse.rewrite(url);
+}
+
+/**
  * Is this a top-level page navigation, as opposed to an RSC payload fetch,
  * a prefetch, or a subresource?
  *
@@ -173,6 +241,12 @@ export async function middleware(request: NextRequest) {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set('x-pathname', pathname);
   const forwardRequest = { request: { headers: requestHeaders } };
+
+  // Hostname binding for the operator console. Runs before every other branch:
+  // when the console has its own host, which host a request arrived on decides
+  // what it may reach at all, and no later check should be able to override it.
+  const adminRouting = routeAdminHost(request);
+  if (adminRouting) return denyFraming(adminRouting);
 
   if (pathname.startsWith('/login')) {
     return handleLoginRoute(request, forwardRequest);

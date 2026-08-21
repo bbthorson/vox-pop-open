@@ -21,6 +21,7 @@ const GROUP = {
     dashboard: '(dashboard)',
     focus: '(focus)',
     auth: '(auth)',
+    admin: '(admin)',
 } as const;
 
 interface LayoutVariantValue {
@@ -28,6 +29,7 @@ interface LayoutVariantValue {
     isDashboard: boolean;
     isFocus: boolean;
     isLogin: boolean;
+    isAdmin: boolean;
 }
 
 /**
@@ -44,6 +46,14 @@ export function useLayoutVariant(): LayoutVariantValue {
 
     const isDashboard = group === GROUP.dashboard;
 
+    // The operator console (`specs/admin-dashboard.md` § 9) owns its own chrome
+    // end to end, so `AppLayout` renders nothing around it. Without this it
+    // would fall through to `focus` and inherit the Vox Pop header — which
+    // looks like the creator dashboard, which is precisely the confusion the
+    // console's warning strip exists to prevent. A route group that must NOT
+    // look like the product cannot be served by "whatever the default is".
+    const isAdmin = group === GROUP.admin;
+
     // The auth entry pages (`/login`, `/dev-login`)
     // live in their own `(auth)` group — they must NOT require a session — but
     // wear the minimal-chrome focus look and pin to one viewport (`isLogin` →
@@ -52,6 +62,10 @@ export function useLayoutVariant(): LayoutVariantValue {
     const isLogin = group === GROUP.auth;
     const isFocus = group === GROUP.focus || isLogin;
 
+    // No `admin` member, deliberately. `variant` names which *shell* to draw,
+    // and the console draws none — `AppLayout` returns its children bare. A
+    // third variant would be a value every consumer had to handle for a shell
+    // that is never rendered.
     const variant: LayoutVariant = isDashboard ? 'dashboard' : 'focus';
 
     return {
@@ -59,5 +73,6 @@ export function useLayoutVariant(): LayoutVariantValue {
         isDashboard,
         isFocus,
         isLogin,
+        isAdmin,
     };
 }

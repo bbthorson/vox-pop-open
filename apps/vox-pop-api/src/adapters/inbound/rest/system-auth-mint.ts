@@ -122,6 +122,17 @@ const SessionMintRequestSchema = z.object({
      */
     currentOrg: z.string().min(1).nullish(),
     /**
+     * The AT Protocol DID the caller verified during the OAuth ceremony, lifted
+     * onto the session as a claim.
+     *
+     * Trusted from the body for the same reason `uid` is — the caller is
+     * apps/web's server holding `SYSTEM_AUTH_TOKEN`, and it is the only party
+     * that saw the ceremony complete. Omit it for doors that prove no DID
+     * (phone OTP); **never** send a DID a door did not actually verify, because
+     * `requireAdmin()` treats this claim as proof of the OAuth path.
+     */
+    did: z.string().min(1).optional(),
+    /**
      * Privilege tier — `creator` gets 15 minutes and a refresh family,
      * `responder` gets 12 hours and nothing else. Defaults to `creator`, the
      * higher-privilege-but-shorter-lived tier, because every first-party door
@@ -170,9 +181,15 @@ app.post('/session', requireSystemAuth(), async (c) => {
         );
     }
 
-    const { uid, currentOrg, audience, client } = validation.data;
+    const { uid, currentOrg, audience, client, did } = validation.data;
     const session = await issueSession(uid, audience, {
-        claims: currentOrg === undefined ? {} : { currentOrg },
+        // Each claim is included only when the caller sent it, so an omitted
+        // field leaves the claim off the token entirely rather than writing an
+        // `undefined` the signer would have to interpret.
+        claims: {
+            ...(currentOrg === undefined ? {} : { currentOrg }),
+            ...(did === undefined ? {} : { did }),
+        },
         client,
     });
 

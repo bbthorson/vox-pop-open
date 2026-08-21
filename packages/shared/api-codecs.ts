@@ -349,3 +349,94 @@ export const SessionMintResponseSchema = z.object({
 });
 export type SessionMintResponse = z.infer<typeof SessionMintResponseSchema>;
 
+// ===========================================================================
+// Admin console (specs/admin-dashboard.md)
+// ===========================================================================
+
+/**
+ * One upstream's health reading, as the Overview screen's dots render it.
+ *
+ * `latencyMs` is present on failures too — a probe that fails at the 2s timeout
+ * and one that fails at 4ms with a refused connection are different incidents,
+ * and the number is what tells them apart from the screen instead of the logs.
+ */
+export const AdminUpstreamHealthSchema = z.object({
+  ok: z.boolean(),
+  latencyMs: z.number().int().min(0),
+  /** Present only when `ok` is false. The message, never a stack. */
+  error: z.string().optional(),
+  /**
+   * True when this reading describes the local Antiphony **stub** rather than a
+   * real platform (`VOXPOP_ANTIPHONY_STUB`, which `dev:stack` sets). Reported
+   * rather than hidden: a green dot for a service that isn't running is how an
+   * operator learns to trust a tile that cannot be trusted.
+   */
+  stub: z.boolean().optional(),
+});
+export type AdminUpstreamHealth = z.infer<typeof AdminUpstreamHealthSchema>;
+
+/**
+ * The enrichment pipeline band — the reason the Overview screen is worth
+ * building. `pending` and `stuck` overlap by construction (stuck records are a
+ * subset of pending ones); the console labels them that way.
+ */
+export const AdminPipelineCountsSchema = z.object({
+  pending: z.number().int().min(0),
+  stuck: z.number().int().min(0),
+  scoredRecently: z.number().int().min(0),
+  errors: z.number().int().min(0),
+  gated: z.number().int().min(0),
+});
+export type AdminPipelineCounts = z.infer<typeof AdminPipelineCountsSchema>;
+
+/**
+ * `GET /api/v1/admin/overview`.
+ *
+ * **`pipeline` is nullable, and that is the contract, not an oversight.** Null
+ * means the store could not answer. Zeroes would read as "nothing is queued,
+ * all is well" — the single most misleading thing this screen could say during
+ * an outage — so the unavailable case gets its own value and the UI renders it
+ * as unavailable.
+ */
+export const AdminOverviewSchema = z.object({
+  generatedAt: z.string().min(1),
+  health: z.object({
+    antiphony: AdminUpstreamHealthSchema,
+    /**
+     * Neon. Named outright rather than reported as a `storeKind` discriminator:
+     * the Firebase adapters were deleted with the Cloudflare move, so there is
+     * no longer a store *choice* for this field to describe.
+     */
+    database: AdminUpstreamHealthSchema,
+  }),
+  pipeline: AdminPipelineCountsSchema.nullable(),
+  /**
+   * The cutoffs the tiles were computed with, echoed so the UI can label them
+   * ("stuck > 1h") from the server's definition rather than repeating the
+   * constants somewhere they can drift out of agreement.
+   */
+  windows: z.object({
+    stuckAfterMinutes: z.number().positive(),
+    scoredWithinHours: z.number().positive(),
+  }),
+});
+export type AdminOverview = z.infer<typeof AdminOverviewSchema>;
+
+/**
+ * `GET /api/v1/admin/me` — who the console thinks you are.
+ *
+ * Serves two jobs at once, which is why it exists at all: it is the layout's
+ * gate (a 404 means "not an admin", and the route group renders nothing), and
+ * it supplies the actor handle for the persistent `ADMIN — <handle>` strip.
+ * Splitting those into two calls would mean two round trips to draw one banner.
+ */
+export const AdminIdentitySchema = z.object({
+  /** The acting admin's verified DID — the identity the audit log records. */
+  did: z.string().min(1),
+  /** The Firebase Auth uid the session is keyed on, for joining to app data. */
+  uid: z.string().min(1),
+  /** The operator's Vox Pop handle, when they have a profile. Null otherwise —
+   *  a staff DID need not correspond to a Vox Pop account. */
+  handle: z.string().nullable(),
+});
+export type AdminIdentity = z.infer<typeof AdminIdentitySchema>;

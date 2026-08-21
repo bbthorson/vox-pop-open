@@ -6,6 +6,7 @@ import {
     callAntiphonyJson,
     uploadBlobToAntiphony,
     antiphonyBaseUrl,
+    antiphonyServiceDid,
     type ProxyOptions,
     type CallOptions,
 } from './antiphony-client.js';
@@ -46,6 +47,41 @@ describe('antiphonyBaseUrl', () => {
     it('falls back to the local platform dev port when unset', () => {
         delete process.env.ANTIPHONY_API_BASE_URL;
         expect(antiphonyBaseUrl()).toBe('http://localhost:8090');
+    });
+});
+
+describe('antiphonyServiceDid', () => {
+    const originalBase = process.env.ANTIPHONY_API_BASE_URL;
+    const originalDid = process.env.ANTIPHONY_SERVICE_DID;
+    afterEach(() => {
+        if (originalBase === undefined) delete process.env.ANTIPHONY_API_BASE_URL;
+        else process.env.ANTIPHONY_API_BASE_URL = originalBase;
+        if (originalDid === undefined) delete process.env.ANTIPHONY_SERVICE_DID;
+        else process.env.ANTIPHONY_SERVICE_DID = originalDid;
+    });
+
+    it('derives did:web from the base URL host', () => {
+        delete process.env.ANTIPHONY_SERVICE_DID;
+        process.env.ANTIPHONY_API_BASE_URL = 'https://api.antiphony.dev';
+        expect(antiphonyServiceDid()).toBe('did:web:api.antiphony.dev');
+    });
+
+    it('percent-encodes a port, as did:web requires', () => {
+        delete process.env.ANTIPHONY_SERVICE_DID;
+        process.env.ANTIPHONY_API_BASE_URL = 'http://localhost:8090';
+        expect(antiphonyServiceDid()).toBe('did:web:localhost%3A8090');
+    });
+
+    it('tracks the base URL, so repointing the BFF cannot strand the audience', () => {
+        delete process.env.ANTIPHONY_SERVICE_DID;
+        process.env.ANTIPHONY_API_BASE_URL = 'https://staging.antiphony.dev';
+        expect(antiphonyServiceDid()).toBe('did:web:staging.antiphony.dev');
+    });
+
+    it('honours an explicit override', () => {
+        process.env.ANTIPHONY_API_BASE_URL = 'https://api.antiphony.dev';
+        process.env.ANTIPHONY_SERVICE_DID = 'did:plc:abc123';
+        expect(antiphonyServiceDid()).toBe('did:plc:abc123');
     });
 });
 

@@ -205,6 +205,19 @@ export type SessionResponse = SessionMintResponse;
  * identity we were handed is how unverified-payload parsing creeps back in —
  * the exact bug `otp-sessions.ts` documents.
  *
+ * ## `did` — the human identity, and why it is optional
+ *
+ * When the caller completed an AT Protocol OAuth ceremony it knows the DID that
+ * ceremony proved, and passing it here lifts it onto the session as a claim.
+ * `requireAdmin()` in the BFF gates the operator console on that claim
+ * (`specs/admin-dashboard.md` § 3.3) precisely because only this door can set
+ * it — a phone-OTP session carries a uid like any other and must never satisfy
+ * an admin check.
+ *
+ * Optional because not every caller has one: dev-login has no ceremony to run.
+ * **Only ever pass a DID a ceremony actually verified.** Passing one that was
+ * merely asserted would turn an allowlist into a self-service grant.
+ *
  * ## One round trip, and now one access credential
  *
  * This used to make two system calls — one per credential — purely because the
@@ -226,10 +239,20 @@ export type SessionResponse = SessionMintResponse;
  * native client's longer refresh family is requested by `mintMobileSession`,
  * which is the mobile login path and does not go through this function.
  */
-export async function completeServerLogin(uid: string): Promise<ServerLoginCredentials> {
+export async function completeServerLogin(
+    uid: string,
+    did?: string,
+): Promise<ServerLoginCredentials> {
     const path = '/api/v1/system/auth/session';
     const session = parseSessionResponse(
-        await systemPost(path, { uid, audience: 'creator' }, 'session_mint_failed'),
+        await systemPost(
+            path,
+            // `did` is omitted entirely when absent rather than sent as null:
+            // the BFF treats the claim's *presence* as proof the OAuth door was
+            // used, so a null would be a claim about an identity nobody verified.
+            { uid, audience: 'creator', ...(did ? { did } : {}) },
+            'session_mint_failed',
+        ),
         path,
         'session_mint_failed',
     );

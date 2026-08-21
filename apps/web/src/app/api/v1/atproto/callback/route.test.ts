@@ -417,12 +417,30 @@ describe('GET /api/v1/atproto/callback', () => {
             expect(JSON.parse(sessionCall[1].body)).toEqual({
                 uid: 'u1',
                 audience: 'creator',
+                // The DID the ceremony just proved, lifted onto the session as
+                // a claim. This is the ONLY door that can set it — see below.
+                did: 'did:plc:abc',
             });
 
             // Identity Toolkit is not involved at all any more.
             for (const call of fetchMock.mock.calls) {
                 expect(String(call[0])).not.toContain('identitytoolkit.googleapis.com');
             }
+        });
+
+        it('carries the DID the ceremony verified, not the one the state asked for', async () => {
+            // The DID comes off the completed OAuth session, never off the
+            // attacker-controllable `state` payload. `requireAdmin()` in the BFF
+            // treats this claim as proof of the OAuth path
+            // (`specs/admin-dashboard.md` § 3.3), so a DID sourced from anywhere
+            // an unauthenticated caller can write would turn the admin allowlist
+            // into a self-service grant.
+            happyPath();
+
+            await callWithState(loginState());
+
+            const sessionBody = JSON.parse(fetchMock.mock.calls[1][1].body);
+            expect(sessionBody.did).toBe('did:plc:abc');
         });
 
         it('gets its credentials in one call, never touching /browser-session', async () => {

@@ -106,6 +106,12 @@ apps/web/public/sw.js
 # Twilio stores per number. Must be tracked: it is the only record of how that
 # migration is performed, and it is re-run whenever the origin changes.
 !/scripts/repoint-twilio-webhooks.mjs
+!/scripts/generate-app-did-key.mjs
+# Its verifier. Tracked for the same reason as the Twilio one above: a Worker
+# secret cannot be read back and the keygen mints a fresh pair every run, so
+# this is the only way to establish that the service and the DID document hold
+# two halves of one key — and it is re-run on every rotation.
+!/scripts/check-app-did-key.mjs
 
 # log files
 *.log

@@ -4,6 +4,7 @@ import { requestId } from './middleware/request-id.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { envelopeValidationHook } from './lib/openapi-envelopes.js';
 import { DOCS_HTML } from './lib/docs-page.js';
+import { appDidKeyHealth } from './lib/antiphony-service-auth.js';
 import { connectorsRoute } from './adapters/inbound/rest/connectors.js';
 import { connectorsSystemRoute } from './adapters/inbound/rest/connectors-system.js';
 import { organizationsRoute } from './adapters/inbound/rest/organizations.js';
@@ -32,6 +33,7 @@ import { systemAtprotoSigninRoute } from './adapters/inbound/rest/system-atproto
 import { systemAtprotoHandoffRoute } from './adapters/inbound/rest/system-atproto-handoff.js';
 import { systemAuthMintRoute } from './adapters/inbound/rest/system-auth-mint.js';
 import { systemDevRoute } from './adapters/inbound/rest/system-dev.js';
+import { adminRouter } from './adapters/inbound/rest/admin.js';
 import { SESSION_JWKS_PATH } from '@vox-pop/shared';
 import { publicJwks } from './lib/auth/session-jwt.js';
 import { systemUsersRoute } from './adapters/inbound/rest/system-users.js';
@@ -203,6 +205,11 @@ export function app(): OpenAPIHono {
             ok: true,
             sha: process.env.COMMIT_SHA ?? 'dev',
             deployedAt: process.env.BUILD_TIME ?? null,
+            // The PUBLIC half of the app-DID signing key, so a deploy can be
+            // checked against https://did.voxpop.audio/.well-known/did.json.
+            // See `appDidKeyHealth` for why this is the only way to catch a
+            // secret that holds the wrong half of a pair.
+            appDidKey: appDidKeyHealth(),
         }),
     );
 
@@ -409,6 +416,13 @@ export function app(): OpenAPIHono {
     // 404s unless `VOXPOP_USE_EMULATOR` is set, because it lets the caller name
     // the uid it creates.
     a.route('/api/v1/system/dev', systemDevRoute);
+
+    // Admin console (specs/admin-dashboard.md) — the internal operator surface.
+    // A plain Hono router, so it contributes nothing to /openapi.json by
+    // construction: internal, no stability guarantee, same posture as /system/*.
+    // Gated by requireAuth() + requireAdmin() on every route; unauthorized
+    // callers get 404 so a prober never learns the surface exists.
+    a.route('/api/v1/admin', adminRouter);
 
     // 5. Error handler — last, via onError so it catches throws from any
     //    middleware or handler above.

@@ -55,3 +55,16 @@ jobs:
                   echo "$BODY"
                   echo "$BODY" | grep -q '"id": *"did:web:did.voxpop.audio"' \
                     || { echo "::error::did.json id does not match did:web:did.voxpop.audio"; exit 1; }
+
+                  # The signing key is what makes this document an identity we
+                  # can hold rather than a bare pointer — the BFF signs service
+                  # auth to Antiphony with its private half
+                  # (apps/vox-pop-api/src/lib/antiphony-service-auth.ts), and
+                  # Antiphony verifies against the public half it snapshotted
+                  # from here. Losing it silently would degrade every upstream
+                  # call back to the shared-secret token with no other signal.
+                  # `zDn` is the multibase prefix for a P-256 Multikey; a key on
+                  # any other curve is one Cloudflare Workers' WebCrypto cannot
+                  # verify natively. See infra/did-web/README.md.
+                  echo "$BODY" | grep -q '"publicKeyMultibase": *"zDn' \
+                    || { echo "::error::did.json has no P-256 verificationMethod — run scripts/generate-app-did-key.mjs --write"; exit 1; }

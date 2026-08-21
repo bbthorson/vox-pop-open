@@ -62,4 +62,59 @@ export interface ReplyAppEnrichmentDependencies {
         aiStatus: NonNullable<ReplyAppEnrichmentRecord['aiStatus']>,
         limit: number,
     ): Promise<ReplyAppEnrichmentRecord[]>;
+
+    /**
+     * Aggregate counts for the admin console's pipeline band
+     * (`specs/admin-dashboard.md` § 6.1).
+     *
+     * Counts, not records: the console renders four numbers, and listing the
+     * rows to length them would read an unbounded backlog to display a scalar.
+     * The binding answers with a single native aggregate query.
+     *
+     * The **cutoffs are parameters, not policy**. "Stuck" means an hour and
+     * "recent" means a day, but those are the console's judgement and belong
+     * where the tiles are defined, next to the labels that name them — not
+     * buried in a SQL string where changing one would silently not change the
+     * other.
+     */
+    countPipeline(window: PipelineCountWindow): Promise<ReplyEnrichmentPipelineCounts>;
 }
+
+/** The two cutoffs {@link ReplyAppEnrichmentDependencies.countPipeline} needs. */
+export interface PipelineCountWindow {
+    /** A `pending` record last attempted before this is considered stuck. */
+    stuckBefore: Date;
+    /** A `complete` record attempted at or after this counts as recently scored. */
+    scoredSince: Date;
+}
+
+/**
+ * What the pipeline band renders.
+ *
+ * `pending` and `stuck` overlap by construction — stuck records are a subset of
+ * pending ones. That is deliberate and the console labels them that way: the
+ * useful reading is "how much is queued, and how much of it is not moving",
+ * which a partition into disjoint buckets would obscure.
+ */
+export interface ReplyEnrichmentPipelineCounts {
+    /** Awaiting enrichment: `aiStatus === 'pending'`. */
+    pending: number;
+    /** Of those, last attempted before `stuckBefore` — the tile that matters. */
+    stuck: number;
+    /**
+     * Scored since `scoredSince`.
+     *
+     * Derived from `aiAttemptedAt` on `complete` records rather than a
+     * dedicated `scoredAt`, which the record does not carry. Every attempt
+     * rewrites `aiAttemptedAt`, so on a record that reached `complete` it *is*
+     * the moment it was scored. Exact today; if a future path ever rewrites the
+     * field on an already-complete record, this becomes an approximation and
+     * the record needs a real `scoredAt`.
+     */
+    scoredRecently: number;
+    /** Terminal-for-now failures: `aiStatus === 'error'`. */
+    errors: number;
+    /** Skipped because the prompt author is not on `creator_pro`. */
+    gated: number;
+}
+

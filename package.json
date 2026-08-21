@@ -16,7 +16,7 @@
     "dev:packages": "concurrently -k -n tokens,shared,ui,embed-ui,hosted \"npm run watch -w @vox-pop/design-tokens\" \"npm run watch -w @vox-pop/shared\" \"npm run watch -w @vox-pop/ui\" \"npm run watch -w @vox-pop/embed-ui\" \"npm run watch -w @vox-pop/hosted\"",
     "predev:stack": "npm run build:packages",
     "pretypecheck": "npm run build:packages",
-    "dev:stack": "npm run doctor && DATABASE_URL=\"${DATABASE_URL:-pglite://./.pglite/dev}\" npm run seed:dev -w @vox-pop/api && concurrently -k -n packages,bff,web,public \"npm run dev:packages\" \"PORT=8091 VOXPOP_USE_EMULATOR=true VOXPOP_ANTIPHONY_STUB=true DATABASE_URL=\\\"${DATABASE_URL:-pglite://./.pglite/dev}\\\" SYSTEM_AUTH_TOKEN=local-dev-system-secret-12345678 ALLOWED_ORIGINS=http://localhost:3000,http://localhost:3002 npm run dev -w @vox-pop/api\" \"npm run dev -w @vox-pop/web\" \"npm run dev -w @vox-pop/public\"",
+    "dev:stack": "npm run doctor && DATABASE_URL=\"${DATABASE_URL:-pglite://./.pglite/dev}\" npm run seed:dev -w @vox-pop/api && concurrently -k -n packages,bff,web,public \"npm run dev:packages\" \"PORT=8091 VOXPOP_USE_EMULATOR=true VOXPOP_ANTIPHONY_STUB=true DATABASE_URL=\\\"${DATABASE_URL:-pglite://./.pglite/dev}\\\" SYSTEM_AUTH_TOKEN=local-dev-system-secret-12345678 ADMIN_DIDS=did:plc:devadmin00000000000000000 ALLOWED_ORIGINS=http://localhost:3000,http://localhost:3002 npm run dev -w @vox-pop/api\" \"npm run dev -w @vox-pop/web\" \"npm run dev -w @vox-pop/public\"",
     "prebuild": "npm run build:packages",
     "build": "node -e \"const ws = process.env.VOXPOP_BUILD_WORKSPACE || 'web'; require('child_process').execSync('npm run build -w @vox-pop/' + ws, {stdio: 'inherit'})\"",
     "pretest": "npm run build:packages",

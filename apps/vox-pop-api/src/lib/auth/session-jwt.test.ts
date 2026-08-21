@@ -66,6 +66,32 @@ describe('mintSessionJwt / verifySessionJwt', () => {
         expect(withOrg.currentOrg).toBe('org-3');
     });
 
+    it('carries did only when supplied, and never as null', async () => {
+        // Unlike `currentOrg`, an absent DID is omitted rather than nulled. The
+        // whole value of the claim is that its PRESENCE proves the OAuth door
+        // was used — `requireAdmin()` gates on exactly that — so a `did: null`
+        // would be an assertion about an identity nobody verified.
+        const without = decodeJwt((await mintSessionJwt('uid-1')).token);
+        expect('did' in without).toBe(false);
+
+        const withDid = decodeJwt(
+            (await mintSessionJwt('uid-1', { did: 'did:plc:abc' })).token,
+        );
+        expect(withDid.did).toBe('did:plc:abc');
+    });
+
+    it('round-trips the did claim through verification', async () => {
+        // `verifySessionJwt` spreads the payload onto the session, so the claim
+        // reaches `requireAdmin()` without any per-claim plumbing. Asserted
+        // rather than assumed: the middleware reads `session.did` and a change
+        // to that spread would silently close the console to everyone.
+        const { token } = await mintSessionJwt('uid-1', { did: 'did:plc:abc' });
+        const session = await verifySessionJwt(token);
+
+        expect(session.did).toBe('did:plc:abc');
+        expect(session.uid).toBe('uid-1');
+    });
+
     it('stamps a kid that matches the published JWKS', async () => {
         const { token } = await mintSessionJwt('uid-1');
         const { kid } = decodeProtectedHeader(token);

@@ -31,6 +31,22 @@ const DEV_USERS = {
     },
 } as const;
 
+/**
+ * The synthetic DID a dev session carries, so `/admin` works locally with no
+ * manual step and no real OAuth ceremony (`specs/admin-dashboard.md` § 12).
+ *
+ * **This value must match `ADMIN_DIDS` in the local BFF environment** — the
+ * BFF's allowlist is what actually decides, and a disagreement shows up as a
+ * 404 on `/admin` that looks exactly like a routing bug. Same keep-in-sync
+ * convention as the fixture uids above.
+ *
+ * It is `did:plc:dev…` rather than anything resolvable, and it only opens a
+ * door because a *local* `ADMIN_DIDS` names it. Production's allowlist is a
+ * Worker secret and has never heard of it, so this cannot be a backdoor even if
+ * the emulator guard below were somehow bypassed.
+ */
+const DEV_ADMIN_DID = 'did:plc:devadmin00000000000000000';
+
 type DevUserKey = keyof typeof DEV_USERS;
 
 /** `free` stays the default so existing callers (and Playwright) are unaffected. */
@@ -125,7 +141,10 @@ export async function POST(request: NextRequest) {
         // AT Protocol callback uses. That sameness is the point: a
         // dev-login-only shortcut is how auth bugs stay invisible until they
         // reach production.
-        const credentials = await completeServerLogin(TEST_USER.uid);
+        // Carries the synthetic DID so the dev session can reach the operator
+        // console. Real logins get this from the OAuth ceremony; there is no
+        // ceremony to run here, and the BFF's allowlist is still the gate.
+        const credentials = await completeServerLogin(TEST_USER.uid, DEV_ADMIN_DID);
 
         const response = NextResponse.json({
             status: 'success',
