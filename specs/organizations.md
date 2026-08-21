@@ -1,6 +1,6 @@
 ---
 status: draft
-last_validated: 2026-08-07
+last_validated: 2026-08-21
 ---
 
 # Organizations — the access tier
@@ -378,10 +378,11 @@ phase 2 closes it entirely.
 
 ## 11. Prior art: atproto permissioned data ("spaces")
 
-> **Researched 2026-08-07.** Recorded because "shouldn't orgs just be AT Proto
-> private communities?" is a reasonable question that will keep coming up, and
-> because the answer moved recently. **Conclusion: no, and nothing here blocks
-> on it.** Read § 10 first — this section qualifies it rather than reversing it.
+> **Researched 2026-08-07; re-validated 2026-08-21** against the spaces alpha
+> (see the alpha update below). Recorded because "shouldn't orgs just be AT
+> Proto private communities?" is a reasonable question that will keep coming up,
+> and because the answer moved recently. **Conclusion: unchanged — no, and
+> nothing here blocks on it.** Read § 10 first — this section qualifies it rather than reversing it.
 
 ### What exists
 
@@ -417,6 +418,61 @@ The primitive is a **space**, not a "community":
 Bluesky's Communities product (public / invite-only / private tiers) was
 announced June 2026 for "sometime in 2026" and has not shipped as of this
 writing. Group chats shipped 2026-06-11.
+
+### Alpha update (2026-08-21)
+
+The work shipped an alpha and picked up its final name — **"atproto spaces"**
+([announcement](https://atproto.com/blog/atproto-spaces-alpha)). It is the same
+Proposal 0016 line of work (private data → permissioned data → buckets →
+spaces), now with running code: published SDKs, a sample app, a hosted dev PDS,
+and a tagged `ghcr.io/bluesky-social/atproto:pds-spaces-alpha` image that
+self-hosters can run against the reference PDS with no new configuration.
+Iteration continues through the fall with a stated goal of launching "later this
+year."
+
+The one real design addition is auth. Entering a space is now two steps: the
+user's PDS issues a 60-second single-use delegation token attesting that an app
+acts for that user, and the space authority decides whether the user may enter
+and issues a credential bound to a key only that app holds. That is a genuinely
+better story than the proposal had, and it is the part worth watching.
+
+**None of the three reasons below moved.**
+
+1. Still **not encrypted**. "Access control, not confidentiality" remains the
+   stated design — data in a space is readable by the hosting server and by any
+   app admitted to it, deliberately, so search and moderation keep working.
+2. Still the **wrong layer** for what an org is here.
+3. Still **single owner, no delegation, read/write-only granularity**. The fix
+   in flight is a community project — [the Arbiter](https://zicklag.leaflet.pub/3mjrvb5pul224),
+   a standardized XRPC membership-list service — not shipped protocol. So the
+   trade-down is unchanged and now carries an outside dependency for the group
+   management we already have.
+
+And the maturity warning is explicit: alpha, not for production, breaking
+changes expected, database schemas changing *without clean migrations*. In
+August the dependency was a proposal that might move; it is now a moving
+implementation with a hard "anything you build will likely need revising."
+
+### Where spaces would actually fit — and it is not orgs
+
+Worth recording so the "but what about spaces" question lands somewhere useful
+next time. The thing spaces solve that we have no answer for is **gated
+non-public audio**: subscriber-only posts, or the shared reply playback § 3
+deliberately punted on. Antiphony posts are public lexicon records; there is no
+visibility dimension in the audio schema at all. If we ever want "this recording
+is readable by these DIDs, still portable, still interoperable," a space is the
+right primitive and there is no cheaper way to get it.
+
+Two consequences:
+
+- **That is an Antiphony question, not a Vox Pop one.** Who may sync which audio
+  records is a fact about where the bytes live — platform tier, so it belongs in
+  `bbthorson/antiphony`. Adopting spaces *here*, for orgs, would put a Vox Pop
+  permission model back into the protocol, which § 1 forbids.
+- **It would not deliver the org feature anyway.** Shared audience / private
+  replies is a join over rollups (§ 4.2 `org_people/{orgId}/items/{personUid}`,
+  `memberCounts`) — not over audio. Spaces would gate playback if we ever
+  reversed § 3; they do nothing for the part being built.
 
 ### Why orgs are not spaces
 
