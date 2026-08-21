@@ -287,6 +287,32 @@ const EnvelopeSchema = z.object({
  */
 const ADMIN_NULL_STATUSES = [401, 404];
 
+/**
+ * A non-2xx response from the BFF, carrying the status.
+ *
+ * The status used to be legible only inside the message string
+ * (`serverProxy HTTP 429 on /api/v1/users/me`), so a caller wanting to treat
+ * "your session ended" differently from "the API is refusing right now" had to
+ * regex server-authored prose. `requireProfile` did not try, and so treated
+ * every failure as "this user has not onboarded" — a 429 on the profile read
+ * reached an existing creator as an invitation to pick a username.
+ *
+ * Only thrown for a status; transport failures (DNS, timeout, connection reset)
+ * still surface as whatever `fetch` rejected with, because there is no status to
+ * report and pretending otherwise would invent one.
+ */
+export class ServerProxyHttpError extends Error {
+    readonly status: number;
+    readonly path: string;
+
+    constructor(status: number, path: string) {
+        super(`serverProxy HTTP ${status} on ${path}`);
+        this.name = 'ServerProxyHttpError';
+        this.status = status;
+        this.path = path;
+    }
+}
+
 async function getJson<S extends z.ZodTypeAny>(
     path: string,
     schema: S,
@@ -323,7 +349,7 @@ async function getJson<S extends z.ZodTypeAny>(
         return parsed.data;
     }
     if (!res.ok) {
-        throw new Error(`serverProxy HTTP ${res.status} on ${path}`);
+        throw new ServerProxyHttpError(res.status, path);
     }
     const raw = await res.json();
     const envelope = EnvelopeSchema.safeParse(raw);

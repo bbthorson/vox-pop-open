@@ -130,7 +130,7 @@ app.openapi(uploadPendingRoute, async (c) => {
             bytes: new Uint8Array(await fileField.arrayBuffer()),
             mimeType,
             parentPostId: promptId,
-            ipHash: hashIp(extractClientIp(c.req.header('x-forwarded-for'))),
+            ipHash: hashIp(extractClientIp(c.req.raw)),
         }));
     } catch (err) {
         // Storage / Firestore write failure. Log with the requestId + postId —

@@ -189,8 +189,7 @@ export async function checkRateLimit(
  */
 export const rateLimit = (options: RateLimitOptions, customKey?: string): MiddlewareHandler => {
     return tagEffect(async (c, next) => {
-        const xff = c.req.header('x-forwarded-for');
-        const ip = extractClientIp(xff);
+        const ip = extractClientIp(c.req.raw);
         // H5 hop-count detector: emits the raw XFF chain + the IP we extracted,
         // so a known-source request can confirm the TRUSTED_PROXY_HOPS offset in
         // client-ip.ts (which names this line as its detector — if `clientIp`
@@ -202,9 +201,28 @@ export const rateLimit = (options: RateLimitOptions, customKey?: string): Middle
         // literally every request. Kept rather than deleted so the detector
         // survives; raise the log level to re-arm it.
         logger.debug(
-            { requestId: c.get('requestId'), xff: xff ?? null, clientIp: ip },
-            '[rate-limit] xff diagnostic',
+            {
+                requestId: c.get('requestId'),
+                xff: c.req.header('x-forwarded-for') ?? null,
+                cfConnectingIp: c.req.header('cf-connecting-ip') ?? null,
+                clientIp: ip,
+            },
+            '[rate-limit] client-ip diagnostic',
         );
+        // The detector the debug line above cannot be, because it is off by
+        // default. `'unknown'` is a real bucket, so an unresolvable address does
+        // not fail open — it collapses every such caller into ONE bucket and
+        // turns a per-IP limit into a platform-wide one. That is what shipped
+        // with the Cloudflare cutover (#912) and went unnoticed for a day: no
+        // error, no 5xx, just `write` (10 per 15 min) applying to everybody at
+        // once. Warned unconditionally so the next topology move announces
+        // itself instead of being diagnosed from a `wrangler tail`.
+        if (ip === 'unknown') {
+            logger.warn(
+                { requestId: c.get('requestId'), source: process.env.CLIENT_IP_SOURCE ?? 'xff' },
+                '[rate-limit] client IP unresolvable — this caller shares one bucket with every other unresolvable caller',
+            );
+        }
         const key = `ratelimit_${bucketFor(options)}_${customKey || ip}`;
         const result = await checkRateLimit(key, options, c.get('requestId'));
         if (!result.allowed) {

@@ -265,8 +265,15 @@ function sanitizeIp(raw: string | null | undefined): string {
  * Ported from the BFF's `client-ip.ts` 2026-07-21 to close the hop-count
  * divergence flagged 2026-07-16 (was: rightmost/1-hop, which bucketed every
  * request on the shared Google infra IP — see `TRUSTED_PROXY_HOPS` above).
- * Note the BFF is still behind GCLB, so it stays on the XFF path; the
- * "must stay in step" note above applies to the hop count, not to this choice.
+ *
+ * This paragraph used to end "note the BFF is still behind GCLB, so it stays on
+ * the XFF path", and that sentence went stale ten days later when #912 moved the
+ * BFF to a Worker. Nothing failed loudly — the BFF's copy simply returned
+ * 'unknown' for every request and quietly made all four of its rate-limit
+ * presets platform-wide, which surfaced on 2026-08-21 as a prompt that would not
+ * publish and a login that landed on /onboard. Both copies are on the CF path
+ * now. The "must stay in step" note above covers this choice as well as the hop
+ * count: a deployment target that moves for one of them moves for both.
  */
 export function extractClientIp(req: Request): string {
     if (clientIpSource() === 'cf') {

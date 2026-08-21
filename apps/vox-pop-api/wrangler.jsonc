@@ -136,7 +136,37 @@
         //
         // It must equal the R2 custom domain attached to R2_AVATARS_BUCKET,
         // byte for byte. There is deliberately no default in code.
-        "AVATAR_PUBLIC_BASE_URL": "https://avatars.voxpop.audio"
+        "AVATAR_PUBLIC_BASE_URL": "https://avatars.voxpop.audio",
+
+        // ⚠️ REQUIRED here, exactly as it is in apps/web/wrangler.jsonc, and for
+        // the same reason: without it every request on this service shares ONE
+        // rate-limit bucket.
+        //
+        // The Cloudflare edge sends no `X-Forwarded-For` at all — it sends
+        // `CF-Connecting-IP`. `extractClientIp` returns 'unknown' when it cannot
+        // resolve an address, and 'unknown' is a real bucket rather than a
+        // bypass, so from the #912 cutover until 2026-08-21 every caller landed
+        // in it together: `read` (60/min), `write` (10 per 15 min), `auth`
+        // (5/min) and `burst` (20/min) were all platform-wide. Publishing a
+        // prompt 429'd on the first attempt of a session, and a 429 on
+        // `GET /users/me` surfaced in the dashboard as "We couldn't load your
+        // profile" plus a bounce to /onboard — a rate limit wearing the costume
+        // of a broken account.
+        //
+        // apps/web carried this var from its own cutover on 2026-08-10; this
+        // service did not, and — until the fix that added this line — could not
+        // have used it, because its `lib/client-ip.ts` read only XFF and never
+        // looked at `CF-Connecting-IP`. Setting the var here before that change
+        // would have been an inert no-op, which is worth knowing if you are ever
+        // tempted to "fix" this class of bug with configuration alone.
+        "CLIENT_IP_SOURCE": "cf",
+
+        // Vestigial under CLIENT_IP_SOURCE=cf — the XFF path is not taken, so
+        // this is unread. Kept, at "0", so that removing or changing the source
+        // above does not also silently restore the 2-hop offset calibrated
+        // against Firebase App Hosting's `<client>, <GCLB>, <GFE>` chain, which
+        // no longer exists in front of anything. Same posture as apps/web.
+        "TRUSTED_PROXY_HOPS": "0"
     }
 
     // SECRETS ARE NOT HERE. Twelve: the nine mirroring the Cloud Run service's
