@@ -48,16 +48,19 @@ Don't, if you can avoid it. The authority is embedded in every stored
 migration across every post. See `scripts/migrate-app-did-and-author.ts` for
 the one that moved us off `did:web:voxpop.audio`.
 
-## Antiphony is not a PDS, and this document says it is
+## Antiphony is not a PDS, and this document no longer says it is
 
 The `service` block declares:
 
 ```json
-{ "id": "#atproto_pds", "type": "AtprotoPersonalDataServer",
+{ "id": "#atproto_space_host", "type": "AtprotoSpaceHost",
   "serviceEndpoint": "https://api.antiphony.dev" }
 ```
 
-`AtprotoPersonalDataServer` is a promise to serve `com.atproto.repo.*` and
+### What it used to say, and why that was wrong
+
+Until 2026-08-21 the entry was `#atproto_pds` /
+`AtprotoPersonalDataServer` — a promise to serve `com.atproto.repo.*` and
 `com.atproto.sync.*` over signed MST commits, and to emit to the firehose.
 Antiphony does none of that. Probed against the live service on 2026-08-20,
 while it was up and serving its own namespace (`dev.antiphony.audio.getPost`
@@ -74,23 +77,55 @@ That is consistent with the "unsigned-repo gap" in `atproto-authority-model.md`:
 there are no signed commits to serve, so the sync surface could not be honoured
 even if the routes existed.
 
-**So the block is a compatibility shim, not a description of reality.** It stays
-only because Antiphony's own deploy gate requires each tenant to name it as
-their PDS (`validate-pins.ts`, gated on `ANTIPHONY_PDS_HOST`). Removing the
-claim means removing that requirement upstream first — tracked at
-`bbthorson/antiphony`. The replacement is a service type that describes what
-Antiphony actually is (an audio custody + processing host), at which point this
-document can stop asserting a protocol role it cannot fill.
+The claim was false, and we could not drop it: Antiphony's own deploy gate
+(`validate-pins.ts`, gated on `ANTIPHONY_PDS_HOST`) required every tenant to
+name it as their PDS in order to deploy. The wrong claim was load-bearing for
+reasons that had nothing to do with whether it was accurate — which is the
+defect [antiphony#115](https://github.com/bbthorson/antiphony/issues/115)
+reported.
 
-Until then, know what the cost is: the first relay or atproto client that
-resolves `did:web:did.voxpop.audio` and follows the pointer gets 404s from a
-service that told it it was a PDS. Nothing resolves it today, which is the only
-reason this is tolerable.
+### What replaced it
+
+`#atproto_space_host` — from atproto's permissioned-data work ("spaces", now in
+alpha) — names the host serving a space authority's repos. That describes what
+Antiphony is: custody and processing, no public sync surface. Antiphony's custody
+check now accepts it and *prefers* it, mirroring the protocol's own rule that
+`#atproto_pds` is the fallback when no space host is published. See
+`specs/tenant-onboarding.md` and the 2026-08-21 update in
+`specs/atproto-authority-model.md`, both upstream.
+
+Two things this deliberately is **not**:
+
+- **Not an adoption of atproto spaces.** Nothing about our data plane changes;
+  the entry is a truthful name for a custody endpoint that already existed. Why
+  spaces themselves aren't adopted is `specs/organizations.md` § 11.
+- **Not a bespoke type.** A vendor entry (`#antiphony_host`) was considered and
+  rejected upstream: it would be repointable at nothing, narrowing the exit hatch
+  from "any host that speaks a standard entry" to "any host implementing
+  Antiphony's interface" — a set with one member — which guts the
+  exit-sovereignty argument that chose `did:web` over `did:plc`. A standard entry
+  keeps that argument intact.
+
+**On the `type` string.** DID Core requires every service entry to carry one, but
+the spaces proposal specifies this entry *by `id`* and pins no type — and
+Antiphony matches on the `id` fragment for exactly that reason. `AtprotoSpaceHost`
+is our analogue of `AtprotoPersonalDataServer`, chosen so the document stays
+schema-valid; the `id` is the load-bearing half. Revisit it if atproto ever
+standardises a value.
+
+### Migrating this entry again
+
+A document carrying both entries resolves to the space host, so the safe order is
+always: publish the new entry alongside the old, deploy Antiphony, then remove
+the old one. That is *not* what this change did — it swapped the entry outright,
+which is only safe because the deployed Antiphony already accepts the space host.
+A cutover in the other direction (or against an older deploy) fails
+`validate-pins.ts` **closed** and takes the whole post plane down with it.
 
 ## The signing key (`verificationMethod`)
 
-For most of its life this document was a *pointer*: an `#atproto_pds` endpoint
-naming Antiphony as custodian, and nothing else. `specs/admin-dashboard.md` put
+For most of its life this document was a *pointer*: a custody endpoint naming
+Antiphony as custodian, and nothing else. `specs/admin-dashboard.md` put
 it bluntly — "a pointer, not an identity you can hold." Publishing a
 `verificationMethod` makes it an identity you can hold: a public key anyone can
 resolve, whose private half only the BFF has.
@@ -167,7 +202,10 @@ What Antiphony needs, on its side:
     atproto defines it to hold.
   - `op` — `"<METHOD> <path>"`, on our REST calls, which have no NSID. It is
     deliberately *not* `lxm`: a spec-aware reader would parse `"POST /api/v1/posts"`
-    as a lexicon method and be wrong.
+    as a lexicon method and be wrong. The path is the **endpoint only** — no
+    query string. `op` binds what is being called, not what it is being called
+    with, and a cursor in the claim would make every page of a list a distinct
+    operation that no verifier could match.
 
 Note that this scheme is atproto-*shaped* but is not AT Protocol service auth,
 and shouldn't be implemented from that spec. It is ours, between two services we
@@ -184,7 +222,8 @@ signer, then drop the old entry. `verificationMethod` is an array and the signer
 stamps `kid` precisely so that window is resolvable.
 
 **Do not drop the `service` block to make room for any of this.** It is what
-Antiphony's deploy gate checks — see "Antiphony is not a PDS" above for why it
-is wrong and what has to happen upstream before it can go. The `did:web`
-identifier itself is separate and stays regardless: it is the exit-sovereignty
-mechanism that justified `did:web` over `did:plc` in the first place.
+Antiphony's deploy gate checks, and boot is fail-closed — a document with no
+custody endpoint takes the service down. See "Antiphony is not a PDS" above for
+what the entry says now and how to change it safely. The `did:web` identifier
+itself is separate and stays regardless: it is the exit-sovereignty mechanism
+that justified `did:web` over `did:plc` in the first place.

@@ -4,11 +4,12 @@
  *
  * ## What this is for
  *
- * The DID document has always been a *pointer* — an `#atproto_pds` service
- * endpoint naming Antiphony as custodian, and nothing else. `specs/admin-dashboard.md`
- * puts it bluntly: "a pointer, not an identity you can hold." A
- * `verificationMethod` is what turns it into an identity you can hold: a public
- * key anyone can resolve, whose private half only this service has.
+ * The DID document has always been a *pointer* — an `#atproto_space_host`
+ * service endpoint naming Antiphony as custodian, and nothing else.
+ * `specs/admin-dashboard.md` puts it bluntly: "a pointer, not an identity you
+ * can hold." A `verificationMethod` is what turns it into an identity you can
+ * hold: a public key anyone can resolve, whose private half only this service
+ * has.
  *
  * That unlocks two things, in this order:
  *
@@ -218,9 +219,10 @@ if (process.argv.includes('--write')) {
     doc.verificationMethod = [...existing, verificationMethod];
 
     // `service` is load-bearing and untouched: Antiphony's deploy gate
-    // (`validate-pins.ts`) requires the `#atproto_pds` endpoint host to match
-    // `ANTIPHONY_PDS_HOST`, and it is the exit-sovereignty mechanism that
-    // justified `did:web` in the first place. Never drop it.
+    // (`validate-pins.ts`) requires the `#atproto_space_host` endpoint host to
+    // match `ANTIPHONY_PDS_HOST` (the var name predates the entry it now
+    // gates), and it is the exit-sovereignty mechanism that justified `did:web`
+    // in the first place. Never drop it.
     writeFileSync(DID_JSON, JSON.stringify(doc, null, 2) + '\n');
     // `say`, not console.log: under --secret-only, stdout is the secret, and a
     // trailing "Wrote …" line would be stored as part of the key.

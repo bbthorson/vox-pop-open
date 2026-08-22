@@ -424,9 +424,11 @@ re-issued later, since nothing depends on its permanence the way post URIs depen
 on the app DID's).
 
 Prior art worth noting: `infra/did-web/public/.well-known/did.json` already
-declares `#atproto_pds → https://api.antiphony.dev`. We are already *pointing at*
-a PDS endpoint without operating one — the app DID resolves and works. Whatever
-we do for orgs can follow the same shape.
+declares `#atproto_space_host → https://api.antiphony.dev`. We are already
+*pointing at* a custody endpoint without operating a PDS — the app DID resolves
+and works. (It said `#atproto_pds` until 2026-08-21, which was a false claim
+Antiphony's deploy gate used to require; see `infra/did-web/README.md`.)
+Whatever we do for orgs can follow the same shape.
 
 **The one place PDS posture does bite this spec — availability.** Staff login
 depends on an external PDS being up. If `bsky.social`'s OAuth is unavailable,

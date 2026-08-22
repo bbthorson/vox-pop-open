@@ -97,6 +97,38 @@ describe('signAntiphonyServiceAuth', () => {
         expect(rest.lxm).toBeUndefined();
     });
 
+    it('binds `op` to the endpoint, not the query — list callers pass one inline', async () => {
+        await configureKey();
+
+        const claims = async (method: string, path: string) => {
+            const jwt = await signAntiphonyServiceAuth({
+                method,
+                path,
+                audienceDid: AUDIENCE_DID,
+            });
+            return JSON.parse(Buffer.from(jwt!.split('.')[1], 'base64url').toString());
+        };
+
+        // The verifier derives what it expects from the request pathname, so it
+        // never sees a query string. Signing one made every paginated read
+        // mismatch — and unfixably so, since a cursor would make each page a
+        // distinct "operation".
+        const listed = await claims('GET', '/api/v1/posts?kind=prompt&limit=20&cursor=abc');
+        expect(listed.op).toBe('GET /api/v1/posts');
+
+        // An empty query counts: `?` with nothing after it is still not part of
+        // the endpoint.
+        expect((await claims('GET', '/api/v1/posts?')).op).toBe('GET /api/v1/posts');
+
+        // A path with no query is untouched.
+        expect((await claims('GET', '/api/v1/posts/p1')).op).toBe('GET /api/v1/posts/p1');
+
+        // The XRPC branch reads the NSID out of the pathname too.
+        const xrpc = await claims('GET', '/xrpc/dev.antiphony.audio.getPost?uri=at%3A%2F%2Fx');
+        expect(xrpc.lxm).toBe('dev.antiphony.audio.getPost');
+        expect(xrpc.op).toBeUndefined();
+    });
+
     it('rejects a public JWK — the half that belongs in did.json, not the secret', async () => {
         const { publicKey } = await generateKeyPair('ES256', { extractable: true });
         process.env.APP_DID_SIGNING_KEY = JSON.stringify(await exportJWK(publicKey));

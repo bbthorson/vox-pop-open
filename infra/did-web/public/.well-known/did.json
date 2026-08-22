@@ -7,8 +7,8 @@
   "alsoKnownAs": [],
   "service": [
     {
-      "id": "#atproto_pds",
-      "type": "AtprotoPersonalDataServer",
+      "id": "#atproto_space_host",
+      "type": "AtprotoSpaceHost",
       "serviceEndpoint": "https://api.antiphony.dev"
     }
   ],

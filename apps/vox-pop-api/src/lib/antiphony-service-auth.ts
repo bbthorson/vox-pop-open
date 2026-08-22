@@ -25,12 +25,19 @@ import { logger } from './logger.js';
  *
  * ## Rollout: additive, then collapse
  *
- * Antiphony cannot verify this until its own side ships, so the token stays the
- * real credential and this rides alongside in `X-Antiphony-Service-Auth`. An
- * Antiphony that doesn't know the header ignores it; once it verifies, flip the
- * credential to the JWT and retire `ANTIPHONY_SERVICE_TOKEN`. There is no
- * window in which both sides must deploy together — which is the whole reason
- * for the extra header rather than overloading `Authorization` from day one.
+ * The token stays the real credential and this rides alongside in
+ * `X-Antiphony-Service-Auth`. Antiphony's verifier now exists but is
+ * **observation-only** — it logs whether the token verifies and whether it names
+ * the same tenant the bearer did, and changes no response. Once the agreement
+ * rate is boring, flip the credential to the JWT and retire
+ * `ANTIPHONY_SERVICE_TOKEN`. There is no window in which both sides must deploy
+ * together — which is the whole reason for the extra header rather than
+ * overloading `Authorization` from day one.
+ *
+ * That observation phase is what this module has to be correct *for*: a claim
+ * the verifier cannot match shows up as a disagreement in those logs, not as a
+ * failed request, so it can sit wrong indefinitely. See the query-string note on
+ * `operationClaims`.
  *
  * ## This is *our* scheme, not AT Protocol service auth
  *
@@ -195,10 +202,32 @@ export function resetAppDidKeyForTests(): void {
  * atproto defines that claim to hold. A REST path has no NSID, so it goes in
  * `op` as `"<METHOD> <path>"`. Never both: a verifier reads whichever is
  * present, and a token carrying both would be ambiguous about what it authorises.
+ *
+ * ## The query string is not part of the operation
+ *
+ * `op` binds the *endpoint*, not the arguments — that is the contract on the
+ * verifying side, which derives what it expects from the request's pathname
+ * (`requestOperation` in Antiphony's `signed-service-auth.ts`) and therefore
+ * never sees a query string at all.
+ *
+ * Several callers pass one anyway: every list endpoint builds its path as
+ * `` `/api/v1/posts?${qs}` `` and hands that whole string to the client, which
+ * only splits it apart at `fetch` time. Signing it verbatim minted
+ * `"GET /api/v1/posts?kind=prompt&limit=20&cursor=…"` against an expected
+ * `"GET /api/v1/posts"` — a mismatch on every paginated read, and one that
+ * could never be fixed by matching harder, since a cursor makes each page a
+ * different "operation".
+ *
+ * Stripping here rather than at the call sites keeps the rule in the one place
+ * that has to agree with the verifier: a new caller that appends a query cannot
+ * reintroduce the mismatch by forgetting.
  */
 function operationClaims(method: string, path: string): { lxm: string } | { op: string } {
-    const xrpc = path.match(/^\/xrpc\/([a-zA-Z0-9.]+)/);
-    return xrpc ? { lxm: xrpc[1] } : { op: `${method.toUpperCase()} ${path}` };
+    // Fragments too — they are not sent to a server, so a path carrying one is
+    // already malformed and must not reach the claim either.
+    const endpoint = path.split(/[?#]/, 1)[0];
+    const xrpc = endpoint.match(/^\/xrpc\/([a-zA-Z0-9.]+)/);
+    return xrpc ? { lxm: xrpc[1] } : { op: `${method.toUpperCase()} ${endpoint}` };
 }
 
 /**
