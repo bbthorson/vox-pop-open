@@ -5,7 +5,7 @@ import { preset as voxPopPreset } from '@vox-pop/design-tokens/tailwind-preset';
  * apps/embed Tailwind config.
  *
  * Mirrors apps/web's setup — extends the shared `@vox-pop/design-tokens`
- * preset with embed-specific concerns. Scans embed-ui's source so
+ * preset with embed-specific concerns. Scans brand-ui's source so
  * Tailwind's JIT picks up class names referenced from that package.
  *
  * Differences vs apps/web's config:
@@ -20,8 +20,8 @@ export default {
     content: [
         './index.html',
         './src/**/*.{ts,tsx}',
-        // `@vox-pop/embed-ui` source — Tailwind regex-greps these files
+        // `@vox-pop/brand-ui` source — Tailwind regex-greps these files
         // for class names, so we point at src rather than built dist.
-        '../../packages/embed-ui/src/**/*.{ts,tsx}',
+        '../../packages/brand-ui/src/**/*.{ts,tsx}',
     ],
 } satisfies Config;

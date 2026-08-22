@@ -45,7 +45,7 @@ interface ReplyDotProps {
      * pass `null` (or omit) in embed contexts — the embed path uploads
      * anonymously and never touches auth state.
      *
-     * Preparing this prop for the `packages/embed-ui/` extraction —
+     * Preparing this prop for the `packages/brand-ui/` extraction —
      * see `./ports.ts` for the rationale.
      */
     auth?: AuthProvider | null;
@@ -417,7 +417,7 @@ export function ReplyDot({
 
             if (auth.submitReply) {
                 // Stream 4: the app routes this to the Vox Pop BFF (→ Antiphony
-                // reply-post). embed-ui stays protocol-agnostic — the app owns
+                // reply-post). brand-ui stays protocol-agnostic — the app owns
                 // the parentPostId + audio-embed shaping, and `audioRef` rides
                 // through untouched (we don't know or care that it's a BlobRef).
                 await auth.submitReply({
@@ -489,7 +489,7 @@ export function ReplyDot({
     // owned by apps/web's TwoDotsAuthContext.
     // `handleDiscard` is intentionally excluded from the deps — including
     // it (without `useCallback`-stabilizing it) would re-fire this effect
-    // on every render. embed-ui's ESLint config doesn't enforce
+    // on every render. brand-ui's ESLint config doesn't enforce
     // `react-hooks/exhaustive-deps`, so no disable comment is needed.
     useEffect(() => {
         if (mergeStateSignal === null && phase === 'success') {

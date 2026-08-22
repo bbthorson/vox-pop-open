@@ -48,12 +48,14 @@ on:
     paths:
       - '**/*.md'
       - 'scripts/check-markdown-links.mjs'
+      - 'scripts/check-doc-freshness.mjs'
       - '.github/workflows/docs.yml'
   pull_request:
     branches: [ "master" ]
     paths:
       - '**/*.md'
       - 'scripts/check-markdown-links.mjs'
+      - 'scripts/check-doc-freshness.mjs'
       - '.github/workflows/docs.yml'
 
 # Same reasoning as ci.yml: cancel superseded PR runs, never cancel a master run.
@@ -63,7 +65,7 @@ concurrency:
 
 jobs:
   links:
-    name: Check markdown links
+    name: Check markdown links and doc freshness
     runs-on: ubuntu-latest
 
     # Generous for a job whose real cost is a checkout. A ceiling on pathology,
@@ -78,3 +80,10 @@ jobs:
     # lockfile cache to hit is pure overhead here.
     - name: Check markdown links
       run: node scripts/check-markdown-links.mjs
+
+    # Backticked paths and doc staleness. Separate from the link checker
+    # because it answers a different question: the link checker validates
+    # markdown links, this validates the paths docs cite in prose — which is
+    # where every error the August 2026 audit found actually lived.
+    - name: Check doc paths and freshness
+      run: node scripts/check-doc-freshness.mjs

@@ -13,7 +13,7 @@ import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authe
 import { PanelHeader } from '@/components/layout/PanelHeader';
 import { SharePromptDialog } from '../SharePromptDialog';
 import { ReplyList } from '../ReplyList';
-import { AudioDot, DOT_SIZE, EditorialMeta } from '@vox-pop/embed-ui';
+import { AudioDot, DOT_SIZE, EditorialMeta } from '@vox-pop/brand-ui';
 import { useAudioPlayback } from '@/hooks/use-audio-playback';
 import { preferredAudioUrl } from '@/lib/reply-audio';
 

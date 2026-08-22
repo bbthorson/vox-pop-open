@@ -10,8 +10,8 @@ import { defineConfig, configDefaults } from 'vitest/config';
  *    defense-in-depth alongside the `tsconfig.build.json` `exclude` that
  *    keeps test files out of dist in the first place.
  * 2. **Enable globals** so the existing tests (which use `describe`/`it`/
- *    `expect` directly without importing them) keep working — same posture
- *    as `packages/core`.
+ *    `expect` directly without importing them) keep working — the same
+ *    posture the other workspace packages use.
  *
  * Uses `configDefaults.exclude` to preserve vitest's built-in excludes
  * (node_modules, .git, .cache, OS tmp dirs, etc.) instead of replacing

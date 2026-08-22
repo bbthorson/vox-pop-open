@@ -59,7 +59,7 @@ export interface EmbedPromptProps {
  * The full public prompt page (`EditorialPublicPrompt`) is intentionally NOT
  * this component — it's a superset (in-page auth, share, the merged-dot
  * success animation, responsive side-by-side layout) — but it composes the
- * same `@vox-pop/embed-ui` primitives, so the dot design stays consistent.
+ * same `@vox-pop/brand-ui` primitives, so the dot design stays consistent.
  *
  * Differences between the two embed surfaces are exactly the props below (the
  * BFF + host origins); everything visual lives here.

@@ -1,10 +1,5 @@
 import { z } from 'zod';
 
-// Subpath import, not the `@vox-pop/shared` barrel: this bundle ships into
-// third-party iframes, so pull only the records module rather than the whole
-// index (api-codecs, observability, errors, …).
-import { httpsUrl } from '@vox-pop/shared/types/records';
-
 import { VOXPOP_API_BASE_URL } from './config';
 
 /**
@@ -26,6 +21,37 @@ import { VOXPOP_API_BASE_URL } from './config';
  * the fields we DO render are validated (no casts across the trust boundary).
  */
 
+/**
+ * Reusable http/https scheme allowlist refinement.
+ *
+ * `z.string().url()` accepts any scheme including `javascript:`, `data:`, and
+ * `vbscript:`, which are stored-XSS vectors when values land in an `<a href>`.
+ * Wrap any URL field that came off the wire with this instead of bare `.url()`.
+ *
+ * Audit ref: M7 — javascript: URLs in profile links.
+ *
+ * **Deliberately a copy of `@vox-pop/shared`'s helper, not an import of it.**
+ * This was the embed's only dependency on that package, and importing it by
+ * subpath still pulled `types/records` — and, transitively, `types/blob` —
+ * into a bundle that ships inside third-party iframes, for eight lines of Zod.
+ * Dropping it leaves the embed depending on `@vox-pop/brand-ui` and
+ * `@vox-pop/design-tokens` alone, which is what makes it a genuine leaf: see
+ * `specs/architecture.md` § "Four web products", where the embed is the one
+ * client marked open/mirrored.
+ *
+ * The duplication is the point, but it is a *validator*, so keep the two in
+ * step if the scheme allowlist ever changes.
+ */
+function httpsUrl() {
+    return z
+        .string()
+        .trim() // normalize accidental copy/paste whitespace before validating
+        .url()
+        .refine((u) => /^https?:\/\//i.test(u), {
+            message: 'URL must use the http or https scheme',
+        });
+}
+
 /** An API call that failed. `status` is 0 for network/parse failures. */
 export class ApiError extends Error {
     constructor(message: string, readonly status: number) {
@@ -42,7 +68,7 @@ export class ApiError extends Error {
  */
 const AudioEmbedViewSchema = z.object({
     url: httpsUrl(),
-    /** Peaks are 0–100 ints on the wire; embed-ui wants 0–1 (see `toEmbedPrompt`). */
+    /** Peaks are 0–100 ints on the wire; brand-ui wants 0–1 (see `toEmbedPrompt`). */
     waveform: z.array(z.number()).nullish(),
 });
 

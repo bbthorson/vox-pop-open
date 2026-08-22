@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { EmbedPrompt } from '@vox-pop/embed-ui';
+import { EmbedPrompt } from '@vox-pop/brand-ui';
 
 import { VOXPOP_API_BASE_URL, HOST_APP_BASE_URL } from './lib/config';
 import { ApiError, fetchEmbedData, type ProfileView, type PromptView } from './lib/api';
@@ -96,7 +96,7 @@ export function App() {
 
 /**
  * Embed composition — renders the shared `EmbedPrompt` from
- * `@vox-pop/embed-ui`, the single source of the embed layout. apps/public's
+ * `@vox-pop/brand-ui`, the single source of the embed layout. apps/public's
  * `?mode=embed` renders the same component, so the chrome-less iframe looks
  * identical across origins.
  *
@@ -116,7 +116,7 @@ function EmbedView({ user, prompt }: { user: ProfileView; prompt: PromptView }) 
             description={prompt.record.title ? prompt.record.text : undefined}
             // `embed.url` is already a signed, playable URL — no proxy hop.
             audioUrl={prompt.embed?.url}
-            // Antiphony peaks are 0–100; embed-ui's ripple wants 0–1.
+            // Antiphony peaks are 0–100; brand-ui's ripple wants 0–1.
             waveformPeaks={prompt.embed?.waveform?.map((n) => n / 100)}
             handle={user.handle || undefined}
             displayName={user.displayName || undefined}

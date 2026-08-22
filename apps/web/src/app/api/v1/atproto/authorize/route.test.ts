@@ -19,6 +19,7 @@ vi.mock('@/lib/atproto/client', () => ({
   getAtprotoOAuthClient: () => ({
     authorize: mockAuthorize,
   }),
+  resolveAtprotoBaseUrl: () => 'https://voxpop.app',
 }));
 
 import { getAuthenticatedUid } from '@vox-pop/bff-client/auth-helper';

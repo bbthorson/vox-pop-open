@@ -3,7 +3,7 @@ import { useReducedMotion } from 'framer-motion';
 import type { ReplyView } from 'shared/types/views';
 import { MessageSquare, Play, Pause, CheckSquare } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
-import { HairlineRipple } from '@vox-pop/embed-ui';
+import { HairlineRipple } from '@vox-pop/brand-ui';
 import { cn, formatDuration } from '@vox-pop/ui/lib/utils';
 import { DashboardListRow } from '@/components/layout/DashboardListRow';
 import { ReplyListItemMenu } from './ReplyListItemMenu';

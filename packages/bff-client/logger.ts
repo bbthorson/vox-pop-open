@@ -4,8 +4,8 @@ import { pino } from 'pino';
  * pino logger for apps/web. Emits single-line JSON to stdout; Cloud Logging
  * parses JSON fields natively into the LogEntry payload, so structured fields
  * end up queryable without any custom transport. Mirrors the setup in
- * apps/core-api/src/lib/logger.ts so logs from both deployables share shape
- * (level, time, requestId, service, msg).
+ * `apps/vox-pop-api/src/lib/logger.ts` so logs from both deployables share
+ * shape (level, time, requestId, service, msg).
  *
  * Level defaults to `info` (preserves pre-pino behavior); set `LOG_LEVEL=silent`
  * in tests to suppress output.
@@ -21,7 +21,7 @@ const logger = pino({
 /**
  * Generate a request correlation ID. Used in withErrorHandler and other
  * server-side request paths to stamp logs with a stable ID for support
- * correlation. Aligned with core-api (full UUID) so IDs match across hops.
+ * correlation. Aligned with the BFF (full UUID) so IDs match across hops.
  *
  * Uses the Web Crypto global rather than `node:crypto`. This module is reached
  * from `server-proxy-timing.ts`, which `apps/web/src/instrumentation.ts` imports

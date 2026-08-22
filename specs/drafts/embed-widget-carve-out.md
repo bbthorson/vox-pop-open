@@ -1,8 +1,8 @@
 # Embed Widget Carve-Out — Design Sketch
 
-> **Status:** Phase 1 shipped — `apps/embed/` (Vite + React) and `packages/embed-ui/` (shared UI) both exist. Phases 2–4 deferred.
+> **Status:** Phase 1 shipped — `apps/embed/` (Vite + React) and `packages/brand-ui/` (shared UI) both exist. Phases 2–4 deferred.
 > **Owner:** Open-core work — the embed bundle ships alongside `vox-pop-core`.
-> **Scope:** `apps/embed/` workspace, `packages/embed-ui/` (shared UI), plus minimal apps/web changes.
+> **Scope:** `apps/embed/` workspace, `packages/brand-ui/` (shared UI), plus minimal apps/web changes.
 
 ---
 
@@ -62,11 +62,11 @@ Replier signs in with their AT Proto handle at their own PDS. Returns a token bo
 
 - Create `apps/embed/` workspace (Vite, builds to a single bundled JS).
 - Move/copy the widget components from `apps/web/src/components/public/` to `apps/embed/src/`.
-- Create `packages/embed-ui/` for shared components (audio recorder, transport, etc.) consumed by both `apps/embed/` and `apps/web`.
+- Create `packages/brand-ui/` for shared components (audio recorder, transport, etc.) consumed by both `apps/embed/` and `apps/web`.
 - The widget configures via attributes: `<vox-pop-widget api-url="https://api.example.com" prompt-id="abc"></vox-pop-widget>`.
 - Auth: anonymous-only via existing `/api/v1/audio/upload-pending`.
 - Host: Firebase Hosting target on the docs site (`widget.phonicfactory.com` or `docs.phonicfactory.com/widget.js`).
-- Both these subtrees get added to the auto-sync glob; the public repo gains `apps/embed/` and `packages/embed-ui/`.
+- Both these subtrees get added to the auto-sync glob; the public repo gains `apps/embed/` and `packages/brand-ui/`.
 
 ### Phase 2: Snippet generator UI
 
@@ -96,7 +96,7 @@ Phase 1 is the natural follow-up to the open-core surface cleanup — the surfac
 
 ## 5. Open questions
 
-- **Widget styling.** Today's embed is Tailwind-themed. The carve-out either ships Tailwind in the bundle (size) or moves to vanilla CSS / CSS-in-JS for the embed-ui package.
+- **Widget styling.** Today's embed is Tailwind-themed. The carve-out either ships Tailwind in the bundle (size) or moves to vanilla CSS / CSS-in-JS for the brand-ui package.
 - **Browser support floor.** Recorder uses MediaRecorder; safe for ~95% of browsers. State this explicitly in docs.
 - **Where does the bundle live?** Firebase Hosting on the docs site is the leading candidate (no new vendor, free, fits the docs-deploy story). Alternatives: jsdelivr (CDN backed by GitHub releases), Cloudflare R2 (paid but performant).
 
@@ -112,4 +112,4 @@ Phase 1 is the natural follow-up to the open-core surface cleanup — the surfac
 
 ## 7. Effort
 
-Phase 1 alone is ~2-3 days of focused work (Vite scaffold, component move, packages/embed-ui extraction, bundle config, host setup). Hard to estimate beyond phase 1 without committing to an auth direction.
+Phase 1 alone is ~2-3 days of focused work (Vite scaffold, component move, packages/brand-ui extraction, bundle config, host setup). Hard to estimate beyond phase 1 without committing to an auth direction.

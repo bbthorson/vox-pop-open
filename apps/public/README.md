@@ -76,7 +76,7 @@ the one real cost of this setup, so they are written down here:
 | Root directory | `apps/public` |
 | Build command | `npm run build:cf` |
 | Deploy command | `npx wrangler deploy` |
-| Build watch paths | `apps/public/*`, `packages/design-tokens/*`, `packages/shared/*`, `packages/ui/*`, `packages/bff-client/*`, `packages/web-auth/*`, `packages/embed-ui/*` |
+| Build watch paths | `apps/public/*`, `packages/design-tokens/*`, `packages/shared/*`, `packages/ui/*`, `packages/bff-client/*`, `packages/web-auth/*`, `packages/brand-ui/*` |
 | Build variables | none |
 
 `build:cf` builds this app's workspace packages first, then the app. Two things
@@ -88,7 +88,7 @@ about it are deliberate:
 - Not the root `build:packages` either. Workers Builds runs a SCOPED
   `npm clean-install` from the root directory, so a package this app does not
   depend on (`hosted`) may not have its dependencies installed at all.
-  `build:packages:public` builds exactly design-tokens, shared, ui, embed-ui.
+  `build:packages:public` builds exactly design-tokens, shared, ui, brand-ui.
 
 This app needs **no build variables**. It used to require the Firebase web
 config, and `astro.config.mjs` hard-failed the deploy without it — that guard
@@ -175,7 +175,7 @@ boundary intact.
 - `@vox-pop/ui` — presentational primitives (Firebase-free)
 - `@vox-pop/bff-client` — BFF HTTP client, `serverProxy`, codecs, audio proxy
 - `@vox-pop/web-auth` — responder phone-OTP + Firebase **client** SDK seam
-- `@vox-pop/embed-ui` — framework-portable editorial/dot composition
+- `@vox-pop/brand-ui` — framework-portable editorial/dot composition
 
 ## Local dev
 

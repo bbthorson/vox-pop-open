@@ -7,9 +7,9 @@ import type { ProfileView } from 'shared/types/views';
 
 /**
  * OrganizationDependencies is the portable interface that OrganizationService
- * uses to access the underlying data store. Storage-agnostic; the Firebase
- * binding lives in the deployable (`apps/core-api`, and `apps/vox-pop-api`
- * once the org routes move there in Stream 4 Phase A3).
+ * uses to access the underlying data store. Storage-agnostic; the concrete
+ * binding lives in the deployable — today `apps/vox-pop-api`, wired to Neon
+ * under `src/adapters/outbound/postgres/`.
  *
  * Relocated from `@antiphony/core` to `@vox-pop/hosted` in Stream 4 Phase A3:
  * organizations are a Vox Pop **app** concern, not an Antiphony platform

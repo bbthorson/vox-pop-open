@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAtprotoOAuthClient } from '@/lib/atproto/client';
+import { getAtprotoOAuthClient, resolveAtprotoBaseUrl } from '@/lib/atproto/client';
 import {
     atprotoSystemBase,
     deepLinkRedirect,
@@ -12,7 +12,6 @@ import {
     completeServerLogin,
     ServerLoginError,
 } from '@/lib/auth/server-login';
-import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import logger from '@vox-pop/bff-client/logger';
 
 export const dynamic = 'force-dynamic';
@@ -88,13 +87,23 @@ async function writeBlueskyIdentity(
 export async function GET(req: NextRequest) {
     const params = req.nextUrl.searchParams;
 
+    // Every redirect below is built against this rather than APP_CONFIG.BASE_URL.
+    //
+    // The PDS redirects to the URI the flow authorized with, so a ceremony
+    // started on the operator console arrives here on the console's hostname —
+    // and must land back there. Bouncing to `inbox.voxpop.audio` would drop the
+    // operator on the wrong origin holding a cookie the console cannot read,
+    // which is the whole point of the split (`specs/admin-dashboard.md` § 4).
+    // With ADMIN_HOST unset this is APP_CONFIG.BASE_URL and nothing changes.
+    const base = resolveAtprotoBaseUrl(req);
+
     try {
-        const client = getAtprotoOAuthClient();
+        const client = getAtprotoOAuthClient(base);
         const { session, state } = await client.callback(params);
 
         if (!state) {
             logger.error('[AT Proto] Callback missing state parameter');
-            return NextResponse.redirect(new URL('/settings?atproto=error&reason=missing_state', APP_CONFIG.BASE_URL));
+            return NextResponse.redirect(new URL('/settings?atproto=error&reason=missing_state', base));
         }
 
         let decoded: { mode?: string; uid?: string; handle?: string; verifier?: string } | null = null;
@@ -107,7 +116,7 @@ export async function GET(req: NextRequest) {
 
         if (!decoded) {
             logger.error('[AT Proto] Failed to decode state');
-            return NextResponse.redirect(new URL('/login?error=atproto_invalid_state', APP_CONFIG.BASE_URL));
+            return NextResponse.redirect(new URL('/login?error=atproto_invalid_state', base));
         }
 
         const { mode, uid, handle: inputHandle, verifier } = decoded;
@@ -164,7 +173,7 @@ export async function GET(req: NextRequest) {
                 if (!result.ok || !result.uid) {
                     const reason = encodeURIComponent(result.reason ?? 'signin_failed');
                     return NextResponse.redirect(
-                        new URL(`/login?error=atproto_${reason}`, APP_CONFIG.BASE_URL),
+                        new URL(`/login?error=atproto_${reason}`, base),
                     );
                 }
 
@@ -178,7 +187,7 @@ export async function GET(req: NextRequest) {
                 // console on exactly that (`specs/admin-dashboard.md` § 3.3).
                 const credentials = await completeServerLogin(result.uid, did);
 
-                const response = NextResponse.redirect(new URL('/', APP_CONFIG.BASE_URL));
+                const response = NextResponse.redirect(new URL('/', base));
                 attachLoginCookies(response, credentials, req.nextUrl.protocol === 'https:');
 
                 logger.info({ did, uid: result.uid }, '[AT Proto] login completed server-side');
@@ -188,7 +197,7 @@ export async function GET(req: NextRequest) {
                     loginErr instanceof ServerLoginError ? loginErr.reason : 'signin_failed';
                 logger.error({ err: loginErr, reason }, '[AT Proto] Login flow failed unexpectedly');
                 return NextResponse.redirect(
-                    new URL(`/login?error=atproto_${encodeURIComponent(reason)}`, APP_CONFIG.BASE_URL),
+                    new URL(`/login?error=atproto_${encodeURIComponent(reason)}`, base),
                 );
             }
         }
@@ -196,22 +205,22 @@ export async function GET(req: NextRequest) {
         // ── Connect flow (mode === 'connect' or absent — legacy compat) ────────
         if (!uid) {
             logger.error('[AT Proto] Connect callback missing uid in state');
-            return NextResponse.redirect(new URL('/settings?atproto=error&reason=missing_uid', APP_CONFIG.BASE_URL));
+            return NextResponse.redirect(new URL('/settings?atproto=error&reason=missing_uid', base));
         }
 
         const result = await writeBlueskyIdentity(uid, { handle, did });
         if (!result.ok) {
             const reason = encodeURIComponent(result.reason ?? 'write_failed');
             return NextResponse.redirect(
-                new URL(`/settings?atproto=error&reason=${reason}`, APP_CONFIG.BASE_URL),
+                new URL(`/settings?atproto=error&reason=${reason}`, base),
             );
         }
 
         logger.info({ did, handle, uid }, '[AT Proto] connected Bluesky identity to user');
-        return NextResponse.redirect(new URL('/settings?atproto=connected', APP_CONFIG.BASE_URL));
+        return NextResponse.redirect(new URL('/settings?atproto=connected', base));
     } catch (error) {
         logger.error({ err: error }, '[AT Proto] Callback error');
         const reason = encodeURIComponent(error instanceof Error ? error.message : 'unknown');
-        return NextResponse.redirect(new URL(`/settings?atproto=error&reason=${reason}`, APP_CONFIG.BASE_URL));
+        return NextResponse.redirect(new URL(`/settings?atproto=error&reason=${reason}`, base));
     }
 }

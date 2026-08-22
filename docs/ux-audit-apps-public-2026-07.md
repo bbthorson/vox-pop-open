@@ -9,9 +9,9 @@
 Code-level UI/UX audit of the **public capture surface** (`apps/public`) — the
 anonymous-to-read creator profile (`/@handle`) and reply-capture page
 (`/@handle/promptId`), plus their chrome, error states, share/unfurl surfaces
-and the components they pull from `@vox-pop/embed-ui`.
+and the components they pull from `@vox-pop/brand-ui`.
 
-Scope: every file under `apps/public/`, plus the `embed-ui` components that
+Scope: every file under `apps/public/`, plus the `brand-ui` components that
 render *on* these pages (`ReplyDot`, `ListenDot`, `MergedDotSuccess`,
 `DotPair`, typography). Read against `specs/design-system-public.md`,
 `specs/auth-architecture.md`, `specs/apps-public-split.md`, and the prior
@@ -49,7 +49,7 @@ The problems cluster in one theme and three loose ends:
    since the June audit), and a typo'd Tailwind class that leaves the digit
    boxes ~22px shorter than intended.
 4. **Nothing on this surface announces itself to a screen reader.** There is
-   not one `aria-live` or `role="status"` in `apps/public` or `embed-ui`; the
+   not one `aria-live` or `role="status"` in `apps/public` or `brand-ui`; the
    whole record → review → sending → sent machine is silent.
 
 Every High finding is contained — the largest is "add an inbox-origin field to
@@ -82,7 +82,7 @@ to *this* app's origin by `apphosting.prompts.yaml`, and the config object has
 `PUBLIC_BASE_URL`, `EMBED_BASE_URL`, `MARKETING_URL`, `DOCS_URL` but no inbox
 origin. *Fix:* add `INBOX_BASE_URL` to `packages/bff-client/config/app.ts`, wire it
 in `apphosting.prompts.yaml`, and make these absolute. `MergedDotSuccess` is in
-`embed-ui`, so it needs the destination passed in as a prop rather than
+`brand-ui`, so it needs the destination passed in as a prop rather than
 hardcoded (the embed app has the same bug). `manifest.json` wants a
 responder-shaped rewrite, not the dashboard's copy.
 
@@ -164,7 +164,7 @@ branch 404s), so it isn't a rare path.
 
 **M2 — Zero screen-reader announcements in the entire capture flow.** No
 `aria-live`, `role="status"`, or `sr-only` string exists in `apps/public/src`
-or `packages/embed-ui/src`. `ReplyDot`'s phase machine swaps icon-only buttons
+or `packages/brand-ui/src`. `ReplyDot`'s phase machine swaps icon-only buttons
 whose `aria-label`s change (`ReplyDot.tsx:599,628,645`), which a screen reader
 will not announce unprompted; "Recording saved", the sending spinner, and the
 whole `MergedDotSuccess` confirmation are silent. A non-sighted responder gets
@@ -350,7 +350,7 @@ where the fix diverged from what the audit proposed:
 
 | Finding | Fix |
 |---|---|
-| H1 | New `APP_CONFIG.INBOX_BASE_URL` (+ `NEXT_PUBLIC_INBOX_BASE_URL` in `apphosting.prompts.yaml` and both env files). Header sign-in/dashboard and the post-reply CTA are absolute `<a>`s. `MergedDotSuccess` takes a `createProfileHref` prop and hides the CTA when it's absent — embed-ui can't know the inbox origin. Added `app/page.tsx` redirecting `/` to marketing, which also makes `manifest.json`'s `start_url` and `robots.ts`'s `allow: '/'` honest. Manifest shortcuts dropped, description made responder-facing. |
+| H1 | New `APP_CONFIG.INBOX_BASE_URL` (+ `NEXT_PUBLIC_INBOX_BASE_URL` in `apphosting.prompts.yaml` and both env files). Header sign-in/dashboard and the post-reply CTA are absolute `<a>`s. `MergedDotSuccess` takes a `createProfileHref` prop and hides the CTA when it's absent — brand-ui can't know the inbox origin. Added `app/page.tsx` redirecting `/` to marketing, which also makes `manifest.json`'s `start_url` and `robots.ts`'s `allow: '/'` honest. Manifest shortcuts dropped, description made responder-facing. |
 | H2 | `notFound()` hoisted out of the `try`; the catch-all `redirect('/')` is gone entirely, so backend failures now reach `error.tsx`. |
 | H3 | `AuthGate` reads `resend`/`resendCooldown` from `usePhoneOtpFlow`; `OtpInput` renders a cooldown-gated "Resend code". **Also** added "Use a different number" to the returning-user `confirm` phase — same dead-end shape, not in the original audit — which needed a `dialpadRequested` latch so the auto-promotion effect doesn't bounce the user straight back. |
 | H4, H5 | `autoComplete="one-time-code"` on all six boxes; `h-13` → `h-14`. Both locked by `OtpInput.test.tsx`. |
@@ -361,7 +361,7 @@ where the fix diverged from what the audit proposed:
 | M4 | Inline "Link copied" / "Copy failed" state on the button rather than a toast — `Toaster` is Sonner, not a `useToast` hook, and `sonner` isn't a dependency of this app. Feedback belongs where the tap landed anyway. |
 | M5 | Compact creator byline (24px avatar + name, linked) above the prompt title. |
 | M6 | `loading.tsx` for both routes, mirroring each layout's real geometry. |
-| M7 | New `EditorialNotice` component backs all three notice pages. It inlines the typography rather than importing embed-ui: that barrel re-exports `ReplyDot`/`ListenDot`, so importing `DotMark` forces `not-found.tsx` into a client component. |
+| M7 | New `EditorialNotice` component backs all three notice pages. It inlines the typography rather than importing brand-ui: that barrel re-exports `ReplyDot`/`ListenDot`, so importing `DotMark` forces `not-found.tsx` into a client component. |
 | M8 | "Open your own line" in the profile footer (kept off the prompt page). |
 | M9 | Sitemap emits prompt URLs via a bounded per-handle fan-out. `export const revalidate` does **not** apply — `serverProxy` reads are `no-store`, so the route is dynamic — hence a module-scope TTL memo that only caches non-empty results. |
 | L1 (partial), L2, L3, L4, L6, L7 | Real avatar inlined as a data URI on the profile OG card with an initials fallback; `voxpop.com` → derived from `MARKETING_URL`. Deleted `DialPad`, `AuthGatePendingIndicator`, the write-only `bottomDotAction` channel, and ~115 lines of unused CSS; added a `prefers-reduced-motion` block. Share/canonical URLs moved to `PUBLIC_BASE_URL`. README + `package.json` de-staled. |

@@ -146,7 +146,7 @@ sweep (this PR); the rest are already env-driven or out of scope.
 Updated for consistency in the sweep: `apps/embed/README.md`,
 `apps/embed/package.json`, `apps/embed/src/lib/config.ts`,
 `apps/public/.env.example`, `apps/telephony/.env.example`,
-`packages/embed-ui/src/components/ReplyDot.tsx`,
+`packages/brand-ui/src/components/ReplyDot.tsx`,
 `apps/web/src/hooks/use-prompt-creation.ts` (comment).
 
 ### Not in scope for a hostname migration

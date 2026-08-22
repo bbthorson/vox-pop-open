@@ -3,6 +3,7 @@ import {
     REFRESH_COOKIE_NAME,
     SESSION_COOKIE_NAME,
 } from '@vox-pop/bff-client/constants';
+import { adminHost, isAdminHostRequest } from '@/lib/admin-host';
 import {
     decideSession,
     hasAnyLoginCookie,
@@ -38,33 +39,6 @@ const PUBLIC_PREFIXES = [
 ];
 
 /**
- * The hostname the operator console is meant to be served from
- * (`specs/admin-dashboard.md` § 4), or null when it has not been split out yet.
- *
- * **Unset is the interim, and the spec sanctions it:** the console lives at
- * `/admin` on the inbox host, and moving it is "a middleware change plus a DNS
- * record, not a rewrite". Setting `ADMIN_HOST` performs that move — everything
- * below becomes a hostname check, and the route group, the BFF surface, and
- * every gate are already hostname-agnostic.
- *
- * The interim carries a real risk while it lasts, and it should be named rather
- * than left implicit: on a shared origin, one XSS anywhere in
- * `inbox.voxpop.audio` reaches an admin session that can disable accounts and
- * read every creator's canonical posts. Session cookies are host-only
- * (`attachSessionCookies` sets no `domain` attribute), so a distinct hostname
- * gets a genuinely separate cookie jar for free — which is the whole argument
- * for making the move.
- */
-function adminHost(): string | null {
-    return process.env.ADMIN_HOST?.trim() || null;
-}
-
-/** Strip the port — `Host` carries one in local dev and the config will not. */
-function requestHost(request: NextRequest): string {
-    return (request.headers.get('host') ?? '').split(':')[0].toLowerCase();
-}
-
-/**
  * Bind the `(admin)` route group to its hostname, both ways.
  *
  * Returns a response when the request must not proceed as asked, and null to
@@ -80,15 +54,19 @@ function requestHost(request: NextRequest): string {
  * Static and API paths are exempt from the rewrite: `/_next/*` and `/api/*` are
  * served identically on both hosts, and rewriting them under `/admin` would
  * break every asset and same-origin route on the console.
+ *
+ * A null `adminHost()` is the sanctioned interim — the console stays at
+ * `/admin` on the inbox host and this whole function is a no-op. See
+ * `@/lib/admin-host` for why the reader is shared with the OAuth client rather
+ * than read from `process.env` twice.
  */
 function routeAdminHost(request: NextRequest): NextResponse | null {
     const host = adminHost();
     if (!host) return null;
 
     const { pathname } = request.nextUrl;
-    const onAdminHost = requestHost(request) === host.toLowerCase();
 
-    if (!onAdminHost) {
+    if (!isAdminHostRequest(request.headers.get('host'))) {
         // 404 rather than a redirect to the admin host: a prober on the inbox
         // host should learn nothing, and a redirect would announce both that
         // the console exists and where it lives.
@@ -99,6 +77,16 @@ function routeAdminHost(request: NextRequest): NextResponse | null {
 
     if (PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix))) return null;
     if (pathname === '/admin' || pathname.startsWith('/admin/')) return null;
+    // `/login` serves itself on the console's hostname rather than rewriting to
+    // a `(admin)/admin/login` that does not exist.
+    //
+    // This is the console's only door. The admin layout answers `notFound()`
+    // for anyone who is not an allowlisted admin — deliberately, so a prober
+    // learns nothing (§ 3.5) — which means it never bounces an operator to a
+    // sign-in page. They navigate here directly, and the ceremony has to run on
+    // THIS origin: session cookies are host-only, so a login completed on the
+    // inbox host mints a cookie the console's origin cannot read.
+    if (pathname === '/login') return null;
 
     const url = request.nextUrl.clone();
     url.pathname = pathname === '/' ? '/admin' : `/admin${pathname}`;

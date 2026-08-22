@@ -12,9 +12,7 @@
     "analyze": "ANALYZE=true next build",
     "depcheck": "depcheck",
     "test": "vitest run",
-    "test:e2e": "playwright test",
-    "dev:emulators": "firebase emulators:start --only functions,firestore,auth,storage,hosting,apphosting --import=../../firebase-data --export-on-exit",
-    "dev:full": "echo 'dev:full is deprecated \u2014 it never started core-api, which the dashboard now requires. Run the full stack from the repo root:  npm run dev:stack' && exit 1"
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@atproto/oauth-client-node": "^0.3.17",
@@ -23,7 +21,7 @@
     "@t3-oss/env-nextjs": "^0.13.8",
     "@tanstack/react-query": "^5.90.12",
     "@vox-pop/design-tokens": "*",
-    "@vox-pop/embed-ui": "*",
+    "@vox-pop/brand-ui": "*",
     "@vox-pop/shared": "*",
     "@vox-pop/ui": "*",
     "@vox-pop/bff-client": "*",

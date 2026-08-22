@@ -3,7 +3,7 @@ import tseslint from "typescript-eslint";
 import voxPop from "../../eslint-rules/index.mjs";
 
 /**
- * ESLint config for `@vox-pop/embed-ui`.
+ * ESLint config for `@vox-pop/brand-ui`.
  *
  * The package is FRAMEWORK-PORTABLE — it's consumed by both apps/web
  * (Next.js) and the future apps/embed (Vite). This config enforces the
@@ -15,7 +15,7 @@ import voxPop from "../../eslint-rules/index.mjs";
  *   - No Firebase imports (`firebase`, `firebase/*`, `firebase-admin*`).
  *     Auth state + storage upload arrive via the `AuthProvider` and
  *     `AudioUploader` ports.
- *   - No apps/* or `@/*` path imports — embed-ui is upstream of every
+ *   - No apps/* or `@/*` path imports — brand-ui is upstream of every
  *     app and can't reach back.
  *
  * Anything the package legitimately needs goes in `package.json` as a
@@ -85,7 +85,7 @@ export default [
                                 "../../../apps/**",
                             ],
                             message:
-                                "embed-ui must be framework-portable. Next.js, Firebase, and apps/* paths are forbidden. Use the ports (AuthProvider / AudioUploader / DotsAuthGate / LinkComponent) to inject app-specific concerns as props.",
+                                "brand-ui must be framework-portable. Next.js, Firebase, and apps/* paths are forbidden. Use the ports (AuthProvider / AudioUploader / DotsAuthGate / LinkComponent) to inject app-specific concerns as props.",
                         },
                     ],
                 },

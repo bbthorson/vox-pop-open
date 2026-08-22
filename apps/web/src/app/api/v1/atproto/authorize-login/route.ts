@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
-import { atprotoMobileRedirectUri, getAtprotoOAuthClient } from '@/lib/atproto/client';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
+import { atprotoMobileRedirectUri, getAtprotoOAuthClient, resolveAtprotoBaseUrl } from '@/lib/atproto/client';
 import { rateLimit, RATE_LIMITS } from '@vox-pop/bff-client/rate-limit';
 import { jsonData, jsonError } from '@vox-pop/bff-client/route-envelope';
 import { z } from 'zod';
@@ -68,8 +69,14 @@ export async function POST(req: NextRequest) {
     }
 
     try {
-        const client = getAtprotoOAuthClient();
         const isMobile = callerClient === 'mobile';
+        // apps/mobile authorizes against the dashboard origin unconditionally:
+        // its deep-link handoff is registered there, and no mobile client signs
+        // into the operator console. Everything else runs as the client for the
+        // origin the request arrived on.
+        const client = getAtprotoOAuthClient(
+            isMobile ? APP_CONFIG.BASE_URL : resolveAtprotoBaseUrl(req),
+        );
         const statePayload = isMobile
             ? JSON.stringify({ mode: 'login-mobile', handle, verifier })
             : JSON.stringify({ mode: 'login', handle });

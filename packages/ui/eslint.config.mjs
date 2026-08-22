@@ -19,7 +19,7 @@ import voxPop from "../../eslint-rules/index.mjs";
  *   - No apps/* or `@/*` path imports — ui is upstream of every app and can't
  *     reach back.
  *
- * Mirrors packages/embed-ui/eslint.config.mjs, which enforces the same
+ * Mirrors packages/brand-ui/eslint.config.mjs, which enforces the same
  * portability posture one layer up.
  */
 export default [

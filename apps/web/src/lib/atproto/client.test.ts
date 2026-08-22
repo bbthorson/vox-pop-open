@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 
 /**
  * Tests for the OAuth client metadata builder.
@@ -18,7 +18,11 @@ vi.mock('@vox-pop/bff-client/logger', () => ({
     correlationId: () => 'test-req-id',
 }));
 
-import { atprotoRedirectUris, buildAtprotoClientMetadata } from './client';
+import { atprotoRedirectUris, buildAtprotoClientMetadata, resolveAtprotoBaseUrl } from './client';
+
+afterEach(() => {
+    delete process.env.ADMIN_HOST;
+});
 
 describe('atprotoRedirectUris', () => {
     it('rewrites a localhost base to the loopback IP', () => {
@@ -74,5 +78,61 @@ describe('buildAtprotoClientMetadata', () => {
         const fromClientId = new URL(metadata.client_id).searchParams.getAll('redirect_uri');
 
         expect(fromClientId).toEqual(metadata.redirect_uris);
+    });
+});
+
+/**
+ * Origin resolution for the operator-console split (`specs/admin-dashboard.md`
+ * § 4). One Worker, two hostnames, and in AT Proto OAuth the client id *is* the
+ * metadata URL — so which origin a request arrived on decides which OAuth
+ * client runs its ceremony.
+ */
+describe('resolveAtprotoBaseUrl', () => {
+    const req = (host: string) => ({ headers: new Headers({ host }) });
+
+    it('falls back to the dashboard origin while ADMIN_HOST is unset', () => {
+        // The sanctioned interim: one origin, whatever Host claims.
+        expect(resolveAtprotoBaseUrl(req('admin.voxpop.audio'))).toBe('http://localhost:3000');
+    });
+
+    it('resolves the console origin on the admin host', () => {
+        process.env.ADMIN_HOST = 'admin.voxpop.audio';
+
+        expect(resolveAtprotoBaseUrl(req('admin.voxpop.audio'))).toBe('https://admin.voxpop.audio');
+    });
+
+    it('leaves every other host on the dashboard origin', () => {
+        process.env.ADMIN_HOST = 'admin.voxpop.audio';
+
+        expect(resolveAtprotoBaseUrl(req('inbox.voxpop.audio'))).toBe('http://localhost:3000');
+    });
+
+    it('ignores the port and case in Host', () => {
+        // `Host` carries a port in local dev and arbitrary case on the wire;
+        // neither should decide which OAuth client authorizes.
+        process.env.ADMIN_HOST = 'admin.voxpop.audio';
+
+        expect(resolveAtprotoBaseUrl(req('ADMIN.VoxPop.Audio:443'))).toBe(
+            'https://admin.voxpop.audio',
+        );
+    });
+
+    it('does not treat a lookalike host as the console', () => {
+        process.env.ADMIN_HOST = 'admin.voxpop.audio';
+
+        expect(resolveAtprotoBaseUrl(req('admin.voxpop.audio.evil.test'))).toBe(
+            'http://localhost:3000',
+        );
+    });
+});
+
+describe('buildAtprotoClientMetadata on the console origin', () => {
+    it('names the admin client distinctly for the consent screen', () => {
+        process.env.ADMIN_HOST = 'admin.voxpop.audio';
+
+        expect(buildAtprotoClientMetadata('https://admin.voxpop.audio').client_name).toBe(
+            'VoxPop Admin',
+        );
+        expect(buildAtprotoClientMetadata('https://inbox.voxpop.audio').client_name).toBe('VoxPop');
     });
 });

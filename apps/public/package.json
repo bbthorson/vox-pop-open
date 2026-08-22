@@ -21,7 +21,7 @@
     "@resvg/resvg-wasm": "^2.6.2",
     "@tanstack/react-query": "^5.90.12",
     "@vox-pop/design-tokens": "*",
-    "@vox-pop/embed-ui": "*",
+    "@vox-pop/brand-ui": "*",
     "@vox-pop/shared": "*",
     "@vox-pop/ui": "*",
     "@vox-pop/bff-client": "*",

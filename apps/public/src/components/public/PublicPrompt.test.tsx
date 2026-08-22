@@ -16,7 +16,7 @@ type ReplyAuth = {
 type Uploader = {
   uploadAudio: (blob: Blob, path: string) => Promise<{ url: string; path: string; audioRef?: unknown }>;
 };
-// Hoisted holder so the (hoisted) embed-ui mock factory can capture into it.
+// Hoisted holder so the (hoisted) brand-ui mock factory can capture into it.
 const capture = vi.hoisted(() => ({
   replyAuth: undefined as ReplyAuth | undefined,
   uploader: undefined as Uploader | undefined,
@@ -104,16 +104,16 @@ vi.mock('./AuthGateSheet', () => ({
   AuthGateSheet: () => null,
 }));
 
-// All the embed-ui components are mocked together via a single module
+// All the brand-ui components are mocked together via a single module
 // mock (post PR 3 — they used to be separate apps/web modules with
 // individual `vi.mock` calls). DotMark passes children through so the
 // inner ReplyDot mock is discoverable; ReplyDot captures
 // the full prop set on data-* attributes so tests can assert on the
 // adapter wiring (embed mode → no adapters; editorial → all three).
-vi.mock('@vox-pop/embed-ui', () => ({
+vi.mock('@vox-pop/brand-ui', () => ({
   // Pass-through: the real one is a LazyMotion feature provider. PublicPrompt
   // mounts it because Astro islands don't inherit ClientProviders' context —
-  // without it the embed-ui `m.*` icons stay stuck at `initial` opacity 0.
+  // without it the brand-ui `m.*` icons stay stuck at `initial` opacity 0.
   MotionProviderMax: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
   DotMark: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
   DotPair: ({ listen, reply, between }: {
@@ -302,7 +302,7 @@ describe('PublicPrompt', () => {
 
   // Stream 4 F3 — on-domain reply routing onto the BFF, gated by
   // NEXT_PUBLIC_VOXPOP_API_BASE_URL. The app owns the Antiphony payload
-  // shaping (embed-ui stays protocol-agnostic), so it's asserted here.
+  // shaping (brand-ui stays protocol-agnostic), so it's asserted here.
   describe('reply submit (on-domain)', () => {
     beforeEach(() => {
       capture.replyAuth = undefined;
@@ -329,7 +329,7 @@ describe('PublicPrompt', () => {
 
       const audioBlob = new Blob(['x'], { type: 'audio/webm;codecs=opus' });
       // `audioRef` is what the uploader returned — the BlobRef Antiphony minted
-      // for the stored bytes. embed-ui shuttles it here untouched (F7 D).
+      // for the stored bytes. brand-ui shuttles it here untouched (F7 D).
       const audioRef = {
         $type: 'blob' as const,
         ref: { $link: 'bafyreireply123' },

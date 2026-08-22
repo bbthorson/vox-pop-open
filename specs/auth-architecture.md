@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-07-16
+last_validated: 2026-08-22
 ---
 
 # Authentication Architecture
@@ -58,7 +58,7 @@ All client-side authentication flows are centralized through a single `AuthServi
 ## Identity & Lite Users
 
 *   **Phone numbers are identifiers of convenience**, not identity anchors. They can be recycled by carriers.
-*   **Lite Users:** Repliers who authenticate via phone OTP but haven't completed onboarding (no handle, no profile). They have a real Firebase Auth account — there are no anonymous users.
+*   **Lite Users:** Repliers who authenticate via phone OTP but haven't completed onboarding (no handle, no profile). They hold a real BFF-issued session, not an anonymous one — there are no anonymous users. (Until identity phase 2 this was a Firebase Auth account.)
 *   **Claiming Replies:** The `POST /users/claim-replies` endpoint exists for migrating replies from embed flows or other scenarios where replies may be submitted under a temporary UID.
 *   **Future:** Plan to support email as a primary identity anchor for resilience against phone recycling.
 
@@ -90,15 +90,28 @@ This is the active target architecture for the Stream 4 integration:
 
 ## Core Components
 
-### AuthService (`services/auth-service.ts`)
+### The `AuthPort` and its three adapters (`packages/web-auth/lib/auth/`)
 
-Single abstraction over Firebase Auth. All client-side auth calls go through this interface:
+> **Rewritten 2026-08-22.** This section described `AuthService`, "a single
+> abstraction over Firebase Auth". Firebase Auth is gone — identity phase 2
+> moved the browser onto BFF-issued tokens, `firebase-admin` is ESLint-banned
+> repo-wide, and no `firebase/auth` import survives outside comments recording
+> its removal. The abstraction survived the provider; only the name and the
+> backing changed.
 
-- `signInWithPhoneNumber()` — Replier OTP flow (also the creator flow now)
-- ~~`sendMagicLink()` / `signInWithMagicLink()`~~ — the creator email flow was **removed 2026-06** (unused; phone OTP covers creators). The orphaned `firebase-email-link` port surface added in #535 was stripped in the same pass. `linkPhone` / `confirmLinkPhone` stay (the Settings link-phone flow).
-- `signInWithCustomToken()` — Custom token flows (e.g., dev login)
+Every client-side auth call goes through the `AuthPort` interface
+(`packages/web-auth/ports/auth-port.ts`). Three adapters implement it, and which
+one is in scope is the whole story of a surface's auth posture:
 
-**Rule:** No component may import raw Firebase Auth functions. All auth operations go through `AuthService`.
+| Adapter | Used by | Credential |
+| :--- | :--- | :--- |
+| `session-token-adapter.ts` | apps/web creators | The creator-audience **session JWT**, minted server-side by the AT Protocol callback (`apps/web/src/lib/auth/server-login.ts`), carried in the readable `__session` cookie, presented to the BFF as `Authorization: Bearer`. |
+| `http-otp-adapter.ts` | apps/public responders | Phone OTP over the BFF's `/api/v1/auth/otp/{send,verify}`. No Firebase Web SDK (~200kB saved). Bot mitigation is server-side: per-IP and per-phone rate limits plus optional Turnstile. There is no reCAPTCHA on any surface. |
+| `stub-adapter.ts` | anonymous routes | Answers every read as `signed-out`. A real adapter, not a throwing proxy, so anonymous surfaces render without special-casing. |
+
+**Rule:** no component constructs credentials or Bearer headers itself. Auth
+operations go through the port; token handling is a transport concern
+(`useAuthenticatedApi()`).
 
 ### LoginWidget (`components/features/user/LoginWidget.tsx`)
 
@@ -144,8 +157,7 @@ module-singleton `FirebaseAuthAdapter` (see `AuthAdapterScope` below).
 The root-persistent provider for the `AuthPort`. It holds the *current* adapter, read via `useAuthAdapter(): AuthPort` (the action-half: `getToken`/`signIn`/…). State is read via `useAuthState(): AuthState` — a `useSyncExternalStore`-based hook that snapshots `signed-out` on the server/initial-hydration pass (matching the stub the server renders with), so Phase-C consumers migrating their `user`/`loading` reads don't hit SSR↔client hydration mismatches.
 
 - **Root mount** (`app/layout.tsx`): an `<AuthAdapterScope>` defaulting to the Firebase-free `stubAuthAdapter`. Because it lives at the root, it survives cross-route-group navigation — unlike the per-route-group `AuthenticatedProviders` mounts, whose unmount/remount was the race that amplified Bug 3.
-- **Per-layout injection**: `AuthenticatedProviders` overrides the scope with the Firebase adapter from `lib/auth/firebase-adapter-instance.ts` (`getFirebaseAuthAdapter()`). That adapter is a **module singleton**, so its `onAuthStateChanged` subscription + state persist even when the injecting scope remounts.
-- **SDK-chunk boundary**: `auth-adapter-scope.tsx` imports only the stub + the port (no Firebase), so the root mount keeps anonymous routes SDK-free (PR #397). The Firebase wiring is reachable only through `AuthenticatedProviders` (an authenticated-only path).
+- **Per-layout injection**: `AuthenticatedProviders` overrides the scope with the session-token adapter. It used to inject `getFirebaseAuthAdapter()` from a `firebase-adapter-instance.ts` module singleton, needed because `onAuthStateChanged` state had to survive a scope remount. The session-token adapter reads a cookie instead, so there is no subscription to preserve and no Firebase chunk to keep out of the bundle.
 
 **End state:** the legacy `FirebaseAuthProvider` has been **retired**. Every
 consumer reads from `useAuthState()` / `useAuthAdapter()` /
@@ -154,13 +166,65 @@ the remount race is *fully closed*, not merely mitigated.
 
 ## Phone Number Storage
 
-Phone numbers are stored **only in Firebase Auth** (never in Firestore). For ad targeting or exports, use `admin.auth().listUsers()` server-side batch jobs. This keeps PII out of client-accessible Firestore security rules.
+> ⚠️ **Corrected 2026-08-22 — the previous text was wrong in a way that matters.**
+> It said phone numbers are stored "**only in Firebase Auth** (never in
+> Firestore)" and to reach them via `admin.auth().listUsers()`. Firebase Auth is
+> gone. Anyone reading that would conclude this PII is not in our database, and
+> plan access controls accordingly.
+
+Phone numbers live in **Neon Postgres**, as a `phone_number` column on the user
+identity table (`apps/vox-pop-api/migrations/0004_wave4_identity_orgs.sql`).
+
+Two consequences worth stating plainly, because the old text implied the
+opposite:
+
+- **This is PII in our primary datastore**, not held at arm's length by an
+  identity provider. It is subject to the same access review, export, and
+  deletion paths as any other column.
+- **There are no client-readable security rules protecting it.** Firestore rules
+  were the old control and they are gone; the control now is that the BFF is the
+  only thing with a database connection, and no route projects the column to a
+  client that should not see it. That is a code invariant, so it needs a test,
+  not a rule file.
+
+### Open: stop storing the number in the clear (noted 2026-08-22, not scoped)
+
+Worth designing before the user table gets large. Three things to get right, and
+the obvious version of this does not work:
+
+**A plain hash is not a control here.** The keyspace is tiny — under 10^10 for
+NANP, far fewer once you restrict to allocated NPA-NXX prefixes — so an
+unsalted SHA-256 column is enumerable from a laptop in minutes. Per-row salting
+is not available to us either, because every real use below needs *lookup by
+number*, which a random salt destroys. What does work is a **keyed** digest:
+HMAC-SHA256 with a key held outside the database (Worker secret or KMS), so a
+Neon dump alone yields nothing without a second breach. Deterministic, so lookup
+still works.
+
+**Decide per use case which ones need plaintext.** They differ:
+
+| Use | Needs |
+| :--- | :--- |
+| OTP login | Nothing stored — Twilio Verify takes the number and returns a verdict. |
+| Contact / caller matching (mobile CRM) | Deterministic digest is enough. |
+| Telephony routing | Match on inbound `From`; a digest works if we digest the webhook value the same way. |
+| Showing a creator the caller's number | Plaintext, so this path decides whether we can drop it entirely. |
+
+**Twilio's role is narrower than "hash it for us."** There is no hashing
+primitive; what Twilio offers is *not having to store the number to
+authenticate* (Verify owns the OTP lifecycle) and Lookup for validation. The
+storage decision stays ours.
+
+Likely shape: an HMAC `phone_digest` column for lookup and dedup, plaintext
+either dropped or envelope-encrypted under a KMS key and decrypted only on the
+display path. The crux is key management — a key living in the same Neon
+instance is theatre — so this is gated on where the key lives, not on the SQL.
 
 ## Phone OTP Verification (On-Site)
 
 The on-site flow uses `confirmationResult.confirm(code)` as a single atomic operation. This handles both new phone numbers (creates an account) and existing ones (signs into the existing account) without branching logic.
 
-**OTP autofill:** The OTP `<Input>` in `LoginWidget.tsx` declares `autoComplete="one-time-code"` and `inputMode="numeric"`. iOS Safari surfaces the incoming SMS code as a one-tap suggestion above the keyboard; Android Chrome benefits from the same hint. Full WebOTP API integration (Chrome-on-Android auto-fill without a tap) is **not** yet wired — it would require the Firebase phone-auth SMS template to embed the `@yourdomain.com #123456` origin signature. Investigate Firebase template customization before scoping that work.
+**OTP autofill:** The OTP `<Input>` in `LoginWidget.tsx` declares `autoComplete="one-time-code"` and `inputMode="numeric"`. iOS Safari surfaces the incoming SMS code as a one-tap suggestion above the keyboard; Android Chrome benefits from the same hint. Full WebOTP API integration (Chrome-on-Android auto-fill without a tap) is **not** yet wired — it needs the outgoing SMS body to end with the `@yourdomain.com #123456` origin signature. That body is ours to set now: OTP send is the BFF's `/api/v1/auth/otp/send` over Twilio, not a Firebase phone-auth template, so this is a message-format change rather than a provider-configuration one.
 
 **`claim-replies` endpoint:** Still available at `POST /users/claim-replies` for migrating replies from embed flows or other scenarios where replies may be submitted under a temporary UID.
 
@@ -169,8 +233,11 @@ The on-site flow uses `confirmationResult.confirm(code)` as a single atomic oper
 Identity phase 2 (2026-08-08) replaced the Firebase session cookie with a JWT
 the BFF signs itself, and phase 4 (2026-08-09) took the Firebase client SDK out
 of apps/mobile. **Firebase is no longer an issuer of anything the BFF accepts.**
-It survives only as a *user directory* — the `users/{uid}` records are still
-keyed by Firebase Auth uid, and phone numbers are still bound to the Auth record.
+Nor is it a directory any more: that last role ended with the Neon migration.
+User records live in Postgres and `uid` is now just an opaque identifier whose
+values happen to have been minted by Firebase Auth historically — nothing
+resolves them against it. Phone numbers moved with them (see Phone Number
+Storage above).
 
 `sessionVerifier` takes exactly **one** flavor: the session JWT. The Firebase
 ID-token branch is gone along with the per-request `checkRevoked` round trip to
@@ -578,7 +645,7 @@ User-facing copy for those errors has a single source of truth: **`apps/web/src/
 - ✅ Message catalog — `auth-error-messages.ts`; apps/web consumers (`AuthGate`, the dashboard error boundary) source their auth copy from it.
 - ✅ All call sites read the `Result`-returning `getToken` from the injected adapter (via `useAuthAdapter()` / `useAuthenticatedApi()`); the legacy `Promise<string | null>` provider shape is gone.
 
-> **embed-ui boundary:** the portable `ReplyDot` (`packages/embed-ui`) keeps its own inline strings — that package takes no `@vox-pop/core`/apps-web dependency (see `packages/embed-ui/src/ports.ts`), so it can't (and shouldn't) consume this catalog.
+> **brand-ui boundary:** the portable `ReplyDot` (`packages/brand-ui`) keeps its own inline strings — that package takes no `@vox-pop/core`/apps-web dependency (see `packages/brand-ui/src/ports.ts`), so it can't (and shouldn't) consume this catalog.
 
 ## reCAPTCHA Initialization
 
@@ -735,12 +802,12 @@ is untouched.
 
 ### Embed port as a `Pick<>` of the canonical port
 
-`packages/embed-ui`'s `AuthProvider` interface (used by `ReplyDot`) can
+`packages/brand-ui`'s `AuthProvider` interface (used by `ReplyDot`) can
 become `Pick<AuthPort, 'subscribe' | 'getState' | 'getToken'>` — the read +
 token surface the iframe needs (sign-in happens on the host domain after
 the embed-redirect handoff). Keeping it a `Pick<>` rather than optional
 methods on the full port keeps apps/web call sites null-check-free. Blocked
-on embed-ui taking a `@vox-pop/core` dependency, which the carve-out
+on brand-ui taking a `@vox-pop/core` dependency, which the carve-out
 currently avoids.
 
 ### Open questions

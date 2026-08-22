@@ -8,8 +8,13 @@ import { Input } from "@vox-pop/ui/components/ui/input";
 import { Label } from "@vox-pop/ui/components/ui/label";
 import { Textarea } from "@vox-pop/ui/components/ui/textarea";
 import { Alert, AlertDescription, AlertTitle } from "@vox-pop/ui/components/ui/alert";
-import { RecordingContent, type RecordPhase } from "@/components/audio/RecordingContent";
-import { EditorialDisplay, EditorialLede, EditorialMeta } from "@vox-pop/embed-ui";
+import {
+    EditorialDisplay,
+    EditorialLede,
+    EditorialMeta,
+    RecordingContent,
+    type RecordPhase,
+} from "@vox-pop/brand-ui";
 import { AlertCircle, Loader2 } from "lucide-react";
 import { cn } from "@vox-pop/ui/lib/utils";
 import { TIMING } from "@/config/timing";
@@ -146,7 +151,7 @@ export default function CreatePromptForm({
       className="w-full max-w-lg mx-auto px-4 py-8 space-y-8 animate-fade-in"
       data-testid="create-prompt-container"
     >
-      {/* Heading. Editorial typography from `@vox-pop/embed-ui` — the same
+      {/* Heading. Editorial typography from `@vox-pop/brand-ui` — the same
           `EditorialDisplay`/`EditorialLede` pair the public prompt page sets its
           question in, so composing a prompt reads like the page it produces.
           The components are register-agnostic (semantic tokens from

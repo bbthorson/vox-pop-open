@@ -33,18 +33,18 @@ For each touched directory, infer what kind of doc would describe it:
 | Touched directory | Likely affected specs |
 | :--- | :--- |
 | `packages/shared/types/` | `specs/data-model.md`, `lexicons/README.md` (AT Proto records) |
-| `packages/core/services/` | `specs/architecture.md` (service layer), feature-specific spec if one exists |
-| `apps/core-api/src/adapters/inbound/rest/` | `specs/architecture.md` (REST conventions), `specs/api-ledger.md` (per-route ledger) |
-| `apps/web/src/services/` | `specs/data-separation.md` (orchestration), `specs/frontend-patterns.md` |
+| `packages/hosted/` | `specs/architecture.md` (service layer), feature-specific spec if one exists |
+| `apps/vox-pop-api/src/adapters/inbound/rest/` | `specs/architecture.md` (REST conventions) |
+| `packages/bff-client/` | `specs/data-separation.md` (orchestration), `specs/frontend-patterns.md` |
 | `apps/web/src/app/(...)/` | `specs/frontend-patterns.md`, `specs/design-system.md` |
-| `apps/mobile/` | `specs/mobile-app.md` |
+| `apps/mobile/` | `specs/future/mobile-app.md` |
 | `firestore.rules` | (often no spec; rules are self-documenting) |
 | ~~`functions/`~~ | *Deleted 2026-08-15; spec archived at `specs/archive/cloud-functions.md`.* |
 | rendition / transcode changes (now Antiphony's, not this repo's) | `specs/audio-pipeline.md`, `specs/future/cloudflare-migration.md` § 9 |
 | `apphosting.yaml` | `specs/architecture.md` (deployment section) |
-| `.github/workflows/` | `specs/testing-strategy.md` if CI; `docs/4b-carveout-runbook.md` if sync |
+| `.github/workflows/` | `specs/testing-strategy.md` if CI |
 | New `apps/<service>/` | `specs/architecture.md`, `specs/data-separation.md` |
-| `scripts/migrate-*` | `docs/data-migrations.md` if it exists; otherwise note in PR body |
+| `apps/vox-pop-api/migrations/*.sql` | note the schema change in the PR body; update `specs/data-model.md` if the shape changed |
 
 ## Step 2 — Grep for stale references
 
@@ -107,7 +107,7 @@ Don't make doc edits silently — surface what you found:
 - `specs/<file>.md` — should add a section on `<new concern>`.
 
 **Decision-log additions:**
-- `specs/decoupling-migration.md` Post-4a Follow-ups → done: <item>.
+- `specs/plan-d-repo-split.md` work items → done: <item>.
 
 Want me to land these as a doc PR?
 ```

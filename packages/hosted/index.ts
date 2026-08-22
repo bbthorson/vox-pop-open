@@ -15,14 +15,16 @@
 // or (b) Phase 4 (core extraction) begins.
 //
 // Guardrails:
-//   - Unlike `packages/core/`, this package MAY import from `firebase-admin`,
-//     `firebase-functions`, or any other Firebase SDK. That's the intended
-//     asymmetry: core is provider-agnostic, hosted is free to be specific.
 //   - Hosted code MUST NOT import from any client app (`apps/web/`, etc.) —
-//     the dependency arrow points client → core ← hosted, never the other way.
-//   - Hosted consumes core events via `EventPublisher` (defined in
-//     `packages/core/`); writes results back via core's REST API rather than
-//     direct database access.
+//     the dependency arrow points client → hosted, never the other way.
+//   - Services here stay storage-agnostic: they declare a `*Dependencies` port
+//     and the deployable supplies the binding. Today that is `apps/vox-pop-api`
+//     wired to Neon under `src/adapters/outbound/postgres/`.
+//   - The old guardrail here granted this package free use of `firebase-admin`
+//     and `firebase-functions`, as the deliberate asymmetry against the
+//     provider-agnostic `packages/core/`. Both are gone: `packages/core` was
+//     deleted in Stream 4 E2, and `firebase-admin` is now ESLint-banned
+//     repo-wide because it does not run on workerd.
 //
 // --- People enrichment (first real hosted-tier code) ---
 // CRM notes/tags + identity-merge over canonical people. Consumed by the BFF's
@@ -46,8 +48,8 @@ export type {
 // --- App-layer control-plane services (relocated from @antiphony/core in
 // Stream 4 Phase A2). These are Vox Pop app concerns, not Antiphony platform
 // services — they were misfiled in the open tier-1 package. Storage-agnostic
-// services + ports; the Firebase bindings live in apps/core-api (and move to
-// apps/vox-pop-api in A3). See specs/archive/vox-pop-bff.md.
+// services + ports; the concrete bindings live in `apps/vox-pop-api`.
+// See specs/archive/vox-pop-bff.md.
 export {
     ScreeningService,
     type ScreeningRuleInput,
@@ -67,8 +69,8 @@ export type { CallForwardingDependencies } from './ports/call-forwarding-depende
 // OrganizationService relocated from @antiphony/core in Stream 4 Phase A3
 // (organizations are an app concern). It absorbed the org/member/invite view
 // hydration that used to live on the core HydrationService — so it's now
-// self-contained on its own deps binding (no CoreServices). The Firebase
-// binding lives in apps/core-api (and apps/vox-pop-api once the routes move).
+// self-contained on its own deps binding (no CoreServices). The concrete
+// binding lives in `apps/vox-pop-api`.
 export { OrganizationService } from './services/organizations';
 export type { OrganizationDependencies } from './ports/organizations-dependencies';
 

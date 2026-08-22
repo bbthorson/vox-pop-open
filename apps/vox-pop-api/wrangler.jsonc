@@ -91,7 +91,15 @@
 
         // CORS allowlist for browser-direct callers. Mirrors the Cloud Run
         // service's value; keep the two in step until that service is retired.
-        "ALLOWED_ORIGINS": "https://voxpop.audio,https://inbox.voxpop.audio,https://embed.voxpop.audio,http://localhost:9002,http://localhost:3002,http://localhost:5173",
+        //
+        // `admin.voxpop.audio` is the operator console (`specs/admin-dashboard.md`
+        // § 4) — one app with the inbox dashboard, two hostnames, so its browser
+        // calls to `/api/v1/admin/*` are a distinct CORS origin. Listed ahead of
+        // the DNS record deliberately: an origin that does not resolve yet costs
+        // nothing here, and the alternative is a console that renders and then
+        // fails every fetch until someone remembers this line. `requireAdmin()`
+        // is the gate; CORS is not one, and adding the origin grants nothing.
+        "ALLOWED_ORIGINS": "https://voxpop.audio,https://inbox.voxpop.audio,https://admin.voxpop.audio,https://embed.voxpop.audio,http://localhost:9002,http://localhost:3002,http://localhost:5173",
 
         // Antiphony serves mp3 renditions from `?format=mp3`. This used to be a
         // flag with a fallback: `AUDIO_RENDITION_FUNCTION_URL` pointed at

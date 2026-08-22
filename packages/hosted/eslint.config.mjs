@@ -5,12 +5,15 @@ import tseslint from "typescript-eslint";
  * ESLint config for `@vox-pop/hosted`.
  *
  * The central rule is the **dependency arrow invariant**: hosted must not
- * import from `apps/web/` or `apps/mobile/`. Hosted depends on core (and
- * shared), not on the web tier. Unlike `packages/core/`, hosted IS allowed
- * to import firebase / firebase-admin — that asymmetry is the whole point
- * of the core/hosted split.
+ * import from `apps/web/` or `apps/mobile/`. Hosted depends on `@vox-pop/shared`,
+ * not on the web tier.
  *
- * See specs/decoupling-migration.md.
+ * The old asymmetry this comment described — hosted MAY import firebase while
+ * the provider-agnostic `packages/core/` may not — is gone twice over:
+ * `packages/core` was deleted in Stream 4 E2, and `firebase-admin` is now
+ * ESLint-banned repo-wide because it does not run on workerd.
+ *
+ * See specs/archive/decoupling-migration.md.
  */
 export default [
     {

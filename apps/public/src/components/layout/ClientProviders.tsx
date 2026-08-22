@@ -2,7 +2,7 @@ import { Toaster } from '@vox-pop/ui/components/ui/toaster';
 import { TooltipProvider } from '@vox-pop/ui/components/ui/tooltip';
 import ErrorBoundary from '@vox-pop/ui/components/ui/error-boundary';
 import QueryProvider from '@/components/providers/QueryProvider';
-import { MotionProviderMax } from '@vox-pop/embed-ui';
+import { MotionProviderMax } from '@vox-pop/brand-ui';
 
 /**
  * Global providers for the public capture surface, loaded on every route.

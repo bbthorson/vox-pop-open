@@ -37,12 +37,13 @@ import logger from './logger';
  *
  * Behavior matches the previous Firestore-direct implementation:
  *   - Per-bucket contention fails CLOSED (remote returns 429, we return 429).
- *   - Systemic Firestore errors on the remote fail OPEN (remote returns 200
- *     after the circuit there opens; we proceed).
- *   - Transport errors on this side (timeout / unreachable core-api) fail
- *     OPEN — apps/web stays available even if core-api is down. A local
+ *   - Systemic store errors on the remote fail OPEN (remote returns 200
+ *     after the circuit there opens; we proceed). The remote's store is
+ *     Postgres now, not Firestore — see the BFF's rate-limit middleware.
+ *   - Transport errors on this side (timeout / unreachable BFF) fail
+ *     OPEN — apps/web stays available even if the BFF is down. A local
  *     circuit breaker trips after 5 consecutive HTTP failures and skips
- *     the check for 30s, mirroring the previous Firestore-error path.
+ *     the check for 30s, mirroring the remote's own store-error path.
  *   - Missing base URL or `SYSTEM_AUTH_TOKEN` env var fails OPEN with a
  *     one-time error log — misconfig shouldn't 500 the app.
  *
@@ -71,7 +72,7 @@ export interface RateLimitOptions {
  * Named rate limit presets.
  * Use these instead of inline config objects in route handlers.
  *
- * Matched 1:1 with `RATE_LIMITS` in `apps/core-api/src/middleware/rate-limit.ts`
+ * Matched 1:1 with `RATE_LIMITS` in `apps/vox-pop-api/src/middleware/rate-limit.ts`
  * — the values flow over the wire to the same check function, so they
  * must agree exactly.
  */

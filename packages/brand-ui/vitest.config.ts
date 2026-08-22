@@ -2,7 +2,7 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
 /**
- * Test runner for `@vox-pop/embed-ui`.
+ * Test runner for `@vox-pop/brand-ui`.
  *
  * The package shipped without one, so the dot family — the most stateful code
  * in the repo's UI, and the surface where the same playback logic was written

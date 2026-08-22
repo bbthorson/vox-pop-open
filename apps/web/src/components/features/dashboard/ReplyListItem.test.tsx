@@ -4,7 +4,7 @@ import { describe, it, expect, vi } from 'vitest';
 import type { ReplyView } from 'shared/types/views';
 import { ReplyListItem } from './ReplyListItem';
 
-vi.mock('@vox-pop/embed-ui', () => ({
+vi.mock('@vox-pop/brand-ui', () => ({
     HairlineRipple: () => <div data-testid="ripple" />,
 }));
 

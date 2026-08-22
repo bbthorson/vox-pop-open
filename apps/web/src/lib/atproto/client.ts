@@ -1,6 +1,7 @@
 import { NodeOAuthClient, oauthRedirectUriSchema, type OAuthRedirectUri, type NodeSavedState, type NodeSavedStateStore, type NodeSavedSession, type NodeSavedSessionStore } from '@atproto/oauth-client-node';
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import logger from '@vox-pop/bff-client/logger';
+import { adminOrigin, isAdminHostRequest } from '@/lib/admin-host';
 import { encryptSession, decryptSession } from './session-crypto';
 
 // =============================================================================
@@ -203,10 +204,24 @@ function createHttpSessionStore(): NodeSavedSessionStore {
 }
 
 // =============================================================================
-// OAuth Client singleton
+// OAuth Clients, one per origin
 // =============================================================================
 
-let _client: NodeOAuthClient | null = null;
+/**
+ * One client per base URL, not one process-wide.
+ *
+ * `vox-pop-inbox` serves two hostnames — the creator dashboard and the operator
+ * console (`specs/admin-dashboard.md` § 4) — and in AT Protocol OAuth the
+ * **client id _is_ the metadata URL**, so those two origins are two distinct
+ * OAuth clients with their own redirect URIs. A single memoized client would
+ * hand whichever host warmed the module first to both, and the PDS would reject
+ * the other's authorization request for a redirect URI its metadata does not
+ * list.
+ *
+ * Keyed by base URL, so the interim (`ADMIN_HOST` unset, one origin) allocates
+ * exactly one entry and behaves as before.
+ */
+const _clients = new Map<string, NodeOAuthClient>();
 
 /** Browser (cookie-handoff) callback path. `redirect_uris[0]` — the default. */
 export const ATPROTO_CALLBACK_PATH = '/api/v1/atproto/callback';
@@ -269,6 +284,26 @@ export function atprotoMobileRedirectUri(): OAuthRedirectUri {
 }
 
 /**
+ * Which origin is this request's OAuth ceremony being run as?
+ *
+ * `vox-pop-inbox` answers on two hostnames once the console is split out, and
+ * every leg of the flow — authorize, the hosted metadata document, the callback
+ * the PDS redirects to — has to agree on one of them. Deriving it from the
+ * request's own `Host` is what makes them agree without a second config knob:
+ * the PDS redirects to a URI on the admin host, so the callback arrives there
+ * and resolves to the same client that started the flow.
+ *
+ * Falls back to `APP_CONFIG.BASE_URL` whenever `ADMIN_HOST` is unset or the
+ * request came in on any other hostname — which is the whole of today's
+ * behaviour during the interim.
+ */
+export function resolveAtprotoBaseUrl(req: { headers: Headers }): string {
+    const admin = adminOrigin();
+    if (admin && isAdminHostRequest(req.headers.get('host'))) return admin;
+    return APP_CONFIG.BASE_URL;
+}
+
+/**
  * Build the OAuth client metadata.
  *
  * Exported so `/api/v1/atproto/client-metadata.json` serves exactly what the
@@ -278,7 +313,11 @@ export function atprotoMobileRedirectUri(): OAuthRedirectUri {
 export function buildAtprotoClientMetadata(baseUrl: string) {
     const redirectUris = atprotoRedirectUris(baseUrl);
     const shared = {
-        client_name: APP_CONFIG.NAME,
+        // Named distinctly on the console's origin, deliberately: the PDS
+        // consent screen is the operator's last chance to notice they are
+        // granting a *different* client than the dashboard they usually sign
+        // into, and "Vox Pop" on both screens throws that away.
+        client_name: baseUrl === adminOrigin() ? `${APP_CONFIG.NAME} Admin` : APP_CONFIG.NAME,
         redirect_uris: redirectUris,
         scope: 'atproto',
         grant_types: ['authorization_code'] as ['authorization_code'],
@@ -311,14 +350,24 @@ export function buildAtprotoClientMetadata(baseUrl: string) {
 /** Where the hosted metadata lives; doubles as the production `client_id`. */
 export const ATPROTO_CLIENT_METADATA_PATH = '/api/v1/atproto/client-metadata.json';
 
-export function getAtprotoOAuthClient(): NodeOAuthClient {
-    if (_client) return _client;
+/**
+ * The OAuth client for one origin.
+ *
+ * `baseUrl` defaults to `APP_CONFIG.BASE_URL` — the creator dashboard's origin
+ * and, before the console split, the only one. Pass `resolveAtprotoBaseUrl(req)`
+ * from any route that can be reached on the admin host so the ceremony runs as
+ * the client whose metadata the PDS will actually fetch.
+ */
+export function getAtprotoOAuthClient(baseUrl: string = APP_CONFIG.BASE_URL): NodeOAuthClient {
+    const cached = _clients.get(baseUrl);
+    if (cached) return cached;
 
-    _client = new NodeOAuthClient({
-        clientMetadata: buildAtprotoClientMetadata(APP_CONFIG.BASE_URL),
+    const client = new NodeOAuthClient({
+        clientMetadata: buildAtprotoClientMetadata(baseUrl),
         stateStore: createHttpStateStore(),
         sessionStore: createHttpSessionStore(),
     });
 
-    return _client;
+    _clients.set(baseUrl, client);
+    return client;
 }

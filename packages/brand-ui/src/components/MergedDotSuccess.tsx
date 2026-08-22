@@ -23,7 +23,7 @@ interface MergedDotSuccessProps {
      * authenticated during this session — the profile editor, which lives on
      * the INBOX app, NOT on whichever surface rendered this component.
      *
-     * Required as a prop precisely because embed-ui is origin-agnostic: this
+     * Required as a prop precisely because brand-ui is origin-agnostic: this
      * used to be a hardcoded relative `/settings`, which resolved against
      * `prompts.`/`embed.` (neither serves that route) and 404'd on the single
      * highest-value moment in the funnel. Callers pass an ABSOLUTE URL built
@@ -39,7 +39,7 @@ interface MergedDotSuccessProps {
      * back to a plain `<a>` (full-page reload, which is fine because
      * embed-side links navigate the top frame anyway).
      *
-     * Preparing this prop for the `packages/embed-ui/` extraction —
+     * Preparing this prop for the `packages/brand-ui/` extraction —
      * see `./ports.ts` for the rationale.
      */
     LinkComponent?: LinkComponent;

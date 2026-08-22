@@ -26,6 +26,7 @@ const mockCallback = vi.fn();
 vi.mock('@/lib/atproto/client', () => ({
     getAtprotoOAuthClient: () => ({ callback: mockCallback }),
     atprotoMobileRedirectUri: () => MOBILE_REDIRECT_URI,
+    resolveAtprotoBaseUrl: () => 'https://voxpop.app',
 }));
 
 const originalFetch = global.fetch;

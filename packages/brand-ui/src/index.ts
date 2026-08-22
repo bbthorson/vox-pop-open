@@ -1,12 +1,30 @@
 /**
- * `@vox-pop/embed-ui` — public surface.
+ * `@vox-pop/brand-ui` — public surface.
  *
- * Composed components used by BOTH apps/web's public pages AND the
- * standalone apps/embed Vite app. Framework-portable: no Next.js,
- * Firebase, or apps/web-specific imports.
+ * **Vox Pop's signature presentation layer**, and the shared visual language of
+ * every client: the dot-mark family, editorial typography, the motion providers
+ * and presets, the audio recorder, and the composed `EmbedPrompt`. Distinct from
+ * `@vox-pop/ui`, which is the generic shadcn/Radix primitive layer underneath.
  *
- * App-specific concerns (auth, audio storage, navigation, host URL)
- * arrive via the ports defined in `./ports`.
+ * All three clients consume it, and it is worth knowing the shape of that,
+ * because the name used to imply otherwise:
+ *
+ *   - **apps/web** (dashboard) — typography, `AudioDot`, `HairlineRipple`,
+ *     `RecordingContent`, `MotionProviderMax`.
+ *   - **apps/public** (capture) — the dot family, typography, motion.
+ *   - **apps/embed** — exactly one export, `EmbedPrompt`, which is itself a
+ *     composition of the primitives the other two use.
+ *
+ * Renamed from `@vox-pop/embed-ui` on 2026-08-22. The old name was after the
+ * *smallest* of the three consumers, and its doc here still claimed the package
+ * served "apps/web's public pages" — a surface that moved to apps/public in the
+ * capture split. Between the two, reading the dependency graph suggested the
+ * dashboard was pulling in embed code, when what it actually pulls is the
+ * design system.
+ *
+ * Framework-portable: no Next.js, Firebase, or apps/web-specific imports.
+ * App-specific concerns (auth, audio storage, navigation, host URL) arrive via
+ * the ports defined in `./ports`.
  */
 
 // Components

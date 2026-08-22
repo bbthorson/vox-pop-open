@@ -25,12 +25,12 @@ export default {
     content: [
         './src/components/**/*.{js,ts,jsx,tsx,mdx}',
         './src/app/**/*.{js,ts,jsx,tsx,mdx}',
-        // `@vox-pop/embed-ui` source — Tailwind's JIT scans for class names
+        // `@vox-pop/brand-ui` source — Tailwind's JIT scans for class names
         // (regex-greps the files), so we point at src rather than the
         // built dist. PR 3 of the embed carve-out moved ReplyDot,
         // ListenDot, DotMark, DotPair, HairlineRipple, MergedDotSuccess,
         // PromptCard, and typography into this package.
-        '../../packages/embed-ui/src/**/*.{ts,tsx}',
+        '../../packages/brand-ui/src/**/*.{ts,tsx}',
         // `@vox-pop/ui` source — the shadcn/Radix primitives + brand helpers
         // extracted out of apps/web (Phase 1 of the apps/public split). JIT
         // regex-greps source, so point at src, not the built dist.

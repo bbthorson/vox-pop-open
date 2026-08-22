@@ -5,6 +5,15 @@ last_validated: 2026-07-16
 
 # Passkey Authentication — Implementation Plan
 
+> ⚠️ **Retarget before implementing (noted 2026-08-22).** This plan was written
+> against `apps/core-api`, which was **deleted in Stream 4 E2 (2026-07-14)**.
+> Every "new file in `apps/core-api/...`", every env var "on `apps/core-api`",
+> and the rate-limit bucket table below all mean **`apps/vox-pop-api`** now —
+> the BFF is the only API deployable. The design is unaffected; only the
+> destination moved. Nothing here has been rewritten, because a plan nobody has
+> committed to is not worth a mechanical sweep — but do not start typing from it
+> without doing that substitution first.
+>
 > **Status:** Plan, no code yet. Reviewed by user before implementation begins.
 > **Owner:** Phase E of the HTML5/PWA roadmap (after Phases A, B, D shipped).
 > **Scope:** Web only. Mobile (Expo) deferred.

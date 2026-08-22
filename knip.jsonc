@@ -87,7 +87,7 @@
     // Imported via tsconfig path aliases (e.g. `shared/*` ->
     // ../../packages/shared/*) rather than by package name, so knip can't tie
     // the import back to the dependency. See
-    // specs/drafts/dx-tsconfig-path-mapping.md — if that drift is ever fixed,
+    // specs/archive/dx-live-package-consumption.md — if that drift is ever fixed,
     // drop these three and the findings become real again.
     "@vox-pop/shared",
     "@vox-pop/design-tokens",

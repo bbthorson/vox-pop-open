@@ -77,4 +77,11 @@ Shared workspace packages under `packages/`:
 *   `@vox-pop/shared` (`packages/shared`): record/view schemas + request codecs mirroring the Antiphony platform's shapes plus the app-layer ones. Workspace-only (`private: true`) — not to be confused with the upstream `@antiphony/shared` published on npm by the Antiphony repo.
 *   `@vox-pop/hosted`: app-layer domain services (organizations, screening, person-enrichments, …).
 *   `@vox-pop/bff-client`: the apps/web ↔ BFF bridge (`serverProxy`, `authenticatedApi`).
-*   `@vox-pop/ui`, `@vox-pop/design-tokens`, `@vox-pop/embed-ui`: shared presentation.
+*   `@vox-pop/design-tokens`: the token layer (CSS custom properties, motion).
+*   `@vox-pop/ui`: generic shadcn/Radix primitives — buttons, inputs, dialogs.
+*   `@vox-pop/brand-ui`: Vox Pop's *signature* layer on top of those — the dot-mark family,
+    editorial typography, motion providers, the recorder, and the composed `EmbedPrompt`.
+    Consumed by all three clients (web, public, embed). **Renamed from `@vox-pop/embed-ui`
+    on 2026-08-22**: apps/embed takes exactly one export from it, so the old name was after
+    the smallest of its three consumers and made the dashboard look like it was importing
+    embed code when what it imports is the design system.

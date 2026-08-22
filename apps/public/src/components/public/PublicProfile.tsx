@@ -17,7 +17,7 @@ import {
     EditorialMeta,
     EditorialTitle,
     MotionProviderMax,
-} from '@vox-pop/embed-ui';
+} from '@vox-pop/brand-ui';
 
 interface PublicProfileProps {
     // Public storefront — the profile is projected to the basic (PII-stripped)

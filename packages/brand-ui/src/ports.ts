@@ -8,7 +8,7 @@
  * embed contexts pass `null` (or no-op adapters) because they don't
  * need auth.
  *
- * This is preparation for the `packages/embed-ui/` extraction (PR 3
+ * This is preparation for the `packages/brand-ui/` extraction (PR 3
  * of the embed carve-out plan). When the components move to that
  * package, this file moves with them — apps/web becomes a consumer
  * that provides the adapters.
@@ -33,7 +33,7 @@ import type React from 'react';
  *
  * The surface is intentionally narrow — only the three fields ReplyDot
  * actually touches (out of the eight `useAuth()` returns). Adding to
- * this interface forces an explicit decision about whether embed-ui
+ * this interface forces an explicit decision about whether brand-ui
  * components really need that field.
  */
 export interface AuthProvider {
@@ -48,7 +48,7 @@ export interface AuthProvider {
      * on-domain reply routes through this (→ Vox Pop BFF → Antiphony
      * reply-post) instead of the legacy `authenticatedApi.postData('/replies',
      * …)`. The APP owns the Antiphony payload shaping (parentPostId + audio
-     * embed) so embed-ui stays protocol-agnostic and dependency-free.
+     * embed) so brand-ui stays protocol-agnostic and dependency-free.
      *
      * Receives whatever the uploader returned — `audioRef` (the opaque protocol
      * payload the app then embeds) and `audioUrl` (the legacy string) — plus the
@@ -84,9 +84,9 @@ export interface AudioUploader {
  *  - Vox Pop BFF → `audioRef`, an opaque protocol payload (today: an Antiphony
  *    `BlobRef`, content-addressed by CID).
  *
- * `audioRef` is deliberately `unknown` here: embed-ui never inspects it, it
+ * `audioRef` is deliberately `unknown` here: brand-ui never inspects it, it
  * only hands it back to `submitReply`, and the APP owns all protocol shaping.
- * That's what keeps embed-ui protocol-agnostic and dependency-free — typing it
+ * That's what keeps brand-ui protocol-agnostic and dependency-free — typing it
  * as `BlobRef` would drag the Antiphony schema into every embed consumer.
  */
 export interface UploadedAudio {

@@ -14,7 +14,7 @@ This process is slow, makes styling new components tedious, and increases the di
 
 ## 2. Proposed Changes
 
-We will set up **Storybook** inside `@vox-pop/ui` (and optionally `@vox-pop/embed-ui`) to provide a sandbox environment where developers can render and interact with UI primitives in isolation from Next.js routes, React Query, or Firebase Auth.
+We will set up **Storybook** inside `@vox-pop/ui` (and optionally `@vox-pop/brand-ui`) to provide a sandbox environment where developers can render and interact with UI primitives in isolation from Next.js routes, React Query, or Firebase Auth.
 
 ### A. Configure Storybook in `@vox-pop/ui`
 

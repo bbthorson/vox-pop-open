@@ -9,7 +9,7 @@ import { Avatar, AvatarFallback } from '@vox-pop/ui/components/ui/avatar';
 import { PanelHeader } from '@/components/layout/PanelHeader';
 import { getInitials } from '@vox-pop/ui/lib/utils/get-initials';
 import { formatDuration } from '@vox-pop/ui/lib/utils';
-import { AudioDot, DOT_SIZE } from '@vox-pop/embed-ui';
+import { AudioDot, DOT_SIZE } from '@vox-pop/brand-ui';
 import { NotesField } from '../NotesField';
 import { FeatureUpsell } from '@/components/features/billing/FeatureUpsell';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';

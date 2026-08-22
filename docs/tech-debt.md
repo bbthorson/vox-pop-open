@@ -904,7 +904,7 @@ longer claims otherwise.
 
 > **The per-reply download is FIXED (2026-08-06).** It used to be a plain
 > `<a download>` in `ReplyDetailPanel.tsx` pointed at the stored object —
-> whatever the browser produced (`packages/embed-ui/src/hooks/use-audio-recorder.ts:41-45`
+> whatever the browser produced (`packages/brand-ui/src/hooks/use-audio-recorder.ts:41-45`
 > records `audio/webm`, falling back to `audio/mp4` on Safari) — under a filename
 > that resolved to a raw content address. It now goes through
 > `GET /api/v1/replies/{postId}/download`, which authorizes the prompt owner,
@@ -1381,11 +1381,11 @@ written down as a decision, so recording it here.
 **What each side has today.** Mobile ships `src/components/AudioPlayer.tsx`: a
 play/pause `Pressable` plus `RecordingWaveform`, on `expo-audio`, playing
 `embed.url` directly (Antiphony hydration already returns a signed, playable
-URL). Web and embed use the Dot family in `packages/embed-ui/src/components/` —
+URL). Web and embed use the Dot family in `packages/brand-ui/src/components/` —
 `AudioDot`, `ListenDot`, `DotMark`, `DotPair`, `ReplyDot`, `DotString`, plus
 `dot-metrics.ts` — reached from e.g. `PromptDetailPanel.tsx:16`.
 
-**Why it is not a port.** `packages/embed-ui` is a DOM component library and
+**Why it is not a port.** `packages/brand-ui` is a DOM component library and
 carries its own `MotionProvider` (framer-motion). The mobile import firewall
 blocks exactly this class of package for the reason it blocks `packages/ui`:
 it typechecks and then fails in Hermes. Bringing the Dot to mobile means
@@ -1516,7 +1516,7 @@ Found 2026-07-28 during a dead-code sweep, by comparing the orphaned
 superseded it. **This is a real regression, not an artifact of the dead file** —
 it applies to every playback surface shipping today.
 
-`ListenDot` (`packages/embed-ui/src/components/ListenDot.tsx`) is a play/pause
+`ListenDot` (`packages/brand-ui/src/components/ListenDot.tsx`) is a play/pause
 affordance shaped like a dot. It renders a conic-gradient progress sweep, but
 that element is `pointer-events-none` — so **there is no seek at all**, by mouse
 or keyboard. There is also no playback-speed control and no elapsed/total time
@@ -1552,7 +1552,7 @@ WaveSurfer calls (`ws.skip`/`seekTo`/`setTime`) against a linear horizontal axis
 while `ListenDot` uses a plain `Audio` element where seeking is `currentTime = x`.
 A rotary control is different math again — pointer angle via `atan2`, wrap
 handling across the 12-o'clock seam, pointer capture so the drag survives leaving
-the circle — and belongs in `packages/embed-ui` beside `ListenDot` /
+the circle — and belongs in `packages/brand-ui` beside `ListenDot` /
 `HairlineRipple` / `CaptureSweep`, whose conic-gradient progress sweep is the
 thing being dragged.
 
@@ -1576,7 +1576,7 @@ elapsed/total readout are separate decisions and need no rotary work.
 
 **One less thing in the way (2026-08-06).** The convergence pass closed, so the
 pad only has to be built **once**: `ListenDot` is now the single playback
-component (ReplyDot's review phase renders it too), `packages/embed-ui` has a
+component (ReplyDot's review phase renders it too), `packages/brand-ui` has a
 vitest setup to write the rotary math's tests into, and control geometry is
 centralized in `dot-metrics.ts` — a knob's hit area belongs there rather than as
 a fourth set of hardcoded numbers. See
@@ -1721,7 +1721,7 @@ urgent for beta.
 ### Embed widget carve-out (Phases 2–4) — `[doc-only]`
 
 **Spec:** `specs/drafts/embed-widget-carve-out.md` — Phase 1 shipped
-(`apps/embed/` + `packages/embed-ui/` exist); Phases 2–4 deferred.
+(`apps/embed/` + `packages/brand-ui/` exist); Phases 2–4 deferred.
 
 ### Loading paradigm shift (SWR-style mutations) — `[doc-only]`
 

@@ -95,9 +95,9 @@ const bannedPaths = [
             "lib/utils.ts is the `cn()` module and imports clsx + tailwind-merge. The leaves under lib/utils/ are pure — import '@vox-pop/ui/lib/utils/get-initials' or '@vox-pop/ui/lib/utils/format-relative' directly.",
     },
     {
-        name: '@vox-pop/embed-ui',
+        name: '@vox-pop/brand-ui',
         message:
-            '@vox-pop/embed-ui is DOM-only (it renders into an iframe). The one piece mobile wants — ListenDot playback — is rebuilt on expo-audio in src/hooks/use-audio-player.ts.',
+            '@vox-pop/brand-ui is DOM-only (it renders into an iframe). The one piece mobile wants — ListenDot playback — is rebuilt on expo-audio in src/hooks/use-audio-player.ts.',
     },
     {
         name: '@vox-pop/bff-client',

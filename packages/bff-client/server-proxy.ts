@@ -4,10 +4,10 @@ import type { InprocessImpl } from './server-proxy-types';
 import { httpImpl } from './server-proxy-http';
 
 /**
- * serverProxy is the strict boundary between Next.js Server Components and
- * apps/core-api. Server Components MUST NOT import from `services/*` directly;
- * they go through serverProxy, which fans out to `httpImpl` → core-api over
- * HTTP for every method.
+ * serverProxy is the strict boundary between Next.js Server Components and the
+ * BFF (`apps/vox-pop-api`). Server Components MUST NOT reach for data access
+ * directly; they go through serverProxy, which fans out to `httpImpl` → the
+ * BFF over HTTP for every method.
  *
  * The contract (`InprocessImpl`) lives in `server-proxy-types.ts`. The name
  * `InprocessImpl` is historical — there is no longer an in-process binding;

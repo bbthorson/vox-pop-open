@@ -14,7 +14,7 @@
  * Register-independent by nature: timing does not change between light/dark or
  * workspace/editorial, so these are declared once on `:root` with no overrides.
  *
- * The JS twin for Framer Motion lives at `@vox-pop/embed-ui`'s `EASE_STANDARD`
+ * The JS twin for Framer Motion lives at `@vox-pop/brand-ui`'s `EASE_STANDARD`
  * — CSS animations read `--ease-standard`, JS animations read that constant.
  */
 

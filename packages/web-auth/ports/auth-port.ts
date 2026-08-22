@@ -53,10 +53,10 @@ import { z } from 'zod';
  *
  * ## Embed portability
  *
- * `packages/embed-ui/src/ports.ts` defines its own narrower `AuthProvider`
+ * `packages/brand-ui/src/ports.ts` defines its own narrower `AuthProvider`
  * interface used by `ReplyDot`. That interface is a STRICT SUBSET of the
  * canonical `AuthPort` defined here — only the fields ReplyDot actually
- * touches. When apps/web migrates to this port, the embed-ui port stays
+ * touches. When apps/web migrates to this port, the brand-ui port stays
  * compatible (apps/web's adapter satisfies both shapes). The standalone
  * `apps/embed/` Vite app continues to pass `null` for auth on the embed
  * port — it never auths in-frame.

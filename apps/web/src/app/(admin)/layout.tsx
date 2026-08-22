@@ -39,10 +39,16 @@ import { AdminChrome } from '@/components/features/admin/AdminChrome';
  * cookie isolation: `attachSessionCookies` sets host-only cookies (no `domain`
  * attribute), so a distinct hostname gets a genuinely separate cookie jar with
  * no change to how cookies are issued — and the creator dashboard's XSS surface
- * stops being an admin compromise. That move is P4 and needs a DNS record, a
- * custom domain on the Worker, and hostname-aware OAuth client metadata. Until
- * then the console lives at `/admin` on the inbox host, which the spec sanctions
- * explicitly — and which carries that shared-origin risk in the meantime.
+ * stops being an admin compromise.
+ *
+ * P4's code is in as of 2026-08-22: `middleware.ts` routes on the hostname and
+ * passes `/login` through on it, and the AT Proto OAuth client derives its
+ * identity per origin (`resolveAtprotoBaseUrl`). All of it is inert until
+ * `ADMIN_HOST` is set, so what is left is operational — attach the Custom
+ * Domain to the `vox-pop-inbox` Worker, set the variable, then Cloudflare
+ * Access. Until then the console lives at `/admin` on the inbox host, which the
+ * spec sanctions explicitly — and which carries that shared-origin risk in the
+ * meantime.
  */
 
 export const metadata: Metadata = {

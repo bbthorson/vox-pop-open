@@ -1,4 +1,5 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { NextRequest } from 'next/server';
 
 vi.mock('server-only', () => ({}));
 vi.mock('@vox-pop/bff-client/config/app', () => ({
@@ -7,12 +8,23 @@ vi.mock('@vox-pop/bff-client/config/app', () => ({
 
 import { GET } from './route';
 
+/**
+ * The document is per-origin now: in AT Proto OAuth the client id *is* this
+ * URL, so the same route serves two different clients depending on `Host`
+ * (`specs/admin-dashboard.md` § 4).
+ */
+const req = (host = 'voxpop.app') =>
+  new NextRequest('https://voxpop.app/api/v1/atproto/client-metadata.json', {
+    headers: { host },
+  });
+
+afterEach(() => {
+  delete process.env.ADMIN_HOST;
+});
+
 describe('GET /api/v1/atproto/client-metadata.json', () => {
   it('returns AT Proto client metadata', async () => {
-    // `GET()` takes no arguments — the metadata is built purely from
-    // APP_CONFIG. The previous `(GET as any)(req)` fed it a NextRequest it
-    // never reads, and the cast existed only to suppress the arity error.
-    const res = await GET();
+    const res = await GET(req());
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(data.client_name).toBe('VoxPop');
@@ -25,7 +37,7 @@ describe('GET /api/v1/atproto/client-metadata.json', () => {
     // against, so a redirect URI missing here fails the whole flow at consent
     // time — and order matters because `client.authorize()` falls back to
     // `redirect_uris[0]` whenever no explicit URI is passed.
-    const data = await (await GET()).json();
+    const data = await (await GET(req())).json();
 
     expect(data.redirect_uris).toEqual([
       'https://voxpop.app/api/v1/atproto/callback',
@@ -34,8 +46,48 @@ describe('GET /api/v1/atproto/client-metadata.json', () => {
   });
 
   it('uses the hosted metadata URL as client_id off loopback', async () => {
-    const data = await (await GET()).json();
+    const data = await (await GET(req())).json();
 
     expect(data.client_id).toBe('https://voxpop.app/api/v1/atproto/client-metadata.json');
+  });
+
+  it('ignores Host while ADMIN_HOST is unset', async () => {
+    // The interim: one origin, and a spoofed Host header must not be able to
+    // conjure a second OAuth client out of it.
+    const data = await (await GET(req('admin.voxpop.audio'))).json();
+
+    expect(data.client_id).toBe('https://voxpop.app/api/v1/atproto/client-metadata.json');
+  });
+
+  it('describes a distinct client on the admin host', async () => {
+    process.env.ADMIN_HOST = 'admin.voxpop.audio';
+
+    const data = await (await GET(req('admin.voxpop.audio'))).json();
+
+    expect(data.client_id).toBe(
+      'https://admin.voxpop.audio/api/v1/atproto/client-metadata.json',
+    );
+    expect(data.redirect_uris).toEqual([
+      'https://admin.voxpop.audio/api/v1/atproto/callback',
+      'https://admin.voxpop.audio/api/v1/atproto/callback/mobile',
+    ]);
+    // Named on the consent screen so the operator can see which client they
+    // are granting — the dashboard and the console must not look alike there.
+    expect(data.client_name).toBe('VoxPop Admin');
+  });
+
+  it('still serves the dashboard client on the inbox host after the split', async () => {
+    process.env.ADMIN_HOST = 'admin.voxpop.audio';
+
+    const data = await (await GET(req('voxpop.app'))).json();
+
+    expect(data.client_id).toBe('https://voxpop.app/api/v1/atproto/client-metadata.json');
+    expect(data.client_name).toBe('VoxPop');
+  });
+
+  it('varies on Host, since the body now depends on it', async () => {
+    const res = await GET(req());
+
+    expect(res.headers.get('vary')).toBe('Host');
   });
 });

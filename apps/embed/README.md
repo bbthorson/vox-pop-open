@@ -8,7 +8,7 @@ A standalone Vite + React single-page application serving the chrome-less prompt
 
 The embed widget is hosted cross-origin at `embed.voxpop.audio` and rendered inside host iframes (typically `340px–480px` wide).
 1. **Interactive voice capture**: Renders the prompt display and records listener replies anonymously.
-2. **Modular primitives**: Composes layout from the framework-portable package `@vox-pop/embed-ui`.
+2. **Modular primitives**: Composes layout from the framework-portable package `@vox-pop/brand-ui`.
 3. **Cross-Origin upload**: Posts pending audio uploads directly to the Hono BFF.
 
 ---
@@ -44,11 +44,16 @@ here:
 | Root directory | `apps/embed` |
 | Build command | `npm run build:cf` |
 | Deploy command | `npx wrangler deploy` |
-| Build watch paths | `apps/embed/*`, `packages/design-tokens/*`, `packages/embed-ui/*`, `packages/shared/*` |
+| Build watch paths | `apps/embed/*`, `packages/design-tokens/*`, `packages/brand-ui/*` |
 
-`build:cf` builds ONLY this app's three workspace packages (design-tokens,
-shared, embed-ui) — not the root `build:packages`, which also builds `ui` and
-`hosted`. Workers Builds runs a SCOPED `npm clean-install` from the root
+`build:cf` builds ONLY this app's two workspace packages (design-tokens,
+brand-ui) — not the root `build:packages`, which also builds `shared`, `ui` and
+`hosted`. `@vox-pop/shared` dropped off this list on 2026-08-22: the embed used
+one eight-line Zod helper from it (`httpsUrl`), which is now inlined in
+`src/lib/api.ts`, so the app depends on brand-ui and design-tokens alone.
+⚠️ The watch paths above are a **Workers Builds dashboard setting** — dropping
+`packages/shared/*` there is a manual edit, and leaving it costs only an
+occasional unnecessary rebuild. Workers Builds runs a SCOPED `npm clean-install` from the root
 directory (357 packages here vs ~960 for a full install), so packages this app
 does not depend on may not have their dependencies present at all.
 

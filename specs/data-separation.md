@@ -105,7 +105,7 @@ packages/
 ├── bff-client/         HTTP client bridge for BFF communication (@vox-pop/bff-client).
 ├── ui/                 Shared UI primitives (@vox-pop/ui).
 ├── design-tokens/      Design tokens and Tailwind configuration (@vox-pop/design-tokens).
-└── embed-ui/           Embed widget primitives (@vox-pop/embed-ui).
+└── brand-ui/           Embed widget primitives (@vox-pop/brand-ui).
 ```
 
 ---

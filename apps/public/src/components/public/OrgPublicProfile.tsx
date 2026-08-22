@@ -12,7 +12,7 @@ import {
     EditorialMeta,
     EditorialTitle,
     MotionProviderMax,
-} from '@vox-pop/embed-ui';
+} from '@vox-pop/brand-ui';
 import { Globe } from 'lucide-react';
 import { getInitials } from '@vox-pop/ui/lib/utils/get-initials';
 import { jsonLd } from '@vox-pop/ui/lib/utils/json-ld';

@@ -74,7 +74,7 @@ its own (no auth, no heavy SDK). The flow:
 1. Listener records in the embed and accepts.
 2. The embed POSTs the audio **anonymously** to
    `POST /api/v1/audio/upload-pending` (rate-limited per IP) on the BFF
-   (`packages/embed-ui/src/components/ReplyDot.tsx` → `submitPendingEmbed`).
+   (`packages/brand-ui/src/components/ReplyDot.tsx` → `submitPendingEmbed`).
 3. The embed redirects the **top frame** to the host app:
    `window.top.location.href = ${HOST_APP_BASE_URL}/@handle/promptId?pending=<id>`
    (origins come from `apps/embed/src/lib/config.ts`).

@@ -204,10 +204,12 @@ const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, cla
       window.location.href = '/';
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) {
-        setGlobalError('Dev login requires Firebase emulators. Run: npm run dev:emulators');
-        toast.error('Emulators not running');
+        // The route only exists outside production. A 404 means the dashboard
+        // is running without the rest of the stack behind it.
+        setGlobalError('Dev login is unavailable. Run the full stack: npm run dev:stack');
+        toast.error('Dev login route not found');
       } else {
-        setGlobalError('Dev login failed. Are emulators running?');
+        setGlobalError('Dev login failed. Is the BFF running on :8091?');
         toast.error('Dev login failed');
       }
     } finally {

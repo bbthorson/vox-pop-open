@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { protectedRoute } from '@vox-pop/bff-client/protectedRoute';
 import { RATE_LIMITS } from '@vox-pop/bff-client/rate-limit';
 import { jsonData, jsonError } from '@vox-pop/bff-client/route-envelope';
-import { getAtprotoOAuthClient } from '@/lib/atproto/client';
+import { getAtprotoOAuthClient, resolveAtprotoBaseUrl } from '@/lib/atproto/client';
 import { z } from 'zod';
 
 export const dynamic = 'force-dynamic';
@@ -25,7 +25,9 @@ export const POST = protectedRoute(async (req: NextRequest, { uid }) => {
 
     const { handle } = validation.data;
 
-    const client = getAtprotoOAuthClient();
+    // Per-origin: on the console's hostname this is a different OAuth client
+    // with its own redirect URIs (`specs/admin-dashboard.md` § 4).
+    const client = getAtprotoOAuthClient(resolveAtprotoBaseUrl(req));
 
     // Encode the user's UID and input handle in the state parameter
     // so we can associate the callback with the right Firebase user.

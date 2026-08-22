@@ -12,10 +12,19 @@ vi.mock('@vox-pop/bff-client/logger', () => ({
 
 const mockCallback = vi.fn();
 vi.mock('@/lib/atproto/client', () => ({
-    getAtprotoOAuthClient: () => ({
-        callback: mockCallback,
-    }),
+    getAtprotoOAuthClient: (baseUrl?: string) => {
+        clientBases.push(baseUrl);
+        return { callback: mockCallback };
+    },
+    // The route resolves this from the request's `Host` so a ceremony started
+    // on the operator console lands back there (`specs/admin-dashboard.md` § 4).
+    // Pinned to the dashboard origin here — the split's own behaviour is
+    // covered in `src/lib/atproto/client.test.ts`.
+    resolveAtprotoBaseUrl: () => 'https://voxpop.app',
 }));
+
+/** Base URLs `getAtprotoOAuthClient` was called with, newest last. */
+const clientBases: (string | undefined)[] = [];
 
 const originalFetch = global.fetch;
 let fetchMock: ReturnType<typeof vi.fn>;
@@ -311,6 +320,21 @@ describe('GET /api/v1/atproto/callback', () => {
             expect(res.cookies.get('__session')).toBeUndefined();
             expect(res.cookies.get('vp_browser_token')).toBeUndefined();
         });
+    });
+
+    it('builds its OAuth client for the origin the request resolved to', async () => {
+        // Not the default. The PDS redirects to the URI the flow authorized
+        // with, so a ceremony started on the operator console arrives here on
+        // the console's hostname and must be completed by *that* client — the
+        // dashboard client's metadata does not list the admin redirect URI, and
+        // the exchange would fail `invalid_grant`. Guards the wiring, not the
+        // resolution itself (see `src/lib/atproto/client.test.ts`).
+        clientBases.length = 0;
+        mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state: '' });
+
+        await GET(new NextRequest('http://localhost/api/v1/atproto/callback?code=abc'));
+
+        expect(clientBases).toEqual(['https://voxpop.app']);
     });
 
     describe("mode: 'login' (browser)", () => {

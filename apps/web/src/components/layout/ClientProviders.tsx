@@ -3,7 +3,7 @@ import { TooltipProvider } from '@vox-pop/ui/components/ui/tooltip';
 import ServiceWorkerRegister from '../ServiceWorkerRegister';
 import ErrorBoundary from '@vox-pop/ui/components/ui/error-boundary';
 import QueryProvider from '../providers/QueryProvider';
-import { MotionProviderMax } from '@vox-pop/embed-ui';
+import { MotionProviderMax } from '@vox-pop/brand-ui';
 
 /**
  * Global providers loaded on every route, including anonymous public pages
@@ -31,7 +31,7 @@ export default function ClientProviders({ children }: { children: React.ReactNod
             <ServiceWorkerRegister />
             <QueryProvider>
                 <TooltipProvider>
-                    {/* `@vox-pop/embed-ui` renders `m.*`, which needs a
+                    {/* `@vox-pop/brand-ui` renders `m.*`, which needs a
                         LazyMotion ancestor — without one the dots, the
                         recording states and the reply-list ripple render
                         inert. MAX (not the animation subset) because the

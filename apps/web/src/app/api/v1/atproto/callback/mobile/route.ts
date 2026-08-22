@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import { atprotoMobileRedirectUri, getAtprotoOAuthClient } from '@/lib/atproto/client';
 import {
     deepLinkRedirect,
@@ -54,7 +55,11 @@ export async function GET(req: NextRequest) {
     }
 
     try {
-        const client = getAtprotoOAuthClient();
+        // The dashboard origin explicitly, matching `authorize-login`'s mobile
+        // branch: `atprotoMobileRedirectUri()` is registered there and nowhere
+        // else, so resolving this from `Host` could only ever produce a client
+        // whose metadata does not list the URI being exchanged.
+        const client = getAtprotoOAuthClient(APP_CONFIG.BASE_URL);
         // `redirect_uri` must be passed here too, not just at authorize time.
         // The library does not persist the authorizing redirect URI in the state
         // store; at code exchange it falls back to `redirect_uris[0]` — the

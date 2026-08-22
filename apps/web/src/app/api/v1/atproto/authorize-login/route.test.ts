@@ -22,6 +22,7 @@ const mockAuthorize = vi.fn();
 vi.mock('@/lib/atproto/client', () => ({
     getAtprotoOAuthClient: () => ({ authorize: mockAuthorize }),
     atprotoMobileRedirectUri: () => MOBILE_REDIRECT_URI,
+    resolveAtprotoBaseUrl: () => 'https://voxpop.app',
 }));
 
 import { rateLimit, RATE_LIMITS } from '@vox-pop/bff-client/rate-limit';

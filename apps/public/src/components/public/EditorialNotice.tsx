@@ -16,16 +16,16 @@ interface EditorialNoticeProps {
  * handle 404, the prompt 404, and the error boundary.
  *
  * Exists to keep those three pages in the editorial register (serif display,
- * dot ornament, warm-paper tokens) WITHOUT importing `@vox-pop/embed-ui`.
+ * dot ornament, warm-paper tokens) WITHOUT importing `@vox-pop/brand-ui`.
  * That package's barrel re-exports `ReplyDot`/`ListenDot`, which pull
  * `useState`/`useEffect`/`useRef` — so importing `DotMark` or `EditorialDisplay`
  * from it forces the whole page into a client component, and `not-found.tsx`
- * is a server component. Rather than pay a `'use client'` (and the embed-ui
+ * is a server component. Rather than pay a `'use client'` (and the brand-ui
  * bundle) on every error page, the typography classes are inlined here to
  * match `EditorialDisplay`/`EditorialLede` exactly, and the dot ornament is
  * two bordered circles.
  *
- * If embed-ui ever splits its presentational exports from its interactive
+ * If brand-ui ever splits its presentational exports from its interactive
  * ones, this can go back to composing them.
  */
 export function EditorialNotice({

@@ -78,11 +78,11 @@ Width containers: `max-w-prose` (62ch) for text, `max-w-editorial` (72rem) for p
 
 ## 4. Dot vocabulary
 
-The two-dots metaphor is the brand core. The dot primitives live in `@vox-pop/embed-ui` (shared with the standalone embed app) and are **register-agnostic** — they read the in-scope `--primary` and shared `:root` surface/shadow tokens, so the same components render editorial coral on public pages and workspace coral in the dashboard. The two _token_ registers stay separate; the dot _components_ are unified (see `design-system.md` § Registers).
+The two-dots metaphor is the brand core. The dot primitives live in `@vox-pop/brand-ui` (shared with the standalone embed app) and are **register-agnostic** — they read the in-scope `--primary` and shared `:root` surface/shadow tokens, so the same components render editorial coral on public pages and workspace coral in the dashboard. The two _token_ registers stay separate; the dot _components_ are unified (see `design-system.md` § Registers).
 
 ### DotMark
 
-The single circular visual primitive (`packages/embed-ui/src/components/DotMark.tsx`).
+The single circular visual primitive (`packages/brand-ui/src/components/DotMark.tsx`).
 
 - `variant`: `filled` (has content), `ring` (awaiting content), `ghost` (merged/quiescent).
 - `tone`: `primary` (coral), `accent-warm` (terracotta — reply dot), `muted` (neutral for ghost/merged).
@@ -93,7 +93,7 @@ Every public-page circle should be a `DotMark` — not a bare `<div className="r
 
 ### HairlineRipple
 
-The production audio visualizer (`packages/embed-ui/src/components/HairlineRipple.tsx`) — concentric hairline rings spawning at the dot edge on a heartbeat cadence, accelerating/brightening with audio amplitude, honoring `prefers-reduced-motion` (static rings, no RAF). Rendered inside `ListenDot`/`ReplyDot`, and standalone as the dashboard's "now playing" micro-ripple. Replaced `RadialBlob` in PR #563.
+The production audio visualizer (`packages/brand-ui/src/components/HairlineRipple.tsx`) — concentric hairline rings spawning at the dot edge on a heartbeat cadence, accelerating/brightening with audio amplitude, honoring `prefers-reduced-motion` (static rings, no RAF). Rendered inside `ListenDot`/`ReplyDot`, and standalone as the dashboard's "now playing" micro-ripple. Replaced `RadialBlob` in PR #563.
 
 ### DotPair
 
@@ -118,7 +118,7 @@ Editorial-only components in `apps/public/src/components/public/`:
 Legacy files kept for `?mode=embed` and `?mode=card`:
 
 - `ListenDot.tsx`, `ReplyDot.tsx`, `PromptCard.tsx` — still used by embed and card-mode surfaces. Do not delete.
-- **These files are the seed of `packages/embed-ui/`** (see [`archive/decoupling-migration.md`](archive/decoupling-migration.md) § Phase 4b). When touching them, avoid introducing deep couplings to `apps/web` — no dashboard hooks, no closed-tier state, no `apps/web/src/config/*` references beyond the design tokens. They'll be extracted as an open-source package during Phase 4b; keeping them portable in-place makes the move mechanical.
+- **These files are the seed of `packages/brand-ui/`** (see [`archive/decoupling-migration.md`](archive/decoupling-migration.md) § Phase 4b). When touching them, avoid introducing deep couplings to `apps/web` — no dashboard hooks, no closed-tier state, no `apps/web/src/config/*` references beyond the design tokens. They'll be extracted as an open-source package during Phase 4b; keeping them portable in-place makes the move mechanical.
 
 ## 6. Spacing and rhythm
 

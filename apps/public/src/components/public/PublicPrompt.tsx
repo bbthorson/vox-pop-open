@@ -28,7 +28,7 @@ import {
     type AuthProvider,
     type AudioUploader,
     type DotsAuthGate,
-} from '@vox-pop/embed-ui';
+} from '@vox-pop/brand-ui';
 
 interface PublicPromptProps {
     user: ProfileViewBasic;
@@ -75,7 +75,7 @@ export function PublicPrompt({ user, prompt }: PublicPromptProps) {
     return (
         /* MotionProviderMax belongs HERE, not in ClientProviders.
          *
-         * `@vox-pop/embed-ui` renders `m.*` (AudioDot, ReplyDot, DotMark),
+         * `@vox-pop/brand-ui` renders `m.*` (AudioDot, ReplyDot, DotMark),
          * which needs a LazyMotion ancestor. There is one in ClientProviders,
          * but it never reached this tree: every Astro `client:*` directive
          * mounts its OWN React root, and this component is a separate island
@@ -87,7 +87,7 @@ export function PublicPrompt({ user, prompt }: PublicPromptProps) {
          *
          * MAX because this page passes `layoutId` to AudioDot/ReplyDot and
          * renders MergedDotSuccess, whose success animation is a
-         * shared-element handoff. Any other island rendering embed-ui motion
+         * shared-element handoff. Any other island rendering brand-ui motion
          * primitives needs its own provider for the same reason.
          */
         <MotionProviderMax>
@@ -130,7 +130,7 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
 
     // Adapters for ReplyDot's port interfaces (see `./ports.ts`).
     // ReplyDot used to import these dependencies directly; making them
-    // props is preparation for the `packages/embed-ui/` extraction.
+    // props is preparation for the `packages/brand-ui/` extraction.
     // The standalone embed app will pass `null` for all three (its
     // record→upload flow is fully anonymous + relies on a top-frame
     // redirect to this on-domain handler for OTP).
@@ -170,7 +170,7 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
             submitReply: async ({ promptId, audioRef }: { promptId: string; audioRef?: unknown }) => {
                 // `audioRef` is the BlobRef the BFF upload returned (see the
                 // uploader adapter below), embedded verbatim. PARSED, not cast —
-                // it arrives through embed-ui's protocol-agnostic `unknown` port.
+                // it arrives through brand-ui's protocol-agnostic `unknown` port.
                 const embed: AudioEmbed = {
                     $type: 'dev.antiphony.embed.audio',
                     audio: BlobRefSchema.parse(audioRef),

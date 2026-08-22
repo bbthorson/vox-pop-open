@@ -50,7 +50,7 @@ apps/vox-pop-api (Hono BFF Gateway) ──HTTP──► api.antiphony.dev (Antip
 - **BFF API Gateway:** Hono + Neon Postgres / PGlite + R2 (`apps/vox-pop-api`).
 - **Creator Dashboard:** Next.js (App Router) on Cloudflare Workers (`apps/web`).
 - **Public & Marketing:** Astro 5 on Cloudflare Pages/Workers (`apps/public`).
-- **Embed Widget:** Vite SPA on Cloudflare Pages/Workers (`apps/embed`) + React primitives (`packages/embed-ui`).
+- **Embed Widget:** Vite SPA on Cloudflare Pages/Workers (`apps/embed`) + React primitives (`packages/brand-ui`).
 - **Telephony Connector:** Hono on Cloudflare Workers (`apps/telephony`).
 - **Mobile Client:** React Native / Expo with offline op-sqlite store (`apps/mobile`).
 - **AI Enrichment:** Google Gemini Flash (`apps/vox-pop-api`).

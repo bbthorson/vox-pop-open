@@ -14,7 +14,14 @@ last_validated: 2026-08-20
 > onward answers **501**, there is no `admin_audit` collection yet, and the
 > console lives at `/admin` on the inbox host rather than `admin.voxpop.audio` —
 > the interim § 4 sanctions, with the shared-origin risk that section names.
-> Setting `ADMIN_HOST` performs the move.
+>
+> **P4's code half landed 2026-08-22.** The hostname routing, the hostname-aware
+> OAuth client identity (§ 4's fourth cost item), the `/login` passthrough that
+> gives the console a door on its own origin, and the BFF's CORS entry are all
+> in. What remains is not code: attach `admin.voxpop.audio` as a Custom Domain
+> on the `vox-pop-inbox` Worker, set `ADMIN_HOST` on it, and put Cloudflare
+> Access on the host (§ 3.6). Until `ADMIN_HOST` is set every one of those code
+> paths is a no-op and the interim stands.
 >
 > **Two sections are now out of date and were written before the Cloudflare
 > move landed** (Phase D, 2026-08-20). § 3.6 and § 4 both sequence work "after
@@ -566,7 +573,8 @@ Four small, bounded items:
 | Custom domain | One more on the `apps/web` Worker. The zone is already on Cloudflare. |
 | CORS | Add `admin.voxpop.audio` to the BFF's `ALLOWED_ORIGINS`. |
 | Hostname routing | The `middleware.ts` check above, plus its two tests. |
-| **OAuth client identity** | `buildAtprotoClientMetadata(APP_CONFIG.BASE_URL)` derives client id *and* redirect URIs from one base URL, and in AT Protocol OAuth **the client id _is_ the metadata URL**. Served from the admin host, the console becomes a **distinct OAuth client** with its own redirect URIs. That is a feature, not a workaround — the PDS consent screen names the admin client specifically — but the builder call has to become hostname-aware rather than reading a single constant. |
+| **OAuth client identity** ✅ *(done 2026-08-22)* | `buildAtprotoClientMetadata` derives client id *and* redirect URIs from one base URL, and in AT Protocol OAuth **the client id _is_ the metadata URL**. Served from the admin host, the console is a **distinct OAuth client** with its own redirect URIs. That is a feature, not a workaround — the PDS consent screen names it `Vox Pop Admin` specifically. Every leg of the flow now resolves its origin from the request's `Host` via `resolveAtprotoBaseUrl` (`apps/web/src/lib/atproto/client.ts`), and the client is memoized per origin rather than once per process. apps/mobile stays pinned to the dashboard origin: its deep-link redirect URI is registered there and nowhere else. |
+| **A door on the console's origin** ✅ *(done 2026-08-22)* | Session cookies are host-only, so a login completed on inbox mints a cookie the console cannot read — the ceremony has to run on the admin origin. But the layout answers `notFound()` rather than bouncing anyone to a sign-in page (§ 3.5), so nothing routes the operator there. `middleware.ts` therefore serves `/login` un-rewritten on the admin host; without it the rewrite resolves to a `(admin)/admin/login` that does not exist and the console has no way in. |
 
 ### Sequencing
 
@@ -1013,7 +1021,7 @@ Each phase is independently shippable and independently useful.
 | **P1** | Audit collection + screen; user search + detail **including canonical posts via the service token (§ 6.5)**; disable | Audit lands *with* the first mutation, never after it. The canonical-posts join is what makes the user screen worth opening. |
 | **P2** | Content list + detail; visibility flag; composition-layer honoring of `moderation.hidden` | The largest phase — it touches the read paths. |
 | **P3** | Ops screen; volume band on Overview; PII reveal | Conveniences over an already-working console. |
-| **P4** *(after the `apps/web` Workers cutover)* | `admin.voxpop.audio` hostname + hostname-aware OAuth client metadata; then Cloudflare Access on that host (§ 3.6, § 4) | Neither is a dependency of P0–P3. If the console ships pre-cutover it lives at `/admin` on inbox and moves here — a middleware change plus a DNS record. |
+| **P4** *(code landed 2026-08-22; ops pending)* | ✅ hostname routing, hostname-aware OAuth client identity, `/login` passthrough, BFF CORS entry. ⏳ Custom Domain on the `vox-pop-inbox` Worker + `ADMIN_HOST` set on it; then Cloudflare Access on that host (§ 3.6, § 4) | Neither was a dependency of P0–P3. The Workers cutover gate this row used to name opened when Phase D landed (2026-08-20). What is left is a domain attach and an environment variable — the code is inert until `ADMIN_HOST` is set, so it ships safely ahead of the DNS. |
 
 ## 14. Open questions
 

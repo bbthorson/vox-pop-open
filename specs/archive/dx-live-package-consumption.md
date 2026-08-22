@@ -1,5 +1,12 @@
 # Specification: Live source consumption for local package development
 
+> **ARCHIVED 2026-08-22 — implemented, kept for the reasoning.** Moved out of
+> `specs/drafts/` because it was finished on 2026-07-21 and a shipped spec sitting
+> in drafts reads as pending work. Renamed from `dx-tsconfig-path-mapping.md`:
+> that name described Approach B (source path-mapping), which § 3 explicitly did
+> **not** take — what shipped was per-package `watch` scripts behind a
+> `dev:packages` aggregator, which is live-source consumption, not path mapping.
+
 Status: **Implemented 2026-07-21 (Approach A).** Refreshed the same day against the
 current package layout — the original draft referenced `@vox-pop/shared`,
 `@vox-pop/core`, `apps/core-api`, and `apps/relationships`-as-consumer, none of
@@ -34,7 +41,7 @@ watches.
 |---|---|---|
 | `packages/shared` | `@vox-pop/shared` | `dist/` — **dual CJS/ESM** (`dist/cjs/index.cjs`, conditional `exports`) |
 | `packages/ui` | `@vox-pop/ui` | `dist/` (single build) |
-| `packages/embed-ui` | `@vox-pop/embed-ui` | `dist/` (single build) |
+| `packages/brand-ui` | `@vox-pop/brand-ui` | `dist/` (single build) |
 | `packages/design-tokens` | `@vox-pop/design-tokens` | `dist/` (single build) |
 | `packages/hosted` | `@vox-pop/hosted` | `dist/` (single build) — BFF-side only |
 | `packages/bff-client` | `@vox-pop/bff-client` | **source already** (`main: index.ts`) — not in scope |
@@ -64,7 +71,7 @@ resolve through `dist/` — nothing about *how* packages resolve changes, only
 > blocker — `@vox-pop/shared` builds with **tsup** (dual CJS/ESM), which `tsc -b`
 > can't produce. So Approach A ships as **per-package watchers in each package's
 > native tool**: `tsc --watch --preserveWatchOutput` for `design-tokens` / `ui` /
-> `embed-ui` / `hosted`, `tsup --watch` for `shared`. Each keeps producing exactly
+> `brand-ui` / `hosted`, `tsup --watch` for `shared`. Each keeps producing exactly
 > what production consumes.
 
 Mechanics: a `watch` script per package → a root `dev:packages` that runs all five
@@ -99,8 +106,8 @@ scopes to Next.js `transpilePackages` so it compiles them on the fly.
   "@/*": ["./src/*"],
   "@vox-pop/ui": ["../../packages/ui/src/index.ts"],
   "@vox-pop/ui/*": ["../../packages/ui/src/*"],
-  "@vox-pop/embed-ui": ["../../packages/embed-ui/src/index.ts"],
-  "@vox-pop/embed-ui/*": ["../../packages/embed-ui/src/*"],
+  "@vox-pop/brand-ui": ["../../packages/brand-ui/src/index.ts"],
+  "@vox-pop/brand-ui/*": ["../../packages/brand-ui/src/*"],
   "@vox-pop/design-tokens": ["../../packages/design-tokens/src/index.ts"]
   // NOTE: do NOT naively map "@vox-pop/shared" — see the wrinkle below.
 }
@@ -109,7 +116,7 @@ scopes to Next.js `transpilePackages` so it compiles them on the fly.
 `apps/web/next.config.*`:
 
 ```javascript
-transpilePackages: ['@vox-pop/ui', '@vox-pop/embed-ui', '@vox-pop/design-tokens'],
+transpilePackages: ['@vox-pop/ui', '@vox-pop/brand-ui', '@vox-pop/design-tokens'],
 ```
 
 - **Pro:** truly instant HMR — no rebuild step at all for the mapped packages.

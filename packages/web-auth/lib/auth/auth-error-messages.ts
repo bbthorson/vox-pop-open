@@ -20,9 +20,9 @@
  * ## Scope boundary
  *
  * This catalog lives in apps/web and serves apps/web consumers. The
- * portable `ReplyDot` in `packages/embed-ui` deliberately keeps its own
- * inline strings — embed-ui takes no `@antiphony/core` / apps/web dependency
- * (see `packages/embed-ui/src/ports.ts`), and coupling it to this catalog
+ * portable `ReplyDot` in `packages/brand-ui` deliberately keeps its own
+ * inline strings — brand-ui takes no `@antiphony/core` / apps/web dependency
+ * (see `packages/brand-ui/src/ports.ts`), and coupling it to this catalog
  * would break that carve-out. "Failed to send reply." is likewise NOT here
  * — it's a generic submit/network failure, not an `AuthError`.
  */

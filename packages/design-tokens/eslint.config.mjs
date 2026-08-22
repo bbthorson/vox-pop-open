@@ -9,7 +9,7 @@ import tseslint from "typescript-eslint";
  * on it; it depends on nothing of ours. The one rule worth enforcing at lint
  * time is that it stays that way: an import of any `@vox-pop/*` package or
  * `apps/*` path here would create a cycle through the build (`build:packages`
- * compiles design-tokens FIRST, before ui/embed-ui/shared exist).
+ * compiles design-tokens FIRST, before ui/brand-ui/shared exist).
  *
  * `tailwindcss` is the only legitimate outside import, and it is type-only.
  */

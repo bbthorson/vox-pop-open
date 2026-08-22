@@ -26,9 +26,9 @@ export default defineConfig({
          * creator's site loads on every page view; React + react-dom was 60 kB
          * gzip of the 127 kB total, for `useState`/`useEffect`/`useRef`/
          * `useCallback` and nothing else (the React 19 surface — Actions,
-         * `use()`, RSC — is entirely unused here and in @vox-pop/embed-ui).
+         * `use()`, RSC — is entirely unused here and in @vox-pop/brand-ui).
          *
-         * Scoped to THIS app deliberately. `@vox-pop/embed-ui` keeps its React
+         * Scoped to THIS app deliberately. `@vox-pop/brand-ui` keeps its React
          * peer dependency and apps/web + apps/public keep real React; the alias
          * only rewrites what goes into this bundle, so nothing about the shared
          * package changes.

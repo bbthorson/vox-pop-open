@@ -89,18 +89,15 @@ apps/web/public/sw.js
 # but a few real artifacts live there. The `/*` form is required so the
 # `!` allow-list entries can re-include specific files — `!` doesn't work
 # under a directory excluded with a bare `/scripts` pattern.
+#
+# ⚠️ A new script here is INVISIBLE to git until it is allow-listed below.
+# `git add` will appear to succeed and the file will simply never be committed.
+# Nine entries pruned 2026-08-22 for files that no longer exist (the retired
+# public-core mirror, one-shot Firestore migrations, the Firestore index diff).
 /scripts/*
-!/scripts/sync-public-core.sh
-!/scripts/migrate-reply-notes-to-enrichments.ts
-!/scripts/migrate-reply-ai-fields-to-enrichments.ts
-!/scripts/migrate-crm-notes-to-enrichments.ts
-!/scripts/migrate-app-did-and-author.ts
-!/scripts/nuke-legacy-content.ts
-!/scripts/revoke-audio-download-tokens.ts
-!/scripts/backfill-reply-transcription.ts
 !/scripts/preflight.mjs
 !/scripts/check-markdown-links.mjs
-!/scripts/check-firestore-index-diff.mjs
+!/scripts/check-doc-freshness.mjs
 !/scripts/grant-tier.mjs
 # Migration tooling for the telephony origin move — repoints the webhook URLs
 # Twilio stores per number. Must be tracked: it is the only record of how that
@@ -134,7 +131,7 @@ gha-creds-*.json
 # Stream 4 E2.)
 packages/shared/dist/
 packages/design-tokens/dist/
-packages/embed-ui/dist/
+packages/brand-ui/dist/
 packages/ui/dist/
 packages/hosted/dist/
 functions/scripts/test-output*

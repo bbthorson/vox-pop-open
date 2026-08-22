@@ -29,7 +29,7 @@
   layer: client
   surfaces:
     - apps/public/src/components/public/PublicPrompt.tsx
-    - packages/embed-ui/src/components/RecordingContent.tsx
+    - packages/brand-ui/src/components/RecordingContent.tsx
     - apps/vox-pop-api/src/adapters/inbound/rest/audio-upload.ts
   status: shipped
   paid: false

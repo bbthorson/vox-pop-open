@@ -15,7 +15,7 @@ interface PromptCardProps {
     /**
      * App name shown in the CTA copy (`Reply on {appName} →`). Defaults
      * to "Vox Pop" — apps/web overrides with `APP_CONFIG.NAME` (which is
-     * also "Vox Pop" today, but routed through the prop so embed-ui
+     * also "Vox Pop" today, but routed through the prop so brand-ui
      * doesn't have to import apps/web's config).
      */
     appName?: string;

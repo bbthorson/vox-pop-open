@@ -416,6 +416,17 @@ describe('the admin console hostname binding', () => {
             expect(res.headers.get('x-middleware-rewrite')).toContain('/admin');
         });
 
+        it('serves /login on the admin host rather than rewriting it', async () => {
+            // The console's only door. Its layout answers notFound() to
+            // non-admins rather than bouncing them to a sign-in page (§ 3.5),
+            // so the operator navigates here directly — and the ceremony has to
+            // run on THIS origin, because session cookies are host-only.
+            // Rewritten, it would resolve to a (admin)/admin/login that does
+            // not exist.
+            const res = await middleware(request('/login', {}, undefined, ADMIN_HOST));
+            expect(res.headers.get('x-middleware-rewrite')).toBeNull();
+        });
+
         it('still denies framing on the console', async () => {
             const res = await middleware(request('/', {}, undefined, ADMIN_HOST));
             expect(res.headers.get('X-Frame-Options')).toBe('DENY');

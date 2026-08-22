@@ -343,7 +343,7 @@ When set, the player claims the global `navigator.mediaSession` on play — popu
 
 Because MediaSession is a browser-global singleton, `AudioPlayer` uses a module-scoped `currentMediaSessionOwner` token: whichever instance most recently emitted `play` becomes the owner, and previous owners check ownership via identity comparison before mirroring state. Cleanup on unmount only clears the global if this instance is still the owner — otherwise it would stomp on whatever player took over.
 
-`ListenDot` (`@vox-pop/embed-ui`) accepts the **same** `mediaSession` prop shape, backed by a plain `HTMLAudioElement` instead of WaveSurfer, and uses the same owner-token pattern. The dashboard reply detail (`ReplyDetailPanel`) drives lockscreen controls through the listen-dot's `mediaSession`, not `AudioPlayer`.
+`ListenDot` (`@vox-pop/brand-ui`) accepts the **same** `mediaSession` prop shape, backed by a plain `HTMLAudioElement` instead of WaveSurfer, and uses the same owner-token pattern. The dashboard reply detail (`ReplyDetailPanel`) drives lockscreen controls through the listen-dot's `mediaSession`, not `AudioPlayer`.
 
 When adding a new playback surface, pass a `mediaSession` prop with a meaningful `title` (the user-visible label on the lockscreen) and `artist` (typically the speaker or "Vox Pop reply" / "Vox Pop prompt").
 

@@ -305,8 +305,8 @@ export type ReplyRecord = z.infer<typeof ReplyRecordSchema>;
  * Reply Enrichment Record. Per-reply CRM data owned by the prompt-author
  * (the "viewer" with read/write access). Stored at
  * `enrichments/replies/{replyId}` — a separate namespace from the canonical
- * `replies/{replyId}` so self-hosters running just core-api see clean
- * records without phantom CRM fields. See specs/data-separation.md § 3.
+ * `replies/{replyId}` so a self-hoster running only the canonical platform
+ * sees clean records without phantom CRM fields. See specs/data-separation.md § 3.
  *
  * `id` matches the parent reply's id by convention (same doc id, sibling
  * collection space).
@@ -363,12 +363,16 @@ export type ReplyEnrichmentRecord = z.infer<typeof ReplyEnrichmentRecordSchema>;
  * tier-2 namespace (`enrichments/replies/items/{id}`), but `id` is now an
  * Antiphony **post id** (the `at://` uri's last path segment — see
  * `postIdFromUri` in `apps/vox-pop-api/src/lib/reply-creation.ts`), not the
- * legacy Firestore `replyId`. The two schemas coexist deliberately: the
- * legacy one keeps serving the still-live `apps/core-api` pipeline
- * (`functions/src/triggers/replies.ts::transcribeAndScore`) against the old
- * `replies/{id}` collection until F7 retires it; this one is where a rebuilt
- * producer writes once F4's consumer-location/infra decisions are made
- * (see `specs/stream4-forward-plan.md` § Open decisions).
+ * legacy `replyId`.
+ *
+ * ⚠️ **The reason these two coexisted no longer holds.** This comment used to
+ * say the legacy schema "keeps serving the still-live core-api pipeline
+ * (`functions/src/triggers/replies.ts::transcribeAndScore`)". Both are gone —
+ * core-api in Stream 4 E2, `functions/` on 2026-08-15 — and as of 2026-08-22
+ * `ReplyEnrichmentRecordSchema` has no importer anywhere in the workspace
+ * outside its own definition. It is a deletion candidate, left in place here
+ * because removing an exported schema from a shared package is a decision to
+ * take deliberately rather than as a side effect of a docs pass.
  *
  * **Deliberately narrower than the legacy record — reshaped, not folded
  * verbatim.** Carries only the core AI cluster (the actual Gemini output)

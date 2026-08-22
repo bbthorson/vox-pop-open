@@ -96,7 +96,7 @@ export function RecordingContent({
     // seeds the parent's recordPhase without waiting for the next phase change.
     useEffect(() => {
         onPhaseChange?.(phase);
-        // Mount-only: deps intentionally empty. embed-ui's ESLint config doesn't
+        // Mount-only: deps intentionally empty. brand-ui's ESLint config doesn't
         // enforce react-hooks/exhaustive-deps, so we use a prose note rather than
         // a disable directive (a directive for an unregistered rule errors under
         // flat config). Same convention as ReplyDot.

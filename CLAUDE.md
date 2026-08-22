@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Vox Pop is an engagement and productivity tool for content creators and podcasters. It enables creators to capture high-quality audio responses from their audience.
 
 **Tech Stack:**
-*   **App API (BFF):** Hono (`apps/vox-pop-api`) on Cloud Run; serves `/api/v1/*` for apps/web RSC + apps/public + apps/embed + apps/telephony. It's the **app-layer composition service**: it owns Vox Pop app data (connectors, orgs, screening, notifications, per-post/per-reply app-enrichment) in Firebase, and calls the **Antiphony platform** (`api.antiphony.dev`) over HTTP for the canonical audio posts/replies/audio blobs. Spec: `specs/archive/vox-pop-bff.md`.
+*   **App API (BFF):** Hono (`apps/vox-pop-api`) as a **Cloudflare Worker** (`main: src/worker.ts`, `apps/vox-pop-api/wrangler.jsonc` — there is no Dockerfile and no Cloud Run service); serves `/api/v1/*` for apps/web RSC + apps/public + apps/embed + apps/telephony. It's the **app-layer composition service**: it owns Vox Pop app data (connectors, orgs, screening, notifications, per-post/per-reply app-enrichment) in **Neon Postgres**, and calls the **Antiphony platform** (`api.antiphony.dev`) over HTTP for the canonical audio posts/replies/audio blobs. Spec: `specs/archive/vox-pop-bff.md`.
     *   **⚠️ `apps/core-api` + `packages/core` were DELETED in Stream 4 E2 (2026-07-14).** The open-core protocol/platform lives in the standalone [`bbthorson/antiphony`](https://github.com/bbthorson/antiphony) repo (deployed at `api.antiphony.dev`; `@antiphony/shared` published on npm) — **that repo is authoritative** for protocol/lexicon/platform work. Nothing in *this* repo calls the old `vox-pop-core-api` backend anymore, and the deployed backend has been **deleted in Firebase** — the ops decommission is complete.
 *   **Frontend (Web):** Next.js (App Router), React, Tailwind CSS, Shadcn/UI (`apps/web`). Pure HTTP client of the BFF via `serverProxy` (RSC, `VOXPOP_API_BASE_URL`) and `authenticatedApi` (browser, `NEXT_PUBLIC_VOXPOP_API_BASE_URL`).
 *   **BFF client (`packages/bff-client`, `@vox-pop/bff-client`):** the web tier's shared HTTP plumbing — `serverProxy` (RSC), the browser `client`, jose session verification, wire→view adapters, and the route helpers apps/web's remaining same-origin routes use. A **library, never deployed**; consumed from source by `apps/web`, `apps/public`, and `packages/web-auth`. Not to be confused with `@vox-pop/api` (`apps/vox-pop-api`), which is the deployed BFF this package *calls* — one is the server, one is the client. Renamed from `@vox-pop/web-api` on 2026-08-14 because that name read like a second API.
@@ -15,7 +15,7 @@ Vox Pop is an engagement and productivity tool for content creators and podcaste
 *   **Backend services:** **Neon Postgres** for app data, **Cloudflare R2** for blobs, **FCM** for push. Firebase is gone from the BFF — `firebase-admin` is banned by ESLint and does not run on workerd. **No Cloud Functions** either (`functions/` was deleted 2026-08-15).
 *   **AI:** Gemini 3.1 Flash (`gemini-3.1-flash-lite-preview`, overridable via `GEMINI_MODEL`) in the Hono BFF (`apps/vox-pop-api`). Handles sentiment analysis, AI summaries, energy/engagement scoring, and tagging — **not transcription.** *Antiphony provides transcription as a service* (its `transcribe` stage, on an ElevenLabs adapter); the BFF opts a post in, reads `embed.transcript`, and scores it. See the boundary rule under Architecture.
 *   **Testing:** Vitest, Playwright.
-*   **Operations:** pino (`apps/vox-pop-api`); Winston (`apps/web` — migrating to pino). Firestore-backed rate limiting.
+*   **Operations:** pino (`apps/vox-pop-api`); Winston (`apps/web` — migrating to pino). Postgres-backed rate limiting (`apps/vox-pop-api/src/adapters/outbound/postgres/rate-limit-store.ts`).
 *   **Validation:** Zod — shared schemas in `packages/shared` (`@vox-pop/shared`: records, views, request codecs) consumed by the BFF, web, and functions. Not to be confused with the upstream `@antiphony/shared` on npm, which is the platform's protocol contract only; this workspace package was renamed off that name so the two can coexist.
 
 ---
@@ -71,7 +71,7 @@ npm run seed:dev -w @vox-pop/api                # migrate + seed the local dev d
 | Tier | Deployable | Role |
 |------|-----------|------|
 | **Platform** | Antiphony (`api.antiphony.dev`, **separate repo** `bbthorson/antiphony`) | Canonical audio posts/replies/blobs, the atproto lexicon layer. Called by the BFF over HTTP. Not in this repo. |
-| **App API (BFF)** | `apps/vox-pop-api/` (Hono on Cloud Run) | App-layer composition: owns Vox Pop app data + app-enrichment in Firebase, fronts the platform for canonical records. The single API origin for every client below. |
+| **App API (BFF)** | `apps/vox-pop-api/` (Hono on a **Cloudflare Worker**) | App-layer composition: owns Vox Pop app data + app-enrichment in **Neon Postgres**, fronts the platform for canonical records. The single API origin for every client below. |
 | **Hosted** | `apps/telephony/` (**Cloudflare Worker**, `telephony.voxpop.audio`) | The SIP/telephony channel adapter. Its Cloud Run service was **deleted 2026-08-19** — the Worker is the only thing Twilio reaches, and there is no rollback deployable. **`functions/` is gone** (deleted 2026-08-15); AI enrichment runs pull-first inside the BFF, and there are no Firestore triggers left. **`apps/audio-rendition/` is gone too** — the ffmpeg transcoder moved to Antiphony, which serves mp3 renditions from its own audio route; nothing in this repo transcodes any more. |
 | **Clients** | `apps/web/`, `apps/public/` (absorbed the former `apps/marketing/` in #791), `apps/embed/`, `apps/mobile/` (Phase-0 scaffold) | UI surfaces; pure HTTP consumers of the BFF. |
 
@@ -115,20 +115,23 @@ apps/vox-pop-api/src/
   adapters/
     inbound/rest/        # Hono route handlers — one file per resource group
                          #   (e.g. users-me.ts, prompts.ts, replies.ts, system-*.ts)
-    outbound/firebase/   # Firebase-wired bindings (app data + app-enrichment)
+    outbound/postgres/   # Neon-wired bindings (app data + app-enrichment, rate limits)
+    outbound/r2/         # Cloudflare R2 blob storage
+    outbound/fcm/        # push
+    outbound/memory/     # in-memory fakes used by the test suite
   lib/                   # antiphony-client (HTTP to the platform), auth, idempotency,
                          #   composed-reply-view, prompt-ownership, error-envelope, …
   middleware/            # Hono middleware (auth, rate-limit, request-id)
 packages/hosted/         # App-layer domain services (organizations, screening, …)
 packages/shared/         # @vox-pop/shared — schemas mirroring the platform + app layer
-  types/records.ts       # Raw Firestore / lexicon document shapes
+  types/records.ts       # Raw persisted / lexicon document shapes
   types/views.ts         # Hydrated client-facing shapes
   api-codecs.ts          # Zod request/response validation schemas
 ```
 
 App-layer changes go here; canonical protocol/lexicon/platform changes go in the
-`bbthorson/antiphony` repo (see the Tech Stack note). `apps/core-api` +
-`packages/core` were deleted in Stream 4 E2.
+`bbthorson/antiphony` repo (see the Tech Stack note) — `apps/core-api` and
+`packages/core` were both deleted in Stream 4 E2.
 
 ### apps/web → BFF Bridge (serverProxy + authenticatedApi)
 
@@ -148,7 +151,7 @@ is on the BFF. See `SAME_ORIGIN_PATHS` in `packages/bff-client/client.ts`.
 
 ### Data Model (Record / View / Enrichment)
 
-- **Records** (`packages/shared/types/records.ts`): Raw Firestore shapes — only user input, timestamps, and owner IDs.
+- **Records** (`packages/shared/types/records.ts`): Raw persisted shapes — only user input, timestamps, and owner IDs.
 - **Views** (`packages/shared/types/views.ts`): Hydrated, client-facing shapes. MUST be produced by `HydrationService.hydratePrompts()` (batched) — never hydrate in loops (N+1 reads).
 - **Enrichment Records** (`*EnrichmentRecord`): Tier-2 derived state at `enrichments/<resource>/items/{id}`. Lifted into the matching View when `includePrivateData` is true (author-tier only).
 
@@ -173,18 +176,18 @@ All API endpoints return one shape (enforced by `vox-pop/no-success-envelope-ext
 { "success": false, "error": { "message": string, "code"?: string }, "requestId": string }
 ```
 
-Use `errorEnvelope(c, ...)` for every error site — never construct error shapes manually. Clients unwrap via `unwrapEnvelope()` in `apps/web/src/lib/api/envelope.ts`.
+Use `errorEnvelope(c, ...)` for every error site — never construct error shapes manually. Clients unwrap via `unwrapEnvelope()` in `packages/bff-client/envelope.ts` (apps/mobile has its own copy at `apps/mobile/src/lib/envelope.ts`).
 
 ### Auth Flow
 
-- **Server-side (RSC):** Session cookie forwarded as `Authorization: Bearer <cookie>` in `serverProxy`. Verified by the BFF via Firebase Admin SDK.
+- **Server-side (RSC):** Session cookie forwarded as `Authorization: Bearer <cookie>` in `serverProxy`. Verified by the BFF's own `sessionVerifier` (`apps/vox-pop-api/src/lib/auth/session-verifier.ts`) — **not** the Firebase Admin SDK, which is banned by ESLint and does not run on workerd.
 - **Client-side:** Get `authenticatedApi` from `useAuthenticatedApi()` (AuthPort). Never construct Bearer headers manually in components — token handling belongs in the transport layer.
-- **AuthPort adapters** live in `apps/web/src/lib/auth/`: `firebase-adapter.ts` (real), `stub-adapter.ts` (unauthenticated routes).
+- **AuthPort adapters** live in `packages/web-auth/lib/auth/`: `session-token-adapter.ts` (the real one — BFF-issued session JWTs), `http-otp-adapter.ts` (responder phone-OTP, used by apps/public), `stub-adapter.ts` (unauthenticated routes). There is **no** Firebase adapter; identity phase 2 retired it.
 - **AppLayout trap:** `AppLayout` renders above `AuthenticatedProviders`, so `useAuthState()` there resolves to the stub adapter (signed-out). Don't call auth hooks in the root layout.
 
 ### Rate Limiting
 
-Shared Firestore-backed presets:
+Shared Postgres-backed presets:
 - **BFF (`apps/vox-pop-api`)**: `rateLimit(RATE_LIMITS.<preset>)` as Hono middleware per-route.
 - **apps/web same-origin routes**: `rateLimit(req, RATE_LIMITS.<preset>)` wrapping the Next.js handler (delegates to the BFF's `/api/v1/system/rate-limit/check`).
 
@@ -212,7 +215,7 @@ Read these architectural and setup documents to understand different parts of th
 ### 1. Active Codebase Architecture (What is true today)
 *   **System Boundaries & Topology:** Read `specs/architecture.md`
 *   **Three-Tier Data Separation:** Read `specs/data-separation.md`
-*   **Database & Firestore Model:** Read `specs/data-model.md`
+*   **Database Model:** Read `specs/data-model.md`
 *   **Authentication & Identity**: Read `specs/auth-architecture.md`
 *   **System API (internal `/api/v1/system/*` callbacks):** Read `docs/system-api.md`
 *   **Audio Pipeline (record -> upload -> AI)**: Read `specs/audio-pipeline.md`
@@ -249,6 +252,13 @@ Read these architectural and setup documents to understand different parts of th
 *   **Feature Catalog (what exists, where, and what's paid)**: Read `docs/features.yaml`, and `docs/features/<id>.md` for any gated one
 *   **Feature Gate Policy (what earns a gate, how to build one)**: Read `docs/feature-gates.md`
 *   **Tech Debt & Drift Registry**: Read `docs/tech-debt.md`
+*   **Custom ESLint rules (`eslint-rules/`)**: the repo's own enforcement — `no-success-envelope-extras`
+    and `require-success-envelope` (the response envelope), `no-firebase-data-access` (keeps
+    `firebase-admin` out), `prefer-https-url` (no bare `z.string().url()`), `no-hardcoded-colors` +
+    `no-arbitrary-font-size` (design tokens), `use-create-app-route`. Each rule has a sibling
+    `.test.mjs`; read the rule before working around it.
+*   **`infra/`**: deployed infrastructure that is not an app — currently `infra/did-web/`, the
+    `.well-known/did.json` document backing the app DID. See `infra/did-web/README.md`.
 *   **UX/UI Audit — apps/web inbox (July 2026, open findings)**: Read `docs/ux-audit-2026-07.md`
 *   **UI/UX Audit — apps/public capture surface (July 2026, open findings)**: Read `docs/ux-audit-apps-public-2026-07.md`
 
