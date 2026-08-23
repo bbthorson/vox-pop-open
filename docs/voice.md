@@ -13,7 +13,10 @@ way. Scope: everything under `apps/public` marketing (`/`, `/pricing`,
 microcopy in `apps/web` is a different job and is not governed here.
 
 Pairs with [`design-system-public.md`](../specs/design-system-public.md), which
-governs how the marketing surface *looks*. The two were decided together: the
+governs how the marketing surface *looks*, and with
+[`positioning.md`](../specs/positioning.md), which decides what each page
+argues and to whom. That doc is the internal model and deliberately not the
+site IA — take the argument from it and the vocabulary from § 3 here. The two were decided together: the
 dense, ruled, artefact-shaped treatments there and the flat declarative register
 here are the same argument made twice.
 
@@ -51,11 +54,26 @@ plain observation survives being read like a weather report. A slogan does not.
 
 ## 2. Nobody is speaking
 
-**No `we`. Ever, in prose.** Not "we built", not "we believe", not "we think a
-call should earn the interruption." The copy is not a person addressing the
-reader; it is a description of how things are and how they should be. The
-moment a narrator appears, the reader starts evaluating the narrator's motives
-— which is exactly the sales dynamic being avoided.
+**No corporate `we`.** Not "we built", not "we believe", not "we think a call
+should earn the interruption." The copy is not a vendor addressing a prospect;
+it is a description of how things are and how they should be. The moment a
+seller appears, the reader starts evaluating the seller's motives — which is
+exactly the sales dynamic being avoided.
+
+### The collective `we` is a different word
+
+*"We collectively decided every phone call could be an emergency, and scammers
+were the first to notice."*
+
+That `we` means **everyone, the reader included** — not the company. It carries
+no commercial interest, so it triggers none of the scepticism the rule above
+exists to prevent. It is a plain observation about the world that happens to
+put the reader inside it, which is often warmer and truer than the same
+sentence written at arm's length.
+
+The test: **could a journalist write this sentence?** If yes, the `we` is
+collective and allowed. If the sentence only makes sense coming from the people
+selling the thing, it is corporate and banned.
 
 Default to third person and definite articles: *the caller*, *the greeting*,
 *a listener*, *the number*.
@@ -104,6 +122,22 @@ Never: connection, engagement, community, conversation (as a mass noun),
 journey, ecosystem, solution, experience, storytelling, the creator economy.
 These are the words a page reaches for when it has nothing specific to say, and
 they are interchangeable between competitors, which makes them worthless.
+
+### Terms of art are not abstractions
+
+`reach`, `engagement`, `eCPM`, `sell-through`, `churn`, `ARPU`, `attestation`,
+`KYC`. These are precise words with agreed meanings inside a particular trade,
+and they are the words the reader already thinks in. They are exempt from the
+ban above.
+
+What is banned is the *undefined* abstraction — `connection`, `journey`,
+`community`, `experience` — which sounds like a term of art and means nothing
+in particular. The difference is whether two practitioners would agree on what
+it denotes.
+
+Use the buyer's vocabulary on the buyer's page. `Engagement depth` belongs on a
+page read by someone who sells advertising. It does not belong on a page read
+by someone deciding whether to answer their phone.
 
 **`creators` is not a word for people.** It is a market-segment label, and
 using it tells the reader they are being addressed as a segment. Say
@@ -319,3 +353,58 @@ Where a range of outcomes is the point, put the range in the artefact rather
 than the headline. The hero's `Use` column lists `aired` next to `filed` for
 exactly that reason: it shows that not publishing is a first-class ending,
 which saves any sentence from having to claim it.
+
+---
+
+## 10. Two registers, not one
+
+The first nine sections describe a single flat declarative voice. That is right
+for three of the four audiences and wrong for the fourth, and shipping one
+setting everywhere would make the page about calling your mother sound like the
+carrier deck.
+
+**Warm** and **cool** are the same voice at different temperatures. Both still
+state the situation, then how it should be. Both still ban adjective stacks,
+superlatives and pain agitation. What changes is who is in the sentence.
+
+| | Cool | Warm |
+| --- | --- | --- |
+| **Pages** | producer, network, carrier | the individual |
+| **Pronouns** | none | collective `we`, direct `you` |
+| **Antagonist** | none named | named plainly (scammers) |
+| **Stakes** | professional — a number, a rate card, a subscriber base | personal — the people someone actually wants to hear from |
+| **Verbs** | describe, arrive, resolve | guard, answer, take back |
+| **Vocabulary** | the trade's terms of art | plain words only |
+
+Cool, on the producer page:
+
+> Downloads demonstrate reach. A voice reply proves depth, and arrives with a
+> verified person attached.
+
+Warm, on the individual page:
+
+> We all agreed a phone call might be an emergency. Scammers noticed first.
+> The most intimate line anyone has should not be the one they dread.
+
+Same structure, same discipline, different temperature. The warm register is
+not permission to be soft: "Scammers noticed first" is drier than anything on
+the cool pages. It is permission to have people in the sentence.
+
+### Concede before you rank
+
+Across both registers, and the most transferable pattern in this document:
+
+> ~~A download says a file was fetched. It does not say a person listened.~~
+>
+> Downloads demonstrate reach. A voice reply proves depth.
+
+The first wins by negation and reads as a gotcha. It tells someone whose whole
+business is priced on downloads that their number is worthless, which is both
+untrue and a bad way to open. The second **grants the incumbent its real value**
+— reach is a genuine thing downloads measure — and then names what it cannot
+reach. The ranking does the persuading, and the reader does not have to be
+wrong to agree.
+
+Two parallel positive assertions beat one assertion plus a denial. Watch the
+verbs: *demonstrate* and *prove* are a deliberate ladder, and the sentence
+would collapse if both were the same word.

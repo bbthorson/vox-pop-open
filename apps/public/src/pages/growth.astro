@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import { marketingCopy } from '@/content/landingCopy';
 import { getOrgPlans } from '@/content/plans';
-import { Target, Users, BarChart3, Database, ArrowRight, Check, Clock } from 'lucide-react';
+import { Target, Users, Database, ArrowRight, Check, Clock } from 'lucide-react';
 
 const { growth } = marketingCopy;
 const orgPlans = getOrgPlans();
@@ -18,22 +18,21 @@ const businessPlan = orgPlans.find(p => p.id === 'business');
 
 <MarketingLayout title="For Networks | Vox Pop" description="An RSS feed reports a number. It does not report a person. Every rate card in podcasting is priced off downloads, which is the weakest number in advertising.">
   <Section className="py-20 md:py-32">
-    <Container size="lg" className="text-center">
-      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-sm font-medium mb-8">
-        <BarChart3 className="h-4 w-4" />
-        {growth.hero.badge}
-      </div>
+    <Container size="lg">
+      <p class="mb-4 font-mono text-2xs uppercase tracking-[0.16em] text-primary">{growth.hero.badge}</p>
 
-      <h1 class="text-4xl md:text-5xl lg:text-6xl font-bold text-foreground mb-6 max-w-4xl mx-auto tracking-tight font-heading">
+      <h1 class="font-heading text-3xl md:text-4xl lg:text-5xl font-bold text-foreground max-w-4xl tracking-editorial" style="text-wrap: balance">
         {growth.hero.headline}{' '}
         <span class="text-muted-foreground">{growth.hero.headlineFaded}</span>
       </h1>
 
-      <p class="text-xl text-muted-foreground mb-10 max-w-2xl mx-auto leading-relaxed">
-        {growth.hero.subheadline}
-      </p>
+      <div class="mt-6 border-t-2 border-ink-strong pt-5">
+        <p class="max-w-prose text-base md:text-lg text-muted-foreground leading-relaxed">
+          {growth.hero.subheadline}
+        </p>
+      </div>
 
-      <div class="flex flex-col sm:flex-row gap-4 justify-center">
+      <div class="mt-7 flex flex-col sm:flex-row gap-4">
         <a
           href={`mailto:${APP_CONFIG.SALES_EMAIL}`}
           class={cn(buttonVariants({ size: 'lg' }), 'h-12 px-8 text-lg')}
@@ -73,11 +72,11 @@ const businessPlan = orgPlans.find(p => p.id === 'business');
 
   {businessPlan && (
     <Section border>
-      <Container size="md">
-        <h2 class="text-3xl font-bold text-center mb-4 text-foreground font-heading">
+      <Container size="lg">
+        <h2 class="font-heading text-2xl md:text-3xl font-bold tracking-editorial text-foreground">
           Built for more than one person
         </h2>
-        <p class="text-center text-muted-foreground mb-12 max-w-xl mx-auto">
+        <p class="mt-2 mb-8 max-w-prose text-muted-foreground">
           Everything on an individual account, plus what a slate of shows needs to share one.
         </p>
         <div class="grid sm:grid-cols-2 gap-4 max-w-2xl mx-auto">
@@ -101,7 +100,7 @@ const businessPlan = orgPlans.find(p => p.id === 'business');
               </div>
             ))}
         </div>
-        <div class="text-center mt-8">
+        <div class="mt-8">
           <a href="/pricing" class={buttonVariants({ variant: 'outline' })}>
             View all plans
             <ArrowRight className="ml-2 h-4 w-4" />
@@ -112,9 +111,9 @@ const businessPlan = orgPlans.find(p => p.id === 'business');
   )}
 
   <Section variant="muted" border>
-    <Container size="sm" className="text-center">
-      <h2 class="text-3xl font-bold mb-4 text-foreground font-heading">{growth.cta.headline}</h2>
-      <p class="text-lg text-muted-foreground mb-8">{growth.cta.subheadline}</p>
+    <Container size="lg">
+      <h2 class="font-heading text-2xl md:text-3xl font-bold tracking-editorial text-foreground border-t-2 border-ink-strong pt-6">{growth.cta.headline}</h2>
+      <p class="mt-2 mb-7 max-w-prose text-muted-foreground">{growth.cta.subheadline}</p>
       <a
         href={`mailto:${APP_CONFIG.SALES_EMAIL}`}
         class={cn(buttonVariants({ size: 'lg' }), 'px-10 h-14 text-lg')}

@@ -46,7 +46,12 @@ const FEATURES = {
     basicCrm: f('Basic listener CRM'),
     audioPlayback: f('Audio playback & raw download'),
     publicProfile: f('Public profile page'),
-    dedicatedPhone: f('Dedicated phone hotline', 'Twilio dial-in number (includes 500 call mins/mo) for listeners to call or text'),
+    // A number carries a real recurring cost, so on the free tier it is bought
+    // separately, per number. Creator Pro includes one — the tier is built
+    // around the hotline, and making people buy the headline feature on top of
+    // the plan would be its own kind of dishonesty. Additional numbers are
+    // separate on every tier.
+    dedicatedPhone: f('Dedicated phone hotline', 'A dial-in number for listeners to call or text. One included with Creator Pro; additional numbers, and numbers on the free tier, are charged separately'),
     smsReplyBack: f('SMS reply-back from dashboard', 'Send up to 200 text replies per month straight from your inbox'),
     audioDenoising: f('Studio-quality audio denoising', 'Clean up background noise and room echo via Antiphony pipeline'),
     aiSummaries: f('AI response summaries & quotes', 'Automatic AI summarization, key quote extraction, and sentiment insights'),
@@ -78,10 +83,20 @@ const PLANS: Plan[] = [
     {
         id: 'free',
         track: 'individual',
-        name: 'Free',
-        tagline: 'Get started collecting listener voices',
+        // Named for the rung, not the price — the ladder reads Hobby → Creator
+        // Pro, which is one buyer at two levels of seriousness rather than two
+        // audiences (specs/positioning.md § 4). The `FREE` badge and the "$0"
+        // in the price slot carry the cost; the name carries the posture.
+        //
+        // `id` stays `free`: it is a tier identifier read by the BFF's
+        // require-tier middleware, apps/telephony and docs/features.yaml.
+        // Renaming the display name is copy; renaming the tier is gating.
+        name: 'Hobby',
+        // No `period`. It read "forever", which is a promise about a retention
+        // and pricing policy nobody has decided — see specs/positioning.md § 7.
+        // "$0" on its own says everything true and nothing that is not.
+        tagline: 'One person, one show, no budget',
         price: '$0',
-        period: 'forever',
         isCurrent: true,
         badge: 'FREE',
         cta: 'Get Started Free',
@@ -100,7 +115,7 @@ const PLANS: Plan[] = [
         id: 'creator_pro',
         track: 'individual',
         name: 'Creator Pro',
-        tagline: 'Hotline, AI curation & studio audio for serious creators',
+        tagline: 'For when a show stops being a hobby',
         // Not yet purchasable — no price, no signup link. The hotline this tier
         // is built around still has provisioning disabled server-side
         // (`TELEPHONY_DEDICATED_NUMBERS_ENABLED`), and there is no billing, so
@@ -135,10 +150,12 @@ const PLANS: Plan[] = [
         track: 'organization',
         name: 'Business & Networks',
         tagline: 'For teams, multi-show networks, and media brands',
-        price: '$49',
-        monthlyPrice: '$49',
-        annualPrice: '$39',
-        period: 'month',
+        // Was $49/mo with a live-looking price. Nothing is purchasable yet, so
+        // showing a price advertised a transaction that cannot happen. The
+        // mailto CTA stays live because booking a call IS available — only the
+        // price slot changes (see the `comingSoon` docblock above).
+        price: null,
+        comingSoon: true,
         badge: 'FOR TEAMS',
         cta: 'Book a call',
         ctaHref: `mailto:${APP_CONFIG.SALES_EMAIL}`,
@@ -150,16 +167,21 @@ const PLANS: Plan[] = [
             included(FEATURES.basicCrm),
             included(FEATURES.audioPlayback),
             included(FEATURES.publicProfile),
-            included(FEATURES.dedicatedPhone),
-            included(FEATURES.smsReplyBack),
-            included(FEATURES.audioDenoising),
-            included(FEATURES.aiSummaries),
-            included(FEATURES.customWidgetThemes),
-            included(FEATURES.csvExport),
-            included(FEATURES.adIntegrations),
-            included(FEATURES.teamMembers),
-            included(FEATURES.sharedInbox),
-            included(FEATURES.orgBranding),
+            // Everything below is unbuilt. These read `included` while the tier
+            // showed a price, which is the same overstatement twice: a plan you
+            // could not buy, listing features that do not exist. `orgs` ships
+            // as a container with nothing scoped by it, so the team features
+            // are design-stage too.
+            comingSoon(FEATURES.dedicatedPhone),
+            comingSoon(FEATURES.smsReplyBack),
+            comingSoon(FEATURES.audioDenoising),
+            comingSoon(FEATURES.aiSummaries),
+            comingSoon(FEATURES.customWidgetThemes),
+            comingSoon(FEATURES.csvExport),
+            comingSoon(FEATURES.adIntegrations),
+            comingSoon(FEATURES.teamMembers),
+            comingSoon(FEATURES.sharedInbox),
+            comingSoon(FEATURES.orgBranding),
             comingSoon(FEATURES.rolePermissions),
             comingSoon(FEATURES.apiAccess),
         ],

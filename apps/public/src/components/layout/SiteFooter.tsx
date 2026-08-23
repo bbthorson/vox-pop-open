@@ -7,8 +7,10 @@ const footerColumns: { title: string; links: FooterLink[] }[] = [
   {
     title: 'Product',
     links: [
-      { label: 'For Creators', href: '/' },
-      { label: 'For Networks', href: '/growth' },
+      // Kept in step with NAV_LINKS in SiteHeader — the two drifted here, which
+      // is how "For Creators" survived a rename it was supposed to be part of.
+      { label: 'For podcasters', href: '/' },
+      { label: 'For networks', href: '/growth' },
       { label: 'Pricing', href: '/pricing' },
       { label: 'Help', href: '/help' },
     ],

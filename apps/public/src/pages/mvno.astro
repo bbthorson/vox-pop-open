@@ -26,22 +26,21 @@ const { mvno } = marketingCopy;
   description="Everyone needs a phone plan, and everyone needs someone to vouch for who they are. Those have been the same company all along. Voicemail is where it starts."
 >
   <Section className="py-20 md:py-32">
-    <Container size="lg" className="text-center">
-      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-sm font-medium mb-8">
-        <Signal className="h-4 w-4" />
-        {mvno.hero.badge}
-      </div>
+    <Container size="lg">
+      <p class="mb-4 font-mono text-2xs uppercase tracking-[0.16em] text-primary">{mvno.hero.badge}</p>
 
-      <h1 class="text-3xl md:text-4xl lg:text-5xl font-bold text-foreground mb-6 max-w-4xl mx-auto tracking-editorial font-heading" style="text-wrap: balance">
+      <h1 class="font-heading text-3xl md:text-4xl lg:text-5xl font-bold text-foreground max-w-4xl tracking-editorial" style="text-wrap: balance">
         {mvno.hero.headline}{' '}
         <span class="text-muted-foreground">{mvno.hero.headlineFaded}</span>
       </h1>
 
-      <p class="text-xl text-muted-foreground mb-10 max-w-2xl mx-auto leading-relaxed">
-        {mvno.hero.subheadline}
-      </p>
+      <div class="mt-6 border-t-2 border-ink-strong pt-5">
+        <p class="max-w-prose text-base md:text-lg text-muted-foreground leading-relaxed">
+          {mvno.hero.subheadline}
+        </p>
+      </div>
 
-      <div class="flex flex-col sm:flex-row gap-4 justify-center">
+      <div class="mt-7 flex flex-col sm:flex-row gap-4">
         <a
           href={`mailto:${APP_CONFIG.SALES_EMAIL}`}
           class={cn(buttonVariants({ size: 'lg' }), 'h-12 px-8 text-lg')}
@@ -80,11 +79,12 @@ const { mvno } = marketingCopy;
   </Section>
 
   <Section border>
-    <Container size="md">
-      <h2 class="text-3xl font-bold text-center mb-4 text-foreground font-heading">
+    <Container size="lg">
+      <p class="mb-2 font-mono text-2xs uppercase tracking-[0.16em] text-primary">The integration</p>
+      <h2 class="font-heading text-2xl md:text-3xl font-bold tracking-editorial text-foreground">
         {mvno.integration.title}
       </h2>
-      <p class="text-center text-muted-foreground mb-12 max-w-xl mx-auto">
+      <p class="mt-2 mb-8 max-w-prose text-muted-foreground">
         {mvno.integration.subtitle}
       </p>
 
@@ -104,9 +104,9 @@ const { mvno } = marketingCopy;
   </Section>
 
   <Section variant="muted" border>
-    <Container size="sm" className="text-center">
-      <h2 class="text-3xl font-bold mb-4 text-foreground font-heading">{mvno.cta.headline}</h2>
-      <p class="text-lg text-muted-foreground mb-8">{mvno.cta.subheadline}</p>
+    <Container size="lg">
+      <h2 class="font-heading text-2xl md:text-3xl font-bold tracking-editorial text-foreground border-t-2 border-ink-strong pt-6">{mvno.cta.headline}</h2>
+      <p class="mt-2 mb-7 max-w-prose text-muted-foreground">{mvno.cta.subheadline}</p>
       <a
         href={`mailto:${APP_CONFIG.SALES_EMAIL}`}
         class={cn(buttonVariants({ size: 'lg' }), 'px-10 h-14 text-lg')}

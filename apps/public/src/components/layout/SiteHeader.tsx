@@ -52,9 +52,17 @@ import { PublicPageHeaderAction } from '@/components/public/PublicPromptHeaderAc
  */
 type SiteHeaderVariant = 'marketing' | 'public';
 
+/**
+ * The two public levels of specs/positioning.md — the user level at the apex,
+ * the space level at /growth. The PDS level (/mvno) stays out of the nav on
+ * purpose: it is a business-development conversation, not a signup.
+ *
+ * "For Creators" became "For podcasters" because `creators` is a
+ * market-segment label rather than a word for people — docs/voice.md § 3.
+ */
 const NAV_LINKS = [
-  { label: 'For Creators', href: '/' },
-  { label: 'For Networks', href: '/growth' },
+  { label: 'For podcasters', href: '/' },
+  { label: 'For networks', href: '/growth' },
   { label: 'Pricing', href: '/pricing' },
   { label: 'Help', href: '/help' },
 ] as const;

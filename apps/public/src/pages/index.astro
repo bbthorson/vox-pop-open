@@ -4,14 +4,17 @@ export const prerender = true;
 import MarketingLayout from '@/layouts/MarketingLayout.astro';
 import { Section } from '@/components/layout/Section';
 import { Container } from '@/components/layout/Container';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import BetaBadge from '@/components/features/landing/BetaBadge';
 import DemoEmbed from '@/components/features/landing/DemoEmbed.astro';
 import ReplyLogHero from '@/components/features/landing/ReplyLogHero.astro';
 import { marketingCopy, replyLogHeroes } from '@/content/landingCopy';
 import { getIndividualPlans } from '@/content/plans';
-import { Mic, Code, FileAudio, Inbox, Users, Share2, Globe, Check, ArrowRight, ChevronDown } from 'lucide-react';
+// Only the two icons that are doing UI work survive. The rest were
+// decoration in rounded squares — design-system-public.md § 7 allows Lucide
+// in small utility contexts only.
+import { ArrowRight, ChevronDown } from 'lucide-react';
 
 const { hero, howItWorks, features, ethos, faq, finalCta } = marketingCopy;
 const individualPlans = getIndividualPlans();
@@ -50,177 +53,158 @@ const individualPlans = getIndividualPlans();
     </Container>
   </Section>
 
-  <!-- How It Works -->
+  <!-- Everything below is the Directory architecture from the Dial Tone study:
+       ruled listings, square plates, a rate table, and a mono meta layer. It
+       replaces the centred-heading / icon-in-rounded-square / feature-card
+       stack, which was the shape the whole exercise set out to leave. -->
+
+  <!-- Three workflows, not three steps of one. -->
   <Section variant="muted" border>
     <Container size="lg">
-      <h2 class="text-3xl md:text-4xl font-bold text-center mb-4 text-foreground font-heading">
-        {howItWorks.title}
-      </h2>
-      <p class="text-center text-muted-foreground mb-12 md:mb-16 max-w-xl mx-auto">
-        {howItWorks.subtitle}
-      </p>
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-12">
+      <div class="mb-8 border-b-2 border-ink-strong pb-3">
+        <p class="font-mono text-2xs uppercase tracking-[0.16em] text-primary mb-2">Three ways in</p>
+        <h2 class="font-heading text-2xl md:text-3xl font-bold tracking-editorial text-foreground">{howItWorks.title}</h2>
+        <p class="mt-2 max-w-prose text-muted-foreground">{howItWorks.subtitle}</p>
+      </div>
+      <div class="grid gap-px border border-rule bg-rule md:grid-cols-3">
         {howItWorks.steps.map((step) => (
-          <div class="flex flex-col items-center text-center">
-            <div class="relative mb-6">
-              <div class="bg-primary/10 text-primary rounded-2xl h-16 w-16 flex items-center justify-center">
-                {step.icon === 'Mic' && <Mic className="h-7 w-7" />}
-                {step.icon === 'Code' && <Code className="h-7 w-7" />}
-                {step.icon === 'FileAudio' && <FileAudio className="h-7 w-7" />}
-              </div>
-              <span class="absolute -top-2 -right-2 text-xs font-bold text-primary bg-background border border-primary/20 rounded-full h-6 w-6 flex items-center justify-center">
-                {step.number}
-              </span>
-            </div>
-            <h3 class="font-semibold text-lg mb-2 text-foreground">{step.title}</h3>
-            <p class="text-muted-foreground text-sm leading-relaxed max-w-xs">{step.description}</p>
+          <div class="flex flex-col gap-2 bg-background p-5">
+            <span class="border-b border-rule pb-2 font-mono text-2xs uppercase tracking-[0.14em] text-primary">{step.number}</span>
+            <h3 class="font-heading font-bold text-foreground">{step.title}</h3>
+            <p class="text-sm leading-relaxed text-muted-foreground">{step.description}</p>
           </div>
         ))}
       </div>
     </Container>
   </Section>
 
-  <!-- Features -->
+  <!-- Features as a listing, not a card grid. -->
   <Section border>
     <Container size="lg">
-      <h2 class="text-3xl md:text-4xl font-bold text-center mb-4 text-foreground font-heading">
-        {features.title}
-      </h2>
-      <p class="text-center text-muted-foreground mb-12 md:mb-16 max-w-2xl mx-auto">
-        {features.subtitle}
-      </p>
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
-        {features.items.map((feature) => (
-          <div class="flex gap-4 p-6 rounded-2xl border border-border bg-card/50">
-            <div class="bg-primary/10 text-primary rounded-xl h-12 w-12 flex items-center justify-center flex-shrink-0">
-              {feature.icon === 'Inbox' && <Inbox className="h-6 w-6" />}
-              {feature.icon === 'Users' && <Users className="h-6 w-6" />}
-              {feature.icon === 'Code' && <Code className="h-6 w-6" />}
-              {feature.icon === 'Share2' && <Share2 className="h-6 w-6" />}
-            </div>
-            <div>
-              <h3 class="font-semibold text-foreground mb-1">{feature.title}</h3>
-              <p class="text-sm text-muted-foreground leading-relaxed">{feature.description}</p>
-            </div>
+      <div class="mb-8 border-b-2 border-ink-strong pb-3">
+        <p class="font-mono text-2xs uppercase tracking-[0.16em] text-primary mb-2">What is included</p>
+        <h2 class="font-heading text-2xl md:text-3xl font-bold tracking-editorial text-foreground">{features.title}</h2>
+        <p class="mt-2 max-w-prose text-muted-foreground">{features.subtitle}</p>
+      </div>
+      <div class="rounded-plate border border-rule bg-surface-raised">
+        {features.items.map((feature, i) => (
+          <div class="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1 border-b border-border p-4 last:border-b-0 md:grid-cols-[auto_16rem_minmax(0,1fr)] md:px-5">
+            <span class="font-mono text-2xs text-primary">{String(i + 1).padStart(2, '0')}</span>
+            <h3 class="font-heading font-bold text-foreground">{feature.title}</h3>
+            <p class="col-start-2 text-sm leading-relaxed text-muted-foreground md:col-start-3">{feature.description}</p>
           </div>
         ))}
       </div>
     </Container>
   </Section>
 
-  <!-- Pricing Preview -->
+  <!-- The ladder as a rate table. Cards implied two products; a rate table
+       shows one product at two rungs, which is what specs/positioning.md § 4
+       says this actually is. Detail lives on /pricing. -->
   <Section variant="muted" border>
     <Container size="lg">
-      <h2 class="text-3xl md:text-4xl font-bold text-center mb-4 text-foreground font-heading">
-        Simple, transparent pricing
-      </h2>
-      <p class="text-center text-muted-foreground mb-12 max-w-xl mx-auto">
-        Start free. Upgrade when you need more.
-      </p>
-      <div class="grid md:grid-cols-2 gap-8 max-w-3xl mx-auto">
-        {individualPlans.map((plan) => {
-          const isFreeTier = plan.id === 'free';
-          const isCreatorPro = plan.id === 'creator_pro';
-          const displayFeatures = isFreeTier
-            ? plan.features.filter(f => f.included)
-            : plan.features.filter(f => !individualPlans[0].features.some(ff => ff.label === f.label));
-
-          return (
-            <div class={cn(
-              'rounded-2xl border-2 p-6 md:p-8 relative overflow-hidden transition-all',
-              isCreatorPro
-                ? 'border-primary shadow-lg shadow-primary/10 bg-gradient-to-b from-primary/5 via-background to-background'
-                : 'border-border bg-card/50'
-            )}>
-              {plan.badge && (
-                <span class={cn(
-                  'inline-block text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded mb-4',
-                  isCreatorPro ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
-                )}>
-                  {plan.badge}
-                </span>
-              )}
-              <h3 class="text-2xl font-bold text-foreground mb-1 font-heading">{plan.name}</h3>
-              <p class="text-sm text-muted-foreground mb-4 leading-relaxed">{plan.tagline}</p>
-              {plan.comingSoon ? (
-                <p class="text-muted-foreground mb-6 font-semibold">Coming Soon</p>
-              ) : plan.price ? (
-                <div class="mb-6 flex items-baseline gap-1">
-                  <span class="text-3xl font-extrabold text-foreground">{plan.price}</span>
-                  {plan.period && <span class="text-muted-foreground text-sm font-medium">/{plan.period}</span>}
-                </div>
-              ) : (
-                <p class="text-muted-foreground mb-6 font-semibold">Custom Pricing</p>
-              )}
-              {!isFreeTier && (
-                <p class="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">Everything in Free, plus:</p>
-              )}
-              <ul class="space-y-2 mb-6">
-                {displayFeatures.map(f => (
-                  <li class="flex items-start gap-2">
-                    <Check className={cn('h-4 w-4 flex-shrink-0 mt-0.5', isCreatorPro ? 'text-primary font-bold' : 'text-foreground')} />
-                    <span class="text-sm text-foreground">{f.label}</span>
-                  </li>
-                ))}
-              </ul>
-              {plan.ctaHref ? (
-                <a
-                  href={plan.ctaHref}
-                  class={cn(buttonVariants({ variant: isCreatorPro ? 'default' : 'outline' }), 'w-full font-semibold')}
-                >{plan.cta}</a>
-              ) : (
-                <Button className="w-full font-semibold" variant="outline" disabled>{plan.cta}</Button>
-              )}
-            </div>
-          );
-        })}
+      <div class="mb-8 border-b-2 border-ink-strong pb-3">
+        <p class="font-mono text-2xs uppercase tracking-[0.16em] text-primary mb-2">Rates</p>
+        <h2 class="font-heading text-2xl md:text-3xl font-bold tracking-editorial text-foreground">One person, or an operation</h2>
+        <p class="mt-2 max-w-prose text-muted-foreground">
+          The whole product as it stands is free. The rung above it is for when a show stops being a hobby — none of it is purchasable yet.
+        </p>
       </div>
-      <p class="text-center mt-8">
-        <a href="/pricing" class="text-sm text-muted-foreground hover:text-foreground transition-colors inline-flex items-center gap-1">
-          View all plans including teams and enterprise
+      <div class="overflow-x-auto rounded-plate border border-rule bg-surface-raised">
+        <table class="w-full border-collapse text-sm">
+          <thead>
+            <tr class="border-b border-ink-strong text-ink-subtle">
+              <th scope="col" class="w-full px-4 py-2 text-left text-2xs font-normal uppercase tracking-[0.14em] sm:w-auto md:px-5">Rung</th>
+              <th scope="col" class="hidden w-full px-4 py-2 text-left text-2xs font-normal uppercase tracking-[0.14em] sm:table-cell md:px-5">For</th>
+              <th scope="col" class="px-4 py-2 text-left text-2xs font-normal uppercase tracking-[0.14em] md:px-5">Price</th>
+              <th scope="col" class="px-4 py-2 text-left text-2xs font-normal uppercase tracking-[0.14em] md:px-5">State</th>
+            </tr>
+          </thead>
+          <tbody>
+            {individualPlans.map((plan) => (
+              <tr class="border-b border-border last:border-b-0">
+                <td class="whitespace-nowrap px-4 py-3 font-heading font-bold text-foreground md:px-5">{plan.name}</td>
+                <td class="hidden px-4 py-3 text-muted-foreground sm:table-cell md:px-5">{plan.tagline}</td>
+                <td class="whitespace-nowrap px-4 py-3 font-mono tabular-nums text-foreground md:px-5">{plan.price ?? '—'}</td>
+                <td class="px-4 py-3 md:px-5">
+                  <span class={cn(
+                    'inline-block whitespace-nowrap border px-1.5 py-0.5 font-mono text-2xs uppercase tracking-[0.1em]',
+                    plan.comingSoon ? 'border-accent-warm text-accent-warm' : 'border-primary text-primary',
+                  )}>{plan.comingSoon ? 'Not yet available' : 'Available'}</span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p class="mt-4">
+        <a href="/pricing" class="inline-flex items-center gap-1 font-mono text-2xs uppercase tracking-[0.14em] text-ink-subtle transition-colors hover:text-foreground">
+          Every plan, line by line
           <ArrowRight className="h-3 w-3" />
         </a>
       </p>
     </Container>
   </Section>
 
-  <!-- Ethos -->
+  <!-- Ethos as a spec plate. -->
   <Section border>
-    <Container size="sm" className="text-center">
-      <Globe className="h-10 w-10 mx-auto mb-6 text-muted-foreground" />
-      <h2 class="text-3xl font-bold mb-4 text-foreground font-heading">{ethos.title}</h2>
-      <p class="text-lg text-muted-foreground leading-relaxed">{ethos.description}</p>
+    <Container size="lg">
+      <div class="rounded-plate border-2 border-ink-strong bg-surface-raised p-5 md:p-7">
+        <div class="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-ink-strong pb-2">
+          <h2 class="font-heading text-xl font-bold tracking-editorial text-foreground md:text-2xl">{ethos.title}</h2>
+          <span class="font-mono text-2xs uppercase tracking-[0.14em] text-ink-subtle">Checkable, not reassuring</span>
+        </div>
+        <p class="mb-5 max-w-prose text-sm text-muted-foreground">{ethos.description}</p>
+        <!-- Rows stack below sm. A dot-leader row needs both ends on one line,
+             and "held by the person, not rented" plus its key plus a leader
+             overran a 390px viewport by 6px — enough to scroll the whole
+             document sideways, which the register must never do. -->
+        <div class="grid gap-x-10 md:grid-cols-2">
+          {ethos.specs.map((spec) => (
+            <div class="flex flex-col border-b border-border py-1.5 font-mono text-xs sm:flex-row sm:items-baseline sm:gap-2">
+              <span class="whitespace-nowrap uppercase tracking-[0.1em] text-ink-subtle">{spec.key}</span>
+              <span class="hidden min-w-[1em] flex-1 -translate-y-1 border-b border-dotted border-rule sm:block"></span>
+              <span class="text-foreground sm:whitespace-nowrap">{spec.value}</span>
+            </div>
+          ))}
+        </div>
+      </div>
     </Container>
   </Section>
 
-  <!-- FAQ -->
+  <!-- FAQ: ruled and numbered rather than a centred accordion. -->
   <Section variant="muted" border>
-    <Container size="md">
-      <h2 class="text-3xl font-bold text-center mb-12 text-foreground font-heading">
-        Frequently asked questions
-      </h2>
-      <div class="space-y-0 divide-y divide-border max-w-2xl mx-auto">
-        {faq.map((item) => (
-          <details class="group py-5">
-            <summary class="flex items-center justify-between cursor-pointer list-none">
-              <span class="font-medium text-foreground pr-4">{item.question}</span>
-              <ChevronDown className="h-4 w-4 text-muted-foreground flex-shrink-0 transition-transform group-open:rotate-180" />
+    <Container size="lg">
+      <div class="mb-6 border-b-2 border-ink-strong pb-3">
+        <p class="font-mono text-2xs uppercase tracking-[0.16em] text-primary mb-2">Asked often</p>
+        <h2 class="font-heading text-2xl md:text-3xl font-bold tracking-editorial text-foreground">Questions</h2>
+      </div>
+      <div class="divide-y divide-border border-b border-border">
+        {faq.map((item, i) => (
+          <details class="group py-4">
+            <summary class="flex cursor-pointer list-none items-baseline gap-3">
+              <span class="font-mono text-2xs text-primary">{String(i + 1).padStart(2, '0')}</span>
+              <span class="flex-1 font-medium text-foreground">{item.question}</span>
+              <ChevronDown className="h-4 w-4 flex-shrink-0 text-ink-subtle transition-transform group-open:rotate-180" />
             </summary>
-            <p class="text-sm text-muted-foreground mt-3 leading-relaxed pr-8">
-              {item.answer}
-            </p>
+            <p class="mt-3 max-w-prose pl-8 text-sm leading-relaxed text-muted-foreground">{item.answer}</p>
           </details>
         ))}
       </div>
     </Container>
   </Section>
 
-  <!-- Final CTA -->
-  <Section border className="py-16 md:py-24">
-    <Container size="sm" className="text-center">
-      <h2 class="text-3xl md:text-4xl font-bold mb-4 text-foreground font-heading">{finalCta.headline}</h2>
-      <p class="text-lg text-muted-foreground mb-8">{finalCta.subheadline}</p>
-      <a href={finalCta.ctaHref} class={cn(buttonVariants({ size: 'lg' }), 'px-10')}>{finalCta.cta}</a>
+  <!-- Final CTA, left-anchored like everything else on the page. -->
+  <Section border className="py-14 md:py-20">
+    <Container size="lg">
+      <div class="border-t-2 border-ink-strong pt-6">
+        <h2 class="font-heading text-2xl md:text-3xl font-bold tracking-editorial text-foreground">{finalCta.headline}</h2>
+        <p class="mt-2 max-w-prose text-muted-foreground">{finalCta.subheadline}</p>
+        <div class="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
+          <a href={finalCta.ctaHref} class={cn(buttonVariants({ size: 'lg' }), 'px-8')}>{finalCta.cta}</a>
+          <span class="font-mono text-2xs uppercase tracking-[0.14em] text-ink-subtle">Free · no card</span>
+        </div>
+      </div>
     </Container>
   </Section>
 </MarketingLayout>

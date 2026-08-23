@@ -29,6 +29,23 @@ that the moment a batch of closes was left in place.
 
 ## What's open
 
+> ⏸ **GitHub Actions is failing repo-wide on a billing issue (2026-08-23).**
+> `build`, `Build apps/web for Cloudflare` and `Docs` fail in 2–3 seconds with
+> **no retrievable logs** — the log endpoint 404s, because nothing executes.
+> This is not caused by any branch: the same workflows fail on `master` and on
+> unrelated branches going back to at least 20 Aug.
+>
+> **Expected to clear in September** when the billing lapse is resolved. Until
+> then no PR in this repo can go green on Actions, so treat a red Actions check
+> as noise and verify locally instead — `npm run build`, `npm run lint`,
+> `npm run typecheck`, `npm run test -w <workspace>`. The **Cloudflare Workers
+> Builds** checks are unaffected and do pass, so they remain a real signal.
+>
+> Recorded here so the instant-failure-with-no-logs pattern does not get
+> re-investigated from scratch. `[doc-only]` — the trigger is the billing fix,
+> not a code change.
+
+
 > ✅ **Drift #10 — RESOLVED 2026-08-17**, same day it was found. Audio is reachable
 > again; all 8 production replies now carry a playback URL. Kept in this file
 > rather than archived because **the fix took two commands, not one**, and the

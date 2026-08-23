@@ -222,6 +222,8 @@ Read these architectural and setup documents to understand different parts of th
 *   **React & Next.js Patterns:** Read `specs/frontend-patterns.md`
 *   **Design System & Tailwind tokens:** Read `specs/design-system.md`
 *   **Public Page Styling (Editorial):** Read `specs/design-system-public.md`
+*   **Positioning (who the four buyers are, and the pricing ladder):** Read `specs/positioning.md` — the internal three-level model (user / space / PDS), deliberately **not** the site IA
+*   **Marketing Copy Voice:** Read `docs/voice.md`
 *   **Background Jobs & Triggers:** *(none — `functions/` was deleted 2026-08-15; the spec is archived at `specs/archive/cloud-functions.md`.)* Enrichment now runs pull-first inside the BFF (`apps/vox-pop-api/src/lib/reply-enrichment.ts`). The one HTTP endpoint that outlived it, `apps/audio-rendition/`, moved to Antiphony and was deleted in #914.
 *   **Testing Strategy (Emulators):** Read `specs/testing-strategy.md`
 *   **Monorepo Applications Catalog:** Read `apps/README.md`

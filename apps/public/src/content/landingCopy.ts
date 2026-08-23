@@ -48,7 +48,7 @@ export const marketingCopy = {
 
     howItWorks: {
         title: 'What actually happens',
-        subtitle: 'Three steps to the first reply.',
+        subtitle: 'Three separate ways in, not three steps of one. Most shows end up using more than one.',
         steps: [
             {
                 number: '01',
@@ -106,22 +106,41 @@ export const marketingCopy = {
         ],
     },
 
+    /**
+     * Rendered as a spec plate rather than a centred paragraph — see the
+     * Dial Tone study. Ownership claims read as checkable facts in a spec
+     * layout and as reassurance in prose, and this section is making the
+     * former argument.
+     */
     ethos: {
         title: 'Your audience. Your audio. No lock-in.',
         description:
-            'Sign-in is a Bluesky handle, so the identity belongs to the person holding it rather than to a vendor. Every reply is an audio file that downloads. The audio layer underneath is Antiphony, which is open source — the recordings do not sit in a black box.',
+            'Every claim on this page about who owns what, stated as something that can be checked rather than something to be taken on trust.',
+        specs: [
+            { key: 'Sign-in', value: 'a Bluesky handle' },
+            { key: 'Identity', value: 'held by the person, not rented' },
+            { key: 'Recordings', value: 'ordinary audio files, downloadable' },
+            { key: 'Transcripts', value: 'plain text, on every plan' },
+            { key: 'Audio layer', value: 'Antiphony, open source' },
+            { key: 'Lock-in', value: 'none' },
+        ],
     },
 
     faq: [
         {
             question: 'Is there a free plan?',
             answer:
-                'Yes, and it is the whole product as it stands: unlimited web prompts and replies, the embeddable widget, SMS verification, automatic transcription, and raw audio downloads. No card, no reply cap.',
+                'Free is the whole product as it stands: unlimited web prompts and replies, the embeddable widget, SMS verification, automatic transcription, and raw audio downloads. No card. It is built for one person running one show, and that is most people who use it.',
         },
         {
             question: 'What is planned for Creator Pro?',
             answer:
-                'A dedicated phone hotline number, SMS reply-back from the dashboard, Antiphony studio denoising, AI summaries and quote extraction, custom widget branding, and CSV contact export. None of it is available to buy yet and no pricing has been set. Everything on the free plan stays free.',
+                'The step up from one person to a working operation: SMS reply-back from the dashboard, Antiphony studio denoising, AI summaries and quote extraction, custom widget branding, and CSV contact export. Nothing on any paid plan is purchasable yet and no prices have been set.',
+        },
+        {
+            question: 'What does a phone number cost?',
+            answer:
+                'On the free tier a dial-in number is bought separately, per number, because a number carries a recurring cost of its own. Creator Pro includes one — the hotline is what that tier is built around. Additional numbers are separate on any tier. Nothing here is purchasable yet, so no rate has been set.',
         },
         {
             question: 'How does SMS verification work?',
@@ -141,7 +160,7 @@ export const marketingCopy = {
         {
             question: 'What happens to the recordings on the way out?',
             answer:
-                'Raw audio downloads from the inbox at any time, on any plan. CSV export of the full contact list is planned for Creator Pro.',
+                'Raw audio downloads from the inbox, on any plan, and the files are ordinary audio rather than something that only opens here. Bulk CSV export of the contact list is planned for Creator Pro.',
         },
     ],
 
@@ -161,7 +180,7 @@ export const marketingCopy = {
             subheadline:
                 'Every rate card in podcasting is priced off downloads, which is the weakest number in advertising. A voice reply is a different kind of fact — a person, a verified phone number, and forty seconds they chose to spend.',
             cta: 'Book a call',
-            secondaryCta: 'See the creator side',
+            secondaryCta: 'See it for one show',
         },
         valueProps: [
             {
@@ -178,7 +197,7 @@ export const marketingCopy = {
                 status: 'IN DESIGN',
                 title: 'One list across the whole slate',
                 description:
-                    'A network with forty shows and one phone-keyed list knows who listens to more than one of them. No individual show can know that. It is the thing a network has and its shows do not — and the reason to hold the list at the network rather than per show.',
+                    'A network holding one phone-keyed list across its slate knows who listens to more than one show. No individual show can know that — a show only sees its own feed. It is the thing a network has and its shows do not, and the reason to hold the list at the network rather than per show.',
             },
             {
                 icon: 'Database' as const,

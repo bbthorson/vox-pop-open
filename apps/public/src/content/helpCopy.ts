@@ -208,7 +208,7 @@ export const helpArticles: HelpArticle[] = [
         summary: 'Plans, what is free, and managing your account.',
         icon: 'CreditCard',
         intro:
-            'Vox Pop is free to start and stays free for the core workflow. Here is what is included and how to manage your account.',
+            'Everything shipping today is on the free tier. Here is what that includes, what is planned above it, and how to manage an account.',
         sections: [
             {
                 heading: 'What the free tier includes',
@@ -216,13 +216,16 @@ export const helpArticles: HelpArticle[] = [
                     'Unlimited prompts and replies.',
                     'The embeddable widget and oEmbed unfurls.',
                     'SMS verification for every replier.',
+                    'Automatic transcription on every reply.',
+                    'Raw audio playback and download.',
                     'A basic listener CRM.',
                 ],
             },
             {
                 heading: 'Paid plans',
                 body: [
-                    'Creator Pro and Business tiers will add AI features (transcription, summaries), advanced analytics, and team collaboration. None of them are billable yet — everything shipping today is on the free tier. See the Pricing page for what is planned.',
+                    'Transcription is on the free tier and stays there — it is how a hundred replies get skimmed instead of played. The paid tiers sit above it: AI summaries and sentiment, studio denoising, custom branding, contact export, and team collaboration.',
+                    'None of them are purchasable yet and no prices have been set. A dial-in phone number is bought separately on the free tier; Creator Pro includes one. See the Pricing page for what is planned.',
                 ],
             },
             {
