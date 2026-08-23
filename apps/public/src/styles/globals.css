@@ -27,6 +27,10 @@
 :root {
   --font-rubik: 'Rubik';
   --font-arvo: 'Arvo';
+  /* The utility face, added with the marketing sub-register. Same contract as
+     the two above: the name must match the RootLayout.astro <link>, or every
+     `font-mono` lookup silently resolves to the browser default. */
+  --font-courier: 'Courier Prime';
 }
 
 @layer base {

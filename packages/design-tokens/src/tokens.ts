@@ -44,6 +44,16 @@ export interface TokenSet {
     input: string;
     ring: string;
     radius: string;
+    /**
+     * Radius for STRUCTURAL surfaces — panels, plates, listing rows, tables —
+     * as opposed to `radius`, which governs the interactive primitives.
+     *
+     * The two are held apart so a register can square off its surfaces without
+     * squaring off its controls: a squared button stops reading as a button.
+     * apps/public's marketing sub-register (`.register-marketing`) takes this
+     * to `0rem` and leaves `radius` alone.
+     */
+    radiusPlate: string;
 
     success: string;
     successForeground: string;
@@ -121,6 +131,7 @@ export const lightTokens: TokenSet = {
     input: '28 22% 52%',
     ring: '12 86% 44%',
     radius: '0.75rem',
+    radiusPlate: '0.75rem',
 
     success: '158 64% 42%',
     successForeground: '158 64% 97%',
@@ -176,6 +187,7 @@ export const darkTokens: TokenSet = {
     input: '24 14% 44%',
     ring: '14 88% 62%',
     radius: '0.75rem',
+    radiusPlate: '0.75rem',
 
     success: '158 60% 50%',
     successForeground: '158 60% 97%',
@@ -234,6 +246,7 @@ export const editorialTokens: TokenSet = {
     input: '28 22% 52%',
     ring: '12 86% 44%',
     radius: '1rem',
+    radiusPlate: '1rem',
 
     success: lightTokens.success, // inherited from :root
     successForeground: lightTokens.successForeground,
@@ -291,6 +304,7 @@ export const darkEditorialTokens: TokenSet = {
     input: '24 14% 44%',
     ring: '14 88% 62%',
     radius: editorialTokens.radius, // inherited from .theme-editorial
+    radiusPlate: editorialTokens.radiusPlate, // inherited, same rule as radius
 
     success: darkTokens.success, // inherited from .dark
     successForeground: darkTokens.successForeground,

@@ -140,7 +140,7 @@ const PLANS: Plan[] = [
         annualPrice: '$39',
         period: 'month',
         badge: 'FOR TEAMS',
-        cta: 'Contact Sales',
+        cta: 'Book a call',
         ctaHref: `mailto:${APP_CONFIG.SALES_EMAIL}`,
         features: [
             included(FEATURES.unlimitedPrompts),

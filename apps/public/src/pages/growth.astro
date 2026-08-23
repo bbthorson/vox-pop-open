@@ -16,7 +16,7 @@ const orgPlans = getOrgPlans();
 const businessPlan = orgPlans.find(p => p.id === 'business');
 ---
 
-<MarketingLayout title="For Networks | Vox Pop" description="RSS tells you nothing about who is listening. Build a verified, first-party database of the fans who care enough to pick up the mic.">
+<MarketingLayout title="For Networks | Vox Pop" description="An RSS feed reports a number. It does not report a person. Every rate card in podcasting is priced off downloads, which is the weakest number in advertising.">
   <Section className="py-20 md:py-32">
     <Container size="lg" className="text-center">
       <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-sm font-medium mb-8">
@@ -50,7 +50,7 @@ const businessPlan = orgPlans.find(p => p.id === 'business');
     <Container size="lg">
       <div class="grid md:grid-cols-3 gap-8">
         {growth.valueProps.map((prop) => (
-          <div class="flex flex-col items-start bg-background border border-border p-8 rounded-2xl shadow-sm">
+          <div class="flex flex-col items-start bg-background border border-rule p-8 rounded-plate shadow-sm">
             <div class={`h-12 w-12 ${prop.iconBg} rounded-xl flex items-center justify-center mb-6`}>
               {prop.icon === 'Users' && <Users className="h-6 w-6" />}
               {prop.icon === 'Target' && <Target className="h-6 w-6" />}
@@ -58,6 +58,13 @@ const businessPlan = orgPlans.find(p => p.id === 'business');
             </div>
             <h3 class="text-xl font-bold mb-3 text-foreground">{prop.title}</h3>
             <p class="text-muted-foreground leading-relaxed">{prop.description}</p>
+            {/* docs/voice.md § 5 — the mark does the qualifying so the prose
+                can state things flatly. Same treatment as /mvno. */}
+            <div class="mt-auto pt-6">
+              <span class="border border-rule px-1.5 py-0.5 font-mono text-2xs uppercase tracking-[0.14em] text-ink-subtle">
+                {prop.status}
+              </span>
+            </div>
           </div>
         ))}
       </div>
@@ -68,10 +75,10 @@ const businessPlan = orgPlans.find(p => p.id === 'business');
     <Section border>
       <Container size="md">
         <h2 class="text-3xl font-bold text-center mb-4 text-foreground font-heading">
-          Built for teams
+          Built for more than one person
         </h2>
         <p class="text-center text-muted-foreground mb-12 max-w-xl mx-auto">
-          Everything creators get, plus the tools your team needs to collaborate.
+          Everything on an individual account, plus what a slate of shows needs to share one.
         </p>
         <div class="grid sm:grid-cols-2 gap-4 max-w-2xl mx-auto">
           {businessPlan.features

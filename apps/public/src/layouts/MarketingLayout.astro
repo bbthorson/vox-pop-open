@@ -12,7 +12,7 @@ const { title, description } = Astro.props;
 const currentPath = Astro.url.pathname;
 ---
 
-<RootLayout title={title} description={description}>
+<RootLayout title={title} description={description} register="marketing">
   <SiteHeader variant="marketing" currentPath={currentPath} client:load />
   <main class="flex-grow">
     <slot />

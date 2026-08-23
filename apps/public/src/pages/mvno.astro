@@ -23,7 +23,7 @@ const { mvno } = marketingCopy;
 
 <MarketingLayout
   title="For MVNOs and Carriers | Vox Pop"
-  description="Every MVNO resells the same network. Voicemail is one of the few subscriber-facing surfaces you control — replace it with async voice your subscribers actually use."
+  description="Everyone needs a phone plan, and everyone needs someone to vouch for who they are. Those have been the same company all along. Voicemail is where it starts."
 >
   <Section className="py-20 md:py-32">
     <Container size="lg" className="text-center">
@@ -32,7 +32,7 @@ const { mvno } = marketingCopy;
         {mvno.hero.badge}
       </div>
 
-      <h1 class="text-4xl md:text-5xl lg:text-6xl font-bold text-foreground mb-6 max-w-4xl mx-auto tracking-tight font-heading">
+      <h1 class="text-3xl md:text-4xl lg:text-5xl font-bold text-foreground mb-6 max-w-4xl mx-auto tracking-editorial font-heading" style="text-wrap: balance">
         {mvno.hero.headline}{' '}
         <span class="text-muted-foreground">{mvno.hero.headlineFaded}</span>
       </h1>
@@ -58,7 +58,7 @@ const { mvno } = marketingCopy;
     <Container size="lg">
       <div class="grid md:grid-cols-3 gap-8">
         {mvno.valueProps.map((prop) => (
-          <div class="flex flex-col items-start bg-background border border-border p-8 rounded-2xl shadow-sm">
+          <div class="flex flex-col items-start bg-background border border-rule p-8 rounded-plate shadow-sm">
             <div class={`h-12 w-12 ${prop.iconBg} rounded-xl flex items-center justify-center mb-6`}>
               {prop.icon === 'Signal' && <Signal className="h-6 w-6" />}
               {prop.icon === 'Server' && <Server className="h-6 w-6" />}
@@ -66,6 +66,13 @@ const { mvno } = marketingCopy;
             </div>
             <h3 class="text-xl font-bold mb-3 text-foreground">{prop.title}</h3>
             <p class="text-muted-foreground leading-relaxed">{prop.description}</p>
+            {/* docs/voice.md § 5 — the prose states the world flatly and this
+                mark does the qualifying, so no sentence has to hedge itself. */}
+            <div class="mt-auto pt-6">
+              <span class="border border-rule px-1.5 py-0.5 font-mono text-2xs uppercase tracking-[0.14em] text-ink-subtle">
+                {prop.status}
+              </span>
+            </div>
           </div>
         ))}
       </div>
@@ -83,8 +90,11 @@ const { mvno } = marketingCopy;
 
       <div class="grid sm:grid-cols-2 gap-6 max-w-3xl mx-auto">
         {mvno.integration.steps.map((step) => (
-          <div class="flex flex-col bg-background border border-border p-6 rounded-2xl">
-            <span class="text-sm font-mono text-muted-foreground mb-3">{step.number}</span>
+          <div class="flex flex-col bg-background border border-rule p-6 rounded-plate">
+            <div class="mb-3 flex items-baseline justify-between gap-3">
+              <span class="font-mono text-sm text-primary">{step.number}</span>
+              <span class="font-mono text-2xs uppercase tracking-[0.14em] text-ink-subtle">{step.status}</span>
+            </div>
             <h3 class="text-lg font-bold mb-2 text-foreground">{step.title}</h3>
             <p class="text-sm text-muted-foreground leading-relaxed">{step.description}</p>
           </div>

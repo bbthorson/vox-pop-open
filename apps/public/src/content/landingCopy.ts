@@ -1,3 +1,17 @@
+/**
+ * Marketing copy for the apex, /growth and /mvno.
+ *
+ * Voice is governed by `docs/voice.md` — read it before editing anything in
+ * this file. The short version: state the situation, state how it should be,
+ * stop. No narrator (`we` never appears; `you` only where ownership is the
+ * literal claim). Concrete nouns over abstractions. Every normative claim
+ * about something unbuilt carries a status mark in the mono meta layer, never
+ * inline in the prose.
+ *
+ * That last rule is why several blocks below read as future-tense: Creator Pro
+ * is not purchasable, and the /mvno ladder past voicemail is design-stage.
+ * Do not promote either to present tense without checking the spec first.
+ */
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 
 /**
@@ -12,6 +26,18 @@ import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 const APP_URL = APP_CONFIG.INBOX_BASE_URL;
 
 export const marketingCopy = {
+    /**
+     * The apex's POSITIONING line — document title and meta description.
+     *
+     * No longer the on-page hero: since the reply-log treatment landed, the
+     * visible hero is `replyLogHeroes.creator` and the H1 is its headline.
+     * This copy kept its job as the title/description pair, where a plain
+     * benefit statement still outperforms a run sheet — an unfurled link and
+     * a search result have no room for a table.
+     *
+     * Kept single-sourced rather than inlined in index.astro so the two
+     * cannot drift, and so this block does not read as dead code.
+     */
     hero: {
         headline: 'Your listeners have a lot to say. Let them.',
         subheadline:
@@ -21,60 +47,61 @@ export const marketingCopy = {
     },
 
     howItWorks: {
-        title: 'How It Works',
-        subtitle: 'Three steps to your first voice reply.',
+        title: 'What actually happens',
+        subtitle: 'Three steps to the first reply.',
         steps: [
             {
                 number: '01',
                 icon: 'Mic' as const,
-                title: 'Ask a Question',
+                title: 'Ask a question',
                 description:
-                    'Drop a prompt in your dashboard. "What\'s your worst first date?" "Who won the debate?" You ask, they answer.',
+                    'A prompt, written in the dashboard. "What is your worst first date?" "Who won the debate?" The question is the whole setup.',
             },
             {
                 number: '02',
                 icon: 'Code' as const,
-                title: 'Paste the Code',
+                title: 'Paste two lines',
                 description:
-                    'Copy a tiny snippet of code and drop it on your site. WordPress, Squarespace, whatever —it just works.',
+                    'The widget goes on any page that takes HTML — WordPress, Squarespace, a static site. Or skip the site and share the link.',
             },
             {
                 number: '03',
                 icon: 'FileAudio' as const,
-                title: 'Drag, Drop, Publish',
+                title: 'Decide what it is for',
                 description:
-                    'Listen to the replies, pick the winners, and drag the audio file right into your edit. You get content; they get fame.',
+                    'Replies arrive transcribed. Some get dragged into the edit. Some get filed against the person who sent them. Nothing has to be published for the answer to be worth having.',
             },
         ],
     },
 
     features: {
-        title: 'Everything you need to own your audience',
-        subtitle: 'Stop renting attention on other platforms. Build a direct line to the people who care.',
+        title: 'What arrives, and what it leaves behind',
+        subtitle:
+            'Every reply is two things at once: an audio file, and a person who can be reached again.',
         items: [
             {
                 icon: 'Inbox' as const,
-                title: 'Voice Inbox',
+                title: 'Every reply in one feed',
                 description:
-                    'All your listener audio replies in one organized feed. Listen, rate, tag, and download recordings right from your dashboard.',
+                    'Listen, rate, tag and download from one place. Everything is transcribed on arrival, so a hundred replies can be skimmed instead of played.',
             },
             {
                 icon: 'Users' as const,
-                title: 'Listener CRM',
+                title: 'A record per person, not per reply',
                 description:
-                    'Every replier becomes a verified contact. See their history, add notes, and build a real database of your most engaged fans.',
+                    'Everyone who replies verified a phone number to do it. That makes them a contact with a history and notes, rather than an anonymous file in a folder.',
             },
             {
                 icon: 'Code' as const,
-                title: 'Embeddable Widget',
+                title: 'Two lines on any page',
                 description:
-                    'Add a recording widget to any page with two lines of code. It works on every platform and adapts to your site\'s design.',
+                    'The widget works anywhere HTML does, and takes its shape from the page around it instead of fighting it.',
             },
             {
                 icon: 'Share2' as const,
-                title: 'Shareable Links',
+                title: 'Every prompt and reply has a URL',
                 description:
-                    'Every prompt and reply gets its own URL, ready for show notes, a newsletter, or a post — and it unfurls with a playable preview.',
+                    'Drop one into show notes, a newsletter or a post. It unfurls with a player already in it.',
             },
         ],
     },
@@ -82,81 +109,91 @@ export const marketingCopy = {
     ethos: {
         title: 'Your audience. Your audio. No lock-in.',
         description:
-            'You sign in with your Bluesky handle, so your identity is yours — not an account you rent from us. Every reply is a real audio file you can download and drop straight into your edit. And the audio layer underneath is Antiphony, our open-source call-and-response infrastructure, so your recordings never sit in a black box.',
+            'Sign-in is a Bluesky handle, so the identity belongs to the person holding it rather than to a vendor. Every reply is an audio file that downloads. The audio layer underneath is Antiphony, which is open source — the recordings do not sit in a black box.',
     },
 
     faq: [
         {
             question: 'Is there a free plan?',
-            answer: 'Yes! Free includes unlimited web prompts and replies, the embeddable website widget, SMS phone OTP verification, automatic speech-to-text transcriptions, and raw audio downloads. You can create as many prompts as you want without paying a cent.',
+            answer:
+                'Yes, and it is the whole product as it stands: unlimited web prompts and replies, the embeddable widget, SMS verification, automatic transcription, and raw audio downloads. No card, no reply cap.',
         },
         {
             question: 'What is planned for Creator Pro?',
-            answer: 'Creator Pro is still in development — it is not available to buy yet, and pricing has not been announced. It is being built for serious podcasters and creators who need a dedicated phone hotline number, SMS reply-back straight from the dashboard, Antiphony studio audio denoising, AI summaries and key quote extraction, custom widget branding, and CSV contact exports. Everything on the Free plan stays free.',
+            answer:
+                'A dedicated phone hotline number, SMS reply-back from the dashboard, Antiphony studio denoising, AI summaries and quote extraction, custom widget branding, and CSV contact export. None of it is available to buy yet and no pricing has been set. Everything on the free plan stays free.',
         },
         {
             question: 'How does SMS verification work?',
-            answer: 'When a listener submits a reply via the web widget, they verify their phone number via a one-time SMS code. This eliminates spam and builds a verified list of your most passionate listeners.',
+            answer:
+                'A listener submitting a reply confirms their phone number with a one-time code. It costs a spammer more than the reply is worth, and it turns every replier into a contact that can be reached again.',
         },
         {
             question: 'Are transcriptions included on the free tier?',
-            answer: 'Yes! Every voice reply gets automatic speech-to-text transcription on the Free plan, so you can quickly skim replies. Higher-level AI summaries, sentiment insights, and key quote extraction across prompt feeds are planned for Creator Pro.',
+            answer:
+                'Every reply is transcribed automatically, on every plan. Summaries, sentiment and quote extraction across a whole prompt feed are the Creator Pro version of this, and are not built yet.',
         },
         {
-            question: 'How will studio audio denoising work?',
-            answer: 'Creator Pro will route listener audio through our Antiphony audio pipeline to clean up background noise, hum, and room echo, giving you broadcast-ready audio to drop straight into your edit. This ships with Creator Pro.',
+            question: 'How will studio denoising work?',
+            answer:
+                'Listener audio routes through the Antiphony pipeline to take out background noise, hum and room echo, so what lands is closer to broadcast-ready. This ships with Creator Pro rather than today.',
         },
         {
-            question: 'What happens to my data if I leave?',
-            answer: 'You can download raw audio recordings directly from your inbox anytime, on any plan. CSV export of your full listener database is planned for Creator Pro.',
+            question: 'What happens to the recordings on the way out?',
+            answer:
+                'Raw audio downloads from the inbox at any time, on any plan. CSV export of the full contact list is planned for Creator Pro.',
         },
     ],
 
     finalCta: {
-        headline: 'Ready to hear from your audience?',
-        subheadline: 'Set up your inbox in under five minutes. Free forever, no credit card required.',
-        cta: 'Get Started',
+        headline: 'Setup takes about five minutes.',
+        subheadline:
+            'A prompt, two lines of code, and a question worth answering. Free, unlimited, no card.',
+        cta: 'Write the first prompt',
         ctaHref: `${APP_URL}/login`,
     },
 
     growth: {
         hero: {
-            badge: 'For Teams and Networks',
-            headline: 'RSS feeds are great for distribution.',
-            headlineFaded: 'They\'re terrible for business.',
+            badge: 'For networks and media companies',
+            headline: 'An RSS feed reports a number.',
+            headlineFaded: 'It does not report a person.',
             subheadline:
-                'Stop guessing who your listeners are. Start owning the relationship. Build a verified, first-party database of your super-fans.',
-            cta: 'Contact Sales',
-            secondaryCta: 'View Creator Features',
+                'Every rate card in podcasting is priced off downloads, which is the weakest number in advertising. A voice reply is a different kind of fact — a person, a verified phone number, and forty seconds they chose to spend.',
+            cta: 'Book a call',
+            secondaryCta: 'See the creator side',
         },
         valueProps: [
             {
                 icon: 'Users' as const,
                 iconBg: 'bg-info/10 text-info',
-                title: 'The Super-Fan Theory',
+                status: 'IN PRODUCTION',
+                title: 'A number a media kit cannot fake',
                 description:
-                    'People who care enough to leave a voice message aren\'t just listeners —they\'re your whales. By capturing their verified phone ID, you get a permanent, direct connection to your most engaged audience.',
+                    'Download counts are contested, and every network\'s are. The count of listeners who recorded a message is not: each one verified a phone number to do it. It is an audience figure a buyer has no reason to discount.',
             },
             {
                 icon: 'Target' as const,
                 iconBg: 'bg-destructive/10 text-destructive',
-                title: 'An Audience You Actually Own',
+                status: 'IN DESIGN',
+                title: 'One list across the whole slate',
                 description:
-                    'A verified phone identity per replier, held as first-party data — not a rented follower count on a platform that can change the rules next quarter.',
+                    'A network with forty shows and one phone-keyed list knows who listens to more than one of them. No individual show can know that. It is the thing a network has and its shows do not — and the reason to hold the list at the network rather than per show.',
             },
             {
                 icon: 'Database' as const,
                 iconBg: 'bg-success/10 text-success',
-                title: 'Built for Activation',
+                status: 'IN DESIGN',
+                title: 'The list is the asset. The pipes are not built.',
                 description:
-                    'That verified list is the input ad platforms want for retargeting and lookalike audiences. Direct Meta and Google integrations are on the roadmap — talk to us about where your network needs them.',
+                    'A verified phone list is what matched and lookalike audiences are built from. Exporting one and pushing it into an ad platform does not exist here yet. Worth stating plainly: the asset is the part that takes years to accumulate, and the export is the part that takes weeks to write.',
             },
         ],
         cta: {
-            headline: 'Built for podcast networks and media companies',
+            headline: 'Every network has the same downloads problem.',
             subheadline:
-                'Vox Pop gives your team a shared inbox, verified listener data, and the tools to turn engagement into revenue.',
-            ctaText: 'Contact Sales',
+                'Almost none of them have a list of the people behind the number. That is a conversation worth having before the next rate card.',
+            ctaText: 'Book a call',
         },
     },
 
@@ -168,82 +205,183 @@ export const marketingCopy = {
      * direct-link page for sales outreach rather than site-wide positioning.
      * Add a nav entry when the deployment story ships.
      *
-     * Copy discipline: what ships today (the voicemail pipeline, transcription,
-     * the inbox) is stated plainly; everything still being designed — carrier
-     * deployment, bulk provisioning, verified identity — is marked
-     * forward-looking in the copy itself, following the `growth.valueProps`
-     * precedent ("on the roadmap — talk to us"). Do not promote a roadmap item
-     * to present tense here without checking the spec first.
+     * Copy discipline, per `docs/voice.md` § 5: status is carried by an explicit
+     * `status` mark rendered in the mono meta layer, NOT hedged inline in the
+     * prose. That is why each value prop and integration step now has a
+     * `status` field, and why the descriptions read as flat statements — the
+     * mark does the qualifying, so the sentence does not have to. `growth`
+     * above carries the same fields for the same reason.
+     *
+     * Scope widened 2026-08-23 from voicemail-only to the full ladder
+     * (voicemail → identity → loyalty → the account). The wedge is what is
+     * buildable; the ladder is why the meeting happens. Everything past rung 1
+     * is `specs/future/telecom-identity.md` and is marked IN DESIGN. Do not
+     * promote a rung to IN PRODUCTION without checking that spec first.
      */
     mvno: {
         hero: {
-            badge: 'For MVNOs and Carriers',
-            headline: 'Every MVNO resells the same network.',
-            headlineFaded: 'Voicemail is yours to change.',
+            badge: 'For MVNOs and carriers',
+            headline: 'Everyone needs a phone plan. Everyone needs someone to vouch for who they are.',
+            headlineFaded: 'Those have been the same company all along.',
             subheadline:
-                'Your subscribers ignore the voicemail you already pay to operate. Replace it with async voice they actually use — recorded against your greeting, transcribed, and answered from an inbox instead of a keypad.',
-            cta: 'Talk to us',
-            secondaryCta: 'See the product',
+                'People cancel everything else before the phone bill. The company collecting it has matched the same name to the same number, every month, for years. Right now that runs a voicemail service.',
+            cta: 'Book a call',
+            secondaryCta: 'See what runs today',
         },
         valueProps: [
             {
                 icon: 'Signal' as const,
                 iconBg: 'bg-info/10 text-info',
-                title: 'Differentiation you actually control',
+                status: 'IN PRODUCTION',
+                title: 'The one surface a reseller owns outright',
                 description:
-                    'Wholesale rates, coverage and handsets are set by the network you resell. Voicemail is one of the few subscriber-facing surfaces that is genuinely yours — and it is the one nobody has meaningfully improved since the answering machine.',
-            },
-            {
-                icon: 'Server' as const,
-                iconBg: 'bg-success/10 text-success',
-                title: 'You already run the hard part',
-                description:
-                    'Provisioning, porting and lifecycle events live in your BSS/OSS, not ours. Our telephony tier is provider-agnostic by design — it speaks an internal call-instruction format, not one vendor\'s dialect — so the integration is a routing change and a mailbox lookup.',
+                    'Wholesale rates, coverage and handsets are set by the network being resold. Voicemail is not. It is a subscriber-facing surface under the reseller\'s control, and nothing about it has changed since the answering machine.',
             },
             {
                 icon: 'BadgeCheck' as const,
                 iconBg: 'bg-destructive/10 text-destructive',
-                title: 'A verified identity layer, as a byproduct',
+                status: 'IN DESIGN',
+                title: 'The proof already exists. It is not usable yet.',
                 description:
-                    'Replacing voicemail means resolving every subscriber to a durable identity — which is the groundwork for verification services you could offer well beyond the mailbox. This part is still in design; talk to us about where it would fit your roadmap.',
+                    'A subscriber proved who they were at activation and proves it again with every payment. That record sits in a billing system where nothing else can reach it. Vouching for someone is a service a carrier is already qualified to perform.',
+            },
+            {
+                icon: 'Server' as const,
+                iconBg: 'bg-success/10 text-success',
+                status: 'IN DESIGN',
+                title: 'What a vouched identity is worth',
+                description:
+                    'A rewards programme needs a surface subscribers open; voicemail that works is one. An account that charges to the phone bill needs an identity that holds; it is the same identity. Each step pays for the next.',
             },
         ],
         integration: {
             title: 'What the integration looks like',
-            subtitle:
-                'Four steps, none of which ask you to change how calls reach your network.',
+            subtitle: 'Four steps, none of which change how calls reach the network.',
             steps: [
                 {
                     number: '01',
+                    status: 'IN PRODUCTION',
                     title: 'Point voicemail at us',
                     description:
-                        'Your switch forwards on busy, no-answer or unconditional — whatever you route today. We answer as a terminating service; origination, E911 and attestation stay yours.',
+                        'The switch forwards on busy, no-answer or unconditional — whatever it routes today. We answer as a terminating service. Origination, E911 and attestation stay where they are.',
                 },
                 {
                     number: '02',
-                    title: 'We greet, record and transcribe',
+                    status: 'IN PRODUCTION',
+                    title: 'Greet, record, transcribe',
                     description:
-                        'Subscribers get their own greeting, or a stock one you brand. Every message is transcribed automatically, so voicemail becomes something you read at a glance instead of something you dial into.',
+                        'Subscribers record their own greeting, or take a branded one. Every message is transcribed, so voicemail becomes something read at a glance rather than dialled into.',
                 },
                 {
                     number: '03',
+                    status: 'IN PRODUCTION',
                     title: 'Messages land in an inbox',
                     description:
-                        'Searchable, shareable, and answerable with a voice reply rather than a callback. Web today; a native subscriber app is on the roadmap.',
+                        'Searchable, shareable, and answerable with a voice reply instead of a callback. Web today. A native subscriber app is not built yet.',
                 },
                 {
                     number: '04',
-                    title: 'Deployed in your environment',
+                    status: 'IN DESIGN',
+                    title: 'Run it in your environment',
                     description:
-                        'A dedicated instance rather than shared multi-tenant infrastructure, so residency and retention stay under your policy. Deployment model is in design — this is the conversation we want to have with you.',
+                        'A dedicated instance rather than shared infrastructure, so residency and retention stay under one policy. The deployment model is the part still being designed, and it is the conversation worth having.',
                 },
             ],
         },
         cta: {
-            headline: 'Voicemail is the last thing on your roadmap. It should not be.',
+            headline: 'Voicemail is the last thing on the roadmap. It should be the first.',
             subheadline:
-                'It is the one service every subscriber has, nobody enjoys, and you are already paying to run. We would like to hear how yours works today.',
-            ctaText: 'Talk to us',
+                'Every subscriber has it. Nobody enjoys it. It is already being paid for.',
+            ctaText: 'Book a call',
         },
     },
 };
+
+/**
+ * Reply-log heroes — the landing hero as the week's replies, with what became
+ * of each one.
+ *
+ * Replaces the "headline + subhead + demo widget" hero that every SaaS apex
+ * ships, with an artefact the product actually produces rather than a claim
+ * about it.
+ *
+ * ## Why this is a log and not an episode rundown
+ *
+ * The first version of this was a broadcast run sheet — segments, in-points,
+ * a running total, "your next episode is already half written." It was wrong,
+ * and wrong in a way worth recording so it does not come back.
+ *
+ * A run sheet asserts that the replies are scheduled into the show. That
+ * describes a call-in format, which is one use of this product and not the
+ * main one. A producer is usually after something broader: an enhancement to a
+ * show that already works, and a way to know who is out there. Plenty of
+ * useful questions are asked with no intention of publishing any of the
+ * answers.
+ *
+ * So the artefact is a log of what came in and what was decided about it. The
+ * `disposition` column is the whole correction: `aired` is one value among
+ * four, and `filed` — kept, never published — sits right next to it as an
+ * equally legitimate outcome. In-points are gone with the run sheet; a
+ * position in an episode is meaningless for a reply that never enters one.
+ *
+ * ## Why this is keyed by audience
+ *
+ * The log speaks to someone who already publishes something. `creator` is the
+ * one that ships today on the apex; `network` (for /growth) and `mvno` (for
+ * /mvno) are the intended next keys, and adding one is a data change —
+ * `ReplyLogHero.astro` reads nothing but this shape.
+ *
+ * Durations are the only authored numbers; the total is derived, because a
+ * column that does not add up is the first thing a producer notices. The data
+ * is illustrative and the sheet labels itself a sample, so it cannot be read
+ * as the visitor's own inbox.
+ */
+export type ReplyDisposition = 'aired' | 'filed' | 'replied' | 'screening';
+
+export interface ReplyLogEntry {
+    /** Who sent it. Directory inversion — "Hodgson, Mary". */
+    who: string;
+    /** Which capture channel it arrived through. */
+    source: string;
+    /** Runtime in seconds. The total is derived from these. */
+    seconds: number;
+    disposition: ReplyDisposition;
+}
+
+export interface ReplyLogHero {
+    /** Who this variant is written for. Not rendered — it documents the key. */
+    audience: string;
+    headline: string;
+    subheadline: string;
+    cta: string;
+    ctaHref: string;
+    ctaNote: string;
+    sheet: {
+        title: string;
+        meta: string;
+        entries: ReplyLogEntry[];
+    };
+}
+
+export const replyLogHeroes = {
+    creator: {
+        audience: 'Producers of a show that already works, monetized or not',
+        headline: 'A show reaches thousands of people and comes back as a number.',
+        subheadline:
+            'It should come back in their voices. Some of what arrives goes into the next episode. Some of it never leaves the inbox and is still the most useful thing that week.',
+        cta: 'Ask the first question',
+        ctaHref: `${APP_URL}/login`,
+        ctaNote: 'Free · unlimited replies · no card',
+        sheet: {
+            title: 'Replies — week of 18 Aug',
+            meta: 'One question asked',
+            entries: [
+                { who: 'Hodgson, Mary', source: 'phone hotline', seconds: 72, disposition: 'aired' },
+                { who: 'Patel, Dev', source: 'web widget', seconds: 48, disposition: 'filed' },
+                { who: 'Anon.', source: 'embed', seconds: 123, disposition: 'screening' },
+                { who: 'Okonkwo, Ada', source: 'share link', seconds: 65, disposition: 'aired' },
+                { who: 'Whitfield, Sam', source: 'web widget', seconds: 39, disposition: 'replied' },
+            ],
+        },
+    },
+} as const satisfies Record<string, ReplyLogHero>;

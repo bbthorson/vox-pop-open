@@ -63,6 +63,12 @@
     /* Ring matches primary for cohesion */
     --ring: 12 86% 44%;
     --radius: 0.75rem;
+    /* Radius for STRUCTURAL surfaces — panels, plates, listing rows, tables.
+       Held apart from `--radius` (which controls buttons, inputs and the other
+       interactive primitives) so a register can square off its surfaces without
+       squaring off its controls. See the marketing sub-register at the bottom
+       of this file for why that distinction has to exist. */
+    --radius-plate: 0.75rem;
 
     /* Enhanced color palette */
     --success: 158 64% 42%;
@@ -160,6 +166,7 @@
     --input: 28 22% 52%;
     --ring: 12 86% 44%;
     --radius: 1rem;
+    --radius-plate: 1rem;
 
     --surface-raised: 0 0% 100%;
     --surface-sunken: 30 25% 94%;
@@ -206,3 +213,29 @@
     --shadow-editorial: 0 6px 24px -8px hsl(0 0% 0% / 0.4), 0 2px 6px -2px hsl(0 0% 0% / 0.3);
   }
 
+  /* ── Marketing sub-register ────────────────────────────────────────────
+     `.register-marketing`, applied by apps/public's MarketingLayout on top of
+     `.theme-editorial`. Scopes the landing/pricing/help/legal surfaces; the
+     reply-capture surface deliberately does NOT get it.
+
+     Why a sub-register rather than a second theme: the capture page and the
+     marketing page want the same PALETTE (one brand across one origin — that
+     is what the RootLayout comment argues for) but opposite DENSITY. A
+     stranger deciding whether to press record needs a calm, rounded, roomy
+     page; a visitor deciding whether to sign up is reading a directory. So
+     this block overrides layout character only, and not one colour.
+
+     That is also why it has no twin in tokens.ts. `TokenSet` exists for the
+     consumers with no cascade to read — Canvas, the OG card renderer, the
+     mobile theme generator — and none of them render a marketing page. The
+     lockstep test still covers every variable named here, because
+     `--radius-plate` is a TokenSet field defined on the registers above.
+
+     Controls keep their radius on purpose. Squaring off a button makes it stop
+     reading as a button, and the whole point of the dense treatment is that
+     the interactive surfaces stay obvious inside it. `--radius` is untouched
+     here, and the shared Button primitive is on a literal `rounded-xl`
+     (0.75rem in the Tailwind preset), so neither follows the plates down. */
+  .register-marketing {
+    --radius-plate: 0rem;
+  }

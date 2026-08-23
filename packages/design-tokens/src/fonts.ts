@@ -41,6 +41,22 @@ export const FONT_RUBIK_VAR = '--font-rubik';
  */
 export const FONT_ARVO_VAR = '--font-arvo';
 
+/**
+ * CSS variable name for the utility / mono font (Courier Prime).
+ *
+ * The third face, added with the marketing sub-register. Arvo is a slab
+ * display face and goes muddy at 11px in caps, so it cannot carry the meta
+ * layer the dense marketing treatments are built on — listing keys, spec
+ * rows, rundown columns, timecodes, small-caps labels.
+ *
+ * Courier Prime rather than a techy mono because the reference material is
+ * printed: directories, run sheets, station logs and set lists are typewriter
+ * artefacts, and a Courier sits on warm paper where JetBrains Mono does not.
+ * Swapping the face is a one-line change here plus the loader in each app —
+ * the Tailwind preset only ever names the role (`font-mono`).
+ */
+export const FONT_COURIER_VAR = '--font-courier';
+
 /** `next/font/google` Rubik configuration. */
 export const RUBIK_CONFIG = {
     subsets: ['latin'],
@@ -49,6 +65,15 @@ export const RUBIK_CONFIG = {
 
 /** `next/font/google` Arvo configuration. Weights chosen to match the heading + body-bold needs. */
 export const ARVO_CONFIG = {
+    subsets: ['latin'],
+    weight: ['400', '700'] as const,
+    display: 'swap' as const,
+} as const;
+
+/** `next/font/google` Courier Prime configuration. Regular + bold; no italic — the
+ *  meta layer never sets italic, and the extra weight is dead bytes on a
+ *  prerendered marketing page. */
+export const COURIER_CONFIG = {
     subsets: ['latin'],
     weight: ['400', '700'] as const,
     display: 'swap' as const,

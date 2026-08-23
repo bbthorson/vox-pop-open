@@ -8,7 +8,8 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import BetaBadge from '@/components/features/landing/BetaBadge';
 import DemoEmbed from '@/components/features/landing/DemoEmbed.astro';
-import { marketingCopy } from '@/content/landingCopy';
+import ReplyLogHero from '@/components/features/landing/ReplyLogHero.astro';
+import { marketingCopy, replyLogHeroes } from '@/content/landingCopy';
 import { getIndividualPlans } from '@/content/plans';
 import { Mic, Code, FileAudio, Inbox, Users, Share2, Globe, Check, ArrowRight, ChevronDown } from 'lucide-react';
 
@@ -16,23 +17,35 @@ const { hero, howItWorks, features, ethos, faq, finalCta } = marketingCopy;
 const individualPlans = getIndividualPlans();
 ---
 
-<MarketingLayout title="Vox Pop | Your listeners have a lot to say. Let them.">
-  <!-- Hero -->
-  <Section className="pt-12 md:pt-20 pb-16 md:pb-24">
-    <Container size="lg" className="flex flex-col lg:flex-row items-center gap-12 lg:gap-16">
-      <div class="flex-1 w-full max-w-2xl">
-        <div class="mb-6">
-          <BetaBadge />
-        </div>
-        <h1 class="text-4xl md:text-5xl lg:text-6xl font-bold text-foreground mb-6 tracking-tight font-heading">
-          {hero.headline}
-        </h1>
-        <p class="text-lg md:text-xl text-muted-foreground mb-8 max-w-lg">
-          {hero.subheadline}
-        </p>
-        <a href={hero.ctaHref} class={cn(buttonVariants({ size: 'lg' }), 'px-8')}>{hero.cta}</a>
+<MarketingLayout title={`Vox Pop | ${hero.headline}`} description={hero.subheadline}>
+  <!-- Hero — the week's replies and what became of each one. See
+       ReplyLogHero.astro for why the page opens with a table instead of a
+       sentence, and why it is a log rather than an episode rundown. -->
+  <Section className="pt-12 md:pt-20 pb-12 md:pb-16">
+    <Container size="lg">
+      <div class="mb-6">
+        <BetaBadge />
       </div>
+      <ReplyLogHero hero={replyLogHeroes.creator} />
+    </Container>
+  </Section>
 
+  <!-- The live widget kept its slot on the page, just not in the hero: the
+       reply log wants the full column width, and a 500px-tall embed alongside it
+       squeezes both. It stays because "try it before you sign up" is the one
+       thing on this page a visitor can actually DO. -->
+  <Section variant="muted" border className="py-12 md:py-16">
+    <Container size="lg" className="flex flex-col items-center gap-8 lg:flex-row lg:items-center lg:justify-between lg:gap-16">
+      <div class="max-w-md">
+        <p class="font-mono text-2xs uppercase tracking-[0.14em] text-primary mb-3">Try it now</p>
+        <h2 class="text-2xl md:text-3xl font-bold text-foreground font-heading mb-3">
+          Leave a reply and hear how it lands.
+        </h2>
+        <p class="text-muted-foreground leading-relaxed">
+          This is a real embed, running the same widget your listeners would
+          use. No app, no login — press record and it works.
+        </p>
+      </div>
       <DemoEmbed />
     </Container>
   </Section>

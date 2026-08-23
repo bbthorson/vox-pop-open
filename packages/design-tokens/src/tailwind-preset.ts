@@ -1,5 +1,5 @@
 import type { Config } from 'tailwindcss';
-import { FONT_RUBIK_VAR, FONT_ARVO_VAR } from './fonts';
+import { FONT_RUBIK_VAR, FONT_ARVO_VAR, FONT_COURIER_VAR } from './fonts';
 
 /**
  * Shared Tailwind preset for Vox Pop apps.
@@ -32,6 +32,24 @@ export const preset: Partial<Config> = {
                 sans: [`var(${FONT_RUBIK_VAR})`, 'sans-serif'],
                 heading: [`var(${FONT_ARVO_VAR})`, 'serif'],
                 serif: [`var(${FONT_ARVO_VAR})`, 'serif'],
+                /**
+                 * The utility face — listing keys, spec rows, timecodes,
+                 * small-caps meta. Named by ROLE so the face behind it can
+                 * change without touching a call site.
+                 *
+                 * The fallback lives INSIDE the `var()` on purpose. Only
+                 * apps/public loads Courier Prime (it belongs to the marketing
+                 * sub-register); apps/web and apps/embed never define
+                 * `--font-courier`. Written as a bare `var(--font-courier)`
+                 * with siblings after it, an undefined variable would
+                 * invalidate the whole `font-family` declaration rather than
+                 * skipping to the next item — so every `font-mono` call site
+                 * in the dashboard (phone numbers, handles, code blocks) would
+                 * silently fall back to inherited Rubik. `var(x, fallback)`
+                 * degrades to the system mono instead, which is what those
+                 * call sites were already getting.
+                 */
+                mono: [`var(${FONT_COURIER_VAR}, ui-monospace)`, 'monospace'],
             },
             colors: {
                 background: 'hsl(var(--background))',
@@ -113,6 +131,16 @@ export const preset: Partial<Config> = {
                 lg: 'var(--radius)',
                 md: 'calc(var(--radius) - 2px)',
                 sm: 'calc(var(--radius) - 4px)',
+                /**
+                 * Structural surfaces — panels, plates, listing rows, tables.
+                 *
+                 * Separate from the `sm`/`md`/`lg` ramp because those follow
+                 * `--radius`, which governs the interactive primitives. A
+                 * register squares off its plates by moving `--radius-plate`
+                 * alone, leaving buttons and inputs rounded so they keep
+                 * reading as controls. See `.register-marketing` in tokens.css.
+                 */
+                plate: 'var(--radius-plate)',
             },
             maxWidth: {
                 prose: '62ch',

@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-07-16
+last_validated: 2026-08-22
 ---
 
 # Spec: Editorial Register (Public Pages)
@@ -130,7 +130,41 @@ Legacy files kept for `?mode=embed` and `?mode=card`:
 
 None, intentionally. Dots and type carry the editorial mood. No stock photos, no hero illustrations, no decorative icons. Lucide icons appear only in small utility contexts (share button, audio-prompt indicator).
 
-## 8. Do / Don't
+**Amended 2026-08-22, and only for `.register-marketing` (§ 9).** The rule above stays absolute on the capture surface. On the marketing surface, one narrow category is now allowed: **non-representational texture and diagrams that carry an argument**. A perforation field, a hairline coil, a polar plot of reply sources — these are permitted because they are structure, not imagery.
+
+The test is whether the graphic would still be there if it said nothing. A speaker grille that encodes the dot vocabulary earns its place; a photograph of a microphone does not, and the ban on stock photography, hero illustration and decorative icons is unchanged in both registers. If a graphic is carrying data (the polar plot is), it needs a real `aria-label` describing the claim, not the shape.
+
+## 9. Marketing sub-register (`.register-marketing`)
+
+The marketing surface (`/`, `/pricing`, `/help*`, `/privacy`, `/terms`, `/growth`, `/mvno`) runs the editorial palette at a different density. Applied by `MarketingLayout.astro`, which passes `register="marketing"` to `RootLayout`, which puts the class on `<body>` alongside `theme-editorial`. The capture surface does not get it.
+
+**Why it exists.** Both surfaces want one palette — one brand across one origin, which is what the `RootLayout` comment argues for and why the editorial register was extended to the apex in the first place. But they want opposite density. A stranger deciding whether to press record needs a calm, roomy, rounded page. A visitor deciding whether to sign up is reading a directory. Splitting the *palette* would have given the origin two brands; splitting the *layout character* gives it one brand with two voices.
+
+The sub-register therefore overrides **no colour at all**. That is also why it has no twin in `tokens.ts` — `TokenSet` exists for the consumers with no cascade to read (Canvas, OG cards, the mobile theme generator), and none of them render a marketing page.
+
+| Concept | Token | Tailwind | Editorial | Marketing |
+| --- | --- | --- | --- | --- |
+| Structural surfaces | `--radius-plate` | `rounded-plate` | `1rem` | `0rem` |
+| Interactive controls | `--radius` | `rounded-lg` | `1rem` | `1rem` (unchanged) |
+| Shared `Button` | — | `rounded-xl` | `0.75rem` | `0.75rem` (unchanged) |
+
+**Right angles on surfaces, radius on controls.** Panels, plates, listing rows and tables square off; buttons and inputs do not. A squared button stops reading as a button, and the whole point of a dense treatment is that the interactive surfaces stay obvious inside it. Reach for `rounded-plate` on structure and leave controls alone — never `rounded-none` on a control to "match".
+
+### Typography — the third face
+
+`font-mono` (Courier Prime, `--font-courier`) joins Arvo and Rubik on this register. Arvo is a slab display face and goes muddy at 11px in caps, so it cannot carry the meta layer these treatments are built on: listing keys, spec rows, rundown columns, timecodes, small-caps labels.
+
+Courier rather than a technical mono because the reference material is printed — directories, run sheets, station logs and set lists are typewriter artefacts. The Tailwind preset names only the role, so swapping the face is one line in `packages/design-tokens/src/fonts.ts` plus each app's loader.
+
+Arvo still owns every heading. Rubik still owns body copy. Mono is the meta layer and nothing else — it is not a body face.
+
+### Allowed treatments
+
+The reference set and the argument for each are in the Dial Tone study. In short: the **Directory** (dense ruled listings, dot leaders, rate tables, thumb index) is the architecture; the **Rundown** is the apex hero (`RundownHero.astro`); spec plates, station logs, running orders, channel strips and the polar pickup pattern are section-level devices. The **Cord** belongs to `/growth` and `/mvno`.
+
+Deliberately not adopted: waveforms as decoration, sound-wave logo marks, headphone or microphone photography, gradient "AI audio" heroes, streaming-service green, grids of square episode art.
+
+## 10. Do / Don't
 
 - **Do** reach for the typography primitives before freestyling an h1.
 - **Do** compose `DotMark` + `DotPair` rather than nested `rounded-full` divs.
@@ -138,3 +172,6 @@ None, intentionally. Dots and type carry the editorial mood. No stock photos, no
 - **Don't** hardcode hex colors. Editorial coral (`hsl 12 86% 55%`) is not a second brand — it's the register's expression of the canonical `#F65831`, annotated in `@vox-pop/ui`'s `config/brand.ts` (`packages/ui/src/config/brand.ts`).
 - **Don't** mix editorial and workspace in a single page. If a surface is ambiguous (onboarding, growth marketing), decide the register first and commit.
 - **Don't** delete legacy `ListenDot` / `ReplyDot` / `PromptCard` yet — embed and card modes still depend on them.
+- **Do** use `rounded-plate` for structural surfaces so they follow the register, rather than hardcoding `rounded-none` or `rounded-2xl`.
+- **Don't** square off a control to match a squared plate. Controls keep their radius in every register; that contrast is the point, not an oversight.
+- **Don't** reach for `font-mono` as a body face, or on the capture surface. It is the marketing register's meta layer.
