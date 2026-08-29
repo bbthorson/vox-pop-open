@@ -17,6 +17,8 @@
  * "phase-7 apex cutover" those comments referenced is not happening: the apex
  * is voxpop.audio and it is already live.
  */
+import { WIDGET_SCRIPT, WIDGET_TAG } from 'shared/types/prompt-share';
+
 const domain = process.env.NEXT_PUBLIC_APP_DOMAIN || 'voxpop.audio';
 const publicBaseUrl = (process.env.NEXT_PUBLIC_PUBLIC_BASE_URL || 'https://voxpop.audio').replace(/\/+$/, '');
 const embedBaseUrl = (process.env.NEXT_PUBLIC_EMBED_BASE_URL || 'https://embed.voxpop.audio').replace(/\/+$/, '');
@@ -80,10 +82,18 @@ export const APP_CONFIG = {
     DOMAIN: domain,
     /** App display name */
     NAME: process.env.NEXT_PUBLIC_APP_NAME || 'Vox Pop',
-    /** Widget script filename (served from public/) */
-    WIDGET_SCRIPT: 'widget.js',
-    /** Custom element tag name for the embed widget */
-    WIDGET_TAG: 'vox-pop-prompt',
+    /**
+     * Widget script filename (served from public/) and the custom-element tag
+     * it registers.
+     *
+     * Re-exported from `shared/types/prompt-share` rather than declared, so the
+     * embed snippet a creator copies names the element `apps/embed` actually
+     * registers. That snippet is built in the shared module now (apps/mobile
+     * grew the same share surface and cannot import from apps/web), and a
+     * second literal here is how the two stop agreeing.
+     */
+    WIDGET_SCRIPT,
+    WIDGET_TAG,
     /**
      * Canonical developer / open-core docs site. The open core graduated to the
      * standalone Antiphony repo, which owns its own docs (docs.antiphony.dev) —

@@ -70,9 +70,20 @@ export default function NewPromptScreen() {
 
     // Leave only after the server confirms. `replace`, not `push`: the composer
     // is finished and should not be reachable by going back.
+    //
+    // The new prompt's id rides along as `?share=`, and the Prompts tab opens
+    // its share sheet on arrival. Publishing is the moment a creator most wants
+    // the link — apps/web makes the same hand-off with `?share=1&promptId=`,
+    // and it is the reason its share surface was built as one reusable
+    // component rather than a menu item.
     useEffect(() => {
-        if (state.stage === 'done') router.replace('/(tabs)/prompts');
-    }, [state.stage, router]);
+        if (state.stage !== 'done') return;
+        router.replace(
+            state.postId
+                ? { pathname: '/(tabs)/prompts', params: { share: state.postId } }
+                : '/(tabs)/prompts',
+        );
+    }, [state.stage, state.postId, router]);
 
     const requestClose = useCallback(() => {
         if (isSubmitting) return;

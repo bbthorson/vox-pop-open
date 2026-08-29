@@ -16,6 +16,28 @@
  */
 export const cssVar = (key) => key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 
+/** `<hue> <sat>% <lightness>%` — how design tokens store a colour. */
+const HSL_FRAGMENT = /^([\d.]+)\s+([\d.]+)%\s+([\d.]+)%$/;
+
+/**
+ * Is this token value a colour?
+ *
+ * Asked of the value rather than looked up in a list of names. `design-tokens`
+ * carries a few tokens that are not colours — `radius` and `radiusPlate` are
+ * lengths, `shadowEditorial` is a multi-stop shadow with `hsl()` already inside
+ * it — and they must reach `tokens.css` verbatim while staying out of the hex
+ * palette in `theme.generated.ts`.
+ *
+ * This used to be a hardcoded `NON_COLOR` name set in the generator, which is a
+ * list somebody has to remember to extend. Nobody did: `radiusPlate` arrived
+ * with the editorial register (#919) and the generator has thrown on every run
+ * since — taking CI's `theme:check` step with it, silently, because no mobile
+ * change came along to surface it. Classifying by shape removes the manual step
+ * that failed, and a genuinely malformed colour still throws in
+ * {@link hslFragmentToHex} rather than being quietly skipped.
+ */
+export const isColorToken = (value) => typeof value === 'string' && HSL_FRAGMENT.test(value.trim());
+
 /**
  * `12 92% 58%` -> `#f65931`. Mirrors the CSS `hsl(var(--token))` consumption, so
  * the JS palette in `theme.generated.ts` renders the same colour the stylesheet
@@ -26,7 +48,7 @@ export const cssVar = (key) => key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}
  *   should fail the build, not silently emit `#000000`.
  */
 export function hslFragmentToHex(fragment) {
-    const match = fragment.trim().match(/^([\d.]+)\s+([\d.]+)%\s+([\d.]+)%$/);
+    const match = fragment.trim().match(HSL_FRAGMENT);
     if (!match) throw new Error(`Unparseable HSL fragment: "${fragment}"`);
 
     const h = Number(match[1]) / 360;

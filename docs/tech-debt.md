@@ -1387,7 +1387,7 @@ actually carrying, then compare it to `dev-test-user-001`. **Do not "fix" the
 stub before knowing** — if the answer is (1), the stub is behaving correctly and
 the bug is in session replacement, which would be a real one worth having.
 
-### Mobile audio player vs. the Dot — `[doc-only]`
+### Mobile audio player vs. the Dot — DECIDED: mobile gets the Dot — `[issue]`
 
 Observed 2026-08-10: `apps/mobile` does not use the **Dot** playback affordance
 the web and embed surfaces are built around. It is a **known gap, not a
@@ -1395,12 +1395,26 @@ regression** — mobile was always a rebuild of the design system rather than an
 import of it (see `apps/mobile/README.md` § Primitives) — but it had not been
 written down as a decision, so recording it here.
 
+> **Decided 2026-08-29 (Brad): mobile should use the Dot player**, with the
+> port deferred rather than done now. That settles the product question this
+> entry was parked on, so it moves `[doc-only]` → `[issue]`. Nothing about the
+> engineering below changed; what changed is that it is now scheduled work
+> rather than an open question.
+>
+> **It is not blocked on § Dot playback dropped seek, speed, and elapsed time**
+> — see the sequencing note at the end of this entry for why that turned out
+> not to be a dependency.
+
 **What each side has today.** Mobile ships `src/components/AudioPlayer.tsx`: a
-play/pause `Pressable` plus `RecordingWaveform`, on `expo-audio`, playing
-`embed.url` directly (Antiphony hydration already returns a signed, playable
-URL). Web and embed use the Dot family in `packages/brand-ui/src/components/` —
+circular play/pause `Pressable` and a **linear progress track** with
+tap-to-seek and an elapsed/total readout, on `expo-audio`, playing `embed.url`
+directly (Antiphony hydration already returns a signed, playable URL). It does
+**not** render a waveform — `RecordingWaveform` belongs to `RecordingPanel`, the
+*recorder*, and an earlier revision of this entry wrongly listed it here. Web
+and embed use the Dot family in `packages/brand-ui/src/components/` —
 `AudioDot`, `ListenDot`, `DotMark`, `DotPair`, `ReplyDot`, `DotString`, plus
-`dot-metrics.ts` — reached from e.g. `PromptDetailPanel.tsx:16`.
+`dot-metrics.ts` — reached from `PromptDetailPanel.tsx:16` and
+`ReplyDetailPanel.tsx:12`.
 
 **Why it is not a port.** `packages/brand-ui` is a DOM component library and
 carries its own `MotionProvider` (framer-motion). The mobile import firewall
@@ -1410,13 +1424,36 @@ rebuilding it against `react-native-reanimated`, the same way `DashboardListRow`
 and the rest of `src/components/` were rebuilt — the layout, the token choices,
 and the prop contract port; the implementation does not.
 
-**The open question is product, not engineering:** is the Dot brand-load-bearing
-enough that mobile must match it, or is a conventional transport control the
-right platform-native answer (the same reasoning that turned `dropdown-menu`
-into `ActionSheet` — a pointer idiom that opens under the thumb on a phone)?
-Answer that before anyone starts, and note it interacts with § Dot playback —
-which wants seek/speed/elapsed added to the Dot anyway. **Doing both at once,
-once, is cheaper than porting the current Dot and then re-porting it.**
+**The open question was product, not engineering** — is the Dot
+brand-load-bearing enough that mobile must match it, or is a conventional
+transport control the right platform-native answer (the same reasoning that
+turned `dropdown-menu` into `ActionSheet`)? **Answered: the Dot.**
+
+**Sequencing: independent of § Dot playback dropped seek, speed, and elapsed
+time.** This entry briefly claimed the opposite — that porting the Dot before
+that work landed would ship a regression, because mobile's current player has
+tap-to-seek and an elapsed/total readout and the Dot has neither. **Brad,
+2026-08-29: replies are a couple of seconds long.** At that length there is
+nothing to seek within and no duration worth reading out, so those controls are
+not load-bearing on either surface and their absence is not a regression that a
+user would experience. That entry's own summary already said as much ("Impact
+scales with clip length. Fine for a 20-second reply") — the dependency was
+overweighted here.
+
+So the mobile port can proceed on its own schedule: reanimated +
+`react-native-svg`, with `dot-metrics.ts` as the shared geometry if it can be
+made platform-agnostic.
+
+**The one thing to carry across:** build it so the rotary scrub pad can be added
+later without a rewrite. When clip length grows (see that entry's trigger), both
+surfaces want the same absolute-angle drag, and the mobile version should have
+left room for it rather than baking in "progress is display-only".
+
+Until then `AudioPlayer.tsx` stays as it is, and the `@vox-pop/brand-ui` ban in
+`apps/mobile/eslint.config.mjs` points here. That ban message used to claim the
+Dot was "rebuilt on expo-audio in `src/hooks/use-audio-player.ts`" — a file that
+has never existed — which is how a reader would have concluded this gap was
+already closed. Corrected 2026-08-29.
 
 ### Per-caller voicemail greetings (caller → prompt routing) — `[doc-only]`
 
@@ -1526,12 +1563,32 @@ moot** now that there's no publish path at all.
 > one taken here. Re-check when spaces leave alpha **and** a product need (gated
 > or subscriber-only audio) actually wants a non-public data plane.
 
-### Dot playback dropped seek, speed, and elapsed time — `[issue]`
+### Dot playback dropped seek, speed, and elapsed time — parked on clip length — `[doc-only]`
+
+> **Re-triaged 2026-08-29 (Brad): `[issue]` → `[doc-only]`.** Replies today are
+> **a couple of seconds long**. There is nothing to seek within, no meaningful
+> speed to vary, and no duration worth reading out at that length — so none of
+> the three missing controls is a regression a user currently experiences, and
+> the play/pause the Dot does offer is the whole interaction. This entry's own
+> "Impact scales with clip length" line was already saying this; what was
+> missing was the fact about how long clips actually are.
+>
+> **The trigger is podcast-length audio.** When replies grow past roughly a
+> minute — long enough to want to skip forward, resume from the middle, or see
+> how long it runs — this becomes real work again and the direction below (the
+> rotary DJ-pad, absolute-angle mapping, a11y contract) is already decided and
+> waiting. Per this file's triage tags, a deferral gated on a product trigger is
+> `[doc-only]`: **do not open an issue until clip length moves.** Everything
+> below is preserved for that day.
+>
+> This also un-blocked § *Mobile audio player vs. the Dot*, which had been
+> sequenced behind this entry on the assumption the controls mattered now.
 
 Found 2026-07-28 during a dead-code sweep, by comparing the orphaned
 `apps/web/src/components/audio/AudioPlayer.tsx` against the `ListenDot` that
-superseded it. **This is a real regression, not an artifact of the dead file** —
-it applies to every playback surface shipping today.
+superseded it. **This is a real capability loss, not an artifact of the dead
+file** — it applies to every playback surface shipping today, and matters from
+the moment clips get long.
 
 `ListenDot` (`packages/brand-ui/src/components/ListenDot.tsx`) is a play/pause
 affordance shaped like a dot. It renders a conic-gradient progress sweep, but
@@ -1552,10 +1609,12 @@ features weren't in the diff — the old player stayed in the tree behind a
 (`ReplyInteractiveFeed`) was removed 2026-07-17 in #738 and the wrapper +
 player were deleted 2026-07-28 as unreachable.
 
-**Impact scales with clip length.** Fine for a 20-second reply; for a multi-minute
-voicemail there is no way to skip forward, resume from the middle, or see how long
-it runs. Non-sighted and keyboard-only users have no playback control beyond
-play/pause.
+**Impact scales with clip length — and this is the whole triage.** Fine for a
+20-second reply, and a non-issue at the couple-of-seconds replies actually run
+today; for a multi-minute voicemail there is no way to skip forward, resume from
+the middle, or see how long it runs. Non-sighted and keyboard-only users have no
+playback control beyond play/pause — which is an acceptable ceiling on a
+two-second clip and not on a twenty-minute one.
 
 **Direction decided (Brad, 2026-07-28): build it into the dot, don't restore a
 conventional player.** The dot is the product differentiator, so scrubbing should

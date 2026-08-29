@@ -1,68 +1,24 @@
+/**
+ * The device's binding of the shared response-envelope unwrap.
+ *
+ * The contract, the four failure modes and the reasoning all live in
+ * `@vox-pop/shared/types/envelope` — see that module for why it is not written
+ * twice. What is left here is the one thing that is genuinely mobile's: which
+ * error gets thrown. `ApiError` is the leaf type `api-client.ts` also throws,
+ * so every failure a caller can see — transport or shape — arrives as one type
+ * with one `status` field.
+ *
+ * Its constructor is `(message, status)`, the opposite of bff-client's
+ * `(status, message)`. That divergence is why the unwrap itself is no longer
+ * copied between the two: it now exists once, and each side states its own
+ * argument order in one line.
+ */
+
+import { unwrapEnvelopeWith, isSuccessEnvelope } from '@vox-pop/shared/types/envelope';
 import { ApiError } from './api-error';
 
-/**
- * Standard BFF response envelope (mobile-side mirror of
- * `apps/web/src/lib/api/envelope.ts`).
- *
- * Every BFF (`apps/vox-pop-api`) endpoint returns one of:
- *   - Success: `{ success: true, data: T }`
- *   - Failure: `{ success: false, error: { message, code? }, requestId }`
- *
- * For paginated endpoints, `data` is `{ items: T[], nextCursor: string | null }`
- * (cursor nested inside `data`, not a sibling of `success`). One mental
- * model: every response unwraps to its `data` and that's the payload.
- */
+export { isSuccessEnvelope };
 
-/**
- * Type guard for the standard success envelope.
- */
-export function isSuccessEnvelope(body: unknown): body is { success: true; data: unknown } {
-    return (
-        typeof body === 'object' &&
-        body !== null &&
-        'success' in body &&
-        (body as { success: unknown }).success === true &&
-        'data' in body
-    );
-}
-
-/**
- * Unwrap a BFF response body. Returns `data` on the standard envelope;
- * throws `ApiError(500, ...)` on every other shape.
- *
- * Throws cover four cases:
- *   - Body is not an object (string, null, undefined, array).
- *   - Missing `success` field — endpoint not on the standard envelope.
- *   - `success: false` — uses the body's `error.message` if present.
- *   - `success: true` but missing `data` — shape mismatch.
- *
- * Status code is 500 because HTTP transport already succeeded; the issue
- * is the response shape.
- */
 export function unwrapEnvelope<T>(body: unknown): T {
-    if (typeof body !== 'object' || body === null) {
-        throw new ApiError(`API returned non-object body: ${typeof body}`, 500);
-    }
-    if (!('success' in body)) {
-        throw new ApiError(
-            `API response missing 'success' field — endpoint not on standard envelope?`,
-            500,
-        );
-    }
-    if ((body as { success: unknown }).success !== true) {
-        // Error envelope: message is under `error.message`.
-        const errField = (body as { error?: unknown }).error;
-        const message =
-            errField !== null &&
-            typeof errField === 'object' &&
-            'message' in errField &&
-            typeof (errField as { message: unknown }).message === 'string'
-                ? (errField as { message: string }).message
-                : 'API returned success: false';
-        throw new ApiError(message, 500);
-    }
-    if (!('data' in body)) {
-        throw new ApiError(`API success response missing 'data' field`, 500);
-    }
-    return (body as { data: T }).data;
+    return unwrapEnvelopeWith<T>(body, (message, status) => new ApiError(message, status));
 }

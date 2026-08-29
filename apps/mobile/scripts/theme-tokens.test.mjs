@@ -1,4 +1,4 @@
-import { cssVar, hslFragmentToHex } from './theme-tokens.mjs';
+import { cssVar, hslFragmentToHex, isColorToken } from './theme-tokens.mjs';
 
 /**
  * The generator's colour math.
@@ -86,5 +86,35 @@ describe('hslFragmentToHex', () => {
         for (const bad of ['', 'red', '#ff0000', 'hsl(12 92% 58%)', '12 92 58', '12 92% 58']) {
             expect(() => hslFragmentToHex(bad)).toThrow(/Unparseable HSL fragment/);
         }
+    });
+});
+
+describe('isColorToken', () => {
+    it('accepts the bare HSL fragments design tokens store colours as', () => {
+        expect(isColorToken('12 92% 58%')).toBe(true);
+        expect(isColorToken('0 0% 100%')).toBe(true);
+        // Fractional hue/sat/lightness are used in the palette.
+        expect(isColorToken('27.5 14.2% 96.5%')).toBe(true);
+        expect(isColorToken('  12 92% 58%  ')).toBe(true);
+    });
+
+    it('rejects the lengths, so a new one cannot break the generator again', () => {
+        // `radiusPlate` arrived with the editorial register and threw on every
+        // run until this stopped being a hand-maintained name list.
+        expect(isColorToken('0.75rem')).toBe(false);
+        expect(isColorToken('0rem')).toBe(false);
+    });
+
+    it('rejects a composed shadow, which carries its own hsl() calls', () => {
+        expect(isColorToken('0 1px 2px hsl(24 20% 12% / 0.06)')).toBe(false);
+    });
+
+    it('rejects non-strings and near-misses rather than guessing', () => {
+        expect(isColorToken(undefined)).toBe(false);
+        expect(isColorToken(null)).toBe(false);
+        expect(isColorToken(12)).toBe(false);
+        // Missing the percent signs — an hsl() wrapper is not our storage form.
+        expect(isColorToken('12 92 58')).toBe(false);
+        expect(isColorToken('hsl(12 92% 58%)')).toBe(false);
     });
 });

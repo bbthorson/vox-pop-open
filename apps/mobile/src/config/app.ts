@@ -49,21 +49,33 @@ export const API_URL = (process.env.EXPO_PUBLIC_API_URL || 'http://localhost:809
 );
 
 /**
- * The public capture surface (apps/public — the voxpop.audio apex), without a
- * scheme, for *displaying* a creator's public URL as `PUBLIC_HOST/@handle`.
+ * The public capture surface (apps/public — the voxpop.audio apex), scheme
+ * included: the origin a share link points at.
  *
- * Mirrors `APP_CONFIG.PUBLIC_HOST` in `@vox-pop/bff-client/config/app` — the
- * settings form on both platforms shows the same URL, so the default has to be
- * the same host. That module is off-limits here (it reads `NEXT_PUBLIC_*`,
- * which does not exist in Hermes), hence the parallel constant rather than an
- * import.
+ * Mirrors `APP_CONFIG.PUBLIC_BASE_URL` in `@vox-pop/bff-client/config/app` —
+ * both platforms produce the same link for the same prompt, so the default has
+ * to be the same host. That module is off-limits here (it reads
+ * `NEXT_PUBLIC_*`, which does not exist in Hermes), hence the parallel constant
+ * rather than an import. The two are kept honest at the layer above: the link
+ * itself is built by `@vox-pop/shared/types/prompt-share`, which both clients
+ * hand their base URL to, so only the host can differ and never the format.
  *
- * Distinct from {@link WEB_URL}, the dashboard origin: a public profile is
- * served by apps/public, not apps/web.
+ * Distinct from {@link WEB_URL}, the dashboard origin: a public profile and a
+ * prompt's capture page are served by apps/public, not apps/web.
  */
-export const PUBLIC_HOST = (process.env.EXPO_PUBLIC_PUBLIC_BASE_URL || 'https://voxpop.audio')
-    .replace(/\/+$/, '')
-    .replace(/^https?:\/\//i, '');
+export const PUBLIC_BASE_URL = (
+    process.env.EXPO_PUBLIC_PUBLIC_BASE_URL || 'https://voxpop.audio'
+).replace(/\/+$/, '');
+
+/**
+ * The same host without a scheme, for *displaying* a creator's public URL as
+ * `PUBLIC_HOST/@handle` in the settings form and the onboarding handle step.
+ *
+ * Derived from {@link PUBLIC_BASE_URL} rather than parsed from the environment
+ * a second time — matching `APP_CONFIG.PUBLIC_HOST` — so the URL shown while
+ * picking a handle is the host the Share button will actually produce.
+ */
+export const PUBLIC_HOST = PUBLIC_BASE_URL.replace(/^https?:\/\//i, '');
 
 /**
  * Deep link the in-app browser is expected to land on at the end of the OAuth

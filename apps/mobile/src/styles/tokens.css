@@ -24,6 +24,7 @@
     --input: 28 22% 52%;
     --ring: 12 86% 44%;
     --radius: 0.75rem;
+    --radius-plate: 0.75rem;
     --success: 158 64% 42%;
     --success-foreground: 158 64% 97%;
     --warning: 38 92% 50%;
@@ -76,6 +77,7 @@
         --input: 24 14% 44%;
         --ring: 14 88% 62%;
         --radius: 0.75rem;
+        --radius-plate: 0.75rem;
         --success: 158 60% 50%;
         --success-foreground: 158 60% 97%;
         --warning: 38 92% 56%;

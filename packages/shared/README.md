@@ -29,6 +29,36 @@ Typed `ServiceError` subclasses (`NotFoundError`, `ForbiddenError`, `ConflictErr
 ### `utils/`
 Pure projection and utility functions (date helpers, phone formatters, sanitization). Zero I/O.
 
+### Cross-client product decisions
+
+A handful of modules under `types/` hold no schema at all. They are **product
+decisions that more than one client has to agree on**, and they live here for
+one reason: `apps/mobile` cannot import from `apps/web` (nor should it — that
+inverts the dependency graph), while `@vox-pop/shared/types/*` is explicitly
+importable under mobile's import firewall. Anything the two apps would
+otherwise each decide for themselves ends up as two answers, and only one of
+them stays right.
+
+| Module | The decision |
+|---|---|
+| `types/settings.ts` | The settings IA — which sections exist, their order, their route segments, and the profile form's limits. |
+| `types/replies.ts` | The inbox view filter, and its collapse onto the BFF's `status` × `readStatus` pair. |
+| `types/people.ts` | Person label precedence and the Relationships sort options. |
+| `types/voicemail.ts` | Which prompt telephony plays: pinned first, newest live as the fallback. |
+| `types/prompt-share.ts` | The public capture link (`/@handle/promptId`), the embed snippet, and the share sheet's copy. |
+| `types/envelope.ts` | Unwrapping the API response envelope, and what each malformed shape means. |
+| `types/channels.ts` | The channel descriptor list the API and every client render from. |
+
+**The pattern when you find a second copy of one of these.** Move it here,
+leave a re-export behind at the old path so existing call sites keep working
+(`apps/web/src/lib/person-label.ts` and `config/dashboard-controls.ts` are the
+worked examples), and keep the *transport* with each client. The split runs
+where the platforms genuinely differ: `prompt-share.ts` owns every string in a
+share sheet and neither `navigator.share` nor React Native's `Share`;
+`envelope.ts` owns the four failure modes and neither app's `ApiError`. Add new
+entry points to `tsup.config.ts` — a module that isn't listed there builds
+nothing and fails at the consumer.
+
 ---
 
 ## Rules

@@ -7,8 +7,9 @@ under its own brand (TBD) — **brand is a config layer, not a directory rename*
 (see spec § 9).
 
 **Spec:** [`specs/future/mobile-app.md`](../../specs/future/mobile-app.md) — the
-single source of truth. This directory is the **Phase-0 greenfield scaffold** of
-the build plan in § 10.
+single source of truth; the build plan is § 10. This started as the Phase-0
+greenfield scaffold and is well past it — see
+[What is built vs. TODO](#what-is-built-vs-todo) for where the line is now.
 
 ## Stack
 
@@ -69,9 +70,11 @@ src/
   services/                # contacts (device) · people + screening (BFF)
                            #   inbox (Antiphony) · profile + voicemail + push (BFF)
                            #   call-forwarding (telephony)
-  lib/                     # api-client (BFF) · telephony-client · envelope · format
-  config/                  # dev.ts (emulator + dev-login wiring)
-  auth/                    # Firebase phone-auth context · dev-login
+  lib/                     # api-client (BFF) · telephony-client · envelope
+                           #   format · prompt-share (device half of the
+                           #   shared link builders)
+  config/                  # app.ts (BFF/web/public hosts) · dev.ts (dev-login)
+  auth/                    # session store · AT-Proto OAuth handoff · dev-login
   providers/               # DB init + React Query + auth
   components/              # shared primitives (see Primitives below)
   hooks/                   # use-theme-colors · …
@@ -203,6 +206,25 @@ off an `apps/web` component lands on the same colours here.
 `slider`, `CountryCodeSelect`, `Illustrations`. `dialog`/`sheet` are Expo Router
 `presentation: 'modal'` routes, not components.
 
+**The Dot is not here yet.** `AudioPlayer.tsx` is a circular play/pause with a
+linear tap-to-seek track — not the `AudioDot`/`ListenDot` affordance web and
+apps/public are built around. That is **decided work, not a rejected idea**:
+mobile is getting the Dot (Brad, 2026-08-29), rebuilt on reanimated +
+`react-native-svg` the way everything else here was rebuilt, since
+`@vox-pop/brand-ui` is framer-motion and `<div>` and is firewalled for it.
+
+The shipping Dot has **no seek at all** (its progress sweep is
+`pointer-events-none`), no speed control and no elapsed/total readout — all
+three of which this player has. That reads like a blocker and is not one:
+replies run a couple of seconds, so there is nothing to seek within and no
+duration worth reading out, and losing those controls costs a user nothing
+today. The port is unblocked and just unscheduled.
+
+Build it so a rotary scrub pad can be added later without a rewrite, though —
+when clips reach podcast length both surfaces want one, and the design is
+already settled. See `docs/tech-debt.md` § *Mobile audio player vs. the Dot* and
+§ *Dot playback dropped seek, speed, and elapsed time*.
+
 Two things bite when porting a web component here, both of which the files
 above already account for:
 
@@ -244,19 +266,21 @@ generator's HSL→hex math. That last one pairs with `theme:check`: the check
 catches a *stale* generated palette, and the test catches a *wrong* one — a
 broken generator would regenerate the same bad hex forever and diff clean.
 
-## What is scaffolded vs. TODO
+## What is built vs. TODO
 
-**Scaffolded (this round):** workspace + CNG build config, op-sqlite schema +
-FTS5 + migration runner, outbox + sync-engine skeleton, BFF/telephony HTTP
-clients, phone-auth context, the tab shell, and a working local-contacts service
-(list / search-including-Attic / lifecycle).
+**Built:** the CNG build config, the op-sqlite schema + FTS5 + migration runner,
+the outbox and the sync engine (flush *and* pull), the BFF/telephony HTTP
+clients, AT-Proto sign-in, all three tabs, the local-contacts service (list /
+search-including-Attic / lifecycle), voicemail playback and download, the
+recording composer, push notifications, all three settings sections, and prompt
+sharing.
 
-**Not yet wired (Phase 0/1 — see spec § 10):** the sync engine's **pull** body
-and its `screening` flush branch (both landmarked with their backends),
-`expo-contacts` import + on-device normalize/hash, the screening allowlist UI, and
-the recording half of the audio keepers (`PlaybackWaveform`, `AudioWaveform`,
-`RecordingFlow`, `useAudioRecorder`). (Call forwarding and the voicemail readout
-landed with the settings screens below; `AudioPlayer` landed with the inbox.)
+**Not yet wired (see spec § 10):** the sync engine's `screening` flush branch
+(landmarked with its backend), `expo-contacts` import + on-device
+normalize/hash, and the screening allowlist UI — all three are consumer-app
+features with no apps/web counterpart, so none of them is a parity gap. Editing
+your email is the one thing the dashboard does that this app does not; the
+Account screen says so on the row rather than hiding it.
 
 **Relationships.** The tab reads the BFF's audience rollup (`GET /people` +
 `/people/merge-map`), with per-person notes, tags, the viewer's own label, an
@@ -271,6 +295,18 @@ telling the truth — the edit is durable, and delivery is the queue's problem.
 
 **Push notifications are wired** — permission, registration, foreground and tap
 handling, and the Account toggle. See [Push notifications](#push-notifications).
+
+**Prompt sharing.** `SharePromptSheet` is the port of apps/web's
+`SharePromptDialog`: the same three affordances (share link, copy link, copy
+embed snippet) arriving as an `ActionSheet` rather than a modal with a readonly
+input, which is a pointer idiom. It is reachable from a prompt row, from the
+greeting card, and straight out of the composer — `/prompts/new` replaces to
+`/(tabs)/prompts?share=<postId>` on a successful publish, mirroring web's
+`?share=1&promptId=`. Every string in it comes from
+`@vox-pop/shared/types/prompt-share`, which apps/web reads too, so a link shared
+from the phone and one shared from the dashboard are identical; only
+`navigator.share`-vs-`Share` and `navigator.clipboard`-vs-`expo-clipboard` live
+in `src/lib/prompt-share.ts`.
 
 **Settings.** The hub and `/settings/{segment}` routing are live, driven by
 `SETTINGS_SECTIONS` in `@vox-pop/shared/types/settings` — the same registry

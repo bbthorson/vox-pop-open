@@ -214,6 +214,24 @@
   paid: false
   ties_into: [capture.web-recording]
 
+- id: prompts.sharing
+  name: Prompt sharing
+  description: Hand a prompt's public capture link (or its embed snippet) to anyone, from either app.
+  layer: client
+  surfaces:
+    - packages/shared/types/prompt-share.ts
+    - apps/web/src/components/features/dashboard/SharePromptDialog.tsx
+    - apps/mobile/src/components/SharePromptSheet.tsx
+  status: shipped
+  paid: false
+  ties_into: [prompts.authoring, capture.web-recording, capture.embed-widget]
+  note: >-
+    The link format itself (`/@handle/promptId`) and the embed snippet live in
+    `packages/shared/types/prompt-share.ts` so the dashboard and the phone hand
+    out the same URL for the same prompt. Each client keeps only its own
+    transport — `navigator.share`/`navigator.clipboard` on web, `Share` +
+    `expo-clipboard` on mobile — because those have nothing in common.
+
 - id: prompts.live-limit
   name: One live prompt on free
   description: Would have capped free accounts at a single live prompt at a time.

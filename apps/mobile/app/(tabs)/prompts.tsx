@@ -1,18 +1,22 @@
+import type { PromptShareTarget } from '@vox-pop/shared/types/prompt-share';
 import { formatRelative } from '@vox-pop/ui/lib/utils/format-relative';
-import { useRouter } from 'expo-router';
-import { AlertCircle, MessageSquareQuote, Mic } from 'lucide-react-native';
-import { useCallback, useMemo } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { AlertCircle, MessageSquareQuote, Mic, Share2 } from 'lucide-react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, RefreshControl } from 'react-native';
 import { AudioPlayer } from '@/components/AudioPlayer';
 import { Button } from '@/components/Button';
 import { DashboardListRow } from '@/components/DashboardListRow';
 import { EmptyState } from '@/components/EmptyState';
+import { SharePromptSheet } from '@/components/SharePromptSheet';
 import { SheetPicker, type PickerOption } from '@/components/SheetPicker';
 import { Skeleton } from '@/components/Skeleton';
 import { StatusBadge } from '@/components/StatusBadge';
 import { useSetDefaultVoicemailPrompt, useVoicemailRouting } from '@/hooks/use-call-routing';
+import { useProfile } from '@/hooks/use-profile';
 import { usePrompts, useSetPromptStatus } from '@/hooks/use-prompts';
 import { useThemeColors } from '@/hooks/use-theme-colors';
+import { promptShareTarget } from '@/lib/prompt-share';
 import type { PromptItem } from '@/services/prompt-wire';
 import {
     FOLLOW_LATEST,
@@ -52,6 +56,44 @@ function greetingErrorText(error: unknown): string {
 }
 
 /**
+ * The share affordance, wherever a prompt is rendered.
+ *
+ * An icon button rather than a labelled one: it sits beside Archive on a row
+ * that already spends most of its width on the title, and Share2 is the
+ * platform's own glyph for this. The `accessibilityLabel` carries the name so
+ * the control is not "button" to a screen reader.
+ *
+ * Renders nothing without a handle. A prompt's public URL is `/@handle/id`, so
+ * an account that has not claimed one yet has no shareable link — and a button
+ * that produces a 404 is worse than an absent one. That state is reachable:
+ * `useProfile` returns null for "signed in, not onboarded".
+ */
+function ShareButton({
+    target,
+    onPress,
+    testID,
+}: {
+    target: PromptShareTarget | null;
+    onPress: (target: PromptShareTarget) => void;
+    testID?: string;
+}) {
+    const colors = useThemeColors();
+    if (target === null) return null;
+
+    return (
+        <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Share ${target.title ?? 'prompt'}`}
+            onPress={() => onPress(target)}
+            testID={testID}
+            className="rounded-full p-2 active:bg-accent/10"
+        >
+            <Share2 color={colors.mutedForeground} size={18} />
+        </Pressable>
+    );
+}
+
+/**
  * The greeting, and the control that changes it.
  *
  * This card used to *derive* the greeting from recency (`findLivePrompt`) and
@@ -72,12 +114,17 @@ function GreetingCard({
     defaultPromptId,
     onChange,
     error,
+    shareTarget,
+    onShare,
 }: {
     target: Extract<VoicemailTarget, { kind: 'pinned' | 'latest' | 'stale-pin' }>;
     options: PickerOption[];
     defaultPromptId: string | null;
     onChange: (value: string) => void;
     error?: string;
+    /** The greeting prompt's share target, or null when there is no handle. */
+    shareTarget: PromptShareTarget | null;
+    onShare: (target: PromptShareTarget) => void;
 }) {
     const colors = useThemeColors();
     const prompt = target.prompt;
@@ -91,7 +138,20 @@ function GreetingCard({
                 <Text className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                     Callers currently hear
                 </Text>
-                <Text className="text-lg font-semibold text-foreground">{prompt.title}</Text>
+                {/* Share sits with the greeting rather than only on the row
+                    below: this is the prompt the creator is actively pointing
+                    people at, so it is the one they reach for. Mirrors web's
+                    detail-panel header action, which is the same moment. */}
+                <View className="flex-row items-start justify-between gap-2">
+                    <Text className="flex-1 text-lg font-semibold text-foreground">
+                        {prompt.title}
+                    </Text>
+                    <ShareButton
+                        target={shareTarget}
+                        onPress={onShare}
+                        testID="greeting-share"
+                    />
+                </View>
                 <Text className="text-xs text-muted-foreground">
                     {target.kind === 'pinned'
                         ? 'Pinned — callers keep hearing this even after you publish a newer prompt.'
@@ -209,6 +269,14 @@ export default function PromptsScreen() {
     // recency-derived `live` is exactly what this screen stopped using.
     const items = useMemo(() => data ?? [], [data]);
     const setStatus = useSetPromptStatus();
+    // The share link is `/@handle/promptId` and every prompt here belongs to
+    // the viewer, so one handle covers the whole screen. A null profile is
+    // "signed in, not onboarded" — no handle claimed, nothing shareable yet.
+    const { data: profile } = useProfile();
+    // Set by `/prompts/new` on a successful publish — see the effect below.
+    const { share: shareParam } = useLocalSearchParams<{ share?: string }>();
+    const viewerHandle = profile?.handle ?? null;
+    const [shareTarget, setShareTarget] = useState<PromptShareTarget | null>(null);
     // Shares a query key with `/settings/calls`, so React Query dedupes this to
     // one request rather than fetching the routing twice.
     const { data: routing } = useVoicemailRouting();
@@ -234,6 +302,39 @@ export default function PromptsScreen() {
         [setDefault],
     );
 
+    const toShareTarget = useCallback(
+        (prompt: { id: string; title: string }): PromptShareTarget | null =>
+            viewerHandle ? promptShareTarget(prompt, viewerHandle) : null,
+        [viewerHandle],
+    );
+
+    /**
+     * The post-publish hand-off: `/prompts/new` replaces to here with
+     * `?share=<postId>` and this opens the sheet on that prompt.
+     *
+     * Waits for three things that do not arrive together — the refetched list
+     * (so the prompt has a title), the profile (so there is a handle to build
+     * the URL from), and the param — which is why this is an effect rather than
+     * a render-time read. `consumedShareParam` makes it strictly one-shot: the
+     * sheet must not reopen when the list refetches, and dismissing it must
+     * stick even though the param is still on the route.
+     */
+    const consumedShareParam = useRef<string | null>(null);
+    useEffect(() => {
+        const requested = typeof shareParam === 'string' ? shareParam : null;
+        if (!requested || consumedShareParam.current === requested) return;
+
+        const prompt = items.find((p) => p.id === requested);
+        if (!prompt) return;
+
+        const target = toShareTarget(prompt);
+        // No handle yet means no shareable link. Burn the param anyway: a
+        // creator who onboards later should not be ambushed by a share sheet
+        // for a prompt they published days ago.
+        consumedShareParam.current = requested;
+        if (target) setShareTarget(target);
+    }, [shareParam, items, toShareTarget]);
+
     const renderItem = useCallback(
         ({ item }: { item: PromptItem }) => {
             const isArchived = item.status === 'archived';
@@ -248,25 +349,35 @@ export default function PromptsScreen() {
                         </Text>
                     }
                     rightSlot={
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            disabled={setStatus.isPending}
-                            onPress={() =>
-                                setStatus.mutate({
-                                    promptId: item.id,
-                                    status: isArchived ? 'live' : 'archived',
-                                })
-                            }
-                        >
-                            {isArchived ? 'Restore' : 'Archive'}
-                        </Button>
+                        <View className="flex-row items-center gap-1">
+                            {/* Share stays available on an archived prompt: the
+                                public page is still served, and archiving is an
+                                inbox-triage state rather than an unpublish. */}
+                            <ShareButton
+                                target={toShareTarget(item)}
+                                onPress={setShareTarget}
+                                testID={`prompt-share-${item.id}`}
+                            />
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={setStatus.isPending}
+                                onPress={() =>
+                                    setStatus.mutate({
+                                        promptId: item.id,
+                                        status: isArchived ? 'live' : 'archived',
+                                    })
+                                }
+                            >
+                                {isArchived ? 'Restore' : 'Archive'}
+                            </Button>
+                        </View>
                     }
                     testID={`prompt-row-${item.id}`}
                 />
             );
         },
-        [setStatus],
+        [setStatus, toShareTarget],
     );
 
     if (isLoading && items.length === 0) {
@@ -298,6 +409,8 @@ export default function PromptsScreen() {
                                 options={pickerOptions}
                                 defaultPromptId={defaultPromptId}
                                 onChange={onGreetingChange}
+                                shareTarget={toShareTarget(target.prompt)}
+                                onShare={setShareTarget}
                                 error={
                                     setDefault.isError
                                         ? greetingErrorText(setDefault.error)
@@ -332,6 +445,10 @@ export default function PromptsScreen() {
                 }
             />
             <NewPromptButton onPress={openComposer} />
+            {/* One sheet for the whole screen, driven by which prompt opened
+                it — the same arrangement `ReplyActionSheet` uses on the inbox,
+                so a long list does not carry a modal per row. */}
+            <SharePromptSheet target={shareTarget} onClose={() => setShareTarget(null)} />
         </View>
     );
 }
