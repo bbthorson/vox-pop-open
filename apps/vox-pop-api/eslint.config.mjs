@@ -1,5 +1,4 @@
-import js from "@eslint/js";
-import tseslint from "typescript-eslint";
+import { baseConfig } from "../../eslint-config/base.mjs";
 import globals from "globals";
 import voxPop from "../../eslint-rules/index.mjs";
 
@@ -74,8 +73,7 @@ export default [
         // meaningless and very loud.
         ignores: ["dist/", "node_modules/", ".wrangler/", ".wrangler-dist/"],
     },
-    js.configs.recommended,
-    ...tseslint.configs.recommended,
+    ...baseConfig,
     {
         plugins: {
             "vox-pop": voxPop,
@@ -92,15 +90,6 @@ export default [
             // 401/429/500 their middleware can produce get documented. Scoped
             // to the REST adapters below, since nothing else declares routes.
             "vox-pop/use-create-app-route": "off",
-            "@typescript-eslint/no-explicit-any": "warn",
-            "@typescript-eslint/no-unused-vars": [
-                "warn",
-                {
-                    argsIgnorePattern: "^_",
-                    varsIgnorePattern: "^_",
-                    caughtErrorsIgnorePattern: "^_",
-                },
-            ],
         },
     },
     {

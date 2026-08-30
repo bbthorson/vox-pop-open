@@ -78,6 +78,53 @@ describe('useNotifications', () => {
         expect(toastError).toHaveBeenCalledWith('Please log in first.');
     });
 
+    /**
+     * iOS Safari exposes no `Notification` global unless the site is installed
+     * to the home screen. `fcmSupported` starts optimistically `true` and only
+     * flips after the async `isFcmSupported()` probe resolves, so the
+     * `checkTokenStatus` effect runs at least once with the guard open — and
+     * used to read `Notification.permission` unguarded, throwing
+     * `ReferenceError: Notification is not defined`.
+     *
+     * The throw happens inside an async callback invoked from an effect, so it
+     * surfaces as an *unhandled rejection* rather than a render error — which
+     * is why it has to be caught at the process level here. A listener on
+     * jsdom's `window` never sees it, and asserting on the hook's return value
+     * cannot see it either: both the broken and fixed versions leave
+     * `permission` null and never reach `getToken`. The rejection IS the bug.
+     */
+    it('survives a browser with no Notification API (iOS Safari)', async () => {
+        const original = Object.getOwnPropertyDescriptor(globalThis, 'Notification');
+        // @ts-expect-error — deleting a DOM global to mimic iOS Safari.
+        delete globalThis.Notification;
+        expect('Notification' in globalThis).toBe(false);
+
+        const rejections: unknown[] = [];
+        const onRejection = (reason: unknown) => rejections.push(reason);
+        process.on('unhandledRejection', onRejection);
+
+        try {
+            renderHook(() => useNotifications(), {
+                wrapper: makeWrapper({
+                    status: 'signed-in',
+                    user: { uid: 'u1' },
+                } as unknown as AuthState),
+            });
+
+            // Node decides a rejection is "unhandled" only after the microtask
+            // queue drains, so a real macrotask turn is required here.
+            await act(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 20));
+            });
+
+            expect(rejections.map(String).join('\n')).not.toMatch(/Notification/);
+            expect(rejections).toEqual([]);
+        } finally {
+            process.off('unhandledRejection', onRejection);
+            if (original) Object.defineProperty(globalThis, 'Notification', original);
+        }
+    });
+
     it('signed-out → disableNotifications is a no-op', async () => {
         const { result } = renderHook(() => useNotifications(), {
             wrapper: makeWrapper({ status: 'signed-out' }),

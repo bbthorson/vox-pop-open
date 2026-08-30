@@ -1,6 +1,6 @@
 import { FlatCompat } from "@eslint/eslintrc";
 import js from "@eslint/js";
-import tseslint from "typescript-eslint";
+import { baseConfig } from "../../eslint-config/base.mjs";
 import voxPop from "../../eslint-rules/index.mjs";
 
 const compat = new FlatCompat({
@@ -23,15 +23,26 @@ const config = [
         ignores: ["dist/", "functions/", "**/functions/**", ".next/", ".open-next/", "node_modules/", "coverage/", ".firebase/", "next-env.d.ts", "e2e/", "scripts/", "playwright-report/", "test-results/", "public/sw.js"],
     },
     ...compat.extends("next/core-web-vitals"),
-    ...tseslint.configs.recommended,
+    ...baseConfig,
+    {
+        // `src/sw-template.js` is the SOURCE of the generated `public/sw.js`
+        // service worker (the generated file is ignored above). It runs in a
+        // ServiceWorkerGlobalScope, not a window: `importScripts` is a worker
+        // global, and `firebase` is the compat SDK that those importScripts
+        // calls install. Scoped here rather than repo-wide because this is the
+        // only worker source in apps/web.
+        files: ["src/sw-template.js"],
+        languageOptions: {
+            globals: {
+                importScripts: "readonly",
+                firebase: "readonly",
+                self: "readonly",
+                clients: "readonly",
+            },
+        },
+    },
     {
         rules: {
-            "@typescript-eslint/no-explicit-any": "warn",
-            "@typescript-eslint/no-unused-vars": ["warn", {
-                "argsIgnorePattern": "^_",
-                "varsIgnorePattern": "^_",
-                "caughtErrorsIgnorePattern": "^_"
-            }],
             "@typescript-eslint/no-unsafe-function-type": "warn",
             "@typescript-eslint/no-empty-object-type": "warn"
         }

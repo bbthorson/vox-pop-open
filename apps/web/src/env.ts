@@ -1,5 +1,6 @@
 import { createEnv } from "@t3-oss/env-nextjs";
 import { z } from "zod";
+import { httpsUrl } from "shared/types/records";
 
 export const env = createEnv({
   /*
@@ -8,7 +9,7 @@ export const env = createEnv({
    */
   server: {
     GCLOUD_PROJECT: z.string(),
-    FIREBASE_DATABASE_URL: z.string().url(),
+    FIREBASE_DATABASE_URL: httpsUrl(),
     FIREBASE_CLIENT_EMAIL: z.string().email(),
     FIREBASE_PRIVATE_KEY: z.string(),
     FIREBASE_MASTER_ACCOUNT_UID: z.string(),

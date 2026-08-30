@@ -1,5 +1,4 @@
-import js from "@eslint/js";
-import tseslint from "typescript-eslint";
+import { baseConfig } from "../../eslint-config/base.mjs";
 import voxPop from "../../eslint-rules/index.mjs";
 
 /**
@@ -26,8 +25,7 @@ export default [
     {
         ignores: ["dist/", "node_modules/"],
     },
-    js.configs.recommended,
-    ...tseslint.configs.recommended,
+    ...baseConfig,
     {
         languageOptions: {
             // Presentational package — browser globals only, no Node.
@@ -96,15 +94,6 @@ export default [
                                 "@vox-pop/ui is pure presentational and framework-portable. Next.js, Firebase, the data/auth layers, and apps/* paths are forbidden — components take props and the caller does the fetching. See the package description.",
                         },
                     ],
-                },
-            ],
-            "@typescript-eslint/no-explicit-any": "warn",
-            "@typescript-eslint/no-unused-vars": [
-                "warn",
-                {
-                    argsIgnorePattern: "^_",
-                    varsIgnorePattern: "^_",
-                    caughtErrorsIgnorePattern: "^_",
                 },
             ],
         },

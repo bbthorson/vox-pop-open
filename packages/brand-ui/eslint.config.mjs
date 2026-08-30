@@ -1,5 +1,4 @@
-import js from "@eslint/js";
-import tseslint from "typescript-eslint";
+import { baseConfig } from "../../eslint-config/base.mjs";
 import voxPop from "../../eslint-rules/index.mjs";
 
 /**
@@ -26,8 +25,7 @@ export default [
     {
         ignores: ["dist/", "node_modules/"],
     },
-    js.configs.recommended,
-    ...tseslint.configs.recommended,
+    ...baseConfig,
     {
         languageOptions: {
             // Component-only package — no Node globals. Browser only.
@@ -88,15 +86,6 @@ export default [
                                 "brand-ui must be framework-portable. Next.js, Firebase, and apps/* paths are forbidden. Use the ports (AuthProvider / AudioUploader / DotsAuthGate / LinkComponent) to inject app-specific concerns as props.",
                         },
                     ],
-                },
-            ],
-            "@typescript-eslint/no-explicit-any": "warn",
-            "@typescript-eslint/no-unused-vars": [
-                "warn",
-                {
-                    argsIgnorePattern: "^_",
-                    varsIgnorePattern: "^_",
-                    caughtErrorsIgnorePattern: "^_",
                 },
             ],
         },

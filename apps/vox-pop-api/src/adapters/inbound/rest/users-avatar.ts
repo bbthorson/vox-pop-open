@@ -1,4 +1,5 @@
 import { OpenAPIHono, z } from '@hono/zod-openapi';
+import { httpsUrl } from 'shared/types/records';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
 import { avatarStore } from '../../../lib/ports/bindings.js';
@@ -61,7 +62,7 @@ const IMAGE_EXTENSIONS: Record<string, string> = {
 };
 
 const AvatarResponseSchema = z.object({
-    avatarUrl: z.string().url().openapi({
+    avatarUrl: httpsUrl().openapi({
         description:
             'Public media URL for the stored avatar — pass back on `PATCH /users/me` as `avatarUrl`.',
     }),

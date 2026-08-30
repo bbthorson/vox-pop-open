@@ -1,23 +1,11 @@
 {
+    "extends": "../../tsconfig/react-library.json",
     "compilerOptions": {
-        "target": "es2022",
-        "module": "esnext",
-        "moduleResolution": "bundler",
-        "lib": ["dom", "dom.iterable", "esnext"],
-        "jsx": "react-jsx",
-        "strict": true,
-        "esModuleInterop": true,
-        "skipLibCheck": true,
-        "forceConsistentCasingInFileNames": true,
-        "declaration": true,
+        // Consumed from source by apps/web and apps/public — no dist to build.
         "noEmit": true,
-        "isolatedModules": true,
-        "allowSyntheticDefaultImports": true,
-        "resolveJsonModule": true,
         "types": ["node"],
         "paths": {
             "shared/*": ["../shared/*"],
-
             "@vox-pop/bff-client/*": ["../bff-client/*"],
             "@vox-pop/web-auth/*": ["./*"]
         }

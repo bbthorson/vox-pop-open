@@ -16,7 +16,6 @@
     "allowImportingTsExtensions": false,
     "noEmit": true,
     "types": ["vite/client"],
-    "baseUrl": ".",
     "paths": {
       "shared/*": ["../../packages/shared/*"]
     }

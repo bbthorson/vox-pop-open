@@ -1,5 +1,6 @@
 import { SignJWT, importPKCS8 } from 'jose';
 import { z } from 'zod';
+import { httpsUrl } from 'shared/types/records';
 
 /**
  * Google OAuth2 access tokens from a service-account key, minted with `jose`.
@@ -38,7 +39,7 @@ const ServiceAccountSchema = z.object({
     client_email: z.string().min(1),
     private_key: z.string().min(1),
     project_id: z.string().min(1),
-    token_uri: z.string().url().default('https://oauth2.googleapis.com/token'),
+    token_uri: httpsUrl().default('https://oauth2.googleapis.com/token'),
 });
 
 export type ServiceAccount = z.infer<typeof ServiceAccountSchema>;

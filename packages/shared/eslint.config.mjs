@@ -1,5 +1,4 @@
-import js from "@eslint/js";
-import tseslint from "typescript-eslint";
+import { baseConfig } from "../../eslint-config/base.mjs";
 import voxPop from "../../eslint-rules/index.mjs";
 
 /**
@@ -16,8 +15,7 @@ export default [
     {
         ignores: ["dist/", "node_modules/"],
     },
-    js.configs.recommended,
-    ...tseslint.configs.recommended,
+    ...baseConfig,
     {
         plugins: {
             "vox-pop": voxPop,
@@ -41,8 +39,6 @@ export default [
                     }
                 ]
             }],
-            "@typescript-eslint/no-explicit-any": "warn",
-            "@typescript-eslint/no-unused-vars": "warn",
         },
     },
 ];

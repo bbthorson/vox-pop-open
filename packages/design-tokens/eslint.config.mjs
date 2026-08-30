@@ -1,5 +1,4 @@
-import js from "@eslint/js";
-import tseslint from "typescript-eslint";
+import { baseConfig } from "../../eslint-config/base.mjs";
 
 /**
  * ESLint config for `@vox-pop/design-tokens`.
@@ -17,8 +16,7 @@ export default [
     {
         ignores: ["dist/", "node_modules/"],
     },
-    js.configs.recommended,
-    ...tseslint.configs.recommended,
+    ...baseConfig,
     {
         rules: {
             "no-restricted-imports": ["error", {
@@ -33,12 +31,6 @@ export default [
                         message: "@vox-pop/design-tokens is the bottom of the dependency graph — it must not import from any other workspace package or app. Tokens flow outward only. It is built first by `npm run build:packages`, so such an import would be a build cycle.",
                     },
                 ],
-            }],
-            "@typescript-eslint/no-explicit-any": "warn",
-            "@typescript-eslint/no-unused-vars": ["warn", {
-                argsIgnorePattern: "^_",
-                varsIgnorePattern: "^_",
-                caughtErrorsIgnorePattern: "^_",
             }],
         },
     },

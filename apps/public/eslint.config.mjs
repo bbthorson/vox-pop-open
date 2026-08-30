@@ -1,22 +1,11 @@
-import js from "@eslint/js";
-import tseslint from "typescript-eslint";
+import { baseConfig } from "../../eslint-config/base.mjs";
 import voxPop from "../../eslint-rules/index.mjs";
 
 const config = [
     {
         ignores: ["dist/", ".astro/", "node_modules/", ".next/"],
     },
-    js.configs.recommended,
-    ...tseslint.configs.recommended,
-    {
-        rules: {
-            "@typescript-eslint/no-unused-vars": ["warn", {
-                argsIgnorePattern: "^_",
-                varsIgnorePattern: "^_",
-                caughtErrorsIgnorePattern: "^_",
-            }],
-        },
-    },
+    ...baseConfig,
     {
         // Build-time config files run in plain Node, not in the browser or the
         // Workers runtime — `process` is legitimately available there.

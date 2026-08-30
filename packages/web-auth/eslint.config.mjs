@@ -1,5 +1,4 @@
-import js from "@eslint/js";
-import tseslint from "typescript-eslint";
+import { baseConfig } from "../../eslint-config/base.mjs";
 
 /**
  * ESLint config for `@vox-pop/web-auth`.
@@ -16,8 +15,7 @@ export default [
     {
         ignores: ["dist/", "node_modules/", "test/"],
     },
-    js.configs.recommended,
-    ...tseslint.configs.recommended,
+    ...baseConfig,
     {
         rules: {
             "no-restricted-imports": ["error", {
@@ -35,12 +33,6 @@ export default [
                         message: "@vox-pop/web-auth must not import from apps/* — apps depend on this package, not the reverse. See specs/apps-public-split.md."
                     }
                 ]
-            }],
-            "@typescript-eslint/no-explicit-any": "warn",
-            "@typescript-eslint/no-unused-vars": ["warn", {
-                argsIgnorePattern: "^_",
-                varsIgnorePattern: "^_",
-                caughtErrorsIgnorePattern: "^_",
             }],
         },
     },

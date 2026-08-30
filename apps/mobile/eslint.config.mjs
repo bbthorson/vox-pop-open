@@ -1,6 +1,5 @@
-import js from '@eslint/js';
 import reactHooks from 'eslint-plugin-react-hooks';
-import tseslint from 'typescript-eslint';
+import { baseConfig } from '../../eslint-config/base.mjs';
 import voxPop from '../../eslint-rules/index.mjs';
 
 /**
@@ -196,8 +195,7 @@ export default [
             'nativewind-env.d.ts',
         ],
     },
-    js.configs.recommended,
-    ...tseslint.configs.recommended,
+    ...baseConfig,
     reactHooks.configs['recommended-latest'],
     {
         files: ['**/*.{ts,tsx}'],

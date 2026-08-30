@@ -1,24 +1,7 @@
-import { defineConfig } from 'vitest/config';
-import react from '@vitejs/plugin-react';
-import path from 'node:path';
+import { reactPreset } from '../../vitest-config/react';
 
-export default defineConfig({
-    plugins: [react()],
-    resolve: {
-        alias: {
-            // Self-reference: moved files import each other via the package name.
-            '@vox-pop/web-auth': path.resolve(__dirname, '.'),
-            // Cross-package source aliases (mirror apps/web vitest) so tests run
-            // against package source, not a built dist.
-            '@vox-pop/bff-client': path.resolve(__dirname, '../bff-client'),
-            '@vox-pop/ui': path.resolve(__dirname, '../ui/src'),
-            'shared': path.resolve(__dirname, '../shared'),
-        },
-    },
+export default reactPreset({
     test: {
-        environment: 'jsdom',
-        globals: true,
         setupFiles: './test/setup.ts',
-        exclude: ['**/node_modules/**', '**/dist/**'],
     },
 });

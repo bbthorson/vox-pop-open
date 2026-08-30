@@ -1,6 +1,6 @@
-import js from '@eslint/js';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
+import { baseConfig } from '../../eslint-config/base.mjs';
 import reactHooks from 'eslint-plugin-react-hooks';
 
 /**
@@ -18,21 +18,36 @@ import reactHooks from 'eslint-plugin-react-hooks';
  */
 export default tseslint.config(
     { ignores: ['dist/', 'node_modules/'] },
-    js.configs.recommended,
-    ...tseslint.configs.recommended,
+    ...baseConfig,
     reactHooks.configs['recommended-latest'],
     {
-        files: ['src/**/*.{ts,tsx}'],
+        // The shipped web component. It is plain browser JS served as-is (not
+        // bundled through src/), so it needs browser globals rather than the
+        // TS-aware setup below. Its `catch { }` blocks are deliberate — the
+        // widget must never throw into a host page just because it could not
+        // work out its own origin — so empty catches are allowed here.
+        files: ['public/**/*.js'],
         languageOptions: {
             ecmaVersion: 2022,
             globals: globals.browser,
         },
         rules: {
-            '@typescript-eslint/no-unused-vars': ['warn', {
-                argsIgnorePattern: '^_',
-                varsIgnorePattern: '^_',
-                caughtErrorsIgnorePattern: '^_',
-            }],
+            'no-empty': ['error', { allowEmptyCatch: true }],
+        },
+    },
+    {
+        // Build-tool config in CommonJS.
+        files: ['**/*.cjs'],
+        languageOptions: {
+            sourceType: 'commonjs',
+            globals: globals.node,
+        },
+    },
+    {
+        files: ['src/**/*.{ts,tsx}'],
+        languageOptions: {
+            ecmaVersion: 2022,
+            globals: globals.browser,
         },
     },
 );

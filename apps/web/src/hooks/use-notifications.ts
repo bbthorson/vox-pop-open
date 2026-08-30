@@ -12,6 +12,32 @@ import { toast } from 'sonner';
 // VAPID key from Firebase Project Settings > Cloud Messaging > Web configuration
 const VAPID_KEY = process.env.NEXT_PUBLIC_FCM_VAPID_KEY;
 
+/**
+ * Read `Notification.permission` without assuming the API exists.
+ *
+ * iOS Safari exposes no `Notification` global at all unless the site is
+ * installed to the home screen, so a bare `Notification.permission` throws
+ * `ReferenceError: Can't find variable: Notification` rather than reporting
+ * 'denied'. That is not a rare edge: `fcmSupported` below starts optimistically
+ * `true` and only flips false once the async `isSupported()` probe resolves, so
+ * every load on mobile Safari runs at least one pass with the guard open and
+ * the API absent.
+ *
+ * Returns null when the API is unavailable, which every caller treats as
+ * "not granted" — the same answer it would have given, minus the throw.
+ */
+function readNotificationPermission(): NotificationPermission | null {
+    if (typeof window === 'undefined' || !('Notification' in window)) return null;
+    try {
+        return Notification.permission;
+    } catch {
+        // Belt-and-braces for the hardened/privacy browsers that keep the
+        // property present but make reading it throw. Absence is the common
+        // case and the `in` check above covers it; this covers the rest.
+        return null;
+    }
+}
+
 export function useNotifications() {
     const authState = useAuthState();
     const authenticatedApi = useAuthenticatedApi();
@@ -31,8 +57,8 @@ export function useNotifications() {
                 setFcmSupported(supported);
                 if (!supported) {
                     console.warn("FCM is not supported in this browser/context.");
-                } else if (typeof window !== 'undefined' && 'Notification' in window) {
-                    setPermission(Notification.permission);
+                } else {
+                    setPermission(readNotificationPermission());
                 }
                 setIsLoading(false);
             }
@@ -45,7 +71,7 @@ export function useNotifications() {
 
     // Check if token is already stored for this user
     const checkTokenStatus = useCallback(async () => {
-        if (!user || !fcmSupported || Notification.permission !== 'granted') {
+        if (!user || !fcmSupported || readNotificationPermission() !== 'granted') {
             setIsTokenStored(false);
             return;
         }
@@ -102,6 +128,11 @@ export function useNotifications() {
         if (!VAPID_KEY || VAPID_KEY === "YOUR_PUBLIC_VAPID_KEY_HERE") {
             console.error("VAPID_KEY is not set");
             toast.error('Notification configuration missing.');
+            return false;
+        }
+
+        if (readNotificationPermission() === null) {
+            toast.error('Push notifications are not supported on this browser.');
             return false;
         }
 

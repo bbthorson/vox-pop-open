@@ -58,6 +58,22 @@ export default function Error({
             >
                 {isChunkError ? 'Reload Page' : 'Try again'}
             </Button>
+            {/* The only identifying detail this screen can safely show.
+                Next.js redacts a server error's `message` in production and
+                replaces it with this hash, which is also what the server log
+                line carries — so it is the one string that ties what a user is
+                looking at to the underlying error.
+
+                It is on screen rather than console-only on purpose: a tester on
+                a phone has no console, and "something went wrong" with nothing
+                to quote is unreportable. Correlate with `wrangler tail
+                vox-pop-inbox` (apps/web is a Worker) or the `/api/client-error`
+                sink the effect above posts to. */}
+            {error.digest && (
+                <p className="text-2xs text-muted-foreground">
+                    Reference: <code className="font-mono">{error.digest}</code>
+                </p>
+            )}
         </div>
     );
 }

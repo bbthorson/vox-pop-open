@@ -1,45 +1,14 @@
 {
+    "extends": "../../tsconfig/worker.json",
     "compilerOptions": {
-        "target": "ES2022",
-        "module": "ESNext",
-        "moduleResolution": "Bundler",
-        "strict": true,
-        "esModuleInterop": true,
-        "skipLibCheck": true,
-        "forceConsistentCasingInFileNames": true,
-        "declaration": false,
-        "sourceMap": true,
-        "noEmit": true,
-        "resolveJsonModule": true,
-        "isolatedModules": true,
-        "baseUrl": ".",
         "paths": {
-            "shared/*": [
-                "../../packages/shared/*"
-            ],
-            "@vox-pop/shared": [
-                "../../packages/shared/index.ts"
-            ],
-            "@vox-pop/shared/*": [
-                "../../packages/shared/*"
-            ],
-            "@vox-pop/hosted/*": [
-                "../../packages/hosted/*"
-            ],
-            "@vox-pop/hosted": [
-                "../../packages/hosted/index.ts"
-            ]
-        },
-        "types": [
-            "node",
-            "vitest/globals"
-        ]
+            "shared/*": ["../../packages/shared/*"],
+            "@vox-pop/shared": ["../../packages/shared/index.ts"],
+            "@vox-pop/shared/*": ["../../packages/shared/*"],
+            "@vox-pop/hosted": ["../../packages/hosted/index.ts"],
+            "@vox-pop/hosted/*": ["../../packages/hosted/*"]
+        }
     },
-    "include": [
-        "src/**/*.ts"
-    ],
-    "exclude": [
-        "node_modules",
-        "dist"
-    ]
+    "include": ["src/**/*.ts"],
+    "exclude": ["node_modules", "dist"]
 }

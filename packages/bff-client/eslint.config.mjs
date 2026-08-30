@@ -1,5 +1,4 @@
-import js from "@eslint/js";
-import tseslint from "typescript-eslint";
+import { baseConfig } from "../../eslint-config/base.mjs";
 
 /**
  * ESLint config for `@vox-pop/bff-client`.
@@ -17,8 +16,7 @@ export default [
     {
         ignores: ["dist/", "node_modules/", "test/"],
     },
-    js.configs.recommended,
-    ...tseslint.configs.recommended,
+    ...baseConfig,
     {
         languageOptions: {
             globals: {
@@ -45,12 +43,6 @@ export default [
                         message: "@vox-pop/bff-client must not import from apps/* or @vox-pop/web-auth — it is the lower layer that web-auth and the apps depend on. See specs/apps-public-split.md § Gotcha 1."
                     }
                 ]
-            }],
-            "@typescript-eslint/no-explicit-any": "warn",
-            "@typescript-eslint/no-unused-vars": ["warn", {
-                argsIgnorePattern: "^_",
-                varsIgnorePattern: "^_",
-                caughtErrorsIgnorePattern: "^_",
             }],
         },
     },
