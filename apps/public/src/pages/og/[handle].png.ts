@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { env } from 'cloudflare:workers';
 import { serverProxy } from '@vox-pop/bff-client/server-proxy';
 import { getInitials } from '@vox-pop/ui/lib/utils/get-initials';
 import { reportError } from 'shared/observability/report-error';
@@ -16,9 +17,9 @@ export const prerender = false;
  * org's name and description rather than being treated as a missing user — the
  * deleted Next handler only knew about users.
  */
-export const GET: APIRoute = async ({ params, url, locals }) => {
+export const GET: APIRoute = async ({ params, url }) => {
     const handle = normalizeHandle(params.handle);
-    const fetchAsset = assetFetcherFor(url.origin, locals.runtime?.env);
+    const fetchAsset = assetFetcherFor(url.origin, env);
 
     const node = await buildCard(handle).catch((err) => {
         // A failed read costs the *specific* card, not the unfurl.

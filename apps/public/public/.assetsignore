@@ -1,13 +1,18 @@
-# Files in dist/ that must NOT be uploaded as public static assets.
-# Astro copies public/ into dist/, so this lands at the asset-directory root
-# where Workers looks for it.
+# Files in the asset directory that must NOT be uploaded as public static
+# assets. Astro copies public/ into the client output, so this lands at the
+# asset-directory root where Workers looks for it.
 #
-# _worker.js is the SSR bundle itself (a DIRECTORY here, not a single file —
-# wrangler.jsonc's `main` points at _worker.js/index.js inside it). Without
-# this, the server bundle would also be served as downloadable static files.
+# As of @astrojs/cloudflare 14 the server bundle is emitted to `dist/server/`
+# and the asset directory is `dist/client/`, so the SSR output is no longer a
+# sibling of the assets and cannot be published by accident. This file is kept
+# as a belt-and-braces guard — the entries below cost nothing and would matter
+# again if the output layout changes back or a build ever writes into the
+# client directory.
 #
-# _routes.json is a Pages-only routing manifest. Astro still emits it; Workers
-# ignores it entirely (asset-first routing replaces it), so uploading it would
-# just publish an inventory of the site's routes for no benefit.
+# `_routes.json` is a Pages-only routing manifest. Workers ignores it entirely
+# (asset-first routing replaces it), so uploading it would just publish an
+# inventory of the site's routes for no benefit.
 _worker.js
 _routes.json
+wrangler.json
+.dev.vars

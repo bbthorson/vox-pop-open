@@ -169,6 +169,15 @@ function serverOnlyShim() {
 
 export default defineConfig({
   output: 'server',
+  // No sessions in this app, and saying so keeps infrastructure from appearing.
+  //
+  // @astrojs/cloudflare 13+ configures Astro's session store on Cloudflare KV by
+  // default and writes `kv_namespaces: [{ binding: "SESSION" }]` into the
+  // wrangler config it generates at build time — which Cloudflare then
+  // AUTO-PROVISIONS on deploy. apps/public is a marketing site with no session
+  // state anywhere, so that would have silently created (and then required
+  // someone to reason about) a KV namespace nothing reads.
+  session: false,
   adapter: cloudflare({
     imageService: 'cloudflare',
   }),
@@ -181,6 +190,12 @@ export default defineConfig({
   vite: {
     define,
     plugins: [serverOnlyShim()],
+    // Astro 7 bundles SSR with Rolldown, which defaults `platform` to 'node'
+    // even when the SSR target is a worker (vitejs/vite#21969). On 'node' it
+    // emits an EAGER `createRequire(import.meta.url)` at module scope for CJS
+    // interop — and `import.meta.url` is undefined on workerd, so the Worker
+    // throws before it starts. 'neutral' emits no such shim.
+    build: { rolldownOptions: { platform: 'neutral' } },
     ssr: {
       // Bare node_modules imports are externalized in dev SSR and loaded by Node
       // directly, which resolves `server-only` through its own export map to the
@@ -190,6 +205,24 @@ export default defineConfig({
     },
     resolve: {
       alias: {
+        // ── pino → its browser build, for workerd ────────────────────────────
+        //
+        // `packages/bff-client/logger.ts` imports `pino`, and apps/public pulls
+        // it in three ways (`/api/csp-report` directly, plus `rate-limit.ts` and
+        // `server-proxy-timing.ts`). pino's main build is CJS and `require()`s
+        // `node:os`, which workerd will not serve to a `require` call — the
+        // Worker throws `Calling \`require\` for "node:os" in an environment that
+        // doesn't expose the \`require\` function` on the first SSR request.
+        //
+        // pino ships `browser.js` for exactly this: same `pino()` factory, same
+        // named export, console transport, no node builtins. wrangler/esbuild
+        // picks it up automatically via the legacy `browser` field, which is why
+        // the BFF runs pino on workerd without help; Vite's SSR resolver does
+        // not, so it is named explicitly here.
+        //
+        // Structured JSON output is preserved — this changes the transport, not
+        // the log shape.
+        'pino': path.resolve(__dirname, '../../node_modules/pino/browser.js'),
         'shared': path.resolve(__dirname, '../../packages/shared'),
         // `@vox-pop/bff-client` and `@vox-pop/web-auth` are consumed from SOURCE:
         // `main: index.ts`, no `exports` map. Node therefore cannot resolve

@@ -181,9 +181,9 @@ decisions** as of 2026-08-05 — the last one (bulk-export scope) was answered
      a dual-read window) does not exist any more: it is jsonb in Postgres, so the
      rename is one migration. Rehearse on a Neon branch — it resolves inbound
      calls.
-   - **§ Astro 7** is small and closes eight advisories. The blocker is *not*
-     what its row implied; see § Astro 7 — what it actually takes, which was
-     measured rather than estimated.
+   - ~~**§ Astro 7**~~ — **DONE 2026-08-31.** Closed eight advisories. Read the
+     row for the three runtime traps that passed the build and would have
+     shipped broken SSR to a surface with no test gate.
    - **§ Next 15 → 16 dropped in priority.** It was "the only *security*-motivated
      row here, and the only audit finding left that touches a deployed artifact
      through an attacker-reachable path." **Neither is true now** — `sharp` is not
@@ -772,47 +772,94 @@ of `/_next/image` against a real remote avatar.
 CVE in this set gets a public exploit" clause is **retired** — libvips no longer
 runs in the deployed artifact, so a public exploit against it would not reach us.
 
-### Astro 5 → 7 (`apps/public` only) — `[doc-only]`
+### ~~Astro 5 → 7 (`apps/public`)~~ — ✅ **DONE 2026-08-31**
 
-Also from [`docs/security-audit-2026-08.md`](security-audit-2026-08.md).
-`astro@5.18.2` carries eight advisories; the fix is `astro@7` plus
-`@astrojs/cloudflare@14`.
+Upgraded to `astro@7.2.9` + `@astrojs/cloudflare@14.2.5` + `@astrojs/react@6.0.4`.
+`npm audit` reports **zero** astro/wrangler/miniflare advisories, against eight
+before, which closes the security rationale — including the
+`GHSA-2pvr-wf23-7pc7` 404-SSRF question that this row's trigger asked us to
+confirm first. Confirming it became unnecessary rather than answered.
 
-**Most of it is already unreachable** and was checked feature by feature
-against `apps/public/src` — no `define:vars`, no spread props in any `.astro`
-file, no `transition:*` directives or `ClientRouter`, and the only named slot
-is a static `<slot name="head" />`. That kills six of the eight.
+**What the estimate got right:** Tailwind was a false alarm. `@astrojs/tailwind`
+peer-caps at `astro: ^5`, which looked like it forced Tailwind 4 and therefore
+the shared `@vox-pop/design-tokens` preset and therefore `apps/web` + `apps/embed`
+as well. It doesn't — Tailwind 3 builds and emits correctly under Astro 7, and no
+`.astro` source changed.
 
-**The one that isn't clearly dead:** `GHSA-2pvr-wf23-7pc7`, Host-header SSRF in
-the prerendered error-page fetch. `apps/public/src/pages/404.astro` sets
-`prerender = true` under an SSR adapter, which is the shape the advisory
-describes. Not demonstrated against our Cloudflare deployment — `workerd`'s
-`fetch` is not Node's — so this is "unverified," not "confirmed exploitable."
+**What the estimate missed — three runtime traps, none of which a build catches.**
+All three were found by actually running the built Worker on workerd
+(`astro preview`), which is the only step that would have caught any of them:
 
-**Blast radius:** two majors (5 → 6 → 7) plus **two** adapter majors
-(`@astrojs/cloudflare` 12 → 14), across the one surface that serves
-attacker-reachable pages.
+1. **`Astro.locals.runtime.env` is now a getter that throws.**
+   `@astrojs/cloudflare` 14 replaced it with
+   `Object.defineProperty(locals, 'runtime', { enumerable: false, ... })` whose
+   `env` accessor throws *"has been removed in Astro v6"*. Because it is
+   non-enumerable and absent from the exported `Runtime` type, **`locals.runtime?.env`
+   typechecks clean and builds clean, then throws on the first request** —
+   optional chaining does not help, since `locals.runtime` is defined and it is
+   the `.env` access that throws. Both OG-image routes used it, so every social
+   unfurl would have 500'd. Replaced with
+   `import { env } from 'cloudflare:workers'`, which needs an ambient
+   declaration (`apps/public/src/cloudflare-workers.d.ts` — read the note there
+   on why that is a 6-line shim and not a 15k-line `wrangler types` artifact).
 
-> **Scope corrected 2026-08-31 — this row named `apps/embed`, which has no Astro
-> in it.** `apps/embed` is a Vite + Preact SPA (`vite`, `@vitejs/plugin-react`,
-> `preact`); its `package.json` has never carried an `astro` dependency. It rides
-> the same `wrangler` stack, which is what the old sentence was really observing,
-> but a `wrangler` version is not an Astro major and the two do not move together.
-> **`apps/public` is the only Astro surface in the repo.**
->
-> **Also corrected: the blocker is not what this row implies.** See
-> § Astro 7 — what it actually takes, below.
+2. **The Worker would not start at all.** Astro 7 bundles SSR with Rolldown,
+   which defaults `platform` to `'node'` even for a worker target
+   ([vitejs/vite#21969](https://github.com/vitejs/vite/issues/21969)) and emits
+   an **eager** `createRequire(import.meta.url)` at module scope. `import.meta.url`
+   is undefined on workerd, so the Worker threw before serving anything. Fixed
+   with `build.rolldownOptions.platform: 'neutral'` in `astro.config.mjs`.
 
-**Trigger:** confirm the 404 SSRF against a deployed preview first — if it
-reproduces, this stops being `[doc-only]`. Otherwise fold into the next
-`apps/public` dependency pass.
+3. **pino cannot be bundled into a workerd SSR build.** With the eager shim gone,
+   pino's CJS `require("node:os")` then failed lazily on the first SSR request
+   instead. `packages/bff-client/logger.ts` imports pino and apps/public pulls it
+   in three ways. pino ships `browser.js` for exactly this — wrangler/esbuild
+   finds it via the legacy `browser` field, which is why *the BFF* runs pino on
+   workerd without help, but Vite's SSR resolver does not. Aliased explicitly.
 
-### Astro 7 — what it actually takes (measured 2026-08-31)
+**Two config changes worth knowing about beyond the upgrade itself:**
+
+- `wrangler.jsonc`'s `main` is now `@astrojs/cloudflare/entrypoints/server` — a
+  package entrypoint, not `./dist/_worker.js/index.js`. Adapter 14 builds through
+  `@cloudflare/vite-plugin`, which resolves `main` during Vite's *config* phase,
+  before any output exists, so a build-output path fails the build outright. The
+  build then emits `dist/server/wrangler.json` plus a `.wrangler/deploy/config.json`
+  redirect, and `wrangler deploy` follows it — assets resolve to `dist/client`
+  automatically and `html_handling: "drop-trailing-slash"` is carried through.
+  **Deploy still requires build-then-deploy in that order**, which is what
+  `deploy-workers.yml` already does.
+- **`session: false` is now set.** Adapter 13+ configures Astro sessions on
+  Cloudflare KV by default and writes `kv_namespaces: [{ binding: "SESSION" }]`
+  into the generated config, which Cloudflare **auto-provisions on deploy**.
+  apps/public has no session state, so that would have silently created a KV
+  namespace nothing reads.
+
+**Verified on workerd, not just built:** all 16 prerendered routes 200 with no
+trailing-slash redirect (the `html_handling` guarantee this app's config exists
+to protect), both OG routes return a valid 1200×630 PNG, and `/api/csp-report`
+returns 204 with structured output — which is the pino path, so fix 3 is
+confirmed rather than assumed.
+
+> **The lesson for the next adapter major.** Every one of the three traps passed
+> `astro build` *and* `astro check` *and* `tsc --noEmit`. The registry's own
+> warning applies with force here — apps/public auto-deploys from `master` with
+> no test gate, so all three would have shipped green and broken SSR in
+> production. **Run the built Worker before merging an adapter major.**
+
+### Astro 7 — what the estimate said, and where it was wrong — `[historical]`
+
+> **✅ Superseded — the upgrade shipped the same day.** The row above is what
+> actually landed. This section is kept because of where it was **wrong**: it
+> called the deploy contract "the only real blocker," on the strength of a
+> passing build. Three further problems existed, and none was visible until the
+> built Worker was run on workerd. **A green build was treated as the finish
+> line — exactly the mistake that would have shipped the breakage.** The
+> half-day estimate held only because they were caught before merge, not after.
 
 **Someone reading this row would budget for the wrong thing.** The upgrade was
-attempted end-to-end on a scratch branch — `astro@7.2.9`,
+first attempted end-to-end on a scratch branch — `astro@7.2.9`,
 `@astrojs/cloudflare@14.2.5`, `@astrojs/react@6.0.4` installed, `astro build`
-run, then reverted. What follows is observed, not estimated.
+run, then reverted. What follows is what that pass observed.
 
 > **First, the thing that makes people think this is done:** commit `8f072f8b`
 > is titled *"migrate apps/public to Astro 7"* (2026-08-01, #791). **It installed

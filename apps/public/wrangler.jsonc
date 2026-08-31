@@ -56,9 +56,17 @@
   "name": "vox-pop-public",
   "compatibility_date": "2026-08-01",
   "compatibility_flags": ["nodejs_compat"],
-  // `_worker.js` is a DIRECTORY here (Astro emits index.js + chunks inside it),
-  // so main points at the entry file within it, not the directory.
-  "main": "./dist/_worker.js/index.js",
+  // Points at the ADAPTER'S PACKAGE ENTRYPOINT, not at a build output.
+  //
+  // This said `./dist/_worker.js/index.js` under @astrojs/cloudflare 12, where
+  // Astro emitted a `_worker.js/` directory and `wrangler deploy` picked it up
+  // afterwards. Adapter 13+ builds through `@cloudflare/vite-plugin`, which
+  // resolves this file during Vite's CONFIG phase — before any output exists —
+  // so a build-output path fails the build outright with
+  // `The provided Wrangler config main field ... doesn't point to an existing
+  // file`. The package entrypoint always exists, and the plugin swaps in the
+  // real server bundle at build time.
+  "main": "@astrojs/cloudflare/entrypoints/server",
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

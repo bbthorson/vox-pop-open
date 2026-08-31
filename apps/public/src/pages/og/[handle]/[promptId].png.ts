@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { env } from 'cloudflare:workers';
 import { serverProxy } from '@vox-pop/bff-client/server-proxy';
 import { getInitials } from '@vox-pop/ui/lib/utils/get-initials';
 import { reportError } from 'shared/observability/report-error';
@@ -16,10 +17,10 @@ export const prerender = false;
  * primary distribution surface, and since the Astro migration every one of them
  * has unfurled with no image.
  */
-export const GET: APIRoute = async ({ params, url, locals }) => {
+export const GET: APIRoute = async ({ params, url }) => {
     const handle = normalizeHandle(params.handle);
     const promptId = params.promptId || '';
-    const fetchAsset = assetFetcherFor(url.origin, locals.runtime?.env);
+    const fetchAsset = assetFetcherFor(url.origin, env);
 
     const node = await buildCard(handle, promptId).catch((err) => {
         reportError(err instanceof Error ? err : new Error(String(err)), {

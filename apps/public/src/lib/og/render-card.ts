@@ -167,6 +167,20 @@ export async function renderOrFallback(
  * binding (an in-isolate lookup, no network hop) and falling back to a
  * same-origin fetch in dev.
  */
+/**
+ * Resolve a fetcher for same-origin static assets (fonts, the fallback avatar).
+ *
+ * `env` comes from `import { env } from 'cloudflare:workers'` at the call site.
+ * It used to come from `Astro.locals.runtime.env`, which
+ * **@astrojs/cloudflare 14 replaced with a getter that throws** — and does so
+ * invisibly: the property is `enumerable: false` and absent from the exported
+ * `Runtime` type, so `locals.runtime?.env` typechecks clean, survives the build,
+ * and then throws on the first request. Optional chaining does not help, because
+ * `locals.runtime` is defined; it is the `.env` access that throws.
+ *
+ * Falls back to a plain `fetch` when the binding is missing so a misconfigured
+ * environment costs a subrequest rather than the card.
+ */
 export function assetFetcherFor(origin: string, env: unknown): AssetFetcher {
     const assets = (env as { ASSETS?: { fetch: (req: Request) => Promise<Response> } } | undefined)?.ASSETS;
     if (assets) {
