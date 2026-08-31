@@ -40,10 +40,12 @@ if (hasFirebaseConfig) {
 }
 
 // --- PWA Asset Caching ---
-// Bumped v2 → v3 to evict poisoned caches. v2 accumulated `/_next/static/`
-// build output (see the fetch handler), and the `activate` cleanup below is the
-// only thing that clears it from an installed client.
-const STATIC_CACHE_NAME = 'voxpop-static-v3';
+// Bumped v3 → v4 to evict poisoned caches. v3 accumulated RSC payloads (see
+// the fetch handler), and the `activate` cleanup below is the only thing that
+// clears them from an installed client. v2 before it accumulated
+// `/_next/static/` build output for the same structural reason: the cache-first
+// branch used to be a catch-all fallback rather than an allowlist.
+const STATIC_CACHE_NAME = 'voxpop-static-v4';
 const OFFLINE_URL = '/offline.html';
 // Only cache core static assets. Avoid caching '/' (HTML) here to prevent stale deployments.
 const ASSETS_TO_CACHE = [
@@ -53,6 +55,24 @@ const ASSETS_TO_CACHE = [
   '/icons/icon-512x512.png',
   '/favicon.svg',
 ];
+
+// The ONLY things the cache-first branch below will store. This is an
+// allowlist, not a denylist, and that direction is the whole point: the branch
+// used to be a catch-all `else`, so every new kind of same-origin GET the app
+// learned to make became something the service worker cached forever by
+// default. That is how RSC payloads got in (v3) and `/_next/static/` before
+// them (v2) — neither was ever a deliberate decision.
+//
+// Anything not matched here falls through to the network untouched.
+const CACHEABLE_PATHS = new Set([...ASSETS_TO_CACHE, '/favicon.ico']);
+const CACHEABLE_PREFIXES = ['/icons/', '/fonts/'];
+
+function isOfflineShellAsset(url) {
+  return (
+    CACHEABLE_PATHS.has(url.pathname) ||
+    CACHEABLE_PREFIXES.some((prefix) => url.pathname.startsWith(prefix))
+  );
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -102,7 +122,7 @@ self.addEventListener('fetch', (event) => {
     return; // Let the browser handle API requests normally
   }
 
-  // Next.js build output — never touched by this worker.
+  // Next.js build output and the image optimizer — never touched by this worker.
   //
   // Everything under `/_next/static/` is content-hashed and served with
   // `Cache-Control: immutable`, so the HTTP cache already stores it correctly
@@ -120,9 +140,36 @@ self.addEventListener('fetch', (event) => {
   //     surface as the synthetic 408 below on assets the network had served
   //     perfectly well.
   //
+  // Widened from `/_next/static/` to all of `/_next/`: `/_next/image?url=…` was
+  // landing in the cache-first branch, which is the same unbounded-growth trade
+  // with none of the offline benefit (the optimizer already sends long-lived
+  // cache headers).
+  //
   // Navigation requests are handled by the network-first branch below and are
   // unaffected — the offline fallback still works.
-  if (url.pathname.startsWith('/_next/static/')) {
+  if (url.pathname.startsWith('/_next/')) {
+    return;
+  }
+
+  // React Server Component payloads — never cache. These are the router's
+  // prefetch and client-navigation reads: `GET /prompts?_rsc=<hash>` carrying
+  // an `RSC: 1` header.
+  //
+  // They are authenticated responses — the same inbox data the `/api/` guard
+  // above refuses to cache — and they must not persist across sessions for the
+  // same reason. They are also BUILD-COUPLED in a way that made this the
+  // longest-lived cache poisoning we have had: a flight payload names the
+  // client chunk files for the route it describes, so a payload cached before a
+  // deploy keeps pointing the router at `/_next/static/chunks/…` filenames that
+  // the new build does not contain. Every prefetch 404s, and a reload does not
+  // clear it — the top-level navigation is network-first and repaints fine
+  // while the prefetches underneath keep reading the poisoned entry.
+  //
+  // `_rsc` is a hash of the RSC request headers, not of the build, so the cache
+  // key stays stable across deploys and the stale entry keeps matching. Both
+  // checks are here because the query param rides on prefetches while the
+  // header is the general marker.
+  if (url.searchParams.has('_rsc') || event.request.headers.has('RSC')) {
     return;
   }
 
@@ -138,8 +185,17 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Strategy 3: Cache-First for the remaining static assets — the pre-cached
-  // shell (offline page, manifest, icons) plus un-hashed files under /public.
+  // Strategy 3: Cache-First for the offline shell — and ONLY the offline shell.
+  //
+  // Restricted to `isOfflineShellAsset` rather than serving as the catch-all
+  // `else` it used to be. See the note on CACHEABLE_PATHS: as a fallback this
+  // branch silently adopted every new same-origin GET the app started making,
+  // which is how it ended up holding build output and then authenticated RSC
+  // payloads. Anything else belongs on the network.
+  if (!isOfflineShellAsset(url)) {
+    return;
+  }
+
   event.respondWith(
     caches.match(event.request)
       .then((response) => {
