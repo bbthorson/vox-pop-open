@@ -44,12 +44,13 @@ Code comments across the repo cite these by number. Where they landed:
 | **Drift #5** | core-api deploying the mirror's root `apphosting.yaml` | 2026-06-22 |
 | **Drift #6** | `packages/shared` CJS/ESM zod dual-package crash | 2026-06-23 |
 | **Drift #3** | Workspace packages consumed via stale built `dist/` | 2026-07-21 |
+| **Drift #1** | Direct Firebase imports in `functions/` outside the adapter layer | 2026-08-31 (obsolete — `functions/` deleted) |
 
-Still open, in the live registry: **Drift #1** only (`functions/` adapter layer,
-and only its live video/org half — the dead half was deleted 2026-07-21).
-Everything else that carried a number is closed. *(This line was itself stale
-until 2026-08-05: it still listed #8, #8b, and #4b, all of which had closed
-between 2026-07-21 and 2026-07-26.)*
+**Nothing numbered is still open.** Drift #1 was the last one, and it closed
+2026-08-31 as *obsolete* rather than done — see § Drift #1 below. *(This line has
+been stale twice: until 2026-08-05 it still listed #8, #8b, and #4b, all closed
+between 2026-07-21 and 2026-07-26; and from 2026-08-16 to 2026-08-31 it listed
+Drift #1, whose subject had already been deleted.)*
 
 ## The pattern these keep demonstrating
 
@@ -1945,3 +1946,46 @@ screen has one whose caption already carries live state. In place it duplicated 
 caption at rest, went stale during the recording phase, and sat exactly where
 `CaptureSweep` animates. Re-add via `DotMark`'s existing `label` prop if the brand
 echo is ever wanted.
+
+---
+
+## Drift #1 — direct Firebase imports in `functions/` outside the adapter layer — closed 2026-08-31, obsolete
+
+[#650](https://github.com/bbthorson/vox-pop/issues/650). **Closed because its
+subject was deleted, not because it was fixed** — which is the outcome the
+2026-08-06 "don't do this one" recommendation predicted, and the reason this
+entry is worth keeping.
+
+**What it was:** direct `firebase-admin` / external-API imports in `functions/`
+that should have sat behind outbound adapter interfaces. `functions/` was never
+adapter-ized.
+
+**How it emptied out**, in the order it happened:
+
+| Date | What went | Leaving |
+|---|---|---|
+| 2026-07-21 | The dead half — reply/prompt trigger cluster, `waveformService.ts`, `voiceIsolationService.ts`, `aiService.ts` (1,843 lines, 6 undeployed functions) | ~5 live files |
+| 2026-08-06 | `replyEnrichmentDualWrite.ts` → `services/enrichmentStorage.ts`, which takes the Firestore handle as an argument | — |
+| 2026-08-14 | The video path deleted rather than adapter-ized: `callable/generateVideo.ts`, `services/videoService.ts`, `enrichmentStorage.ts`, `utils/storage.ts` | The `audioRendition` pair |
+| 2026-08-14 | `triggers/organizations.ts` folded into the BFF as `adapters/outbound/firebase/org-membership-sync.ts` — no longer drift, because it landed *in* the adapter layer | The `audioRendition` pair |
+| 2026-08-16 | **`functions/` retired entirely** — source tree and deployed function (c48c4dee, #887) | Nothing |
+
+The rendition path survived the retirement as
+`apps/vox-pop-api/src/lib/audio-rendition.ts`, but it is a different thing: no
+`firebase-admin`, no `child_process`/ffmpeg. It names the URL Antiphony serves an
+mp3 from and `HEAD`-probes it. Transcoding moved upstream to Antiphony (#914).
+
+**Verified at close (2026-08-31):** `functions/` does not exist, and there is no
+`from 'firebase-admin'` import anywhere under `apps/` or `packages/`. The ban is
+ESLint-enforced (`vox-pop/no-firebase-data-access`) and the BFF deploy asserts the
+bundle does not contain the package.
+
+> **The lesson is about the deferral, not the debt.** This entry sat open for
+> months accumulating careful re-verification passes — five separate narrowings,
+> each one correct — for code that was going to be deleted. The 2026-08-06
+> recommendation ("don't do this one; these are Cloud Functions, where the
+> Firebase SDK *is* the runtime") was right, and the cheapest correct action after
+> writing it would have been to close the issue then and keep the recommendation.
+> Instead it stayed open "because the entry is cited from the archive" — which was
+> never a reason, since closed issues remain linkable. **An entry whose
+> recommendation is "don't" is a decision, not a backlog item.**

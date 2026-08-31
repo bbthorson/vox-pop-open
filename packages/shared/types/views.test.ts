@@ -44,11 +44,6 @@ function fullReplyView(): ReplyView {
         engagementScore: 8,
         enhancedAudioUrl: 'https://example.com/enhanced.webm', // public — stays
         enhancedStoragePath: '/audio/enhanced/r1.webm',
-        socialVideoUrl: 'https://example.com/r1.mp4',
-        socialVideoStoragePath: '/video/r1.mp4',
-        socialVideoStatus: 'complete',
-        socialVideoError: undefined,
-        socialVideoSourceAudio: 'https://example.com/audio.webm',
         // CRM / PII strip targets
         listenerPhoneNumber: '+15551234567',
         notes: 'Private CRM note',
@@ -82,15 +77,6 @@ describe('toReplyViewPublic', () => {
         expect(out.enhancedStoragePath).toBeUndefined();
         // Enhanced audio URL replaces canonical audio for downstream players — keep.
         expect(out.enhancedAudioUrl).toBe('https://example.com/enhanced.webm');
-    });
-
-    it('strips the entire social-video cluster (creator-only artifact)', () => {
-        const out = toReplyViewPublic(fullReplyView()) as Record<string, unknown>;
-        expect(out.socialVideoUrl).toBeUndefined();
-        expect(out.socialVideoStoragePath).toBeUndefined();
-        expect(out.socialVideoStatus).toBeUndefined();
-        expect(out.socialVideoError).toBeUndefined();
-        expect(out.socialVideoSourceAudio).toBeUndefined();
     });
 
     it('preserves the canonical record verbatim (no record-side stripping in this projection)', () => {
@@ -215,7 +201,6 @@ describe('ReplyViewPublicSchema', () => {
             expect(keys).not.toContain('listenerPhoneNumber');
             expect(keys).not.toContain('notes');
             expect(keys).not.toContain('aiSummary');
-            expect(keys).not.toContain('socialVideoUrl');
             expect(keys).not.toContain('enhancedStoragePath');
         }
     });

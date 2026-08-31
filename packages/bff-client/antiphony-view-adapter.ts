@@ -193,8 +193,9 @@ export function antiphonyReplyToReplyView(v: ComposedReplyViewWire, viewerUid: s
             waveformPeaks: normalizeWaveform(v.embed?.waveform),
             audioDurationSec: durationMs !== undefined ? Math.round(durationMs / 1000) : undefined,
         },
-        // socialVideo* / enhancedAudio* left undefined — those clusters were
-        // deliberately dropped from the F4 record (audio-artifact storage is a
-        // still-open decision; see ReplyAppEnrichmentRecord doc).
+        // enhancedAudio* left undefined — that cluster was deliberately dropped
+        // from the F4 record (audio-artifact storage is a still-open decision;
+        // see ReplyAppEnrichmentRecord doc). The socialVideo* cluster that used
+        // to be named here was deleted outright on 2026-08-31, feature and all.
     };
 }

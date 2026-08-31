@@ -296,17 +296,6 @@ export const ReplyViewSchema = z.object({
     // bookkeeping).
     enhancedAudioUrl: httpsUrl().optional(),
     enhancedStoragePath: z.string().optional(),
-    // === Social-share video enrichment (lifted; creator-only) ===
-    //
-    // All `socialVideo*` fields are stripped by `toReplyViewPublic` —
-    // the URL points at a generated artifact the creator may share to
-    // social media, NOT at content the reply page should render. Status /
-    // error / source-audio are job-tracking state.
-    socialVideoUrl: httpsUrl().optional(),
-    socialVideoStoragePath: z.string().optional(),
-    socialVideoStatus: z.enum(['pending', 'complete', 'error']).optional(),
-    socialVideoError: z.string().optional(),
-    socialVideoSourceAudio: z.string().optional(),
     /** @private Confirmed listener phone number (never exposed publicly) */
     listenerPhoneNumber: z.string().regex(/^\+[1-9]\d{1,14}$/).optional(),
     /**
@@ -354,12 +343,6 @@ export const ReplyViewPublicSchema = ReplyViewSchema.omit({
     engagementScore: true,
     // Voice isolation — keep enhancedAudioUrl, strip the path.
     enhancedStoragePath: true,
-    // Social-video — entire cluster is creator-only.
-    socialVideoUrl: true,
-    socialVideoStoragePath: true,
-    socialVideoStatus: true,
-    socialVideoError: true,
-    socialVideoSourceAudio: true,
 });
 export type ReplyViewPublic = z.infer<typeof ReplyViewPublicSchema>;
 
@@ -386,12 +369,6 @@ export function toReplyViewPublic(reply: ReplyView): ReplyViewPublic {
         engagementScore,
         // Voice isolation (only enhancedAudioUrl stays public)
         enhancedStoragePath,
-        // Social-video (entire cluster is creator-only)
-        socialVideoUrl,
-        socialVideoStoragePath,
-        socialVideoStatus,
-        socialVideoError,
-        socialVideoSourceAudio,
         ...publicReply
     } = reply;
     /* eslint-enable @typescript-eslint/no-unused-vars */

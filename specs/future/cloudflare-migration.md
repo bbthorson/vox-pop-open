@@ -86,6 +86,18 @@ Measured against the tree on 2026-08-14, after the social-video deletion of the
 same day. **Re-measure before trusting any of these numbers** — they are the
 whole basis for the schedule, and they have moved twice already.
 
+> **⚠️ This section is now history, not a plan (2026-08-31).** Phases A–D are all
+> complete. `functions/` is retired (#887), the BFF is on a Worker with no
+> `firebase-admin` (#912), and the Firestore database, its rules and its indexes
+> are deleted (#914). **Nothing in this repo reads or writes Firestore.** What is
+> left on GCP is deliberate and small: FCM, the Firebase project that hosts it,
+> Secret Manager, and one storage bucket. Read §§ 2–8 for the reasoning that
+> produced the migration, not as a description of what is left to do.
+>
+> The one genuinely open item is **Phase E (Antiphony)**, which is a separate
+> repo and carries the still-unsettled "audio storage + signing ownership"
+> question.
+
 ### `functions/` — one endpoint left, and it does not need Firebase
 
 | Export | File | Needs a Firebase runtime? |
@@ -793,13 +805,13 @@ enforced by ESLint the way Drift #7's boundary is.
 >    checked for at the read. The branches stay; the constraints are asserted in
 >    their place.
 
-### Phase D — the BFF to a Worker (days, once C lands)
+### Phase D — the BFF to a Worker (days, once C lands) — ✅ **COMPLETE (#912)**
 
 Nearly free after C: Hono runs on workerd natively, and `firebase-admin` — the
 one dependency that does not — is gone. This is the phase that closes the
 cross-cloud hop the `apps/web` cutover opened.
 
-> **✅ Built 2026-08-19; cutover outstanding.** `src/worker.ts` is four lines and
+> **✅ Built 2026-08-19; cutover COMPLETE.** (*This read "cutover outstanding" until 2026-08-31.* #912 — "Move the BFF to Cloudflare: delete Firebase, cut over to `api.voxpop.audio`, retire Cloud Run" — did every operational step listed at the end of this block, and `apps/vox-pop-api` now has no `firebase-admin` import at all.) `src/worker.ts` is four lines and
 > `wrangler.jsonc` carries nine vars; `wrangler deploy --dry-run` produces
 > **792 KiB gzipped** against a 10 MB ceiling. Nothing needed an
 > environment-specific branch: with `nodejs_compat` and a compatibility date on
@@ -820,12 +832,12 @@ cross-cloud hop the `apps/web` cutover opened.
 > the source (the cause, where someone would "tidy" the specifier into a
 > literal).
 >
-> **What remains is operational, not code:** twelve `wrangler secret put` calls,
-> attaching `api.voxpop.audio`, then repointing `apps/web`, `apps/public`,
-> `apps/embed` and `apps/telephony`. That last step is one PR because
-> `NEXT_PUBLIC_VOXPOP_API_BASE_URL` feeds apps/web's CSP `connect-src` **at build
-> time** — changing the origin without rebuilding CSP-blocks every API call in
-> the dashboard.
+> ~~**What remains is operational, not code:**~~ **All done in #912** — twelve
+> `wrangler secret put` calls, attaching `api.voxpop.audio`, then repointing
+> `apps/web`, `apps/public`, `apps/embed` and `apps/telephony`. That last step was
+> one PR because `NEXT_PUBLIC_VOXPOP_API_BASE_URL` feeds apps/web's CSP
+> `connect-src` **at build time** — changing the origin without rebuilding
+> CSP-blocks every API call in the dashboard. The prediction held.
 
 ### Phase E — Antiphony
 
@@ -1812,12 +1824,13 @@ stopped running for days while Workers Builds kept shipping `master`.
 | Workflow | Fate |
 |---|---|
 | `ci.yml` | **Permanent.** Nothing on the Cloudflare side replaces it. |
-| `deploy-bff.yml` | Delete after Phase D, once the BFF Worker has soaked. **Still live and deliberately so** — it and `deploy-bff-worker.yml` deploy the same commit from the same trigger paths, which is what keeps the rollback origin from drifting while clients still point at Cloud Run. |
+| ~~`deploy-bff.yml`~~ | ✅ **Deleted.** Phase D landed (#912) and the Cloud Run BFF was retired, so the rollback origin it existed to keep warm is gone. `deploy-bff-worker.yml` is the only BFF deployer. |
 | `deploy-bff-worker.yml` | **Added 2026-08-19.** wrangler-in-Actions, per the recommendation below. Gates on the BFF suite, asserts the bundle has no `firebase-admin` and stays under a gzip ceiling, then asserts `/health` reports the triggering commit. |
 | ~~`deploy-telephony.yml`~~ | ✅ **Deleted 2026-08-19**, with `Dockerfile.telephony` and the Cloud Run service, after the Twilio repoint onto `telephony.voxpop.audio`. |
 | ~~`deploy-functions.yml`~~ | **Deleted 2026-08-15** with `functions/` (§ 9, Phase A step 3). **First deploy system retired.** |
-| `deploy-rules.yml` | Delete when Firestore goes — `firestore.rules` is deleted, not ported (§ 2). Note it now owns `firebase.json` alone. |
+| ~~`deploy-rules.yml`~~ | ✅ **Deleted 2026-08-16** with #914, along with `firebase.json`, `.firebaserc`, `firestore.rules`, `firestore.indexes.json` and `storage.rules` — Firestore went, exactly as this row anticipated. |
 | `deploy-did-cloudflare.yml` | Keep. Static directory on Pages; nothing to gain by moving it. |
+| `deploy-workers.yml` | **Added after this table was written.** Deploys the inbox/public/embed Workers; not part of the migration's retirement plan. |
 | `deploy-audio-rendition.yml` | Added 2026-08-15 with § 9's Cloud Run service; **deleted 2026-08-19** with it. It was the reason Actions could never reach zero — the transcoder moved to Antiphony, so that reason is gone. |
 
 **For new Workers, prefer wrangler-in-Actions over Workers Builds** — the BFF at

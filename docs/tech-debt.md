@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-08-11
+last_validated: 2026-08-31
 ---
 
 # Tech Debt and Architecture Drift
@@ -29,17 +29,29 @@ that the moment a batch of closes was left in place.
 
 ## What's open
 
-> ⏸ **GitHub Actions is failing repo-wide on a billing issue (2026-08-23).**
+> ⏸ **GitHub Actions is failing repo-wide on a GitHub billing issue (2026-08-23;
+> confirmed still failing 2026-08-30, expected to clear 2026-09-01).**
 > `build`, `Build apps/web for Cloudflare` and `Docs` fail in 2–3 seconds with
 > **no retrievable logs** — the log endpoint 404s, because nothing executes.
 > This is not caused by any branch: the same workflows fail on `master` and on
 > unrelated branches going back to at least 20 Aug.
 >
-> **Expected to clear in September** when the billing lapse is resolved. Until
-> then no PR in this repo can go green on Actions, so treat a red Actions check
-> as noise and verify locally instead — `npm run build`, `npm run lint`,
-> `npm run typecheck`, `npm run test -w <workspace>`. The **Cloudflare Workers
-> Builds** checks are unaffected and do pass, so they remain a real signal.
+> **The monthly Actions allowance is exhausted; it resets at the start of
+> September** (Brad, 2026-08-31). Until then no PR in this repo can go green on
+> Actions, so treat a red Actions check as noise and verify locally instead —
+> `npm run build`, `npm run lint`, `npm run typecheck`, `npm run test`. The
+> **Cloudflare Workers Builds** checks are unaffected and do pass, so they remain
+> a real signal.
+>
+> ⚠️ **Verify with a synced `node_modules`.** A stale install makes the local
+> fallback lie: on 2026-08-31 the tree had `typescript@5.9.3` while all 13
+> workspaces declare `^6.0.3` (npm marked it `invalid` in every one), and
+> `npm run typecheck` failed at `packages/shared/tsconfig.json:21` with
+> `TS5103: Invalid value for '--ignoreDeprecations'` — that key is `"6.0"`, which
+> only TS 6 accepts. Every downstream workspace then failed with phantom
+> `TS2307: Cannot find module '@vox-pop/brand-ui'` errors, because the dts build
+> that produces those types had died. **The lockfile was already correct**, so
+> `npm install` fixed it and changed nothing. Run it before trusting a local red.
 >
 > Recorded here so the instant-failure-with-no-logs pattern does not get
 > re-investigated from scratch. `[doc-only]` — the trigger is the billing fix,
@@ -81,6 +93,17 @@ that the moment a batch of closes was left in place.
 >
 > Both were found while writing the 4f retirement runbook. #10 came from doing the
 > authenticated read that #9's write-up flagged as its one unverified link.
+
+> **Audited against the tree 2026-08-31** (the first re-validation since
+> 2026-08-11, across ~40 commits including the whole Firebase→Cloudflare
+> migration). **Two rows closed as dead** — Drift #1 and § Orphaned
+> `otp_sessions`, both because the thing they described was deleted rather than
+> fixed. **Four rows kept their work but lost their stated reason:** § Next 15 → 16
+> (no longer attacker-reachable), § `numberKind` (no Firestore index to migrate),
+> § Astro 5 → 7 (the blocker is the Cloudflare *adapter*, not Astro or Tailwind,
+> and it never applied to `apps/embed` at all), and § Mobile telephony ports (no
+> emulator to collide with). Everything below reflects that pass; the older
+> narration is kept where the reasoning still teaches something.
 
 Twelve rows, verified against prod or source on 2026-08-05, with § Data export
 re-verified 2026-08-06 (step 1 shipped; its copy-severity claims turned out to be
@@ -128,14 +151,13 @@ if you're looking for one that used to be here.
 | — | **Bulk data export** doesn't exist (per-reply download does) | Step 1 **shipped 2026-08-06**; the privacy-policy risk is closed | Bulk export (audio-only, decided) — status of the "in progress" work unconfirmed — plus two copy edits; see § Data export |
 | — | Dot playback has no seek, speed, or elapsed time | Direction decided (incl. the rotary mapping), not scheduled | The rotary "DJ pad"; 1–2 days on its own. See § Dot playback |
 | — | Org-scoped prompts return viewer-scoped/empty content | **Unblocked 2026-08-06**; designed in `specs/organizations.md` | Phases 1–2 of that spec: write the org→post index, then read it; see § Org-scoped prompts |
-| **Drift #1** | `functions/` outside the adapter layer | Parked, **off the beta milestone 2026-08-08** | Narrowed by one file 2026-08-06; recommendation on record is *don't*. See § Drift #1 |
 | **Drift #8** | `apps/web` reaches Firestore directly in 3 dev/test-only routes | Opened 2026-08-09 — ✅ **closed 2026-08-15** | Done: `dev-login` + `e2e-login` provision through `POST /api/v1/system/dev/users`, `seed` and the admin module are deleted, and the ESLint ban lost all four exemptions. See § Drift #8 |
 | — | AT Proto profile import at signup | Optional | One-time seed from the Bluesky profile (3c publish dropped) |
-| — | **Next 15 → 16** — `sharp` reaches deployed `apps/web` and libvips decodes user-uploaded avatars | Opened 2026-08-08; no in-range fix exists | A framework major, ~1 day. The only reachable finding left after the audit; see § Next 15 → 16 |
+| — | **Next 15 → 16** — ~~`sharp` reaches deployed `apps/web`~~ | Opened 2026-08-08; **reachability closed 2026-08-31** by the Cloudflare cutover | No longer security-motivated: `sharp` is not in the Worker bundle, so libvips never decodes an avatar. Ordinary version currency, still ~1 day. See § Next 15 → 16 |
 | — | **Mobile call forwarding is unreachable in local dev** — its base URL is Metro's port | Opened 2026-08-10; source-verified, not yet fixed | Move `apps/telephony` off `8080`, repoint `EXPO_PUBLIC_TELEPHONY_URL`, add it to `dev:stack`. See § Mobile telephony ports |
 | — | **Signing in as a real AT-Proto identity locally showed seed data** | Observed 2026-08-10; cause **not** established | Reproduce and find which uid the session carried — the stub scopes by acting actor, so this should have shown *nothing*. See § Local dev identity vs. seed data |
 | — | `apps/mobile` plays audio with its own player, not the **Dot** | Observed 2026-08-10; a known gap, not a regression | Decide whether the Dot is brand-load-bearing on mobile; if so it's a rebuild, not an import. See § Mobile audio player vs. the Dot |
-| — | **`otp_sessions` collection still exists in deployed Firestore** — nothing reads or writes it, and it has **no TTL policy**, so it never clears | Opened 2026-08-12; code side closed the same day | One `firebase firestore:delete --recursive`, on a human's say-so. Digest-keyed and unreachable by any code path, so hygiene rather than exposure — but it will sit there forever otherwise. See § Orphaned `otp_sessions` collection |
+| — | ~~**`otp_sessions` collection still exists in deployed Firestore**~~ | ✅ **Closed 2026-08-31** | Nothing to do: the **Firestore database itself was deleted** (#914), and the collection went with it. See § Orphaned `otp_sessions` collection |
 | — | `[doc-only]` tail | Parked | Named triggers; see § Deferred Migrations / § Deferred Features / § Open Design Questions |
 
 ### Where to start
@@ -144,32 +166,57 @@ The remainder splits by **what unblocks it**. There are **no open product-owner
 decisions** as of 2026-08-05 — the last one (bulk-export scope) was answered
 2026-07-28, and reply deletion was dropped 2026-08-05 (see § Recorded decisions).
 
-1. **Unblocked engineering — just do it.** § Data export is the only one left
-   again — all three items the Drift #7 thread spun off closed 2026-08-06.
-   **Step 1 (transcode + filename) shipped 2026-08-06** — the prediction that it
-   would be cheap held up: the rendition service was already there and the work
-   was plumbing. Two corrections to how this row used to read, both verified
-   2026-08-06: it is **no longer** "a published promise the product cannot
-   honor" (the copy pass already scoped every claim down to what's true), and
-   **no bulk-export code exists in this repo** despite the "in progress" note of
-   2026-07-28 — no route on the BFF, no export UI in settings. So confirm where
-   that work lives before starting **step 2, bulk export**. Step 3 is now two
-   small copy edits with different gates; the rendition-deploy gate on the
-   first is long since satisfied (and its env var deleted).
-   § Next 15 → 16 is also unblocked and self-contained — nothing gates it but
-   the time to do a framework major. It is the only *security*-motivated row
-   here, and the only audit finding left that touches a deployed artifact
-   through an attacker-reachable path.
-   § Drift #8 **closed 2026-08-15**, taken opportunistically as Phase C prep for
-   the Cloudflare migration exactly as this line suggested. Worth reading for
-   what "low priority" hid: two of the three routes turned out to be dead rather
-   than merely mislayered, and neither was findable from the registry entry.
+1. **Unblocked engineering — just do it.** Re-ordered 2026-08-31 after an audit
+   against the tree; the Cloudflare migration closed or cheapened most of what
+   used to be here.
+
+   - **§ Data export → bulk export** is the one substantial piece of product work
+     left. Step 1 is fully done (#898 put `Content-Disposition` on the BFF), and
+     step 3 is down to a single copy edit. **No bulk-export code exists in this
+     repo** — re-confirmed 2026-08-31, no BFF route and no settings UI — despite
+     the "in progress" note of 2026-07-28, so confirm where that work lives
+     before starting.
+   - **§ `CallForwardingConfig.tier` → `numberKind` is now cheap**, and is the
+     best value here. Its stated blocker (a Firestore composite-index change plus
+     a dual-read window) does not exist any more: it is jsonb in Postgres, so the
+     rename is one migration. Rehearse on a Neon branch — it resolves inbound
+     calls.
+   - **§ Astro 7** is small and closes eight advisories. The blocker is *not*
+     what its row implied; see § Astro 7 — what it actually takes, which was
+     measured rather than estimated.
+   - **§ Next 15 → 16 dropped in priority.** It was "the only *security*-motivated
+     row here, and the only audit finding left that touches a deployed artifact
+     through an attacker-reachable path." **Neither is true now** — `sharp` is not
+     in the Worker bundle, so libvips is out of the request path. It is also now
+     gated on `@opennextjs/cloudflare` supporting the target major, which the old
+     framing did not account for.
+   - § Drift #8 **closed 2026-08-15**, taken opportunistically as Phase C prep for
+     the Cloudflare migration exactly as this line suggested. Worth reading for
+     what "low priority" hid: two of the three routes turned out to be dead rather
+     than merely mislayered, and neither was findable from the registry entry.
+
+   > **The pattern in this pass, worth carrying forward.** Of the rows audited on
+   > 2026-08-31, two were dead (Drift #1, `otp_sessions`), one had lost its entire
+   > rationale (Next 16), two had lost their stated blocker (numberKind, Astro),
+   > and one named an app that has no Astro in it. **None of that was discoverable
+   > from the registry** — every one of them was resolved by a migration that
+   > closed things sideways, and a registry only learns about sideways closes if
+   > someone re-reads it against the tree. This file went 20 days and ~40 commits
+   > — including the whole Firebase→Cloudflare migration — between validations.
+   > Re-validate after a structural PR, not on a timer.
+
 2. **Nothing is blocked outside this repo any more.** § Org-scoped prompts was
    the last such row; the 2026-08-06 decision that orgs are strictly a Vox Pop
    access construct moves it back into the app tier — see that section.
 3. **Parked by decision — don't start without reopening.** § Dot playback (the
-   rotary pad), Drift #1, and everything under *Deferred Migrations* /
-   *Deferred Features* / *Open Design Questions*. They're correctly deferred.
+   rotary pad) and everything under *Deferred Migrations* / *Deferred Features* /
+   *Open Design Questions*. They're correctly deferred. **Drift #1 left this list
+   by being deleted** — `functions/` was retired entirely on 2026-08-16 (#887),
+   so [#650](https://github.com/bbthorson/vox-pop/issues/650) closed 2026-08-31 as
+   obsolete rather than done, exactly as its "don't do this one" recommendation
+   predicted. It is
+   [in the archive](archive/tech-debt-resolved-2026H1.md#drift-1--direct-firebase-imports-in-functions-outside-the-adapter-layer--closed-2026-08-31-obsolete),
+   with a note on the cost of leaving a "don't" open as a backlog item.
 
 > Context for a cold start: the 2026-07-21 session simplified the settings page
 > (Bluesky-login / phone-2FA / Call-routing, PR #749) and recorded the channels
@@ -522,97 +569,6 @@ in #914).
 > 2026-08-17, so it had been re-deployed bare in between. A convention is not a
 > control.
 
-### 1. Direct Firebase imports in `functions/` outside the adapter layer — parked — `[issue]`
-
-**Scope:** `functions/`-only. `packages/shared` is Firebase-free — re-verified
-2026-08-06, the only hits are comments citing adapter paths — and that is the
-claim that actually matters for the open-core boundary.
-
-> **Correction 2026-08-06.** This entry used to also assert that "the BFF keeps
-> all Firebase wiring in `adapters/outbound/firebase/`." That was false when
-> written — eight inbound REST handlers held direct Firestore access. It is true
-> now: all eight were fixed the same day as **Drift #7** (closed, see below).
-
-**The dead half was DELETED 2026-07-21** — the reply/prompt trigger cluster +
-`waveformService.ts` + `voiceIsolationService.ts` + `aiService.ts` are gone (1,843
-lines, 6 fns undeployed). What remains as genuine adapter-drift is only the **live**
-`functions/` surface:
-
-**Files (re-verified 2026-08-14):** `functions/src/services/audioRendition.ts` +
-`functions/src/http/audioRendition.ts`
-— **added to this list 2026-08-06**; they shipped with the per-reply download
-(§ Data export) and were missed here. `audioRendition.ts` imports `firebase-admin`
-directly *and* shells out to ffmpeg via `child_process`, so it's both halves of
-what this entry describes. (`functions/src/admin.ts` is the legitimate Admin SDK
-init — expected, not drift.)
-
-> **`triggers/organizations.ts` came off this list 2026-08-14.**
-> `onOrgMembershipChanged` folded into the BFF as
-> `adapters/outbound/firebase/org-membership-sync.ts` — Phase A step 2 of
-> `specs/future/cloudflare-migration.md`. It is no longer drift because it now
-> sits *in* `adapters/outbound/firebase/` where this entry says Firebase wiring
-> belongs, with the Auth half delegated to `user-auth.ts` under the
-> `vox-pop/no-firebase-data-access` rule. What is left in `functions/` is the
-> single audio-rendition surface below.
-
-> **Narrowed again 2026-08-14 — most of this entry deleted itself.** The
-> 2026-08-06 pass took `replyEnrichmentDualWrite.ts` off the list, replacing it
-> with `services/enrichmentStorage.ts`, and then recorded that the drift was
-> otherwise unchanged: `generateVideo.ts` still imported `db` from `../admin`,
-> and `utils/storage.ts` + `videoService.ts` still called `admin.storage()`
-> directly.
->
-> **All four of those files are now gone** (2026-08-14) — the video path was
-> deleted rather than adapter-ized, and `enrichmentStorage.ts` and
-> `utils/storage.ts` went with it as orphans. See § Deferred Features → Social
-> share video. What is left of this entry is genuinely small: two live endpoints
-> across three files, of which only `triggers/organizations.ts` needs a Firebase
-> runtime at all.
->
-> (This blockquote originally closed "still blocked on service-to-service DI";
-> that framing was retired 2026-08-06 — see **State: parked, not blocked** below.)
-
-**Drift:** direct Firebase imports / external-API coupling that should sit behind
-outbound adapter interfaces. `functions/` was never adapter-ized. Lowest priority
-of the open drift items — closed-source tier-2 surface, not on the open-core
-boundary. Mostly the video path, which is **decided app-tier**
-(see [§ #8b in the archive](archive/tech-debt-resolved-2026H1.md#8b--enhancement-rewiring-video--waveform--resolved-2026-07-21))
-and staying.
-
-**State: parked, not blocked (clarified 2026-08-06).** This entry carried four
-different labels — `(blocked)` in its heading, "**Blocked** on service-to-service
-DI" in this paragraph, "◑ Mostly resolved" in the summary table, and "parked by
-decision" in § Where to start. **Parked is the correct one.** The old
-service-to-service-DI framing doesn't survive contact with the code: the BFF's
-own outbound adapters call `getAdminDb()` directly (`fcm-token-store.ts`,
-`connector-config-dependencies.ts:1`), so there is no DI mechanism to be blocked
-on at either tier — adapter-izing is a code-motion job, not a dependency-inversion
-one.
-
-**Recommendation on record (2026-08-06): don't do this one.** These are Cloud
-Functions, where the Firebase SDK *is* the runtime; an adapter interface over it
-buys testability that the existing per-file mocks already provide, and buys no
-portability anyone wants. Left open rather than closed because the entry is cited
-from the archive, but treat it as "won't do unless `functions/` grows a second
-storage backend" rather than as pending work.
-
-**Acted on 2026-08-08:** [#650](https://github.com/bbthorson/vox-pop/issues/650)
-was **taken off the "Road to Beta" milestone** — a won't-do-unless recommendation
-has no business gating beta — and its body was refreshed to match this entry (it
-still cited the deleted `packages/core` / `apps/core-api`, "~11 files", and the
-retired service-to-service-DI blocker). The issue stays **open and unmilestoned**.
-That leaves "Road to Beta" with no open issues.
-
-> **The dead-code half is done (2026-07-21).** The reply/prompt trigger cluster that
-> fired on the now-unwritten `replies/`/`prompts/` collections was deleted +
-> undeployed (evidence in [§ #8b in the archive](archive/tech-debt-resolved-2026H1.md#8b--enhancement-rewiring-video--waveform--resolved-2026-07-21)). What legitimately remains as *drift to refactor*
-> (vs. delete) is only the still-live surface: `triggers/organizations.ts` (orgs
-> still written) and the `audioRendition` pair. **The video path is no longer on
-> either list** — it was deleted outright 2026-08-14, not refactored; "decided
-> app-tier and staying" held until the Cloudflare scoping showed it had never
-> worked post-Antiphony. All low-priority adapter cleanup, none of it blocked on
-> anything.
-
 ### 8. Firestore access in `apps/web` — three dev/test-only routes — ✅ closed 2026-08-15
 
 **Closed 2026-08-15**, as Phase C prep for `specs/future/cloudflare-migration.md`
@@ -766,36 +722,57 @@ Opened 2026-08-08 by the dependency triage in
 findings against `apps/web` have **no in-range fix**, and `next@16.3.0` is the
 first release that clears both:
 
-- **`sharp` 0.34.5 (high) — the reachable one.** `GHSA-f88m-g3jw-g9cj`, four
-  inherited libvips memory-safety CVEs. Verified present in the deployed
-  artifact at `.next/standalone/node_modules/sharp`. `next/image` is used in
-  four components and `next.config.mjs` allows `remotePatterns` on
-  `firebasestorage.googleapis.com`, so a **user-uploaded avatar is decoded by
-  libvips at request time**. Next 15.5.x requires `sharp@^0.34.3`; the fix is
-  `^0.35.3`, which only `next@16` asks for.
+- **`sharp` 0.34.5 (high) — was the reachable one; **no longer reachable** as of
+  the Cloudflare cutover.** `GHSA-f88m-g3jw-g9cj`, four inherited libvips
+  memory-safety CVEs. Next 15.5.x requires `sharp@^0.34.3`; the fix is `^0.35.3`,
+  which only `next@16` asks for — so the *advisory* is unchanged.
+
+  > **Reachability closed 2026-08-31.** The claim above was verified against
+  > `.next/standalone/node_modules/sharp` — the **App Hosting** artifact. App
+  > Hosting is retired; `apps/web` deploys through OpenNext to a Worker, and
+  > `sharp` is a native libvips binding that cannot run on workerd. Checked
+  > against the current `.open-next` build: no `sharp` anywhere, and
+  > `server-functions/default/node_modules` carries 17 packages, none of them it.
+  > `/_next/image` is served by OpenNext's `cloudflare/images.js`, which
+  > pattern-matches `remotePatterns` and delegates to Cloudflare — **libvips is
+  > not in the request path**, so no user-uploaded avatar is decoded by it.
+  >
+  > This row was "the only *security*-motivated row here, and the only audit
+  > finding left that touches a deployed artifact through an attacker-reachable
+  > path." It is now neither. Next 16 is ordinary version currency.
 - **`postcss` 8.4.31 (high) — not reachable.** Next pins it exactly in every
   15.5.x. Only runs during `next build`, on CSS we author. `next@16.3.0` pins
   `8.5.23`, which is out of the affected range.
 
 **Blast radius:** Next 15 → 16 is a framework major across the entire
 dashboard — App Router behaviour, `next/image` defaults, the middleware
-matcher in `apps/web/src/middleware.ts:212`, `eslint-config-next` and
-`@next/eslint-plugin-next` (both pinned to 15.x), and the custom `webpack()`
-hook in `next.config.mjs` that `IgnorePlugin`s `firebase-admin` out of the
-production server build. It also has to survive Firebase App Hosting's
-buildpack. This is a day of work minimum, not a version bump.
+matcher in `apps/web/src/middleware.ts:212`, and `eslint-config-next` /
+`@next/eslint-plugin-next` (both pinned to 15.x). This is a day of work minimum,
+not a version bump.
 
-**Interim mitigation if it slips:** an `overrides` entry forcing
-`sharp@^0.35.3` would close the reachable half alone. It was rejected during
+> **Two items came off this list 2026-08-31, and one went on.** The
+> `firebase-admin` `IgnorePlugin` is **gone** — `next.config.mjs:94` documents its
+> removal, and there is no `firebase-admin` left in the tree to un-trace. "It also
+> has to survive Firebase App Hosting's buildpack" is **void**: App Hosting is
+> retired. What replaces both is the OpenNext adapter — `@opennextjs/cloudflare`
+> must ship a build supporting the new Next major before this can move at all,
+> which is a gate the old framing did not have. The surviving `webpack()` hook
+> still matters for a different reason: it pins `jose` to its WebCrypto build, and
+> Bluesky login on the Worker depends on it.
+
+**Interim mitigation, now unnecessary:** an `overrides` entry forcing
+`sharp@^0.35.3` would have closed the reachable half alone. It was rejected during
 triage because it swaps a native binary under three consumers
 (`next`, `astro`, `miniflare`) with no test that exercises image optimization —
 a runtime break no green build would catch. If taken, it needs a manual check
 of `/_next/image` against a real remote avatar.
 
-**Trigger:** take it with the next `apps/web` framework-level change, or sooner
-if a libvips CVE in this set gets a public exploit.
+**Trigger:** take it with the next `apps/web` framework-level change, once
+`@opennextjs/cloudflare` supports the target major. The old "sooner if a libvips
+CVE in this set gets a public exploit" clause is **retired** — libvips no longer
+runs in the deployed artifact, so a public exploit against it would not reach us.
 
-### Astro 5 → 7 (`apps/public`, `apps/embed`) — `[doc-only]`
+### Astro 5 → 7 (`apps/public` only) — `[doc-only]`
 
 Also from [`docs/security-audit-2026-08.md`](security-audit-2026-08.md).
 `astro@5.18.2` carries eight advisories; the fix is `astro@7` plus
@@ -812,13 +789,98 @@ the prerendered error-page fetch. `apps/public/src/pages/404.astro` sets
 describes. Not demonstrated against our Cloudflare deployment — `workerd`'s
 `fetch` is not Node's — so this is "unverified," not "confirmed exploitable."
 
-**Blast radius:** two majors (5 → 7) plus the Cloudflare adapter major, across
-the one surface that serves attacker-reachable pages. `apps/embed` rides the
-same `wrangler`/`miniflare` stack and moves with it.
+**Blast radius:** two majors (5 → 6 → 7) plus **two** adapter majors
+(`@astrojs/cloudflare` 12 → 14), across the one surface that serves
+attacker-reachable pages.
+
+> **Scope corrected 2026-08-31 — this row named `apps/embed`, which has no Astro
+> in it.** `apps/embed` is a Vite + Preact SPA (`vite`, `@vitejs/plugin-react`,
+> `preact`); its `package.json` has never carried an `astro` dependency. It rides
+> the same `wrangler` stack, which is what the old sentence was really observing,
+> but a `wrangler` version is not an Astro major and the two do not move together.
+> **`apps/public` is the only Astro surface in the repo.**
+>
+> **Also corrected: the blocker is not what this row implies.** See
+> § Astro 7 — what it actually takes, below.
 
 **Trigger:** confirm the 404 SSRF against a deployed preview first — if it
 reproduces, this stops being `[doc-only]`. Otherwise fold into the next
 `apps/public` dependency pass.
+
+### Astro 7 — what it actually takes (measured 2026-08-31)
+
+**Someone reading this row would budget for the wrong thing.** The upgrade was
+attempted end-to-end on a scratch branch — `astro@7.2.9`,
+`@astrojs/cloudflare@14.2.5`, `@astrojs/react@6.0.4` installed, `astro build`
+run, then reverted. What follows is observed, not estimated.
+
+> **First, the thing that makes people think this is done:** commit `8f072f8b`
+> is titled *"migrate apps/public to Astro 7"* (2026-08-01, #791). **It installed
+> Astro 5.** That PR created `apps/public` with `"astro": "^5.4.0"`, and its body
+> is entirely about the `@vox-pop/shared` rename — the Astro version in the title
+> is simply wrong. Nothing has ever been on Astro 6 or 7 here.
+
+**What does *not* break — the expensive-sounding half:**
+
+- **Tailwind 3 keeps working, and `@astrojs/tailwind@6.0.2` keeps working with
+  it.** Its peer range caps at `astro: ^3 || ^4 || ^5`, so this *looks* like it
+  forces Tailwind 4 — which would drag in `@vox-pop/design-tokens`' JS preset and
+  therefore `apps/web` and `apps/embed` too, turning a one-app upgrade into a
+  design-system migration. **It does not.** The build completed and emitted a
+  59 KB stylesheet containing `md:pt-20`, `divide-border` and `group-open` — the
+  exact utilities `tailwind.config.ts` documents as previously purged. The
+  integration is configured `applyBaseStyles: false` and `postcss.config.mjs`
+  already runs `tailwindcss` + `autoprefixer` directly, so it is close to a no-op
+  and Astro picks the PostCSS config up on its own. Dropping the integration
+  entirely is a plausible one-line cleanup, **not a prerequisite.**
+- **No `.astro` source changes surfaced.** All 16 routes prerendered. This is
+  what the feature-by-feature audit above predicted (no `define:vars`, no spread
+  props, no `transition:*`/`ClientRouter`, one static named slot) and it held.
+
+**What does break — one thing, and it is structural:**
+
+**`@astrojs/cloudflare` 12 → 14 changes the build and output contract.** Adapter
+14 builds through `@cloudflare/vite-plugin`, which resolves `wrangler.jsonc`
+*during* config resolution. Ours sets `"main": "./dist/_worker.js/index.js"` — a
+build **output** — so the build fails before it starts:
+
+```
+The provided Wrangler config main field (…/dist/_worker.js/index.js)
+doesn't point to an existing file
+    at maybeResolveMain (@cloudflare/vite-plugin/dist/index.mjs)
+```
+
+With the config moved aside the build succeeds, which is how the Tailwind result
+above was obtained — and it emits **`dist/client` + `dist/server`**, not adapter
+12's `dist/_worker.js/` + assets layout. So this is not a `main` typo: the deploy
+model inverts. Today `astro build` produces a Worker and `wrangler deploy` ships
+it; under adapter 14 the Vite plugin owns both. `wrangler.jsonc` needs `main` and
+`assets.directory` rewritten against the new layout, and the Workers Builds
+project settings for `vox-pop-public` have to match.
+
+Two smaller items in the same pass:
+
+- Adapter 14 **auto-enables Sessions on a `SESSION` KV binding**
+  (`[@astrojs/cloudflare] Enabling sessions with Cloudflare KV`). Either create
+  the namespace or disable it explicitly. We use no sessions in `apps/public`.
+- Astro 7's Vite is **Rolldown**-based and warns that
+  `optimizeDeps.esbuildOptions` is deprecated in favour of
+  `optimizeDeps.rolldownOptions`. The warning comes from a dependency, not from
+  our `astro.config.mjs`, so it is a watch item rather than an edit — but it is
+  the signal that the bundler underneath changed.
+
+**Payoff, measured:** `npm audit` reports **zero** astro/wrangler/miniflare
+advisories afterward, against eight before. That closes this row's entire
+security rationale, including the `GHSA-2pvr-wf23-7pc7` 404-SSRF question — which
+means the upgrade **is the cheaper path than confirming the SSRF**, inverting the
+trigger written above it.
+
+**Honest estimate: half a day**, nearly all of it on the wrangler/deploy
+restructure and verifying a preview deploy — not on Astro itself, and not on
+Tailwind. The risk is concentrated in exactly one place: `apps/public` is the
+marketing site, deployed by Workers Builds from `master` with no test gate, so a
+broken output contract ships silently. Do it behind a preview deploy, and watch
+that dashboard setting.
 
 ### People enrichment split — `[doc-only]`
 
@@ -883,16 +945,26 @@ reasoning expired once the Cloudflare migration scoping made keeping a dead 2GiB
 ffmpeg service a live cost rather than an inert one. Git history holds the
 implementation if it is ever wanted back.
 
-Two loose ends this leaves, both deliberate:
+Two loose ends this left — **both closed as of 2026-08-31:**
 
-- **The pricing page still sells it.** `apps/public/src/content/plans.ts`
-  lists `socialVideoShare` on all four plans. That claim was already false
-  — the feature has not worked since the Antiphony migration — so the deletion
-  did not make it worse, but it is now the only trace of the feature outside
-  git. Rebuild or drop the claim; that is a product call.
-- **`ReplyView` still carries the `socialVideo*` field cluster**
-  (`packages/shared/types/views.ts`, stripped by `toReplyViewPublic`). Nothing
-  writes it. Strip whenever that file is next touched.
+- ~~**The pricing page still sells it.**~~ **Closed by the marketing copy pass**
+  (#919/#920). `apps/public/src/content/plans.ts` no longer mentions
+  `socialVideoShare` on any plan. The product call this row asked for was made by
+  dropping the claim.
+- ~~**`ReplyView` still carries the `socialVideo*` field cluster.**~~ **Removed
+  2026-08-31**, and more of it than this row knew about: the cluster appeared in
+  **three** schemas, not one — `ReplyView` (plus its `ReplyViewPublicSchema` strip
+  list and `toReplyViewPublic`'s destructure), `PromptRecordSchema`, and the
+  legacy `ReplyEnrichmentRecordSchema`. All gone, along with the fixture and the
+  "strips the entire social-video cluster" test that guarded a field nothing
+  wrote. Nothing referenced the cluster outside `packages/shared` and one comment
+  in `antiphony-view-adapter.ts`.
+
+  > The successor `ReplyAppEnrichmentRecord` schema *documented* social video as
+  > one of two clusters it "deliberately dropped, not deferred-as-optional,"
+  > pending the open audio-storage-and-signing decision. That is now overstated —
+  > there is no feature to defer. Its comment names voice isolation only, which
+  > is the cluster that genuinely is still waiting on that decision.
 
 **To rebuild:** resolve the subject from Antiphony posts (the entity id becomes
 an AT URI, and the audio comes from the post's embed rather than a Firestore
@@ -919,27 +991,14 @@ The title above is now half-wrong and kept only because the archive links to its
 anchor: *export* does not exist, but *download* does, and the privacy policy no
 longer claims otherwise.
 
-> **The per-reply download is FIXED (2026-08-06).** It used to be a plain
-> `<a download>` in `ReplyDetailPanel.tsx` pointed at the stored object —
-> whatever the browser produced (`packages/brand-ui/src/hooks/use-audio-recorder.ts:41-45`
-> records `audio/webm`, falling back to `audio/mp4` on Safari) — under a filename
-> that resolved to a raw content address. It now goes through
-> `GET /api/v1/replies/{postId}/download`, which authorizes the prompt owner,
-> resolves an mp3 rendition, and returns `{ url, filename, format }`. What
-> shipped, and the four decisions inside it:
+> **The per-reply download is FIXED — and as of 2026-08-31 it is fully done.**
+> It used to be a plain `<a download>` in `ReplyDetailPanel.tsx` pointed at the
+> stored object under a filename that resolved to a raw content address. It now
+> goes through `GET /api/v1/replies/{postId}/download`, which authorizes the
+> prompt owner, resolves an mp3 rendition, and returns `{ url, filename, format }`.
 >
-> - **The rendition service was already there**, exactly as this entry predicted:
->   `functions/src/services/audioRendition.ts` is a CID-cached, SSRF-hardened
->   webm/opus → mp3 renderer that deliberately leaves the canonical blob alone
->   (Antiphony content-addresses audio; re-encoding would change the CID). Step 1
->   was plumbing, not building.
-> - **`telephonyAudio` → `audioRendition`.** The handler moved to
->   `functions/src/http/audioRendition.ts` and is exported under **both** names.
->   The old one is a live deployed alias, not a deprecation stub: a function's
->   deployed name *is* its URL and Twilio holds that URL via
->   `TELEPHONY_AUDIO_FUNCTION_URL`, so dropping it would break every inbound call
->   at deploy time. Safe to delete once that env var points at the new name in
->   every environment.
+> Three decisions inside it worth keeping:
+>
 > - **`Content-Disposition` is a trust boundary, treated as one.** The name
 >   carries user-authored title/handle text and arrives as a query param on a
 >   *public* endpoint. `buildContentDisposition` allowlists the quoted token to
@@ -947,54 +1006,26 @@ longer claims otherwise.
 >   by escaping) and RFC 5987-encodes the `filename*` token, including the `'()*`
 >   that `encodeURIComponent` leaves behind. Tested against injection directly.
 > - **It degrades instead of breaking.** The BFF `HEAD`-probes the rendition
->   before handing over the URL — which doubles as a cache warm, so the browser's
->   `GET` is a hit rather than a second ffmpeg run. Probe fails, or no rendition
->   is available for the source? The response carries the raw blob URL with
->   `format: 'original'` — the old behaviour, never a link that 400s after the
->   click. (The gate was `AUDIO_RENDITION_FUNCTION_URL` when this was written; it
->   is `ANTIPHONY_RENDITIONS` now, and the var is gone with its service.)
+>   before handing over the URL — which doubles as a cache warm. Probe fails, or
+>   no rendition available? The response carries the raw blob URL with
+>   `format: 'original'` — never a link that 400s after the click.
+> - **The `original` fallback cannot apply a filename at all.** `download` is
+>   ignored cross-origin and a pre-signed URL cannot have
+>   `response-content-disposition` added after the fact. Unchanged, by necessity.
 >
-> **One deploy step this needs:** set `AUDIO_RENDITION_FUNCTION_URL` on the BFF's
-> Cloud Run service. Until it is set, downloads keep serving raw webm (working,
-> not improved). See `docs/local-dev.md` § Optional BFF vars.
->
-> **DONE 2026-08-14 — but only half the feature is live.** The var is set on
-> `vox-pop-api` (revision 00083) to
-> `https://telephonyaudio-sfvude7xuq-uc.a.run.app`. Note the endpoint name: it is
-> the **`telephonyAudio` alias**, because `audioRendition` has never existed in
-> production. `gcloud functions describe audioRendition --gen2 --region
-> us-central1` 404s while the `telephonyAudio` URL answers, and those two facts
-> bracket the deployed code between #776 (2026-07-29, the original handler) and
-> #811 (2026-08-06, the rename that added `filename`).
->
-> **So the live function ignores `filename`.** Downloads now arrive as mp3 — the
-> format half of step 1 — named by content address, not
-> `show-prompt-replier.mp3`. `isRenditionReady` cannot detect this: it only
-> checks for a 2xx, and the old handler returns one. **Deploying `functions/`
-> completes the feature**; nothing in the BFF needs to change.
->
-> **The drift manifest is per-surface, so a targeted deploy escapes it.**
-> `_deployments/functions` reads `b1177b15` (2026-06-01), a tree with no
-> `functions/src/http/` directory at all. That record is *accurate* for what it
-> saw: `gcloud run services list` shows `generatesocialvideo` and
-> `onorgmembershipchanged` last deployed 2026-06-02T12:55Z, matching its
-> `deployedAt` to the minute. What it missed is `telephonyaudio`, deployed
-> 2026-07-30T00:32Z on its own — any `firebase deploy --only functions:<name>`
-> skips `write-deploy-manifest.mjs` and leaves the doc describing the last *full*
-> deploy. Treat it as a lower bound for the surface, never as the version of any
-> one function, and probe the endpoints when it matters.
->
-> **Ground truth is `gcloud run services list`, not `gcloud functions list`.**
-> These are gen2 functions, so each one *is* a Cloud Run service (`onRequest` /
-> `onCall` from `firebase-functions/v2`), which is why the URLs are `*.run.app`
-> and why they carry per-service deploy timestamps. `gcloud functions list` came
-> back empty during this investigation while all three services were plainly
-> running.
->
-> **Not covered:** the `original` fallback can't apply a filename at all — the
-> `download` attribute is ignored cross-origin and a pre-signed GCS URL can't
-> have `response-content-disposition` added after the fact. That path is
-> unchanged from before, by necessity.
+> > **What closed the last gap (2026-08-31).** This entry carried ~40 lines
+> > tracking a split state: the deployed function was the `telephonyAudio` alias
+> > from #776, which **ignored `filename`**, so downloads arrived as mp3 named by
+> > content address, and the entry said "deploying `functions/` completes the
+> > feature." That never happened and no longer can — `functions/` was retired
+> > 2026-08-16. Instead **#898 moved `Content-Disposition` ownership onto the BFF**,
+> > and #914 moved transcoding to Antiphony. The filename comes from the tier that
+> > authorizes the download, which is where it belonged; the deploy step, the
+> > `AUDIO_RENDITION_FUNCTION_URL` var, the alias, and the deploy-manifest
+> > archaeology are all void. *(The removed text is in git if the `gcloud
+> > functions list` vs. `gcloud run services list` lesson is ever wanted; the short
+> > version is that gen2 functions **are** Cloud Run services, so the latter is
+> > ground truth.)*
 
 Why that was load-bearing rather than cosmetic, and why it still governs the
 bulk-export design: WebM/Opus does not import natively into Premiere, Pro Tools,
@@ -1032,54 +1063,33 @@ gated on bulk export:
     the data we hold about you by contacting us."* Scoped-down and accurate; step
     1 makes it *more* true, not less. The compliance-shaped risk this entry was
     opened for is **already closed by the copy**, independent of bulk export.
-- **Now understated, and blocked only on the deploy step** — two surfaces state
-  the download format, and step 1 changed it:
-  - `apps/public/src/content/landingCopy.ts:95` — *"Replies are captured as WebM
-    in most browsers and MP4 in Safari … download any reply from your inbox and
-    convert it if your editor needs something else."*
-  - `apps/public/src/content/helpCopy.ts:122` — *"Download the audio and drag it
-    straight into your edit (WebM in most browsers, MP4 from Safari)."*
+- **Format claims — resolved, nothing to do.** Two surfaces used to describe the
+  *capture* format (WebM/MP4) as the *download* format, which stopped being true
+  when step 1 shipped. `landingCopy.ts:95`'s sentence is gone, and
+  `helpCopy.ts:122` now reads *"Download the audio as MP3 and drag it straight
+  into your edit."*
 
-  Both describe the *capture* format as the *download* format, which stopped
-  being true when step 1 shipped — downloads are mp3 now. **Deliberately not
-  updated in that PR**, because the mp3 path only activates once
-  `AUDIO_RENDITION_FUNCTION_URL` is set on the BFF's Cloud Run service; until
-  then the fallback really does serve WebM and the current copy is the accurate
-  one. Update these two strings *after* that env var lands — the "convert it if
-  your editor needs something else" hedge is the whole friction step 1 removed,
-  and it's the sentence a pro-podcast buyer reads.
+  That wording deliberately **claims the format and not the filename**, which was
+  the right call under the split state described above — but the caveat is now
+  moot: since #898 the BFF owns `Content-Disposition`, so downloads are mp3 *and*
+  properly named. The copy is true and would stay true if strengthened; no edit
+  is required either way.
 
-  *Status 2026-08-14 — **DONE**.* The env var landed, so the WebM/MP4 claim went
-  wrong and `helpCopy.ts:122` now reads *"Download the audio as MP3 and drag it
-  straight into your edit."* Only that one of the two strings above still
-  existed; the `landingCopy.ts:95` sentence was already gone.
-
-  The replacement deliberately **claims the format and not the filename**. The
-  deployed function ignores `filename` (see the § step 1 block), so downloads are
-  mp3 with a content-address name until `functions/` is deployed — and this
-  wording stays true either way, so deploying `functions/` needs no copy change.
-
-  What makes the mp3 claim safe *before* that deploy: the source allowlist in the
-  live #776 build is identical to current — same `ALLOWED_SOURCE_HOSTS`, same
-  `ALLOWED_SOURCE_BUCKET` default, same `/blobs/<collection>/<cid>` path shape —
-  so the BFF's `HEAD` probe passes and the rendition really is served. If that
-  allowlist ever diverges, the probe fails closed to webm and this string is the
-  first thing that becomes a lie.
-
-**Nothing exports in bulk.** There is no export UI in
-`apps/web/src/components/features/user/SettingsForm.tsx` (it has account deletion
-at :856 and nothing else of this shape) and no bulk-export route on the BFF.
-Bulk export was reported in progress (Brad, 2026-07-28), but a re-check on
-2026-08-06 found **no code for it anywhere in this repo** — so it is either being
-done outside this workspace or the note is stale. Confirm before starting; this
-entry is here so the promise/implementation gap is recorded rather than
-rediscovered.
+**Nothing exports in bulk** — re-verified 2026-08-31. No bulk-export route on
+the BFF, and no export UI in settings. *(`SettingsForm.tsx` no longer exists; the
+settings page was split into `components/features/user/settings/` —
+`SettingsHub`, `AccountSettings`, `ProfileSettings`, `CallRoutingSettings` — and
+none of them carry one.)* Bulk export was reported in progress (Brad,
+2026-07-28), and re-checks on 2026-08-06 and 2026-08-31 both found **no code for
+it anywhere in this repo** — so it is either being done outside this workspace or
+the note is stale. Confirm before starting; this entry is here so the
+promise/implementation gap is recorded rather than rediscovered.
 
 **What it needs, in dependency order:**
 
-1. ~~**Transcode + name on download**~~ — **DONE 2026-08-06.** Serves mp3 as
-   `show-prompt-replier.mp3`; see the block above for what shipped and the one
-   deploy step it needs.
+1. ~~**Transcode + name on download**~~ — **DONE**, and fully landed as of #898.
+   Serves mp3 as `show-prompt-replier.mp3`, named by the BFF. No deploy step
+   outstanding; see the block above.
 2. **Bulk export — DECIDED 2026-07-28 (product owner): audio only.** *(This
    entry read "2026-08-05" until 2026-08-06; corrected to match § Where to start
    and the archive's "one new decision landed 2026-07-28 — bulk-export scope",
@@ -1098,15 +1108,17 @@ rediscovered.
    must — and `lib/audio-rendition.ts` already resolves and warms renditions from
    the BFF. The open question a bulk export adds is *where the work runs*: N
    transcodes and a zip do not belong in a request handler.
-3. **Update the copy**, in two independent moves — see § Where the copy actually
-   stands for the exact strings:
-   - *After the rendition cutover* (not after (2)) — long since done, and the
-     env var it named has been deleted along with `apps/audio-rendition`:
-     correct the two format claims that still say a download is WebM/MP4.
-   - *After (2) ships*: strengthen the two "bulk export … is in the works"
-     claims, scoped to **audio** per the decision in (2) — the listener-CRM half
-     stays out of the copy until a CRM export exists.
-   The privacy policy needs neither: it was already scoped down to what's true.
+3. **Update the copy** — down to **one** move, after (2) ships: strengthen the
+   surviving *"Bulk export of your whole contact list is in the works"* claim at
+   `helpCopy.ts:156`, scoped to **audio** per the decision in (2). The
+   listener-CRM half stays out of the copy until a CRM export exists — note the
+   current sentence promises exactly the CRM half that (2) does *not* cover, so
+   this is a correction, not just a strengthening.
+
+   *(The other move this step used to list — correcting the WebM/MP4 format
+   claims — is **done**; the marketing pass and #898 between them settled it. And
+   the second "in the works" claim in `landingCopy.ts` is gone. The privacy policy
+   needs nothing: it was already scoped down to what's true.)*
 
 **Positioning context (2026-07-28, product owner):** Vox Pop is **not** open
 source — the audio-storage layer was spun out as Antiphony (open source,
@@ -1172,8 +1184,12 @@ deliberately **not** part of the public lexicon, alongside `originAppId` and
 **The shape that follows from the decision.** The BFF already accepts `orgId` on
 `CreatePromptRequestSchema` (`api-codecs.ts:107`) and today drops it on the floor.
 Instead of translating it into a platform field, persist it app-side as an
-org→post index in Firebase at prompt-create, gated by the same
-`assertOwnedPrompt`-style ownership check the other write paths use. The org
+org→post index **in Postgres** at prompt-create, gated by the same
+`assertOwnedPrompt`-style ownership check the other write paths use. (*This read
+"in Firebase" until 2026-08-31; the BFF's app data moved to Neon in Waves 1–4,
+and `organizations-dependencies.ts` already owns `organizations` /
+`organization_members` / `organization_invites`, so the index has an obvious
+home next to them.*) The org
 read then becomes: membership gate (already correct on both routes) → read the
 index → hydrate those posts by id. `GET /api/v1/posts/{id}` is an existing
 upstream read the BFF already calls (`prompts.ts`, `audio-upload-pending.ts`),
@@ -1243,12 +1259,28 @@ the first thing that makes it matter.**
 | Who | Port | Set by |
 |---|---|---|
 | Metro (Expo dev server) | 8081 | Expo default; `expo run:android` also `adb reverse`s it |
-| Firestore emulator | 8080 | `dev:stack` |
+| ~~Firestore emulator~~ | ~~8080~~ | **Gone** — `dev:stack` runs PGlite in-process and starts no emulator |
 | `apps/telephony` | **8080** | `apps/telephony/src/index.ts:24` — `Number(process.env.PORT) \|\| 8080` |
-| `telephonyClient` base URL | **8081** | `apps/mobile/.env:17` and `.env.example:21` |
+| `telephonyClient` base URL | **8081** | `apps/mobile/.env.example:21` |
 
-So the client points at Metro, and the service's own default points at the
-Firestore emulator. Both halves are wrong, in different directions.
+> **Half this row died with the Firebase migration (re-verified 2026-08-31).**
+> There is no Firestore emulator any more — `dev:stack` points `DATABASE_URL` at
+> an in-process PGlite database, and the repo needs "no JDK, no emulators." So
+> the "8080 collides with the emulator" argument is void, and 8080 is now merely
+> arbitrary rather than actively wrong.
+>
+> **The live half is unchanged and is the simpler bug:** the client points at
+> Metro. `EXPO_PUBLIC_TELEPHONY_URL=http://localhost:8081` is still the committed
+> default in `.env.example:21` **and** the hardcoded fallback in
+> `apps/mobile/src/lib/telephony-client.ts:33`, which the original row missed —
+> so correcting only the `.env` files leaves a wrong default in source. And
+> `dev:stack` still does not start `apps/telephony`.
+>
+> One thing to fix while in there: `apps/telephony/src/index.ts:24` is still
+> shaped for a runtime that no longer exists — `"Bind to the port Cloud Run /
+> App Hosting injects via PORT"`, with `start: node dist/index.js`. Cloud Run
+> telephony was deleted 2026-08-19; that file is now only the local dev server,
+> and its comment should say so.
 
 **Why it was invisible until now.** `telephony-client.ts` shipped with no
 consumer — its own header said so. `src/services/call-forwarding.ts:23` records
@@ -1266,81 +1298,47 @@ So even with the URL corrected there is nothing listening; the route exists and
 is mounted (`apps/telephony/src/app.ts:99`), just unstarted.
 
 **What it needs**, smallest first:
-- Give `apps/telephony` a local port that is not 8080 — it collides with the
-  Firestore emulator the moment both run, and 8080 is only right in Cloud Run
-  where `PORT` is injected. A `dev` script setting `PORT` is enough; don't change
-  the production fallback.
-- Repoint `EXPO_PUBLIC_TELEPHONY_URL` in `.env` **and** `.env.example` at that
-  port. Note the loopback-vs-LAN-IP rule in `.env`'s own comment still applies —
+- Give `apps/telephony` a local port that is not 8081. 8080 no longer collides
+  with anything, so this is now optional — but a `dev` script setting `PORT`
+  explicitly is still the clearest fix, and it costs nothing.
+- Repoint `EXPO_PUBLIC_TELEPHONY_URL` in `.env.example` **and** the hardcoded
+  fallback in `telephony-client.ts:33` at that port. Note the loopback-vs-LAN-IP rule in `.env`'s own comment still applies —
   this is a port change, not a host change.
 - Add telephony to the `dev:stack` `concurrently` list so the screen has a
   backend.
 
-**Cross-check when fixing:** `apps/mobile/.env` is deliberately loopback (the
-AT-Proto dev OAuth client only accepts loopback redirect URIs) while
-`EXPO_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST` is deliberately the LAN IP
-(RNFirebase rewrites loopback to `10.0.2.2`, an emulator alias). Neither of those
-is a mistake to "clean up" while in the file.
+**Cross-check when fixing:** `apps/mobile/.env` is deliberately loopback — the
+AT-Proto dev OAuth client only accepts loopback redirect URIs. Not a mistake to
+"clean up" while in the file. *(This paragraph also warned about
+`EXPO_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST` being deliberately a LAN IP rather than
+loopback. Firebase Auth is gone, and the var survives only **commented out** at
+`.env.example:41` — so the warning no longer applies, but the line is still there
+to confuse the next reader. Delete it while in the file.)*
 
-### Orphaned `otp_sessions` collection — the data outlived its code — `[issue]`
+### Orphaned `otp_sessions` collection — ✅ closed 2026-08-31, the database is gone
 
 Opened 2026-08-12 by credential-collapse phase 4, which deleted
 `otp-sessions.ts`, `POST /auth/otp/revoke`, and the `sessionVerifier` branch that
-accepted the token. **Nothing in any deployable reads or writes
-`otp_sessions` any more.** The documents are still in the deployed Firestore.
+accepted the token. The code side closed the same day; what stayed open was an
+**operational** step — the documents were still sitting in the deployed
+Firestore, digest-keyed, with no TTL policy, so they would never clear.
 
-**What it needs:** drop the collection —
-`firebase firestore:delete --recursive otp_sessions --project vox-pop-simple`.
-Deleting production data is a human's call, which is the only reason this is a
-row and not a closed item.
+**Closed by deletion at a level above the row.** #914 retired the rest of GCP and
+states it plainly: *"`vox-pop-audio-rendition` and the Firestore database are
+gone."* The collection went with the database. `firebase.json`, `.firebaserc`,
+`firestore.rules`, `firestore.indexes.json`, `storage.rules` and
+`deploy-rules.yml` are all deleted from the tree, and no `firestore:delete` was
+ever run — there was nothing left to run it against.
 
-**Severity: low, but it does *not* self-clear — that assumption was checked and
-is false.** Two things bound it, and one that was expected to and doesn't:
+> **Worth noting for the next row of this shape.** This asked for one careful
+> operator command on a human's say-so, and it was resolved instead by a
+> migration that deleted the whole store four days later. The row was correct and
+> the work was real; it was simply overtaken. When an entry's fix is "one manual
+> command against deployed infrastructure," check whether that infrastructure is
+> on a decommission path before scheduling the command.
 
-- The document **ID is the SHA-256 digest** of the token and the body is
-  `{ uid, createdAt, expiresAt }`. A Firestore export or a console screenshot
-  leaks no usable credential — that was the design intent of the digest, and it
-  holds after the code is gone. Client access is denied by `firestore.rules`
-  falling through to default-deny; only the Admin SDK could ever reach it.
-- **The verifier rejects the token regardless.** Even an unexpired record
-  resolves to nothing, because no code path consults it. This is orphaned
-  storage, not a live credential.
-- **There is no TTL policy on this collection**, so nothing expires. The deleted
-  module's own docblock said the `expiresAt` field was "named to match the
-  Firestore TTL policy convention used by `idempotency_keys` — the sweep is
-  configured on the collection". `firestore.indexes.json` carries `ttl: true`
-  field overrides for exactly three collections — `idempotency_keys`,
-  `rate_limits`, `web_refresh_tokens` — and `otp_sessions` is not among them.
-  The field was written for a sweep that was never configured.
-
-  So these documents persist **indefinitely**, not 30 days. That is what makes
-  this a row worth acting on rather than one to let lapse, and it means the
-  same `expiresAt`-based expiry the module enforced in code (`resolveOtpSession`
-  checked it explicitly) was the *only* thing bounding a session's life. It
-  worked — but a comment asserted a piece of infrastructure that was never
-  there, and nobody would have found out until they went looking for it.
-
-**What it is not:** OTP state. Despite the name, this collection never held a
-verification code, an attempt counter, or anything else about a phone challenge —
-Twilio Verify owns that lifecycle end to end and always has, and the BFF never
-persisted a code. `otp_sessions` held the opaque `vps_` **session bearer** for
-every browser and native client, obtained through three different doors, of which
-phone OTP was one. `specs/auth-credential-collapse.md` § 1 flagged the name as
-the trap it turned out to be: it invites "clean up something in apps/public" as a
-sizing, when the real scope was every client in the product.
-
-**The generalisable bit, which is why this is written down rather than just
-done:** a schema deletion is two deletions, and only the code half has a compiler
-behind it. Nothing failed, nothing was flagged, and no test went red when the last
-reader of this collection disappeared — the data simply stopped having a reason to
-exist, silently.
-
-The missing TTL is the sharper version of the same point. A code comment claimed
-a retention policy existed; no test could check that claim, because the policy
-lives in `firestore.indexes.json` and the claim lived in a `.ts` docblock. **Any
-assertion about infrastructure made in a comment is unverified by construction.**
-The three collections that do carry `ttl: true` are worth a periodic read against
-the modules that write them, on exactly these grounds.
+Remaining on GCP after #914, all deliberate: FCM, the Firebase project that hosts
+it, Secret Manager, and one storage bucket.
 
 ### Local dev identity vs. seed data — a real handle showed `devtester`'s data — `[issue]`
 
@@ -1353,11 +1351,20 @@ contradiction at the end is the actual work.
 
 `dev:stack` sets `VOXPOP_ANTIPHONY_STUB=true`, which swaps the whole Antiphony
 platform for an in-memory fixture (`apps/vox-pop-api/src/lib/antiphony-stub.ts`).
-That fixture is deliberately keyed to `seed-dev-data.mjs` — post ids
+That fixture is deliberately keyed to the dev seeder — post ids
 `seed-prompt-*` / `seed-reply-*`, author uids `dev-test-user-001` and
-`seed-user-jane` — because composition reads the replier identity from Firestore
-`users/{authorId}` and the transcript from `enrichments/replies/items/{postId}`,
-which the seed writes for exactly those ids. **So no local session can show real
+`seed-user-jane` — because composition reads the replier identity and the
+transcript from app storage, which the seed writes for exactly those ids.
+
+> **Re-verified 2026-08-31, with one premise replaced.** This paragraph named
+> `seed-dev-data.mjs` writing Firestore `users/{authorId}` and
+> `enrichments/replies/items/{postId}`. That seeder is **deleted**; #912 moved it
+> to `apps/vox-pop-api/scripts/seed-dev.ts`, writing Postgres. **The alignment
+> this row depends on survived the move intact** — `antiphony-stub.ts:23` still
+> documents the same id contract and `DEV_USER = 'dev-test-user-001'`, and the
+> list branches are still viewer-scoped on `actingActor`. So the contradiction
+> below is unchanged and the investigation is still the right one; only the
+> storage under it moved. **So no local session can show real
 Antiphony data**: `api.antiphony.dev` is never dialled, and that part is working
 as designed, not a data-loss bug.
 
@@ -1749,10 +1756,26 @@ exist only because the name is wrong.
 **The fix:** rename to `numberKind: 'shared' | 'dedicated'`, which also drops
 the `free`/`paid` vocabulary that invites the confusion in the first place.
 
-**Why it's deferred:** it needs a dual-read window (write both, read either,
-migrate, drop) and a Firestore composite-index change —
+**Why it *was* deferred:** it needed a dual-read window (write both, read
+either, migrate, drop) and a Firestore composite-index change —
 `findUidByDedicatedNumber` predicates on the field, and that query resolves
 inbound calls to a user. Getting it wrong drops live calls.
+
+> **That reason evaporated with the Postgres port (noted 2026-08-31).** There is
+> no Firestore and no composite index. Migration `0002` records that
+> `call_forwarding` is *deliberately not a table* — the data lives at
+> `connector_configs/{uid}/items/telephony`, and both reverse lookups are **jsonb
+> expression indexes** on `settings`/`status`. So the rename is one
+> `UPDATE … jsonb_set` plus an index redefinition in a single transaction, not a
+> dual-read window against a live index.
+>
+> **The risk statement still stands and is the real reason to be careful**:
+> `findUidByDedicatedNumber` resolves inbound calls, so getting it wrong drops
+> live calls. But that argues for a rehearsal on a Neon branch — which is a
+> copy-on-write clone of production — not for indefinite deferral. This is now a
+> small, cheap, well-fenced job whose cost is still being paid in workarounds
+> (`grant-tier.mjs`'s client-side rejection and the `system-users.test.ts` case
+> that asserts it).
 
 > `docs/feature-gates.md` has pointed here for this entry since it was written;
 > until 2026-08-13 there was nothing here to point at. The markdown link checker

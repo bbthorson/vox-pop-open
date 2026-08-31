@@ -242,13 +242,6 @@ export const PromptRecordSchema = z.object({
      * after auditing what's actually stored.
      */
     waveformPeaks: z.array(z.number()).optional(),
-    /** Social Share Video Fields */
-    socialVideoUrl: httpsUrl().optional(),
-    socialVideoStoragePath: z.string().optional(),
-    socialVideoStatus: z.enum(['pending', 'complete', 'error']).optional(),
-    socialVideoError: z.string().optional(),
-    /** The audio URL/path used to generate the current video (for cache invalidation) */
-    socialVideoSourceAudio: z.string().optional(),
 });
 export type PromptRecord = z.infer<typeof PromptRecordSchema>;
 
@@ -342,18 +335,6 @@ export const ReplyEnrichmentRecordSchema = z.object({
     enhancedAudioUrl: httpsUrl().optional(),
     /** Storage path companion to `enhancedAudioUrl` — private. */
     enhancedStoragePath: z.string().optional(),
-
-    // --- Social-share video (paid tier) ---
-    //
-    // All `socialVideo*` fields are creator-only. The URL points at the
-    // generated artifact (a video file the creator can download and post
-    // to social media); the reply detail page does NOT render it.
-    socialVideoUrl: httpsUrl().optional(),
-    socialVideoStoragePath: z.string().optional(),
-    socialVideoStatus: z.enum(['pending', 'complete', 'error']).optional(),
-    socialVideoError: z.string().optional(),
-    /** The audio URL/path used to generate the current video (for cache invalidation). */
-    socialVideoSourceAudio: z.string().optional(),
 });
 export type ReplyEnrichmentRecord = z.infer<typeof ReplyEnrichmentRecordSchema>;
 
@@ -377,12 +358,16 @@ export type ReplyEnrichmentRecord = z.infer<typeof ReplyEnrichmentRecordSchema>;
  * **Deliberately narrower than the legacy record — reshaped, not folded
  * verbatim.** Carries only the core AI cluster (the actual Gemini output)
  * plus `notes`. Two legacy clusters are dropped, not deferred-as-optional:
- * - **Voice isolation** (`enhancedAudioUrl`/`enhancedStoragePath`) and
- *   **social-share video** (`socialVideoUrl` + siblings) both depend on
- *   writing derived audio artifacts to GCS — which bucket, and who signs the
- *   URL, is the still-open "audio storage + signing ownership" decision in
- *   the forward plan. Including these fields now would bake in a guess
- *   about where that storage lives before that decision is made.
+ * - **Voice isolation** (`enhancedAudioUrl`/`enhancedStoragePath`) depends on
+ *   writing derived audio artifacts to blob storage — which bucket, and who
+ *   signs the URL, is the still-open "audio storage + signing ownership"
+ *   decision in the forward plan. Including these fields now would bake in a
+ *   guess about where that storage lives before that decision is made.
+ *   (**Social-share video** used to be named here too. That feature is gone —
+ *   deleted 2026-08-14, catalogued as `enrichment.social-video`
+ *   `status: removed` — and its field cluster came off the legacy schema above
+ *   on 2026-08-31, so there is nothing left for this schema to decline to
+ *   carry.)
  * - **Waveform peaks / audio duration** were never on the legacy enrichment
  *   record to begin with (they stayed on canonical `ReplyRecord` — ffmpeg
  *   output, not AI-derived). Under Antiphony they're already carried by
