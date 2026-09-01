@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-08-11
+last_validated: 2026-09-01
 ---
 
 # Local Development Runbook
@@ -61,7 +61,7 @@ any more — nothing in the local stack runs on the JVM.
 | Service | Port | Notes |
 | :--- | :--- | :--- |
 | Web (Next.js) | `3000` | `next dev` default |
-| Public (Next.js) | `3002` | the capture surface |
+| Public (Astro) | `3002` | the capture surface + marketing site |
 | BFF (Hono) | `8091` | Originally chosen to dodge the Firestore emulator on 8080. That emulator is gone; the port stays, because several committed dev configs name it. |
 
 The database has no port at all: PGlite runs **inside** the BFF process.
@@ -73,6 +73,32 @@ SQL — see [Inspecting the local database](#inspecting-the-local-database).
 ## Environment
 
 `apps/web/.env.development` is **committed** (dev-only values, no real secrets) and loaded automatically by `next dev`. It points the web app at the BFF on `:8091`. The BFF gets its environment (`PORT=8091`, `VOXPOP_USE_EMULATOR=true`, `DATABASE_URL`) inline from the `dev:stack` startup script.
+
+`apps/public` needs **two** committed env files, because its dev server spans two
+runtimes: `.env.development` feeds the Vite/Node side (the `NEXT_PUBLIC_*`
+client inlining in `astro.config.mjs`), while `.dev.vars` feeds **workerd** —
+since the Astro 7 / `@astrojs/cloudflare` 14 upgrade, dev SSR runs inside a real
+Worker via `@cloudflare/vite-plugin`, and that Worker's `process.env` comes from
+wrangler bindings (`wrangler.jsonc` `vars` overlaid by `.dev.vars`), not from the
+Node process. Without `.dev.vars`, SSR routes like `/@handle` read the
+**production** `VOXPOP_API_BASE_URL` from `wrangler.jsonc` and silently query
+`api.voxpop.audio` instead of your local BFF.
+
+### The root `vite` devDependency is load-bearing
+
+The monorepo root `package.json` declares `vite` as a devDependency even though
+nothing at the root imports it. That pin controls **which Vite npm hoists to
+`node_modules/vite`**: root-level direct dependencies always win the hoist, so
+`@cloudflare/vite-plugin` (hoisted to the root by `@astrojs/cloudflare`)
+resolves the same Vite 8 that Astro 7 runs `astro dev` with. Without it, the
+plugin deduped to a root-hoisted Vite 6 (pulled in by `apps/embed`/vitest),
+decided it was running under Vite < 7.2, and injected its **legacy** module
+runner into workerd — which speaks a different invoke protocol than the Vite 8
+dev server, crashing every `astro dev` startup with
+``Missing field `moduleType` `` before the server became ready (`astro build`
+was unaffected — the runner worker is dev-only). Keep the root pin in step with
+the Vite major that `astro` ships; `apps/embed` keeps its own older Vite as a
+nested copy, which is fine.
 
 `VOXPOP_USE_EMULATOR` survives the emulators it was named for. It now means
 only "this is the local stack", and it is what gates the dev-only endpoints

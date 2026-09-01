@@ -116,8 +116,14 @@ const define = Object.fromEntries(
  * `import.meta.env`, never `process.env`, so `packages/bff-client` — shared with
  * apps/web, where Next did populate it — read `undefined` and `bffBase()` threw
  * on every `/@handle` request. Copying them across at config load (which runs
- * in plain Node) restores dev parity. A real environment variable always wins,
+ * in plain Node) covers the NODE side. A real environment variable always wins,
  * so `dev:stack` and CI can still override.
+ *
+ * ⚠️ Since the Astro 7 / @astrojs/cloudflare 14 upgrade this bridge no longer
+ * reaches dev SSR: page code runs inside workerd (via @cloudflare/vite-plugin),
+ * whose `process.env` is populated from wrangler bindings, not from this Node
+ * process. The committed `.dev.vars` carries these keys for that runtime —
+ * change the two files together.
  */
 const SERVER_ENV_KEYS = [
   'VOXPOP_API_BASE_URL',

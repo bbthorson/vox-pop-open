@@ -41,6 +41,7 @@
     "knip": "5.88.1",
     "twilio": "^5.12.0",
     "typescript": "^6.0.3",
+    "vite": "^8.2.2",
     "zod": "^3.24.1"
   },
   "engines": {
@@ -49,13 +50,14 @@
   "volta": {
     "node": "22.22.3"
   },
-  "//wrangler": "@astrojs/cloudflare pins an EXACT, older wrangler (4.59.2) while apps/web, apps/embed and apps/public all ask for ^4.118.0. Two versions means npm hands the ROOT node_modules slot to astro's copy and nests the ^4.118.0 one under each app. That is harmless for `wrangler deploy` (a bin, resolved from the app's own .bin) but fatal for apps/web: @opennextjs/cloudflare hoists to the root and does `import { unstable_startWorker } from \"wrangler\"`, which resolves from ITS location \u2014 the root. Workers Builds runs a clean-install SCOPED to apps/web, which prunes apps/public and takes astro's root wrangler with it, so the OpenNext CLI died with ERR_MODULE_NOT_FOUND on a build that is green locally off a full install. Forcing astro onto the same range collapses this to one hoisted copy apps/web can actually see. Scoped to @astrojs/cloudflare so it relaxes only that pin.",
+  "//vite": "Nothing at the root imports vite. It is a ROOT devDependency so that Vite 8 (the major astro 7 runs `astro dev` with) wins the root node_modules slot, because root direct deps always win the hoist. @cloudflare/vite-plugin hoists to the root (via @astrojs/cloudflare) and resolves `vite` from ITS location — the root — to decide which module-runner worker to inject into workerd. When apps/embed's vite ^6 held the root slot instead, the plugin saw 6.4.3, injected its LEGACY runner, and every `astro dev` in apps/public crashed before ready with `Missing field moduleType` (the vite 8 dev server speaks a newer invoke protocol; `astro build` never noticed — the runner worker is dev-only). Keep this in step with the vite major astro ships; embed/vitest consumers of older vite nest cleanly. See docs/local-dev.md § The root vite devDependency is load-bearing.",
+  "//wrangler": "@astrojs/cloudflare pins an EXACT, older wrangler (4.59.2) while apps/web, apps/embed and apps/public all ask for ^4.118.0. Two versions means npm hands the ROOT node_modules slot to astro's copy and nests the ^4.118.0 one under each app. That is harmless for `wrangler deploy` (a bin, resolved from the app's own .bin) but fatal for apps/web: @opennextjs/cloudflare hoists to the root and does `import { unstable_startWorker } from \"wrangler\"`, which resolves from ITS location — the root. Workers Builds runs a clean-install SCOPED to apps/web, which prunes apps/public and takes astro's root wrangler with it, so the OpenNext CLI died with ERR_MODULE_NOT_FOUND on a build that is green locally off a full install. Forcing astro onto the same range collapses this to one hoisted copy apps/web can actually see. Scoped to @astrojs/cloudflare so it relaxes only that pin.",
   "overrides": {
     "@astrojs/cloudflare": {
       "wrangler": "^4.118.0"
     }
   },
-  "//lightningcss": "Nothing imports lightningcss here. It is a ROOT dependency so that a single copy lands in the root node_modules, which is where react-native-css, @expo/metro-config and vite all resolve it from. react-native-css declares it only as a peer (>=1.27.0) and compiles CSS through its visitor API; that visitor is written against the 1.30.x serde shapes, so on 1.33.0 (what @expo/metro-config's ^1.30.1 floats to) compiling Tailwind's output dies with `failed to deserialize; expected an object-like struct named Specifier` on any `font-family: var(...)` and `...ParsedComponent` on any `@property` \u2014 i.e. on preflight and on most utilities. A pin in apps/mobile does NOT work: npm nests it there and the hoisted react-native-css never sees it. `overrides` does not work either: npm treats an already-installed peer as satisfied and will not rewrite it.",
+  "//lightningcss": "Nothing imports lightningcss here. It is a ROOT dependency so that a single copy lands in the root node_modules, which is where react-native-css, @expo/metro-config and vite all resolve it from. react-native-css declares it only as a peer (>=1.27.0) and compiles CSS through its visitor API; that visitor is written against the 1.30.x serde shapes, so on 1.33.0 (what @expo/metro-config's ^1.30.1 floats to) compiling Tailwind's output dies with `failed to deserialize; expected an object-like struct named Specifier` on any `font-family: var(...)` and `...ParsedComponent` on any `@property` — i.e. on preflight and on most utilities. A pin in apps/mobile does NOT work: npm nests it there and the hoisted react-native-css never sees it. `overrides` does not work either: npm treats an already-installed peer as satisfied and will not rewrite it.",
   "dependencies": {
     "firebase": "^12.11.0",
     "lightningcss": "1.30.1"
