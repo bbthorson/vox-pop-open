@@ -2,15 +2,6 @@ import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 
 const PUBLIC_HOST = APP_CONFIG.PUBLIC_BASE_URL.replace(/^https?:\/\//, '');
 
-export type HelpIcon =
-    | 'Rocket'
-    | 'Mic'
-    | 'Inbox'
-    | 'Users'
-    | 'Code'
-    | 'Share2'
-    | 'CreditCard';
-
 interface HelpSection {
     heading: string;
     body?: string[];
@@ -21,7 +12,6 @@ interface HelpArticle {
     slug: string;
     title: string;
     summary: string;
-    icon: HelpIcon;
     intro: string;
     sections: HelpSection[];
 }
@@ -29,7 +19,7 @@ interface HelpArticle {
 export const helpIntro = {
     title: 'Help Center',
     subtitle:
-        'Everything you need to set up Vox Pop, collect voice replies from your audience, and turn them into content. New here? Start with the basics and work down.',
+        'How to set up Vox Pop, collect voice replies, and decide what to do with them. New here? Start with the basics and work down.',
 };
 
 export const helpArticles: HelpArticle[] = [
@@ -37,9 +27,8 @@ export const helpArticles: HelpArticle[] = [
         slug: 'getting-started',
         title: 'Getting started with Vox Pop',
         summary: 'Create your account, claim your handle, and understand the core loop.',
-        icon: 'Rocket',
         intro:
-            'Vox Pop turns passive listeners into an active conversation. You ask a question, your audience replies with a studio-quality voice message — no app, no account, no friction. Here is the five-minute version.',
+            'You ask a question; listeners answer it in their own voices — no app and no account on their side. Here is the five-minute version.',
         sections: [
             {
                 heading: 'Create your account',
@@ -69,7 +58,6 @@ export const helpArticles: HelpArticle[] = [
         slug: 'create-your-first-prompt',
         title: 'Create your first prompt',
         summary: 'Write a question that gets great replies, then publish it.',
-        icon: 'Mic',
         intro:
             'A prompt is the question you put to your audience. The best prompts are specific, a little provocative, and easy to answer in under a minute.',
         sections: [
@@ -102,9 +90,8 @@ export const helpArticles: HelpArticle[] = [
         slug: 'collect-and-manage-replies',
         title: 'Collect & manage replies',
         summary: 'Listen, rate, tag, and download audio from your Voice Inbox.',
-        icon: 'Inbox',
         intro:
-            'Every reply lands in your Voice Inbox — one organized feed of audio from your audience. This is where you turn raw replies into content.',
+            'Every reply lands in your Voice Inbox — one feed of audio, transcribed on arrival. This is where replies get listened to, rated, and decided about.',
         sections: [
             {
                 heading: 'How listeners reply',
@@ -133,10 +120,9 @@ export const helpArticles: HelpArticle[] = [
     {
         slug: 'listener-crm',
         title: 'Your listener CRM',
-        summary: 'Turn repliers into a database of your most engaged fans.',
-        icon: 'Users',
+        summary: 'Everyone who replies becomes a verified contact with a history.',
         intro:
-            'Every person who replies becomes a verified contact. Over time that builds into a first-party database of your super-fans — the people who care enough to pick up the mic.',
+            'Every person who replies becomes a verified contact. Over time that builds into a first-party contact list of the people who care enough to pick up the mic.',
         sections: [
             {
                 heading: 'People & history',
@@ -162,7 +148,6 @@ export const helpArticles: HelpArticle[] = [
         slug: 'embed-on-your-site',
         title: 'Embed on your site',
         summary: 'Add a recording widget to any page with two lines of code.',
-        icon: 'Code',
         intro:
             'The fastest way to collect replies is to put the recorder where your audience already is — your own website. The embed widget works on every platform and adapts to your site’s look.',
         sections: [
@@ -190,7 +175,6 @@ export const helpArticles: HelpArticle[] = [
         slug: 'share',
         title: 'Share',
         summary: 'Promote prompts with shareable links.',
-        icon: 'Share2',
         intro:
             'Once a prompt is live, get it in front of people. Vox Pop gives every prompt and reply its own shareable link.',
         sections: [
@@ -206,7 +190,6 @@ export const helpArticles: HelpArticle[] = [
         slug: 'account-and-billing',
         title: 'Account & billing basics',
         summary: 'Plans, what is free, and managing your account.',
-        icon: 'CreditCard',
         intro:
             'Everything shipping today is on the free tier. Here is what that includes, what is planned above it, and how to manage an account.',
         sections: [

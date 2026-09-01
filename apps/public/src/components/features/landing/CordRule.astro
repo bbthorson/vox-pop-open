@@ -1,0 +1,52 @@
+---
+/**
+ * CordRule — a hairline rule with a coiled handset-cord segment at its centre.
+ *
+ * The Cord is the section device design-system-public.md § 9 assigns to
+ * /growth and /mvno: both pages argue about what travels down a phone line,
+ * and the coil says "telephone" without a photograph, an icon, or a word.
+ * It stays a hairline — the same stroke family as `border-rule` — so it reads
+ * as structure with one memorable inflection, not as illustration (§ 7's
+ * amendment: non-representational texture that carries the argument).
+ *
+ * Decorative to a screen reader; the section headings carry the meaning.
+ */
+interface Props {
+    /** Number of coil loops at the centre. */
+    loops?: number;
+    class?: string;
+}
+
+const { loops = 7, class: className } = Astro.props;
+
+/**
+ * Each loop is a near-complete circular arc that nets 9px of forward travel —
+ * overlapping circles, which is what a stretched handset cord actually looks
+ * like edge-on. The straight leads are drawn by the flanking flex hairlines,
+ * so the SVG holds only the coil.
+ */
+const LOOP_R = 9;
+const LOOP_ADVANCE = 13;
+const PAD = 6;
+const coilWidth = PAD * 2 + LOOP_ADVANCE * loops + LOOP_R;
+const height = LOOP_R * 2 + 8;
+const midY = height / 2;
+const coil =
+    `M${PAD},${midY} ` +
+    Array.from({ length: loops }, () => `a${LOOP_R},${LOOP_R} 0 1 1 ${LOOP_ADVANCE},0`).join(' ');
+---
+
+<div class:list={['flex w-full items-center', className]} role="separator">
+  <span class="h-px flex-1 bg-rule"></span>
+  <svg
+    width={coilWidth}
+    height={height}
+    viewBox={`0 0 ${coilWidth} ${height}`}
+    class="block shrink-0 overflow-visible"
+    aria-hidden="true"
+    focusable="false"
+  >
+    <path d={coil} stroke="hsl(var(--rule))" stroke-width="1.5" fill="none" stroke-linecap="round" />
+  </svg>
+  <span class="h-px flex-1 bg-rule"></span>
+</div>

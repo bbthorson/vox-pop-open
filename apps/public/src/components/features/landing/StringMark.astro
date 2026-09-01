@@ -1,0 +1,64 @@
+---
+/**
+ * StringMark — the two-dot brand system, rendered statically for the
+ * marketing register.
+ *
+ * The capture surface draws this with `DotString` + two `DotMark`s
+ * (packages/brand-ui), which are React clients carrying framer-motion for the
+ * merge animation. A prerendered marketing page has no state to animate, so
+ * this is the same drawing as plain SVG: zero hydration, one decision —
+ * the sag — shared with `DotString` (a taut line reads as a generic divider;
+ * the sag is what carries the tin-cans-on-a-string reading).
+ *
+ * Vocabulary (mirrors DotMark/DotString):
+ * - left dot, filled, coral      → the question; content lives here
+ * - right dot, ring, terracotta  → the reply, awaited
+ * - string dashed                → awaiting (no reply yet) — use on CTAs
+ * - string solid                 → connected (replies exist) — use on claims
+ *   about what arrives
+ *
+ * Decorative to a screen reader: it restates what the surrounding copy says.
+ */
+interface Props {
+    width?: number;
+    height?: number;
+    /** Midpoint droop. Never 0 — see DotString's note on taut lines. */
+    sag?: number;
+    dashed?: boolean;
+    class?: string;
+}
+
+const { width = 120, height = 28, sag = 11, dashed = false, class: className } = Astro.props;
+
+const r = 4.5;
+const y = 8;
+const inset = 8;
+const path = `M${inset + r + 1.5},${y} Q${width / 2},${y + sag} ${width - inset - r - 1.5},${y}`;
+---
+
+<svg
+  width={width}
+  height={height}
+  viewBox={`0 0 ${width} ${height}`}
+  class:list={['block overflow-visible', className]}
+  aria-hidden="true"
+  focusable="false"
+>
+  <path
+    d={path}
+    stroke="hsl(var(--rule))"
+    stroke-width="2"
+    fill="none"
+    stroke-linecap="round"
+    stroke-dasharray={dashed ? '1 7' : undefined}
+  />
+  <circle cx={inset} cy={y} r={r} fill="hsl(var(--primary))" />
+  <circle
+    cx={width - inset}
+    cy={y}
+    r={r}
+    fill="none"
+    stroke="hsl(var(--accent-warm))"
+    stroke-width="2"
+  />
+</svg>

@@ -30,22 +30,49 @@ const footerColumns: { title: string; links: FooterLink[] }[] = [
   },
 ];
 
+/**
+ * The marketing footer, in the register: mono small-caps column labels (the
+ * meta layer), `border-rule` hairline, and the two-dot string as the sign-off
+ * mark. The string here is solid — the connected state — because by the
+ * bottom of any page on this site a reply either exists or is one section up.
+ *
+ * The SVG is the same drawing as `features/landing/StringMark.astro`, inlined
+ * because this is a React component and cannot import an Astro one.
+ */
 export default function SiteFooter() {
   return (
-    <footer className="border-t border-border py-8 md:py-12 bg-background">
+    <footer className="border-t border-rule py-10 md:py-14 bg-background">
       <Container size="lg">
-        <div className="flex flex-col md:flex-row justify-between gap-8">
-          <div className="flex flex-col gap-2">
-            <span className="font-bold text-foreground">{APP_CONFIG.NAME}</span>
-            <p className="text-sm text-muted-foreground">
-              &copy; {new Date().getFullYear()} {APP_CONFIG.NAME}. All rights reserved.
+        <div className="flex flex-col md:flex-row justify-between gap-10">
+          <div className="flex flex-col gap-3">
+            <svg
+              width={96}
+              height={22}
+              viewBox="0 0 96 22"
+              className="block overflow-visible"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path
+                d="M14,8 Q48,17 82,8"
+                stroke="hsl(var(--rule))"
+                strokeWidth={2}
+                fill="none"
+                strokeLinecap="round"
+              />
+              <circle cx={8} cy={8} r={4.5} fill="hsl(var(--primary))" />
+              <circle cx={88} cy={8} r={4.5} fill="none" stroke="hsl(var(--accent-warm))" strokeWidth={2} />
+            </svg>
+            <span className="font-heading font-bold text-foreground">{APP_CONFIG.NAME}</span>
+            <p className="font-mono text-2xs uppercase tracking-[0.12em] text-ink-subtle">
+              &copy; {new Date().getFullYear()} {APP_CONFIG.NAME} · All rights reserved
             </p>
           </div>
 
           <div className="flex gap-12 md:gap-16">
             {footerColumns.map((column) => (
               <div key={column.title} className="flex flex-col gap-2">
-                <span className="text-xs font-medium text-muted-foreground/60 uppercase tracking-wider">
+                <span className="font-mono text-2xs uppercase tracking-[0.14em] text-ink-subtle border-b border-rule pb-1.5 mb-1">
                   {column.title}
                 </span>
                 {column.links.map((link) =>

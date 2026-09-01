@@ -24,17 +24,17 @@ if (!article) {
 <MarketingLayout title={`${article.title} | Help | Vox Pop`} description={article.summary}>
   <Section className="py-16 md:py-24">
     <Container size="md">
-      <a href="/help" class="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground mb-8 transition-colors">
-        <ArrowLeft className="h-4 w-4" />
-        Back to Help Center
+      <a href="/help" class="mb-8 inline-flex items-center gap-1.5 font-mono text-2xs uppercase tracking-[0.14em] text-ink-subtle transition-colors hover:text-foreground">
+        <ArrowLeft className="h-3 w-3" />
+        Help index
       </a>
 
-      <h1 class="text-3xl md:text-4xl font-bold text-foreground mb-4 font-heading">{article.title}</h1>
-      <p class="text-lg text-muted-foreground mb-12 leading-relaxed">{article.intro}</p>
+      <h1 class="text-3xl md:text-4xl font-bold tracking-editorial text-foreground mb-4 font-heading">{article.title}</h1>
+      <p class="text-lg text-muted-foreground mb-12 leading-relaxed border-t-2 border-ink-strong pt-5">{article.intro}</p>
 
       <div class="space-y-10">
         {article.sections.map((section) => (
-          <div class="border-t border-border/50 pt-8">
+          <div class="border-t border-rule pt-8">
             <h2 class="text-2xl font-bold text-foreground mb-4 font-heading">{section.heading}</h2>
             {section.body && section.body.map((p) => (
               <p class="text-muted-foreground leading-relaxed mb-4">{p}</p>

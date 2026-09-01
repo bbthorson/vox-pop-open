@@ -6,18 +6,17 @@ import { Section } from '@/components/layout/Section';
 import { Container } from '@/components/layout/Container';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import CordRule from '@/components/features/landing/CordRule.astro';
+import StringMark from '@/components/features/landing/StringMark.astro';
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import { marketingCopy } from '@/content/landingCopy';
-import { Signal, Server, BadgeCheck, ArrowRight } from 'lucide-react';
 
 /**
- * MVNO / carrier segment page. Mirrors `growth.astro` (the "For Networks"
- * page) — same layout primitives, same sales-email CTA, copy lifted from
- * `marketingCopy.mvno`.
+ * MVNO / carrier segment page. Mirrors `growth.astro` — same Directory
+ * treatments, same sales-email CTA, copy from `marketingCopy.mvno`.
  *
  * Not linked from SiteHeader on purpose; see the note on `marketingCopy.mvno`.
  */
-
 const { mvno } = marketingCopy;
 ---
 
@@ -25,95 +24,99 @@ const { mvno } = marketingCopy;
   title="For MVNOs and Carriers | Vox Pop"
   description="Everyone needs a phone plan, and everyone needs someone to vouch for who they are. Those have been the same company all along. Voicemail is where it starts."
 >
-  <Section className="py-20 md:py-32">
+  <Section className="pt-12 md:pt-20 pb-12 md:pb-16">
     <Container size="lg">
       <p class="mb-4 font-mono text-2xs uppercase tracking-[0.16em] text-primary">{mvno.hero.badge}</p>
 
-      <h1 class="font-heading text-3xl md:text-4xl lg:text-5xl font-bold text-foreground max-w-4xl tracking-editorial" style="text-wrap: balance">
+      <h1 class="max-w-4xl font-heading text-3xl font-bold tracking-editorial text-foreground md:text-4xl lg:text-5xl" style="text-wrap: balance">
         {mvno.hero.headline}{' '}
         <span class="text-muted-foreground">{mvno.hero.headlineFaded}</span>
       </h1>
 
       <div class="mt-6 border-t-2 border-ink-strong pt-5">
-        <p class="max-w-prose text-base md:text-lg text-muted-foreground leading-relaxed">
+        <p class="max-w-prose text-base leading-relaxed text-muted-foreground md:text-lg">
           {mvno.hero.subheadline}
         </p>
       </div>
 
-      <div class="mt-7 flex flex-col sm:flex-row gap-4">
+      <div class="mt-7 flex flex-wrap items-center gap-x-4 gap-y-3">
         <a
           href={`mailto:${APP_CONFIG.SALES_EMAIL}`}
-          class={cn(buttonVariants({ size: 'lg' }), 'h-12 px-8 text-lg')}
+          class={cn(buttonVariants({ size: 'lg' }), 'px-8')}
         >{mvno.hero.cta}</a>
         <a
           href="/"
-          class={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'h-12 px-8 text-lg')}
+          class={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'px-8')}
         >{mvno.hero.secondaryCta}</a>
       </div>
     </Container>
   </Section>
 
-  <Section variant="muted" border>
+  <!-- The Cord — the section device this page shares with /growth. -->
+  <Container size="lg">
+    <CordRule />
+  </Container>
+
+  <Section variant="muted" border className="py-12 md:py-16">
     <Container size="lg">
-      <div class="grid md:grid-cols-3 gap-8">
+      <div class="grid gap-px border border-rule bg-rule md:grid-cols-3">
         {mvno.valueProps.map((prop) => (
-          <div class="flex flex-col items-start bg-background border border-rule p-8 rounded-plate shadow-sm">
-            <div class={`h-12 w-12 ${prop.iconBg} rounded-xl flex items-center justify-center mb-6`}>
-              {prop.icon === 'Signal' && <Signal className="h-6 w-6" />}
-              {prop.icon === 'Server' && <Server className="h-6 w-6" />}
-              {prop.icon === 'BadgeCheck' && <BadgeCheck className="h-6 w-6" />}
-            </div>
-            <h3 class="text-xl font-bold mb-3 text-foreground">{prop.title}</h3>
-            <p class="text-muted-foreground leading-relaxed">{prop.description}</p>
-            {/* docs/voice.md § 5 — the prose states the world flatly and this
-                mark does the qualifying, so no sentence has to hedge itself. */}
-            <div class="mt-auto pt-6">
-              <span class="border border-rule px-1.5 py-0.5 font-mono text-2xs uppercase tracking-[0.14em] text-ink-subtle">
-                {prop.status}
-              </span>
-            </div>
+          <div class="flex flex-col gap-2 bg-background p-5">
+            <span class={cn(
+              'self-start border px-1.5 py-0.5 font-mono text-2xs uppercase tracking-[0.14em]',
+              prop.status === 'IN PRODUCTION' ? 'border-primary text-primary' : 'border-accent-warm text-accent-warm',
+            )}>{prop.status}</span>
+            <h3 class="mt-1 font-heading font-bold text-foreground">{prop.title}</h3>
+            <p class="text-sm leading-relaxed text-muted-foreground">{prop.description}</p>
           </div>
         ))}
       </div>
     </Container>
   </Section>
 
-  <Section border>
+  <Section border className="py-12 md:py-16">
     <Container size="lg">
-      <p class="mb-2 font-mono text-2xs uppercase tracking-[0.16em] text-primary">The integration</p>
-      <h2 class="font-heading text-2xl md:text-3xl font-bold tracking-editorial text-foreground">
-        {mvno.integration.title}
-      </h2>
-      <p class="mt-2 mb-8 max-w-prose text-muted-foreground">
-        {mvno.integration.subtitle}
-      </p>
+      <div class="mb-8 border-b-2 border-ink-strong pb-3">
+        <p class="mb-2 font-mono text-2xs uppercase tracking-[0.16em] text-primary">The integration</p>
+        <h2 class="font-heading text-2xl font-bold tracking-editorial text-foreground md:text-3xl">
+          {mvno.integration.title}
+        </h2>
+        <p class="mt-2 max-w-prose text-muted-foreground">
+          {mvno.integration.subtitle}
+        </p>
+      </div>
 
-      <div class="grid sm:grid-cols-2 gap-6 max-w-3xl mx-auto">
+      <div class="grid gap-px border border-rule bg-rule sm:grid-cols-2">
         {mvno.integration.steps.map((step) => (
-          <div class="flex flex-col bg-background border border-rule p-6 rounded-plate">
-            <div class="mb-3 flex items-baseline justify-between gap-3">
-              <span class="font-mono text-sm text-primary">{step.number}</span>
-              <span class="font-mono text-2xs uppercase tracking-[0.14em] text-ink-subtle">{step.status}</span>
+          <div class="flex flex-col gap-2 bg-background p-5">
+            <div class="flex items-baseline justify-between gap-3 border-b border-rule pb-2">
+              <span class="font-mono text-2xs uppercase tracking-[0.14em] text-primary">{step.number}</span>
+              <span class={cn(
+                'font-mono text-2xs uppercase tracking-[0.1em]',
+                step.status === 'IN PRODUCTION' ? 'text-primary' : 'text-accent-warm',
+              )}>{step.status}</span>
             </div>
-            <h3 class="text-lg font-bold mb-2 text-foreground">{step.title}</h3>
-            <p class="text-sm text-muted-foreground leading-relaxed">{step.description}</p>
+            <h3 class="font-heading font-bold text-foreground">{step.title}</h3>
+            <p class="text-sm leading-relaxed text-muted-foreground">{step.description}</p>
           </div>
         ))}
       </div>
     </Container>
   </Section>
 
-  <Section variant="muted" border>
+  <Section variant="muted" border className="py-14 md:py-20">
     <Container size="lg">
-      <h2 class="font-heading text-2xl md:text-3xl font-bold tracking-editorial text-foreground border-t-2 border-ink-strong pt-6">{mvno.cta.headline}</h2>
-      <p class="mt-2 mb-7 max-w-prose text-muted-foreground">{mvno.cta.subheadline}</p>
-      <a
-        href={`mailto:${APP_CONFIG.SALES_EMAIL}`}
-        class={cn(buttonVariants({ size: 'lg' }), 'px-10 h-14 text-lg')}
-      >
-        {mvno.cta.ctaText}
-        <ArrowRight className="ml-2 h-5 w-5 inline" />
-      </a>
+      <div class="border-t-2 border-ink-strong pt-6">
+        <StringMark dashed class="mb-5" />
+        <h2 class="font-heading text-2xl font-bold tracking-editorial text-foreground md:text-3xl">{mvno.cta.headline}</h2>
+        <p class="mt-2 max-w-prose text-muted-foreground">{mvno.cta.subheadline}</p>
+        <div class="mt-6">
+          <a
+            href={`mailto:${APP_CONFIG.SALES_EMAIL}`}
+            class={cn(buttonVariants({ size: 'lg' }), 'px-8')}
+          >{mvno.cta.ctaText}</a>
+        </div>
+      </div>
     </Container>
   </Section>
 </MarketingLayout>

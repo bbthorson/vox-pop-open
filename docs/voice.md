@@ -258,9 +258,10 @@ Y-ing` · `it's never been easier to…` · `we're on a mission to…` ·
 
 ## 8. Worked examples
 
-From live copy in `landingCopy.ts`. The point of this section is calibration —
-note that several current lines already pass, and rewriting those would be
-churn, not improvement.
+From copy that shipped in `landingCopy.ts` (the "needs work" originals were
+retired in the 2026-09-01 pass and are kept here as calibration). Note that
+several current lines already pass, and rewriting those would be churn, not
+improvement.
 
 ### Passes as written
 
@@ -312,12 +313,24 @@ of any copy pass.
 
 > ~~Your listeners have a lot to say. Let them.~~
 
-Borderline, and currently the page's `<title>`. The structure is right and it
-is mercifully short, but `Let them` is a slogan — it exists to sound like
-something rather than to state anything. The title is also the one place a
-plain benefit line genuinely outperforms, so this is a considered exception
-rather than a violation. Revisit if the title is ever reworked; do not churn it
-on its own.
+Borderline, and the page's `<title>` for a long time. The structure is right
+and it is mercifully short, but `Let them` is a slogan — it exists to sound
+like something rather than to state anything. The title is also the one place
+a plain benefit line genuinely outperforms, so it stood as a considered
+exception with a note to revisit if the title was ever reworked.
+
+It was, in the 2026-09-01 branding pass, when the whole title/description pair
+was retired together (the description was the "Turn passive downloads…" example
+above, still shipping as the live meta). The pair now reads:
+
+> Voice replies from the people who listen
+>
+> A prompt collects voice replies from an audience. Every reply arrives timed,
+> transcribed and sourced — an audio file, and a person who can be reached
+> again. Free for one person running one show.
+
+A plain benefit line in the one slot that earns one, and a description built
+from sentences that already passed.
 
 ---
 

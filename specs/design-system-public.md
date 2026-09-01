@@ -160,7 +160,13 @@ Arvo still owns every heading. Rubik still owns body copy. Mono is the meta laye
 
 ### Allowed treatments
 
-The reference set and the argument for each are in the Dial Tone study. In short: the **Directory** (dense ruled listings, dot leaders, rate tables, thumb index) is the architecture; the **Rundown** is the apex hero (`RundownHero.astro`); spec plates, station logs, running orders, channel strips and the polar pickup pattern are section-level devices. The **Cord** belongs to `/growth` and `/mvno`.
+The reference set and the argument for each are in the Dial Tone study. In short: the **Directory** (dense ruled listings, dot leaders, rate tables, thumb index) is the architecture; the **Reply Log** is the apex hero (`ReplyLogHero.astro` — it began as the Rundown and was corrected to a log; the `replyLogHeroes` docblock in `content/landingCopy.ts` records why); spec plates, station logs, running orders, channel strips and the polar pickup pattern are section-level devices. The **Cord** belongs to `/growth` and `/mvno`, rendered by `CordRule.astro` (a hairline rule with a coiled handset-cord segment).
+
+As of the 2026-09-01 pass the architecture is applied on **every** marketing page — `/`, `/pricing` (rate-card ladder + `RateMatrix.astro`), `/growth`, `/mvno`, and the `/help*` contents listing — not just the apex. The icon-in-a-tinted-square card grids those pages carried are gone, per § 7.
+
+### The dot vocabulary on the marketing surface
+
+The two-dot brand system reaches marketing pages as **`StringMark.astro`** — the same drawing as `DotString` + two `DotMark`s (filled coral question dot, sagging string, terracotta ring reply dot), rendered as static SVG because a prerendered page has nothing to animate and should ship no hydration for a mark. Dashed string = awaiting (use on CTAs: "no reply yet — ask"); solid = connected (use beside things that actually capture, e.g. the apex demo embed). `SiteFooter` inlines the same drawing. This is the § 4 vocabulary, not an exception to it: compose these rather than drawing new circles.
 
 Deliberately not adopted: waveforms as decoration, sound-wave logo marks, headphone or microphone photography, gradient "AI audio" heroes, streaming-service green, grids of square episode art.
 

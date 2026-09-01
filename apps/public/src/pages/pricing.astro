@@ -4,47 +4,129 @@ export const prerender = true;
 import MarketingLayout from '@/layouts/MarketingLayout.astro';
 import { Section } from '@/components/layout/Section';
 import { Container } from '@/components/layout/Container';
-import PricingPreview from '@/components/features/landing/PricingPreview';
-import PricingTable from '@/components/features/landing/PricingTable';
+import { buttonVariants } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import FaqList from '@/components/features/landing/FaqList.astro';
+import RateMatrix from '@/components/features/landing/RateMatrix.astro';
+import StringMark from '@/components/features/landing/StringMark.astro';
 import { marketingCopy } from '@/content/landingCopy';
-import { ChevronDown } from 'lucide-react';
+import { getIndividualPlans, getOrgPlans } from '@/content/plans';
 
-const { faq } = marketingCopy;
+/**
+ * The pricing page as a printed rate card — the Directory architecture the
+ * rest of the marketing register uses, replacing the centred SaaS card grid
+ * (gradient Pro card, monthly/annual toggle, "Save 20%") that survived the
+ * refresh. The toggle advertised a discount on plans with no prices; the
+ * whole page now says what `plans.ts` says: one rung is real, the rest are
+ * listed and marked.
+ */
+const { pricing, faq } = marketingCopy;
+const ladder = [...getIndividualPlans(), ...getOrgPlans()];
 ---
 
-<MarketingLayout title="Pricing | Vox Pop" description="Start free with unlimited web prompts, replies, automatic transcriptions, and embeddable widgets. Upgrade to Creator Pro for phone hotlines, AI summaries, and studio audio denoising.">
-  <Section className="pt-12 md:pt-20 pb-16 md:pb-24">
+<MarketingLayout title={pricing.title} description={pricing.description}>
+  <!-- Header — left-anchored like every other page in the register. -->
+  <Section className="pt-12 md:pt-20 pb-10 md:pb-14">
     <Container size="lg">
-      <h1 class="text-4xl md:text-5xl font-bold text-center mb-4 text-foreground tracking-tight font-heading">
-        Simple, transparent pricing
+      <p class="mb-4 font-mono text-2xs uppercase tracking-[0.16em] text-primary">Rates</p>
+      <h1 class="font-heading text-3xl font-bold tracking-editorial text-foreground md:text-4xl lg:text-5xl" style="text-wrap: balance">
+        {pricing.headline}
       </h1>
-      <p class="text-center text-xl text-muted-foreground mb-16 max-w-2xl mx-auto">
-        Start free with unlimited web prompts & replies. Upgrade to Creator Pro for phone hotlines, studio audio, and AI curation.
-      </p>
-
-      <PricingPreview client:load />
-
-      <PricingTable client:load />
+      <div class="mt-6 border-t-2 border-ink-strong pt-5">
+        <p class="max-w-prose text-base leading-relaxed text-muted-foreground md:text-lg">
+          {pricing.subheadline}
+        </p>
+      </div>
     </Container>
   </Section>
 
+  <!-- The ladder — every rung, one row each, CTA only where one is real. -->
+  <Section variant="muted" border className="py-12 md:py-16">
+    <Container size="lg">
+      <div class="mb-8 border-b-2 border-ink-strong pb-3">
+        <h2 class="font-heading text-2xl font-bold tracking-editorial text-foreground md:text-3xl">{pricing.ratesTitle}</h2>
+        <p class="mt-2 max-w-prose text-muted-foreground">{pricing.ratesSubtitle}</p>
+      </div>
+      <div class="overflow-x-auto rounded-plate border border-rule bg-surface-raised">
+        <table class="w-full min-w-[560px] border-collapse text-sm">
+          <thead>
+            <tr class="border-b border-ink-strong text-ink-subtle">
+              <th scope="col" class="px-4 py-2 text-left text-2xs font-normal uppercase tracking-[0.14em] md:px-5">Rung</th>
+              <th scope="col" class="w-full px-4 py-2 text-left text-2xs font-normal uppercase tracking-[0.14em] md:px-5">For</th>
+              <th scope="col" class="px-4 py-2 text-left text-2xs font-normal uppercase tracking-[0.14em] md:px-5">Price</th>
+              <th scope="col" class="px-4 py-2 text-left text-2xs font-normal uppercase tracking-[0.14em] md:px-5">State</th>
+              <th scope="col" class="px-4 py-2 text-left text-2xs font-normal uppercase tracking-[0.14em] md:px-5"><span class="sr-only">Action</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {ladder.map((plan) => (
+              <tr class="border-b border-border last:border-b-0">
+                <td class="whitespace-nowrap px-4 py-3 font-heading font-bold text-foreground md:px-5">{plan.name}</td>
+                <td class="px-4 py-3 text-muted-foreground md:px-5">{plan.tagline}</td>
+                <td class="whitespace-nowrap px-4 py-3 font-mono tabular-nums text-foreground md:px-5">{plan.price ?? '—'}</td>
+                <td class="px-4 py-3 md:px-5">
+                  <span class={cn(
+                    'inline-block whitespace-nowrap border px-1.5 py-0.5 font-mono text-2xs uppercase tracking-[0.1em]',
+                    plan.comingSoon ? 'border-accent-warm text-accent-warm' : 'border-primary text-primary',
+                  )}>{plan.comingSoon ? 'Not yet available' : 'Available'}</span>
+                </td>
+                <td class="whitespace-nowrap px-4 py-3 text-right md:px-5">
+                  {plan.ctaHref ? (
+                    <a href={plan.ctaHref} class="font-mono text-2xs uppercase tracking-[0.14em] text-primary transition-colors hover:text-foreground">
+                      {plan.cta} →
+                    </a>
+                  ) : (
+                    <span class="font-mono text-2xs uppercase tracking-[0.14em] text-ink-subtle/60">—</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p class="mt-4 max-w-prose font-mono text-2xs uppercase tracking-[0.14em] text-ink-subtle">
+        No card on the free tier · a dial-in number is bought separately, per number
+      </p>
+    </Container>
+  </Section>
+
+  <!-- Every plan, line by line. -->
+  <Section border className="py-12 md:py-16">
+    <Container size="lg">
+      <div class="mb-8 border-b-2 border-ink-strong pb-3">
+        <h2 class="font-heading text-2xl font-bold tracking-editorial text-foreground md:text-3xl">{pricing.matrixTitle}</h2>
+        <p class="mt-2 max-w-prose text-muted-foreground">{pricing.matrixSubtitle}</p>
+      </div>
+      <RateMatrix />
+    </Container>
+  </Section>
+
+  <!-- FAQ — same numbered listing as the apex. -->
   <Section variant="muted" border>
-    <Container size="md">
-      <h2 class="text-3xl font-bold text-center mb-12 text-foreground font-heading">
-        Frequently asked questions
-      </h2>
-      <div class="space-y-0 divide-y divide-border max-w-2xl mx-auto">
-        {faq.map((item) => (
-          <details class="group py-5">
-            <summary class="flex items-center justify-between cursor-pointer list-none">
-              <span class="font-medium text-foreground pr-4">{item.question}</span>
-              <ChevronDown className="h-4 w-4 text-muted-foreground flex-shrink-0 transition-transform group-open:rotate-180" />
-            </summary>
-            <p class="text-sm text-muted-foreground mt-3 leading-relaxed pr-8">
-              {item.answer}
-            </p>
-          </details>
-        ))}
+    <Container size="lg">
+      <div class="mb-6 border-b-2 border-ink-strong pb-3">
+        <p class="mb-2 font-mono text-2xs uppercase tracking-[0.16em] text-primary">Asked often</p>
+        <h2 class="font-heading text-2xl font-bold tracking-editorial text-foreground md:text-3xl">Questions</h2>
+      </div>
+      <FaqList faq={faq} />
+    </Container>
+  </Section>
+
+  <!-- Close on the one thing that can actually be done today. -->
+  <Section border className="py-14 md:py-20">
+    <Container size="lg">
+      <div class="border-t-2 border-ink-strong pt-6">
+        <StringMark dashed class="mb-5" />
+        <h2 class="font-heading text-2xl font-bold tracking-editorial text-foreground md:text-3xl">
+          The free tier is not a trial.
+        </h2>
+        <p class="mt-2 max-w-prose text-muted-foreground">
+          It is the product, for one person running one show. The paid rungs arrive when they can be bought honestly.
+        </p>
+        <div class="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
+          <a href={ladder[0]?.ctaHref} class={cn(buttonVariants({ size: 'lg' }), 'px-8')}>Get started</a>
+          <span class="font-mono text-2xs uppercase tracking-[0.14em] text-ink-subtle">Free · no card</span>
+        </div>
       </div>
     </Container>
   </Section>

@@ -37,13 +37,18 @@ export const marketingCopy = {
      *
      * Kept single-sourced rather than inlined in index.astro so the two
      * cannot drift, and so this block does not read as dead code.
+     *
+     * Reworked 2026-09-01. The previous pair predated the voice standard and
+     * was quoted in docs/voice.md § 8 as the worked "needs work" example
+     * ("Turn passive downloads…", "studio-quality") while still shipping as
+     * the live meta description. The title was the § 8 considered exception
+     * ("Let them.") — revisited here as part of a full rework rather than
+     * churned on its own, exactly as that note prescribed.
      */
     hero: {
-        headline: 'Your listeners have a lot to say. Let them.',
+        headline: 'Voice replies from the people who listen',
         subheadline:
-            'Turn passive downloads into an active conversation. Collect studio-quality voice messages from your fans —no apps, no logins, no stress.',
-        cta: 'Start Collecting Voices',
-        ctaHref: `${APP_URL}/login`,
+            'A prompt collects voice replies from an audience. Every reply arrives timed, transcribed and sourced — an audio file, and a person who can be reached again. Free for one person running one show.',
     },
 
     howItWorks: {
@@ -52,21 +57,18 @@ export const marketingCopy = {
         steps: [
             {
                 number: '01',
-                icon: 'Mic' as const,
                 title: 'Ask a question',
                 description:
                     'A prompt, written in the dashboard. "What is your worst first date?" "Who won the debate?" The question is the whole setup.',
             },
             {
                 number: '02',
-                icon: 'Code' as const,
                 title: 'Paste two lines',
                 description:
                     'The widget goes on any page that takes HTML — WordPress, Squarespace, a static site. Or skip the site and share the link.',
             },
             {
                 number: '03',
-                icon: 'FileAudio' as const,
                 title: 'Decide what it is for',
                 description:
                     'Replies arrive transcribed. Some get dragged into the edit. Some get filed against the person who sent them. Nothing has to be published for the answer to be worth having.',
@@ -80,25 +82,21 @@ export const marketingCopy = {
             'Every reply is two things at once: an audio file, and a person who can be reached again.',
         items: [
             {
-                icon: 'Inbox' as const,
                 title: 'Every reply in one feed',
                 description:
                     'Listen, rate, tag and download from one place. Everything is transcribed on arrival, so a hundred replies can be skimmed instead of played.',
             },
             {
-                icon: 'Users' as const,
                 title: 'A record per person, not per reply',
                 description:
                     'Everyone who replies verified a phone number to do it. That makes them a contact with a history and notes, rather than an anonymous file in a folder.',
             },
             {
-                icon: 'Code' as const,
                 title: 'Two lines on any page',
                 description:
                     'The widget works anywhere HTML does, and takes its shape from the page around it instead of fighting it.',
             },
             {
-                icon: 'Share2' as const,
                 title: 'Every prompt and reply has a URL',
                 description:
                     'Drop one into show notes, a newsletter or a post. It unfurls with a player already in it.',
@@ -172,6 +170,27 @@ export const marketingCopy = {
         ctaHref: `${APP_URL}/login`,
     },
 
+    /**
+     * /pricing header + rate-card framing. The plans themselves live in
+     * `content/plans.ts`; the per-feature matrix in `content/pricingMatrix.ts`.
+     * Everything here is subject to the same rule as the FAQ: nothing above
+     * the free tier is purchasable, so nothing here may read as a checkout.
+     */
+    pricing: {
+        title: 'Pricing | Vox Pop',
+        description:
+            'The whole product is free for one person running one show. The rungs above it — Creator Pro, networks, carrier deployments — are listed, and none is purchasable yet.',
+        headline: 'Free is the whole product.',
+        subheadline:
+            'It is built for one person running one show, and that is most people who use it. The rungs above exist for operations — none is purchasable yet, and no prices have been set.',
+        ratesTitle: 'The ladder',
+        ratesSubtitle:
+            'A rung is listed when its shape is decided, and priced when it can be bought.',
+        matrixTitle: 'Every plan, line by line',
+        matrixSubtitle:
+            'What each rung includes today, and what it is specced to include. A column without a rate is a plan that cannot be bought yet.',
+    },
+
     growth: {
         hero: {
             badge: 'For networks and media companies',
@@ -184,24 +203,18 @@ export const marketingCopy = {
         },
         valueProps: [
             {
-                icon: 'Users' as const,
-                iconBg: 'bg-info/10 text-info',
                 status: 'IN PRODUCTION',
                 title: 'A number a media kit cannot fake',
                 description:
                     'Download counts are contested, and every network\'s are. The count of listeners who recorded a message is not: each one verified a phone number to do it. It is an audience figure a buyer has no reason to discount.',
             },
             {
-                icon: 'Target' as const,
-                iconBg: 'bg-destructive/10 text-destructive',
                 status: 'IN DESIGN',
                 title: 'One list across the whole slate',
                 description:
                     'A network holding one phone-keyed list across its slate knows who listens to more than one show. No individual show can know that — a show only sees its own feed. It is the thing a network has and its shows do not, and the reason to hold the list at the network rather than per show.',
             },
             {
-                icon: 'Database' as const,
-                iconBg: 'bg-success/10 text-success',
                 status: 'IN DESIGN',
                 title: 'The list is the asset. The pipes are not built.',
                 description:
@@ -249,24 +262,18 @@ export const marketingCopy = {
         },
         valueProps: [
             {
-                icon: 'Signal' as const,
-                iconBg: 'bg-info/10 text-info',
                 status: 'IN PRODUCTION',
                 title: 'The one surface a reseller owns outright',
                 description:
                     'Wholesale rates, coverage and handsets are set by the network being resold. Voicemail is not. It is a subscriber-facing surface under the reseller\'s control, and nothing about it has changed since the answering machine.',
             },
             {
-                icon: 'BadgeCheck' as const,
-                iconBg: 'bg-destructive/10 text-destructive',
                 status: 'IN DESIGN',
                 title: 'The proof already exists. It is not usable yet.',
                 description:
                     'A subscriber proved who they were at activation and proves it again with every payment. That record sits in a billing system where nothing else can reach it. Vouching for someone is a service a carrier is already qualified to perform.',
             },
             {
-                icon: 'Server' as const,
-                iconBg: 'bg-success/10 text-success',
                 status: 'IN DESIGN',
                 title: 'What a vouched identity is worth',
                 description:

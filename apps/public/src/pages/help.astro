@@ -6,45 +6,42 @@ import { Section } from '@/components/layout/Section';
 import { Container } from '@/components/layout/Container';
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import { helpArticles, helpIntro } from '@/content/helpCopy';
-import { Rocket, Mic, Inbox, Users, Code, Share2, CreditCard, ArrowRight } from 'lucide-react';
+
+/**
+ * The help index as a contents page — the Directory architecture instead of
+ * the icon-in-a-tinted-square card grid. A help centre is literally a table
+ * of contents, which is the one place the numbered, ruled listing is not a
+ * metaphor.
+ */
 ---
 
-<MarketingLayout title="Help Center | Vox Pop" description={helpIntro.subtitle}>
-  <Section className="py-20 md:py-28">
+<MarketingLayout title="Help | Vox Pop" description={helpIntro.subtitle}>
+  <Section className="pt-12 md:pt-20 pb-16 md:pb-24">
     <Container size="lg">
-      <h1 class="text-4xl font-bold text-foreground mb-4 font-heading">{helpIntro.title}</h1>
-      <p class="text-lg text-muted-foreground max-w-2xl mb-12">
-        {helpIntro.subtitle}
-      </p>
+      <p class="mb-4 font-mono text-2xs uppercase tracking-[0.16em] text-primary">Help</p>
+      <h1 class="font-heading text-3xl font-bold tracking-editorial text-foreground md:text-4xl">{helpIntro.title}</h1>
+      <div class="mt-6 border-t-2 border-ink-strong pt-5">
+        <p class="max-w-prose text-base leading-relaxed text-muted-foreground md:text-lg">
+          {helpIntro.subtitle}
+        </p>
+      </div>
 
-      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {helpArticles.map((article) => (
+      <div class="mt-10 rounded-plate border border-rule bg-surface-raised">
+        {helpArticles.map((article, i) => (
           <a
             href={`/help/${article.slug}`}
-            class="group flex flex-col gap-3 rounded-xl border border-border bg-card p-6 transition-colors hover:border-primary/50 hover:bg-muted/40"
+            class="group grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-1 border-b border-border p-4 transition-colors last:border-b-0 hover:bg-surface-sunken/60 md:px-5"
           >
-            <span class="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
-              {article.icon === 'Rocket' && <Rocket className="h-5 w-5" />}
-              {article.icon === 'Mic' && <Mic className="h-5 w-5" />}
-              {article.icon === 'Inbox' && <Inbox className="h-5 w-5" />}
-              {article.icon === 'Users' && <Users className="h-5 w-5" />}
-              {article.icon === 'Code' && <Code className="h-5 w-5" />}
-              {article.icon === 'Share2' && <Share2 className="h-5 w-5" />}
-              {article.icon === 'CreditCard' && <CreditCard className="h-5 w-5" />}
-            </span>
-            <span class="font-semibold text-foreground">{article.title}</span>
-            <span class="text-sm text-muted-foreground leading-relaxed">
-              {article.summary}
-            </span>
-            <span class="mt-auto inline-flex items-center gap-1 text-sm font-medium text-primary opacity-0 transition-opacity group-hover:opacity-100">
-              Read <ArrowRight className="h-4 w-4" />
-            </span>
+            <span class="font-mono text-2xs text-primary">{String(i + 1).padStart(2, '0')}</span>
+            <span class="font-heading font-bold text-foreground">{article.title}</span>
+            <span class="hidden font-mono text-2xs uppercase tracking-[0.14em] text-ink-subtle transition-colors group-hover:text-foreground sm:inline">Read →</span>
+            <span class="col-start-2 text-sm leading-relaxed text-muted-foreground">{article.summary}</span>
           </a>
         ))}
       </div>
 
-      <p class="mt-12 text-sm text-muted-foreground">
-        Building on Vox Pop? The full API reference and self-hosting guide live on the{' '}
+      <p class="mt-10 max-w-prose text-sm text-muted-foreground">
+        Building on Vox Pop? The API reference and self-hosting guide live on the{' '}
         <a
           href={APP_CONFIG.DOCS_URL}
           target="_blank"
@@ -53,7 +50,7 @@ import { Rocket, Mic, Inbox, Users, Code, Share2, CreditCard, ArrowRight } from 
         >
           developer docs site
         </a>
-        . Still need a hand? Email{' '}
+        . Still stuck? Email{' '}
         <a href={`mailto:${APP_CONFIG.SUPPORT_EMAIL}`} class="text-primary underline">
           {APP_CONFIG.SUPPORT_EMAIL}
         </a>
